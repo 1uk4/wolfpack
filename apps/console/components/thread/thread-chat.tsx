@@ -514,6 +514,13 @@ function ThreadChatInner({
 	const viewOpen = viewerState.open && viewerState.stack.length > 0;
 	const viz = vizChoice && viewOpen;
 	const vizAttach = attachedApi?.attach;
+	// The chat bar centres on the chat column; in viz mode that column is display:none (width 0), so it centres on the full-width viewer instead.
+	const columnEl = useRef<HTMLElement | null>(null);
+	const panelEl = useRef<HTMLElement | null>(null);
+	useEffect(() => {
+		registerColumn(viz ? panelEl.current : columnEl.current);
+		return () => registerColumn(null);
+	}, [viz]);
 	const vizWasOn = useRef(false);
 	// Only a real open -> closed transition clears the stored choice: on a reload the viewer hydrates after this effect first runs.
 	const prevViewOpen = useRef(viewOpen);
@@ -801,7 +808,7 @@ function ThreadChatInner({
 				(getInlineDropSink() ?? getDockedBarSink() ?? (noteMode ? session.addNoteFiles : onFiles))(droppedFiles(e.dataTransfer));
 			}}
 		>
-			<div ref={registerColumn} className={viz ? "hidden" : "flex min-w-0 flex-1 flex-col"} data-testid="thread-main">
+			<div ref={(el) => { columnEl.current = el; }} className={viz ? "hidden" : "flex min-w-0 flex-1 flex-col"} data-testid="thread-main">
 				<TopBar>
 					<span data-wolf-color={wolfStyle ? wolfKey : undefined} className={`min-w-0 shrink truncate font-title text-lg tracking-tight md:min-w-4 md:text-3xl${wolfStyle ? " underline decoration-(color:--wolf-accent)/50 decoration-2 underline-offset-[6px]" : ""}`}>{title}</span>
 					<TurnTimer startedAt={turnStart} />
@@ -1068,6 +1075,7 @@ function ThreadChatInner({
 				wolf={wolf}
 				threadId={threadId}
 				fill={viz}
+				panelRef={(el) => { panelEl.current = el; }}
 				headerExtra={
 					viewerState.stack[viewerState.stack.length - 1]?.kind === "frame" ? null : (
 					<button

@@ -468,7 +468,7 @@ describe("live map model v2", () => {
 		const lines = formatFeed([fe("kb-read", feature, { kind: "kb-entry", id: "kb-wolfpack-A", title: "Alpha" }), fe("kb-read", subTap, { kind: "kb-entry", id: "kb-wolfpack-B", title: "Beta" })], {});
 		assert.equal(lines[0]!.text, "1uk4 · Live pack map read Alpha");
 		assert.equal(lines[1]!.text, "1uk4 · scout read Beta");
-		assert.equal(formatFeed([fe("kb-read", feature, { kind: "kb-entry", id: "kb-wolfpack-A", title: "Alpha" })], { private: true })[0]!.text, "1uk4 · feature read");
+		assert.equal(formatFeed([fe("kb-read", feature, { kind: "kb-entry", id: "kb-wolfpack-A", title: "Alpha" })], { private: true })[0]!.text, "1uk4 · read");
 	});
 });
 

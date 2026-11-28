@@ -1381,7 +1381,8 @@ export class LiveOverlay {
 			if (it.kind !== "wolf" && it.kind !== "feature") continue;
 			const hot = hk === it.kind + ":" + it.key || (att !== null && it.kind === "feature" && it.key === threadKey(att.wolf, att.threadId));
 			if (!hot && !close) continue;
-			const raw = this.privateView ? (it.kind === "feature" ? "feature" : it.wolf) : it.label;
+			if (this.privateView && it.kind === "feature") continue; // a hidden label draws no pill at all
+			const raw = this.privateView ? it.wolf : it.label;
 			const text = raw.length > 28 ? raw.slice(0, 27) + "…" : raw;
 			let w = this.pillW.get(text);
 			if (w === undefined) {
@@ -1495,7 +1496,7 @@ export class LiveOverlay {
 		const s = this.state;
 		const p = this.privateView;
 		const it = hit.item;
-		if (it.kind === "kb") return { title: it.label, lines: [] };
+		if (it.kind === "kb") return { title: redact(it.label, p), lines: [] };
 		if (it.kind === "wolf") {
 			const w = s.wolves[it.wolf];
 			const t = w?.activeThreadId ? s.threads[threadKey(it.wolf, w.activeThreadId)] : undefined;
@@ -1510,14 +1511,14 @@ export class LiveOverlay {
 		if (it.kind === "feature") {
 			const t = s.threads[it.key];
 			const lines = [`Wolf: ${it.wolf}`, it.working ? "Working" : "Idle", `Subagents: ${it.subCount ?? 0}`];
-			if (it.nodeLabel) lines.unshift(`Work item: ${redact(it.nodeLabel, p)}`);
+			if (it.nodeLabel && !p) lines.unshift(`Work item: ${it.nodeLabel}`);
 			if (t?.needsYou) lines.push("Waiting for you");
 			return { title: redact(it.label, p), lines, action: { kind: t?.needsYou ? "answer" : "open-thread", label: t?.needsYou ? "Answer in chat" : "Open thread", wolf: it.wolf, threadId: it.threadId } };
 		}
 		if (it.kind === "thread") {
 			const t = s.threads[it.key];
 			const lines = [t?.active ? "Active" : "Idle"];
-			if (t?.bound) lines.push(`Working on: ${redact(t.bound.title ?? t.bound.id, p)}`);
+			if (t?.bound && !p) lines.push(`Working on: ${t.bound.title ?? t.bound.id}`);
 			if (t?.needsYou) return { title: redact(it.label, p), lines: [...lines, "Waiting for you"], action: { kind: "answer", label: "Answer in chat", wolf: it.wolf, threadId: it.threadId } };
 			return { title: redact(it.label, p), lines: [`Wolf: ${it.wolf}`, ...lines], action: { kind: "open-thread", label: "Open thread", wolf: it.wolf, threadId: it.threadId } };
 		}
@@ -1525,8 +1526,8 @@ export class LiveOverlay {
 			const parent = it.threadId ? s.threads[threadKey(it.wolf, it.threadId)] : undefined;
 			const target = s.subagents[it.key]?.target;
 			const lines = [`Subagent of ${it.wolf}`];
-			if (target) lines.push(`Target: ${redact(target.title ?? target.id, p)}`);
-			if (parent) lines.push(`Parent: ${redact(parent.title ?? threadSlugOf(parent.wolf, parent.id), p)}`);
+			if (target && !p) lines.push(`Target: ${target.title ?? target.id}`);
+			if (parent && !p) lines.push(`Parent: ${parent.title ?? threadSlugOf(parent.wolf, parent.id)}`);
 			return { title: redact(it.label, p), lines, action: it.threadId ? { kind: "open-thread", label: "Open parent thread", wolf: it.wolf, threadId: it.threadId } : undefined };
 		}
 		const v = s.owner?.viewing;
@@ -1535,10 +1536,10 @@ export class LiveOverlay {
 		if (a) {
 			const slug = threadSlugOf(a.wolf, a.threadId);
 			let title: string | undefined;
-			for (const i of this.featureItems.values()) if (i.wolf === a.wolf && threadSlugOf(a.wolf, i.threadId ?? "") === slug) title = redact(i.label, p);
-			lines.push(`Chatting with ${title ?? a.wolf}`);
+			for (const i of this.featureItems.values()) if (i.wolf === a.wolf && threadSlugOf(a.wolf, i.threadId ?? "") === slug) title = i.label;
+			lines.push(p ? "Chatting" : `Chatting with ${title ?? a.wolf}`);
 		}
-		if (v) lines.push(`Viewing: ${redact(v.title ?? v.id, p)}`);
+		if (v && !p) lines.push(`Viewing: ${v.title ?? v.id}`);
 		return { title: "You", lines };
 	}
 }

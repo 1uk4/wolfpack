@@ -224,7 +224,7 @@ export class LabelPass {
 			const hot = id === f.hoverId || id === f.selectedId;
 			ctx.font = `${hot ? Math.max(spec.weight, 600) : spec.weight} ${px}px ${f.fontFamily}`;
 			ctx.fillStyle = withAlpha(color, alpha * (hot ? 1 : spec.opacity));
-			ctx.fillText(f.privateView ? (redactLines([text], true)[0] ?? text) : text, x, y);
+			for (const line of redactLines([text], f.privateView)) ctx.fillText(line, x, y);
 		}
 		ctx.restore();
 	}

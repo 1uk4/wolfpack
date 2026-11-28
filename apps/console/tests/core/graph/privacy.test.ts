@@ -1,22 +1,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { REDACTED, redact, redactCard, redactLines } from "../../../src/core/graph/privacy.ts";
+import { redact, redactCard, redactLines } from "../../../src/core/graph/privacy.ts";
 import { DEFAULT_RENDER_SETTINGS, sanitizeRenderSettings } from "../../../src/core/graph/render-settings.ts";
 import { formatFeed } from "../../../src/core/graph/live/feed.ts";
 import { LiveOverlay } from "../../../components/graph/live/live-overlay.ts";
 
 describe("private view redaction", () => {
-	it("redact replaces a title only when private, and keeps empty text empty", () => {
-		assert.equal(redact("Trip to Lisbon", true), REDACTED);
+	it("redact returns nothing for a title when private (no dots), and keeps empty text empty", () => {
+		assert.equal(redact("Trip to Lisbon", true), "");
 		assert.equal(redact("Trip to Lisbon", false), "Trip to Lisbon");
 		assert.equal(redact("", true), "");
 		assert.equal(redact(undefined, true), undefined);
 	});
-	it("redactLines keeps the line count and width but not the characters", () => {
-		assert.deepEqual(redactLines(["Pure Poker", "app"], true), ["••••••••••", "•••"]);
+	it("redactLines drops every line when private: no dots, no characters", () => {
+		assert.deepEqual(redactLines(["Pure Poker", "app"], true), []);
 		assert.deepEqual(redactLines(["Pure Poker"], false), ["Pure Poker"]);
 	});
-	it("redactCard hides titles, summary, domain, section and link labels but keeps kind, stage and wolf", () => {
+	it("redactCard empties the title and drops summary, domain, section and links, but keeps kind, stage and wolf", () => {
 		const card = {
 			id: "work:x",
 			kind: "work" as const,
@@ -31,12 +31,12 @@ describe("private view redaction", () => {
 			openHref: "/work/x",
 		};
 		const r = redactCard(card as never, true) as typeof card;
-		assert.equal(r.title, REDACTED);
-		assert.equal(r.summary, REDACTED);
-		assert.equal(r.domain.label, REDACTED);
-		assert.equal(r.section.label, REDACTED);
-		assert.equal(r.parent.label, REDACTED);
-		assert.equal(r.dependencies[0]!.label, REDACTED);
+		assert.equal(r.title, "");
+		assert.equal(r.summary, undefined);
+		assert.equal(r.domain, undefined);
+		assert.equal(r.section, undefined);
+		assert.equal(r.parent, null);
+		assert.deepEqual(r.dependencies, []);
 		assert.equal(r.openHref, undefined);
 		assert.deepEqual([r.kind, r.stage, r.wolf], ["work", "doing", "hal"]);
 		assert.equal(redactCard(card as never, false), card);
@@ -46,13 +46,15 @@ describe("private view redaction", () => {
 		assert.equal(formatFeed([e] as never, { private: true })[0]!.text.includes("Tax notes"), false);
 		assert.equal(formatFeed([e] as never, { private: false })[0]!.text.includes("Tax notes"), true);
 	});
-	it("overlay cards show a wolf's name but replace thread titles with the redaction mark", () => {
+	it("overlay cards show a wolf's name but drop thread titles and the lines that would carry them", () => {
 		const o = new LiveOverlay(() => {});
 		o.setPrivate(true);
 		const item = { kind: "thread", key: "hal/t1", wolf: "hal", threadId: "t1", label: "Plan my divorce", x: 0, y: 0, r: 1, alpha: 1, needsYou: false, online: true, color: "#fff" };
 		const card = o.cardFor({ item, sx: 0, sy: 0 } as never);
-		assert.equal(card.title, REDACTED);
+		assert.equal(card.title, "");
 		assert.ok(card.lines.includes("Wolf: hal"));
+		const f = o.cardFor({ item: { ...item, kind: "feature", nodeLabel: "Secret item" }, sx: 0, sy: 0 } as never);
+		assert.equal(f.lines.some((l: string) => /Secret|Work item|•/.test(l)), false);
 		const wolf = o.cardFor({ item: { ...item, kind: "wolf", label: "hal" }, sx: 0, sy: 0 } as never);
 		assert.equal(wolf.title, "hal");
 	});

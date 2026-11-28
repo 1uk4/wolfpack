@@ -78,7 +78,7 @@ export function GraphCard({
 	return (
 		<div data-testid="graph-card" data-kind={card.kind}>
 			<div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{KIND_LABEL[card.kind]}</div>
-			<div className="mt-0.5 text-sm font-medium leading-snug">{card.title}</div>
+			{card.title !== "" && <div className="mt-0.5 text-sm font-medium leading-snug">{card.title}</div>}
 			{card.summary && <div className="mt-1 text-xs leading-relaxed text-muted-foreground">{card.summary}</div>}
 
 			<div className="mt-3 flex flex-col gap-1">

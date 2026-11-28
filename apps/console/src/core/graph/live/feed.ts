@@ -100,8 +100,8 @@ export function formatFeed(events: readonly FeedEvent[], opts: { private?: boole
 		else {
 			const p = hub && e.verb === "kb-write" ? "updated" : PHRASE[e.verb];
 			if (!p) continue;
-			// A feature thread is named by its title (hidden in private view); a subagent by its name.
-			const feat = !sa && e.actor.title && featureOfThread(e.actor.threadId ?? "") ? (opts.private ? "feature" : e.actor.title) : undefined;
+			// A feature thread is named by its title (dropped in private view); a subagent by its name.
+			const feat = !sa && e.actor.title && featureOfThread(e.actor.threadId ?? "") ? (opts.private ? undefined : e.actor.title) : undefined;
 			phrase = sa ? `${sa} ${p}` : feat ? `${feat} ${p}` : p;
 			if (!opts.private && e.target) name = e.target.title ?? shortId(e.target.id);
 		}

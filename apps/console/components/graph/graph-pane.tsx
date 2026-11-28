@@ -350,9 +350,11 @@ export function GraphPane({
 			<div className="flex items-start gap-2 border-b px-4 py-3">
 				<div className="min-w-0 flex-1">
 					<div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{KIND_LABEL[card.kind]}</div>
-					<div className="mt-0.5 text-sm font-medium leading-snug" data-testid="pane-title">
-						{card.title}
-					</div>
+					{card.title !== "" && (
+						<div className="mt-0.5 text-sm font-medium leading-snug" data-testid="pane-title">
+							{card.title}
+						</div>
+					)}
 				</div>
 				<button type="button" aria-label="Close" data-testid="pane-close" onClick={onClose} className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
 					<XIcon className="size-4" />

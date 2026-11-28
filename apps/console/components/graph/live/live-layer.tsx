@@ -241,7 +241,7 @@ export function LiveGraphLayer({ renderer, settings }: { renderer: GraphCanvasRe
 	const flip = shown ? shown.hit.sx > shown.width - 250 : false;
 	return (
 		<div ref={wrapRef} className="pointer-events-none absolute inset-0 z-[5] overflow-hidden">
-			{shown && live.enabled && shown.hit.item.kind === "kb" && (
+			{shown && live.enabled && shown.hit.item.kind === "kb" && shown.card.title !== "" && (
 				<div
 					role="tooltip"
 					className="absolute max-w-[260px] truncate rounded-[10px] border border-border/50 bg-background/70 px-2.5 py-1.5 text-xs text-foreground shadow-md backdrop-blur-md"
@@ -257,7 +257,7 @@ export function LiveGraphLayer({ renderer, settings }: { renderer: GraphCanvasRe
 					style={{ left: flip ? undefined : shown.hit.sx + 14, right: flip ? shown.width - shown.hit.sx + 14 : undefined, top: shown.hit.item.kind === "you" ? Math.max(8, shown.hit.sy - 96) : Math.max(8, shown.hit.sy - 14) }}
 				>
 					<div className="flex items-start justify-between gap-2">
-						<div className="min-w-0 truncate text-[13px] font-medium text-foreground">{shown.card.title}</div>
+						{shown.card.title !== "" && <div className="min-w-0 truncate text-[13px] font-medium text-foreground">{shown.card.title}</div>}
 						{shown.pinned && (
 							<button type="button" aria-label="Close" className="-mr-1 -mt-0.5 rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={() => setShown(null)}>
 								<XIcon className="size-3.5" />

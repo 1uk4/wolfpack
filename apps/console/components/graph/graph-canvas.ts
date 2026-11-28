@@ -570,33 +570,19 @@ function drawNameLines(
 	k = 1,
 	batched = false,
 ): void {
+	void batched;
+	void k;
+	// Private view: a hidden label is not drawn at all (no dots, no glow).
+	const shown = redactLines(lines, privateView);
+	if (shown.length === 0) return;
 	context.fillStyle = color;
 	context.textAlign = "center";
 	context.textBaseline = "top";
 	const firstTop = y + radius + world.labelGap;
-	// Private view: the same footprint as soft blurred dots, no readable text.
-	// Batched (the node-label pass): the caller set the blur once for the whole batch, only the glow colour follows the label.
-	if (privateView) {
-		if (batched) context.shadowColor = color;
-		else blurLabels(context, color, world.labelSize * 0.45, k);
-	}
-	const shown = redactLines(lines, privateView);
 	for (let i = 0; i < shown.length; i++) {
 		context.fillText(shown[i]!, x, firstTop + i * world.labelSize * LABEL_LINE_HEIGHT);
 	}
-	if (privateView && !batched) context.shadowBlur = 0;
 }
-
-/** Private view: a soft glow under the redacted label (shadowBlur works in every canvas, unlike ctx.filter on Safari). `blurWorld` is in
- *  world units; shadowBlur ignores the transform, so it is scaled by the current zoom. Callers reset it. */
-function blurLabels(context: CanvasRenderingContext2D, color: string, blurWorld: number, k: number): void {
-	context.shadowColor = color;
-	context.shadowBlur = blurWorld * k * (devicePixelRatioOf());
-}
-
-/** The canvas' device-pixel factor on the base transform (the camera transform's scale is dpr * k). */
-let blurDpr = 1;
-const devicePixelRatioOf = (): number => blurDpr;
 
 /** One batch of nodes that share a look: drawn with a single fill (disc)
  *  or stroke (ring). */
@@ -2350,7 +2336,6 @@ export class GraphCanvasRenderer {
 		const h = this.canvas.clientHeight;
 		const dpr = effectiveDpr();
 		const ctx = this.ctx;
-		blurDpr = dpr;
 
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		ctx.clearRect(0, 0, w, h);

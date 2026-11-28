@@ -5,7 +5,7 @@
  * The curator is a small mark near the KB domains (the hub has no node on the map): the middle of the domain nodes seen, eased toward
  * the graph centre, so it never sits on a domain.
  */
-import { curatorBusy, displayFill, KB_FILL_EASE_MS, KB_NERVE_GLOW_MS, kbHoverText, kbNerveState, kbVisualOf, nerveHead, nervePath, nerveTrail, topicsOf, type KbPulse, type KbFlight, type KbLife, type KbResult } from "@/src/core";
+import { curatorBusy, displayFill, memoryDotRadius, KB_FILL_EASE_MS, KB_NERVE_GLOW_MS, kbHoverText, kbNerveState, kbVisualOf, nerveHead, nervePath, nerveTrail, topicsOf, type KbPulse, type KbFlight, type KbLife, type KbResult } from "@/src/core";
 import { rgba } from "./live-effects";
 import { drawGraduatedMark, drawOrbitOverflow, flightWorkPos, orbitOverflow, workFlightPos } from "./kb-orbit";
 import { LIVE_TUNING } from "./live-tuning";
@@ -132,7 +132,7 @@ export function drawKbLife(ctx: CanvasRenderingContext2D, kb: KbLife, host: KbDr
 			const grow = reduced ? smooth((wall - t.born) / 400) : 1;
 			ctx.fillStyle = rgba(b.color, 0.85 * b.alpha);
 			ctx.beginPath();
-			ctx.arc(p.x, p.y, (4 * grow) / k, 0, Math.PI * 2);
+			ctx.arc(p.x, p.y, memoryDotRadius(b.r, k) * grow, 0, Math.PI * 2);
 			ctx.fill();
 			if (focus?.topicId === t.id) ring(ctx, p, 7 / k, host.colors.hoverText, k);
 		});
@@ -172,7 +172,7 @@ export function drawKbLife(ctx: CanvasRenderingContext2D, kb: KbLife, host: KbDr
 		const p = f.kind === "work" && wp ? workFlightPos(f, start, wp, wall) : flightPos(f, start, cur, domainPos(host, f.result?.domain ?? f.domain) ?? resultPos(host, f.result, f.domain), wall, k, reduced, m, view);
 		if ((f.stage !== "queued" || f.born !== undefined) && f.stage !== "fade" && shown++ >= LIVE_TUNING.kbMaxItems) continue;
 		const alpha = f.stage === "fade" ? 1 - smooth((wall - f.at) / Math.max(1, f.endAt - f.at)) : 1;
-		const r = 4.2 / k;
+		const r = memoryDotRadius(body?.r ?? (LIVE_TUNING.homePx / 2) * m, k); // a share of the wolf icon's size, like the topic dots
 		if (!reduced) {
 			const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3);
 			g.addColorStop(0, rgba(color, 0.5 * alpha));

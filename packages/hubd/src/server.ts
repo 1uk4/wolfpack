@@ -340,6 +340,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   });
   let linkRef: Link | undefined; // set once the link exists; revisions recorded before that have no one to notify
   let curator: Curator | undefined;
+  const DIGEST_REFRESH_DELAY_MS = 5000;
+  let digestRefreshTimer: ReturnType<typeof setTimeout> | undefined;
   const inventory: Inventory = createInventory(opts.now);
   const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
   const prefs = createPrefsStore(opts.dataDir);
@@ -1253,7 +1255,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     if (opts.socketPath === undefined) port = (server.address() as AddressInfo).port;
     revisions.start();
     // After listen, not awaited: re-render any domain digest that lists a section or entry the hub no longer has (work-wolfpack-tykEfqy).
-    void refreshStaleDigests(roots, (fn) => kbWriter!.exclusive(fn)).catch((e) => console.error("hubd: stale digest refresh failed:", e));
+    // Delayed a few seconds (unref'd) so startup traffic and the first curator tick go first on a 1-CPU host.
+    digestRefreshTimer = setTimeout(() => {
+      digestRefreshTimer = undefined;
+      void refreshStaleDigests(roots, (fn) => kbWriter!.exclusive(fn)).catch((e) => console.error("hubd: stale digest refresh failed:", e));
+    }, DIGEST_REFRESH_DELAY_MS);
+    digestRefreshTimer.unref();
     // After the KB writer, the bus and the link exist: a refused start (wolf lease, foreign lane) throws here and releases everything.
     curator = createCurator({ dataDir: opts.dataDir, roots, inboxRoot, receiptsRoot, commit: (a, r) => kbWriter!.commit(a, r), exclusive: (fn) => kbWriter!.exclusive(fn), emit: (d) => { bus.emit(d); derive.onSweep(d); }, options: { now: opts.now, ...opts.curator, ...(opts.curator?.autoRebuildPreview === true ? { onSplitDue: (domain: string, list: { id: string; count: number }[]) => rebuildRequester.onSplitDue(domain, list).then(() => undefined) } : {}) } });
     curator.start();
@@ -1295,6 +1302,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     close: () =>
       new Promise<void>((resolve) => {
         hubClosing = true;
+        if (digestRefreshTimer) clearTimeout(digestRefreshTimer);
         health?.stop();
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
         revisions.stop(); // before the KB writer closes

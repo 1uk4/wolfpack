@@ -36,10 +36,16 @@ export async function refreshStaleDigests(roots: KbRoots, exclusive: (fn: () => 
   for (const domain of listDomains(roots.kbBase)) {
     await new Promise<void>((r) => setImmediate(r)); // yield between domains
     try {
+      // Sections are read per domain, outside the writer queue. A commit between this staleness check and the render only causes a
+      // harmless redundant render: renderDomainDigest is hash-guarded and writes nothing when the digest is already current.
       const sectionIds = new Set(readSections(roots).map((s) => s.id));
       if (!isStale(roots, domain, sectionIds)) continue;
-      await exclusive(() => renderDomainDigest(roots, domain));
+      let ran = false;
+      const t0 = Date.now();
+      await exclusive(() => { ran = true; renderDomainDigest(roots, domain); }); // may resolve without running when the hub is closing
+      if (!ran) continue;
       n++;
+      console.log(`hubd: re-rendered the stale digest of ${domain} in ${Date.now() - t0}ms`);
     } catch (e) {
       console.error(`hubd: refreshing the stale digest of ${domain} failed:`, e);
     }

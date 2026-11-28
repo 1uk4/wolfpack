@@ -39,6 +39,18 @@ describe("refreshStaleDigests", () => {
     expect(ids).toEqual(["sec-alpha-real001"]);
   });
 
+  it("re-renders a digest that lists an entry whose file is gone", async () => {
+    const s = setup([digestSec("sec-alpha-real001", ["kb-alpha-aaaaaaa", "kb-alpha-gone000"])]);
+    expect(await refreshStaleDigests(s.roots, (fn) => Promise.resolve(fn()))).toBe(1);
+    const secs = JSON.parse(readFileSync(s.file, "utf-8")).sections as { entryIds: string[] }[];
+    expect(secs.flatMap((x) => x.entryIds)).not.toContain("kb-alpha-gone000");
+  });
+
+  it("does not count a domain whose render never ran (the writer is closing)", async () => {
+    const s = setup([digestSec("sec-alpha-real001", ["kb-alpha-aaaaaaa"]), digestSec("sec-alpha-delivered", [])]);
+    expect(await refreshStaleDigests(s.roots, () => Promise.resolve(undefined))).toBe(0);
+  });
+
   it("leaves a digest that matches the hub untouched", async () => {
     const s = setup([digestSec("sec-alpha-real001", ["kb-alpha-aaaaaaa"])]);
     const before = statSync(s.file).mtimeMs;

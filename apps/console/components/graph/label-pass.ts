@@ -4,6 +4,8 @@
  * state: the level tree, the text widths (measured lazily, once per id and font, only for labels that become eligible), the last
  * choice and the fades. The per-frame path allocates nothing: scratch sets and arrays are fields.
  */
+/** Opacity factor of a node label outside the search matches (matches the canvas SEARCH_DIM). */
+const SEARCH_LABEL_DIM = 0.2;
 import { LABEL_FADE_MS, LABEL_LEVELS, buildLabelTree, chooseLabels, eligibleAt, labelTop, parentChain, redactLines, stepLabelFades, type LabelCandidate, type LabelLevel, type LabelObstacle, type LabelTreeNode } from "@/src/core";
 
 export interface LabelNode {
@@ -53,6 +55,8 @@ export interface LabelFrame {
 	/** Disc radius in world units (the label sits just below it). */
 	radiusOf: (n: LabelNode) => number;
 	visible: ReadonlySet<string> | null;
+	/** Search matches: node labels outside it draw at `SEARCH_LABEL_DIM` (null = no search). */
+	highlight?: ReadonlySet<string> | null;
 	/** Stable identity while the groups are unchanged (the choice is recomputed only when it or geoVersion changes). */
 	groups: readonly GroupTitle[];
 	geoVersion: number;
@@ -223,7 +227,8 @@ export class LabelPass {
 			}
 			const hot = id === f.hoverId || id === f.selectedId;
 			ctx.font = `${hot ? Math.max(spec.weight, 600) : spec.weight} ${px}px ${f.fontFamily}`;
-			ctx.fillStyle = withAlpha(color, alpha * (hot ? 1 : spec.opacity));
+			const searchDim = !g && f.highlight && !f.highlight.has(id) && !hot ? SEARCH_LABEL_DIM : 1;
+			ctx.fillStyle = withAlpha(color, alpha * (hot ? 1 : spec.opacity) * searchDim);
 			for (const line of redactLines([text], f.privateView)) ctx.fillText(line, x, y);
 		}
 		ctx.restore();

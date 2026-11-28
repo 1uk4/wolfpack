@@ -73,6 +73,7 @@ import { createActivityStats } from "./activity/stats.js";
 import { createActivityDeriver } from "./activity/derive.js";
 import { ACTIVITY_BODY_LIMIT, createActivityIngest } from "./activity/ingest.js";
 import { createKbWriter, type KbCommitFaults } from "./kb-commits.js";
+import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import { createKbRevisions, type KbRetention } from "./kb-revisions.js";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
@@ -1251,6 +1252,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     });
     if (opts.socketPath === undefined) port = (server.address() as AddressInfo).port;
     revisions.start();
+    // After listen, not awaited: re-render any domain digest that lists a section or entry the hub no longer has (work-wolfpack-tykEfqy).
+    void refreshStaleDigests(roots, (fn) => kbWriter!.exclusive(fn)).catch((e) => console.error("hubd: stale digest refresh failed:", e));
     // After the KB writer, the bus and the link exist: a refused start (wolf lease, foreign lane) throws here and releases everything.
     curator = createCurator({ dataDir: opts.dataDir, roots, inboxRoot, receiptsRoot, commit: (a, r) => kbWriter!.commit(a, r), exclusive: (fn) => kbWriter!.exclusive(fn), emit: (d) => { bus.emit(d); derive.onSweep(d); }, options: { now: opts.now, ...opts.curator, ...(opts.curator?.autoRebuildPreview === true ? { onSplitDue: (domain: string, list: { id: string; count: number }[]) => rebuildRequester.onSplitDue(domain, list).then(() => undefined) } : {}) } });
     curator.start();

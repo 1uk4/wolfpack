@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { sweep } from "./sweep.js";
-import { writeSections } from "./sections.js";
+import { readSections, writeSections } from "./sections.js";
 import type { KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 
@@ -127,5 +127,36 @@ describe("sweep: logs parents whose direct entries outgrew the split threshold (
     const hits = notes.filter((m) => /a rebuild is due/.test(m));
     expect(hits).toHaveLength(1);
     expect(hits[0]).toContain("sec-snapjack-p (13)");
+  });
+});
+
+describe("sweep: never opens a section from a generic label (work-wolfpack-YFm2DWx)", () => {
+  let base: string;
+  let roots: KbRoots;
+  const VEC = [0.5, 0.5, 0.0];
+  const engine = {
+    call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }) => {
+      if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
+      return schema.parse({ title: "Shipped work log", kind: { type: "fact" }, summary: "Delivered", detail: "D", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+    }),
+    usage: { summarize: () => ({}) },
+  } as unknown as Engine;
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), "kb-generic-"));
+    roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
+    mkdirSync(join(roots.opsRoot, "inbox", "w1"), { recursive: true });
+    mkdirSync(join(roots.kbBase, "domains", "personal", "entries"), { recursive: true });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: VEC }))));
+  });
+  afterEach(() => { vi.unstubAllGlobals(); rmSync(base, { recursive: true, force: true }); });
+
+  it("does not create a top-level section titled Delivered from a cluster summary of 'Delivered'", async () => {
+    writeFileSync(join(roots.opsRoot, "inbox", "w1", "x-abc.md"),
+      ["---", "from: w1", "den_topic_id: work-wolfpack-Lu9c0ij", "change: create", "content_hash: sha256:abc", "prev_hash: null", "domain_hint: personal", "submitted: 2026-10-20T01:00:00Z", "---", "", "Delivered", ""].join("\n"));
+    const result = await sweep({ engine, roots, loadEntryVectors: async () => [] });
+    expect(result.errors).toBe(0);
+    const sections = readSections(roots);
+    expect(sections.length).toBeGreaterThan(0); // the entry still lands somewhere
+    expect(sections.map((s) => `${s.label} ${s.title}`.toLowerCase()).join(" ")).not.toContain("delivered");
   });
 });

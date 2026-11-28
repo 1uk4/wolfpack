@@ -56,7 +56,7 @@ import {
 import { graduationActionsFor, memoryActionsFor, registerThreadRunningCheck, unregisterThreadRunningCheck, THREAD_RUNNING_MESSAGE, type MemoryActions, type ThreadRunningCheck } from "../memory/actions.js";
 import { runningReasonFor } from "./graduation-busy.js";
 import { disposeMemoryEvents, memoryEventsFor, type MemoryEventBus } from "../memory/events.js";
-import { memoryActivityListener } from "./activity-memory.js";
+import { memoryActivityListener, startMemoryObserveBeat } from "./activity-memory.js";
 import { getPoolStats } from "../memory/consolidation.js";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
@@ -220,11 +220,15 @@ export class WolfServer {
     if (opts.den) this.memoryBus = memoryEventsFor(opts.den, opts.name);
     if (opts.den && opts.activity && this.memoryBus) {
       const den = opts.den;
-      this.unsubMemoryActivity = this.memoryBus.subscribe(memoryActivityListener(opts.activity, {
+      const mem = {
         wolf: opts.name,
         poolTokens: async () => (await getPoolStats(den)).tokens,
         capacity: opts.memoryConfig?.consolidation.threshold ?? 20000,
-      }));
+      };
+      const unsubBus = this.memoryBus.subscribe(memoryActivityListener(opts.activity, mem));
+      // Report the pool size at startup and every few minutes, so the console has a bar for a wolf that is quiet.
+      const stopBeat = startMemoryObserveBeat(opts.activity, mem);
+      this.unsubMemoryActivity = () => { unsubBus(); stopBeat(); };
     }
     this.homeId = `${this.name}/home`;
     this.gitInfo = new GitInfo(opts.gitCacheMs ?? 5000);

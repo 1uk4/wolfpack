@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MemoryEvent } from "@wolfpack/protocol";
-import { memoryActivityListener } from "./activity-memory.js";
+import { memoryActivityListener, startMemoryObserveBeat } from "./activity-memory.js";
 import type { ActivityDraft } from "./activity-publisher.js";
 
 const base = { wolf: "w", timestamp: "2026-11-27T00:00:00.000Z", domain: "personal" };
@@ -14,6 +14,25 @@ function rig(extra: { emit?: (d: ActivityDraft) => void; poolTokens?: () => Prom
   const l = memoryActivityListener({ emit: extra.emit ?? ((d) => void sent.push(d)) }, { wolf: "w", poolTokens: extra.poolTokens ?? (async () => 1234), capacity: 20000, now: () => t });
   return { sent, l, advance: (ms: number) => (t += ms) };
 }
+
+describe("memory-observe beat", () => {
+  it("reports the pool size and capacity at once and again every period, so a quiet wolf still has a bar", async () => {
+    vi.useFakeTimers();
+    try {
+      const sent: ActivityDraft[] = [];
+      const stop = startMemoryObserveBeat({ emit: (d) => void sent.push(d) }, { wolf: "w", poolTokens: async () => 777, capacity: 40000 }, 300_000);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual([{ verb: "memory-observe", actor: { kind: "wolf", wolf: "w" }, detail: { count: 777, capacity: 40000 } }]);
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(sent).toHaveLength(2);
+      stop();
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(sent).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("memory activity events", () => {
   it("observation -> memory-observe with pool size and capacity, at most one per 3 s", async () => {

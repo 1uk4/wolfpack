@@ -20,7 +20,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { SEEN_KEY, activityPanelBox, loadSeenUpTo, replayTargetIds, saveSeenUpTo, unseenCount, formatFeed, formatPool, memoryRows, pendingNotice, poolBars, relativeTime, resolveTab, tabItems, tabsFor, wolfColor, type ActivityTab, type FeedLine, type MemoryRow } from "@/src/core";
 import type { MemoryStatus } from "@wolfpack/client";
 import { fetchMemoryStatus } from "@/components/kb/kb-client";
-import { setKbHover, useKbLiveEvents } from "./kb-life-store";
+import { setKbHover, useKbLiveEvents, usePoolSeed } from "./kb-life-store";
 import { CuratorLine } from "./curator-line";
 import type { GraphCanvasRenderer } from "../graph-canvas.ts";
 import { liveSettingsOf, type OverlayHighlight } from "./live-overlay";
@@ -95,7 +95,8 @@ export function ActivityFeed({ renderer, settings }: { renderer: GraphCanvasRend
 	const memoryOn = live.memory;
 	const events = useKbLiveEvents(live.enabled && memoryOn);
 	const rows = useMemo(() => memoryRows(events), [events]);
-	const bars = useMemo(() => poolBars(events), [events]);
+	const poolSeedBars = usePoolSeed(live.enabled && memoryOn);
+	const bars = useMemo(() => poolBars(events, poolSeedBars), [events, poolSeedBars]);
 	const [savedTab, setSavedTab] = useState<string | null>(null);
 	const tab = resolveTab(savedTab, memoryOn);
 	const wolfNames = useMemo(() => [...new Set([...Object.keys(state.wolves), ...Object.keys(bars)])].sort(), [state.wolves, bars]);
@@ -284,7 +285,7 @@ export function ActivityFeed({ renderer, settings }: { renderer: GraphCanvasRend
 									<div className="flex items-center gap-2">
 										<span className="w-14 shrink-0 truncate text-foreground">{w}</span>
 										<span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted/60">
-											<span className="block h-full rounded-full" style={{ width: `${bar ? Math.min(100, (bar.count / Math.max(1, bar.capacity)) * 100) : 0}%`, background: wolfColor(w) }} />
+											<span className="block h-full rounded-full" style={{ width: `${bar ? Math.min(100, ((bar.count ?? 0) / Math.max(1, bar.capacity)) * 100) : 0}%`, background: wolfColor(w) }} />
 										</span>
 										<span className="shrink-0 tabular-nums text-muted-foreground">{formatPool(bar)}</span>
 									</div>

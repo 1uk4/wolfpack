@@ -21,6 +21,7 @@ export const ACTIVITY_DEFAULT_TTL_MS: Record<string, number> = {
   "subagent-finished": 60_000,
   "kb-read": 5 * 60_000,
   "wolf-online": 180_000, // 3x the 60 s wolf heartbeat
+  "memory-observe": 20 * 60_000, // 4x the 5 min pool beat; the hub keeps the last one per wolf for the console's bars
   "needs-you": 60 * 60_000,
   answered: 60_000,
 };

@@ -164,6 +164,20 @@ describe("presence store", () => {
   });
 });
 
+describe("memory pool presence", () => {
+  it("keeps each wolf's last memory-observe in the snapshot, whatever transient events follow", () => {
+    const store = createPresenceStore();
+    const w = (verb: string, wolf: string, detail?: object) => ev({ pack: "p", verb, ...(detail ? { detail } : {}) }, { kind: "wolf", wolf }) as ActivityEvent;
+    store.set(w("memory-observe", "hal", { count: 100, capacity: 40000 }));
+    store.set(w("memory-observe", "hal", { count: 200, capacity: 40000 }));
+    store.set(w("memory-observe", "jack", { count: 5, capacity: 20000 }));
+    store.set(w("memory-consolidate", "hal", { count: 3 }));
+    const seen = store.snapshot("p").wolves.filter((e) => e.event.verb === "memory-observe").map((e) => [e.event.actor.wolf, e.event.detail?.count]).sort();
+    expect(seen).toEqual([["hal", 200], ["jack", 5]]);
+    store.stop();
+  });
+});
+
 describe("wolf presence", () => {
   it("lists a wolf from its wolf-online heartbeat, expires it with the ttl, and drops it on wolf-offline", () => {
     let t = 1000;

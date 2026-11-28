@@ -16,6 +16,8 @@ const SLOT: Partial<Record<ActivityEvent["verb"], string>> = {
   "subagent-spawned": "subagent", "subagent-finished": "subagent",
   "owner-viewing": "viewing",
   "wolf-online": "wolf", "wolf-offline": "wolf",
+  // the wolf's last memory pool reading: the console seeds its Memory tab bars from the snapshot, whatever transient events followed
+  "memory-observe": "memory",
 };
 
 const keyOf = (e: ActivityEvent): string => {

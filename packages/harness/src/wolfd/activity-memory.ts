@@ -20,6 +20,23 @@ export interface MemoryActivityOptions {
   now?: () => number;
 }
 
+/** How often a wolf restates its pool size when nothing is being observed (the hub keeps the last one for the console's bars). */
+export const MEMORY_OBSERVE_BEAT_MS = 5 * 60_000;
+
+/** Report the pool size now and every `periodMs` (unref'd; best effort, never throws). Returns stop. */
+export function startMemoryObserveBeat(pub: Pick<ActivityPublisher, "emit">, o: Pick<MemoryActivityOptions, "wolf" | "poolTokens" | "capacity">, periodMs = MEMORY_OBSERVE_BEAT_MS): () => void {
+  const beat = () => {
+    o.poolTokens().then(
+      (tokens) => { try { pub.emit({ verb: "memory-observe", actor: { kind: "wolf", wolf: o.wolf }, detail: { count: Math.max(0, Math.round(tokens)), capacity: o.capacity } }); } catch { /* ignore */ } },
+      () => {},
+    );
+  };
+  try { beat(); } catch { /* ignore */ }
+  const timer = setInterval(() => { try { beat(); } catch { /* ignore */ } }, periodMs);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
 export function memoryActivityListener(pub: Pick<ActivityPublisher, "emit">, o: MemoryActivityOptions): (ev: MemoryEvent) => void {
   const now = o.now ?? Date.now;
   const actor = { kind: "wolf" as const, wolf: o.wolf };

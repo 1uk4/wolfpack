@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import type { ActivityEvent } from "@wolfpack/protocol";
-import { foldEvents, isKbVerb, type KbLogFocus, type KbLogRow, type KbPendingItem } from "@/src/core";
+import { foldEvents, isKbVerb, poolSeed, type PoolBar, type KbLogFocus, type KbLogRow, type KbPendingItem } from "@/src/core";
 import { acquireLiveFeed, injectLiveAction, onLiveAction } from "./live-store";
 
 const MAX_EVENTS = 600;
@@ -53,6 +53,23 @@ export function useKbLiveEvents(enabled = true): { event: ActivityEvent; at: num
 		};
 	}, [enabled]);
 	return events;
+}
+
+/** Each wolf's last pool reading from the hub's presence snapshot (read on connect and on every resync), so a bar shows on page load, not only after a live observe. */
+export function usePoolSeed(enabled = true): Record<string, PoolBar> {
+	const [seed, setSeed] = useState<Record<string, PoolBar>>({});
+	useEffect(() => {
+		if (!enabled) return;
+		const release = acquireLiveFeed();
+		const off = onLiveAction((a) => {
+			if (a.type === "snapshot") setSeed((cur) => ({ ...cur, ...poolSeed(a.snapshot) }));
+		});
+		return () => {
+			off();
+			release();
+		};
+	}, [enabled]);
+	return seed;
 }
 
 // ── reset bus: the demo ending clears the log rows and the map's KB state ──

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ActivityEvent } from "@wolfpack/protocol";
-import { curatorCounts, curatorText, formatPool, memoryRows, pendingNotice, poolBars, resolveTab, tabItems, tabsFor, type FeedLine } from "../../../src/core/index.ts";
+import { curatorCounts, curatorText, formatPool, memoryRows, pendingNotice, poolBars, poolSeed, resolveTab, tabItems, tabsFor, type FeedLine } from "../../../src/core/index.ts";
 
 let n = 0;
 const ev = (verb: string, o: Partial<ActivityEvent> = {}): ActivityEvent => ({ v: 1, id: `m${++n}`, pack: "p", ts: 0, ttlMs: 1000, actor: { kind: "wolf", wolf: "jack" }, verb, ...o }) as ActivityEvent;
@@ -54,6 +54,18 @@ describe("pool bars", () => {
 		assert.equal(formatPool({ count: 8600, capacity: 40000 }), "8.6k of 40k");
 		assert.equal(formatPool({ count: 950, capacity: 40000 }), "950 of 40k");
 		assert.equal(formatPool(undefined), "–");
+	});
+
+	it("shows '– of 40k' for a wolf whose capacity is known but whose count is not", () => {
+		assert.equal(formatPool({ capacity: 40000 }), "– of 40k");
+	});
+
+	it("starts from the hub's presence snapshot, and a live observe replaces the seeded bar (the newest wins)", () => {
+		const entry = (wolf: string, count: number) => ({ event: ev("memory-observe", { actor: { kind: "wolf", wolf }, detail: { count, capacity: 40000 } }), expiresAt: 9 });
+		const seed = poolSeed({ v: 1, pack: "p", at: 0, wolves: [entry("hal", 500), entry("jack", 100), { event: ev("wolf-online", { actor: { kind: "wolf", wolf: "x" } }), expiresAt: 9 }], threads: [], subagents: [], owner: [] });
+		assert.deepEqual(seed, { hal: { count: 500, capacity: 40000 }, jack: { count: 100, capacity: 40000 } });
+		const bars = poolBars([at(ev("memory-observe", { detail: { count: 900, capacity: 40000 } }), 1)], seed);
+		assert.deepEqual(bars, { hal: { count: 500, capacity: 40000 }, jack: { count: 900, capacity: 40000 } });
 	});
 });
 

@@ -5,7 +5,7 @@
  *   pendingNotice(p)     the stuck-saves warning line from the wolf's memory status;
  *   tabsFor / resolveTab / tabItems   the All / KB / Memory tabs; the graph's Memory switch (`live.memory`) removes the tab and the rows.
  */
-import type { ActivityEvent } from "@wolfpack/protocol";
+import type { ActivityEvent, PresenceSnapshot } from "@wolfpack/protocol";
 import type { FeedLine } from "./feed.ts";
 
 export interface MemoryRow {
@@ -58,11 +58,17 @@ export function memoryRows(events: readonly { event: ActivityEvent; at: number }
 	return rows.map(({ promotes: _p, ...r }) => r).sort((a, b) => b.at - a.at);
 }
 
-export interface PoolBar { count: number; capacity: number }
+/** `count` is absent when the wolf's pool size is not known yet (only its threshold is). */
+export interface PoolBar { count?: number; capacity: number }
 
-/** The latest memory-observe per wolf: pool tokens (`count`) against the consolidation threshold (`capacity`). */
-export function poolBars(events: readonly { event: ActivityEvent; at: number }[]): Record<string, PoolBar> {
-	const out: Record<string, PoolBar> = {};
+/** Each wolf's last memory-observe as the hub's presence snapshot holds it: the bars a page shows before any live observe arrives. */
+export function poolSeed(snap: PresenceSnapshot): Record<string, PoolBar> {
+	return poolBars(snap.wolves.map((w) => ({ event: w.event, at: 0 })));
+}
+
+/** The latest memory-observe per wolf: pool tokens (`count`) against the consolidation threshold (`capacity`). `seed` is the starting point; live events replace it, the newest wins. */
+export function poolBars(events: readonly { event: ActivityEvent; at: number }[], seed: Record<string, PoolBar> = {}): Record<string, PoolBar> {
+	const out: Record<string, PoolBar> = { ...seed };
 	for (const { event: e } of events) {
 		const wolf = e.actor.wolf;
 		const d = e.detail;
@@ -74,9 +80,9 @@ export function poolBars(events: readonly { event: ActivityEvent; at: number }[]
 
 const tokens = (n: number) => (n >= 1000 ? `${(Math.round(n / 100) / 10).toString().replace(/\.0$/, "")}k` : `${Math.round(n)}`);
 
-/** "8.6k of 40k"; "–" until the wolf's first observe. */
+/** "8.6k of 40k"; "– of 40k" when only the threshold is known; "–" for a wolf with no reading. */
 export function formatPool(p: PoolBar | undefined): string {
-	return p ? `${tokens(p.count)} of ${tokens(p.capacity)}` : "–";
+	return p ? `${p.count === undefined ? "–" : tokens(p.count)} of ${tokens(p.capacity)}` : "–";
 }
 
 const duration = (ms: number) => {

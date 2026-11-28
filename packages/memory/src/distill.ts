@@ -275,12 +275,17 @@ export async function distillTopic(engine: Engine, input: DistillInput): Promise
     }
   }
   // Still there after the corrective retries: status chatter is not knowledge, so the lines go (History and code fences stay).
-  contributions = contributions.map((c) => (isFeature(c) ? c : { ...c, body: dropDeployStatusLines(cleanBody(c.summary, c.body)) }));
+  const warnings: string[] = [];
+  const stillFlagged = statusOf(contributions);
+  if (stillFlagged.length) {
+    contributions = contributions.map((c) => (isFeature(c) ? c : { ...c, body: dropDeployStatusLines(cleanBody(c.summary, c.body)) }));
+    const removed = stillFlagged.length - statusOf(contributions).length;
+    if (removed > 0) warnings.push(`dropped ${removed} deploy-status line(s): "${stillFlagged[0].slice(0, 60)}"`);
+  }
 
   // Deterministic strip, ids, title line. Slugs stay unique; the first keeps the topic id.
   const seen = new Set<string>();
   const outputs: DistilledContribution[] = [];
-  const warnings: string[] = [];
   // With a standing feature, the topic id belongs to the feature's contribution.
   let plain = standing ? 1 : 0;
   let featureSeen = false;

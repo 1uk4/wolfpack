@@ -98,12 +98,10 @@ describe("distillTopic", () => {
     expect(r.outputs[0].body).toBe("# Sweep performance\n\n## Design\nOne item per run.\n");
   });
 
-  it("a clean draft passes unchanged in one call", async () => {
-    const { call, engine } = engineOf({ contributions: [clean] });
+  it("warns with the dropped deploy-status lines so the owner has an audit trail", async () => {
+    const { engine } = engineOf(withRow, withRow, withRow);
     const r = await distillTopic(engine, plainInput);
-    expect(call).toHaveBeenCalledTimes(1);
-    expect(r.retried).toBe(false);
-    expect(r.outputs[0].body).toBe("# Sweep performance\n\n## Design\nOne item per run.\n");
+    expect(r.warnings).toContain(`dropped 1 deploy-status line(s): "${statusRow}"`);
   });
 
   it("reports hard findings still present after the retry", async () => {

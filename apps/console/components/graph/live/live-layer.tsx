@@ -254,7 +254,7 @@ export function LiveGraphLayer({ renderer, settings }: { renderer: GraphCanvasRe
 				<div
 					ref={cardRef}
 					className={`absolute w-56 rounded-[11px] border border-border/50 bg-background/70 p-2.5 text-xs shadow-lg backdrop-blur-md ${shown.pinned ? "pointer-events-auto" : ""}`}
-					style={{ left: flip ? undefined : shown.hit.sx + 14, right: flip ? shown.width - shown.hit.sx + 14 : undefined, top: shown.hit.item.kind === "you" ? Math.max(8, shown.hit.sy - 96) : Math.max(8, shown.hit.sy - 14) }}
+					style={{ left: flip ? undefined : shown.hit.sx + 14, right: flip ? shown.width - shown.hit.sx + 14 : undefined, top: Math.max(8, shown.hit.sy - 14) }}
 				>
 					<div className="flex items-start justify-between gap-2">
 						{shown.card.title !== "" && <div className="min-w-0 truncate text-[13px] font-medium text-foreground">{shown.card.title}</div>}

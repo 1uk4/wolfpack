@@ -135,22 +135,6 @@ describe("live map model v2", () => {
 		assert.deepEqual(replacedCalls, [["work:ELzLSkV"], []], "archived: the normal dot comes back");
 	});
 
-	it("the you badge sits bottom-centre in screen space and never moves with pan or zoom", () => {
-		send("thread-active", feature);
-		run(0.1);
-		items();
-		const size = { w: 800, h: 600 };
-		const a = o.screenGeometry(host, { x: 0, y: 0, k: 1 }, size)!.badge;
-		assert.equal(a.x, 400);
-		assert.ok(a.y > 500 && a.y < 600 - a.r, `bottom-centre with a margin (${a.y})`);
-		const b = o.screenGeometry(host, { x: -300, y: 120, k: 2.5 }, size)!.badge;
-		assert.deepEqual([b.x, b.y], [a.x, a.y]);
-		const arcs: number[][] = [];
-		const ctx = new Proxy({}, { get: (_t, p) => (p === "arc" ? (x: number, y: number, r: number) => arcs.push([x, y, r]) : () => undefined), set: () => true }) as unknown as CanvasRenderingContext2D;
-		o.drawScreen(ctx, host, { x: -300, y: 120, k: 2.5 }, size, 0);
-		assert.deepEqual(arcs[0]!.slice(0, 2), [a.x, a.y], "the badge is drawn there");
-	});
-
 	it("the camera target of a feature thread is its hub's work node, and of a home thread the wolf's domain", () => {
 		send("thread-active", feature);
 		run(0.1);

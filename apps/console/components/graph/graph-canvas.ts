@@ -2489,9 +2489,8 @@ export class GraphCanvasRenderer {
 
 		// 7c. Live overlay: wolves, satellites, trails, pulses, rings (same camera; nothing when it has no data).
 		this.guardOverlay((o) => o.draw(ctx, this.overlayHost(), k, performance.now()), undefined);
-		// 7d. The overlay's screen-space pass (the you badge): device scale only, no camera.
+		// 7d. Back to device scale (no camera) for the passes below.
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-		this.guardOverlay((o) => o.drawScreen?.(ctx, this.overlayHost(), this.transform, { w, h }, performance.now()), undefined);
 
 		const labelZe = effectiveZoom(1 / ratio, settings.labelZoom);
 		this.lastLabelZe = labelZe;

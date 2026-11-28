@@ -230,6 +230,27 @@ export function scrubDeployStatus(text: string): string {
   return kept.join("\n") + history;
 }
 
+/** Every prose line of the current-state part (before `## History`, outside code fences) the deploy-status lint flags. */
+export function deployStatusLines(text: string): string[] {
+  return proseLines(splitHistory(text).main).filter(hasDeployStatus).map((l) => l.trim());
+}
+
+/**
+ * Last resort after `scrubDeployStatus`: drop each whole line the lint still flags (a table row, a line whose
+ * phrase sits in inline code). Status chatter is not knowledge. History and code fences are left alone.
+ */
+export function dropDeployStatusLines(text: string): string {
+  const { main, history } = splitHistory(text);
+  let fenced = false;
+  const kept: string[] = [];
+  for (const l of main.split("\n")) {
+    if (/^\s*```/.test(l)) { fenced = !fenced; kept.push(l); continue; }
+    if (!fenced && hasDeployStatus(l)) continue;
+    kept.push(l);
+  }
+  return kept.join("\n") + history;
+}
+
 export function lintKnowledge(input: LintInput): LintFinding[] {
   const findings: LintFinding[] = [];
   const add = (code: LintCode, message: string, sample?: string) =>

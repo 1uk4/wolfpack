@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { lintKnowledge, brokenLinks, wikilinkTargets, stripBrokenLinks, stripProperties, stripLedeRepeat, stripDetailHeading, splitHistory, hardFindings, describeFindings, scrubDeployStatus } from "./knowledgeLint.js";
+import { lintKnowledge, brokenLinks, wikilinkTargets, stripBrokenLinks, stripProperties, stripLedeRepeat, stripDetailHeading, splitHistory, hardFindings, describeFindings, scrubDeployStatus, deployStatusLines, dropDeployStatusLines } from "./knowledgeLint.js";
 
 const codes = (body: string, extra: Partial<Parameters<typeof lintKnowledge>[0]> = {}) =>
   lintKnowledge({ body, ...extra }).map((f) => f.code);
@@ -151,6 +151,14 @@ describe("empty wikilink targets", () => {
   it("brokenLinks flags them, wikilinkTargets skips them", () => {
     expect(brokenLinks("a [[]] b [[ ]]", new Set())).toEqual([""]);
     expect(wikilinkTargets("a [[]] b [[ ]]")).toEqual([]);
+  });
+});
+
+describe("dropDeployStatusLines", () => {
+  it("drops a flagged table row the sentence scrub leaves, keeping fences and History", () => {
+    const body = "Intro.\n| Status | deployed to the VPS |\n| Budget | 40s |\n```\nShipped: x\n```\n## History\n- Deployed to the VPS\n";
+    expect(deployStatusLines(body)).toEqual(["| Status | deployed to the VPS |"]);
+    expect(dropDeployStatusLines(body)).toBe("Intro.\n| Budget | 40s |\n```\nShipped: x\n```\n## History\n- Deployed to the VPS\n");
   });
 });
 

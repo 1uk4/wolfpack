@@ -23,6 +23,7 @@ import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftRightIcon, MessageCircleQuestionIcon, ChevronDownIcon, ChevronUpIcon, MicIcon } from "lucide-react";
 import { Hint } from "@/components/ui/hint";
+import { FocusThreadButton } from "@/components/chat-bar/focus-button";
 import { SubagentBadges } from "@/components/chat-bar/subagent-badges";
 import { cn } from "@/lib/utils";
 import { BrailleSpinner } from "@/components/shell/braille-spinner";
@@ -783,6 +784,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				{!minimized && !sheet && chipRow}
 				<div className="relative flex items-center gap-1 px-1.5">
 					{chip}
+					<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} className="min-h-11 min-w-11" />
 					{!sheet && !minimized && !vizOn && <DenStrip inline swap={denSwap} onSwap={onDenSwap} open={BAR_EXTRAS.switcher ? switcher : null} setOpen={setSwitcher} />}
 					{sheet && badge}
 					{working && <span data-testid="chat-bar-working" className="font-ui text-xs text-muted-foreground">working…</span>}
@@ -852,6 +854,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				{chipRow}
 				<div className="flex items-center gap-1 px-1.5 pt-1">
 					{chip}
+					<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
 					{working && <span data-testid="chat-bar-working" className="font-ui text-xs text-muted-foreground">working…</span>}
 					<div className="ml-auto flex items-center gap-0.5">{compact ? <BarOverflow>{deskControls}</BarOverflow> : deskControls}</div>
 				</div>

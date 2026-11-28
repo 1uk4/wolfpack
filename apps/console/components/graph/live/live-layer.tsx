@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { pickComposerAnchor, trackSettle, SETTLE_FRAMES, SETTLE_MAX_FRAMES, type Anchor, type SettleState } from "@/src/core";
+import { FOCUS_THREAD_EVENT, parseFocusThread } from "@/src/core";
 import { BellIcon, ExternalLinkIcon, XIcon } from "lucide-react";
 import { threadHref } from "@/src/core";
 import { kbdEventForAction, featureOfThread, type RosterThread } from "@/src/core";
@@ -183,66 +183,45 @@ export function LiveGraphLayer({ renderer, settings }: { renderer: GraphCanvasRe
 		overlayRef.current?.setAttached(att ? { wolf: att.wolf, threadId: att.threadId } : null);
 	}, [renderer, att?.wolf, att?.threadId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-	// The floating chat's rect (the you badge sits above it): measured on resize / scroll / size change / bar toggles, never per frame.
-	// Absent or hidden (collapsed, phone with it closed): null, and the badge falls back to bottom-centre of the canvas.
-	const minimized = attachedApi?.minimized ?? false;
+	// "Focus thread" (chat bar button, or the /graph?focusThread= link from another page): ease the camera to the thread's node.
 	const pathname = usePathname();
+	const focusParam = useSearchParams()?.get("focusThread") ?? null;
+	const focusThread = useCallback(
+		(ref: { wolf: string; threadId: string }): boolean => {
+			const o = overlayRef.current;
+			if (!renderer || !o) return false;
+			const id = o.threadFocusId(ref, (n) => renderer.nodesOnMap([n]).has(n));
+			if (!id) return false;
+			const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+			return renderer.focusOn([id], 3, !reduce);
+		},
+		[renderer],
+	);
 	useEffect(() => {
-		const wrap = wrapRef.current;
-		if (!renderer || !wrap) return;
-		let bar: Element | null = null;
-		let ro: ResizeObserver | null = null;
-		let last: Anchor | null = null; // a hidden / mid-mount element reads 0,0: keep the last good anchor instead (see pickComposerAnchor)
-		let settle: SettleState = { anchor: null, still: 0 };
+		const on = (e: Event) => {
+			const ref = (e as CustomEvent<{ wolf: string; threadId: string }>).detail;
+			if (ref) focusThread(ref);
+		};
+		window.addEventListener(FOCUS_THREAD_EVENT, on);
+		return () => window.removeEventListener(FOCUS_THREAD_EVENT, on);
+	}, [focusThread]);
+	useEffect(() => {
+		const ref = parseFocusThread(focusParam);
+		if (!ref || !renderer) return;
 		let frames = 0;
-		let loop = 0;
-		const EMPTY = { left: 0, top: 0, width: 0, height: 0 };
-		// The icon slides (left/top transition) and a ResizeObserver never fires for a move: after any trigger, re-read every frame until the anchor holds still.
-		const tick = () => {
-			loop = 0;
-			read();
-			settle = trackSettle(settle, last);
-			if (settle.still < SETTLE_FRAMES && ++frames < SETTLE_MAX_FRAMES) loop = requestAnimationFrame(tick);
-		};
-		const kick = () => {
-			frames = 0;
-			settle = { anchor: null, still: 0 };
-			if (!loop) loop = requestAnimationFrame(tick);
-		};
-		const read = () => {
-			const el = document.querySelector('[data-testid="chat-bar"]');
-			if (el !== bar) {
-				ro?.disconnect();
-				bar = el;
-				if (el && typeof ResizeObserver !== "undefined") {
-					ro ??= new ResizeObserver(() => measure());
-					ro.observe(el);
-				}
+		let raf = 0;
+		const attempt = () => {
+			// The live feed and node data arrive after mount: retry a few seconds, then clear the param either way.
+			if (focusThread(ref) || ++frames > 240) {
+				routerRef.current.replace(pathname ?? "/graph");
+				return;
 			}
-			last = pickComposerAnchor(wrap.getBoundingClientRect(), [el && getComputedStyle(el).visibility === "hidden" ? EMPTY : el?.getBoundingClientRect()], last);
-			overlayRef.current?.setComposerRect(last);
+			raf = requestAnimationFrame(attempt);
 		};
-		const measure = () => {
-			kick();
-			read();
-		};
-		ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => measure()) : null;
-		ro?.observe(wrap);
-		measure();
-		window.addEventListener("resize", measure);
-		window.addEventListener("scroll", measure, true);
-		const vv = window.visualViewport; // the phone keyboard resizes / scrolls the visual viewport only
-		vv?.addEventListener("resize", measure);
-		vv?.addEventListener("scroll", measure);
-		return () => {
-			cancelAnimationFrame(loop);
-			vv?.removeEventListener("resize", measure);
-			vv?.removeEventListener("scroll", measure);
-			ro?.disconnect();
-			window.removeEventListener("resize", measure);
-			window.removeEventListener("scroll", measure, true);
-		};
-	}, [renderer, att?.wolf, att?.threadId, minimized, pathname]);
+		attempt();
+		return () => cancelAnimationFrame(raf);
+	}, [focusParam, renderer, focusThread, pathname]);
+
 
 	// A pinned card closes on any press outside it.
 	useEffect(() => {

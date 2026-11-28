@@ -120,9 +120,5 @@ describe("live trails, end to end through the console path", () => {
 		const link = rec.strokes.filter((s) => s.dash && Math.hypot(s.to[0] - work.x, s.to[1] - work.y) < 0.5);
 		assert.equal(link.length, 1, "bound thread links to its work node");
 		assert.ok(alphaOfStyle(link[0]!.style) >= 0.4, `thread link alpha ${link[0]!.style}`);
-
-		// The you badge links only to the floating chat's thread: viewing an entry draws no link (work-wolfpack-mnAxvBe).
-		const geo = o.screenGeometry(host, { x: 0, y: 0, k: K }, { w: 4000, h: 4000 })!;
-		assert.deepEqual(geo.links, [], "no link to the viewed entry");
 	});
 });

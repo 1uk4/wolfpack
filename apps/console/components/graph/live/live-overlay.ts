@@ -24,7 +24,7 @@ import {
 	type LiveState,
 	type LiveTarget,
 } from "@/src/core";
-import { activeFocus, isFocusNode, touchFocus, type FocusTouch, hubWorkNodeId, ownerThreadKey, subagentTaskNodeId, targetNodeId, treePathOf, threadKey, threadSlugOf, youLinkTarget, effectiveWolfColor, wolfColorTokens } from "@/src/core";
+import { activeFocus, isFocusNode, touchFocus, type FocusTouch, hubWorkNodeId, ownerThreadKey, subagentTaskNodeId, targetNodeId, treePathOf, threadKey, threadSlugOf, threadFocusNode, effectiveWolfColor, wolfColorTokens } from "@/src/core";
 import { WOLF_HEAD_BOX, WOLF_HEAD_PATH } from "@/components/shell/wolf-head-path";
 import { AMBER, EFFECTS, rgba, safeArc, safeZoom } from "./live-effects";
 import { floatOffset, nameHash } from "./live-float";
@@ -102,9 +102,8 @@ const FLOAT_WOLF_PX = 3.5;
 const HUB_R = 7.5;
 /** The launch burst when a subagent leaves its hub (ms). */
 const LAUNCH_MS = 900;
-/** The you badge (screen px): radius, gap above the composer's top edge, and its margin off the canvas bottom when there is no composer. */
+/** The you badge (screen px): radius and its margin off the canvas bottom (it sits bottom-centre). */
 const YOU_BADGE_R = 13;
-const YOU_GAP = 10;
 const YOU_FALLBACK_MARGIN = 28;
 const YOU_ACCENT = "#7aa2ff";
 const PULSE_R = 8;
@@ -182,9 +181,8 @@ const DIM_FILL = "#8b9099";
 let userPath: Path2D | null = null;
 /** lucide user, in its 24 x 24 box. */
 const userGlyph = (): Path2D => (userPath ??= new Path2D("M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"));
-/** The you badge (screen px) and its links, as the renderer and tests see them. `x,y` is where a link ends (the target, or the canvas edge when `arrow`). */
-export interface YouLink { kind: "chat"; x: number; y: number; arrow: boolean; angle: number }
-export interface YouGeometry { badge: { x: number; y: number; r: number }; links: YouLink[] }
+/** The you badge (screen px), as the renderer and tests see it. */
+export interface YouGeometry { badge: { x: number; y: number; r: number } }
 let botPath: Path2D | null = null;
 /** lucide bot, in its 24 x 24 box: the sub-agent glyph. */
 const botGlyph = (): Path2D => (botPath ??= new Path2D("M4 10a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 8V4H8M2 14h2M20 14h2M15 13v2M9 13v2"));
@@ -271,7 +269,6 @@ export class LiveOverlay {
 	private itemsOut: OverlayItem[] = [];
 	private threadItems = new Map<string, OverlayItem>();
 	private trailRef = new Map<string, TrailRef>();
-	private composer: { x: number; y: number; w: number; h: number } | null = null;
 	private badge: { x: number; y: number; r: number } | null = null;
 	/** Wolf colour keys as the roster has them (name -> palette key); resolved to the theme's accent when drawn. */
 	private wolfColors = new Map<string, string>();
@@ -931,95 +928,31 @@ export class LiveOverlay {
 		void m;
 	}
 
-	/** The world point the you badge links to: the floating chat's attached thread only (no viewed-entry link, no history of earlier chats). */
-	private youLink(): Pt | null {
-		const p = youLinkTarget(this.attached, this.featureItems.values(), (w) => this.wolfItems.get(w));
-		return p ? { x: p.x, y: p.y } : null;
-	}
-
-	/** The floating chat's rect in the graph's own screen coordinates (live-layer measures it once per change); null = no composer. */
-	setComposerRect(r: { x: number; y: number; w: number; h: number } | null): void {
-		const c = this.composer;
-		if (c === r || (c && r && c.x === r.x && c.y === r.y && c.w === r.w && c.h === r.h)) return;
-		this.composer = r ? { ...r } : null;
-		this.requestFrame();
-	}
-
 	/**
-	 * The you badge and its links in SCREEN px (independent of the camera): the badge sits just above the composer's top edge, centred on it,
-	 * else bottom-centre of the canvas. A link ends at its target's screen position, or at the canvas edge with `arrow` when that is off screen.
-	 * Reads the item indexes of the last frame's `items()`.
+	 * The graph node the camera flies to for a chat's thread: its feature node, else its bound task, else the wolf's domain; null when none is on the map.
+	 * `has` says which node ids are on the map.
 	 */
+	threadFocusId(ref: AttachedRef, has: (nodeId: string) => boolean): string | null {
+		const t = this.state.threads[threadKey(ref.wolf, ref.threadId)];
+		return threadFocusNode(t, has, this.wolfMeta.get(ref.wolf)?.dom);
+	}
+
+	/** The you badge in SCREEN px (independent of the camera): bottom-centre of the canvas. */
 	screenGeometry(host: OverlayHost, tr: { x: number; y: number; k: number }, size: { w: number; h: number }): YouGeometry | null {
 		if (!this.settings.enabled || Object.keys(this.state.wolves).length === 0) return null;
-		const c = this.composer;
 		const r = YOU_BADGE_R;
-		const badge = c ? { x: c.x + c.w / 2, y: c.y - YOU_GAP - r, r } : { x: size.w / 2, y: size.h - YOU_FALLBACK_MARGIN - r, r };
+		const badge = { x: size.w / 2, y: size.h - YOU_FALLBACK_MARGIN - r, r };
 		this.badge = badge;
-		const chat = this.youLink();
-		const links: YouLink[] = [];
-		for (const [kind, p] of [["chat", chat]] as const) {
-			if (!p) continue;
-			const tx = p.x * tr.k + tr.x;
-			const ty = p.y * tr.k + tr.y;
-			const pad = 6;
-			if (tx >= pad && tx <= size.w - pad && ty >= pad && ty <= size.h - pad) {
-				links.push({ kind, x: tx, y: ty, arrow: false, angle: Math.atan2(ty - badge.y, tx - badge.x) });
-				continue;
-			}
-			const dx = tx - badge.x;
-			const dy = ty - badge.y;
-			let t = 1;
-			if (dx > 0) t = Math.min(t, (size.w - pad - badge.x) / dx);
-			else if (dx < 0) t = Math.min(t, (pad - badge.x) / dx);
-			if (dy > 0) t = Math.min(t, (size.h - pad - badge.y) / dy);
-			else if (dy < 0) t = Math.min(t, (pad - badge.y) / dy);
-			links.push({ kind, x: badge.x + dx * t, y: badge.y + dy * t, arrow: true, angle: Math.atan2(dy, dx) });
-		}
-		return { badge, links };
+		return { badge };
 	}
 
-	/** Screen-space pass (renderer calls it after `draw`, with the context at device scale): the you badge and its soft dashed links. */
+	/** Screen-space pass (renderer calls it after `draw`, with the context at device scale): the you badge. */
 	drawScreen(ctx: CanvasRenderingContext2D, host: OverlayHost, tr: { x: number; y: number; k: number }, size: { w: number; h: number }, now: number): void {
 		const g = this.screenGeometry(host, tr, size);
 		if (!g) return;
-		const reduced = this.reduced;
 		ctx.save();
 		try {
 			const { badge } = g;
-			ctx.lineCap = "round";
-			for (const l of g.links) {
-				const sx = badge.x;
-				const sy = badge.y - badge.r;
-				const dx = l.x - sx;
-				const dy = l.y - sy;
-				const len = Math.hypot(dx, dy) || 1;
-				// A soft bend: the control point sits off the midpoint, perpendicular to the line.
-				const cx = sx + dx / 2 - (dy / len) * len * 0.15;
-				const cy = sy + dy / 2 + (dx / len) * len * 0.15;
-				const a = 0.6;
-				ctx.strokeStyle = rgba(YOU_ACCENT, a);
-				ctx.lineWidth = 1.4;
-				ctx.setLineDash([5, 5]);
-				ctx.lineDashOffset = reduced ? 0 : -(now / 60) % 10; // a slow crawl toward the target; still under reduced motion
-				ctx.beginPath();
-				ctx.moveTo(sx, sy);
-				ctx.quadraticCurveTo(cx, cy, l.x, l.y);
-				ctx.stroke();
-				ctx.setLineDash([]);
-				if (l.arrow) {
-					// Pointing along the way out: the angle of the end of the curve.
-					const ang = Math.atan2(l.y - cy, l.x - cx);
-					const h = 7;
-					ctx.beginPath();
-					ctx.moveTo(l.x, l.y);
-					ctx.lineTo(l.x - Math.cos(ang - 0.45) * h, l.y - Math.sin(ang - 0.45) * h);
-					ctx.moveTo(l.x, l.y);
-					ctx.lineTo(l.x - Math.cos(ang + 0.45) * h, l.y - Math.sin(ang + 0.45) * h);
-					ctx.strokeStyle = rgba(YOU_ACCENT, Math.min(0.9, a + 0.25));
-					ctx.stroke();
-				}
-			}
 			// The badge: a round plate with a soft glow and the lucide user glyph.
 			ctx.shadowColor = rgba(YOU_ACCENT, 0.55);
 			ctx.shadowBlur = 10;

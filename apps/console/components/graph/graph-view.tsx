@@ -32,7 +32,7 @@ import { startCursor, type RouteCursor } from "@/src/core";
 import type { RouteNavModel } from "./graph-route-nav.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { HomeIcon, SearchIcon, WaypointsIcon } from "lucide-react";
+import { EyeOffIcon, HomeIcon, SearchIcon, WaypointsIcon } from "lucide-react";
 import {
 	GRAPH_CAMERA_KEY,
 	describeNode,
@@ -211,6 +211,19 @@ export function GraphChromeRow({
 						</button>
 					</Hint>
 				)}
+				<Hint label="Private" side="top">
+					<button
+						type="button"
+						aria-label="Private"
+						aria-pressed={settings.privateView}
+						onClick={() => changeSettings((cur) => ({ ...cur, privateView: !cur.privateView }))}
+						className={`relative flex size-9 items-center justify-center rounded-xl border bg-card/85 shadow-lg backdrop-blur transition-colors before:absolute before:-inset-[5px] before:content-[''] hover:bg-accent ${
+							settings.privateView ? "border-primary text-primary" : "text-muted-foreground hover:text-foreground"
+						}`}
+					>
+						<EyeOffIcon className="size-4" />
+					</button>
+				</Hint>
 				<GraphSettingsControl settings={settings} changeSettings={changeSettings} domains={domains} groups={groups} changeGroups={changeGroups} />
 			</div>
 		</>

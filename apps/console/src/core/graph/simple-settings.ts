@@ -1,7 +1,7 @@
 /**
  * The simple graph settings (work-wolfpack-H1OQNIh): the few controls the panel shows up front, expressed on top of the full
  * settings. Pure, no DOM. Everything here only READS and WRITES fields of GraphRenderSettings; the 25 detailed controls stay in
- * the panel's Advanced section and still win: after an Advanced edit the sliders and the preset control re-derive from the settings.
+ * the panel's Advanced section and still win: after an Advanced edit the sliders re-derive from the settings.
  *
  * SPREAD (0-100, default 50) drives the six physics forces together by one geometric factor f = 2^((n-50)/50), so 0 is half and
  * 100 is double today's defaults, and 50 is EXACTLY the defaults (f = 1; error 0). Each force moves with its own exponent:
@@ -118,64 +118,4 @@ export function labelsOn(s: GraphRenderSettings): boolean {
 export function setLabels(s: GraphRenderSettings, on: boolean): GraphRenderSettings {
 	if (!on) return { ...s, clusterLabels: false, labelZoom: LABEL_ZOOM_FLOOR };
 	return { ...s, clusterLabels: true, labelZoom: s.labelZoom <= LABEL_ZOOM_FLOOR ? DEFAULT_RENDER_SETTINGS.labelZoom : s.labelZoom };
-}
-
-// ─── Presets ─────────────────────────────────────────────────────────────────
-
-export type PresetId = "overview" | "by-domain" | "live";
-export const PRESET_IDS: readonly PresetId[] = ["overview", "by-domain", "live"];
-
-/**
- * What each preset sets (everything else is kept):
- *  - overview:  groupBy domain, all domains, labels on at the default zoom and size, regions on and soft (slider 50), spread medium (50).
- *  - by-domain: groupBy domain, cluster labels on, cluster pull doubled to 0.3 (tighter domain clusters); the rest as the user has it.
- *  - live:      the live overlay on, labels lighter (node labels size 2, only from zoom 0.35 in, cluster labels 12 px), cluster labels on.
- */
-export function applyPreset(id: PresetId, s: GraphRenderSettings): GraphRenderSettings {
-	const d = DEFAULT_RENDER_SETTINGS;
-	switch (id) {
-		case "overview":
-			return {
-				...s,
-				groupBy: "domain",
-				domain: null,
-				clusterLabels: true,
-				labelZoom: d.labelZoom,
-				labelSize: d.labelSize,
-				clusterLabelSize: d.clusterLabelSize,
-				regions: { ...softRegionsToTuning(50, s.regions), enabled: true },
-				physics: spreadToPhysics(50, s.physics),
-			};
-		case "by-domain":
-			return { ...s, groupBy: "domain", clusterLabels: true, physics: { ...s.physics, clusterPull: 0.3 } };
-		case "live":
-			return {
-				...s,
-				live: { ...s.live, enabled: true },
-				clusterLabels: true,
-				labelSize: 2,
-				labelZoom: 0.35,
-				clusterLabelSize: 12,
-			};
-	}
-}
-
-/** The fields a preset decides; two settings are "the same preset" when these match. */
-function projection(id: PresetId, s: GraphRenderSettings): unknown {
-	switch (id) {
-		case "overview":
-			return [s.groupBy, s.domain, s.clusterLabels, s.labelZoom, s.labelSize, s.clusterLabelSize, s.regions.enabled, s.regions.dilation, s.regions.blur, s.regions.edgeAlpha, s.physics.chargeStrength, s.physics.linkDistance, s.physics.gravity, s.physics.linkStrength, s.physics.clusterPull, s.physics.velocityDecay];
-		case "by-domain":
-			return [s.groupBy, s.clusterLabels, s.physics.clusterPull];
-		case "live":
-			return [s.live.enabled, s.clusterLabels, s.labelSize, s.labelZoom, s.clusterLabelSize];
-	}
-}
-
-/** The preset the settings currently match, or "custom" after any manual change to a field a preset sets. */
-export function detectPreset(s: GraphRenderSettings): PresetId | "custom" {
-	for (const id of PRESET_IDS) {
-		if (JSON.stringify(projection(id, applyPreset(id, s))) === JSON.stringify(projection(id, s))) return id;
-	}
-	return "custom";
 }

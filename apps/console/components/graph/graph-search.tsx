@@ -8,6 +8,7 @@
  * On a phone the box collapses to an icon; tapping it opens a full-width input with the list as a sheet.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BoxIcon, CheckSquare2Icon, FileTextIcon, FolderIcon, GlobeIcon, SearchIcon, StarIcon, XIcon } from "lucide-react";
 import type { KbGraphNode } from "@/src/core";
 import { searchNodes, stageLabel, wolfColor, workFullId } from "@/src/core";
@@ -15,7 +16,7 @@ import { searchNodes, stageLabel, wolfColor, workFullId } from "@/src/core";
 /** Rows shown at once; the rest are summarised as "+ N more". */
 export const MAX_SEARCH_ROWS = 8;
 
-export type SearchGroupName = "Work" | "Knowledge" | "Archived";
+export type SearchGroupName = "Work" | "Knowledge" | "Not on graph";
 
 export interface SearchRow {
 	/** The graph node id (`work:<id>`, `ent:<id>`, ...). */
@@ -56,7 +57,7 @@ export function buildSearchResults(onGraph: readonly KbGraphNode[], offGraph: re
 	const here = new Set(onGraph.map((n) => n.id));
 	const seen = new Set<string>();
 	const all = [...onGraph, ...offGraph].filter((n) => (seen.has(n.id) ? false : (seen.add(n.id), true)));
-	const buckets: Record<SearchGroupName, SearchRow[]> = { Work: [], Knowledge: [], Archived: [] };
+	const buckets: Record<SearchGroupName, SearchRow[]> = { Work: [], Knowledge: [], "Not on graph": [] };
 	for (const { node } of searchNodes(all, query)) {
 		const work = node.kind === "work";
 		const row: SearchRow = {
@@ -72,9 +73,9 @@ export function buildSearchResults(onGraph: readonly KbGraphNode[], offGraph: re
 			fullId: workFullId(node),
 		};
 		// Work that is not on the graph (archived or graduated, whatever its stage) goes last.
-		buckets[work ? (node.stage === "archived" || !row.onGraph ? "Archived" : "Work") : "Knowledge"].push(row);
+		buckets[work ? (!row.onGraph ? "Not on graph" : "Work") : "Knowledge"].push(row);
 	}
-	const names: SearchGroupName[] = ["Work", "Knowledge", "Archived"];
+	const names: SearchGroupName[] = ["Work", "Knowledge", "Not on graph"];
 	const total = names.reduce((n, g) => n + buckets[g].length, 0);
 	let left = MAX_SEARCH_ROWS;
 	const groups: SearchGroup[] = [];
@@ -253,7 +254,7 @@ export function GraphSearch({
 		</div>
 	);
 
-	return (
+	const bar = (
 		<div ref={rootRef} className={narrow ? "fixed inset-x-0 top-0 z-[61] border-b bg-background px-2.5 py-2" : "relative"}>
 			<div className="relative">
 				<SearchIcon className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -291,4 +292,6 @@ export function GraphSearch({
 			{list}
 		</div>
 	);
+	// Phone: render through a portal so z-[61] counts against the page, not the floating chrome's z-10 stacking context.
+	return narrow && typeof document !== "undefined" ? createPortal(bar, document.body) : bar;
 }

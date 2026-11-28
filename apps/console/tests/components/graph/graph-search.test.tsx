@@ -25,7 +25,7 @@ describe("buildSearchResults", () => {
 
 	it("lists Work, then Knowledge, then Archived last; archived work is marked off-graph", () => {
 		const r = buildSearchResults(onGraph, archived, "graph cache");
-		assert.deepEqual(r.groups.map((g) => g.name), ["Work", "Knowledge", "Archived"]);
+		assert.deepEqual(r.groups.map((g) => g.name), ["Work", "Knowledge", "Not on graph"]);
 		assert.deepEqual(r.shown.map((x) => x.id), ["work:AAA", "ent:e1", "work:ZZZ"]);
 		assert.equal(r.shown[0]!.sub, "work-wolfpack-AAA");
 		assert.equal(r.shown[1]!.sub, "wolfpack · Graph views");
@@ -36,7 +36,7 @@ describe("buildSearchResults", () => {
 	it("finds shipped or graduated work that is off the graph (stage is not archived) and shows its full id once", () => {
 		const shipped = [n({ id: "work:work-wolfpack-omI8cSb", kind: "work", label: "Reassign work items", stage: "shipped", workKind: "feature" })];
 		const r = buildSearchResults(onGraph, shipped, "reassign");
-		assert.deepEqual(r.groups.map((g) => g.name), ["Archived"]);
+		assert.deepEqual(r.groups.map((g) => g.name), ["Not on graph"]);
 		assert.equal(r.shown[0]!.sub, "work-wolfpack-omI8cSb");
 		assert.equal(r.shown[0]!.fullId, "work-wolfpack-omI8cSb");
 	});

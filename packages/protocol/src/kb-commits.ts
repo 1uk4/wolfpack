@@ -33,3 +33,15 @@ export const KbCommitResponseSchema = z.object({
   files: z.array(z.object({ domain: z.string(), path: z.string(), op: z.enum(["create", "update", "delete"]), contentHash: z.string().nullable() })),
 });
 export type KbCommitResponse = z.infer<typeof KbCommitResponseSchema>;
+
+/** POST /v1/kb/sections/remove: drop one already-empty section from a running hub (operator only). */
+export const KbSectionRemoveRequestSchema = z.object({ domain: z.string().min(1), sectionId: z.string().min(1), dryRun: z.boolean().optional() }).strict();
+export type KbSectionRemoveRequest = z.infer<typeof KbSectionRemoveRequestSchema>;
+
+export const KbSectionRemoveResponseSchema = z.object({
+  /** `removed`, or `would_remove` on a dry run. */
+  status: z.enum(["removed", "would_remove"]),
+  /** The section and any parent section the removal left empty. */
+  removed: z.array(z.string()),
+});
+export type KbSectionRemoveResponse = z.infer<typeof KbSectionRemoveResponseSchema>;

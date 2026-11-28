@@ -31,9 +31,9 @@ import { closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, openS
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
-import { appendLedger, invalidateLedgerCache } from "@wolfpack/kb/librarian";
+import { appendLedger, invalidateLedgerCache, pruneEmptySections, removeEmptySection } from "@wolfpack/kb/librarian";
 import { KbEventSchema, contentHash, ev, ledgerFile, readDomainRegistry, type KbRoots } from "@wolfpack/kb/shared";
-import { KB_COMMIT_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse } from "@wolfpack/protocol";
+import { KB_COMMIT_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 import { WriteQueue } from "./work-writes.js";
 
@@ -544,6 +544,19 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
     if (e instanceof HubError) throw e;
     throw new HubError("engine_error", "kb commit failed and was rolled back");
   }
+  // Sections the deletes left empty go in the same writer turn (never fails the commit: a leftover empty section is harmless and
+  // the operator route removes it).
+  try {
+    const emptied = new Map<string, Set<string>>();
+    for (const p of planned) {
+      if (p.change.op !== "delete" || !p.entryId || p.prev === null) continue;
+      const sec = String((parseFrontmatter(p.prev.toString("utf8")) as { fields: Record<string, unknown> }).fields.section ?? "");
+      if (sec) emptied.set(p.change.domain, (emptied.get(p.change.domain) ?? new Set()).add(sec));
+    }
+    for (const [domain, secs] of emptied) pruneEmptySections(roots, domain, secs);
+  } catch (e) {
+    console.error("hubd: pruning sections after a kb delete failed:", e);
+  }
   try {
     stage("committed"); // TEST-ONLY seam: a crash after the journal drop, before the revision is recorded
   } catch {
@@ -614,6 +627,23 @@ export function createKbWriter(opts: KbWriterOptions) {
           }
         }
         return out;
+      });
+    },
+    /** Remove one already-empty section under the writer lock (operator only). 404 unknown, 409 not empty. */
+    removeSection(actor: Actor, request: unknown): Promise<KbSectionRemoveResponse> {
+      if (actor.kind !== "operator") return Promise.reject(new HubError("forbidden", "only the operator may remove a KB section"));
+      const parsed = KbSectionRemoveRequestSchema.safeParse(request);
+      if (!parsed.success) return Promise.reject(new HubError("invalid_request", parsed.error.issues.map((i) => `${i.path.map(String).join(".") || "body"}: ${i.message}`).join("; ")));
+      const { domain, sectionId, dryRun } = parsed.data;
+      if (closing) return Promise.reject(new HubError("busy", "hub is shutting down; retry against the restarted hub"));
+      return queue.run(() => {
+        if (poisoned) throw new HubError("engine_error", "a previous KB commit could not be rolled back; restart the hub so recovery can run");
+        if (!Object.hasOwn(readDomainRegistry(opts.roots.kbBase), domain)) throw new HubError("invalid_request", `domain ${domain} is not declared (domains.yaml)`);
+        const r = removeEmptySection(opts.roots, domain, sectionId, { dryRun });
+        if (r.status === "not_found") throw new HubError("not_found", `no section ${sectionId} in ${domain}`);
+        if (r.status === "not_empty") throw new HubError("conflict", `${sectionId} cannot be removed: ${r.reason}`);
+        if (r.status === "removed") invalidateLedgerCache(opts.roots);
+        return { status: r.status, removed: r.removed };
       });
     },
     /** Run `fn` on the writer queue (revision scans); undefined result when the hub is shutting down. */

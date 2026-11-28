@@ -18,6 +18,7 @@ import {
   PatchWorkBatchSchema,
   PatchWorkOpSchema,
   KbCommitRequestSchema,
+  KbSectionRemoveRequestSchema,
   RebuildApplyRequestSchema,
   RebuildPreviewRequestSchema,
   RebuildRestoreRequestSchema,
@@ -979,6 +980,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (actor.kind !== "operator") throw new HubError("forbidden", "only the operator (or the in-process curator) may commit to the KB");
           const body = parseBody(KbCommitRequestSchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
           return send(res, 200, await kbWriter!.commit(actor, body));
+        }
+        case "hubKbRemoveSection": {
+          const actor = writeActor(req);
+          if (actor.kind !== "operator") throw new HubError("forbidden", "only the operator may remove a KB section");
+          const body = parseBody(KbSectionRemoveRequestSchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          return send(res, 200, await kbWriter!.removeSection(actor, body));
         }
         case "hubKbChanges": {
           requireKbDomain(identity, params.domain);

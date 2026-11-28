@@ -131,7 +131,7 @@ export function ComposerControls({
 					<span aria-hidden className="text-muted-foreground">▾</span>
 				</button>
 				{open && (
-					<MenuShell anchorRef={anchor} testid="tier-menu" preferredSide="up" menuClass="flex w-64 flex-col gap-0.5 rounded-xl border bg-card p-2 text-xs shadow-xl">
+					<MenuShell anchorRef={anchor} testid="tier-menu" preferredSide="up" menuClass="flex w-64 flex-col gap-0.5 rounded-xl border bg-card p-2 text-xs">
 						<TierMenuList
 							settings={settings}
 							onPick={(tier) => {

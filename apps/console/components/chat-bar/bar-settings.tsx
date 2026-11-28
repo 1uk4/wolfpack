@@ -104,7 +104,7 @@ function SettingsMenu({ wolf, slug, phone, onClose, extra }: { wolf: string; slu
 				onKeyDown={onKeyDown}
 				className={cn(
 					`${ZC.menu} border bg-popover/95 p-1 outline-none backdrop-blur-xl motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150`,
-					phone ? "fixed inset-x-0 bottom-0 rounded-t-2xl border-b-0 pb-[env(safe-area-inset-bottom)] shadow-2xl motion-safe:slide-in-from-bottom-4" : "absolute bottom-full right-0 mb-2 w-64 rounded-xl shadow-lg motion-safe:zoom-in-95",
+					phone ? "fixed inset-x-0 bottom-0 rounded-t-2xl border-b-0 pb-[env(safe-area-inset-bottom)] motion-safe:slide-in-from-bottom-4" : "absolute bottom-full right-0 mb-2 w-64 rounded-xl motion-safe:zoom-in-95",
 				)}
 			>
 				{extra?.(onClose)}

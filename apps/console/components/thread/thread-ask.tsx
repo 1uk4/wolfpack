@@ -59,7 +59,7 @@ export function useOwnAsk(target: AttachedRef, working: boolean, dockHeight: num
 		return { pending: true, sheet: <ExpandStrip count={queue.count} onClick={() => session.setExpanded(true)} />, composing: false, session, sheetShown: false, settle };
 	}
 	if (wide) {
-		return { pending: true, sheet: <div data-testid="ask-sheet-host" data-layout="inline" data-composing={composing ? "true" : undefined} className={`pointer-events-auto flex min-h-0 flex-col overflow-hidden rounded-t-2xl border border-b-0 ${composing ? "" : "border-(color:--thread-accent) "}bg-card shadow-lg ${composing ? "max-h-[80vh]" : "max-h-[60vh]"}`}>{sheet}</div>, composing, session, sheetShown: true, settle };
+		return { pending: true, sheet: <div data-testid="ask-sheet-host" data-layout="inline" data-composing={composing ? "true" : undefined} className={`pointer-events-auto flex min-h-0 flex-col overflow-hidden rounded-t-2xl border border-b-0 ${composing ? "" : "border-(color:--thread-accent) "}bg-card ${composing ? "max-h-[80vh]" : "max-h-[60vh]"}`}>{sheet}</div>, composing, session, sheetShown: true, settle };
 	}
 	if (!open) {
 		return { pending: true, sheet: <ExpandStrip count={queue.count} onClick={() => setOpen(true)} />, composing, session, sheetShown: false, settle };
@@ -86,7 +86,7 @@ export function useOwnAsk(target: AttachedRef, working: boolean, dockHeight: num
 
 function ExpandStrip({ onClick, count }: { onClick: () => void; count: number }) {
 	return (
-		<button type="button" data-testid="ask-sheet-reopen" onClick={onClick} className="pointer-events-auto flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-l-2 border-l-(color:--thread-accent) bg-card px-3 text-left font-ui text-xs shadow-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+		<button type="button" data-testid="ask-sheet-reopen" onClick={onClick} className="pointer-events-auto flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-l-2 border-l-(color:--thread-accent) bg-card px-3 text-left font-ui text-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
 			<span className="font-medium text-foreground">{count >= 2 ? `Questions waiting (${count})` : "Questions waiting"}</span>
 			<ChevronUpIcon aria-hidden className="size-4 text-muted-foreground" />
 		</button>

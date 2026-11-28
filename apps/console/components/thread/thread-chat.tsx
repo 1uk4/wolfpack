@@ -989,7 +989,7 @@ function ThreadChatInner({
 							<div className="flex min-h-0 flex-col pb-4 max-md:pb-0" style={{ backgroundColor: tintSolid }}>
 								<div className={`${DOCK} flex min-h-0 flex-col [&>*:not([data-testid=ask-sheet-host])]:shrink-0`}>
 									{closedReason !== undefined ? (
-										<div data-testid="thread-closed" className="pointer-events-auto rounded-2xl border bg-card px-4 py-3 text-sm shadow-lg">
+										<div data-testid="thread-closed" className="pointer-events-auto rounded-2xl border bg-card px-4 py-3 text-sm">
 											<div className="font-medium">{closedByOwner(closedReason) ? closedReason : FEATURE_GRADUATED}</div>
 											{!closedByOwner(closedReason) && <div className="text-muted-foreground">{closedReason}</div>}
 											{kind === "feature" && (
@@ -1018,7 +1018,7 @@ function ThreadChatInner({
 										data-testid="thread-composer-card"
 										data-note-mode={noteMode ? "true" : undefined}
 										{...(dictation.active ? { "data-listening": "true" } : {})}
-										className={`pointer-events-auto overflow-hidden rounded-2xl border bg-card shadow-lg${noteMode ? " rounded-t-none border-t-0 border-(color:--thread-accent)" : ""}${dictation.active ? " border-transparent ring-2" : dragging ? " ring-2 ring-(color:--thread-accent)" : noteMode ? "" : " focus-within:border-(color:--thread-accent) focus-within:ring-1 focus-within:ring-(color:--thread-accent)"}`}
+										className={`pointer-events-auto overflow-hidden rounded-2xl border bg-card${noteMode ? " rounded-t-none border-t-0 border-(color:--thread-accent)" : ""}${dictation.active ? " border-transparent ring-2" : dragging ? " ring-2 ring-(color:--thread-accent)" : noteMode ? "" : " focus-within:border-(color:--thread-accent) focus-within:ring-1 focus-within:ring-(color:--thread-accent)"}`}
 										style={dictation.active ? ({ "--tw-ring-color": tintHex, boxShadow: `0 0 24px ${tintHex}66` } as CSSProperties) : undefined}
 									>
 										{noteMode && <p data-testid="ask-armed-live" aria-live="polite" className="sr-only">{session.action.armed ? session.action.ariaLabel : ""}</p>}

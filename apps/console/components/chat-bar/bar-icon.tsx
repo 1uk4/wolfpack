@@ -147,7 +147,7 @@ export function BarIcon({ phone, label, color, wolfStatus, needsYou, working, di
 			style={{ left: pos?.x ?? 0, top: (pos?.y ?? 0) - inset, visibility: pos ? "visible" : "hidden" }}
 		>
 			{dictation.active && (
-				<div data-testid="chat-bar-icon-meter" data-side={nearTop ? "below" : "above"} className={cn("pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-full border bg-card px-2 py-1 shadow-md", nearTop ? "top-full mt-1.5" : "bottom-full mb-1.5")}>
+				<div data-testid="chat-bar-icon-meter" data-side={nearTop ? "below" : "above"} className={cn("pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-full border bg-card px-2 py-1", nearTop ? "top-full mt-1.5" : "bottom-full mb-1.5")}>
 					<CompactMeter dictation={dictation} />
 				</div>
 			)}
@@ -168,7 +168,7 @@ export function BarIcon({ phone, label, color, wolfStatus, needsYou, working, di
 					onKeyUp={onKeyUp}
 					style={{ borderColor: color }}
 					className={cn(
-						"relative flex size-12 select-none items-center justify-center rounded-full border bg-card/90 text-foreground shadow-lg backdrop-blur-md hover:bg-card focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+						"relative flex size-12 select-none items-center justify-center rounded-full border bg-card/90 text-foreground backdrop-blur-md hover:bg-card focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
 						!phone && "touch-none",
 						dragging ? "cursor-grabbing" : !phone && "cursor-grab",
 						dictation.active && "ring-2 ring-red-500/70",

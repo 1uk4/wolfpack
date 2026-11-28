@@ -544,11 +544,11 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	}, [askCallId]);
 	const sheetCard = askCard ? (
 		session.expanded ? (
-			<div data-testid="ask-sheet-host" data-composing={composing ? "true" : undefined} style={phone ? (sheet ? undefined : { maxHeight: inlineCap }) : composing ? undefined : { borderColor: color }} className={cn("flex min-h-0 flex-col overflow-hidden bg-card", phone ? (sheet ? "flex-1" : "shrink-0") : cn("rounded-t-2xl border border-b-0 shadow-lg", composing ? "max-h-[85vh]" : "max-h-[70vh]"))}>
+			<div data-testid="ask-sheet-host" data-composing={composing ? "true" : undefined} style={phone ? (sheet ? undefined : { maxHeight: inlineCap }) : composing ? undefined : { borderColor: color }} className={cn("flex min-h-0 flex-col overflow-hidden bg-card", phone ? (sheet ? "flex-1" : "shrink-0") : cn("rounded-t-2xl border border-b-0", composing ? "max-h-[85vh]" : "max-h-[70vh]"))}>
 				<AskSheet key={askCard.callId} target={target} session={session} queue={queue} answering={answering} setAnswering={setAnswering} dictation={dictation} />
 			</div>
 		) : (
-			<button type="button" data-testid="ask-sheet-reopen" aria-label={phone ? "Show the questions" : undefined} onClick={() => { focusCollapsed.current = false; session.setExpanded(true); }} className={cn("wp-card-enter flex min-h-11 w-full items-center justify-between gap-2 border-l-2 border-l-(color:--thread-accent) bg-card px-3 text-left font-ui text-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", phone ? "rounded-none border-y" : "rounded-xl border shadow-sm")}>
+			<button type="button" data-testid="ask-sheet-reopen" aria-label={phone ? "Show the questions" : undefined} onClick={() => { focusCollapsed.current = false; session.setExpanded(true); }} className={cn("wp-card-enter flex min-h-11 w-full items-center justify-between gap-2 border-l-2 border-l-(color:--thread-accent) bg-card px-3 text-left font-ui text-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", phone ? "rounded-none border-y" : "rounded-xl border")}>
 				{phone ? (
 					<>
 						<span className="min-w-0 truncate font-medium text-foreground" data-testid="ask-reopen-title">{askCard.card.steps?.[session.page]?.title ?? askCard.card.title ?? "Questions"}</span>
@@ -726,7 +726,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				data-state={minimized ? "minimized" : sheet ? "sheet" : "open"}
 				{...(sheet && !minimized ? { role: "dialog", "aria-modal": true, "aria-label": `Chat with ${title}` } : {})}
 				// Docked in the thread page's slot (not a sheet): the dock is a static block that takes its own height in the page, so the last messages are never under it.
-				className={cn("flex flex-col border-t bg-card shadow-lg", dropping && "ring-2 ring-inset ring-(color:--thread-accent)", docked && !sheet ? "relative w-full" : "fixed inset-x-0", sheet ? cn(ZC.chatSheet, askCard ? "" : "rounded-t-2xl") : docked ? "" : ZC.chatBar)}
+				className={cn("flex flex-col border-t bg-card", dropping && "ring-2 ring-inset ring-(color:--thread-accent)", docked && !sheet ? "relative w-full" : "fixed inset-x-0", sheet ? cn(ZC.chatSheet, askCard ? "" : "rounded-t-2xl") : docked ? "" : ZC.chatBar)}
 				// A bottom sheet: sized to its content and capped at 70dvh (long content scrolls inside), anchored above the keyboard (bottom: inset), the page dimmed behind it.
 				style={{ ...(docked && !sheet ? {} : { bottom: inset }), paddingBottom: bottomPad, paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)", ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey), backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), ...(composing ? {} : { borderColor: wolfTint ? "var(--wolf-accent)" : color }), ...(sheet ? (askCard ? { height: "100dvh", maxHeight: "100dvh" } : { maxHeight: "70dvh" }) : {}) }}
 				onKeyDown={trapTab}
@@ -847,7 +847,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				{sheetCard}
 				{hasSurface && <BarCardSurface key={`${target.wolf}:${target.threadId}`} target={target} cards={cards} />}
 			</div>
-			<div className={cn("relative rounded-2xl border bg-card shadow-lg motion-safe:transition-shadow", dropping && "ring-2 ring-(color:--thread-accent)", askCard && session.expanded ? "rounded-t-none border-t-0" : "focus-within:ring-1 focus-within:ring-(color:--thread-accent)")} style={{ ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), ...(composing ? {} : { borderColor: wolfTint ? "var(--wolf-accent)" : color }) }}>
+			<div className={cn("relative rounded-2xl border bg-card", dropping && "ring-2 ring-(color:--thread-accent)", askCard && session.expanded ? "rounded-t-none border-t-0" : "focus-within:ring-1 focus-within:ring-(color:--thread-accent)")} style={{ ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), ...(composing ? {} : { borderColor: wolfTint ? "var(--wolf-accent)" : color }) }}>
 				{deskTree}
 				{chipRow}
 				<div className="flex items-center gap-1 px-1.5 pt-1">

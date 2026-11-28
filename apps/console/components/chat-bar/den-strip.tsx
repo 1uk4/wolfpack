@@ -155,7 +155,7 @@ export function DenStrip({ swap = null, onSwap, open, setOpen, inline = false }:
 				</Hint>
 			)}
 			{more && rest.length > 0 && (
-				<div data-testid="den-more-tray" className="absolute bottom-full left-0 z-10 mb-1 flex items-center rounded-xl border bg-card/90 p-0.5 shadow-lg backdrop-blur-xl">
+				<div data-testid="den-more-tray" className="absolute bottom-full left-0 z-10 mb-1 flex items-center rounded-xl border bg-card/90 p-0.5 backdrop-blur-xl">
 					{rest.map(item)}
 				</div>
 			)}

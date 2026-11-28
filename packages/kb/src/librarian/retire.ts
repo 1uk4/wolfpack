@@ -29,7 +29,7 @@ function sectionOfFile(file: string): string {
  * Drop sections the retire just emptied: a section that held a retired entry, has no live entry left and no child section
  * (its parent is then checked the same way). Sections that were never populated are left alone. Returns the ids removed.
  */
-function pruneEmptySections(roots: KbRoots, domain: string, candidates: Set<string>): string[] {
+export function pruneEmptySections(roots: KbRoots, domain: string, candidates: Set<string>, dryRun = false): string[] {
   if (!candidates.size) return [];
   const dir = entriesDir(roots, domain);
   const used = new Set<string>();
@@ -45,11 +45,30 @@ function pruneEmptySections(roots: KbRoots, domain: string, candidates: Set<stri
     removed.push(id);
     if (sec.parent) queue.push(String(sec.parent));
   }
-  if (!removed.length) return [];
+  if (!removed.length || dryRun) return removed;
   // Events first: a crash between the two leaves an event the next fold replays, never a snapshot with no event behind it.
   appendLedger(roots, removed.map((id) => ev.sectionRemoved(id, domain)));
   writeSections(roots, sections.filter((s) => !removed.includes(String(s.id))).map((s) => ({ ...s, childIds: s.childIds.filter((c) => !removed.includes(String(c))) })));
   return removed;
+}
+
+export type RemoveSectionResult =
+  | { status: "removed" | "would_remove"; removed: string[] }
+  | { status: "not_found" }
+  | { status: "not_empty"; reason: string };
+
+/**
+ * Remove one already-empty section (and any parent that thereby becomes empty) from a live KB: ledger event first, then the
+ * snapshot, like retire. Refuses a section that still holds an entry or a child section. The caller holds the KB writer lock.
+ */
+export function removeEmptySection(roots: KbRoots, domain: string, sectionId: string, opts: { dryRun?: boolean } = {}): RemoveSectionResult {
+  const sections = readSections(roots);
+  if (!sections.some((s) => String(s.id) === sectionId && String(s.domain) === domain)) return { status: "not_found" };
+  const dir = entriesDir(roots, domain);
+  if (existsSync(dir) && listEntryFiles(dir).some((f) => sectionOfFile(join(dir, f)) === sectionId)) return { status: "not_empty", reason: "the section still holds entries" };
+  if (sections.some((s) => String(s.parent) === sectionId)) return { status: "not_empty", reason: "the section still has child sections" };
+  const removed = pruneEmptySections(roots, domain, new Set([sectionId]), opts.dryRun);
+  return { status: opts.dryRun ? "would_remove" : "removed", removed };
 }
 
 export interface RetireResult {

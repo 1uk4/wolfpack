@@ -2,10 +2,39 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { retireEntries } from "./retire.js";
+import { retireEntries, removeEmptySection } from "./retire.js";
 import { readSections, writeSections } from "./sections.js";
 import { readLedger, appendLedger, foldRegistry } from "./ledger.js";
 import { ev, resolveRetiredIds, type KbRoots } from "../shared/index.js";
+
+describe("removeEmptySection (live operator removal)", () => {
+  let testRoot: string;
+  let roots: KbRoots;
+  const mk = (id: string) => ({ id, domain: "fit", parent: null, depth: 0, label: id, title: id, centroid: [], memberCount: 0, childIds: [], summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "2026-11-01", updated: "2026-11-01" }) as never;
+  beforeEach(() => {
+    testRoot = join(tmpdir(), `kb-rmsec-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    roots = { kbBase: join(testRoot, "base"), opsRoot: join(testRoot, "ops"), denLocal: join(testRoot, "den") };
+    mkdirSync(join(roots.kbBase, "domains", "fit", "entries"), { recursive: true });
+    mkdirSync(join(roots.denLocal, "sections"), { recursive: true });
+  });
+  afterEach(() => rmSync(testRoot, { recursive: true, force: true }));
+
+  it("removes an already-empty section with a section_removed event; dry run changes nothing; refuses non-empty and unknown", () => {
+    writeFileSync(join(roots.kbBase, "domains", "fit", "entries", "kb-fit-aaaaaaa.md"), "---\ntitle: a\nsummary: s\nsection: sec-fit-full\n---\nbody");
+    writeSections(roots, [mk("sec-fit-empty"), mk("sec-fit-full")]);
+
+    expect(removeEmptySection(roots, "fit", "sec-fit-empty", { dryRun: true })).toEqual({ status: "would_remove", removed: ["sec-fit-empty"] });
+    expect(readSections(roots).length).toBe(2);
+    expect(readLedger(roots).filter((e) => e.t === "section_removed")).toEqual([]);
+
+    expect(removeEmptySection(roots, "fit", "sec-fit-full").status).toBe("not_empty");
+    expect(removeEmptySection(roots, "fit", "sec-fit-nope").status).toBe("not_found");
+
+    expect(removeEmptySection(roots, "fit", "sec-fit-empty")).toEqual({ status: "removed", removed: ["sec-fit-empty"] });
+    expect(readSections(roots).map((s) => s.id)).toEqual(["sec-fit-full"]);
+    expect(readLedger(roots).filter((e) => e.t === "section_removed")).toMatchObject([{ sectionId: "sec-fit-empty" }]);
+  });
+});
 
 describe("retireEntries", () => {
   let testRoot: string;

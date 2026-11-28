@@ -77,8 +77,9 @@ export {
   renderDomainIndex,
 } from "./domains.js";
 export { quarantine } from "./commit.js";
+export { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.js";
 export { reorg, type ReorgOptions, type ReorgResult } from "./reorg.js";
-export { retireEntries, type RetireResult } from "./retire.js";
+export { retireEntries, pruneEmptySections, removeEmptySection, type RetireResult, type RemoveSectionResult } from "./retire.js";
 export { snapshotEntry, snapshotIfChanged, archiveRetiredEntry, listVersions, readVersion, type EntryVersion } from "./versions.js";
 export { withKbLock, KbLockBusy, kbLockFile, releaseOwnedLock } from "./lock.js";
 export {

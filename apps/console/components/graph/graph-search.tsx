@@ -30,6 +30,8 @@ export interface SearchRow {
 	assignee?: string;
 	/** On the canvas now (camera can fly to it); false = open it in the viewer instead. */
 	onGraph: boolean;
+	/** The full `work-<domain>-<id>` for work rows (what the viewer opens), else null. */
+	fullId: string | null;
 }
 
 export interface SearchGroup {
@@ -67,8 +69,10 @@ export function buildSearchResults(onGraph: readonly KbGraphNode[], offGraph: re
 			stageText: work && node.stage ? stageLabel(node.stage, node.workKind) : undefined,
 			assignee: work ? node.assignee : undefined,
 			onGraph: here.has(node.id),
+			fullId: workFullId(node),
 		};
-		buckets[work ? (node.stage === "archived" ? "Archived" : "Work") : "Knowledge"].push(row);
+		// Work that is not on the graph (archived or graduated, whatever its stage) goes last.
+		buckets[work ? (node.stage === "archived" || !row.onGraph ? "Archived" : "Work") : "Knowledge"].push(row);
 	}
 	const names: SearchGroupName[] = ["Work", "Knowledge", "Archived"];
 	const total = names.reduce((n, g) => n + buckets[g].length, 0);
@@ -217,7 +221,7 @@ export function GraphSearch({
 			role="listbox"
 			aria-label="Search results"
 			data-testid="graph-search-results"
-			className={`overflow-hidden border bg-card shadow-2xl ${narrow ? "fixed inset-x-0 top-14 z-50 border-x-0" : "absolute right-0 top-[calc(100%+6px)] z-50 w-[360px] max-w-[calc(100vw-1.5rem)] rounded-lg"}`}
+			className={`overflow-hidden border bg-card shadow-2xl ${narrow ? "fixed inset-x-0 top-[52px] z-[61] border-x-0" : "absolute right-0 top-[calc(100%+6px)] z-50 w-[360px] max-w-[calc(100vw-1.5rem)] rounded-lg"}`}
 		>
 			{results.total === 0 ? (
 				<div className="px-4 py-5 text-center">
@@ -243,14 +247,14 @@ export function GraphSearch({
 				</div>
 			)}
 			<div className="flex justify-between border-t bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">
-				<span>{results.total === 0 ? "esc to clear" : "↑↓ to move · ↵ to go · esc to clear"}</span>
+				<span>{narrow ? null : results.total === 0 ? "esc to clear" : "↑↓ to move · ↵ to go · esc to clear"}</span>
 				<span>{results.total} {results.total === 1 ? "result" : "results"}</span>
 			</div>
 		</div>
 	);
 
 	return (
-		<div ref={rootRef} className={narrow ? "fixed inset-x-2.5 top-2 z-50" : "relative"}>
+		<div ref={rootRef} className={narrow ? "fixed inset-x-0 top-0 z-[61] border-b bg-background px-2.5 py-2" : "relative"}>
 			<div className="relative">
 				<SearchIcon className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
 				<input

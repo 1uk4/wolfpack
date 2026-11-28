@@ -522,15 +522,15 @@ export function GraphView({
 		if (!wantsArchived) return;
 		let live = true;
 		void fetchKbGraph({ archivedWork: true }, 60_000).then((r) => {
-			if (live && r.ok) setArchivedNodes(r.data.nodes.filter((n) => n.kind === "work" && n.stage === "archived"));
+			if (live && r.ok) setArchivedNodes(r.data.nodes.filter((n) => n.kind === "work")); // archived AND graduated/shipped (stage is not "archived" for those)
 		});
 		return () => {
 			live = false;
 		};
 	}, [wantsArchived]);
-	const openWorkInViewer = useCallback((rawId: string) => {
+	const openWorkInViewer = useCallback((fullId: string) => {
 		const open = openViewRef.current;
-		return !!open && open.canOpen("work") && open({ kind: "work", id: rawId });
+		return !!open && open.canOpen("work") && open({ kind: "work", id: fullId });
 	}, []);
 
 	// Feed #4/#5 — region and physics tuning (physics rebuilds the live sim
@@ -598,9 +598,8 @@ export function GraphView({
 	// A search result: fly to it when it is on the canvas; archived work that is not opens in the viewer.
 	const pickResult = useCallback((row: SearchRow) => {
 		if (row.onGraph && focusNodeRef.current(row.id)) return;
-		const raw = rawWorkId(row.id);
-		if (raw && openWorkInViewer(raw)) return;
-		if (raw) setSelected({ id: row.id });
+		if (row.fullId && openWorkInViewer(row.fullId)) return;
+		if (row.fullId) setSelected({ id: row.id });
 	}, [openWorkInViewer]);
 
 	// The pane's details follow the route cursor's node (when a route is selected).

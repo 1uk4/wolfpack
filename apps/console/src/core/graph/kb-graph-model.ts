@@ -498,7 +498,9 @@ type SearchFields = Pick<KbGraphNode, "id" | "label" | "summary" | "domain" | "s
 /** The full `work-<domain>-<id>` of a work node (its graph id is `work:<id>`); null for any other node. */
 export function workFullId(node: Pick<KbGraphNode, "id" | "domain">): string | null {
 	if (!node.id.startsWith("work:") || node.id.length <= 5) return null;
-	return node.domain ? `work-${node.domain}-${node.id.slice(5)}` : null;
+	const raw = node.id.slice(5);
+	if (/^work-[a-z0-9]+-/i.test(raw)) return raw; // the payload already carries the full id
+	return node.domain ? `work-${node.domain}-${raw}` : null;
 }
 
 const searchWords = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean);

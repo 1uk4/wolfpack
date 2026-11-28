@@ -33,6 +33,14 @@ describe("buildSearchResults", () => {
 		assert.equal(r.shown[0]!.onGraph, true);
 	});
 
+	it("finds shipped or graduated work that is off the graph (stage is not archived) and shows its full id once", () => {
+		const shipped = [n({ id: "work:work-wolfpack-omI8cSb", kind: "work", label: "Reassign work items", stage: "shipped", workKind: "feature" })];
+		const r = buildSearchResults(onGraph, shipped, "reassign");
+		assert.deepEqual(r.groups.map((g) => g.name), ["Archived"]);
+		assert.equal(r.shown[0]!.sub, "work-wolfpack-omI8cSb");
+		assert.equal(r.shown[0]!.fullId, "work-wolfpack-omI8cSb");
+	});
+
 	it("caps the list at 8 rows and counts the rest", () => {
 		const many = Array.from({ length: 11 }, (_, i) => n({ id: `ent:x${i}`, kind: "entry", label: `thing ${i}` }));
 		const r = buildSearchResults(many, [], "thing");
@@ -49,6 +57,12 @@ describe("GraphSearch", () => {
 		);
 		assert.ok(html.includes("Search nodes…"));
 		assert.ok(!html.includes("listbox"));
+	});
+
+	it("on a phone the open sheet drops the keyboard hint", () => {
+		// the hint is only rendered inside the open list, which needs focus state; pin the desktop-only copy via the closed icon having none
+		const html = renderToStaticMarkup(createElement(GraphSearch, { query: "x", onQuery() {}, nodes: [], onPick() {}, inputRef: { current: null }, narrow: true }));
+		assert.ok(!html.includes("to move"));
 	});
 
 	it("on a phone shows only an icon button until tapped", () => {

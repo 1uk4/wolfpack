@@ -310,6 +310,9 @@ describe("searchNodes (ranked graph search)", () => {
 	it("finds work by its full work-<domain>-<id> and by stage or assignee", () => {
 		assert.equal(workFullId(nodes[2]!), "work-wolfpack-KNMBskd");
 		assert.equal(workFullId(nodes[0]!), null);
+		// a node whose raw id is already the full id (archived fetch) is not prefixed twice
+		assert.equal(workFullId(n({ id: "work:work-wolfpack-3PFPTab", kind: "work", label: "x", domain: "wolfpack" })), "work-wolfpack-3PFPTab");
+		assert.deepEqual(searchNodes([n({ id: "work:work-wolfpack-3PFPTab", kind: "work", label: "Reassign", domain: "wolfpack" })], "work-wolfpack-3pfptab").length, 1);
 		assert.deepEqual(searchNodes(nodes, "work-wolfpack-knmbskd").map((h) => h.node.id), ["work:KNMBskd"]);
 		assert.deepEqual(searchNodes(nodes, "in_build 1uk4").map((h) => h.node.id), ["work:KNMBskd"]);
 	});

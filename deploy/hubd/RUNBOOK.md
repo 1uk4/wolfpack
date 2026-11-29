@@ -346,3 +346,7 @@ Env (`hubd.env.example`): `HUBD_CURATOR` (default 0), `HUBD_CURATOR_POLL_MS` (60
 6. `systemctl start hubd`; re-enable and start the Dewey wolf unit / sweep timer. If you only need to pause the curator without the full revert: set `HUBD_CURATOR=0`, restart hubd (the lease is removed on a clean stop; a stale one is ignored after 2 x the tick budget or when its pid is gone), restart Dewey's sweep; entries the curator wrote stay.
 
 `setup.sh --dry-run setup --curator` prints the env and unit changes above as `DRY-RUN:` lines. Without `--dry-run` it refuses: the cutover is an owner step.
+
+## Retire KB entries (hubd running or stopped)
+
+`hubd kb-retire --data-dir <dir> --id <entryId> [--id ...] [--dry-run] [--port 3142] [--host 127.0.0.1]`. Dry run lists the entries and the sections that would go and writes nothing. With hubd stopped it takes the KB writer lock and retires directly; with hubd running it goes through the hub's existing operator routes (`/v1/kb/commits` delete, `/v1/kb/sections/remove`) with a temporary owner token, so the hub writes under its own lock and emits `kb.changed`. Unknown ids are an error and nothing is written.

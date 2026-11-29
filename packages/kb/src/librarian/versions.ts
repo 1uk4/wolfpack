@@ -110,6 +110,20 @@ export function archiveRetiredEntry(roots: KbRoots, domain: string, entryId: str
   return name;
 }
 
+/**
+ * Retire, copy flavour: write `text` (the entry file's content, read once by the caller, who hashes the same text for the delete's
+ * prevHash) to `<ts>-retired.md` in its versions folder (same naming and atomic write as archiveRetiredEntry). The entry file is not
+ * touched. For a caller that deletes the file itself afterwards (the running hub's commit). Throws when the copy cannot be written;
+ * the caller must then not delete.
+ */
+export function copyRetiredEntry(roots: KbRoots, domain: string, entryId: string, text: string): string {
+  const dir = entryVersionsDir(roots, domain, entryId);
+  mkdirSync(dir, { recursive: true });
+  const name = stamp(dir, "-retired");
+  atomicWrite(join(dir, `${name}.md`), text);
+  return name;
+}
+
 export function listVersions(roots: KbRoots, domain: string, entryId: string): EntryVersion[] {
   const dir = entryVersionsDir(roots, domain, entryId);
   return versionNames(dir).map((timestamp) => {

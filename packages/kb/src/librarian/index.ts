@@ -10,8 +10,8 @@ export { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 export { renderEntry, markProcessed } from "./commit.js";
 export { renderDomainDigest } from "./domains.js";
 export { syncDelivered } from "./groups.js";
-export { writeSections, readSections, foldSections } from "./sections.js";
-export { groupOf } from "./anchors.js";
+export { writeSections, readSections, foldSections, sectionsFile } from "./sections.js";
+export { groupOf, anchorOf } from "./anchors.js";
 export { entryDomain, survivorOf, survivorsOf, resolveAliasedEntry } from "./alias.js";
 export { acquireLease, freshLease, freshLeaseIn, readLease, wolfLeaseDirs, assertNoLiveHub, leaseFile, LEASE_FILE, LEASE_STALE_MS, type Lease, type LeaseHandle, type LeaseOwner } from "./curator-lease.js";
 export {
@@ -80,7 +80,7 @@ export { quarantine } from "./commit.js";
 export { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.js";
 export { reorg, type ReorgOptions, type ReorgResult } from "./reorg.js";
 export { retireEntries, pruneEmptySections, removeEmptySection, type RetireResult, type RemoveSectionResult } from "./retire.js";
-export { snapshotEntry, snapshotIfChanged, archiveRetiredEntry, listVersions, readVersion, type EntryVersion } from "./versions.js";
+export { snapshotEntry, snapshotIfChanged, archiveRetiredEntry, copyRetiredEntry, listVersions, readVersion, type EntryVersion } from "./versions.js";
 export { withKbLock, KbLockBusy, kbLockFile, releaseOwnedLock } from "./lock.js";
 export {
   scanFat,

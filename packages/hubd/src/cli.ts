@@ -8,7 +8,7 @@ import { formatReport, importWork } from "./work-import.js";
 import { formatBackfillReport, kbBackfill } from "./kb-backfill.js";
 import { formatAliasBackfillReport, kbBackfillAliases } from "./kb-backfill-aliases.js";
 import { formatRehomeReport, kbRehome } from "./kb-rehome.js";
-import { formatKbRetireReport, kbRetire } from "./kb-retire.js";
+import { formatKbRetireReport, kbRetire, KbRetirePartialError } from "./kb-retire.js";
 import { exportHub, importHub } from "./export.js";
 import { normalizeConsoleUrl } from "./pair-page.js";
 import { hubdPort } from "@wolfpack/protocol/runtime-home";
@@ -106,8 +106,8 @@ const USAGE = `usage:
                                                               one-off, idempotent: append Dewey's past curation decisions (receipts + _processed, kb-repair via the Dewey ledger's aliased events) to the hub KB ledger so /kb-activity shows history. Run as the hubd user (file ownership); stop hubd or rely on the KB writer lock. Events carry ids starting "bf-".
   hubd kb-rehome --data-dir <dir> --move <entryId>=<sectionId> ... [--remove-section <sectionId> ...] [--apply | --dry-run]
                                                               move entries between sections and remove emptied sections, through the hub write path (commitKb, ledger entry_placed / sections_replaced, _sections.json, digest/INDEX/registry re-rendered). Dry run unless --apply. hubd must be STOPPED (writer lock) and the curator sweep lease free.
-  hubd kb-retire --data-dir <dir> --id <entryId> ... [--dry-run] [--port 3142] [--host 127.0.0.1]
-                                                              retire KB entries and remove the sections that empties, with hubd running or stopped. Stopped: takes the KB writer lock and writes (entry_retired + section_removed). Running: goes through the hub's own operator routes (its lock and queue; kb.changed is emitted). --dry-run lists what would go and writes nothing. An unknown id is an error and nothing is written.
+  hubd kb-retire --data-dir <dir> --id <entryId> ... [--dry-run] [--force] [--port 3142] [--host 127.0.0.1]
+                                                              retire KB entries and remove the sections that empties, with hubd running or stopped. Stopped: takes the KB writer lock and writes (entry_retired + section_removed). Running: goes through the hub's own operator routes (its lock and queue; kb.changed is emitted). --dry-run lists what would go and writes nothing. Anchored entries are refused unless --force. An unknown id is an error and nothing is written.
   hubd rebuild preview|apply|restore|list ... --data-dir <dir> [--port 3142] [--host 127.0.0.1]
                                                               KB section rebuild through the RUNNING hub (no stop needed): preview writes a plan file, apply commits exactly that plan under the hub's KB lock, restore undoes an apply. See the RUNBOOK for the flags.
   hubd tokens list --data-dir <dir>                           list device tokens (never the secrets)
@@ -164,6 +164,7 @@ export function parseArgs(argv: string[]): CliArgs {
     if (command === "kb-retire") {
       if (flag === "--dry-run") { out.dryRun = true; continue; }
       if (flag === "--id") { (out.retireIds ??= []).push(val0()); continue; }
+      if (flag === "--force") { out.force = true; continue; }
     }
     if (command === "kb-rehome") {
       if (flag === "--apply") { out.apply = true; continue; }
@@ -289,7 +290,13 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
     return;
   }
   if (args.command === "kb-retire") {
-    for (const l of formatKbRetireReport(await kbRetire({ dataDir: args.dataDir!, ids: args.retireIds!, dryRun: !!args.dryRun, port: args.port, host: args.host }))) log(l);
+    try {
+      for (const l of formatKbRetireReport(await kbRetire({ dataDir: args.dataDir!, ids: args.retireIds!, dryRun: !!args.dryRun, force: !!args.force, port: args.port, host: args.host }))) log(l);
+    } catch (e) {
+      // the hub already retired the entries: say what, then fail
+      if (e instanceof KbRetirePartialError) for (const l of formatKbRetireReport(e.report)) log(l);
+      throw e;
+    }
     return;
   }
   if (args.command === "kb-rehome") {

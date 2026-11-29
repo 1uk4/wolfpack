@@ -3,10 +3,10 @@
  * Pure; the server (src/server/pack/pack-health.ts) uses hostId/hostLabel to resolve a link's host, the modal uses groupByHost.
  *
  * Host ids: lowercase, a trailing `.local` and any domain suffix dropped ("Luka-Air.local" → "luka-air",
- * "sfo-01.tail9c2.ts.net" → "sfo-01"). An IP stays as is: a raw tailnet IP shows until a newer build reports its name
+ * "my-hub.example.ts.net" → "my-hub"). An IP stays as is: a raw tailnet IP shows until a newer build reports its name
  * (no IPs are hard-coded anywhere; WOLFPACK_HEALTH_HOST_LABELS can name one). Dropping the domain assumes short names are unique
  * within the one tailnet (MagicDNS names hosts by their short name).
- * Map facts (pack-map.ts), by EXACT match only ("sfo-010" is not sfo-01):
+ * Map facts (pack-map.ts), by EXACT match only ("my-hub0" is not my-hub):
  *   - a host whose id or label is a map host's name (normalised) gets that map host's facts; this console's host on darwin (or a
  *     host labelled "Mac") gets the Mac's.
  *   - THE HUB RULE: the card carrying the hubd link, when it matches no map host by name (an older hubd seen by tailnet IP, with

@@ -48,7 +48,7 @@ pi's consolidation defaults (trigger hybrid, 4h; threshold 20000, poolTarget 100
   wolfd attaches via `run/work-server.json` (pid + url + token). Without workerd the first wolf starts it. A second writer
   fails loudly (`<root>/run/work-server.lock`, exclusive create + pid liveness; stale locks are taken over).
 * **Snapshots never touch the sources.** Local sources are read-only copies (never `--delete`, never `mv`, symlinks
-  skipped); the destination must not overlap the live KB, `~/wolves/{knowledge,librarian,local,sfo-01}` or any den-backup Syncthing
+  skipped); the destination must not overlap the live KB, `~/wolves/{knowledge,librarian,local,my-hub}` or any den-backup Syncthing
   folder (paths read from `config.xml`, nothing else). Syncthing carries den backups only.
 * **Nothing is deleted.** `--force` and `--refresh-work` move the previous parts to `.replaced-<ts>/`; a snapshot is
   staged in `.staging-<ts>/` and installed only after verification. A snapshot refuses to swap the ledger while the work
@@ -72,12 +72,12 @@ anyway (`crawls/`, `viz/`, `stale-*`).
 wolfpack sandbox snapshot 1uk4-dev --dev-root ~/wolves/dev/sandbox --shared --extensions memory \
   --den ~/wolves/local/1uk4/den --kb-base ~/wolves/knowledge/base --work-from <dir-with-ledger/work-events.jsonl>
 wolfpack sandbox add-wolf ~/wolves/dev/sandbox dewey-dev --extensions memory \
-  --librarian-state ~/wolves/sfo-01/dewey/den      # seeds dewey-dev's KB ledger/vectors/sections (read-only source)
+  --librarian-state ~/wolves/my-hub/dewey/den      # seeds dewey-dev's KB ledger/vectors/sections (read-only source)
 
-# 2. the real work items: ONLY the ledger + work .md files come from sfo-01 (stop the dev stack first)
-wolfpack sandbox snapshot 1uk4-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host sfo-01 --print-plan  # prints, contacts nothing
-wolfpack sandbox snapshot 1uk4-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host sfo-01 --dry-run     # rsync -n: lists files
-wolfpack sandbox snapshot 1uk4-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host sfo-01 --yes         # the real pull
+# 2. the real work items: ONLY the ledger + work .md files come from my-hub (stop the dev stack first)
+wolfpack sandbox snapshot 1uk4-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --print-plan  # prints, contacts nothing
+wolfpack sandbox snapshot 1uk4-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --dry-run     # rsync -n: lists files
+wolfpack sandbox snapshot 1uk4-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --yes         # the real pull
 ```
 
 `--refresh-work` re-pulls just the ledger and item files; dens, ops lanes and the KB copy (with Dewey's entries) stay. The

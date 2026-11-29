@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Idempotent console setup/install for sfo-01. Run as root ON the host, after the owner confirms.
+# Idempotent console setup/install for my-hub. Run as root ON the host, after the owner confirms.
 #   setup.sh [--dry-run] setup    [--port N]
 #   setup.sh [--dry-run] install  --bundle <dir with app/ (server.js ...), console.service, RUNBOOK.md, VERSION>
 #   setup.sh [--dry-run] rollback

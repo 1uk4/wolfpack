@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Host-side release deploy (C3). Runs AS ROOT on the host; needs only bash, curl, sha256sum, GNU tar, systemctl (+ journalctl for the health check).
-# Designed to be piped: `ssh host sudo bash -s -- wolfd 0.1.2 --wolf hal2 < deploy-release.sh`. All code is inside main() and `main "$@"` is the
+# Designed to be piped: `ssh host sudo bash -s -- wolfd 0.1.2 --wolf my-host-2 < deploy-release.sh`. All code is inside main() and `main "$@"` is the
 # last line, so bash has parsed the whole script before running anything; nothing inside reads stdin (every external command gets </dev/null).
 #
 #   deploy-release.sh <wolfd|hubd|workerd|console> <X.Y.Z> [--wolf <name>] [--sha256 HEX] [--dry-run] [--health-timeout SEC] [--settle SEC]

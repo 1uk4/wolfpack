@@ -14,13 +14,13 @@
   - The failure is held in the unit's `failedTarget`. A pause (kill switch or opt-in off) shows at the top of the status (`enabled: false`, `disabledReason`) and leaves a failed unit `failed`, so resuming never retries it.
   - A unit still `updating` when the next run starts (the earlier run died mid-install) is recorded as `failed` with code `interrupted`.
   - Code `config`: the unit's env file has no numeric `<PFX>_PORT`. No default exists (the units refuse to start without one), so nothing is installed.
-- **Lock**: a file holding pid + random token (`/run/wolfpack-auto-update.lock` on sfo-01, `~/.wolfpack/auto-update/run.lock` on the Mac), linked into place atomically and taken before any status write. A second run while one is live does nothing and returns `locked`, paused runs included. A lock left by a dead pid is taken over only under a second short lock, `<lock>.takeover`: holding it, the run re-reads the lock and removes it only if its holder is still dead, then links its own. A live lock is never moved or removed, so any number of racing runs (timer plus manual) end with one holder. A run only removes a lock that still holds its own token. If a run dies inside that brief takeover step, `<lock>.takeover` is left behind: later runs return `locked`, write no status, and log its path with "remove it by hand". The guard is never broken automatically. Its paths: `/run/wolfpack-auto-update.lock.takeover` on sfo-01 (under `/run`, so a reboot clears it too) and `~/.wolfpack/auto-update/run.lock.takeover` on the Mac (`$WOLFPACK_HOME/auto-update/run.lock.takeover` when `WOLFPACK_HOME` is set). The only sign is a stale `lastCheck` (see Troubleshooting).
+- **Lock**: a file holding pid + random token (`/run/wolfpack-auto-update.lock` on my-hub, `~/.wolfpack/auto-update/run.lock` on the Mac), linked into place atomically and taken before any status write. A second run while one is live does nothing and returns `locked`, paused runs included. A lock left by a dead pid is taken over only under a second short lock, `<lock>.takeover`: holding it, the run re-reads the lock and removes it only if its holder is still dead, then links its own. A live lock is never moved or removed, so any number of racing runs (timer plus manual) end with one holder. A run only removes a lock that still holds its own token. If a run dies inside that brief takeover step, `<lock>.takeover` is left behind: later runs return `locked`, write no status, and log its path with "remove it by hand". The guard is never broken automatically. Its paths: `/run/wolfpack-auto-update.lock.takeover` on my-hub (under `/run`, so a reboot clears it too) and `~/.wolfpack/auto-update/run.lock.takeover` on the Mac (`$WOLFPACK_HOME/auto-update/run.lock.takeover` when `WOLFPACK_HOME` is set). The only sign is a stale `lastCheck` (see Troubleshooting).
 - **Opt-in**:
   - The timer installs nothing unless `WOLFPACK_AUTO_UPDATE=1`. `run --now` is a manual run that works without it.
   - **Kill switch**: the file `auto-update.disabled` in the state dir stops every run, manual ones too.
 - **No alerts**: the result goes to a status file only.
 
-## Asset verification (sfo-01)
+## Asset verification (my-hub)
 Before `deploy-release.sh` runs, `createReleaseVerifier` checks all of this:
 - the manifest tag is `<component>/v<version>`;
 - the GitHub Release exists and is not a draft;
@@ -36,11 +36,11 @@ The verified hash is passed to `deploy-release.sh --sha256 <hex>`, which require
 { schema: 1, host, enabled, disabledReason?, lastCheck, result: ok|updated|failed|disabled|manifest-error, error?,
   units: { <id>: { component, current, target, state: idle|updating|updated|failed|disabled, code?, message?, failedTarget?, startedAt?, finishedAt? } } }
 ```
-- sfo-01: `/var/lib/wolfpack-auto-update/status.json` (0644).
-- The console on sfo-01 reads it on every `GET /api/updates`. Set `WOLFPACK_AUTO_UPDATE_STATUS` to override the path. Each component's `updateStatus` comes from its worst unit: `workerd` covers workerd and workerd-wolves, `wolfd` covers each `wolfd@<name>`.
-- Mac: `~/.wolfpack/auto-update/status.json`, shown by `pnpm stack status` (`updates:` line). The sfo-01 console cannot read Mac files, so the Mac status is not in `/api/updates`.
+- my-hub: `/var/lib/wolfpack-auto-update/status.json` (0644).
+- The console on my-hub reads it on every `GET /api/updates`. Set `WOLFPACK_AUTO_UPDATE_STATUS` to override the path. Each component's `updateStatus` comes from its worst unit: `workerd` covers workerd and workerd-wolves, `wolfd` covers each `wolfd@<name>`.
+- Mac: `~/.wolfpack/auto-update/status.json`, shown by `pnpm stack status` (`updates:` line). The my-hub console cannot read Mac files, so the Mac status is not in `/api/updates`.
 
-## sfo-01: turn it on (owner)
+## my-hub: turn it on (owner)
 1. Copy the repo (at the release commit) to the host, then run `bash deploy/auto-update/setup.sh --dry-run install`, then the same without `--dry-run`.
    This writes `/opt/wolfpack-auto-update/{auto-update.mjs,deploy-release.sh,release-components.json,RUNBOOK.md}`, the units and `/etc/wolfpack/auto-update.env` (opt-in `0`).
 2. Edit `/etc/wolfpack/auto-update.env`:
@@ -51,7 +51,7 @@ The verified hash is passed to `deploy-release.sh --sha256 <hex>`, which require
    `node /opt/wolfpack-auto-update/auto-update.mjs run --now; node /opt/wolfpack-auto-update/auto-update.mjs status`
 4. Run `systemctl enable --now wolfpack-auto-update.timer` (every 30 min, randomised). Check with `systemctl list-timers wolfpack-auto-update.timer` and `journalctl -u wolfpack-auto-update`.
 
-- **First press on a host.** The code default for `WOLFPACK_AUTO_UPDATE_UNITS` still includes the link `workerd`, so on sfo-01 set the env explicitly. Checklist:
+- **First press on a host.** The code default for `WOLFPACK_AUTO_UPDATE_UNITS` still includes the link `workerd`, so on my-hub set the env explicitly. Checklist:
   1. `bash deploy/auto-update/setup.sh install`.
   2. Re-run `deploy/console/setup.sh` to install the polkit rule (start-only for `wolfpack-auto-update-now.service`).
   3. In `/etc/wolfpack/auto-update.env` set `WOLFPACK_AUTO_UPDATE_UNITS="hubd workerd-wolves wolfd console"` and `WOLFPACK_AUTO_UPDATE_WOLVES="hal"`.
@@ -91,14 +91,14 @@ To turn it on:
 
 ## Troubleshooting
 - **Stale `lastCheck`.** Readers mark the updater stale when `lastCheck` is older than two timer intervals (70 min: 30 min plus up to 5 min randomised delay, twice). `/api/updates` sets `updateStatus.stale: true`, the sidebar shows "Auto-update hasn't run since <age>", and `pnpm stack status` shows `updates: stale (last check <age>)`. With no status file at all, auto-update was never set up; that is not stale. Steps:
-  1. Check that the job runs: `systemctl list-timers wolfpack-auto-update.timer` and `journalctl -u wolfpack-auto-update` on sfo-01; `launchctl print gui/$(id -u)/com.wolfpack.auto-update` and the log on the Mac.
-  2. If the log says `another run holds ...` or `... .takeover was left by a run that died mid-takeover`, check for a leftover `.takeover`: `cat /run/wolfpack-auto-update.lock.takeover` (sfo-01) or `cat ~/.wolfpack/auto-update/run.lock.takeover` (Mac). Its first field is a pid.
+  1. Check that the job runs: `systemctl list-timers wolfpack-auto-update.timer` and `journalctl -u wolfpack-auto-update` on my-hub; `launchctl print gui/$(id -u)/com.wolfpack.auto-update` and the log on the Mac.
+  2. If the log says `another run holds ...` or `... .takeover was left by a run that died mid-takeover`, check for a leftover `.takeover`: `cat /run/wolfpack-auto-update.lock.takeover` (my-hub) or `cat ~/.wolfpack/auto-update/run.lock.takeover` (Mac). Its first field is a pid.
   3. If that pid is dead (`kill -0 <pid>` fails, or `ps -p <pid>` shows nothing), remove the file by hand: `rm /run/wolfpack-auto-update.lock.takeover` or `rm ~/.wolfpack/auto-update/run.lock.takeover`. Never remove it while the pid is alive. The next run takes over the dead lock and writes a fresh `lastCheck`.
-  4. To check at once, run a manual pass (`auto-update.mjs run --now` on sfo-01, `node scripts/auto-update-mac.mjs run --now` on the Mac) and read the status again.
+  4. To check at once, run a manual pass (`auto-update.mjs run --now` on my-hub, `node scripts/auto-update-mac.mjs run --now` on the Mac) and read the status again.
 
 ## Release channel and owner steps (work-wolfpack-pr6t1Y9)
 - The channel and mode live in `/var/lib/wolfpack-subscription/subscription.json` (root:console 0775 directory, apart from the root-only updater state dir; Mac: `~/.wolfpack/release-channel.json`); see docs/releases.md. The pack panel edits it.
-- After deploying this change, once on sfo-01: re-run `deploy/auto-update/setup.sh` (installs `wolfpack-auto-update-now@.service` and creates `/var/lib/wolfpack-subscription`; run it after `deploy/console/setup.sh` so the `console` group exists) and `deploy/console/setup.sh` (polkit rule, rollback unit with the baked node path, console.service write access to the new directory). Then `systemctl daemon-reload && systemctl restart console`.
+- After deploying this change, once on my-hub: re-run `deploy/auto-update/setup.sh` (installs `wolfpack-auto-update-now@.service` and creates `/var/lib/wolfpack-subscription`; run it after `deploy/console/setup.sh` so the `console` group exists) and `deploy/console/setup.sh` (polkit rule, rollback unit with the baked node path, console.service write access to the new directory). Then `systemctl daemon-reload && systemctl restart console`.
 - If an earlier build made `/var/lib/wolfpack-auto-update` group-writable: `chmod 0755 /var/lib/wolfpack-auto-update && chgrp root /var/lib/wolfpack-auto-update`, and move any `subscription.json` from there to the new directory.
 - A corrupt subscription file is logged and ignored (stable, `WOLFPACK_AUTO_UPDATE=1` decides), never silently turning auto off.
 - Clear an old failure hold if one is set: `node scripts/auto-update.mjs run --clear-failed`.

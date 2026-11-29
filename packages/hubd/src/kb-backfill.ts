@@ -23,7 +23,7 @@
  * the sweep's alias routing reads `topic.aliases` only (sweep.ts ~543), so it is unaffected, and similarity routing uses entry vectors,
  * not the registry. `canonicalId` falls back to the entry id when Dewey's ledger has no entry_written for it (counted in the report).
  * Validation: every built event is checked with KbEventSchema; an item with an invalid event is dropped and reported (dry run too).
- * Timestamps: Dewey's "YYYY-MM-DD HH:MM" values are local time in --tz (default UTC, verified on sfo-01) -> ISO UTC.
+ * Timestamps: Dewey's "YYYY-MM-DD HH:MM" values are local time in --tz (default UTC, verified on my-hub) -> ISO UTC.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";

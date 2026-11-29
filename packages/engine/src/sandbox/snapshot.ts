@@ -3,7 +3,7 @@
  * (layout.ts). READ-ONLY on the source; every write lands under `devRoot`.
  *
  * Each source part is either a local path or a remote spec `[user@]host:/abs/path` (fetched with rsync over ssh).
- * Tests and local dev use local paths; the remote variant exists for sfo-01 and is never exercised in CI.
+ * Tests and local dev use local paths; the remote variant exists for my-hub and is never exercised in CI.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -17,15 +17,15 @@ import { sandboxPaths, SNAPSHOT_MANIFEST, wolfDenDir, type SandboxPaths } from "
 import { liveWorkWriterPid } from "./work-writer.js";
 
 export interface SnapshotSource {
-  /** Dir holding `ledger/work-events.jsonl` (sfo-01: /var/wolfpack/kb/work). */
+  /** Dir holding `ledger/work-events.jsonl` (my-hub: /var/wolfpack/kb/work). */
   workDir: string;
-  /** Dir holding `domains/<d>/work/*.md` (sfo-01: /var/wolfpack/kb/base). Optional: the ledger alone is enough. */
+  /** Dir holding `domains/<d>/work/*.md` (my-hub: /var/wolfpack/kb/base). Optional: the ledger alone is enough. */
   workBaseDir?: string;
-  /** KB ops root with `inbox|receipts|parked/<wolf>` (sfo-01: /var/wolfpack/kb/ops). Absent: the sandbox starts with empty lanes. */
+  /** KB ops root with `inbox|receipts|parked/<wolf>` (my-hub: /var/wolfpack/kb/ops). Absent: the sandbox starts with empty lanes. */
   opsDir?: string;
   /** Copy only these wolves' lanes (`inbox|receipts|parked/<lane>`) of a LOCAL opsDir. Absent: every lane. */
   opsLanes?: string[];
-  /** The wolf's den (sfo-01: /home/wolf-<id>/den). */
+  /** The wolf's den (my-hub: /home/wolf-<id>/den). */
   denDir: string;
   /**
    * A KB base to COPY (read-only source) into `<root>/kb-base`: the sandbox then runs with KB_BASE there and a librarian

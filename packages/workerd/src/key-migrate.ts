@@ -72,7 +72,7 @@ export function migrateKeys(o: MigrateOptions): { ran: boolean; copied: string[]
     try {
       writeSync(fd, (prior && !prior.endsWith("\n") ? prior + "\n" : prior) + add);
       chmodSync(tmp, o.mode ?? 0o600);
-      // Keep the old file's group (sfo-01 shares it with the readers); EPERM when we are not in it is fine.
+      // Keep the old file's group (my-hub shares it with the readers); EPERM when we are not in it is fine.
       if (existsSync(o.keyFile)) {
         try {
           chownSync(tmp, -1, statSync(o.keyFile).gid);

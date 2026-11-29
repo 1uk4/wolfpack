@@ -1,6 +1,6 @@
 /**
  * The host updater's state for the inventory (work-wolfpack-NqEVJAU): reads the status file scripts/auto-update.mjs writes
- * (WOLFPACK_AUTO_UPDATE_STATUS, default the sfo-01 path) and maps it with the same code the console uses for its own machine, so a remote
+ * (WOLFPACK_AUTO_UPDATE_STATUS, default the default path) and maps it with the same code the console uses for its own machine, so a remote
  * machine's card says what the local one says. A missing or unreadable file means "nothing to report".
  */
 import { readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { mapHostStatus, worstHostUpdateState, type UpdateState } from "@wolfpack
 
 export const DEFAULT_AUTO_UPDATE_STATUS = "/var/lib/wolfpack-auto-update/status.json";
 
-/** The status file path: WOLFPACK_AUTO_UPDATE_STATUS (the console reads the same variable), else the sfo-01 default. */
+/** The status file path: WOLFPACK_AUTO_UPDATE_STATUS (the console reads the same variable), else the default path. */
 export const autoUpdateStatusFile = (env: NodeJS.ProcessEnv): string => env.WOLFPACK_AUTO_UPDATE_STATUS?.trim() || DEFAULT_AUTO_UPDATE_STATUS;
 
 /**

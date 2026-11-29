@@ -94,7 +94,7 @@ interface RunCtx {
 }
 /** The mass-delete guard refused a manifest diff (nothing was changed). */
 class Refused extends Retry {}
-/** AbortSignal.any needs Node >= 20.3 (no `engines` is declared; sfo-01 runs v22): fall back by hand. */
+/** AbortSignal.any needs Node >= 20.3 (no `engines` is declared; my-hub runs v22): fall back by hand. */
 function anySignal(signals: AbortSignal[]): { signal: AbortSignal; dispose(): void } {
   const any = (AbortSignal as unknown as { any?: (s: AbortSignal[]) => AbortSignal }).any;
   if (any) return { signal: any.call(AbortSignal, signals), dispose() {} };

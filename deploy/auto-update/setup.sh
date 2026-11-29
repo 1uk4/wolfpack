@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the sfo-01 auto-updater (work-wolfpack-qrU6cCO). UNVERIFIED: not yet run on a host. Run as root ON the host from a copy
+# Install the my-hub auto-updater (work-wolfpack-qrU6cCO). UNVERIFIED: not yet run on a host. Run as root ON the host from a copy
 # of the repo (it needs deploy/auto-update, scripts/auto-update.mjs, scripts/release-components.json, deploy/release/deploy-release.sh).
 #   setup.sh [--dry-run] install      copy the files to /opt/wolfpack-auto-update, write the units and (if missing) the env file
 #   setup.sh [--dry-run] uninstall    stop + disable the timer, remove the units and /opt/wolfpack-auto-update (status dir kept)

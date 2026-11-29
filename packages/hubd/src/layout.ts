@@ -15,12 +15,12 @@ export function hubRoots(dataDir: string): KbRoots {
   return { kbBase: join(dataDir, "kb", "base"), opsRoot: join(dataDir, "kb", "ops"), denLocal: dataDir };
 }
 
-/** The lane directory name under the ops root (`<opsRoot>/contributions/<wolf>/`): sfo-01's equivalent is `inbox`. */
+/** The lane directory name under the ops root (`<opsRoot>/contributions/<wolf>/`): my-hub's equivalent is `inbox`. */
 export const CONTRIBUTIONS_LANE = "contributions";
 
 /**
  * The hub's contribution intake: `<dataDir>/kb/ops/contributions/<wolf>/<denTopicId>-<hash10>.md`, with `_bad/` (quarantine: a
- * truncated raw copy beside a `.reason.txt`) and `_processed/` (handled by the curator) inside the wolf's lane. It is the sfo-01
+ * truncated raw copy beside a `.reason.txt`) and `_processed/` (handled by the curator) inside the wolf's lane. It is the my-hub
  * `inbox/<wolf>/` layout under another lane name. The files are byte-identical to the wolf-side inbox files, and the kb intake reads
  * them with its lane option: `drainInbox(hubRoots(dataDir), { lane: CONTRIBUTIONS_LANE })`.
  */

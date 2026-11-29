@@ -93,14 +93,14 @@ export const DEFAULT_SUBSCRIPTION_FILE = "/var/lib/wolfpack-subscription/subscri
 
 /**
  * The subscription file this machine's updater reads: `WOLFPACK_SUBSCRIPTION_FILE` if set, else ~/.wolfpack/release-channel.json on a Mac
- * (scripts/auto-update-mac.mjs), else the sfo-01 path. Platform and home are injectable for tests.
+ * (scripts/auto-update-mac.mjs), else the default path. Platform and home are injectable for tests.
  */
 export function subscriptionFile(env: Record<string, string | undefined> = process.env, platform: string = process.platform, home: string = homedir()): string {
   return env.WOLFPACK_SUBSCRIPTION_FILE?.trim() || (platform === "darwin" ? join(home, ".wolfpack", "release-channel.json") : DEFAULT_SUBSCRIPTION_FILE);
 }
 
 /**
- * The release channel this machine follows, from the subscription file the updater reads (`WOLFPACK_SUBSCRIPTION_FILE`, else the sfo-01 path,
+ * The release channel this machine follows, from the subscription file the updater reads (`WOLFPACK_SUBSCRIPTION_FILE`, else the default path,
  * else ~/.wolfpack/release-channel.json on a Mac). No file at all: "stable". A file that exists but cannot be read or parsed: undefined.
  */
 export function readMachineChannel(env: Record<string, string | undefined> = process.env): "stable" | "main" | undefined {

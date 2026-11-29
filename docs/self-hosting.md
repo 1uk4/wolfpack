@@ -17,7 +17,7 @@ The `setup.sh` scripts and the unit files under `deploy/<component>/` use `/opt/
 
 | Component | User | Listens on | State |
 |---|---|---|---|
-| `hubd` | `hubd` | `HUBD_HOST:HUBD_PORT` (default port 3150) | `/var/lib/hubd` (mode 0700) |
+| `hubd` | `hubd` | `HUBD_HOST:HUBD_PORT` (default port 3150) | `/var/lib/wolfpack-hubd` (mode 0700) |
 | `workerd` | `workerd` | `127.0.0.1:7142` (loopback only) | `/var/lib/workerd` |
 | console | `console` | `127.0.0.1:3200` (loopback only) | `/var/lib/console` |
 | `wolfd` (one per wolf) | `wolf-<name>` | a unix socket in the wolf's home | the wolf's home |
@@ -58,7 +58,7 @@ sudo bash /tmp/hubd-bundle/hubd/setup.sh install --bundle /tmp/hubd-bundle/hubd
 ```sh
 HUBD_HOST=<tailnet-ip>          # never 0.0.0.0
 HUBD_PORT=3150                  # 1024-65535, not 3141
-HUBD_DATA_DIR=/var/lib/hubd
+HUBD_DATA_DIR=/var/lib/wolfpack-hubd
 WOLFPACK_MACHINE=my-hub         # the card name in the console; default: the OS hostname
 HUBD_PUBLIC_URL=https://my-hub.example.ts.net/hub   # base URL phones and browsers use (pairing links)
 WOLFPACK_KB_WRITER=1            # the hub writes the knowledge base; never set this on workers
@@ -87,14 +87,14 @@ StateDirectoryMode=0700
 
 Check it: `systemctl status hubd` and `curl -s http://<tailnet-ip>:3150/healthz`.
 
-**Back up the hub** by stopping hubd, tarring `/var/lib/hubd`, and starting it again.
+**Back up the hub** by stopping hubd, tarring `/var/lib/wolfpack-hubd`, and starting it again.
 
 ### Pair your first device
 
 Create a pairing code as the `hubd` user, then redeem it from the console or a browser (`--kind` is `worker`, `console` or `browser`; a code is single-use and valid for 10 minutes):
 
 ```sh
-sudo runuser -u hubd -- <node> <install-dir>/wolfpack-hubd/current/hubd.mjs pair --kind console --data-dir /var/lib/hubd
+sudo runuser -u hubd -- <node> <install-dir>/wolfpack-hubd/current/hubd.mjs pair --kind console --data-dir /var/lib/wolfpack-hubd
 ```
 
 For a worker machine use `--kind worker --host-id <host-name>`; on that machine run `workerd pair http://<hub-address>:3150 <code>`. Codes are short-lived and single-use.
@@ -185,4 +185,4 @@ Never give a wolf the hub token or another wolf's files.
 - [ ] console reachable over HTTPS at `WOLFPACK_CONSOLE_PUBLIC_ORIGIN`
 - [ ] workerd paired if you use more than one machine
 - [ ] env files are root-owned, mode 600; no secrets in unit files
-- [ ] a backup of `/var/lib/hubd` exists
+- [ ] a backup of `/var/lib/wolfpack-hubd` exists

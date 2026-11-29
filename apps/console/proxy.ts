@@ -4,7 +4,7 @@
  * header, never acts on non-GET/HEAD, and never on a cross-site request that is not a top-level navigation.
  *
  * Which cookie NAME is read (`__Host-` on https) is decided by configuration, not by a header a client could send:
- *   1. WOLFPACK_CONSOLE_PUBLIC_ORIGIN (e.g. https://sfo-01.tailnet.ts.net): its scheme decides. Set this in production.
+ *   1. WOLFPACK_CONSOLE_PUBLIC_ORIGIN (e.g. https://my-hub.example.ts.net): its scheme decides. Set this in production.
  *   2. unset: the RIGHTMOST X-Forwarded-Proto value (the one the nearest trusted proxy, e.g. `tailscale serve`, appended), else the request URL.
  *      A warning is logged once at startup, since a client-supplied header is then in play.
  */

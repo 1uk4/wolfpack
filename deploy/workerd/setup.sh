@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Idempotent workerd (link-only) setup/install for sfo-01. Run as root ON the host, after the owner confirms.
+# Idempotent workerd (link-only) setup/install for my-hub. Run as root ON the host, after the owner confirms.
 #   setup.sh [--dry-run] setup    [--announce NAME]... [--port N]
 #   setup.sh [--dry-run] install  --bundle <dir with workerd.mjs, RUNBOOK.md, VERSION>
 #   setup.sh [--dry-run] rollback

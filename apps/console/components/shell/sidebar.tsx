@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, MoonIcon, NetworkIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, HomeIcon, MoonIcon, NetworkIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useSubagentModal } from "@/components/thread/subagent-modal";
 import { NeedsYouNotifier, NotifyToggle, ReplyNotifier } from "@/components/shell/needs-you";
 import { UpdateNotice } from "@/components/shell/update-notice";
@@ -30,12 +30,12 @@ import { RemoveThreadDialog, ThreadActionsMenu, closedByOwner, slugOfHref, threa
 import { coalescedRefresh, checkRoster, foldWolfRoster, foldWolfThreads, startVisibleTimer, type WolfStatus, fuzzyScore, initialListOpen, listOpenAfterSelect, MOBILE_BACK_LABEL, MOBILE_QUERY, needsFloatingBack } from "@/src/core";
 import { settingsUrl } from "@/components/thread/thread-transport";
 import { useServerEvent, useServerResync } from "@/components/shell/server-events";
-import { effectiveWolfColor, wolfColorStyle, THREAD_COLORS, threadColor, threadColorIndex, threadAccentStyle, threadSlug, isChildThread, rowWolf, sidebarLayout, partitionWolves, togglePinned, toggleHidden, hideWolf, showWolf, denNeedsYou, loadWolfPrefs, saveWolfPrefs, type WolfPrefs, stateLabel, threadListItem, type ChatListItem, type ChildThread, workHref } from "@/src/core";
+import { effectiveWolfColor, wolfColorStyle, THREAD_COLORS, threadColor, threadColorIndex, threadAccentStyle, threadSlug, isChildThread, rowWolf, sidebarLayout, partitionWolves, togglePinned, toggleHidden, hideWolf, showWolf, denNeedsYou, loadWolfPrefs, saveWolfPrefs, type WolfPrefs, stateLabel, threadListItem, handoffStatusWord, type ChatListItem, type ChildThread, workHref } from "@/src/core";
 import { ZC } from "@/lib/z-layers";
 
 /** A sidebar row: a chat-shaped item that may carry the route it opens and
  *  its own meta line (thread rows — the ConsoleClient list). */
-type SessionItem = ChatListItem & { href: string; meta?: string; needsYou?: boolean; archived?: boolean; closedReason?: string; kind?: string; alias?: string; branch?: string; color?: string } & Omit<ChildThread, "id" | "title">;
+type SessionItem = ChatListItem & { href: string; meta?: string; needsYou?: boolean; archived?: boolean; closedReason?: string; kind?: string; openerThreadId?: string; alias?: string; branch?: string; color?: string } & Omit<ChildThread, "id" | "title">;
 
 const itemHref = (c: SessionItem) => c.href;
 import { kbdEventForAction } from "@/src/core";
@@ -347,6 +347,8 @@ function sessionMeta(chat: SessionItem): string {
 		const step = chat.state === "running" && chat.step ? ` · ${chat.step}` : "";
 		return `${chat.agent ?? "agent"} · ${stateLabel(chat)}${step}`;
 	}
+	// A thread handed off from home says so, with its status in a word (working / needs you / idle / done). Its branch is dropped from the line on purpose (owner): it stays in the title (hover).
+	if (chat.kind === "feature" && chat.openerThreadId !== undefined) return `from home · ${handoffStatusWord(chat)}`;
 	// A feature thread names its git branch where other rows name the wolf (the orchestrator row carries the wolf).
 	const who = chat.kind === "feature" ? chat.branch : chat.meta;
 	if (chat.meta !== undefined && !chat.busy && !chat.needsYou) return who ?? "";
@@ -491,6 +493,7 @@ export function SessionRow({
 						</span>
 					)}
 					<span className="truncate">{chat.title}</span>
+					{chat.kind === "feature" && chat.openerThreadId !== undefined && <HomeIcon data-testid="from-home-icon" aria-hidden className="size-3 shrink-0 text-muted-foreground" />}
 				</span>
 				{(() => {
 					// Home says "orchestrator" only when idle; Working… / needs you win when they apply.

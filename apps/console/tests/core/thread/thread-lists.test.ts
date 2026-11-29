@@ -1,7 +1,7 @@
-/** The sidebar's needs-you dot is a pure function of the thread status: appears for a pending card, clears when idle, survives one bad wolf. */
+/** Sidebar thread folding: the needs-you dot follows the thread status (appears for a pending card, clears when idle, survives one bad wolf); handed-off feature rows carry their opener and word their status; roster and visibility-timer checks. */
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { checkRoster, foldWolfRoster, startVisibleTimer, foldWolfThreads as fold, threadListItem } from "../../../src/core/index.ts";
+import { checkRoster, foldWolfRoster, startVisibleTimer, foldWolfThreads as fold, threadListItem, handoffStatusWord } from "../../../src/core/index.ts";
 
 type Row = ReturnType<typeof threadListItem>;
 const foldWolfThreads = (prev: Row[] | null, r: Parameters<typeof fold>[1]) => fold<Row>(prev, r) as Row[];
@@ -27,6 +27,27 @@ describe("foldWolfThreads", () => {
 
 	it("a wolf that never loaded contributes nothing", () => {
 		assert.deepEqual(foldWolfThreads(null, [{ wolf: "a" }]), []);
+	});
+});
+
+describe("handed-off feature rows", () => {
+	const feat = (status: "idle" | "busy" | "needs-you", extra: object = {}) => ({ id: "w/f1", title: "F", kind: "feature", status, workspace: { branch: "feat/x" }, openerThreadId: "w/home", ...extra });
+	it("marks a handed-off thread and words its status: working, needs you, idle, done; a thread not opened from home has no marker", () => {
+		const words = (th: ReturnType<typeof feat> | { id: string; title: string; kind: string; status: "idle" }) => {
+			const row = foldWolfThreads(null, [{ wolf: "w", threads: [th] }])[0]!;
+			return [row.openerThreadId, handoffStatusWord(row)];
+		};
+		assert.deepEqual(words(feat("busy")), ["w/home", "working"]);
+		assert.deepEqual(words(feat("needs-you")), ["w/home", "needs you"]);
+		assert.deepEqual(words(feat("idle")), ["w/home", "idle"]);
+		assert.deepEqual(words(feat("idle", { closed: true })), ["w/home", "done"]);
+		assert.deepEqual(words({ id: "w/f2", title: "G", kind: "feature", status: "idle" }), [undefined, "idle"]);
+	});
+
+	it("words a pending question as needs you and a compacting thread as working", () => {
+		assert.equal(handoffStatusWord({ busy: false, pendingQuestion: true }), "needs you");
+		assert.equal(handoffStatusWord({ busy: false, compacting: true }), "working");
+		assert.equal(handoffStatusWord({ busy: false, compacting: true, archived: true }), "done");
 	});
 });
 

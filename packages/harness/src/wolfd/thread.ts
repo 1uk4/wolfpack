@@ -64,6 +64,8 @@ export interface ThreadHost {
   emitWolf(draft: WolfEventDraft): void;
   /** Observer for the live pack map: a tool started in a thread. Must not throw or block. */
   toolStarted?(threadId: string, toolName: string, args: unknown): void;
+  /** Observer for the live pack map: a top-level tool finished (args from its start, result text). Must not throw or block. */
+  toolEnded?(threadId: string, toolName: string, args: unknown, resultText: string, isError: boolean): void;
   onError(error: unknown): void;
   /** Switch a conversation to a model tier (engine configure). Unset: tiers are not switchable on this wolf. */
   applyTier?(conv: EngineConversation, tier: ThreadTier): Promise<void>;
@@ -111,6 +113,9 @@ const cardAnswersOf = (ready: readonly ReadyAnswer[]) => ({
 /** Idle keepalive on the thread stream: a comment frame so proxies and idle guards keep the connection open. */
 export const THREAD_STREAM_KEEPALIVE_MS = 15_000;
 
+/** Tools whose args are kept from start to end for the host's toolEnded hook (the graph hand-off and review events). */
+const HANDOFF_TOOLS = new Set(["thread_open", "thread_review"]);
+
 export class ThreadRuntime {
   readonly cards: CardTracker;
   private seq = 0;
@@ -128,6 +133,8 @@ export class ThreadRuntime {
   private resubmitting = false;
   private lastActivity = Date.now();
   private toolsInFlight = new Set<string>();
+  /** Args of top-level tools in flight, by call id, for the end observer. */
+  private toolArgs = new Map<string, unknown>();
   private stallTimer?: ReturnType<typeof setTimeout>;
   private seenEntries = new Set<EngineSnapshot["entries"][number]["id"]>();
   private readonly subs = new Set<Sub>();
@@ -314,9 +321,21 @@ export class ThreadRuntime {
     for (const ev of batch) {
       if (ev.type === "tool_execution_start") {
         this.toolsInFlight.add(String((ev as { toolCallId?: unknown }).toolCallId));
-        try { const s = ev as { toolName?: string; args?: unknown; parentToolCallId?: string }; if (!s.parentToolCallId) this.host.toolStarted?.(this.summary.id, String(s.toolName), s.args); } catch { /* observer only */ }
+        try { const s = ev as { toolName?: string; args?: unknown; parentToolCallId?: string }; if (!s.parentToolCallId) { this.host.toolStarted?.(this.summary.id, String(s.toolName), s.args); if (this.host.toolEnded && HANDOFF_TOOLS.has(String(s.toolName))) this.toolArgs.set(String((ev as { toolCallId?: unknown }).toolCallId), s.args); } } catch { /* observer only */ }
       }
-      else if (ev.type === "tool_execution_end") this.toolsInFlight.delete(String((ev as { toolCallId?: unknown }).toolCallId));
+      else if (ev.type === "tool_execution_end") {
+        const callId = String((ev as { toolCallId?: unknown }).toolCallId);
+        this.toolsInFlight.delete(callId);
+        if (this.toolArgs.has(callId)) {
+          const args = this.toolArgs.get(callId);
+          this.toolArgs.delete(callId);
+          try {
+            const m = (ev as { entry?: { model?: Array<{ content?: unknown; isError?: boolean } | undefined> } }).entry?.model?.[0];
+            const text = Array.isArray(m?.content) ? (m!.content as { type?: string; text?: string }[]).filter((c) => c?.type === "text").map((c) => c.text ?? "").join("") : "";
+            this.host.toolEnded?.(this.summary.id, String((ev as { toolName?: unknown }).toolName), args, text, m?.isError === true);
+          } catch { /* observer only */ }
+        }
+      }
       if (ev.type === "snapshot") this.resetMessages(ev.entries);
       else if (
         ((ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&
@@ -488,6 +507,7 @@ export class ThreadRuntime {
       this.running = { turnId, startedAt: this.running?.turnId === turnId ? this.running.startedAt : new Date().toISOString() };
     }
     // A tool still executing in the snapshot (reattach / resync) must not look like model silence.
+    this.toolArgs.clear();
     this.toolsInFlight = new Set(((snap as unknown as { tools?: Array<{ callId: string; status?: string }> }).tools ?? []).filter((t) => t.status !== "done").map((t) => t.callId));
     this.lastActivity = Date.now();
   }
@@ -611,6 +631,7 @@ export class ThreadRuntime {
       this.turnStarts++;
       this.lastActivity = Date.now();
       this.toolsInFlight.clear();
+      this.toolArgs.clear();
       this.armWatchdog();
     }
     const actor: Actor = draft.type === "turn-start" ? OPERATOR : draft.type === "error" ? SYSTEM : { id: this.host.name, kind: "wolf" };
@@ -620,6 +641,7 @@ export class ThreadRuntime {
       this.running = null;
       this.disarmWatchdog();
       this.toolsInFlight.clear();
+      this.toolArgs.clear();
       this.flushPendingTier();
     }
     for (const s of [...this.subs]) s(full);

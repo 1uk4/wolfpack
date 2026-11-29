@@ -39,6 +39,8 @@ const PHRASE: Record<string, string> = {
 	contribution: "updated",
 	shipped: "shipped",
 	"work-touch": "worked on",
+	"work-handoff": "handed off",
+	"work-reviewed": "reviewed",
 	bound: "bound to",
 	unbound: "unbound from",
 	"needs-you": "needs you",

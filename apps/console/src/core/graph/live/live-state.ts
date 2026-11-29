@@ -25,7 +25,7 @@ export const DEFAULT_LIVE_OPTIONS: LiveOptions = { subagentFadeSec: 15, trailSec
 export const HOME_DOMAIN_GUESS: Readonly<Record<string, string>> = { hal: "personal", jack: "snapjack", "1uk4": "wolfpack" };
 
 /** One row of the console's thread roster (every wolf's threads), as far as the map needs it. */
-export interface RosterThread { wolf: string; id: string; title?: string; closed?: boolean }
+export interface RosterThread { wolf: string; id: string; title?: string; closed?: boolean; openerThreadId?: string }
 export interface LiveTarget { kind: string; id: string; domain?: string; title?: string }
 
 export interface LiveWolf {
@@ -56,6 +56,8 @@ export interface LiveThread {
 	feature?: string;
 	/** Seeded from the console's thread roster: stays (dimmed) until the roster drops or archives the thread, whatever the presence says. */
 	seeded?: true;
+	/** Thread key of the thread that handed this feature thread off (from the roster's openerThreadId). */
+	opener?: string;
 }
 export interface LiveSubagent {
 	key: string;
@@ -130,8 +132,18 @@ export const workShortId = (id: string): string => /^work-[a-z0-9]+-(.+)$/i.exec
 
 export const emptyLiveState = (now = 0): LiveState => ({ wolves: {}, threads: {}, subagents: {}, trails: [], pulses: [], owner: null, now });
 
-const TRAIL_VERBS = new Set(["kb-read", "kb-write", "contribution", "shipped", "bound", "work-touch"]);
-const KNOWN_VERBS = new Set(["thread-active", "thread-idle", "bound", "unbound", "subagent-spawned", "subagent-finished", "kb-read", "kb-write", "contribution", "shipped", "needs-you", "answered", "owner-viewing", "wolf-online", "wolf-offline", "work-touch"]);
+/** Verbs that land on a work item only (never fall back to its domain node). */
+const WORK_VERBS = new Set(["work-touch", "work-handoff", "work-reviewed"]);
+
+/** Persistent handoff edges: opener thread key -> the feature thread it handed off (from the roster). */
+export function handoffEdges(s: LiveState): { from: string; to: string }[] {
+	const out: { from: string; to: string }[] = [];
+	for (const [key, t] of Object.entries(s.threads)) if (t.opener && t.feature !== undefined && t.opener !== key) out.push({ from: t.opener, to: key });
+	return out;
+}
+
+const TRAIL_VERBS = new Set(["kb-read", "kb-write", "contribution", "shipped", "bound", "work-touch", "work-handoff", "work-reviewed"]);
+const KNOWN_VERBS = new Set(["thread-active", "thread-idle", "bound", "unbound", "subagent-spawned", "subagent-finished", "kb-read", "kb-write", "contribution", "shipped", "needs-you", "answered", "owner-viewing", "wolf-online", "wolf-offline", "work-touch", "work-handoff", "work-reviewed"]);
 
 const targetOf = (e: ActivityEvent): LiveTarget | undefined => (e.target ? { kind: e.target.kind, id: e.target.id, domain: e.target.domain ?? e.domain, title: e.target.title } : undefined);
 
@@ -316,7 +328,7 @@ function applyEvent(s: LiveState, e: ActivityEvent, now: number, o: LiveOptions,
 	if (fresh && target && TRAIL_VERBS.has(e.verb)) {
 		// A work-touch lands on that work item only: a work item that is not on the map must not fall back to its domain node.
 		// (The feed line names the item by title or id; it does not need the domain.)
-		const target_: LiveTarget = e.verb === "work-touch" ? { kind: target.kind, id: target.id, ...(target.title !== undefined ? { title: target.title } : {}) } : target;
+		const target_: LiveTarget = WORK_VERBS.has(e.verb) ? { kind: target.kind, id: target.id, ...(target.title !== undefined ? { title: target.title } : {}) } : target;
 		const origin = isSub && e.actor.subagent ? { subagentKey: subKey(e.actor.subagent) } : !isSub && tKey && (st.threads[tKey]?.feature ?? featureOfThread(threadId!)) !== undefined ? { featureKey: tKey } : {};
 		const tr: LiveTrail = { id: e.id, wolf: wolfName, threadId, target: target_, verb: e.verb, at: now, ...origin };
 		st = addTrail(st, tr, { id: e.id, wolf: wolfName, target: target_, verb: e.verb, at: now, ...origin }, o);
@@ -389,11 +401,12 @@ export function reduceLive(s: LiveState, a: LiveAction, o: LiveOptions = DEFAULT
 			for (const [k, r] of open) {
 				const cur = threads[k];
 				if (cur?.seeded) {
-					if (r.title !== undefined && r.title !== cur.title) threads = { ...threads, [k]: { ...cur, title: r.title } };
+					const opener = r.openerThreadId ? threadKey(r.wolf, r.openerThreadId) : undefined;
+					if ((r.title !== undefined && r.title !== cur.title) || opener !== cur.opener) threads = { ...threads, [k]: { ...cur, ...(r.title !== undefined ? { title: r.title } : {}), opener } };
 					continue;
 				}
 				const base: LiveThread = cur ?? { id: r.id, wolf: r.wolf, active: false, needsYou: false, idleAt: a.now, expiresAt: Infinity, feature: featureOfThread(r.id) };
-				threads = { ...threads, [k]: { ...base, seeded: true, expiresAt: Infinity, title: cur?.title ?? r.title } };
+				threads = { ...threads, [k]: { ...base, seeded: true, expiresAt: Infinity, title: cur?.title ?? r.title, opener: r.openerThreadId ? threadKey(r.wolf, r.openerThreadId) : undefined } };
 				if (!wolves[r.wolf]) wolves = { ...wolves, [r.wolf]: wolfEntry(s, r.wolf) }; // a hub hangs off its wolf's body (offline until presence says otherwise)
 			}
 			return threads === s.threads && wolves === s.wolves ? s : { ...s, threads, wolves };

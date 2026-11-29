@@ -91,6 +91,8 @@ export interface BarThread {
 	status?: "idle" | "busy" | "needs-you";
 	closed?: boolean;
 	parentThreadId?: string;
+	/** The thread that handed this one off (ThreadSummary.openerThreadId); the graph draws an edge from it. */
+	openerThreadId?: string;
 	settings?: { color?: string };
 }
 

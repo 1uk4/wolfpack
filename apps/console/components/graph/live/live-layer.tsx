@@ -168,12 +168,12 @@ export function LiveGraphLayer({ renderer, settings }: { renderer: GraphCanvasRe
 	// Open feature threads from the console's own thread roster: idle ones stay on the map (dimmed) until archived. Re-sent only when that list changes (no polling of its own).
 	const rosterThreads = attachedApi?.threads;
 	const featureKey = Object.entries(rosterThreads ?? {})
-		.flatMap(([wolf, rows]) => (rows ?? []).filter((t) => featureOfThread(t.id) !== undefined).map((t) => `${wolf}\u0001${t.id}\u0001${t.closed ? 1 : 0}\u0001${t.title}`))
+		.flatMap(([wolf, rows]) => (rows ?? []).filter((t) => featureOfThread(t.id) !== undefined).map((t) => `${wolf}\u0001${t.id}\u0001${t.closed ? 1 : 0}\u0001${t.title}\u0001${t.openerThreadId ?? ""}`))
 		.join("\u0000");
 	useEffect(() => {
 		if (!renderer || !live.enabled || !connected || !rosterThreads) return;
 		const rows: RosterThread[] = [];
-		for (const [wolf, list] of Object.entries(rosterThreads)) for (const t of list ?? []) rows.push({ wolf, id: t.id, title: t.title, closed: t.closed });
+		for (const [wolf, list] of Object.entries(rosterThreads)) for (const t of list ?? []) rows.push({ wolf, id: t.id, title: t.title, closed: t.closed, openerThreadId: t.openerThreadId });
 		overlayRef.current?.dispatch({ type: "threads", threads: rows, now: Date.now() });
 	}, [renderer, live.enabled, connected, featureKey]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -7,12 +7,13 @@
  *  - thread-updated of a subagent: first sight -> subagent-spawned, state done|failed|stopped -> subagent-finished
  *  - card-pending / card-settled -> needs-you / answered
  *  - work-item tool call -> work-touch (activity-work.ts), throttled like kb-read
+ *  - thread_open ("Handed off") / thread_review digest finished -> work-handoff / work-reviewed on the feature
  *  - kb read -> kb-read (`read` tool on a kb-mirror entry path only; never bash)
  * Write, contribution and ship events are NOT emitted here: the hub derives them from its ledger.
  */
 import type { ActivityActor } from "@wolfpack/protocol";
 import { ActivityThrottle, kbTargetsOfTool } from "./activity-kb.js";
-import { workTargetsOfTool } from "./activity-work.js";
+import { workEventOfToolEnd, workTargetsOfTool } from "./activity-work.js";
 import { ACTIVITY_HEARTBEAT_MS, ACTIVITY_WOLF_BEAT_MS, type ActivityPublisher } from "./activity-publisher.js";
 
 /** The slice of a thread summary the tap needs. */
@@ -160,6 +161,15 @@ export class ActivityTap {
         if (!this.workThrottle.allow(threadId, t)) continue;
         this.pub.emit({ verb: "work-touch", actor: this.actor(this.lookup(threadId), threadId), target: t, ...(t.domain ? { domain: t.domain } : {}) });
       }
+    } catch { /* ignore */ }
+  }
+
+  /** A top-level tool finished: a hand-off or a review (activity-work.ts) becomes work-handoff / work-reviewed on the feature. Not throttled (rare, and each is its own event). */
+  onToolEnd(threadId: string, toolName: string, args: unknown, resultText: string, isError: boolean): void {
+    try {
+      const ev = workEventOfToolEnd(toolName, args, resultText, isError);
+      if (!ev) return;
+      this.pub.emit({ verb: ev.verb, actor: this.actor(this.lookup(threadId), threadId), target: ev.target, ...(ev.target.domain ? { domain: ev.target.domain } : {}) });
     } catch { /* ignore */ }
   }
 

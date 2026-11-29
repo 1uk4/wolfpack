@@ -21,6 +21,8 @@ export const ACTIVITY_VERBS = [
   "wolf-online", "wolf-offline",
   // a work-item tool call (note, stage, done, ...) by any thread or subagent: the actor touched that work item. Added later: an older hub drops it per event.
   "work-touch",
+  // home handed a feature off to its own thread (thread_open), or reviewed it (thread_review): target is the feature. Added later: an older hub drops them per event.
+  "work-handoff", "work-reviewed",
   // memory pipeline stages (wolf: observe/consolidate/promote; hub: curator start/done). Added later: an older hub drops them per event.
   "memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done",
 ] as const;

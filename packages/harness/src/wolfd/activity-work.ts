@@ -17,6 +17,25 @@ const MAX_WORK_TARGETS = 5;
 
 export interface WorkTarget { kind: "work-item"; id: string; domain?: string }
 
+/**
+ * A finished home-thread tool that is a graph event of its own: `thread_open` whose result starts "Handed off <workId>" (a refusal, error or
+ * the pending-ask text is not a hand-off) -> work-handoff; `thread_review` that returned a digest (not an error) -> work-reviewed.
+ * The id comes from the `workId` arg. Result text is only inspected, never kept.
+ */
+export function workEventOfToolEnd(toolName: string, args: unknown, resultText: string, isError: boolean): { verb: "work-handoff" | "work-reviewed"; target: WorkTarget } | undefined {
+  try {
+    if (isError || (toolName !== "thread_open" && toolName !== "thread_review")) return undefined;
+    // A reused thread_open (the feature already had its thread) also says "Handed off", so it counts as a hand-off too.
+    if (!resultText.startsWith(toolName === "thread_open" ? "Handed off" : "# Review:")) return undefined;
+    const id = args && typeof args === "object" ? (args as { workId?: unknown }).workId : undefined;
+    if (typeof id !== "string" || !WORK_ID.test(id)) return undefined;
+    const m = /^work-([A-Za-z0-9]+)-.+$/.exec(id);
+    return { verb: toolName === "thread_open" ? "work-handoff" : "work-reviewed", target: { kind: "work-item", id, ...(m ? { domain: m[1]! } : {}) } };
+  } catch {
+    return undefined;
+  }
+}
+
 export function workTargetsOfTool(toolName: string, args: unknown, bound?: string): WorkTarget[] {
   try {
     if (!WORK_TOOLS.has(toolName)) return [];

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ActivityEvent, PresenceSnapshot } from "@wolfpack/protocol";
 import { threadKey } from "../../../src/core/graph/live/thread-key.ts";
-import { emptyLiveState, homeDomainOf, reduceLive, subagentAlpha, threadAlpha, visibleThreads, type LiveState } from "../../../src/core/graph/live/live-state.ts";
+import { emptyLiveState, handoffEdges, homeDomainOf, reduceLive, subagentAlpha, threadAlpha, visibleThreads, type LiveState } from "../../../src/core/graph/live/live-state.ts";
 
 let n = 0;
 const ev = (verb: string, o: Record<string, unknown> = {}): ActivityEvent =>
@@ -219,5 +219,27 @@ describe("live overlay reducer", () => {
 		assert.equal((s.trails[0] as unknown as { subagentKey?: string }).subagentKey, key);
 		s = feed(s, ev("subagent-spawned", { actor: a }), 20);
 		assert.deepEqual(Object.keys(s.subagents), [key]);
+	});
+
+	it("a roster row's opener becomes a persistent edge from that thread to the feature thread it handed off; a non-feature row or one without an opener makes none", () => {
+		let s = feed(emptyLiveState(), ev("thread-active", { actor: { kind: "thread", wolf: "1uk4", threadId: "home" } }), 0);
+		s = reduceLive(s, {
+			type: "threads",
+			threads: [
+				{ wolf: "1uk4", id: "feature-work-wolfpack-AAA", openerThreadId: "home" },
+				{ wolf: "1uk4", id: "feature-work-wolfpack-BBB" },
+				{ wolf: "1uk4", id: "other-thread", openerThreadId: "home" },
+			],
+			now: 1,
+		});
+		assert.deepEqual(handoffEdges(s), [{ from: "1uk4/home", to: "1uk4/feature-work-wolfpack-AAA" }]);
+	});
+
+	it("work-handoff and work-reviewed each draw a pulse and a trail on the feature's work node", () => {
+		const target = { kind: "work-item", id: "work-wolfpack-AAA", domain: "wolfpack" };
+		let s = feed(emptyLiveState(), ev("work-handoff", { target }), 10);
+		s = feed(s, ev("work-reviewed", { target }), 11);
+		assert.deepEqual(s.pulses.map((p) => [p.verb, p.target.id]), [["work-handoff", "work-wolfpack-AAA"], ["work-reviewed", "work-wolfpack-AAA"]]);
+		assert.equal(s.trails.length, 2);
 	});
 });

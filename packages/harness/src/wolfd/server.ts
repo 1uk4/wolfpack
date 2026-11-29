@@ -454,7 +454,7 @@ export class WolfServer {
       ...(this.opts.stallTimeoutMs !== undefined ? { stallTimeoutMs: this.opts.stallTimeoutMs } : {}),
       closing: () => this.closing,
       emitWolf: (d) => this.emitWolf(d),
-      ...(this.activityTap ? { toolStarted: (id: string, name: string, args: unknown) => this.activityTap?.onToolStart(id, name, args) } : {}),
+      ...(this.activityTap ? { toolStarted: (id: string, name: string, args: unknown) => this.activityTap?.onToolStart(id, name, args), toolEnded: (id: string, name: string, args: unknown, text: string, isError: boolean) => this.activityTap?.onToolEnd(id, name, args, text, isError) } : {}),
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
       onError: (e) => this.opts.onError?.(e),

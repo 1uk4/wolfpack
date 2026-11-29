@@ -210,7 +210,7 @@ echo
 ###############################################################################
 bold "▸ Checking inventory/hosts.yml..."
 if ! grep -q "ansible_host:" inventory/hosts.yml; then
-  fail "inventory/hosts.yml has no ansible_host entries."
+  fail "inventory/hosts.yml has no ansible_host entries. Copy inventory/hosts.example.yml to inventory/hosts.yml and edit it."
 fi
 
 # Parse wolves (host_name, wolf_name, current IP) from the YAML using python.

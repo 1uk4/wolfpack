@@ -35,7 +35,7 @@ export const LABEL_LEVELS: readonly LabelLevelSpec[] = [
 ];
 
 /** The zoom setting's default; the table above is written for it (see effectiveZoom). */
-export const LABEL_ZOOM_REFERENCE = 0.5;
+const LABEL_ZOOM_REFERENCE = 0.5;
 /** Seconds-ish: how long a label takes to fade in or out. */
 export const LABEL_FADE_MS = 160;
 

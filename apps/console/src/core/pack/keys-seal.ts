@@ -5,7 +5,7 @@
 import { generateMachineKeyPair, seal, supportsX25519 } from "@wolfpack/protocol/seal";
 import { checkKeyShape } from "@wolfpack/protocol/providers";
 
-export const X25519_MISSING_MESSAGE = "This browser can't seal keys (it lacks X25519 in WebCrypto), so keys can't be edited here. Use a current Chrome, Edge, Safari or Firefox.";
+const X25519_MISSING_MESSAGE = "This browser can't seal keys (it lacks X25519 in WebCrypto), so keys can't be edited here. Use a current Chrome, Edge, Safari or Firefox.";
 
 export async function sealSupport(): Promise<{ ok: true } | { ok: false; message: string }> {
 	return (await supportsX25519()) ? { ok: true } : { ok: false, message: X25519_MISSING_MESSAGE };

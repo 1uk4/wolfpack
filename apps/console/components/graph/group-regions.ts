@@ -24,7 +24,7 @@ export interface GroupShape {
 }
 
 /** World units the bubble extends beyond a domain's outermost node. */
-export const GROUP_PAD = 90;
+const GROUP_PAD = 90;
 
 export function computeGroupShapes(
 	groups: readonly GroupInput[],

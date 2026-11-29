@@ -29,7 +29,7 @@ import { liveWolvesDir, packHome } from "./live-paths.mjs";
 
 const LABEL = "com.wolfpack.auto-update";
 /** Every 30 minutes; releases land a few times a week. */
-export const INTERVAL_S = 1800;
+const INTERVAL_S = 1800;
 
 export function macPaths(env = process.env, home = os.homedir()) {
 	const pack = packHome(env, home);
@@ -55,7 +55,7 @@ export function macChannel(p) {
 }
 
 /** A request older than this was not meant for this run (an old script, a kickstart that never ran): dropped, never acted on. */
-export const RUN_NOW_MAX_AGE_MS = 2 * 60_000;
+const RUN_NOW_MAX_AGE_MS = 2 * 60_000;
 
 /**
  * The console's Update now (apps/console mac-updater.ts) writes run-now (a ms timestamp), then `launchctl kickstart`s this agent,
@@ -144,7 +144,7 @@ const nodeMajor = (bin) => spawnSync(bin, ["-p", "process.versions.node.split('.
  * symlink (Homebrew /opt/homebrew/bin/node, /usr/local/bin/node) only when that one runs the same major version; otherwise the
  * versioned path is kept and `stable: false` tells the caller to warn (the plist must be reinstalled after a node upgrade).
  */
-export function chooseNode(found) {
+function chooseNode(found) {
 	if (!/\/(\.nvm|\.fnm|\.asdf|\.volta|\.local\/share\/fnm)\//.test(found)) return { node: found, stable: true };
 	const major = nodeMajor(found);
 	for (const c of ["/opt/homebrew/bin/node", "/usr/local/bin/node"]) if (fs.existsSync(c) && major && nodeMajor(c) === major) return { node: c, stable: true };
@@ -152,7 +152,7 @@ export function chooseNode(found) {
 }
 
 /** launchd plist: runs `run` every INTERVAL_S and at load. No secrets; opt-in flag in its environment. `binDirs`: node's and pnpm's dirs. */
-export function buildPlist(p, nodePath, home = os.homedir(), binDirs = []) {
+function buildPlist(p, nodePath, home = os.homedir(), binDirs = []) {
 	const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 	const pathEnv = [...new Set([path.dirname(nodePath), ...binDirs, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(":");
 	return `<?xml version="1.0" encoding="UTF-8"?>
@@ -200,7 +200,7 @@ export function macTimerEnabled(uid, spawn = spawnSync) {
 	return r.error ? null : r.status === 0;
 }
 
-export async function main(argv, env = process.env) {
+async function main(argv, env = process.env) {
 	const [cmd, ...flags] = argv;
 	const p = macPaths(env);
 	if (cmd === "status") {

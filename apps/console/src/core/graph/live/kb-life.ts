@@ -10,26 +10,26 @@
  */
 import type { ActivityEvent } from "@wolfpack/protocol";
 
-export const KB_VERBS: ReadonlySet<string> = new Set(["memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done"]);
+const KB_VERBS: ReadonlySet<string> = new Set(["memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done"]);
 export const isKbVerb = (verb: string): boolean => KB_VERBS.has(verb);
 
 /** A topic takes this long to travel to the curator, and its result to float to its section (slow on purpose). */
-export const KB_TRAVEL_MS = 5000;
-export const KB_PLACE_MS = 3000;
-export const KB_FADE_MS = 1600;
+const KB_TRAVEL_MS = 5000;
+const KB_PLACE_MS = 3000;
+const KB_FADE_MS = 1600;
 /** Flights start at least this far apart, and at most this many are in the air / at the curator at once; the rest queue. */
-export const KB_STAGGER_MS = 900;
-export const KB_MAX_FLIGHTS = 6;
+const KB_STAGGER_MS = 900;
+const KB_MAX_FLIGHTS = 6;
 export const KB_MAX_QUEUE = 80;
 export const KB_PULSE_MS = 2600;
 /** A landed entry's nerve pulse: the run down the tree, the lit path that stays after it reaches the entry, then the final ring (KB_PULSE_MS). */
 export const KB_NERVE_MS = 1800;
 export const KB_NERVE_GLOW_MS = 10_000;
 /** A consolidated topic nobody promotes stays beside its wolf this long; a flight whose curator never answers fades after this. */
-export const KB_TOPIC_TTL_MS = 120_000;
+const KB_TOPIC_TTL_MS = 120_000;
 export const KB_WAIT_MAX_MS = 60_000;
 /** curate-start is a hub event (30 s ttl): the curator shimmers at most this long without a done. */
-export const KB_CURATOR_TTL_MS = 30_000;
+const KB_CURATOR_TTL_MS = 30_000;
 export const KB_FILL_EASE_MS = 600;
 export const KB_MAX_TOPICS_PER_WOLF = 8;
 /** Domains kept (where the curator mark sits); past this the oldest is forgotten. */
@@ -38,12 +38,11 @@ const withDomain = (list: string[], d: string | undefined): string[] => (d && !l
 
 export interface KbWolf { count: number; capacity: number; fill: number; prevFill: number; changedAt: number }
 /** Topic dots on the Home ring (the draw cap); a flight keeps its topic's ring place only while the topic was among the first of these. */
-export const KB_RING_MAX = 6;
+const KB_RING_MAX = 6;
 /** `slot` is the topic's fixed place on the ring round Home; the flight made from it inherits it. */
 export interface KbTopic { id: string; wolf: string; born: number; slot: number }
-export type KbOutcome = "create" | "merge" | "reject" | "parked";
 export interface KbResult { outcome: string; title?: string; entryId?: string; domain?: string; section?: string; sectionPath?: string[]; sectionTitle?: string; ms?: number; tokens?: number }
-export type FlightStage = "queued" | "travel" | "wait" | "place" | "fade";
+type FlightStage = "queued" | "travel" | "wait" | "place" | "fade";
 export interface KbFlight {
 	/** The den topic id (the correlation key). */
 	id: string;
@@ -293,7 +292,7 @@ export const kbPendingCount = (s: KbLife): number => s.flights.filter((f) => f.k
 /** One waiting contribution as the hub lists it (GET /v1/kb/activity incoming.wolves[].items). */
 export interface KbPendingItem { wolf: string; denTopicId: string; domain?: string }
 /** Cap on items seeded from the queue (the draw shows fewer; the rest are a count). */
-export const KB_PENDING_MAX = 60;
+const KB_PENDING_MAX = 60;
 
 /**
  * Make the orbit match the hub's real queue: unseen items join it already waiting at Home; items seeded earlier that the hub no longer lists

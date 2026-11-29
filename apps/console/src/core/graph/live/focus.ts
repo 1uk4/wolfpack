@@ -3,7 +3,7 @@
  * (live-den orbitTarget) until the trail time passes; at most FOCUS_MAX are kept, the oldest dropped first.
  */
 export interface FocusTouch { id: string; at: number }
-export const FOCUS_MAX = 4;
+const FOCUS_MAX = 4;
 
 /** Map node ids that count as a focus: an entry or a work item (not the domain / section fallbacks). */
 export const isFocusNode = (id: string): boolean => id.startsWith("ent:") || id.startsWith("work:");

@@ -18,7 +18,7 @@ export function gitTreeLabel(ws: Pick<ThreadWorkspace, "repo" | "base" | "branch
 }
 
 /** Branch names longer than this get their middle elided (the full name stays in the title). */
-export const BRANCH_MAX_CHARS = 56;
+const BRANCH_MAX_CHARS = 56;
 
 /** Elide the middle of a long name: `feat/abc…ents-x`. Short names pass through. */
 export function middleTruncate(name: string, max = BRANCH_MAX_CHARS): string {
@@ -36,7 +36,7 @@ const REFRESH_GAP_MS = 1000;
  * The thread's live git status, for the header: fetched on mount, on `refreshKey` (a turn ended), on a thread-updated
  * of this thread or one of its subagents, and on window focus. Calls close together are coalesced.
  */
-export function useWorkspaceStatus(wolf: string, slug: string, threadId: string, enabled: boolean, refreshKey?: unknown): WorkspaceStatus | undefined {
+function useWorkspaceStatus(wolf: string, slug: string, threadId: string, enabled: boolean, refreshKey?: unknown): WorkspaceStatus | undefined {
 	const [status, setStatus] = useState<WorkspaceStatus>();
 	const seq = useRef(0);
 	const last = useRef(0);

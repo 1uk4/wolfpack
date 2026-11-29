@@ -12,7 +12,7 @@ import type { CallUsage } from "./chat.ts";
 
 /** An open set: whoever dispatches a job names its kind ("research", …). */
 export type JobKind = string;
-export type JobStatus = "running" | "done" | "error";
+type JobStatus = "running" | "done" | "error";
 
 export interface JobRecord {
 	id: string;
@@ -40,7 +40,7 @@ export interface JobRecord {
  * plus a step count. Token fields are optional exactly like CallUsage: a
  * field NO model call reported stays undefined — absent is not zero (the
  * money-channel doctrine; cost renders "—", never $0). */
-export interface JobUsage {
+interface JobUsage {
 	/** The model that ran the sub-agent, provider-qualified ("provider:id" —
 	 *  model slots wave, 2026-09-20; matches PRICES' uniform keys). */
 	model: string;
@@ -94,7 +94,7 @@ export interface JobUsage {
 /** A job's result — the generic shape every steer carries. `brief` is the
  *  model-facing text; `failed` marks the failure shape. Producers may add
  *  their own fields for their cards. */
-export interface JobResult {
+interface JobResult {
 	brief: string;
 	failed?: boolean;
 	[key: string]: unknown;
@@ -128,7 +128,7 @@ export interface SubagentArtifactData {
 }
 
 /** Whether a result is the failure shape. */
-export function isSubagentFailure(_kind: JobKind, result: JobResult): boolean {
+function isSubagentFailure(_kind: JobKind, result: JobResult): boolean {
 	return result.failed === true;
 }
 

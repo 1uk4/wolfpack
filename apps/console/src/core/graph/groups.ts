@@ -5,7 +5,7 @@
  * GET/PUT /api/graph/groups); the canvas draws them (components/graph/group-regions.ts) and the layout pulls them together.
  */
 
-export interface GraphGroup {
+interface GraphGroup {
 	id: string;
 	name: string;
 	/** "#rrggbb" or null (the canvas picks one). */
@@ -23,8 +23,8 @@ export interface GraphGroups {
 }
 
 export const EMPTY_GROUPS: GraphGroups = { groups: [] };
-export const MAX_GROUP_NAME = 40;
-export const MAX_GROUPS = 24;
+const MAX_GROUP_NAME = 40;
+const MAX_GROUPS = 24;
 export const MAX_GROUP_DOMAINS = 64;
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -63,10 +63,6 @@ export function sanitizeGroups(raw: unknown): GraphGroups {
 	}
 	const at = (raw as GraphGroups | null)?.updatedAt;
 	return typeof at === "number" && Number.isFinite(at) && at > 0 ? { groups, updatedAt: at } : { groups };
-}
-
-export function groupOfDomain(state: GraphGroups, domain: string): GraphGroup | null {
-	return state.groups.find((g) => g.domains.includes(domain)) ?? null;
 }
 
 export interface GroupDraft {

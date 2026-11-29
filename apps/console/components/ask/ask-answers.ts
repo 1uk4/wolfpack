@@ -19,7 +19,7 @@ export const make = (a: AnyA): CardFieldAnswer => a as unknown as CardFieldAnswe
 export const pageFieldIds = (pc: PendingCard, page: number = pc.pageIndex ?? 0): string[] => pc.card.steps?.[page]?.fields ?? [];
 
 /** Does a kept draft still fit its field (kind unchanged, option still there, number in range)? */
-export function fits(f: CardField, a: CardFieldAnswer): boolean {
+function fits(f: CardField, a: CardFieldAnswer): boolean {
 	const v = read<AnyA>(a);
 	if (!v) return false;
 	// An image-only draft (no text, no option) belongs to a free, single or multi question and stays.

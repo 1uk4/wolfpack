@@ -29,7 +29,7 @@ export interface WorkClient {
 	move?(id: string, to: string | null): Promise<KbResult<{ reassigned?: WorkReassignment[] }>>;
 }
 
-export interface WorkReassignment {
+interface WorkReassignment {
 	id: string;
 	from: string | null;
 	to: string;

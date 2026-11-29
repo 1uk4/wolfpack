@@ -32,7 +32,7 @@ const F = JSON.parse(readFileSync(new URL("../../test/fixtures/tree-eval/section
 };
 const P = JSON.parse(readFileSync(new URL("../../test/fixtures/tree-eval/llm-partitions.json", import.meta.url), "utf-8")) as
   Record<string, { categories: Array<{ name: string; ids: string[] }>; doesntFit: string[] }>;
-const CONSOLE = "sec-wolfpack-Xvhq6R", WORK = "sec-wolfpack-RU4PVv", GRAD = "sec-wolfpack-J8KiD9", GAME = "sec-snapjack-gtT6T1";
+const CONSOLE = "sec-kitchen-Xvhq6R", WORK = "sec-kitchen-RU4PVv", GRAD = "sec-kitchen-J8KiD9", GAME = "sec-orchard-gtT6T1";
 const set = (id: string) => F.sections[id].entries;
 
 /** id → category name, from the recorded partitions. */
@@ -65,13 +65,13 @@ describe("B: the validated LLM partition on the real sections (size gate off)", 
     expect(v.decision).toBeUndefined();
     expect(v.reason).toBe("low-coverage");
     expect(v.categories!.filter((c) => c.kept)).toHaveLength(4);
-    expect(v.categories!.filter((c) => !c.kept).map((c) => c.name).sort()).toEqual(["CLI, providers and local runtime"]);
+    expect(v.categories!.filter((c) => !c.kept).map((c) => c.name).sort()).toEqual(["Kitchen equipment and tools"]);
   });
   it("Work Item Tracking: only two categories survive, so the split is rejected (fewer-than-three-groups)", async () => {
     const v = await judge(set(WORK));
     expect(v.decision).toBeUndefined();
     expect(v.reason).toBe("fewer-than-three-groups");
-    expect(v.categories!.filter((c) => c.kept).map((c) => c.name).sort()).toEqual(["Knowledge graph routes and visuals", "Operations, cleanup and cutover"]);
+    expect(v.categories!.filter((c) => c.kept).map((c) => c.name).sort()).toEqual(["Companion planting maps", "Composting, cleanup and seasonal turnover"]);
   });
   it("Graduation: two groups, rejected (fewer-than-three-groups); Game Tracking: no coherent category", async () => {
     const g = await judge(set(GRAD));

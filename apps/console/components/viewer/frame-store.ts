@@ -8,8 +8,8 @@ import { parseFrameDescriptor, type ViewDescriptor } from "./view-descriptor";
  *  - dismissed: `wolfpack:frame-dismissed:<threadId>:<objectId>` = "1"
  * Thread ids already start with the wolf name.
  */
-export const framesKey = (threadId: string) => `wolfpack:frames:${threadId}`;
-export const dismissedKey = (threadId: string, objectId: string) => `wolfpack:frame-dismissed:${threadId}:${objectId}`;
+const framesKey = (threadId: string) => `wolfpack:frames:${threadId}`;
+const dismissedKey = (threadId: string, objectId: string) => `wolfpack:frame-dismissed:${threadId}:${objectId}`;
 
 export interface FrameBadge {
 	objectId: string;
@@ -132,7 +132,7 @@ export function recordFrameFromLink(threadId: string, path: string): void {
 	emit();
 }
 
-export function isFrameDismissed(threadId: string, objectId: string): boolean {
+function isFrameDismissed(threadId: string, objectId: string): boolean {
 	try {
 		return storage()?.getItem(dismissedKey(threadId, objectId)) === "1";
 	} catch {
@@ -151,7 +151,7 @@ export function dismissFrame(threadId: string, objectId: string): void {
 }
 
 /** The chip text for a title: its first two words, at most 16 characters (an ellipsis replaces the cut), with trailing punctuation dropped. The full title stays in the tooltip. */
-export function shortTitle(title: string): string {
+function shortTitle(title: string): string {
 	const two = title.trim().split(/\s+/).slice(0, 2).join(" ").replace(/[\s.,;:!?\-\u2013\u2014\u2026]+$/, "");
 	// By code points, so an emoji or other surrogate pair is never cut in half.
 	const chars = Array.from(two);

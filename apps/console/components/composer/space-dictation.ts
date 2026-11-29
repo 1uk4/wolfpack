@@ -11,11 +11,11 @@ import { useEffect, useRef } from "react";
  */
 
 export const DICTATION_AUTOSEND_EVENT = "wolfpack:dictation-autosend";
-export const SPACE_HOLD_MS = 300;
+const SPACE_HOLD_MS = 300;
 
-export type SpaceAction = "none" | "start" | "toggle" | "finish-and-send";
+type SpaceAction = "none" | "start" | "toggle" | "finish-and-send";
 
-export type SpaceEvent =
+type SpaceEvent =
 	| { type: "keydown"; at: number; repeat: boolean; running: boolean }
 	| { type: "keyup"; at: number }
 	| { type: "timer"; at: number };

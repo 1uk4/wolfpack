@@ -44,11 +44,11 @@ import { sessionWitness, type SessionWitness } from "../thread/session-witness.t
 const NO_STORE = { "Cache-Control": "no-store" };
 
 /** The hub's verdict on a bearer: accepted (2xx), rejected (4xx but 408/429), or no verdict (408, 429, 5xx, network, timeout). */
-export type HubVerdict = "accepted" | "rejected" | "unreachable";
+type HubVerdict = "accepted" | "rejected" | "unreachable";
 export type HubTokenCheck = (token: string) => Promise<HubVerdict>;
 
-export const MAX_LIVE_CHECKS_IN_FLIGHT = 2;
-export const MAX_LIVE_CHECKS_PER_MIN = 30;
+const MAX_LIVE_CHECKS_IN_FLIGHT = 2;
+const MAX_LIVE_CHECKS_PER_MIN = 30;
 
 /** GET `wolvesUrl` (hubTarget().wolvesUrl) with the bearer (any valid token may call it); `timeoutMs` default 3000. No URL: no verdict. */
 export function hubTokenCheck(wolvesUrl: string | undefined, o: { timeoutMs?: number; fetch?: typeof fetch } = {}): HubTokenCheck {

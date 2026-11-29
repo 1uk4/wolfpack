@@ -7,7 +7,7 @@
 import { probeHealth } from "@wolfpack/protocol";
 import { healthTargets, hubTarget } from "./pack-health.ts";
 
-export interface LocalServiceProbe {
+interface LocalServiceProbe {
 	up: boolean;
 	version: string | null;
 }

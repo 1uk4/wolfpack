@@ -64,7 +64,7 @@ function groupRows(rows: Row[], dismissed: ReadonlySet<string>, own?: OwnInvento
 	return [...by.values()];
 }
 
-export const updateHref = (g: Pick<Group, "machine" | "items">) => `/pack/machines?update=${encodeURIComponent(`${g.machine}:${g.items.map((i) => i.component).join(",")}`)}`;
+const updateHref = (g: Pick<Group, "machine" | "items">) => `/pack/machines?update=${encodeURIComponent(`${g.machine}:${g.items.map((i) => i.component).join(",")}`)}`;
 
 function title(g: Group): string {
 	if (g.failed) return `${g.label}: ${failedLine({ error: g.reason ? { code: "", message: g.reason, retryable: false } : undefined })}`;

@@ -14,8 +14,8 @@
 import { bearerOf } from "../../core/ui/hub-auth.ts";
 import { sanitizeGroups, type GraphGroups } from "../../core/graph/groups.ts";
 
-export const GRAPH_GROUPS_PREF = "graph.groups";
-export const MAX_GROUPS_BODY_BYTES = 64 * 1024;
+const GRAPH_GROUPS_PREF = "graph.groups";
+const MAX_GROUPS_BODY_BYTES = 64 * 1024;
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export interface GroupsApiDeps {

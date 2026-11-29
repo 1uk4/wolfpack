@@ -12,7 +12,7 @@ import path from "node:path";
 import { macAutoUpdateDir } from "./updater-paths.ts";
 import { execRunner, type CommandRunner } from "./pack-health.ts";
 
-export const MAC_UPDATE_LABEL = "com.wolfpack.auto-update";
+const MAC_UPDATE_LABEL = "com.wolfpack.auto-update";
 
 export type MacUpdateOutcome =
 	| { ok: true; service: "update"; at: string }
@@ -22,7 +22,7 @@ export interface MacUpdater {
 	start(by: string): Promise<MacUpdateOutcome>;
 }
 
-export const defaultRunNowFile = (home = homedir()) => path.join(macAutoUpdateDir(home), "run-now");
+const defaultRunNowFile = (home = homedir()) => path.join(macAutoUpdateDir(home), "run-now");
 /** Same window as RUN_NOW_MAX_AGE_MS in the script: an older request is dropped there, so a new click replaces it. */
 const RUN_NOW_FRESH_MS = 2 * 60_000;
 

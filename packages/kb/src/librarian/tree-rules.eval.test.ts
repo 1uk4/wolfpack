@@ -2,7 +2,7 @@
  * Tree-rules eval: frozen real entries (Dewey's mirrored nomic vectors, 2026-10-29)
  * from packages/kb/test/fixtures/tree-eval/sections.json — the sections the
  * split experiment studied (wolfpack Console Chat 30, Work Item Tracking 14,
- * Graduation 9, snapjack Game Tracking 9) plus a grab-bag negative control
+ * Graduation 9, orchard Game Tracking 9) plus a grab-bag negative control
  * (14 entries, each from a different section). This is where the tree rules are
  * verified; nothing in the sweep checks tree health at runtime.
  *
@@ -31,7 +31,7 @@ const F = JSON.parse(readFileSync(new URL("../../test/fixtures/tree-eval/section
   sections: Record<string, { title: string; entries: Fx[] }>;
   grabBag: Fx[];
 };
-const CONSOLE = "sec-wolfpack-Xvhq6R", WORK = "sec-wolfpack-RU4PVv", GRAD = "sec-wolfpack-J8KiD9", GAME = "sec-snapjack-gtT6T1";
+const CONSOLE = "sec-kitchen-Xvhq6R", WORK = "sec-kitchen-RU4PVv", GRAD = "sec-kitchen-J8KiD9", GAME = "sec-orchard-gtT6T1";
 const set = (id: string) => F.sections[id].entries;
 const run = (es: Fx[], seed: number) => chooseSplit(es.map((e) => e.vec), es.map((e) => e.id), { ...DEFAULT_RULES, seed }, { ignoreSize: true });
 const accepted = (r: SplitDecision | SplitRejected): r is SplitDecision => isSplit(r);

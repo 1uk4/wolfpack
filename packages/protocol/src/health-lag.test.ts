@@ -16,7 +16,7 @@ describe("subscriptionFile", () => {
 describe("normaliseMachine", () => {
   it("lowercases, trims and keeps the first dot-label; rejects anything that is not a hostname label", () => {
     expect(normaliseMachine(" SFO-01 ")).toBe("sfo-01");
-    expect(normaliseMachine("Lukas-MacBook.local")).toBe("lukas-macbook");
+    expect(normaliseMachine("Example-MacBook.local")).toBe("example-macbook");
     expect(normaliseMachine("sfo.01")).toBe("sfo");
     expect(normaliseMachine("my_box")).toBeUndefined();
     expect(normaliseMachine("  ")).toBeUndefined();
@@ -28,7 +28,7 @@ describe("normaliseMachine", () => {
 describe("machineName", () => {
   it("prefers WOLFPACK_MACHINE, else the OS hostname, lowercased with .local dropped", () => {
     expect(machineName({ WOLFPACK_MACHINE: "  SFO-01 " }, () => "ignored")).toBe("sfo-01");
-    expect(machineName({}, () => "Lukas-MacBook.local")).toBe("lukas-macbook");
+    expect(machineName({}, () => "Example-MacBook.local")).toBe("example-macbook");
     expect(machineName({ WOLFPACK_MACHINE: "  " }, () => "Box")).toBe("box");
   });
 });

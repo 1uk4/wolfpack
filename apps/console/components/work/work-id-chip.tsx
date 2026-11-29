@@ -27,7 +27,7 @@ import { ZC } from "@/lib/z-layers";
 
 // ─── Lookup + cache ──────────────────────────────────────────────────────────
 
-export interface FeatureThread {
+interface FeatureThread {
 	wolf: string;
 	id: string;
 }
@@ -37,7 +37,7 @@ export type WorkLookup =
 	| { kind: "unknown" }
 	| { kind: "unavailable"; message: string };
 
-export const WORK_CACHE_TTL_MS = 60_000;
+const WORK_CACHE_TTL_MS = 60_000;
 const WOLVES_TTL_MS = 10_000;
 const cache = new Map<string, { at: number; value: WorkLookup }>();
 const inflight = new Map<string, Promise<WorkLookup>>();
@@ -63,13 +63,13 @@ function sharedWolves(now: number) {
 }
 
 /** The feature whose thread this item opens: itself for a feature, else its parent (null: none). */
-export function threadFeatureId(item: WorkRecordResponse): string | null {
+function threadFeatureId(item: WorkRecordResponse): string | null {
 	if (item.container) return null;
 	return item.kind === "feature" ? item.id : (item.partOf ?? null);
 }
 
 /** The wolf whose thread page we are on (`/wolf/<wolf>/thread/<slug>`), or null. */
-export const currentWolfOf = (pathname: string | null): string | null => {
+const currentWolfOf = (pathname: string | null): string | null => {
 	const m = pathname ? /^\/wolf\/([^/]+)\/thread\//.exec(pathname) : null;
 	if (!m) return null;
 	try {
@@ -80,7 +80,7 @@ export const currentWolfOf = (pathname: string | null): string | null => {
 };
 
 /** An existing thread bound to the feature: each wolf's thread list in turn (the current wolf first). */
-export async function findFeatureThread(featureId: string, wolves: readonly string[]): Promise<FeatureThread | null> {
+async function findFeatureThread(featureId: string, wolves: readonly string[]): Promise<FeatureThread | null> {
 	for (const wolf of wolves) {
 		try {
 			const res = await fetchWolfThreads<{ threads?: { id: string; kind?: string; boundItem?: string; boundWorkItem?: string }[] }>(wolf);
@@ -142,7 +142,7 @@ export const criteriaExcerpt = (s: string | undefined): string => {
 };
 
 /** Features: "n/m shipped" over the non-archived children. */
-export function shippedProgress(item: WorkRecordResponse): string | null {
+function shippedProgress(item: WorkRecordResponse): string | null {
 	if (item.kind !== "feature" || !item.children) return null;
 	const kids = item.stage === "archived" ? item.children : item.children.filter((c) => c.stage !== "archived");
 	if (kids.length === 0) return null;

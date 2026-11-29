@@ -49,8 +49,8 @@ export const readHubToken = (s: TokenStorage): string | undefined => {
  */
 export const HUB_COOKIE = "wolfpack_hub_token";
 export const HUB_COOKIE_HOST = "__Host-wolfpack_hub_token";
-export const HUB_COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60;
-export const hubCookieName = (https: boolean): string => (https ? HUB_COOKIE_HOST : HUB_COOKIE);
+const HUB_COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60;
+const hubCookieName = (https: boolean): string => (https ? HUB_COOKIE_HOST : HUB_COOKIE);
 const TOKEN_SHAPE = /^[A-Za-z0-9._~+/=-]{1,512}$/;
 
 /** The Set-Cookie string that mirrors `token` (https: __Host- prefix + Secure). */

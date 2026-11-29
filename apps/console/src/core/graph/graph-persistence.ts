@@ -18,7 +18,7 @@ import { incrementalLayout } from "./layout.ts";
 /** Max |x| or |y| accepted — NaN/Infinity are rejected, absurd values clamp. */
 export const MAX_COORD = 1e6;
 /** Upper bound on remembered nodes (a runaway client can't grow the file). */
-export const MAX_STORED_POSITIONS = 20000;
+const MAX_STORED_POSITIONS = 20000;
 const MAX_ID_LENGTH = 512;
 
 /** localStorage key of the persisted camera (the renderer's d3 transform). */

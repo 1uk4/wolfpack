@@ -60,7 +60,7 @@ const askOptionProps = {
  *  normalizeOptions (client — the persisted call keeps the raw string, so
  *  the dock must coerce again). Returns the input untouched when it isn't
  *  a parseable array — validation then reports honestly. */
-export function parseOptionsIfString<T>(options: string | T[] | undefined): unknown {
+function parseOptionsIfString<T>(options: string | T[] | undefined): unknown {
 	if (typeof options !== "string") return options;
 	try {
 		const parsed: unknown = JSON.parse(options);
@@ -206,7 +206,7 @@ export const quizInputBase = Type.Object({
 // path accepts) runs at the CALL BOUNDARY in the tool's execute:
 // quizInputProblems here, the per-session plan-nodeId validation in
 // tools.ts (it reads the live chat record, which this core never touches).
-export const QUIZ_QUESTION_TYPES = ["predict", "check"] as const;
+const QUIZ_QUESTION_TYPES = ["predict", "check"] as const;
 export type QuizQuestionType = (typeof QUIZ_QUESTION_TYPES)[number];
 
 /** Normalize a persisted quiz `type` (display seam): old records carry
@@ -238,7 +238,7 @@ const predictCheckType = Type.Union([Type.Literal("predict"), Type.Literal("chec
  *  calls BECAUSE they trailed every content field — fields generated
  *  first get dropped least. The order is also the authoring order:
  *  commit to the node and the question's role, then write the question. */
-export const quizInputObject = Type.Object({
+const quizInputObject = Type.Object({
 	type: predictCheckType,
 	nodeId: Type.String({
 		description:
@@ -376,7 +376,7 @@ export type AskToolInput = Static<typeof askInputSchema>;
 export type ExplainToolInput = Static<typeof explainInputObject>;
 
 /** A real selected answer, in the order the options were displayed. */
-export interface OptionAnswer {
+interface OptionAnswer {
 	label: string;
 	value: string;
 	index: number; // 1-based display index
@@ -384,7 +384,7 @@ export interface OptionAnswer {
 
 export type QuestionKind = "quiz" | "ask" | "explain";
 export type SelectMode = "single-select" | "multi-select";
-export type QuestionMode = SelectMode | "text";
+type QuestionMode = SelectMode | "text";
 
 /** Full question data — stored in the question custom entry. */
 export interface QuestionData {

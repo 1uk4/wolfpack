@@ -23,7 +23,7 @@ export interface GraphLayoutOptions {
 	alignToDependents?: boolean;
 }
 
-export interface PlacedGraphNode {
+interface PlacedGraphNode {
 	id: string;
 	rank: number;
 	x: number;

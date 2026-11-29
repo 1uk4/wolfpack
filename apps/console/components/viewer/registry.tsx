@@ -35,6 +35,4 @@ export function getViewRenderer(kind: string): ViewRenderer {
 	);
 }
 
-export const hasViewRenderer = (kind: string): boolean => renderers.has(kind);
-
 export const listViewKinds = (): string[] => [...renderers.keys()];

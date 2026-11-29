@@ -24,7 +24,7 @@ import { ViewCard } from "@/components/thread/view-card";
  * output-available render the artifact itself from part.output. Job tools
  * register JobCard (components/artifacts/job-card.tsx) under their name.
  */
-export interface ToolCardEntry {
+interface ToolCardEntry {
 	kind: "tool";
 	Renderer: ComponentType<ArtifactPartProps>;
 	/**
@@ -38,7 +38,7 @@ export interface ToolCardEntry {
 }
 
 /** Structured object cards (decision, graph, checklist). */
-export interface ObjectCardEntry<P = ObjectCardProps> {
+interface ObjectCardEntry<P = ObjectCardProps> {
 	kind: "object";
 	Renderer: ComponentType<P>;
 }
@@ -95,7 +95,7 @@ export interface InteractionCardEntry {
 	Renderer: ComponentType<InteractionCardProps>;
 }
 
-export type CardEntry = ToolCardEntry | ObjectCardEntry | InteractionCardEntry;
+type CardEntry = ToolCardEntry | ObjectCardEntry | InteractionCardEntry;
 export type CardKind = CardEntry["kind"];
 type EntryOf<K extends CardKind> = Extract<CardEntry, { kind: K }>;
 

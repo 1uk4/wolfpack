@@ -22,7 +22,7 @@ export interface LiveOptions {
 export const DEFAULT_LIVE_OPTIONS: LiveOptions = { subagentFadeSec: 15, trailSec: 15, maxTrails: 200, pulseMs: 2600 };
 
 /** Console-wide home-domain guesses, used until a wolf shows its real domain through its events. */
-export const HOME_DOMAIN_GUESS: Readonly<Record<string, string>> = { hal: "personal", jack: "snapjack", "1uk4": "wolfpack" };
+const HOME_DOMAIN_GUESS: Readonly<Record<string, string>> = { hal: "personal", jack: "snapjack", "1uk4": "wolfpack" };
 
 /** One row of the console's thread roster (every wolf's threads), as far as the map needs it. */
 export interface RosterThread { wolf: string; id: string; title?: string; closed?: boolean; openerThreadId?: string }
@@ -87,8 +87,8 @@ export interface LiveTrail {
 	subagentKey?: string;
 	featureKey?: string;
 }
-export interface LivePulse { id: string; wolf: string; target: LiveTarget; verb: string; at: number; subagentKey?: string; featureKey?: string }
-export interface LiveOwner {
+interface LivePulse { id: string; wolf: string; target: LiveTarget; verb: string; at: number; subagentKey?: string; featureKey?: string }
+interface LiveOwner {
 	viewing?: LiveTarget;
 	expiresAt: number;
 }
@@ -113,7 +113,7 @@ export type LiveAction =
 
 
 /** Fallback when the thread roster is unavailable: an idle feature thread stays on the map this long after it went idle (the hub keeps idle presence for only 60 s; there is no archive event). Roster-seeded features do not expire. */
-export const FEATURE_IDLE_MS = 30 * 60_000;
+const FEATURE_IDLE_MS = 30 * 60_000;
 
 /**
  * The feature (full work id) a thread stands for: its slug `feature-work-<domain>-<id>`; else a `feature-*` slug bound to a work item.

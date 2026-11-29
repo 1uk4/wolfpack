@@ -4,7 +4,7 @@
  */
 import type { KeyValueStore } from "../thread/chat-bar";
 
-export const BAR_EYE_KEY = "wolfpack:bar-eye-open";
+const BAR_EYE_KEY = "wolfpack:bar-eye-open";
 
 export function readEyeOpen(store: Pick<KeyValueStore, "getItem"> | null): boolean {
 	try {

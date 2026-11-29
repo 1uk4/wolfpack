@@ -8,33 +8,33 @@ import type { MemoryEvent } from "@wolfpack/client";
 import { parseLedgerTime } from "@wolfpack/protocol/ledger-time";
 
 export type {
-	BoundWork,
-	KbEdgeKind,
+	
+	
 	KbEntryDetail,
 	KbGraph,
-	KbGraphEdge,
+	
 	KbGraphNode,
 	KbNodeKind,
-	LastPromote,
-	MemoryEvent,
-	MemoryEventType,
+	
+	
+	
 	MemoryPoolStatus,
-	MemoryState,
+	
 	MemoryStatus,
-	MemoryTarget,
-	MemoryObservation,
+	
+	
 	MemoryObservations,
 	MemoryTree,
 	MemoryNodeObservations,
 	MemoryTopic,
-	MemoryTopicRef,
+	
 	ConsolidateResponse,
 	PromoteResponse,
 	WorkRecordResponse,
 	WorkListItem,
 	WorkListResponse,
 	GraduationPreview,
-	GraduationContribution,
+	
 	GraduationResult,
 	GraduationJob,
 	GraduationStatus,
@@ -72,7 +72,7 @@ export const KB_MIRROR_LABEL = "read-only hub copy";
  * topic_archived, sweep_*): kept as a loose `{ type, ...fields }` so new
  * variants flow through consumers that ignore what they don't recognise.
  */
-export interface GenericMemoryEvent {
+interface GenericMemoryEvent {
 	type: string;
 	[key: string]: unknown;
 }

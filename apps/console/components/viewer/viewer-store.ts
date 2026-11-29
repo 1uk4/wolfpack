@@ -10,8 +10,8 @@ export interface ViewerState {
 	open: boolean;
 }
 
-export const VIEWER_DEBOUNCE_MS = 200;
-export const VIEWER_MAX_DEPTH = 50;
+const VIEWER_DEBOUNCE_MS = 200;
+const VIEWER_MAX_DEPTH = 50;
 export const viewerKey = (wolf: string, threadId: string) => `wolfpack:viewer:${wolf}:${threadId}`;
 
 const EMPTY: ViewerState = { stack: [], open: false };

@@ -87,7 +87,7 @@ async function copyText(text: string): Promise<boolean> {
  *  group-hover/md:opacity-100). Copies getText() on click; the icon flips
  *  to a check for a beat — enough feedback on its own (a "Copied" pill was
  *  tried and removed by owner ask, 2026-09-19). */
-export function CopyCorner({
+function CopyCorner({
 	getText,
 	label,
 	className,
@@ -342,7 +342,7 @@ export function parseAlertMarker(children: ReactNode): ParsedAlert | null {
  *  stroke, NO background, NO label, NO icon — just the outline. The box
  *  hugs its text (width: fit-content, capped at the column) instead of
  *  stretching full-width into empty space. */
-export function MarkdownBlockquote(props: ComponentProps<"blockquote"> & ExtraProps) {
+function MarkdownBlockquote(props: ComponentProps<"blockquote"> & ExtraProps) {
 	const { children, node, ...rest } = props;
 	const alert = parseAlertMarker(children);
 	if (!alert) {
@@ -399,7 +399,7 @@ function hasBlockChild(children: ReactNode): boolean {
  *  So: a paragraph nested in a paragraph, or holding any block child, renders
  *  as a <div> with the same styling. Mirrors Streamdown's own unwrap of a
  *  lone image / code block. */
-export function MarkdownParagraph(props: ComponentProps<"p"> & ExtraProps) {
+function MarkdownParagraph(props: ComponentProps<"p"> & ExtraProps) {
 	const { children, node, ...rest } = props;
 	const nested = useContext(InParagraph);
 	const kids = Children.toArray(children).filter((c) => c !== "");
@@ -428,7 +428,7 @@ export function MarkdownParagraph(props: ComponentProps<"p"> & ExtraProps) {
  *  rules live in globals.css on the data-streamdown attributes) inside a
  *  horizontal-scroller for wide ones, with the corner copy. The copy
  *  serializes the REAL DOM table (the library's own extractor → Markdown). */
-export function MarkdownTable(props: ComponentProps<"table"> & ExtraProps) {
+function MarkdownTable(props: ComponentProps<"table"> & ExtraProps) {
 	const { children, node, ...rest } = props;
 	const ref = useRef<HTMLTableElement>(null);
 	return (
@@ -468,7 +468,7 @@ export function MarkdownTable(props: ComponentProps<"table"> & ExtraProps) {
  *  static render). They gain the corner copy (the raw TeX — KaTeX embeds it
  *  in the MathML <annotation>; read from the DOM on click, no re-parse).
  *  Every other span passes through untouched. */
-export function MathDisplay(props: ComponentProps<"span"> & ExtraProps) {
+function MathDisplay(props: ComponentProps<"span"> & ExtraProps) {
 	const { children, className, node, ...rest } = props;
 	const ref = useRef<HTMLSpanElement>(null);
 	if (!className?.includes("katex-display")) {
@@ -509,7 +509,7 @@ export function MathDisplay(props: ComponentProps<"span"> & ExtraProps) {
  *  `em` native). Rendering the semantic element restores screen-reader
  *  emphasis AND lets the designed token rule apply unmodified — color
  *  --wp-ink-strong, weight 700 (beating the old 600 utility). */
-export function MarkdownStrong(props: ComponentProps<"strong"> & ExtraProps) {
+function MarkdownStrong(props: ComponentProps<"strong"> & ExtraProps) {
 	const { children, className, node, ...rest } = props;
 	return (
 		<strong data-streamdown="strong" className={className} {...rest}>
@@ -528,7 +528,7 @@ export function MarkdownStrong(props: ComponentProps<"strong"> & ExtraProps) {
 
 /** Links: the text styled as a link, non-interactive. The href is only
  *  exposed as a hover `title` (never a visible URL or an anchor). */
-export function MarkdownInertLink(props: ComponentProps<"a"> & ExtraProps) {
+function MarkdownInertLink(props: ComponentProps<"a"> & ExtraProps) {
 	const { children, className, href } = props;
 	const workId = workIdFromHref(href);
 	if (workId) return <WorkIdChip id={workId} inert />;
@@ -540,7 +540,7 @@ export function MarkdownInertLink(props: ComponentProps<"a"> & ExtraProps) {
 }
 
 /** Code: inline code keeps the house look; fences become a bare <code> (no copy corner, no mermaid). */
-export function InertCode(props: ComponentProps<"code"> & ExtraProps) {
+function InertCode(props: ComponentProps<"code"> & ExtraProps) {
 	const { children, className, node, ...rest } = props;
 	if (!("data-block" in props) && typeof children === "string" && isFullWorkId(children.trim())) return <WorkIdChip id={children.trim()} inert />;
 	return (
@@ -551,7 +551,7 @@ export function InertCode(props: ComponentProps<"code"> & ExtraProps) {
 }
 
 /** Tables: the bare table, no copy corner. */
-export function InertTable(props: ComponentProps<"table"> & ExtraProps) {
+function InertTable(props: ComponentProps<"table"> & ExtraProps) {
 	const { children, node, ...rest } = props;
 	return (
 		<table className="w-full border-collapse" data-streamdown="table" {...rest}>
@@ -561,7 +561,7 @@ export function InertTable(props: ComponentProps<"table"> & ExtraProps) {
 }
 
 /** Spans (incl. KaTeX display math): pass through without the copy corner. */
-export function InertSpan(props: ComponentProps<"span"> & ExtraProps) {
+function InertSpan(props: ComponentProps<"span"> & ExtraProps) {
 	const { children, node, ...rest } = props;
 	return <span {...rest}>{children}</span>;
 }
@@ -572,7 +572,7 @@ export function InertImage(props: ComponentProps<"img"> & ExtraProps) {
 }
 
 /** Links: a rewritten work id (src/core/work/work-id-link) → chip; any other link is Streamdown's default. */
-export function MarkdownLink(props: ComponentProps<"a"> & ExtraProps) {
+function MarkdownLink(props: ComponentProps<"a"> & ExtraProps) {
 	const open = useOpenView();
 	const id = workIdFromHref(props.href);
 	if (id) return <WorkIdChip id={id} />;
@@ -609,7 +609,7 @@ export const mdComponents = {
 };
 
 /** mdComponents with every interactive element made inert, for markdown rendered inside buttons. */
-export const mdComponentsInert = {
+const mdComponentsInert = {
 	...mdComponents,
 	a: MarkdownInertLink,
 	code: InertCode,

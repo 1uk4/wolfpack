@@ -14,9 +14,9 @@ import { getConsoleClient } from "../thread/console-client.ts";
 import type { ClientSource } from "../thread/thread-api.ts";
 
 /** Largest request body accepted (a sealed key is far smaller). */
-export const MAX_BODY_BYTES = 128 * 1024;
+const MAX_BODY_BYTES = 128 * 1024;
 /** Longest host id accepted. */
-export const MAX_HOST_ID = 128;
+const MAX_HOST_ID = 128;
 
 /** Mirrors the hub's mapping (POST /v1/machines/:id/commands): 409 for not_sent_*, 504 for a timeout, else 200. */
 const statusOf = (code: string | undefined): number => (code === "not_sent_offline" || code === "not_sent_unsupported" ? 409 : code === "timeout" ? 504 : 200);

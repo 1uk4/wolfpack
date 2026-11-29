@@ -24,8 +24,6 @@ export interface ChildThread {
 
 export const isChildThread = (t: { parentThreadId?: string }): boolean => t.parentThreadId !== undefined;
 
-/** A child still doing (or about to do) work: Stop applies, and it never collapses. */
-export const isLive = (t: { state?: SubagentState }): boolean => t.state === "queued" || t.state === "running" || t.state === "waiting";
 export const isSettled = (t: { state?: SubagentState }): boolean => t.state === "done" || t.state === "failed" || t.state === "stopped";
 /** Only a running child can be stopped from the strip. */
 export const canStop = (t: { state?: SubagentState }): boolean => t.state === "running";
@@ -99,19 +97,6 @@ export function partitionChildren<T extends ChildThread>(children: readonly T[],
 	return { shown: expanded ? [...children] : children.filter((c) => !old(c)), done };
 }
 
-/** Sidebar order: top-level rows keep their order, each followed by its children (oldest first). Orphans (parent unlisted) stay top level. */
-export function nestChildren<T extends { id: string; parentThreadId?: string }>(rows: readonly T[]): { top: T[]; children: Map<string, T[]> } {
-	// Depth 1: only a row that is not itself a child can be a parent.
-	const ids = new Set(rows.filter((r) => r.parentThreadId === undefined).map((r) => r.id));
-	const children = new Map<string, T[]>();
-	const top: T[] = [];
-	for (const r of rows) {
-		if (r.parentThreadId !== undefined && ids.has(r.parentThreadId)) children.set(r.parentThreadId, [...(children.get(r.parentThreadId) ?? []), r]);
-		else top.push(r);
-	}
-	return { top, children };
-}
-
 export interface SidebarGroup<T> {
 	top: T;
 	/** The children to draw under `top` now. */
@@ -119,7 +104,7 @@ export interface SidebarGroup<T> {
 }
 
 /** A subagent row: kind "subagent" or any parent. Such a row is NEVER top level in the sidebar. */
-export function isSubRow(r: { kind?: string; parentThreadId?: string }): boolean {
+function isSubRow(r: { kind?: string; parentThreadId?: string }): boolean {
 	return r.kind === "subagent" || r.parentThreadId !== undefined;
 }
 

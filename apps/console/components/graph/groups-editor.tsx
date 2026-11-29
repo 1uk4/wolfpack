@@ -20,7 +20,7 @@ import {
 } from "@/src/core";
 
 /** The icons a group can carry (stored by name). */
-export const GROUP_ICONS: Record<string, LucideIcon> = { layers: Layers, briefcase: Briefcase, building: Building2, folder: Folder, star: Star };
+const GROUP_ICONS: Record<string, LucideIcon> = { layers: Layers, briefcase: Briefcase, building: Building2, folder: Folder, star: Star };
 
 const BTN = "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground md:size-7";
 const FIELD = "min-h-11 rounded-md border bg-background px-1.5 text-xs text-foreground md:min-h-7";

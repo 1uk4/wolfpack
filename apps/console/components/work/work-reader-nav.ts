@@ -5,7 +5,7 @@ import { useCallback, useContext, useEffect } from "react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-export const ITEM_PARAM = "item";
+const ITEM_PARAM = "item";
 
 /** Marker in the history entry's state: this entry was created by opening the reader in-app, so Back leaves the reader and stays on the page. */
 const MARK = "wolfpackReader";
@@ -32,7 +32,7 @@ export function readerUrl(path: string, search: string, id: string | null): stri
 }
 
 /** Open the reader on `id` through a router (pushes when closed, replaces when switching items). Also used by the id chip, which may render outside the app router and so cannot call the hook. */
-export function openReaderVia(router: { push: (u: string, o?: { scroll?: boolean }) => void; replace: (u: string, o?: { scroll?: boolean }) => void }, pathname: string, search: string, itemId: string | null, id: string): void {
+function openReaderVia(router: { push: (u: string, o?: { scroll?: boolean }) => void; replace: (u: string, o?: { scroll?: boolean }) => void }, pathname: string, search: string, itemId: string | null, id: string): void {
 	const url = readerUrl(pathname, search, id);
 	const wasOpen = itemId !== null || optimisticId() !== null;
 	optimistic = { id, at: Date.now() };
@@ -103,7 +103,7 @@ export function openReaderLink(e: { button: number; metaKey: boolean; ctrlKey: b
 }
 
 /** The work id of a `/kb/work/<id>` href, else null. */
-export function workIdOfHref(href: string): string | null {
+function workIdOfHref(href: string): string | null {
 	if (!href.startsWith("/kb/work/")) return null;
 	try {
 		return decodeURIComponent(href.slice(9));

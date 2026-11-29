@@ -28,7 +28,7 @@ export interface MemorySource {
 	onError(cb: (closed: boolean) => void): void;
 }
 
-export function openMemorySource(wolf: string): MemorySource {
+function openMemorySource(wolf: string): MemorySource {
 	const es = new EventSource(`/api/wolves/${encodeURIComponent(wolf)}/events`);
 	return {
 		close: () => es.close(),
@@ -65,12 +65,12 @@ interface Channel {
 	flaps: number;
 }
 
-export const RECONNECT_BASE_MS = 1000;
-export const RECONNECT_MAX_MS = 30_000;
+const RECONNECT_BASE_MS = 1000;
+const RECONNECT_MAX_MS = 30_000;
 
 /** An open that errors within this window counts as a flap; FLAP_LIMIT flaps in a row are treated as closed. */
-export const FLAP_MS = 2000;
-export const FLAP_LIMIT = 2;
+const FLAP_MS = 2000;
+const FLAP_LIMIT = 2;
 
 export interface MemoryHubOptions {
 	baseMs?: number;
@@ -156,7 +156,7 @@ function safe(fn: () => void) {
 	}
 }
 
-export type MemoryHub = ReturnType<typeof createMemoryHub>;
+type MemoryHub = ReturnType<typeof createMemoryHub>;
 
 const MemoryEventsContext = createContext<MemoryHub | null>(null);
 

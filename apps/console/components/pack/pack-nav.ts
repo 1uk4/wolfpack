@@ -8,7 +8,7 @@
  */
 import type { PackSectionId } from "@/src/core";
 
-export const PACK_RETURN_KEY = "wp.pack.return";
+const PACK_RETURN_KEY = "wp.pack.return";
 
 let navigate: ((href: string) => void) | null = null;
 export function setPackNavigator(fn: ((href: string) => void) | null): void {

@@ -31,7 +31,7 @@ export interface FeedLine {
 	thread?: { wolf: string; threadId: string };
 }
 
-export const MERGE_MS = 30_000;
+const MERGE_MS = 30_000;
 
 const PHRASE: Record<string, string> = {
 	"kb-read": "read",
@@ -58,7 +58,7 @@ export function wolfColor(name: string): string {
 	return `hsl(${h % 360} 62% 58%)`;
 }
 
-export function nodeIdOf(t: { kind: string; id: string } | undefined): string | undefined {
+function nodeIdOf(t: { kind: string; id: string } | undefined): string | undefined {
 	if (!t) return undefined;
 	if (t.kind === "kb-entry") return `ent:${t.id}`;
 	if (t.kind === "kb-section") return `sec:${t.id}`;

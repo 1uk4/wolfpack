@@ -23,7 +23,7 @@ function storage(): Storage | null {
 	}
 }
 
-export function getVizMode(wolf: string, threadId: string): boolean {
+function getVizMode(wolf: string, threadId: string): boolean {
 	try {
 		// The key used to be `wolfpack:viz:<wolf>:<threadId>`; drop the stale one (value not migrated).
 		if (threadId.startsWith(`${wolf}/`)) storage()?.removeItem(`wolfpack:viz:${wolf}:${threadId}`);
@@ -61,7 +61,6 @@ export function setVizActive(next: VizActive | null): void {
 	active = next;
 	emit();
 }
-export const getVizActive = () => active;
 export function useVizActive(): VizActive | null {
 	return useSyncExternalStore(subscribe, () => active, () => null);
 }

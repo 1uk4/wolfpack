@@ -68,7 +68,6 @@ packages/kb/src/
                               | reorg | retire
 packages/kb/scripts/
   kb-health.mjs               section-tree health (balance, cohesion, summaries)
-  backfill-sections.mjs       per-domain section-tree builder for a new domain
 ```
 
 ---

@@ -10,7 +10,7 @@ import { parseFrameDescriptor, type ViewDescriptor } from "@/components/viewer/v
 export const ViewHostContext = createContext<{ wolf: string; threadId: string } | null>(null);
 
 /** Desktop breakpoint (px): below it the viewer is a sheet the owner opens by tapping the card. */
-export const VIEWER_WIDE_PX = 768;
+const VIEWER_WIDE_PX = 768;
 
 /** Open-on-arrival rule: only a new object/rev, on the thread that is on screen, on a wide viewport. Never steals focus otherwise. */
 export function shouldOpenOnArrival(a: { isNew: boolean; onScreen: boolean; viewportWide: boolean }): boolean {

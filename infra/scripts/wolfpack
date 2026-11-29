@@ -312,7 +312,7 @@ ${RED}wolfpack:${R} cannot switch $w to '$target' locally: $hint
 The CLI only flips between runtimes already provisioned on this host.
 To provision + switch, drive it from the Mac (source of truth):
 
-  # in inventory/hosts.yml set  wolf_runtime: $target  for $w, then:
+  # in inventory/hosts.yml (copy hosts.example.yml to it first) set  wolf_runtime: $target  for $w, then:
   ansible-playbook playbooks/redeploy.yml --limit $w
 EOF
     exit 1

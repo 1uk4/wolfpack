@@ -3,7 +3,7 @@ import type { FocusEvent, MouseEvent } from "react";
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
 /** Focus a field with the caret after its last character. */
-export function focusEnd(el: Field | null | undefined) {
+function focusEnd(el: Field | null | undefined) {
 	if (!el) return;
 	el.focus();
 	try {

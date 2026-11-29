@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /** "updated 1 time" / "updated N times" — rev 1 is the first showing, so a card at rev r was revised r−1 times. */
-export function updatedMarker(rev: number): string | undefined {
+function updatedMarker(rev: number): string | undefined {
 	const n = rev - 1;
 	return n < 1 ? undefined : `updated ${n} ${n === 1 ? "time" : "times"}`;
 }

@@ -41,7 +41,7 @@ export async function collectNeedsYou(client: ConsoleClient, only?: string): Pro
 }
 
 /** A pending owner-approval request as the needs-you list shows it: keyed by the work item (a feature with no live thread still appears). */
-export interface NeedsYouApproval {
+interface NeedsYouApproval {
 	requestId: string;
 	/** The work item id: the key. */
 	workId: string;
@@ -53,7 +53,7 @@ export interface NeedsYouApproval {
 	raisedAt: string;
 }
 
-export const approvalEntry = (a: Pick<PendingApproval, "id" | "workId" | "kind" | "title" | "requestedAt">): NeedsYouApproval => ({ requestId: a.id, workId: a.workId, kind: a.kind, label: `${a.kind} approval: ${a.title}`, href: `/kb/work/${encodeURIComponent(a.workId)}`, raisedAt: a.requestedAt });
+const approvalEntry = (a: Pick<PendingApproval, "id" | "workId" | "kind" | "title" | "requestedAt">): NeedsYouApproval => ({ requestId: a.id, workId: a.workId, kind: a.kind, label: `${a.kind} approval: ${a.title}`, href: `/kb/work/${encodeURIComponent(a.workId)}`, raisedAt: a.requestedAt });
 
 async function defaultApprovals(): Promise<PendingApproval[]> {
 	let token: string | null | undefined;

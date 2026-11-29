@@ -1,4 +1,5 @@
 ---
+# First: copy inventory/hosts.example.yml to inventory/hosts.yml (hosts.yml is gitignored; ansible fails without it).
 - name: Bootstrap a wolf
   hosts: wolves
   become: true

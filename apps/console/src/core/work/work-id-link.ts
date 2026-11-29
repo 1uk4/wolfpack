@@ -20,7 +20,7 @@ const EXACT = new RegExp(`^${WORK_ID_SOURCE}$`);
 const IN_TEXT = new RegExp(`(?<![\\w/.:@#-])${WORK_ID_SOURCE}(?![\\w-])(?!\\.[A-Za-z])`, "g");
 
 /** Marker origin of a rewritten id link. */
-export const WORK_LINK_PREFIX = "https://work-item.invalid/";
+const WORK_LINK_PREFIX = "https://work-item.invalid/";
 
 /** The 7-char id part is random base62: an all-lowercase-letters one is a word, not an id. */
 const looksRandom = (id: string): boolean => !/^[a-z]{7}$/.test(id.slice(id.length - 7));

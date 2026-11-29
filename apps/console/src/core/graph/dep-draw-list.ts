@@ -38,7 +38,7 @@ export const edgeKey = (from: string, to: string): string => `${from}|${to}`;
 
 /** A payload dependency that a selected route supersedes: both ends are route
  *  members but the edge is not a route edge. */
-export const isRouteShortcut = (
+const isRouteShortcut = (
 	route: Pick<DepRouteSelection, "nodes" | "edges"> | null | undefined,
 	from: string,
 	to: string,

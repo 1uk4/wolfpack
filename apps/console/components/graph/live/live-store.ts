@@ -12,11 +12,11 @@ import type { ActivityEvent } from "@wolfpack/protocol";
 import { emptyLiveState, liveActive, liveSignature, reduceLive, seedFeedFromSnapshot, type LiveAction, type LiveState } from "@/src/core";
 import { startLiveFeed } from "./live-client";
 
-export interface RecentEvent { id: string; at: number; ts: number; verb: string; actor: ActivityEvent["actor"]; target?: ActivityEvent["target"] }
+interface RecentEvent { id: string; at: number; ts: number; verb: string; actor: ActivityEvent["actor"]; target?: ActivityEvent["target"] }
 /** `connected`: the hub has answered (a presence snapshot or a stream frame arrived) since the feed opened. */
 export interface LiveActivitySnapshot { state: LiveState; recent: readonly RecentEvent[]; connected: boolean }
 
-export const RECENT_MAX = 50;
+const RECENT_MAX = 50;
 const EMPTY: LiveActivitySnapshot = { state: emptyLiveState(0), recent: [], connected: false };
 
 let snapshot: LiveActivitySnapshot = EMPTY;
@@ -29,7 +29,7 @@ let sig = "";
 
 /** Subscribers hear about changes at most once per EMIT_MS (leading edge immediate, then one trailing call): a burst of activity
  *  events re-renders React once per window, not once per event. The snapshot itself is always current. */
-export const EMIT_MS = 150;
+const EMIT_MS = 150;
 let emitTimer: ReturnType<typeof setTimeout> | null = null;
 let emitPending = false;
 let lastEmitAt = -Infinity;

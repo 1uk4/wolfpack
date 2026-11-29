@@ -25,7 +25,7 @@
 # NOT done here (deliberate — these reach beyond this host):
 #   - the den backup Syncthing folder (den-<host>-<wolf>), and accepting it on the Mac
 #   - Tailscale
-#   - inventory/hosts.yml and .env on the Mac
+#   - inventory/hosts.yml (copy inventory/hosts.example.yml first) and .env on the Mac
 # The script prints exactly what to add for each.
 
 set -euo pipefail
@@ -527,7 +527,7 @@ ${B}Still to do — these reach past this host:${R}
      on the Mac.
 
   ${CYA}2. The Mac's repo${R}  so a future ansible run knows about this wolf.
-     inventory/hosts.yml, under the same host as its packmates:
+     inventory/hosts.yml (copy inventory/hosts.example.yml to it first if missing), under the same host as its packmates:
        wolf_name: ${NAME}
        telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN_${UPPER}') }}"
      .env:

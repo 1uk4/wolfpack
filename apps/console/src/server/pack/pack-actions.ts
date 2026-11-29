@@ -15,11 +15,11 @@ import type { UpdateState } from "@wolfpack/protocol/update-state";
 import { isNewerVersion as isNewer } from "../../core/pack/pack-health-view.ts";
 import { execRunner, type CommandRunner, type PackHealth } from "./pack-health.ts";
 
-export const ROLLBACK_SERVICES = ["hubd", "workerd", "console"] as const;
-export type RollbackService = (typeof ROLLBACK_SERVICES)[number];
-export const ROLLBACK_MIN_INTERVAL_MS = 10 * 60_000;
+const ROLLBACK_SERVICES = ["hubd", "workerd", "console"] as const;
+type RollbackService = (typeof ROLLBACK_SERVICES)[number];
+const ROLLBACK_MIN_INTERVAL_MS = 10 * 60_000;
 
-export type RollbackOutcome =
+type RollbackOutcome =
 	| { ok: true; service: string; at: string; to: string | null }
 	| { ok: false; service: string; code: "invalid_request" | "no_previous" | "previous_is_newer" | "rate_limited" | "failed"; message: string; retryAfterS?: number };
 
@@ -33,7 +33,7 @@ export interface Rollbacker {
  * timeout, signal, ...) or "running" while the unit is activating; `exitStatus` the script's exit (deploy-release.sh --rollback: 0 ok,
  * 1 refused / nothing changed, 2 usage, 4 changed but unhealthy or half-done: needs a person); `at` when it exited. null: never ran.
  */
-export interface RollbackLast {
+interface RollbackLast {
 	result: string;
 	exitStatus: number | null;
 	at: string | null;
@@ -215,9 +215,9 @@ export function createRollbacker(o: { releases: () => ReleaseInfo[]; run?: Comma
 
 // ---- UPDATE (work-wolfpack-7eP9W3Z) ----
 
-export const UPDATE_UNIT = "wolfpack-auto-update-now.service";
+const UPDATE_UNIT = "wolfpack-auto-update-now.service";
 /** Same as UPDATE_UNIT but `run --now --clear-failed`: lifts the held failure first (Retry in the console). */
-export const RETRY_UNIT = "wolfpack-auto-update-retry.service";
+const RETRY_UNIT = "wolfpack-auto-update-retry.service";
 
 /** One component that has a newer stable release than the one running. */
 export interface UpdateUnit {
@@ -226,12 +226,12 @@ export interface UpdateUnit {
 	to: string;
 }
 
-export type UpdateOutcome =
+type UpdateOutcome =
 	| { ok: true; service: "update"; at: string; units: UpdateUnit[] }
 	| { ok: false; service: "update"; code: "invalid_request" | "no_update" | "up_to_date" | "running" | "failed"; message: string };
 
 /** The components the pack panel can update one by one (units: wolfpack-auto-update-now@<component>.service). */
-export const UPDATE_COMPONENTS = ["console", "hubd", "wolfd", "workerd"] as const;
+const UPDATE_COMPONENTS = ["console", "hubd", "wolfd", "workerd"] as const;
 
 export interface Updater {
 	/** `component` undefined = Update all (the all-units unit); else just that component (400 unknown, 409 up_to_date). */

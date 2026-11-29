@@ -19,12 +19,12 @@ export interface BarGeometry {
 	compact: boolean;
 }
 
-export const BAR_CAP = 900;
-export const BAR_GAP = 16;
+const BAR_CAP = 900;
+const BAR_GAP = 16;
 /** Below this width the bar header runs out of room for gear, shrink, eye and swap. */
-export const BAR_COMPACT_BELOW = 460;
+const BAR_COMPACT_BELOW = 460;
 /** The bar never gets narrower than this (or the window minus two gaps): a squeezed column is overlapped, not obeyed. */
-export const MIN_BAR = 420;
+const MIN_BAR = 420;
 
 export function barGeometry({ colLeft, colWidth, viewportWidth, cap = BAR_CAP, gap = BAR_GAP }: BarGeometryInput): BarGeometry {
 	// A column that is unmeasured, or wider than the window (a horizontally scrolling page), says nothing about the screen: centre on the window.

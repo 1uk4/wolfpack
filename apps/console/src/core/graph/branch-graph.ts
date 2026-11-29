@@ -176,7 +176,7 @@ export function featureOfItem(item: { id: string; kind: string }, parent: { id: 
 	return parent && parent.kind === "feature" ? parent.id : null;
 }
 
-export type LaneRole = "child" | "main" | "sibling" | "feature" | "home" | "stable";
+type LaneRole = "child" | "main" | "sibling" | "feature" | "home" | "stable";
 
 export interface SwimLane {
 	name: string;
@@ -279,8 +279,8 @@ export function shipMoments(subjects: ShipSubject[], ctx: { feature: string | nu
 	return out.sort((a, b) => a.at - b.at);
 }
 
-export const MIN_GAP_PX = 16;
-export const MAX_GAP_PX = 48;
+const MIN_GAP_PX = 16;
+const MAX_GAP_PX = 48;
 const PX_PER_HOUR = 2;
 /** Quiet stretches never squeeze below this while a busy stretch still needs room. */
 const QUIET_FLOOR_PX = 4;

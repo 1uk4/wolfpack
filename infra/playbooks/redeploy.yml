@@ -1,4 +1,5 @@
 ---
+# First: copy inventory/hosts.example.yml to inventory/hosts.yml (hosts.yml is gitignored; ansible fails without it).
 # Redeploy a wolf's interaction layer without a full reprovision.
 #
 # Re-runs only the runtime roles (claude or pi, per `wolf_runtime`) plus

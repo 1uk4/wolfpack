@@ -54,7 +54,7 @@ export interface GraphLayerToggles {
 	archivedWork: boolean;
 	denTopics: boolean;
 }
-export const DEFAULT_GRAPH_LAYERS: GraphLayerToggles = { work: true, archivedWork: false, denTopics: false };
+const DEFAULT_GRAPH_LAYERS: GraphLayerToggles = { work: true, archivedWork: false, denTopics: false };
 
 export interface GraphRenderSettings {
 	/** Semantic stamp for the size-unit pivot (2026-09-15): "world" =
@@ -111,10 +111,10 @@ export interface LiveSettings {
 	homeSpring: number;
 	subPull: number;
 }
-export const DEFAULT_LIVE_SETTINGS: LiveSettings = { enabled: true, subagentFadeSec: 15, trailSec: 15, intensity: 1, motion: "follow", memory: true, homeSpring: 1, subPull: 1 };
+const DEFAULT_LIVE_SETTINGS: LiveSettings = { enabled: true, subagentFadeSec: 15, trailSec: 15, intensity: 1, motion: "follow", memory: true, homeSpring: 1, subPull: 1 };
 
 /** Upper end of the fade and trail sliders, seconds. */
-export const LIVE_SEC_MAX = 300;
+const LIVE_SEC_MAX = 300;
 const LIVE_SEC_KNEE = 60;
 const LIVE_POS_KNEE = 75;
 

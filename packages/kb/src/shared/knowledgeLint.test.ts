@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { lintKnowledge, brokenLinks, wikilinkTargets, stripBrokenLinks, stripProperties, stripLedeRepeat, stripDetailHeading, splitHistory, hardFindings, describeFindings, scrubDeployStatus } from "./knowledgeLint.js";
+import { lintKnowledge, brokenLinks, wikilinkTargets, stripBrokenLinks, stripProperties, stripLedeRepeat, stripDetailHeading, splitHistory, hardFindings, describeFindings, scrubDeployStatus, deployStatusLines, dropDeployStatusLines } from "./knowledgeLint.js";
 
 const codes = (body: string, extra: Partial<Parameters<typeof lintKnowledge>[0]> = {}) =>
   lintKnowledge({ body, ...extra }).map((f) => f.code);
@@ -151,6 +151,41 @@ describe("empty wikilink targets", () => {
   it("brokenLinks flags them, wikilinkTargets skips them", () => {
     expect(brokenLinks("a [[]] b [[ ]]", new Set())).toEqual([""]);
     expect(wikilinkTargets("a [[]] b [[ ]]")).toEqual([]);
+  });
+});
+
+describe("dropDeployStatusLines", () => {
+  it("drops a flagged table row the sentence scrub leaves, keeping fences and History", () => {
+    const body = "Intro.\n| Status | deployed to the VPS |\n| Budget | 40s |\n```\nShipped: x\n```\n## History\n- Deployed to the VPS\n";
+    expect(deployStatusLines(body)).toEqual(["| Status | deployed to the VPS |"]);
+    expect(dropDeployStatusLines(body)).toBe("Intro.\n| Budget | 40s |\n```\nShipped: x\n```\n## History\n- Deployed to the VPS\n");
+  });
+  it("keeps the rest of a long paragraph line and drops only the flagged sentence", () => {
+    const keep = "The curator sweeps every topic once an hour and writes the result to the ledger so the next run can skip unchanged ones.";
+    const long = `${keep} It was deployed to the VPS last week. Failures are retried twice.`;
+    expect(dropDeployStatusLines(long)).toBe(`${keep} Failures are retried twice.`);
+  });
+  it("leaves a long line in place when no sentence can be dropped cleanly", () => {
+    const long = "| Field | Value | Notes that go on for a while so that the row is clearly longer than the short-line limit used here | deployed to the VPS |";
+    const body = `${long}\n|---|---|---|---|\n| a | b | c | d |`;
+    expect(dropDeployStatusLines(body)).toBe(body);
+  });
+  it("does not read a hyphenated word like live-preview as a status label", () => {
+    const body = "- Live-preview mode renders the draft as you type.";
+    expect(deployStatusLines(body)).toEqual([]);
+    expect(dropDeployStatusLines(body)).toBe(body);
+  });
+  it("keeps a table header row (and its separator) rather than leaving an orphan separator", () => {
+    const body = "| Status | deployed to the VPS |\n|---|---|\n| a | b |";
+    expect(dropDeployStatusLines(body)).toBe(body);
+  });
+  it("never drops a heading", () => {
+    const body = "## Deployed to the VPS\nText.";
+    expect(dropDeployStatusLines(body)).toBe(body);
+  });
+  it("removes a heading the drop emptied and collapses the blank lines it leaves", () => {
+    const body = "## A\nText.\n\n## Rollout\n\n- Deployed to the VPS.\n\n## B\nMore.\n";
+    expect(dropDeployStatusLines(body)).toBe("## A\nText.\n\n## B\nMore.\n");
   });
 });
 

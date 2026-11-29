@@ -492,17 +492,57 @@ export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: 
 
 // ─── Search ─────────────────────────────────────────────────────────────────
 
-/** A node matches when the query (case-insensitive, trimmed) is empty or is
- *  contained in its label, id, summary, domain, stage or entry kind. */
-export function isNodeVisible(
-	node: Pick<KbGraphNode, "id" | "label" | "summary" | "domain" | "stage" | "entryKind">,
-	query: string,
-): boolean {
-	const q = query.trim().toLowerCase();
-	if (!q) return true;
-	return [node.label, node.id, node.summary, node.domain, node.stage, node.entryKind].some(
-		(f) => typeof f === "string" && f.toLowerCase().includes(q),
-	);
+type SearchFields = Pick<KbGraphNode, "id" | "label" | "summary" | "domain" | "stage" | "entryKind"> &
+	Partial<Pick<KbGraphNode, "kind" | "workKind" | "assignee" | "wolf">>;
+
+/** The full `work-<domain>-<id>` of a work node (its graph id is `work:<id>`); null for any other node. */
+export function workFullId(node: Pick<KbGraphNode, "id" | "domain">): string | null {
+	if (!node.id.startsWith("work:") || node.id.length <= 5) return null;
+	const raw = node.id.slice(5);
+	if (/^work-[a-z0-9]+-/i.test(raw)) return raw; // the payload already carries the full id
+	return node.domain ? `work-${node.domain}-${raw}` : null;
+}
+
+const searchWords = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean);
+
+function searchHaystack(node: SearchFields): string {
+	return [node.label, node.id, workFullId(node), node.summary, node.domain, node.stage, node.entryKind, node.workKind, node.assignee, node.wolf]
+		.filter((f): f is string => typeof f === "string")
+		.join("\n")
+		.toLowerCase();
+}
+
+/** A node matches when every word of the query (case-insensitive, any order) is
+ *  contained in its label, id, full work id, summary, domain, stage, entry kind,
+ *  work kind or assignee. An empty query matches everything. */
+export function isNodeVisible(node: SearchFields, query: string): boolean {
+	const words = searchWords(query);
+	if (words.length === 0) return true;
+	const hay = searchHaystack(node);
+	return words.every((w) => hay.includes(w));
+}
+
+export interface SearchHit {
+	node: KbGraphNode;
+	/** Lower ranks first: 0 title starts with a word, 1 all words in the title, 2 anywhere else. */
+	tier: 0 | 1 | 2;
+}
+
+/** Ranked search: nodes matching every word, title matches first (a title that
+ *  starts with a query word, then all words in the title, then other fields), the
+ *  graph's own order within a tier. An empty query has no hits. */
+export function searchNodes(nodes: readonly KbGraphNode[], query: string): SearchHit[] {
+	const words = searchWords(query);
+	if (words.length === 0) return [];
+	const hits: SearchHit[] = [];
+	for (const node of nodes) {
+		if (!isNodeVisible(node, query)) continue;
+		const title = node.label.toLowerCase();
+		const inTitle = words.every((w) => title.includes(w));
+		const tier = inTitle ? (words.some((w) => title.startsWith(w)) ? 0 : 1) : 2;
+		hits.push({ node, tier });
+	}
+	return hits.map((h, i) => ({ h, i })).sort((a, b) => a.h.tier - b.h.tier || a.i - b.i).map((x) => x.h);
 }
 
 export function visibleNodeIds(nodes: readonly KbGraphNode[], query: string): Set<string> {

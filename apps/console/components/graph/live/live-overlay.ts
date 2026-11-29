@@ -102,10 +102,6 @@ const FLOAT_WOLF_PX = 3.5;
 const HUB_R = 7.5;
 /** The launch burst when a subagent leaves its hub (ms). */
 const LAUNCH_MS = 900;
-/** The you badge (screen px): radius and its margin off the canvas bottom (it sits bottom-centre). */
-const YOU_BADGE_R = 13;
-const YOU_FALLBACK_MARGIN = 28;
-const YOU_ACCENT = "#7aa2ff";
 const PULSE_R = 8;
 const HL_R = 9;
 const HL_PAD = 4;
@@ -178,11 +174,6 @@ function bucketOf<T>(map: Map<string, T[]>, key: string, pool: unknown[][]): T[]
 /** lucide house, in its 24 x 24 box: the den's placeholder icon. */
 const homeGlyph = (): Path2D => (homePath ??= new Path2D("M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"));
 const DIM_FILL = "#8b9099";
-let userPath: Path2D | null = null;
-/** lucide user, in its 24 x 24 box. */
-const userGlyph = (): Path2D => (userPath ??= new Path2D("M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"));
-/** The you badge (screen px), as the renderer and tests see it. */
-export interface YouGeometry { badge: { x: number; y: number; r: number } }
 let botPath: Path2D | null = null;
 /** lucide bot, in its 24 x 24 box: the sub-agent glyph. */
 const botGlyph = (): Path2D => (botPath ??= new Path2D("M4 10a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 8V4H8M2 14h2M20 14h2M15 13v2M9 13v2"));
@@ -190,7 +181,7 @@ let wolfHead: Path2D | null = null;
 const wolfHeadPath = (): Path2D => (wolfHead ??= new Path2D(WOLF_HEAD_PATH));
 
 /** "kb": a lit filed entry or a mote in flight; its `label` is the one-line hover summary. */
-export type OverlayKind = "wolf" | "thread" | "feature" | "subagent" | "you" | "kb";
+export type OverlayKind = "wolf" | "thread" | "feature" | "subagent" | "kb";
 export interface OverlayItem {
 	kind: OverlayKind;
 	key: string;
@@ -269,7 +260,6 @@ export class LiveOverlay {
 	private itemsOut: OverlayItem[] = [];
 	private threadItems = new Map<string, OverlayItem>();
 	private trailRef = new Map<string, TrailRef>();
-	private badge: { x: number; y: number; r: number } | null = null;
 	/** Wolf colour keys as the roster has them (name -> palette key); resolved to the theme's accent when drawn. */
 	private wolfColors = new Map<string, string>();
 	/** The overlay thing under the pointer ("kind:key") and the camera zoom of the last step (screen px per world unit). */
@@ -937,44 +927,6 @@ export class LiveOverlay {
 		return threadFocusNode(t, has, this.wolfMeta.get(ref.wolf)?.dom);
 	}
 
-	/** The you badge in SCREEN px (independent of the camera): bottom-centre of the canvas. */
-	screenGeometry(host: OverlayHost, tr: { x: number; y: number; k: number }, size: { w: number; h: number }): YouGeometry | null {
-		if (!this.settings.enabled || Object.keys(this.state.wolves).length === 0) return null;
-		const r = YOU_BADGE_R;
-		const badge = { x: size.w / 2, y: size.h - YOU_FALLBACK_MARGIN - r, r };
-		this.badge = badge;
-		return { badge };
-	}
-
-	/** Screen-space pass (renderer calls it after `draw`, with the context at device scale): the you badge. */
-	drawScreen(ctx: CanvasRenderingContext2D, host: OverlayHost, tr: { x: number; y: number; k: number }, size: { w: number; h: number }, now: number): void {
-		const g = this.screenGeometry(host, tr, size);
-		if (!g) return;
-		ctx.save();
-		try {
-			const { badge } = g;
-			// The badge: a round plate with a soft glow and the lucide user glyph.
-			ctx.shadowColor = rgba(YOU_ACCENT, 0.55);
-			ctx.shadowBlur = 10;
-			ctx.beginPath();
-			safeArc(ctx, badge.x, badge.y, badge.r, 0, Math.PI * 2);
-			ctx.fillStyle = rgba(YOU_ACCENT, 0.2);
-			ctx.fill();
-			ctx.shadowBlur = 0;
-			ctx.lineWidth = 1.3;
-			ctx.strokeStyle = rgba(YOU_ACCENT, 0.85);
-			ctx.stroke();
-			const gs = (badge.r * 1.1) / 24;
-			ctx.translate(badge.x - 12 * gs, badge.y - 12 * gs);
-			ctx.scale(gs, gs);
-			ctx.lineWidth = 2;
-			ctx.strokeStyle = rgba(YOU_ACCENT, 0.95);
-			ctx.stroke(userGlyph());
-		} finally {
-			ctx.restore();
-		}
-	}
-
 	private cachedItems: OverlayItem[] = [];
 
 	/** Wolves, thread satellites and subagent satellites at their current positions (world). */
@@ -1448,14 +1400,9 @@ export class LiveOverlay {
 	/** The overlay thing under a screen point, or null. `slop` is the screen-px pick pad (bigger for touch). */
 	hitTest(sx: number, sy: number, tr: { x: number; y: number; k: number }, slop: number): OverlayHit | null {
 		if (!this.settings.enabled) return null;
-		const bd = this.badge;
-		if (bd && Math.hypot(sx - bd.x, sy - bd.y) - bd.r <= slop) {
-			const item: OverlayItem = { kind: "you", key: "you", wolf: "", x: bd.x, y: bd.y, r: bd.r, alpha: 1, needsYou: false, online: true, color: YOU_ACCENT, label: "You" };
-			return { item, ring: false, sx: bd.x, sy: bd.y };
-		}
 		let best: OverlayHit | null = null;
 		let bestD = Infinity;
-		const prio: Record<OverlayKind, number> = { subagent: 0, thread: 1, feature: 1, you: 2, wolf: 3, kb: 4 };
+		const prio: Record<OverlayKind, number> = { subagent: 0, thread: 1, feature: 1, wolf: 3, kb: 4 };
 		for (const it of this.cachedItems) {
 			const px = it.x * tr.k + tr.x;
 			const py = it.y * tr.k + tr.y;
@@ -1530,16 +1477,6 @@ export class LiveOverlay {
 			if (parent && !p) lines.push(`Parent: ${parent.title ?? threadSlugOf(parent.wolf, parent.id)}`);
 			return { title: redact(it.label, p), lines, action: it.threadId ? { kind: "open-thread", label: "Open parent thread", wolf: it.wolf, threadId: it.threadId } : undefined };
 		}
-		const v = s.owner?.viewing;
-		const lines: string[] = [];
-		const a = this.attached;
-		if (a) {
-			const slug = threadSlugOf(a.wolf, a.threadId);
-			let title: string | undefined;
-			for (const i of this.featureItems.values()) if (i.wolf === a.wolf && threadSlugOf(a.wolf, i.threadId ?? "") === slug) title = i.label;
-			lines.push(p ? "Chatting" : `Chatting with ${title ?? a.wolf}`);
-		}
-		if (v && !p) lines.push(`Viewing: ${v.title ?? v.id}`);
-		return { title: "You", lines };
+		return { title: redact(it.label, p), lines: [] };
 	}
 }

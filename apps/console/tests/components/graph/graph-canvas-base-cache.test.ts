@@ -7,18 +7,27 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
 const counts = { stroke: 0, drawImage: 0 };
-const mkCtx = (): any =>
-	new Proxy({}, {
+/** globalAlpha in force at each fill/stroke, in order. */
+const drawn: number[] = [];
+const mkCtx = (): any => {
+	let alpha = 1;
+	return new Proxy({}, {
 		get: (_t, p) =>
+			p === "globalAlpha" ? alpha :
+			p === "fill" ? () => void drawn.push(alpha) :
 			p === "canvas" ? {} :
 			p === "measureText" ? () => ({ width: 10 }) :
 			p === "getImageData" || p === "createImageData" ? (...a: number[]) => ({ data: new Uint8ClampedArray(4 * (a[2] ?? a[0]!) * (a[3] ?? a[1]!)) }) :
 			p === "createRadialGradient" || p === "createLinearGradient" ? () => ({ addColorStop() {} }) :
-			p === "stroke" ? () => void counts.stroke++ :
+			p === "stroke" ? () => void (counts.stroke++, drawn.push(alpha)) :
 			p === "drawImage" ? () => void counts.drawImage++ :
 			() => {},
-		set: () => true,
+		set: (_t, p, v) => {
+			if (p === "globalAlpha") alpha = v as number;
+			return true;
+		},
 	});
+};
 const canvas: any = {
 	getContext: () => mkCtx(), addEventListener() {}, removeEventListener() {}, style: { setProperty() {} }, nodeName: "CANVAS",
 	clientWidth: 800, clientHeight: 600, width: 800, height: 600,
@@ -87,9 +96,24 @@ describe("graph base layer cache", () => {
 		await pump();
 		assert.ok(counts.stroke > strokes, "settings redraw the base");
 		strokes = counts.stroke;
-		r.setVisible(new Set(["a"]));
+		r.setHighlight(new Set(["a"]));
 		await pump();
-		assert.ok(counts.stroke > strokes, "search visibility redraws the base");
+		assert.ok(counts.stroke > strokes, "a search highlight redraws the base");
+		r.destroy();
+	});
+
+	it("a search dims non-matching nodes and edges to 20% instead of hiding them, and clearing restores full brightness", async () => {
+		const { r } = await setup();
+		drawn.length = 0;
+		r.setHighlight(new Set(["a"]));
+		await pump();
+		// a is bright, b and c are dimmed (still drawn), the a-b edge has a non-matching end so it is dimmed too
+		assert.ok(drawn.includes(1), "a match draws at full alpha");
+		assert.ok(drawn.filter((a) => a === 0.2).length >= 2, "the non-matching nodes (one batched fill) and the edge draw at 0.2");
+		drawn.length = 0;
+		r.setHighlight(null);
+		await pump();
+		assert.ok(!drawn.includes(0.2), "nothing dims once the search clears");
 		r.destroy();
 	});
 

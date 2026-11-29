@@ -24,6 +24,8 @@ import {
 	groupClusters,
 	hashString,
 	isNodeVisible,
+	searchNodes,
+	workFullId,
 	nodeStyle,
 	normalizeHex,
 	parseFocusParam,
@@ -288,6 +290,35 @@ describe("search", () => {
 	it("isNodeVisible tolerates absent fields", () => {
 		assert.equal(isNodeVisible({ id: "x:1", label: "L" } as KbGraphNode, "l"), true);
 		assert.equal(isNodeVisible({ id: "x:1", label: "L" } as KbGraphNode, "nope"), false);
+	});
+});
+
+describe("searchNodes (ranked graph search)", () => {
+	const n = (o: Partial<KbGraphNode> & Pick<KbGraphNode, "id" | "kind" | "label">): KbGraphNode => ({ depth: 2, ...o }) as KbGraphNode;
+	const nodes = [
+		n({ id: "ent:a", kind: "entry", label: "KB sweep reads the graph cache", domain: "wolfpack" }),
+		n({ id: "ent:c", kind: "entry", label: "Reading list", summary: "mentions graph cache invalidation", domain: "wolfpack" }),
+		n({ id: "work:KNMBskd", kind: "work", label: "Graph cache: ETag", domain: "wolfpack", stage: "in_build", workKind: "task", assignee: "1uk4" }),
+	];
+
+	it("requires every word in any order and ranks title matches above other fields, prefix first", () => {
+		assert.deepEqual(searchNodes(nodes, "graph cache").map((h) => h.node.id), ["work:KNMBskd", "ent:a", "ent:c"]);
+		assert.deepEqual(searchNodes(nodes, "cache GRAPH").map((h) => h.node.id), ["work:KNMBskd", "ent:a", "ent:c"]);
+		assert.equal(searchNodes(nodes, "graph cache zzz").length, 0);
+	});
+
+	it("finds work by its full work-<domain>-<id> and by stage or assignee", () => {
+		assert.equal(workFullId(nodes[2]!), "work-wolfpack-KNMBskd");
+		assert.equal(workFullId(nodes[0]!), null);
+		// a node whose raw id is already the full id (archived fetch) is not prefixed twice
+		assert.equal(workFullId(n({ id: "work:work-wolfpack-3PFPTab", kind: "work", label: "x", domain: "wolfpack" })), "work-wolfpack-3PFPTab");
+		assert.deepEqual(searchNodes([n({ id: "work:work-wolfpack-3PFPTab", kind: "work", label: "Reassign", domain: "wolfpack" })], "work-wolfpack-3pfptab").length, 1);
+		assert.deepEqual(searchNodes(nodes, "work-wolfpack-knmbskd").map((h) => h.node.id), ["work:KNMBskd"]);
+		assert.deepEqual(searchNodes(nodes, "in_build 1uk4").map((h) => h.node.id), ["work:KNMBskd"]);
+	});
+
+	it("an empty query has no hits", () => {
+		assert.deepEqual(searchNodes(nodes, "   "), []);
 	});
 });
 

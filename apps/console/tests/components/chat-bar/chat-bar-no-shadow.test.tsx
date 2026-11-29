@@ -201,3 +201,21 @@ describe("chat has no drop shadow", () => {
 		assert.deepEqual(shadows(), []);
 	});
 });
+
+/** Gradient, fade or backdrop layers by class or test id (the bar's own inline wolf tint is not a layer behind it). */
+const layers = () =>
+	qa("*").flatMap((el) => [
+		...(el.getAttribute("class") ?? "").split(/\s+/).filter((c) => /(^|:)(bg-gradient-|bg-linear-|from-|via-|to-)/.test(c)),
+		...(/backdrop|scrim|fade/.test(el.getAttribute("data-testid") ?? "") ? [el.getAttribute("data-testid")!] : []),
+	]);
+
+describe("chat has no gradient or backdrop layer behind it", () => {
+	for (const [name, path, isPhone] of [["the graph page", "/graph", false], ["a thread page on desktop", "/wolf/w/thread/b", false], ["a thread page on the phone", "/wolf/w/thread/b", true]] as const) {
+		it(`draws none floating over ${name}`, async () => {
+			startPath = path;
+			phone = isPhone;
+			await mount();
+			assert.deepEqual(layers(), []);
+		});
+	}
+});

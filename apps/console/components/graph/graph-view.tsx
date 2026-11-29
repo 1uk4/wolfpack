@@ -32,7 +32,7 @@ import { startCursor, type RouteCursor } from "@/src/core";
 import type { RouteNavModel } from "./graph-route-nav.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { HomeIcon, SearchIcon, WaypointsIcon } from "lucide-react";
+import { EyeOffIcon, HomeIcon, SearchIcon, WaypointsIcon } from "lucide-react";
 import {
 	GRAPH_CAMERA_KEY,
 	describeNode,
@@ -62,6 +62,9 @@ import { Hint } from "@/components/ui/hint";
 import { dataStore, entryIdOfNode } from "@/src/core";
 import { useAttachedThread } from "@/components/chat-bar/attached-thread";
 import { useOpenView, type OpenViewFn } from "@/components/viewer/viewer-context";
+import { GraphSearch, type SearchRow } from "./graph-search";
+import { fetchKbGraph } from "@/components/kb/kb-client";
+import type { KbGraphNode } from "@/src/core";
 
 /** What a click on a map node does: ANY work node (collapsed features included) only opens the reader; the graph's selection,
  *  route, camera and pane are untouched. Anything else (KB entries, the factory...) selects into the side pane. */
@@ -152,7 +155,14 @@ export function GraphChromeRow({
 	groups,
 	changeGroups,
 	onHome,
+	searchNodes = [],
+	extraNodes,
+	onPick = () => {},
 }: {
+	/** The nodes on the canvas, and searchable nodes that are not (archived work). */
+	searchNodes?: readonly KbGraphNode[];
+	extraNodes?: readonly KbGraphNode[];
+	onPick?: (row: SearchRow) => void;
 	isEmpty: boolean;
 	/** Recentre and fit the whole graph. */
 	onHome?: () => void;
@@ -170,29 +180,20 @@ export function GraphChromeRow({
 	changeGroups?: (update: (cur: GraphGroups) => GraphGroups) => void;
 }) {
 	// On a phone the open Activity sheet covers the bottom corner: the corner buttons step aside (the sheet has its own close).
-	const sheetOpen = !useWide() && useActivityPanel().open;
+	const wide = useWide();
+	const sheetOpen = !wide && useActivityPanel().open;
 	return (
 		<>
 			{!isEmpty && (
-				<div className="graph-chrome-fade-in w-56 min-w-0 shrink rounded-xl border bg-card/85 px-1 py-[3px] shadow-lg backdrop-blur">
+				// On a phone the box is an icon; no blur on the wrapper there (backdrop-filter would trap the fixed sheet).
+				<div className={wide ? "graph-chrome-fade-in w-56 min-w-0 shrink rounded-xl border bg-card/85 px-1 py-[3px] shadow-lg backdrop-blur" : "graph-chrome-fade-in"}>
 					<Hint
 						// ⌘F focuses node search (surface-scoped registry action).
 						label="Search nodes"
 						action="find"
 						side="bottom"
 					>
-						<div className="relative">
-							<SearchIcon className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-							<input
-								ref={searchInputRef}
-								value={query}
-								onChange={(e) => onQuery(e.target.value)}
-								placeholder="Search nodes…"
-								aria-label="Search nodes"
-								spellCheck={false}
-								className="h-7 w-full rounded-lg border bg-background pl-8 text-xs outline-none placeholder:text-muted-foreground focus:border-ring"
-							/>
-						</div>
+						<GraphSearch query={query} onQuery={onQuery} nodes={searchNodes} extraNodes={extraNodes} onPick={onPick} inputRef={searchInputRef} narrow={!wide} />
 					</Hint>
 					{noMatch && <div className="px-1.5 pt-1 text-[11px] text-muted-foreground">No matching nodes.</div>}
 				</div>
@@ -211,6 +212,19 @@ export function GraphChromeRow({
 						</button>
 					</Hint>
 				)}
+				<Hint label="Private" side="top">
+					<button
+						type="button"
+						aria-label="Private"
+						aria-pressed={settings.privateView}
+						onClick={() => changeSettings((cur) => ({ ...cur, privateView: !cur.privateView }))}
+						className={`relative flex size-9 items-center justify-center rounded-xl border bg-card/85 shadow-lg backdrop-blur transition-colors before:absolute before:-inset-[5px] before:content-[''] hover:bg-accent ${
+							settings.privateView ? "border-primary text-primary" : "text-muted-foreground hover:text-foreground"
+						}`}
+					>
+						<EyeOffIcon className="size-4" />
+					</button>
+				</Hint>
 				<GraphSettingsControl settings={settings} changeSettings={changeSettings} domains={domains} groups={groups} changeGroups={changeGroups} />
 			</div>
 		</>
@@ -494,13 +508,30 @@ export function GraphView({
 		rendererRef.current?.setSettings(deferredSettings);
 	}, [deferredSettings, isEmpty]);
 
-	// Feed #3 — visibility: hidden nodes drop out of rendering, picking,
-	// hover, AND labels; edges drop when either endpoint is hidden.
+	// Feed #3 — search: matches stay bright, everything else (nodes, edges, labels) dims to 20%.
+	// Nothing is hidden, so an open card and the selection ring survive a search.
 	useEffect(() => {
-		rendererRef.current?.setVisible(query.trim() ? visibleIds : null);
-		// The open detail card cannot outlive its node's visibility.
-		setSelected((sel) => (sel && visibleIds.has(sel.id) ? sel : null));
-	}, [visibleIds, query]);
+		rendererRef.current?.setHighlight(query.trim() ? visibleIds : null);
+	}, [visibleIds, query, isEmpty]);
+
+	// Archived work is dropped from the graph payload unless its layer is on, so the search reads it
+	// from an unfiltered copy of the same graph endpoint (fetched once, on the first search).
+	const [archivedNodes, setArchivedNodes] = useState<KbGraphNode[]>([]);
+	const wantsArchived = query.trim() !== "";
+	useEffect(() => {
+		if (!wantsArchived) return;
+		let live = true;
+		void fetchKbGraph({ archivedWork: true }, 60_000).then((r) => {
+			if (live && r.ok) setArchivedNodes(r.data.nodes.filter((n) => n.kind === "work")); // archived AND graduated/shipped (stage is not "archived" for those)
+		});
+		return () => {
+			live = false;
+		};
+	}, [wantsArchived]);
+	const openWorkInViewer = useCallback((fullId: string) => {
+		const open = openViewRef.current;
+		return !!open && open.canOpen("work") && open({ kind: "work", id: fullId });
+	}, []);
 
 	// Feed #4/#5 — region and physics tuning (physics rebuilds the live sim
 	// in place: drag pins survive, a mid-settle change re-anneals).
@@ -545,13 +576,8 @@ export function GraphView({
 	// the focus actually landed (or the retries ran out).
 	const onFocusHandledRef = useRef(onFocusHandled);
 	onFocusHandledRef.current = onFocusHandled;
-	const hiddenBySearch = !!focusId && query.trim() !== "" && !visibleIds.has(focusId);
 	useEffect(() => {
 		if (!focusId || isEmpty || !storedLoaded) return;
-		if (hiddenBySearch) {
-			setQuery("");
-			return;
-		}
 		let frames = 0;
 		let raf = 0;
 		const attempt = () => {
@@ -567,7 +593,14 @@ export function GraphView({
 		};
 		attempt();
 		return () => cancelAnimationFrame(raf);
-	}, [focusId, isEmpty, storedLoaded, canvasData, hiddenBySearch]);
+	}, [focusId, isEmpty, storedLoaded, canvasData]);
+
+	// A search result: fly to it when it is on the canvas; archived work that is not opens in the viewer.
+	const pickResult = useCallback((row: SearchRow) => {
+		if (row.onGraph && focusNodeRef.current(row.id)) return;
+		if (row.fullId && openWorkInViewer(row.fullId)) return;
+		if (row.fullId) setSelected({ id: row.id });
+	}, [openWorkInViewer]);
 
 	// The pane's details follow the route cursor's node (when a route is selected).
 	const card = useMemo(
@@ -626,7 +659,10 @@ export function GraphView({
 							isEmpty={isEmpty}
 							query={query}
 							onQuery={setQuery}
-							noMatch={!isEmpty && visibleIds.size === 0 && query.trim() !== ""}
+							noMatch={false}
+							searchNodes={graph.nodes}
+							extraNodes={archivedNodes}
+							onPick={pickResult}
 							searchInputRef={searchInputRef}
 							settings={settings}
 							changeSettings={changeSettings}

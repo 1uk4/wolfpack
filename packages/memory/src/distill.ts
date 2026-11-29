@@ -27,7 +27,9 @@ import { atomicWrite, DISTILL_SYSTEM, DISTILL_GRADUATION, DISTILL_GRADUATION_STA
 import { isTrivialChange, isTrivialRepromote, nearestEntries, tryEmitDelta } from "@wolfpack/kb/client";
 import {
   contentHash,
+  deployStatusLines,
   describeFindings,
+  dropDeployStatusLines,
   hashTag,
   hardFindings,
   lintKnowledge,
@@ -171,9 +173,12 @@ export interface DistillResult {
   summary?: string;
 }
 
-function buildPrompt(input: DistillInput, failures?: LintFinding[], missing: string[] = [], noInitiative = false, noFeature = false): string {
+function buildPrompt(input: DistillInput, failures?: LintFinding[], missing: string[] = [], noInitiative = false, noFeature = false, statusLines: string[] = []): string {
   const failureLines = [
     failures?.length ? describeFindings(failures) : "",
+    statusLines.length
+      ? `- deploy-status: the source never says these; delete every one of these lines and do not reword them into another status claim:\n${statusLines.map((l) => `  > ${l}`).join("\n")}`
+      : "",
     missing.length
       ? `- totals: these Totals values are missing or changed; each must appear unchanged (digits and unit) in the body or History: ${missing.join("; ")}`
       : "",
@@ -222,10 +227,10 @@ export async function distillTopic(engine: Engine, input: DistillInput): Promise
   const standing = grad?.standingFeature;
   const system = grad ? `${DISTILL_SYSTEM}\n\n${DISTILL_GRADUATION}${standing ? `\n\n${DISTILL_GRADUATION_STANDING}` : ""}` : DISTILL_SYSTEM;
   let itemSummary: string | undefined;
-  const run = async (failures?: LintFinding[], missing: string[] = [], noInitiative = false, noFeature = false) => {
+  const run = async (failures?: LintFinding[], missing: string[] = [], noInitiative = false, noFeature = false, statusLines: string[] = []) => {
     const raw = await engine.call("distill", DistillOutputSchema, {
       system,
-      prompt: buildPrompt(input, failures, missing, noInitiative, noFeature),
+      prompt: buildPrompt(input, failures, missing, noInitiative, noFeature, statusLines),
     });
     // Commit hashes (everywhere) and deploy-status wording (body only: the lint checks no summary for it) are scrubbed deterministically, before the lint sees them.
     const parsed = DistillOutputSchema.parse(raw);
@@ -250,20 +255,37 @@ export async function distillTopic(engine: Engine, input: DistillInput): Promise
 
   const missingFeature = (cs: Array<{ slug: string; feature?: boolean }>) => !!standing && !cs.some(isFeature);
 
+  /** The deploy-status lines in the current-state part of each (non-feature) body. */
+  const statusOf = (cs: Array<{ slug: string; summary: string; body: string; feature?: boolean }>) =>
+    cs.filter((c) => !isFeature(c)).flatMap((c) => deployStatusLines(cleanBody(c.summary, c.body)));
+
   let contributions = await run();
   const before = contributions.flatMap(lint);
   let missing = missingOf(contributions);
   let retried = false;
   if (hardFindings(before).length || before.some((f) => f.code === "oversize") || missing.length || missingInitiative(contributions) || missingFeature(contributions)) {
     retried = true;
-    contributions = await run(before, missing, missingInitiative(contributions), missingFeature(contributions));
+    contributions = await run(before, missing, missingInitiative(contributions), missingFeature(contributions), statusOf(contributions));
     missing = missingOf(contributions);
+    // A second corrective retry, only for deploy-status wording the scrub could not remove: it names every offending line.
+    const left = statusOf(contributions);
+    if (left.length) {
+      contributions = await run(contributions.flatMap(lint), missing, missingInitiative(contributions), missingFeature(contributions), left);
+      missing = missingOf(contributions);
+    }
+  }
+  // Still there after the corrective retries: status chatter is not knowledge, so the lines go (History and code fences stay).
+  const warnings: string[] = [];
+  const stillFlagged = statusOf(contributions);
+  if (stillFlagged.length) {
+    contributions = contributions.map((c) => (isFeature(c) ? c : { ...c, body: dropDeployStatusLines(cleanBody(c.summary, c.body)) }));
+    const removed = stillFlagged.length - statusOf(contributions).length;
+    if (removed > 0) warnings.push(`dropped ${removed} deploy-status line(s): "${stillFlagged[0].slice(0, 60)}"`);
   }
 
   // Deterministic strip, ids, title line. Slugs stay unique; the first keeps the topic id.
   const seen = new Set<string>();
   const outputs: DistilledContribution[] = [];
-  const warnings: string[] = [];
   // With a standing feature, the topic id belongs to the feature's contribution.
   let plain = standing ? 1 : 0;
   let featureSeen = false;

@@ -78,7 +78,7 @@ const DEPLOY_STATUS: Array<{ re: RegExp; scrub: ScrubMode }> = [
   { re: /\b(?:deployed|shipped|rolled out|released)\s+(?:to|on|in)\s+(?:the\s+)?(?:vps|prod(?:uction)?|dewey|live|hal|mirror)\b/i, scrub: "sentence" },
   { re: /\bverified\s+(?:live|on the vps|in prod(?:uction)?|end-to-end|working|green)\b/i, scrub: "sentence" },
   { re: /\b(?:status|state)\s*:\s*(?:deployed|verified|shipped|done|complete[d]?)\b/i, scrub: "sentence" },
-  { re: /^\W*(?:\*\*)?(?:deployed|verified|shipped|live)\b(?:\*\*)?\s*[:\-–—]/i, scrub: "lead" },
+  { re: /^\W*(?:\*\*)?(?:deployed|verified|shipped|live)\b(?:\*\*)?\s*(?::|[-–—](?=\s))/i, scrub: "lead" },
   { re: /\b(?:needs?|awaiting|pending)\s+(?:a\s+)?(?:deploy|sync|restart)\b/i, scrub: "sentence" },
 ];
 const hasDeployStatus = (line: string) => DEPLOY_STATUS.some((e) => e.re.test(line));
@@ -228,6 +228,69 @@ export function scrubDeployStatus(text: string): string {
     kept.push(out);
   }
   return kept.join("\n") + history;
+}
+
+/** Every prose line of the current-state part (before `## History`, outside code fences) the deploy-status lint flags. */
+export function deployStatusLines(text: string): string[] {
+  return proseLines(splitHistory(text).main).filter(hasDeployStatus).map((l) => l.trim());
+}
+
+const SHORT_LINE = 120;
+const TABLE_SEPARATOR = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+/** What is left of a flagged line: null to drop it, the line itself when it cannot be cut cleanly, or the line minus the flagged sentences. */
+function dropFromLine(line: string): string | null {
+  if (/^\s*\|/.test(line) || line.trim().length < SHORT_LINE) return null;
+  let out = line;
+  for (let pass = 0; pass < 6 && hasDeployStatus(out); pass++) {
+    let next: string | null = null;
+    for (const e of DEPLOY_STATUS) {
+      if (!e.re.test(out)) continue;
+      next = dropSentence(out, e.re);
+      if (next !== null) break;
+    }
+    if (next === null || next === out) return line;
+    out = next;
+  }
+  if (hasDeployStatus(out)) return line;
+  return /[\p{L}\p{N}]/u.test(out) ? out : null;
+}
+
+/**
+ * Last resort after `scrubDeployStatus`: remove what the lint still flags, without deleting knowledge. A short line
+ * or a table row goes whole; a long line loses only the flagged sentence; a heading, a table header row (its separator
+ * would be orphaned) and a long line that cannot be cut cleanly stay, so the lint still holds the draft back. A heading
+ * the drop emptied is removed too, and the blank lines left behind are collapsed. History and code fences are left alone.
+ */
+export function dropDeployStatusLines(text: string): string {
+  const { main, history } = splitHistory(text);
+  const src = main.split("\n");
+  let fenced = false;
+  let kept: Array<{ t: string; head: boolean; dropped: boolean }> = [];
+  let dropped = false;
+  let lastHead = -1;
+  src.forEach((l, i) => {
+    if (/^\s*```/.test(l)) { fenced = !fenced; kept.push({ t: l, head: false, dropped: false }); return; }
+    const head = !fenced && /^\s*#{1,6}\s/.test(l);
+    if (head) lastHead = kept.length;
+    if (fenced || head || !hasDeployStatus(l)) { kept.push({ t: l, head, dropped: false }); return; }
+    const isHeaderRow = /^\s*\|/.test(l) && TABLE_SEPARATOR.test(src[i + 1] ?? "");
+    const out = isHeaderRow ? l : dropFromLine(l);
+    if (out === null) { dropped = true; if (lastHead >= 0) kept[lastHead].dropped = true; return; }
+    if (out !== l) { dropped = true; if (lastHead >= 0) kept[lastHead].dropped = true; }
+    kept.push({ t: out, head: false, dropped: false });
+  });
+  if (!dropped) return text;
+  // A heading the drop emptied (nothing but blanks before the next heading or the end) goes.
+  kept = kept.filter((k, i) => {
+    if (!k.head || !k.dropped) return true;
+    for (let j = i + 1; j < kept.length; j++) {
+      if (kept[j].head) return false;
+      if (kept[j].t.trim() !== "") return true;
+    }
+    return false;
+  });
+  return kept.map((k) => k.t).join("\n").replace(/\n{3,}/g, "\n\n") + history;
 }
 
 export function lintKnowledge(input: LintInput): LintFinding[] {

@@ -306,6 +306,8 @@ const LIVE_ALPHA_DECAY = 0.05; // snappier anneal than the settle's 0.0228
 const DRAG_ALPHA_TARGET = 0.3; // d3-drag's own reheat constant
 const SIM_SETTLE_ALPHA = 0.005; // below this, the sim counts as settled
 const ROUTE_REHEAT_ALPHA = 0.3; // gentle reheat on route select/deselect (a drag's own level)
+/** Nodes, edges and labels that do not match the search draw at this opacity. */
+export const SEARCH_DIM = 0.2;
 const REST_DIM = 0.3; // the rest of the map while a route is selected
 const COMMIT_DEBOUNCE_MS = 250; // settle → ledger PUT delay (new drags cancel)
 
@@ -669,9 +671,10 @@ export class GraphCanvasRenderer {
 	/** id -> node for the current data (avoids O(n^2) scans). */
 	private nodeById = new Map<string, CanvasNode>();
 	private settings: GraphRenderSettings | null = null;
-	/** Effective visibility: the search filter minus route-hidden (collapsed) nodes. */
+	/** Effective visibility: every node minus the route-hidden (collapsed) ones; null = all. */
 	private visible: ReadonlySet<string> | null = null;
-	private searchVisible: ReadonlySet<string> | null = null;
+	/** Search matches stay bright, everything else draws at SEARCH_DIM; null = no search. */
+	private highlight: ReadonlySet<string> | null = null;
 
 	// ── Live physics ──
 	// One d3-force sim shared with the server settle (createGraphSimulation
@@ -771,6 +774,8 @@ export class GraphCanvasRenderer {
 	private straighten: { key: string; members: ReadonlySet<string>; edges: CanvasEdge[]; simEdges: LayoutEdge[]; depSprings: CanvasEdge[] } | null = null;
 	private shaftsPath: Path2D = new Path2D();
 	private faintShaftsPath: Path2D = new Path2D();
+	/** Edges with an end outside the search matches (empty without a search). */
+	private searchDimShaftsPath: Path2D = new Path2D();
 	private geometryReady = false;
 	private regionCanvas: HTMLCanvasElement | null = null;
 	/** World rect the bitmap covers (drawImage target coords). */
@@ -1053,22 +1058,26 @@ export class GraphCanvasRenderer {
 		return this.straighten && !this.straighten.members.has(id) ? REST_DIM : 1;
 	}
 
-	/** Search filter minus the route's hidden (collapsed-feature) tasks. */
+	/** Everything minus the route's hidden (collapsed-feature) tasks. */
 	private refreshVisible(): void {
 		const hidden = this.route?.hidden;
 		if (!hidden || hidden.size === 0) {
-			this.visible = this.searchVisible;
+			this.visible = null;
 			return;
 		}
-		const base = this.searchVisible ?? (this.data ? this.data.nodes.map((n) => n.id) : []);
-		this.visible = new Set([...base].filter((id) => !hidden.has(id)));
+		this.visible = new Set((this.data ? this.data.nodes.map((n) => n.id) : []).filter((id) => !hidden.has(id)));
 	}
 
-	setVisible(visible: ReadonlySet<string> | null): void {
-		this.searchVisible = visible;
-		this.refreshVisible();
-		this.geoVersion++; // member visibility changes hulls + paths
+	/** Search: matches keep full brightness, every other node, edge and label draws at SEARCH_DIM (nothing is hidden). Null clears it. */
+	setHighlight(highlight: ReadonlySet<string> | null): void {
+		this.highlight = highlight;
+		this.geoVersion++; // node and edge alphas are baked into the cached geometry
 		this.markDirty();
+	}
+
+	/** Opacity factor of a node outside the search matches. */
+	private searchDim(id: string): number {
+		return this.highlight && !this.highlight.has(id) ? SEARCH_DIM : 1;
 	}
 
 	/** The first data of a renderer: a layout sitting off the origin is
@@ -1926,7 +1935,7 @@ export class GraphCanvasRenderer {
 			const ring = n.shape === "ring" ? Math.min(Math.max(n.ring ?? 0.25, 0.05), 1) * r : 0;
 			const routeDone = !!this.route?.nodes.has(n.id) && this.route.done.has(n.id);
 			const color = routeDone ? ROUTE_DONE_COLOR : (n.color ?? data.colors.node);
-			const alpha = routeDone ? DEP_STYLE.routeDoneNodeAlpha : (n.dim ? DIM_ALPHA : 1) * this.restDim(n.id);
+			const alpha = (routeDone ? DEP_STYLE.routeDoneNodeAlpha : (n.dim ? DIM_ALPHA : 1) * this.restDim(n.id)) * this.searchDim(n.id);
 			const key = `${color}|${alpha}|${ring.toFixed(3)}`;
 			let g = groups.get(key);
 			if (!g) groups.set(key, (g = { color, alpha, lineWidth: ring, path: new Path2D() }));
@@ -1940,6 +1949,8 @@ export class GraphCanvasRenderer {
 		// (related / wikilink) edges go in their own path to draw lighter.
 		const shafts = new Path2D();
 		const faintShafts = new Path2D();
+		const searchDimShafts = new Path2D();
+		const hl = this.highlight;
 		for (const e of this.straighten?.edges ?? data.edges) {
 			if (!isVisible(e.from) || !isVisible(e.to)) continue;
 			const a = this.nodeById.get(e.from);
@@ -1947,12 +1958,14 @@ export class GraphCanvasRenderer {
 			if (!a || !b) continue;
 			const g = edgeGeometry(a, b, this.radiusOf(a), this.radiusOf(b));
 			if (!g) continue;
-			const path = e.faint ? faintShafts : shafts;
+			// An edge is bright only when both its ends match; the rest share one dimmed path.
+			const path = hl && !(hl.has(e.from) && hl.has(e.to)) ? searchDimShafts : e.faint ? faintShafts : shafts;
 			path.moveTo(g.from.x, g.from.y);
 			path.lineTo(g.to.x, g.to.y);
 		}
 		this.shaftsPath = shafts;
 		this.faintShaftsPath = faintShafts;
+		this.searchDimShaftsPath = searchDimShafts;
 		this.geometryReady = true;
 
 		// Cluster regions are NOT built here: they rasterize into their own
@@ -2404,6 +2417,10 @@ export class GraphCanvasRenderer {
 			ctx.stroke(this.shaftsPath);
 			ctx.globalAlpha = FAINT_EDGE_ALPHA * edgeDim;
 			ctx.stroke(this.faintShaftsPath);
+			if (this.highlight) {
+				ctx.globalAlpha = SEARCH_DIM * edgeDim;
+				ctx.stroke(this.searchDimShaftsPath);
+			}
 			ctx.restore();
 		}
 
@@ -2489,9 +2506,8 @@ export class GraphCanvasRenderer {
 
 		// 7c. Live overlay: wolves, satellites, trails, pulses, rings (same camera; nothing when it has no data).
 		this.guardOverlay((o) => o.draw(ctx, this.overlayHost(), k, performance.now()), undefined);
-		// 7d. The overlay's screen-space pass (the you badge): device scale only, no camera.
+		// 7d. Back to device scale (no camera) for the passes below.
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-		this.guardOverlay((o) => o.drawScreen?.(ctx, this.overlayHost(), this.transform, { w, h }, performance.now()), undefined);
 
 		const labelZe = effectiveZoom(1 / ratio, settings.labelZoom);
 		this.lastLabelZe = labelZe;
@@ -2520,6 +2536,7 @@ export class GraphCanvasRenderer {
 			nodes: this.nodeById,
 			radiusOf: (n) => this.radiusOf(n as CanvasNode),
 			visible: this.visible,
+			highlight: this.highlight,
 			groups: this.groupTitles(),
 			geoVersion: this.geoVersion,
 			now: performance.now(),

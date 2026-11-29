@@ -73,6 +73,7 @@ import { createActivityStats } from "./activity/stats.js";
 import { createActivityDeriver } from "./activity/derive.js";
 import { ACTIVITY_BODY_LIMIT, createActivityIngest } from "./activity/ingest.js";
 import { createKbWriter, type KbCommitFaults } from "./kb-commits.js";
+import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import { createKbRevisions, type KbRetention } from "./kb-revisions.js";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
@@ -339,6 +340,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   });
   let linkRef: Link | undefined; // set once the link exists; revisions recorded before that have no one to notify
   let curator: Curator | undefined;
+  const DIGEST_REFRESH_DELAY_MS = 5000;
+  let digestRefreshTimer: ReturnType<typeof setTimeout> | undefined;
   const inventory: Inventory = createInventory(opts.now);
   const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
   const prefs = createPrefsStore(opts.dataDir);
@@ -979,12 +982,14 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const actor = writeActor(req); // `system` cannot be asserted, so over HTTP this is the operator; a wolf is 403 below
           if (actor.kind !== "operator") throw new HubError("forbidden", "only the operator (or the in-process curator) may commit to the KB");
           const body = parseBody(KbCommitRequestSchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          if (body.changes.some((c) => c.op === "delete")) ownerCaller(identity); // deleting KB entries needs an owner-marked login (hubd tokens owner)
           return send(res, 200, await kbWriter!.commit(actor, body));
         }
         case "hubKbRemoveSection": {
           const actor = writeActor(req);
           if (actor.kind !== "operator") throw new HubError("forbidden", "only the operator may remove a KB section");
           const body = parseBody(KbSectionRemoveRequestSchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          ownerCaller(identity); // removing a section needs an owner-marked login
           return send(res, 200, await kbWriter!.removeSection(actor, body));
         }
         case "hubKbChanges": {
@@ -1249,6 +1254,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     });
     if (opts.socketPath === undefined) port = (server.address() as AddressInfo).port;
     revisions.start();
+    // After listen, not awaited: re-render any domain digest that lists a section or entry the hub no longer has (work-wolfpack-tykEfqy).
+    // Delayed a few seconds (unref'd) so startup traffic and the first curator tick go first on a 1-CPU host.
+    digestRefreshTimer = setTimeout(() => {
+      digestRefreshTimer = undefined;
+      void refreshStaleDigests(roots, (fn) => kbWriter!.exclusive(fn)).catch((e) => console.error("hubd: stale digest refresh failed:", e));
+    }, DIGEST_REFRESH_DELAY_MS);
+    digestRefreshTimer.unref();
     // After the KB writer, the bus and the link exist: a refused start (wolf lease, foreign lane) throws here and releases everything.
     curator = createCurator({ dataDir: opts.dataDir, roots, inboxRoot, receiptsRoot, commit: (a, r) => kbWriter!.commit(a, r), exclusive: (fn) => kbWriter!.exclusive(fn), emit: (d) => { bus.emit(d); derive.onSweep(d); }, options: { now: opts.now, ...opts.curator, ...(opts.curator?.autoRebuildPreview === true ? { onSplitDue: (domain: string, list: { id: string; count: number }[]) => rebuildRequester.onSplitDue(domain, list).then(() => undefined) } : {}) } });
     curator.start();
@@ -1290,6 +1302,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     close: () =>
       new Promise<void>((resolve) => {
         hubClosing = true;
+        if (digestRefreshTimer) clearTimeout(digestRefreshTimer);
         health?.stop();
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
         revisions.stop(); // before the KB writer closes

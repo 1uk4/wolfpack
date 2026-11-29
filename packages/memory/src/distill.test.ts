@@ -75,6 +75,35 @@ describe("distillTopic", () => {
     expect(r.outputs[0].body).toContain("One item per run.");
   });
 
+  const statusRow = "| Status | deployed to the VPS |";
+  const withRow = { contributions: [{ ...clean, body: `## Design\nOne item per run.\n\n| Field | Value |\n|---|---|\n${statusRow}\n| Budget | 40s |` }] };
+  const plainInput = { id: "t", title: "T", summary: "s", body: "raw", domain: "wolfpack", date: "2026-10-22" };
+
+  it("names the offending deploy-status lines in two corrective retries, then drops the lines the writer keeps", async () => {
+    const { call, engine } = engineOf(withRow, withRow, withRow);
+    const r = await distillTopic(engine, plainInput);
+    expect(call).toHaveBeenCalledTimes(3);
+    expect((call.mock.calls[1] as any)[2].prompt).toContain(statusRow);
+    expect((call.mock.calls[2] as any)[2].prompt).toContain(statusRow);
+    expect(r.heldCodes).toEqual([]);
+    expect(r.outputs[0].body).not.toContain("deployed");
+    expect(r.outputs[0].body).toContain("| Budget | 40s |");
+    expect(r.outputs[0].body).toContain("One item per run.");
+  });
+
+  it("a second corrective retry that comes back clean is emitted as written", async () => {
+    const { call, engine } = engineOf(withRow, withRow, { contributions: [clean] });
+    const r = await distillTopic(engine, plainInput);
+    expect(call).toHaveBeenCalledTimes(3);
+    expect(r.outputs[0].body).toBe("# Sweep performance\n\n## Design\nOne item per run.\n");
+  });
+
+  it("warns with the dropped deploy-status lines so the owner has an audit trail", async () => {
+    const { engine } = engineOf(withRow, withRow, withRow);
+    const r = await distillTopic(engine, plainInput);
+    expect(r.warnings).toContain(`dropped 1 deploy-status line(s): "${statusRow}"`);
+  });
+
   it("reports hard findings still present after the retry", async () => {
     const bad = { contributions: [{ ...clean, body: "## Design\nAll 120 tests pass. Task AbC1234." }] };
     const r = await distillTopic(engineOf(bad, bad).engine, { id: "t", title: "T", summary: "s", body: "raw", domain: "wolfpack", date: "2026-10-22" });

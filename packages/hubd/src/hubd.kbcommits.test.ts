@@ -10,6 +10,7 @@ import { readLedger, readSections, writeSections } from "@wolfpack/kb/librarian"
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { hubRoots } from "./layout.js";
 import { OP as OP_HEADERS, seedTokens, workerHeaders } from "./testing/tokens.js";
+import { createTokenStore } from "./auth.js";
 import { applyKbCommit, acquireKbWriterLock, kbJournalFile, recoverKbCommit } from "./kb-commits.js";
 
 /** createHubServer on a data dir that already holds the test operator token and a worker token for host h1. */
@@ -75,6 +76,28 @@ describe("KB sections on a running hub (work-wolfpack-YFm2DWx)", () => {
     expect(res.status).toBe(200);
     expect(readSections(s.hub.roots).map((x) => x.id)).toEqual(["sec-alpha-kept01"]);
     expect(readLedger(s.hub.roots).filter((e) => e.t === "section_removed")).toMatchObject([{ sectionId: "sec-alpha-gone01", domain: "alpha" }]);
+  });
+
+  it("a non-owner console token cannot delete an entry or remove a section (403, nothing changes); an owner token can (work-wolfpack-fde6B7X)", async () => {
+    const s = await setup();
+    const a = inSection(ID1, "sec-alpha-full01");
+    await s.post({ changes: [create("alpha", ID1, a)] }, OP);
+    writeSections(s.hub.roots, [sec("sec-alpha-empty1"), sec("sec-alpha-full01")]);
+    const store = createTokenStore(s.dir);
+    const guest = store.redeem(store.mintPairingCode({ kind: "console" }).code, "guest", "console").token;
+    const send = (path: string, body: unknown) => fetch(s.hub.url + path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${guest}` }, body: JSON.stringify(body) });
+    const del = { changes: [{ op: "delete", domain: "alpha", path: `entries/${ID1}.md`, contentHash: null, prevHash: contentHash(a) }] };
+
+    const d = await send("/v1/kb/commits", del);
+    expect(d.status).toBe(403);
+    expect(await d.json()).toMatchObject({ code: "forbidden", message: "only an owner device can do this" });
+    expect(existsSync(s.file("alpha", `entries/${ID1}.md`))).toBe(true);
+    expect((await send("/v1/kb/sections/remove", { domain: "alpha", sectionId: "sec-alpha-empty1" })).status).toBe(403);
+    expect(readSections(s.hub.roots).length).toBe(2);
+    // non-delete commits stay open to a non-owner console token
+    expect((await send("/v1/kb/commits", { changes: [create("alpha", ID2, entry("alpha", ID2))] })).status).toBe(200);
+
+    expect((await s.post(del, OP)).status).toBe(200);
   });
 
   describe("POST /v1/kb/sections/remove", () => {

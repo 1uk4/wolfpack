@@ -23,4 +23,4 @@ function parseBatteryPercent(pmsetOutput) {
 	return m ? Math.min(100, Number(m[1])) : null;
 }
 
-module.exports = { shouldCurate, parseBatteryPercent, IDLE_SECONDS, MIN_GAP_MS, MIN_BATTERY_PERCENT };
+module.exports = { shouldCurate, parseBatteryPercent };

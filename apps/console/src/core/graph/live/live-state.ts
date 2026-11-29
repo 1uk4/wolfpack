@@ -127,6 +127,25 @@ export function featureOfThread(threadId: string, bound?: { kind: string; id: st
 	return undefined;
 }
 
+/**
+ * The wolf→feature-hub tethers to draw: one per wolf and feature (threads sharing a feature share the hub), in a stable order, only for the hovered wolf (`null`: none; the tethers show just while the pointer is on that wolf's badge).
+ * `key` is the first such thread's key (the hub the overlay found it at); `hot` when any of them is active or needs you.
+ */
+export function featureTethers(threads: Record<string, LiveThread>, hoveredWolf: string | null): { wolf: string; feature: string; key: string; hot: boolean }[] {
+	const out = new Map<string, { wolf: string; feature: string; key: string; hot: boolean }>();
+	if (hoveredWolf === null) return [];
+	for (const key of Object.keys(threads).sort()) {
+		const t = threads[key]!;
+		if (!t.feature || t.wolf !== hoveredWolf) continue;
+		const id = `${t.wolf}\n${workShortId(t.feature)}`;
+		const hot = t.active || t.needsYou;
+		const prev = out.get(id);
+		if (prev) prev.hot ||= hot;
+		else out.set(id, { wolf: t.wolf, feature: t.feature, key, hot });
+	}
+	return [...out.values()];
+}
+
 /** The short work id the graph keys its `work:` nodes by. */
 export const workShortId = (id: string): string => /^work-[a-z0-9]+-(.+)$/i.exec(id)?.[1] ?? id;
 

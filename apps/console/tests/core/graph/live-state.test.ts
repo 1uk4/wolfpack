@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ActivityEvent, PresenceSnapshot } from "@wolfpack/protocol";
 import { threadKey } from "../../../src/core/graph/live/thread-key.ts";
-import { emptyLiveState, handoffEdges, homeDomainOf, reduceLive, subagentAlpha, threadAlpha, visibleThreads, type LiveState } from "../../../src/core/graph/live/live-state.ts";
+import { emptyLiveState, featureTethers, handoffEdges, homeDomainOf, reduceLive, subagentAlpha, threadAlpha, visibleThreads, type LiveState } from "../../../src/core/graph/live/live-state.ts";
 
 let n = 0;
 const ev = (verb: string, o: Record<string, unknown> = {}): ActivityEvent =>
@@ -209,6 +209,21 @@ describe("live overlay reducer", () => {
 		assert.equal(s.trails.length, 0);
 		s = reduceLive(s, { type: "resync", now: 60 });
 		assert.deepEqual([Object.keys(s.threads).length, s.wolves.hal!.online], [0, false]);
+	});
+
+	it("tethers only the hovered wolf to its feature hubs: one per shared feature, none for plain threads", () => {
+		const th = (wolf: string, id: string, o: Record<string, unknown> = {}) => [`${wolf}/${id}`, { id: `${wolf}/${id}`, wolf, active: false, needsYou: false, expiresAt: 0, ...o }] as const;
+		const threads = Object.fromEntries([
+			th("hal", "feature-work-personal-A", { feature: "work-personal-A" }),
+			th("hal", "feature-work-personal-A-2", { feature: "work-personal-A", active: true }),
+			th("hal", "feature-work-personal-B", { feature: "work-personal-B" }),
+			th("hal", "chat"),
+			th("jack", "feature-work-snapjack-C", { feature: "work-snapjack-C", needsYou: true }),
+		]);
+		const got = featureTethers(threads as never, "hal").map((x) => [x.wolf, x.feature, x.hot]);
+		assert.deepEqual(got, [["hal", "work-personal-A", true], ["hal", "work-personal-B", false]]);
+		assert.deepEqual(featureTethers(threads as never, "jack").map((x) => x.feature), ["work-snapjack-C"]);
+		assert.deepEqual(featureTethers(threads as never, null), []);
 	});
 
 	it("a subagent kb-read arriving before its subagent-spawned draws from the subagent and creates it under its parent", () => {

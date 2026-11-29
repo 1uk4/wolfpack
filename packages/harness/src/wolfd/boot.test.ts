@@ -141,6 +141,7 @@ describe("startWolf", () => {
       "subagent_stop",
       "subagents_list",
       "thread_open",
+      "thread_review",
       "threads_list",
       "write",
     ]);

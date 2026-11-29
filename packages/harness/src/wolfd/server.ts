@@ -89,6 +89,7 @@ import type { ThreadHost } from "./thread-tools.js";
 import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.js";
 import type { Workspace } from "@wolfpack/workspaces";
 import { readFeatureClosed, unbindOnGraduation, writeThreadAutoShip } from "@wolfpack/memory";
+import type { ThreadReviewBridge } from "./thread-review-tool.js";
 import { bindFeature, featureInfo, featureThreadId, findBindingHolder, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unbindConversation } from "./threads.js";
 
 export interface WolfServerOptions {
@@ -107,6 +108,8 @@ export interface WolfServerOptions {
   threadBridge?: { host?: ThreadHost };
   /** The ask tools' view of thread state (ask_revise validation, hold-your-turn). Unset: the ask tools find none. */
   askBridge?: AskBridge;
+  /** thread_review's view of the feature threads (status, branch, last reply, open asks). Unset: the tool finds no threads. */
+  threadReviewBridge?: ThreadReviewBridge;
   /** How long submit/abort wait for the event pump to observe the effect. Default 5000. */
   settleTimeoutMs?: number;
   /** Stall watchdog: abort a running turn silent for this many ms (no model events, no tool running). Default 120000; 0 disables. */
@@ -307,6 +310,27 @@ export class WolfServer {
       const threadOf = (cid: string) => [...this.threads.values()].find((t) => String(t.conv.id) === String(cid));
       opts.askBridge.host = {
         reviseTarget: (cid, callId) => threadOf(cid)?.reviseTarget(callId) ?? { problem: "ask_revise: this conversation has no questionnaire." },
+      };
+    }
+    if (opts.threadReviewBridge) {
+      opts.threadReviewBridge.host = {
+        facts: async (cid, workId) => {
+          const caller = [...this.threads.values()].find((c) => String(c.conv.id) === String(cid));
+          if (caller?.summary.kind !== "home") return { refusal: "thread_review is for the home thread only." };
+          const t = this.threads.get(featureThreadId(this.name, workId));
+          if (!t) return undefined;
+          const { lastReply, openAsks } = t.reviewView();
+          const summary = await this.withWorkspace(t.threadSummary());
+          return {
+            status: summary.status ?? "idle",
+            ...(summary.workspace?.branch ? { branch: summary.workspace.branch } : {}),
+            ...(summary.openerThreadId ? { openerThreadId: summary.openerThreadId } : {}),
+            openedByCaller: summary.openerThreadId === caller.summary.id,
+            ...(summary.closed ? { closed: true } : {}),
+            ...(lastReply ? { lastReply } : {}),
+            openAsks,
+          };
+        },
       };
     }
     this.makeThread({ id: this.homeId, wolf: this.name, kind: "home", title: "Home", ...(opts.den ? { settings: loadHomeSettings(opts.den) } : {}) }, opts.conversation);

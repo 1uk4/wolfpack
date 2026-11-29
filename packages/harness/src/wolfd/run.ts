@@ -47,6 +47,7 @@ import { buildWolfModels, storedProviderIds } from "./models.js";
 import { WolfServer } from "./server.js";
 import { ThreadBridge, createThreadToolsExtension } from "./thread-tools.js";
 import { SubagentBridge, createSubagentExtension } from "./subagent-tools.js";
+import { ThreadReviewBridge, createThreadReviewExtension } from "./thread-review-tool.js";
 import { startLibrarianSweep, startSweepTimer } from "../sweep-host.js";
 import type { SweepManager, SweepWorkerConfig } from "../sweep-worker.js";
 import type { KbRoots } from "@wolfpack/kb/shared";
@@ -238,11 +239,13 @@ async function startConfigured(
   const threadExtension = createThreadToolsExtension(threadBridge, { wolfDen: config.den, wolfName: config.identity.name, domains: config.identity.domains, onCardTool: cardGuard.register });
   const slotRunDir = opts.home ? join(opts.home, ".wolfpack", "run") : runDir(env);
   const subagentExtensions = createSubagentExtension(subagentBridge, { wolfDen: config.den, wolfName: config.identity.name, onCardTool: cardGuard.register });
+  const threadReviewBridge = new ThreadReviewBridge();
+  const threadReviewExt = createThreadReviewExtension(threadReviewBridge, { wolfDen: config.den, wolfName: config.identity.name, onCardTool: cardGuard.register, work: () => ({ endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN }) });
   // ls/grep/find/guarded_bash are always installed so subagent profiles can list them; the home and feature threads
   // only get them when wolf.yaml `tools:` names "readonly" (the terminal pi does not enable them by default either).
   // A tool another extension already defines keeps that definition.
   const readonlyOptIn = config.capability.tools.includes("readonly");
-  const others = [...toolExtensions.filter((e) => e !== ReadOnlyTools), createObjectsExtension(config.den, { wolf: config.identity.name, check: (p) => frameProblem(dirname(config.file), p) }), ask, cardGuard.extension, ...subagentExtensions, threadExtension, ...loaded, ...extra];
+  const others = [...toolExtensions.filter((e) => e !== ReadOnlyTools), createObjectsExtension(config.den, { wolf: config.identity.name, check: (p) => frameProblem(dirname(config.file), p) }), ask, cardGuard.extension, ...subagentExtensions, threadExtension, threadReviewExt, ...loaded, ...extra];
   const taken = new Set(others.flatMap((e) => (e.tools ?? []).map((t) => t.name)));
   const readonlyExt = readOnlyToolsExcluding(taken, (m) => log(`warning: ${m}`));
   const ownReadonly = new Set((readonlyExt?.tools ?? []).map((t) => t.name));
@@ -343,6 +346,7 @@ async function startConfigured(
       tierProviders: Object.fromEntries((["main", "smart", "fast"] as const).map((t) => [t, resolveWolfModel(config, t, table).provider])),
       askBridge,
       threadBridge,
+      threadReviewBridge,
       subagents: {
         bridge: subagentBridge,
         wolfHome: dirname(config.file),

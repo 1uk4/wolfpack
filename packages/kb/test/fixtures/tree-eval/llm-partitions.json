@@ -1,178 +1,178 @@
 {
- "sec-wolfpack-Xvhq6R": {
+ "sec-kitchen-Xvhq6R": {
   "categories": [
    {
-    "name": "Console chat UI and thread settings",
+    "name": "Recipe cards and meal planning",
     "ids": [
-     "kb-wolfpack-h18Dpg5",
-     "kb-wolfpack-7lYX52w",
-     "kb-wolfpack-54GVxum",
-     "kb-wolfpack-VHdYBfW",
-     "kb-wolfpack-Lfyr63A",
-     "kb-wolfpack-cq5wePG",
-     "kb-wolfpack-2ouF1hj"
+     "kb-kitchen-h18Dpg5",
+     "kb-kitchen-7lYX52w",
+     "kb-kitchen-54GVxum",
+     "kb-kitchen-VHdYBfW",
+     "kb-kitchen-Lfyr63A",
+     "kb-kitchen-cq5wePG",
+     "kb-kitchen-2ouF1hj"
     ]
    },
    {
-    "name": "Interaction cards and confirmations",
+    "name": "Shopping lists and reminders",
     "ids": [
-     "kb-wolfpack-XJZE7YQ",
-     "kb-wolfpack-mUML23s",
-     "kb-wolfpack-yYHh2H2",
-     "kb-wolfpack-AOcPGTq"
+     "kb-kitchen-XJZE7YQ",
+     "kb-kitchen-mUML23s",
+     "kb-kitchen-yYHh2H2",
+     "kb-kitchen-AOcPGTq"
     ]
    },
    {
-    "name": "Subagents and orchestration",
+    "name": "Sourdough baking techniques",
     "ids": [
-     "kb-wolfpack-BijL0No",
-     "kb-wolfpack-4WKtZeA",
-     "kb-wolfpack-KDayuD5",
-     "kb-wolfpack-LGbi6Rn",
-     "kb-wolfpack-mIWi6i1"
+     "kb-kitchen-BijL0No",
+     "kb-kitchen-4WKtZeA",
+     "kb-kitchen-KDayuD5",
+     "kb-kitchen-LGbi6Rn",
+     "kb-kitchen-mIWi6i1"
     ]
    },
    {
-    "name": "Chat platform bridges and assistants",
+    "name": "Herb and vegetable gardening",
     "ids": [
-     "kb-wolfpack-OFYr0D1",
-     "kb-wolfpack-PZyLRVg",
-     "kb-wolfpack-PX7Pnmp",
-     "kb-wolfpack-5MrnRjB",
-     "kb-wolfpack-GtxpSm1"
+     "kb-kitchen-OFYr0D1",
+     "kb-kitchen-PZyLRVg",
+     "kb-kitchen-PX7Pnmp",
+     "kb-kitchen-5MrnRjB",
+     "kb-kitchen-GtxpSm1"
     ]
    },
    {
-    "name": "CLI, providers and local runtime",
+    "name": "Kitchen equipment and tools",
     "ids": [
-     "kb-wolfpack-GRiF9Iu",
-     "kb-wolfpack-qjZVs8f",
-     "kb-wolfpack-38SR0G6",
-     "kb-wolfpack-6mvugY2"
+     "kb-kitchen-GRiF9Iu",
+     "kb-kitchen-qjZVs8f",
+     "kb-kitchen-38SR0G6",
+     "kb-kitchen-6mvugY2"
     ]
    }
   ],
   "doesntFit": [
-   "kb-wolfpack-Hl27tHS",
-   "kb-wolfpack-lY4fc5G",
-   "kb-wolfpack-avXCi32",
-   "kb-wolfpack-yott39L",
-   "kb-wolfpack-zkx2Xrf"
+   "kb-kitchen-Hl27tHS",
+   "kb-kitchen-lY4fc5G",
+   "kb-kitchen-avXCi32",
+   "kb-kitchen-yott39L",
+   "kb-kitchen-zkx2Xrf"
   ]
  },
- "sec-wolfpack-RU4PVv": {
+ "sec-kitchen-RU4PVv": {
   "categories": [
    {
-    "name": "Data model, dependencies and scheduling",
+    "name": "Seed catalogues and sowing calendars",
     "ids": [
-     "kb-wolfpack-nEu2yyw",
-     "kb-wolfpack-DCZE41l",
-     "kb-wolfpack-1MJzt7k"
+     "kb-kitchen-nEu2yyw",
+     "kb-kitchen-DCZE41l",
+     "kb-kitchen-1MJzt7k"
     ]
    },
    {
-    "name": "Knowledge graph routes and visuals",
+    "name": "Companion planting maps",
     "ids": [
-     "kb-wolfpack-UIOhqys",
-     "kb-wolfpack-gtqfcw1",
-     "kb-wolfpack-RZiGF4f"
+     "kb-kitchen-UIOhqys",
+     "kb-kitchen-gtqfcw1",
+     "kb-kitchen-RZiGF4f"
     ]
    },
    {
-    "name": "Console work list and thread panels",
+    "name": "Bed layout and watering panels",
     "ids": [
-     "kb-wolfpack-gpk1htP",
-     "kb-wolfpack-th34D4Q"
+     "kb-kitchen-gpk1htP",
+     "kb-kitchen-th34D4Q"
     ]
    },
    {
-    "name": "Agent context and record binding",
+    "name": "Pest notes and bed records",
     "ids": [
-     "kb-wolfpack-1iMth7e",
-     "kb-wolfpack-C0zzSyS"
+     "kb-kitchen-1iMth7e",
+     "kb-kitchen-C0zzSyS"
     ]
    },
    {
-    "name": "Operations, cleanup and cutover",
+    "name": "Composting, cleanup and seasonal turnover",
     "ids": [
-     "kb-wolfpack-4nzRWj1",
-     "kb-wolfpack-43GkStf",
-     "kb-wolfpack-09sz6vj"
+     "kb-kitchen-4nzRWj1",
+     "kb-kitchen-43GkStf",
+     "kb-kitchen-09sz6vj"
     ]
    }
   ],
   "doesntFit": [
-   "kb-wolfpack-vZ1Ia0w"
+   "kb-kitchen-vZ1Ia0w"
   ]
  },
- "sec-wolfpack-J8KiD9": {
+ "sec-kitchen-J8KiD9": {
   "categories": [
    {
-    "name": "Work graduation intake",
+    "name": "Harvest intake",
     "ids": [
-     "kb-wolfpack-UCYdTPx",
-     "kb-wolfpack-nedIgZK",
-     "kb-wolfpack-PL75LiZ"
+     "kb-kitchen-UCYdTPx",
+     "kb-kitchen-nedIgZK",
+     "kb-kitchen-PL75LiZ"
     ]
    },
    {
-    "name": "Section tree construction and reorg",
+    "name": "Jam and pickle recipes",
     "ids": [
-     "kb-wolfpack-VB1Io8T",
-     "kb-wolfpack-Wq5Pkio",
-     "kb-wolfpack-foy1o3U",
-     "kb-wolfpack-TdTnVQY"
+     "kb-kitchen-VB1Io8T",
+     "kb-kitchen-Wq5Pkio",
+     "kb-kitchen-foy1o3U",
+     "kb-kitchen-TdTnVQY"
     ]
    },
    {
-    "name": "Frontmatter and metadata integrity",
+    "name": "Label and jar metadata",
     "ids": [
-     "kb-wolfpack-RHp041U"
+     "kb-kitchen-RHp041U"
     ]
    },
    {
-    "name": "Entry history and versioning",
+    "name": "Batch history and versions",
     "ids": [
-     "kb-wolfpack-yIFvNQU"
+     "kb-kitchen-yIFvNQU"
     ]
    }
   ],
   "doesntFit": []
  },
- "sec-snapjack-gtT6T1": {
+ "sec-orchard-gtT6T1": {
   "categories": [
    {
-    "name": "Onboarding Funnel Analytics",
+    "name": "Signup Funnel Analytics",
     "ids": [
-     "kb-snapjack-Djkr9ex",
-     "kb-snapjack-lU9d8Sj"
+     "kb-orchard-Djkr9ex",
+     "kb-orchard-lU9d8Sj"
     ]
    },
    {
-    "name": "Stats Dashboards & Statistics Engine",
+    "name": "Usage Dashboards & Metrics Engine",
     "ids": [
-     "kb-snapjack-EPKuahH",
-     "kb-snapjack-SSPfSyG",
-     "kb-snapjack-qgOtOt6"
+     "kb-orchard-EPKuahH",
+     "kb-orchard-SSPfSyG",
+     "kb-orchard-qgOtOt6"
     ]
    },
    {
-    "name": "Mobile Activity & Solo Session UI",
+    "name": "Mobile Recipe Browser UI",
     "ids": [
-     "kb-snapjack-3bj4S7C",
-     "kb-snapjack-gHggcMw"
+     "kb-orchard-3bj4S7C",
+     "kb-orchard-gHggcMw"
     ]
    },
    {
-    "name": "Core Game Architecture & Algorithms",
+    "name": "Core App Architecture & Algorithms",
     "ids": [
-     "kb-snapjack-MbbDDeS"
+     "kb-orchard-MbbDDeS"
     ]
    },
    {
-    "name": "Engineering Timeline & Milestones",
+    "name": "Release Timeline & Milestones",
     "ids": [
-     "kb-snapjack-Tzwv599"
+     "kb-orchard-Tzwv599"
     ]
    }
   ],

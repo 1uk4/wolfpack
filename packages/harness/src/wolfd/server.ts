@@ -589,11 +589,12 @@ export class WolfServer {
   }
 
   /**
-   * The hub graduated an item on owner approval: close its feature thread (and those of its archived descendants) and unbind
-   * every conversation bound to it, as confirmGraduation does. Archive and reassign requests leave threads alone.
+   * The hub graduated or archived an item on owner approval: close its feature thread (and those of its archived descendants)
+   * and unbind every conversation bound to it, as confirmGraduation does. The thread carries GRADUATED_MESSAGE either way, as
+   * closedReasonOf gives archived items. Only graduation tells memory. Reassign requests leave threads alone.
    */
   private async onApprovedRequest(r: ApprovedRequest): Promise<void> {
-    if (r.kind !== "graduate") return;
+    if (r.kind !== "graduate" && r.kind !== "archive") return;
     const work = this.opts.work ?? {};
     const archived: string[] = [];
     const rec = await fetchWorkItem(r.itemId, work);
@@ -614,6 +615,7 @@ export class WolfServer {
       try { unbindOnGraduation(this.opts.den, { id: r.itemId, title, archived: [r.itemId, ...archived] }); } catch (e) { this.opts.onError?.(e); }
     }
     this.closeFeatureThreads([r.itemId, ...archived]);
+    if (r.kind !== "graduate") return;
     // The hub may replay the event on reconnect: tell memory once per item within the window.
     const now = Date.now();
     for (const [k, at] of this.approvedSeen) if (now - at > APPROVAL_DEDUPE_MS) this.approvedSeen.delete(k);

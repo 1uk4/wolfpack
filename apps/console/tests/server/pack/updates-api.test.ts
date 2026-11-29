@@ -112,7 +112,7 @@ describe("GET /api/updates", () => {
 		const sub = join(dir, "subscription.json");
 		const status = join(dir, "status.json");
 		writeFileSync(sub, JSON.stringify({ schema: 1, channel: "main", mode: "button" }));
-		writeFileSync(status, JSON.stringify({ host: "Lukas-MacBook-Pro", enabled: false, lastCheck: new Date().toISOString(), disabledReason: "mode is button: the timer installs nothing", units: { stack: { component: "workerd", current: "0.1.16-main.3", target: "0.1.16-main.3", state: "disabled" } } }));
+		writeFileSync(status, JSON.stringify({ host: "Example-MacBook-Pro", enabled: false, lastCheck: new Date().toISOString(), disabledReason: "mode is button: the timer installs nothing", units: { stack: { component: "workerd", current: "0.1.16-main.3", target: "0.1.16-main.3", state: "disabled" } } }));
 		try {
 			const get = createUpdatesHandler({ env: { WOLFPACK_UPDATE_MAIN_MANIFEST_URL: `${main}/main.json`, WOLFPACK_SUBSCRIPTION_FILE: sub, WOLFPACK_AUTO_UPDATE_STATUS: status }, consoleDir: dir });
 			const w = (await get()).components.find((c) => c.component === "workerd");

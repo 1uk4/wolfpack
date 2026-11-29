@@ -91,6 +91,8 @@ export interface StartWolfOptions {
   usageIngestDebounceMs?: number;
   /** @internal test seam: the ledger dir (default ~/.wolfpack/usage). */
   usageLedgerDir?: string;
+  /** @internal test seam: runs before a handoff records the opener on a feature thread; a throw fails only that save. */
+  beforeOpenerSave?: (threadId: string) => void | Promise<void>;
 }
 
 export interface ExtensionRuntime {
@@ -300,6 +302,7 @@ async function startConfigured(
       ...(opts.usageLedgerDir ? { ledgerDir: opts.usageLedgerDir } : {}),
     });
     const server = new WolfServer({
+      ...(opts.beforeOpenerSave ? { beforeOpenerSave: opts.beforeOpenerSave } : {}),
       onTurnEnd: () => ingester.trigger(),
       name: config.identity.name,
       wolfHome: dirname(config.file),

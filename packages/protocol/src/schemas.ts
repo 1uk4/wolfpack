@@ -459,6 +459,10 @@ export const ThreadSummarySchema = z.object({
   kind: ThreadKindSchema,
   title: z.string(),
   boundWorkItem: z.string().optional(),
+  /** Additive: the thread that handed this feature thread off (the home thread id), when it was opened with a brief. */
+  openerThreadId: z.string().optional(),
+  /** Additive, create-thread response only: present when `firstPrompt` was submitted. A client of an older wolfd never sees it, so its absence means the brief was not taken. */
+  handoff: z.object({ accepted: z.literal(true) }).optional(),
   /** Additive: true when the thread is read-only history (its feature graduated). Sends answer `thread_closed`. */
   closed: z.boolean().optional(),
   closedReason: z.string().optional(),
@@ -1961,7 +1965,14 @@ export type LedgerEntry = z.infer<typeof LedgerEntrySchema>;
  */
 export const CreateThreadBodyVariantsSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("home") }),
-  z.object({ kind: z.literal("feature"), workItemId: z.string().min(1) }),
+  z.object({
+    kind: z.literal("feature"),
+    workItemId: z.string().min(1),
+    /** Handoff: the brief, submitted as the thread's turn (started when idle, steered into the running turn when busy). Also creates the feature worktree. */
+    firstPrompt: z.string().min(1).optional(),
+    /** Handoff: the thread that opened this one (the home thread). Recorded on the thread; the first opener stays. */
+    openerThreadId: z.string().min(1).max(200).optional(),
+  }),
 ]);
 export const CreateThreadRequestSchema = z.intersection(z.object({ wolf: z.string() }), CreateThreadBodyVariantsSchema);
 export type CreateThreadRequest = z.infer<typeof CreateThreadRequestSchema>;

@@ -22,6 +22,8 @@ export interface TestWolfOptions {
   script: FauxResponseStep[];
   hooks?: {
     afterResponse?: (call: AfterResponseCall) => void | Promise<void>;
+    /** Runs before a handoff records the opener on a feature thread; throw to fail just that save. */
+    beforeOpenerSave?: (threadId: string) => void | Promise<void>;
     /** Extra raw pi-durable extensions (tools, hooks) installed beside the coding tools. */
     extensions?: Extension[] | ((rt: ExtensionRuntime) => Extension[]);
   };
@@ -99,6 +101,7 @@ export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
       ...(opts.usageIngestDebounceMs !== undefined ? { usageIngestDebounceMs: opts.usageIngestDebounceMs } : {}),
       ...(opts.usageLedgerDir ? { usageLedgerDir: opts.usageLedgerDir } : {}),
       ...(opts.log ? { log: opts.log } : {}),
+      ...(opts.hooks?.beforeOpenerSave ? { beforeOpenerSave: opts.hooks.beforeOpenerSave } : {}),
       extraExtensions: (rt) => {
         const extra = opts.hooks?.extensions;
         return [recorder, ...(typeof extra === "function" ? extra(rt) : (extra ?? []))];

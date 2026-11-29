@@ -129,6 +129,45 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect((await tw.client.getThread(tw.home)).status).toBe("idle");
   });
 
+  it("a console task gets the pre-ship UI checklist in the hold and in the ship reply; a non-console task gets none", async () => {
+    const ui = add({ kind: "task", title: "Console composer overflow on phone" });
+    const api = add({ kind: "task", title: "Hub retry backoff" });
+    const holds: string[] = [];
+    const ships: string[] = [];
+    tw = await wolf([
+      toolUse(fauxToolCall("task_done", { id: ui.id })),
+      (context) => {
+        holds.push(toolText(context as never));
+        return toolUse(fauxToolCall("task_done", { id: ui.id, confirm: false }));
+      },
+      (context) => {
+        ships.push(toolText(context as never));
+        return toolUse(fauxToolCall("task_done", { id: api.id }));
+      },
+      (context) => {
+        holds.push(toolText(context as never));
+        return toolUse(fauxToolCall("task_done", { id: api.id, confirm: false }));
+      },
+      (context) => {
+        ships.push(toolText(context as never));
+        return fauxAssistantMessage("done");
+      },
+    ]);
+    await tw.submit("ship the console one");
+    await answer(tw, (await tw.client.getThread(tw.home)).pendingCards![0].callId, true);
+    await drain(tw);
+    await answer(tw, (await tw.client.getThread(tw.home)).pendingCards![0].callId, true);
+    await drain(tw);
+    expect(holds[0]).toContain("Pre-ship UI checklist");
+    expect(holds[0]).toContain("390px");
+    expect(ships[0]).toContain(`Shipped: ${ui.id}`);
+    expect(ships[0]).toContain("Pre-ship UI checklist");
+    expect(holds[1]).not.toContain("Pre-ship UI checklist");
+    expect(ships[1]).toContain(`Shipped: ${api.id}`);
+    expect(ships[1]).not.toContain("Pre-ship UI checklist");
+    expect(items.get(api.id)!.stage).toBe("shipped");
+  });
+
   it("a long title is kept whole in the field label", async () => {
     const long = "T".repeat(200);
     const t = add({ kind: "task", title: long });

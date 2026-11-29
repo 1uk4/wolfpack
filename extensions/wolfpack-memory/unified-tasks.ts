@@ -21,6 +21,7 @@ import {
   type ToolResult,
 } from "@wolfpack/harness/extension";
 import { confirmCard, pagedCard } from "@wolfpack/harness/engine";
+import { SHIP_UI_CHECKLIST, touchesConsole } from "./ship-checklist.js";
 import type { Card } from "@wolfpack/protocol";
 import { drainWorkObservations, memoryActionsFor } from "@wolfpack/harness/memory";
 import {
@@ -492,13 +493,14 @@ export default function createTasksExtension(
     for (const e of entries) raisedThisRound.set(`${ctx.conversationId}:${e.id}`, { title: e.title, at: now });
     const many = entries.length > 1;
     const idList = entries.map((e) => e.id).join(", ");
+    const checklist = touchesConsole(ctx.cwd, ctx.wolfName, entries.map((e) => e.title)) ? `\n${SHIP_UI_CHECKLIST}` : "";
     return {
       hold: {
         content: [{
           type: "text",
           text: many
-            ? `Asked the user which of ${idList} to ship (one card). Your turn ends here. When they answer, call task_done once more with ids [${idList}] and confirm: false: only the ones they picked ship.`
-            : `Asked the user to confirm shipping ${idList}. Your turn ends here. If they answer yes, call task_done again with confirm: false to ship it; if no, do not ship.`,
+            ? `Asked the user which of ${idList} to ship (one card). Your turn ends here. When they answer, call task_done once more with ids [${idList}] and confirm: false: only the ones they picked ship.${checklist}`
+            : `Asked the user to confirm shipping ${idList}. Your turn ends here. If they answer yes, call task_done again with confirm: false to ship it; if no, do not ship.${checklist}`,
         }],
         card: many ? shipsCard(entries) : shipCard(entries[0].title, entries[0].id),
       },
@@ -658,6 +660,11 @@ export default function createTasksExtension(
       const r = await shipOne(ctx, args, id, binding);
       if (r.isError) failed++;
       blocks.push(r.content.map((c) => (c as { text?: string }).text ?? "").join("\n"));
+    }
+    if (verdict.ship.length && failed < verdict.ship.length) {
+      const shippedTitles: string[] = [];
+      for (const id of verdict.ship) shippedTitles.push((await findItem(id))?.item.title ?? id);
+      if (touchesConsole(ctx.cwd, ctx.wolfName, shippedTitles)) blocks.push(SHIP_UI_CHECKLIST);
     }
     if (verdict.notShipped.length) blocks.push(verdict.notShipped.map((id) => `Not shipped: ${id} (the user did not select it)`).join("\n"));
     return { content: [{ type: "text", text: blocks.join("\n\n") }], ...(failed && failed === verdict.ship.length ? { isError: true } : {}) };

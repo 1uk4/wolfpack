@@ -150,9 +150,9 @@ export function loadSkills(den: string): SkillSummary[] {
   return skills;
 }
 
-/** Ops reference path for investigator briefs: $WOLFPACK_OPS_REF, then ~/.wolfpack/ops.md (named even when absent). */
+/** Ops reference path for investigator briefs: $WOLFPACK_OPS_REF, then ~/.wolfpack/ops-reference.md (named even when absent). */
 function opsRef(): string {
-  const fallback = join(packStateDir(), "ops.md");
+  const fallback = join(packStateDir(), "ops-reference.md");
   const env = process.env.WOLFPACK_OPS_REF;
   return env && existsSync(env) ? env : fallback;
 }

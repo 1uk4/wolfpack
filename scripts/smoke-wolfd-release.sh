@@ -10,21 +10,21 @@ TGZ=$(cd "$(dirname "$TGZ")" && pwd)/$(basename "$TGZ")
 docker run --rm --platform "$PLAT" -v "$TGZ:/in/release.tgz:ro" node:22-bookworm-slim bash -euo pipefail -c '
 rm -f /usr/local/bin/npm /usr/local/bin/npx
 printf "#!/bin/sh\necho \"npm called: \$*\" >> /tmp/npm-called\nexit 99\n" > /usr/local/bin/npm; cp /usr/local/bin/npm /usr/local/bin/npx; chmod +x /usr/local/bin/npm /usr/local/bin/npx
-useradd -m -s /bin/bash wolf-hal2
-install -d -o wolf-hal2 -g wolf-hal2 /opt/wolfd
+useradd -m -s /bin/bash wolf-smoke
+install -d -o wolf-smoke -g wolf-smoke /opt/wolfd
 tar -xzf /in/release.tgz -C /opt/wolfd
 test -z "$(tar -tzf /in/release.tgz | grep -E "(^|/)\.env$" || true)" || { echo "FAIL .env in tarball"; exit 1; }
 echo "== unpacked: $(cat /opt/wolfd/VERSION), $(du -sh /opt/wolfd | cut -f1)"
 ls -d /opt/wolfd/node_modules/@anthropic-ai/claude-agent-sdk-linux-* && echo "claude cli: $(/opt/wolfd/tools/bin/claude --version)"
 echo "== roster: bundled agent profiles present"
 node --input-type=module -e "const m=await import(\"/opt/wolfd/packages/agents/dist/index.js\");const a=m.discoverAgents({cwd:\"/tmp\",agentDir:\"/tmp/none\"}).map(x=>x.name);console.log(\"roster:\",a.join(\",\"));if(!a.includes(\"worker\")){console.error(\"FAIL roster empty or worker missing\");process.exit(1)}"
-H=/home/wolf-hal2
+H=/home/wolf-smoke
 cp /opt/wolfd/templates/models.json $H/models.json
-printf "name: hal2\nworkspace: $H/work\n" > $H/wolf.yaml; mkdir -p $H/work
-printf "CLAUDE_CODE_OAUTH_TOKEN=smoke-dummy-not-a-secret\n" > $H/.env; chmod 600 $H/.env; chown -R wolf-hal2:wolf-hal2 $H
-L="runuser -u wolf-hal2 -- env HOME=$H /opt/wolfd/launch.sh"
+printf "name: smoke\nworkspace: $H/work\n" > $H/wolf.yaml; mkdir -p $H/work
+printf "CLAUDE_CODE_OAUTH_TOKEN=smoke-dummy-not-a-secret\n" > $H/.env; chmod 600 $H/.env; chown -R wolf-smoke:wolf-smoke $H
+L="runuser -u wolf-smoke -- env HOME=$H /opt/wolfd/launch.sh"
 echo "== guard: ANTHROPIC_API_KEY refuses"
-set +e; runuser -u wolf-hal2 -- env HOME=$H ANTHROPIC_API_KEY=x /opt/wolfd/launch.sh --port 0 2>&1 | tail -1; rc=${PIPESTATUS[0]}; set -e; [ $rc = 78 ] || { echo "FAIL guard rc=$rc"; exit 1; }
+set +e; runuser -u wolf-smoke -- env HOME=$H ANTHROPIC_API_KEY=x /opt/wolfd/launch.sh --port 0 2>&1 | tail -1; rc=${PIPESTATUS[0]}; set -e; [ $rc = 78 ] || { echo "FAIL guard rc=$rc"; exit 1; }
 echo "== guard: subscription without token refuses"
 mv $H/.env $H/.env.bak
 set +e; $L --port 0 2>&1 | tail -1; rc=${PIPESTATUS[0]}; set -e; [ $rc = 78 ] || { echo "FAIL guard rc=$rc"; exit 1; }

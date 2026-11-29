@@ -5,7 +5,7 @@
  * wolfpack sandbox add-wolf <dev-root> <wolf> [--extensions k1,k2] [--den-extensions <dir>] [--librarian-state <den>]
  *
  * add-wolf --librarian-state <den> seeds the new wolf's <den>/kb (KB ledger, vectors, sections; no backups) from a real
- * librarian's den (read-only source, e.g. the den backup ~/wolves/sfo-01/dewey/den), for a sandbox librarian.
+ * librarian's den (read-only source, e.g. the den backup ~/wolves/my-hub/dewey/den), for a sandbox librarian.
  *
  * MIXED sources (the production-like dev sandbox): local den + local KB copy + the work ledger from a host.
  *   --den <dir>                local den to copy (read-only source)
@@ -105,7 +105,9 @@ export function syncthingFolderPaths(configXml: string): string[] {
  * (under the wolves root) and every Syncthing-synced folder.
  */
 export function protectedRoots(config: Pick<CliConfig, "wolvesRoot">, syncthingConfig = path.join(os.homedir(), "Library", "Application Support", "Syncthing", "config.xml")): string[] {
-  const roots = ["knowledge", "librarian", "local", "sfo-01"].map((d) => path.join(config.wolvesRoot, d));
+  // Host mirror dirs under the wolves root: WOLFPACK_PROTECTED_HOST_DIRS (comma list), default "my-hub".
+  const hostDirs = (process.env.WOLFPACK_PROTECTED_HOST_DIRS ?? "my-hub").split(",").map((d) => d.trim()).filter(Boolean);
+  const roots = ["knowledge", "librarian", "local", ...hostDirs].map((d) => path.join(config.wolvesRoot, d));
   try {
     roots.push(...syncthingFolderPaths(fs.readFileSync(syncthingConfig, "utf8")));
   } catch {

@@ -1,6 +1,6 @@
-# hubd on sfo-01. Installed by deploy/hubd/setup.sh (it substitutes @NODE@; the bind comes from /etc/wolfpack/hubd.env).
+# hubd on my-hub. Installed by deploy/hubd/setup.sh (it substitutes @NODE@; the bind comes from /etc/wolfpack/hubd.env).
 # Runs as the dedicated user "hubd", never as a wolf user. Everything hubd owns (ledger, KB, curator lanes and receipts) lives under
-# /var/lib/hubd; no wolf's home is bound (Dewey and his paths are retired, 2026-11-06).
+# /var/lib/wolfpack-hubd; no wolf's home is bound (Dewey and his paths are retired, 2026-11-06).
 [Unit]
 Description=Wolfpack hub (hubd)
 Documentation=file:///opt/wolfpack-hubd/current/RUNBOOK.md
@@ -46,7 +46,7 @@ TimeoutStopSec=20
 # written 0600 explicitly.
 UMask=0022
 
-# State: /var/lib/hubd (ledger, registry, tokens, hub-owned kb/base, kb-rev).
+# State: /var/lib/wolfpack-hubd (ledger, registry, tokens, hub-owned kb/base, kb-rev).
 StateDirectory=hubd
 StateDirectoryMode=0700
 
@@ -54,7 +54,7 @@ StateDirectoryMode=0700
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=tmpfs
-ReadWritePaths=/var/lib/hubd
+ReadWritePaths=@DATA_DIR@
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectKernelTunables=yes

@@ -1,6 +1,6 @@
 /**
  * Where the pack runs (work-wolfpack-6imFEq7): a static map for the health modal. Data only; every line comes from the repo:
- *   sfo-01: deploy/hubd/RUNBOOK.md (Target state, backup section), deploy/console/RUNBOOK.md (env table),
+ *   my-hub: deploy/hubd/RUNBOOK.md (Target state, backup section), deploy/console/RUNBOOK.md (env table),
  *           deploy/workerd/workerd.env.example.
  *   Mac:    scripts/stack.mjs (com.wolfpack.stack launchd agent, STACK_PORT default 7141), packages/workerd/src/proxy.ts
  *           (listens on 127.0.0.1 by default), packages/workerd/src/hub-config.ts + run.ts (~/.wolfpack/workerd: hub.json,
@@ -30,9 +30,12 @@ export interface PackMapHost {
 	backups: string;
 }
 
+/** The server host that runs hubd, as the pack names it: WOLFPACK_PACK_HUB_HOST (set it to the machine name the hub reports), else "my-hub". */
+const HUB_HOST = process.env.WOLFPACK_PACK_HUB_HOST?.trim() || "my-hub";
+
 export const PACK_MAP: PackMapHost[] = [
 	{
-		host: "sfo-01",
+		host: HUB_HOST,
 		services: [
 			{ name: "hubd", at: "tailnet :3150", what: "the hub: registry, tokens, work ledger, KB curator" },
 			{ name: "console", at: "127.0.0.1:3200 (tailscale serve /)", what: "this console" },
@@ -41,13 +44,13 @@ export const PACK_MAP: PackMapHost[] = [
 			{ name: "wolfd@<name>", at: "unix socket /run/wolfd-<name>/serve.sock", what: "one wolf, dialled only by workerd-wolves" },
 		],
 		stores: [
-			{ name: "hub data", path: "/var/lib/hubd (HUBD_DATA_DIR)" },
-			{ name: "KB", path: "/var/lib/hubd/kb/base/domains" },
+			{ name: "hub data", path: "<HUBD_DATA_DIR>" },
+			{ name: "KB", path: "<HUBD_DATA_DIR>/kb/base/domains" },
 			{ name: "KB mirror (workerd)", path: "/var/lib/workerd-kb" },
 			{ name: "console data", path: "/var/lib/console/data (WOLFPACK_DATA_DIR)" },
 			{ name: "wolf homes", path: "/home/wolf-<name> (den/, wolf.yaml, agent/)" },
 		],
-		backups: "hub: tar of /var/lib/hubd with hubd stopped (deploy/hubd/RUNBOOK.md; hubd export does not work here). Wolves: per-wolf backup is a recommendation only.",
+		backups: "hub: tar of the hub data dir with hubd stopped (deploy/hubd/RUNBOOK.md; hubd export does not work here). Wolves: per-wolf backup is a recommendation only.",
 	},
 	{
 		host: "Mac",

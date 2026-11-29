@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Idempotent hubd setup/install for sfo-01. Run as root ON the host, after the owner confirms.
+# Idempotent hubd setup/install for my-hub. Run as root ON the host, after the owner confirms.
 #   setup.sh [--dry-run] setup    [--bind IP] [--port N]
 #   setup.sh [--dry-run] install  --bundle <dir with hubd.mjs, RUNBOOK.md, VERSION [, hubd.service]>
 #   setup.sh [--dry-run] rollback
 #   setup.sh [--dry-run] uninstall [--purge]
 # --dry-run prints every state-changing action ("DRY-RUN: ...") and changes nothing; read-only probes still run.
-# hubd owns everything under /var/lib/hubd (ledger, KB, curator lanes, receipts). No wolf's home dir is read, bound or changed
+# hubd owns everything under /var/lib/wolfpack-hubd (ledger, KB, curator lanes, receipts). No wolf's home dir is read, bound or changed
 # (the Dewey wolf and his home were removed 2026-11-06; KB curation runs inside hubd, HUBD_CURATOR=1).
 # The unit is written by `setup` and ALSO refreshed by `install` when the installed unit still binds a /home path, so a release
 # deploy (which only runs `install`) migrates an old unit and drops the stale drop-ins by itself.
@@ -16,7 +16,7 @@ R="${SETUP_ROOT:-}"
 DRY=0 CMD="" BUNDLE="" BIND="" PORT=3150 PURGE=0
 HUBD_USER=hubd
 HUBD_GROUP=hubd
-DATA_DIR=/var/lib/hubd
+DATA_DIR=${HUBD_DATA_DIR:-/var/lib/wolfpack-hubd}   # an existing host keeps its dir: run setup with HUBD_DATA_DIR=<that dir>
 DOMAINS=$DATA_DIR/kb/base/domains
 OPT="$R"/opt/wolfpack-hubd
 ENV_DIR=/etc/wolfpack
@@ -93,7 +93,7 @@ resolve_node() {
 write_unit() { # write_unit <template> <node>
   local tpl=$1 node=$2 f body
   if ((DRY)); then echo "DRY-RUN: install $UNIT from $tpl with @NODE@=$node"; else
-    sed "s|@NODE@|$node|" "$tpl" >"$UNIT.tmp" || die "could not render $tpl to $UNIT.tmp"
+    sed -e "s|@NODE@|$node|" -e "s|@DATA_DIR@|$DATA_DIR|g" "$tpl" >"$UNIT.tmp" || die "could not render $tpl to $UNIT.tmp"
     chmod 644 "$UNIT.tmp" || die "chmod $UNIT.tmp failed"
     mv -T "$UNIT.tmp" "$UNIT" || die "could not move $UNIT.tmp into place; the old unit and its drop-ins are untouched"
     if grep -Ev '^[[:space:]]*#' "$UNIT" | grep -q '/home'; then die "$UNIT still has a /home path after the write; drop-ins NOT removed"; fi
@@ -106,11 +106,11 @@ write_unit() { # write_unit <template> <node>
     warn "removing obsolete drop-in $f"
     run rm -f "$f"
   done
-  # curator-local.conf (hand-made at the curator cutover: reset the binds, ReadWritePaths=/var/lib/hubd) is redundant now. Remove it only
+  # curator-local.conf (hand-made at the curator cutover: reset the binds, ReadWritePaths=/var/lib/wolfpack-hubd) is redundant now. Remove it only
   # if it holds nothing but those path settings; anything else in it is somebody's change, so leave it and say so.
   f=$DROPIN_DIR/curator-local.conf
   if [[ -e $f ]]; then
-    body="$(grep -Ev '^[[:space:]]*(#.*)?$|^\[Service\]$|^(BindReadOnlyPaths|BindPaths|ReadWritePaths)=(/var/lib/hubd)?$' "$f" || true)"
+    body="$(grep -Ev '^[[:space:]]*(#.*)?$|^\[Service\]$|^(BindReadOnlyPaths|BindPaths|ReadWritePaths)=(/var/lib/wolfpack-hubd)?$' "$f" || true)"
     if [[ -z $body ]]; then warn "removing redundant drop-in $f (the unit itself now has ReadWritePaths=$DATA_DIR and no /home binds)"; run rm -f "$f"
     else warn "$f has settings beyond the path resets; NOT removing it. Review it by hand:"$'\n'"$body"; fi
   fi
@@ -183,7 +183,7 @@ migrate_old_unit() {
   tpl="$BUNDLE/hubd.service"; [[ -f $tpl ]] || tpl="$HERE/hubd.service"
   [[ -f $tpl ]] || { warn "installed $UNIT exists but no hubd.service template was found next to the bundle or setup.sh; run 'setup.sh setup' by hand"; return 0; }
   node="$(resolve_node)" || die "cannot fill @NODE@: node on PATH is not /usr/bin/node or /usr/local/bin/node and the installed unit's ExecStart does not name one; nothing changed (run 'setup.sh setup' by hand)"
-  if sed "s|@NODE@|$node|" "$tpl" | cmp -s - "$UNIT"; then return 0; fi
+  if sed -e "s|@NODE@|$node|" -e "s|@DATA_DIR@|$DATA_DIR|g" "$tpl" | cmp -s - "$UNIT"; then return 0; fi
   ts="$(date -u +%Y%m%dT%H%M%SZ)"
   bak="$OPT/unit-backup-$ts"
   log "installed unit differs from the bundle: backing up to $UNIT.bak-$ts and $bak, then replacing it from $tpl"

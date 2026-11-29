@@ -95,6 +95,7 @@ export * from "./thread/phone-viewport.ts";
 export * from "./graph/graph-layout.ts";
 export * from "./thread/thread-cards.ts";
 export * from "./thread/tool-rows.ts";
+export * from "./thread/handoff.ts";
 export * from "./kb/kb.ts";
 export * from "./graph/graph-activity.ts";
 // The KB graph (graph home): the librarian's graph payload → canvas data,

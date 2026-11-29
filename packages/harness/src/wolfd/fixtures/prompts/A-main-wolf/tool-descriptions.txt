@@ -55,5 +55,14 @@ Cancel a running or waiting sub-agent by name. It stops (state stopped) and keep
 ===== tool.subagents_list (extension wolfd-subagents) =====
 List the subagent roster: each agent's tier and role (project-local agents override the wolf's, which override the package's), then your own sub-agents with their state.
 
+===== tool.thread_open (extension wolfd-threads) =====
+Hand a groomed feature to its own thread (home thread only). The feature's plan on the work item is the brief: the thread's first message is only a short pointer to it, so groom the plan first. Asks the owner to confirm with a card (Hand off / Cancel); nothing opens without their yes. After a yes, call the same tool again with the same workId to open it. The thread gets its own worktree and branch; reusing an open one just sends the pointer again. Fire-and-forget: returns when the thread has taken the pointer; do not wait for it or poll.
+
+===== tool.thread_review (extension wolfd-thread-review) =====
+Home thread only. Review a feature you handed off: one compact digest of the work item (stage, child tasks with stages, recent notes and Record lines) and its feature thread (working, waiting on you or idle; branch; whether this home opened it; the thread's last reply; unanswered asks). Use it when the owner asks how a handed-off feature is going. Read-only. A feature with no thread says so; if the Work API is down you still get the thread part.
+
+===== tool.threads_list (extension wolfd-threads) =====
+List this wolf's feature threads: work id and title, state (working, waiting on you, idle, done), branch and who opened it. Marks the ones this home handed off.
+
 ===== tool.write (extension coding-tools) =====
 Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.

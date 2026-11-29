@@ -354,11 +354,21 @@ export function threadLabel(wolf: string, thread: { kind?: string; title: string
 	return thread.kind === "home" ? wolf : thread.title;
 }
 
+/** A handed-off feature thread's status in one word (the sidebar's second line): done wins, then working (busy or compacting), then needs you (a card or a pending question), else idle. */
+export function handoffStatusWord(row: { busy: boolean; needsYou?: boolean; archived?: boolean; compacting?: boolean; pendingQuestion?: boolean }): "working" | "needs you" | "idle" | "done" {
+	if (row.archived) return "done";
+	if (row.busy || row.compacting) return "working";
+	if (row.needsYou || row.pendingQuestion) return "needs you";
+	return "idle";
+}
+
+export type ThreadWire = { id: string; title: string; status?: "idle" | "busy" | "needs-you"; closed?: boolean; closedReason?: string; kind?: string; openerThreadId?: string; workspace?: { branch?: string }; settings?: { color?: string } } & Omit<ChildThread, "id" | "title">;
+
 export function threadListItem(
 	wolf: string,
-	thread: { id: string; title: string; status?: "idle" | "busy" | "needs-you"; closed?: boolean; closedReason?: string; kind?: string; workspace?: { branch?: string }; settings?: { color?: string } } & Omit<ChildThread, "id" | "title">,
+	thread: ThreadWire,
 	busy = thread.status === "busy",
-): ChatListItem & { href: string; meta: string; needsYou: boolean; archived?: boolean; closedReason?: string; kind?: string; alias?: string; branch?: string; color?: string } & Omit<ChildThread, "id" | "title"> {
+): ChatListItem & { href: string; meta: string; needsYou: boolean; archived?: boolean; closedReason?: string; kind?: string; openerThreadId?: string; alias?: string; branch?: string; color?: string } & Omit<ChildThread, "id" | "title"> {
 	const now = new Date().toISOString();
 	return {
 		id: thread.id,
@@ -377,6 +387,8 @@ export function threadListItem(
 		// A graduated feature's thread is read-only history: the sidebar files it under "Archived".
 		...(thread.closed ? { archived: true, ...(thread.closedReason ? { closedReason: thread.closedReason } : {}) } : {}),
 		...(thread.kind !== undefined ? { kind: thread.kind } : {}),
+		// Set when a home thread handed this feature off: the sidebar marks the row "from home".
+		...(thread.openerThreadId !== undefined ? { openerThreadId: thread.openerThreadId } : {}),
 		// The git branch the thread works on (a feature row shows it as its meta line).
 		...(thread.workspace?.branch ? { branch: thread.workspace.branch } : {}),
 		// A subagent's fields ride the row (the sidebar nests it under its parent, the job list reads its state).

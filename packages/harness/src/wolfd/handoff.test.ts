@@ -1,0 +1,196 @@
+/** Handoff: createThread with a first prompt opens (or reuses) a feature thread, records its opener, and gives it its own worktree. */
+import { rmSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
+import { fauxAssistantMessage, type FauxResponseStep } from "./scripted-model.js";
+import { startTestWolf, type TestWolf } from "./test-wolf.js";
+
+let tw: TestWolf | undefined;
+let repo: TempRepo | undefined;
+const rootsToRemove: string[] = [];
+afterEach(async () => {
+  await tw?.stop();
+  tw = undefined;
+  repo?.cleanup();
+  repo = undefined;
+  for (const r of rootsToRemove.splice(0)) rmSync(r, { recursive: true, force: true });
+});
+
+const FEATURE = "work-wolfpack-feat0001";
+const BRANCH = "feat/eat0001-work-wolfpack-feat0001";
+const drain = async (w: TestWolf, id: string) => {
+  for await (const _ of w.client.watch(id));
+};
+const yamlFor = (r: TempRepo) => `workspaces:\n  root: ${r.root}\n`;
+const boot = async (script: FauxResponseStep[], beforeOpenerSave?: () => void) => {
+  repo = makeTempRepo("demo");
+  tw = await startTestWolf({ script, workspace: repo.dir, yaml: yamlFor(repo), ...(beforeOpenerSave ? { hooks: { beforeOpenerSave } } : {}) });
+  return tw;
+};
+const userTexts = async (w: TestWolf, id: string) => (await w.client.getThread(id)).messages.filter((m) => m.role === "user").map((m) => m.text);
+const featBranches = () => repo!.git(["branch", "--format=%(refname:short)"]).split("\n").filter((x) => x.startsWith("feat/"));
+
+describe("handoff to a feature thread", () => {
+  it("opens the thread with the brief as its first turn, records the opener and the worktree, and says the brief was taken", async () => {
+    const w = await boot([fauxAssistantMessage("GOT_BRIEF")]);
+    const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "build it", openerThreadId: w.home });
+    expect(t).toMatchObject({ kind: "feature", boundWorkItem: FEATURE, openerThreadId: w.home, handoff: { accepted: true } });
+    expect(t.workspace?.branch).toBe(BRANCH);
+    await drain(w, t.id);
+    expect((await w.client.getThread(t.id)).messages.map((m) => m.text)).toEqual(["build it", "GOT_BRIEF"]);
+  });
+
+  it("a second handoff reuses the thread and the worktree, and keeps the first opener", async () => {
+    const w = await boot([fauxAssistantMessage("ONE"), fauxAssistantMessage("TWO")]);
+    const a = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "first", openerThreadId: w.home });
+    await drain(w, a.id);
+    const b = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "second", openerThreadId: "other" });
+    await drain(w, b.id);
+    expect(b.id).toBe(a.id);
+    expect(b.openerThreadId).toBe(w.home);
+    expect(b.workspace?.path).toBe(a.workspace?.path);
+    expect((await w.client.getThread(a.id)).messages.map((m) => m.text)).toEqual(["first", "ONE", "second", "TWO"]);
+    expect(featBranches()).toEqual([BRANCH]);
+  });
+
+  it("steers the brief into a running turn instead of queueing or refusing it", async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const w = await boot([async () => (await gate, fauxAssistantMessage("DONE"))]);
+    const a = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "start", openerThreadId: w.home });
+    await vi.waitFor(() => expect(w.scripted.faux.state.callCount).toBe(1)); // mid-turn
+    expect((await w.client.getThread(a.id)).busy).toBe(true);
+    await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "also this" });
+    open();
+    await drain(w, a.id);
+    const t = await w.client.getThread(a.id);
+    expect(t.messages.filter((m) => m.role === "user").map((m) => m.text)).toEqual(["start", "also this"]);
+    expect(t.messages.filter((m) => m.role === "assistant")).toHaveLength(1); // one turn: the second brief was steered in, not queued as another
+  });
+
+  it("an existing thread with history moves into its worktree and its brief says so", async () => {
+    const w = await boot([fauxAssistantMessage("HI"), fauxAssistantMessage("ON_IT")]);
+    const plain = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE });
+    expect(plain.workspace?.path).toBe(repo!.dir); // before the handoff it works in the wolf's checkout
+    await w.client.submit(plain.id, "hello", { whenBusy: "reject" });
+    await drain(w, plain.id);
+    const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "do the work", openerThreadId: w.home });
+    await drain(w, t.id);
+    expect(t.workspace?.branch).toBe(BRANCH);
+    expect(t.workspace?.path).not.toBe(repo!.dir);
+    const [, brief] = await userTexts(w, t.id);
+    expect(brief).toContain(`This thread now works in ${t.workspace?.path}`);
+    expect(brief).toContain("use paths there");
+    expect(brief.endsWith("do the work")).toBe(true);
+  });
+
+  it("a worktree failure returns the error and leaves no thread or opener behind; a retry works", async () => {
+    const w = await boot([fauxAssistantMessage("OK")]);
+    repo!.git(["branch", BRANCH]); // someone else's branch where the worktree would go
+    await expect(w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: "first-try" })).rejects.toThrow(/already exists/);
+    expect((await w.client.listThreads("testwolf")).filter((x) => x.kind === "feature")).toEqual([]);
+    repo!.git(["branch", "-D", BRANCH]);
+    const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home });
+    await drain(w, t.id);
+    expect(t.openerThreadId).toBe(w.home); // not the failed attempt's opener
+    expect(t.workspace?.branch).toBe(BRANCH);
+  });
+
+  it("an opener without a brief is recorded but does not move the thread into a worktree", async () => {
+    const w = await boot([]);
+    const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, openerThreadId: w.home });
+    expect(t.openerThreadId).toBe(w.home);
+    expect(t.handoff).toBeUndefined();
+    expect(t.workspace?.path).toBe(repo!.dir);
+    expect(featBranches()).toEqual([]);
+  });
+
+  it("two concurrent handoffs that both fail leave no thread behind and the retry works", async () => {
+    const w = await boot([fauxAssistantMessage("OK")]);
+    repo!.git(["branch", BRANCH]);
+    const body = { kind: "feature" as const, workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home };
+    const results = await Promise.allSettled([w.client.createThread!("testwolf", body), w.client.createThread!("testwolf", body)]);
+    expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+    expect((await w.client.listThreads("testwolf")).filter((x) => x.kind === "feature")).toEqual([]);
+    repo!.git(["branch", "-D", BRANCH]);
+    const t = await w.client.createThread!("testwolf", body);
+    expect(t.workspace?.branch).toBe(BRANCH);
+  });
+
+  it("two handoffs at once make one thread and one branch and deliver both briefs", async () => {
+    const w = await boot([fauxAssistantMessage("A"), fauxAssistantMessage("B")]);
+    const [a, b] = await Promise.all([
+      w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "brief one", openerThreadId: w.home }),
+      w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "brief two", openerThreadId: w.home }),
+    ]);
+    expect(b.id).toBe(a.id);
+    await vi.waitFor(async () => expect(await userTexts(w, a.id)).toHaveLength(2));
+    await drain(w, a.id);
+    // the call that did not create the thread may carry the cwd-move note when its handoff made the worktree
+    const briefs = await userTexts(w, a.id);
+    expect(briefs.some((x) => x.endsWith("brief one"))).toBe(true);
+    expect(briefs.some((x) => x.endsWith("brief two"))).toBe(true);
+    expect((await w.client.listThreads("testwolf")).filter((x) => x.kind === "feature")).toHaveLength(1);
+    expect(featBranches()).toEqual([BRANCH]);
+  });
+
+  describe("when recording the opener fails", () => {
+    const failing = (state: { fail: boolean }) => () => {
+      if (state.fail) throw new Error("opener save failed");
+    };
+
+    it("a waiter's failed opener save does not discard the creator's thread or its brief", async () => {
+      const state = { fail: true };
+      const w = await boot([fauxAssistantMessage("OK")], failing(state));
+      // the creator sends no opener, so only the waiter reaches the failing save
+      const creator = w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "creator brief" });
+      // sent right behind it, while the thread is still being opened: this call waits on the creator's open
+      const waiter = w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "waiter brief", openerThreadId: "waiter" });
+      await expect(waiter).rejects.toThrow(/opener save failed/);
+      const t = await creator;
+      await drain(w, t.id);
+      expect((await w.client.listThreads("testwolf")).filter((x) => x.kind === "feature").map((x) => x.id)).toEqual([t.id]);
+      expect((await userTexts(w, t.id)).some((x) => x.endsWith("creator brief"))).toBe(true);
+    });
+
+    it("leaves no worktree or branch behind, so a retry succeeds", async () => {
+      const state = { fail: true };
+      const w = await boot([fauxAssistantMessage("OK")], failing(state));
+      const body = { kind: "feature" as const, workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home };
+      await expect(w.client.createThread!("testwolf", body)).rejects.toThrow(/opener save failed/);
+      expect(featBranches()).toEqual([]);
+      expect(repo!.git(["worktree", "list"]).split("\n")).toHaveLength(1);
+      state.fail = false;
+      const t = await w.client.createThread!("testwolf", body);
+      expect(t.workspace?.branch).toBe(BRANCH);
+      expect(t.openerThreadId).toBe(w.home);
+    });
+
+    it("announces the discarded thread as closed so the console drops it", async () => {
+      const state = { fail: true };
+      const w = await boot([], failing(state));
+      const events: Array<{ type: string; thread?: { id: string; closed?: boolean } }> = [];
+      const ctl = new AbortController();
+      void (async () => {
+        for await (const e of w.client.watchActivity("testwolf", { signal: ctl.signal })) events.push(e as never);
+      })().catch(() => {});
+      await expect(w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home })).rejects.toThrow(/opener save failed/);
+      const id = `testwolf/feature-${FEATURE}`;
+      await vi.waitFor(() => expect(events.some((e) => e.type === "thread-updated" && e.thread?.id === id && e.thread.closed === true)).toBe(true));
+      ctl.abort();
+    });
+  });
+
+  it("the opener and the worktree survive a restart", async () => {
+    const first = await boot([fauxAssistantMessage("ONE")]);
+    const t = await first.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: first.home });
+    await drain(first, t.id);
+    const root = first.root;
+    await first.wolf.close();
+    rootsToRemove.push(root);
+    tw = await startTestWolf({ script: [], root, workspace: repo!.dir, yaml: yamlFor(repo!) });
+    const listed = (await tw.client.listThreads("testwolf")).find((x) => x.id === t.id);
+    expect(listed?.openerThreadId).toBe(first.home);
+    expect(listed?.workspace?.branch).toBe(BRANCH);
+  });
+});

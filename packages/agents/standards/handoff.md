@@ -1,0 +1,38 @@
+# Handoff standard
+
+Applies to home (the orchestrator) when it passes a feature to its own thread, and to the feature thread that receives it.
+Goal: the work item is the channel. The plan on it is the brief, so nothing important lives only in a chat.
+
+## 1. Feature thread or sub-agent
+- Hand off to a feature thread (`thread_open`) when the work is a multi-task feature: it needs its own `feat/` branch and worktree, and a long-running conversation with the owner.
+- Delegate to a sub-agent when it is one bounded task with a clear done-when. Do not open a thread for it.
+- Groom first with the owner in home. Hand off only after the plan is agreed.
+- `thread_open` takes only a feature work item in this wolf's domains, and only from home. It refuses a task or an unknown kind.
+
+## 2. The plan before handoff
+The feature work item holds, before `thread_open`:
+- Goal: what the owner gets, in one or two sentences.
+- Decisions taken: what was agreed while grooming, and why.
+- Tasks: one child task per piece, each with success criteria.
+- Constraints: files or areas not to touch, standards that apply, dependencies.
+- Done when: how the owner will check the whole feature.
+- Open questions: what is still undecided, so the thread asks instead of guessing.
+
+## 3. Handing off
+- Call `thread_open(workId)`. It raises a Hand off / Cancel card and ends the turn.
+- After a yes, call `thread_open` again with the same `workId`. After a no, don't ask again.
+- The thread opens on its own branch and worktree and gets a short pointer to the work item. Do not paste the plan into the pointer or a message; the thread reads it with `task_query`.
+- A reused thread (the feature already has one) gets the pointer again: steered into its running turn if busy, a new turn if idle. A repeat call interrupts a working thread. The result says `created` or `reused`, and `pointer accepted` or `not accepted`.
+- If refused, fix the work item (kind, plan, success criteria) and retry.
+- `threads_list` shows the feature threads.
+- Follow-ups go through notes on the work item. A note does not wake the thread; it sees the note on its next `task_query`.
+
+## 4. Reviewing
+- `thread_review(workId)` is home-only. Use it when the owner asks how a feature is going. It returns the tasks, notes, Record, the thread's status and last reply, and open asks (the owner's unanswered questions).
+- Do not poll. No periodic reviews; the owner asks, or the thread reports.
+
+## 5. What the feature thread keeps current
+- Task stages as work moves.
+- A note for every decision that changes or adds to the plan.
+- The Record, so `thread_review` and the next reader see the true state.
+- Open questions go to the owner in the thread, then into a note once answered.

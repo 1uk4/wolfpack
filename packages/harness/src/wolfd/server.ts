@@ -85,13 +85,18 @@ import { watchApprovals, type ApprovedRequest, type HubEventsTarget } from "./hu
 import { GitInfo } from "./workspace-info.js";
 import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
-import { SubagentManager, type SubagentOptions } from "./subagents.js";
+import type { ThreadHost } from "./thread-tools.js";
+import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.js";
+import type { Workspace } from "@wolfpack/workspaces";
 import { readFeatureClosed, unbindOnGraduation, writeThreadAutoShip } from "@wolfpack/memory";
+import type { ThreadReviewBridge } from "./thread-review-tool.js";
 import { bindFeature, featureInfo, featureThreadId, findBindingHolder, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unbindConversation } from "./threads.js";
 
 export interface WolfServerOptions {
   /** Wolf name: used as the protocol wolf id/name and in the thread id `<name>/home`. */
   name: string;
+  /** @internal test seam: runs just before a handoff records the opener on a thread; a throw fails that save (and only that save). */
+  beforeOpenerSave?: (threadId: string) => void | Promise<void>;
   host?: string;
   /** The home conversation. */
   conversation: EngineConversation;
@@ -99,8 +104,12 @@ export interface WolfServerOptions {
   conversations?: ThreadConversations;
   /** Subagents: where their roster lives and how their conversations are created. Unset: this wolf has no spawn tools' manager. */
   subagents?: SubagentOptions & { bridge?: { manager?: SubagentManager } };
+  /** The home thread's handoff tools (thread_open, threads_list): the server fills in their host. Unset: the tools refuse. */
+  threadBridge?: { host?: ThreadHost };
   /** The ask tools' view of thread state (ask_revise validation, hold-your-turn). Unset: the ask tools find none. */
   askBridge?: AskBridge;
+  /** thread_review's view of the feature threads (status, branch, last reply, open asks). Unset: the tool finds no threads. */
+  threadReviewBridge?: ThreadReviewBridge;
   /** How long submit/abort wait for the event pump to observe the effect. Default 5000. */
   settleTimeoutMs?: number;
   /** Stall watchdog: abort a running turn silent for this many ms (no model events, no tool running). Default 120000; 0 disables. */
@@ -272,12 +281,56 @@ export class WolfServer {
       );
       if (bridge) bridge.manager = this.subagents;
     }
+    if (opts.threadBridge) {
+      const work = () => this.opts.work ?? {};
+      const domainOf = (id: string) => /^work-([^-]+)-/.exec(id)?.[1] ?? "";
+      opts.threadBridge.host = {
+        threadOf: (cid) => {
+          const t = [...this.threads.values()].find((x) => String(x.conv.id) === String(cid));
+          return t ? { id: t.summary.id, kind: t.summary.kind } : undefined;
+        },
+        item: async (id) => {
+          if (!isWorkId(id)) return { ok: false, message: "malformed work item id" };
+          const r = await fetchWorkItem(id, work());
+          if (r.kind === "ok") return { ok: true, title: r.item.title || id, ...(r.item.kind ? { kind: r.item.kind } : {}), domain: r.item.domain || domainOf(id) };
+          if (r.kind === "not_found") return { ok: false, message: "no such work item" };
+          if (r.kind === "error") return { ok: false, message: r.message };
+          return { ok: true, title: id, domain: domainOf(id) };
+        },
+        open: async (id, firstPrompt, openerThreadId) => {
+          const r = await this.openFeatureThread(id);
+          return { ...(await this.handoff(r, { firstPrompt, openerThreadId })), created: r.created };
+        },
+        featureThreads: () => [...this.threads.values()].filter((t) => t.summary.kind === "feature").map((t) => t.threadSummary()),
+      };
+    }
     if (opts.askBridge) {
       // Ids compare as strings (a conversation id may be a number). Threads are registered before their conversation can run a turn,
       // so the only fail-open window is attach() itself; no fail-closed branch, it would wedge a thread whose attach failed.
       const threadOf = (cid: string) => [...this.threads.values()].find((t) => String(t.conv.id) === String(cid));
       opts.askBridge.host = {
         reviseTarget: (cid, callId) => threadOf(cid)?.reviseTarget(callId) ?? { problem: "ask_revise: this conversation has no questionnaire." },
+      };
+    }
+    if (opts.threadReviewBridge) {
+      opts.threadReviewBridge.host = {
+        facts: async (cid, workId) => {
+          const caller = [...this.threads.values()].find((c) => String(c.conv.id) === String(cid));
+          if (caller?.summary.kind !== "home") return { refusal: "thread_review is for the home thread only." };
+          const t = this.threads.get(featureThreadId(this.name, workId));
+          if (!t) return undefined;
+          const { lastReply, openAsks } = t.reviewView();
+          const summary = await this.withWorkspace(t.threadSummary());
+          return {
+            status: summary.status ?? "idle",
+            ...(summary.workspace?.branch ? { branch: summary.workspace.branch } : {}),
+            ...(summary.openerThreadId ? { openerThreadId: summary.openerThreadId } : {}),
+            openedByCaller: summary.openerThreadId === caller.summary.id,
+            ...(summary.closed ? { closed: true } : {}),
+            ...(lastReply ? { lastReply } : {}),
+            openAsks,
+          };
+        },
       };
     }
     this.makeThread({ id: this.homeId, wolf: this.name, kind: "home", title: "Home", ...(opts.den ? { settings: loadHomeSettings(opts.den) } : {}) }, opts.conversation);
@@ -317,7 +370,7 @@ export class WolfServer {
           this.opts.onError?.(new Error(`thread ${saved.id}: conversation ${saved.conversationId} is gone`));
           continue;
         }
-        const summary: ThreadSummary = { id: saved.id, wolf: this.name, kind: "feature", title: saved.title, boundWorkItem: saved.workItemId, settings: settingsOfSaved(saved) };
+        const summary: ThreadSummary = { id: saved.id, wolf: this.name, kind: "feature", title: saved.title, boundWorkItem: saved.workItemId, ...(saved.openerThreadId ? { openerThreadId: saved.openerThreadId } : {}), settings: settingsOfSaved(saved) };
         const t = this.makeThread(summary, conv);
         this.mirrorAutoShip(t);
         const reason = saved.closedReason ?? (await this.closedReasonOf(saved.workItemId, Number(saved.conversationId)));
@@ -401,7 +454,7 @@ export class WolfServer {
       ...(this.opts.stallTimeoutMs !== undefined ? { stallTimeoutMs: this.opts.stallTimeoutMs } : {}),
       closing: () => this.closing,
       emitWolf: (d) => this.emitWolf(d),
-      ...(this.activityTap ? { toolStarted: (id: string, name: string, args: unknown) => this.activityTap?.onToolStart(id, name, args) } : {}),
+      ...(this.activityTap ? { toolStarted: (id: string, name: string, args: unknown) => this.activityTap?.onToolStart(id, name, args), toolEnded: (id: string, name: string, args: unknown, text: string, isError: boolean) => this.activityTap?.onToolEnd(id, name, args, text, isError) } : {}),
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
       onError: (e) => this.opts.onError?.(e),
@@ -617,7 +670,8 @@ export class WolfServer {
   /** Open (or return) the feature thread for a work item: an ownerless conversation bound to the feature. */
   private openFeatureThread(workItemId: string): Promise<{ summary: ThreadSummary; created: boolean }> {
     const pending = this.opening.get(workItemId);
-    if (pending) return pending;
+    // A waiter did not create the thread: only the call that ran the opener may discard it, and only that call answers 201.
+    if (pending) return pending.then((r) => ({ ...r, created: false }));
     const p = (async () => {
       const id = featureThreadId(this.name, workItemId);
       const have = this.threads.get(id);
@@ -656,6 +710,72 @@ export class WolfServer {
     })().finally(() => this.opening.delete(workItemId));
     this.opening.set(workItemId, p);
     return p;
+  }
+
+  /**
+   * A handoff to a feature thread (opened or reused by openFeatureThread, which is not held while this runs): first its own feature
+   * worktree (created once, reused after), then the opener (the first one stays), then the brief submitted with whenBusy "steer":
+   * an idle thread starts a turn, a mid-turn one has the brief steered into the running turn. submit returns when the turn has
+   * started (or the steer was accepted), not when it ends. A failure before the brief leaves nothing half-open: a thread this
+   * call created is discarded, so a retry starts clean.
+   */
+  private async handoff(open: { summary: ThreadSummary; created: boolean }, h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined }): Promise<ThreadSummary> {
+    const id = open.summary.id;
+    const t = this.checkThread(id);
+    await this.assertOpen(t);
+    let moved: Workspace | undefined;
+    try {
+      moved = await this.prepareHandoff(t, h);
+    } catch (e) {
+      if (open.created) {
+        this.threads.delete(id);
+        await t.close().catch(() => {});
+        const den = this.opts.den;
+        if (den) {
+          try { unbindConversation(den, Number(t.conv.id)); } catch { /* best effort */ }
+          try { removeThread(den, id, (err) => this.opts.onError?.(err)); } catch { /* best effort */ }
+        }
+        this.closeChecks.delete(id);
+        // Same event as removeThread: the console already showed the thread when it was opened.
+        this.emitWolf({ type: "thread-updated", thread: { ...t.threadSummary(), closed: true } });
+      }
+      throw e instanceof HttpError ? e : new HttpError("engine_error", `could not prepare the feature worktree: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (h.firstPrompt) {
+      // An existing thread that just moved into its worktree has to be told: its prompt still names the old cwd.
+      const note = moved && !open.created ? cwdMoveNote(moved) : "";
+      await t.submit(note + h.firstPrompt, "steer", []);
+    }
+    this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
+    const summary = await this.withWorkspace(t.threadSummary());
+    return h.firstPrompt ? { ...summary, handoff: { accepted: true } } : summary;
+  }
+
+  /**
+   * The worktree, then the opener. Only a real handoff (one with a brief) moves the thread into a worktree; an opener alone is
+   * just recorded. Returns the workspace when this call created it (the thread's cwd moved). If the opener cannot be recorded
+   * after the worktree was made, the worktree, its branch and the saved workspace are removed again so a retry starts clean.
+   */
+  private async prepareHandoff(t: ThreadRuntime, h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined }): Promise<Workspace | undefined> {
+    const den = this.opts.den;
+    const onError = (e: unknown) => this.opts.onError?.(e);
+    const id = t.summary.id;
+    const lookup = () => (den ? loadThreads(den, onError).find((s) => s.id === id) : undefined);
+    if (!lookup()) throw new HttpError("engine_error", `thread ${id} is not in the thread registry`); // nothing is created before this check
+    const made = h.firstPrompt ? await this.subagents?.ensureFeatureThreadWorkspace(id) : undefined;
+    try {
+      if (h.openerThreadId && !t.summary.openerThreadId) {
+        await this.opts.beforeOpenerSave?.(id);
+        const saved = lookup(); // re-read: the worktree step rewrote the record
+        if (!saved || !den) throw new HttpError("engine_error", `thread ${id} vanished from the thread registry`);
+        saveThread(den, { ...saved, openerThreadId: h.openerThreadId }, onError);
+        t.summary.openerThreadId = h.openerThreadId;
+      }
+    } catch (e) {
+      if (made?.created) await this.subagents?.undoFeatureThreadWorkspace(id, made.ws);
+      throw e;
+    }
+    return made?.created ? made.ws : undefined;
   }
 
   // ---- header git tree ----
@@ -896,10 +1016,12 @@ export class WolfServer {
       case "createThread": {
         this.checkWolf(params.name);
         const body = CreateThreadBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", 'body must be {kind:"home"} or {kind:"feature", workItemId}');
+        if (!body.success) throw new HttpError("invalid_request", 'body must be {kind:"home"} or {kind:"feature", workItemId, firstPrompt?, openerThreadId?}');
         if (body.data.kind === "feature") {
+          const { firstPrompt, openerThreadId } = body.data;
           const r = await this.openFeatureThread(body.data.workItemId);
-          return this.json(res, r.created ? 201 : 200, r.summary);
+          const summary = firstPrompt || openerThreadId ? await this.handoff(r, { firstPrompt, openerThreadId }) : r.summary;
+          return this.json(res, r.created ? 201 : 200, summary);
         }
         // The home thread is the engine root conversation: it always exists once the process is up.
         const status = this.homeCreated ? 200 : 201;

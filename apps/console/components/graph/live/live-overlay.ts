@@ -11,6 +11,7 @@ import {
 	homeDomainOf,
 	liveActive,
 	liveSignature,
+	handoffEdges,
 	reduceLive,
 	subagentAlpha,
 	threadAlpha,
@@ -100,6 +101,9 @@ const HUB_FALLBACK_OFFSET = 34;
 const FLOAT_WOLF_PX = 3.5;
 /** The feature hub's radius (reference px), its distance from its node, and from the domain node when it has no node of its own. */
 const HUB_R = 7.5;
+/** The handoff spring: a feature leans this fraction of the way toward its opener, at most HANDOFF_PULL_MAX overlay units. */
+const HANDOFF_PULL = 0.06;
+const HANDOFF_PULL_MAX = 18;
 /** The launch burst when a subagent leaves its hub (ms). */
 const LAUNCH_MS = 900;
 const PULSE_R = 8;
@@ -761,6 +765,20 @@ export class LiveOverlay {
 			if (wall > g.until) {
 				g.gx = 0;
 				g.gy = 0;
+				// A handed-off feature leans a little toward the thread that opened it (the spring of its handoff edge), capped so the hub stays at its work node.
+				// Only while the edge is drawn: the opener's thread item and the feature item both exist.
+				const from = t.opener && this.featureItems.has(key) ? this.threadItems.get(t.opener) : undefined;
+				const at = from && !reduced ? this.hubPos(t, host, m, { x: 0, y: 0 }) : undefined;
+				if (from && at) {
+					const dx = from.x - at.x;
+					const dy = from.y - at.y;
+					const d = Math.hypot(dx, dy);
+					if (d > 1) {
+						const pull = Math.min(HANDOFF_PULL_MAX * m, d * HANDOFF_PULL);
+						g.gx = (dx / d) * pull;
+						g.gy = (dy / d) * pull;
+					}
+				}
 			}
 			if (reduced) [g.x, g.y, g.vx, g.vy] = [g.gx, g.gy, 0, 0];
 			else elasticStep(g, g.gx, g.gy, T.groupSpring / T.paceSec, 2, dt);
@@ -1101,6 +1119,16 @@ export class LiveOverlay {
 					ctx.lineWidth = 1.2 / k;
 				}
 			}
+		}
+		// Handoff edges: home thread -> the feature thread it handed off, a faint solid spring line that stays while both are on the map.
+		for (const e of handoffEdges(s)) {
+			const a = this.threadItems.get(e.from);
+			const b = this.featureItems.get(e.to);
+			if (!a || !b) continue;
+			ctx.save();
+			ctx.lineWidth = 1.6 / k;
+			this.line(ctx, a, b, rgba(b.color, 0.4 * Math.min(a.alpha, b.alpha)));
+			ctx.restore();
 		}
 		// Zoomed out the thread dots are hidden: the link to the bound work item leaves the wolf itself.
 		if (compactNow) {

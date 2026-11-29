@@ -186,6 +186,19 @@ describe("ActivityTap", () => {
     expect(JSON.stringify(emitted)).not.toContain("secret text");
   });
 
+  it("a successful hand-off sends work-handoff and a thread_review digest sends work-reviewed, both on the feature; refusals, errors and a pending ask send nothing", () => {
+    const { tap, emitted } = setup();
+    tap.onToolEnd("t1", "thread_open", { workId: "work-wolfpack-F1" }, "Handed off work-wolfpack-F1: thread feature-work-wolfpack-F1, branch b, created, pointer accepted. It works on its own; do not poll.", false);
+    tap.onToolEnd("t1", "thread_review", { workId: "work-wolfpack-F1" }, "# Review: work-wolfpack-F1 Title", false);
+    tap.onToolEnd("t1", "thread_open", { workId: "work-wolfpack-F2" }, "Cannot hand off work-wolfpack-F2: it is a task.", true);
+    tap.onToolEnd("t1", "thread_open", { workId: "work-wolfpack-F3" }, "Asked the user to hand off work-wolfpack-F3. Your turn ends here.", false);
+    tap.onToolEnd("t1", "thread_review", { workId: "work-wolfpack-F4" }, "Cannot review: refused.", true);
+    expect(emitted.map((e) => [e.verb, e.actor.kind, e.target])).toEqual([
+      ["work-handoff", "thread", { kind: "work-item", id: "work-wolfpack-F1", domain: "wolfpack" }],
+      ["work-reviewed", "thread", { kind: "work-item", id: "work-wolfpack-F1", domain: "wolfpack" }],
+    ]);
+  });
+
   it("work-touch is throttled on its own: the same item once per 30 s per thread, at most 10 per turn, a new turn resets the cap", () => {
     const { tap, emitted } = setup();
     const note = (id: string) => tap.onToolStart("t1", "task_note", { id: `work-wolfpack-${id}` });

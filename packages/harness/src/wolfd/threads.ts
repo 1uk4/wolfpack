@@ -10,6 +10,7 @@ import { findHolder, writeBindingFile } from "@wolfpack/memory";
 import { DEFAULT_THREAD_SETTINGS, ThreadSettingsSchema, ThreadColorSchema, type ThreadSettings } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
 import { fetchWorkItem } from "./memory-read.js";
+import { HttpError } from "./http-error.js";
 
 export interface SavedThread {
   id: string;
@@ -17,6 +18,8 @@ export interface SavedThread {
   kind: "feature";
   workItemId: string;
   title: string;
+  /** The thread that handed this one off (home), recorded on the first handoff. */
+  openerThreadId?: string;
   /** Set once the feature graduated: the thread is read-only history. */
   closedReason?: string;
   /** The feature branch's worktree, set on the first worktree spawn; the thread's cwd lives there from then on. */
@@ -154,6 +157,10 @@ export function findBindingHolder(den: string, workId: string, exceptRoot?: numb
 export async function featureInfo(workItemId: string, work: { endpoint?: string; token?: string }): Promise<{ title: string; domain: string }> {
   const r = await fetchWorkItem(workItemId, work);
   const fromId = /^work-([^-]+)-/.exec(workItemId)?.[1] ?? "";
-  if (r.kind === "ok") return { title: r.item.title || workItemId, domain: r.item.domain || fromId };
+  if (r.kind === "ok") {
+    // A thread is only for a feature; an item the API says is something else is refused (an unreadable or unconfigured API stays open).
+    if (r.item.kind && r.item.kind !== "feature") throw new HttpError("invalid_request", `${workItemId} is a ${r.item.kind}, not a feature`);
+    return { title: r.item.title || workItemId, domain: r.item.domain || fromId };
+  }
   return { title: workItemId, domain: fromId };
 }

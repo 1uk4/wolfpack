@@ -52,6 +52,8 @@ import { cardAnswerUrl, cardSkipUrl, attachmentUrl, diagramUrl, threadTransport,
 import { useOptionalServerEvent } from "@/components/shell/server-events";
 import { TopBar } from "@/components/shell/top-bar";
 import { ThreadGitRow } from "@/components/thread/thread-git-tree";
+import { FromHomeLink, HandoffCard } from "@/components/thread/handoff-card";
+import { parseHandoffResult } from "@/src/core";
 import { usePathname, useRouter } from "next/navigation";
 import { RemoveThreadDialog, ThreadActionsMenu, closedByOwner, threadCloseApi } from "@/components/thread/thread-close-actions";
 import { ThreadContextChip } from "@/components/thread/thread-context";
@@ -185,7 +187,11 @@ const raisesCard = (ctx: CardContext, callId: string): boolean => {
 };
 
 function ToolItemRow({ item, open, onOpenChange, cardCtx }: { item: ToolItem; open: boolean; onOpenChange: (open: boolean) => void; cardCtx: CardContext }) {
+	// The row mounts while the call runs and keeps its key when the result lands, so a live handoff knows its time; a reloaded one has none.
+	const [seenRunningAt] = useState<number | undefined>(() => (item.entry.status === "running" ? Date.now() : undefined));
 	if (raisesCard(cardCtx, item.entry.callId)) return <InlineCard callId={item.entry.callId} ctx={cardCtx} />;
+	const handoff = parseHandoffResult(item.entry);
+	if (handoff) return <HandoffCard wolf={cardCtx.wolf} handoff={handoff} at={seenRunningAt} />;
 	const card = lookupCard("tool", item.entry.name);
 	const Renderer = card?.threadRow ? card.Renderer : undefined;
 	return (
@@ -225,6 +231,7 @@ function ThreadChatInner({
 	kind,
 	initialBound,
 	parentThreadId,
+	openerThreadId,
 	colorThreads = NO_COLOR_THREADS,
 	wolfColor,
 }: {
@@ -251,6 +258,8 @@ function ThreadChatInner({
 	initialBound?: string;
 	/** A subagent thread: the thread that spawned it (it shows that thread's color). */
 	parentThreadId?: string;
+	/** The home thread that handed this feature thread off (header "From home" link). */
+	openerThreadId?: string;
 	/** The wolf's threads (id, kind, parent) as loaded: the lookup `threadColor(thread, all)` needs. Includes this thread. */
 	colorThreads?: readonly ThreadColorSource[];
 	/** The wolf's chosen color at page load; the live roster (attached-thread provider) overrides it after a Settings change. */
@@ -811,6 +820,7 @@ function ThreadChatInner({
 			<div ref={(el) => { columnEl.current = el; }} className={viz ? "hidden" : "flex min-w-0 flex-1 flex-col"} data-testid="thread-main">
 				<TopBar>
 					<span data-wolf-color={wolfStyle ? wolfKey : undefined} className={`min-w-0 shrink truncate font-title text-lg tracking-tight md:min-w-4 md:text-3xl${wolfStyle ? " underline decoration-(color:--wolf-accent)/50 decoration-2 underline-offset-[6px]" : ""}`}>{title}</span>
+					<FromHomeLink wolf={wolf} openerThreadId={openerThreadId} />
 					<TurnTimer startedAt={turnStart} />
 					<ThreadContextChip wolf={wolf} slug={slug} threadId={threadId} refreshKey={busy} turn={ask.pending ? "waiting" : busy ? "working" : "idle"} />
 					<TaskPinToggle threadId={threadId} bound={bound} />

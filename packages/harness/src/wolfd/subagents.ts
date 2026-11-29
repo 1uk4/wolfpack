@@ -48,7 +48,7 @@ import { STALL_ERROR_PREFIX, type ThreadRuntime, type WolfEventDraft } from "./t
 import { loadThreads, setThreadWorkspace, type SavedThread } from "./threads.js";
 
 /** The tools every spawn tool set shares; a child never gets them. */
-export const SPAWN_TOOLS = ["subagent", "subagent_message", "subagents_list", "subagent_stop", "subagent_merge"] as const;
+export const SPAWN_TOOLS = ["subagent", "subagent_message", "subagents_list", "subagent_stop", "subagent_merge", "thread_open", "threads_list", "thread_review"] as const;
 /** What a child always gets: the way to ask its parent a question. */
 const CHILD_ALWAYS_TOOLS = ["ask"];
 /** A profile without `tools:` gets the coding tools. */
@@ -157,6 +157,9 @@ function slugify(text: string, max = 40): string {
 
 /** Pinned by the mid-turn cwd test: tools called later in the same turn already run in the new cwd; the prompt names it from the next turn. */
 const CWD_MOVE_NOTE = "Tools you call later in this turn already run there; your system prompt names it from your next turn.";
+
+/** The line put before a brief when an existing thread moved into its new feature worktree. */
+export const cwdMoveNote = (ws: Workspace): string => `This thread now works in ${ws.path} on ${ws.branch}; use paths there. ${CWD_MOVE_NOTE}\n\n`;
 
 /** How long the main checkout may take to answer git before the check is skipped. */
 const MAIN_STATE_MS = 5000;
@@ -1787,6 +1790,28 @@ ${text}`;
       if (this.featureLocks.get(key) === tail) this.featureLocks.delete(key);
     });
     return next;
+  }
+
+  /**
+   * The feature worktree of a feature thread, for a handoff: created once (feat/<last 7 of the work id>-<title>, cut from the
+   * home cwd's HEAD, the wolf's working branch), then reused. A no-op outside a git checkout.
+   */
+  async ensureFeatureThreadWorkspace(threadId: string): Promise<{ ws: Workspace; created: boolean } | undefined> {
+    const t = this.port.thread(threadId);
+    if (!t || t.summary.kind !== "feature") return undefined;
+    const base = this.opts.workspace;
+    if (!base || !insideGit(base)) return undefined;
+    const repo = await repoOf(base).catch(() => null);
+    return repo ? this.featureWorkspace(t, repo, base) : undefined;
+  }
+
+  /** Take back a worktree a handoff just created: remove it and its branch, drop the saved workspace, point the thread at the home cwd again. */
+  async undoFeatureThreadWorkspace(threadId: string, ws: Workspace): Promise<void> {
+    const t = this.port.thread(threadId);
+    await abandonChild(ws).catch((e) => this.port.onError(e));
+    try { setThreadWorkspace(this.port.den, threadId, undefined, (e) => this.port.onError(e)); } catch (e) { this.port.onError(e); }
+    const home = this.opts.workspace;
+    if (t && home) await t.conv.configure({ cwd: home, ...(this.opts.instructionsFor ? { instructions: this.opts.instructionsFor(home) } : {}) }).catch((e) => this.port.onError(e));
   }
 
   /** `<last 7 of the work id>-<title, 30 chars>`: stable, readable, and never a bare title that could adopt someone's own branch. */

@@ -45,7 +45,9 @@ import { composeProjectContext } from "./context.js";
 import { loadPlugins } from "../plugins.js";
 import { buildWolfModels, storedProviderIds } from "./models.js";
 import { WolfServer } from "./server.js";
+import { ThreadBridge, createThreadToolsExtension } from "./thread-tools.js";
 import { SubagentBridge, createSubagentExtension } from "./subagent-tools.js";
+import { ThreadReviewBridge, createThreadReviewExtension } from "./thread-review-tool.js";
 import { startLibrarianSweep, startSweepTimer } from "../sweep-host.js";
 import type { SweepManager, SweepWorkerConfig } from "../sweep-worker.js";
 import type { KbRoots } from "@wolfpack/kb/shared";
@@ -91,6 +93,8 @@ export interface StartWolfOptions {
   usageIngestDebounceMs?: number;
   /** @internal test seam: the ledger dir (default ~/.wolfpack/usage). */
   usageLedgerDir?: string;
+  /** @internal test seam: runs before a handoff records the opener on a feature thread; a throw fails only that save. */
+  beforeOpenerSave?: (threadId: string) => void | Promise<void>;
 }
 
 export interface ExtensionRuntime {
@@ -231,13 +235,17 @@ async function startConfigured(
   // The spawn tools (subagent, subagent_message, subagents_list, subagent_stop): offered to home and feature threads only;
   // a child's conversation is configured with an explicit tool list that leaves them out.
   const subagentBridge = new SubagentBridge();
+  const threadBridge = new ThreadBridge();
+  const threadExtension = createThreadToolsExtension(threadBridge, { wolfDen: config.den, wolfName: config.identity.name, domains: config.identity.domains, onCardTool: cardGuard.register });
   const slotRunDir = opts.home ? join(opts.home, ".wolfpack", "run") : runDir(env);
   const subagentExtensions = createSubagentExtension(subagentBridge, { wolfDen: config.den, wolfName: config.identity.name, onCardTool: cardGuard.register });
+  const threadReviewBridge = new ThreadReviewBridge();
+  const threadReviewExt = createThreadReviewExtension(threadReviewBridge, { wolfDen: config.den, wolfName: config.identity.name, onCardTool: cardGuard.register, work: () => ({ endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN }) });
   // ls/grep/find/guarded_bash are always installed so subagent profiles can list them; the home and feature threads
   // only get them when wolf.yaml `tools:` names "readonly" (the terminal pi does not enable them by default either).
   // A tool another extension already defines keeps that definition.
   const readonlyOptIn = config.capability.tools.includes("readonly");
-  const others = [...toolExtensions.filter((e) => e !== ReadOnlyTools), createObjectsExtension(config.den, { wolf: config.identity.name, check: (p) => frameProblem(dirname(config.file), p) }), ask, cardGuard.extension, ...subagentExtensions, ...loaded, ...extra];
+  const others = [...toolExtensions.filter((e) => e !== ReadOnlyTools), createObjectsExtension(config.den, { wolf: config.identity.name, check: (p) => frameProblem(dirname(config.file), p) }), ask, cardGuard.extension, ...subagentExtensions, threadExtension, threadReviewExt, ...loaded, ...extra];
   const taken = new Set(others.flatMap((e) => (e.tools ?? []).map((t) => t.name)));
   const readonlyExt = readOnlyToolsExcluding(taken, (m) => log(`warning: ${m}`));
   const ownReadonly = new Set((readonlyExt?.tools ?? []).map((t) => t.name));
@@ -300,6 +308,7 @@ async function startConfigured(
       ...(opts.usageLedgerDir ? { ledgerDir: opts.usageLedgerDir } : {}),
     });
     const server = new WolfServer({
+      ...(opts.beforeOpenerSave ? { beforeOpenerSave: opts.beforeOpenerSave } : {}),
       onTurnEnd: () => ingester.trigger(),
       name: config.identity.name,
       wolfHome: dirname(config.file),
@@ -336,6 +345,8 @@ async function startConfigured(
       tierModels: Object.fromEntries((["main", "smart", "fast"] as const).map((t) => [t, resolveWolfModel(config, t, table).modelId])),
       tierProviders: Object.fromEntries((["main", "smart", "fast"] as const).map((t) => [t, resolveWolfModel(config, t, table).provider])),
       askBridge,
+      threadBridge,
+      threadReviewBridge,
       subagents: {
         bridge: subagentBridge,
         wolfHome: dirname(config.file),

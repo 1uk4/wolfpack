@@ -101,6 +101,12 @@ export interface SimOptions {
 		clusters: ReadonlyArray<{ members: ReadonlyArray<string> }>;
 		strength: number;
 	};
+	/** Visual groups of domains (work-wolfpack-FnzgC6g): a GENTLE second centroid pull toward the whole group's centre, so the
+	 *  group's domains sit together. Members are every node of the group's domains. Absent or strength 0 = off. */
+	groupPull?: {
+		groups: ReadonlyArray<{ members: ReadonlyArray<string> }>;
+		strength: number;
+	};
 }
 
 /** Link input: edges are undirected for layout purposes. */
@@ -135,10 +141,14 @@ const BOOTSTRAP_GRAVITY = 0.2;
 /** Exported: the live sim reuses this so its rest state matches the
  *  server settle's equilibrium (one engine, one rest). */
 export const INCREMENTAL_GRAVITY = 0.12;
+/** Units per sqrt(node) that cap the rim radius (healthy layouts run ~22; 30 leaves headroom). */
+const RIM_SPACING = 30;
 /** Exported: default cluster-centroid pull strength (tuned by replay —
  *  compact enough to read as blobs, weak enough that cluster shape is
  *  still the edge network's). */
 export const CLUSTER_PULL_STRENGTH = 0.15;
+/** Default group pull: a fifth of the cluster pull, enough to keep a group's domains neighbours without squeezing them. */
+export const GROUP_PULL_STRENGTH = 0.03;
 
 /**
  * The one force set. Returns a STOPPED simulation — callers drive it
@@ -311,6 +321,40 @@ export function createGraphSimulation(
 		});
 	}
 
+	// Group pull (visual groups of domains): the centroid idea of the cluster pull, gentler, one membership per node.
+	const gp = options.groupPull;
+	if (gp && gp.strength > 0 && gp.groups.length > 0) {
+		const groupIdx = new Map<string, number>();
+		gp.groups.forEach((g, i) => {
+			for (const id of g.members) groupIdx.set(id, i);
+		});
+		const nodeGroup = nodes.map((n) => groupIdx.get(n.id) ?? -1);
+		const gk = gp.groups.length;
+		const gSumX = new Float64Array(gk);
+		const gSumY = new Float64Array(gk);
+		const gCnt = new Float64Array(gk);
+		const gStrength = gp.strength;
+		sim.force("groupPull", (alpha: number) => {
+			gSumX.fill(0);
+			gSumY.fill(0);
+			gCnt.fill(0);
+			for (let i = 0; i < nodes.length; i++) {
+				const gi = nodeGroup[i]!;
+				if (gi < 0) continue;
+				gSumX[gi] = gSumX[gi]! + (nodes[i]!.x ?? 0);
+				gSumY[gi] = gSumY[gi]! + (nodes[i]!.y ?? 0);
+				gCnt[gi] = gCnt[gi]! + 1;
+			}
+			for (let i = 0; i < nodes.length; i++) {
+				const gi = nodeGroup[i]!;
+				if (gi < 0 || (gCnt[gi] ?? 0) < 2 || (anchored[i] && mode !== "vertical")) continue;
+				const n = nodes[i]!;
+				n.vx = (n.vx ?? 0) + (gSumX[gi]! / gCnt[gi]! - (n.x ?? 0)) * gStrength * alpha;
+				if (!anchored[i]) n.vy = (n.vy ?? 0) + (gSumY[gi]! / gCnt[gi]! - (n.y ?? 0)) * gStrength * alpha;
+			}
+		});
+	}
+
 	// ── Hierarchy-depth anchoring ────────────────────────────────────────
 	// The level is GIVEN (the node's hierarchy depth): per-node target
 	// scalar, then one O(n) pull pass per tick. Soft knob — high strength
@@ -368,6 +412,9 @@ export interface IncrementalLayoutOptions {
 	clusters?: ReadonlyArray<{ members: ReadonlyArray<string> }>;
 	/** Cluster centroid pull strength (default CLUSTER_PULL_STRENGTH). */
 	clusterPullStrength?: number;
+	/** Visual domain groups (gentle second pull, see SimOptions.groupPull). */
+	groups?: ReadonlyArray<{ members: ReadonlyArray<string> }>;
+	groupPullStrength?: number;
 	/** Hierarchy-depth anchoring (see DepthAnchor). `center` defaults to
 	 *  the anchored core's centroid. */
 	depthAnchor?: DepthAnchor;
@@ -404,21 +451,28 @@ export function incrementalLayout(
 	let maxX = -Infinity;
 	let minY = Infinity;
 	let maxY = -Infinity;
-	let cx = 0;
-	let cy = 0;
+	let centroidX = 0;
+	let centroidY = 0;
 	for (const a of anchors.values()) {
 		minX = Math.min(minX, a.x);
 		maxX = Math.max(maxX, a.x);
 		minY = Math.min(minY, a.y);
 		maxY = Math.max(maxY, a.y);
-		cx += a.x;
-		cy += a.y;
+		centroidX += a.x;
+		centroidY += a.y;
 	}
 	const hasCore = anchors.size > 0;
 	if (hasCore) {
-		cx /= anchors.size;
-		cy /= anchors.size;
+		centroidX /= anchors.size;
+		centroidY /= anchors.size;
 	}
+	// The layout stays anchored to the ORIGIN: the anchors' centroid only
+	// feeds the rim radius, never the seed centre, the gravity target or the
+	// depth centre. A centroid-following layout inherits each batch's offset
+	// and scale and creeps away (a 21k-unit box seen on a real hub). Note the
+	// origin seeds and the rim cap stop new drift; they do not heal a layout
+	// that already drifted (its stored positions are kept as anchors).
+	const ORIGIN = { x: 0, y: 0 };
 	const coreRadius = hasCore ? Math.max(maxX - minX, maxY - minY) / 2 : 1;
 
 	// Adjacency for neighbor seeding (undirected: edges include assertions).
@@ -444,10 +498,13 @@ export function incrementalLayout(
 	for (const [id, a] of anchors) {
 		if ((adjacency.get(id)?.length ?? 0) === 0) continue;
 		connectedAnchored++;
-		rimRadius += Math.hypot(a.x - cx, a.y - cy);
+		rimRadius += Math.hypot(a.x - centroidX, a.y - centroidY);
 	}
 	if (connectedAnchored > 0) rimRadius = (rimRadius / connectedAnchored) * 1.7;
 	else if (hasCore) rimRadius = coreRadius * 1.15; // no connected anchors yet: bbox fallback
+	// Absolute cap: at most ~RIM_SPACING world units per sqrt(node), so the rim
+	// cannot scale with how far earlier batches already spread.
+	rimRadius = Math.min(rimRadius, RIM_SPACING * Math.sqrt(nodes.length) + 100);
 	rimRadius += 4;
 
 	// Seed every node.
@@ -480,14 +537,20 @@ export function incrementalLayout(
 			} else if (hasCore) {
 				const angle = rand() * Math.PI * 2;
 				const radius = rimRadius + rand() * 8;
-				x = cx + Math.cos(angle) * radius;
-				y = cy + Math.sin(angle) * radius;
+				x = ORIGIN.x + Math.cos(angle) * radius;
+				y = ORIGIN.y + Math.sin(angle) * radius;
 				// An orphan's intended rest spot IS the rim seed: anchor it
 				// there so gravity cannot sink it into the core. (A later
 				// batch linking it to the graph pulls it in naturally —
 				// but then it also has a previous position, and its anchor
 				// becomes that previous position, exactly like any node.)
-				anchors.set(node.id, { x, y });
+				// Only a TRUE orphan: a node with links (its neighbours are new
+				// too, e.g. a Factory arriving after the KB) must be free to settle
+				// or the 0.85 re-blend pins the whole subtree on the rim.
+				// Only a TRUE orphan: a node with links (its neighbours are new
+				// too, e.g. a Factory arriving after the KB) must be free to settle,
+				// or the 0.85 re-blend pins the whole subtree on the rim.
+				if ((adjacency.get(node.id)?.length ?? 0) === 0) anchors.set(node.id, { x, y });
 			} else {
 				// Bootstrap: the classic seeded scatter.
 				x = (rand() - 0.5) * 100;
@@ -504,20 +567,21 @@ export function incrementalLayout(
 		depSprings: options.depSprings,
 		linkLengths: options.linkLengths,
 		gravity: {
-			x: cx,
-			y: cy,
+			x: ORIGIN.x,
+			y: ORIGIN.y,
 			strength: options.gravityStrength ?? (hasCore ? INCREMENTAL_GRAVITY : BOOTSTRAP_GRAVITY),
 		},
 		clusterPull: options.clusters
 			? { clusters: options.clusters, strength: options.clusterPullStrength ?? CLUSTER_PULL_STRENGTH }
 			: undefined,
+		groupPull: options.groups ? { groups: options.groups, strength: options.groupPullStrength ?? GROUP_PULL_STRENGTH } : undefined,
 		depthAnchor:
 			options.depthAnchor && options.depthAnchor.mode !== "off"
-				? { ...options.depthAnchor, center: options.depthAnchor.center ?? { x: cx, y: cy } }
+				? { ...options.depthAnchor, center: options.depthAnchor.center ?? ORIGIN }
 				: options.depthAnchor,
 	});
 	const dMode = options.depthAnchor?.mode ?? "off";
-	const dCenter = options.depthAnchor?.center ?? { x: cx, y: cy };
+	const dCenter = options.depthAnchor?.center ?? ORIGIN;
 	const byId = new Map(simNodes.map((n) => [n.id, n]));
 	for (let i = 0; i < ticks; i++) {
 		sim.tick();

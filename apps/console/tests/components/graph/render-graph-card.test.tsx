@@ -12,6 +12,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GraphCard } from "../../../components/graph/graph-card.tsx";
 import { GraphUnavailable, KbMirrorLabel } from "../../../components/graph/graph-home.tsx";
+import { redactCard } from "../../../src/core/graph/privacy.ts";
 import { describeNode } from "../../../src/core/graph/kb-graph-model.ts";
 import type { KbGraph } from "../../../src/core/kb/kb.ts";
 
@@ -54,6 +55,14 @@ describe("GraphCard", () => {
 		assert.ok(h.includes("plan") && h.includes("Part of") && h.includes("Feature"));
 		assert.ok(h.includes("Depends on") && h.includes("Entry one"));
 		assert.ok(h.includes('href="/kb/work/w2"'));
+	});
+
+	it("private view: the card shows no label text, no dots and no empty title box", () => {
+		const card = redactCard(describeNode(graph, "work:w2")!, true);
+		const h = renderToStaticMarkup(createElement(GraphCard, { card, onFocus: () => {}, onSelectNode: () => {} }));
+		for (const text of ["Task", "Feature", "Entry one", "Wolfpack", "Part of", "Depends on", "•", "●", "·"]) assert.ok(!h.includes(text), text);
+		assert.ok(!h.includes("leading-snug"), "no empty title box");
+		assert.ok(h.includes("plan"), "stage stays");
 	});
 
 	it("section: summary and a Focus button, no Open link", () => {

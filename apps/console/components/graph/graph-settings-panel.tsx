@@ -7,10 +7,14 @@
  * the owner (graph-home) persists them server-side.
  */
 
-import { useRef, useState } from "react";
-import { SettingsIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ZC } from "@/lib/z-layers";
+import { createPortal } from "react-dom";
+import { ChevronRight as ChevronRightIcon, SettingsIcon } from "lucide-react";
 import { usePopoverDismiss } from "@/components/shell/popover-dismiss";
 import { Hint } from "@/components/ui/hint";
+import { MotionControl, PlainSlider, SimpleControls } from "./graph-simple-controls.tsx";
+import { GroupsEditor } from "./groups-editor.tsx";
 import {
 	CHARGE_RANGE,
 	CLUSTER_LABEL_SIZE_LADDER,
@@ -37,12 +41,23 @@ import {
 	toLadderPosition,
 	toOffSliderPosition,
 	toSliderPosition,
+	type GraphGroups,
 	type GraphRenderSettings,
-	type GroupBy,
 	type KbGraphDomain,
 } from "@/src/core";
 
 type RenderSettings = GraphRenderSettings;
+
+/** An Advanced subsection heading (the first one has no rule above it). */
+function SubHeading({ children, first = false }: { children: string; first?: boolean }) {
+	return (
+		<span
+			className={`text-[10px] font-medium uppercase tracking-wide text-muted-foreground ${first ? "" : "mt-1.5 border-t pt-1.5"}`}
+		>
+			{children}
+		</span>
+	);
+}
 
 /** Compact size display for the log sliders: "2", "1.6", "0.75". */
 function sizeDisplay(v: number): string {
@@ -101,17 +116,33 @@ export function GraphSettingsControl({
 	settings,
 	changeSettings,
 	domains,
+	groups,
+	changeGroups,
 }: {
 	settings: GraphRenderSettings;
 	changeSettings: (update: (cur: RenderSettings) => RenderSettings) => void;
 	/** The domains the librarian reports (the filter's options). */
 	domains: readonly KbGraphDomain[];
+	/** Visual domain groups and how to change them (work-wolfpack-FnzgC6g); absent = no Groups section. */
+	groups?: GraphGroups;
+	changeGroups?: (update: (cur: GraphGroups) => GraphGroups) => void;
 }) {
 	const [open, setOpen] = useState(false);
 	// Click anywhere outside (or Escape) closes the panel (2026-09-17) —
 	// the root wraps button + panel, so the toggle itself keeps working.
 	const rootRef = useRef<HTMLDivElement>(null);
-	usePopoverDismiss(rootRef, open, () => setOpen(false));
+	const sheetRef = useRef<HTMLDivElement>(null);
+	// Below md the panel is a bottom sheet. The toolbar it lives in is its own stacking context (z-10), under the floating chat bar
+	// (z-40), so the sheet is rendered in a portal on <body> there and sits above the chat bar. From md up it stays the popover.
+	const [phone, setPhone] = useState(false);
+	useEffect(() => {
+		const mq = window.matchMedia("(max-width: 767px)");
+		const sync = () => setPhone(mq.matches);
+		sync();
+		mq.addEventListener("change", sync);
+		return () => mq.removeEventListener("change", sync);
+	}, []);
+	usePopoverDismiss(rootRef, open, () => setOpen(false), [sheetRef]);
 	const regionTuning = settings.regions;
 	const physicsTuning = settings.physics;
 	return (
@@ -124,15 +155,16 @@ export function GraphSettingsControl({
 				<button
 				type="button"
 				aria-expanded={open}
+				aria-label="Graph display settings"
 				onClick={() => setOpen((o) => !o)}
-				className={`flex size-9 items-center justify-center rounded-xl border bg-card/85 shadow-lg backdrop-blur transition-colors hover:bg-accent ${
+				className={`relative flex size-9 items-center justify-center rounded-xl border bg-card/85 shadow-lg backdrop-blur transition-colors before:absolute before:-inset-[5px] before:content-[''] hover:bg-accent ${
 					open ? "text-foreground" : "text-muted-foreground hover:text-foreground"
 				}`}
 			>
 				<SettingsIcon className="size-4" />
 			</button>
 			</Hint>
-			{open && (
+			{open && (phone ? (el: React.ReactElement) => createPortal(el, document.body) : (el: React.ReactElement) => el)(
 				// Viewport-capped + internally scrollable — the coverage
 				// dropdown's exact pattern (owner, 2026-09-17): max-h keeps a
 				// floor of free space above the window bottom at any height,
@@ -144,46 +176,31 @@ export function GraphSettingsControl({
 				// (pr-2.5) -> scrollbar -> 10px (p-2.5) -> panel edge. The
 				// scrollbar itself does NOT move: it stays pinned at the same
 				// distance from the panel's right border.
-				<div className="absolute right-0 top-full mt-2 flex max-h-[60vh] w-72 flex-col rounded-xl border bg-card/85 p-2.5 shadow-lg backdrop-blur">
-					<div className="flex flex-col gap-2 overflow-y-auto pr-2.5">
+				// Redesign (work-wolfpack-H1OQNIh): simple controls up front, every detailed control in the collapsed Advanced section.
+				// Below md the panel is a bottom sheet (fixed to the bottom edge, 44 px touch targets in the simple controls); from md up
+				// it is the old popover under the gear. Translucent surface, hairline border, 12 px radius, a short entrance that
+				// motion-reduce turns off.
+				<div
+					ref={sheetRef}
+					role="dialog"
+					aria-label="Graph settings"
+					className={`fixed inset-x-0 bottom-0 ${ZC.menu} flex max-h-[80vh] flex-col rounded-t-[12px] border-t border-border/60 bg-card/80 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl backdrop-blur-xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200 md:absolute md:inset-x-auto md:bottom-full md:right-0 md:top-auto md:mb-2 md:max-h-[70vh] md:w-72 md:rounded-[12px] md:border md:pb-3`}
+				>
+					<span aria-hidden className="mx-auto mb-2 h-1 w-9 shrink-0 rounded-full bg-border md:hidden" />
+					<div className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain pr-1">
+						<SimpleControls settings={settings} changeSettings={changeSettings} domains={domains}>
+						{groups && changeGroups && <GroupsEditor groups={groups} changeGroups={changeGroups} domains={domains} />}
+						<details className="group rounded-[10px] border border-border/60 bg-background/40 px-2">
+							<summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-[11px] font-medium text-muted-foreground md:min-h-7 [&::-webkit-details-marker]:hidden">
+								<ChevronRightIcon className="size-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+								Advanced
+							</summary>
+							<div className="flex flex-col gap-2 pb-2 pt-1">
 						{/* The KB-graph view: what the regions group by, which optional
 						    layers are on (the librarian filters server-side, so a toggle
 						    refetches), and the domain filter. */}
 						<div className="flex flex-col gap-1.5 pb-1.5">
-							<span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-								View
-							</span>
-							<label className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-								<span>Group by</span>
-								<select
-									aria-label="Group by"
-									className="rounded-md border bg-background px-1.5 py-0.5 text-xs text-foreground"
-									value={settings.groupBy}
-									onChange={(e) => changeSettings((cur) => ({ ...cur, groupBy: e.target.value as GroupBy }))}
-								>
-									<option value="domain">Domain</option>
-									<option value="section">Section</option>
-								</select>
-							</label>
-							<label className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-								<span>Domain</span>
-								<select
-									aria-label="Domain filter"
-									className="max-w-36 rounded-md border bg-background px-1.5 py-0.5 text-xs text-foreground"
-									value={settings.domain ?? ""}
-									onChange={(e) => changeSettings((cur) => ({ ...cur, domain: e.target.value || null }))}
-								>
-									<option value="">All domains</option>
-									{settings.domain && !domains.some((d) => d.name === settings.domain) && (
-										<option value={settings.domain}>{settings.domain}</option>
-									)}
-									{domains.map((d) => (
-										<option key={d.name} value={d.name}>
-											{d.label}
-										</option>
-									))}
-								</select>
-							</label>
+							<SubHeading first>Layers</SubHeading>
 							{(
 								[
 									["archivedWork", "Archived work"],
@@ -202,6 +219,8 @@ export function GraphSettingsControl({
 								</label>
 							))}
 						</div>
+						<div className="flex flex-col gap-1.5">
+							<SubHeading>Sizes &amp; labels</SubHeading>
 							{/* Size/zoom/region sliders: LADDER-mapped 0-100, step 10 (11
 							    stops, every DEFAULT dead-center at 50, every value a nice
 							    number — src/core/graph/render-settings.ts). Physics keeps the
@@ -247,6 +266,7 @@ export function GraphSettingsControl({
 								onChange={(p) =>
 									changeSettings((cur) => ({ ...cur, labelZoom: fromLadderPosition(p, LABEL_ZOOM_LADDER) }))}
 							/>
+						</div>
 							{/* Regions: the blurred cluster tints. Sliders + a fixed-set
 						    dropdown for the bitmap resolution (it's a discrete
 						    choice, not a free number). Server-persisted like the
@@ -255,9 +275,7 @@ export function GraphSettingsControl({
 						    the whole build (splat/blur/readback/blit), not just
 						    the paint. */}
 						<div className="mt-1.5 flex flex-col gap-1.5 border-t pt-1.5">
-							<span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-								Regions
-							</span>
+							<SubHeading first>Regions</SubHeading>
 							<label className="flex cursor-pointer items-center justify-between text-[11px] text-muted-foreground">
 								<span>Background colors</span>
 								<input
@@ -376,9 +394,7 @@ export function GraphSettingsControl({
 						    Order (user 2026-09-17): general forces first; depth
 						    anchor + its gray-out-able controls last. */}
 						<div className="mt-1.5 flex flex-col gap-1.5 border-t pt-1.5">
-							<span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-								Physics
-							</span>
+							<SubHeading first>Physics</SubHeading>
 							<SettingSlider
 								label="Node repulsion"
 								min={0}
@@ -457,6 +473,15 @@ export function GraphSettingsControl({
 										physics: { ...cur.physics, velocityDecay: fromSliderPosition(p, VELOCITY_DECAY_RANGE.min, VELOCITY_DECAY_RANGE.max) },
 									}))}
 							/>
+						</div>
+						<div className="mt-1.5 flex flex-col gap-1.5 border-t pt-1.5">
+							<SubHeading first>Live tuning</SubHeading>
+							<PlainSlider label="Home pull" value={settings.live.homeSpring} onChange={(v) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, homeSpring: v } }))} />
+							<PlainSlider label="Sub-agent pull" value={settings.live.subPull} onChange={(v) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, subPull: v } }))} />
+							<MotionControl value={settings.live.motion} onChange={(m) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, motion: m } }))} />
+						</div>
+						<div className="mt-1.5 flex flex-col gap-1.5 border-t pt-1.5">
+							<SubHeading first>Depth</SubHeading>
 							{/* Depth anchor LAST (user 2026-09-17): general
 							    forces first, then the mode + its conditional
 							    controls at the very bottom — the grayed group reads
@@ -521,6 +546,9 @@ export function GraphSettingsControl({
 									}))}
 							/>
 						</div>
+							</div>
+						</details>
+						</SimpleControls>
 					</div>
 				</div>
 			)}

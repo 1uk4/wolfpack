@@ -52,6 +52,7 @@ import {
 } from "./commit.js";
 import { renderDomainIndex, renderDomainDigest, readDeclaredDomains, describeGateSource, isDeclared } from "./domains.js";
 import { readSections, writeSections } from "./sections.js";
+import { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.js";
 import { withBudget, BudgetExceeded, recordFailure, recordOverrun, clearAttempts, park } from "./park.js";
 import { classifyError, shouldParkNow, backoffRemainingMs, noteInfraFailure, noteSweepSuccess, type Alert } from "./backoff.js";
 import { writeCurrent, clearCurrent } from "./progress.js";
@@ -70,6 +71,13 @@ import type { Engine } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 import type { Timings } from "./timings.js";
+
+/** Sections of a domain, closest centroid first. */
+function domainSectionsByFit(sections: Section[], domain: string, vec: number[]): Section[] {
+  return sections
+    .filter((s) => s.domain === domain && Array.isArray(s.centroid) && s.centroid.length === vec.length)
+    .sort((a, b) => cosine(vec, b.centroid as number[]) - cosine(vec, a.centroid as number[]));
+}
 import { entriesDir, type KbRoots, type DecisionSummary, type DecisionRouting } from "../shared/index.js";
 
 /** Structured sweep progress for hosts that surface it (wolfd's event stream). Metadata only. */
@@ -800,6 +808,22 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         }
       }
 
+      // The section of the entry a `~split-` contribution was cut from (alias of the base topic), if it has one.
+      const splitParentSection = (sc: ParsedContribution): SectionId | undefined => {
+        const at = sc.denTopicId.search(/~split-\d+-/); // numbered: an oversize cut, not a second-subject overflow
+        if (at < 0) return undefined;
+        const base = sc.denTopicId.slice(0, at);
+        for (const topic of reg.values()) {
+          if (!topic.aliases.some((a) => a.wolf === sc.from && a.denTopicId === base)) continue;
+          for (const id of topic.entries) {
+            const md = readEntryMarkdown(roots, domain, id);
+            const sec = md ? String(parseFrontmatter(md).fields.section ?? "") : "";
+            if (sec && sections.some((s) => String(s.id) === sec)) return SectionId.parse(sec);
+          }
+        }
+        return undefined;
+      };
+
       // A new entry is placed by deterministic tree descent.
       if (!sectionId) {
         // Build section members map for placeEntry (grouped entries follow their
@@ -825,21 +849,33 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         if (decision.sectionId !== "_unplaced") {
           sectionId = decision.sectionId as SectionId;
           placement = { basis: "routed", fit: clampFit(decision.fit) };
+        } else if ((sectionId = splitParentSection(c))) {
+          // A `~split-` piece of an entry stays in the entry's own section: a split never opens a new (top-level) section.
+          placement = { basis: "routed", fit: clampFit(decision.fit) };
         } else {
           // ── CLASSIFY FALLBACK (LLM section-pick, confined) ──────────────
           const candidates = sections
             .filter((s) => s.domain === domain)
             .map((s) => ({ sectionId: s.id, title: s.title, summary: s.summary }));
           const pick = await oracles.classifyToSection(c.body, candidates);
+          // A cluster summary that is only a status word ("Delivered") must not open a top-level section: fall back to the closest
+          // existing section of the domain (it only opens one when the domain has none).
+          const generic = isGenericSectionLabel(c.summary || "") || hasGenericSplitSuffix(c.denTopicId);
+          const nearest = generic && pick.section === "NEW"
+            ? domainSectionsByFit(sections, domain, vec)[0]
+            : undefined;
           if (pick.section !== "NEW" && sections.some((s) => s.id === pick.section)) {
             sectionId = SectionId.parse(pick.section);
+            placement = { basis: "routed", fit: clampFit(decision.fit) };
+          } else if (nearest) {
+            sectionId = nearest.id;
             placement = { basis: "routed", fit: clampFit(decision.fit) };
           } else {
             // NEW → singleton section under the domain (reorganized later).
             sectionId = mkSectionId(domain);
             const nowIso = IsoDate.parse(now().slice(0, 10));
             const slug =
-              (c.summary || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) ||
+              (generic ? "" : c.summary || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) ||
               "section";
             const newSection: Section = {
               id: sectionId,
@@ -847,11 +883,11 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
               parent: null,
               depth: 0,
               label: Slug.parse(slug),
-              title: c.summary.slice(0, 80) || "New section",
+              title: (generic ? "" : c.summary.slice(0, 80)) || "New section",
               centroid: vec,
               memberCount: 0,
               childIds: [],
-              summary: c.summary || "(pending summary)",
+              summary: (generic ? "" : c.summary) || "(pending summary)",
               summaryHash: "",
               dirty: true, memberCountAtLastLabel: 0,
               created: nowIso,

@@ -36,10 +36,16 @@ const { ATTACHED_KEY, BAR_EXTRAS } = await import("../../../src/core/thread/chat
 type Call = { url: string; body?: any };
 let calls: Call[] = [];
 let status: "idle" | "busy" = "idle";
+let bNeedsYou = false; // thread w/b waits on the owner
+let secondWolfDown = false; // a second wolf is listed but its thread list does not load yet (the lists are incomplete)
+let noHome = false; // the wolf has no home thread: nothing to auto-attach
+let holdSubmit: Promise<void> | null = null; // a send's POST stays in flight until this settles
 let archived = false;
+let kids: object[] = [];
 let gets: string[] = [];
 const handlers = new Map<string, (d: string) => void>();
-const fakeSource = () => ({ close() {}, onOpen() {}, onEvent: (n: string, cb: (d: string) => void) => void handlers.set(n, cb) });
+let fireOpen: (() => void) | null = null; // the event source's (re)open: the app's resync
+const fakeSource = () => ({ close() {}, onOpen: (cb: () => void) => void (fireOpen = cb), onEvent: (n: string, cb: (d: string) => void) => void handlers.set(n, cb) });
 const emit = (n: string, d: object) => act(async () => void handlers.get(n)?.(JSON.stringify(d)));
 const realFetch = globalThis.fetch;
 const th = (id: string, extra: object = {}) => ({ id, title: id, kind: "feature", status, ...extra });
@@ -47,11 +53,14 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	const url = String(input);
 	if (init?.method === "POST") {
 		calls.push({ url, body: init.body ? JSON.parse(String(init.body)) : undefined });
+		if (holdSubmit && url.endsWith("/threads/a/submit")) await holdSubmit;
 		return new Response("{}", { status: 200 });
 	}
 	if (init?.method !== "POST") gets.push(url);
-	if (url === "/api/wolves") return Response.json({ wolves: [{ name: "w" }] });
-	if (url === "/api/wolves/w/threads") return Response.json({ threads: [th("w/home", { kind: "home" }), th("w/a", archived ? { closed: true } : {}), th("w/b")] });
+	if (url.endsWith("/threads/a/children")) return Response.json({ threads: kids });
+	if (url === "/api/wolves") return Response.json({ wolves: [{ name: "w" }, ...(secondWolfDown ? [{ name: "v" }] : [])] });
+	if (url === "/api/wolves/v/threads") return secondWolfDown ? new Response("{}", { status: 503 }) : Response.json({ threads: [] });
+	if (url === "/api/wolves/w/threads") return Response.json({ threads: [...(noHome ? [] : [th("w/home", { kind: "home" })]), th("w/a", archived ? { closed: true } : {}), th("w/b", bNeedsYou ? { status: "needs-you" } : {})] });
 	return new Response("{}", { status: 404 });
 }) as typeof fetch;
 
@@ -100,7 +109,13 @@ afterEach(async () => {
 	mem.clear();
 	calls = [];
 	status = "idle";
+	bNeedsYou = false;
+	noHome = false;
+	secondWolfDown = false;
+	fireOpen = null;
+	holdSubmit = null;
 	archived = false;
+	kids = [];
 	gets = [];
 	handlers.clear();
 });
@@ -115,19 +130,40 @@ function AttachHere() {
 }
 
 describe("ChatBar", () => {
-	it("renders nothing and reserves no space with nothing popped out, and clears the old home-wolf default", async () => {
+	it("with nothing attached the owner's home thread attaches on its own, and the old home-wolf default is cleared", async () => {
 		mem.set("wolfpack:chatbar:attached", JSON.stringify(A));
 		mem.set("wolfpack:chatbar:home-wolf", "w");
 		await mount("/kb");
-		assert.equal(q('[data-testid="chat-bar"]'), null);
-		assert.equal(document.documentElement.style.getPropertyValue("--chat-bar-reserve"), "");
-		assert.equal(mem.get(ATTACHED_KEY), undefined);
+		assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "w/home");
+		assert.ok(q('[data-testid="chat-bar"]'), "the bar is on the page");
 		assert.equal(mem.get("wolfpack:chatbar:attached"), undefined);
 		assert.equal(mem.get("wolfpack:chatbar:home-wolf"), undefined);
 	});
 
+	it("a home thread that shows up after an incomplete first load still gets attached", async () => {
+		noHome = true;
+		secondWolfDown = true;
+		await mount("/kb");
+		assert.equal(mem.get(ATTACHED_KEY), undefined, "no home thread yet and a list is missing: nothing decided");
+		noHome = false;
+		secondWolfDown = false;
+		dataStore.clear();
+		await act(async () => void fireOpen?.());
+		await wait();
+		assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "w/home");
+	});
+
+	it("is on /chat/new and hidden on the pairing page", async () => {
+		await mount("/chat/new", A);
+		assert.ok(q('[data-testid="chat-bar"]'), "the new-chat page keeps the bar");
+		await act(async () => root?.unmount());
+		document.body.innerHTML = "";
+		await mount("/pair", A);
+		assert.equal(q('[data-testid="chat-bar"]'), null, "no console to chat from before sign-in");
+	});
+
 	it("with the extras off the bar fetches no cards, reply peek or needs-you list", async () => {
-		assert.equal(BAR_EXTRAS.cards || BAR_EXTRAS.peek || BAR_EXTRAS.badge || BAR_EXTRAS.switcher, false);
+		assert.equal(BAR_EXTRAS.cards || BAR_EXTRAS.peek || BAR_EXTRAS.badge, false);
 		// The paged-ask sheet is the one extra that is on: it reads the thread's pending cards, so it is off here to check the rest.
 		BAR_EXTRAS.ask = false;
 		try {
@@ -157,18 +193,28 @@ describe("ChatBar", () => {
 		assert.equal(q('[data-testid="chat-bar"]')?.getAttribute("data-state"), "open");
 	});
 
-	it("Dock hides the bar and keeps the draft unsent", async () => {
+	it("the chip row shows one badge per running sub-agent, and nothing when none run", async () => {
+		kids = [{ id: "w/k1", title: "scout", agent: "worker", state: "running", parentThreadId: "w/a" }, { id: "w/k2", title: "coder", agent: "worker", state: "running", parentThreadId: "w/a" }, { id: "w/k3", title: "old", agent: "worker", state: "done", parentThreadId: "w/a" }];
 		await mount("/kb", A);
-		await type("half a thought");
-		await click(q('[data-testid="chat-bar-dock"]'));
-		await wait();
-		assert.equal(q('[data-testid="chat-bar"]'), null);
-		assert.equal(mem.get(ATTACHED_KEY), undefined);
-		assert.equal(mem.get("wolfpack:draft:w:w/a"), "half a thought");
-		assert.equal(calls.length, 0);
+		const chips = [...document.querySelectorAll('[data-testid="subagent-badge"]')];
+		assert.deepEqual(chips.map((c) => c.getAttribute("title")), ["scout", "coder"]);
+		assert.equal(chips[0]!.getAttribute("aria-label"), "scout, running");
+		assert.ok(chips[0]!.closest('[data-testid="chat-bar"]'), "inside the bar surface");
+		await act(async () => root?.unmount());
+		document.body.innerHTML = "";
+		kids = [];
+		await mount("/kb", A);
+		assert.equal(q('[data-testid="subagent-badge"]'), null);
 	});
 
-	it("landing on the popped-out thread's own page docks it", async () => {
+	it("has no pop-out/dock button", async () => {
+		await mount("/kb", A);
+		assert.ok(q('[data-testid="chat-bar"]'));
+		assert.equal(q('[data-testid="chat-bar-dock"]'), null);
+		assert.equal(document.querySelector('[aria-label="Dock chat"]'), null);
+	});
+
+	it("landing on the attached thread's own page hides the bar (the page composer is the chat) without detaching it", async () => {
 		let go: (u: string) => void = () => {};
 		function Nav() {
 			const r = React.useContext((await_ctx as any));
@@ -180,98 +226,94 @@ describe("ChatBar", () => {
 		await act(async () => go("/wolf/w/thread/a"));
 		await wait();
 		assert.equal(q('[data-testid="chat-bar"]'), null);
-		assert.equal(mem.get(ATTACHED_KEY), undefined);
+		assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "w/a", "still attached");
 		assert.equal(mem.get("wolfpack:draft:w:w/a"), "kept");
+		await act(async () => go("/graph"));
+		await wait();
+		assert.ok(q('[data-testid="chat-bar"]'), "floats again off the page");
 	});
 
-	it("a reload on the popped-out thread's own page docks it and leaves the page's draft alone", async () => {
+	it("a reload on the attached thread's own page leaves the page's draft alone", async () => {
 		mem.set("wolfpack:draft:w:w/a", "typed on the page");
 		await mount("/wolf/w/thread/a", A);
 		assert.equal(q('[data-testid="chat-bar"]'), null);
-		assert.equal(mem.get(ATTACHED_KEY), undefined);
 		window.dispatchEvent(new dom.window.Event("pagehide"));
 		await wait();
 		assert.equal(mem.get("wolfpack:draft:w:w/a"), "typed on the page", "no stale flush from the bar");
 	});
 
-	it("clicking the chip opens the thread page, which docks it", async () => {
+	it("the switcher's Open thread page opens the thread page, where the chat docks into the page", async () => {
 		function Path() {
 			return <span data-testid="path">{usePathname()}</span>;
 		}
 		await mount("/kb", A, <Path />);
 		await click(q('[data-testid="chat-bar-chip"]'));
+		await click((q('[data-testid="den-thread"][aria-current="true"]')!.closest('[data-testid="den-thread-group"]')!.querySelector('[data-testid="den-thread-open"]') as HTMLElement));
 		await wait();
 		assert.equal(q('[data-testid="path"]')?.textContent, "/wolf/w/thread/a");
 		assert.equal(q('[data-testid="chat-bar"]'), null);
-		assert.equal(mem.get(ATTACHED_KEY), undefined);
+		assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "w/a");
 	});
 
-	describe("using another thread's composer docks the bar (user actions only)", () => {
-		const pageComposer = (
-			<form data-testid="composer">
-				<textarea data-testid="page-ta" />
-			</form>
-		);
-		const fire = (el: HTMLElement | null, name: string, init: object = {}) =>
-			act(async () => void el!.dispatchEvent(Object.assign(new dom.window.Event(name, { bubbles: true, cancelable: true }), init)));
-		const page = () => q('[data-testid="page-ta"]');
-		const popped = () => mem.get(ATTACHED_KEY) !== undefined;
+	describe("on another thread's page the bar floats with a swap pill", () => {
+		const swap = () => q('[data-testid="chat-bar-swap"]');
 
-		it("viewing B with an autofocused composer does not dock", async () => {
-			await mount("/wolf/w/thread/b", A, pageComposer);
-			await act(async () => {
-				page()!.focus();
-				page()!.dispatchEvent(new dom.window.Event("focusin", { bubbles: true }));
-			});
-			await wait();
-			assert.equal(q('[data-testid="chat-bar"]'), null, "wide: B's page shows the chat as a strip row, no bar over its composer");
-			assert.equal(popped(), true);
+		it("shows 'Swap to <thread>' on a mismatch only; none on the attached page or a non-thread page", async () => {
+			await mount("/wolf/w/thread/b", A);
+			assert.equal(swap()?.getAttribute("aria-label"), "Swap to w/b");
+			assert.equal(q('[data-testid="chat-bar-swap-wrap"]'), null, "the separate Swap pill is gone: the den button is the control");
+			assert.equal(swap()?.getAttribute("data-swap"), "true");
+			assert.equal(document.querySelectorAll('[data-testid="chat-bar"]').length, 1);
+			await act(async () => root?.unmount());
+			document.body.innerHTML = "";
+			await mount("/kb", A);
+			assert.equal(swap(), null, "no pill off thread pages");
+			await act(async () => root?.unmount());
+			document.body.innerHTML = "";
+			await mount("/wolf/w/thread/a", A);
+			assert.equal(swap(), null, "no pill on the attached thread's own page");
 		});
 
-		it("clicking B's composer docks, keeping the draft", async () => {
-			await mount("/graph", A, pageComposer);
+		it("stays open over a thread page even when minimized elsewhere (the pill is the way to type there)", async () => {
+			mem.set("wolfpack:chatbar:minimized", "1");
+			await mount("/wolf/w/thread/b", A);
+			assert.equal(q('[data-testid="chat-bar"]')?.getAttribute("data-state"), "open");
+			assert.ok(swap());
+		});
+
+		it("turns amber and says Answer when the page's thread waits on the owner (its ask sheet is hidden under the bar); choosing it swaps", async () => {
+			bNeedsYou = true;
+			await mount("/wolf/w/thread/b", A);
+			assert.equal(swap()?.getAttribute("aria-label"), "Answer w/b");
+			assert.equal(swap()?.getAttribute("data-needs-you"), "true");
+			await click(swap());
+			await wait();
+			assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "w/b");
+		});
+
+		it("waits while a send's POST is in flight, so a failed send still has its composer to restore into", async () => {
+			let release!: () => void;
+			holdSubmit = new Promise<void>((r) => void (release = r));
+			await mount("/wolf/w/thread/b", A);
+			await type("hello");
+			await submit();
+			assert.equal(swap()?.hasAttribute("disabled"), true);
+			await click(swap());
+			assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "w/a", "no swap while sending");
+			release();
+			await wait();
+			assert.equal(swap()?.hasAttribute("disabled"), false);
+		});
+
+		it("choosing the pill attaches the page's thread: the bar steps aside for the page composer, drafts stay with their thread", async () => {
+			await mount("/wolf/w/thread/b", A);
 			await type("for a");
-			await fire(page(), "pointerdown");
+			await click(swap());
 			await wait();
-			assert.equal(q('[data-testid="chat-bar"]'), null);
-			assert.equal(popped(), false);
-			assert.equal(mem.get("wolfpack:draft:w:w/a"), "for a");
-		});
-
-		it("typing in B's composer docks; a shortcut chord does not", async () => {
-			await mount("/wolf/w/thread/b", A, pageComposer);
-			await fire(page(), "keydown", { key: "j", metaKey: true });
-			assert.equal(popped(), true);
-			await fire(page(), "beforeinput");
-			await wait();
-			assert.equal(popped(), false);
-			assert.equal(q('[data-testid="chat-bar"]'), null);
-		});
-
-		it("the bar's own textarea and a textarea outside a composer do not dock", async () => {
-			await mount("/kb", A, <textarea data-testid="loose" />);
-			await fire(ta(), "pointerdown");
-			await fire(ta(), "beforeinput");
-			await fire(q('[data-testid="loose"]'), "pointerdown");
-			await fire(q('[data-testid="loose"]'), "beforeinput");
-			assert.equal(popped(), true);
-			assert.ok(q('[data-testid="chat-bar"]'));
-		});
-
-		it("the popped-out thread's own page does not dock on use (popped out while there)", async () => {
-			await mount("/wolf/w/thread/a", undefined, <>{pageComposer}<AttachHere /></>);
-			await click(q('[data-testid="test-attach"]'));
-			await fire(page(), "pointerdown");
-			await fire(page(), "beforeinput");
-			assert.equal(popped(), true);
-		});
-
-		it("/chat/new docks on a click", async () => {
-			await mount("/chat/new", A, pageComposer);
-			assert.equal(popped(), true);
-			await fire(page(), "pointerdown");
-			await wait();
-			assert.equal(popped(), false);
+			assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "w/b", "attached to the page's thread");
+			assert.equal(q('[data-testid="chat-bar"]'), null, "docked: only the page composer remains");
+			assert.equal(mem.get("wolfpack:draft:w:w/a"), "for a", "A's text stays with A");
+			assert.equal(mem.get("wolfpack:draft:w:w/b"), undefined);
 		});
 	});
 
@@ -321,7 +363,7 @@ describe("ChatBar behaviours", () => {
 		}
 	});
 
-	it("Cmd+J answers (and claims the key) only when the bar is shown", async () => {
+	it("Cmd+J answers (and claims the key) when the bar or its icon is on the page", async () => {
 		const press = (name: string) => {
 			let prevented = false;
 			window.dispatchEvent(new dom.window.CustomEvent(name, { detail: { event: { preventDefault: () => void (prevented = true) } } }));
@@ -335,9 +377,10 @@ describe("ChatBar behaviours", () => {
 		await act(async () => root?.unmount());
 		document.body.innerHTML = "";
 		mem.clear();
-		await mount("/kb"); // nothing popped out: no bar, Cmd+J does nothing
-		assert.equal(q('[data-testid="chat-bar"]'), null);
-		assert.equal(press("wolfpack:kbd-focus-chat-bar"), false);
+		noHome = true;
+		await mount("/kb"); // nothing attached and no home thread to attach: only the icon, Cmd+J does nothing
+		assert.equal(q('[data-testid="chat-bar"]')?.getAttribute("data-state"), "minimized");
+		assert.equal(press("wolfpack:kbd-focus-chat-bar"), true, "Cmd+J focuses the icon (Enter opens it)");
 	});
 
 	it("Cmd+J on the popped-out thread's own page focuses the page composer", async () => {
@@ -423,7 +466,7 @@ describe("real keydown through KeyboardShortcuts", () => {
 		});
 		await wait();
 	}
-	it("Cmd+J un-minimizes and focuses; Cmd+Shift+J does nothing (switcher off); a bare j in another input is ignored", async () => {
+	it("Cmd+J un-minimizes and focuses; Cmd+Shift+J opens the switcher; a bare j in another input is ignored", async () => {
 		await mountWithKeys("/kb");
 		await click(q('[data-testid="chat-bar-minimize"]'));
 		assert.equal(q('[data-testid="chat-bar"]')?.getAttribute("data-state"), "minimized");
@@ -436,7 +479,7 @@ describe("real keydown through KeyboardShortcuts", () => {
 		assert.equal(q('[data-testid="chat-bar"]')?.getAttribute("data-state"), "open");
 		await keydown({ key: "j", metaKey: true, shiftKey: true });
 		await wait();
-		assert.equal(q('[data-testid="chat-bar-switcher"]'), null, "switcher is off");
+		assert.equal(q('[data-testid="den-sheet"]')?.getAttribute("data-layout"), "inline");
 	});
 	it("Cmd+J is left to the browser with nothing attached", async () => {
 		await mountWithKeys("/kb");

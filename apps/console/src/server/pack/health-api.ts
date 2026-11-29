@@ -30,9 +30,12 @@
  * The bearer must be the header: the cookie mirror (proxy.ts) never applies to a POST, so a cross-site form cannot restart anything.
  */
 import { bearerOf } from "../../core/ui/hub-auth.ts";
+import { hostLabel } from "../../core/pack/pack-hosts.ts";
 import { createPackHealth, createRestarter, healthTargets, hubTarget, type PackHealth, type Restarter } from "./pack-health.ts";
 import { createReleaseReader, createRollbacker, createUpdater, type ReleaseReader, type Rollbacker, type UpdateUnit, type Updater } from "./pack-actions.ts";
-import { DEFAULT_MAIN_MANIFEST_URL, consoleVersion, createUpdatesHandler } from "./updates-api.ts";
+import { DEFAULT_MAIN_MANIFEST_URL, consoleVersion, createUpdatesHandler, worstHostState } from "./updates-api.ts";
+import type { UpdateState } from "@wolfpack/protocol/update-state";
+import { createMacUpdater, type MacUpdater } from "./mac-updater.ts";
 import { readInventory, type InventoryRead } from "./inventory.ts";
 import { DEFAULT_MANIFEST_URL, createManifestFetcher, type InventoryEntry } from "@wolfpack/protocol";
 import { createLagMonitor, machineName, readMachineChannel } from "@wolfpack/protocol/health-lag";
@@ -68,6 +71,12 @@ export interface HealthApiDeps {
 	restarter: Restarter;
 	rollbacker: Rollbacker;
 	updater: Updater;
+	/** Set on a Mac console: POST /api/health/update starts the launchd updater (mac-updater.ts) instead of a systemd unit. */
+	macUpdater?: MacUpdater;
+	/** This console's machine name (default: machineName()). */
+	machine?: () => string;
+	/** Test seam: the platform that decides the own machine's display name (default process.platform). */
+	platform?: NodeJS.Platform;
 	witness: SessionWitness;
 	/** Live bearer check against the hub, tried first on every restart (see RESTART AUTH). */
 	checkToken: HubTokenCheck;
@@ -83,7 +92,7 @@ const UPDATE_STATE_TTL_MS = 2_000;
 
 export function createHealthApi(d: HealthApiDeps) {
 	const now = d.now ?? Date.now;
-	let updateCache: { at: number; pending: boolean; body: Promise<{ units: UpdateUnit[]; last: { result: string; exitStatus: number | null; at: string | null } | null }> } | undefined;
+	let updateCache: { at: number; pending: boolean; body: Promise<{ units: UpdateUnit[]; last: { result: string; exitStatus: number | null; at: string | null } | null; updateState?: UpdateState }> } | undefined;
 	let inFlight = 0;
 	const started: number[] = []; // start times of the live checks in the last minute
 
@@ -155,7 +164,11 @@ export function createHealthApi(d: HealthApiDeps) {
 			} catch {
 				out = { state: "unavailable" };
 			}
-			return Response.json(out, { headers: NO_STORE });
+			// `self`: this console's machine name as the inventory rows spell it, so a client can pick its own machine's rows (the update notice).
+			if (out.state !== "ok") return Response.json(out, { headers: NO_STORE });
+			const self = (d.machine ?? machineName)();
+			// `selfLabel`: the name the machine card gives this machine ("Mac" on a Mac), so the notice names it the same way.
+			return Response.json({ ...out, self, selfLabel: hostLabel(self, { isThisConsole: true, platform: d.platform ?? process.platform }) }, { headers: NO_STORE });
 		},
 
 		stream(signal?: AbortSignal): Response {
@@ -220,8 +233,14 @@ export function createHealthApi(d: HealthApiDeps) {
 		async update(req: Request): Promise<Response> {
 			const gate = await gateOf(req, "update");
 			if (gate instanceof Response) return gate;
-			const component = await req.json().then((b: { component?: unknown } | null) => b?.component, () => undefined); // no or non-JSON body = Update all
-			const out = await d.updater.update(gate, component);
+			const body = await req.json().then((b: { component?: unknown; clearFailed?: unknown } | null) => b, () => null); // no or non-JSON body = Update all
+			if (d.macUpdater) {
+				const m = await d.macUpdater.start(gate);
+				if (m.ok) return Response.json(m, { status: 202, headers: NO_STORE });
+				return failure(m, { unsupported: 501, not_installed: 409, failed: 502 }[m.code]);
+			}
+			const component = body?.component;
+			const out = await d.updater.update(gate, component, { clearFailed: body?.clearFailed === true });
 			if (out.ok) return Response.json(out, { status: 202, headers: NO_STORE });
 			return failure(out, { invalid_request: 400, no_update: 409, up_to_date: 409, running: 409, failed: 502 }[out.code]);
 		},
@@ -234,12 +253,13 @@ export function createHealthApi(d: HealthApiDeps) {
 			// shared while in flight and its result kept for UPDATE_STATE_TTL_MS.
 			const t = now();
 			if (refresh || !updateCache || (!updateCache.pending && t - updateCache.at >= UPDATE_STATE_TTL_MS)) {
-				const entry: { at: number; pending: boolean; body: Promise<{ units: UpdateUnit[]; last: { result: string; exitStatus: number | null; at: string | null } | null }> } = {
+				const entry: { at: number; pending: boolean; body: Promise<{ units: UpdateUnit[]; last: { result: string; exitStatus: number | null; at: string | null } | null; updateState?: UpdateState }> } = {
 					at: t,
 					pending: true,
-					body: Promise.all([d.updater.available(refresh), d.updater.last()]).then(([units, last]) => ({
+					body: Promise.all([d.updater.available(refresh), d.updater.last(), d.updater.hostState(refresh)]).then(([units, last, updateState]) => ({
 						units: units.map((u) => ({ component: u.component, from: u.from, to: u.to })),
 						last: last ? { result: last.result, exitStatus: last.exitStatus, at: last.at } : null,
+						...(updateState ? { updateState } : {}),
 					})),
 				};
 				updateCache = entry;
@@ -259,9 +279,12 @@ type Holder = { [KEY]?: ReturnType<typeof createHealthApi>; [MONITOR]?: PackHeal
 /** The process-wide rollback-target reader: the monitor's snapshot `actions` and the rollbacker read the same one. */
 const releaseReader = (): ReleaseReader => ((globalThis as Holder)[RELEASES] ??= createReleaseReader());
 /** The components /api/updates says are behind the latest stable release (same reader as the sidebar notice). */
-const availableUpdates = (env: Record<string, string | undefined>) => {
-	const handler = createUpdatesHandler({ env });
+const availableUpdates = (handler: ReturnType<typeof createUpdatesHandler>) => {
 	return async (refresh?: boolean): Promise<UpdateUnit[]> => (await handler({ refresh })).components.flatMap((c) => (c.outdated === true && c.latest ? [{ component: c.component, from: c.running, to: c.latest }] : []));
+};
+/** The host updater's failed or installing state, from the same reader as /api/updates. */
+const hostUpdateState = (handler: ReturnType<typeof createUpdatesHandler>) => {
+	return async (refresh?: boolean): Promise<UpdateState | undefined> => worstHostState((await handler({ refresh })).components);
 };
 const SYSTEMD = process.platform === "linux";
 
@@ -294,7 +317,7 @@ export function packHealth(env: Record<string, string | undefined> = process.env
 			self,
 			targets: healthTargets(env),
 			...(interval >= 1000 ? { intervalMs: interval } : {}),
-			actions: () => ({ systemd: SYSTEMD, rollback: SYSTEMD ? releases() : [] }),
+			actions: () => ({ systemd: SYSTEMD, ...(process.platform === "darwin" ? { macUpdate: true as const } : {}), rollback: SYSTEMD ? releases() : [] }),
 			...(env.WOLFPACK_HEALTH_HOST_LABELS ? { hostLabels: env.WOLFPACK_HEALTH_HOST_LABELS } : {}),
 		});
 		h[MONITOR].start();
@@ -307,11 +330,13 @@ export function healthApi(env: Record<string, string | undefined> = process.env)
 	const h = globalThis as Holder;
 	if (!h[KEY]) {
 		const health = packHealth(env);
+		const updates = createUpdatesHandler({ env }); // one handler: one manifest cache for both readers
 		h[KEY] = createHealthApi({
 			health,
 			restarter: createRestarter({ health, systemd: SYSTEMD }),
 			rollbacker: createRollbacker({ releases: releaseReader() }),
-			updater: createUpdater({ available: availableUpdates(env) }),
+			...(process.platform === "darwin" ? { macUpdater: createMacUpdater() } : {}),
+			updater: createUpdater({ available: availableUpdates(updates), hostState: hostUpdateState(updates) }),
 			witness: sessionWitness(env),
 			checkToken: hubTokenCheck(hubTarget(env).wolvesUrl),
 			readInventory: inventoryReader(env),

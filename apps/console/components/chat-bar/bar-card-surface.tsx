@@ -26,6 +26,7 @@ export function BarCardSurface({ target, cards }: { target: AttachedRef; cards: 
 
 	const resolve = async (callId: string, answers?: CardAnswers) => {
 		if (busy) return;
+		const tool = pending.find((p) => p.callId === callId)?.card.tool;
 		setBusy(callId);
 		setError(null);
 		const key = `${target.wolf}:${target.threadId}`;
@@ -33,7 +34,7 @@ export function BarCardSurface({ target, cards }: { target: AttachedRef; cards: 
 			const res = await fetch(answers ? cardAnswerUrl(target.wolf, target.slug, callId) : cardSkipUrl(target.wolf, target.slug, callId), {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: answers ? JSON.stringify({ answers }) : undefined,
+				body: answers ? JSON.stringify({ answers, ...(tool ? { tool } : {}) }) : undefined,
 			});
 			if (key !== keyNow.current) return; // the bar moved to another thread meanwhile
 			if (res.ok) cards.settle(callId);
@@ -53,7 +54,7 @@ export function BarCardSurface({ target, cards }: { target: AttachedRef; cards: 
 	return (
 		<>
 			{first && (
-				<div data-testid="bar-card" data-call-id={first.callId} className="max-h-[60vh] overflow-y-auto rounded-xl bg-card shadow-lg">
+				<div data-testid="bar-card" data-call-id={first.callId} className="max-h-[60vh] overflow-y-auto rounded-xl bg-card">
 					{pending.length > 1 && <div data-testid="bar-card-counter" className="px-3 pt-2 font-ui text-[11px] text-muted-foreground">1 of {pending.length}</div>}
 					<AskCard
 						key={first.callId}
@@ -70,14 +71,14 @@ export function BarCardSurface({ target, cards }: { target: AttachedRef; cards: 
 					/>
 				</div>
 			)}
-			{error && <p role="alert" data-testid="bar-card-error" className="rounded-xl border bg-card px-3 py-1.5 font-ui text-xs text-destructive shadow-lg">{error}</p>}
+			{error && <p role="alert" data-testid="bar-card-error" className="rounded-xl border bg-card px-3 py-1.5 font-ui text-xs text-destructive">{error}</p>}
 			{!first && superseded.map((s) => (
-				<div key={s.callId} data-testid="bar-card-superseded" className="rounded-xl bg-card shadow-lg">
+				<div key={s.callId} data-testid="bar-card-superseded" className="rounded-xl bg-card">
 					<AskCard callId={s.callId} card={s.card} closed="superseded" dismissed pending={false} submitting={false} compact onAnswer={() => {}} />
 				</div>
 			))}
 			{!first && superseded.length === 0 && peek && (
-				<div data-testid="bar-peek" className="relative rounded-xl border bg-card px-3 py-2 shadow-lg">
+				<div data-testid="bar-peek" className="relative rounded-xl border bg-card px-3 py-2">
 					<div data-testid="bar-peek-text" className="relative max-h-[4.5rem] overflow-hidden pr-6 text-sm">
 						<MessageResponse>{peek}</MessageResponse>
 						<div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-card to-transparent" />

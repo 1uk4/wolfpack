@@ -110,6 +110,95 @@ describe("resolvePositions", () => {
 	});
 });
 
+describe("resolvePositions drift", () => {
+	/** A healthy layout: 16x15 grid, 120 apart, spanning about ±900, chained edges. */
+	const healthy = (): { nodes: { id: string }[]; edges: { from: string; to: string }[]; known: Map<string, { x: number; y: number }> } => {
+		const nodes: { id: string }[] = [];
+		const edges: { from: string; to: string }[] = [];
+		const known = new Map<string, { x: number; y: number }>();
+		for (let i = 0; i < 16; i++) {
+			for (let j = 0; j < 15; j++) {
+				const id = `ent:g${i}_${j}`;
+				nodes.push({ id });
+				known.set(id, { x: (i - 7.5) * 120, y: (j - 7) * 120 });
+				if (j > 0) edges.push({ from: `ent:g${i}_${j - 1}`, to: id });
+			}
+		}
+		return { nodes, edges, known };
+	};
+
+	it("20 batches of 50 new chained nodes keep the layout near the origin and bounded", () => {
+		const { nodes, edges, known } = healthy();
+		let positions = known;
+		for (let b = 0; b < 20; b++) {
+			for (let j = 0; j < 50; j++) {
+				const id = `work:b${b}_${j}`;
+				nodes.push({ id });
+				// each batch is its own chain (no anchored neighbour yet), so it lands on the rim
+				if (j > 0) edges.push({ from: `work:b${b}_${j - 1}`, to: id });
+			}
+			positions = resolvePositions(nodes, edges, positions).positions;
+		}
+		let sx = 0;
+		let sy = 0;
+		let minX = Infinity;
+		let maxX = -Infinity;
+		let minY = Infinity;
+		let maxY = -Infinity;
+		for (const p of positions.values()) {
+			sx += p.x;
+			sy += p.y;
+			minX = Math.min(minX, p.x);
+			maxX = Math.max(maxX, p.x);
+			minY = Math.min(minY, p.y);
+			maxY = Math.max(maxY, p.y);
+		}
+		// Measured: bbox 2919x2966 on the Mac, 2895x3010 on CI (platform float noise; free-settling chains, work-wolfpack-1sWb8GF); the pre-fix layout gave 4031x4010. 3500 leaves margin yet still catches that drift. Centroid was 66.
+		assert.ok(Math.hypot(sx / positions.size, sy / positions.size) < 100, "centroid within 100 of the origin");
+		assert.ok(maxX - minX < 3500 && maxY - minY < 3500, `bbox ${Math.round(maxX - minX)}x${Math.round(maxY - minY)} stays under 3500`);
+	});
+
+	// Kept: the "nothing missing" test above checks only `added` and the size, not that
+	// every position is returned untouched, which is what a settled healthy layout needs.
+	it("a healthy layout with no new nodes is returned unchanged", () => {
+		const { nodes, edges, known } = healthy();
+		const { positions, added } = resolvePositions(nodes, edges, known);
+		assert.deepEqual(added, []);
+		assert.deepEqual(positions, known);
+	});
+});
+
+describe("resolvePositions: a subtree arriving after the rest", () => {
+	// A Factory (work items) loads after the KB: its nodes are new, linked only to each other
+	// and to one anchored node. They must settle like a fresh layout, not stay pinned on the rim
+	// (they then sat bunched, and snapped out on the first drag).
+	it("settles a new connected subtree as tightly as a fresh layout does", () => {
+		const old = ["hub", ...Array.from({ length: 30 }, (_, i) => `e${i}`)];
+		const fresh = ["fac", "mid", ...Array.from({ length: 12 }, (_, i) => `t${i}`)];
+		const nodes = [...old, ...fresh].map((id) => ({ id }));
+		const edges = [
+			...old.slice(1).map((e) => ({ from: "hub", to: e })),
+			{ from: "hub", to: "fac" },
+			{ from: "fac", to: "mid" },
+			...fresh.slice(2).map((t) => ({ from: "mid", to: t })),
+		];
+		const oldIds = new Set(old);
+		const known = resolvePositions(
+			nodes.filter((n) => oldIds.has(n.id)),
+			edges.filter((e) => oldIds.has(e.from) && oldIds.has(e.to)),
+			new Map(),
+		).positions;
+		const reach = (positions: Map<string, { x: number; y: number }>) => {
+			const ts = fresh.slice(2).map((id) => positions.get(id)!);
+			const mid = positions.get("mid")!;
+			return ts.reduce((s, p) => s + Math.hypot(p.x - mid.x, p.y - mid.y), 0) / ts.length;
+		};
+		const staged = reach(resolvePositions(nodes, edges, known).positions);
+		const together = reach(resolvePositions(nodes, edges, new Map()).positions);
+		assert.ok(staged < together * 1.2, `staged ${Math.round(staged)} vs fresh ${Math.round(together)}`);
+	});
+});
+
 describe("parseCamera", () => {
 	it("round-trips a stored camera", () => {
 		assert.deepEqual(parseCamera(JSON.stringify({ k: 2, x: -10, y: 5 })), { k: 2, x: -10, y: 5 });

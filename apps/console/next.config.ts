@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { activityRedirects } from "./src/core/graph/live/activity-panel.ts";
 
 const nextConfig: NextConfig = {
 	// Self-contained server in .next/standalone, which the desktop shell spawns.
@@ -8,6 +9,11 @@ const nextConfig: NextConfig = {
 	// Agent-assisted Next.js upgrades: security releases only.
 	experimental: {
 		agentUpgrade: "security",
+	},
+
+	// The KB Activity page is gone: its activity shows on the graph's Activity panel (KB tab). Old bookmarks land there.
+	async redirects() {
+		return activityRedirects();
 	},
 
 	// No framing on any route: the console acts with the paired browser's hub token.

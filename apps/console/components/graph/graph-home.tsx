@@ -17,7 +17,9 @@
  */
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { WaypointsIcon } from "lucide-react";
+import { PanelLeftOpenIcon, WaypointsIcon } from "lucide-react";
+import { Hint } from "@/components/ui/hint";
+import { useSidebar } from "@/components/shell/sidebar";
 import {
 	activityWolves,
 	createDebounce,
@@ -35,6 +37,7 @@ import {
 import { fetchWolves } from "../kb/kb-client";
 import { useMemoryEvents } from "../memory/memory-events";
 import { PageViewer } from "../viewer/page-viewer";
+import { filterWorkLayer } from "@/src/core";
 import { GraphView, type GraphViewController } from "./graph-view";
 import { useGraphSettings } from "./use-graph-settings";
 import { useKbGraph } from "./use-kb-graph";
@@ -54,10 +57,32 @@ function Placeholder({ title, children }: { title: string; children?: React.Reac
 }
 
 /** Shown when the graph is read from a wolf's KB mirror because the librarian is offline. */
-export function KbMirrorLabel() {
+export function KbMirrorLabel({ embedded = false }: { embedded?: boolean } = {}) {
+	const { open } = useSidebar();
 	return (
-		<div className="absolute left-3 top-3 z-10 rounded-lg border bg-card/90 px-2 py-1 text-xs text-muted-foreground shadow-lg" data-testid="kb-mirror-label" title="Live sweep activity and KB activity need the librarian">
+		<div className={`absolute ${embedded ? "left-3 top-3 max-md:top-16" : open ? "left-3 top-3" : "left-14 top-3"} z-10 rounded-lg border bg-card/90 px-2 py-1 text-xs text-muted-foreground shadow-lg`} data-testid="kb-mirror-label" title="Live sweep activity and KB activity need the librarian">
 			{KB_MIRROR_LABEL}
+		</div>
+	);
+}
+
+/** Top-left of the graph: reopens the app sidebar while it is closed (the shell's own state and toggle; on a phone it opens the list layer). */
+export function GraphSidebarOpen() {
+	const { open, toggle } = useSidebar();
+	if (open) return null;
+	return (
+		<div className="wp-no-drag absolute left-2 top-2 z-10">
+			<Hint label="Open sidebar" action="toggle-sidebar" side="bottom">
+				<button
+					type="button"
+					aria-label="Open sidebar"
+					data-testid="graph-open-sidebar"
+					onClick={toggle}
+					className="flex size-11 items-center justify-center rounded-xl border bg-card/85 text-muted-foreground shadow-lg backdrop-blur hover:bg-accent md:size-9"
+				>
+					<PanelLeftOpenIcon className="size-4" />
+				</button>
+			</Hint>
 		</div>
 	);
 }
@@ -113,7 +138,7 @@ function useActivityWolves(librarian: string | null): { wolves: string[]; refres
 	return { wolves: wolves.length > 0 || !librarian ? wolves : [librarian], refresh };
 }
 
-function GraphHomeInner() {
+function GraphHomeInner({ embedded = false }: { embedded?: boolean } = {}) {
 	const router = useRouter();
 	const params = useSearchParams();
 	const { librarian, kbSource } = useLibrarian();
@@ -184,12 +209,15 @@ function GraphHomeInner() {
 		settled: kb.status === "ready" && !kb.isStale,
 		view: {
 			layers: {
+				work: settings.layers.work,
 				archivedWork: settings.layers.archivedWork || !!forced.archivedWork,
 						denTopics: settings.layers.denTopics || !!forced.denTopics,
 			},
 			domain: forced.allDomains ? null : settings.domain,
 		},
 	});
+	// The Board switch: hide work-item nodes and their edges client-side (the fetch and the focus flow still see the full graph).
+	const shownGraph = useMemo(() => (graph ? filterWorkLayer(graph, settings.layers) : graph), [graph, settings.layers]);
 	const remedy = step.kind === "widen" ? step.remedy : null;
 	const missing = step.kind === "missing";
 	useEffect(() => {
@@ -218,28 +246,30 @@ function GraphHomeInner() {
 				</button>
 			</Placeholder>
 		);
-	else if (graph === null || !loaded) body = <Placeholder title="Loading the knowledge graph…" />;
+	else if (graph === null || shownGraph === null || !loaded) body = <Placeholder title="Loading the knowledge graph…" />;
 	else
 		body = (
 			<GraphView
-				graph={graph}
+				graph={shownGraph}
 				settings={settings}
 				changeSettings={changeSettings}
 				focusId={present ? focusParam : null}
 				onFocusHandled={() => router.replace("/graph", { scroll: false })}
 				controllerRef={controllerRef}
+				embedded={embedded}
 			/>
 		);
 
 	return (
 		<div className="relative h-full w-full">
 			{body}
-			{(kbSource?.mirror || (kb.graph as { hubCopy?: boolean } | null)?.hubCopy === true) && kb.status !== "unavailable" && <KbMirrorLabel />}
+			{embedded ? null : <GraphSidebarOpen />}
+			{(kbSource?.mirror || (kb.graph as { hubCopy?: boolean } | null)?.hubCopy === true) && kb.status !== "unavailable" && <KbMirrorLabel embedded={embedded} />}
 			{activity.map((w) => (
 				<WolfTap key={w} wolf={w} onEvent={onEvent} onResync={onResync} />
 			))}
 			{kb.status === "error" && graph !== null && (
-				<div className="absolute bottom-3 left-3 z-10 flex items-center gap-2 rounded-lg border bg-card/90 px-3 py-1.5 text-xs text-muted-foreground shadow-lg">
+				<div className="absolute bottom-[calc(var(--chat-bar-top,0px)+12px)] left-3 z-10 flex items-center gap-2 rounded-lg border bg-card/90 px-3 py-1.5 text-xs text-muted-foreground shadow-lg">
 					<span>Couldn&apos;t refresh the graph: {kb.message}</span>
 					<button type="button" onClick={kb.refetch} className="text-foreground underline">
 						Retry
@@ -247,7 +277,7 @@ function GraphHomeInner() {
 				</div>
 			)}
 			{notice && (
-				<div className="absolute bottom-3 left-3 z-10 rounded-lg border bg-card/90 px-3 py-1.5 text-xs text-muted-foreground shadow-lg">
+				<div className="absolute bottom-[calc(var(--chat-bar-top,0px)+12px)] left-3 z-10 rounded-lg border bg-card/90 px-3 py-1.5 text-xs text-muted-foreground shadow-lg">
 					{notice}
 				</div>
 			)}
@@ -255,12 +285,12 @@ function GraphHomeInner() {
 	);
 }
 
-export function GraphHome() {
+export function GraphHome({ embedded = false }: { embedded?: boolean } = {}) {
 	// useSearchParams needs a Suspense boundary (the page is prerendered).
 	return (
 		<Suspense fallback={null}>
 			<PageViewer scope="kb" allowedKinds={["kb", "work"]}>
-				<GraphHomeInner />
+				<GraphHomeInner embedded={embedded} />
 			</PageViewer>
 		</Suspense>
 	);

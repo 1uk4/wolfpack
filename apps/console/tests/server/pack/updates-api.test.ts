@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -43,7 +43,7 @@ describe("GET /api/updates", () => {
 		writeFileSync(join(dir, "VERSION"), "0.1.18\n");
 		try {
 			const get = createUpdatesHandler({
-				env: { ...NO_SUBSCRIPTION, WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_HUB_URL: await deadUrl(), WOLFPACK_API_URL: workerd },
+				env: { ...NO_SUBSCRIPTION, WOLFPACK_AUTO_UPDATE_STATUS: join(tmpdir(), "no-such-status.json"), WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_HUB_URL: await deadUrl(), WOLFPACK_API_URL: workerd },
 				consoleDir: dir,
 				probeTimeoutMs: 1_000,
 			});
@@ -61,7 +61,28 @@ describe("GET /api/updates", () => {
 			assert.equal(body.outdated, true);
 			const w = body.components.find((c) => c.component === "workerd");
 			assert.equal(w?.notesUrl, "https://github.com/1uk4/wolfpack/releases/tag/workerd/v0.1.5");
-			assert.match(w?.updateStep ?? "", /runtime:update/);
+			// test-change: the step is plain words now, no shell command (work-wolfpack-s0Tnbth)
+			assert.equal(w?.updateStep, "Use Update now in Pack > Machines.");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("on a Mac with no WOLFPACK_HUB_URL / WOLFPACK_API_URL, reads hubd and workerd versions from the Mac's local services so Update can be offered", async () => {
+		const manifestBase = await serve({ schema: 1, generatedAt: "2026-11-09T03:30:00Z", components: { console: entry("console", "0.1.18"), hubd: entry("hubd", "0.1.15"), workerd: entry("workerd", "0.1.5"), wolfd: entry("wolfd", "0.1.14") } });
+		const hub = await serve({ ok: true, service: "hubd", version: "0.1.14" });
+		const worker = await serve({ ok: true, service: "workerd", version: "0.1.5" });
+		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
+		writeFileSync(join(dir, "VERSION"), "0.1.18\n");
+		try {
+			const get = createUpdatesHandler({
+				platform: "darwin",
+				env: { ...NO_SUBSCRIPTION, WOLFPACK_HOME: dir, WOLFPACK_AUTO_UPDATE_STATUS: join(tmpdir(), "no-such-status.json"), WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_HEALTH_HUB_URL: hub, WOLFPACK_HEALTH_WORKERDS: `workerd=${worker}` },
+				consoleDir: dir,
+				probeTimeoutMs: 1_000,
+			});
+			const body = await get();
+			assert.deepEqual(body.components.map((c) => [c.component, c.running, c.outdated]), [["console", "0.1.18", false], ["hubd", "0.1.14", true], ["workerd", "0.1.5", false], ["wolfd", null, null]]);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -80,6 +101,40 @@ describe("GET /api/updates", () => {
 			assert.deepEqual([(await row())?.latest, (await row())?.outdated], ["0.1.5", false]); // no file: stable
 			writeFileSync(sub, JSON.stringify({ schema: 1, channel: "main", mode: "button" }));
 			assert.deepEqual([(await row())?.latest, (await row())?.outdated], ["0.1.6-main.2", true]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("with no workerd to probe (local mode), takes the running workerd version from the host's status file so a behind Mac is outdated", async () => {
+		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/1uk4", generatedAt: "2026-11-26T03:30:00Z", components: { workerd: entry("workerd", "0.1.16-main.4") } });
+		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
+		const sub = join(dir, "subscription.json");
+		const status = join(dir, "status.json");
+		writeFileSync(sub, JSON.stringify({ schema: 1, channel: "main", mode: "button" }));
+		writeFileSync(status, JSON.stringify({ host: "Lukas-MacBook-Pro", enabled: false, lastCheck: new Date().toISOString(), disabledReason: "mode is button: the timer installs nothing", units: { stack: { component: "workerd", current: "0.1.16-main.3", target: "0.1.16-main.3", state: "disabled" } } }));
+		try {
+			const get = createUpdatesHandler({ env: { WOLFPACK_UPDATE_MAIN_MANIFEST_URL: `${main}/main.json`, WOLFPACK_SUBSCRIPTION_FILE: sub, WOLFPACK_AUTO_UPDATE_STATUS: status }, consoleDir: dir });
+			const w = (await get()).components.find((c) => c.component === "workerd");
+			assert.deepEqual([w?.running, w?.latest, w?.outdated], ["0.1.16-main.3", "0.1.16-main.4", true]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("on a Mac the status file sits under WOLFPACK_HOME, and only workerd borrows its version from it (wolfd stays unknown)", async () => {
+		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/1uk4", generatedAt: "2026-11-26T03:30:00Z", components: { workerd: entry("workerd", "0.1.16-main.4"), wolfd: entry("wolfd", "0.1.16-main.4") } });
+		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
+		const sub = join(dir, "subscription.json");
+		writeFileSync(sub, JSON.stringify({ schema: 1, channel: "main", mode: "button" }));
+		mkdirSync(join(dir, "auto-update"));
+		const unit = (component: string) => ({ component, current: "0.1.16-main.2", target: "0.1.16-main.2", state: "idle" });
+		writeFileSync(join(dir, "auto-update/status.json"), JSON.stringify({ host: "mac", enabled: false, lastCheck: new Date().toISOString(), units: { stack: unit("workerd"), wolfd: unit("wolfd") } }));
+		try {
+			const get = createUpdatesHandler({ platform: "darwin", env: { WOLFPACK_UPDATE_MAIN_MANIFEST_URL: `${main}/main.json`, WOLFPACK_SUBSCRIPTION_FILE: sub, WOLFPACK_HOME: dir, WOLFPACK_HUB_URL: await deadUrl(), WOLFPACK_API_URL: await deadUrl() }, consoleDir: dir });
+			const rows = (await get()).components;
+			assert.equal(rows.find((c) => c.component === "workerd")?.running, "0.1.16-main.2");
+			assert.equal(rows.find((c) => c.component === "wolfd")?.running ?? null, null);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -115,6 +170,9 @@ describe("GET /api/updates", () => {
 			assert.deepEqual(by.workerd, { state: "failed", host: "sfo-01", lastCheck: "2026-11-09T04:00:00.000Z", unit: "workerd-wolves", code: "unhealthy", message: "/healthz on 127.0.0.1:7143: ECONNREFUSED" });
 			assert.deepEqual(by.wolfd, { state: "updating", host: "sfo-01", lastCheck: "2026-11-09T04:00:00.000Z", unit: "wolfd@hal2", at: "2026-11-09T03:59:00.000Z" });
 			assert.deepEqual(by.console, { state: "idle", host: "sfo-01", lastCheck: "2026-11-09T04:00:00.000Z" });
+			const steps = Object.fromEntries((await get()).components.map((c) => [c.component, c.updateStep]));
+			assert.equal(steps.workerd, "Update failed: The update installed but the service did not start healthy, so it was left as it is.");
+			assert.equal(steps.wolfd, "Updating wolfd@hal2 on sfo-01 now.");
 
 			writeFileSync(statusFile, JSON.stringify({ ...status, enabled: true, result: "disabled", disabledReason: "kill switch: /var/lib/wolfpack-auto-update/auto-update.disabled exists", units: { ...status.units, console: unit("console", "0.1.18", "0.1.19", "disabled") } }));
 			const again = await createUpdatesHandler({ env: { ...NO_SUBSCRIPTION, WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_AUTO_UPDATE_STATUS: statusFile }, consoleDir: dir, now })();
@@ -122,6 +180,9 @@ describe("GET /api/updates", () => {
 				again.components.find((c) => c.component === "console")?.updateStatus,
 				{ state: "disabled", host: "sfo-01", lastCheck: "2026-11-09T04:00:00.000Z", message: "kill switch: /var/lib/wolfpack-auto-update/auto-update.disabled exists" },
 			);
+			// No path, flag or shell command in any step the UI could show.
+			assert.equal(again.components.find((c) => c.component === "console")?.updateStep, "Auto-updates are paused on sfo-01. Use Update now in Pack > Machines.");
+			for (const c of [...(await get()).components, ...again.components]) assert.doesNotMatch(c.updateStep, /--clear-failed|runtime:update|RUNBOOK|deploy\/|\/var\//);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -157,6 +218,55 @@ describe("GET /api/updates", () => {
 		try {
 			const body = await createUpdatesHandler({ env: { ...NO_SUBSCRIPTION, WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_AUTO_UPDATE_STATUS: statusFile }, consoleDir: dir, now: () => Date.parse("2026-11-09T12:00:00.000Z") })();
 			assert.deepEqual(body.components[0]?.updateStatus, { state: "idle", host: "hal", lastCheck: "2026-11-01T09:00:00.000Z", manual: true });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("a timer-off host (mode button, so the status carries enabled:false and a reason) reads as Manual updates: no stale, no 'updates itself'; a kill switch stays a pause", async () => {
+		const manifestBase = await serve({ schema: 1, generatedAt: "2026-11-09T03:30:00Z", components: { console: entry("console", "0.1.19") } });
+		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
+		writeFileSync(join(dir, "VERSION"), "0.1.18\n");
+		const statusFile = join(dir, "status.json");
+		const write = (state: string, disabledReason: string) =>
+			writeFileSync(statusFile, JSON.stringify({ schema: 1, host: "sfo-01", enabled: false, disabledReason, lastCheck: "2026-11-09T09:00:00.000Z", result: "disabled", units: { console: { component: "console", current: "0.1.18", target: null, state } } }));
+		const row = async () => (await createUpdatesHandler({ env: { ...NO_SUBSCRIPTION, WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_AUTO_UPDATE_STATUS: statusFile }, consoleDir: dir, now: () => Date.parse("2026-11-09T12:00:00.000Z") })()).components[0]!;
+		try {
+			write("disabled", "mode is button: the timer installs nothing");
+			let c = await row();
+			assert.equal(c.updateStatus?.manual, true);
+			assert.equal(c.updateStatus?.stale, undefined);
+			assert.equal(c.outdated, true);
+			assert.match(c.updateStep, /^Manual updates on sfo-01/);
+			assert.doesNotMatch(c.updateStep, /updates itself/);
+			write("updated", "mode is button: the timer installs nothing");
+			c = await row();
+			assert.doesNotMatch(c.updateStep, /updates itself/);
+			write("disabled", "kill switch: /var/lib/wolfpack-auto-update/auto-update.disabled exists");
+			c = await row();
+			assert.equal(c.updateStatus?.manual, undefined);
+			assert.equal(c.updateStatus?.stale, true);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("each component also carries the shared updateState: a failed unit has a plain error, an old check makes auto stale", async () => {
+		const manifestBase = await serve({ schema: 1, generatedAt: "2026-11-09T03:30:00Z", components: { console: entry("console", "0.1.19") } });
+		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
+		writeFileSync(join(dir, "VERSION"), "0.1.18\n");
+		const statusFile = join(dir, "status.json");
+		const write = (lastCheck: string, state: string, extra: object = {}) =>
+			writeFileSync(statusFile, JSON.stringify({ schema: 1, host: "sfo-01", enabled: true, lastCheck, result: "ok", units: { console: { component: "console", current: "0.1.18", target: "0.1.19", state, ...extra } } }));
+		const row = async () => (await createUpdatesHandler({ env: { ...NO_SUBSCRIPTION, WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_AUTO_UPDATE_STATUS: statusFile }, consoleDir: dir, now: () => Date.parse("2026-11-09T12:00:00.000Z") })()).components[0]!;
+		try {
+			write("2026-11-09T11:55:00.000Z", "failed", { code: "checksum" });
+			assert.deepEqual((await row()).updateState, {
+				target: "pack", host: "sfo-01", component: "console", state: "failed", current: "0.1.18", latest: "0.1.19", progress: null, lastCheck: "2026-11-09T11:55:00.000Z", channel: "stable", auto: "on",
+				error: { code: "checksum", message: "The downloaded update did not match its checksum, so it was not installed. Try again later.", retryable: true },
+			});
+			write("2026-11-09T09:00:00.000Z", "idle");
+			assert.deepEqual([(await row()).updateState?.state, (await row()).updateState?.auto], ["stale", "stale"]);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

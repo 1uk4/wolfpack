@@ -57,6 +57,8 @@ export const ErrorCodeSchema = z.enum([
   "not_ready",
   /** Graduation: the preview token is unknown, used, expired or for another item. Preview again. */
   "preview_stale",
+  /** Graduation: the feature's thread still has a turn or sub-agents running. Wait until it is idle. */
+  "thread_running",
   /** Hub claim: the item (or its feature) is held by another wolf; `details.holder` names it. */
   "conflict",
   /** A work item already has a pending approval request; `details.requestId` names it. */
@@ -105,6 +107,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   thread_graduated: 409,
   not_ready: 409,
   preview_stale: 409,
+  thread_running: 409,
   conflict: 409,
   request_pending: 409,
   request_forbidden: 403,
@@ -328,7 +331,7 @@ export const WolfSummarySchema = z.object({
   /** Additive: this wolf has KB roots and serves the read-only graph and entry routes (a mirror when it is not the librarian). Absent = false. */
   kbReadable: z.boolean().optional(),
   /** Additive: the wolf's chosen color (a THREAD_COLOR_KEYS key, wolf.yaml `color`). Absent = automatic. */
-  color: z.lazy(() => ThreadColorSchema).optional(),
+  color: z.lazy(() => ThreadColorReadSchema),
 });
 export type WolfSummary = z.infer<typeof WolfSummarySchema>;
 
@@ -377,14 +380,30 @@ export const THREAD_COLORS = {
   blue: "#6cb2f2",
   purple: "#b69cf5",
   pink: "#f28cc4",
+  // Added later (18 in all). Appended, never reordered: the first 8 keep their hexes.
+  amber: "#fbbf24",
+  emerald: "#34d399",
+  cyan: "#22d3ee",
+  sky: "#38bdf8",
+  indigo: "#8b93f5",
+  violet: "#c084fc",
+  fuchsia: "#e879f9",
+  rose: "#fb7185",
+  slate: "#94a3b8",
+  copper: "#d08a5c",
 } as const;
-export const THREAD_COLOR_KEYS = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"] as const;
+export const THREAD_COLOR_KEYS = [
+  "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink",
+  "amber", "emerald", "cyan", "sky", "indigo", "violet", "fuchsia", "rose", "slate", "copper",
+] as const;
 export const ThreadColorSchema = z.enum(THREAD_COLOR_KEYS);
 export type ThreadColor = z.infer<typeof ThreadColorSchema>;
+/** READ paths: a key this reader does not know (a newer palette) degrades to undefined (automatic) instead of failing the whole parse. Writes use the strict ThreadColorSchema. */
+export const ThreadColorReadSchema = ThreadColorSchema.optional().catch(undefined);
 /** Per-thread composer settings. Persisted by the wolf; the defaults are `main` and auto-ship off. */
 export const ThreadSettingsSchema = z.object({
   /** Owner's colour override (a palette key). Absent = automatic (derived from the thread id). */
-  color: ThreadColorSchema.optional(),
+  color: ThreadColorReadSchema,
   tier: ThreadTierSchema,
   /** true: task_done ships in this thread without raising a ship card. false: it asks (one multi-select card). */
   autoShip: z.boolean(),
@@ -622,7 +641,7 @@ export const ShowViewParamsSchema = z
     id: z.string().min(1).optional().describe("work-item and kb-entry: the full id (e.g. work-wolfpack-AbC1234)"),
     wolf: z.string().min(1).optional().describe("frame: your own wolf name"),
     path: z.string().min(1).optional().describe("frame: the .html file, relative to your frames dir (e.g. pack-health.html)"),
-    title: z.string().optional().describe("Optional title for the card and the chip"),
+    title: z.string().optional().describe("One or two words for the chip, e.g. \"Live map\", \"Prompts\", \"Usage\" (longer is clipped)"),
     pinned: SHOW_PINNED,
     objectId: z.string().min(1).describe("Stable id for this view; call again with the same id to point it at something else (for a frame: to reload it after the file changed)"),
   })
@@ -1002,6 +1021,10 @@ export const HubSweepItemEventSchema = hubBase.extend({
   outcome: z.enum(["create", "merge", "reject", "parked"]),
   entryId: z.string().optional(),
   decision: HubSweepDecisionSchema.optional(),
+  /** Where the resulting entry (create / merge) landed, when the hub could resolve it; absent otherwise. Older hubs omit all three. */
+  domain: z.string().optional(),
+  section: z.string().optional(),
+  sectionTitle: z.string().optional(),
 });
 /**
  * The item the curator is working on changed: it started, or its route became known (the sweep's sweep-current.json was rewritten).
@@ -1385,6 +1408,15 @@ export const MemoryStatusSchema = z.object({
   promoting: z.object({ jobId: z.string() }).optional(),
   /** `?thread=<id>`: that thread's bound work item; without it the home thread's. null = unbound. Absent on older servers. */
   bound: BoundWorkSchema.nullable().optional(),
+  /** Saves that keep failing (consolidation or the Work API): how many groups, the oldest wait, the retry and the first message. Absent: none stuck, or an older wolfd. */
+  pending: z.object({
+    stuck: z.number().int().positive(),
+    oldestAgeMs: z.number().nonnegative(),
+    nextRetryInMs: z.number().nonnegative(),
+    /** The highest try count among the stuck groups; with `message` it lets the banner name the real error after a few tries. */
+    tries: z.number().int().positive().optional(),
+    message: z.string().optional(),
+  }).optional(),
 });
 export type MemoryStatus = z.infer<typeof MemoryStatusSchema>;
 
@@ -1821,6 +1853,8 @@ export const AnswerCardRequestSchema = z.object({
   threadId: z.string(),
   callId: z.string(),
   answers: CardAnswersSchema,
+  /** The tool the client believes raised the card; wolfd rejects the answer when it differs. Optional for older clients. */
+  tool: z.string().max(64).optional(),
 });
 export type AnswerCardRequest = z.infer<typeof AnswerCardRequestSchema>;
 
@@ -1869,6 +1903,8 @@ export const SubmitCardBodySchema = z.object({
   answers: NoAttachmentAnswersSchema.optional(),
   note: CardNoteBodySchema.optional(),
   stepsKey: z.string().optional(),
+  /** The tool the client believes raised the card; wolfd rejects the submit when it differs. Optional for older clients. */
+  tool: z.string().max(64).optional(),
 });
 export type SubmitCardBody = z.infer<typeof SubmitCardBodySchema>;
 

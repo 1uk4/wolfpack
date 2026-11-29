@@ -1,5 +1,6 @@
 "use client";
 
+import { useGraduateJob } from "@/components/kb/graduate-store";
 import { FEATURE_GRADUATED } from "@/components/thread/thread-closed";
 import { isSupersedable } from "@/components/ask/ask-session";
 import { createEarlierScroll } from "@/components/thread/earlier-scroll";
@@ -17,14 +18,14 @@ import { TaskPinToggle, applyAgentTaskPin, lastAgentTaskPin, syncTaskPin } from 
 import { THREAD_COMPACTION_PART, ThreadCompactionDivider, type ThreadCompactionData } from "@/components/thread/thread-compaction-divider";
 import { Separator } from "@/components/ui/separator";
 import { SubagentMessage } from "@/components/thread/subagent-message";
-import { parseSubagentMessage } from "@/src/core";
+import { effectiveWolfColor, hasWolfColor, parseSubagentMessage, setPagePendingAsk, wolfColorStyle, wolfAccentForeground } from "@/src/core";
 import { TurnTimer, useTurnStart } from "@/components/thread/turn-timer";
 import { useOwnAsk } from "@/components/thread/thread-ask";
-import { submitToThread } from "@/components/chat-bar/chat-bar-io";
-import { useAttachedStripRow } from "@/components/chat-bar/attached-strip-row";
-import { SubagentStrip, stripReservePx, useSubagentChildren } from "@/components/thread/subagent-strip";
+import { submitToThread, swapTarget } from "@/components/chat-bar/chat-bar-io";
+import { useSubagentChildren } from "@/components/thread/subagent-strip";
 import { PanelHostProvider, RightPanelHost } from "@/components/shell/panel-host";
 import { ViewerPanel } from "@/components/viewer/viewer-panel";
+import { registerColumn } from "@/components/chat-bar/column-store";
 import { useViewer } from "@/components/viewer/viewer-store";
 import { setVizActive, useVizMode } from "@/components/viewer/viz-mode";
 import { FrameBadges } from "@/components/viewer/frame-badges";
@@ -34,9 +35,12 @@ import { ViewerProvider } from "@/components/viewer/viewer-context";
 import { AttachmentChips, Composer } from "@/components/composer/composer";
 import { ComposerControls, useThreadSettings } from "@/components/composer/composer-controls";
 import { useAttachedThread } from "@/components/chat-bar/attached-thread";
-import { DictationBar, joinDictation, setDictationFocus, useBarShown, recordingAt } from "@/components/composer/dictation";
+import { DictationBar, joinDictation, setDictationFocus, recordingAt } from "@/components/composer/dictation";
 import { getInlineDropSink } from "@/components/ask/ask-inline-composer";
-import { setPageNoteAppend, useThreadDictation } from "@/components/composer/use-thread-dictation";
+import { getDockedBarSink } from "@/components/chat-bar/bar-drop";
+import { useThreadDictation } from "@/components/composer/use-thread-dictation";
+import { setPageNoteAppend } from "@/components/composer/page-note-append";
+import { setDockSlot } from "@/components/chat-bar/dock-slot";
 import { AttachmentThumbs } from "@/components/composer/attachment-thumbs";
 import { newUploadState, startUploads } from "@/components/composer/attachment-upload";
 import { canSendWith, dragHasFiles, droppedFiles, pastedImages, readyInfos, type AttachmentInfo, type PendingAttachment } from "@/components/composer/attachments";
@@ -48,7 +52,7 @@ import { cardAnswerUrl, cardSkipUrl, attachmentUrl, diagramUrl, threadTransport,
 import { useOptionalServerEvent } from "@/components/shell/server-events";
 import { TopBar } from "@/components/shell/top-bar";
 import { ThreadGitRow } from "@/components/thread/thread-git-tree";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { RemoveThreadDialog, ThreadActionsMenu, closedByOwner, threadCloseApi } from "@/components/thread/thread-close-actions";
 import { ThreadContextChip } from "@/components/thread/thread-context";
 import type { ThreadWorkspace } from "@wolfpack/client";
@@ -290,6 +294,9 @@ function ThreadChatInner({
 	const own = useMemo(() => colorThreads.find((t) => t.id === threadId), [colorThreads, threadId]);
 	const tintHex = useThreadColor({ ...own, id: threadId, ...(parentThreadId !== undefined ? { parentThreadId } : {}) }, colorThreads, colorApi?.wolves.find((w) => w.name === wolf)?.color ?? wolfColor).hex;
 	const tintSolid = threadTintSolid(tintHex);
+	// The wolf's own colour (every thread of the wolf): --wolf-tint / --wolf-accent, a faint tint over the page and the accent.
+	const wolfKey = effectiveWolfColor({ name: wolf, color: colorApi?.wolves.find((w) => w.name === wolf)?.color ?? wolfColor }, colorApi?.threads[wolf]?.find((t) => t.kind === "home")?.id);
+	const wolfStyle = hasWolfColor(wolfKey) ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey), backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : null;
 	// The page canvas (html background) takes the chat colour while a thread is open, so the strip the iOS home-screen app leaves under the viewport matches it
 	useEffect(() => {
 		const root = document.documentElement;
@@ -420,7 +427,7 @@ function ThreadChatInner({
 	const answerInFlight = useRef(false);
 	// An answer (answers given) or a skip (no answers) of one card: the same POST/ack handling.
 	const resolveCard = useCallback(
-		async (callId: string, answers?: CardAnswers) => {
+		async (callId: string, answers?: CardAnswers, tool?: string) => {
 			if (answerInFlight.current) return; // double click / Enter: one POST
 			answerInFlight.current = true;
 			setAnswering(callId);
@@ -429,7 +436,7 @@ function ThreadChatInner({
 				const res = await fetch(answers ? cardAnswerUrl(wolf, slug, callId) : cardSkipUrl(wolf, slug, callId), {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: answers ? JSON.stringify({ answers }) : undefined,
+					body: answers ? JSON.stringify({ answers, ...(tool ? { tool } : {}) }) : undefined,
 				});
 				if (!res.ok) {
 					const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -465,7 +472,7 @@ function ThreadChatInner({
 		},
 		[wolf, slug, resumeStream, refreshCards, setSendPending],
 	);
-	const cardCtx: CardContext = { wolf, slug, cards, answering, onAnswer: (callId, answers) => void resolveCard(callId, answers), onSkip: (callId) => void resolveCard(callId) };
+	const cardCtx: CardContext = { wolf, slug, cards, answering, onAnswer: (callId, answers) => void resolveCard(callId, answers, cards.pending.find((p) => p.callId === callId)?.card.tool), onSkip: (callId) => void resolveCard(callId) };
 	const { allOpen: allThinkingOpen, epoch: thinkingEpoch } = useAllThinkingToggle();
 	const [text, setText] = useState("");
 	// Ref mirror of the composer text: a dictation flush lands via setState, which a send resuming after
@@ -486,10 +493,18 @@ function ThreadChatInner({
 	// overwrite or absorb the chat's); when it docks, the composer re-reads the draft via useRereadDraftWhenShown below.
 	// Dictating on this thread's own page does NOT do this: the composer stays and highlights itself.
 	const attachedApi = useAttachedThread();
-	const barShown = useBarShown();
-	const barOwnsInput = !!attachedApi?.attached && attachedApi.attached.wolf === wolf && attachedApi.attached.threadId === threadId && barShown;
-	const ownedByBar = useRef(false);
-	ownedByBar.current = barOwnsInput;
+	// The attached thread's own page: the page composer IS the docked chat (one composer); only viz mode / a shown bar replaces it.
+	// Any other thread attached: the floating chat sits over this page with a swap pill, so this composer steps aside (its strips
+	// pad their bottom by the bar's height, --chat-bar-over) and returns, re-reading its draft, when the owner swaps to this thread.
+	const attachedHere = !!attachedApi?.attached && attachedApi.attached.wolf === wolf && attachedApi.attached.threadId === threadId;
+	// The same predicate that draws the bar's swap pill (chat-bar-io swapTarget), so this composer never steps aside without a pill to bring it back.
+	const pageSwap = swapTarget(usePathname(), attachedApi?.attached ?? null);
+	const barOverPage = !attachedHere && !!pageSwap && pageSwap.wolf === wolf && pageSwap.slug === slug;
+	const barOwnsInput = barOverPage || attachedHere;
+	// `ownedByBar` follows barOwnsInput, but only from a layout effect (below, after the draft hook), never during render: on the commit where
+	// ownership moves to the bar that effect first flushes the pending debounced draft, then sets the flag, so the draft hook's 300ms timer
+	// is never left to find the flag set and skip the write.
+	const ownedByBar = useRef(barOwnsInput); // a mount is not a move: nothing typed yet, and the stored draft must not be overwritten
 
 	// Visualization mode: the owner's per-thread choice (localStorage `wolfpack:viz:<wolf>:<threadId>`) while a view is open. The transcript
 	// and the page composer hide, the viewer fills the width, and the floating chat bar attaches to this thread and shows over it. The
@@ -499,7 +514,13 @@ function ThreadChatInner({
 	const viewOpen = viewerState.open && viewerState.stack.length > 0;
 	const viz = vizChoice && viewOpen;
 	const vizAttach = attachedApi?.attach;
-	const vizDock = attachedApi?.dock;
+	// The chat bar centres on the chat column; in viz mode that column is display:none (width 0), so it centres on the full-width viewer instead.
+	const columnEl = useRef<HTMLElement | null>(null);
+	const panelEl = useRef<HTMLElement | null>(null);
+	useEffect(() => {
+		registerColumn(viz ? panelEl.current : columnEl.current);
+		return () => registerColumn(null);
+	}, [viz]);
 	const vizWasOn = useRef(false);
 	// Only a real open -> closed transition clears the stored choice: on a reload the viewer hydrates after this effect first runs.
 	const prevViewOpen = useRef(viewOpen);
@@ -508,8 +529,6 @@ function ThreadChatInner({
 		prevViewOpen.current = viewOpen;
 		if (wasOpen && !viewOpen && vizChoice) setVizChoice(false);
 	}, [vizChoice, viewOpen, setVizChoice]);
-	const vizDockRef = useRef(vizDock);
-	vizDockRef.current = vizDock;
 	useEffect(() => {
 		if (viz) {
 			vizWasOn.current = true;
@@ -518,18 +537,14 @@ function ThreadChatInner({
 		} else if (vizWasOn.current) {
 			vizWasOn.current = false;
 			setVizActive(null);
-			vizDock?.();
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- attach/dock identities change with the attached state; the mode flip is the trigger
 	}, [viz, wolf, threadId, slug]);
-	// Leaving the page while the mode is on: the bar must not stay attached to this thread on other pages.
+	// Leaving the page while the mode is on: the viz flag goes; the bar stays attached to this thread (it is always on screen now, no dock).
 	useEffect(
 		() => () => {
 			setVizActive(null);
-			if (vizWasOn.current) {
-				vizWasOn.current = false;
-				vizDockRef.current?.();
-			}
+			vizWasOn.current = false;
 		},
 		[],
 	);
@@ -544,6 +559,10 @@ function ThreadChatInner({
 		ownedByBar,
 	);
 	scheduleDraft.current = draftSchedule;
+	useLayoutEffect(() => {
+		if (barOwnsInput && !ownedByBar.current) draftSchedule.flush();
+		ownedByBar.current = barOwnsInput;
+	});
 	// Voice dictation: finals append to the composer unless a card field claims the target (see AskCard).
 	// Leaving the page mid-run saves what was heard into this thread's draft. This hook MUST stay declared after
 	// useComposerDraft: cleanups run in declaration order, so the composer's unmount flush runs first and the orphan
@@ -551,12 +570,8 @@ function ThreadChatInner({
 	// While the questionnaire's note is the composer (noteMode, below), finals join the note instead of the hidden draft.
 	const noteAppendRef = useRef<((t: string) => void) | null>(null);
 	const dictation = useThreadDictation(
-		wolf,
-		slug,
-		threadId,
 		(t) => (noteAppendRef.current ? noteAppendRef.current(t) : applyText(joinDictation(textRef.current, t))),
 		(t) => appendToDraft(draftKey(wolf, threadId), t),
-		draftSchedule.flush, // the chat's input reads the draft: write it now and drop the pending debounce
 	);
 	useRereadDraftWhenShown(barOwnsInput, wolf, threadId, textRef, (v) => {
 		textRef.current = v;
@@ -642,8 +657,6 @@ function ThreadChatInner({
 	const busy = status === "submitted" || status === "streaming";
 	const turnStart = useTurnStart(threadId, busy, turnStartedAt, initialTurnStartedAt);
 	const subagents = useSubagentChildren(wolf, slug, threadId);
-	const attachedRow = useAttachedStripRow(wolf, threadId);
-	const stripReserve = stripReservePx(subagents, Date.now(), attachedRow);
 	const subagentOrigins = useMemo(
 		() => messages.map((m) => (m.role === "user" ? parseSubagentMessage(m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n")) : undefined)),
 		[messages],
@@ -672,6 +685,12 @@ function ThreadChatInner({
 		if (n.atts.length > 0) setAttachments((prev) => [...prev, ...n.atts]);
 	}, initialCards.pending);
 	const session = ask.session;
+	// Tell the floating chat (over another thread's page) this page's own pending ask: authoritative, unlike the list's status, which lags.
+	const askPending = ask.pending;
+	useEffect(() => {
+		setPagePendingAsk(wolf, threadId, askPending);
+		return () => setPagePendingAsk(wolf, threadId, false);
+	}, [wolf, threadId, askPending]);
 	/** The composer is the questionnaire note's (Next / Submit), not the chat's. */
 	const noteMode = ask.pending && ask.sheetShown && session.expanded && !ask.composing;
 	noteAppendRef.current = noteMode ? session.appendNoteText : null;
@@ -679,7 +698,7 @@ function ThreadChatInner({
 	// a file drag is always taken so the browser never opens the file, and a drop or an image paste that nothing handled goes to the open
 	// answer, else the note, else the composer. Handlers that already took the event (the column, a composer's own paste) win.
 	const fileSinkRef = useRef<(files: File[]) => void>(() => {});
-	fileSinkRef.current = (files) => (getInlineDropSink() ?? (noteMode ? session.addNoteFiles : onFiles))(files);
+	fileSinkRef.current = (files) => (getInlineDropSink() ?? getDockedBarSink() ?? (noteMode ? session.addNoteFiles : onFiles))(files);
 	useEffect(() => {
 		const over = (e: DragEvent) => {
 			if (dragHasFiles(e.dataTransfer)) e.preventDefault();
@@ -721,6 +740,7 @@ function ThreadChatInner({
 		}
 	}, [dictation.active]);
 
+	const graduating = useGraduateJob(bound ?? "")?.phase === "graduating";
 	const replyInFlight = useRef(false);
 	const beginSend = useRestoreOnSendFailure(error, status, textRef, applyText);
 	const doSend = useCallback(() => {
@@ -734,7 +754,7 @@ function ThreadChatInner({
 		// A running turn takes the message as a steer, attachments included (the submit route accepts them with
 		// whenBusy "steer"); Stop is the abort.
 		if (busy) return steer(t, refs);
-		send({ type: "text", text: t, ...(refs.length ? { attachments: refs } : {}) });
+		return send({ type: "text", text: t, ...(refs.length ? { attachments: refs } : {}) });
 	}, [busy, send, steer, attachments, applyText, beginSend, setSendPending]);
 	// Submit while dictating only finishes the run (the spoken tail lands in the field); the next press sends. A press
 	// while the run is still settling does nothing.
@@ -770,7 +790,8 @@ function ThreadChatInner({
 			data-testid="thread-chat"
 			data-thread={threadId}
 			data-dragging={dragging || undefined}
-			style={{ ...(threadAccentStyle(tintHex) as CSSProperties), backgroundColor: tintSolid }}
+			data-wolf-color={wolfStyle ? wolfKey : undefined}
+			style={{ ...(threadAccentStyle(tintHex) as CSSProperties), backgroundColor: tintSolid, ...(wolfStyle as CSSProperties | null) }}
 			onDragOver={(e) => {
 				if (!dragHasFiles(e.dataTransfer)) return;
 				e.preventDefault(); // take the drop instead of the browser opening the file
@@ -783,16 +804,15 @@ function ThreadChatInner({
 				if (!dragHasFiles(e.dataTransfer)) return;
 				e.preventDefault();
 				setDragging(false);
-				// Follows focus: an open answer composer takes it, else the note's chips while the questionnaire note is the composer, else the chat's.
-				(getInlineDropSink() ?? (noteMode ? session.addNoteFiles : onFiles))(droppedFiles(e.dataTransfer));
+				// Follows focus: an open answer composer takes it, else the docked bar (it is the page composer), else the note's chips while the questionnaire note is the composer, else the chat's.
+				(getInlineDropSink() ?? getDockedBarSink() ?? (noteMode ? session.addNoteFiles : onFiles))(droppedFiles(e.dataTransfer));
 			}}
 		>
-			<div className={viz ? "hidden" : "flex min-w-0 flex-1 flex-col"} data-testid="thread-main">
+			<div ref={(el) => { columnEl.current = el; }} className={viz ? "hidden" : "flex min-w-0 flex-1 flex-col"} data-testid="thread-main">
 				<TopBar>
-					<span className="min-w-0 shrink truncate font-title text-lg tracking-tight md:min-w-4 md:text-3xl">{title}</span>
-					<span className="text-xs uppercase tracking-wide text-muted-foreground max-md:hidden">{wolf}</span>
+					<span data-wolf-color={wolfStyle ? wolfKey : undefined} className={`min-w-0 shrink truncate font-title text-lg tracking-tight md:min-w-4 md:text-3xl${wolfStyle ? " underline decoration-(color:--wolf-accent)/50 decoration-2 underline-offset-[6px]" : ""}`}>{title}</span>
 					<TurnTimer startedAt={turnStart} />
-					<ThreadContextChip wolf={wolf} slug={slug} threadId={threadId} refreshKey={busy} />
+					<ThreadContextChip wolf={wolf} slug={slug} threadId={threadId} refreshKey={busy} turn={ask.pending ? "waiting" : busy ? "working" : "idle"} />
 					<TaskPinToggle threadId={threadId} bound={bound} />
 					{kind === "feature" && (
 						<ThreadActionsMenu
@@ -968,16 +988,15 @@ function ThreadChatInner({
 								aria-hidden
 								data-testid="thread-tail-spacer"
 								className={dockHeight === null ? "h-40" : undefined}
-								style={dockHeight !== null ? { height: dockHeight } : stripReserve ? { marginTop: stripReserve } : undefined}
+								style={dockHeight !== null ? { height: dockHeight } : undefined}
 							/>
 						</ConversationContent>
-						<div ref={setDockEl} className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-[calc(100%-0.75rem)] flex-col">
-							<div className={ask.covers ? "h-0" : "h-16"} data-testid="dock-fade" style={{ background: `linear-gradient(to top, ${tintSolid}, transparent)` }} />
+						<div ref={setDockEl} className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-[calc(100%-0.75rem)] flex-col" style={barOverPage ? { paddingBottom: "var(--chat-bar-over, 0px)" } : undefined}>
+							<div className={ask.covers ? "pointer-events-none h-0" : "pointer-events-none h-16"} data-testid="dock-fade" style={{ background: `linear-gradient(to top, ${tintSolid}, transparent)` }} />
 							<div className="flex min-h-0 flex-col pb-4 max-md:pb-0" style={{ backgroundColor: tintSolid }}>
 								<div className={`${DOCK} flex min-h-0 flex-col [&>*:not([data-testid=ask-sheet-host])]:shrink-0`}>
-									<SubagentStrip wolf={wolf} slug={slug} items={subagents} attached={attachedRow} />
 									{closedReason !== undefined ? (
-										<div data-testid="thread-closed" className="pointer-events-auto rounded-2xl border bg-card px-4 py-3 text-sm shadow-lg">
+										<div data-testid="thread-closed" className="pointer-events-auto rounded-2xl border bg-card px-4 py-3 text-sm">
 											<div className="font-medium">{closedByOwner(closedReason) ? closedReason : FEATURE_GRADUATED}</div>
 											{!closedByOwner(closedReason) && <div className="text-muted-foreground">{closedReason}</div>}
 											{kind === "feature" && (
@@ -994,6 +1013,8 @@ function ThreadChatInner({
 												</button>
 											) : null}
 										</div>
+									) : attachedHere && !viz ? (
+									<div ref={setDockSlot} data-testid="thread-dock-slot" className="pointer-events-auto" />
 									) : barOwnsInput ? null : (
 									<>
 									<FrameBadges wolf={wolf} threadId={threadId} vizOn={viz} />
@@ -1004,7 +1025,7 @@ function ThreadChatInner({
 										data-testid="thread-composer-card"
 										data-note-mode={noteMode ? "true" : undefined}
 										{...(dictation.active ? { "data-listening": "true" } : {})}
-										className={`pointer-events-auto overflow-hidden rounded-2xl border bg-card shadow-lg${noteMode ? " rounded-t-none border-t-0 border-(color:--thread-accent)" : ""}${dictation.active ? " border-transparent ring-2" : dragging ? " ring-2 ring-(color:--thread-accent)" : noteMode ? "" : " focus-within:border-(color:--thread-accent) focus-within:ring-1 focus-within:ring-(color:--thread-accent)"}`}
+										className={`pointer-events-auto overflow-hidden rounded-2xl border bg-card${noteMode ? " rounded-t-none border-t-0 border-(color:--thread-accent)" : ""}${dictation.active ? " border-transparent ring-2" : dragging ? " ring-2 ring-(color:--thread-accent)" : noteMode ? "" : " focus-within:border-(color:--thread-accent) focus-within:ring-1 focus-within:ring-(color:--thread-accent)"}`}
 										style={dictation.active ? ({ "--tw-ring-color": tintHex, boxShadow: `0 0 24px ${tintHex}66` } as CSSProperties) : undefined}
 									>
 										{noteMode && <p data-testid="ask-armed-live" aria-live="polite" className="sr-only">{session.action.armed ? session.action.ariaLabel : ""}</p>}
@@ -1012,6 +1033,8 @@ function ThreadChatInner({
 										{noteMode && session.error && <p role="alert" className="px-3 pt-1 font-ui text-xs text-destructive">{session.error}</p>}
 										<Composer
 											busy={noteMode ? false : busy}
+											// The bound feature is graduating: its thread is about to close, a send would race the archive.
+											sending={noteMode ? false : graduating}
 											value={noteMode ? session.note.text : text}
 											onChange={noteMode ? session.setNoteText : applyText}
 											onSend={noteMode ? onNoteSend : onSend}
@@ -1021,6 +1044,7 @@ function ThreadChatInner({
 											// Send: deviation from chat.tsx, Stop stays available (the tail is sent once text exists).
 											canSend={noteMode ? !session.action.disabled : canSendWith(text, attachments) || (dictation.active && !busy)}
 											finishing={dictation.phase === "stopping"}
+											dictating={dictation.phase === "recording" || dictation.phase === "connecting"}
 											recording={recordingHere}
 											onEscape={dictation.active ? dictation.cancel : undefined}
 											// Enter while dictating finishes and steers the spoken text; the button stays Stop.
@@ -1051,6 +1075,7 @@ function ThreadChatInner({
 				wolf={wolf}
 				threadId={threadId}
 				fill={viz}
+				panelRef={(el) => { panelEl.current = el; }}
 				headerExtra={
 					viewerState.stack[viewerState.stack.length - 1]?.kind === "frame" ? null : (
 					<button

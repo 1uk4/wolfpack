@@ -7,12 +7,14 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, describe, it } from "node:test";
 import { createHealthApi, hubTokenCheck } from "../../../src/server/pack/health-api.ts";
+import type { MacUpdateOutcome } from "../../../src/server/pack/mac-updater.ts";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { createPackHealth, createRestarter, healthTargets, hubTarget, type CommandRunner, type HealthSnapshot, type LinkSnapshot } from "../../../src/server/pack/pack-health.ts";
 import { createSessionWitness, setSessionWitness } from "../../../src/server/thread/session-witness.ts";
 import { createReleaseReader, createRollbacker, createUpdater, type UpdateUnit } from "../../../src/server/pack/pack-actions.ts";
+import type { UpdateState } from "@wolfpack/protocol/update-state";
 import { createConsoleClient, makeRequestToken } from "../../../src/server/thread/console-client.ts";
 
 type Mode = "ok" | "hang" | "slow-lag" | "http500" | "http401" | "wrong-service" | "bad-body" | "legacy";
@@ -108,7 +110,8 @@ async function setup(o: { wolves?: () => unknown[]; optRoot?: string; systemd?: 
 	const rollbacker = createRollbacker({ releases, run, now: clock.now, log: (m) => logs.push(m) });
 	let pending: UpdateUnit[] = [];
 	const availableCalls = { n: 0 };
-	const updater = createUpdater({ available: async () => { availableCalls.n++; return pending; }, run, show: showRun, now: clock.now, log: (m) => logs.push(m) });
+	let hostState: UpdateState | undefined;
+	const updater = createUpdater({ available: async () => { availableCalls.n++; return pending; }, hostState: async () => hostState, run, show: showRun, now: clock.now, log: (m) => logs.push(m) });
 	const api = createHealthApi({ health, restarter, rollbacker, updater, witness, checkToken: hubTokenCheck(hubTarget(env).wolvesUrl, { timeoutMs: 300 }), now: clock.now });
 	const get = async () => (await (await api.get()).json()) as HealthSnapshot;
 	const tick = async (at: number) => { clock.set(at); return health.tick(); };
@@ -119,6 +122,7 @@ async function setup(o: { wolves?: () => unknown[]; optRoot?: string; systemd?: 
 		setOverflow: (v: boolean) => { overflow = v; },
 		setShow: (unit: string, out: string) => { showOut.set(unit, out); },
 		setPending: (u: UpdateUnit[]) => { pending = u; },
+		setHostState: (s: UpdateState | undefined) => { hostState = s; },
 		availableCalls,
 		updater,
 	};
@@ -719,6 +723,20 @@ const UPDATE_UNIT = "wolfpack-auto-update-now.service";
 const PENDING: UpdateUnit[] = [{ component: "hubd", from: "0.1.14", to: "0.1.15" }, { component: "console", from: "0.1.18", to: "0.1.19" }];
 
 describe("pack health: POST /api/health/update", () => {
+	it("on a Mac console starts the Mac updater instead of systemctl: 202 started, and its refusal comes back with the plain message (501 off a Mac, 409 not installed)", async () => {
+		const s = await setup();
+		const outcomes: MacUpdateOutcome[] = [{ ok: true, service: "update", at: "2026-11-09T10:00:00.000Z" }, { ok: false, service: "update", code: "not_installed", message: "The Mac updater is not turned on." }, { ok: false, service: "update", code: "unsupported", message: "no mac" }];
+		const api = createHealthApi({ health: s.health, restarter: createRestarter({ health: s.health }), rollbacker: createRollbacker({ releases: s.releases }), updater: s.updater, macUpdater: { start: async () => outcomes.shift()! }, witness: s.witness, checkToken: hubTokenCheck(undefined) });
+		s.witness.verified("tok");
+		assert.equal((await api.update(updateReq())).status, 401);
+		assert.equal((await api.update(updateReq("tok"))).status, 202);
+		const no = await api.update(updateReq("tok"));
+		assert.equal(no.status, 409);
+		assert.equal(((await no.json()) as { error: string }).error, "The Mac updater is not turned on.");
+		assert.equal((await api.update(updateReq("tok"))).status, 501);
+		assert.deepEqual(s.runs, []);
+	});
+
 	it("needs a verified device; starts exactly the manual auto-update unit (argv, no shell) naming the units that will update", async () => {
 		const s = await setup();
 		await s.tick(T0);
@@ -752,6 +770,22 @@ describe("pack health: POST /api/health/update", () => {
 		assert.equal(busy.status, 409);
 		assert.equal(((await busy.json()) as { code: string }).code, "running");
 		assert.equal(s.runs.length, 1);
+	});
+
+	it("clearFailed starts the retry units (they run auto-update with --clear-failed): all components, or one through its template; anything but true starts the normal unit", async () => {
+		const s = await setup();
+		await s.tick(T0);
+		s.setPending(PENDING);
+		s.witness.verified("tok");
+		const post = (b: unknown) => s.api.update(new Request("http://c/api/health/update", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer tok" }, body: JSON.stringify(b) }));
+		assert.equal((await post({ clearFailed: true })).status, 202);
+		assert.equal((await post({ component: "hubd", clearFailed: true })).status, 202);
+		assert.equal((await post({ clearFailed: "yes" })).status, 202);
+		assert.deepEqual(s.runs, [
+			["systemctl", "--no-ask-password", "--no-block", "start", "wolfpack-auto-update-retry.service"],
+			["systemctl", "--no-ask-password", "--no-block", "start", "wolfpack-auto-update-retry@hubd.service"],
+			["systemctl", "--no-ask-password", "--no-block", "start", UPDATE_UNIT],
+		]);
 	});
 
 	it("refuses with 409 when nothing is behind, or while the unit is still activating, without starting it", async () => {
@@ -796,6 +830,16 @@ describe("pack health: POST /api/health/update", () => {
 		s.clock.set(T0 + 2_500);
 		await s.api.updateState();
 		assert.equal(s.availableCalls.n, 2);
+	});
+
+	it("GET carries the host's update state (failed or installing, plain words) beside the units, and omits it when the host reports none", async () => {
+		const s = await setup();
+		assert.equal("updateState" in ((await (await s.api.updateState()).json()) as object), false);
+		const failed = { target: "pack", host: "sfo-01", component: "hubd", state: "failed", current: "0.1.14", latest: "0.1.15", progress: null, lastCheck: null, channel: "stable", auto: "on", error: { code: "unhealthy", message: "The update installed but the service did not start healthy, so it was left as it is.", retryable: false } } as UpdateState;
+		s.setHostState(failed);
+		s.clock.set(T0 + 2_500);
+		const body = (await (await s.api.updateState()).json()) as { updateState?: UpdateState };
+		assert.deepEqual(body.updateState, failed);
 	});
 
 	it("a start systemctl refuses answers 502 and the next press can start it", async () => {

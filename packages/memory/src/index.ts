@@ -131,6 +131,8 @@ export { renderDenContext, renderRetiredContext, renderKbAccess } from "./prompt
 export {
   reconcileDen,
   isAbsorbed,
+  absorbedEntryIds,
+  kbOutcome,
   denTopicStates,
   describeStatus,
   denArchiveDir,
@@ -157,6 +159,7 @@ export {
   type DistillRecord,
   type DistilledContribution,
 } from "./distill.js";
+export { runInTurnContext, currentTurnContext, turnActorHeaders, THREAD_ID_HEADER, SUBAGENT_HEADER, type TurnContext } from "./turn-context.js";
 export { TOPIC_SOFT_CAP } from "./consolidate.js";
 export { refuseTagged } from "./tag-guard.js";
 
@@ -205,6 +208,8 @@ export {
   archivePath,
   discardLogPath,
   readPendingSummary,
+  sweepPending,
+  dueKeys,
   poolDir,
   type PendingCause,
   type ArchiveEntry,

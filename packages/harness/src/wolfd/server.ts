@@ -53,12 +53,17 @@ import {
 import {
   type EngineConversation,
 } from "../engine/index.js";
-import { graduationActionsFor, memoryActionsFor, type MemoryActions } from "../memory/actions.js";
+import { graduationActionsFor, memoryActionsFor, registerThreadRunningCheck, unregisterThreadRunningCheck, THREAD_RUNNING_MESSAGE, type MemoryActions, type ThreadRunningCheck } from "../memory/actions.js";
+import { runningReasonFor } from "./graduation-busy.js";
 import { disposeMemoryEvents, memoryEventsFor, type MemoryEventBus } from "../memory/events.js";
+import { memoryActivityListener, startMemoryObserveBeat } from "./activity-memory.js";
+import { getPoolStats } from "../memory/consolidation.js";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
 import { readDenTopics, recordOwnerMessage } from "@wolfpack/memory";
-import { fetchWorkItem, fetchWorkSources, isTopicId, isWorkId, memoryState, readBound, readMemoryNode, readMemoryObservations, readMemoryStatus, readMemoryTree, readMemoryTopic, readSessionTopics, setTopicKeepLocal, readWorkList, readWorkRecord, type MemoryReadConfig } from "./memory-read.js";
+import { startPendingRetry } from "./pending-retry.js";
+import { readPool } from "../memory/consolidation.js";
+import { pooledKeys, fetchWorkItem, fetchWorkSources, isTopicId, isWorkId, memoryState, readBound, readMemoryNode, readMemoryObservations, readMemoryStatus, readMemoryTree, readMemoryTopic, readSessionTopics, setTopicKeepLocal, readWorkList, readWorkRecord, type MemoryReadConfig } from "./memory-read.js";
 import { bindConversation } from "./bind.js";
 import { prepareSocketPath } from "./socket.js";
 import type { AskBridge } from "../extensions/ask.js";
@@ -74,9 +79,11 @@ import { PROMPTS, PROMPT_MAX_BYTES, PromptWriteError, hasOriginalIdentity, overr
 import type { PromptBlock } from "./context.js";
 import { readOnlyCatalog, type ToolInfo } from "./prompt-catalog.js";
 import { GraduationJobs } from "./graduation-jobs.js";
+import { ActivityTap } from "./activity-tap.js";
+import type { ActivityPublisher } from "./activity-publisher.js";
 import { watchApprovals, type ApprovedRequest, type HubEventsTarget } from "./hub-approvals.js";
 import { GitInfo } from "./workspace-info.js";
-import { readFrameFile } from "./frames.js";
+import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import { SubagentManager, type SubagentOptions } from "./subagents.js";
 import { readFeatureClosed, unbindOnGraduation, writeThreadAutoShip } from "@wolfpack/memory";
@@ -115,6 +122,8 @@ export interface WolfServerOptions {
   work?: { endpoint?: string; token?: string };
   /** The hub's event stream: an approved graduation request closes the feature thread live. Unset: closing waits for closedReasonOf. */
   hubEvents?: HubEventsTarget;
+  /** Live pack map: publishes activity events to the hub (fire and forget). Unset: nothing is published. */
+  activity?: ActivityPublisher;
   // ---- header git tree ----
   /** The wolf.yaml this wolfd runs from: the /settings routes read and edit it. Unset: they answer 404. */
   configFile?: string;
@@ -184,6 +193,7 @@ export class WolfServer {
   private readonly opening = new Map<string, Promise<{ summary: ThreadSummary; created: boolean }>>();
   private homeCreated = false;
   private readonly memoryBus?: MemoryEventBus;
+  private unsubMemoryActivity: (() => void) | undefined;
   private readonly subagents?: SubagentManager;
   // wolf-scoped activity stream (thread-status, card events): own id space, bounded replay buffer
   /** Starts at 1: a baseline carries the current cursor as its id, and ids are positive. */
@@ -199,11 +209,27 @@ export class WolfServer {
   private readonly gitInfo: GitInfo;
   // ---- /header git tree ----
 
+  private readonly activityTap: ActivityTap | undefined;
+
   constructor(private readonly opts: WolfServerOptions) {
     this.name = opts.name;
+    this.activityTap = opts.activity ? new ActivityTap(opts.activity, (id) => this.threads.get(id)?.threadSummary()) : undefined;
+    this.activityTap?.startWolfBeat(opts.name);
     this.host = opts.host ?? "local";
     this.settleMs = opts.settleTimeoutMs ?? 5000;
     if (opts.den) this.memoryBus = memoryEventsFor(opts.den, opts.name);
+    if (opts.den && opts.activity && this.memoryBus) {
+      const den = opts.den;
+      const mem = {
+        wolf: opts.name,
+        poolTokens: async () => (await getPoolStats(den)).tokens,
+        capacity: opts.memoryConfig?.consolidation.threshold ?? 20000,
+      };
+      const unsubBus = this.memoryBus.subscribe(memoryActivityListener(opts.activity, mem));
+      // Report the pool size at startup and every few minutes, so the console has a bar for a wolf that is quiet.
+      const stopBeat = startMemoryObserveBeat(opts.activity, mem);
+      this.unsubMemoryActivity = () => { unsubBus(); stopBeat(); };
+    }
     this.homeId = `${this.name}/home`;
     this.gitInfo = new GitInfo(opts.gitCacheMs ?? 5000);
     if (opts.subagents && opts.den) {
@@ -318,6 +344,8 @@ export class WolfServer {
     });
     this.lag ??= createLagMonitor();
     this.startApprovalWatch();
+    this.startPendingRetry();
+    this.registerRunningCheck();
     this.baseUrl = `http://127.0.0.1:${(this.http.address() as AddressInfo).port}`;
     return this.baseUrl;
   }
@@ -331,6 +359,8 @@ export class WolfServer {
     });
     this.lag ??= createLagMonitor();
     this.startApprovalWatch();
+    this.startPendingRetry();
+    this.registerRunningCheck();
     this.socketPath = path;
     this.baseUrl = `unix:${path}`;
     return this.baseUrl;
@@ -339,6 +369,11 @@ export class WolfServer {
   async close(): Promise<void> {
     this.closing = true;
     this.stopApprovalWatch?.();
+    this.stopPendingRetry?.();
+    this.unsubMemoryActivity?.();
+    if (this.opts.den && this.runningCheck) unregisterThreadRunningCheck(this.opts.den, this.runningCheck);
+    this.activityTap?.stop(); // queues wolf-offline
+    void this.opts.activity?.stop().catch(() => {});
     this.lag?.stop();
     this.http.closeAllConnections();
     await new Promise<void>((resolve) => this.http.close(() => resolve()));
@@ -351,6 +386,7 @@ export class WolfServer {
   // ------------------------------------------------------------ threads
 
   private emitWolf(draft: WolfEventDraft): void {
+    this.activityTap?.onWolfEvent(draft as { type: string });
     const full = { ...draft, id: ++this.wolfSeq, wolf: this.name, at: new Date().toISOString() } as WolfEvent;
     this.wolfBuffer.push(full);
     if (this.wolfBuffer.length > WOLF_EVENT_BUFFER) this.wolfBuffer.shift();
@@ -365,6 +401,7 @@ export class WolfServer {
       ...(this.opts.stallTimeoutMs !== undefined ? { stallTimeoutMs: this.opts.stallTimeoutMs } : {}),
       closing: () => this.closing,
       emitWolf: (d) => this.emitWolf(d),
+      ...(this.activityTap ? { toolStarted: (id: string, name: string, args: unknown) => this.activityTap?.onToolStart(id, name, args) } : {}),
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
       onError: (e) => this.opts.onError?.(e),
@@ -449,6 +486,48 @@ export class WolfServer {
     return closed;
   }
 
+  /** Why the feature thread bound to this work item is busy (a turn or live sub-agents), or undefined. The graduation wiring asks it too. */
+  threadRunningReason(workItemId: string, exceptConversation?: number): string | undefined {
+    const states = [...this.threads.values()]
+      .filter((t) => t.summary.kind === "feature" && t.summary.boundWorkItem === workItemId)
+      .map((t) => ({
+        kind: t.summary.kind,
+        boundWorkItem: t.summary.boundWorkItem,
+        conversationId: String(t.conv.id),
+        running: t.isRunning,
+        liveChildren: (this.subagents?.children(t.summary.id) ?? []).filter((c) => c.state === "queued" || c.state === "running" || c.state === "waiting").map((c) => c.title),
+      }));
+    return runningReasonFor(workItemId, states, exceptConversation);
+  }
+
+  private runningCheck: ThreadRunningCheck | undefined;
+  private registerRunningCheck(): void {
+    if (!this.opts.den || this.runningCheck) return;
+    this.runningCheck = (id, except) => this.threadRunningReason(id, except);
+    registerThreadRunningCheck(this.opts.den, this.runningCheck);
+  }
+
+  private stopPendingRetry: (() => void) | undefined;
+  /** Retry stuck work saves on a timer and drop the ones that can never clear (see pending-retry.ts). */
+  private startPendingRetry(): void {
+    const den = this.opts.den;
+    if (!den || this.stopPendingRetry) return;
+    const work = this.opts.work ?? {};
+    const t = startPendingRetry({
+      den,
+      readLive: async () => pooledKeys(await readPool(den)),
+      isArchived: async (key) => {
+        const r = await fetchWorkItem(key, work);
+        if (r.kind === "error" || r.kind === "unconfigured") throw new Error("work api unavailable");
+        return r.kind === "ok" && r.item.stage === "archived";
+      },
+      retry: async () => { const a = memoryActionsFor(den); if (a) await a.consolidate(); },
+      isBusy: () => memoryActionsFor(den)?.isBusy() ?? true,
+      log: (l) => console.error(`[wolfd] ${l}`),
+    });
+    this.stopPendingRetry = () => t.stop();
+  }
+
   private stopApprovalWatch: (() => void) | undefined;
   private startApprovalWatch(): void {
     const target = this.opts.hubEvents;
@@ -516,6 +595,7 @@ export class WolfServer {
     const message = e instanceof Error ? e.message : String(e);
     if (code === "not_ready") return { code: "not_ready", message };
     if (code === "preview_stale") return { code: "preview_stale", message };
+    if (code === "thread_running") return { code: "thread_running", message };
     if (code === "unavailable") return { code: "memory_unavailable", message };
     return { code: "engine_error", message };
   }
@@ -775,8 +855,8 @@ export class WolfServer {
         const t = this.checkThread(params.id);
         await this.assertOpen(t);
         const body = AnswerCardBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {answers: {<fieldId>: {value, other?}}}");
-        return this.json(res, 200, await t.answerCard(params.callId, body.data.answers));
+        if (!body.success) throw new HttpError("invalid_request", "body must be {answers: {<fieldId>: {value, other?}}, tool?}");
+        return this.json(res, 200, await t.answerCard(params.callId, body.data.answers, body.data.tool));
       }
       case "saveCardPage": {
         const t = this.checkThread(params.id);
@@ -798,7 +878,7 @@ export class WolfServer {
         const t = this.checkThread(params.id);
         await this.assertOpen(t);
         const body = SubmitCardBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {answers?, note?: {text?, attachments?}, stepsKey?}");
+        if (!body.success) throw new HttpError("invalid_request", "body must be {answers?, note?: {text?, attachments?}, stepsKey?, tool?}");
         return this.json(res, 200, await t.submitCard(params.callId, body.data));
       }
       case "bindCardText": {
@@ -1094,8 +1174,20 @@ export class WolfServer {
       case "getFrameFile": {
         this.checkWolf(params.name);
         if (!this.opts.wolfHome) throw new HttpError("not_found", "this wolf has no home to keep frames in");
-        const bytes = await readFrameFile(this.opts.wolfHome, url.searchParams.get("path"));
+        const framePath = url.searchParams.get("path");
+        // A cheap version for pollers: the file's mtime and size. A matching If-None-Match is a 304 without reading the file.
+        const st = await statFrame(this.opts.wolfHome, framePath);
+        const etag = `"${Math.floor(st.mtimeMs).toString(36)}-${st.size.toString(36)}"`;
+        const lastModified = new Date(st.mtimeMs).toUTCString();
+        if (req.headers["if-none-match"] === etag) {
+          res.writeHead(304, { ETag: etag, "Last-Modified": lastModified, "Cache-Control": "no-store" });
+          res.end();
+          return;
+        }
+        const bytes = await readFrameFile(this.opts.wolfHome, framePath);
         res.writeHead(200, {
+          ETag: etag,
+          "Last-Modified": lastModified,
           "Content-Type": "text/html; charset=utf-8",
           "Content-Length": bytes.length,
           "X-Content-Type-Options": "nosniff",
@@ -1218,15 +1310,21 @@ export class WolfServer {
       }
       case "graduationStatus": {
         const actions = this.graduationFor(params);
+        // A preview that could be approved is only shown while the feature thread is idle: a stale tab cannot approve a running feature.
+        const reply = (body: { state: string; [k: string]: unknown }) => {
+          const busy = body.state === "preview_ready" ? this.threadRunningReason(params.id) : undefined;
+          if (busy) throw new HttpError("thread_running", `${THREAD_RUNNING_MESSAGE}: ${busy}`);
+          return this.json(res, 200, body);
+        };
         const known = this.graduationJobs.get(params.name, params.id);
         // A confirm that failed for another reason than a stale token left the preview valid: it is ready to confirm again.
         const retryable = known?.state === "error" && known.kind === "confirm" && known.code !== "preview_stale";
-        if (known && !retryable) return this.json(res, 200, known);
+        if (known && !retryable) return reply(known);
         // No job in memory (wolfd restarted), or a failed confirm: a preview whose token file is still fresh is ready to confirm.
         const preview = await actions.pendingPreview(params.id).catch(() => undefined);
-        if (!preview && known) return this.json(res, 200, known);
-        if (preview && known?.state === "error") return this.json(res, 200, { state: "preview_ready", preview, lastError: { kind: known.kind, code: known.code, message: known.message } });
-        return this.json(res, 200, preview ? { state: "preview_ready", preview } : { state: "none" });
+        if (!preview && known) return reply(known);
+        if (preview && known?.state === "error") return reply({ state: "preview_ready", preview, lastError: { kind: known.kind, code: known.code, message: known.message } });
+        return reply(preview ? { state: "preview_ready", preview } : { state: "none" });
       }
       case "graduationObservations": {
         const actions = this.graduationFor(params);

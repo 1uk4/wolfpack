@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fenceRoot, safeReadRoots } from "../engine/fence.js";
-import { frameProblem, framesRoot } from "./frames.js";
+import { frameProblem, frameWriteProblem, framesRoot } from "./frames.js";
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { Extension } from "@earendil-works/pi-durable";
 import { effectiveConsolidationInterval, applyWolfMemoryModel, applyWolfTierOverrides, assertSandboxed, loadModelTable, regenerateWolfModelsFile, type ModelTable, loadWolfConfig, resolveWolfModel, type WolfConfig } from "@wolfpack/engine";
@@ -51,6 +51,7 @@ import type { SweepManager, SweepWorkerConfig } from "../sweep-worker.js";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./sandbox.js";
 import { hubEventsTargetFrom } from "./hub-approvals.js";
+import { ActivityPublisher } from "./activity-publisher.js";
 import { hubKbFromEnv, startHubKb, type RunningHubKb } from "./hub-kb.js";
 import { prepareSocketPath } from "./socket.js";
 import { createUsageIngester, type UsageIngestCall } from "./usage-ingest.js";
@@ -219,6 +220,7 @@ async function startConfigured(
   const kbDomains = env.KB_BASE ?? (opts.home ? join(opts.home, ".wolfpack", "workerd", "kb-mirror", "domains") : undefined);
   const unreadable = [dirname(config.file), homedir(), join(homedir(), ".wolfpack"), ...(opts.home ? [opts.home, join(opts.home, ".wolfpack")] : [])];
   fenceRoot(framesRoot(dirname(config.file)), [], {
+    rule: frameWriteProblem,
     readRoots: safeReadRoots([config.capability.workspace, kbDomains], unreadable, (r) => log(`warning: visualizer read root ${r} not allowed (it would include the wolf home or $HOME)`)),
   });
   const askBridge = new AskBridge();
@@ -369,6 +371,7 @@ async function startConfigured(
       },
       work: { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN },
       ...hubEventsOpt(env),
+      ...activityOpt(env, config.identity.name, config.file, log),
       onError: (e) => log(`server error: ${String(e)}`),
     });
     await server.attach();
@@ -451,6 +454,23 @@ function librarianSweepFor(config: WolfConfig, env: NodeJS.ProcessEnv, table: Mo
 }
 
 /** Is the memory extension among what was installed (configured, or injected by a test)? */
+/** wolf.yaml `activity: { publish: false }` turns activity publishing off (default on). */
+export function readActivityPublish(file: string): boolean {
+  try {
+    const doc = parseYaml(readFileSync(file, "utf8")) as { activity?: { publish?: unknown } } | null;
+    return doc?.activity?.publish !== false;
+  } catch {
+    return true;
+  }
+}
+
+/** The activity publisher (live pack map), when this wolf reaches a hub and publishing is not turned off. */
+function activityOpt(env: NodeJS.ProcessEnv, wolf: string, file: string, log: (l: string) => void): { activity: ActivityPublisher } | Record<string, never> {
+  const target = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN });
+  if (!target || !readActivityPublish(file)) return {};
+  return { activity: new ActivityPublisher({ target, wolf, log }) };
+}
+
 /** The hub event stream wolfd follows for approved graduations, when this wolf reaches a hub. */
 function hubEventsOpt(env: NodeJS.ProcessEnv): { hubEvents: NonNullable<ReturnType<typeof hubEventsTargetFrom>> } | Record<string, never> {
   const target = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN });

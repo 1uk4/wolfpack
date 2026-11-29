@@ -132,7 +132,7 @@ const bottomComposers = () => qa('[data-testid="composer"]').filter((f) => !f.cl
 const sendBtn = () => q('[data-testid="composer"] button[type="submit"]')!;
 const switchTo = async (id: string) => {
 	await click(q('[data-testid="chat-bar-chip"]'));
-	await click(qa('[data-testid="switcher-entry"]').find((e) => e.getAttribute("data-thread") === id)!);
+	await click(qa('[data-testid="den-thread"]').find((e) => e.getAttribute("data-thread") === id)!);
 	await flush();
 };
 
@@ -172,7 +172,7 @@ describe("ChatBar cards", () => {
 		await click(q('[data-testid="card-submit"]'));
 		await until(() => !q('[data-testid="bar-card"]'), "the answered card to leave");
 		const post = calls.find((c) => c.url.endsWith("/threads/a/cards/c1/answer"))!;
-		assert.deepEqual(post.body, { answers: { c: { value: "blue" } } });
+		assert.deepEqual(post.body, { answers: { c: { value: "blue" } }, tool: "ask_user_question" });
 	});
 
 	it("skips through the skip route", async () => {
@@ -430,7 +430,7 @@ describe("ChatBar cards", () => {
 		assert.equal(q('[data-testid="card-submit"]')!.textContent, "OK");
 		await click(q('[data-testid="card-submit"]'));
 		await until(() => calls.some((c) => c.url.endsWith("/cards/b1/answer")), "the answer POST");
-		assert.deepEqual(calls.find((c) => c.url.endsWith("/cards/b1/answer"))!.body, { answers: {} });
+		assert.deepEqual(calls.find((c) => c.url.endsWith("/cards/b1/answer"))!.body, { answers: {}, tool: "brief" });
 	});
 
 	describe("producers", () => {
@@ -618,6 +618,33 @@ describe("ChatBar needs-you badge", () => {
 		const next = q('[data-testid="chat-bar-needs-you"]')!;
 		assert.equal(next.textContent, "2", "w/a (no longer attached) and w/c wait now");
 		assert.equal(next.getAttribute("data-thread"), "w/a");
+	});
+});
+
+describe("ChatBar chip row", () => {
+	const after = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & 4); // b follows a in the document
+
+	it("keeps the frame chip and the needs-you badge in one row inside the bar's surface, above the header, with and without an open card", async () => {
+		mem.set("wolfpack:frames:w/a", JSON.stringify([{ objectId: "f1", path: "a.html", title: "Viewer step 3c: frame polish", rev: 1 }]));
+		mem.set("wolfpack:bar-eye-open", "1"); // the eye is closed by default; this row is the open state
+		threadStatus = { "w/b": "needs-you" };
+		await mount();
+		for (const withCard of [false, true]) {
+			if (withCard) {
+				raise("a", q1("c1"));
+				await emit("needs-you-changed", { wolf: "w", threadId: "w/a", status: "needs-you" });
+				await until(() => q('[data-testid="bar-card"]'), "the card");
+			}
+			const rows = qa('[data-testid="frame-badges"]');
+			assert.equal(rows.length, 1);
+			const row = rows[0]!;
+			assert.equal(row.querySelectorAll('[data-testid="frame-badge"]').length, 1);
+			assert.ok(row.querySelector('[data-testid="chat-bar-needs-you"]'), "the needs-you badge sits in the same row");
+			const header = q('[data-testid="chat-bar-chip"]')!.parentElement!;
+			assert.equal(row.parentElement, header.parentElement, "the row is a child of the bar's surface, like the header");
+			assert.ok(after(slot(), row), "the row follows the card slot");
+			assert.ok(after(row, header), "the row precedes the header");
+		}
 	});
 });
 

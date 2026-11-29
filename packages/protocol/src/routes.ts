@@ -53,6 +53,7 @@ import {
   GraduationResultSchema,
   KbActivityResponseSchema,
 } from "./schemas.js";
+import { ActivityBatchSchema, ActivityIngestResponseSchema, ActivityStatsSchema, PresenceSnapshotSchema } from "./activity.js";
 import { KbChangesResponseSchema, KbManifestResponseSchema, KbManifestDiffRequestSchema, KbManifestDiffResponseSchema } from "./kb-sync.js";
 
 import * as R from "./registry.js";
@@ -60,9 +61,10 @@ import { HubSettingsSchema } from "./hub-settings.js";
 import { CommandRequestSchema, CommandResponseSchema } from "./command.js";
 import { InventoryEntrySchema, InventoryReportBodySchema, MachineKeyAckBodySchema } from "./inventory.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "./wolf-settings.js";
+import { PrefBodySchema, PrefResponseSchema } from "./prefs.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "./prompts.js";
 import { DeviceListSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "./pairing.js";
-import { KbCommitRequestSchema, KbCommitResponseSchema } from "./kb-commits.js";
+import { KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "./kb-commits.js";
 import { RebuildApplyRequestSchema, RebuildApplyResponseSchema, RebuildListResponseSchema, RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, RebuildRestoreRequestSchema, RebuildRestoreResponseSchema } from "./kb-rebuild.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "./work-approvals.js";
 import { CreateWorkRequestSchema, CreateWorkResponseSchema, DeleteWorkResponseSchema, PatchWorkRequestSchema, WorkItemResponseSchema } from "./work-writes.js";
@@ -453,7 +455,7 @@ export const ROUTES = {
    * whose real path leaves the directory, or a non-regular file; 404 `not_found` when the file is missing; 413 `too_large`
    * over 2 MB.
    */
-  getFrameFile: { method: "GET", path: "/v1/wolves/:name/frame-file", response: { kind: "bytes" }, status: [200], error: err },
+  getFrameFile: { method: "GET", path: "/v1/wolves/:name/frame-file", response: { kind: "bytes" }, status: [200, 304], error: err },
   /**
    * One den or session topic with its body. `?scope=den|session` picks the store (default: den, then session).
    * 400 `invalid_request` for a malformed id or scope, 404 `not_found` for an unknown topic,
@@ -579,6 +581,12 @@ export const ROUTES = {
    */
   hubKbCommit: { scope: "hub", method: "POST", path: "/v1/kb/commits", body: KbCommitRequestSchema, response: { kind: "json", schema: KbCommitResponseSchema }, status: [200], error: err },
   /**
+   * Remove one already-empty KB section from a running hub (operator token only; 403 for a worker). Body `{domain, sectionId, dryRun?}`.
+   * Under the KB writer lock it appends `section_removed` (also for a parent the removal leaves empty) and rewrites _sections.json.
+   * 404 `not_found` for an unknown section, 409 `conflict` when it still holds entries or child sections. `dryRun` reports `would_remove` and writes nothing.
+   */
+  hubKbRemoveSection: { scope: "hub", method: "POST", path: "/v1/kb/sections/remove", body: KbSectionRemoveRequestSchema, response: { kind: "json", schema: KbSectionRemoveResponseSchema }, status: [200], error: err },
+  /**
    * KB sync: changes of one domain since revision N. Query `since` (integer >= 0, default 0), `epoch` (the epoch from the previous answer; REQUIRED when since > 0, a request without it is 400 `invalid_request`; may be omitted on the first call, since=0), `maxBytes` (page cap, default the KB commit body limit).
    * Answers `{status:"ok", domain, epoch, since, revision, truncated, files:[{path,contentHash,encoding:"utf8",content}], deletes:[{path}]}` (coalesced per path; `truncated` = ask again with since=revision), or `{status:"reset", reason}` with reason `below_floor` (the log no longer reaches `since`), `epoch_mismatch` or `ahead_of_hub`: fall back to the manifest diff.
    * Worker tokens may read only domains their host's wolves subscribe to (403 otherwise). 404 on a subscribed domain means "not scanned yet, retry shortly" (the hub creates a domain's revision log on its first scan or commit), NOT "deleted".
@@ -649,6 +657,13 @@ export const ROUTES = {
    */
   hubListDevices: { scope: "hub", method: "GET", path: "/v1/tokens", response: { kind: "json", schema: DeviceListSchema }, status: [200], error: err },
   hubRevokeDevice: { scope: "hub", method: "DELETE", path: "/v1/tokens/:id", response: { kind: "json", schema: RevokeDeviceResponseSchema }, status: [200], error: err },
+  /**
+   * Per-person preferences (work-wolfpack-H1OQNIh): one JSON value per (person, key), the person taken from the bearer token (today every token is the single
+   * owner identity, so all paired devices share it). GET answers `{value}` (`null` when nothing is stored). PUT `{value}` replaces it (atomic) and answers the stored value;
+   * 400 `invalid_request` for a bad key (letters, digits, `.`, `_`, `-`, up to 64) or a value over 32 KB serialized.
+   */
+  hubGetPref: { scope: "hub", method: "GET", path: "/v1/prefs/:key", response: { kind: "json", schema: PrefResponseSchema }, status: [200], error: err },
+  hubPutPref: { scope: "hub", method: "PUT", path: "/v1/prefs/:key", body: PrefBodySchema, response: { kind: "json", schema: PrefResponseSchema }, status: [200], error: err },
   hubMintPairingCode: { scope: "hub", method: "POST", path: "/v1/tokens/pairing-codes", body: MintPairingCodeRequestSchema, response: { kind: "json", schema: MintPairingCodeResponseSchema }, status: [200], error: err },
   hubPairPage: { scope: "hub", public: true, method: "GET", path: "/pair", response: { kind: "bytes" }, status: [200], error: err },
   /**
@@ -658,6 +673,16 @@ export const ROUTES = {
    * Keepalive comments; never ends with `[DONE]`.
    */
   hubEvents: { scope: "hub", method: "GET", path: "/v1/events", response: { kind: "sse", event: HubEventSchema }, status: [200], error: err },
+  /**
+   * Live pack map ingest. Body `{v:1, events:[ActivityEvent]}` (64 KB max). Wolf (worker) tokens publish wolf/thread/subagent events AS A WOLF REGISTERED ON THEIR HOST;
+   * console/browser tokens publish `owner` events only. The hub overwrites `pack`; invalid, spoofed and over-rate-limit events are dropped, never an error.
+   * 202 `{accepted, dropped}`. Fan-out: `pack.activity` frames on hubEvents (no `id:` line; see PackActivityFrameSchema).
+   */
+  hubActivityIngest: { scope: "hub", method: "POST", path: "/v1/activity", body: ActivityBatchSchema, response: { kind: "json", schema: ActivityIngestResponseSchema }, status: [202], error: err },
+  /** Current presence of the caller's pack (wolves, threads, subagents, owner), expired entries removed. */
+  hubActivityPresence: { scope: "hub", method: "GET", path: "/v1/activity/presence", response: { kind: "json", schema: PresenceSnapshotSchema }, status: [200], error: err },
+  /** In-memory activity counters per wolf (accepted, rejected by reason, rate-limited, derived-published, queue-dropped). Owner and device tokens only (403 for a worker token). */
+  hubActivityStats: { scope: "hub", method: "GET", path: "/v1/activity/stats", response: { kind: "json", schema: ActivityStatsSchema }, status: [200], error: err },
   /**
    * Graduation, step 1: start a background job that distills the work item into KB contribution entries and leaves a
    * preview with a confirmation token. Answers at once with the job `{jobId, kind, state: "running", startedAt}`; a start

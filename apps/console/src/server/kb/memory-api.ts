@@ -41,6 +41,7 @@ const STATUS_BY_CODE: Record<string, number> = {
 	thread_closed: 409,
 	not_ready: 409,
 	preview_stale: 409,
+	thread_running: 409,
 	conflict: 409,
 };
 
@@ -318,6 +319,22 @@ export function createMemoryApi(source: ClientSource) {
 				return await this.kbGraph(kb.name, params);
 			} catch (err) {
 				return failure(err);
+			}
+		},
+
+		/**
+		 * The curator's pending queue for the graph's Home orbit (work-wolfpack-W24l0C6): the hub's `incoming` slice of GET /v1/kb/activity, as a small list.
+		 * No hub client or an unreachable hub: an empty queue (200), so the graph simply has no orbit.
+		 */
+		async kbPending(): Promise<Response> {
+			try {
+				const client = source();
+				if (!client.getKbActivity) return json({ items: [], total: 0 });
+				const a = await client.getKbActivity({ limit: 1 });
+				const items = a.incoming.wolves.flatMap((w) => w.items.map((i) => ({ wolf: w.wolf, denTopicId: i.denTopicId, ...(i.domain ? { domain: i.domain } : {}) })));
+				return json({ items, total: a.incoming.total });
+			} catch {
+				return json({ items: [], total: 0 });
 			}
 		},
 

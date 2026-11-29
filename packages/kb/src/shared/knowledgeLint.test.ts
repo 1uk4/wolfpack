@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { lintKnowledge, brokenLinks, wikilinkTargets, stripBrokenLinks, stripProperties, stripLedeRepeat, stripDetailHeading, splitHistory, hardFindings, describeFindings } from "./knowledgeLint.js";
+import { lintKnowledge, brokenLinks, wikilinkTargets, stripBrokenLinks, stripProperties, stripLedeRepeat, stripDetailHeading, splitHistory, hardFindings, describeFindings, scrubDeployStatus, deployStatusLines, dropDeployStatusLines } from "./knowledgeLint.js";
 
 const codes = (body: string, extra: Partial<Parameters<typeof lintKnowledge>[0]> = {}) =>
   lintKnowledge({ body, ...extra }).map((f) => f.code);
@@ -153,3 +153,69 @@ describe("empty wikilink targets", () => {
     expect(wikilinkTargets("a [[]] b [[ ]]")).toEqual([]);
   });
 });
+
+describe("dropDeployStatusLines", () => {
+  it("drops a flagged table row the sentence scrub leaves, keeping fences and History", () => {
+    const body = "Intro.\n| Status | deployed to the VPS |\n| Budget | 40s |\n```\nShipped: x\n```\n## History\n- Deployed to the VPS\n";
+    expect(deployStatusLines(body)).toEqual(["| Status | deployed to the VPS |"]);
+    expect(dropDeployStatusLines(body)).toBe("Intro.\n| Budget | 40s |\n```\nShipped: x\n```\n## History\n- Deployed to the VPS\n");
+  });
+  it("keeps the rest of a long paragraph line and drops only the flagged sentence", () => {
+    const keep = "The curator sweeps every topic once an hour and writes the result to the ledger so the next run can skip unchanged ones.";
+    const long = `${keep} It was deployed to the VPS last week. Failures are retried twice.`;
+    expect(dropDeployStatusLines(long)).toBe(`${keep} Failures are retried twice.`);
+  });
+  it("leaves a long line in place when no sentence can be dropped cleanly", () => {
+    const long = "| Field | Value | Notes that go on for a while so that the row is clearly longer than the short-line limit used here | deployed to the VPS |";
+    const body = `${long}\n|---|---|---|---|\n| a | b | c | d |`;
+    expect(dropDeployStatusLines(body)).toBe(body);
+  });
+  it("does not read a hyphenated word like live-preview as a status label", () => {
+    const body = "- Live-preview mode renders the draft as you type.";
+    expect(deployStatusLines(body)).toEqual([]);
+    expect(dropDeployStatusLines(body)).toBe(body);
+  });
+  it("keeps a table header row (and its separator) rather than leaving an orphan separator", () => {
+    const body = "| Status | deployed to the VPS |\n|---|---|\n| a | b |";
+    expect(dropDeployStatusLines(body)).toBe(body);
+  });
+  it("never drops a heading", () => {
+    const body = "## Deployed to the VPS\nText.";
+    expect(dropDeployStatusLines(body)).toBe(body);
+  });
+  it("removes a heading the drop emptied and collapses the blank lines it leaves", () => {
+    const body = "## A\nText.\n\n## Rollout\n\n- Deployed to the VPS.\n\n## B\nMore.\n";
+    expect(dropDeployStatusLines(body)).toBe("## A\nText.\n\n## B\nMore.\n");
+  });
+});
+
+describe("scrubDeployStatus", () => {
+  const cases: Array<[string, string, string]> = [
+    ["removes a parenthetical", "The panel opens on tap (shipped).", "The panel opens on tap."],
+    ["removes a parenthetical with a target mid-line", "The hub runs a curator (deployed to sfo-01) every hour.", "The hub runs a curator every hour."],
+    ["strips a leading label in a quote", "> Shipped: the panel opens on tap", "> The panel opens on tap"],
+    ["strips a leading label in a heading", "## Live: the panel", "## The panel"],
+    ["strips a bold label with the colon inside", "- **Verified:** the panel opens on tap", "- The panel opens on tap"],
+    ["strips a bold label with the colon outside", "- **Verified**: the panel opens on tap", "- The panel opens on tap"],
+    ["keeps the case of a lowercase brand name", "Shipped: iOS opens the panel", "iOS opens the panel"],
+    ["drops the whole sentence for a mid-text status phrase", "The panel opens. It was verified live on the VPS today. Config applies at next boot.", "The panel opens. Config applies at next boot."],
+    ["drops a final status sentence", "The panel opens on tap. Status: done", "The panel opens on tap."],
+    ["drops a bullet that is only a status sentence", "- Deployed to the VPS.", ""],
+    ["rewords a need-a-restart fact instead of dropping it", "Config changes need a restart.", "Config changes take effect after a restart."],
+    ["rewords needs-a-restart, keeping a leading capital", "Each wolf. Needs a restart.", "Each wolf. Takes effect after a restart."],
+    ["drops a sentence awaiting a deploy", "The panel opens. It is awaiting a deploy. Done.", "The panel opens. Done."],
+    ["does not touch inline code or spacing elsewhere", "Run `a  b` here  now (shipped) ok", "Run `a  b` here  now ok"],
+  ];
+  it.each(cases)("%s", (_n, before, after) => {
+    expect(scrubDeployStatus(before)).toBe(after);
+  });
+  it("leaves the lint no deploy-status finding", () => {
+    const out = scrubDeployStatus("A (shipped) b. Verified live in production here.\nShipped: x");
+    expect(lintKnowledge({ body: out, workIds: "none" }).map((f) => f.code)).not.toContain("deploy-status");
+  });
+  it("drops a line that is only status and leaves History and code fences alone", () => {
+    const body = "# T\n\nKeeps state.\nStatus: deployed\n```\nShipped: x\n```\n\n## History\n- Shipped: the thing (deployed to the VPS)\n";
+    expect(scrubDeployStatus(body)).toBe("# T\n\nKeeps state.\n```\nShipped: x\n```\n\n## History\n- Shipped: the thing (deployed to the VPS)\n");
+  });
+});
+

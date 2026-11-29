@@ -16,6 +16,23 @@
 export * from "./contracts.ts";
 export * from "./ui/ports.ts";
 export * from "./graph/render-settings.ts";
+export * from "./graph/privacy.ts";
+export * from "./graph/live/live-state.ts";
+export * from "./graph/live/motion-mode.ts";
+export * from "./graph/live/live-targets.ts";
+export * from "./graph/work-node-thread.ts";
+export * from "./graph/live/kb-life.ts";
+export * from "./graph/live/kb-nerve.ts";
+export * from "./graph/live/kb-dot-size.ts";
+export * from "./graph/live/kb-life-log.ts";
+export * from "./graph/live/live-physics.ts";
+export * from "./graph/live/feed.ts";
+export * from "./graph/live/activity-panel.ts";
+export * from "./graph/live/memory-tab.ts";
+export * from "./graph/live/focus-thread.ts";
+export * from "./graph/simple-settings.ts";
+export * from "./graph/label-lod.ts";
+export * from "./graph/groups.ts";
 export * from "./ui/mobile-layout.ts";
 
 export * from "./thread/question-core.ts";
@@ -24,6 +41,7 @@ export * from "./thread/question-core.ts";
 // through this barrel (shell law: pure core via @/src/core only).
 export * from "./thread/events.ts";
 export * from "./graph/layout.ts";
+export * from "./graph/recentre.ts";
 export * from "./graph/route-layout.ts";
 export * from "./thread/pending.ts";
 export * from "./thread/math-delims.ts";
@@ -54,6 +72,10 @@ export * from "./thread/session-navigation.ts";
 export * from "./settings/auth-keys.ts";
 // keyboard.ts: the shortcut registry + binding normalization (pure, browser-safe).
 export * from "./ui/keyboard.ts";
+export * from "./ui/bar-eye.ts";
+export * from "./ui/bar-geometry.ts";
+export * from "./ui/bar-visibility.ts";
+export * from "./thread/home-thread.ts";
 // Pure, browser-safe.
 // thread-adapter.ts: the ConsoleClient (@wolfpack/client) ↔ session-model
 // seam — ThreadEvent → wire events, ThreadMessage → native record. Pure.
@@ -65,6 +87,11 @@ export * from "./thread/reply-notify.ts";
 
 // chat-bar.ts: the floating chat bar's attached-thread model + switcher list. Pure.
 export * from "./thread/chat-bar.ts";
+export * from "./thread/den-strip.ts";
+export * from "./thread/page-pending.ts";
+// bar-icon.ts: the collapsed chat icon's position, clamping, edge snapping and drag threshold. Pure.
+export * from "./thread/bar-icon.ts";
+export * from "./thread/phone-viewport.ts";
 export * from "./graph/graph-layout.ts";
 export * from "./thread/thread-cards.ts";
 export * from "./thread/tool-rows.ts";
@@ -76,7 +103,6 @@ export * from "./graph/graph-activity.ts";
 export * from "./graph/kb-graph-model.ts";
 export * from "./graph/graph-persistence.ts";
 export * from "./graph/graph-pane.ts";
-export * from "./kb/kb-activity-model.ts";
 export * from "./kb/entry-view.ts";
 export * from "./work/work-view.ts";
 export * from "./kb/item-document.ts";
@@ -85,6 +111,7 @@ export * from "./kb/topics-model.ts";
 export * from "./ui/panel-host.ts";
 export * from "./work/task-graph.ts";
 export * from "./work/task-graph-layout.ts";
+export * from "./work/task-progress.ts";
 export * from "./work/feature-progress.ts";
 export { coalescedRefresh } from "./ui/coalesced-refresh.ts";
 export * from "./thread/thread-lists.ts";
@@ -101,7 +128,7 @@ export * from "./settings/wolf-settings-form.ts";
 export * from "./pack/pack-sections.ts";
 export type { Tone, HealthLink, HealthSnapshotView, InventoryRowView, InventoryState } from "./pack/pack-health-view.ts";
 export { ageText, BACK_MS, packSummary } from "./pack/pack-health-view.ts";
-export { groupByHost } from "./pack/pack-hosts.ts";
+export { groupByHost, hostId } from "./pack/pack-hosts.ts";
 export type { HostInfo, HostCard } from "./pack/pack-hosts.ts";
 export { createHealthConnection } from "./pack/pack-health-connection.ts";
 export type { HealthConnectionDeps } from "./pack/pack-health-connection.ts";
@@ -116,7 +143,7 @@ export * from "./pack/wolves-model.ts";
 export * from "./pack/wolf-prompt-scopes.ts";
 export * from "./pack/wolf-path.ts";
 export { buildGraphs, type FlowRow, type PromptGraph } from "./settings/prompt-flows.ts";
-export { updateWarnings, updateFinished, updateOffered, updateOutcome, updateQuestion } from "./pack/pack-health-view.ts";
+export { behindFromInventory, updateWarnings, updateFinished, updateOffered, updateOutcome, updateQuestion, rollbackOffered, rollbackOutcome, rollbackQuestion } from "./pack/pack-health-view.ts";
 export type { HealthActionsView, UpdateUnitView } from "./pack/pack-health-view.ts";
 // Named re-exports so components/ and app/ import through the barrel (import/no-restricted-paths).
 export { RELAY_ATTACHMENT_BYTES } from "./thread/attachment-budget.ts";
@@ -143,3 +170,6 @@ export {
 } from "./ui/hub-auth.ts";
 export { EVENT_LABEL, parseSubagentMessage, resolveChild } from "./thread/subagent-message.ts";
 export type { SubagentOrigin } from "./thread/subagent-message.ts";
+export * from "./graph/live/thread-key.ts";
+export * from "./graph/live/focus.ts";
+export * from "./thread/wolf-color.ts";

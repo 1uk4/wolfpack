@@ -1,5 +1,6 @@
 /** Pack health view model (work-wolfpack-6imFEq7): pure wording and colour for the sidebar bar and the health modal. */
 import type { HostCard, HostInfo } from "./pack-hosts.ts";
+import type { UpdateState } from "@wolfpack/protocol/update-state";
 
 export type HealthStatus = "ok" | "degraded" | "recovering" | "down" | "frozen" | "restarting" | "unknown";
 export type Tone = "red" | "amber" | "grey" | "green";
@@ -37,6 +38,7 @@ export interface HealthLink {
 /** What the console offers besides restart (src/server/pack/pack-health.ts HealthActions; absent from older servers). */
 export interface HealthActionsView {
 	systemd: boolean;
+	macUpdate?: boolean;
 	rollback: { service: string; from: string | null; to: string | null; last?: { result: string; exitStatus: number | null; at: string | null } | null }[];
 }
 
@@ -113,7 +115,7 @@ export function serviceCards(links: HealthLink[], actions: HealthActionsView | u
 			running: component === "console" ? (rb?.from ?? selfVersion) : (ls[0]?.version ?? null),
 			latest: unit?.to ?? null,
 			tone: component === "console" ? "green" : ls.length ? worst : "grey",
-			canUpdate: systemd && !!unit,
+			canUpdate: (systemd || !!actions?.macUpdate) && !!unit,
 			rollbackTo: systemd && rb && rollbackOffered(rb) ? rb.to : null,
 		};
 	});
@@ -147,9 +149,24 @@ export interface InventoryRowView {
 	uptimeS?: number;
 	lagMs?: number;
 	responseMs?: number;
+	/** A workerd row only: the host updater is failed or installing (reported by that machine's workerd). */
+	updateState?: UpdateState;
 	ageS: number;
 	/** The channel's newer version when this row is behind. */
 	latest: string | null;
+}
+
+/**
+ * Components of one machine that the hub inventory says are behind (a row with `latest`): wolfd and workerd, one per component (the
+ * first row names the version), skipping the components `have` already lists (from /api/updates or the update units).
+ */
+export function behindFromInventory(rows: { kind: string; version?: string; latest?: string | null }[], have: readonly string[] = []): { component: "wolfd" | "workerd"; from: string | null; to: string }[] {
+	const out: { component: "wolfd" | "workerd"; from: string | null; to: string }[] = [];
+	for (const r of rows) {
+		if ((r.kind !== "wolfd" && r.kind !== "workerd") || !r.latest || have.includes(r.kind) || out.some((o) => o.component === r.kind)) continue;
+		out.push({ component: r.kind, from: r.version ?? null, to: r.latest });
+	}
+	return out;
 }
 
 /** What the console knows about its own machine: its channel, the newer versions its update units name, and the console's own version. */
@@ -435,7 +452,7 @@ type UpdateLast = { result: string; exitStatus: number | null; at: string | null
 
 /** Update is offered only under systemd and when at least one component has a newer stable release. */
 export function updateOffered(actions: HealthActionsView | undefined, units: UpdateUnitView[]): boolean {
-	return !!actions?.systemd && units.length > 0;
+	return (!!actions?.systemd || !!actions?.macUpdate) && units.length > 0;
 }
 
 /** The confirm text: `current → target` per unit, and the warning that hubd and the console restart. */
@@ -445,9 +462,10 @@ export function updateQuestion(units: UpdateUnitView[]): string {
 }
 
 /** scripts/auto-update.mjs `run --now` exit codes the owner can act on: 3 kill switch, 4 lock held; 203 is systemd's "cannot exec". */
-const UPDATE_EXIT_TEXT: Record<number, string> = { 3: "auto-update is switched off on the host (kill switch)", 4: "another update run holds the lock", 203: "update script missing on the host" };
+const UPDATE_EXIT_TEXT: Record<number, string> = { 3: "Auto-update is switched off on this machine.", 4: "Another update is already running.", 203: "The update script is missing on this machine." };
 
-const UPDATE_RESULT_TEXT: Record<string, string> = { exec: "update script missing on the host", assert: "update script missing on the host", timeout: "timed out", signal: "killed", "core-dump": "crashed", "start-limit-hit": "started too often" };
+const UPDATE_DEFAULT_TEXT = "The update did not finish.";
+const UPDATE_RESULT_TEXT: Record<string, string> = { exec: "The update script is missing on this machine.", assert: "The update script is missing on this machine.", timeout: "It took too long.", signal: "It was stopped.", "core-dump": "It crashed.", "start-limit-hit": "It was started too often." };
 
 /**
  * Whether an update sent from this page has finished, read off wolfpack-auto-update-now's last run. `sentAfter`: the `last.at` seen when it
@@ -457,9 +475,9 @@ export function updateFinished(last: UpdateLast | null | undefined, sentAfter: s
 	if (!last || last.result === "running" || !last.at) return null;
 	if (sentAfter !== null && Date.parse(last.at) <= Date.parse(sentAfter)) return null;
 	// `unitsBehind`: components still behind in the poll that reported this run. An ok exit that left some behind changed nothing.
-	if (last.result === "success" && last.exitStatus === 0) return unitsBehind > 0 ? { ok: false, message: "Nothing changed — see Logs" } : { ok: true };
-	const why = last.result === "exit-code" && last.exitStatus !== null ? (UPDATE_EXIT_TEXT[last.exitStatus] ?? `exit ${last.exitStatus}`) : (UPDATE_RESULT_TEXT[last.result] ?? last.result);
-	return { ok: false, message: `Update failed (${why}) — see Logs` };
+	if (last.result === "success" && last.exitStatus === 0) return unitsBehind > 0 ? { ok: false, message: "Update failed: Nothing changed." } : { ok: true };
+	const why = last.result === "exit-code" && last.exitStatus !== null ? (UPDATE_EXIT_TEXT[last.exitStatus] ?? UPDATE_DEFAULT_TEXT) : (UPDATE_RESULT_TEXT[last.result] ?? UPDATE_DEFAULT_TEXT);
+	return { ok: false, message: `Update failed: ${why}` };
 }
 
 /** What the button shows after POST /api/health/update (`body` its JSON when read). */
@@ -469,9 +487,9 @@ export function updateOutcome(status: number, retryAfter: string | null, body?: 
 	if (status === 401) return { kind: "error", message: SIGN_IN };
 	if (status === 409 && (body as { code?: unknown } | null | undefined)?.code === "running") return { kind: "error", message: "An update is already running" };
 	if (status === 409) return { kind: "error", message: machine ? `Already up to date on ${machine}` : "Already up to date" };
-	if (status === 502) return { kind: "error", message: "systemctl refused the update (is the update unit and polkit rule installed?)" };
-	if (status === 0) return { kind: "error", message: "Console unreachable; update not sent" };
-	return { kind: "error", message: `Update failed (HTTP ${status})` };
+	if (status === 502) return { kind: "error", message: "Update failed: This machine needs its update service reinstalled." };
+	if (status === 0) return { kind: "error", message: "Update failed: Couldn't reach the console, so nothing was sent." };
+	return { kind: "error", message: "Update failed: The console answered with an error." };
 }
 
 /** How long "back" shows after a link returns to ok. */
@@ -528,7 +546,7 @@ export function updateWarnings(rows: WarnRow[], nowMs: number): string[] {
 		else if (u.stale && u.lastCheck && !seen.has(host)) {
 			const min = Math.max(0, Math.floor((nowMs - Date.parse(u.lastCheck)) / 60_000));
 			const age = min < 60 ? `${min}m` : min < 48 * 60 ? `${Math.floor(min / 60)}h` : `${Math.floor(min / 1440)}d`;
-			seen.set(host, `Auto-update hasn't run on ${host} for ${age} — see deploy/auto-update/RUNBOOK.md`);
+			seen.set(host, `Auto-update hasn't run on ${host} for ${age}. Its update timer may have stopped; check the machine.`);
 		}
 	}
 	return [...seen.values()];

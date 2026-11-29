@@ -9,6 +9,7 @@ export * from "./kb/graph-positions.ts";
 export * from "./response-cache.ts";
 export * from "./settings/stores.ts";
 export { readRenderSettings, writeRenderSettings } from "../store/render-settings.ts";
+export { readGraphGroups, writeGraphGroups } from "../store/graph-groups.ts";
 // The settings record + prompt overrides (settings-storage wave, 2026-09-19).
 // The *Record aliases keep the app/api/settings routes explicit about which
 // seam they touch (the raw record, not the chat-section convenience view).
@@ -28,9 +29,11 @@ export * from "./settings/model-catalog.ts";
 export * from "./thread/console-client.ts";
 export * from "./thread/thread-api.ts";
 export * from "./kb/memory-api.ts";
-export * from "./kb/kb-activity-api.ts";
+export * from "./kb/render-settings-api.ts";
+export * from "./kb/groups-api.ts";
 export * from "./thread/needs-you-api.ts";
 export * from "./pack/devices-api.ts";
+export * from "./pack/presence-api.ts";
 export * from "./pack/machines-api.ts";
 export * from "./settings/prompts-api.ts";
 export * from "./settings/settings-overview-api.ts";
@@ -41,6 +44,7 @@ export * from "./pack/pack-health.ts";
 export * from "./pack/pack-actions.ts";
 export * from "./thread/session-witness.ts";
 export * from "./pack/domains-api.ts";
+export * from "./pack/live-activity-api.ts";
 export * from "./pack/keys-api.ts";
 export * from "./pack/model-options.ts";
 export * from "./work/approvals-api.ts";
@@ -49,3 +53,4 @@ export { attachmentLimit } from "./thread/attachment-limit.ts";
 export { createSubscriptionHandler } from "./pack/subscription-api.ts";
 export { hubPublicUrl } from "./pack/hub-public-url.ts";
 export { createUpdatesHandler } from "./pack/updates-api.ts";
+export { createReleaseNotes } from "./pack/release-notes.ts";

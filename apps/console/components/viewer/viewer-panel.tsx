@@ -6,6 +6,7 @@ import { ViewerActionsContext } from "./viewer-actions";
 import { pinView, unpinView, usePinnedViews } from "@/components/thread/pin-store";
 import { viewKey, type ViewDescriptor } from "./view-descriptor";
 import { Button } from "@/components/ui/button";
+import { ZC } from "@/lib/z-layers";
 import { usePanelHost, usePanelState } from "@/components/shell/panel-host";
 import "./register-renderers";
 import { getViewRenderer } from "./registry";
@@ -40,7 +41,7 @@ export function PinViewButton({ threadId, descriptor, title }: { threadId: strin
  * The thread page's right-hand viewer: a 480px column on md+, a full-screen sheet below. One right column at a time:
  * opening it closes the status (memory) panel, and opening that panel closes the viewer (the stack is kept).
  */
-export function ViewerPanel(props: ({ wolf: string; threadId: string } | { host: ViewerHost }) & { fill?: boolean; headerExtra?: ReactNode }) {
+export function ViewerPanel(props: ({ wolf: string; threadId: string } | { host: ViewerHost }) & { fill?: boolean; headerExtra?: ReactNode; /** The panel's root element (null on unmount): the chat bar centres on it in viz mode. */ panelRef?: (el: HTMLElement | null) => void }) {
 	const viewerHost = "host" in props ? props.host : threadHost(props.wolf, props.threadId);
 	const [wolf, threadId] = hostStoreArgs(viewerHost);
 	const v = useViewer(wolf, threadId);
@@ -114,7 +115,8 @@ export function ViewerPanel(props: ({ wolf: string; threadId: string } | { host:
 	const title = top.title ?? titles[key] ?? top.id;
 	return (
 		<aside
-			className={`relative flex ${props.fill ? "min-w-0 flex-1" : "w-[480px] shrink-0"} flex-col border-l border-border bg-background text-sm max-md:fixed max-md:inset-0 max-md:z-[60] max-md:w-full max-md:border-l-0 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]`}
+			ref={props.panelRef}
+			className={`relative flex ${props.fill ? "min-w-0 flex-1" : "w-[480px] shrink-0"} flex-col border-l border-border bg-background text-sm max-md:fixed max-md:inset-0 ${ZC.viewerPhone} max-md:w-full max-md:border-l-0 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]`}
 			data-testid="viewer-panel"
 			data-kind={top.kind}
 			data-fill={props.fill ? "true" : undefined}
@@ -175,7 +177,7 @@ export function ViewerPanel(props: ({ wolf: string; threadId: string } | { host:
 					<XIcon />
 				</Button>
 			</div>
-			<div className="min-h-0 flex-1 overflow-y-auto" data-testid="viewer-body" style={props.fill ? { paddingBottom: "calc(var(--chat-bar-h, 0px) + 1rem)" } : undefined}>
+			<div className="min-h-0 flex-1 overflow-y-auto" data-testid="viewer-body" style={props.fill && top.kind !== "frame" ? { paddingBottom: "calc(var(--chat-bar-h, 0px) + 1rem)" } : undefined}>
 				<ViewerActionsContext.Provider value={actions}>
 					<Renderer key={key} descriptor={top} wolf={viewerHost.id.startsWith("thread:") ? wolf : undefined} onPush={v.pushView} onTitle={(t) => onTitle(key, t)} onClose={closeViewer} />
 				</ViewerActionsContext.Provider>

@@ -26,13 +26,13 @@
  * `/?focus=<nodeId>` URL param goes through it.
  */
 
-import type { DepRouteSelection } from "@/src/core";
-import { reconcileCursor, rawWorkId, routeForNode, toRouteSelection } from "@/src/core";
+import type { DepRouteSelection, ThreadsByWolf } from "@/src/core";
+import { reconcileCursor, rawWorkId, routeForNode, pickOwnerWolf, threadForWorkNode, toRouteSelection } from "@/src/core";
 import { startCursor, type RouteCursor } from "@/src/core";
 import type { RouteNavModel } from "./graph-route-nav.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { SearchIcon, WaypointsIcon } from "lucide-react";
+import { EyeOffIcon, HomeIcon, SearchIcon, WaypointsIcon } from "lucide-react";
 import {
 	GRAPH_CAMERA_KEY,
 	describeNode,
@@ -46,18 +46,45 @@ import {
 	type Position,
 } from "@/src/core";
 import { GraphCanvasRenderer } from "./graph-canvas.ts";
+import { LiveGraphLayer } from "./live/live-layer";
+import { ActivityFeed } from "./live/activity-feed";
+import { ActivityToggle } from "./live/activity-toggle";
+import { useActivityPanel } from "./live/activity-panel-store";
+import { useWide } from "@/components/chat-bar/chat-bar";
+import { liveSettingsOf } from "./live/live-overlay";
+import { LiveErrorBoundary } from "./live/live-error-boundary";
 import { GraphPane } from "./graph-pane.tsx";
 import { GraphSettingsControl } from "./graph-settings-panel.tsx";
+import { useGraphGroups } from "./use-graph-groups";
+import type { GraphGroups } from "@/src/core";
 import { useWorkReader } from "../work/work-reader.tsx";
 import { Hint } from "@/components/ui/hint";
 import { dataStore, entryIdOfNode } from "@/src/core";
+import { useAttachedThread } from "@/components/chat-bar/attached-thread";
 import { useOpenView, type OpenViewFn } from "@/components/viewer/viewer-context";
+import { GraphSearch, type SearchRow } from "./graph-search";
+import { fetchKbGraph } from "@/components/kb/kb-client";
+import type { KbGraphNode } from "@/src/core";
 
 /** What a click on a map node does: ANY work node (collapsed features included) only opens the reader; the graph's selection,
  *  route, camera and pane are untouched. Anything else (KB entries, the factory...) selects into the side pane. */
 export function nodeClickAction(nodeId: string): { kind: "open-work"; id: string } | { kind: "select" } {
 	const raw = rawWorkId(nodeId);
 	return raw ? { kind: "open-work", id: raw } : { kind: "select" };
+}
+
+/** A feature or task node also attaches the floating chat to its feature's thread (no navigation); true when it did. With no thread the chat stays. */
+export function attachWorkNodeThread(
+	graph: Pick<KbGraph, "nodes" | "edges">,
+	nodeId: string,
+	threads: ThreadsByWolf,
+	attach: (ref: { wolf: string; threadId: string }) => void,
+	preferWolf?: string | null,
+): boolean {
+	const t = threadForWorkNode(graph, nodeId, threads, preferWolf);
+	if (!t) return false;
+	attach(t);
+	return true;
 }
 
 /** A click on a KB entry node opens the entry in the page viewer (true); any other node, or no viewer host, is not handled (false). */
@@ -69,6 +96,9 @@ export function openNodeInViewer(nodeId: string, open: OpenViewFn | null): boole
 
 /** The default node look when a node carries no colour of its own. */
 const NODE_COLOR_TOKEN = "--primary";
+/** The controls container leaves this much room on its left for the sidebar handle (graph-home.tsx draws it at the left edge, with the KB label beside it), so the two never overlap. A literal class: Tailwind only sees whole strings. */
+// Fit and Settings hit area (before:-inset-[5px]): 36px border-box = 34px padding box; +5px a side = 44px.
+const CHROME_LEFT_GUTTER = "left-[5rem]";
 
 type RenderSettings = GraphRenderSettings;
 
@@ -122,8 +152,20 @@ export function GraphChromeRow({
 	settings,
 	changeSettings,
 	domains = [],
+	groups,
+	changeGroups,
+	onHome,
+	searchNodes = [],
+	extraNodes,
+	onPick = () => {},
 }: {
+	/** The nodes on the canvas, and searchable nodes that are not (archived work). */
+	searchNodes?: readonly KbGraphNode[];
+	extraNodes?: readonly KbGraphNode[];
+	onPick?: (row: SearchRow) => void;
 	isEmpty: boolean;
+	/** Recentre and fit the whole graph. */
+	onHome?: () => void;
 	query: string;
 	onQuery: (v: string) => void;
 	/** The search panel's "No matching nodes." note (computed by the
@@ -133,35 +175,57 @@ export function GraphChromeRow({
 	settings: GraphRenderSettings;
 	changeSettings: (update: (cur: RenderSettings) => RenderSettings) => void;
 	domains?: KbGraph["domains"];
+	/** Visual domain groups and their editor (work-wolfpack-FnzgC6g); absent = no Groups section. */
+	groups?: GraphGroups;
+	changeGroups?: (update: (cur: GraphGroups) => GraphGroups) => void;
 }) {
+	// On a phone the open Activity sheet covers the bottom corner: the corner buttons step aside (the sheet has its own close).
+	const wide = useWide();
+	const sheetOpen = !wide && useActivityPanel().open;
 	return (
 		<>
 			{!isEmpty && (
-				<div className="graph-chrome-fade-in w-56 min-w-0 shrink rounded-xl border bg-card/85 px-1 py-[3px] shadow-lg backdrop-blur">
+				// On a phone the box is an icon; no blur on the wrapper there (backdrop-filter would trap the fixed sheet).
+				<div className={wide ? "graph-chrome-fade-in w-56 min-w-0 shrink rounded-xl border bg-card/85 px-1 py-[3px] shadow-lg backdrop-blur" : "graph-chrome-fade-in"}>
 					<Hint
 						// ⌘F focuses node search (surface-scoped registry action).
 						label="Search nodes"
 						action="find"
 						side="bottom"
 					>
-						<div className="relative">
-							<SearchIcon className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-							<input
-								ref={searchInputRef}
-								value={query}
-								onChange={(e) => onQuery(e.target.value)}
-								placeholder="Search nodes…"
-								aria-label="Search nodes"
-								spellCheck={false}
-								className="h-7 w-full rounded-lg border bg-background pl-8 text-xs outline-none placeholder:text-muted-foreground focus:border-ring"
-							/>
-						</div>
+						<GraphSearch query={query} onQuery={onQuery} nodes={searchNodes} extraNodes={extraNodes} onPick={onPick} inputRef={searchInputRef} narrow={!wide} />
 					</Hint>
 					{noMatch && <div className="px-1.5 pt-1 text-[11px] text-muted-foreground">No matching nodes.</div>}
 				</div>
 			)}
-			<div className="graph-chrome-fade-in flex shrink-0 items-center gap-2">
-				<GraphSettingsControl settings={settings} changeSettings={changeSettings} domains={domains} />
+			<div className={`graph-chrome-fade-in pointer-events-auto absolute bottom-0 right-0 flex shrink-0 items-center gap-2 ${sheetOpen ? "hidden" : ""}`}>
+				{!isEmpty && liveSettingsOf(settings).enabled && <ActivityToggle />}
+				{!isEmpty && onHome && (
+					<Hint label="Fit graph in view" side="top">
+						<button
+							type="button"
+							onClick={onHome}
+							aria-label="Fit graph in view"
+							className="relative flex size-9 items-center justify-center rounded-xl border bg-card/85 shadow-lg backdrop-blur transition-colors before:absolute before:-inset-[5px] before:content-[''] hover:bg-accent"
+						>
+							<HomeIcon className="size-4" />
+						</button>
+					</Hint>
+				)}
+				<Hint label="Private" side="top">
+					<button
+						type="button"
+						aria-label="Private"
+						aria-pressed={settings.privateView}
+						onClick={() => changeSettings((cur) => ({ ...cur, privateView: !cur.privateView }))}
+						className={`relative flex size-9 items-center justify-center rounded-xl border bg-card/85 shadow-lg backdrop-blur transition-colors before:absolute before:-inset-[5px] before:content-[''] hover:bg-accent ${
+							settings.privateView ? "border-primary text-primary" : "text-muted-foreground hover:text-foreground"
+						}`}
+					>
+						<EyeOffIcon className="size-4" />
+					</button>
+				</Hint>
+				<GraphSettingsControl settings={settings} changeSettings={changeSettings} domains={domains} groups={groups} changeGroups={changeGroups} />
 			</div>
 		</>
 	);
@@ -177,6 +241,7 @@ export function GraphView({
 	onFocusHandled,
 	controllerRef,
 	route = null,
+	embedded = false,
 }: {
 	graph: KbGraph;
 	settings: GraphRenderSettings;
@@ -188,10 +253,14 @@ export function GraphView({
 	controllerRef?: React.MutableRefObject<GraphViewController | null>;
 	/** An externally supplied route; the selected node's own route wins. */
 	route?: DepRouteSelection | null;
+	/** A panel inside another page (KB activity), not the page itself: fits to its own container, leaves the saved camera alone, keeps clear of the phone back button. */
+	embedded?: boolean;
 }) {
 	const containerRef = useRef<HTMLDivElement | null>(null);
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 	const rendererRef = useRef<GraphCanvasRenderer | null>(null);
+	/** The same renderer as state, so the live layer (a child) attaches once it exists. */
+	const [liveRenderer, setLiveRenderer] = useState<GraphCanvasRenderer | null>(null);
 	const [selected, setSelected] = useState<Selection | null>(null);
 	const graphRef = useRef(graph);
 	graphRef.current = graph;
@@ -199,6 +268,12 @@ export function GraphView({
 	const reader = useWorkReader();
 	const openWorkRef = useRef(reader.open);
 	openWorkRef.current = reader.open;
+	// Private view: a node click shows the redacted card, never the reader or viewer with the real page.
+	const privateRef = useRef(settings.privateView);
+	privateRef.current = settings.privateView;
+	const attachApi = useAttachedThread();
+	const attachApiRef = useRef(attachApi);
+	attachApiRef.current = attachApi;
 	const openView = useOpenView();
 	const openViewRef = useRef(openView);
 	openViewRef.current = openView;
@@ -214,7 +289,8 @@ export function GraphView({
 		return () => window.removeEventListener("wolfpack:kbd-find", onFind);
 	}, []);
 
-	const canvasData = useMemo(() => toCanvasData(graph, { groupBy: settings.groupBy }), [graph, settings.groupBy]);
+	const groupState = useGraphGroups();
+	const canvasData = useMemo(() => toCanvasData(graph, { groupBy: settings.groupBy, groups: groupState.groups }), [graph, settings.groupBy, groupState.groups]);
 	const visibleIds = useMemo(() => visibleNodeIds(graph.nodes, query), [graph, query]);
 	const isEmpty = graph.nodes.length === 0;
 
@@ -263,6 +339,7 @@ export function GraphView({
 		// (zoom AND pan, per-device in localStorage). Absent or corrupt →
 		// null → the renderer fits on first open.
 		let initialCamera: { k: number; x: number; y: number } | null = null;
+		if (!embedded)
 		try {
 			initialCamera = parseCamera(localStorage.getItem(GRAPH_CAMERA_KEY));
 		} catch {
@@ -273,6 +350,7 @@ export function GraphView({
 		let cameraTimer: ReturnType<typeof setTimeout> | null = null;
 		let lastCamera: { k: number; x: number; y: number } | null = null;
 		const writeCamera = (t: { k: number; x: number; y: number }) => {
+			if (embedded) return; // the /graph page owns the saved camera
 			try {
 				localStorage.setItem(GRAPH_CAMERA_KEY, JSON.stringify(t));
 			} catch {
@@ -292,7 +370,12 @@ export function GraphView({
 			{
 				onSelect: (nodeId) => {
 					const act = nodeClickAction(nodeId);
-					if (act.kind === "open-work") openWorkRef.current(act.id); // the reader only: no selection, route or camera change
+					if (privateRef.current) setSelected({ id: nodeId });
+					else if (act.kind === "open-work") {
+						openWorkRef.current(act.id); // the reader: no selection, route or camera change
+						const chat = attachApiRef.current;
+						if (chat) attachWorkNodeThread(graphRef.current, nodeId, chat.threads, chat.attach, pickOwnerWolf(chat.wolves)); // and the floating chat follows the feature
+					}
 					else if (!openNodeInViewer(nodeId, openViewRef.current)) setSelected({ id: nodeId });
 				},
 				onStageClick: () => setSelected(null),
@@ -308,8 +391,11 @@ export function GraphView({
 			initialCamera,
 		);
 		rendererRef.current = renderer;
+		if (embedded) renderer.setAutoFit(true);
+		setLiveRenderer(renderer);
 		return () => {
 			rendererRef.current = null;
+			setLiveRenderer(null);
 			// Flush a pending camera write so an unmount <250ms after a move
 			// still persists the user's last standpoint.
 			if (cameraTimer && lastCamera) {
@@ -319,7 +405,8 @@ export function GraphView({
 			}
 			renderer.destroy();
 		};
-	}, [isEmpty]);
+		// `embedded` is fixed for a mounted view (a panel inside another page vs /graph); listing it only satisfies the lint.
+	}, [isEmpty, embedded]);
 
 	// Feed #1 — data: nodes (with positions + styles), edges, glow groups,
 	// resolved colours. A new payload keeps every position the renderer
@@ -330,7 +417,7 @@ export function GraphView({
 		if (!renderer || isEmpty || !storedLoaded) return;
 		const known = renderer.positions();
 		for (const [id, p] of storedRef.current) if (!known.has(id)) known.set(id, p);
-		const { positions, added } = resolvePositions(canvasData.nodes, canvasData.edges, known, { clusters: canvasData.clusters, depSprings: { edges: canvasData.depSprings }, linkLengths: canvasData.linkLengths });
+		const { positions, added } = resolvePositions(canvasData.nodes, canvasData.edges, known, { clusters: canvasData.clusters, groups: canvasData.groups, depSprings: { edges: canvasData.depSprings }, linkLengths: canvasData.linkLengths });
 		if (added.length > 0) {
 			const batch: Record<string, Position> = {};
 			for (const id of added) {
@@ -348,6 +435,7 @@ export function GraphView({
 			linkLengths: canvasData.linkLengths,
 			clusters: canvasData.clusters,
 			subClusters: canvasData.subClusters,
+			groups: canvasData.groups,
 			depths: canvasData.depths,
 			colors: {
 				node: tokenHex(NODE_COLOR_TOKEN),
@@ -384,6 +472,11 @@ export function GraphView({
 	}, [graph, selectedRoute, selectedId, cursor]);
 	const activeRoute = routeSelection ?? route;
 
+	// The selected node keeps its label and its parent chain on the map.
+	useEffect(() => {
+		rendererRef.current?.setSelectedNode(selectedId);
+	}, [selectedId, canvasData, isEmpty, storedLoaded]);
+
 	// Route selection: just marks the frame dirty (like settings).
 	useEffect(() => {
 		rendererRef.current?.setRoute(activeRoute);
@@ -415,13 +508,30 @@ export function GraphView({
 		rendererRef.current?.setSettings(deferredSettings);
 	}, [deferredSettings, isEmpty]);
 
-	// Feed #3 — visibility: hidden nodes drop out of rendering, picking,
-	// hover, AND labels; edges drop when either endpoint is hidden.
+	// Feed #3 — search: matches stay bright, everything else (nodes, edges, labels) dims to 20%.
+	// Nothing is hidden, so an open card and the selection ring survive a search.
 	useEffect(() => {
-		rendererRef.current?.setVisible(query.trim() ? visibleIds : null);
-		// The open detail card cannot outlive its node's visibility.
-		setSelected((sel) => (sel && visibleIds.has(sel.id) ? sel : null));
-	}, [visibleIds, query]);
+		rendererRef.current?.setHighlight(query.trim() ? visibleIds : null);
+	}, [visibleIds, query, isEmpty]);
+
+	// Archived work is dropped from the graph payload unless its layer is on, so the search reads it
+	// from an unfiltered copy of the same graph endpoint (fetched once, on the first search).
+	const [archivedNodes, setArchivedNodes] = useState<KbGraphNode[]>([]);
+	const wantsArchived = query.trim() !== "";
+	useEffect(() => {
+		if (!wantsArchived) return;
+		let live = true;
+		void fetchKbGraph({ archivedWork: true }, 60_000).then((r) => {
+			if (live && r.ok) setArchivedNodes(r.data.nodes.filter((n) => n.kind === "work")); // archived AND graduated/shipped (stage is not "archived" for those)
+		});
+		return () => {
+			live = false;
+		};
+	}, [wantsArchived]);
+	const openWorkInViewer = useCallback((fullId: string) => {
+		const open = openViewRef.current;
+		return !!open && open.canOpen("work") && open({ kind: "work", id: fullId });
+	}, []);
 
 	// Feed #4/#5 — region and physics tuning (physics rebuilds the live sim
 	// in place: drag pins survive, a mid-settle change re-anneals).
@@ -466,13 +576,8 @@ export function GraphView({
 	// the focus actually landed (or the retries ran out).
 	const onFocusHandledRef = useRef(onFocusHandled);
 	onFocusHandledRef.current = onFocusHandled;
-	const hiddenBySearch = !!focusId && query.trim() !== "" && !visibleIds.has(focusId);
 	useEffect(() => {
 		if (!focusId || isEmpty || !storedLoaded) return;
-		if (hiddenBySearch) {
-			setQuery("");
-			return;
-		}
 		let frames = 0;
 		let raf = 0;
 		const attempt = () => {
@@ -488,7 +593,14 @@ export function GraphView({
 		};
 		attempt();
 		return () => cancelAnimationFrame(raf);
-	}, [focusId, isEmpty, storedLoaded, canvasData, hiddenBySearch]);
+	}, [focusId, isEmpty, storedLoaded, canvasData]);
+
+	// A search result: fly to it when it is on the canvas; archived work that is not opens in the viewer.
+	const pickResult = useCallback((row: SearchRow) => {
+		if (row.onGraph && focusNodeRef.current(row.id)) return;
+		if (row.fullId && openWorkInViewer(row.fullId)) return;
+		if (row.fullId) setSelected({ id: row.id });
+	}, [openWorkInViewer]);
 
 	// The pane's details follow the route cursor's node (when a route is selected).
 	const card = useMemo(
@@ -529,6 +641,10 @@ export function GraphView({
 						{/* THE single canvas: every layer (regions, edges, nodes, both
 						    label systems, hover) draws into it, once per frame. */}
 						<canvas ref={canvasRef} className="block h-full w-full touch-none" />
+						<LiveErrorBoundary>
+							<LiveGraphLayer renderer={liveRenderer} settings={settings} />
+							<ActivityFeed renderer={liveRenderer} settings={settings} />
+						</LiveErrorBoundary>
 					</div>
 				)}
 
@@ -537,17 +653,23 @@ export function GraphView({
 				    ignores z-index, so without an explicit carve-out the controls
 				    were unclickable in the desktop app. The row NEVER wraps; in
 				    narrow windows the search shrinks. */}
-				<div className="wp-no-drag wp-wco-floating absolute right-2 top-2 z-10 flex max-w-[calc(100%-5.5rem)] flex-col items-end gap-2">
-					<div className="relative z-20 flex min-w-0 items-start gap-2">
+				<div className={`wp-no-drag wp-wco-floating pointer-events-none absolute ${CHROME_LEFT_GUTTER} ${embedded ? "max-md:left-[4rem]" : ""} right-2 top-2 bottom-[calc(var(--chat-bar-top,0px)+12px)] z-10 flex flex-col items-end gap-2`}>
+					<div className="pointer-events-auto z-20 flex min-w-0 items-start gap-2">
 						<GraphChromeRow
 							isEmpty={isEmpty}
 							query={query}
 							onQuery={setQuery}
-							noMatch={!isEmpty && visibleIds.size === 0 && query.trim() !== ""}
+							noMatch={false}
+							searchNodes={graph.nodes}
+							extraNodes={archivedNodes}
+							onPick={pickResult}
 							searchInputRef={searchInputRef}
 							settings={settings}
 							changeSettings={changeSettings}
 							domains={graph.domains}
+							groups={groupState.groups}
+							changeGroups={groupState.changeGroups}
+							onHome={() => rendererRef.current?.fit()}
 						/>
 					</div>
 				</div>
@@ -556,6 +678,7 @@ export function GraphView({
 			{selected && card && !isEmpty && (
 				<GraphPane
 					card={card}
+					privateView={settings.privateView}
 					routeNav={routeNav}
 					onClose={() => setSelected(null)}
 					onFocus={(ids) => focusNodes(ids, card.id)}

@@ -56,11 +56,20 @@ import { select } from "d3-selection";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import { buildDepDrawList, type DepArrow, type DepRouteSelection } from "@/src/core";
 import { DEP_COLORS, DEP_STYLE, DEP_SPRING_STRENGTH, ROUTE_DONE_COLOR } from "@/src/core";
+import { redactLines } from "@/src/core";
+import { isMotionReduced, type MotionMode } from "@/src/core";
+import { recentreCamera, recentreOffset } from "@/src/core";
 import type { Simulation, SimulationLinkDatum } from "d3-force";
 import type { Pt } from "./cluster-geometry.ts";
+import { LabelPass, type GroupTitle } from "./label-pass.ts";
+import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "./group-regions.ts";
+import { DEFAULT_RENDER_SETTINGS, effectiveZoom, labelsOn, type LabelObstacle } from "@/src/core";
+const NO_OBSTACLES = { n: 0, sig: 0 };
+import type { LiveOverlay, OverlayHighlight, OverlayHit, OverlayHost } from "./live/live-overlay";
 import {
 	CHARGE_STRENGTH,
 	CLUSTER_PULL_STRENGTH,
+	GROUP_PULL_STRENGTH,
 	createGraphSimulation,
 	routeFilteredEdges,
 	routeDepSprings,
@@ -126,6 +135,15 @@ export interface CanvasCluster {
 	color: string;
 }
 
+/** One visual group: all its member node ids (layout pull) and the members per domain (the bubble). */
+export interface CanvasGroup {
+	id: string;
+	label: string;
+	color: string;
+	members: string[];
+	parts: string[][];
+}
+
 /** Theme colors, resolved to #rrggbb by the caller (canvas wants hex,
  *  and the renderer must not read CSS itself). */
 export interface CanvasColors {
@@ -152,6 +170,8 @@ export interface CanvasData {
 	/** Nested sub-halos (the Factory subtree), painted over the cluster
 	 *  regions in the same bitmap; no labels, no layout pull. */
 	subClusters?: CanvasCluster[];
+	/** Visual groups of domains: a big soft bubble behind the domain regions, a title, a gentle layout pull. */
+	groups?: CanvasGroup[];
 	colors: CanvasColors;
 	/** Body font family (labels must match the app typography). */
 	fontFamily: string;
@@ -170,11 +190,14 @@ export interface RendererCallbacks {
 	/** The live sim settled after a drag: commit the new rest state
 	 *  (the caller PUTs it to the positions store). */
 	onCommit: (positions: Record<string, Position>) => void;
+	/** Live overlay: the pointer is over a wolf / thread / subagent (null = left it). */
+	onOverlayHover?: (hit: OverlayHit | null) => void;
+	/** Live overlay: a click or tap (not a drag) landed on one. */
+	onOverlaySelect?: (hit: OverlayHit, pointerType: string) => void;
 }
 
 // ─── Constants (ported verbatim from the sigma view) ────────────────────────
 
-const LABEL_SIZE = 12; // the reference label size the wrap-width ratio is taken against
 const LABEL_WEIGHT = "500";
 
 /** Region (cluster) labels — wave 7's session names made the labels
@@ -253,7 +276,6 @@ export function wrapRegionLabel(
 	return lines;
 }
 
-const LABEL_MAX_WIDTH = 170; // wrap width at the reference label size, world units
 const LABEL_GAP = 2.9; // world units between node edge and first label line (the 2px-at-fit reference ÷ 0.69)
 const LABEL_LINE_HEIGHT = 1.3;
 /** The node→cluster label cross-fade spans gate × this (camera-ratio
@@ -284,6 +306,8 @@ const LIVE_ALPHA_DECAY = 0.05; // snappier anneal than the settle's 0.0228
 const DRAG_ALPHA_TARGET = 0.3; // d3-drag's own reheat constant
 const SIM_SETTLE_ALPHA = 0.005; // below this, the sim counts as settled
 const ROUTE_REHEAT_ALPHA = 0.3; // gentle reheat on route select/deselect (a drag's own level)
+/** Nodes, edges and labels that do not match the search draw at this opacity. */
+export const SEARCH_DIM = 0.2;
 const REST_DIM = 0.3; // the rest of the map while a route is selected
 const COMMIT_DEBOUNCE_MS = 250; // settle → ledger PUT delay (new drags cancel)
 
@@ -296,7 +320,17 @@ const COMMIT_DEBOUNCE_MS = 250; // settle → ledger PUT delay (new drags cancel
  *  the jagged close-up look), there is no border to lag behind, and a
  *  live-physics frame pays one tiny blit instead of 32 clusters × 4
  *  offset polygons re-rasterized at DPR 2 (the old GPU coil-whine). */
-const REGION_EVERY = 3; // live-sim frames: rebuild every Nth, blit the rest
+const EMPTY_TITLES: GroupTitle[] = [];
+const LABEL_MIN_SCREEN_PX = 6; // labels smaller than this on screen are skipped
+const LABEL_CULL_MARGIN = 150; // screen px around the viewport that still draws labels
+const SIM_FIELDS = new Set(["x", "y", "vx", "vy", "fx", "fy", "index"]); // mutated by the sim; not content
+const TOUCH_MAX_DPR = 2; // coarse-pointer (touch) devices render at most 2x
+
+/** devicePixelRatio, capped at 2 on touch devices (a 3x phone canvas costs 2.25x the fill for no visible gain). */
+function effectiveDpr(): number {
+	const raw = window.devicePixelRatio || 1;
+	return raw > TOUCH_MAX_DPR && window.matchMedia?.("(pointer: coarse)").matches ? TOUCH_MAX_DPR : raw;
+}
 
 
 
@@ -405,6 +439,52 @@ export function labelAlpha(
 	return clamp01(1 - (ratio - labelZoom) / span);
 }
 
+/**
+ * Section (cluster region tint + cluster label) opacity at a camera ratio.
+ * Sections fade IN as you zoom into them: 1 at/below labelZoom (zoomed in),
+ * 0 at labelZoom + span and beyond (zoomed out). Same threshold and smooth
+ * span as labelAlpha; before, sections used 1 - labelAlpha (the reverse).
+ */
+export function sectionAlpha(
+	ratio: number,
+	labelZoom: number,
+	span = labelZoom * LABELS_FADE_RATIO,
+): number {
+	return labelAlpha(ratio, labelZoom, span);
+}
+
+/**
+ * Does a camera (screen = world * k + translate) show the world bbox in a
+ * w×h viewport? A stored camera that doesn't (the layout moved, or it was
+ * saved against a drifted one) leaves a blank graph, so the caller re-fits
+ * instead of trusting it. A sliver at the edge doesn't count: the viewport
+ * centre must lie in the padded bbox, or the overlap must cover about 10% of
+ * the viewport, or the whole bbox must be on screen (a lone node).
+ */
+export function cameraFramesWorld(
+	camera: { x: number; y: number; k: number },
+	bbox: { minX: number; maxX: number; minY: number; maxY: number },
+	w: number,
+	h: number,
+): boolean {
+	const { x, y, k } = camera;
+	if (!Number.isFinite(k) || !(k > 0) || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+	if (!(w > 0) || !(h > 0)) return false;
+	const left = -x / k;
+	const right = (w - x) / k;
+	const top = -y / k;
+	const bottom = (h - y) / k;
+	const pad = Math.max(0.1 * Math.max(bbox.maxX - bbox.minX, bbox.maxY - bbox.minY), 24 / k);
+	const cx = (left + right) / 2;
+	const cy = (top + bottom) / 2;
+	if (cx >= bbox.minX - pad && cx <= bbox.maxX + pad && cy >= bbox.minY - pad && cy <= bbox.maxY + pad) return true;
+	const ow = Math.min(right, bbox.maxX) - Math.max(left, bbox.minX);
+	const oh = Math.min(bottom, bbox.maxY) - Math.max(top, bbox.minY);
+	if (ow < 0 || oh < 0) return false;
+	if (ow * oh >= 0.1 * (right - left) * (bottom - top)) return true;
+	return bbox.minX >= left && bbox.maxX <= right && bbox.minY >= top && bbox.maxY <= bottom;
+}
+
 /** The camera transform that frames `bbox` in a w×h viewport with padding. */
 export function fitTransform(
 	bbox: { minX: number; maxX: number; minY: number; maxY: number },
@@ -469,33 +549,6 @@ function rgbaFromHex(hex: string, alpha: number): string {
 	return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-/** Word-wrap for canvas text. Never truncates: overlong single words are
- *  hard-broken by character so no line ever exceeds maxWidth. */
-function wrapLabel(context: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-	const lines: string[] = [];
-	for (const word of text.split(/\s+/).filter(Boolean)) {
-		const last = lines.length > 0 ? lines[lines.length - 1]! : null;
-		if (last !== null) {
-			const joined = `${last} ${word}`;
-			if (context.measureText(joined).width <= maxWidth) {
-				lines[lines.length - 1] = joined;
-				continue;
-			}
-		}
-		let chunk = "";
-		for (const char of word) {
-			if (chunk && context.measureText(`${chunk}${char}`).width > maxWidth) {
-				lines.push(chunk);
-				chunk = char;
-			} else {
-				chunk += char;
-			}
-		}
-		if (chunk) lines.push(chunk);
-	}
-	return lines;
-}
-
 /** World-unit sizes for the label pass, derived once per geometry build. */
 interface WorldSizes {
 	nodeR: number; // base node disc radius (multiplier 1), world units
@@ -515,13 +568,21 @@ function drawNameLines(
 	world: WorldSizes,
 	radius: number,
 	color: string,
+	privateView = false,
+	k = 1,
+	batched = false,
 ): void {
+	void batched;
+	void k;
+	// Private view: a hidden label is not drawn at all (no dots, no glow).
+	const shown = redactLines(lines, privateView);
+	if (shown.length === 0) return;
 	context.fillStyle = color;
 	context.textAlign = "center";
 	context.textBaseline = "top";
 	const firstTop = y + radius + world.labelGap;
-	for (let i = 0; i < lines.length; i++) {
-		context.fillText(lines[i]!, x, firstTop + i * world.labelSize * LABEL_LINE_HEIGHT);
+	for (let i = 0; i < shown.length; i++) {
+		context.fillText(shown[i]!, x, firstTop + i * world.labelSize * LABEL_LINE_HEIGHT);
 	}
 }
 
@@ -578,8 +639,9 @@ export function createCommitScheduler(
 
 // ─── The renderer ───────────────────────────────────────────────────────────
 
-function prefersReducedMotion(): boolean {
-	return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+/** The shared motion-mode input: 'Always animate' ignores the OS Reduce motion switch. */
+function prefersReducedMotion(mode: MotionMode = "follow"): boolean {
+	return isMotionReduced(mode);
 }
 
 export class GraphCanvasRenderer {
@@ -590,6 +652,10 @@ export class GraphCanvasRenderer {
 	private transform: ZoomTransform = zoomIdentity;
 	/** Set once the first fit happens; the camera then survives setData. */
 	private hasFit = false;
+	/** The restored camera while the user hasn't touched it: re-checked
+	 *  against the world bbox on every setData (staged loads), dropped once the
+	 *  user moves the camera or a fit replaces it. */
+	private restoredCamera: { x: number; y: number; k: number } | null = null;
 	/** Last-synced CSS size — the resize anchor computes the world point
 	 *  under the PRE-resize viewport center from these (ResizeObserver
 	 *  callbacks already see the NEW size in clientWidth/Height). */
@@ -605,9 +671,10 @@ export class GraphCanvasRenderer {
 	/** id -> node for the current data (avoids O(n^2) scans). */
 	private nodeById = new Map<string, CanvasNode>();
 	private settings: GraphRenderSettings | null = null;
-	/** Effective visibility: the search filter minus route-hidden (collapsed) nodes. */
+	/** Effective visibility: every node minus the route-hidden (collapsed) ones; null = all. */
 	private visible: ReadonlySet<string> | null = null;
-	private searchVisible: ReadonlySet<string> | null = null;
+	/** Search matches stay bright, everything else draws at SEARCH_DIM; null = no search. */
+	private highlight: ReadonlySet<string> | null = null;
 
 	// ── Live physics ──
 	// One d3-force sim shared with the server settle (createGraphSimulation
@@ -628,6 +695,15 @@ export class GraphCanvasRenderer {
 
 	private frameId: number | null = null;
 	private dirty = true;
+	/** Only the overlay changed (requestRedraw): the cached base layers can be reused. `dirty` (markDirty) means the base is stale. */
+	private overlayDirty = false;
+	/** The previous tick ran a base animation (hover fade, zoom glide, sim, pulses): the next draw is a full one so the settle frame lands. */
+	private lastBaseAnim = false;
+	/** The last tick animated only the overlay: the next ticks may wait out its frame floor. */
+	private overlayOnlyAnim = false;
+	/** Layers 1-7b rendered once per base change (offscreen, device pixels); overlay frames blit it instead of redrawing ~2k nodes. */
+	private baseLayer: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
+	private baseKey = "";
 	/** True while tick() runs: markDirty inside the loop (d3's zoom event
 	 *  fires from advanceZoom) must NOT schedule — the loop schedules
 	 *  itself below. Un-guarded, each glide frame leaked an extra queued
@@ -643,6 +719,9 @@ export class GraphCanvasRenderer {
 	 *  the outgoing fade completes. */
 	private hoverNode: CanvasNode | null = null;
 	private hoverFade = 0;
+	/** Semantic-zoom labels (levels, collisions, fades): see label-pass.ts. */
+	private labels = new LabelPass();
+	private selectedId: string | null = null;
 	private hoverFrom = 0;
 	private hoverTarget = 0;
 	private hoverStart = 0;
@@ -658,7 +737,25 @@ export class GraphCanvasRenderer {
 	private animating = false;
 
 	private resizeObserver: ResizeObserver;
+	/** Embedded graphs (a panel, not the page) keep the whole graph fitted to their container on every resize until the user pans or zooms. */
+	private autoFit = false;
+	private onUserCamera = (): void => {
+		this.autoFit = false;
+	};
+	setAutoFit(on: boolean): void {
+		this.autoFit = on;
+		if (on) this.fit();
+	}
 	private downPos: Pt | null = null;
+	/** The live overlay (wolves, satellites, pulses): drawn above the nodes inside THIS loop; null = nothing changes. */
+	private destroyed = false;
+	private overlay: LiveOverlay | null = null;
+	private overlayHoverKey: string | null = null;
+	/** The effective label zoom of the last frame, and the wolf badges as label obstacles (reused every frame). */
+	private lastLabelZe = 0;
+	private readonly badgeObstacles: LabelObstacle[] = [];
+	private overlayDown: OverlayHit | null = null;
+	private lastDrawAt = 0;
 
 	// ── Cached world geometry ─────────────────────────────────────────────
 	// Everything above is drawn per frame; everything below is derived from
@@ -677,6 +774,8 @@ export class GraphCanvasRenderer {
 	private straighten: { key: string; members: ReadonlySet<string>; edges: CanvasEdge[]; simEdges: LayoutEdge[]; depSprings: CanvasEdge[] } | null = null;
 	private shaftsPath: Path2D = new Path2D();
 	private faintShaftsPath: Path2D = new Path2D();
+	/** Edges with an end outside the search matches (empty without a search). */
+	private searchDimShaftsPath: Path2D = new Path2D();
 	private geometryReady = false;
 	private regionCanvas: HTMLCanvasElement | null = null;
 	/** World rect the bitmap covers (drawImage target coords). */
@@ -685,11 +784,12 @@ export class GraphCanvasRenderer {
 	private regionMeta: { id: string; label: string | null; lines: string[] | null; cx: number; cy: number; color: string }[] = [];
 	private regionTuning: RegionTuning = DEFAULT_REGION_TUNING;
 	private physicsTuning: PhysicsTuning = DEFAULT_PHYSICS_TUNING;
-	/** Gravity center for the live sim (graph bbox centroid at setData). */
-	private simCenter: Pt = { x: 0, y: 0 };
+	/** Value key of the tuning the sim was built with. */
+	private physicsKey = JSON.stringify(DEFAULT_PHYSICS_TUNING);
 	private regionBuiltVersion = -1;
-	private frameCount = 0; // draw counter for the live-sim splat throttle
-	private labelLines = new Map<string, string[]>();
+	private hasBlocked = false;
+	/** Content signature (no positions or sim state) of the data last applied. */
+	private dataKey = "";
 	private worldLabelFont = "";
 	private world: WorldSizes = { nodeR: 0, labelSize: 0, labelGap: 0 };
 
@@ -727,6 +827,8 @@ export class GraphCanvasRenderer {
 			.on("wheel.zoom", null);
 
 		canvas.addEventListener("wheel", this.onWheel, { passive: false });
+		canvas.addEventListener("wheel", this.onUserCamera, { passive: true });
+		canvas.addEventListener("pointerdown", this.onUserCamera);
 		canvas.addEventListener("pointermove", this.onPointerMove);
 		canvas.addEventListener("pointerdown", this.onPointerDown);
 		canvas.addEventListener("pointerup", this.onPointerUp);
@@ -746,6 +848,7 @@ export class GraphCanvasRenderer {
 			typeof initialCamera.y === "number" && Number.isFinite(initialCamera.y)
 		) {
 			this.hasFit = true;
+			this.restoredCamera = { x: initialCamera.x, y: initialCamera.y, k: initialCamera.k }; // validated against the world once data and size are known
 			select(canvas).call(
 				this.zoomBehavior.transform,
 				zoomIdentity.translate(initialCamera.x, initialCamera.y).scale(initialCamera.k),
@@ -762,7 +865,8 @@ export class GraphCanvasRenderer {
 			const wx = (prevW / 2 - tx) / k;
 			const wy = (prevH / 2 - ty) / k;
 			this.syncSize();
-			if (!this.hasFit) this.fit(); // first real size → fit once
+			this.validateRestoredCamera();
+			if (!this.hasFit || this.autoFit) this.fit(); // first real size → fit once; an embedded graph refits to its panel until the user moves the camera
 			else {
 				this.refreshFitZoom(); // the gate's "1×" is viewport-bound
 				// Center-anchor (2026-09-17, owner): same world point under
@@ -779,7 +883,8 @@ export class GraphCanvasRenderer {
 			// store (which clears the canvas), and during live window resizes
 			// rAF is starved by relayout — a deferred draw would leave the
 			// canvas blank for the whole drag (the resize-blanking bug).
-			this.draw();
+			this.guardOverlay((o) => o.onResize(), undefined);
+			this.draw(true);
 		});
 		this.resizeObserver.observe(canvas);
 		this.syncSize();
@@ -788,11 +893,23 @@ export class GraphCanvasRenderer {
 	// ── Public API ──
 
 	setData(data: CanvasData): void {
+		// A refetch that changed nothing (same ids, styles, links, and every node where the renderer has it) must not rebuild the sim.
+		const dataKey = JSON.stringify(data, (key, v) => (SIM_FIELDS.has(key) ? undefined : v));
+		if (this.data && dataKey === this.dataKey && data.nodes.every((n) => {
+			const cur = this.nodeById.get(n.id);
+			return !!cur && cur.x === n.x && cur.y === n.y;
+		})) {
+			return;
+		}
+		this.dataKey = dataKey;
 		// A rest state waiting out its debounce belongs to the OLD nodes:
 		// commit it before they are replaced.
 		this.flushCommit();
+		if (!this.data) this.recentreOnFirstLoad(data);
 		this.data = data;
 		this.nodeById = new Map(data.nodes.map((n) => [n.id, n]));
+		this.hasBlocked = data.nodes.some((n) => n.blocked);
+		this.labels.setHierarchy(this.nodeById.keys(), data.edges, data.depths ?? new Map());
 		this.refreshVisible();
 		let minX = Infinity;
 		let minY = Infinity;
@@ -805,6 +922,7 @@ export class GraphCanvasRenderer {
 			if (n.y > maxY) maxY = n.y;
 		}
 		this.worldBBox = { minX, maxX, minY, maxY };
+		this.validateRestoredCamera();
 		if (!this.hasFit && data.nodes.length > 0) this.fit();
 		// The camera may be user-restored (constructor initialCamera) — the
 		// gate's "1×" reference still needs the fresh bbox's fit zoom.
@@ -815,7 +933,6 @@ export class GraphCanvasRenderer {
 		this.simActive = false;
 		this.dragId = null;
 		this.simMoved = false;
-		this.simCenter = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
 		// Fresh nodes, fresh sim: re-apply the selected route's link set.
 		this.straighten = null;
 		this.buildSim();
@@ -829,7 +946,7 @@ export class GraphCanvasRenderer {
 	 *  for a short fixed time (PULSE_REDUCED_MS) instead of fading. Returns how many landed. */
 	pulse(ids: readonly string[], ms = PULSE_MS): number {
 		const now = performance.now();
-		const reduce = prefersReducedMotion();
+		const reduce = prefersReducedMotion(this.settings?.live?.motion);
 		const len = reduce ? PULSE_REDUCED_MS : ms;
 		let n = 0;
 		for (const id of ids) {
@@ -872,7 +989,14 @@ export class GraphCanvasRenderer {
 	 *  the new feel"). A mid-settle change re-anneals, which is the
 	 *  honest response to new physics. */
 	setPhysicsTuning(input: Partial<PhysicsTuning>): void {
-		this.physicsTuning = sanitizePhysicsTuning(input);
+		const next = sanitizePhysicsTuning(input);
+		// Compare by value: the settings object is swapped (defaults, then the
+		// loaded copy) with equal contents on every mount; only a real change
+		// rebuilds and re-anneals the layout.
+		const key = JSON.stringify(next);
+		if (key === this.physicsKey) return;
+		this.physicsKey = key;
+		this.physicsTuning = next;
 		this.buildSim();
 		// Reheat: a tuning change re-anneals the layout from its current
 		// state, so mode toggles (off/vertical/radial) visibly RE-FORM the
@@ -934,22 +1058,76 @@ export class GraphCanvasRenderer {
 		return this.straighten && !this.straighten.members.has(id) ? REST_DIM : 1;
 	}
 
-	/** Search filter minus the route's hidden (collapsed-feature) tasks. */
+	/** Everything minus the route's hidden (collapsed-feature) tasks. */
 	private refreshVisible(): void {
 		const hidden = this.route?.hidden;
 		if (!hidden || hidden.size === 0) {
-			this.visible = this.searchVisible;
+			this.visible = null;
 			return;
 		}
-		const base = this.searchVisible ?? (this.data ? this.data.nodes.map((n) => n.id) : []);
-		this.visible = new Set([...base].filter((id) => !hidden.has(id)));
+		this.visible = new Set((this.data ? this.data.nodes.map((n) => n.id) : []).filter((id) => !hidden.has(id)));
 	}
 
-	setVisible(visible: ReadonlySet<string> | null): void {
-		this.searchVisible = visible;
-		this.refreshVisible();
-		this.geoVersion++; // member visibility changes hulls + paths
+	/** Search: matches keep full brightness, every other node, edge and label draws at SEARCH_DIM (nothing is hidden). Null clears it. */
+	setHighlight(highlight: ReadonlySet<string> | null): void {
+		this.highlight = highlight;
+		this.geoVersion++; // node and edge alphas are baked into the cached geometry
 		this.markDirty();
+	}
+
+	/** Opacity factor of a node outside the search matches. */
+	private searchDim(id: string): number {
+		return this.highlight && !this.highlight.has(id) ? SEARCH_DIM : 1;
+	}
+
+	/** The first data of a renderer: a layout sitting off the origin is
+	 *  translated to it (recentre.ts), the camera shifted by the same world
+	 *  offset so the screen is unchanged, and the new positions committed once.
+	 *  The origin gravity and depth anchor then have nothing to pull, so the
+	 *  first drag or reheat does not slide the whole graph. Later data is left
+	 *  alone: the camera is world-relative and was already settled. */
+	private recentreOnFirstLoad(data: CanvasData): void {
+		const off = recentreOffset(data.nodes);
+		if (!off) return;
+		for (const n of data.nodes) {
+			n.x -= off.x;
+			n.y -= off.y;
+		}
+		if (this.hasFit) {
+			const cam = recentreCamera(this.transform, off);
+			select(this.canvas).call(this.zoomBehavior.transform, zoomIdentity.translate(cam.x, cam.y).scale(cam.k));
+			if (this.restoredCamera) {
+				const t = this.transform;
+				this.restoredCamera = { x: t.x, y: t.y, k: t.k };
+			}
+		}
+		const positions: Record<string, Position> = {};
+		for (const n of data.nodes) positions[n.id] = { x: n.x, y: n.y };
+		this.callbacks.onCommit(positions);
+	}
+
+	/** A restored camera the user hasn't touched must frame the world; if it
+	 *  doesn't, drop it so the graph is fitted instead. Checked on EVERY bbox
+	 *  change while the camera is untouched (cameraFramesWorld is the gate), so
+	 *  a staged load is judged on the data that finally arrives. The restored
+	 *  camera stays armed until a laid-out check happens (the w/h < 10 guard
+	 *  below returns before the check), then until the user moves it. */
+	private validateRestoredCamera(): void {
+		const rc = this.restoredCamera;
+		if (!rc || !this.worldBBox || !this.data || this.data.nodes.length === 0) return;
+		const t = this.transform;
+		if (t.x !== rc.x || t.y !== rc.y || t.k !== rc.k) {
+			this.restoredCamera = null; // the user moved it: theirs now
+			return;
+		}
+		const w = this.canvas.clientWidth;
+		const h = this.canvas.clientHeight;
+		if (w < 10 || h < 10) return; // not laid out yet; the next setData/resize checks
+		// Owner decision (work-wolfpack-2wEvr00): fit on every page visit's first
+		// laid-out load, not only when the stored camera is off the graph. The
+		// saved camera is replaced; later pans persist as before.
+		this.restoredCamera = null;
+		this.hasFit = false;
 	}
 
 	/** Frame the whole graph (padding included). Keeps the camera on later
@@ -1000,7 +1178,7 @@ export class GraphCanvasRenderer {
 	 *  capped at maxK so a lone node isn't blown up). Applied through the
 	 *  zoom behavior, so the camera callback fires like any move. Returns
 	 *  false when none of the ids is a known, visible node. */
-	focusOn(ids: readonly string[], maxK = 4): boolean {
+	focusOn(ids: readonly string[], maxK = 4, animate = false): boolean {
 		const w = this.canvas.clientWidth;
 		const h = this.canvas.clientHeight;
 		if (w < 10 || h < 10) return false;
@@ -1021,9 +1199,17 @@ export class GraphCanvasRenderer {
 		const cx = (box.minX + box.maxX) / 2;
 		const cy = (box.minY + box.maxY) / 2;
 		this.zoomTarget = null;
-		select(this.canvas).call(this.zoomBehavior.transform, zoomIdentity.translate(w / 2 - cx * k, h / 2 - cy * k).scale(k));
+		const dest = { k, x: w / 2 - cx * k, y: h / 2 - cy * k };
+		if (animate) {
+			this.flight = dest; // a ~200 ms glide (advanceZoom); reduced motion passes animate=false and jumps
+			this.markDirty();
+		} else {
+			this.flight = null;
+			select(this.canvas).call(this.zoomBehavior.transform, zoomIdentity.translate(dest.x, dest.y).scale(k));
+		}
 		return true;
 	}
+	private flight: { k: number; x: number; y: number } | null = null;
 
 	/** Pan (keeping the zoom) so the node is on screen; no-op when it already
 	 *  is. True when the camera moved. */
@@ -1039,7 +1225,10 @@ export class GraphCanvasRenderer {
 	}
 
 	destroy(): void {
+		this.destroyed = true;
 		if (this.frameId !== null) cancelAnimationFrame(this.frameId);
+		this.overlay = null;
+		this.baseLayer = null;
 		this.flushCommit();
 		this.sim = null;
 		this.simActive = false;
@@ -1049,11 +1238,137 @@ export class GraphCanvasRenderer {
 		this.canvas.removeEventListener("wheel", this.onWheel);
 		this.canvas.removeEventListener("pointermove", this.onPointerMove);
 		this.canvas.removeEventListener("pointerdown", this.onPointerDown);
+		this.canvas.removeEventListener("pointerdown", this.onUserCamera);
+		this.canvas.removeEventListener("wheel", this.onUserCamera);
 		this.canvas.removeEventListener("pointerup", this.onPointerUp);
 		this.canvas.removeEventListener("dblclick", this.onDoubleClick);
 		this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
 		this.canvas.removeEventListener("contextmenu", this.onContextMenu);
 		this.canvas.style.cursor = "";
+	}
+
+	/** Set once the overlay threw: it is skipped for the rest of the session so the graph itself keeps rendering. */
+	private overlayBroken = false;
+	/** Run an overlay call; an exception disables the overlay (logged once) and yields `fallback`. */
+	private guardOverlay<T>(fn: (o: LiveOverlay) => T, fallback: T): T {
+		const o = this.overlay;
+		if (!o || this.overlayBroken) return fallback;
+		try {
+			return fn(o);
+		} catch (err) {
+			this.overlayBroken = true;
+			console.error("live overlay disabled after an error", err);
+			return fallback;
+		}
+	}
+
+	/** Attach (or detach with null) the live overlay. The caller owns its lifetime; the renderer only draws and hit-tests it. */
+	setOverlay(o: LiveOverlay | null, cbs?: Pick<RendererCallbacks, "onOverlayHover" | "onOverlaySelect">): void {
+		this.overlay = o;
+		this.overlayBroken = false;
+		this.callbacks = { ...this.callbacks, onOverlayHover: cbs?.onOverlayHover, onOverlaySelect: cbs?.onOverlaySelect };
+		if (!o) {
+			this.setOverlayHover(null);
+			this.setReplacedNodes(new Set());
+		}
+		this.markDirty();
+	}
+
+	/** Node ids whose dot the overlay replaces with its own (a feature hub on its work node): the base skips their discs, keeps edges and labels. */
+	private replacedNodes: ReadonlySet<string> = new Set();
+	/** Only a CHANGED set rebuilds the geometry and so the cached base; the same set again is a no-op. */
+	setReplacedNodes(ids: ReadonlySet<string>): void {
+		const cur = this.replacedNodes;
+		if (ids.size === cur.size) {
+			let same = true;
+			for (const id of ids) if (!cur.has(id)) { same = false; break; }
+			if (same) return;
+		}
+		this.replacedNodes = new Set(ids);
+		this.geoVersion++;
+		this.markDirty();
+	}
+
+	/** Ring a node / target / wolf on the overlay (the activity feed's hover); null clears it. */
+	/** Which of these node ids are on the map (the activity replay picks its fly-to target from them). */
+	nodesOnMap(ids: readonly string[]): Set<string> {
+		return new Set(ids.filter((id) => this.nodeById.has(id)));
+	}
+
+	/** The map's tree edges and node ids, for the kbdemo to pick real filing targets from. */
+	demoGraph(): { edges: readonly { from: string; to: string }[]; ids: string[] } {
+		return { edges: this.data?.edges ?? [], ids: [...this.nodeById.keys()] };
+	}
+
+	setOverlayHighlight(h: OverlayHighlight | null): void {
+		this.overlay?.setHighlight(h);
+	}
+
+	/** Request a redraw (the overlay calls this when its state changes). */
+	requestRedraw(): void {
+		if (this.destroyed) return;
+		this.overlayDirty = true;
+		this.schedule();
+	}
+
+	/** Bounding radius of all nodes about the graph's centre, for the wolves' free roam. Cached per base graph (nodeById identity). */
+	private extentFor: Map<string, CanvasNode> | null = null;
+	private extent = 0;
+	private extentRadiusOf(): number | null {
+		if (this.extentFor !== this.nodeById) {
+			const b = this.worldBBox;
+			const cx = b ? (b.minX + b.maxX) / 2 : 0;
+			const cy = b ? (b.minY + b.maxY) / 2 : 0;
+			let r = 0;
+			for (const n of this.nodeById.values()) r = Math.max(r, Math.hypot(n.x - cx, n.y - cy));
+			this.extent = r;
+			this.extentFor = this.nodeById;
+		}
+		return this.extent > 0 ? this.extent : null;
+	}
+
+	private overlayHostCache: OverlayHost | null = null;
+	private overlayHost(): OverlayHost {
+		const data = this.data;
+		if (this.overlayHostCache && this.overlayHostCache.colors === data?.colors) return this.overlayHostCache;
+		const host: OverlayHost = {
+			nodePos: (id) => {
+				const n = this.nodeById.get(id);
+				return n ? { x: n.x, y: n.y } : null;
+			},
+			hasNode: (id) => this.nodeById.has(id),
+			nodeColor: (id) => this.nodeById.get(id)?.color,
+			edgesOf: () => this.data?.edges ?? [],
+			nodeRadius: (id) => {
+				const n = this.nodeById.get(id);
+				return n ? this.radiusOf(n) : null;
+			},
+			nodeLabel: (id) => this.nodeById.get(id)?.label,
+			setReplacedNodes: (ids) => this.setReplacedNodes(ids),
+			extentRadius: () => this.extentRadiusOf(),
+			labelZoom: () => this.lastLabelZe,
+			center: () => {
+				const b = this.worldBBox;
+				return b ? { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 } : { x: 0, y: 0 };
+			},
+			colors: data?.colors ?? { node: "#888888", edge: "#888888", label: "#888888", hoverText: "#ffffff" },
+			fontFamily: data?.fontFamily ?? "sans-serif",
+		};
+		this.overlayHostCache = host;
+		return host;
+	}
+
+	/** The overlay thing under the pointer; touch gets a bigger pick pad. */
+	private overlayHit(pos: Pt, pointerType: string): OverlayHit | null {
+		return this.guardOverlay((o) => o.hitTest(pos.x, pos.y, this.transform, pointerType === "touch" ? 18 : 8), null);
+	}
+
+	private setOverlayHover(hit: OverlayHit | null): void {
+		const key = hit ? hit.item.kind + ":" + hit.item.key : null;
+		if (key === this.overlayHoverKey) return;
+		this.overlayHoverKey = key;
+		this.overlay?.setHover(key);
+		this.callbacks.onOverlayHover?.(hit);
 	}
 
 	// ── Event handlers (state mutation only — never draw) ──
@@ -1095,6 +1410,15 @@ export class GraphCanvasRenderer {
 			}
 			return;
 		}
+		if (e.pointerType !== "touch") {
+			const oh = this.overlayHit(pos, e.pointerType);
+			this.setOverlayHover(oh);
+			if (oh) {
+				if (this.hoverId) this.setHover(null);
+				this.canvas.style.cursor = "pointer";
+				return;
+			}
+		}
 		const node = this.pickAt(pos.x, pos.y);
 		if ((node?.id ?? null) !== this.hoverId) this.setHover(node?.id ?? null);
 		this.canvas.style.cursor = node ? "pointer" : "";
@@ -1107,7 +1431,11 @@ export class GraphCanvasRenderer {
 		// used to open under the menu).
 		if (e.button !== 0) return;
 		const pos = this.eventPos(e);
-		const node = this.pickAt(pos.x, pos.y);
+		// An overlay thing under the press: remember it for the click, but do NOT take the press (pan and pinch stay d3-zoom's).
+		// A hub that replaces a graph node is that node: the press goes to the node, as before the hub existed.
+		const oh = this.overlayHit(pos, e.pointerType);
+		this.overlayDown = oh?.item.nodeId ? null : oh;
+		const node = this.overlayDown ? null : this.pickAt(pos.x, pos.y);
 		if (node && this.sim) {
 			// Node press: pin the node (at ITS OWN position — the cursor
 			// may be inside the pick pad, off-center). preventDefault kills
@@ -1134,6 +1462,7 @@ export class GraphCanvasRenderer {
 		}
 		this.downPos = pos;
 		this.zoomTarget = null; // a pan takes over — cancel any zoom glide
+		this.flight = null;
 	};
 
 	private onPointerUp = (e: PointerEvent) => {
@@ -1169,10 +1498,24 @@ export class GraphCanvasRenderer {
 		const pos = this.eventPos(e);
 		const moved = Math.hypot(pos.x - this.downPos.x, pos.y - this.downPos.y);
 		this.downPos = null;
+		const od = this.overlayDown;
+		this.overlayDown = null;
 		if (moved > CLICK_SLOP) return; // that was a drag (pan), not a click
+		if (od) {
+			this.callbacks.onOverlaySelect?.(od, e.pointerType);
+			return;
+		}
 		const node = this.pickAt(pos.x, pos.y);
 		if (node) this.callbacks.onSelect(node.id, pos);
-		else this.callbacks.onStageClick();
+		else {
+			this.callbacks.onStageClick();
+			// On a touch screen a tap on a group's bubble zooms to it (a mouse keeps a plain stage click).
+			if (e.pointerType === "touch" || e.pointerType === "pen") {
+				const { x: tx, y: ty, k } = this.transform;
+				const hit = groupAt(this.shapesNow(), (pos.x - tx) / k, (pos.y - ty) / k);
+				if (hit) this.zoomToGroup(hit.id);
+			}
+		}
 	};
 
 	private onDoubleClick = (e: MouseEvent) => {
@@ -1188,6 +1531,7 @@ export class GraphCanvasRenderer {
 	private onPointerLeave = () => {
 		if (this.dragId) return; // pointer capture keeps the drag alive
 		this.downPos = null;
+		this.setOverlayHover(null);
 		this.setHover(null);
 	};
 
@@ -1204,14 +1548,20 @@ export class GraphCanvasRenderer {
 		// Picking measures from each disc's edge: radius on screen is the
 		// world radius × the camera zoom; the halo pad stays a constant
 		// screen pad.
-		const projected: { id: string; x: number; y: number; r: number }[] = [];
+		// World-space scan, no per-move allocation: screen distance = world distance × k.
+		const wx = (px - tx) / k;
+		const wy = (py - ty) / k;
+		let best: CanvasNode | null = null;
+		let bestD = PICKING_PAD;
 		for (const n of this.data.nodes) {
 			if (this.visible && !this.visible.has(n.id)) continue;
-			projected.push({ id: n.id, x: n.x * k + tx, y: n.y * k + ty, r: this.radiusOf(n) * k });
+			const d = Math.max((Math.hypot(n.x - wx, n.y - wy) - this.radiusOf(n)) * k, 0);
+			if (d < bestD) {
+				bestD = d;
+				best = n;
+			}
 		}
-		const hit = pickNearest(projected, px, py, PICKING_PAD);
-		if (!hit) return null;
-		return this.nodeById.get(hit.id) ?? null;
+		return best;
 	}
 
 	/** A node's disc radius in world units (nodeSize × its multiplier). */
@@ -1234,8 +1584,64 @@ export class GraphCanvasRenderer {
 		this.markDirty();
 	}
 
+	/** The selected node: its label and its parent chain stay shown (the card owner calls this). */
+	setSelectedNode(id: string | null): void {
+		if (id === this.selectedId) return;
+		this.selectedId = id;
+		this.markDirty();
+	}
+
+	private groupShapes: GroupShape[] = [];
+	private groupShapesKey = "";
+	private groupShapesFor: CanvasGroup[] | undefined;
+
+	/** Group bubbles at the current positions (recomputed when the geometry or the search filter changes). */
+	private shapesNow(): GroupShape[] {
+		const groups = this.data?.groups;
+		if (!groups || groups.length === 0) return (this.groupShapes = []);
+		const key = `${this.geoVersion}|${this.visible ? this.visible.size : -1}`;
+		if (this.groupShapesFor !== groups) {
+			this.groupShapesFor = groups;
+			this.groupShapesKey = "";
+		}
+		if (key !== this.groupShapesKey) {
+			this.groupShapesKey = key;
+			this.groupShapes = computeGroupShapes(groups, (id) => this.nodeById.get(id), this.visible);
+		}
+		return this.groupShapes;
+	}
+
+	/** The group titles for the label pass: rebuilt only when the group shapes were (same array = same identity, so the pass skips its work). */
+	private groupTitles(): GroupTitle[] {
+		const shapes = this.shapesNow();
+		if (shapes.length === 0) return EMPTY_TITLES;
+		if (this.titlesFor !== shapes) {
+			this.titlesFor = shapes;
+			this.titles = shapes.map((s) => ({ id: s.id, label: s.label, color: s.color, x: s.cx, y: s.cy, size: s.size }));
+		}
+		return this.titles;
+	}
+	private titlesFor: GroupShape[] | null = null;
+	private titles: GroupTitle[] = [];
+
+	/** Zoom the camera to a group's bubble (the phone tap). True when the group exists. */
+	zoomToGroup(id: string): boolean {
+		const s = this.shapesNow().find((g) => g.id === id);
+		const w = this.canvas.clientWidth;
+		const h = this.canvas.clientHeight;
+		if (!s || w < 10 || h < 10) return false;
+		const t = fitTransform(s.box, w, h, 40);
+		select(this.canvas).call(this.zoomBehavior.transform, zoomIdentity.translate(t.x, t.y).scale(t.k));
+		return true;
+	}
+
 	private markDirty(): void {
+		if (this.destroyed) return; // a late setOverlay(null) or overlay redraw after destroy must not start a frame loop
 		this.dirty = true;
+		this.schedule();
+	}
+
+	private schedule(): void {
 		if (this.frameId === null && !this.inTick) {
 			this.frameId = requestAnimationFrame(() => {
 				this.frameId = null;
@@ -1245,22 +1651,48 @@ export class GraphCanvasRenderer {
 	}
 
 	private tick(): void {
+		// Only the overlay is animating and nothing else asked for a frame: wait out its frame floor without stepping or drawing
+		// (a 120 Hz screen must not run the overlay at 120 fps). lastTickAt stays put, so the next step's dt covers the wait.
+		if (this.overlayOnlyAnim && !this.dirty && !this.overlayDirty && !this.lastBaseAnim) {
+			const floor = this.guardOverlay((o) => o.minFrameMs, 0);
+			if (floor > 0 && performance.now() - this.lastDrawAt < floor) {
+				this.frameId = requestAnimationFrame(() => {
+					this.frameId = null;
+					this.tick();
+				});
+				return;
+			}
+		}
 		this.inTick = true;
 		try {
 			const now = performance.now();
 			// Clamp the dt: a long idle gap must not teleport the ease forward.
 			const dt = Math.min(Math.max(now - this.lastTickAt, 8), 100);
+			const wasDirty = this.dirty;
 			this.lastTickAt = now;
 			const hoverAnim = this.advanceHover();
 			const zoomAnim = this.advanceZoom(dt);
 			const simAnim = this.advanceSim();
-			this.draw();
+			// Live overlay: its own small physics (reads node positions, never moves them) and its own animation need.
+			if (this.geometryReady) this.guardOverlay((o) => o.step(now, dt / 1000, this.overlayHost(), this.transform.k), undefined);
+			const overlayAnim = this.guardOverlay((o) => o.needsFrames(now), false);
+			let pulseAnim = false;
+			for (const p of this.pulses.values()) if (!p.reduce) pulseAnim = true;
+			const baseAnim = hoverAnim || zoomAnim || simAnim || pulseAnim;
+			const forceBase = baseAnim || this.lastBaseAnim;
+			this.lastBaseAnim = baseAnim;
+			// When ONLY the overlay animates, frames are overlay-only (cached base) and capped at the overlay's frame floor.
+			const onlyOverlay = overlayAnim && !forceBase && !wasDirty;
+			const minFrameMs = this.guardOverlay((o) => o.minFrameMs, 0);
+			if (!(onlyOverlay && now - this.lastDrawAt < minFrameMs)) {
+				this.draw(forceBase);
+				this.lastDrawAt = now;
+			}
 			// Keep frames coming ONLY while an animation is in motion (hover
 			// fade, zoom glide, or live physics); an idle graph schedules no
 			// rAF at all.
-			let pulseAnim = false;
-			for (const p of this.pulses.values()) if (!p.reduce) pulseAnim = true;
-			this.animating = hoverAnim || zoomAnim || simAnim || pulseAnim;
+			this.animating = baseAnim || overlayAnim || this.labels.needsFrames();
+			this.overlayOnlyAnim = overlayAnim && !baseAnim;
 		} finally {
 			this.inTick = false;
 		}
@@ -1327,6 +1759,18 @@ export class GraphCanvasRenderer {
 	 *  point under the cursor pinned. Frame-rate independent (exponential
 	 *  approach, time constant ZOOM_EASE_MS). Returns true while gliding. */
 	private advanceZoom(dt: number): boolean {
+		const f = this.flight;
+		if (f) {
+			const t0 = this.transform;
+			const b = 1 - Math.exp(-dt / 60);
+			const near = Math.abs(f.x - t0.x) < 0.5 && Math.abs(f.y - t0.y) < 0.5 && Math.abs(f.k - t0.k) / f.k < 0.002;
+			const k = near ? f.k : t0.k + (f.k - t0.k) * b;
+			const x = near ? f.x : t0.x + (f.x - t0.x) * b;
+			const y = near ? f.y : t0.y + (f.y - t0.y) * b;
+			if (near) this.flight = null;
+			select(this.canvas).call(this.zoomBehavior.transform, zoomIdentity.translate(x, y).scale(k));
+			return !near;
+		}
 		const target = this.zoomTarget;
 		if (!target) return false;
 		const t = this.transform;
@@ -1355,7 +1799,7 @@ export class GraphCanvasRenderer {
 	private syncSize(): void {
 		const w = this.canvas.clientWidth;
 		const h = this.canvas.clientHeight;
-		const dpr = window.devicePixelRatio || 1;
+		const dpr = effectiveDpr();
 		const bw = Math.max(1, Math.round(w * dpr));
 		const bh = Math.max(1, Math.round(h * dpr));
 		if (this.canvas.width !== bw || this.canvas.height !== bh) {
@@ -1372,9 +1816,11 @@ export class GraphCanvasRenderer {
 		if (!data) return;
 		const visible = this.visible;
 		const route = this.route;
+		// Nothing to draw: no route, no blocked nodes, no dependency edges.
+		if (!route && !this.hasBlocked && !(data.depEdges?.length)) return;
 		ctx.save();
 		// Blocked rings (always on) and the route's node halos.
-		for (const n of data.nodes) {
+		for (const n of route || this.hasBlocked ? data.nodes : []) {
 			if (visible && !visible.has(n.id)) continue;
 			const r = this.radiusOf(n);
 			if (n.blocked) {
@@ -1417,8 +1863,7 @@ export class GraphCanvasRenderer {
 			}
 		}
 		// Arrows.
-		const positions = new Map<string, { x: number; y: number }>();
-		for (const n of data.nodes) positions.set(n.id, n);
+		const positions = this.nodeById; // id → node, already indexed
 		const { x: tx, y: ty } = this.transform;
 		const list = buildDepDrawList({
 			edges: data.depEdges ?? [],
@@ -1485,12 +1930,12 @@ export class GraphCanvasRenderer {
 		// = the radius), so picking, edges and labels all see the same disc.
 		const groups = new Map<string, NodeGroup>();
 		for (const n of data.nodes) {
-			if (!isVisible(n.id)) continue;
+			if (!isVisible(n.id) || this.replacedNodes.has(n.id)) continue;
 			const r = this.radiusOf(n);
 			const ring = n.shape === "ring" ? Math.min(Math.max(n.ring ?? 0.25, 0.05), 1) * r : 0;
 			const routeDone = !!this.route?.nodes.has(n.id) && this.route.done.has(n.id);
 			const color = routeDone ? ROUTE_DONE_COLOR : (n.color ?? data.colors.node);
-			const alpha = routeDone ? DEP_STYLE.routeDoneNodeAlpha : (n.dim ? DIM_ALPHA : 1) * this.restDim(n.id);
+			const alpha = (routeDone ? DEP_STYLE.routeDoneNodeAlpha : (n.dim ? DIM_ALPHA : 1) * this.restDim(n.id)) * this.searchDim(n.id);
 			const key = `${color}|${alpha}|${ring.toFixed(3)}`;
 			let g = groups.get(key);
 			if (!g) groups.set(key, (g = { color, alpha, lineWidth: ring, path: new Path2D() }));
@@ -1504,6 +1949,8 @@ export class GraphCanvasRenderer {
 		// (related / wikilink) edges go in their own path to draw lighter.
 		const shafts = new Path2D();
 		const faintShafts = new Path2D();
+		const searchDimShafts = new Path2D();
+		const hl = this.highlight;
 		for (const e of this.straighten?.edges ?? data.edges) {
 			if (!isVisible(e.from) || !isVisible(e.to)) continue;
 			const a = this.nodeById.get(e.from);
@@ -1511,30 +1958,21 @@ export class GraphCanvasRenderer {
 			if (!a || !b) continue;
 			const g = edgeGeometry(a, b, this.radiusOf(a), this.radiusOf(b));
 			if (!g) continue;
-			const path = e.faint ? faintShafts : shafts;
+			// An edge is bright only when both its ends match; the rest share one dimmed path.
+			const path = hl && !(hl.has(e.from) && hl.has(e.to)) ? searchDimShafts : e.faint ? faintShafts : shafts;
 			path.moveTo(g.from.x, g.from.y);
 			path.lineTo(g.to.x, g.to.y);
 		}
 		this.shaftsPath = shafts;
 		this.faintShaftsPath = faintShafts;
+		this.searchDimShaftsPath = searchDimShafts;
 		this.geometryReady = true;
 
 		// Cluster regions are NOT built here: they rasterize into their own
 		// low-res bitmap (see buildRegions), on their own rebuild schedule
 		// (live-sim frames skip 2 of 3 rebuilds and blit the last bitmap).
 
-		// Label wrapping: measureText once per node per geometry build,
-		// never per frame. Wrap width keeps the bigger-label/bigger-wrap
-		// behavior from the sigma era.
-		this.labelLines = new Map();
-		const ctx = this.ctx;
-		const prevFont = ctx.font;
-		ctx.font = this.worldLabelFont;
-		const maxW = LABEL_MAX_WIDTH * (settings.labelSize / LABEL_SIZE);
-		for (const n of data.nodes) {
-			if (isVisible(n.id)) this.labelLines.set(n.id, wrapLabel(ctx, n.label, maxW));
-		}
-		ctx.font = prevFont;
+		// Node labels are the label pass's (label-pass.ts), measured lazily there.
 	}
 
 	/** (Re)create the live sim from data.nodes at their current
@@ -1550,7 +1988,11 @@ export class GraphCanvasRenderer {
 		const t = this.physicsTuning;
 		const springs = this.straighten?.depSprings ?? data.depSprings ?? [];
 		this.sim = createGraphSimulation(data.nodes, this.straighten?.simEdges ?? data.edges, {
-			gravity: { x: this.simCenter.x, y: this.simCenter.y, strength: t.gravity },
+			// Origin, like the server layout and the depth anchor: a bbox-centred
+			// pull would keep a drifted layout where it is. The sim only runs on
+			// drag/reheat, never on load, so a settled layout is not moved or
+			// re-committed by this.
+			gravity: { x: 0, y: 0, strength: t.gravity },
 			alphaDecay: LIVE_ALPHA_DECAY,
 			velocityDecay: t.velocityDecay,
 			chargeStrength: t.chargeStrength,
@@ -1560,6 +2002,7 @@ export class GraphCanvasRenderer {
 			depSprings: springs.length ? { edges: springs, strength: DEP_SPRING_STRENGTH } : undefined,
 			clusterPull:
 				data.clusters.length > 0 ? { clusters: data.clusters, strength: t.clusterPull } : undefined,
+			groupPull: data.groups?.length ? { groups: data.groups, strength: GROUP_PULL_STRENGTH } : undefined,
 			depthAnchor:
 				t.depthMode === "off" || !data.depths
 					? undefined
@@ -1569,7 +2012,7 @@ export class GraphCanvasRenderer {
 							strength: t.depthStrength,
 							spacing: t.depthSpacing,
 							baseRadius: t.depthBaseRadius,
-							center: this.simCenter,
+							center: { x: 0, y: 0 },
 						},
 		});
 		if (this.route?.layout && this.straighten) this.sim.force("routeLine", routeLineForce(this.route.layout));
@@ -1871,29 +2314,48 @@ export class GraphCanvasRenderer {
 		this.regionRect = { minX, minY, w: spanX, h: spanY };
 	}
 
+	/** The offscreen base layer at the main canvas' pixel size, or null when it cannot be had (the base then draws straight to the canvas). */
+	private ensureBaseLayer(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+		try {
+			if (!this.baseLayer) {
+				const canvas = document.createElement("canvas");
+				const ctx = canvas.getContext("2d");
+				if (!ctx) return null;
+				this.baseLayer = { canvas, ctx };
+			}
+			const l = this.baseLayer;
+			if (l.canvas.width !== w || l.canvas.height !== h) {
+				l.canvas.width = w;
+				l.canvas.height = h; // also clears
+				this.baseKey = "";
+			}
+			return l;
+		} catch {
+			return null;
+		}
+	}
+
 	/** THE draw function: every layer, one frame, one camera. All drawing
 	 *  happens in WORLD coordinates under the camera transform; nothing is
 	 *  recomputed per frame except layer styling. */
-	private draw(): void {
+	private draw(forceBase = false): void {
+		const baseStale = this.dirty || forceBase;
 		this.dirty = false;
+		this.overlayDirty = false;
 		const data = this.data;
 		const settings = this.settings;
 		if (!data || !settings) return;
 		const w = this.canvas.clientWidth;
 		const h = this.canvas.clientHeight;
-		const dpr = window.devicePixelRatio || 1;
+		const dpr = effectiveDpr();
 		const ctx = this.ctx;
 
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		ctx.clearRect(0, 0, w, h);
 
-		this.frameCount++;
 		// Regions: rebuild on stale geometry at rest; during the live sim,
 		// every REGION_EVERY-th frame (others blit the last bitmap).
-		if (
-			this.regionBuiltVersion !== this.geoVersion &&
-			(!this.simActive || this.frameCount % REGION_EVERY === 0)
-		) {
+		if (this.regionBuiltVersion !== this.geoVersion && !this.simActive) {
 			this.buildRegions();
 			this.regionBuiltVersion = this.geoVersion;
 		}
@@ -1906,16 +2368,38 @@ export class GraphCanvasRenderer {
 
 		const ratio = zoomRatioOf(this.kFit, k);
 		const nodeAlpha = labelAlpha(ratio, settings.labelZoom);
-		const regionAlpha = 1 - nodeAlpha;
+		const regionAlpha = sectionAlpha(ratio, settings.labelZoom);
+
+		// Layers 1-7b go to an offscreen cache and are reused while only the overlay changes. Besides the dirty flags, a key of everything
+		// the base reads that can change without markDirty guards against a stale picture; a live sim or a hover fade never reuses it.
+		const pxW = this.canvas.width;
+		const pxH = this.canvas.height;
+		const key = `${tx}|${ty}|${k}|${dpr}|${pxW}|${pxH}|${this.geoVersion}|${this.regionBuiltVersion}|${this.hoverNode?.id ?? ""}|${this.hoverFade}|${this.pulses.size}`;
+		const layer = this.ensureBaseLayer(pxW, pxH);
+		const reuse = !!layer && !baseStale && !this.simActive && key === this.baseKey;
+		if (!reuse) {
+			const mainCtx = ctx;
+			{
+			const ctx = layer ? layer.ctx : mainCtx;
+			if (layer) {
+				ctx.setTransform(1, 0, 0, 1, 0, 0);
+				ctx.clearRect(0, 0, pxW, pxH);
+				ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
+			}
+
+		// 0. Group bubbles: large soft regions behind the domain regions (few shapes, cheap).
+		if (this.data?.groups?.length) drawGroupShapes(ctx, this.shapesNow());
 
 		// 1. Cluster regions: one tiny world-space bitmap blit. The upscale
 		//    blur is the region softness; adjacent cluster tints blend
 		//    source-over where they overlap (decided: multiply is invisible
 		//    on the dark background).
-		if (this.regionCanvas && this.regionRect) {
+		if (this.regionCanvas && this.regionRect && regionAlpha > 0.01) {
 			const { minX, minY, w, h } = this.regionRect;
 			ctx.imageSmoothingEnabled = true;
+			ctx.globalAlpha = regionAlpha;
 			ctx.drawImage(this.regionCanvas, minX, minY, w, h);
+			ctx.globalAlpha = 1;
 		}
 
 		// 3. Edges: plain segments from cached paths; width constant on
@@ -1933,6 +2417,10 @@ export class GraphCanvasRenderer {
 			ctx.stroke(this.shaftsPath);
 			ctx.globalAlpha = FAINT_EDGE_ALPHA * edgeDim;
 			ctx.stroke(this.faintShaftsPath);
+			if (this.highlight) {
+				ctx.globalAlpha = SEARCH_DIM * edgeDim;
+				ctx.stroke(this.searchDimShaftsPath);
+			}
 			ctx.restore();
 		}
 
@@ -1954,23 +2442,7 @@ export class GraphCanvasRenderer {
 		//    a Factory only) the arrows. All colours from dep-palette.
 		this.drawDependencyLayer(ctx, ratio, k, w, h);
 
-		// 6. Node labels — one global gate (per-node gate multiplier: big
-		// nodes label later), faded together. World-scaled with the graph
-		// (they grow as you zoom in, Obsidian-style).
-		if (nodeAlpha > 0.01) {
-			ctx.save();
-			ctx.font = this.worldLabelFont;
-			for (const [id, lines] of this.labelLines) {
-				const n = this.nodeById.get(id);
-				if (!n) continue;
-				const routeDone = !!this.route?.nodes.has(id) && this.route.done.has(id);
-				const a = labelAlpha(ratio, settings.labelZoom * (n.labelGate ?? 1)) * (routeDone ? DEP_STYLE.routeDoneNodeAlpha : (n.dim ? DIM_LABEL_ALPHA : 1) * this.restDim(id));
-				if (a <= 0.01) continue;
-				ctx.globalAlpha = a;
-				drawNameLines(ctx, n.x, n.y, lines, this.world, this.radiusOf(n), routeDone ? ROUTE_DONE_COLOR : data.colors.label);
-			}
-			ctx.restore();
-		}
+		// 6. (Node labels moved to the semantic-zoom pass at the end of draw: label-pass.ts.)
 
 		// 7. Hover glow (topmost over content): halo in the node's colour +
 		// the brightened name, both on the SAME fade factor. World units
@@ -1992,11 +2464,6 @@ export class GraphCanvasRenderer {
 				ctx.arc(n.x, n.y, glowOuter, 0, Math.PI * 2);
 				ctx.arc(n.x, n.y, nodeR, 0, Math.PI * 2, true);
 				ctx.fill("evenodd");
-				ctx.save();
-				ctx.globalAlpha = this.hoverFade;
-				ctx.font = this.worldLabelFont;
-				drawNameLines(ctx, n.x, n.y, this.labelLines.get(n.id) ?? [], this.world, nodeR, data.colors.hoverText);
-				ctx.restore();
 			}
 		}
 
@@ -2028,34 +2495,51 @@ export class GraphCanvasRenderer {
 			}
 		}
 
-		// 8. Cluster region labels — THE TOPMOST layer (user 2026-09-16:
-		// node labels and hover names drew over them before; region labels
-		// must never be occluded by content). Inverse-gated on THE zoom
-		// control (visible zoomed-out, fading as node labels come in).
-		// Viewer-relative by design (UI, not graph content): drawn at the
-		// world centroid with a font of clusterLabelSize / k — a constant
-		// size on screen at any zoom (user-tunable since 2026-09-16).
-		// Wave 7: labels are session names / file paths — pre-wrapped at
-		// the geometry build (cap + ellipsis), drawn centered on the
-		// centroid line by line.
-		if (settings.clusterLabels && regionAlpha > 0.01) {
-			ctx.save();
-			ctx.globalAlpha = regionAlpha;
-			ctx.font = `${LABEL_WEIGHT} ${settings.clusterLabelSize / k}px ${data.fontFamily}`;
-			ctx.textAlign = "center";
-			ctx.textBaseline = "middle";
-			// Screen px ÷ k = world units — the lines stay evenly spaced
-			// at a constant on-screen pitch at any zoom.
-			const lineH = (settings.clusterLabelSize * REGION_LABEL_LINE_HEIGHT) / k;
-			for (const rm of this.regionMeta) {
-				if (!rm.lines) continue;
-				ctx.fillStyle = rgbaFromHex(rm.color, 0.9);
-				const firstOffset = (-(rm.lines.length - 1) / 2) * lineH;
-				for (let i = 0; i < rm.lines.length; i++) {
-					ctx.fillText(rm.lines[i]!, rm.cx, rm.cy + firstOffset + i * lineH);
-				}
 			}
-			ctx.restore();
+			this.baseKey = layer ? key : "";
 		}
+		if (layer) {
+			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			ctx.drawImage(layer.canvas, 0, 0);
+			ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
+		}
+
+		// 7c. Live overlay: wolves, satellites, trails, pulses, rings (same camera; nothing when it has no data).
+		this.guardOverlay((o) => o.draw(ctx, this.overlayHost(), k, performance.now()), undefined);
+		// 7d. Back to device scale (no camera) for the passes below.
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+		const labelZe = effectiveZoom(1 / ratio, settings.labelZoom);
+		this.lastLabelZe = labelZe;
+		const obs = this.guardOverlay((o) => o.fillObstacles(this.badgeObstacles, this.transform), NO_OBSTACLES);
+		// 8. Labels, topmost: semantic zoom by hierarchy level, collisions resolved by level, hover/selection chain always shown.
+		this.labels.draw({
+			ctx,
+			tx,
+			ty,
+			k,
+			w,
+			h,
+			ze: labelZe,
+			obstacles: this.badgeObstacles,
+			obstacleCount: obs.n,
+			obstacleSig: obs.sig,
+			on: labelsOn(settings),
+			clusterLabels: settings.clusterLabels,
+			clusterScale: settings.clusterLabelSize / DEFAULT_RENDER_SETTINGS.clusterLabelSize,
+			hoverId: this.hoverNode && this.hoverTarget > 0 ? this.hoverNode.id : null,
+			selectedId: this.selectedId,
+			reduce: prefersReducedMotion(settings.live?.motion),
+			privateView: settings.privateView,
+			textColor: data.colors.label,
+			fontFamily: data.fontFamily,
+			nodes: this.nodeById,
+			radiusOf: (n) => this.radiusOf(n as CanvasNode),
+			visible: this.visible,
+			highlight: this.highlight,
+			groups: this.groupTitles(),
+			geoVersion: this.geoVersion,
+			now: performance.now(),
+		});
 	}
 }

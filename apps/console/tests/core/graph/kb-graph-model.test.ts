@@ -18,11 +18,14 @@ import {
 	factoryShade,
 	kbShade,
 	hexToHsl,
+	filterWorkLayer,
 	focusRemedy,
 	focusStep,
 	groupClusters,
 	hashString,
 	isNodeVisible,
+	searchNodes,
+	workFullId,
 	nodeStyle,
 	normalizeHex,
 	parseFocusParam,
@@ -290,6 +293,35 @@ describe("search", () => {
 	});
 });
 
+describe("searchNodes (ranked graph search)", () => {
+	const n = (o: Partial<KbGraphNode> & Pick<KbGraphNode, "id" | "kind" | "label">): KbGraphNode => ({ depth: 2, ...o }) as KbGraphNode;
+	const nodes = [
+		n({ id: "ent:a", kind: "entry", label: "KB sweep reads the graph cache", domain: "wolfpack" }),
+		n({ id: "ent:c", kind: "entry", label: "Reading list", summary: "mentions graph cache invalidation", domain: "wolfpack" }),
+		n({ id: "work:KNMBskd", kind: "work", label: "Graph cache: ETag", domain: "wolfpack", stage: "in_build", workKind: "task", assignee: "1uk4" }),
+	];
+
+	it("requires every word in any order and ranks title matches above other fields, prefix first", () => {
+		assert.deepEqual(searchNodes(nodes, "graph cache").map((h) => h.node.id), ["work:KNMBskd", "ent:a", "ent:c"]);
+		assert.deepEqual(searchNodes(nodes, "cache GRAPH").map((h) => h.node.id), ["work:KNMBskd", "ent:a", "ent:c"]);
+		assert.equal(searchNodes(nodes, "graph cache zzz").length, 0);
+	});
+
+	it("finds work by its full work-<domain>-<id> and by stage or assignee", () => {
+		assert.equal(workFullId(nodes[2]!), "work-wolfpack-KNMBskd");
+		assert.equal(workFullId(nodes[0]!), null);
+		// a node whose raw id is already the full id (archived fetch) is not prefixed twice
+		assert.equal(workFullId(n({ id: "work:work-wolfpack-3PFPTab", kind: "work", label: "x", domain: "wolfpack" })), "work-wolfpack-3PFPTab");
+		assert.deepEqual(searchNodes([n({ id: "work:work-wolfpack-3PFPTab", kind: "work", label: "Reassign", domain: "wolfpack" })], "work-wolfpack-3pfptab").length, 1);
+		assert.deepEqual(searchNodes(nodes, "work-wolfpack-knmbskd").map((h) => h.node.id), ["work:KNMBskd"]);
+		assert.deepEqual(searchNodes(nodes, "in_build 1uk4").map((h) => h.node.id), ["work:KNMBskd"]);
+	});
+
+	it("an empty query has no hits", () => {
+		assert.deepEqual(searchNodes(nodes, "   "), []);
+	});
+});
+
 describe("describeNode (the detail cards)", () => {
 	const g = fixture();
 
@@ -369,7 +401,7 @@ describe("parseFocusParam", () => {
 
 describe("focusRemedy", () => {
 	const view = (o: Partial<{ archivedWork: boolean; denTopics: boolean; domain: string | null }> = {}) => ({
-		layers: { archivedWork: o.archivedWork ?? false, denTopics: o.denTopics ?? false },
+		layers: { work: true, archivedWork: o.archivedWork ?? false, denTopics: o.denTopics ?? false },
 		domain: o.domain ?? null,
 	});
 	it("work ids ask for archived work, den ids for den topics, a filter for all domains", () => {
@@ -387,7 +419,7 @@ describe("focusRemedy", () => {
 
 describe("focusStep (the /?focus= flow)", () => {
 	const g = fixture();
-	const view = { layers: { archivedWork: false, denTopics: false }, domain: null as string | null };
+	const view = { layers: { work: true, archivedWork: false, denTopics: false }, domain: null as string | null };
 	const base = { focusId: "work:w9", graph: g, settled: true, view };
 
 	it("no param → idle", () => assert.deepEqual(focusStep({ ...base, focusId: null }), { kind: "idle" }));
@@ -447,5 +479,22 @@ describe("factory sub-halo", () => {
 		assert.deepEqual([...cs[0]!.members].sort(), ["fac:wolfpack", "work:w1", "work:w2", "work:w3"]);
 		assert.equal(cs[0]!.color, factoryShade(domainHue("wolfpack")));
 		assert.deepEqual(toCanvasData(g, { groupBy: "domain" }).subClusters.map((c) => c.id), ["fac:wolfpack"]);
+	});
+});
+
+describe("filterWorkLayer (the Board switch)", () => {
+	it("with work off drops every work node and every edge touching one, keeping the rest", () => {
+		const g = fixture();
+		const out = filterWorkLayer(g, { work: false });
+		assert.equal(out.nodes.some((n) => n.kind === "work"), false);
+		assert.equal(out.nodes.length, g.nodes.filter((n) => n.kind !== "work").length);
+		assert.equal(out.edges.some((e) => e.source.startsWith("work:") || e.target.startsWith("work:")), false);
+		assert.ok(out.edges.some((e) => e.source === "dom:wolfpack" && e.target === "fac:wolfpack"));
+		assert.ok(out.nodes.some((n) => n.id === "ent:e1"));
+	});
+
+	it("with work on returns the graph untouched", () => {
+		const g = fixture();
+		assert.equal(filterWorkLayer(g, { work: true }), g);
 	});
 });

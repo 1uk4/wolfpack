@@ -21,6 +21,7 @@ import type { KbGraph, KbGraphNode, KbNodeKind } from "../kb/kb.ts";
 import { subtreeLinkLength } from "./layout.ts";
 import { NODE_ID_PATTERN } from "./graph-persistence.ts";
 import type { GraphLayerToggles, GroupBy } from "./render-settings.ts";
+import type { GraphGroups } from "./groups.ts";
 
 /** One entry of the payload's `domains` list. */
 export type KbGraphDomain = KbGraph["domains"][number];
@@ -367,6 +368,29 @@ export interface KbCanvasData {
 	depths: Map<string, number>;
 	/** Rest length per work hierarchy link (`from|to`), sized to the child's subtree. */
 	linkLengths: Map<string, number>;
+	/** Visual groups of domains (work-wolfpack-FnzgC6g): members = every node of the group's domains, parts = one member list per domain. */
+	groups: KbCanvasGroup[];
+}
+
+export interface KbCanvasGroup {
+	id: string;
+	label: string;
+	color: string;
+	icon: string | null;
+	members: string[];
+	parts: string[][];
+}
+
+/** The saved groups resolved against this graph: groups whose domains are not in it are dropped; the colour defaults to the first domain's hue. */
+export function canvasGroups(graph: Pick<KbGraph, "nodes" | "domains">, state: GraphGroups, colors: ReadonlyMap<string, string> = domainColors(graph)): KbCanvasGroup[] {
+	const out: KbCanvasGroup[] = [];
+	for (const g of state.groups) {
+		const parts = g.domains.map((d) => graph.nodes.filter((n) => n.domain === d).map((n) => n.id)).filter((p) => p.length > 0);
+		if (parts.length === 0) continue;
+		const first = g.domains.find((d) => colors.has(d));
+		out.push({ id: g.id, label: g.name, color: g.color ?? (first ? colors.get(first)! : NEUTRAL_NODE_COLOR), icon: g.icon, members: parts.flat(), parts });
+	}
+	return out;
 }
 
 /** Work depth along the hierarchy from the Factory (factory 1, top-level work 2, …).
@@ -421,7 +445,7 @@ export function workLinkLengths(
  *  topics): `partOf` mirrors it and `dependsOn` is a cross-link, shown on the
  *  detail card instead. Edges to missing endpoints and duplicates are
  *  dropped; edge direction is irrelevant on the canvas (no arrowheads). */
-export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy }): KbCanvasData {
+export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: GraphGroups }): KbCanvasData {
 	const colors = domainColors(graph);
 	const blocked = blockedWorkIds(graph);
 	const ids = new Set<string>();
@@ -462,22 +486,63 @@ export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy }): KbCanv
 		clusters: groupClusters(graph, opts.groupBy, colors),
 		subClusters,
 		depths,
+		groups: opts.groups ? canvasGroups(graph, opts.groups, colors) : [],
 	};
 }
 
 // ─── Search ─────────────────────────────────────────────────────────────────
 
-/** A node matches when the query (case-insensitive, trimmed) is empty or is
- *  contained in its label, id, summary, domain, stage or entry kind. */
-export function isNodeVisible(
-	node: Pick<KbGraphNode, "id" | "label" | "summary" | "domain" | "stage" | "entryKind">,
-	query: string,
-): boolean {
-	const q = query.trim().toLowerCase();
-	if (!q) return true;
-	return [node.label, node.id, node.summary, node.domain, node.stage, node.entryKind].some(
-		(f) => typeof f === "string" && f.toLowerCase().includes(q),
-	);
+type SearchFields = Pick<KbGraphNode, "id" | "label" | "summary" | "domain" | "stage" | "entryKind"> &
+	Partial<Pick<KbGraphNode, "kind" | "workKind" | "assignee" | "wolf">>;
+
+/** The full `work-<domain>-<id>` of a work node (its graph id is `work:<id>`); null for any other node. */
+export function workFullId(node: Pick<KbGraphNode, "id" | "domain">): string | null {
+	if (!node.id.startsWith("work:") || node.id.length <= 5) return null;
+	const raw = node.id.slice(5);
+	if (/^work-[a-z0-9]+-/i.test(raw)) return raw; // the payload already carries the full id
+	return node.domain ? `work-${node.domain}-${raw}` : null;
+}
+
+const searchWords = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean);
+
+function searchHaystack(node: SearchFields): string {
+	return [node.label, node.id, workFullId(node), node.summary, node.domain, node.stage, node.entryKind, node.workKind, node.assignee, node.wolf]
+		.filter((f): f is string => typeof f === "string")
+		.join("\n")
+		.toLowerCase();
+}
+
+/** A node matches when every word of the query (case-insensitive, any order) is
+ *  contained in its label, id, full work id, summary, domain, stage, entry kind,
+ *  work kind or assignee. An empty query matches everything. */
+export function isNodeVisible(node: SearchFields, query: string): boolean {
+	const words = searchWords(query);
+	if (words.length === 0) return true;
+	const hay = searchHaystack(node);
+	return words.every((w) => hay.includes(w));
+}
+
+export interface SearchHit {
+	node: KbGraphNode;
+	/** Lower ranks first: 0 title starts with a word, 1 all words in the title, 2 anywhere else. */
+	tier: 0 | 1 | 2;
+}
+
+/** Ranked search: nodes matching every word, title matches first (a title that
+ *  starts with a query word, then all words in the title, then other fields), the
+ *  graph's own order within a tier. An empty query has no hits. */
+export function searchNodes(nodes: readonly KbGraphNode[], query: string): SearchHit[] {
+	const words = searchWords(query);
+	if (words.length === 0) return [];
+	const hits: SearchHit[] = [];
+	for (const node of nodes) {
+		if (!isNodeVisible(node, query)) continue;
+		const title = node.label.toLowerCase();
+		const inTitle = words.every((w) => title.includes(w));
+		const tier = inTitle ? (words.some((w) => title.startsWith(w)) ? 0 : 1) : 2;
+		hits.push({ node, tier });
+	}
+	return hits.map((h, i) => ({ h, i })).sort((a, b) => a.h.tier - b.h.tier || a.i - b.i).map((x) => x.h);
 }
 
 export function visibleNodeIds(nodes: readonly KbGraphNode[], query: string): Set<string> {
@@ -624,6 +689,13 @@ export function parseFocusParam(search: string | { get(name: string): string | n
 	if (raw == null) return null;
 	const id = raw.trim();
 	return id.length <= MAX_NODE_ID && NODE_ID_PATTERN.test(id) ? id : null;
+}
+
+/** The Board layer: with `work` off, drop every work-item node and every edge touching one. Pure; returns the same graph when work is on. */
+export function filterWorkLayer<G extends Pick<KbGraph, "nodes" | "edges">>(graph: G, layers: { work: boolean }): G {
+	if (layers.work) return graph;
+	const gone = new Set(graph.nodes.filter((n) => n.kind === "work").map((n) => n.id));
+	return { ...graph, nodes: graph.nodes.filter((n) => !gone.has(n.id)), edges: graph.edges.filter((e) => !gone.has(e.source) && !gone.has(e.target)) };
 }
 
 /** What a `/?focus=` target needs that the current view lacks. */

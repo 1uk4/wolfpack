@@ -103,10 +103,80 @@ afterEach(async () => {
 	document.body.innerHTML = "";
 });
 
+describe("frame badges hydration", () => {
+	it("the server render has no badges even when frames are stored, so the first client render matches it", async () => {
+		store.set(`wolfpack:frames:${TID}`, JSON.stringify([{ objectId: "f1", path: "a.html", title: "A", rev: 1 }]));
+		const { renderToString } = await import("react-dom/server");
+		const { FrameBadges } = await import("../../../components/viewer/frame-badges.tsx");
+		assert.equal(renderToString(<FrameBadges wolf="1uk4" threadId={TID} vizOn={false} />), "");
+	});
+});
+
+describe("the bar's eye", () => {
+	it("starts closed (the bar lists no frame chips), counts the frames, opens them on a press, remembers the choice, and is disabled with none", async () => {
+		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "1uk4", slug: "home", threadId: TID }));
+		store.set(`wolfpack:frames:${TID}`, JSON.stringify([{ objectId: "f1", path: "a.html", title: "A", rev: 1 }, { objectId: "f2", path: "b.html", title: "B", rev: 1 }]));
+		await mount([], { chat: false, start: "/kb" });
+		const eye = () => q('[data-testid="bar-eye"]')!;
+		assert.equal(q('[data-testid="bar-eye-count"]')!.textContent, "2");
+		assert.equal(eye().getAttribute("aria-pressed"), "false");
+		assert.deepEqual(labels(), [], "closed: no chips");
+		await click(eye());
+		assert.deepEqual(labels(), ["A", "B"]);
+		assert.equal(eye().getAttribute("aria-pressed"), "true");
+		assert.equal(store.get("wolfpack:bar-eye-open"), "1");
+		await click(eye());
+		assert.deepEqual(labels(), []);
+		assert.equal(store.get("wolfpack:bar-eye-open"), undefined);
+		store.delete(`wolfpack:frames:${TID}`);
+		await act(async () => root?.unmount());
+		vs.resetViewerCache();
+		document.body.innerHTML = "";
+		await mount([], { chat: false, start: "/kb" });
+		assert.equal(eye().hasAttribute("disabled"), true, "no frames, no eye to press");
+		assert.equal(q('[data-testid="bar-eye-count"]')!.textContent, "0");
+	});
+});
+
+describe("frame badges from a link", () => {
+	it("opening ?view=frame:<path> adds a badge titled with the path, and a dismissed one does not come back from the same link", async () => {
+		await mount([], { start: "/wolf/1uk4/thread/home?view=frame%3Aviz%2Fa.html" });
+		assert.deepEqual(labels(), ["viz/a.html"]);
+		assert.equal(JSON.parse(store.get(`wolfpack:frames:${TID}`)!)[0].path, "viz/a.html");
+		await click(q('[data-testid="frame-badge-dismiss"]')!);
+		await settle(30);
+		assert.deepEqual(labels(), []);
+		// the same link again (a reload): the stored frames and dismissal survive, the badge stays hidden
+		await act(async () => root?.unmount());
+		vs.resetViewerCache();
+		document.body.innerHTML = "";
+		await mount([], { start: "/wolf/1uk4/thread/home?view=frame%3Aviz%2Fa.html" });
+		assert.deepEqual(labels(), []);
+	});
+});
+
 describe("frame badges", () => {
 	it("only frames get a badge: one per objectId with the latest rev's title, file name when untitled, none for other views", async () => {
 		await mount([kbPart, framePart("f1", 1, "a.html", "Old"), framePart("f1", 2, "a.html", "New"), framePart("f2", 1, "notes/plan.html")]);
 		assert.deepEqual(labels(), ["New", "plan"]);
+	});
+
+	it("a long title is clipped to two words / 16 characters on the chip, with the full title as its accessible name", async () => {
+		await mount([framePart("f1", 1, "a.html", "Pack health and sync flow"), framePart("f2", 1, "b.html", "Internationalization"), framePart("f3", 1, "c.html", "Live map")]);
+		assert.deepEqual(labels(), ["Pack health", "Internationaliz…", "Live map"]);
+		assert.deepEqual(qa('[data-testid="frame-badge-open"]').map((b) => b.getAttribute("aria-label")), ["Pack health and sync flow", "Internationalization", "Live map"]);
+	});
+
+	it("a blank title falls back to the file name, and an emoji title is clipped without splitting a character", async () => {
+		const party = "\u{1F389}".repeat(18);
+		await mount([framePart("f1", 1, "plan.html", "   "), framePart("f2", 1, "b.html", party)]);
+		assert.deepEqual(labels(), ["plan", "\u{1F389}".repeat(15) + "\u2026"]);
+	});
+
+	it("trailing punctuation is dropped from the chip but kept in the full title", async () => {
+		await mount([framePart("f1", 1, "a.html", "Plan: next steps."), framePart("f2", 1, "b.html", "Roadmap, \u2014"), framePart("f3", 1, "c.html", "Really?!")]);
+		assert.deepEqual(labels(), ["Plan: next", "Roadmap", "Really"]);
+		assert.equal(qa('[data-testid="frame-badge-open"]')[0]!.getAttribute("aria-label"), "Plan: next steps.");
 	});
 
 	it("the row sits directly above the page composer", async () => {
@@ -130,7 +200,7 @@ describe("frame badges", () => {
 		assert.equal(q('[data-testid="viz-toggle"]'), null, "the header eye is hidden for a frame");
 		const bar = q('[data-testid="chat-bar"]')!;
 		assert.equal(bar.querySelector('[data-testid="frame-badges-chat"]')?.parentElement, bar.querySelector('[data-testid="frame-badges"]'));
-		assert.equal(bar.querySelector('[data-testid="frame-badges"]')!.nextElementSibling?.querySelector("textarea") !== null, true, "the row is right above the bar's input");
+		assert.equal(bar.querySelector('[data-testid="frame-badges"]')!.nextElementSibling?.contains(bar.querySelector('[data-testid="chat-bar-chip"]')), true, "the row is right above the bar's header, inside its surface");
 		await click(bar.querySelector('[data-testid="frame-badges-chat"]')!);
 		await settle(60);
 		assert.equal(mainHidden(), false);
@@ -139,6 +209,7 @@ describe("frame badges", () => {
 	});
 
 	it("× hides the badge, keeps it hidden across a remount and a new rev, and leaves viz mode when that frame was shown", async () => {
+		store.set("wolfpack:bar-eye-open", "1");
 		await mount([framePart("f1", 1, "a.html", "A"), framePart("f2", 1, "b.html", "B")]);
 		await click(qa('[data-testid="frame-badge-open"]')[0]!);
 		await settle(60);
@@ -156,6 +227,7 @@ describe("frame badges", () => {
 	});
 
 	it("a badge in the bar on another page navigates to the thread with that frame open", async () => {
+		store.set("wolfpack:bar-eye-open", "1");
 		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "1uk4", slug: "home", threadId: TID }));
 		store.set(`wolfpack:frames:${TID}`, JSON.stringify([{ objectId: "f1", path: "a.html", title: "A", rev: 1 }]));
 		await mount([], { chat: false, start: "/kb" });
@@ -168,6 +240,7 @@ describe("frame badges", () => {
 	});
 
 	it("stored frames: malformed JSON gives no badges, hostile paths are dropped, and only the newest 50 are kept with older dismissals cleared", async () => {
+		store.set("wolfpack:bar-eye-open", "1");
 		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "1uk4", slug: "home", threadId: TID }));
 		store.set(`wolfpack:frames:${TID}`, "{not json");
 		await mount([], { chat: false, start: "/kb" });

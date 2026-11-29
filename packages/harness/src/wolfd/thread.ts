@@ -51,7 +51,7 @@ import { isImageOnly } from "./card-kinds/types.js";
 import { excludeFromFreeze, forgetContext } from "../context-notice.js";
 import { CardTracker, sourceOf, answerText, attachmentIds, questionNumbers, type ReadyAnswer, dropHiddenAnswers, supersededNotes, validateAnswers } from "./cards.js";
 import { HttpError } from "./http-error.js";
-import { readBindingFile } from "@wolfpack/memory";
+import { readBindingFile, runInTurnContext } from "@wolfpack/memory";
 
 export type WolfEventDraft = WolfEvent extends infer E ? (E extends unknown ? Omit<E, "id" | "wolf" | "at"> : never) : never;
 
@@ -62,6 +62,8 @@ export interface ThreadHost {
   readonly settleMs: number;
   closing(): boolean;
   emitWolf(draft: WolfEventDraft): void;
+  /** Observer for the live pack map: a tool started in a thread. Must not throw or block. */
+  toolStarted?(threadId: string, toolName: string, args: unknown): void;
   onError(error: unknown): void;
   /** Switch a conversation to a model tier (engine configure). Unset: tiers are not switchable on this wolf. */
   applyTier?(conv: EngineConversation, tier: ThreadTier): Promise<void>;
@@ -87,6 +89,8 @@ export interface ThreadHost {
  * generation / run start) are engine events and count as activity, so an error + retry at ~90 s does not trip it.
  */
 export const DEFAULT_STALL_TIMEOUT_MS = 120_000;
+/** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
+export const STALL_ERROR_PREFIX = "Turn stalled";
 
 const OPERATOR: Actor = { id: "operator", kind: "operator" };
 const SYSTEM: Actor = { id: "wolfd", kind: "system" };
@@ -308,7 +312,10 @@ export class ThreadRuntime {
     // submission records and snapshots are not: an owner typing into a hung turn must not keep it alive.
     if (batch.some((e) => e.type !== "snapshot" && !(e.type === "submission" && (e as { record?: { status?: string } }).record?.status === "queued"))) this.lastActivity = Date.now();
     for (const ev of batch) {
-      if (ev.type === "tool_execution_start") this.toolsInFlight.add(String((ev as { toolCallId?: unknown }).toolCallId));
+      if (ev.type === "tool_execution_start") {
+        this.toolsInFlight.add(String((ev as { toolCallId?: unknown }).toolCallId));
+        try { const s = ev as { toolName?: string; args?: unknown; parentToolCallId?: string }; if (!s.parentToolCallId) this.host.toolStarted?.(this.summary.id, String(s.toolName), s.args); } catch { /* observer only */ }
+      }
       else if (ev.type === "tool_execution_end") this.toolsInFlight.delete(String((ev as { toolCallId?: unknown }).toolCallId));
       if (ev.type === "snapshot") this.resetMessages(ev.entries);
       else if (
@@ -409,7 +416,7 @@ export class ThreadRuntime {
   }
 
   private async resubmitCardAnswers(ready: ReadyAnswer[]): Promise<void> {
-    const r = await this.conv.submit({ input: this.answerInput(ready), whenBusy: "followUp", cardAnswers: cardAnswersOf(ready) });
+    const r = await this.submitTurn({ input: this.answerInput(ready), whenBusy: "followUp", cardAnswers: cardAnswersOf(ready) });
     this.trackQueued(r, { text: "", refs: [], cardAnswers: ready });
   }
 
@@ -454,7 +461,7 @@ export class ThreadRuntime {
     const idle = Date.now() - this.lastActivity;
     if (idle < limit) return this.armWatchdog(limit - idle);
     const follow = this.ownerQueued.size > 0 || this.withdrawn.length > 0;
-    this.emit({ type: "error", turnId: turn.turnId, message: `Turn stalled: no activity for ${Math.round(idle / 1000)}s. Aborting it.${follow ? " Queued messages and card answers will follow." : ""}` });
+    this.emit({ type: "error", turnId: turn.turnId, message: `${STALL_ERROR_PREFIX}: no activity for ${Math.round(idle / 1000)}s. Aborting it.${follow ? " Queued messages and card answers will follow." : ""}` });
     void this.abort()
       .catch((e) => this.host.onError(e))
       .finally(() => {
@@ -703,6 +710,15 @@ export class ThreadRuntime {
     return { ...this.threadSummary(), messages, busy: this.running !== null, lastEventId: this.seq, ...(pendingCards.length ? { pendingCards } : {}), ...paged };
   }
 
+  /**
+   * conv.submit inside the thread's turn context (thread id, and the subagent's name for a child) so Work API writes made by
+   * tools of this turn carry x-wolfpack-thread-id / x-wolfpack-subagent. Reaches tools that run in this process's async chain.
+   */
+  private submitTurn(req: Parameters<EngineConversation["submit"]>[0]): ReturnType<EngineConversation["submit"]> {
+    const s = this.summary;
+    return runInTurnContext({ threadId: s.id, ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}) }, () => this.conv.submit(req));
+  }
+
   async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { internal?: boolean; resubmit?: boolean } = {}): Promise<SubmitAck> {
     const before = this.turnStarts;
     const textOnly = text;
@@ -752,7 +768,7 @@ export class ThreadRuntime {
     }
     let r;
     try {
-      r = await this.conv.submit({ input, whenBusy });
+      r = await this.submitTurn({ input, whenBusy });
     } catch (e) {
       if (e instanceof EngineBusyError) throw new HttpError("busy", `thread ${this.summary.id} is busy`);
       throw new HttpError("engine_error", e instanceof Error ? e.message : "submit failed");
@@ -867,6 +883,7 @@ export class ThreadRuntime {
    */
   async submitCard(callId: string, body: SubmitCardBody = {}): Promise<SubmitAck> {
     const pending = this.pagedCard(callId);
+    this.checkCardTool(pending, body.tool);
     this.checkStepsKey(pending, body.stepsKey);
     const card = pending.card;
     const last = pageCard(card, pending.pageIndex ?? 0)!;
@@ -897,7 +914,7 @@ export class ThreadRuntime {
     try {
       let r;
       try {
-        r = await this.conv.submit({ input: this.answerInput([ready]), whenBusy: "steer", cardAnswers: cardAnswersOf([ready]) });
+        r = await this.submitTurn({ input: this.answerInput([ready]), whenBusy: "steer", cardAnswers: cardAnswersOf([ready]) });
       } catch (e) {
         this.cards.release([callId]);
         if (e instanceof EngineBusyError) throw new HttpError("busy", `thread ${this.summary.id} is busy`);
@@ -1007,9 +1024,10 @@ export class ThreadRuntime {
    * input, and the history folds it onto the call that raised the card. While sibling cards of the turn still wait
    * the answer is held and the ack is `queued`.
    */
-  async answerCard(callId: string, rawAnswers: CardAnswers): Promise<SubmitAck> {
+  async answerCard(callId: string, rawAnswers: CardAnswers, tool?: string): Promise<SubmitAck> {
     const pending = this.cards.get(callId);
     if (!pending) throw new HttpError("not_found", `card ${callId}`);
+    this.checkCardTool(pending, tool);
     if (pending.card.paged) throw new HttpError("invalid_request", `card ${callId} is a paged questionnaire: save its pages as drafts (saveCardPage) and send them once (submitCard)`);
     const bad = validateAnswers(pending.card, rawAnswers);
     if (bad) throw new HttpError("invalid_request", bad);
@@ -1025,6 +1043,14 @@ export class ThreadRuntime {
     // A repeated skip of an already held-skipped card changes nothing: no second announcement.
     if (pending.heldSkip) return { messageId: `card-${callId}`, disposition: "queued" };
     return this.resolveCard(callId, this.cards.skip(callId));
+  }
+
+  /** Wrong-card / stale-client guard: a caller that names a tool must name the one that raised the card, else the answer is rejected, logged, and the card stays pending. Clients that send no tool pass. */
+  private checkCardTool(pending: PendingCard, tool: string | undefined): void {
+    if (tool === undefined || tool === pending.card.tool) return;
+    const message = `card ${pending.callId} was raised by "${pending.card.tool}", not "${tool}"; answer not accepted, the card is still pending`;
+    console.error(`[wolfd] ${this.summary.id}: ${message}`);
+    throw new HttpError("invalid_request", message);
   }
 
   /** After an answer or skip was recorded: hold it while siblings wait, else submit the whole turn's resolutions. */
@@ -1053,7 +1079,7 @@ export class ThreadRuntime {
     try {
       // Mid-turn the answer is steered like a chat message typed then (the engine queues it for the turn's next
       // boundary or its end); idle it starts the turn. "reject" would only matter if a turn began between the two.
-      r = await this.conv.submit({ input: this.answerInput(ready), whenBusy: "steer", cardAnswers: cardAnswersOf(ready) });
+      r = await this.submitTurn({ input: this.answerInput(ready), whenBusy: "steer", cardAnswers: cardAnswersOf(ready) });
     } catch (e) {
       this.cards.release(ids);
       // Safety net: with whenBusy "steer" the engine never answers busy, so this should be unreachable.

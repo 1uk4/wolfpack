@@ -67,7 +67,7 @@ describe("thread_open", () => {
     const s = setup({ card: yes });
     const r = await s.run("thread_open", { workId: ID });
     expect(s.opened).toEqual([
-      { id: ID, opener: "w/home", prompt: `You've been handed off ${ID} from home. Read the plan with task_query {id: "${ID}"} and start working; keep the tasks, notes and stages current.` },
+      { id: ID, opener: "w/home", prompt: `You've been handed off ${ID} from home. Read the plan with task_query {id: "${ID}"} and start working; keep the tasks, notes, stages and the Record current.` },
     ]);
     expect(textOf(r)).toBe(`Handed off ${ID}: thread w/feat-1, branch feat/abc, created, pointer accepted. It works on its own; do not poll.`);
   });
@@ -199,7 +199,7 @@ describe("thread_open on a real wolf", () => {
     expect(feature).toMatchObject({ boundWorkItem: FEATURE, openerThreadId: tw.home });
     await drain(tw, feature.id);
     const first = (await tw.client.getThread(feature.id)).messages.find((m) => m.role === "user");
-    expect(first?.text).toBe(`You've been handed off ${FEATURE} from home. Read the plan with task_query {id: "${FEATURE}"} and start working; keep the tasks, notes and stages current.`);
+    expect(first?.text).toBe(`You've been handed off ${FEATURE} from home. Read the plan with task_query {id: "${FEATURE}"} and start working; keep the tasks, notes, stages and the Record current.`);
   });
 });
 

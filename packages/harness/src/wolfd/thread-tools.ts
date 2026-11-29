@@ -39,7 +39,7 @@ const firstLine = (m: { message: { content?: unknown } }): string => {
 
 /** The first message of a handed-off thread: a pointer, the brief is the plan on the work item. */
 export const handoffPointer = (workId: string): string =>
-  `You've been handed off ${workId} from home. Read the plan with task_query {id: "${workId}"} and start working; keep the tasks, notes and stages current.`;
+  `You've been handed off ${workId} from home. Read the plan with task_query {id: "${workId}"} and start working; keep the tasks, notes, stages and the Record current.`;
 
 /** working | waiting on you | idle | done, from the thread's closed flag and status. */
 export function threadState(s: Pick<ThreadSummary, "closed" | "status">): "working" | "waiting on you" | "idle" | "done" {

@@ -40,7 +40,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - Run `scripts/runtime-preview*.test.ts`, or any test that touches real processes, while the owner's preview runs, unless the test file stubs process lookup and kill.
 
 ## 7. Pre-ship UI checklist
-`task_done` shows this list when the work touched `apps/console`. In your report, say in one line each that you checked it (or why you skipped it):
+`task_done` points you here when the work touched `apps/console`, or when a task title names the console. In your report, say in one line each that you checked it (or why you skipped it):
 - Phone, 390px: no sideways scroll, the composer is visible.
 - Light and dark theme both look right.
 - Tap targets are at least 44px.

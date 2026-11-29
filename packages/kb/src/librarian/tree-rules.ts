@@ -535,6 +535,47 @@ export function joinLeftovers(
   return { sets, leftovers: still, joined };
 }
 
+// ── depth-weighted stability (ancestor repair, work-wolfpack-JuiR9G5) ────────
+
+/** 1 at a root, 0 at the deepest level that may still split (maxDepth - 1). */
+export function depthWeight(depth: number): number {
+  const deepest = SECTION_TREE.maxDepth - 1;
+  return Math.min(1, Math.max(0, 1 - depth / deepest));
+}
+
+/** The rules for restructuring a section at `depth`: stricter near the root (tuning.ts SECTION_TREE.rules depth*). */
+export function rulesAtDepth(rules: TreeRules, depth: number): TreeRules {
+  const w = depthWeight(depth);
+  return {
+    ...rules,
+    splitAbove: Math.round(rules.splitAbove * (1 + w * rules.depthSplitAboveExtra)),
+    minGroup: rules.minGroup + Math.round(w * rules.depthMinGroupExtra),
+    llmMinCoherence: rules.llmMinCoherence + w * (rules.depthMaxCoherence - rules.llmMinCoherence),
+  };
+}
+
+/** Share of a section's members a split must cover at `depth`. */
+export function coverageAtDepth(rules: TreeRules, depth: number): number {
+  return SECTION_TREE.minCoverage + depthWeight(depth) * (rules.depthMaxCoverage - SECTION_TREE.minCoverage);
+}
+
+/**
+ * True when the members clearly fall into separate groups: the best k-means silhouette over the centred vectors reaches
+ * rules.incoherentSilhouette. Deterministic; skipped (false) above diagnosticsMaxMembers to keep the work short.
+ */
+export function clearlyIncoherent(vectors: Vec[], memberIds: string[], rules: TreeRules = DEFAULT_RULES): boolean {
+  const n = vectors.length;
+  if (n < rules.minGroup * 2 || n > rules.diagnosticsMaxMembers) return false;
+  const X = centre(vectors);
+  const base = hashSeed(rules.seed, ...[...memberIds].sort());
+  for (let k = rules.kMin; k <= Math.min(rules.kMax, Math.floor(n / rules.minGroup)); k++) {
+    const { labels } = kmeansPP(X, k, base + k, 5);
+    if (new Set(labels).size < 2) continue;
+    if (meanSilhouette(X, labels) >= rules.incoherentSilhouette) return true;
+  }
+  return false;
+}
+
 /** Apply joinLeftovers to a validated decision (labels/leftovers updated; reports unchanged). */
 export function applyJoin(vectors: Vec[], d: PartitionDecision, rules: TreeRules = DEFAULT_RULES): { d: PartitionDecision; joined: number } {
   if (!rules.joinLeftovers || d.leftovers.length === 0) return { d, joined: 0 };

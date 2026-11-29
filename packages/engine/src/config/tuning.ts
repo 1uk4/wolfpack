@@ -348,6 +348,27 @@ export const SECTION_TREE = {
     reuseJaccard: 0.5,
     /** ...and also keeps its title and summary at or above this; between the two it keeps the id and is re-named. */
     reuseKeepLabelJaccard: 0.7,
+    /**
+     * Ancestor repair (work-wolfpack-JuiR9G5). An ancestor is re-judged when its subtree has grown by this share since it
+     * was last judged (0.25 = a quarter more entries). Lower = more LLM calls, higher = slower repairs.
+     */
+    ancestorGrowth: 0.25,
+    /** At most this many ancestors are re-judged per insert (deepest first), which bounds the LLM calls of one insert. */
+    ancestorMaxJudges: 2,
+    /**
+     * Depth-weighted stability: restructuring near the root needs a stronger signal. With w = 1 at a root and 0 at the deepest
+     * level that may split, the bars are: size above splitAbove*(1 + w*depthSplitAboveExtra), minGroup + round(w*depthMinGroupExtra),
+     * llmMinCoherence raised towards depthMaxCoherence, and a coverage raised from minCoverage towards depthMaxCoverage.
+     */
+    depthSplitAboveExtra: 1,
+    depthMinGroupExtra: 2,
+    depthMaxCoherence: 0.95,
+    depthMaxCoverage: 0.95,
+    /**
+     * Guard against stable-but-wrong upper levels: a section whose best k-means silhouette (centred vectors, k up to kMax, checked for
+     * sections of at most diagnosticsMaxMembers) reaches this is judged with the leaf-level bars, whatever its depth.
+     */
+    incoherentSilhouette: 0.6,
     /** Fixed base seed (combined with a hash of the member ids). */
     seed: 1337,
   },

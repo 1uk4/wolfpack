@@ -15,7 +15,7 @@ TODO (owner): confirm this policy once there is more than one stable release lin
 
 Use GitHub private vulnerability reporting:
 
-1. Go to the [Security tab](https://github.com/1uk4/wolfpack-public/security) of the repo.
+1. Go to the [Security tab](https://github.com/1uk4/wolfpack/security) of the repo.
 2. Choose **Report a vulnerability**.
 3. Describe what you found, how to reproduce it and what it could do.
 

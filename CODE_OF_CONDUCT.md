@@ -36,7 +36,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement through GitHub private vulnerability reporting: open the [Security tab](https://github.com/1uk4/wolfpack-public/security) of the repository and choose **Report a vulnerability**. Mark the report as a conduct report in its title. (For conduct reports about a maintainer, say so in the report.)
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement through GitHub private vulnerability reporting: open the [Security tab](https://github.com/1uk4/wolfpack/security) of the repository and choose **Report a vulnerability**. Mark the report as a conduct report in its title. (For conduct reports about a maintainer, say so in the report.)
 
 All complaints will be reviewed and investigated promptly and fairly.
 

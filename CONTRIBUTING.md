@@ -13,8 +13,8 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Yo
 You need Node.js and pnpm. The repo pins the pnpm version in `package.json`; `corepack enable` gets you the right one.
 
 ```sh
-git clone https://github.com/1uk4/wolfpack-public.git
-cd wolfpack-public
+git clone https://github.com/1uk4/wolfpack.git
+cd wolfpack
 corepack enable
 pnpm install
 pnpm verify
@@ -79,10 +79,10 @@ Follow the [git standard](packages/agents/standards/git.md).
 
 ## Report a bug
 
-Open a [bug report](https://github.com/1uk4/wolfpack-public/issues/new?template=bug.yml). Say what you did, what you expected and what happened. Include your version and macOS version. Remove API keys and personal data from logs.
+Open a [bug report](https://github.com/1uk4/wolfpack/issues/new?template=bug.yml). Say what you did, what you expected and what happened. Include your version and macOS version. Remove API keys and personal data from logs.
 
 Security problems do not go in public issues. See [SECURITY.md](SECURITY.md).
 
 ## Propose a feature
 
-Open a [feature request](https://github.com/1uk4/wolfpack-public/issues/new?template=feature.yml). Describe the problem first, then your idea. Say how it would work on a Mac with nothing else installed.
+Open a [feature request](https://github.com/1uk4/wolfpack/issues/new?template=feature.yml). Describe the problem first, then your idea. Say how it would work on a Mac with nothing else installed.

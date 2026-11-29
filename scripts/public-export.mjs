@@ -8,17 +8,23 @@ export function parseExcludeList(text) {
 	return text
 		.split("\n")
 		.map((l) => l.trim())
-		.filter((l) => l && !l.startsWith("#"));
+		.filter((l) => l && !l.startsWith("#"))
+		.map((l) => {
+			if (l.startsWith("!")) throw new Error(`public-export.exclude: negation is not supported: ${l}`);
+			return l;
+		});
 }
 
 function patternToRegExp(pattern) {
 	const dir = pattern.endsWith("/");
 	const body = pattern.replace(/^\//, "").replace(/\/$/, "");
+	// Like gitignore: a pattern with no slash (other than a trailing one) matches at any depth.
+	const anywhere = !pattern.replace(/\/$/, "").includes("/");
 	const src = body
 		.split("**")
 		.map((part) => part.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*"))
 		.join(".*");
-	return new RegExp(`^${src}${dir ? "/.*" : "(/.*)?"}$`);
+	return new RegExp(`^${anywhere ? "(.*/)?" : ""}${src}${dir ? "/.*" : "(/.*)?"}$`);
 }
 
 /** True when `file` (repo-relative, forward slashes) is excluded by one of `patterns`. */

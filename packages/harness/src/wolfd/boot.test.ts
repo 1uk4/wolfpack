@@ -140,6 +140,8 @@ describe("startWolf", () => {
       "subagent_message",
       "subagent_stop",
       "subagents_list",
+      "thread_open",
+      "threads_list",
       "write",
     ]);
     expect(agent.cwd).toBe(join(root, "work"));

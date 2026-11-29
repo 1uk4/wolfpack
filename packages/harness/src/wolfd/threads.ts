@@ -10,6 +10,7 @@ import { findHolder, writeBindingFile } from "@wolfpack/memory";
 import { DEFAULT_THREAD_SETTINGS, ThreadSettingsSchema, ThreadColorSchema, type ThreadSettings } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
 import { fetchWorkItem } from "./memory-read.js";
+import { HttpError } from "./http-error.js";
 
 export interface SavedThread {
   id: string;
@@ -156,6 +157,10 @@ export function findBindingHolder(den: string, workId: string, exceptRoot?: numb
 export async function featureInfo(workItemId: string, work: { endpoint?: string; token?: string }): Promise<{ title: string; domain: string }> {
   const r = await fetchWorkItem(workItemId, work);
   const fromId = /^work-([^-]+)-/.exec(workItemId)?.[1] ?? "";
-  if (r.kind === "ok") return { title: r.item.title || workItemId, domain: r.item.domain || fromId };
+  if (r.kind === "ok") {
+    // A thread is only for a feature; an item the API says is something else is refused (an unreadable or unconfigured API stays open).
+    if (r.item.kind && r.item.kind !== "feature") throw new HttpError("invalid_request", `${workItemId} is a ${r.item.kind}, not a feature`);
+    return { title: r.item.title || workItemId, domain: r.item.domain || fromId };
+  }
   return { title: workItemId, domain: fromId };
 }

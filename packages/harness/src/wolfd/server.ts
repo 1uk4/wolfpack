@@ -85,6 +85,7 @@ import { watchApprovals, type ApprovedRequest, type HubEventsTarget } from "./hu
 import { GitInfo } from "./workspace-info.js";
 import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
+import type { ThreadHost } from "./thread-tools.js";
 import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.js";
 import type { Workspace } from "@wolfpack/workspaces";
 import { readFeatureClosed, unbindOnGraduation, writeThreadAutoShip } from "@wolfpack/memory";
@@ -102,6 +103,8 @@ export interface WolfServerOptions {
   conversations?: ThreadConversations;
   /** Subagents: where their roster lives and how their conversations are created. Unset: this wolf has no spawn tools' manager. */
   subagents?: SubagentOptions & { bridge?: { manager?: SubagentManager } };
+  /** The home thread's handoff tools (thread_open, threads_list): the server fills in their host. Unset: the tools refuse. */
+  threadBridge?: { host?: ThreadHost };
   /** The ask tools' view of thread state (ask_revise validation, hold-your-turn). Unset: the ask tools find none. */
   askBridge?: AskBridge;
   /** How long submit/abort wait for the event pump to observe the effect. Default 5000. */
@@ -274,6 +277,29 @@ export class WolfServer {
         },
       );
       if (bridge) bridge.manager = this.subagents;
+    }
+    if (opts.threadBridge) {
+      const work = () => this.opts.work ?? {};
+      const domainOf = (id: string) => /^work-([^-]+)-/.exec(id)?.[1] ?? "";
+      opts.threadBridge.host = {
+        threadOf: (cid) => {
+          const t = [...this.threads.values()].find((x) => String(x.conv.id) === String(cid));
+          return t ? { id: t.summary.id, kind: t.summary.kind } : undefined;
+        },
+        item: async (id) => {
+          if (!isWorkId(id)) return { ok: false, message: "malformed work item id" };
+          const r = await fetchWorkItem(id, work());
+          if (r.kind === "ok") return { ok: true, title: r.item.title || id, ...(r.item.kind ? { kind: r.item.kind } : {}), domain: r.item.domain || domainOf(id) };
+          if (r.kind === "not_found") return { ok: false, message: "no such work item" };
+          if (r.kind === "error") return { ok: false, message: r.message };
+          return { ok: true, title: id, domain: domainOf(id) };
+        },
+        open: async (id, firstPrompt, openerThreadId) => {
+          const r = await this.openFeatureThread(id);
+          return { ...(await this.handoff(r, { firstPrompt, openerThreadId })), created: r.created };
+        },
+        featureThreads: () => [...this.threads.values()].filter((t) => t.summary.kind === "feature").map((t) => t.threadSummary()),
+      };
     }
     if (opts.askBridge) {
       // Ids compare as strings (a conversation id may be a number). Threads are registered before their conversation can run a turn,

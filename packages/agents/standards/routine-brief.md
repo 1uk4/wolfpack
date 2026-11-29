@@ -68,3 +68,16 @@ Stop conditions: `pollMs` is used in any other file; verify fails after one fix 
 
 Return: commit hash, last 10 lines of verify output, anything unexpected.
 ```
+
+## 4. Polish brief
+
+For a UI polish fix, add these lines to the brief. Polish rounds recur when a fix lands on one surface and its siblings keep the bug.
+
+```
+Sibling surfaces (name them up front; same pattern, other page or panel):
+- <surface 1>
+- <surface 2>
+
+Fix the same issue on each sibling, not only the one reported.
+Report, per surface: how it was checked (390px, light and dark, states) or why it was not.
+```

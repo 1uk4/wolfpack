@@ -134,3 +134,4 @@ export { commitRebuild, restoreRebuild, loadRebuildEntries, listRebuildBackups, 
 export { splitThresholdFor } from "./tree-rules.js";
 export { restoreAndRender } from "./rebuild-recover.js";
 export { enginePartitioner, fileSplitCache } from "./llm-split.js";
+export { ancestorJudgedFile, ancestorRepairEnabled } from "./sweep-ancestors.js";

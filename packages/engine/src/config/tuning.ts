@@ -120,6 +120,12 @@ export const HIERARCHY = {
  */
 export const SECTION_TREE = {
 
+  /**
+   * Kill switch for ancestor repair in the live sweep (work-wolfpack-JuiR9G5): default on. Turn it off without a deploy with the
+   * env var KB_ANCESTOR_REPAIR=off (or 0/false) on the hub process; the code default stays true.
+   */
+  ancestorRepair: true,
+
   // ── Placement: recursive descent ──────────────────────────────────────
 
   /**
@@ -355,6 +361,8 @@ export const SECTION_TREE = {
     ancestorGrowth: 0.25,
     /** At most this many ancestors are re-judged per insert (deepest first), which bounds the LLM calls of one insert. */
     ancestorMaxJudges: 2,
+    /** At most this many ancestor judgements (LLM calls) in one whole sweep, whatever the number of inserts. */
+    ancestorMaxJudgesPerSweep: 4,
     /**
      * Depth-weighted stability: restructuring near the root needs a stronger signal. With w = 1 at a root and 0 at the deepest
      * level that may split, the bars are: size above splitAbove*(1 + w*depthSplitAboveExtra), minGroup + round(w*depthMinGroupExtra),

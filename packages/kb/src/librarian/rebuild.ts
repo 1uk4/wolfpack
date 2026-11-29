@@ -855,19 +855,31 @@ export async function repairAncestors(
     const was = judged.get(id);
     if (was === undefined) { judged.set(id, size); continue; }
     if (size < was * (1 + base.ancestorGrowth)) continue;
-    if (calls >= base.ancestorMaxJudges) break;
+    if (calls >= base.ancestorMaxJudges || ctx.signal?.aborted) break;
+    if (ctx.judgeBudget && ctx.judgeBudget.left <= 0) break; // the per-sweep cap
     if (sec.depth + 1 >= SECTION_TREE.maxDepth) continue;
     const members = t.direct(id);
+    // Few direct entries: nothing to judge, but the baseline moves so growth does not pile up and fire a judgement on every later insert.
+    if (members.length <= rulesAtDepth(base, sec.depth).splitAbove && members.length <= base.splitAbove) { judged.set(id, size); continue; }
     const mv = members.map((m) => vec.get(m)!);
+    await new Promise<void>((r) => setImmediate(r)); // the k-means guard is sync work: let the event loop breathe first
+    // Note: this guard only helps a section already above the base splitAbove (the size gate above); a smaller one is never judged.
     const incoherent = clearlyIncoherent(mv, members, base);
     const weighted = incoherent ? base : rulesAtDepth(base, sec.depth);
-    if (members.length <= weighted.splitAbove) continue; // too few direct entries to judge: keep accumulating growth
+    if (members.length <= weighted.splitAbove) { judged.set(id, size); continue; } // too few direct entries for this depth: move the baseline
     calls++;
+    if (ctx.judgeBudget) ctx.judgeBudget.left--;
+    let v: SplitVerdict;
+    try {
+      v = await judgeSplit(
+        { partitioner: ctx.partitioner, cache: ctx.cache, rules: weighted, notify: ctx.notify },
+        { domain, parentTitle: sec.title, members: members.map((m) => ({ id: m, title: ctx.info?.get(m)?.title ?? m, summary: ctx.info?.get(m)?.summary, vector: vec.get(m)! })) },
+      );
+    } catch (e) {
+      ctx.notify?.(`ancestor ${id}: judgement failed, baseline kept (${e instanceof Error ? e.message : String(e)})`);
+      continue; // the baseline does not advance: the section is judged again on a later insert
+    }
     judged.set(id, size);
-    const v = await judgeSplit(
-      { partitioner: ctx.partitioner, cache: ctx.cache, rules: weighted, notify: ctx.notify },
-      { domain, parentTitle: sec.title, members: members.map((m) => ({ id: m, title: ctx.info?.get(m)?.title ?? m, summary: ctx.info?.get(m)?.summary, vector: vec.get(m)! })) },
-    );
     if (!v.decision) continue;
     if (!incoherent && splitCoverage(v.decision.labels) < coverageAtDepth(base, sec.depth)) { ctx.notify?.(`ancestor ${id}: split below the depth-${sec.depth} coverage bar, kept`); continue; }
     const made = applySplit(t, state, sec, members, v.decision, vec);
@@ -885,6 +897,10 @@ export interface RepairContext {
   domainSize?: number;
   /** Ancestor repair: subtree size of each section when it was last judged. Without it insertEntry does no ancestor repair. The caller persists it. */
   judged?: Map<string, number>;
+  /** Ancestor repair: stop judging once this signal is aborted. */
+  signal?: AbortSignal;
+  /** Ancestor repair: judgements left for the whole sweep; repairAncestors decrements it. */
+  judgeBudget?: { left: number };
   partitioner?: Partitioner;
   cache?: SplitCache;
   info?: Map<string, { title: string; summary?: string }>;

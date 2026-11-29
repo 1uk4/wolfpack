@@ -12,7 +12,7 @@
 import { bearerOf } from "../../core/ui/hub-auth.ts";
 import { sanitizeRenderSettings, type GraphRenderSettings } from "../../core/graph/render-settings.ts";
 
-export const RENDER_SETTINGS_PREF = "graph.render-settings";
+const RENDER_SETTINGS_PREF = "graph.render-settings";
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export interface RenderSettingsApiDeps {

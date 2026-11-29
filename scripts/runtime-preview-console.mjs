@@ -12,7 +12,7 @@ const APP_FOLDERS = ["Wolfpack Console"];
 const xml = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** The directory holding Next's standalone server.js (monorepo trace first), with .next/static and public copied in as Next requires. */
-export function prepareConsole(runtimeDir) {
+function prepareConsole(runtimeDir) {
 	const app = path.join(runtimeDir, "apps", "console");
 	const standalone = path.join(app, ".next", "standalone");
 	const dir = [path.join(standalone, "apps", "console"), standalone].find((d) => fs.existsSync(path.join(d, "server.js")));

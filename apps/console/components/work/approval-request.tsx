@@ -43,7 +43,7 @@ const time = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "med
 const firstLine = (s: string) => s.split("\n").find((l) => l.trim())?.trim() ?? "";
 
 /** What the request asks for: kind, who and when, the whole stored contribution set (graduate) or the target (reassign). */
-export function ApprovalSummary({ request, compact = false }: { request: ApprovalRequest; compact?: boolean }) {
+function ApprovalSummary({ request, compact = false }: { request: ApprovalRequest; compact?: boolean }) {
 	const set = request.preview?.contributions ?? [];
 	const summary = request.preview?.summary?.trim();
 	// With a summary the contributions sit behind "Show details"; an older request without one shows them as before.
@@ -84,7 +84,7 @@ export function ApprovalSummary({ request, compact = false }: { request: Approva
 }
 
 /** Approve / Reject buttons for one request. The whole set is approved as stored; nothing is trimmed here. */
-export function ApprovalButtons({ request, onDecided }: { request: ApprovalRequest; onDecided: (d: Decision) => void }) {
+function ApprovalButtons({ request, onDecided }: { request: ApprovalRequest; onDecided: (d: Decision) => void }) {
 	const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	// Approving a graduation waits while the feature's thread still runs (the requesting wolf's thread).
@@ -156,11 +156,6 @@ export function PendingApprovalBlock({ workId, onChanged }: { workId: string; on
 			))}
 		</section>
 	);
-}
-
-/** True while the item has a pending request (the owner's direct controls hide in favour of the block). */
-export function useHasPendingApproval(workId: string): boolean {
-	return useApprovals({ workId }).pending.length > 0;
 }
 
 /** The thread transcript card: the same preview and buttons, then "Approved by you at …" / "Rejected" after the decision. */

@@ -13,7 +13,7 @@ import { useBackdropDismiss } from "@/components/shell/backdrop-dismiss";
 import { ZC } from "@/lib/z-layers";
 
 /** The reason text the wolf gives a thread the owner closed (wolfd CLOSED_BY_OWNER); anything else is a graduation. */
-export const CLOSED_BY_OWNER = "Closed by you";
+const CLOSED_BY_OWNER = "Closed by you";
 
 export interface ThreadRef {
 	wolf: string;

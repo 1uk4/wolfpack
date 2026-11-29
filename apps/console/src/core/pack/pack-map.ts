@@ -10,14 +10,14 @@
  *   No tailnet IPs here: the modal shows hubd as "tailnet :3150". Change it when those sources change.
  */
 
-export interface PackMapService {
+interface PackMapService {
 	name: string;
 	/** Where it listens. */
 	at: string;
 	what: string;
 }
 
-export interface PackMapStore {
+interface PackMapStore {
 	name: string;
 	path: string;
 }

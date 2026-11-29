@@ -15,9 +15,9 @@ export interface Point {
 }
 
 /** Centroid further than this (world units) is always re-centred. */
-export const RECENTRE_MIN_DISTANCE = 200;
+const RECENTRE_MIN_DISTANCE = 200;
 /** Centroid further than this share of the bbox span is re-centred. */
-export const RECENTRE_SPAN_SHARE = 0.1;
+const RECENTRE_SPAN_SHARE = 0.1;
 
 /**
  * The world offset to subtract from every position, or null when the layout

@@ -12,7 +12,7 @@ import { isNewerVersion } from "../../core/pack/pack-health-view.ts";
 export type InventoryRead = { state: "ok"; rows: RemoteService[]; hubMachine: string | null } | { state: "signed-out" } | { state: "unavailable" };
 
 /** One inventory row as the panel gets it. `latest`: the channel's newer version when this row is behind, else null. */
-export interface RemoteService extends InventoryListed {
+interface RemoteService extends InventoryListed {
 	latest: string | null;
 }
 

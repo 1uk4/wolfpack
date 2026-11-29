@@ -22,9 +22,9 @@ import { GRADUATE_CARD_TOOL, graduationNoteFor } from "@/components/work/graduat
 import { joinDictation } from "@/lib/composer-draft";
 import { threadSlug, visibleFields, type AttachedRef } from "@/src/core";
 
-export const NOTE_DEBOUNCE_MS = 400;
+const NOTE_DEBOUNCE_MS = 400;
 
-export type AskActionKind = "next" | "submit" | "confirm" | "send";
+type AskActionKind = "next" | "submit" | "confirm" | "send";
 export interface AskAction {
 	kind: AskActionKind;
 	label: string;
@@ -73,7 +73,7 @@ function missingPhrase(missing: readonly string[]): string {
 export const isSupersedable = (p: Pick<PendingCard, "source">): boolean => p.source?.kind !== "subagent";
 
 /** Does the card offer "Send anyway?" (a note sent as a plain message with questions open)? Only the thread's own `ask`; a tool confirmation or a subagent's card never does. */
-export const offersSendAnyway = (p: Pick<PendingCard, "source">): boolean => p.source?.kind !== "subagent" && p.source?.kind !== "tool";
+const offersSendAnyway = (p: Pick<PendingCard, "source">): boolean => p.source?.kind !== "subagent" && p.source?.kind !== "tool";
 
 /**
  * The paged cards waiting on this thread, in wolfd's order (oldest first): its own questionnaires, its subagents', and tool
@@ -186,7 +186,7 @@ export interface AskSession {
 	refetch: () => void;
 }
 
-export type SendNote = (text: string, refs: { id: string }[]) => Promise<boolean>;
+type SendNote = (text: string, refs: { id: string }[]) => Promise<boolean>;
 
 interface Reply {
 	ok: boolean;

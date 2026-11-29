@@ -12,28 +12,6 @@
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** A section block: pronounced mono heading + content. */
-export function SettingsSection({
-	title,
-	hint,
-	children,
-	testid,
-}: {
-	title: string;
-	/** One quiet line under the header — only where it earns its place. */
-	hint?: string;
-	children: React.ReactNode;
-	testid?: string;
-}) {
-	return (
-		<section data-testid={testid} className="px-6 py-5">
-			<h2 className="text-sm uppercase tracking-widest text-foreground">{title}</h2>
-			{hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-			<div className="mt-4 flex flex-col gap-3">{children}</div>
-		</section>
-	);
-}
-
 /** A labeled sub-group inside a section (owner, 2026-09-20: clear
  *  separation — Models / Tools / Prompts read as three blocks). */
 export function SettingsGroup({

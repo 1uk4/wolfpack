@@ -48,7 +48,7 @@ export type TaskGraphModel =
 	  };
 
 /** Appended to the progress label of a shipped feature (all tasks done, awaiting graduation). */
-export const READY_SUFFIX = " · ready to graduate";
+const READY_SUFFIX = " · ready to graduate";
 
 const isShipped = (stage: string): boolean => stage === "shipped" || stage === "live";
 

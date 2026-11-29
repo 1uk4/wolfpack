@@ -21,9 +21,9 @@ import { dataStore } from "@/src/core";
 import { fetchKbGraph, kbGraphUrl, type KbGraphOptions } from "../kb/kb-client";
 
 /** A graph this young is shown as is when the page mounts; the 30 s poll and `refetch()` still revalidate. */
-export const GRAPH_MOUNT_MAX_AGE_MS = 30_000;
+const GRAPH_MOUNT_MAX_AGE_MS = 30_000;
 
-export type KbGraphStatus = "loading" | "ready" | "unavailable" | "error";
+type KbGraphStatus = "loading" | "ready" | "unavailable" | "error";
 
 export interface KbGraphState {
 	status: KbGraphStatus;

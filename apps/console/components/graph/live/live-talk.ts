@@ -13,7 +13,7 @@ export interface TalkDeps {
 }
 
 /** The wolf's home thread id, if the thread lists know it. */
-export function homeThreadId(threads: TalkDeps["threads"], wolf: string): string | undefined {
+function homeThreadId(threads: TalkDeps["threads"], wolf: string): string | undefined {
 	return threads?.[wolf]?.find((t) => t.kind === "home" && !t.closed)?.id;
 }
 

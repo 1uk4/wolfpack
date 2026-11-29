@@ -105,7 +105,7 @@ async function loadPaneData(card: NodeCard): Promise<PaneData> {
 }
 
 /** Fetch the node's detail lazily; the cached answer shows at once, the node's facts never wait. */
-export function usePaneData(card: NodeCard): PaneData {
+function usePaneData(card: NodeCard): PaneData {
 	const fetchable = card.kind === "work" || card.kind === "entry";
 	const [fetched, setFetched] = useState<{ id: string; data: PaneData } | null>(null);
 	// A graduation changes what the pane showed (the feature is archived now): forget it and read again.

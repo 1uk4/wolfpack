@@ -14,7 +14,7 @@ import packageMetadata from "../../package.json" with { type: "json" };
 
 /** App identity is immutable and shared by Models and every native Agent.
  * Agent's default Pi attribution otherwise overrides the Models identity. */
-export const APP_IDENTITY = Object.freeze({
+const APP_IDENTITY = Object.freeze({
 	userAgent: Object.freeze({ custom: `wolfpack/${packageMetadata.version}` }),
 	attribution: Object.freeze({ name: packageMetadata.name, url: packageMetadata.homepage }),
 });
@@ -40,7 +40,7 @@ export interface PiEngine {
 	level?: ThinkingLevel;
 }
 
-export type { ThinkingLevel };
+;
 
 let collection: ReturnType<typeof createModels> | undefined;
 

@@ -19,7 +19,7 @@ export interface MemoryRow {
 }
 
 /** Promotes of one wolf this close together read as one row ("3 topics to the curator"). */
-export const PROMOTE_FOLD_MS = 60_000;
+const PROMOTE_FOLD_MS = 60_000;
 
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

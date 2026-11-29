@@ -6,7 +6,7 @@
  */
 import { ATTACHMENT_IMAGE_TYPES } from "@wolfpack/protocol/attachments";
 
-export const MAX_SIDE = 2048;
+const MAX_SIDE = 2048;
 const QUALITIES = [0.82, 0.7, 0.58, 0.46];
 const SCALES = [1, 0.75, 0.55, 0.4];
 
@@ -44,7 +44,7 @@ export interface FitDeps {
 	dispose?(): void;
 }
 
-export type FitFailure = "too-large" | "gif-too-large" | "undecodable" | "unsupported";
+type FitFailure = "too-large" | "gif-too-large" | "undecodable" | "unsupported";
 export type FitResult = { ok: true; file: File } | { ok: false; reason: FitFailure };
 
 /** The file itself when it already fits; otherwise the first re-encoding that fits `budget`; otherwise the reason it cannot be sent. */
@@ -132,7 +132,7 @@ export function browserFitDeps(): FitDeps {
 }
 
 /** Fit timeout: a stuck decode must not block the files queued behind it. */
-export const FIT_TIMEOUT_MS = 30_000;
+const FIT_TIMEOUT_MS = 30_000;
 
 /** `fitImage` that gives up after `ms` as "undecodable" (the late result is ignored). */
 export function fitImageWithTimeout(file: File, budget: number, deps: FitDeps, ms = FIT_TIMEOUT_MS): Promise<FitResult> {

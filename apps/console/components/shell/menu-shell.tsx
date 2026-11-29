@@ -51,8 +51,8 @@ const MIN_USABLE = 96; // floor: a shorter cap is an unusable sliver; the
  *  settings dialog locks; anything un-lockable keeps the re-place-on-
  *  scroll fallback below). Count-based: overlapping menus open/close in
  *  any order and the accounting stays balanced. */
-export const MENU_OPEN_EVENT = "wolfpack:menu-open";
-export const MENU_CLOSE_EVENT = "wolfpack:menu-close";
+const MENU_OPEN_EVENT = "wolfpack:menu-open";
+const MENU_CLOSE_EVENT = "wolfpack:menu-close";
 
 export type MenuSide = "up" | "down";
 export type MenuAlign = "left" | "right";

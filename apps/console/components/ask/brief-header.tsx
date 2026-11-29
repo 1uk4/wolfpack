@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import type { CardBrief } from "@wolfpack/client";
 
 /** Bullets longer than this are clamped to two lines behind a "more" toggle (a soft limit: the schema never rejects them). */
-export const BULLET_SOFT_CHARS = 160;
+const BULLET_SOFT_CHARS = 160;
 
 function Bullet({ text }: { text: string }) {
 	const long = text.length > BULLET_SOFT_CHARS;

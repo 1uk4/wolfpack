@@ -69,7 +69,7 @@ function SwitchThumb({ checked }: { checked: boolean }) {
 }
 
 /** A switch. `row` = one settings row (label left, switch right) instead of a stacked tile; `Icon` is optional on rows. */
-export function Switch({
+function Switch({
 	label,
 	Icon,
 	checked,

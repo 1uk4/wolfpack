@@ -52,15 +52,15 @@ import { join } from "node:path";
 import { hostId, hostLabel, parseHostLabels, type HostInfo } from "../../core/pack/pack-hosts.ts";
 import { COMMAND_KINDS, probeHealth, type InventoryEntry, DEGRADED_RESPONSE_MS, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, type ProbeResult } from "@wolfpack/protocol";
 
-export type LinkKind = "hubd" | "workerd" | "wolfd" | "direct" | "hublink";
-export type HubPresence = "online" | "asleep" | "offline";
+type LinkKind = "hubd" | "workerd" | "wolfd" | "direct" | "hublink";
+type HubPresence = "online" | "asleep" | "offline";
 /** Where the console's client sends wolf traffic: through the hub, or straight to the local workerd while the hub is unreachable. */
 export type Route = "hub" | "direct";
 
 /** The link id of the direct path in the snapshot. */
-export const DIRECT_LINK_ID = "workerd-direct";
+const DIRECT_LINK_ID = "workerd-direct";
 /** Consecutive hubd rounds (failing, or answering) before the route switches to direct, or back to hub. */
-export const SWITCH_ROUNDS = 2;
+const SWITCH_ROUNDS = 2;
 /** The header workerd's /direct/v1 checks the local token in (packages/workerd/src/direct-token.ts DIRECT_TOKEN_HEADER). */
 export const DIRECT_TOKEN_HEADER = "x-wolfpack-direct-token";
 
@@ -115,9 +115,9 @@ export function directTarget(env: Record<string, string | undefined> = process.e
 	const tokenFile = env.WOLFPACK_WORKERD_DIRECT_TOKEN_FILE?.trim() || join(workerdConfigDir(env), "direct-token");
 	return { url: url.origin, tokenFile };
 }
-export type LinkStatus = "ok" | "degraded" | "recovering" | "down" | "frozen" | "restarting" | "unknown";
+type LinkStatus = "ok" | "degraded" | "recovering" | "down" | "frozen" | "restarting" | "unknown";
 
-export interface LinkHistoryEntry {
+interface LinkHistoryEntry {
 	status: LinkStatus;
 	at: string;
 }
@@ -159,7 +159,7 @@ export interface LinkSnapshot {
 }
 
 /** What the modal may offer besides restart (work-wolfpack-yM3uTlj; pack-actions.ts). */
-export interface HealthActions {
+interface HealthActions {
 	/** The console runs under systemd (journal logs, rollback units). False on the Mac: the modal shows copyable stack commands instead. */
 	systemd: boolean;
 	/** The console runs on a Mac with the launchd updater: Update now starts it (mac-updater.ts). */
@@ -190,14 +190,14 @@ export interface HealthTargets {
 	direct?: DirectTarget;
 }
 
-export const HISTORY_MAX = 20;
-export const RESTART_DEADLINE_MS = 120_000;
+const HISTORY_MAX = 20;
+const RESTART_DEADLINE_MS = 120_000;
 /** A wolf its (answering) workerd has not reported for this long is dropped from the snapshot. */
-export const WOLF_FORGET_MS = 10 * 60_000;
+const WOLF_FORGET_MS = 10 * 60_000;
 /** At most this many wolves are read from one workerd's /healthz (the rest are ignored). */
-export const MAX_WOLVES_PER_WORKERD = 64;
+const MAX_WOLVES_PER_WORKERD = 64;
 /** At most this many hosts are read from the hub's /healthz (it caps itself at the same). */
-export const MAX_HUB_HOSTS = 64;
+const MAX_HUB_HOSTS = 64;
 const HUB_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const HUB_LABEL_RE = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/;
 
@@ -818,7 +818,7 @@ export const execRunner: CommandRunner = (file, args) =>
 		});
 	});
 
-export type RestartOutcome =
+type RestartOutcome =
 	| { ok: true; service: string; at: string }
 	| { ok: false; service: string; code: "invalid_request" | "rate_limited" | "unsupported" | "failed"; message: string; retryAfterS?: number };
 

@@ -25,10 +25,10 @@ import { macAutoUpdateDir } from "./updater-paths.ts";
 import { readSubscription } from "./subscription-api.ts";
 import { probeMacLocalServices } from "./mac-local-probe.ts";
 
-export type HostUnitState = "idle" | "updating" | "updated" | "failed" | "disabled";
+type HostUnitState = "idle" | "updating" | "updated" | "failed" | "disabled";
 
 /** The host updater's view of one component (from its status file; scripts/auto-update.mjs). */
-export interface UpdateStatus {
+interface UpdateStatus {
 	state: HostUnitState;
 	host: string;
 	/** When the updater last ran (ISO). */
@@ -46,7 +46,7 @@ export interface UpdateStatus {
 	manual?: true;
 }
 
-export interface UpdateComponent extends UpdateRow {
+interface UpdateComponent extends UpdateRow {
 	/** What happens next for this component (shown with the notice). */
 	updateStep: string;
 	/** Present when the host's auto-update status file is readable. */
@@ -75,13 +75,13 @@ export function worstHostState(components: { updateState?: UpdateState }[]): Upd
 
 export const DEFAULT_MAIN_MANIFEST_URL = DEFAULT_MANIFEST_URL.replace("stable-manifest/stable.json", "main-manifest/main.json");
 
-export const DEFAULT_AUTO_UPDATE_STATUS = "/var/lib/wolfpack-auto-update/status.json";
+const DEFAULT_AUTO_UPDATE_STATUS = "/var/lib/wolfpack-auto-update/status.json";
 
 /**
  * Two timer intervals (30 min plus up to 5 min randomised delay, deploy/auto-update/wolfpack-auto-update.timer). Same value as
  * STALE_AFTER_MS in scripts/auto-update.mjs, which the console does not import (that file ships to hosts on its own).
  */
-export const STALE_AFTER_MS = HOST_STALE_AFTER_MS;
+const STALE_AFTER_MS = HOST_STALE_AFTER_MS;
 
 type StatusUnit = { component?: string; state?: string; code?: string; message?: string; startedAt?: string; finishedAt?: string };
 type StatusFile = { host?: string; enabled?: boolean; lastCheck?: string; disabledReason?: string; units?: Record<string, StatusUnit> };
@@ -99,7 +99,7 @@ function readStatusFile(file: string): StatusFile | undefined {
 const RANK: HostUnitState[] = ["failed", "updating", "disabled", "updated", "idle"];
 
 /** One component's status from the host file, or undefined when the file names no unit of it. */
-export function componentStatus(s: StatusFile, component: string, nowMs: number = Date.now()): UpdateStatus | undefined {
+function componentStatus(s: StatusFile, component: string, nowMs: number = Date.now()): UpdateStatus | undefined {
 	const units = Object.entries(s.units ?? {}).filter(([, u]) => u?.component === component && RANK.includes(u.state as HostUnitState));
 	if (!units.length) return undefined;
 	const [id, u] = units.sort(([, a], [, b]) => RANK.indexOf(a.state as HostUnitState) - RANK.indexOf(b.state as HostUnitState))[0]!;

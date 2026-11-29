@@ -6,8 +6,8 @@
  * before the delay stops it. The click that ends the press which opened the tip is swallowed once (swallowClick), so the control
  * does not also fire. Mouse and pen never long-press: they have hover and focus.
  */
-export const LONG_PRESS_MS = 400;
-export const LONG_PRESS_SHOW_MS = 1500;
+const LONG_PRESS_MS = 400;
+const LONG_PRESS_SHOW_MS = 1500;
 const SLOP_PX = 10;
 
 export type LongPress = {

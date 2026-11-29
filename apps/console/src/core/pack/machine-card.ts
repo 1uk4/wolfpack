@@ -14,13 +14,13 @@ import { machineServices, toneOf, type HealthStatus, type Tone } from "./pack-he
 import type { HostCard } from "./pack-hosts.ts";
 import type { UpdateState } from "@wolfpack/protocol/update-state";
 
-export const MAC_RESTART_HINT = "Restart isn't available on the Mac app; quit and reopen it";
-export const NO_RESTART_HINT = "This machine can't restart it from here";
-export type RestartKind = "wolves.restart" | "workerd.restart";
-export const NO_LOG_NOTE = "This machine has no log for that service";
-export const CHANNEL_READONLY_NOTE = "Change it from that machine's console";
-export const SINGLE_MAC_CHANNEL_NOTE = "App updates are set in Settings → This device";
-export const OWN_SETTINGS_UNREADABLE_NOTE = "Couldn't read this machine's update settings";
+const MAC_RESTART_HINT = "Restart isn't available on the Mac app; quit and reopen it";
+const NO_RESTART_HINT = "This machine can't restart it from here";
+type RestartKind = "wolves.restart" | "workerd.restart";
+const NO_LOG_NOTE = "This machine has no log for that service";
+const CHANNEL_READONLY_NOTE = "Change it from that machine's console";
+const SINGLE_MAC_CHANNEL_NOTE = "App updates are set in Settings → This device";
+const OWN_SETTINGS_UNREADABLE_NOTE = "Couldn't read this machine's update settings";
 export const UPDATE_READONLY_NOTE = "Update it from that machine's console";
 
 export interface MachineServiceView {
@@ -71,7 +71,7 @@ const RANK: Record<Tone, number> = { green: 0, grey: 1, amber: 2, red: 3 };
 const RESTART_OF: Partial<Record<MachineServiceView["kind"], RestartKind>> = { wolfd: "wolves.restart", workerd: "workerd.restart" };
 
 /** `ownChannel`: this console's own machine channel (null when unknown or not asked). Only used on the console's own card. */
-export const MODE_LABEL = { button: "manual", auto: "auto", off: "off" } as const;
+const MODE_LABEL = { button: "manual", auto: "auto", off: "off" } as const;
 
 /**
  * `opts.mode`: the console machine's update mode (null/"unknown": the default, manual). `opts.readFailed`: the own subscription read failed.

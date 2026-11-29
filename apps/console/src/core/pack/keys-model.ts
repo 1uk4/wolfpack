@@ -3,9 +3,9 @@
  * One row per provider, one column per machine, grouped under Chat, Dictation and Memory. A provider that does two things
  * appears in both groups. Only providers in use or holding a key are shown; the rest are offered by "+ Add a provider key".
  */
-import { CAPABILITIES, PROVIDERS, providersByCapability, type Capability } from "@wolfpack/protocol/providers";
+import { CAPABILITIES, providersByCapability, type Capability } from "@wolfpack/protocol/providers";
 
-export interface SlotPresence {
+interface SlotPresence {
 	slot: string;
 	present: boolean;
 	masked?: string;
@@ -45,7 +45,7 @@ export interface Cell {
 	/** A needed key that is absent. */
 	missing: boolean;
 }
-export interface GridRow {
+interface GridRow {
 	providerId: string;
 	name: string;
 	slot: string;
@@ -57,7 +57,7 @@ export interface GridGroup {
 	rows: GridRow[];
 }
 
-export const CAPABILITY_LABEL: Record<Capability, string> = { chat: "Chat", dictation: "Dictation", memory: "Memory" };
+const CAPABILITY_LABEL: Record<Capability, string> = { chat: "Chat", dictation: "Dictation", memory: "Memory" };
 
 /** Names of the machine's wolves that run on an API key: the only ones the Anthropic key reaches or restarts. */
 export const apiWolves = (m: KeyMachine): string[] => (m.wolves ?? []).filter((w) => w.transport === "api").map((w) => w.name);
@@ -110,5 +110,3 @@ export function pickerOptions(grid: readonly GridGroup[], opts?: GridOptions): {
 		providers: providersByCapability(cap).flatMap((p) => p.slots.filter((s) => !shown.has(s.id)).map((s) => ({ id: p.id, name: p.name, slot: s.id }))),
 	})).filter((g) => g.providers.length > 0);
 }
-
-export const knownSlots = (): string[] => PROVIDERS.flatMap((p) => p.slots.map((s) => s.id));

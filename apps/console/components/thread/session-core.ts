@@ -65,7 +65,7 @@ function hasMoreOf(json: unknown): boolean | undefined {
 	return typeof v === "boolean" ? v : undefined;
 }
 
-export interface SessionModelDeps {
+interface SessionModelDeps {
 	/** Injectable fetch (tests); defaults to the global. */
 	fetch?: typeof globalThis.fetch;
 	/** Where the turn traffic goes (the wolf thread routes). */

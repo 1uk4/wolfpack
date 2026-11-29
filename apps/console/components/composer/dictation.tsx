@@ -102,9 +102,9 @@ const DG_URL =
 /** Meter tuning — the owner's tested values, see the file header. */
 const METER_FLOOR_DB = -50;
 const METER_CEILING_DB = -10;
-export const METER_TICK_MS = 60;
+const METER_TICK_MS = 60;
 /** Rolling history: 48 cells × 60ms ≈ 2.9s of recent loudness. */
-export const METER_CELLS = 48;
+const METER_CELLS = 48;
 
 /** The keyless click: open the Pack at Keys, where the Deepgram key is added. */
 export function openDeepgramKeyInPack(): void {
@@ -141,7 +141,7 @@ async function mintFreshToken(): Promise<string> {
  *  so the next call re-mints — the honest error path stays honest.
  *  refresh() re-mints in the background (page mount, run end); its
  *  failures are silently tolerated (a keyless pre-mint just doesn't warm). */
-export const WARM_TOKEN_TTL_MS = 3 * 60_000;
+const WARM_TOKEN_TTL_MS = 3 * 60_000;
 
 export type WarmMinter = { mint: () => Promise<string>; refresh: () => void };
 
@@ -201,7 +201,7 @@ function ensureAudioGraph(): { ctx: AudioContext; module: Promise<void> } {
 }
 
 /** RMS (0..1) → normalized 0..1 across the audible dB window. */
-export function rmsToMeter(rms: number): number {
+function rmsToMeter(rms: number): number {
 	if (rms <= 0) return 0;
 	const db = 20 * Math.log10(rms);
 	const t = (db - METER_FLOOR_DB) / (METER_CEILING_DB - METER_FLOOR_DB);
@@ -284,7 +284,7 @@ const subscribeUi = (l: () => void) => {
 	uiListeners.add(l);
 	return () => void uiListeners.delete(l);
 };
-export function useDictationUi(): DictationUi {
+function useDictationUi(): DictationUi {
 	return useSyncExternalStore(subscribeUi, () => ui, () => ui);
 }
 
@@ -304,7 +304,7 @@ export function useRecordingHere(key: string | null): "live" | "stopping" | unde
 }
 
 /** Claim the target imperatively; returns the release (identity-guarded). */
-export function claimDictationTarget(append: (text: string) => void, key?: string, opts: { transient?: boolean } = {}): () => void {
+function claimDictationTarget(append: (text: string) => void, key?: string, opts: { transient?: boolean } = {}): () => void {
 	const claim: Claim = { append, key, transient: opts.transient === true };
 	// Persistent claims slot in BELOW any transient ones (an effect re-run must not jump above a standalone field's claim).
 	let at = claims.length;
@@ -357,12 +357,10 @@ export function finishDictation(only?: "page" | "bar"): Promise<void> {
 
 /* The floating chat's dictation, published by ChatBar (always mounted) so a thread page can show and drive the same run
  * while its thread is popped out. */
-let barDictation: Dictation | null = null;
 const barListeners = new Set<() => void>();
 /** Whether the floating chat is on screen (it carries the meter, so a page composer hides its own). */
 let barShown = false;
-export function publishBarDictation(d: Dictation | null, shown = false) {
-	barDictation = d;
+export function publishBarDictation(_d: Dictation | null, shown = false) {
 	barShown = shown;
 	queueMicrotask(() => {
 		for (const l of [...barListeners]) l();
@@ -376,16 +374,6 @@ export function useBarShown(): boolean {
 		},
 		() => barShown,
 		() => false,
-	);
-}
-export function useBarDictation(): Dictation | null {
-	return useSyncExternalStore(
-		(l) => {
-			barListeners.add(l);
-			return () => void barListeners.delete(l);
-		},
-		() => barDictation,
-		() => null,
 	);
 }
 

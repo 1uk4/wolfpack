@@ -9,7 +9,7 @@
  */
 import { generateMachineKeyPair, type CommandResult, type KeyMachine } from "@/src/core";
 
-export const KEYS_FIXTURES = ["keys", "keys-env-shadow", "keys-rejected", "keys-timeout", "keys-subscription"] as const;
+const KEYS_FIXTURES = ["keys", "keys-env-shadow", "keys-rejected", "keys-timeout", "keys-subscription"] as const;
 export type KeysFixture = (typeof KEYS_FIXTURES)[number];
 
 export function keysFixtureFromUrl(search: string): KeysFixture | null {

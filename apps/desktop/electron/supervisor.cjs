@@ -739,4 +739,4 @@ function createSupervisor(opts) {
 	return sup;
 }
 
-module.exports = { createSupervisor, KEY_FILE };
+module.exports = { createSupervisor };

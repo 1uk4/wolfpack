@@ -16,7 +16,7 @@ const LIVE_LABEL: Record<ThreadLive, string> = { working: "Working", idle: "Idle
 const LIVE_DOT: Record<ThreadLive, string> = { working: "bg-sky-400 motion-safe:animate-pulse", idle: "bg-muted-foreground/60", "needs-you": "bg-amber-400" };
 
 /** The overall progress bar: shipped, in build and plan segments, in that order. */
-export function ProgressBar({ model }: { model: GraphModel }) {
+function ProgressBar({ model }: { model: GraphModel }) {
 	const bar = progressBar(model.nodes);
 	return (
 		<div className="flex items-center gap-3" data-testid="work-progress">
@@ -66,7 +66,7 @@ function useNodeProgress(model: GraphModel, id: string | null, wolf: string | un
 }
 
 /** The inline progress of one node: a side card on desktop, a bottom sheet on the phone. */
-export function ProgressPanelView({ panel, onClose, onOpenTask }: { panel: ProgressPanel; onClose: () => void; onOpenTask?: (id: string) => void }) {
+function ProgressPanelView({ panel, onClose, onOpenTask }: { panel: ProgressPanel; onClose: () => void; onOpenTask?: (id: string) => void }) {
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === "Escape") onClose();

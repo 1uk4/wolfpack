@@ -8,10 +8,10 @@
 import type { ActivityEvent } from "@wolfpack/protocol";
 import { isKbVerb } from "./kb-life.ts";
 
-export type KbLogVerb = "observe" | "consolidate" | "promote" | "processing" | "created" | "merged" | "rejected" | "parked";
-export const FOLD_WINDOW_MS = 60_000;
+type KbLogVerb = "observe" | "consolidate" | "promote" | "processing" | "created" | "merged" | "rejected" | "parked";
+const FOLD_WINDOW_MS = 60_000;
 /** A topic's promote / start / done events join into one row when they fall this close together. */
-export const ITEM_WINDOW_MS = 30 * 60_000;
+const ITEM_WINDOW_MS = 30 * 60_000;
 
 /** What the map should highlight for a row: a wolf, a node (an event target), a flying topic, the curator. */
 export interface KbLogFocus { wolf?: string; target?: { kind: string; id: string; domain?: string }; topicId?: string; curator?: boolean; sectionPath?: string[] }
@@ -50,12 +50,10 @@ export interface KbLogRow {
 	seed?: true;
 }
 
-export const LOG_VERB_LABEL: Record<KbLogVerb, string> = { observe: "Observed", consolidate: "Consolidated", promote: "Sent", processing: "Processing", created: "Created", merged: "Merged", rejected: "Rejected", parked: "Parked" };
-
 const RANK: Record<KbLogVerb, number> = { observe: 0, consolidate: 0, promote: 1, processing: 2, created: 3, merged: 3, rejected: 3, parked: 3 };
 
 /** The log verb of an event (curate-done is split by its outcome), or null for events the log does not show. */
-export function logVerbOf(e: Pick<ActivityEvent, "verb" | "detail">): KbLogVerb | null {
+function logVerbOf(e: Pick<ActivityEvent, "verb" | "detail">): KbLogVerb | null {
 	switch (e.verb) {
 		case "memory-observe": return "observe";
 		case "memory-consolidate": return "consolidate";
@@ -70,10 +68,10 @@ export function logVerbOf(e: Pick<ActivityEvent, "verb" | "detail">): KbLogVerb 
 }
 
 /** Topic id -> domain, learnt from promote and curate-done events, so a "processing" row finds its domain group. */
-export type TopicDomains = Map<string, string>;
+type TopicDomains = Map<string, string>;
 
 /** One event as a (not yet folded) row; `undefined` for other verbs. `domains` is read and updated. */
-export function rowOfEvent(e: ActivityEvent, at: number, domains: TopicDomains): KbLogRow | undefined {
+function rowOfEvent(e: ActivityEvent, at: number, domains: TopicDomains): KbLogRow | undefined {
 	if (!isKbVerb(e.verb)) return undefined;
 	const verb = logVerbOf(e)!;
 	const d = e.detail ?? {};
@@ -145,13 +143,6 @@ export function foldEvents(events: readonly { event: ActivityEvent; at: number }
 		if (r) rows = addRow(rows, r);
 	}
 	return rows;
-}
-
-/** Entry id -> title, from the ledger's history rows. */
-export function entryTitles(seed: readonly KbLogRow[]): Map<string, string> {
-	const m = new Map<string, string>();
-	for (const s of seed) if (s.entryId && s.titled) m.set(s.entryId, s.title);
-	return m;
 }
 
 /** A created / merged live row that has only an entry id for a title takes the ledger's entry title when known. */

@@ -143,4 +143,4 @@ async function ensureWorkAccess({ wolfDir, wolfId, hubUrl, hubToken, mintToken, 
 	return { endpoint, token };
 }
 
-module.exports = { ensureWorkAccess, wolfYamlLists, envValue, mergeEnv, addDomainToWolfYaml };
+module.exports = { ensureWorkAccess, wolfYamlLists };

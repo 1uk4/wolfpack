@@ -17,14 +17,14 @@ import type { KbResult } from "./kb-client";
 
 const THREAD_RUNNING_HINT = "Thread still running: graduate once it is idle";
 
-export interface GraduateTarget {
+interface GraduateTarget {
 	id: string;
 	title: string;
 	assignee?: string;
 }
 
 /** A send that failed and left its preview valid: Review shows it so the fallback never looks like a fresh preview. */
-export interface LastError {
+interface LastError {
 	kind: string;
 	code?: string;
 	message: string;
@@ -56,7 +56,7 @@ const DEADLINE_MS = 10 * 60 * 1000;
 type Failure = Extract<KbResult<unknown>, { ok: false }>;
 const thrown = (e: unknown): Failure => ({ ok: false, reason: "error", message: e instanceof Error ? e.message : String(e) });
 
-export class GraduateStore {
+class GraduateStore {
 	pollMs = POLL_MS;
 	deadlineMs = DEADLINE_MS;
 	/** One status read gives up after this long (a fetch that never settles counts as a failed read). */

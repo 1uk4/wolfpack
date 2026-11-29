@@ -23,7 +23,7 @@ function publish(t: PresenceTarget): void {
  * useOwnerPresence: reports the owner's current thread, work item or KB entry to the hub (the live map's "you" node).
  * The viewer panel's open view wins over the page's own target; it is forgotten on every route change. Mounted once (OwnerPresence, root layout).
  */
-export function useOwnerPresence(): void {
+function useOwnerPresence(): void {
 	const pathname = usePathname();
 	const ctl = useRef<ReturnType<typeof createPresenceController> | null>(null);
 	const pageTarget = useRef<PresenceTarget | null>(null);

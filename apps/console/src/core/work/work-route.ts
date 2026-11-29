@@ -45,7 +45,7 @@ export interface RouteOptions {
   expanded?: ReadonlySet<string>;
 }
 
-export interface RouteEdge {
+interface RouteEdge {
   from: string;
   to: string;
   /** Derived from a feature-level dependency (terminal task -> entry task). */
@@ -58,7 +58,7 @@ export interface RouteEdge {
   exit?: true;
 }
 
-export interface RouteStep {
+interface RouteStep {
   index: number;
   nodes: string[];
   parallel: boolean;

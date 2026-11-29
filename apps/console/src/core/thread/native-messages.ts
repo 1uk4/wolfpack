@@ -41,7 +41,7 @@ import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
 /** The hard-invariant wording for an aborted turn's unanswered calls —
  *  carried over verbatim from the pre-native era so the model's view
  *  never drifted. */
-export const INTERRUPTED_TEXT =
+const INTERRUPTED_TEXT =
 	"The question was interrupted — the learner never answered; continue without holding a result for it.";
 
 // ─── The record's message type ───────────────────────────────────────────────

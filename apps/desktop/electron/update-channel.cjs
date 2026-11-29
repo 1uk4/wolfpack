@@ -126,4 +126,4 @@ function createUpdateChannel(opts) {
 	return { init, state, setChannel, checkMain };
 }
 
-module.exports = { createUpdateChannel, compareVersions, REMOTE_NOTE, RETURN_NOTE };
+module.exports = { createUpdateChannel, compareVersions };

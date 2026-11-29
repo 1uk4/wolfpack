@@ -11,11 +11,6 @@ export interface AttachedRef {
 	threadId: string;
 }
 
-export interface ChatBarState {
-	attached: AttachedRef | null;
-	minimized: boolean;
-}
-
 /** The attached thread (per device, never synced). A new key: the old "attached" value was the home-wolf default and must not resurrect a bar. */
 export const ATTACHED_KEY = "wolfpack:chatbar:attached-thread";
 /**
@@ -29,7 +24,7 @@ export const LEGACY_KEYS = ["wolfpack:chatbar:attached", "wolfpack:chatbar:home-
 /** The floating chat is just the thread chip, the composer and Dock. Each extra is off; flip one to bring it back (the code is kept). */
 /** `ask` (on): a paged `ask` questionnaire shows in the bar as a sheet even while `cards` is off (other cards stay hidden). */
 export const BAR_EXTRAS: { cards: boolean; peek: boolean; badge: boolean; switcher: boolean; ask: boolean } = { cards: false, peek: false, badge: false, switcher: true, ask: true };
-export const MINIMIZED_KEY = "wolfpack:chatbar:minimized";
+const MINIMIZED_KEY = "wolfpack:chatbar:minimized";
 export interface KeyValueStore {
 	getItem(k: string): string | null;
 	setItem(k: string, v: string): void;

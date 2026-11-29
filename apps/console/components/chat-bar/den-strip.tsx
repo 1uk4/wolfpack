@@ -40,7 +40,7 @@ export function useNeedsYouItems(enabled: boolean): NeedsYouItem[] {
 }
 
 /** The chat floats over another thread's page: the attached wolf's button is the swap control (`label` names it, `onSwap` brings the attached thread into the page and docks the bar). */
-export interface DenSwap {
+interface DenSwap {
 	wolf: string;
 	label: string;
 	needsYou: boolean;

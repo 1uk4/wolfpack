@@ -26,7 +26,7 @@ import type {
 	WorkListResponse,
 } from "@/src/core";
 
-export type KbFailureReason = "unavailable" | "not_found" | "error";
+type KbFailureReason = "unavailable" | "not_found" | "error";
 export type KbResult<T> = { ok: true; data: T } | { ok: false; reason: KbFailureReason; message: string; code?: string; details?: Record<string, string> };
 
 export interface KbGraphOptions {
@@ -37,7 +37,7 @@ export interface KbGraphOptions {
 
 const seg = encodeURIComponent;
 
-export function invalidateAfterWrite() {
+function invalidateAfterWrite() {
 	dataStore.invalidate("/api/wolves");
 	dataStore.invalidate("/api/kb/");
 }
@@ -99,7 +99,7 @@ export function invalidateThreads(wolf: string) {
 }
 
 /** Memory reads go through the store: opening the panel reuses an answer under 5 s old; live refreshes pass 0 to revalidate. */
-export const MEMORY_MOUNT_MAX_AGE_MS = 5_000;
+const MEMORY_MOUNT_MAX_AGE_MS = 5_000;
 
 export function fetchMemoryStatus(wolf: string, thread?: string, maxAgeMs = MEMORY_MOUNT_MAX_AGE_MS): Promise<KbResult<MemoryStatus>> {
 	const q = thread ? `?thread=${seg(thread)}` : "";

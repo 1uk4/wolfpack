@@ -77,7 +77,7 @@ function parseNote(v: unknown): { text?: string; attachments?: string[] } | null
 // can be different copies of the same module.
 const isError = (err: unknown, name: string): err is Error => err instanceof Error && err.name === name;
 export const isNotFound = (err: unknown): err is Error => isError(err, "NotFoundError");
-export const isBusy = (err: unknown): err is Error => isError(err, "BusyError");
+const isBusy = (err: unknown): err is Error => isError(err, "BusyError");
 
 function failure(err: unknown): Response {
 	if (err instanceof TooLarge) return json({ error: err.message }, 413);
@@ -112,14 +112,14 @@ export function resumeCursor(req: Request): number | undefined {
 
 const encoder = new TextEncoder();
 
-export function sseFrame(ev: ThreadEvent | SnapshotEvent): Uint8Array {
+function sseFrame(ev: ThreadEvent | SnapshotEvent): Uint8Array {
 	return encoder.encode(`id: ${ev.id}\ndata: ${JSON.stringify(ev)}\n\n`);
 }
 
 const DONE = encoder.encode("data: [DONE]\n\n");
 /** Idle comment frame: the route re-frames client.watch output, which swallows wolfd's keepalives, so it keeps the browser connection warm itself. */
 const KEEPALIVE = encoder.encode(": ka\n\n");
-export const STREAM_KEEPALIVE_MS = 15_000;
+const STREAM_KEEPALIVE_MS = 15_000;
 
 export function createThreadApi(source: ClientSource) {
 	return {

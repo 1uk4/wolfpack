@@ -56,7 +56,7 @@ export interface GroupConnectors {
 }
 
 /** The graph's done-by-head rule: a shipped/live/archived/graduated item, or a feature whose tasks are all done. */
-export function rowDone(r: TableRow): boolean {
+function rowDone(r: TableRow): boolean {
 	if (r.stage === "shipped" || r.stage === "live" || r.stage === "archived" || r.graduated) return true;
 	return r.kind === "feature" && r.progress !== null && r.progress.total > 0 && r.progress.shipped === r.progress.total;
 }

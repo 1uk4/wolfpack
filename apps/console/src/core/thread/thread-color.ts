@@ -64,11 +64,6 @@ export function threadTintSolid(hex: string): string {
 	return `color-mix(in srgb, ${hex} 5%, var(--background))`;
 }
 
-/** A faint background tint for the chat surface (the hex at low alpha). */
-export function threadTint(hex: string): string {
-	return `color-mix(in srgb, ${hex} 5%, transparent)`;
-}
-
 /** Readable text on a thread colour: the slate background colour on light colours, white on dark ones (WCAG luminance). */
 export function accentForeground(hex: string): string {
 	const lin = (i: number) => {

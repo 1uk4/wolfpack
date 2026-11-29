@@ -3,7 +3,7 @@
  * entry. Every drawer gets the same args, draws in WORLD units under the camera (screen px are divided by `k`) and scales itself by
  * `intensity` (1-5). Reduced motion: static, no growth, no breathing.
  */
-export interface EffectArgs {
+interface EffectArgs {
 	ctx: CanvasRenderingContext2D;
 	x: number;
 	y: number;
@@ -56,9 +56,9 @@ export function rgba(hex: string, a: number): string {
 
 const clampI = (i: number) => Math.min(5, Math.max(1, Number.isFinite(i) ? i : 1));
 /** Size multiplier: 1 at intensity 1, 1.8 at 5. */
-export const sizeMul = (i: number) => 0.8 + 0.2 * clampI(i);
+const sizeMul = (i: number) => 0.8 + 0.2 * clampI(i);
 /** Opacity multiplier: about .5 at intensity 1, 1 at 5. */
-export const alphaMul = (i: number) => 0.35 + 0.13 * clampI(i);
+const alphaMul = (i: number) => 0.35 + 0.13 * clampI(i);
 
 const pulse: EffectDrawer = ({ ctx, x, y, r, k, t, color, intensity, reduced, alpha = 1 }) => {
 	// The arrival ring reads on the dark graph even at intensity 1 (alphaMul alone left it about 0.3).

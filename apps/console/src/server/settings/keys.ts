@@ -76,9 +76,3 @@ export function keyValue(id: string): string | undefined {
 	if (envKeysIgnored()) return undefined;
 	return process.env[id];
 }
-
-/** Would this model provider's key be present at request time? Providers without a plain key take none: present by definition. */
-export function providerKeyPresent(provider: string): boolean {
-	const info = AUTH_PROVIDER_KEYS.find((p) => p.id === provider);
-	return info ? keyValue(info.envVar) !== undefined : true;
-}

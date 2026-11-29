@@ -36,12 +36,12 @@ const smooth = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** The curator IS Home: its position is the graph centre the wolves orbit. */
-export function curatorPos(_kb: KbLife, host: KbDrawHost): Pt {
+function curatorPos(_kb: KbLife, host: KbDrawHost): Pt {
 	return host.center();
 }
 
 /** Where a result lands: the entry's node, else its section, else its domain; null when the map has none of them. */
-export function resultPos(host: KbDrawHost, r: KbResult | undefined, domain?: string): Pt | null {
+function resultPos(host: KbDrawHost, r: KbResult | undefined, domain?: string): Pt | null {
 	const ids = [r?.entryId ? `ent:${r.entryId}` : "", r?.section ? `sec:${r.section}` : "", (r?.domain ?? domain) ? `dom:${r?.domain ?? domain}` : ""];
 	for (const id of ids) if (id && host.hasNode(id)) return host.nodePos(id);
 	return null;

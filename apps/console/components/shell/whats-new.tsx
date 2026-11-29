@@ -26,7 +26,7 @@ export function whatsNewDue(seen: string | null, running: string): boolean {
 const key = (kind: WhatsNewKind) => `wolfpack.whatsnew.seen.${kind}`;
 export const whatsNewTag = (kind: WhatsNewKind, version: string) => `${kind}/v${version}`;
 /** A version worth showing notes for: a real release, not a dev build. */
-export const hasNotes = (version: string | null | undefined): version is string => !!version && version !== "0.0.0" && !isDevVersion(version) && compareVersions(version, "0.0.0") !== null;
+const hasNotes = (version: string | null | undefined): version is string => !!version && version !== "0.0.0" && !isDevVersion(version) && compareVersions(version, "0.0.0") !== null;
 
 export function markWhatsNewSeen(storage: SeenStorage, kind: WhatsNewKind, version: string): void {
 	try {

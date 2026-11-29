@@ -24,7 +24,7 @@ const MAX_ENTRIES = 200;
 const MISS_TTL_MS = 10 * 60_000;
 const BACKOFF_MS = 15 * 60_000;
 
-export const isReleaseTag = (tag: string): boolean => TAG.test(tag);
+const isReleaseTag = (tag: string): boolean => TAG.test(tag);
 
 export function createReleaseNotes(opts: { fetch?: typeof globalThis.fetch; cacheDir?: string; now?: () => number } = {}) {
 	const doFetch = opts.fetch ?? globalThis.fetch;

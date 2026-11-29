@@ -28,7 +28,7 @@ const DISMISSED_KEY = "wp.pinned-checklist.dismissed.v1";
  *
  * pinView/unpinView/isViewPinned/getPinnedViews/usePinnedViews are thin wrappers over this store.
  */
-export type PinKind = "checklist" | "decision" | "graph" | "work" | "kb" | "task";
+type PinKind = "checklist" | "decision" | "graph" | "work" | "kb" | "task";
 export interface Pin {
 	kind: PinKind;
 	id: string;

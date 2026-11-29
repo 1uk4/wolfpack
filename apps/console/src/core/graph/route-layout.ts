@@ -19,7 +19,7 @@ export const ROUTE_LATERAL_SPACING = 56;
 
 /** Pull of the line force (per unit alpha, as a fraction of the distance to
  *  the target). Weak on purpose: the route leans, it is never snapped. */
-export const ROUTE_LINE_STRENGTH = 0.12;
+const ROUTE_LINE_STRENGTH = 0.12;
 
 /** Graph id prefix of a Factory node. */
 const FACTORY_PREFIX = "fac:";

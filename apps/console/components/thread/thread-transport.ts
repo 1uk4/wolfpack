@@ -72,11 +72,6 @@ export function compactUrl(wolf: string, slug: string): string {
 	return `${threadBase(wolf, slug)}/compact`;
 }
 
-// --- feature progress: bind ---
-/** Where the bind icon POSTs `{workItemId}`. */
-export function bindUrl(wolf: string, slug: string): string {
-	return `${threadBase(wolf, slug)}/bind`;
-}
 // --- end feature progress ---
 
 /**

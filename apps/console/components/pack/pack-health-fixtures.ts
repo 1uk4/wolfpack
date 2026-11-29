@@ -12,7 +12,7 @@
 import type { HealthLink, HealthSnapshotView, HostInfo, InventoryRowView } from "@/src/core";
 import type { UpdateState } from "@wolfpack/protocol/update-state";
 
-export const HEALTH_FIXTURES = ["ok", "hub-down", "frozen", "recovering", "restarting", "unknown-wolf", "back", "issues", "unreachable", "mac", "two-hosts-mac-view", "hub-view-host-offline", "hub-unreachable-last-seen", "workerd-down-unadvertised"] as const;
+const HEALTH_FIXTURES = ["ok", "hub-down", "frozen", "recovering", "restarting", "unknown-wolf", "back", "issues", "unreachable", "mac", "two-hosts-mac-view", "hub-view-host-offline", "hub-unreachable-last-seen", "workerd-down-unadvertised"] as const;
 export type HealthFixture = (typeof HEALTH_FIXTURES)[number];
 
 const iso = (msAgo: number, now: number) => new Date(now - msAgo).toISOString();
@@ -162,27 +162,12 @@ export function fixtureSnapshot(name: HealthFixture, now: number): HealthSnapsho
 	return { checkedAt: at(2_000), intervalMs: 5000, links, hosts, actions: { systemd: true, rollback: [{ service: "hubd", from: "0.1.14", to: "0.1.13" }, { service: "console", from: "0.1.18", to: "0.1.17" }] } };
 }
 
-/** Canned journal lines for `?healthLogs=200`. */
-export function fixtureLogs(service: string, now: number): { lines: string[]; truncated: boolean } {
-	const t = (msAgo: number) => new Date(now - msAgo).toISOString().replace(/\.\d+Z$/, "+0000");
-	const unit = service.replace(/@.*/, "");
-	return {
-		truncated: true,
-		lines: Array.from({ length: 40 }, (_, i) => {
-			const n = 40 - i;
-			if (i === 37) return `${t(n * 15_000)} sfo-01 ${unit}[812]: link up; Authorization: Bearer [redacted]`;
-			if (i === 38) return `${t(n * 15_000)} sfo-01 ${unit}[812]: slow request /v1/work took 912 ms (a very long line that has to wrap on a 390 px phone screen without pushing the panel sideways)`;
-			return `${t(n * 15_000)} sfo-01 ${unit}[812]: tick ${i} ok`;
-		}),
-	};
-}
-
 /**
  * `?remoteUpdate=<state>` (work-wolfpack-NqEVJAU): canned hub inventory rows for sfo-01 so the REMOTE machine card's update states show in a browser.
  * Use with `?healthFixture=two-hosts-mac-view&pack=machines` (sfo-01 is the other machine there and advertises update.run), and `&machineCmd=ok|timeout` to
  * answer the Update / Retry send without calling the hub. States: failed (reason + Retry), behind (Update), installing (Installing…), quiet (nothing).
  */
-export const REMOTE_UPDATE_STATES = ["failed", "behind", "installing", "quiet"] as const;
+const REMOTE_UPDATE_STATES = ["failed", "behind", "installing", "quiet"] as const;
 export function fixtureRemoteInventory(search: string): { rows: InventoryRowView[]; hubMachine: string } | null {
 	if (process.env.NODE_ENV === "production") return null;
 	const state = new URLSearchParams(search).get("remoteUpdate");
@@ -202,7 +187,7 @@ export function fixtureRemoteInventory(search: string): { rows: InventoryRowView
  *   uptodate   nothing behind; Check now says Already up to date; Update (if sent) answers 409
  * `healthAuto`: on = mode auto, off = mode button, unset = no subscription file ("not set (host default)"). PUT only updates the fake.
  */
-export const HEALTH_UPDATE_STATES = ["available", "running", "done", "failed", "uptodate"] as const;
+const HEALTH_UPDATE_STATES = ["available", "running", "done", "failed", "uptodate"] as const;
 export function fixtureUpdateApi(search: string): typeof fetch | null {
 	if (process.env.NODE_ENV === "production") return null;
 	const p = new URLSearchParams(search);

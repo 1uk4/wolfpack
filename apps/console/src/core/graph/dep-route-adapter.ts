@@ -47,7 +47,7 @@ export function routeForNode(
 }
 
 /** The raw route id as a graph id (the root → the Factory of `domain`). */
-export const toGraphId = (route: WorkRoute, raw: string, domain: string | undefined): string =>
+const toGraphId = (route: WorkRoute, raw: string, domain: string | undefined): string =>
 	raw === route.root ? `fac:${domain ?? ""}` : `${WORK}${raw}`;
 
 /** Route + cursor → what the canvas draws. */

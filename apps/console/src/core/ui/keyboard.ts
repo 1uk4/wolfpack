@@ -131,7 +131,7 @@ export function saveOverrides(overrides: Partial<Record<KeyAction, string>>): vo
 }
 
 /** The live key map: defaults with user overrides applied. */
-export function effectiveKeymap(): Map<string, KeyAction> {
+function effectiveKeymap(): Map<string, KeyAction> {
 	const overrides = loadOverrides();
 	const map = new Map<string, KeyAction>();
 	for (const def of KEYBOARD_ACTIONS) {

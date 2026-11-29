@@ -45,7 +45,7 @@ const STATUS_BY_CODE: Record<string, number> = {
 	conflict: 409,
 };
 
-export const PING_INTERVAL_MS = 25_000;
+const PING_INTERVAL_MS = 25_000;
 /** How long the events bridge waits for an immediate watchMemory failure before answering 200. */
 export const FIRST_PULL_MS = 250;
 const MAX_BACKLOG = 256;

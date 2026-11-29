@@ -7,11 +7,11 @@ import type { KeyValueStore } from "./chat-bar.ts";
 
 export const ICON_POS_KEY = "wolfpack:chatbar:icon-pos";
 /** The icon's diameter (px): above the 44px touch minimum. */
-export const ICON_SIZE = 48;
+const ICON_SIZE = 48;
 /** The gap kept between the icon and the screen edge or safe-area inset. */
-export const ICON_MARGIN = 8;
+const ICON_MARGIN = 8;
 /** Pointer travel (px) up to which a press is still a tap; past it the press is a drag. */
-export const DRAG_THRESHOLD = 6;
+const DRAG_THRESHOLD = 6;
 
 export interface IconPos {
 	x: number;
@@ -28,7 +28,7 @@ export interface Insets {
 	bottom: number;
 	left: number;
 }
-export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 const bounds = (vp: Viewport, insets: Insets) => ({
 	minX: insets.left + ICON_MARGIN,

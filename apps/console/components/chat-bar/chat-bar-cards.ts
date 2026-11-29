@@ -14,7 +14,7 @@ import { isSupersedable } from "@/components/ask/ask-session";
 import { parseThreadCards, type AttachedRef } from "@/src/core";
 
 /** A card the owner's free text just closed: shown as superseded for a moment. */
-export interface SupersededCard {
+interface SupersededCard {
 	callId: string;
 	card: Card;
 }
@@ -37,7 +37,7 @@ export interface BarCards {
 }
 
 /** The reply to the owner's latest message: the newest assistant text after the last user message (walks back past tool-only messages). */
-export function lastReplyOf(json: unknown): string | null {
+function lastReplyOf(json: unknown): string | null {
 	const msgs = (json as { messages?: { role?: string; text?: string }[] } | null)?.messages;
 	if (!Array.isArray(msgs)) return null;
 	for (let i = msgs.length - 1; i >= 0; i--) {
@@ -48,7 +48,7 @@ export function lastReplyOf(json: unknown): string | null {
 	return null;
 }
 
-export const SUPERSEDED_MS = 4000;
+const SUPERSEDED_MS = 4000;
 
 interface Bundle {
 	key: string;

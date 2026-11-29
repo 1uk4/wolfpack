@@ -51,7 +51,7 @@ import { useOptionalServerEvent } from "@/components/shell/server-events";
 import { effectiveWolfColor, hasWolfColor, wolfColorStyle, wolfAccentForeground, attachable, barGeometry, barHiddenFor, PHONE_QUERY, pickHomeThread, hasPagePendingAsk, subscribePagePending, BAR_EXTRAS, kbdEventForAction, resolveThreadId, threadHref, type AttachedRef, type BarThread } from "@/src/core";
 import { ZC } from "@/lib/z-layers";
 
-export { abortThread, onOwnThreadPage, submitToThread, whenBusyFor } from "@/components/chat-bar/chat-bar-io";
+export {   submitToThread,  } from "@/components/chat-bar/chat-bar-io";
 
 const loadComposer = () => import("@/components/chat-bar/chat-bar-composer");
 const BarComposer = dynamic(loadComposer, { ssr: false });
@@ -456,11 +456,6 @@ function DetachedIcon({ phone, dictation }: { phone: boolean; dictation: Dictati
 	);
 }
 
-export function attachedThreadTitle(api: NonNullable<ReturnType<typeof useAttachedThread>>, a: AttachedRef): string {
-	const t = api.attachedThread;
-	return t ? (t.kind === "home" ? a.wolf : t.title) : a.slug;
-}
-
 /** A downward swipe of at least this many px on the sheet's handle closes it. */
 const SWIPE_CLOSE_PX = 60;
 
@@ -861,17 +856,17 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 }
 
 /** Threads on any wolf waiting for the owner, other than the attached one (home / feature threads only, no subagents). List order; `oldestFirst` re-sorts it by when each thread's oldest card was raised. */
-export function waitingElsewhere(threads: Record<string, readonly BarThread[] | undefined>, current: Pick<AttachedRef, "wolf" | "threadId">): (BarThread & { wolf: string })[] {
+function waitingElsewhere(threads: Record<string, readonly BarThread[] | undefined>, current: Pick<AttachedRef, "wolf" | "threadId">): (BarThread & { wolf: string })[] {
 	return Object.entries(threads).flatMap(([wolf, list]) =>
 		(list ?? []).filter((t) => t.status === "needs-you" && !(wolf === current.wolf && t.id === current.threadId) && attachable(t)).map((t) => ({ ...t, wolf })),
 	);
 }
 
 /** `wolf\nthreadId` → raisedAt (ms) of that thread's oldest pending card, from GET /api/needs-you. Empty when the route fails (list order then). */
-export type RaisedAt = ReadonlyMap<string, number>;
+type RaisedAt = ReadonlyMap<string, number>;
 
 /** Waiting threads sorted by their oldest card's raisedAt, oldest first; threads with no known time keep list order after the known ones. Stable. */
-export function oldestFirst<T extends { id: string; wolf: string }>(list: readonly T[], raised: RaisedAt): T[] {
+function oldestFirst<T extends { id: string; wolf: string }>(list: readonly T[], raised: RaisedAt): T[] {
 	const at = (t: T) => raised.get(`${t.wolf}\n${t.id}`) ?? Infinity;
 	return list.map((t, i) => ({ t, i })).sort((a, b) => (at(a.t) === at(b.t) ? a.i - b.i : at(a.t) < at(b.t) ? -1 : 1)).map((x) => x.t);
 }

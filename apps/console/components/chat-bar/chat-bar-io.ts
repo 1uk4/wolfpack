@@ -2,7 +2,7 @@ import { threadBase } from "@/components/thread/thread-transport";
 import { resolveThreadId, threadHref, type AttachedRef } from "@/src/core";
 
 /** What a send does: a running turn takes the message as a steer, an idle thread starts a turn. */
-export const whenBusyFor = (working: boolean): "steer" | "reject" => (working ? "steer" : "reject");
+const whenBusyFor = (working: boolean): "steer" | "reject" => (working ? "steer" : "reject");
 
 /** POST the message to the thread's submit route. A 409 on an optimistic idle (the turn started meanwhile) retries once as a steer. */
 export async function submitToThread(
@@ -38,7 +38,7 @@ export function onOwnThreadPage(pathname: string | null, ref: Pick<AttachedRef, 
 }
 
 /** The thread a /wolf/<wolf>/thread/<slug> page shows (null on every other page). */
-export function pageThreadOf(pathname: string | null): { wolf: string; slug: string } | null {
+function pageThreadOf(pathname: string | null): { wolf: string; slug: string } | null {
 	const m = pathname?.match(/^\/wolf\/([^/]+)\/thread\/([^/]+)\/?$/);
 	if (!m) return null;
 	try {

@@ -22,7 +22,7 @@ export interface TaskLayoutOptions {
 	gapY?: number;
 }
 
-export interface PlacedTask {
+interface PlacedTask {
 	id: string;
 	x: number;
 	y: number;
@@ -39,7 +39,7 @@ export interface TaskLayout {
 /** Display order: in-build first, then ready, blocked, shipped, archived. */
 const STATUS_RANK: Record<TaskStatus, number> = { building: 0, ready: 1, blocked: 2, shipped: 3, archived: 4 };
 
-export const compareTasks = (a: Pick<TaskNode, "id" | "status">, b: Pick<TaskNode, "id" | "status">): number =>
+const compareTasks = (a: Pick<TaskNode, "id" | "status">, b: Pick<TaskNode, "id" | "status">): number =>
 	STATUS_RANK[a.status] - STATUS_RANK[b.status] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 const TITLE_LINE_H = 18;

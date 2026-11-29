@@ -7,7 +7,7 @@
 import type { LiveTuning } from "./live-tuning";
 
 export interface Pt { x: number; y: number }
-export type WolfPhase = "resting" | "working" | "lingering" | "returning";
+type WolfPhase = "resting" | "working" | "lingering" | "returning";
 export interface WolfMotion {
 	phase: WolfPhase;
 	x: number;

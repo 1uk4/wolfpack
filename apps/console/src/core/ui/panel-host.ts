@@ -2,7 +2,7 @@
 
 // Must stay the first import: copies the pre-rename localStorage keys before any read.
 export const RIGHT_PANEL_KEY = "wolfpack.right-panel.v1";
-export const DEFAULT_PANEL_ID = "memory";
+const DEFAULT_PANEL_ID = "memory";
 
 /** Stored shape: { [threadId]: panelId }. Anything malformed reads as empty. */
 export function parseSelections(raw: string | null | undefined): Record<string, string> {
@@ -27,7 +27,7 @@ export function resolveSelected(stored: string | undefined, availableIds: readon
 	return availableIds[0] ?? null;
 }
 
-export const MAX_SELECTIONS = 50;
+const MAX_SELECTIONS = 50;
 
 /**
  * Record `id` as the thread's panel. Only non-default choices are kept (the default is what an absent entry

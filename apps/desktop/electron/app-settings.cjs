@@ -288,4 +288,4 @@ function createAppSettings(opts) {
 	};
 }
 
-module.exports = { createAppSettings, redact };
+module.exports = { createAppSettings };

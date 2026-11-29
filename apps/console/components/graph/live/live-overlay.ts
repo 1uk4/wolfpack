@@ -25,7 +25,7 @@ import {
 	type LiveState,
 	type LiveTarget,
 } from "@/src/core";
-import { activeFocus, isFocusNode, touchFocus, type FocusTouch, hubWorkNodeId, ownerThreadKey, subagentTaskNodeId, targetNodeId, treePathOf, threadKey, threadSlugOf, threadFocusNode, effectiveWolfColor, wolfColorTokens } from "@/src/core";
+import { featureTethers, activeFocus, isFocusNode, touchFocus, type FocusTouch, hubWorkNodeId, ownerThreadKey, subagentTaskNodeId, targetNodeId, treePathOf, threadKey, threadSlugOf, threadFocusNode, effectiveWolfColor, wolfColorTokens } from "@/src/core";
 import { WOLF_HEAD_BOX, WOLF_HEAD_PATH } from "@/components/shell/wolf-head-path";
 import { AMBER, EFFECTS, rgba, safeArc, safeZoom } from "./live-effects";
 import { floatOffset, nameHash } from "./live-float";
@@ -1095,6 +1095,13 @@ export class LiveOverlay {
 		// Links: wolf -> its thread dots, thread -> bound work item (faint), and a hairline tether from each subagent to its hub (or wolf).
 		ctx.lineWidth = 1.2 / k;
 		const compactNow = scaleFor(k).compact;
+		// The wolf's tether to each of its feature hubs (one per shared feature), only while its badge is hovered.
+		const hw = this.hoverKey?.startsWith("wolf:") ? this.hoverKey.slice(5) : null;
+		for (const ft of featureTethers(s.threads, hw)) {
+			const wolf = this.wolfItems.get(ft.wolf);
+			const hub = this.featureItems.get(ft.key);
+			if (wolf && hub) this.line(ctx, wolf, hub, rgba(wolf.color, (ft.hot ? 0.45 : 0.3) * hub.alpha));
+		}
 		for (const it of items) {
 			if (it.kind === "thread") {
 				const wolf = this.wolfItems.get(it.wolf);

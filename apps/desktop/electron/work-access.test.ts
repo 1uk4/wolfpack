@@ -88,7 +88,7 @@ describe("work access for the app's wolf", () => {
 	});
 
 	it("upgrade: a wolf.yaml exactly as 0.4.0 setup wrote it gets the domain, other keys kept", async () => {
-		const v040 = `id: luka\nname: luka\ndomains: [personal, recipes]\nworkspace: /Users/x/Wolves/luka/workspace\nextensions: [memory]\nmemory:\n  live: true\n  defaultDomain: personal\n`;
+		const v040 = `id: luka\nname: luka\ndomains: [personal, recipes]\nworkspace: /home/dev/Wolves/luka/workspace\nextensions: [memory]\nmemory:\n  live: true\n  defaultDomain: personal\n`;
 		writeFileSync(join(wolfDir, "wolf.yaml"), v040);
 		await run();
 		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toBe(v040.replace("[personal, recipes]", "[personal, recipes, luka]"));

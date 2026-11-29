@@ -1,6 +1,6 @@
 /**
  * Sandbox + fail-closed memory gate, driven through a real durable wolf (startTestWolf: real sqlite + pi-durable,
- * /v1 over HTTP, scripted model). "Live" is a temp fixture standing in for sfo-01; no real root, host or env is
+ * /v1 over HTTP, scripted model). "Live" is a temp fixture standing in for my-hub; no real root, host or env is
  * read or written.
  */
 import { createHash } from "node:crypto";

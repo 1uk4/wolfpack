@@ -34,12 +34,12 @@ describe("WorkClient acting wolf", () => {
     const seen: Record<string, string>[] = [];
     vi.stubGlobal("fetch", vi.fn(async (_u: string, init: { headers: Record<string, string> }) => {
       seen.push(init.headers);
-      return new Response(JSON.stringify({ item: { id: "work-d-abcd" }, reassigned: [{ id: "work-d-abcd", from: "hal", to: "hal2" }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ item: { id: "work-d-abcd" }, reassigned: [{ id: "work-d-abcd", from: "hal", to: "my-host-2" }] }), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
     const c = new WorkClient("http://hub/v1/workapi", "tok", undefined, undefined, "hal");
     await c.get("work-d-abcd");
     const moved = await c.moveReport("work-d-abcd", "work-d-feat");
     expect(seen.map((h) => h["X-Wolf"])).toEqual(["hal", "hal"]);
-    expect(moved.reassigned).toEqual([{ id: "work-d-abcd", from: "hal", to: "hal2" }]);
+    expect(moved.reassigned).toEqual([{ id: "work-d-abcd", from: "hal", to: "my-host-2" }]);
   });
 });

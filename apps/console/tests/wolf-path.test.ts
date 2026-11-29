@@ -5,8 +5,8 @@ import { parseWolfPath, wolfPath, wolfRedirect } from "../src/core/pack/wolf-pat
 
 describe("wolf paths", () => {
 	it("parses /pack/wolves/<host>/<name>[/<tab>]; no tab means models; the list and other paths are not a wolf", () => {
-		assert.deepEqual(parseWolfPath("/pack/wolves/sfo-01-wolves/hal"), { hostId: "sfo-01-wolves", name: "hal", tab: "models" });
-		assert.deepEqual(parseWolfPath("/pack/wolves/sfo-01-wolves/hal/prompts"), { hostId: "sfo-01-wolves", name: "hal", tab: "prompts" });
+		assert.deepEqual(parseWolfPath("/pack/wolves/my-hub-wolves/hal"), { hostId: "my-hub-wolves", name: "hal", tab: "models" });
+		assert.deepEqual(parseWolfPath("/pack/wolves/my-hub-wolves/hal/prompts"), { hostId: "my-hub-wolves", name: "hal", tab: "prompts" });
 		assert.deepEqual(parseWolfPath("/pack/wolves/m/a%20b/yaml"), { hostId: "m", name: "a b", tab: "yaml" });
 		assert.equal(parseWolfPath("/pack/wolves"), null);
 		assert.equal(parseWolfPath("/pack/keys"), null);
@@ -17,8 +17,8 @@ describe("wolf paths", () => {
 		assert.deepEqual(parseWolfPath("/pack/wolves/m/a/nope/extra"), { hostId: "m", name: "a", tab: "models" });
 	});
 	it("builds the path with each segment encoded; models is the default and leaves no tab segment", () => {
-		assert.equal(wolfPath("sfo-01-wolves", "hal"), "/pack/wolves/sfo-01-wolves/hal");
-		assert.equal(wolfPath("sfo-01-wolves", "hal", "models"), "/pack/wolves/sfo-01-wolves/hal");
+		assert.equal(wolfPath("my-hub-wolves", "hal"), "/pack/wolves/my-hub-wolves/hal");
+		assert.equal(wolfPath("my-hub-wolves", "hal", "models"), "/pack/wolves/my-hub-wolves/hal");
 		assert.equal(wolfPath("m", "a b", "prompts"), "/pack/wolves/m/a%20b/prompts");
 	});
 	it("redirects old ?wolf=<h>/<n>&wolfTab=<t> links to the path, overview becomes models, view is kept", () => {

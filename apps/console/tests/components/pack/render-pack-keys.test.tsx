@@ -14,7 +14,7 @@ import type { KeyMachine } from "../../../src/core/pack/keys-model.ts";
 const send = (async () => ({ id: "c", ok: true })) as never;
 const machines: KeyMachine[] = [
 	{ hostId: "mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: "PK", slots: [{ slot: "anthropic", present: true, masked: "••••4f2a", source: "pack" }] },
-	{ hostId: "sfo", machine: "sfo-01", online: true, canSetKeys: true, pubkey: "PK2", keyChanged: true, fingerprint: "ff00", slots: [{ slot: "anthropic", present: true, masked: "••••9c1e", source: "pack", shadowsEnv: true }] },
+	{ hostId: "sfo", machine: "my-hub", online: true, canSetKeys: true, pubkey: "PK2", keyChanged: true, fingerprint: "ff00", slots: [{ slot: "anthropic", present: true, masked: "••••9c1e", source: "pack", shadowsEnv: true }] },
 ];
 
 describe("Pack > Keys", () => {

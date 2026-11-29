@@ -27,7 +27,7 @@ function host(o: { running: Record<string, string | null>; versions: Record<stri
 	const units: Unit[] = Object.keys(o.running).map((id) => ({ id, component: id }));
 	const run = (extra: Record<string, unknown> = {}) =>
 		runAutoUpdate({
-			host: "sfo-01",
+			host: "my-hub",
 			units,
 			statusFile: path.join(dir, "status.json"),
 			lockFile: path.join(dir, "run.lock"),
@@ -234,7 +234,7 @@ describe("runAutoUpdate", () => {
 	it("a unit left mid-update by a run that died is recorded as failed (interrupted) and not installed again", async () => {
 		const h = host({ running: { hubd: "0.1.13" }, versions: { hubd: "0.1.14" } });
 		const file = path.join(dir, "status.json");
-		const died = JSON.stringify({ schema: 1, host: "sfo-01", enabled: true, result: "ok", units: { hubd: { component: "hubd", current: "0.1.13", target: "0.1.14", state: "updating", startedAt: "2026-11-09T03:59:00Z" } } });
+		const died = JSON.stringify({ schema: 1, host: "my-hub", enabled: true, result: "ok", units: { hubd: { component: "hubd", current: "0.1.13", target: "0.1.14", state: "updating", startedAt: "2026-11-09T03:59:00Z" } } });
 		fs.writeFileSync(file, died);
 		expect((await h.run()).result).toBe("failed");
 		expect(h.calls).toEqual([]);

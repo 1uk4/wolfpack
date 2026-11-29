@@ -20,7 +20,7 @@ const registry: DeviceRegistry = {
 
 const input: PlanInput = {
   registry,
-  wolvesRoot: "/Users/me/wolves",
+  wolvesRoot: "/home/dev/wolves",
   wolves: [
     { id: "DEWEY", name: "dewey", host: "host-a", role: "librarian" },
     { id: "HAL", name: "hal", host: "host-a", role: "wolf" },
@@ -47,7 +47,7 @@ describe("planMesh - den backups only", () => {
     expect(den.path).toBe("/home/wolf-HAL/den");
     const hubDen = byKey("hub").folders.find((f) => f.id === "den-host-a-HAL")!;
     expect(hubDen.type).toBe("receiveonly");
-    expect(hubDen.path).toBe("/Users/me/wolves/host-a/hal/den");
+    expect(hubDen.path).toBe("/home/dev/wolves/host-a/hal/den");
   });
 
   it("never plans kb-* or ops-* folders, on any instance", () => {
@@ -95,9 +95,9 @@ describe("drift diff (checkMesh) never touches kb-/ops- folders", () => {
 });
 
 describe("field-level drift report (mesh --check)", () => {
-  const desired = [{ id: "den-sfo-01-W1hOrJ", path: "/w/sfo-01/hal/den", type: "receiveonly", deviceIds: ["HUB", "WOLF"] }];
+  const desired = [{ id: "den-my-hub-W1hOrJ", path: "/w/my-hub/hal/den", type: "receiveonly", deviceIds: ["HUB", "WOLF"] }];
   const live = (over: object = {}) => [{
-    id: "den-sfo-01-W1hOrJ", path: "/w/sfo-01/hal/den", type: "receiveonly",
+    id: "den-my-hub-W1hOrJ", path: "/w/my-hub/hal/den", type: "receiveonly",
     devices: [{ deviceID: "HUB" }, { deviceID: "WOLF" }], ...over,
   }];
   it("a matching folder is no drift", () => {
@@ -105,10 +105,10 @@ describe("field-level drift report (mesh --check)", () => {
   });
   it("reports a different device list, type and path", () => {
     expect(folderFieldDrift(desired, live({ devices: [{ deviceID: "HUB" }, { deviceID: "ROOTVPS" }] })))
-      .toEqual(["den-sfo-01-W1hOrJ: devices +[WOLF] -[ROOTVPS]"]);
+      .toEqual(["den-my-hub-W1hOrJ: devices +[WOLF] -[ROOTVPS]"]);
     expect(folderFieldDrift(desired, live({ type: "sendonly", path: "/elsewhere" }))).toEqual([
-      "den-sfo-01-W1hOrJ: type sendonly -> receiveonly",
-      "den-sfo-01-W1hOrJ: path /elsewhere -> /w/sfo-01/hal/den",
+      "den-my-hub-W1hOrJ: type sendonly -> receiveonly",
+      "den-my-hub-W1hOrJ: path /elsewhere -> /w/my-hub/hal/den",
     ]);
   });
   it("ignores folders that are not live (that is 'missing', not 'changed')", () => {

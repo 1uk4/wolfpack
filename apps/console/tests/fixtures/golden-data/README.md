@@ -4,7 +4,7 @@
 application writes (record structure, marker kinds, tool names, ids, usage
 blocks, job kinds and statuses), but all prose is invented filler about
 fictional topics (sourdough, gardening, a made-up recipe app). Paths use
-`/Users/example`. It contains no real conversations, names, projects or
+`/home/dev`. It contains no real conversations, names, projects or
 clients. (The files were first captured from the real app in 2026-10 and
 rewritten as synthetic for the public release.)
 

@@ -11,13 +11,13 @@ import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { UpdateNoticeView } from "../../../components/shell/update-notice.tsx";
 
-const row = (component: string, latest: string, host = "sfo-01", status: Record<string, unknown> = { state: "idle" }) => ({
+const row = (component: string, latest: string, host = "my-hub", status: Record<string, unknown> = { state: "idle" }) => ({
 	component,
 	running: "0.1.22",
 	latest,
 	outdated: true,
 	notesUrl: `https://example.test/notes/${component}`,
-	updateStep: "Deploy the hubd release to sfo-01 (deploy/hubd/RUNBOOK.md).",
+	updateStep: "Deploy the hubd release to my-hub (deploy/hubd/RUNBOOK.md).",
 	updateStatus: { host, lastCheck: "2026-11-25T10:00:00Z", ...status } as unknown as { state: string; host?: string },
 });
 const html = (rows: ReturnType<typeof row>[], dismissed: string[] = []) =>
@@ -27,30 +27,30 @@ const text = (h: string) => h.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").repl
 describe("sidebar update notice", () => {
 	it("says which machine has which update, in plain words", () => {
 		const t = text(html([row("hubd", "0.1.23")]));
-		assert.match(t, /sfo-01: hubd 0\.1\.23 is available/);
+		assert.match(t, /my-hub: hubd 0\.1\.23 is available/);
 		assert.match(t, /Update now/);
 		assert.match(t, /What's new/);
 	});
 
 	it("groups several updates on one machine and lists their names", () => {
 		const t = text(html([row("hubd", "0.1.23"), row("workerd", "0.1.11")]));
-		assert.match(t, /sfo-01: 2 updates available/);
+		assert.match(t, /my-hub: 2 updates available/);
 		assert.match(t, /hubd 0\.1\.23/);
 		assert.match(t, /workerd 0\.1\.11/);
 	});
 
 	it("reads a failed update as plain text and shows no raw state, code or repo path", () => {
-		const h = html([row("hubd", "0.1.23", "sfo-01", { state: "failed", code: "unhealthy" }), row("console", "0.1.30", "sfo-01", { state: "updated", stale: true, manual: true })]);
+		const h = html([row("hubd", "0.1.23", "my-hub", { state: "failed", code: "unhealthy" }), row("console", "0.1.30", "my-hub", { state: "updated", stale: true, manual: true })]);
 		const t = text(h);
-		assert.match(t, /sfo-01: Update failed(?!:)/);
+		assert.match(t, /my-hub: Update failed(?!:)/);
 		assert.doesNotMatch(t, /\[|\]|unhealthy|failed:|RUNBOOK|deploy\/|updates itself|Manual updates|hasn't run/);
 	});
 
 	it("a failed pack update reads Update failed: <plain reason> with Retry (not Update now), disabled while a retry is pending", () => {
-		const failed = { ...row("hubd", "0.1.23", "sfo-01", { state: "failed", code: "unhealthy" }), updateState: { state: "failed", progress: null, error: { code: "unhealthy", message: "The update installed but the service did not start healthy, so it was left as it is.", retryable: false } } };
+		const failed = { ...row("hubd", "0.1.23", "my-hub", { state: "failed", code: "unhealthy" }), updateState: { state: "failed", progress: null, error: { code: "unhealthy", message: "The update installed but the service did not start healthy, so it was left as it is.", retryable: false } } };
 		const view = (retrying: boolean) => renderToStaticMarkup(<UpdateNoticeView rows={[failed as never]} dismissed={new Set()} onDismiss={() => {}} onRetry={() => {}} retrying={retrying} />);
 		const t = text(view(false));
-		assert.match(t, /sfo-01: Update failed: The update installed but the service did not start healthy, so it was left as it is\./);
+		assert.match(t, /my-hub: Update failed: The update installed but the service did not start healthy, so it was left as it is\./);
 		assert.match(t, /Retry/);
 		assert.doesNotMatch(t, /Update now|--clear-failed|ssh|RUNBOOK|runtime:update|deploy\//i);
 		assert.match(view(true), /<button[^>]*disabled=""[^>]*>Retry/);
@@ -64,7 +64,7 @@ describe("sidebar update notice", () => {
 
 	it("points Update now at the Pack machines page with machine and components", () => {
 		const h = html([row("hubd", "0.1.23"), row("workerd", "0.1.11")]);
-		assert.match(h, /href="\/pack\/machines\?update=sfo-01%3Ahubd%2Cworkerd"/);
+		assert.match(h, /href="\/pack\/machines\?update=my-hub%3Ahubd%2Cworkerd"/);
 	});
 
 	it("shows the Mac app's own stage with the approved label, the percent and the plain error, and nothing when idle", () => {
@@ -94,14 +94,14 @@ describe("sidebar update notice", () => {
 	});
 
 	it("shows why a Retry on the pack failed, in the card", () => {
-		const failed = { ...row("hubd", "0.1.23", "sfo-01", { state: "failed", code: "unhealthy" }), updateState: { state: "failed", progress: null, error: { code: "unhealthy", message: "It did not start.", retryable: false } } };
+		const failed = { ...row("hubd", "0.1.23", "my-hub", { state: "failed", code: "unhealthy" }), updateState: { state: "failed", progress: null, error: { code: "unhealthy", message: "It did not start.", retryable: false } } };
 		const t = text(renderToStaticMarkup(<UpdateNoticeView rows={[failed as never]} dismissed={new Set()} onDismiss={() => {}} onRetry={() => {}} retryError="Update failed: This machine needs its update service reinstalled." />));
 		assert.match(t, /This machine needs its update service reinstalled\./);
 	});
 
 	it("shows a pack host that is installing with the installing label", () => {
 		const r = { ...row("hubd", "0.1.23"), updateState: { state: "installing", progress: null } };
-		assert.match(text(html([r as never])), /sfo-01: Installing…/);
+		assert.match(text(html([r as never])), /my-hub: Installing…/);
 	});
 
 	it("What's new is a button that opens that row's release notes, and falls back to the release link when there are none", () => {
@@ -110,12 +110,12 @@ describe("sidebar update notice", () => {
 			renderToStaticMarkup(<UpdateNoticeView rows={[r]} dismissed={new Set()} onDismiss={() => {}} onOpenNotes={() => {}} notes={notes} />);
 		assert.match(view(), /<button[^>]*>What(&#x27;|')s new<\/button>/);
 		assert.doesNotMatch(view(), /role="dialog"/);
-		assert.match(text(view({ machine: "sfo-01", state: "loading" })), /Loading release notes/);
-		const open = view({ machine: "sfo-01", state: { body: "## Fixes\n\n- Update now works from any console", url: "https://github.com/1uk4/wolfpack/releases/tag/hubd%2Fv0.1.23" } });
+		assert.match(text(view({ machine: "my-hub", state: "loading" })), /Loading release notes/);
+		const open = view({ machine: "my-hub", state: { body: "## Fixes\n\n- Update now works from any console", url: "https://github.com/1uk4/wolfpack/releases/tag/hubd%2Fv0.1.23" } });
 		assert.match(open, /role="dialog"/);
 		assert.match(text(open), /Fixes Update now works from any console/);
 		assert.match(open, /href="https:\/\/github\.com\/1uk4\/wolfpack\/releases\/tag\/hubd%2Fv0\.1\.23"[^>]*>View on GitHub/);
-		const missing = view({ machine: "sfo-01", state: "missing" });
+		const missing = view({ machine: "my-hub", state: "missing" });
 		assert.match(missing, /href="https:\/\/example\.test\/notes\/hubd"[^>]*>View on GitHub/);
 	});
 
@@ -128,14 +128,14 @@ describe("sidebar update notice", () => {
 				inv("lukas-macbook-pro", "wolfd", "jack", "0.1.24-main.3", "0.1.24-main.4"),
 				inv("lukas-macbook-pro", "workerd", "mac-1uk4", "0.1.10", "0.1.11"),
 				inv("lukas-macbook-pro", "hubd", "hubd", "0.1.1", null),
-				inv("sfo-01", "wolfd", "hal", "0.1.1", "0.1.2"),
+				inv("my-hub", "wolfd", "hal", "0.1.1", "0.1.2"),
 			],
 		} as never;
 		const view = (rows: ReturnType<typeof row>[]) => text(renderToStaticMarkup(<UpdateNoticeView rows={rows} ownInventory={ownInventory} dismissed={new Set()} onDismiss={() => {}} />));
 		const t = view([]);
 		assert.match(t, /lukas-macbook-pro: 2 updates available/);
 		assert.match(t, /wolfd 0\.1\.24-main\.4, workerd 0\.1\.11/);
-		assert.doesNotMatch(t, /sfo-01/);
+		assert.doesNotMatch(t, /my-hub/);
 		// /api/updates already lists this machine's workerd: its line is not repeated, and the wolves join the same machine's card.
 		const t2 = view([row("workerd", "0.1.11", "lukas-macbook-pro")]);
 		assert.equal(t2.match(/workerd 0\.1\.11/g)?.length, 1);

@@ -17,7 +17,7 @@ beforeAll(async () => {
   operator = bearer(mintOperatorToken(dataDir));
   const json = { "Content-Type": "application/json", ...operator };
   for (const name of ["personal", "wolfpack"]) await fetch(`${hub.url}/v1/registry/domains`, { method: "POST", headers: json, body: JSON.stringify({ name }) });
-  hal = await registerWolfOnHost(hub, operator, "hal2", "h-hal2", { domains: ["personal"] });
+  hal = await registerWolfOnHost(hub, operator, "my-host-2", "h-my-host-2", { domains: ["personal"] });
 });
 afterAll(async () => {
   await hub.close();
@@ -28,9 +28,9 @@ const post = (body: unknown, headers: Record<string, string>) =>
   fetch(`${hub.url}/v1/contributions`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
 const contribution = (topic: string, domainHint: string) => {
   const body = `Body of ${topic}.`;
-  return { from: "hal2", denTopicId: topic, change: "create", contentHash: contentHash(body), prevHash: null, domainHint, summary: "Summary line.", submitted: "2026-10-01 12:00", body, origin: "crawl", sourcePath: "/src" };
+  return { from: "my-host-2", denTopicId: topic, change: "create", contentHash: contentHash(body), prevHash: null, domainHint, summary: "Summary line.", submitted: "2026-10-01 12:00", body, origin: "crawl", sourcePath: "/src" };
 };
-const stored = () => readdirSync(contributionsDir(dataDir, "hal2")).filter((f) => f.endsWith(".md"));
+const stored = () => readdirSync(contributionsDir(dataDir, "my-host-2")).filter((f) => f.endsWith(".md"));
 
 describe("POST /v1/contributions domain_hint", () => {
   it("accepts a wolf's subscribed domain", async () => {

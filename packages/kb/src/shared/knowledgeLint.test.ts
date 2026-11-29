@@ -69,7 +69,7 @@ describe("lintKnowledge: positives (text from real den topics)", () => {
     expect(codes(`## How it works\nstuff`, { summary: lede })).not.toContain("lede-repeat");
   });
   it("forbidden property keys", () => {
-    const f = lintKnowledge({ body: "x", properties: { commit: "abc", "test-count": "42", "eval-score": "9", task: "t", "work-id": "w", host: "sfo01" } });
+    const f = lintKnowledge({ body: "x", properties: { commit: "abc", "test-count": "42", "eval-score": "9", task: "t", "work-id": "w", host: "my-hub" } });
     expect(f.filter((x) => x.code === "forbidden-property").map((x) => x.sample).sort()).toEqual(["commit", "eval-score", "task", "test-count", "work-id"]);
   });
 });
@@ -102,7 +102,7 @@ describe("lintKnowledge: negatives", () => {
 
 describe("strip helpers", () => {
   it("drops forbidden properties, keeps the rest", () => {
-    expect(stripProperties({ commit: "a", host: "sfo01", "test-count": "3" })).toEqual({ host: "sfo01" });
+    expect(stripProperties({ commit: "a", host: "my-hub", "test-count": "3" })).toEqual({ host: "my-hub" });
   });
   it("drops a repeated lede paragraph", () => {
     const lede = "The sweep merges one contribution per run into the best matching entry.";
@@ -192,7 +192,7 @@ describe("dropDeployStatusLines", () => {
 describe("scrubDeployStatus", () => {
   const cases: Array<[string, string, string]> = [
     ["removes a parenthetical", "The panel opens on tap (shipped).", "The panel opens on tap."],
-    ["removes a parenthetical with a target mid-line", "The hub runs a curator (deployed to sfo-01) every hour.", "The hub runs a curator every hour."],
+    ["removes a parenthetical with a target mid-line", "The hub runs a curator (deployed to my-hub) every hour.", "The hub runs a curator every hour."],
     ["strips a leading label in a quote", "> Shipped: the panel opens on tap", "> The panel opens on tap"],
     ["strips a leading label in a heading", "## Live: the panel", "## The panel"],
     ["strips a bold label with the colon inside", "- **Verified:** the panel opens on tap", "- The panel opens on tap"],

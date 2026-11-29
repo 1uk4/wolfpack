@@ -31,7 +31,7 @@ const ledgerFile = (d: string) => join(d, "ledger", "work-events.jsonl");
 const ledgerOf = (d: string) => (existsSync(ledgerFile(d)) ? readFileSync(ledgerFile(d), "utf8") : "");
 const roots = (d: string) => hubRoots(d);
 const errno = (code: string) => Object.assign(new Error(`${code}: injected`), { code });
-/** Inject EROFS (what ProtectSystem=strict gives on sfo-01) through the probe seam. */
+/** Inject EROFS (what ProtectSystem=strict gives on my-hub) through the probe seam. */
 const injectErofs = () => restores.push(setWorkStoreProbe(() => { throw errno("EROFS"); }));
 const isRoot = () => process.getuid?.() === 0;
 

@@ -338,7 +338,7 @@ describe("hubd /healthz pack summary", () => {
   it("lists every host with its presence, pairing label and non-retired wolves, sorted, without a token", async () => {
     for (const w of ["beta", "alpha", "old", "lappy"]) await register(w);
     const pair = (hostId: string, label: string) => store.redeem(store.mintPairingCode({ kind: "worker", hostId }).code, label, "worker", hostId).token;
-    const box = await join_(pair("sfo", "sfo-01"), "sfo", { machine: "sfo-01", commands: ["key.set", "wolves.restart", "workerd.restart", "key.remove", "logs.fetch", "update.run"], wolves: [{ name: "beta", domains: [] }, { name: "alpha", domains: [] }, { name: "old", domains: [] }] });
+    const box = await join_(pair("sfo", "my-hub"), "sfo", { machine: "my-hub", commands: ["key.set", "wolves.restart", "workerd.restart", "key.remove", "logs.fetch", "update.run"], wolves: [{ name: "beta", domains: [] }, { name: "alpha", domains: [] }, { name: "old", domains: [] }] });
     expect((await fetch(`${hub.url}/v1/registry/wolves/old/retire`, { method: "POST", headers: OP })).status).toBe(200);
     const lap = await join_(pair("mac", "Lukas MBP"), "mac", { laptop: true, wolves: [{ name: "lappy", domains: [] }] });
     lap.send({ t: "sleep" });
@@ -352,7 +352,7 @@ describe("hubd /healthz pack summary", () => {
     expect(body.hosts.map(({ since: _s, ...h }) => h)).toEqual([
       { id: "cron", label: "cron-box", presence: "offline", wolves: [] },
       { id: "mac", presence: "asleep", wolves: [{ name: "lappy", status: "offline" }] },
-      { id: "sfo", label: "sfo-01", machine: "sfo-01", commands: ["wolves.restart", "workerd.restart", "logs.fetch", "update.run"], presence: "online", wolves: [{ name: "alpha", status: "online" }, { name: "beta", status: "online" }] },
+      { id: "sfo", label: "my-hub", machine: "my-hub", commands: ["wolves.restart", "workerd.restart", "logs.fetch", "update.run"], presence: "online", wolves: [{ name: "alpha", status: "online" }, { name: "beta", status: "online" }] },
     ]);
     for (const h of body.hosts) expect(Number.isNaN(Date.parse(h.since ?? ""))).toBe(false); // each presence change is timestamped
     // Key kinds are advertised to the hub but never listed on the unauthenticated /healthz.
@@ -374,8 +374,8 @@ describe("hubd /healthz pack summary", () => {
 describe("hubd worker link: machine", () => {
   it("stores the normalised machine, ignores an invalid one, and an older worker reconnecting clears the stale value", async () => {
     const token = (await mint("worker", "box")).token;
-    const a = await join_(token, "box", { machine: "SFO-01.local" });
-    expect(hub.link.machine("box")).toBe("sfo-01");
+    const a = await join_(token, "box", { machine: "MY-HUB.local" });
+    expect(hub.link.machine("box")).toBe("my-hub");
     a.ws.close(1000);
     await a.until(() => hub.link.presence("box") === "offline", "offline");
     const b = await join_(token, "box", { machine: "my_box" });

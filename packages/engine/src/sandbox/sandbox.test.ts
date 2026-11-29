@@ -148,7 +148,7 @@ describe("takeSnapshot (local sources)", () => {
 describe("isRemoteSpec", () => {
   it.each([
     ["root@100.1.2.3:/var/wolfpack/kb/work", true],
-    ["sfo-01:/var/wolfpack/kb/ops", true],
+    ["my-hub:/var/wolfpack/kb/ops", true],
     ["/var/wolfpack/kb/ops", false],
     ["./rel:colon", false],
     ["~/wolves", false],

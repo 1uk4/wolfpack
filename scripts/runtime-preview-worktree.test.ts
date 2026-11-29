@@ -56,7 +56,7 @@ beforeEach(() => {
 	home = path.join(tmp, "home");
 	fs.mkdirSync(path.join(home, "Library", "LaunchAgents"), { recursive: true });
 	fs.mkdirSync(path.join(ud(), "Wolfpack Console"), { recursive: true });
-	fs.writeFileSync(path.join(ud(), "Wolfpack Console", "console.json"), JSON.stringify({ consoleUrl: "https://sfo-01.example" }));
+	fs.writeFileSync(path.join(ud(), "Wolfpack Console", "console.json"), JSON.stringify({ consoleUrl: "https://my-hub.example" }));
 	main = path.join(tmp, "main");
 	g(tmp, "init", "-q", "-b", "main", main);
 	g(main, "config", "user.email", "t@t");
@@ -766,13 +766,13 @@ describe("worktree preview: the wolves run straight from a built worktree", () =
 		it("--console stops the live console but leaves the wolves on the worktree, and the app stays on its own console", async () => {
 			const h = harness();
 			await h.run(["--wolves", wtA]);
-			expect(appUrl()).toBe("https://sfo-01.example"); // starting never points the app
+			expect(appUrl()).toBe("https://my-hub.example"); // starting never points the app
 			h.helper.length = 0;
 			h.asked.length = 0;
 			h.lc.length = 0;
 			expect((await h.run(["off", "--console"])).exitCode).toBe(0);
 			expect(h.asked).toEqual([]); // the flag skips the question
-			expect(appUrl()).toBe("https://sfo-01.example");
+			expect(appUrl()).toBe("https://my-hub.example");
 			expect(h.lc.some((a) => a[0] === "bootout" && a[1].endsWith("com.wolfpack.preview-console"))).toBe(true);
 			expect(h.helper).toEqual([]);
 			expect(fs.readFileSync(plistFile(), "utf8")).toBe(stackPlist(wtA));

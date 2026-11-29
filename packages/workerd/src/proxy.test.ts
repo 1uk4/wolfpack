@@ -198,7 +198,7 @@ describe("direct console path (/direct/v1)", () => {
 
   it("a request that came through a proxy (forwarding headers) is 403, even on loopback with the right token", async () => {
     const r = await rig();
-    for (const h of [{ "x-forwarded-for": "203.0.113.9" }, { "x-forwarded-host": "mac.tail.ts.net" }, { forwarded: "for=203.0.113.9" }, { via: "1.1 tailscale" }]) {
+    for (const h of [{ "x-forwarded-for": "203.0.113.9" }, { "x-forwarded-host": "mac.example.ts.net" }, { forwarded: "for=203.0.113.9" }, { via: "1.1 tailscale" }]) {
       const res = await fetch(`${r.url}/direct/v1/wolves/alpha/threads`, { headers: { [DIRECT_TOKEN_HEADER]: r.token, ...h } });
       expect([Object.keys(h)[0], res.status]).toEqual([Object.keys(h)[0], 403]);
     }

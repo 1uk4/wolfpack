@@ -1,6 +1,6 @@
 /**
  * DEV ONLY (work-wolfpack-eE5FKDy): a fake backend for the Wolves section, so it can be checked without a hub.
- *   ?packFixture=wolves   a Mac wolf on the Claude subscription (hal), an sfo-01 API wolf with a key (dewey),
+ *   ?packFixture=wolves   a Mac wolf on the Claude subscription (hal), an my-hub API wolf with a key (dewey),
  *                         and a wolf whose machine has no Anthropic key (scout on old-box). Saving works, in memory.
  *   ?packFixture=wolves-relay   the same machines, but the console reports relay mode, so every wolf (dewey, with a key) is editable.
  * Without -relay the console is local on the Mac, so only hal is editable. Ignored in production.
@@ -15,7 +15,7 @@ const reply = (status: number, body: unknown) => new Response(JSON.stringify(bod
 
 const MACHINES = [
 	{ hostId: "luka-mac", machine: "Mac", online: true, canSetKeys: true, wolves: [{ name: "hal", transport: "subscription" }], slots: [] },
-	{ hostId: "sfo-01-wolves", machine: "sfo-01", online: true, canSetKeys: true, wolves: [{ name: "dewey", transport: "api" }], slots: [{ slot: "anthropic", present: true, masked: "••••9c1e", source: "pack" }] },
+	{ hostId: "my-hub-wolves", machine: "my-hub", online: true, canSetKeys: true, wolves: [{ name: "dewey", transport: "api" }], slots: [{ slot: "anthropic", present: true, masked: "••••9c1e", source: "pack" }] },
 	{ hostId: "old-box", machine: "old-box", online: true, canSetKeys: true, wolves: [{ name: "scout", transport: "api" }], slots: [] },
 ];
 const MODELS = [

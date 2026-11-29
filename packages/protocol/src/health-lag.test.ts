@@ -6,16 +6,16 @@ import { afterEach, describe, expect, it } from "vitest";
 import { machineName, normaliseMachine, stampedVersion, subscriptionFile } from "./health-lag.js";
 
 describe("subscriptionFile", () => {
-  it("WOLFPACK_SUBSCRIPTION_FILE wins; a Mac uses ~/.wolfpack/release-channel.json; other hosts use the sfo-01 path", () => {
-    expect(subscriptionFile({ WOLFPACK_SUBSCRIPTION_FILE: " /x/s.json " }, "darwin", "/Users/me")).toBe("/x/s.json");
-    expect(subscriptionFile({}, "darwin", "/Users/me")).toBe("/Users/me/.wolfpack/release-channel.json");
+  it("WOLFPACK_SUBSCRIPTION_FILE wins; a Mac uses ~/.wolfpack/release-channel.json; other hosts use the my-hub path", () => {
+    expect(subscriptionFile({ WOLFPACK_SUBSCRIPTION_FILE: " /x/s.json " }, "darwin", "/home/dev")).toBe("/x/s.json");
+    expect(subscriptionFile({}, "darwin", "/home/dev")).toBe("/home/dev/.wolfpack/release-channel.json");
     expect(subscriptionFile({}, "linux", "/home/me")).toBe("/var/lib/wolfpack-subscription/subscription.json");
   });
 });
 
 describe("normaliseMachine", () => {
   it("lowercases, trims and keeps the first dot-label; rejects anything that is not a hostname label", () => {
-    expect(normaliseMachine(" SFO-01 ")).toBe("sfo-01");
+    expect(normaliseMachine(" MY-HUB ")).toBe("my-hub");
     expect(normaliseMachine("Example-MacBook.local")).toBe("example-macbook");
     expect(normaliseMachine("sfo.01")).toBe("sfo");
     expect(normaliseMachine("my_box")).toBeUndefined();
@@ -27,7 +27,7 @@ describe("normaliseMachine", () => {
 
 describe("machineName", () => {
   it("prefers WOLFPACK_MACHINE, else the OS hostname, lowercased with .local dropped", () => {
-    expect(machineName({ WOLFPACK_MACHINE: "  SFO-01 " }, () => "ignored")).toBe("sfo-01");
+    expect(machineName({ WOLFPACK_MACHINE: "  MY-HUB " }, () => "ignored")).toBe("my-hub");
     expect(machineName({}, () => "Example-MacBook.local")).toBe("example-macbook");
     expect(machineName({ WOLFPACK_MACHINE: "  " }, () => "Box")).toBe("box");
   });

@@ -42,7 +42,7 @@ function rig() {
   writeFileSync(H(`${B}.md`), md(B, "in_build", "2026-10-20"));
   writeFileSync(H(`${C}.md`), md(C, "in_build", "2026-10-30"));
   writeFileSync(H(`${E}.md`), md(E, "plan", "2026-10-30"));
-  writeFileSync(join(data, "ledger", "work-events.jsonl"), jl([created("work-wolfpack-DDDDDDD", "2026-11-02 03:00", { by: "hal2" })]));
+  writeFileSync(join(data, "ledger", "work-events.jsonl"), jl([created("work-wolfpack-DDDDDDD", "2026-11-02 03:00", { by: "my-host-2" })]));
   const opts = { fromDomains: from, fromLedger: ledger, dataDir: data };
   return { root, from, ledger, data, L, H, opts };
 }
@@ -82,7 +82,7 @@ describe("hubd work-import", () => {
     expect(idx((l) => l.type === "work.staged" && l.id === B)).toBeLessThan(idx((l) => l.type === "work.created" && l.id === C));
     expect(idx((l) => l.type === "work.created" && l.id === C)).toBeLessThan(idx((l) => l.id === "work-wolfpack-DDDDDDD"));
     expect(lines.filter((l) => l.by === SEED_BY).map((l) => l.id)).toEqual([E, E]);
-    expect(lines.some((l) => l.by === "hal2")).toBe(true);
+    expect(lines.some((l) => l.by === "my-host-2")).toBe(true);
     expect(readFileSync(r.H(`${B}.md`), "utf8")).toContain("stage: shipped");
     expect(readFileSync(r.H(`${C}.md`), "utf8")).toContain("stage: in_build");
     expect(existsSync(r.H(`${E}.md`))).toBe(true);

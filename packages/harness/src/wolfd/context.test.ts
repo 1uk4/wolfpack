@@ -167,7 +167,7 @@ describe("orchestrator rules in the system prompt", () => {
   const golden = readFileSync(join(__dirname, "fixtures", "orchestrator-rules-wolfd.golden.txt"), "utf8");
   const compose = () => {
     mkdirSync(join(home, "wolf", "agent"), { recursive: true });
-    const ops = join(home, "ops.md");
+    const ops = join(home, "ops-reference.md");
     writeFileSync(ops, "ops");
     process.env.WOLFPACK_OPS_REF = ops;
     try {

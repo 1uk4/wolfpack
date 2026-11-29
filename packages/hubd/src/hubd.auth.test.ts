@@ -186,14 +186,14 @@ describe("hubd token auth", () => {
   it("a worker pairing needs a hostId; it is stored on the token and the worker acts as that host", async () => {
     expect(() => store.mintPairingCode({ kind: "worker" })).toThrow(/hostId/); // a worker code is minted for a host
     expect(() => store.mintPairingCode({ kind: "console", hostId: "x" })).toThrow(/worker/);
-    const { token, tokenId } = await mint("worker", { hostId: "sfo-01" });
-    expect(store.list().find((x) => x.id === tokenId)).toMatchObject({ kind: "worker", hostId: "sfo-01" });
+    const { token, tokenId } = await mint("worker", { hostId: "my-hub" });
+    expect(store.list().find((x) => x.id === tokenId)).toMatchObject({ kind: "worker", hostId: "my-hub" });
     const id = hub.authenticate({ headers: { authorization: `Bearer ${token}` } } as never);
-    expect(id).toMatchObject({ tokenId, kind: "worker", hostId: "sfo-01" });
+    expect(id).toMatchObject({ tokenId, kind: "worker", hostId: "my-hub" });
   });
 
   it("identity comes from the token: a forged X-Wolfpack-Actor is ignored", async () => {
-    const worker = await mint("worker", { hostId: "sfo-01" });
+    const worker = await mint("worker", { hostId: "my-hub" });
     // a worker token asserting operator is still a wolf: registry writes are operator-only
     const forged = await fetch(`${hub.url}/v1/registry/hosts`, { method: "POST", headers: { "Content-Type": "application/json", ...bearer(worker.token, { [ACTOR_HEADER]: asOp }) }, body: "{}" });
     expect(forged.status).toBe(403);
@@ -258,27 +258,27 @@ describe("hubd token auth", () => {
   });
 
   it("the code fixes kind and hostId: a mismatch is 401 (and does not consume the code), a match or omission works", async () => {
-    const { code } = store.mintPairingCode({ kind: "worker", hostId: "sfo-01" });
+    const { code } = store.mintPairingCode({ kind: "worker", hostId: "my-hub" });
     expect((await pairVia({ label: "w", kind: "console" }, code)).status).toBe(401);
     expect((await pairVia({ label: "w", kind: "worker", hostId: "1uk4" }, code)).status).toBe(401); // cannot choose another host
     expect((await pairVia({ label: "w", hostId: "1uk4" }, code)).status).toBe(401);
     const ok = await pairVia({ label: "w" }, code); // omitted: taken from the code
     expect(ok.status).toBe(200);
     const { tokenId } = (await ok.json()) as { tokenId: string };
-    expect(store.list().find((t) => t.id === tokenId)).toMatchObject({ kind: "worker", hostId: "sfo-01" });
+    expect(store.list().find((t) => t.id === tokenId)).toMatchObject({ kind: "worker", hostId: "my-hub" });
   });
 
   it("CLI pair: --kind is required, worker needs --host-id, others refuse it", () => {
     expect(() => parseArgs(["pair", "--data-dir", "/d"])).toThrow(/--kind/);
     expect(() => parseArgs(["pair", "--kind", "worker", "--data-dir", "/d"])).toThrow(/--host-id/);
     expect(() => parseArgs(["pair", "--kind", "console", "--host-id", "x", "--data-dir", "/d"])).toThrow(/only for --kind worker/);
-    expect(parseArgs(["pair", "--kind", "worker", "--host-id", "sfo-01", "--data-dir", "/d"])).toMatchObject({ kind: "worker", hostId: "sfo-01" });
+    expect(parseArgs(["pair", "--kind", "worker", "--host-id", "my-hub", "--data-dir", "/d"])).toMatchObject({ kind: "worker", hostId: "my-hub" });
   });
 
   it("a worker token's tokenId and hostId land on the ledger event", async () => {
-    const w = await mint("worker", { hostId: "sfo-01" });
+    const w = await mint("worker", { hostId: "my-hub" });
     expect((await createWork(bearer(w.token))).status).toBe(201);
-    expect(lastLedgerEvent()).toMatchObject({ tokenId: w.tokenId, hostId: "sfo-01", by: "sfo-01" });
+    expect(lastLedgerEvent()).toMatchObject({ tokenId: w.tokenId, hostId: "my-hub", by: "my-hub" });
   });
 
   describe("token store lock", () => {

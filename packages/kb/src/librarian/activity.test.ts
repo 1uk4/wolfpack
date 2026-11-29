@@ -422,23 +422,23 @@ describe("backfill-shaped ledger", () => {
       if (entry) evs.push({ t: "entry_written", id: `bf-w${k}`, at: old(k, 1), entryId: entry, canonicalId: entry, action: "create" } as KbEvent);
       evs.push({ t: "decision", id: `bf-d${k}`, at: old(k, 2), from: wolf, denTopicId: `topic-${k}`, hash: `hash-${k}`, outcome, ...(entry ? { entryId: entry } : { reason: "backfilled" }) } as KbEvent);
     };
-    item(1, "hal2", "alpha", "kb-alpha-1", "create");
+    item(1, "my-host-2", "alpha", "kb-alpha-1", "create");
     item(2, "1uk4", "beta", "kb-beta-1", "create");
     item(3, "1uk4", "beta", "kb-beta-2", "create");
-    item(4, "hal2", "beta", null, "reject");
+    item(4, "my-host-2", "beta", null, "reject");
     const res = { domain: (i: string) => ({ "kb-alpha-1": "alpha", "kb-beta-1": "beta", "kb-beta-2": "beta" })[i], title: (i: string) => `T ${i}`, known: () => new Set(["alpha", "beta", "gamma"]) };
     const p = pageActivity(buildActivityIndex(evs), {}, res);
     const alpha = p.domains.find((d) => d.domain === "alpha")!;
     const beta = p.domains.find((d) => d.domain === "beta")!;
-    expect(alpha.contributors).toEqual([{ wolf: "hal2", count: 1 }]);
-    expect(beta.contributors).toEqual([{ wolf: "1uk4", count: 2 }]); // hal2's rejected item is not a contribution
+    expect(alpha.contributors).toEqual([{ wolf: "my-host-2", count: 1 }]);
+    expect(beta.contributors).toEqual([{ wolf: "1uk4", count: 2 }]); // my-host-2's rejected item is not a contribution
     expect(beta.decided).toBe(3);
     expect(beta.recent.map((d) => d.denTopicId)).toEqual(["topic-4", "topic-3", "topic-2"]);
     expect(beta.recent[0].domain).toBe("beta"); // the reject lands in the hinted domain
     // changes fold into the same item: one change per entry, attributed to the wolf
     const ch = p.changes.domains.find((d) => d.domain === "beta")!.items;
     expect(ch.map((c) => [c.entryId, c.from])).toEqual([["kb-beta-2", "1uk4"], ["kb-beta-1", "1uk4"]]);
-    expect(p.attention).toMatchObject([{ wolf: "hal2", reject: 1 }]);
+    expect(p.attention).toMatchObject([{ wolf: "my-host-2", reject: 1 }]);
   });
 });
 

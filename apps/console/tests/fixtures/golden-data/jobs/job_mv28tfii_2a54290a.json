@@ -9,7 +9,7 @@
 	"updatedAt": "2026-10-10T10:20:09.331Z",
 	"error": "Invalid PDF structure.",
 	"result": {
-		"path": "/Users/example/Downloads/sample_session/sample.txt",
+		"path": "/home/dev/Downloads/sample_session/sample.txt",
 		"question": "Feed the starter equal weights of flour and water, then cover the jar loosely. The Pebblebrook app lists each recipe with a prep time and a shopping list. A good loaf needs a hot oven, steam for the first ten minutes, and patience. The example data here i",
 		"brief": "Compost needs a balance of green s",
 		"pagesRead": [],

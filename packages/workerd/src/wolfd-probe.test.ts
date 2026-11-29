@@ -25,8 +25,8 @@ const child = (name: string, url: string | null) => ({ name, state: "online" as 
 function reporter(children: ReturnType<typeof child>[], over: { consoleUrl?: string; enabled?: boolean; keys?: () => InventoryEntry["keys"]; busy?: (name: string) => Promise<boolean>; transport?: (name: string) => "api" | "subscription"; updateState?: () => UpdateState | undefined } = {}) {
   const sent: InventoryEntry[][] = [];
   const r = createInventoryReporter({
-    hostId: "sfo-01-wolves",
-    machine: "sfo-01",
+    hostId: "my-hub-wolves",
+    machine: "my-hub",
     version: "0.1.5",
     channel: () => "main",
     children: () => children,
@@ -54,15 +54,15 @@ describe("workerd inventory reporter", () => {
     const { r, sent } = reporter([child("tcpwolf", `http://127.0.0.1:${port}`), child("sockwolf", `unix:${join(dir, "serve.sock")}`), child("deadwolf", "http://127.0.0.1:1"), child("nourl", null)]);
     await r.report();
     const e = sent.at(-1)!;
-    expect(e[0]).toEqual({ machine: "sfo-01", kind: "workerd", id: "sfo-01-wolves", version: "0.1.5", channel: "main", uptimeS: expect.any(Number) });
+    expect(e[0]).toEqual({ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", version: "0.1.5", channel: "main", uptimeS: expect.any(Number) });
     const wolfd = (id: string) => e.find((x) => x.kind === "wolfd" && x.id === id)!;
     for (const id of ["tcpwolf", "sockwolf"]) {
-      expect(wolfd(id)).toMatchObject({ machine: "sfo-01", parent: "sfo-01-wolves", version: "0.1.15", uptimeS: 120, lagMs: 2, channel: "main" });
+      expect(wolfd(id)).toMatchObject({ machine: "my-hub", parent: "my-hub-wolves", version: "0.1.15", uptimeS: 120, lagMs: 2, channel: "main" });
       expect(typeof wolfd(id).responseMs).toBe("number");
     }
     expect(wolfd("deadwolf").version).toBeUndefined();
     expect(wolfd("deadwolf").responseMs).toBeUndefined();
-    expect(wolfd("nourl")).toMatchObject({ parent: "sfo-01-wolves" });
+    expect(wolfd("nourl")).toMatchObject({ parent: "my-hub-wolves" });
     expect(wolfd("nourl").version).toBeUndefined();
   });
 
@@ -125,7 +125,7 @@ describe("workerd inventory reporter", () => {
     const up = reporter([], { consoleUrl: `http://127.0.0.1:${(con.address() as { port: number }).port}` });
     await up.r.report();
     const c = up.sent.at(-1)!.find((x) => x.kind === "console")!;
-    expect(c).toEqual({ machine: "sfo-01", kind: "console", id: "console", version: "0.1.20", channel: "stable", uptimeS: 77, lagMs: 3 });
+    expect(c).toEqual({ machine: "my-hub", kind: "console", id: "console", version: "0.1.20", channel: "stable", uptimeS: 77, lagMs: 3 });
     expect(InventoryEntrySchema.safeParse(c).success).toBe(true);
     const down = reporter([], { consoleUrl: "http://127.0.0.1:1" });
     await down.r.report();
@@ -136,7 +136,7 @@ describe("workerd inventory reporter", () => {
   });
 
   it("puts the host's failed or installing update state on its own workerd entry only", async () => {
-    const failed: UpdateState = { target: "pack", host: "sfo-01", component: "workerd", state: "failed", current: "0.1.9", latest: "0.1.10", progress: null, lastCheck: null, channel: "stable", auto: "on", error: { code: "checksum", message: "The download did not match.", retryable: true } };
+    const failed: UpdateState = { target: "pack", host: "my-hub", component: "workerd", state: "failed", current: "0.1.9", latest: "0.1.10", progress: null, lastCheck: null, channel: "stable", auto: "on", error: { code: "checksum", message: "The download did not match.", retryable: true } };
     const { r, sent } = reporter([child("hal", null)], { updateState: () => failed });
     await r.report();
     expect(sent[0]!.find((e) => e.kind === "workerd")!.updateState).toEqual(failed);

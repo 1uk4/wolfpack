@@ -27,13 +27,13 @@ const req = (method: string, body?: unknown, token: string | null = "owner") =>
 describe("Pack keys API", () => {
 	it("merges inventory key presence with the hub's machine public keys; never carries a value", async () => {
 		const { api } = setup({
-			"/v1/inventory": { status: 200, body: { hubMachine: "sfo-01", entries: [{ machine: "sfo-01", kind: "workerd", id: "sfo-01-wolves", ageS: 1, keys: [{ slot: "anthropic", present: true, masked: "••••abcd", source: "pack", shadowsEnv: true }] }] } },
-			"/v1/machines/keys": { status: 200, body: { keys: { "sfo-01-wolves": { pubkey: "PK", fingerprint: "fp1", changed: true } } } },
+			"/v1/inventory": { status: 200, body: { hubMachine: "my-hub", entries: [{ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", ageS: 1, keys: [{ slot: "anthropic", present: true, masked: "••••abcd", source: "pack", shadowsEnv: true }] }] } },
+			"/v1/machines/keys": { status: 200, body: { keys: { "my-hub-wolves": { pubkey: "PK", fingerprint: "fp1", changed: true } } } },
 		});
 		const res = await api.machines(req("GET"));
 		assert.equal(res.status, 200);
 		const body = (await res.json()) as { machines: Record<string, unknown>[] };
-		assert.deepEqual(body.machines, [{ hostId: "sfo-01-wolves", machine: "sfo-01", online: true, canSetKeys: true, midReply: [], wolves: [], servesConsole: false, pubkey: "PK", fingerprint: "fp1", keyChanged: true, slots: [{ slot: "anthropic", present: true, masked: "••••abcd", source: "pack", shadowsEnv: true }] }]);
+		assert.deepEqual(body.machines, [{ hostId: "my-hub-wolves", machine: "my-hub", online: true, canSetKeys: true, midReply: [], wolves: [], servesConsole: false, pubkey: "PK", fingerprint: "fp1", keyChanged: true, slots: [{ slot: "anthropic", present: true, masked: "••••abcd", source: "pack", shadowsEnv: true }] }]);
 	});
 
 	it("takes midReply from busy wolfds, servesConsole from a console entry on the same machine, and online from the report age", async () => {
@@ -41,13 +41,13 @@ describe("Pack keys API", () => {
 			"/v1/inventory": {
 				status: 200,
 				body: {
-					hubMachine: "sfo-01",
+					hubMachine: "my-hub",
 					entries: [
-						{ machine: "sfo-01", kind: "workerd", id: "sfo-01-wolves", ageS: 1, keys: [] },
-						{ machine: "sfo-01", kind: "wolfd", id: "hal", parent: "sfo-01-wolves", ageS: 1, busy: true, transport: "subscription" },
-						{ machine: "sfo-01", kind: "wolfd", id: "idle", parent: "sfo-01-wolves", ageS: 1, transport: "api" },
-						{ machine: "sfo-01", kind: "wolfd", id: "old", parent: "sfo-01-wolves", ageS: 1 },
-						{ machine: "sfo-01", kind: "console", id: "c1", ageS: 2 },
+						{ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", ageS: 1, keys: [] },
+						{ machine: "my-hub", kind: "wolfd", id: "hal", parent: "my-hub-wolves", ageS: 1, busy: true, transport: "subscription" },
+						{ machine: "my-hub", kind: "wolfd", id: "idle", parent: "my-hub-wolves", ageS: 1, transport: "api" },
+						{ machine: "my-hub", kind: "wolfd", id: "old", parent: "my-hub-wolves", ageS: 1 },
+						{ machine: "my-hub", kind: "console", id: "c1", ageS: 2 },
 						{ machine: "gone", kind: "workerd", id: "gone-wolves", ageS: 500, keys: [] },
 					],
 				},
@@ -55,7 +55,7 @@ describe("Pack keys API", () => {
 			"/v1/machines/keys": { status: 200, body: { keys: {} } },
 		});
 		const body = (await (await api.machines(req("GET"))).json()) as { machines: { hostId: string; midReply?: string[]; servesConsole?: boolean; online: boolean }[] };
-		const sfo = body.machines.find((m) => m.hostId === "sfo-01-wolves")!;
+		const sfo = body.machines.find((m) => m.hostId === "my-hub-wolves")!;
 		assert.deepEqual(sfo.midReply, ["hal"]);
 		// A wolf that reports no transport is treated as subscription: the metered key is never assumed for it.
 		assert.deepEqual((sfo as { wolves?: unknown }).wolves, [{ name: "hal", transport: "subscription" }, { name: "idle", transport: "api" }, { name: "old", transport: "subscription" }]);
@@ -72,8 +72,8 @@ describe("Pack keys API", () => {
 				status: 200,
 				body: {
 					entries: [
-						{ machine: "sfo-01", kind: "hubd", id: "hubd", memoryTransport: "subscription" },
-						{ machine: "sfo-01", kind: "workerd", id: "sfo-01-wolves", ageS: 1, keys: [] },
+						{ machine: "my-hub", kind: "hubd", id: "hubd", memoryTransport: "subscription" },
+						{ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", ageS: 1, keys: [] },
 						{ machine: "mac", kind: "workerd", id: "mac-wolves", ageS: 1, keys: [] },
 					],
 				},
@@ -81,7 +81,7 @@ describe("Pack keys API", () => {
 			"/v1/machines/keys": { status: 200, body: { keys: {} } },
 		});
 		const body = (await (await api.machines(req("GET"))).json()) as { machines: { hostId: string; hubMemory?: string }[] };
-		assert.equal(body.machines.find((m) => m.hostId === "sfo-01-wolves")!.hubMemory, "subscription");
+		assert.equal(body.machines.find((m) => m.hostId === "my-hub-wolves")!.hubMemory, "subscription");
 		assert.equal("hubMemory" in body.machines.find((m) => m.hostId === "mac-wolves")!, false);
 	});
 

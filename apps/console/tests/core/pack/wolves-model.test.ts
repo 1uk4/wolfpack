@@ -6,7 +6,7 @@ import { groupWolves, keysNeeded, mainProviderOf, memoryIgnoredOn, modelPickers,
 
 const key = { slot: "anthropic", present: true, masked: "••••4f2a", source: "pack" as const };
 const mac: KeyMachine = { hostId: "mac", machine: "Mac", online: true, canSetKeys: true, wolves: [{ name: "hal", transport: "subscription" }], slots: [] };
-const sfo: KeyMachine = { hostId: "sfo", machine: "sfo-01", online: true, canSetKeys: true, wolves: [{ name: "dewey", transport: "api" }, { name: "scout", transport: "api" }], slots: [key] };
+const sfo: KeyMachine = { hostId: "sfo", machine: "my-hub", online: true, canSetKeys: true, wolves: [{ name: "dewey", transport: "api" }, { name: "scout", transport: "api" }], slots: [key] };
 const bare: KeyMachine = { hostId: "box", machine: "box", online: true, canSetKeys: true, wolves: [{ name: "pip", transport: "api" }], slots: [] };
 const catalog = [
 	{ id: "claude-opus-5-5", name: "Opus 5.5", provider: "anthropic" },
@@ -16,7 +16,7 @@ const catalog = [
 describe("Wolves section model", () => {
 	it("groups wolves under their machine, in the machines' order, and skips machines with none", () => {
 		const g = groupWolves([mac, { ...bare, wolves: [] }, sfo]);
-		assert.deepEqual(g.map((x) => [x.machine, x.wolves.map((w) => w.name)]), [["Mac", ["hal"]], ["sfo-01", ["dewey", "scout"]]]);
+		assert.deepEqual(g.map((x) => [x.machine, x.wolves.map((w) => w.name)]), [["Mac", ["hal"]], ["my-hub", ["dewey", "scout"]]]);
 		assert.equal(g[1]!.wolves[0]!.hostId, "sfo");
 	});
 
@@ -24,7 +24,7 @@ describe("Wolves section model", () => {
 		assert.deepEqual(wolfAccess({ relay: true, machine: "mac" }, sfo), { reachable: true });
 		assert.deepEqual(wolfAccess({ relay: false, machine: "mac" }, mac), { reachable: true });
 		const r = wolfAccess({ relay: false, machine: "mac" }, sfo, "dewey");
-		assert.deepEqual(r, { reachable: false, note: "Open sfo-01's console to change dewey's models." });
+		assert.deepEqual(r, { reachable: false, note: "Open my-hub's console to change dewey's models." });
 	});
 
 	it("treats a console that did not say where it runs as unable to reach the wolf", () => {

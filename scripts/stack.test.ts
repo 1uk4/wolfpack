@@ -19,34 +19,34 @@ describe("stack args", () => {
 });
 
 describe("stack plist", () => {
-	const cfg = stack.resolveConfig({}, "/Users/me", 501);
+	const cfg = stack.resolveConfig({}, "/home/dev", 501);
 	it("defaults", () => {
 		expect(cfg.label).toBe("com.wolfpack.stack");
 		expect(cfg.port).toBe(7141);
-		expect(cfg.plist).toBe("/Users/me/Library/LaunchAgents/com.wolfpack.stack.plist");
+		expect(cfg.plist).toBe("/home/dev/Library/LaunchAgents/com.wolfpack.stack.plist");
 		expect(cfg.target).toBe("gui/501/com.wolfpack.stack");
-		expect(cfg.runtime).toBe("/Users/me/wolves/local/runtime/wolfpack");
+		expect(cfg.runtime).toBe("/home/dev/wolves/local/runtime/wolfpack");
 	});
 	it("builds the plist, node loading the env file, node as job pid and holding no secrets", () => {
 		const x = stack.buildPlist(cfg, "/n/bin/node", "/n/bin:/usr/bin");
 		expect(x).toContain("<string>/bin/sh</string>");
 		expect(x).toContain("caffeinate -is -w $$ &amp; exec");
-		expect(x).toContain("<string>/n/bin/node</string>\n\t\t<string>--env-file-if-exists=/Users/me/.wolfpack/.env</string>");
+		expect(x).toContain("<string>/n/bin/node</string>\n\t\t<string>--env-file-if-exists=/home/dev/.wolfpack/.env</string>");
 		expect(x).not.toContain("<string>/usr/bin/caffeinate</string>");
 		expect(x).not.toMatch(/ANTHROPIC|TOKEN|API_KEY/);
-		expect(stack.resolveConfig({ WOLFPACK_HOME: "/w" }, "/Users/me", 501).envFile).toBe("/w/.env");
+		expect(stack.resolveConfig({ WOLFPACK_HOME: "/w" }, "/home/dev", 501).envFile).toBe("/w/.env");
 		expect(x).toContain("<string>--port</string>\n\t\t<string>7141</string>");
 		expect(x).toMatch(/<key>RunAtLoad<\/key>\s*<true\/>/);
 		expect(x).toMatch(/<key>KeepAlive<\/key>\s*<true\/>/);
 		expect(x).toMatch(/<key>ThrottleInterval<\/key>\s*<integer>15/);
 		expect(x).toContain("<key>PATH</key>\n\t\t<string>/n/bin:/usr/bin</string>");
-		expect(x).toContain("<key>StandardErrorPath</key>\n\t<string>/Users/me/wolves/local/logs/stack.log</string>");
+		expect(x).toContain("<key>StandardErrorPath</key>\n\t<string>/home/dev/wolves/local/logs/stack.log</string>");
 	});
 	it("gives workerd the Mac's Pack key file, the one the console at :3230 reads, so Pack > Keys can send to this machine", () => {
-		expect(cfg.keyFile).toBe("/Users/me/.wolfpack/preview/keys.env");
-		expect(stack.resolveConfig({ WOLFPACK_HOME: "/w" }, "/Users/me", 501).keyFile).toBe("/w/preview/keys.env");
+		expect(cfg.keyFile).toBe("/home/dev/.wolfpack/preview/keys.env");
+		expect(stack.resolveConfig({ WOLFPACK_HOME: "/w" }, "/home/dev", 501).keyFile).toBe("/w/preview/keys.env");
 		const x = stack.buildPlist(cfg, "/n/bin/node", "/n/bin:/usr/bin");
-		expect(x).toContain("<key>WORKERD_KEY_FILE</key>\n\t\t<string>/Users/me/.wolfpack/preview/keys.env</string>");
+		expect(x).toContain("<key>WORKERD_KEY_FILE</key>\n\t\t<string>/home/dev/.wolfpack/preview/keys.env</string>");
 	});
 	it("escapes xml and honours overrides", () => {
 		const c = stack.resolveConfig({ STACK_WOLVES: "/a&b", STACK_PORT: "7199", STACK_LABEL: "x.y" }, "/h", 1);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toLinkWolf } from "./link-wolf.js";
 
-const w = (memory?: { librarian?: boolean; hubKb?: boolean }) => ({ identity: { name: "hal2", domains: ["personal"] }, ...(memory ? { memory } : {}) });
+const w = (memory?: { librarian?: boolean; hubKb?: boolean }) => ({ identity: { name: "my-host-2", domains: ["personal"] }, ...(memory ? { memory } : {}) });
 describe("toLinkWolf kbReadable", () => {
   it("wolf.yaml memory.hubKb true -> kbReadable; absent or false -> not", () => {
     expect(toLinkWolf(w({ hubKb: true }), {})).toMatchObject({ librarian: false, kbReadable: true });

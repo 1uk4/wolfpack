@@ -157,8 +157,8 @@ describe("timeAgo", () => {
 
 describe("wolf header badge", () => {
 	it("labels an offline wolf offline and an online wolf online, with an aria-label", () => {
-		const off = renderToStaticMarkup(<WolfBadge wolf={{ name: "hal2", online: false }} />);
-		assert.ok(off.includes("offline") && off.includes('data-online="false"') && off.includes('aria-label="hal2, offline"'));
+		const off = renderToStaticMarkup(<WolfBadge wolf={{ name: "my-host-2", online: false }} />);
+		assert.ok(off.includes("offline") && off.includes('data-online="false"') && off.includes('aria-label="my-host-2, offline"'));
 		const on = renderToStaticMarkup(<WolfBadge wolf={{ name: "1uk4", online: true }} />);
 		assert.ok(/data-online="true"/.test(on) && /online<\/span>/.test(on) && !/offline/.test(on));
 	});

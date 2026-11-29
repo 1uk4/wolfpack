@@ -137,7 +137,7 @@ describe("runtime wolfd release deploy", () => {
     fs.mkdirSync(path.join(root, "data"), { recursive: true });
     fs.writeFileSync(
       path.join(root, "data", "wolves.json"),
-      JSON.stringify([{ id: "abc123", name: "hal2", runtime: "pi-durable", role: "r", domains: [], extensions: [] }]),
+      JSON.stringify([{ id: "abc123", name: "my-host-2", runtime: "pi-durable", role: "r", domains: [], extensions: [] }]),
     );
     manager = new WolfManager(path.join(root, "data"));
     await manager.init();
@@ -149,7 +149,7 @@ describe("runtime wolfd release deploy", () => {
   });
 
   it("unpacks the tarball to release/, launches via release/launch.sh, switches runtime, restarts", async () => {
-    const updated = await manager.updateWolfdRelease("abc123", b64("TARBALL"), b64("name: hal2\nworkspace: /w\n"), b64("{}"), { CLAUDE_CODE_OAUTH_TOKEN: "t" });
+    const updated = await manager.updateWolfdRelease("abc123", b64("TARBALL"), b64("name: my-host-2\nworkspace: /w\n"), b64("{}"), { CLAUDE_CODE_OAUTH_TOKEN: "t" });
     expect(updated.runtime).toBe("wolfd");
     expect(calls.find((c) => c[0] === "tar")).toEqual(["tar", "-xzf", path.join(home(), ".release.tar.gz"), "-C", path.join(home(), "release.new")]);
     expect(fs.existsSync(path.join(home(), "release", "launch.sh"))).toBe(true);
@@ -161,21 +161,21 @@ describe("runtime wolfd release deploy", () => {
     expect(launcher).not.toContain("harness.cjs");
     expect(fs.readFileSync(path.join(home(), ".env"), "utf8")).toContain("CLAUDE_CODE_OAUTH_TOKEN=t");
     expect(calls).toContainEqual(["systemctl", "restart", "wolf-abc123.service"]);
-    expect(manager.resolve("hal2")?.runtime).toBe("wolfd");
+    expect(manager.resolve("my-host-2")?.runtime).toBe("wolfd");
   });
 
   it("keeps the previous release as release.prev on a second deploy", async () => {
-    await manager.updateWolfdRelease("abc123", b64("T1"), b64("name: hal2\nworkspace: /w\n"));
+    await manager.updateWolfdRelease("abc123", b64("T1"), b64("name: my-host-2\nworkspace: /w\n"));
     fs.writeFileSync(path.join(home(), "release", "MARK"), "one");
-    await manager.updateWolfdRelease("abc123", b64("T2"), b64("name: hal2\nworkspace: /w\n"));
+    await manager.updateWolfdRelease("abc123", b64("T2"), b64("name: my-host-2\nworkspace: /w\n"));
     expect(fs.readFileSync(path.join(home(), "release.prev", "MARK"), "utf8")).toBe("one");
     expect(fs.existsSync(path.join(home(), "release", "MARK"))).toBe(false);
   });
 
   it("pi-durable deploys still write the harness launcher", async () => {
-    await manager.updatePiDurableBundle("abc123", b64("H"), b64("id: abc123\nname: hal2\n"), b64("#"));
+    await manager.updatePiDurableBundle("abc123", b64("H"), b64("id: abc123\nname: my-host-2\n"), b64("#"));
     expect(fs.readFileSync(path.join(home(), "agent", "launch.sh"), "utf8")).toContain("harness.cjs");
-    expect(manager.resolve("hal2")?.runtime).toBe("pi-durable");
+    expect(manager.resolve("my-host-2")?.runtime).toBe("pi-durable");
   });
 
   it("rejects an unknown wolf", async () => {

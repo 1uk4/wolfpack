@@ -18,10 +18,10 @@ function stubHub(): string[] {
 	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
 		auth.push(new Headers(init?.headers).get("authorization") ?? "(none)");
-		if (url.pathname === "/v1/wolves") return reply({ wolves: [wolf("local", "mac"), wolf("hal", "sfo-01")] });
+		if (url.pathname === "/v1/wolves") return reply({ wolves: [wolf("local", "mac"), wolf("hal", "my-hub")] });
 		if (url.pathname === "/v1/settings") return reply({ version: "0.1.0", prompts: [{ id: "sweep", group: "KB", label: "Sweep", text: "sweep text" }], config: { port: 1 } });
 		if (url.pathname === "/v1/wolves/local/prompts") return reply({ prompts: [prompt("orchestrator-rules"), prompt("compaction.pi-durable-system"), prompt("compaction.pi-durable-instructions")] });
-		if (url.pathname === "/v1/wolves/hal/prompts") return reply({ code: "engine_error", message: "host sfo-01 unreachable", retryable: true }, 502);
+		if (url.pathname === "/v1/wolves/hal/prompts") return reply({ code: "engine_error", message: "host my-hub unreachable", retryable: true }, 502);
 		return reply({ code: "not_found", message: "no route", retryable: false }, 404);
 	}) as typeof fetch;
 	return auth;
@@ -41,7 +41,7 @@ describe("settings overview API", () => {
 		const byName = Object.fromEntries(body.wolves.map((w: { name: string }) => [w.name, w]));
 		assert.equal(byName.local.host, "mac");
 		assert.equal(byName.local.prompts[0].text, "text of orchestrator-rules");
-		assert.equal(byName.hal.host, "sfo-01");
+		assert.equal(byName.hal.host, "my-hub");
 		assert.equal(byName.hal.prompts, undefined);
 		assert.match(byName.hal.error, /unreachable/);
 	});
@@ -70,7 +70,7 @@ describe("settings overview API", () => {
 	it("reports a wolf that never answers as timed out instead of hanging", async () => {
 		globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-			if (url.pathname === "/v1/wolves") return reply({ wolves: [wolf("hal", "sfo-01")] });
+			if (url.pathname === "/v1/wolves") return reply({ wolves: [wolf("hal", "my-hub")] });
 			if (url.pathname === "/v1/settings") return reply({ version: "0.1.0", prompts: [], config: {} });
 			return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
 		}) as typeof fetch;

@@ -18,7 +18,7 @@ import type { HealthLink } from "../../../src/core/pack/pack-health-view.ts";
 import type { HostCard } from "../../../src/core/pack/pack-hosts.ts";
 
 const link = (id: string, kind: HealthLink["kind"]): HealthLink => ({ id, kind, status: "ok", responseMs: 5, lagMs: 1, lastOkAt: null, lastCheckedAt: null, error: null, version: "0.1.14", uptimeS: 60, history: [], lastRestart: null, restartable: true });
-const host = (over: Partial<HostCard> = {}): HostCard => ({ id: "sfo-01", label: "sfo-01", hubId: "sfo-01", checked: true, console: true, facts: null, hub: link("hubd", "hubd"), workerds: [], wolves: [], inventory: [], ...over });
+const host = (over: Partial<HostCard> = {}): HostCard => ({ id: "my-hub", label: "my-hub", hubId: "my-hub", checked: true, console: true, facts: null, hub: link("hubd", "hubd"), workerds: [], wolves: [], inventory: [], ...over });
 const ACTIONS = { systemd: true, rollback: [] };
 const UNITS = [{ component: "hubd", from: "0.1.14", to: "0.1.15" }];
 const plain = (html: string) => html.replaceAll("&#x27;", "'");
@@ -58,7 +58,7 @@ function script(init: { units?: typeof UNITS; last?: unknown; post?: number; ret
 			if (s.cmdHold) await s.cmdHold;
 			return new Response(JSON.stringify(s.cmd), { status: 200 });
 		}
-		if (url.startsWith("/api/health/inventory") && s.inventory) return new Response(JSON.stringify({ state: "ok", rows: s.inventory, hubMachine: "sfo-01" }), { status: 200 });
+		if (url.startsWith("/api/health/inventory") && s.inventory) return new Response(JSON.stringify({ state: "ok", rows: s.inventory, hubMachine: "my-hub" }), { status: 200 });
 		if (method === "POST") return new Response(s.post === 202 ? "{}" : JSON.stringify({ code: s.post === 409 ? "no_update" : "x" }), { status: s.post, headers: s.retryAfter ? { "Retry-After": s.retryAfter } : {} });
 		if (s.updateDown) throw new Error("connection refused");
 		return new Response(JSON.stringify({ units: s.units, last: s.last, ...(s.updateState ? { updateState: s.updateState } : {}) }), { status: 200 });
@@ -111,7 +111,7 @@ const ask = async (m: Awaited<ReturnType<typeof mount>>) => {
 };
 const later = (at: number) => new Date(at).toISOString();
 
-const hostState = (state: string, extra: Record<string, unknown> = {}) => ({ target: "pack", host: "sfo-01", component: "hubd", state, current: "0.1.14", latest: "0.1.15", progress: null, lastCheck: null, channel: "stable", auto: "on", ...extra });
+const hostState = (state: string, extra: Record<string, unknown> = {}) => ({ target: "pack", host: "my-hub", component: "hubd", state, current: "0.1.14", latest: "0.1.15", progress: null, lastCheck: null, channel: "stable", auto: "on", ...extra });
 
 describe("Pack > Machines > host update stage (work-wolfpack-WIaZh5k)", () => {
 	it("shows Installing… while the host installs, and Update failed with the plain reason when it failed", async () => {
@@ -143,18 +143,18 @@ describe("Pack > Machines > Retry a failed update (work-wolfpack-s0Tnbth)", () =
 	});
 
 	it("a failed update on a machine whose worker cannot run update.run shows the reason and the plain 'from its own console' line, with no button", () => {
-		const row = { machine: "sfo-01", kind: "workerd" as const, id: "workerd", ageS: 3, latest: null, updateState: FAILED as never };
+		const row = { machine: "my-hub", kind: "workerd" as const, id: "workerd", ageS: 3, latest: null, updateState: FAILED as never };
 		const view = machineCard(host({ console: false, commands: ["logs.fetch"], inventory: [row] }), null);
 		const out = plain(renderToStaticMarkup(<MachineCard view={view} logs={{}} />));
 		assert.match(out, /Update failed: The update installed but the service did not start healthy/);
 		assert.match(out, /Update it from that machine's console/);
-		assert.doesNotMatch(out, /Open sfo-01's console/);
+		assert.doesNotMatch(out, /Open my-hub's console/);
 		assert.ok(!out.includes("machine-update-retry") && !out.includes("machine-remote-update"));
 	});
 });
 
 describe("Pack > Machines > Update a remote machine (work-wolfpack-NqEVJAU)", () => {
-	const workerdRow = (over: Record<string, unknown> = {}) => ({ machine: "sfo-01", kind: "workerd", id: "sfo-01-wolves", version: "0.1.9", channel: "stable", ageS: 3, latest: null, ...over });
+	const workerdRow = (over: Record<string, unknown> = {}) => ({ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", version: "0.1.9", channel: "stable", ageS: 3, latest: null, ...over });
 	const cmds = (s: ReturnType<typeof script>) => s.calls.filter((c) => c.url.startsWith("/api/machines/"));
 	const remote = async (s: ReturnType<typeof script>) => {
 		const m = await mount(<MachinesSection />, "?healthFixture=two-hosts-mac-view");
@@ -171,7 +171,7 @@ describe("Pack > Machines > Update a remote machine (work-wolfpack-NqEVJAU)", ()
 		assert.equal(m.q("machine-remote-update-button"), null, "nothing is behind: no Update, only Retry");
 		await m.click("machine-remote-retry");
 		await m.click("machine-remote-retry");
-		assert.deepEqual(cmds(s).map((c) => [c.url, c.body]), [["/api/machines/sfo-01/commands", { kind: "update.run", args: { clearFailed: true } }]], "one send, however many taps");
+		assert.deepEqual(cmds(s).map((c) => [c.url, c.body]), [["/api/machines/my-hub/commands", { kind: "update.run", args: { clearFailed: true } }]], "one send, however many taps");
 		assert.equal((m.q("machine-remote-retry") as HTMLButtonElement).disabled, true);
 		release();
 		await act(async () => {});
@@ -242,7 +242,7 @@ describe("Pack > Machines > Update (own machine)", () => {
 		for (let i = 0; i < 5 && m.dom.document.querySelectorAll('[data-testid="machine-card"]').length < 2; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
 		const cards = [...m.dom.document.querySelectorAll('[data-testid="machine-card"]')] as HTMLElement[];
 		assert.equal(cards.length, 2);
-		const mine = cards.find((c) => c.getAttribute("data-machine") === "sfo-01")!;
+		const mine = cards.find((c) => c.getAttribute("data-machine") === "my-hub")!;
 		const remote = cards.find((c) => c !== mine)!;
 		assert.ok(mine.querySelector('[data-testid="machine-update-button"]'));
 		assert.equal(remote.querySelector('[data-testid="machine-update-button"]'), null);
@@ -338,7 +338,7 @@ describe("Pack > Machines > Update (own machine)", () => {
 		const m = await mount(own());
 		await ask(m);
 		const banner = m.q("machine-update")!.textContent ?? "";
-		assert.match(banner, /Already up to date on sfo-01/);
+		assert.match(banner, /Already up to date on my-hub/);
 		assert.ok(!banner.includes("Update available"));
 		s.units = UNITS;
 		s.post = 504;
@@ -437,7 +437,7 @@ describe("Pack > Machines > Update automatically (own machine)", () => {
 
 	it("this console's card names wolves behind on it, from the hub inventory rows, and offers no Update for them", async () => {
 		script({ units: [] });
-		const row = (kind: string, id: string, version: string, latest: string | null) => ({ machine: "sfo-01", kind, id, version, latest, ageS: 1 });
+		const row = (kind: string, id: string, version: string, latest: string | null) => ({ machine: "my-hub", kind, id, version, latest, ageS: 1 });
 		const m = await mount(<ConsoleMachineCard card={host({ inventory: [row("wolfd", "1uk4", "0.1.24-main.3", "0.1.24-main.4"), row("wolfd", "hal", "0.1.24-main.3", "0.1.24-main.4"), row("workerd", "w", "0.1.10", null)] as never })} canAct actions={ACTIONS} logs={{}} />);
 		assert.match(m.q("machine-wolves-behind")!.textContent ?? "", /wolfd v0\.1\.24-main\.3 → v0\.1\.24-main\.4/);
 		assert.equal((m.q("machine-wolves-behind")!.textContent ?? "").match(/wolfd/g)?.length, 1);
@@ -447,7 +447,7 @@ describe("Pack > Machines > Update automatically (own machine)", () => {
 
 	it("starts the update once when opened from the sidebar notice (?update=<this machine>:<component>) and clears the param", async () => {
 		const s = script({});
-		const m = await mount(own(), "?update=sfo-01%3Ahubd");
+		const m = await mount(own(), "?update=my-hub%3Ahubd");
 		assert.equal(posts(s).length, 1);
 		assert.deepEqual(posts(s)[0]!.body, { service: "update" });
 		assert.deepEqual(m.replaced, ["/pack/machines"]);
@@ -457,11 +457,11 @@ describe("Pack > Machines > Update automatically (own machine)", () => {
 
 	it("does not start an update when the notice names another machine or nothing is behind", async () => {
 		const other = script({});
-		const a = await mount(own(), "?update=hal2%3Ahubd");
+		const a = await mount(own(), "?update=my-host-2%3Ahubd");
 		assert.equal(posts(other).length, 0);
 		await a.unmount();
 		const none = script({ units: [] });
-		const b = await mount(own(), "?update=sfo-01%3Ahubd");
+		const b = await mount(own(), "?update=my-hub%3Ahubd");
 		assert.equal(posts(none).length, 0);
 		assert.deepEqual(b.replaced, ["/pack/machines"]);
 		await b.unmount();

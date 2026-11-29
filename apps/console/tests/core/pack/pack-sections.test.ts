@@ -27,42 +27,42 @@ const snap = (links: HealthLink[]): HealthSnapshotView => ({
 	links,
 	hosts: [
 		{ id: "mac", label: "Mac", isThisConsole: true },
-		{ id: "sfo-01", label: "sfo-01", isThisConsole: false },
+		{ id: "my-hub", label: "my-hub", isThisConsole: false },
 	],
 });
 const summary = (snapshot: HealthSnapshotView | null, reachable = true) => packEntrySummary({ snapshot, reachable, now: NOW });
 
 describe("the Settings entry's health wording", () => {
 	it("says all good when every link is ok", () => {
-		assert.deepEqual(summary(snap([link("hubd", "sfo-01", "ok"), link("workerd", "mac", "ok")])), { tone: "green", label: "All good" });
+		assert.deepEqual(summary(snap([link("hubd", "my-hub", "ok"), link("workerd", "mac", "ok")])), { tone: "green", label: "All good" });
 	});
 	it("counts the machines that need attention", () => {
-		const s = snap([link("hubd", "sfo-01", "degraded"), link("workerd", "mac", "ok"), link("wolfd@hal", "mac", "down"), link("wolfd@ada", "mac", "degraded")]);
+		const s = snap([link("hubd", "my-hub", "degraded"), link("workerd", "mac", "ok"), link("wolfd@hal", "mac", "down"), link("wolfd@ada", "mac", "degraded")]);
 		assert.equal(summary(s).label, "2 need attention");
 	});
 	it("says 1 needs attention when one machine has several links down", () => {
-		const s = snap([link("hubd", "sfo-01", "ok"), link("workerd", "mac", "ok"), link("wolfd@hal", "mac", "down"), link("wolfd@ada", "mac", "degraded")]);
+		const s = snap([link("hubd", "my-hub", "ok"), link("workerd", "mac", "ok"), link("wolfd@hal", "mac", "down"), link("wolfd@ada", "mac", "degraded")]);
 		assert.equal(summary(s).label, "1 needs attention");
 	});
 	it("agrees with the Machines badge on the count", () => {
-		const s = snap([link("hubd", "sfo-01", "ok"), link("workerd", "mac", "degraded"), link("wolfd@hal", "mac", "down"), link("wolfd@ada", "mac", "down")]);
+		const s = snap([link("hubd", "my-hub", "ok"), link("workerd", "mac", "degraded"), link("wolfd@hal", "mac", "down"), link("wolfd@ada", "mac", "down")]);
 		assert.deepEqual(sectionBadges({ snapshot: s, reachable: true, now: NOW }).machines, { count: 1, tone: "red" });
 		assert.equal(summary(s).label, "1 needs attention");
 	});
 	it("names a machine whose every link is down as offline", () => {
-		const s = snap([link("hubd", "sfo-01", "down"), link("workerd", "sfo-01", "down"), link("wolfd@hal", "mac", "ok")]);
-		assert.deepEqual(summary(s), { tone: "red", label: "sfo-01 offline" });
+		const s = snap([link("hubd", "my-hub", "down"), link("workerd", "my-hub", "down"), link("wolfd@hal", "mac", "ok")]);
+		assert.deepEqual(summary(s), { tone: "red", label: "my-hub offline" });
 	});
 	it("does not call a sleeping host offline when another host has a degraded link", () => {
-		const s = snap([link("workerd", "mac", "down", { error: "host_asleep" }), link("hubd", "sfo-01", "degraded"), link("workerd", "sfo-01", "ok")]);
+		const s = snap([link("workerd", "mac", "down", { error: "host_asleep" }), link("hubd", "my-hub", "degraded"), link("workerd", "my-hub", "ok")]);
 		assert.deepEqual(summary(s), { tone: "amber", label: "1 needs attention" });
 	});
 	it("names two machines that are both offline", () => {
-		const s = snap([link("workerd", "mac", "down"), link("hubd", "sfo-01", "down"), link("workerd", "sfo-01", "down")]);
-		assert.deepEqual(summary(s), { tone: "red", label: "Mac and sfo-01 offline" });
+		const s = snap([link("workerd", "mac", "down"), link("hubd", "my-hub", "down"), link("workerd", "my-hub", "down")]);
+		assert.deepEqual(summary(s), { tone: "red", label: "Mac and my-hub offline" });
 	});
 	it("does not count a row the hub reported before it stopped answering", () => {
-		const s = snap([link("hubd", "sfo-01", "down"), link("wolfd@hal", "sfo-01", "down", { error: "hub_stale" }), link("workerd", "mac", "ok")]);
+		const s = snap([link("hubd", "my-hub", "down"), link("wolfd@hal", "my-hub", "down", { error: "hub_stale" }), link("workerd", "mac", "ok")]);
 		assert.equal(summary(s).label, "1 needs attention");
 		assert.deepEqual(sectionBadges({ snapshot: s, reachable: true, now: NOW }).machines, { count: 1, tone: "red" });
 	});
@@ -79,7 +79,7 @@ describe("the Pack section registry", () => {
 		assert.equal(PACK_SECTIONS.at(-1)!.label, "This device");
 	});
 	it("puts a problem count on the menu items that own the problem, and none elsewhere", () => {
-		const s = snap([link("hubd", "sfo-01", "down"), link("workerd", "sfo-01", "down"), link("wolfd@hal", "mac", "down"), link("workerd", "mac", "ok")]);
+		const s = snap([link("hubd", "my-hub", "down"), link("workerd", "my-hub", "down"), link("wolfd@hal", "mac", "down"), link("workerd", "mac", "ok")]);
 		const b = sectionBadges({ snapshot: s, reachable: true, now: NOW });
 		assert.deepEqual(b.machines, { count: 2, tone: "red" });
 		assert.deepEqual(b.wolves, { count: 1, tone: "red" });

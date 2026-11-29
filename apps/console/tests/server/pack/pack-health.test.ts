@@ -132,11 +132,11 @@ describe("pack health: GET /api/health", () => {
 	it("gives every link a host: its own /healthz host, else its workerd's, else this console's for loopback, else the probe URL's; and lists the hosts", async () => {
 		// The network boundary: each URL answers a canned /healthz body (old builds send no `host`).
 		const bodies: Record<string, Record<string, unknown>> = {
-			"http://sfo-01.tail9c2.ts.net:3150/healthz": { ok: true, service: "hubd" },
+			"http://my-hub.example.ts.net:3150/healthz": { ok: true, service: "hubd" },
 			"http://127.0.0.1:7141/healthz": { ok: true, service: "workerd", host: "Build-Box.local", wolves: [{ name: "hal", state: "online" }] },
 			"http://127.0.0.1:7151/healthz": { ok: true, service: "workerd", wolves: [] },
 			"http://100.64.0.1:7200/healthz": { ok: true, service: "wolfd" },
-			"http://127.0.0.1:7300/healthz": { ok: true, service: "wolfd", host: "sfo-010" },
+			"http://127.0.0.1:7300/healthz": { ok: true, service: "wolfd", host: "my-hub0" },
 		};
 		const refused = new Set<string>();
 		const fakeFetch = (async (url: string) => {
@@ -144,7 +144,7 @@ describe("pack health: GET /api/health", () => {
 			return new Response(JSON.stringify(bodies[url] ?? {}), { status: bodies[url] ? 200 : 404 });
 		}) as unknown as typeof fetch;
 		const env = {
-			WOLFPACK_HEALTH_HUB_URL: "http://sfo-01.tail9c2.ts.net:3150",
+			WOLFPACK_HEALTH_HUB_URL: "http://my-hub.example.ts.net:3150",
 			WOLFPACK_HEALTH_WORKERDS: "workerd=http://127.0.0.1:7141,workerd-old=http://127.0.0.1:7151",
 			WOLFPACK_HEALTH_WOLVES: "ada=http://100.64.0.1:7200,bob=http://127.0.0.1:7300",
 			WOLFPACK_HEALTH_HOST_LABELS: "100.64.0.1=ada box",
@@ -152,19 +152,19 @@ describe("pack health: GET /api/health", () => {
 		const health = createPackHealth({ targets: healthTargets(env), fetch: fakeFetch, now: () => T0, consoleHost: "Luka-Air.local", platform: "darwin", hostLabels: env.WOLFPACK_HEALTH_HOST_LABELS, log: () => {} });
 		const snap = await health.tick();
 		assert.deepEqual(Object.fromEntries(snap.links.map((l) => [l.id, l.host])), {
-			hubd: "sfo-01",
+			hubd: "my-hub",
 			workerd: "build-box",
 			"workerd-old": "luka-air",
 			"wolfd@ada": "100.64.0.1",
-			"wolfd@bob": "sfo-010",
+			"wolfd@bob": "my-hub0",
 			"wolfd@hal": "build-box",
 		});
 		assert.deepEqual([...snap.hosts].sort((a, b) => a.id.localeCompare(b.id)), [
 			{ id: "100.64.0.1", label: "ada box", isThisConsole: false },
 			{ id: "build-box", label: "build-box", isThisConsole: false },
 			{ id: "luka-air", label: "Mac", isThisConsole: true, platform: "darwin" },
-			{ id: "sfo-01", label: "sfo-01", isThisConsole: false },
-			{ id: "sfo-010", label: "sfo-010", isThisConsole: false }, // exact match only: a look-alike is not sfo-01
+			{ id: "my-hub", label: "my-hub", isThisConsole: false },
+			{ id: "my-hub0", label: "my-hub0", isThisConsole: false }, // exact match only: a look-alike is not my-hub
 		]);
 		// An outage does not move a link: the workerd that said build-box stays on build-box while it is down.
 		refused.add("http://127.0.0.1:7141/healthz");
@@ -183,28 +183,28 @@ describe("pack health: GET /api/health", () => {
 
 	it("lists the hosts and wolves the hub reports: a local workerd stands in for its host's hub link, the hub's wolves join or enrich it, the rest show hub-only without actions", async () => {
 		const hubHosts = [
-			{ id: "sfo", label: "sfo-01", presence: "online", wolves: [{ name: "ada", status: "online" }, { name: "hal", status: "online" }] },
+			{ id: "sfo", label: "my-hub", presence: "online", wolves: [{ name: "ada", status: "online" }, { name: "hal", status: "online" }] },
 			{ id: "lap", label: "Mac", commands: ["wolves.restart", "made.up", 7], presence: "asleep", since: iso(T0 - 600_000), wolves: [{ name: "lappy", status: "offline" }] },
 			{ id: "cron", presence: "offline", since: iso(T0 - 60_000), wolves: [{ name: "job", status: "offline" }] },
 		];
-		let hub: Record<string, unknown> | "refused" = { ok: true, service: "hubd", host: "sfo-01", hosts: hubHosts };
+		let hub: Record<string, unknown> | "refused" = { ok: true, service: "hubd", host: "my-hub", hosts: hubHosts };
 		const fakeFetch = (async (url: string) => {
 			if (url === "http://127.0.0.1:3150/healthz") {
 				if (hub === "refused") throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
 				return new Response(JSON.stringify(hub));
 			}
-			return new Response(JSON.stringify({ ok: true, service: "workerd", host: "sfo-01", hubHostId: "sfo", wolves: [{ name: "hal", state: "online" }] }));
+			return new Response(JSON.stringify({ ok: true, service: "workerd", host: "my-hub", hubHostId: "sfo", wolves: [{ name: "hal", state: "online" }] }));
 		}) as unknown as typeof fetch;
 		let t = T0;
-		const health = createPackHealth({ targets: healthTargets({ WOLFPACK_HEALTH_WORKERDS: "workerd=http://127.0.0.1:7141" }), fetch: fakeFetch, now: () => t, consoleHost: "sfo-01", platform: "linux", log: () => {} });
+		const health = createPackHealth({ targets: healthTargets({ WOLFPACK_HEALTH_WORKERDS: "workerd=http://127.0.0.1:7141" }), fetch: fakeFetch, now: () => t, consoleHost: "my-hub", platform: "linux", log: () => {} });
 		const view = (s: HealthSnapshot) =>
 			Object.fromEntries(s.links.map((l) => [l.id, [l.host, l.status, l.error, l.via ?? null, l.source ?? null, l.restartable]]));
 		const snap = await health.tick();
 		assert.deepEqual(view(snap), {
-			hubd: ["sfo-01", "ok", null, null, null, true],
-			workerd: ["sfo-01", "ok", null, null, null, true],
-			"wolfd@hal": ["sfo-01", "ok", null, "workerd", null, true],
-			"wolfd@ada": ["sfo-01", "ok", null, "workerd", "hub", false],
+			hubd: ["my-hub", "ok", null, null, null, true],
+			workerd: ["my-hub", "ok", null, null, null, true],
+			"wolfd@hal": ["my-hub", "ok", null, "workerd", null, true],
+			"wolfd@ada": ["my-hub", "ok", null, "workerd", "hub", false],
 			"hub-link@lap": ["mac", "unknown", "host_asleep", null, "hub", false],
 			"wolfd@lappy": ["mac", "unknown", "host_asleep", "hub-link@lap", "hub", false],
 			"hub-link@cron": ["cron", "down", "host_offline", null, "hub", false],
@@ -232,11 +232,11 @@ describe("pack health: GET /api/health", () => {
 		const fakeFetch = (async (url: string) => {
 			if (url === "http://127.0.0.1:3150/healthz") {
 				return new Response(JSON.stringify({ ok: true, service: "hubd", hosts: [
-					{ id: "sfo", label: "sfo-01", presence: "online", wolves: [{ name: "hal", status: "online" }] },
+					{ id: "sfo", label: "my-hub", presence: "online", wolves: [{ name: "hal", status: "online" }] },
 					{ id: "cron", label: "Ada Lovelace", presence: "offline", wolves: [] },
 				] }));
 			}
-			return new Response(JSON.stringify({ ok: true, service: "workerd", host: "sfo-01", wolves: [{ name: "hal", state: "online" }] })); // an older build: no hubHostId
+			return new Response(JSON.stringify({ ok: true, service: "workerd", host: "my-hub", wolves: [{ name: "hal", state: "online" }] })); // an older build: no hubHostId
 		}) as unknown as typeof fetch;
 		const health = createPackHealth({ targets: healthTargets({ WOLFPACK_HEALTH_WORKERDS: "workerd=http://127.0.0.1:7141" }), fetch: fakeFetch, now: () => T0, consoleHost: "luka-air", platform: "darwin", log: () => {} });
 		const snap = await health.tick();
@@ -245,19 +245,19 @@ describe("pack health: GET /api/health", () => {
 		assert.equal(linkOf(snap, "hub-link@cron").host, "cron"); // not "ada-lovelace"
 	});
 
-	it("groups by the machine services report: hubd, workerd-wolves (host id sfo-01-wolves) and its wolf share the machine sfo-01 whatever their hostnames; a hub-only host uses its machine over its label", async () => {
+	it("groups by the machine services report: hubd, workerd-wolves (host id my-hub-wolves) and its wolf share the machine my-hub whatever their hostnames; a hub-only host uses its machine over its label", async () => {
 		const fakeFetch = (async (url: string) => {
 			if (url === "http://127.0.0.1:3150/healthz") {
-				return new Response(JSON.stringify({ ok: true, service: "hubd", host: "ip-10-0-0-5", machine: "sfo-01", hosts: [
-					{ id: "sfo-01-wolves", label: "ip-10-0-0-5", machine: "sfo-01", presence: "online", wolves: [{ name: "hal", status: "online" }] },
+				return new Response(JSON.stringify({ ok: true, service: "hubd", host: "ip-10-0-0-5", machine: "my-hub", hosts: [
+					{ id: "my-hub-wolves", label: "ip-10-0-0-5", machine: "my-hub", presence: "online", wolves: [{ name: "hal", status: "online" }] },
 					{ id: "ci", label: "ci-runner", machine: "Build-Box", presence: "offline", wolves: [] },
 				] }));
 			}
-			return new Response(JSON.stringify({ ok: true, service: "workerd", host: "ip-10-0-0-5", machine: "sfo-01", hubHostId: "sfo-01-wolves", wolves: [{ name: "hal", state: "online" }] }));
+			return new Response(JSON.stringify({ ok: true, service: "workerd", host: "ip-10-0-0-5", machine: "my-hub", hubHostId: "my-hub-wolves", wolves: [{ name: "hal", state: "online" }] }));
 		}) as unknown as typeof fetch;
 		const health = createPackHealth({ targets: healthTargets({ WOLFPACK_HEALTH_WORKERDS: "workerd-wolves=http://127.0.0.1:7141" }), fetch: fakeFetch, now: () => T0, consoleHost: "luka-air", platform: "darwin", log: () => {} });
 		const snap = await health.tick();
-		for (const id of ["hubd", "workerd-wolves", "wolfd@hal"]) assert.equal(linkOf(snap, id).host, "sfo-01", id);
+		for (const id of ["hubd", "workerd-wolves", "wolfd@hal"]) assert.equal(linkOf(snap, id).host, "my-hub", id);
 		assert.equal(linkOf(snap, "hub-link@ci").host, "build-box");
 		assert.deepEqual(snap.hosts?.filter((h) => h.isThisConsole).map((h) => h.id), ["luka-air"]);
 	});
@@ -835,7 +835,7 @@ describe("pack health: POST /api/health/update", () => {
 	it("GET carries the host's update state (failed or installing, plain words) beside the units, and omits it when the host reports none", async () => {
 		const s = await setup();
 		assert.equal("updateState" in ((await (await s.api.updateState()).json()) as object), false);
-		const failed = { target: "pack", host: "sfo-01", component: "hubd", state: "failed", current: "0.1.14", latest: "0.1.15", progress: null, lastCheck: null, channel: "stable", auto: "on", error: { code: "unhealthy", message: "The update installed but the service did not start healthy, so it was left as it is.", retryable: false } } as UpdateState;
+		const failed = { target: "pack", host: "my-hub", component: "hubd", state: "failed", current: "0.1.14", latest: "0.1.15", progress: null, lastCheck: null, channel: "stable", auto: "on", error: { code: "unhealthy", message: "The update installed but the service did not start healthy, so it was left as it is.", retryable: false } } as UpdateState;
 		s.setHostState(failed);
 		s.clock.set(T0 + 2_500);
 		const body = (await (await s.api.updateState()).json()) as { updateState?: UpdateState };

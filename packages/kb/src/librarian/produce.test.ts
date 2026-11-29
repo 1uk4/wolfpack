@@ -308,10 +308,10 @@ describe("produceEntry: knowledge lint", () => {
 
   it("does not retry a clean answer; strips forbidden properties, repeated lede and the Detail heading", async () => {
     const lede = "A lede that is long enough to be compared.";
-    const call = vi.fn().mockResolvedValue(op({ summary: lede, detail: `## Detail\n\n${lede}\n\n## How\nclean`, properties: { commit: "abc", "test-count": "9", host: "sfo01" } }));
+    const call = vi.fn().mockResolvedValue(op({ summary: lede, detail: `## Detail\n\n${lede}\n\n## How\nclean`, properties: { commit: "abc", "test-count": "9", host: "my-hub" } }));
     const r = await produceEntry({ call } as unknown as Engine, input());
     expect(call).toHaveBeenCalledTimes(1);
-    expect(r.entry.properties).toEqual({ host: "sfo01" });
+    expect(r.entry.properties).toEqual({ host: "my-hub" });
     expect(r.entry.detail).not.toContain("## Detail");
     expect(r.entry.detail.split(lede).length).toBe(1);
   });

@@ -55,7 +55,7 @@ describe("console card version", () => {
 });
 
 describe("service rows per machine (the inventory panel)", () => {
-	const inv = (kind: "workerd" | "wolfd" | "hubd", id: string, over: Record<string, unknown> = {}) => ({ machine: "sfo-01", kind, id, ageS: 4, latest: null, ...over }) as Parameters<typeof machineServices>[1][number];
+	const inv = (kind: "workerd" | "wolfd" | "hubd", id: string, over: Record<string, unknown> = {}) => ({ machine: "my-hub", kind, id, ageS: 4, latest: null, ...over }) as Parameters<typeof machineServices>[1][number];
 	const remote = { console: false, hub: null, wolves: [] };
 
 	it("lists wolves under their workerd with their own version, folds the hub link into the workerd row, and rounds ms to whole numbers; response shows only where measured", () => {
@@ -303,7 +303,7 @@ describe("update button", () => {
 
 	it("turns the POST status into started, nothing to update, already running, or a countdown", () => {
 		assert.deepEqual(updateOutcome(202, null), { kind: "issued" });
-		assert.deepEqual(updateOutcome(409, null, { code: "no_update" }, "sfo-01"), { kind: "error", message: "Already up to date on sfo-01" });
+		assert.deepEqual(updateOutcome(409, null, { code: "no_update" }, "my-hub"), { kind: "error", message: "Already up to date on my-hub" });
 		assert.deepEqual(updateOutcome(409, null, { code: "up_to_date" }), { kind: "error", message: "Already up to date" });
 		assert.deepEqual(updateOutcome(409, null, { code: "running" }), { kind: "error", message: "An update is already running" });
 		assert.deepEqual(updateOutcome(429, "240"), { kind: "wait", retryS: 240 });
@@ -315,8 +315,8 @@ describe("update warnings (sidebar notice)", () => {
 	const now = Date.parse("2026-11-09T12:00:00Z");
 	const st = (over: object) => ({ updateStatus: { state: "idle", lastCheck: "2026-11-09T11:20:00Z", ...over } });
 	it("names the machine on a stale warning and says manual mode, not stale, when auto-update is off; one line per machine", () => {
-		const rows = [st({ host: "sfo-01", stale: true }), st({ host: "sfo-01", stale: true }), st({ host: "hal", manual: true }), {}];
-		assert.deepEqual(updateWarnings(rows, now), ["Auto-update hasn't run on sfo-01 for 40m. Its update timer may have stopped; check the machine.", "Manual updates: auto-update is off on hal"]);
+		const rows = [st({ host: "my-hub", stale: true }), st({ host: "my-hub", stale: true }), st({ host: "hal", manual: true }), {}];
+		assert.deepEqual(updateWarnings(rows, now), ["Auto-update hasn't run on my-hub for 40m. Its update timer may have stopped; check the machine.", "Manual updates: auto-update is off on hal"]);
 	});
 });
 

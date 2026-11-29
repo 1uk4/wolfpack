@@ -3,10 +3,10 @@
  * service. `?healthFixture=<name>` replaces the live stream; `?healthRestart=<status>` makes the Restart button answer with that status
  * without calling the server. `?healthLogs=<status>` and `?healthRollback=<status>` do the same for Logs (200 shows canned, redacted-looking
  * lines; 502 = journal_denied, 501 = no journal) and Roll back (work-wolfpack-yM3uTlj). The fixtures advertise systemd and a kept previous
- * hubd (0.1.13) and console (0.1.17) release, all on sfo-01 (plus the Mac's map-only card). `?healthFixture=mac` is a Mac console (no systemd)
+ * hubd (0.1.13) and console (0.1.17) release, all on my-hub (plus the Mac's map-only card). `?healthFixture=mac` is a Mac console (no systemd)
  * whose hub is an older build probed by tailnet IP (no `host` yet, so it shows as the IP); `two-hosts-mac-view` is the same with a newer hub
- * that reports sfo-01. The hub's view (work-wolfpack-w7RPvtd): `ok`, `issues` and `two-hosts-mac-view` carry the hosts the hub reports
- * (the Mac card fills in from the hub in the sfo-01 view; sfo-01's from the hub in the Mac view), `hub-view-host-offline` has a host the
+ * that reports my-hub. The hub's view (work-wolfpack-w7RPvtd): `ok`, `issues` and `two-hosts-mac-view` carry the hosts the hub reports
+ * (the Mac card fills in from the hub in the my-hub view; my-hub's from the hub in the Mac view), `hub-view-host-offline` has a host the
  * hub sees offline, and `hub-unreachable-last-seen` keeps the hub's last list while the hub is down. All ignored in a production build.
  */
 import type { HealthLink, HealthSnapshotView, HostInfo, InventoryRowView } from "@/src/core";
@@ -32,7 +32,7 @@ function base(now: number): HealthLink[] {
 		history: [{ status: "ok", at: iso(3_600_000, now) }],
 		lastRestart: null,
 		restartable: true,
-		host: "sfo-01",
+		host: "my-hub",
 		...over,
 	});
 	return [ok("hubd", "hubd"), ok("workerd", "workerd"), ok("workerd-wolves", "workerd"), ok("wolfd@hal", "wolfd", { via: "workerd-wolves" })];
@@ -64,7 +64,7 @@ function hubRow(id: string, host: string, now: number, over: Partial<HealthLink>
 	};
 }
 
-/** The Mac as the hub sees it from sfo-01: its link and its two wolves. */
+/** The Mac as the hub sees it from my-hub: its link and its two wolves. */
 const macFromHub = (now: number, over: Partial<HealthLink> = {}): HealthLink[] => [
 	hubRow("hub-link@luka-air", "luka-air", now, over),
 	hubRow("wolfd@1uk4", "luka-air", now, { via: "hub-link@luka-air", ...over }),
@@ -73,13 +73,13 @@ const macFromHub = (now: number, over: Partial<HealthLink> = {}): HealthLink[] =
 /** What a server's worker advertises (restart wolves and the background service) and what the Mac app advertises (wolves only). */
 const SERVER_COMMANDS = ["wolves.restart", "workerd.restart", "logs.fetch", "update.run"];
 const MAC_COMMANDS = ["wolves.restart", "logs.fetch"];
-const SFO_HOSTS = (extra: HostInfo[] = []): HostInfo[] => [{ id: "sfo-01", label: "sfo-01", isThisConsole: true, platform: "linux", hubId: "sfo-01", commands: SERVER_COMMANDS }, { id: "luka-air", label: "Mac", isThisConsole: false, hubId: "luka-air", commands: MAC_COMMANDS }, ...extra];
+const SFO_HOSTS = (extra: HostInfo[] = []): HostInfo[] => [{ id: "my-hub", label: "my-hub", isThisConsole: true, platform: "linux", hubId: "my-hub", commands: SERVER_COMMANDS }, { id: "luka-air", label: "Mac", isThisConsole: false, hubId: "luka-air", commands: MAC_COMMANDS }, ...extra];
 
 /** The snapshot for a fixture, or null for "unreachable" (the console server itself is not answering). */
 export function fixtureSnapshot(name: HealthFixture, now: number): HealthSnapshotView | null {
 	let links = base(now);
 	const at = (msAgo: number) => iso(msAgo, now);
-	let hosts: HostInfo[] = [{ id: "sfo-01", label: "sfo-01", isThisConsole: true, platform: "linux", hubId: "sfo-01", commands: SERVER_COMMANDS }];
+	let hosts: HostInfo[] = [{ id: "my-hub", label: "my-hub", isThisConsole: true, platform: "linux", hubId: "my-hub", commands: SERVER_COMMANDS }];
 	switch (name) {
 		case "ok":
 			links = [...patch(links, "wolfd@hal", { hubStatus: "online" }), ...macFromHub(now)];
@@ -123,7 +123,7 @@ export function fixtureSnapshot(name: HealthFixture, now: number): HealthSnapsho
 		case "workerd-down-unadvertised":
 			// Same as unknown-wolf (the background service is down) but the machine advertised no workerd.restart: no Restart button, a hint instead.
 			links = patch(links, "workerd-wolves", { status: "down", error: "refused", responseMs: 1, lagMs: null, version: null, uptimeS: null, lastOkAt: at(60_000), history: [{ status: "ok", at: at(3_600_000) }, { status: "down", at: at(55_000) }] });
-			hosts = [{ id: "sfo-01", label: "sfo-01", isThisConsole: true, platform: "linux", hubId: "sfo-01", commands: ["wolves.restart", "logs.fetch"] }];
+			hosts = [{ id: "my-hub", label: "my-hub", isThisConsole: true, platform: "linux", hubId: "my-hub", commands: ["wolves.restart", "logs.fetch"] }];
 			break;
 		case "back":
 			links = patch(links, "hubd", { uptimeS: 40, history: [{ status: "down", at: at(120_000) }, { status: "restarting", at: at(90_000) }, { status: "recovering", at: at(30_000) }, { status: "ok", at: at(1_000) }], lastRestart: { at: at(90_000), ok: true } });
@@ -138,23 +138,23 @@ export function fixtureSnapshot(name: HealthFixture, now: number): HealthSnapsho
 			return null;
 		case "mac":
 		case "two-hosts-mac-view": {
-			// A Mac console: its live-stack workerd and wolves on loopback, the hub on sfo-01 over the tailnet (restartable false: no systemd).
-			const hubHost = name === "mac" ? "100.64.0.1" : "sfo-01";
+			// A Mac console: its live-stack workerd and wolves on loopback, the hub on my-hub over the tailnet (restartable false: no systemd).
+			const hubHost = name === "mac" ? "100.64.0.1" : "my-hub";
 			const mac = links
 				.filter((l) => l.id !== "workerd-wolves")
 				.map((l): HealthLink => (l.kind === "hubd" ? { ...l, host: hubHost, restartable: false } : { ...l, host: "dev-laptop", restartable: false, ...(l.kind === "wolfd" ? { via: "workerd" } : {}) }));
 			mac.push({ ...mac.find((l) => l.kind === "wolfd")!, id: "wolfd@ada" });
 			if (name === "mac") {
-				// An older hub: no `host`, no `hosts`. The card it is on (the IP) is sfo-01's by the hub rule (pack-hosts.ts).
+				// An older hub: no `host`, no `hosts`. The card it is on (the IP) is my-hub's by the hub rule (pack-hosts.ts).
 				const old: HostInfo[] = [{ id: "luka-air", label: "Mac", isThisConsole: true, platform: "darwin" }, { id: hubHost, label: hubHost, isThisConsole: false }];
 				return { checkedAt: at(2_000), intervalMs: 5000, links: mac, hosts: old, actions: { systemd: false, rollback: [] } };
 			}
-			// A newer hub: the local workerd names its hub host (merged), sfo-01 and its wolves come from the hub.
+			// A newer hub: the local workerd names its hub host (merged), my-hub and its wolves come from the hub.
 			const merged = mac.map((l) => (l.kind === "workerd" ? { ...l, hubPresence: "online" as const } : l.kind === "wolfd" ? { ...l, hubStatus: "online" as const } : l));
-			merged.push(hubRow("hub-link@sfo-01", "sfo-01", now), hubRow("wolfd@hal", "sfo-01", now, { via: "hub-link@sfo-01" }));
+			merged.push(hubRow("hub-link@my-hub", "my-hub", now), hubRow("wolfd@hal", "my-hub", now, { via: "hub-link@my-hub" }));
 			const newer: HostInfo[] = [
 				{ id: "luka-air", label: "Mac", isThisConsole: true, platform: "darwin", hubId: "luka-air", commands: MAC_COMMANDS },
-				{ id: "sfo-01", label: "sfo-01", isThisConsole: false, hubId: "sfo-01", commands: SERVER_COMMANDS },
+				{ id: "my-hub", label: "my-hub", isThisConsole: false, hubId: "my-hub", commands: SERVER_COMMANDS },
 			];
 			return { checkedAt: at(2_000), intervalMs: 5000, links: merged.filter((l) => !(l.id === "wolfd@hal" && l.source !== "hub")), hosts: newer, actions: { systemd: false, rollback: [] } };
 		}
@@ -163,8 +163,8 @@ export function fixtureSnapshot(name: HealthFixture, now: number): HealthSnapsho
 }
 
 /**
- * `?remoteUpdate=<state>` (work-wolfpack-NqEVJAU): canned hub inventory rows for sfo-01 so the REMOTE machine card's update states show in a browser.
- * Use with `?healthFixture=two-hosts-mac-view&pack=machines` (sfo-01 is the other machine there and advertises update.run), and `&machineCmd=ok|timeout` to
+ * `?remoteUpdate=<state>` (work-wolfpack-NqEVJAU): canned hub inventory rows for my-hub so the REMOTE machine card's update states show in a browser.
+ * Use with `?healthFixture=two-hosts-mac-view&pack=machines` (my-hub is the other machine there and advertises update.run), and `&machineCmd=ok|timeout` to
  * answer the Update / Retry send without calling the hub. States: failed (reason + Retry), behind (Update), installing (Installing…), quiet (nothing).
  */
 const REMOTE_UPDATE_STATES = ["failed", "behind", "installing", "quiet"] as const;
@@ -172,9 +172,9 @@ export function fixtureRemoteInventory(search: string): { rows: InventoryRowView
 	if (process.env.NODE_ENV === "production") return null;
 	const state = new URLSearchParams(search).get("remoteUpdate");
 	if (!state || !(REMOTE_UPDATE_STATES as readonly string[]).includes(state)) return null;
-	const updateState = (s: "failed" | "updating"): UpdateState => ({ target: "pack", host: "sfo-01", component: "workerd", state: s === "failed" ? "failed" : "installing", current: "0.1.9", latest: "0.1.10", progress: null, lastCheck: null, channel: "stable", auto: "on", ...(s === "failed" ? { error: { code: "checksum", message: "The download did not match the release, so nothing was installed.", retryable: true } } : {}) });
-	const row: InventoryRowView = { machine: "sfo-01", kind: "workerd", id: "sfo-01-wolves", version: "0.1.9", channel: "stable", uptimeS: 3600, ageS: 4, latest: state === "quiet" ? null : "0.1.10", ...(state === "failed" ? { updateState: updateState("failed") } : state === "installing" ? { updateState: updateState("updating") } : {}) };
-	return { rows: [row], hubMachine: "sfo-01" };
+	const updateState = (s: "failed" | "updating"): UpdateState => ({ target: "pack", host: "my-hub", component: "workerd", state: s === "failed" ? "failed" : "installing", current: "0.1.9", latest: "0.1.10", progress: null, lastCheck: null, channel: "stable", auto: "on", ...(s === "failed" ? { error: { code: "checksum", message: "The download did not match the release, so nothing was installed.", retryable: true } } : {}) });
+	const row: InventoryRowView = { machine: "my-hub", kind: "workerd", id: "my-hub-wolves", version: "0.1.9", channel: "stable", uptimeS: 3600, ageS: 4, latest: state === "quiet" ? null : "0.1.10", ...(state === "failed" ? { updateState: updateState("failed") } : state === "installing" ? { updateState: updateState("updating") } : {}) };
+	return { rows: [row], hubMachine: "my-hub" };
 }
 
 /**

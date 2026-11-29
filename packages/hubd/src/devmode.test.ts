@@ -20,7 +20,7 @@ const mk = (p: string) => {
 };
 afterAll(() => tmp.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-const HOST: RemoteHost = { name: "sfo-01", address: "100.64.0.9", user: "root", port: 22, identityFile: "/k/wolfpack" };
+const HOST: RemoteHost = { name: "my-hub", address: "100.64.0.9", user: "root", port: 22, identityFile: "/k/wolfpack" };
 
 /** A fake rsync: validates the pull shape, then copies from a local "remote" dir keyed by the remote path. */
 function fakeRemote(remoteRoot: string, calls: string[][]): PullRunner {
@@ -49,7 +49,7 @@ function makeRemote(): string {
 describe("hubd cli args", () => {
   it("parses serve and dev", () => {
     expect(parseArgs(["serve", "--data-dir", "/d"])).toMatchObject({ command: "serve", dataDir: "/d", host: "127.0.0.1" });
-    expect(parseArgs(["dev", "--snapshot", "sfo-01", "--port", "4000"])).toMatchObject({ command: "dev", snapshot: "sfo-01", port: 4000 });
+    expect(parseArgs(["dev", "--snapshot", "my-hub", "--port", "4000"])).toMatchObject({ command: "dev", snapshot: "my-hub", port: 4000 });
     expect(parseArgs(["dev", "--data-dir", "/x"]).snapshot).toBeUndefined();
   });
   it("rejects bad input, and has no key flag", () => {
@@ -90,12 +90,12 @@ describe("hubd cli args", () => {
 describe("data-dir guards", () => {
   const home = mk("hubd-home-");
   mkdirSync(join(home, "wolves/knowledge/base"), { recursive: true });
-  mkdirSync(join(home, "wolves/sfo-01/hal/den"), { recursive: true });
+  mkdirSync(join(home, "wolves/my-hub/hal/den"), { recursive: true });
   mkdirSync(join(home, "wolves/local/1uk4/den"), { recursive: true });
   it("refuses live knowledge, wolf dens and /var/wolfpack", () => {
     expect(() => assertSafeDevDataDir(join(home, "wolves/knowledge"), home)).toThrow(/knowledge/);
     expect(() => assertSafeDevDataDir(join(home, "wolves/knowledge/base/x"), home)).toThrow(/knowledge/);
-    expect(() => assertSafeDevDataDir(join(home, "wolves/sfo-01/hal/den/kb"), home)).toThrow(/den/);
+    expect(() => assertSafeDevDataDir(join(home, "wolves/my-hub/hal/den/kb"), home)).toThrow(/den/);
     expect(() => assertSafeDevDataDir(join(home, "wolves/local/1uk4/den"), home)).toThrow(/den/);
     expect(() => assertSafeDevDataDir("/var/wolfpack/kb/work", home)).toThrow(/wolfpack/);
   });
@@ -175,7 +175,7 @@ describe("serve guard (assertNotLiveMirror) vs dev guard (assertSafeDevDataDir)"
 });
 
 describe("rsync args are pull-only", () => {
-  it("remote SOURCE then local DEST, never --delete, ssh opts per ops.md", () => {
+  it("remote SOURCE then local DEST, never --delete, ssh opts per your ops notes", () => {
     const a = buildPullArgs(HOST, REMOTE_LEDGER, "/tmp/x/ledger/work-events.jsonl");
     expect(a.at(-2)).toBe(`root@100.64.0.9:${REMOTE_LEDGER}`);
     expect(a.at(-1)).toBe("/tmp/x/ledger/work-events.jsonl");
@@ -186,9 +186,9 @@ describe("rsync args are pull-only", () => {
     for (const o of ["IdentitiesOnly=yes", "IdentityAgent=none", "BatchMode=yes", "ConnectTimeout=5", "ServerAliveInterval=15", "ServerAliveCountMax=3", `-i "/k/wolfpack"`]) expect(e).toContain(o);
   });
   it("quotes an identity path with spaces in the -e string, and rejects quotes/backslashes", () => {
-    const h = { ...HOST, identityFile: "/Users/a b/.ssh/wolfpack" };
-    expect(sshCommand(h)).toContain('-i "/Users/a b/.ssh/wolfpack" -p 22');
-    expect(buildPullArgs(h, REMOTE_LEDGER, "/tmp/x")[buildPullArgs(h, REMOTE_LEDGER, "/tmp/x").indexOf("-e") + 1]).toContain('"/Users/a b/.ssh/wolfpack"');
+    const h = { ...HOST, identityFile: "/home/dev b/.ssh/wolfpack" };
+    expect(sshCommand(h)).toContain('-i "/home/dev b/.ssh/wolfpack" -p 22');
+    expect(buildPullArgs(h, REMOTE_LEDGER, "/tmp/x")[buildPullArgs(h, REMOTE_LEDGER, "/tmp/x").indexOf("-e") + 1]).toContain('"/home/dev b/.ssh/wolfpack"');
     for (const bad of ['/a"b/k', "/a'b/k", "/a\\b/k", "/a\nb/k"]) expect(() => sshCommand({ ...HOST, identityFile: bad })).toThrow(/identity file/);
   });
   it("refuses remote destinations, relative sources and mutating flags", () => {
@@ -202,7 +202,7 @@ describe("rsync args are pull-only", () => {
   it("takeSnapshot only ever issues rsync pulls", async () => {
     const dataDir = join(mk("hubd-p-"), "snap");
     const calls: string[][] = [];
-    await takeSnapshot({ host: "sfo-01", dataDir, hostInfo: HOST, run: fakeRemote(makeRemote(), calls) });
+    await takeSnapshot({ host: "my-hub", dataDir, hostInfo: HOST, run: fakeRemote(makeRemote(), calls) });
     expect(calls).toHaveLength(2);
     for (const c of calls) {
       expect(c[0]).toBe("rsync");
@@ -216,23 +216,23 @@ describe("rsync args are pull-only", () => {
 describe("host resolution", () => {
   it("reads only address and ssh user/port, never secrets", () => {
     const cfg = join(mk("hubd-cfg-"), "config.yaml");
-    writeFileSync(cfg, "hosts:\n  sfo-01:\n    address: 10.1.2.3\n    apiKey: SECRET\n    ssh:\n      user: root\n      port: 22\n");
-    const h = resolveHost("sfo-01", cfg);
+    writeFileSync(cfg, "hosts:\n  my-hub:\n    address: 10.1.2.3\n    apiKey: SECRET\n    ssh:\n      user: root\n      port: 22\n");
+    const h = resolveHost("my-hub", cfg);
     expect(h).toMatchObject({ address: "10.1.2.3", user: "root", port: 22 });
     expect(JSON.stringify(h)).not.toContain("SECRET");
     expect(() => resolveHost("nope", cfg)).toThrow(/unknown host/);
     for (const port of ["0", "65536", "-1", "22.5", '"22"', "abc", "null"]) {
       const c = join(mk("hubd-port-"), "config.yaml");
-      writeFileSync(c, `hosts:\n  sfo-01:\n    address: 10.1.2.3\n    ssh:\n      user: root\n      port: ${port}\n`);
-      expect(() => resolveHost("sfo-01", c), `port ${port}`).toThrow(/cannot read or parse/);
+      writeFileSync(c, `hosts:\n  my-hub:\n    address: 10.1.2.3\n    ssh:\n      user: root\n      port: ${port}\n`);
+      expect(() => resolveHost("my-hub", c), `port ${port}`).toThrow(/cannot read or parse/);
     }
     const c2 = join(mk("hubd-port2-"), "config.yaml");
-    writeFileSync(c2, "hosts:\n  sfo-01:\n    address: 10.1.2.3\n    ssh:\n      port: 2222\n");
-    expect(resolveHost("sfo-01", c2).port).toBe(2222);
+    writeFileSync(c2, "hosts:\n  my-hub:\n    address: 10.1.2.3\n    ssh:\n      port: 2222\n");
+    expect(resolveHost("my-hub", c2).port).toBe(2222);
     const bad = join(mk("hubd-badcfg-"), "config.yaml");
     writeFileSync(bad, "hosts: [\n  apiKey: SECRET-VALUE: : {{\n");
     let msg = "";
-    try { resolveHost("sfo-01", bad); } catch (e) { msg = String((e as Error).message); }
+    try { resolveHost("my-hub", bad); } catch (e) { msg = String((e as Error).message); }
     expect(msg).toMatch(/cannot read or parse/);
     expect(msg).not.toContain("SECRET-VALUE");
   });
@@ -241,8 +241,8 @@ describe("host resolution", () => {
 describe("snapshot, manifest, and serving over HTTP", () => {
   it("pulls a fixture, writes manifest + marker, serves GET /v1/work", async () => {
     const dataDir = join(mk("hubd-s-"), "snap");
-    const m = await takeSnapshot({ host: "sfo-01", dataDir, hostInfo: HOST, run: fakeRemote(makeRemote(), []), now: () => new Date("2026-10-29T12:00:00Z") });
-    expect(m).toMatchObject({ complete: true, sourceHost: "sfo-01", takenAt: "2026-10-29T12:00:00.000Z", remotePaths: { ledger: REMOTE_LEDGER, kbDomains: REMOTE_KB_DOMAINS } });
+    const m = await takeSnapshot({ host: "my-hub", dataDir, hostInfo: HOST, run: fakeRemote(makeRemote(), []), now: () => new Date("2026-10-29T12:00:00Z") });
+    expect(m).toMatchObject({ complete: true, sourceHost: "my-hub", takenAt: "2026-10-29T12:00:00.000Z", remotePaths: { ledger: REMOTE_LEDGER, kbDomains: REMOTE_KB_DOMAINS } });
     expect(m.fileCount).toBeGreaterThan(1);
     expect(m.ledgerSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.parse(readFileSync(join(dataDir, SNAPSHOT_MANIFEST), "utf8")).ledgerSha256).toBe(m.ledgerSha256);
@@ -270,13 +270,13 @@ describe("snapshot, manifest, and serving over HTTP", () => {
       if (++n === 2) return { code: 255, stderr: "ssh: connection lost" };
       return fakeRemote(remote, [])(cmd, args);
     };
-    await expect(takeSnapshot({ host: "sfo-01", dataDir, hostInfo: HOST, run: flaky })).rejects.toThrow(/connection lost/);
+    await expect(takeSnapshot({ host: "my-hub", dataDir, hostInfo: HOST, run: flaky })).rejects.toThrow(/connection lost/);
     expect(existsSync(join(dataDir, DEV_MARKER))).toBe(true);
     expect(JSON.parse(readFileSync(join(dataDir, SNAPSHOT_MANIFEST), "utf8")).complete).toBe(false);
     expect(snapshotState(dataDir)).toBe("incomplete");
     await expect(main(["dev", "--data-dir", dataDir], {}, () => {})).rejects.toThrow(/INCOMPLETE/);
     // retry into the same dir is allowed because it is incomplete
-    const m = await takeSnapshot({ host: "sfo-01", dataDir, hostInfo: HOST, run: fakeRemote(remote, []) });
+    const m = await takeSnapshot({ host: "my-hub", dataDir, hostInfo: HOST, run: fakeRemote(remote, []) });
     expect(m.complete).toBe(true);
     expect(snapshotState(dataDir)).toBe("complete");
   });
@@ -291,10 +291,10 @@ describe("snapshot, manifest, and serving over HTTP", () => {
   it("refuses to re-pull into a complete snapshot (local writes are never overwritten)", async () => {
     const dataDir = join(mk("hubd-c-"), "snap");
     const remote = makeRemote();
-    await takeSnapshot({ host: "sfo-01", dataDir, hostInfo: HOST, run: fakeRemote(remote, []) });
+    await takeSnapshot({ host: "my-hub", dataDir, hostInfo: HOST, run: fakeRemote(remote, []) });
     const calls: string[][] = [];
-    await expect(takeSnapshot({ host: "sfo-01", dataDir, hostInfo: HOST, run: fakeRemote(remote, calls) })).rejects.toThrow(/complete snapshot.*fresh/);
+    await expect(takeSnapshot({ host: "my-hub", dataDir, hostInfo: HOST, run: fakeRemote(remote, calls) })).rejects.toThrow(/complete snapshot.*fresh/);
     expect(calls).toHaveLength(0);
-    await expect(main(["dev", "--snapshot", "sfo-01", "--data-dir", dataDir], {}, () => {})).rejects.toThrow(/complete snapshot/);
+    await expect(main(["dev", "--snapshot", "my-hub", "--data-dir", dataDir], {}, () => {})).rejects.toThrow(/complete snapshot/);
   });
 });

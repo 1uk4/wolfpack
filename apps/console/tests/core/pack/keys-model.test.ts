@@ -7,7 +7,7 @@ const m = (hostId: string, over: Partial<KeyMachine> = {}): KeyMachine => ({ hos
 
 describe("Keys grid model", () => {
 	it("lists Anthropic under both Chat and Memory, with one cell per machine", () => {
-		const g = buildGrid([m("mac"), m("sfo-01")]);
+		const g = buildGrid([m("mac"), m("my-hub")]);
 		assert.deepEqual(g.map((x) => x.capability), ["chat", "memory"]);
 		for (const grp of g) {
 			assert.equal(grp.rows.length, 1);
@@ -24,7 +24,7 @@ describe("Keys grid model", () => {
 
 	it("shows Dictation only when a key exists or a machine serves a console, and flags the gap there", () => {
 		assert.ok(!buildGrid([m("mac")]).some((x) => x.capability === "dictation"));
-		const g = buildGrid([m("mac", { servesConsole: true }), m("sfo-01")]);
+		const g = buildGrid([m("mac", { servesConsole: true }), m("my-hub")]);
 		const row = g.find((x) => x.capability === "dictation")!.rows[0]!;
 		assert.deepEqual(row.cells.map((c) => [c.state, c.missing]), [["none", true], ["none", false]]);
 	});
@@ -42,7 +42,7 @@ describe("Keys grid model", () => {
 	it("marks a Pack key that shadows the environment, and an environment-only key, without carrying values", () => {
 		const g = buildGrid([
 			m("mac", { slots: [{ slot: "anthropic", present: true, masked: "••••abcd", source: "pack", shadowsEnv: true }] }),
-			m("sfo-01", { slots: [{ slot: "anthropic", present: true, masked: "••••wxyz", source: "env", shadowsEnv: false }] }),
+			m("my-hub", { slots: [{ slot: "anthropic", present: true, masked: "••••wxyz", source: "env", shadowsEnv: false }] }),
 		]);
 		const [a, b] = g[0]!.rows[0]!.cells;
 		assert.equal(a!.state, "shadowed");

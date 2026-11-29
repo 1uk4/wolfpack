@@ -225,7 +225,7 @@ describe("runtime-update", () => {
 		expect(refs()).toBe(before);
 		expect(s.build).not.toHaveBeenCalled();
 		expect(logs.join("\n")).toContain("would fast-forward stable to origin/stable");
-		expect(logs.join("\n")).toContain("sfo-01 runs packages/agent");
+		expect(logs.join("\n")).toContain("my-hub runs packages/agent");
 	});
 
 	it("reports already up to date", async () => {
@@ -320,6 +320,6 @@ describe("classify", () => {
 		expect(classify([], ["1uk4"]).action).toBe("restart");
 	});
 	it("agent adds the redeploy note", () => {
-		expect(classify(["packages/agent/src/a.ts"]).lines).toEqual(["restart the stack: npm run stack -- restart", "sfo-01 runs packages/agent: redeploy needed"]);
+		expect(classify(["packages/agent/src/a.ts"]).lines).toEqual(["restart the stack: npm run stack -- restart", "my-hub runs packages/agent: redeploy needed"]);
 	});
 });

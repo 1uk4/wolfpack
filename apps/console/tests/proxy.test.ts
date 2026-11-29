@@ -8,7 +8,7 @@ import { NextRequest } from "next/server";
 import { proxy, isHttps } from "../proxy.ts";
 
 const fwd = (res: Response) => res.headers.get("x-middleware-request-authorization");
-const req = (method: string, headers: Record<string, string>, url = "http://127.0.0.1:3210/wolf/hal2") => new NextRequest(url, { method, headers });
+const req = (method: string, headers: Record<string, string>, url = "http://127.0.0.1:3210/wolf/my-host-2") => new NextRequest(url, { method, headers });
 
 describe("proxy cookie -> bearer", () => {
 	it("GET with the cookie forwards a bearer", () => assert.equal(fwd(proxy(req("GET", { cookie: "wolfpack_hub_token=tok-1" }))), "Bearer tok-1"));
@@ -40,9 +40,9 @@ describe("?pack= redirect (work-wolfpack-oz3wvq3)", () => {
 		return u.pathname + u.search;
 	};
 	it("on /work with ?pack=wolves goes to /pack/wolves before any page mounts, keeping wolf and the original view", () => {
-		const res = proxy(at("/work?pack=wolves&wolf=sfo-01-wolves%2Fhal&view=prompt%3Asystem.ending-turn"));
+		const res = proxy(at("/work?pack=wolves&wolf=my-hub-wolves%2Fhal&view=prompt%3Asystem.ending-turn"));
 		assert.equal(res.status, 307);
-		assert.equal(where(res), "/pack/wolves/sfo-01-wolves/hal/prompts?view=prompt%3Asystem.ending-turn&from=%2Fwork");
+		assert.equal(where(res), "/pack/wolves/my-hub-wolves/hal/prompts?view=prompt%3Asystem.ending-turn&from=%2Fwork");
 	});
 	it("an unknown section goes to machines, and a page without ?pack= is left alone", () => {
 		assert.equal(where(proxy(at("/?pack=nope"))), "/pack/machines?from=%2F");
@@ -69,9 +69,9 @@ describe("?pack= redirect (work-wolfpack-oz3wvq3)", () => {
 		}
 	};
 	it("names the configured public origin in an absolute Location, keeping the path, from and kept params", () => {
-		withPublicOrigin("https://sfo-01.example.ts.net", () => {
-			const loc = absolute(proxy(req("GET", { host: "internal:3210" }, "http://localhost:3210/work?pack=wolves&wolf=sfo-01-wolves%2Fhal&view=prompt%3Ax")));
-			assert.equal(loc, "https://sfo-01.example.ts.net/pack/wolves/sfo-01-wolves/hal/prompts?view=prompt%3Ax&from=%2Fwork");
+		withPublicOrigin("https://my-hub.example.ts.net", () => {
+			const loc = absolute(proxy(req("GET", { host: "internal:3210" }, "http://localhost:3210/work?pack=wolves&wolf=my-hub-wolves%2Fhal&view=prompt%3Ax")));
+			assert.equal(loc, "https://my-hub.example.ts.net/pack/wolves/my-hub-wolves/hal/prompts?view=prompt%3Ax&from=%2Fwork");
 		});
 	});
 	it("without config uses the rightmost X-Forwarded-Proto and the forwarded host", () => {

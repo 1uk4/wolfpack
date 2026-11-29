@@ -92,10 +92,10 @@ describe("loading a settled layout", () => {
 	it("fits the graph on the first load even when the stored camera already frames it", async () => {
 		const commits: unknown[] = [];
 		const r = await renderer({ k: 1, x: 400, y: 300 }, commits); // frames the origin
-		r.setData(dataOf(ring(3, 0, 0, 50)));
+		r.setData(dataOf(ring(3, 0, 0, 300)));
 		r.destroy();
-		// work-wolfpack-2wEvr00: the saved camera is replaced; a 3-node ring of radius 50 fills the 800x600 view (k about 10.17).
-		assert.ok(Math.abs(r.transform.k - 10.17) < 0.05, `fitted (k=${r.transform.k})`);
+		// work-wolfpack-2wEvr00: the saved camera is replaced; a 3-node ring of radius 300 (clear of the home push) fills the 800x600 view (k about 1.695).
+		assert.ok(Math.abs(r.transform.k - 1.695) < 0.02, `fitted (k=${r.transform.k})`);
 	});
 
 	it("keeps the fitted camera when more data arrives after the first load", async () => {

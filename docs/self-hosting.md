@@ -77,10 +77,11 @@ Type=notify                     # hubd sends READY and a watchdog heartbeat
 WatchdogSec=30s
 User=hubd
 EnvironmentFile=/etc/wolfpack/hubd.env
-ExecStart=/usr/bin/node <install-dir>/wolfpack-hubd/current/hubd.mjs serve --data-dir ${HUBD_DATA_DIR} --host ${HUBD_HOST} --port ${HUBD_PORT}
+ExecStart=<node> <install-dir>/wolfpack-hubd/current/hubd.mjs serve --data-dir ${HUBD_DATA_DIR} --host ${HUBD_HOST} --port ${HUBD_PORT}
 Restart=on-failure
 StateDirectory=hubd
 StateDirectoryMode=0700
+# <node> is the absolute path of your Node.js 22 binary; setup.sh fills it in
 # plus the hardening block: NoNewPrivileges, ProtectSystem=strict, ProtectHome, PrivateTmp, a syscall filter
 ```
 
@@ -90,31 +91,34 @@ Check it: `systemctl status hubd` and `curl -s http://<tailnet-ip>:3150/healthz`
 
 ### Pair your first device
 
-Create a pairing code as the `hubd` user, then redeem it from the console or a browser:
+Create a pairing code as the `hubd` user, then redeem it from the console or a browser (`--kind` is `worker`, `console` or `browser`; a code is single-use and valid for 10 minutes):
 
 ```sh
-sudo runuser -u hubd -- /usr/bin/node <install-dir>/wolfpack-hubd/current/hubd.mjs pair --kind console --data-dir /var/lib/hubd
+sudo runuser -u hubd -- <node> <install-dir>/wolfpack-hubd/current/hubd.mjs pair --kind console --data-dir /var/lib/hubd
 ```
 
 For a worker machine use `--kind worker --host-id <host-name>`; on that machine run `workerd pair http://<hub-address>:3150 <code>`. Codes are short-lived and single-use.
 
 ## 4. workerd
 
-workerd keeps the link from a machine to the hub, mirrors the knowledge base and can supervise wolves. Install it like hubd (`workerd/setup.sh setup`, then `install --bundle`).
+The shipped workerd unit runs in link-only mode: it keeps the link from a machine to the hub and mirrors the knowledge base, and spawns nothing. Install it like hubd (`workerd/setup.sh setup [--announce <wolf-name>]... [--port N]`, then `install --bundle`). The unit refuses to start unless the env file below sets the link-only variables.
 
 `/etc/wolfpack/workerd.env` (root-owned, mode 600; no secrets, the hub token lives in `/var/lib/workerd/hub.json` after `workerd pair`):
 
 ```sh
 WORKERD_HOST=127.0.0.1          # loopback only
-WORKERD_PORT=7142               # not 3141, not the hub's port
+WORKERD_PORT=7142               # 1024-65535, not 3141, 3150 or 7141
 WORKERD_CONFIG_DIR=/var/lib/workerd
 HOME=/var/lib/workerd
 WOLFPACK_MACHINE=my-hub
 # Link-only mode: connect to the hub and sync the KB, spawn and supervise nothing.
-WORKERD_LINK_ONLY=1
-WORKERD_ANNOUNCE=<wolf-name>    # wolves registered on the hub for this host
-WORKERD_KB_LAYOUT=base
+WORKERD_LINK_ONLY=1             # required by the unit's start check
+WORKERD_ANNOUNCE=<wolf-name>    # wolves registered on the hub for this host (comma-separated)
+WORKERD_FEED=0                  # required by the unit's start check
+WORKERD_KB_LAYOUT=base          # required by the unit's start check
 WORKERD_KB_MIRROR_DIR=/var/lib/workerd-kb
+WORKERD_KB_MIRROR_GROUP_READ=1  # the mirror is readable by the wolfpack-kb group
+KB_OPS=/var/lib/workerd/ops
 ```
 
 Register the host and its wolves on the hub first (domains, then host, then wolves), then pair, then start: `systemctl enable --now workerd`.
@@ -128,11 +132,11 @@ sudo bash /tmp/console-bundle/console/setup.sh setup
 sudo bash /tmp/console-bundle/console/setup.sh install --bundle /tmp/console-bundle/console
 ```
 
-`/etc/wolfpack/console.env` (root-owned, mode 600):
+`setup` copies `console.env.example` to `/etc/wolfpack/console.env` (root-owned, mode 600) if missing; edit the `CHANGE-ME` host names before starting. The unit refuses to start unless `CONSOLE_HOST` is `127.0.0.1` and the public origin starts with `https://`. Contents:
 
 ```sh
 CONSOLE_HOST=127.0.0.1
-CONSOLE_PORT=3200                                           # 1024-65535, not 3141 or the hub's port
+CONSOLE_PORT=3200                                           # 1024-65535, not 3141 or 3150
 WOLFPACK_CONSOLE_PUBLIC_ORIGIN=https://my-hub.example.ts.net  # the origin your browser sees; required
 WOLFPACK_HUB_URL=http://<tailnet-ip>:3150                  # server-side address of hubd
 HUBD_PUBLIC_URL=https://my-hub.example.ts.net/hub          # same value as in hubd.env
@@ -172,7 +176,7 @@ Never give a wolf the hub token or another wolf's files.
 
 - Manually: download the new release, verify its checksum, run the component's `setup.sh install --bundle <dir>`; roll back with `setup.sh rollback`.
 - With the release script: `deploy/release/deploy-release.sh <hubd|workerd|console|wolfd> <version> [--wolf <name>] [--dry-run]` as root on the host (or piped over ssh: `ssh <host> sudo bash -s -- hubd <version> < deploy/release/deploy-release.sh`). It verifies the checksum, installs, health-checks and rolls back on failure.
-- Opt-in automatic updates: `deploy/auto-update/` holds a systemd timer that polls the release manifest. It is off until you enable the timer.
+- Opt-in automatic updates: `deploy/auto-update/setup.sh install` copies a systemd timer and its units to `/opt/wolfpack-auto-update` and writes `/etc/wolfpack/auto-update.env` if missing. It never enables the timer or turns updates on (`WOLFPACK_AUTO_UPDATE=1`); that is your step, see `deploy/auto-update/RUNBOOK.md`.
 
 ## 8. Checklist
 

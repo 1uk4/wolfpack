@@ -27,7 +27,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Where each component's VERSION file goes in a checkout (read back by the service: package root, or the console's cwd). */
-export const RUNTIME_STAMPS = {
+const RUNTIME_STAMPS = {
 	console: "apps/console/VERSION",
 	hubd: "packages/hubd/VERSION",
 	wolfd: "packages/harness/VERSION",
@@ -59,7 +59,7 @@ export function resolveVersion(component, cwd = process.cwd(), { release } = {})
 }
 
 /** Write every component's VERSION file under `root`; an untagged component gets none (its service then reports `<pkg>-dev`). Returns what was written. */
-export function stampRuntime(root) {
+function stampRuntime(root) {
 	const out = {};
 	for (const [component, rel] of Object.entries(RUNTIME_STAMPS)) {
 		const file = path.join(root, rel);

@@ -13,10 +13,10 @@ import { fileURLToPath } from "node:url";
 import { devConsoleApp, resolveHub } from "./runtime-preview-console.mjs";
 import { probePortFree } from "./runtime-preview-switch.mjs";
 
-export const SLOT_BASE_PORT = 3231;
-export const SLOT_MAX = 2;
-export const SLOT_MAX_CAP = 4;
-export const SLOT_IDLE_MS = 20 * 60_000;
+const SLOT_BASE_PORT = 3231;
+const SLOT_MAX = 2;
+const SLOT_MAX_CAP = 4;
+const SLOT_IDLE_MS = 20 * 60_000;
 const RUNNER = "runtime-preview-slot-run.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 

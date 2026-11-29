@@ -633,7 +633,7 @@ export async function loadScanner(root = path.join(path.dirname(fileURLToPath(im
 	return scan;
 }
 
-export function parseArgs(argv) {
+function parseArgs(argv) {
 	const a = { allow: [] };
 	for (let i = 0; i < argv.length; i++) {
 		const k = argv[i];
@@ -662,7 +662,7 @@ export function parseArgs(argv) {
 	return a;
 }
 
-export async function main(argv, out = console.log) {
+async function main(argv, out = console.log) {
 	const a = parseArgs(argv);
 	const scan = a.noScan ? null : await loadScanner();
 	const res = migrate({ ...a, scan });

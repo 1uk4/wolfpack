@@ -37,7 +37,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const REPO = "1uk4/wolfpack";
+const REPO = "1uk4/wolfpack";
 export const MANIFEST_URL = `https://github.com/${REPO}/releases/download/stable-manifest/stable.json`;
 export const MAIN_MANIFEST_URL = `https://github.com/${REPO}/releases/download/main-manifest/main.json`;
 
@@ -65,7 +65,7 @@ const parts = (m) => [+m[1], +m[2], +m[3], m[4] ? +m[4] : Infinity];
  * [x, y, z, pre] of a release target: plain X.Y.Z, or X.Y.Z-main.N when `channel` is not stable; else null (build metadata, dev builds,
  * bare shas, and prereleases on the stable channel).
  */
-export function releaseCore(v, channel = "stable") {
+function releaseCore(v, channel = "stable") {
 	const m = typeof v === "string" ? TARGET.exec(v) : null;
 	return m && (!m[4] || channel !== "stable") ? parts(m) : null;
 }
@@ -83,8 +83,8 @@ export function versionAtLeast(a, b) {
 	return !!x && !!y && cmp(x, y) >= 0;
 }
 
-export const CHANNELS = ["stable", "main"];
-export const MODES = ["off", "button", "auto"];
+const CHANNELS = ["stable", "main"];
+const MODES = ["off", "button", "auto"];
 /**
  * The subscription file `{schema:1, channel, mode}`; invalid parts fall back to stable + button. → null when the file is missing, or
  * corrupt (that one is logged): the caller then behaves as if there were no file (stable, WOLFPACK_AUTO_UPDATE=1 opt-in).
@@ -486,7 +486,7 @@ export function createReleaseVerifier({ assets, fetch: f = fetch, repo = REPO, t
 // ---- sfo-01 wiring (UNVERIFIED until run on the host; see deploy/auto-update/RUNBOOK.md) ----
 
 /** Units on sfo-01, in update order. wolfd is one unit per wolf (`wolfd@<name>`). */
-export function sfoUnits(env) {
+function sfoUnits(env) {
 	const names = (env.WOLFPACK_AUTO_UPDATE_UNITS || "hubd workerd workerd-wolves wolfd console").split(/[\s,]+/).filter(Boolean);
 	const wolves = (env.WOLFPACK_AUTO_UPDATE_WOLVES || "").split(/[\s,]+/).filter((w) => /^[a-z0-9][a-z0-9-]{0,26}$/.test(w));
 	const out = [];
@@ -595,7 +595,7 @@ export function exitCodeFor(result, manual) {
 	return 0;
 }
 
-export function sfoPaths(env) {
+function sfoPaths(env) {
 	const state = env.WOLFPACK_AUTO_UPDATE_STATE || "/var/lib/wolfpack-auto-update";
 	return { subscriptionFile: env.WOLFPACK_SUBSCRIPTION_FILE?.trim() || "/var/lib/wolfpack-subscription/subscription.json", statusFile: path.join(state, "status.json"), disabledFile: path.join(state, "auto-update.disabled"), lockFile: "/run/wolfpack-auto-update.lock" };
 }

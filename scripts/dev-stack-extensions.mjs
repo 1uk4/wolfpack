@@ -19,7 +19,7 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "fixtures", ".turbo"]);
 const isTest = (f) => /\.test\.[cm]?[tj]sx?$/.test(f);
 
 /** Newest mtime (ms) of the non-test files under `dir`; 0 when it has none. Memoized per call via `cache`. */
-export function newestMtime(dir, cache = new Map()) {
+function newestMtime(dir, cache = new Map()) {
 	if (cache.has(dir)) return cache.get(dir);
 	let newest = 0;
 	let entries = [];

@@ -30,7 +30,7 @@ export function listWorktrees(cwd, git) {
 }
 
 /** The plist text with the runtime directory (its WorkingDirectory) replaced by `wt` everywhere it appears as a path. */
-export function rewriteStackPlist(text, wt) {
+function rewriteStackPlist(text, wt) {
 	const m = /<key>WorkingDirectory<\/key>\s*<string>([^<]*)<\/string>/.exec(text);
 	if (!m || !m[1]) throw new Error("the stack plist has no WorkingDirectory");
 	return text.replace(new RegExp(`${reEscape(m[1])}(?=[/<"'\\s])`, "g"), () => xml(wt));
@@ -39,7 +39,7 @@ export function rewriteStackPlist(text, wt) {
 export const cliEntry = (wt) => path.join(wt, "packages", "cli", "dist", "bin", "wolfpack.js");
 
 /** A built cli that understands the bin copy (its preview command exports the PREVIEW_CLI marker); an older one would misread worktree state. */
-export function cliCompatible(dir) {
+function cliCompatible(dir) {
 	try {
 		return fs.existsSync(cliEntry(dir)) && fs.readFileSync(path.join(dir, "packages", "cli", "dist", "commands", "preview.js"), "utf8").includes("PREVIEW_CLI");
 	} catch {
@@ -129,7 +129,7 @@ const GENERATED = ["apps/console/next-env.d.ts"];
  * {status: "built"|"stale"|"not built", dirty}. A stamp wins: stale when HEAD moved or a changed file is newer than the build.
  * Without a stamp, a worktree counts as built when its workerd and cli dist exist and are newer than its HEAD commit (and than any edit).
  */
-export function buildStatus({ home, dir, git }) {
+function buildStatus({ home, dir, git }) {
 	let dirty = false;
 	let newest = 0;
 	let newestTracked = 0; // edits to tracked files only: untracked files may be build output
@@ -160,7 +160,7 @@ export function buildStatus({ home, dir, git }) {
 }
 
 /** A worker's worktree: `<repo>--<name>-<hex8>`. It is deleted when the worker finishes. */
-export const isWorkerCopy = (dir) => /--[A-Za-z0-9_-]+-[0-9a-f]{8}$/.test(path.basename(dir));
+const isWorkerCopy = (dir) => /--[A-Za-z0-9_-]+-[0-9a-f]{8}$/.test(path.basename(dir));
 const workerName = (dir) => /--(.+)-[0-9a-f]{8}$/.exec(path.basename(dir))?.[1];
 
 /** Raw facts per worktree, newest information first is not assumed: [{dir, branch, status, dirty, commitTime, merged, main, worker}]. */
@@ -253,9 +253,9 @@ export function pickerModel({ worktrees, runtimeBranch = "stable", runtimeDir, h
 	return { rows, hiddenCount: worktrees.length - kept.length };
 }
 
-export const WATCH_LABEL = "com.wolfpack.preview-watch";
+const WATCH_LABEL = "com.wolfpack.preview-watch";
 const watchPlist = (home) => path.join(home, "Library", "LaunchAgents", `${WATCH_LABEL}.plist`);
-export const watchFile = (home) => path.join(home, ".wolfpack", "preview", "watch.json");
+const watchFile = (home) => path.join(home, ".wolfpack", "preview", "watch.json");
 
 /** (Re)load the agent that rebuilds the backend packages of `wt` as files save. `script` is the copy under bin/. */
 export function startWatch({ home, wt, node, script, uid, launchctl }) {

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const TOKEN_PATTERNS = [
+const TOKEN_PATTERNS = [
   ["anthropic key", /sk-ant-[A-Za-z0-9_-]{16,}/],
   ["github token", /\bgh[pousr]_[A-Za-z0-9]{30,}/],
   ["github fine-grained pat", /github_pat_[A-Za-z0-9_]{30,}/],
@@ -41,7 +41,7 @@ function* walk(dir) {
 }
 
 /** Scan a directory; returns findings [{file, reason}] (paths relative to dir). Never prints matched text. */
-export function scanDir(dir) {
+function scanDir(dir) {
   const findings = [];
   for (const f of walk(dir)) {
     const rel = f.slice(dir.length + 1);

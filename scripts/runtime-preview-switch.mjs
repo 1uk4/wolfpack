@@ -26,7 +26,7 @@ export const probePortFree = (port) =>
 		sock.once("error", () => resolve(true));
 	});
 
-export const MANUAL_WAY_BACK = (plist, { loaded = false, worktree = false } = {}) =>
+const MANUAL_WAY_BACK = (plist, { loaded = false, worktree = false } = {}) =>
 	worktree
 		? [
 				"Manual way back:",
@@ -42,7 +42,7 @@ export const MANUAL_WAY_BACK = (plist, { loaded = false, worktree = false } = {}
  * Deep health: prove the app reaches real data, not just /healthz. The console must list at least one wolf and answer a chat list;
  * when the console is down, wolfd's /v1/wolves tells the two failures apart. Returns {ok, reason}.
  */
-export async function deepCheck({ consoleUrl, port, fetchJson }) {
+async function deepCheck({ consoleUrl, port, fetchJson }) {
 	try {
 		const wolves = (await fetchJson(`${consoleUrl}/api/wolves`))?.wolves;
 		if (!Array.isArray(wolves) || wolves.length === 0) return { ok: false, reason: `${consoleUrl}/api/wolves listed no wolves` };

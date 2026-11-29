@@ -652,8 +652,15 @@ export default function createTasksExtension(
         isError: true,
       };
     }
-    const verdict = await shipGate(ctx, args, wanted, async (id) => (await findItem(id))?.item.title ?? id);
+    // Titles are read once, before anything ships: the gate's card and the ship reply's checklist both reuse them.
+    const titleCache = new Map<string, string>();
+    const titleOf = async (id: string): Promise<string> => {
+      if (!titleCache.has(id)) titleCache.set(id, (await findItem(id))?.item.title ?? id);
+      return titleCache.get(id)!;
+    };
+    const verdict = await shipGate(ctx, args, wanted, titleOf);
     if (verdict.hold) return verdict.hold;
+    for (const id of verdict.ship) await titleOf(id);
     const blocks: string[] = [];
     let failed = 0;
     for (const id of verdict.ship) {
@@ -662,9 +669,7 @@ export default function createTasksExtension(
       blocks.push(r.content.map((c) => (c as { text?: string }).text ?? "").join("\n"));
     }
     if (verdict.ship.length && failed < verdict.ship.length) {
-      const shippedTitles: string[] = [];
-      for (const id of verdict.ship) shippedTitles.push((await findItem(id))?.item.title ?? id);
-      if (await touchesConsole(ctx.cwd, ctx.wolfName, shippedTitles)) blocks.push(SHIP_UI_CHECKLIST);
+      if (await touchesConsole(ctx.cwd, ctx.wolfName, verdict.ship.map((id) => titleCache.get(id) ?? id))) blocks.push(SHIP_UI_CHECKLIST);
     }
     if (verdict.notShipped.length) blocks.push(verdict.notShipped.map((id) => `Not shipped: ${id} (the user did not select it)`).join("\n"));
     return { content: [{ type: "text", text: blocks.join("\n\n") }], ...(failed && failed === verdict.ship.length ? { isError: true } : {}) };

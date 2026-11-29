@@ -94,15 +94,6 @@ export interface ModelsSettings {
 	vision?: ModelSlot;
 }
 
-/** First-run gate (model-slots wave, owner 2026-09-20): the app refuses
- *  to start chats until the user has actively picked all three slots —
- *  there ARE no defaults for 33 providers; a configured app is one whose
- *  models section carries a model in every slot. Thinking levels stay
- *  optional (absent = the resolved tier's budget). */
-function slotsConfigured(models: ModelsSettings | undefined): boolean {
-	return Boolean(models?.strong?.model && models?.cheap?.model && models?.vision?.model);
-}
-
 /** Markdown-rendering knobs — the bare-bones set (owner decision). */
 interface MdRenderingSettings {
 	/** Heading font weight (100–900, default 600). CSS resolves the nearest

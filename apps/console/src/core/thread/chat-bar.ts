@@ -11,11 +11,6 @@ export interface AttachedRef {
 	threadId: string;
 }
 
-interface ChatBarState {
-	attached: AttachedRef | null;
-	minimized: boolean;
-}
-
 /** The attached thread (per device, never synced). A new key: the old "attached" value was the home-wolf default and must not resurrect a bar. */
 export const ATTACHED_KEY = "wolfpack:chatbar:attached-thread";
 /**

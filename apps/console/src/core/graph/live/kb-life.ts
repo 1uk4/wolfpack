@@ -41,7 +41,6 @@ export interface KbWolf { count: number; capacity: number; fill: number; prevFil
 const KB_RING_MAX = 6;
 /** `slot` is the topic's fixed place on the ring round Home; the flight made from it inherits it. */
 export interface KbTopic { id: string; wolf: string; born: number; slot: number }
-type KbOutcome = "create" | "merge" | "reject" | "parked";
 export interface KbResult { outcome: string; title?: string; entryId?: string; domain?: string; section?: string; sectionPath?: string[]; sectionTitle?: string; ms?: number; tokens?: number }
 type FlightStage = "queued" | "travel" | "wait" | "place" | "fade";
 export interface KbFlight {

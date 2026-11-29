@@ -71,13 +71,6 @@ export function parkingSpot(target: Pt, from: Pt, nodeRPx: number, badgeRPx: num
 	return { x: target.x + dx * d, y: target.y + dy * d };
 }
 
-/** Palette for a wolf the console roster has no colour for: stable per name. */
-const FALLBACK = ["#e5734f", "#3fa7a0", "#b277d6", "#d4a02c", "#5b8def", "#d9608c", "#6aa84f", "#8a7ae0"];
-function wolfFallbackHex(name: string): string {
-	let h = 0;
-	for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-	return FALLBACK[h % FALLBACK.length]!;
-}
 
 /** Whether a `#rrggbb` colour is light (decides the pill's surface so both themes stay legible). */
 export function isLightHex(hex: string): boolean {

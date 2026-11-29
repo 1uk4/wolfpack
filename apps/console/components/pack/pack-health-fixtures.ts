@@ -162,21 +162,6 @@ export function fixtureSnapshot(name: HealthFixture, now: number): HealthSnapsho
 	return { checkedAt: at(2_000), intervalMs: 5000, links, hosts, actions: { systemd: true, rollback: [{ service: "hubd", from: "0.1.14", to: "0.1.13" }, { service: "console", from: "0.1.18", to: "0.1.17" }] } };
 }
 
-/** Canned journal lines for `?healthLogs=200`. */
-function fixtureLogs(service: string, now: number): { lines: string[]; truncated: boolean } {
-	const t = (msAgo: number) => new Date(now - msAgo).toISOString().replace(/\.\d+Z$/, "+0000");
-	const unit = service.replace(/@.*/, "");
-	return {
-		truncated: true,
-		lines: Array.from({ length: 40 }, (_, i) => {
-			const n = 40 - i;
-			if (i === 37) return `${t(n * 15_000)} sfo-01 ${unit}[812]: link up; Authorization: Bearer [redacted]`;
-			if (i === 38) return `${t(n * 15_000)} sfo-01 ${unit}[812]: slow request /v1/work took 912 ms (a very long line that has to wrap on a 390 px phone screen without pushing the panel sideways)`;
-			return `${t(n * 15_000)} sfo-01 ${unit}[812]: tick ${i} ok`;
-		}),
-	};
-}
-
 /**
  * `?remoteUpdate=<state>` (work-wolfpack-NqEVJAU): canned hub inventory rows for sfo-01 so the REMOTE machine card's update states show in a browser.
  * Use with `?healthFixture=two-hosts-mac-view&pack=machines` (sfo-01 is the other machine there and advertises update.run), and `&machineCmd=ok|timeout` to

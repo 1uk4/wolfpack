@@ -2,9 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Handle, MarkerType, Position, ReactFlow, Controls, type Edge, type Node, type NodeProps } from "@xyflow/react";
-import { CheckIcon, MaximizeIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { OverlayHeader, OverlayShell } from "@/components/shell/overlay-shell";
+import { CheckIcon } from "lucide-react";
 import { layoutTaskGraph, type TaskGraphModel, type TaskNode, type TaskStatus } from "@/src/core";
 
 type GraphModel = Extract<TaskGraphModel, { kind: "graph" }>;
@@ -20,7 +18,6 @@ type GraphModel = Extract<TaskGraphModel, { kind: "graph" }>;
  */
 
 const STATUS_LABEL: Record<TaskStatus, string> = { shipped: "Shipped", building: "In build", ready: "Ready", blocked: "Blocked", archived: "Archived" };
-const LEGEND: TaskStatus[] = ["building", "ready", "blocked", "shipped"];
 
 const CARD: Record<TaskStatus, string> = {
 	shipped: "border-emerald-500/50 bg-emerald-500/10 text-muted-foreground",
@@ -174,35 +171,6 @@ function useFlow(model: GraphModel, nodeWidth: number, maxWidth: number, onSelec
 	return { layout, nodes, edges };
 }
 
-/** Panel-width graph: not zoomable (the panel scrolls), fitted to the panel, nodes clickable; Expand opens the overlay. */
-function TaskGraph({ model, onSelect }: { model: GraphModel; onSelect: (id: string) => void }) {
-	const [overlay, setOverlay] = useState(false);
-	const expandRef = useRef<HTMLButtonElement>(null);
-	const close = () => {
-		setOverlay(false);
-		// focus returns to the Expand button once the overlay is gone
-		requestAnimationFrame(() => expandRef.current?.focus());
-	};
-	return (
-		<div className="relative" data-testid="task-graph">
-			<TaskGraphCompact model={model} onSelect={onSelect} />
-			<Button ref={expandRef} size="icon-xs" variant="outline" className="absolute right-0 top-0 z-10" aria-label="Expand task graph" data-testid="task-graph-expand" onClick={() => setOverlay(true)}>
-				<MaximizeIcon />
-			</Button>
-			{overlay ? (
-				<TaskGraphOverlay
-					model={model}
-					onClose={close}
-					onSelect={(id) => {
-						setOverlay(false);
-						onSelect(id);
-					}}
-				/>
-			) : null}
-		</div>
-	);
-}
-
 export function TaskGraphCompact({ model, onSelect }: { model: GraphModel; onSelect?: (id: string) => void }) {
 	const wrapRef = useRef<HTMLDivElement>(null);
 	const [width, setWidth] = useState(300);
@@ -282,66 +250,5 @@ export function TaskGraphLarge({ model, selectedId, onSelect }: { model: GraphMo
 				<Controls showInteractive={false} position="bottom-right" className="max-md:hidden" />
 			</ReactFlow>
 		</div>
-	);
-}
-
-/** Full-screen view with pan/zoom + Controls. Esc closes (one Esc, one action). */
-function TaskGraphOverlay({ model, onClose, onSelect }: { model: GraphModel; onClose: () => void; onSelect: (id: string) => void }) {
-	const viewportRef = useRef<HTMLDivElement>(null);
-	const [width, setWidth] = useState(1000);
-	useEffect(() => {
-		const el = viewportRef.current;
-		if (!el || typeof ResizeObserver === "undefined") return;
-		setWidth(el.clientWidth || 1000);
-		const ro = new ResizeObserver(() => setWidth(el.clientWidth || 1000));
-		ro.observe(el);
-		return () => ro.disconnect();
-	}, []);
-	const { nodes, edges } = useFlow(model, NODE_W_OVERLAY, width - 48, onSelect);
-
-	return (
-		<OverlayShell
-			label={`Task graph: ${model.featureTitle}`}
-			testId="task-graph-overlay"
-			closeTestId="task-graph-close"
-			onClose={onClose}
-			header={(close) => (
-				<OverlayHeader className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 pr-4">
-					<span className="min-w-0 truncate font-sans text-sm font-medium">{model.featureTitle}</span>
-					<span className="text-xs text-muted-foreground">{model.label}</span>
-					<ul className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground" aria-label="Legend">
-						{LEGEND.map((s) => (
-							<li key={s} className="flex items-center gap-1">
-								{s === "shipped" ? <CheckIcon className="size-3" aria-hidden /> : <span className={`size-2 rounded-full ${DOT[s]}`} aria-hidden />}
-								{STATUS_LABEL[s]}
-							</li>
-						))}
-						{model.boundId ? <li className="flex items-center gap-1"><span className="size-2 rounded-full ring-2 ring-yellow-400/80" aria-hidden />Current</li> : null}
-					</ul>
-					{close}
-				</OverlayHeader>
-			)}
-		>
-			<div ref={viewportRef} className="relative min-h-0 flex-1 overflow-hidden rounded-xl border bg-background">
-				<ReactFlow
-					nodes={nodes}
-					edges={edges}
-					nodeTypes={nodeTypes}
-					style={FLOW_STYLE}
-					fitView
-					fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
-					minZoom={0.1}
-					maxZoom={2}
-					nodesDraggable={false}
-					nodesConnectable={false}
-					nodesFocusable={false}
-					edgesFocusable={false}
-					elementsSelectable={false}
-					proOptions={{ hideAttribution: true }}
-				>
-					<Controls showInteractive={false} position="bottom-right" />
-				</ReactFlow>
-			</div>
-		</OverlayShell>
 	);
 }

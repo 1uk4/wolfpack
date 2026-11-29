@@ -9,7 +9,7 @@ import { addCustomEntry, escapeRawHtml, closedOf, draftAnswers, draftComplete, f
 import type { CardField, CardFieldAnswer } from "@wolfpack/client";
 import type { InteractionCardProps } from "@/components/thread/card-registry";
 import { fieldRenderer } from "@/components/ask/card-fields";
-import { CardTextInput, otherText, type FieldDictation } from "@/components/ask/card-fields/shared";
+import { otherText, type FieldDictation } from "@/components/ask/card-fields/shared";
 import { BriefHeader } from "@/components/ask/brief-header";
 
 ;

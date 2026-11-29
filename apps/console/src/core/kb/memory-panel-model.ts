@@ -301,7 +301,6 @@ export function settlePromotePost(s: PromoteState, next: PromoteState): PromoteS
 }
 
 export const promoteBusy = (s: PromoteState): boolean => s.phase === "starting" || s.phase === "running";
-const promoteTerminal = (s: PromoteState): boolean => s.phase === "finished" || s.phase === "failed";
 
 export function promoteLine(s: PromoteState): string | null {
 	switch (s.phase) {
@@ -532,10 +531,6 @@ export interface GroupInfo {
 	partOf?: string;
 }
 export const groupLabel = (key: string, info: Readonly<Record<string, GroupInfo | undefined>>): string => (key === DEN_GROUP ? "Den" : info[key]?.title || key);
-
-/** Only live groups: a work item that is archived is done; its leftover observations are not listed. The den is always live. */
-const liveGroups = (groups: readonly ObservationGroup[], info: Readonly<Record<string, GroupInfo | undefined>>): ObservationGroup[] =>
-	groups.filter((g) => g.kind === "den" || info[g.key]?.stage !== "archived");
 
 /** One top-level row of the tree: a feature header with its tasks beneath, or a plain group (`header` false). */
 export interface GroupNode {

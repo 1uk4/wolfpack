@@ -44,14 +44,6 @@ const CHOICE = cn("flex w-full items-start gap-2.5 rounded-lg border bg-backgrou
 const PREVIEW = "w-full cursor-text rounded-lg border border-dashed bg-background/40 py-2 pl-8 pr-3 text-sm placeholder:text-muted-foreground/80 hover:bg-accent/40";
 const SAFE_MD = { ...mdComponents, img: InertImage };
 
-/** Can typed text answer this question? Free text always; single unless allowOther is false; multi only when allowOther is true (the server refuses the rest). */
-function typable(f: CardField): boolean {
-	if (f.kind === "free-text") return true;
-	if (f.kind === "single") return (f as { allowOther?: boolean }).allowOther !== false;
-	if (f.kind === "multi") return (f as { allowOther?: boolean }).allowOther === true;
-	return false;
-}
-
 /** A multi answer split into its option picks and its custom entries. */
 function multiParts(a: CardFieldAnswer | undefined): { picked: string[]; custom: string[] } {
 	const cur = read<AnyA>(a);

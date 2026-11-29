@@ -35,12 +35,6 @@ export function standardsOf(profileText: string): string[] {
 	return line ? line.slice("standards:".length).split(",").map((s) => s.trim()).filter(Boolean) : [];
 }
 
-/** The profiles (by short name) that read a standard, computed from their frontmatter. */
-function standardUsers(rows: FlowRow[], standardId: string): string[] {
-	const name = standardId.replace(/^standard\./, "");
-	return rows.filter((r) => r.id.startsWith("agent.") && standardsOf(r.text).includes(name)).map((r) => r.id.replace(/^agent\./, ""));
-}
-
 interface TreeItem {
 	id: string;
 	/** The editable row this composed block is edited in (rendered under the block). */

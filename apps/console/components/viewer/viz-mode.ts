@@ -61,7 +61,6 @@ export function setVizActive(next: VizActive | null): void {
 	active = next;
 	emit();
 }
-const getVizActive = () => active;
 export function useVizActive(): VizActive | null {
 	return useSyncExternalStore(subscribe, () => active, () => null);
 }

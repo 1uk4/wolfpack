@@ -158,11 +158,6 @@ export function PendingApprovalBlock({ workId, onChanged }: { workId: string; on
 	);
 }
 
-/** True while the item has a pending request (the owner's direct controls hide in favour of the block). */
-function useHasPendingApproval(workId: string): boolean {
-	return useApprovals({ workId }).pending.length > 0;
-}
-
 /** The thread transcript card: the same preview and buttons, then "Approved by you at …" / "Rejected" after the decision. */
 export function ApprovalThreadCard({ wolf, threadId }: { wolf: string; threadId: string }) {
 	const { pending, decided, markDecided, reload } = useApprovals({ thread: threadId });

@@ -357,12 +357,10 @@ export function finishDictation(only?: "page" | "bar"): Promise<void> {
 
 /* The floating chat's dictation, published by ChatBar (always mounted) so a thread page can show and drive the same run
  * while its thread is popped out. */
-let barDictation: Dictation | null = null;
 const barListeners = new Set<() => void>();
 /** Whether the floating chat is on screen (it carries the meter, so a page composer hides its own). */
 let barShown = false;
-export function publishBarDictation(d: Dictation | null, shown = false) {
-	barDictation = d;
+export function publishBarDictation(_d: Dictation | null, shown = false) {
 	barShown = shown;
 	queueMicrotask(() => {
 		for (const l of [...barListeners]) l();
@@ -376,16 +374,6 @@ export function useBarShown(): boolean {
 		},
 		() => barShown,
 		() => false,
-	);
-}
-function useBarDictation(): Dictation | null {
-	return useSyncExternalStore(
-		(l) => {
-			barListeners.add(l);
-			return () => void barListeners.delete(l);
-		},
-		() => barDictation,
-		() => null,
 	);
 }
 

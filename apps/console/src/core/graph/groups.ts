@@ -65,10 +65,6 @@ export function sanitizeGroups(raw: unknown): GraphGroups {
 	return typeof at === "number" && Number.isFinite(at) && at > 0 ? { groups, updatedAt: at } : { groups };
 }
 
-function groupOfDomain(state: GraphGroups, domain: string): GraphGroup | null {
-	return state.groups.find((g) => g.domains.includes(domain)) ?? null;
-}
-
 export interface GroupDraft {
 	name: string;
 	color?: string | null;

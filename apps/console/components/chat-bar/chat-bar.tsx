@@ -456,11 +456,6 @@ function DetachedIcon({ phone, dictation }: { phone: boolean; dictation: Dictati
 	);
 }
 
-function attachedThreadTitle(api: NonNullable<ReturnType<typeof useAttachedThread>>, a: AttachedRef): string {
-	const t = api.attachedThread;
-	return t ? (t.kind === "home" ? a.wolf : t.title) : a.slug;
-}
-
 /** A downward swipe of at least this many px on the sheet's handle closes it. */
 const SWIPE_CLOSE_PX = 60;
 

@@ -50,8 +50,6 @@ export interface KbLogRow {
 	seed?: true;
 }
 
-const LOG_VERB_LABEL: Record<KbLogVerb, string> = { observe: "Observed", consolidate: "Consolidated", promote: "Sent", processing: "Processing", created: "Created", merged: "Merged", rejected: "Rejected", parked: "Parked" };
-
 const RANK: Record<KbLogVerb, number> = { observe: 0, consolidate: 0, promote: 1, processing: 2, created: 3, merged: 3, rejected: 3, parked: 3 };
 
 /** The log verb of an event (curate-done is split by its outcome), or null for events the log does not show. */
@@ -145,13 +143,6 @@ export function foldEvents(events: readonly { event: ActivityEvent; at: number }
 		if (r) rows = addRow(rows, r);
 	}
 	return rows;
-}
-
-/** Entry id -> title, from the ledger's history rows. */
-function entryTitles(seed: readonly KbLogRow[]): Map<string, string> {
-	const m = new Map<string, string>();
-	for (const s of seed) if (s.entryId && s.titled) m.set(s.entryId, s.title);
-	return m;
 }
 
 /** A created / merged live row that has only an entry id for a title takes the ledger's entry title when known. */

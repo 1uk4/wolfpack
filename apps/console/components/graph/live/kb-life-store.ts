@@ -5,19 +5,13 @@
  * (2) the hover bus between the log and the map (the log sets it, the live layer rings the matching wolf / node / flight / curator),
  * (3) a dev-only scripted demo (`?kbdemo=1`) that feeds sample events through the SAME pipeline as real ones.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ActivityEvent } from "@wolfpack/protocol";
-import { foldEvents, isKbVerb, poolSeed, type PoolBar, type KbLogFocus, type KbLogRow, type KbPendingItem } from "@/src/core";
+import { isKbVerb, poolSeed, type PoolBar, type KbLogFocus, type KbPendingItem } from "@/src/core";
 import { acquireLiveFeed, injectLiveAction, onLiveAction } from "./live-store";
 
 const MAX_EVENTS = 600;
 const EMIT_MS = 250;
-
-/** The memory events seen since the page opened, oldest first, with the browser time each arrived. */
-function useKbLiveRows(): KbLogRow[] {
-	const events = useKbLiveEvents();
-	return useMemo(() => foldEvents(events), [events]);
-}
 
 /** The raw memory events behind the rows (oldest first, with arrival ms). With enabled false it collects nothing and holds no feed reference. */
 export function useKbLiveEvents(enabled = true): { event: ActivityEvent; at: number }[] {

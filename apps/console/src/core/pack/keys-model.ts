@@ -3,7 +3,7 @@
  * One row per provider, one column per machine, grouped under Chat, Dictation and Memory. A provider that does two things
  * appears in both groups. Only providers in use or holding a key are shown; the rest are offered by "+ Add a provider key".
  */
-import { CAPABILITIES, PROVIDERS, providersByCapability, type Capability } from "@wolfpack/protocol/providers";
+import { CAPABILITIES, providersByCapability, type Capability } from "@wolfpack/protocol/providers";
 
 interface SlotPresence {
 	slot: string;
@@ -110,5 +110,3 @@ export function pickerOptions(grid: readonly GridGroup[], opts?: GridOptions): {
 		providers: providersByCapability(cap).flatMap((p) => p.slots.filter((s) => !shown.has(s.id)).map((s) => ({ id: p.id, name: p.name, slot: s.id }))),
 	})).filter((g) => g.providers.length > 0);
 }
-
-const knownSlots = (): string[] => PROVIDERS.flatMap((p) => p.slots.map((s) => s.id));

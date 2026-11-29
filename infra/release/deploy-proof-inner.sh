@@ -64,7 +64,7 @@ mkhub hubd 0.2.8 norestart; mkhub workerd 0.2.0 good; mkhub console 0.2.0 good; 
 ( cd /srv/www && node -e 'const h=require("http"),fs=require("fs");h.createServer((q,r)=>{if(q.url==="/v1/wolves"){r.statusCode=401;return r.end("{}")}if(q.url==="/"){return r.end("<html>console</html>")}try{r.end(fs.readFileSync("/srv/www"+q.url))}catch{r.statusCode=404;r.end()}}).listen(8099,"127.0.0.1")' >/dev/null 2>&1 </dev/null & ); sleep 1
 
 T="--health-timeout 8 --settle 2"
-D() { bash -s -- "$@" < /opt/release/deploy-release.sh; }       # exactly how the CLI feeds it
+D() { bash -s -- "$@" < /opt/release-src/deploy-release.sh; }       # exactly how the CLI feeds it
 run() { out=$("$@" 2>&1); rc=$?; echo "$out" | sed 's/^/    /'; return $rc; }
 ver() { head -n1 $H/release/VERSION | cut -d+ -f1; }
 leftovers() { ls -d /tmp/deploy-release.* /tmp/deploy-stage.* $H/.release.new.* $H/.deploy-stage-* /home/.deploy-stage-* 2>/dev/null; }
@@ -79,7 +79,7 @@ useradd -M wolf-lnk; mkdir /home/real-lnk; ln -s /home/real-lnk /home/wolf-lnk; 
 run D wolfd 0.1.0 --wolf lnk $T; [ $? = 1 ] && echo "$out" | grep -q "symlink" && ok "symlinked wolf home refused" || bad "symlink home"
 run D wolfd 0.1.0 --wolf own $T; [ $? = 1 ] && echo "$out" | grep -q "not owned" && ok "wolf home not owned by wolf-<name> refused" || bad "owner check"
 echo "--- test seams are off without DEPLOY_TEST"
-out=$(env -u DEPLOY_TEST bash -s -- wolfd 9.9.9 --wolf hal2 $T < /opt/release/deploy-release.sh 2>&1); rc=$?
+out=$(env -u DEPLOY_TEST bash -s -- wolfd 9.9.9 --wolf hal2 $T < /opt/release-src/deploy-release.sh 2>&1); rc=$?
 [ $rc = 1 ] && echo "$out" | grep -q "https://github.com/1uk4/wolfpack/releases/download/wolfd/v9.9.9" && ! echo "$out" | grep -q 127.0.0.1 && ok "DEPLOY_BASE_URL ignored in production mode (url is github https)" || { echo "$out"; bad "seam leak"; }
 echo "--- lock: a concurrent deploy for the same wolf is refused"
 exec 8>/run/deploy-release-wolfd-hal2.lock; flock -n 8 || bad "proof could not take the lock"
@@ -124,7 +124,7 @@ echo "--- serves, then dies inside the settle window -> rollback"
 run D wolfd 0.1.8 --wolf hal2 $T; rc=$?
 [ $rc = 3 ] && [ "$(ver)" = 0.1.7 ] && active && ok "v0.1.8 (serving line then crash) rolled back, unit healthy" || bad "flap rc=$rc"
 echo "--- an ssh disconnect (SIGHUP) mid-deploy does not interrupt the switch"
-bash -s -- wolfd 0.1.6 --wolf hal2 $T < /opt/release/deploy-release.sh > /tmp/hup.out 2>&1 & hp=$!; sleep 1; kill -HUP $hp 2>/dev/null; wait $hp; rc=$?
+bash -s -- wolfd 0.1.6 --wolf hal2 $T < /opt/release-src/deploy-release.sh > /tmp/hup.out 2>&1 & hp=$!; sleep 1; kill -HUP $hp 2>/dev/null; wait $hp; rc=$?
 [ $rc = 0 ] && [ "$(ver)" = 0.1.6 ] && active && ok "SIGHUP ignored: deploy completed, v0.1.6 live" || { cat /tmp/hup.out; bad "hup rc=$rc"; }
 echo "--- junk in release.prev/VERSION is sanitized in the saved name"
 printf '../../etc/x$(touch /tmp/pwn)\n' > $H/release.prev/VERSION
@@ -197,7 +197,7 @@ sed -i 's/CONSOLE_PORT=8097/CONSOLE_PORT=8099/' /etc/wolfpack/console.env
 [ -z "$(leftovers)" ] && ok "no temp dirs left behind"
 if [ -f /real.tgz ]; then
   echo "--- the REAL published wolfd tarball passes the member policy and symlink containment"
-  out=$(env DEPLOY_TEST=1 bash -s -- --inspect-only /real.tgz < /opt/release/deploy-release.sh 2>&1); rc=$?; echo "$out" | sed 's/^/    /'
+  out=$(env DEPLOY_TEST=1 bash -s -- --inspect-only /real.tgz < /opt/release-src/deploy-release.sh 2>&1); rc=$?; echo "$out" | sed 's/^/    /'
   [ $rc = 0 ] && echo "$out" | grep -q "^inspect: OK" && echo "$out" | grep -q "contained: rc=0" && ok "real wolfd release accepted (31 relative symlinks, 1 hardlink)" || bad "real tarball rejected rc=$rc"
 fi
 echo "DEPLOY PROOF OK"

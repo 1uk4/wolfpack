@@ -3,7 +3,7 @@
 set -uo pipefail
 ok() { echo "ok: $*"; }; bad() { echo "FAIL: $*"; exit 1; }
 export DEPLOY_TEST=1 DEPLOY_BASE_URL=http://127.0.0.1:8099 DEPLOY_LOG=/var/log/deploy-test.log
-D=/opt/release/deploy-release.sh
+D=/opt/release-src/deploy-release.sh
 wait_active() { local i; for i in $(seq 1 ${2:-30}); do systemctl is-active --quiet "$1" && return 0; sleep 1; done; return 1; }
 run() { out=$(bash -s -- "$@" < $D 2>&1); rc=$?; echo "$out" | sed 's/^/    /' | tail -${TAILN:-6}; return $rc; }
 ver() { head -n1 "$1/current/VERSION" | cut -d+ -f1; }

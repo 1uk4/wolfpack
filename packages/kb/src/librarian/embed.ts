@@ -6,7 +6,7 @@
  * fully derived/replayable from entries. Brute-force cosine in memory is the
  * right call at pack scale (hundreds–thousands of entries); no vector DB.
  *
- * Provisioned as part of adding the librarian wolf (infra/roles/ollama).
+ * Provisioned as part of adding the librarian wolf.
  */
 import {
   existsSync,

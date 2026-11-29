@@ -215,6 +215,7 @@ jobs:
         with:
           persist-credentials: false
       - name: stub tracer (hubd + workerd + stub wolfd, no secrets)
+        if: hashFiles('infra/tracer/run-tracer.sh') != ''
         run: infra/tracer/run-tracer.sh
       - name: upload tracer logs
         if: failure()

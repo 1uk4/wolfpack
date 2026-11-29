@@ -19,7 +19,7 @@ else
 fi
 mkdir -p "$OUT"
 IMG="wolfd-release-build:$ARCH"
-docker build --platform "$PLAT" -f infra/release/Dockerfile --build-arg RELEASE_VERSION="$VERSION" --build-arg WITH_CLI="$WITH_CLI" -t "$IMG" .
+docker build --platform "$PLAT" -f deploy/release/Dockerfile --build-arg RELEASE_VERSION="$VERSION" --build-arg WITH_CLI="$WITH_CLI" -t "$IMG" .
 CID=$(docker create --platform "$PLAT" "$IMG")
 trap 'docker rm -f "$CID" >/dev/null' EXIT
 FILE="$OUT/wolfd-$NAME-linux-$ARCH.tar.gz"

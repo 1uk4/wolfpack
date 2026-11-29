@@ -199,7 +199,7 @@ USAGE
     ((${#WOLF} <= 27)) || die "wolf name too long (max 27 chars: the Linux user wolf-<name> is limited to 32)" 2
     USR="wolf-$WOLF"; HOME_DIR="$HOME_ROOT/$USR"; UNIT="wolfd@$WOLF.service"
     REL="$HOME_DIR/release"; PREV="$HOME_DIR/release.prev"; ENVF="$HOME_DIR/.env"; SOCK="/run/wolfd-$WOLF/serve.sock"
-    id "$USR" >/dev/null 2>&1 </dev/null || die "no Linux user $USR (provision the wolf first: infra/wolves/provision-wolf.sh)"
+    id "$USR" >/dev/null 2>&1 </dev/null || die "no Linux user $USR (create the wolf user first)"
   else
     [ -z "$WOLF" ] || die "--wolf only applies to wolfd" 2
     SVC="$COMP.service"; OPT="$OPT_ROOT/wolfpack-$COMP"
@@ -213,10 +213,10 @@ USAGE
   local WOLVES_DIR="$OPT_ROOT/wolfpack-workerd-wolves"
   if [ "$COMP" != wolfd ] && ((!DRY)); then # deploy only upgrades: refuse a host that was never set up (first install is `setup.sh setup`, an owner step)
     if [ "$UNITSEL" != wolves ] && ! { [ -L "$OPT/current" ] && [ -e "$OPT/current" ]; }; then
-      die "no existing $COMP install ($OPT/current is missing): deploy only upgrades. First install: unpack the release and run 'bash $COMP/setup.sh setup' then 'install --bundle' yourself (see infra/release/README.md)"
+      die "no existing $COMP install ($OPT/current is missing): deploy only upgrades. First install: unpack the release and run 'bash $COMP/setup.sh setup' then 'install --bundle' yourself"
     fi
     if [ "$UNITSEL" != link ] && [ "$COMP" = workerd ]; then
-      [ -d "$WOLVES_DIR" ] || die "no existing workerd-wolves install ($WOLVES_DIR is missing): not set up (infra/wolves/README.md); use --unit link"
+      [ -d "$WOLVES_DIR" ] || die "no existing workerd-wolves install ($WOLVES_DIR is missing): not set up; use --unit link"
       [ -L "$WOLVES_DIR/current" ] || die "$WOLVES_DIR/current is not a symlink (expected releases/<id>); refusing to touch workerd-wolves"
       [ -e "$WOLVES_DIR/current" ] || die "$WOLVES_DIR/current is a dangling symlink; refusing to touch workerd-wolves"
     fi
@@ -453,8 +453,8 @@ USAGE
       for p in "$o" "$o/releases" "$live"; do [ "$(stat -c %u "$p" </dev/null)" = 0 ] || { log "$p is not root-owned"; return 1; }; done
       [ -f "$live/wolfd-unit.sh" ] && [ ! -L "$live/wolfd-unit.sh" ] || { log "no regular (non-symlink) wolfd-unit.sh in the live workerd-wolves release ($live); the release tarball does not ship it"; return 1; }
       got=$(sha256sum "$live/wolfd-unit.sh" </dev/null | cut -d' ' -f1)
-      if [ -n "$WUSHA" ] && [ "$got" != "$WUSHA" ]; then log "WARNING: the live wolfd-unit.sh (${got:0:12}…) differs from infra/wolves/wolfd-unit.sh (${WUSHA:0:12}…); it is carried over unchanged"
-      elif [ -z "$WUSHA" ]; then log "note: carrying wolfd-unit.sh ${got:0:12}… over unchanged; compare with sha256sum infra/wolves/wolfd-unit.sh"; fi
+      if [ -n "$WUSHA" ] && [ "$got" != "$WUSHA" ]; then log "WARNING: the live wolfd-unit.sh (${got:0:12}…) differs from the wolfd-unit.sh in the repo (${WUSHA:0:12}…); it is carried over unchanged"
+      elif [ -z "$WUSHA" ]; then log "note: carrying wolfd-unit.sh ${got:0:12}… over unchanged; compare with sha256sum of wolfd-unit.sh from the repo"; fi
       node=$(command -v node || true); [ -n "$node" ] || { log "node not found"; return 1; }
       rel="$o/releases/$(date -u +%Y%m%dT%H%M%SZ)-$ver"
       install -d -m 0755 "$rel" && install -m 0644 "$B/workerd.mjs" "$B/RUNBOOK.md" "$B/VERSION" "$rel/" && install -m 0755 "$live/wolfd-unit.sh" "$rel/" \

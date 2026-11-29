@@ -1,4 +1,4 @@
-# GENERATED from infra/wolves/wolfd@.service by infra/wolves/render-wolfd-service.sh (do not edit). Placeholders: @NAME@ wolf name, @USER@ wolf-<name>, @HOME@ its home, @RELEASE@ unpacked release dir, @MEMORY_MAX@ (default 700M).
+# GENERATED from a template unit (do not edit). Placeholders: @NAME@ wolf name, @USER@ wolf-<name>, @HOME@ its home, @RELEASE@ unpacked release dir, @MEMORY_MAX@ (default 700M).
 [Unit]
 Description=wolfd wolf @NAME@ (user @USER@)
 After=network-online.target

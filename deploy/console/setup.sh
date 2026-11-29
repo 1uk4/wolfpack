@@ -19,7 +19,7 @@ ENV_FILE=$ENV_DIR/console.env
 UNIT="$R"/etc/systemd/system/console.service
 POLKIT_RULE=/etc/polkit-1/rules.d/50-console-restart.rules
 ROLLBACK_UNIT="$R"/etc/systemd/system/wolfpack-rollback@.service
-# The console bundle's OWN copy of infra/release/deploy-release.sh: never the shared /usr/local/lib/wolfpack/deploy-release.sh other tools install.
+# The console bundle's OWN copy of deploy/release/deploy-release.sh: never the shared /usr/local/lib/wolfpack/deploy-release.sh other tools install.
 ROLLBACK_SCRIPT="$R"/usr/local/lib/wolfpack/console-rollback-release.sh
 KEEP_RELEASES=5
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -199,7 +199,7 @@ cmd_uninstall() {
     if user_exists; then run userdel "$USER_"; else echo "user $USER_ already gone"; fi
     if getent group "$GROUP_" >/dev/null 2>&1; then run groupdel "$GROUP_"; else echo "group $GROUP_ already gone"; fi
   else
-    echo "kept: $DATA_DIR, $ENV_FILE, user $USER_ (use --purge to remove). Remove the tailscale serve routes separately (deploy/tailscale/serve.sh off)."
+    echo "kept: $DATA_DIR, $ENV_FILE, user $USER_ (use --purge to remove). Remove the tailscale serve routes separately (see docs/self-hosting.md)."
   fi
 }
 

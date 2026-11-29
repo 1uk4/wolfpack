@@ -1,7 +1,7 @@
 /**
  * Where the pack runs (work-wolfpack-6imFEq7): a static map for the health modal. Data only; every line comes from the repo:
  *   sfo-01: deploy/hubd/RUNBOOK.md (Target state, backup section), deploy/console/RUNBOOK.md (env table),
- *           deploy/workerd/workerd.env.example, infra/wolves/README.md (units, Backups).
+ *           deploy/workerd/workerd.env.example.
  *   Mac:    scripts/stack.mjs (com.wolfpack.stack launchd agent, STACK_PORT default 7141), packages/workerd/src/proxy.ts
  *           (listens on 127.0.0.1 by default), packages/workerd/src/hub-config.ts + run.ts (~/.wolfpack/workerd: hub.json,
  *           kb-mirror/), README.md (log ~/wolves/local/logs/stack.log), scripts/dev-stack.mjs (dev:stack workerd 7151,
@@ -47,7 +47,7 @@ export const PACK_MAP: PackMapHost[] = [
 			{ name: "console data", path: "/var/lib/console/data (WOLFPACK_DATA_DIR)" },
 			{ name: "wolf homes", path: "/home/wolf-<name> (den/, wolf.yaml, agent/)" },
 		],
-		backups: "hub: tar of /var/lib/hubd with hubd stopped (deploy/hubd/RUNBOOK.md; hubd export does not work here). Wolves: per-wolf backup is a recommendation only (infra/wolves/README.md).",
+		backups: "hub: tar of /var/lib/hubd with hubd stopped (deploy/hubd/RUNBOOK.md; hubd export does not work here). Wolves: per-wolf backup is a recommendation only.",
 	},
 	{
 		host: "Mac",

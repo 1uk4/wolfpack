@@ -159,7 +159,6 @@ describe("durable task_done ship gate (confirm card)", () => {
     await answer(tw, (await tw.client.getThread(tw.home)).pendingCards![0].callId, true);
     await drain(tw);
     expect(holds[0]).toContain("Pre-ship UI checklist");
-    expect(holds[0]).toContain("390px");
     expect(ships[0]).toContain(`Shipped: ${ui.id}`);
     expect(ships[0]).toContain("Pre-ship UI checklist");
     expect(holds[1]).not.toContain("Pre-ship UI checklist");

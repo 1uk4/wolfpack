@@ -493,7 +493,7 @@ export default function createTasksExtension(
     for (const e of entries) raisedThisRound.set(`${ctx.conversationId}:${e.id}`, { title: e.title, at: now });
     const many = entries.length > 1;
     const idList = entries.map((e) => e.id).join(", ");
-    const checklist = touchesConsole(ctx.cwd, ctx.wolfName, entries.map((e) => e.title)) ? `\n${SHIP_UI_CHECKLIST}` : "";
+    const checklist = (await touchesConsole(ctx.cwd, ctx.wolfName, entries.map((e) => e.title))) ? `\n${SHIP_UI_CHECKLIST}` : "";
     return {
       hold: {
         content: [{
@@ -664,7 +664,7 @@ export default function createTasksExtension(
     if (verdict.ship.length && failed < verdict.ship.length) {
       const shippedTitles: string[] = [];
       for (const id of verdict.ship) shippedTitles.push((await findItem(id))?.item.title ?? id);
-      if (touchesConsole(ctx.cwd, ctx.wolfName, shippedTitles)) blocks.push(SHIP_UI_CHECKLIST);
+      if (await touchesConsole(ctx.cwd, ctx.wolfName, shippedTitles)) blocks.push(SHIP_UI_CHECKLIST);
     }
     if (verdict.notShipped.length) blocks.push(verdict.notShipped.map((id) => `Not shipped: ${id} (the user did not select it)`).join("\n"));
     return { content: [{ type: "text", text: blocks.join("\n\n") }], ...(failed && failed === verdict.ship.length ? { isError: true } : {}) };

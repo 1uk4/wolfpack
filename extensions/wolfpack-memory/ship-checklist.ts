@@ -1,33 +1,39 @@
 /**
- * The pre-ship UI checklist task_done shows for console work (standard: packages/agents/standards/verify-ui.md,
- * "Pre-ship UI checklist"). It never blocks a ship: it is text in the reply.
+ * The pre-ship UI checklist task_done shows for console work. It adds text only and never blocks a ship.
+ * The list itself lives in packages/agents/standards/verify-ui.md (section 7); the text here points to it.
  */
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
 
 export const SHIP_UI_CHECKLIST =
-  "Pre-ship UI checklist (apps/console): in your report, say in one line each that you checked: " +
-  "phone 390px (no sideways scroll, composer visible); light and dark; 44px tap targets; loading, empty and error states; " +
-  "no stale state after an action; copy and icons (lucide-react only); sibling surfaces got the same fix. " +
-  "Name any you skipped and why. Details: packages/agents/standards/verify-ui.md.";
+  "Pre-ship UI checklist (apps/console work): before you report done, state for each item in packages/agents/standards/verify-ui.md section 7 that you checked it, or why you skipped it.";
 
-const git = (cwd: string, args: string[]): string => {
+const git = async (cwd: string, args: string[]): Promise<string> => {
   try {
-    return execFileSync("git", args, { cwd, encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] });
+    return (await run("git", args, { cwd, encoding: "utf8", timeout: 3000 })).stdout;
   } catch {
     return "";
   }
 };
 
 /**
- * True when the thread's worktree changed apps/console against its base (the wolf's home branch), committed or not.
- * A thread that ships by id from elsewhere has no such diff, so a title naming the console counts too.
+ * True when a task title names the console, or the thread's worktree changed apps/console against its base.
+ *
+ * Known limits (the text is advice, so both are acceptable):
+ * - The title rule `\bconsole\b` also matches "web console" or "browser console" work that is not apps/console.
+ * - The base is origin/wolf/<wolf> (else the local wolf/<wolf>). A stale origin ref can make unrelated, already
+ *   merged console commits look like this thread's diff (false positive).
+ * - A git failure or the 3 s timeout reads as "no console change" (false); the checklist is then simply not shown.
+ * Git only runs when no title matched.
  */
-export function touchesConsole(cwd: string, wolfName: string, titles: string[]): boolean {
+export async function touchesConsole(cwd: string, wolfName: string, titles: string[]): Promise<boolean> {
   if (titles.some((t) => /\bconsole\b/i.test(t))) return true;
   for (const base of [`origin/wolf/${wolfName}`, `wolf/${wolfName}`]) {
-    const mb = git(cwd, ["merge-base", "HEAD", base]).trim();
+    const mb = (await git(cwd, ["merge-base", "HEAD", base])).trim();
     if (!mb) continue;
-    return git(cwd, ["diff", "--name-only", mb, "--", "apps/console"]).trim() !== "";
+    return (await git(cwd, ["diff", "--name-only", mb, "--", "apps/console"])).trim() !== "";
   }
   return false;
 }

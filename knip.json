@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    "apps/console": {
+      "entry": ["public/worklets/*.js"]
+    },
+    "apps/desktop": {
+      "entry": ["electron/setup/setup.js"]
+    },
+    "extensions/wolfpack-telegram": {
+      "entry": ["index.ts", "unified.ts"]
+    }
+  }
+}

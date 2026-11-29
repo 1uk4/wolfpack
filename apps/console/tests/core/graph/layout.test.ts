@@ -31,6 +31,14 @@ describe("incrementalLayout", () => {
 		}
 	});
 
+	it("settle output leaves no node on the home icon, even when stored positions sit on home", () => {
+		const nodes = ["a", "b", "c", "d"].map(node);
+		const edges = [edge("a", "b"), edge("b", "c"), edge("c", "d")];
+		const previous = new Map<string, Position>(nodes.map((n, i) => [n.id, { x: i * 4, y: i * 2 }]));
+		const out = incrementalLayout(nodes, edges, previous);
+		const inside = [...out].filter(([, p]) => Math.hypot(p.x, p.y) <= 17).map(([id]) => id);
+		assert.deepEqual(inside, []);
+	});
 	it("rest state is stable: a re-settle with nothing new barely moves nodes", () => {
 		const nodes = ["a", "b", "c", "d", "e"].map(node);
 		const edges = [edge("a", "b"), edge("b", "c"), edge("c", "d"), edge("d", "e"), edge("a", "e")];

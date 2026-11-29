@@ -71,6 +71,8 @@ import {
 	CLUSTER_PULL_STRENGTH,
 	GROUP_PULL_STRENGTH,
 	createGraphSimulation,
+	settleAroundHome,
+	homeClearRadius,
 	routeFilteredEdges,
 	routeDepSprings,
 	routeLinkSet,
@@ -922,6 +924,22 @@ export class GraphCanvasRenderer {
 			if (n.y > maxY) maxY = n.y;
 		}
 		this.worldBBox = { minX, maxX, minY, maxY };
+		if (this.clearHomeDisc(data)) {
+			minX = Infinity;
+			minY = Infinity;
+			maxX = -Infinity;
+			maxY = -Infinity;
+			for (const n of data.nodes) {
+				if (n.x < minX) minX = n.x;
+				if (n.y < minY) minY = n.y;
+				if (n.x > maxX) maxX = n.x;
+				if (n.y > maxY) maxY = n.y;
+			}
+			this.worldBBox = { minX, maxX, minY, maxY };
+			const positions: Record<string, Position> = {};
+			for (const n of data.nodes) positions[n.id] = { x: n.x, y: n.y };
+			this.callbacks.onCommit(positions);
+		}
 		this.validateRestoredCamera();
 		if (!this.hasFit && data.nodes.length > 0) this.fit();
 		// The camera may be user-restored (constructor initialCamera) — the
@@ -1309,6 +1327,23 @@ export class GraphCanvasRenderer {
 		if (this.destroyed) return;
 		this.overlayDirty = true;
 		this.schedule();
+	}
+
+	/** The home disc the overlay draws: centre = the bbox centre (host.center()), radius = icon + gap at the fit zoom, in world units.
+	 *  NOT the origin: the stored layout is only re-centred when far off, so the drawn home is usually elsewhere. */
+	private homeDisc(bb: { minX: number; maxX: number; minY: number; maxY: number }): { x: number; y: number; radius: number } {
+		const w = this.canvas.clientWidth;
+		const h = this.canvas.clientHeight;
+		const k = w >= 10 && h >= 10 ? fitTransform(bb, w, h, 40).k : this.kFit;
+		return { x: (bb.minX + bb.maxX) / 2, y: (bb.minY + bb.maxY) / 2, radius: homeClearRadius(k) };
+	}
+
+	/** Gently settle KB and work nodes away from home (soft repeller) at load (the live sim only runs on drag, and the hub's cached settle
+	 *  never saw this home). True when anything moved. */
+	private clearHomeDisc(data: CanvasData): boolean {
+		if (!this.worldBBox) return false;
+		const d = this.homeDisc(this.worldBBox);
+		return settleAroundHome(data.nodes as unknown as LayoutNode[], d, d.radius);
 	}
 
 	/** Bounding radius of all nodes about the graph's centre, for the wolves' free roam. Cached per base graph (nodeById identity). */
@@ -1993,6 +2028,7 @@ export class GraphCanvasRenderer {
 			// drag/reheat, never on load, so a settled layout is not moved or
 			// re-committed by this.
 			gravity: { x: 0, y: 0, strength: t.gravity },
+			homeRepel: this.worldBBox ? this.homeDisc(this.worldBBox) : undefined,
 			alphaDecay: LIVE_ALPHA_DECAY,
 			velocityDecay: t.velocityDecay,
 			chargeStrength: t.chargeStrength,

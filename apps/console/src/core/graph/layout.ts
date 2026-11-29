@@ -35,6 +35,9 @@ import {
 import type { Position } from "../contracts.ts";
 import { seededRandom } from "../thread/question-core.ts";
 import { DEP_SPRING_STRENGTH } from "./dep-palette.ts";
+import { HOME_CLEAR_RADIUS, homeRepelForce, settleAroundHome } from "./home-repel.ts";
+
+export { HOME_CLEAR_RADIUS };
 
 /** A node the d3 simulation mutates (x/y/vx/vy; fx/fy = pinned). */
 export interface LayoutNode extends SimulationNodeDatum {
@@ -81,6 +84,8 @@ export interface SimOptions {
 	/** Center-of-mass gravity: pulls loose components inward. Weak —
 	 *  anchors, not gravity, hold the evolved layout's frame. */
 	gravity?: { x: number; y: number; strength: number };
+	/** Soft repeller at home: pushes KB and work nodes away within this radius (see home-repel.ts). Absent = off. */
+	homeRepel?: { x: number; y: number; radius: number };
 	/** Alpha decay per tick — higher = snappier settle. The merge settle
 	 *  uses d3's default 0.0228 (~300 ticks); the live sim passes ~0.05. */
 	alphaDecay?: number;
@@ -396,6 +401,11 @@ export function createGraphSimulation(
 			});
 		}
 	}
+	// Registered LAST so it sees the velocity every other force has added this tick.
+	if (options.homeRepel) {
+		const h = options.homeRepel;
+		sim.force("homeRepel", homeRepelForce(nodes, h.x, h.y, h.radius));
+	}
 	return sim;
 }
 
@@ -564,6 +574,7 @@ export function incrementalLayout(
 	});
 
 	const sim = createGraphSimulation(simNodes, edges, {
+		homeRepel: { x: ORIGIN.x, y: ORIGIN.y, radius: HOME_CLEAR_RADIUS },
 		depSprings: options.depSprings,
 		linkLengths: options.linkLengths,
 		gravity: {
@@ -622,6 +633,8 @@ export function incrementalLayout(
 		}
 	}
 
+	// The anchor re-blend can drag a node back toward its stored spot, on top of home: one smooth monotone push (no projection).
+	settleAroundHome(simNodes, ORIGIN, HOME_CLEAR_RADIUS);
 	const out = new Map<string, Position>();
 	for (const n of simNodes) out.set(n.id, { x: n.x ?? 0, y: n.y ?? 0 });
 	return out;

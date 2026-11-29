@@ -3,7 +3,7 @@
  * Old links (?wolf=<hostId>/<name>&wolfTab=<tab>, wolfTab=overview meaning models) and a ?view=prompt:<id> on a non-prompts path
  * are redirected by wolfRedirect to the honest path; every other query param is kept. Pure.
  */
-export const WOLF_TABS = ["appearance", "models", "behaviour", "access", "yaml", "prompts"] as const;
+const WOLF_TABS = ["appearance", "models", "behaviour", "access", "yaml", "prompts"] as const;
 export type WolfTabId = (typeof WOLF_TABS)[number];
 export interface WolfPath { hostId: string; name: string; tab: WolfTabId }
 export const DEFAULT_WOLF_TAB: WolfTabId = "models";

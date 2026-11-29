@@ -15,7 +15,7 @@ import { CURRENT_SETTINGS_VERSION, type AppearanceSettings, type UserSettings } 
 
 const BTN = "min-h-11 rounded-sm border border-border px-3 font-ui text-sm transition-colors hover:bg-accent disabled:opacity-40 md:min-h-8";
 
-export function MacAppGroups({ bridge }: { bridge: AppBridge }) {
+function MacAppGroups({ bridge }: { bridge: AppBridge }) {
 	const [paths, setPaths] = useState<{ state: string; wolves: string; logs?: string } | null>(null);
 	const [login, setLogin] = useState<{ openAtLogin: boolean; needsApproval: boolean } | null>(null);
 	const [copied, setCopied] = useState<string | null>(null);

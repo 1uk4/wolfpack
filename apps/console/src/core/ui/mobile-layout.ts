@@ -5,7 +5,7 @@
  */
 
 /** Tailwind's `md`: the same number the CSS (`md:` variants and the @media block in globals.css) uses. */
-export const MOBILE_BREAKPOINT = 768;
+const MOBILE_BREAKPOINT = 768;
 
 /** matchMedia query that is true on a phone-sized viewport. */
 export const MOBILE_QUERY = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`;
@@ -30,7 +30,7 @@ export function initialListOpen(mobile: boolean, stored: string | null, path = "
 
 /** Smallest gap between the layout height and the visualViewport that counts as an open on-screen keyboard. iOS keyboards are 250px+;
  *  a smaller gap is browser chrome / a stale value left after the keyboard closed, and must not shrink the shell. */
-export const KEYBOARD_MIN_GAP = 150;
+const KEYBOARD_MIN_GAP = 150;
 
 /** The tallest viewport seen at the current width. In the iOS home-screen app the keyboard can shrink innerHeight together with the
  *  visualViewport (no gap between them), so the gap alone never shows it; the drop from the tallest height does. A width change

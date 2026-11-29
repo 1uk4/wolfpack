@@ -128,7 +128,7 @@ export interface CanvasEdge {
 
 /** One cluster region: member node ids, its label (or null) and its tint
  *  ("#rrggbb", the domain hue). */
-export interface CanvasCluster {
+interface CanvasCluster {
 	id: string;
 	label: string | null;
 	members: string[];
@@ -146,7 +146,7 @@ export interface CanvasGroup {
 
 /** Theme colors, resolved to #rrggbb by the caller (canvas wants hex,
  *  and the renderer must not read CSS itself). */
-export interface CanvasColors {
+interface CanvasColors {
 	node: string;
 	edge: string;
 	label: string;
@@ -307,7 +307,7 @@ const DRAG_ALPHA_TARGET = 0.3; // d3-drag's own reheat constant
 const SIM_SETTLE_ALPHA = 0.005; // below this, the sim counts as settled
 const ROUTE_REHEAT_ALPHA = 0.3; // gentle reheat on route select/deselect (a drag's own level)
 /** Nodes, edges and labels that do not match the search draw at this opacity. */
-export const SEARCH_DIM = 0.2;
+const SEARCH_DIM = 0.2;
 const REST_DIM = 0.3; // the rest of the map while a route is selected
 const COMMIT_DEBOUNCE_MS = 250; // settle → ledger PUT delay (new drags cancel)
 

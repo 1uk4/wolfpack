@@ -37,7 +37,7 @@ const titleOf = (data: unknown): string | undefined => {
 };
 
 /** Oldest first by recency, as syncObjectPins expects. */
-export function toSyncObjects(objects: readonly StripObject[]): SyncObject[] {
+function toSyncObjects(objects: readonly StripObject[]): SyncObject[] {
 	return [...objects]
 		.sort((a, b) => (a.recency ?? 0) - (b.recency ?? 0))
 		.map((o) => {

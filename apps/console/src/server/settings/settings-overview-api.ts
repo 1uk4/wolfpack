@@ -63,7 +63,7 @@ function piDurableText(wolves: WolfSettings[]): string | null {
 	return null;
 }
 
-export function compactionPrompts(wolves: WolfSettings[] = []): CompactionPromptInfo[] {
+function compactionPrompts(wolves: WolfSettings[] = []): CompactionPromptInfo[] {
 	return [
 		{
 			id: "pi-durable-summarizer",

@@ -11,7 +11,7 @@
 import { THREAD_COLORS, THREAD_COLOR_KEYS, type ThreadColor } from "@wolfpack/protocol";
 import { accentForeground, threadColor } from "./thread-color.ts";
 
-export interface WolfColorPair {
+interface WolfColorPair {
 	/** A faint background colour (low alpha), meant to be layered over the page background. */
 	tint: string;
 	/** A solid colour for borders, dots and highlights. */

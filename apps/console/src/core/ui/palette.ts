@@ -14,7 +14,7 @@ import { threadHref, threadLabel } from "../thread/thread-adapter.ts";
 export type PaletteKind = "command" | "wolf" | "thread" | "entry" | "work";
 
 /** The commands that are not plain navigation. */
-export type PaletteCommandId = "switch-model" | "consolidate" | "promote";
+type PaletteCommandId = "switch-model" | "consolidate" | "promote";
 
 export interface PaletteItem {
 	/** Unique across the palette (also the cmdk row value). */
@@ -36,9 +36,9 @@ export interface PaletteItem {
 }
 
 /** Display order of the groups. */
-export const PALETTE_GROUPS: readonly PaletteKind[] = ["command", "wolf", "thread", "entry", "work"];
+const PALETTE_GROUPS: readonly PaletteKind[] = ["command", "wolf", "thread", "entry", "work"];
 
-export const PALETTE_GROUP_LABELS: Record<PaletteKind, string> = {
+const PALETTE_GROUP_LABELS: Record<PaletteKind, string> = {
 	command: "Commands",
 	wolf: "Wolves",
 	thread: "Threads",
@@ -49,7 +49,7 @@ export const PALETTE_GROUP_LABELS: Record<PaletteKind, string> = {
 /** Per-group caps. An empty query is a menu, not a search: the big KB
  *  groups stay hidden until the user types. */
 export const PALETTE_CAPS: Record<PaletteKind, number> = { command: 8, wolf: 6, thread: 8, entry: 8, work: 8 };
-export const PALETTE_EMPTY_CAPS: Record<PaletteKind, number> = { command: 8, wolf: 5, thread: 5, entry: 0, work: 0 };
+const PALETTE_EMPTY_CAPS: Record<PaletteKind, number> = { command: 8, wolf: 5, thread: 5, entry: 0, work: 0 };
 
 export interface PaletteGroup {
 	kind: PaletteKind;
@@ -135,12 +135,12 @@ export function graphItems(nodes: readonly KbGraphNode[]): PaletteItem[] {
 
 /** Weight of a match that only lands via keywords (hidden text such as an
  *  entry summary) relative to a label/hint match. */
-export const KEYWORD_WEIGHT = 0.4;
+const KEYWORD_WEIGHT = 0.4;
 
 /** Score one item: label + hint at full weight; when they miss, the whole
  *  haystack (keywords included) at KEYWORD_WEIGHT, so a summary hit never
  *  outranks a title hit. null = no match. */
-export function scoreItem(query: string, item: PaletteItem): number | null {
+function scoreItem(query: string, item: PaletteItem): number | null {
 	const primary = fuzzyScore(query, item.label, item.hint ?? "");
 	if (primary !== null) return primary;
 	if (!item.keywords?.length) return null;

@@ -363,14 +363,14 @@ export function toneOf(s: HealthStatus): Tone {
 const RANK: Record<Tone, number> = { green: 0, grey: 1, amber: 2, red: 3 };
 
 /** "Hub", the workerd unit id as is, a wolf's bare name. */
-export function linkName(l: Pick<HealthLink, "id" | "kind">): string {
+function linkName(l: Pick<HealthLink, "id" | "kind">): string {
 	if (l.kind === "hubd") return "Hub";
 	if (l.kind === "wolfd") return l.id.replace(/^wolfd@/, "");
 	return l.id;
 }
 
 const STATUS_WORD: Record<HealthStatus, string> = { ok: "ok", degraded: "slow", recovering: "recovering…", down: "down", frozen: "frozen", restarting: "restarting…", unknown: "unknown" };
-export const statusWord = (s: HealthStatus): string => STATUS_WORD[s];
+const statusWord = (s: HealthStatus): string => STATUS_WORD[s];
 
 const ERROR_TEXT: Record<string, string> = {
 	timeout: "No answer in time (hung or overloaded)",
@@ -496,7 +496,7 @@ export function updateOutcome(status: number, retryAfter: string | null, body?: 
 export const BACK_MS = 10_000;
 
 /** True when the link turned ok within BACK_MS after being anything else. */
-export function isBack(l: Pick<HealthLink, "status" | "history">, now: number): boolean {
+function isBack(l: Pick<HealthLink, "status" | "history">, now: number): boolean {
 	if (l.status !== "ok" || l.history.length < 2) return false;
 	const last = l.history[l.history.length - 1]!;
 	return last.status === "ok" && now - Date.parse(last.at) < BACK_MS;

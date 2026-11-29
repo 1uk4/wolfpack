@@ -51,7 +51,7 @@ type SimLink = SimulationLinkDatum<LayoutNode>;
  *  `off`: the free layout (the default). */
 export type DepthAnchorMode = "off" | "vertical" | "radial";
 
-export interface DepthAnchor {
+interface DepthAnchor {
 	mode: DepthAnchorMode;
 	/** Anchor pull toward the level (same units as clusterPull). */
 	strength: number;

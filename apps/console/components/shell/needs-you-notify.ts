@@ -11,15 +11,15 @@ import { desktopBridge } from "@/components/shell/sidebar";
  * without both, nothing fires. A click focuses the tab and navigates.
  */
 
-export const NOTIFY_PREF_KEY = "wolfpack:notify-needs-you";
+const NOTIFY_PREF_KEY = "wolfpack:notify-needs-you";
 
 const webSupported = (): boolean => typeof window !== "undefined" && typeof Notification !== "undefined";
 
 /** True inside the Electron shell (its preload exposes `notify`). */
-export const isDesktopNotify = (): boolean => typeof window !== "undefined" && typeof desktopBridge()?.notify === "function";
+const isDesktopNotify = (): boolean => typeof window !== "undefined" && typeof desktopBridge()?.notify === "function";
 
 /** The toggle is only offered in a browser that can show notifications. */
-export const canToggleBrowserNotify = (): boolean => !isDesktopNotify() && webSupported();
+const canToggleBrowserNotify = (): boolean => !isDesktopNotify() && webSupported();
 
 /** The browser toggle's state: unsupported (hidden), off, on, or blocked by the browser's permission. */
 export type BrowserNotifyState = "unsupported" | "off" | "on" | "denied";
@@ -30,7 +30,7 @@ export function browserNotifyState(): BrowserNotifyState {
 	return browserNotifyEnabled() ? "on" : "off";
 }
 
-export function browserNotifyEnabled(): boolean {
+function browserNotifyEnabled(): boolean {
 	if (!webSupported()) return false;
 	try {
 		return localStorage.getItem(NOTIFY_PREF_KEY) === "1" && Notification.permission === "granted";

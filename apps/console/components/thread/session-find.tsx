@@ -1,8 +1,8 @@
 "use client";
 
 
-export const SESSION_FIND_HIGHLIGHT = "wp-session-find";
-export const SESSION_FIND_ACTIVE_HIGHLIGHT = "wp-session-find-active";
+const SESSION_FIND_HIGHLIGHT = "wp-session-find";
+const SESSION_FIND_ACTIVE_HIGHLIGHT = "wp-session-find-active";
 
 /** ::highlight() rules live OUTSIDE globals.css on purpose: the PostCSS/
  *  Tailwind v4 pipeline rejects the Custom Highlight pseudo-element as a

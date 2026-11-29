@@ -20,7 +20,7 @@ const META_REFRESH = /<meta\b[^>]*\bhttp-equiv\s*=\s*["']?\s*refresh\b[^>]*>/gi;
  * thing in the document; prepending a doctype and the meta means author markup (its own head, metas, scripts) can never come first.
  * An author `<!doctype>` or `<head>` after ours is tolerated by the parser, and a second CSP can only tighten the policy.
  */
-export function buildSrcdoc(html: string): string {
+function buildSrcdoc(html: string): string {
 	return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">${html.replace(META_REFRESH, "")}`;
 }
 
@@ -34,7 +34,7 @@ export function frameSandbox(html: string): string {
 
 type State = { phase: "loading" } | { phase: "nowolf" } | { phase: "navigated" } | { phase: "ready"; html: string } | { phase: "error"; status: number | null; outdated?: boolean };
 
-export const frameUrl = (wolf: string, path: string) => `/api/wolves/${encodeURIComponent(wolf)}/frame-file?path=${encodeURIComponent(path)}`;
+const frameUrl = (wolf: string, path: string) => `/api/wolves/${encodeURIComponent(wolf)}/frame-file?path=${encodeURIComponent(path)}`;
 
 /** Kind "frame": a workspace HTML file in a sandboxed iframe. Frames send no messages to the console: there is no message listener. */
 export function FrameViewRenderer({ descriptor, wolf = "", onTitle }: ViewRendererProps) {

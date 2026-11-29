@@ -6,8 +6,8 @@ import { agentName, branchShortId, buildMoments, candidateWorkIds, collapseRows,
 
 const LANE_H = 22;
 /** Lane-label column widths: the card, and the large view. */
-export const CARD_LABEL_W = 150;
-export const LARGE_LABEL_W = 200;
+const CARD_LABEL_W = 150;
+const LARGE_LABEL_W = 200;
 /** The card's whole SVG is fitted to about this width (the axis is compressed, never stretched). */
 export const CARD_FIT_W = 600;
 const CHAR_PX = 6.6;

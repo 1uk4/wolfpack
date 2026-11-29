@@ -22,7 +22,7 @@ import { CONFIDENCE_STOPS } from "@/src/core";
  */
 
 /** The six-step ramp (owner ruling): 0 red → 100 emerald, indexed by stop. */
-export const CONFIDENCE_COLORS: readonly string[] = [
+const CONFIDENCE_COLORS: readonly string[] = [
 	"#ef4444", // 0
 	"#f97316", // 30
 	"#eab308", // 50
@@ -32,7 +32,7 @@ export const CONFIDENCE_COLORS: readonly string[] = [
 ];
 
 /** The rail's paint for a stop value (0–100). */
-export function confidenceRailStyle(value: number): CSSProperties {
+function confidenceRailStyle(value: number): CSSProperties {
 	const color = CONFIDENCE_COLORS[CONFIDENCE_STOPS.indexOf(value)] ?? CONFIDENCE_COLORS[2]!;
 	return {
 		backgroundColor: "#0f141a",

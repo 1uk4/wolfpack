@@ -96,7 +96,7 @@ export function hideTaskPin(threadId: string, boundItem: string | undefined) {
 }
 
 /** Header control: bring the chip back (clearing the hidden mark). */
-export function showTaskPin(threadId: string, bound: string) {
+function showTaskPin(threadId: string, bound: string) {
 	const { [threadId]: _drop, ...rest } = read();
 	write(rest);
 	pin(threadId, { kind: "task", id: "task", title: bound, pinnedBy: "agent" });

@@ -33,7 +33,7 @@ function priceLabel(cost: ModelCatalogEntry["cost"]): string {
  *  language) — the same fuzzy-search + arrow-walk + Enter machine over
  *  the pi-ai provider table. Rows read: provider label, its env var in
  *  quiet mono on the right. */
-export function ProviderMenuList({
+function ProviderMenuList({
 	providers,
 	onPick,
 }: {

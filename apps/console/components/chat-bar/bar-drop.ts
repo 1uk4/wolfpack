@@ -12,7 +12,7 @@ type Sink = (files: File[]) => void;
 let sink: { fn: Sink; docked: boolean } | null = null;
 
 /** The composer says where dropped files go while it is mounted (null on unmount). `docked`: the bar is the thread page's composer. */
-export function registerBarDropSink(fn: Sink | null, docked = false): void {
+function registerBarDropSink(fn: Sink | null, docked = false): void {
 	sink = fn ? { fn, docked } : null;
 }
 

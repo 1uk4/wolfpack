@@ -10,7 +10,7 @@ import type { WorkRecordResponse } from "../kb/kb.ts";
 export const GRAPH_PANE_WIDTH_KEY = "wolfpack.graph.pane-width.v1";
 export const PANE_MIN_WIDTH = 280;
 export const PANE_MAX_WIDTH = 720;
-export const PANE_DEFAULT_WIDTH = 380;
+const PANE_DEFAULT_WIDTH = 380;
 /** The pane never takes more than this share of the viewport. */
 const PANE_MAX_SHARE = 0.7;
 
@@ -47,7 +47,7 @@ export interface PaneWork {
 	truncated: boolean;
 }
 
-export const LOG_SHOWN = 10;
+const LOG_SHOWN = 10;
 
 export function paneWork(item: WorkRecordResponse): PaneWork {
 	return {

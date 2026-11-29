@@ -13,7 +13,7 @@ import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /** A section block: pronounced mono heading + content. */
-export function SettingsSection({
+function SettingsSection({
 	title,
 	hint,
 	children,

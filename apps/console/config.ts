@@ -38,7 +38,7 @@ export const PATHS = {
 // .env stays for secrets (API keys) only. What remains here are ENGINE
 // CONSTRUCTION FACTS: the thinking-level scale and the default order.
 
-export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
 /** The graph's stored node positions: a plain JSON map nodeId → {x,y}
  *  (src/core/graph/graph-persistence.ts). The console's own store; the KB is

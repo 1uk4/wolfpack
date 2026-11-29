@@ -63,7 +63,7 @@ export function normalizeHex(value: unknown): string | null {
 }
 
 /** HSL (h 0–360, s/l 0–1) → "#rrggbb". */
-export function hslToHex(h: number, s: number, l: number): string {
+function hslToHex(h: number, s: number, l: number): string {
 	const k = (n: number) => (n + h / 30) % 12;
 	const a = s * Math.min(l, 1 - l);
 	const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
@@ -90,11 +90,11 @@ export function hexToHsl(hex: string): { h: number; s: number; l: number } {
 
 /** How much darker (HSL lightness points, 0–1) the Factory sub-halo is than
  *  its domain's hue. Tuning knob for the work-item glow. */
-export const FACTORY_SHADE_LIGHTNESS_DROP = 0.25;
+const FACTORY_SHADE_LIGHTNESS_DROP = 0.25;
 
 /** How much lighter the KB (domain/section) regions are than the domain's hue,
  *  so KB and work regions read as clearly different shades. */
-export const KB_SHADE_LIGHTNESS_RAISE = 0.12;
+const KB_SHADE_LIGHTNESS_RAISE = 0.12;
 
 /** The Factory sub-halo tint: the domain's hue and saturation at a lower
  *  lightness (so it reads as a sub-region of the domain's colour region). */
@@ -130,7 +130,7 @@ export function domainColors(graph: Pick<KbGraph, "domains" | "nodes">): Map<str
 
 // ─── Node style ─────────────────────────────────────────────────────────────
 
-export type NodeShape = "disc" | "ring";
+type NodeShape = "disc" | "ring";
 
 /** How the renderer draws one node (the renderer learns ring + dim, no new
  *  shapes). */
@@ -162,7 +162,7 @@ export const WORK_RING_WEIGHT: Readonly<Record<string, number>> = {
 };
 const DEFAULT_RING_WEIGHT = 0.25;
 /** Outline weight of a shipped feature (ready to graduate). */
-export const READY_RING_WEIGHT = 0.55;
+const READY_RING_WEIGHT = 0.55;
 
 /** Display text for a stage: a shipped feature reads "ready to graduate". */
 export function stageLabel(stage: string, workKind?: string): string {
@@ -218,7 +218,7 @@ export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind">
 }
 
 /** The node's fill colour: its domain's hue (matches the region glow). */
-export function nodeColor(node: Pick<KbGraphNode, "domain">, colors: ReadonlyMap<string, string>): string {
+function nodeColor(node: Pick<KbGraphNode, "domain">, colors: ReadonlyMap<string, string>): string {
 	return (node.domain && colors.get(node.domain)) || NEUTRAL_NODE_COLOR;
 }
 
@@ -343,7 +343,7 @@ export function factorySprings(
 // ─── Canvas data ────────────────────────────────────────────────────────────
 
 /** One node as the renderer draws it (position added by the view). */
-export interface KbCanvasNode extends NodeStyle {
+interface KbCanvasNode extends NodeStyle {
 	id: string;
 	label: string;
 	color: string;
@@ -372,7 +372,7 @@ export interface KbCanvasData {
 	groups: KbCanvasGroup[];
 }
 
-export interface KbCanvasGroup {
+interface KbCanvasGroup {
 	id: string;
 	label: string;
 	color: string;
@@ -382,7 +382,7 @@ export interface KbCanvasGroup {
 }
 
 /** The saved groups resolved against this graph: groups whose domains are not in it are dropped; the colour defaults to the first domain's hue. */
-export function canvasGroups(graph: Pick<KbGraph, "nodes" | "domains">, state: GraphGroups, colors: ReadonlyMap<string, string> = domainColors(graph)): KbCanvasGroup[] {
+function canvasGroups(graph: Pick<KbGraph, "nodes" | "domains">, state: GraphGroups, colors: ReadonlyMap<string, string> = domainColors(graph)): KbCanvasGroup[] {
 	const out: KbCanvasGroup[] = [];
 	for (const g of state.groups) {
 		const parts = g.domains.map((d) => graph.nodes.filter((n) => n.domain === d).map((n) => n.id)).filter((p) => p.length > 0);
@@ -395,7 +395,7 @@ export function canvasGroups(graph: Pick<KbGraph, "nodes" | "domains">, state: G
 
 /** Work depth along the hierarchy from the Factory (factory 1, top-level work 2, …).
  *  Only work nodes are returned; unreachable ones (cycles, orphans) are absent. */
-export function workDepths(
+function workDepths(
 	nodes: ReadonlyArray<Pick<KbGraphNode, "id" | "kind">>,
 	edges: ReadonlyArray<{ from: string; to: string }>,
 ): Map<string, number> {
@@ -416,7 +416,7 @@ export function workDepths(
 }
 
 /** Rest length for every parent → child link whose child is a work node. */
-export function workLinkLengths(
+function workLinkLengths(
 	nodes: ReadonlyArray<Pick<KbGraphNode, "id" | "kind">>,
 	edges: ReadonlyArray<{ from: string; to: string }>,
 ): Map<string, number> {
@@ -595,7 +595,7 @@ export interface NodeCard {
 export function entryIdOfNode(nodeId: string): string | null {
 	return nodeId.startsWith("ent:") && nodeId.length > 4 ? nodeId.slice(4) : null;
 }
-export function workIdOfNode(nodeId: string): string | null {
+function workIdOfNode(nodeId: string): string | null {
 	return nodeId.startsWith("work:") && nodeId.length > 5 ? nodeId.slice(5) : null;
 }
 

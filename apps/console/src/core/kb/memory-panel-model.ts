@@ -12,7 +12,7 @@ import { providersByCapability } from "@wolfpack/protocol/providers";
 import { cellOf, type KeyMachine } from "../pack/keys-model.ts";
 
 /** One task under a feature in the memory tree. */
-export interface TreeTaskRow { id: string; title: string; stage?: string; pending: number; archived: number }
+interface TreeTaskRow { id: string; title: string; stage?: string; pending: number; archived: number }
 export type MemoryTreeRow =
 	| { kind: "feature"; id: string; title: string; stage?: string; pending: number; archived: number; own: { pending: number; archived: number }; tasks: TreeTaskRow[] }
 	| { kind: "other"; id: string; pending: number; archived: number }
@@ -141,7 +141,7 @@ export function bannerOf(status: Pick<MemoryStatus, "state" | "reason">): Memory
 }
 
 /** Consolidate/promote only make sense when memory runs. */
-export const memoryActive = (status: Pick<MemoryStatus, "state"> | null): boolean =>
+const memoryActive = (status: Pick<MemoryStatus, "state"> | null): boolean =>
 	status !== null && (status.state === "live" || status.state === "sandbox");
 
 // ─── Pool ────────────────────────────────────────────────────────────────────
@@ -223,7 +223,7 @@ export function destinationLabel(t: Target | undefined, workTitles: Readonly<Rec
  * True when the event came out of this thread. Only events from the wolf's HOME conversation carry a
  * threadId; pool-level events (consolidate, promote) and other conversations' events have none and are not the thread's.
  */
-export const eventInThread = (e: MemoryEventFrame, threadId: string): boolean => str((e as Record<string, unknown>).threadId) === threadId;
+const eventInThread = (e: MemoryEventFrame, threadId: string): boolean => str((e as Record<string, unknown>).threadId) === threadId;
 
 /** An observation_captured event of this thread → a feed item (caller supplies the unique key); anything else → null. */
 export function feedItemOf(e: MemoryEventFrame, threadId: string, key: string, workTitles?: Readonly<Record<string, string>>): FeedItem | null {
@@ -301,7 +301,7 @@ export function settlePromotePost(s: PromoteState, next: PromoteState): PromoteS
 }
 
 export const promoteBusy = (s: PromoteState): boolean => s.phase === "starting" || s.phase === "running";
-export const promoteTerminal = (s: PromoteState): boolean => s.phase === "finished" || s.phase === "failed";
+const promoteTerminal = (s: PromoteState): boolean => s.phase === "finished" || s.phase === "failed";
 
 export function promoteLine(s: PromoteState): string | null {
 	switch (s.phase) {
@@ -318,7 +318,7 @@ export function promoteLine(s: PromoteState): string | null {
 	}
 }
 
-export const MEMORY_NEEDS_KEY_NOTE = "Add a key in Pack → Keys to use memory";
+const MEMORY_NEEDS_KEY_NOTE = "Add a key in Pack → Keys to use memory";
 
 /**
  * Consolidate and Promote are hidden only when the keys response says chat needs a key on every listed machine.
@@ -419,7 +419,7 @@ export interface PoolObservation {
 	blockedMessage?: string;
 }
 
-export type BlockedCause = "work-api-unavailable" | "consolidation-failed" | "forbidden";
+type BlockedCause = "work-api-unavailable" | "consolidation-failed" | "forbidden";
 
 /** One row of the grouped list: the den, or a work item (id = its key). */
 export interface ObservationGroup {
@@ -445,7 +445,7 @@ const stampOf = (o: PoolObservation): string => o.recordedAt ?? o.timestamp;
 export const groupKeyOf = (o: Pick<PoolObservation, "work" | "feature">): string => o.work || o.feature || DEN_GROUP;
 
 /** Newest first (the server's order is kept for ties). */
-export function newestFirst<T extends PoolObservation>(obs: readonly T[]): T[] {
+function newestFirst<T extends PoolObservation>(obs: readonly T[]): T[] {
 	return obs.map((o, i) => [o, i] as const).sort(([a, i], [b, j]) => stampOf(b).localeCompare(stampOf(a)) || i - j).map(([o]) => o);
 }
 
@@ -484,8 +484,8 @@ export function groupObservations(obs: readonly PoolObservation[]): ObservationG
 export const observationsInGroup = (obs: readonly PoolObservation[], key: string): PoolObservation[] => newestFirst(obs.filter((o) => groupKeyOf(o) === key));
 
 /** The note a blocked group shows. */
-export const BLOCKED_LABEL = "waiting for Work API";
-export const BLOCKED_LABELS = { "work-api-unavailable": BLOCKED_LABEL, "consolidation-failed": "consolidation failed, retrying", forbidden: "refused by the hub" } as const;
+const BLOCKED_LABEL = "waiting for Work API";
+const BLOCKED_LABELS = { "work-api-unavailable": BLOCKED_LABEL, "consolidation-failed": "consolidation failed, retrying", forbidden: "refused by the hub" } as const;
 
 /** The one section-level line when the observations response is blocked on the Work API (individual groups are not labelled from it). */
 export function workApiWarning(blocked: "work-api-unavailable" | undefined | null): string | null {
@@ -514,8 +514,8 @@ export function consolidateMessage(r: Pick<ConsolidateResponse, "observationsPro
 }
 
 /** Pending observations older than this, or more than PENDING_WARN_COUNT of them, raise a warning in the panel. */
-export const PENDING_WARN_AGE_MS = 24 * 3_600_000;
-export const PENDING_WARN_COUNT = 50;
+const PENDING_WARN_AGE_MS = 24 * 3_600_000;
+const PENDING_WARN_COUNT = 50;
 export interface PoolPending { count: number; oldestAgeMs?: number }
 export function pendingWarning(p: PoolPending | undefined | null): string | null {
 	if (!p || p.count === 0) return null;
@@ -534,7 +534,7 @@ export interface GroupInfo {
 export const groupLabel = (key: string, info: Readonly<Record<string, GroupInfo | undefined>>): string => (key === DEN_GROUP ? "Den" : info[key]?.title || key);
 
 /** Only live groups: a work item that is archived is done; its leftover observations are not listed. The den is always live. */
-export const liveGroups = (groups: readonly ObservationGroup[], info: Readonly<Record<string, GroupInfo | undefined>>): ObservationGroup[] =>
+const liveGroups = (groups: readonly ObservationGroup[], info: Readonly<Record<string, GroupInfo | undefined>>): ObservationGroup[] =>
 	groups.filter((g) => g.kind === "den" || info[g.key]?.stage !== "archived");
 
 /** One top-level row of the tree: a feature header with its tasks beneath, or a plain group (`header` false). */

@@ -12,7 +12,7 @@ import { PlanGraphView } from "@/components/thread/plan-graph-view";
 import { dependencyEdges, HOST_LABEL, type GraphNodeDef, type PromptGraph } from "@/src/core";
 
 /** The marker as an icon (the words stay in the node's aria-label): a pen when it can be edited, a lock when read-only, nothing for a step with no prompt. */
-export function MarkerIcon({ marker, className }: { marker: GraphNodeDef["marker"]; className?: string }) {
+function MarkerIcon({ marker, className }: { marker: GraphNodeDef["marker"]; className?: string }) {
 	if (marker === "editable" || marker === "partly editable") return <PencilIcon className={cn("size-3 text-emerald-600 dark:text-emerald-400", className)} aria-label={marker} role="img" />;
 	if (marker === "read-only") return <LockIcon className={cn("size-3 text-muted-foreground", className)} aria-label={marker} role="img" />;
 	return null;

@@ -3,7 +3,7 @@
  * `?packFixture=domains` (works, in memory), `domains-delete-subscribed` (delete is refused naming wolves),
  * `domains-hub-down` (every call: hub not answering), `domains-duplicate` (add is refused as a duplicate). Ignored in production.
  */
-export const DOMAIN_FIXTURES = ["domains", "domains-delete-subscribed", "domains-hub-down", "domains-duplicate"] as const;
+const DOMAIN_FIXTURES = ["domains", "domains-delete-subscribed", "domains-hub-down", "domains-duplicate"] as const;
 export type DomainFixture = (typeof DOMAIN_FIXTURES)[number];
 
 export function domainFixtureFromUrl(search: string): DomainFixture | null {

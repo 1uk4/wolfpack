@@ -10,8 +10,8 @@ export interface PresenceTarget {
 	domain?: string;
 }
 
-export const PRESENCE_DEBOUNCE_MS = 1000;
-export const PRESENCE_HEARTBEAT_MS = 60_000;
+const PRESENCE_DEBOUNCE_MS = 1000;
+const PRESENCE_HEARTBEAT_MS = 60_000;
 export const PRESENCE_TTL_MS = 120_000;
 
 export interface Scheduler {

@@ -29,7 +29,7 @@ const sameState = (a: ProgressState, b: ProgressState): boolean => a === b || JS
 
 const POLL_MS = 15_000;
 /** Events that may have moved a task coalesce into one refetch this long after the first of them. */
-export const REFETCH_DEBOUNCE_MS = 300;
+const REFETCH_DEBOUNCE_MS = 300;
 
 async function getRecord(wolf: string, id: string): Promise<WorkRecordResponse | null> {
 	const res = await fetch(`/api/wolves/${encodeURIComponent(wolf)}/work/${encodeURIComponent(id)}/record`);

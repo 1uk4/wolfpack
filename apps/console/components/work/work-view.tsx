@@ -55,10 +55,10 @@ import { useApprovals } from "./approval-request";
 import { useGraduated } from "../kb/graduation-signal";
 
 export const WORK_DOMAIN_KEY = "wolfpack:work-view-domain";
-export const DEFAULT_WORK_DOMAIN = "wolfpack";
-export const WORK_POLL_MS = 30_000;
+const DEFAULT_WORK_DOMAIN = "wolfpack";
+const WORK_POLL_MS = 30_000;
 /** How long the move notification (with its Undo) stays. */
-export const WORK_UNDO_MS = 8000;
+const WORK_UNDO_MS = 8000;
 
 /** The one move notification. `undo` reverses the move; `from` is the assignee to give back after a handoff. */
 interface MoveToast {

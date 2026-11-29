@@ -14,9 +14,9 @@ import type { KbGraphNode } from "@/src/core";
 import { searchNodes, stageLabel, wolfColor, workFullId } from "@/src/core";
 
 /** Rows shown at once; the rest are summarised as "+ N more". */
-export const MAX_SEARCH_ROWS = 8;
+const MAX_SEARCH_ROWS = 8;
 
-export type SearchGroupName = "Work" | "Knowledge" | "Not on graph";
+type SearchGroupName = "Work" | "Knowledge" | "Not on graph";
 
 export interface SearchRow {
 	/** The graph node id (`work:<id>`, `ent:<id>`, ...). */
@@ -35,7 +35,7 @@ export interface SearchRow {
 	fullId: string | null;
 }
 
-export interface SearchGroup {
+interface SearchGroup {
 	name: SearchGroupName;
 	rows: SearchRow[];
 }
@@ -89,7 +89,7 @@ export function buildSearchResults(onGraph: readonly KbGraphNode[], offGraph: re
 }
 
 /** The title with each query word in bold. */
-export function highlightTitle(title: string, query: string): React.ReactNode {
+function highlightTitle(title: string, query: string): React.ReactNode {
 	const words = [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))].map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
 	if (words.length === 0) return title;
 	const parts = title.split(new RegExp(`(${words.join("|")})`, "i"));

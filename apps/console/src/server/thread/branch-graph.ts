@@ -5,7 +5,7 @@ import { branchShortId, createdAt, EMPTY_OVERVIEW, groupRuns, isVersionTag, land
 
 export type GitRunner = (cwd: string, args: string[]) => Promise<string>;
 
-export const runGit: GitRunner = (cwd, args) =>
+const runGit: GitRunner = (cwd, args) =>
 	new Promise((resolve, reject) => {
 		execFile("git", ["-C", cwd, ...args], { maxBuffer: 8 * 1024 * 1024, timeout: 10_000 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
 	});
@@ -53,7 +53,7 @@ export interface HistoryWindow {
 	days: number;
 	commits: number;
 }
-export const DEFAULT_WINDOW: HistoryWindow = { days: 30, commits: 300 };
+const DEFAULT_WINDOW: HistoryWindow = { days: 30, commits: 300 };
 
 /**
  * The git overview of a workspace for the time swimlanes. The main lane is the thread's own branch; its children are

@@ -17,7 +17,7 @@ import { WorkItemPage } from "@/components/work/work-item-page";
 import { registerCover } from "@/components/chat-bar/column-store";
 import { ZC } from "@/lib/z-layers";
 
-export { ITEM_PARAM, readerUrl, useWorkReader } from "@/components/work/work-reader-nav";
+export {  readerUrl, useWorkReader } from "@/components/work/work-reader-nav";
 import { useWorkReader } from "@/components/work/work-reader-nav";
 
 const OVERLAY = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[aria-modal="true"]';

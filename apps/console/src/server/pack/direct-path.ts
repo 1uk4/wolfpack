@@ -33,8 +33,8 @@ import { DIRECT_TOKEN_HEADER, directTarget, readDirectToken, type DirectTarget, 
 export { directTarget };
 
 /** At most one live check per this window; inside it `check()` returns the last route. */
-export const CHECK_DEBOUNCE_MS = 2000;
-export const DEFAULT_DIRECT_SESSION_TTL_MS = 24 * 3600_000;
+const CHECK_DEBOUNCE_MS = 2000;
+const DEFAULT_DIRECT_SESSION_TTL_MS = 24 * 3600_000;
 
 export interface DirectRoute {
 	/** The monitor's current route. */

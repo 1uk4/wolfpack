@@ -6,7 +6,7 @@
 import type { GraduationJob, GraduationObservations, GraduationStatus } from "@/src/core";
 import { fetchGraduateObservations, fetchApprovalRequest, fetchGraduateStatus, fetchWolves, postApproveRequest, postGraduateConfirm, postGraduatePreview, type KbResult } from "./kb-client";
 
-export interface GraduateWolf {
+interface GraduateWolf {
 	name: string;
 	status: string;
 }

@@ -45,7 +45,7 @@ export function openKbLink(e: { button: number; metaKey: boolean; ctrlKey: boole
 }
 
 /** A graduation "More details" link (`/work/<id>?view=graduation&wolf=<wolf>`) as a view: kind graduation, id `<itemId>@<wolf>`. Anything else is null. */
-export function graduationFromHref(href: string | null | undefined): ViewDescriptor | null {
+function graduationFromHref(href: string | null | undefined): ViewDescriptor | null {
 	const m = /^\/work\/([^/?#]+)\?view=graduation&wolf=([^&#]+)$/.exec(href ?? "");
 	if (!m) return null;
 	try {

@@ -68,7 +68,7 @@ function resultText(out: unknown): string | undefined {
 	}
 }
 
-export function isToolPart(part: { type: string }): boolean {
+function isToolPart(part: { type: string }): boolean {
 	return part.type.startsWith("tool-");
 }
 
@@ -91,7 +91,7 @@ export function toolEntryOf(part: LhViewPart): ToolEntry {
 }
 
 /** Empty or whitespace-only thinking (a signature-only block) renders nothing. */
-export function isEmptyThinking(part: LhViewPart): boolean {
+function isEmptyThinking(part: LhViewPart): boolean {
 	return part.type === "reasoning" && (part.text ?? "").trim() === "";
 }
 

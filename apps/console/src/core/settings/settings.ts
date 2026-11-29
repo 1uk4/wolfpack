@@ -99,12 +99,12 @@ export interface ModelsSettings {
  *  there ARE no defaults for 33 providers; a configured app is one whose
  *  models section carries a model in every slot. Thinking levels stay
  *  optional (absent = the resolved tier's budget). */
-export function slotsConfigured(models: ModelsSettings | undefined): boolean {
+function slotsConfigured(models: ModelsSettings | undefined): boolean {
 	return Boolean(models?.strong?.model && models?.cheap?.model && models?.vision?.model);
 }
 
 /** Markdown-rendering knobs — the bare-bones set (owner decision). */
-export interface MdRenderingSettings {
+interface MdRenderingSettings {
 	/** Heading font weight (100–900, default 600). CSS resolves the nearest
 	 *  available weight of the chosen font — no font introspection needed. */
 	headingWeight?: number;

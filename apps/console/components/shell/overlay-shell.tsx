@@ -21,7 +21,7 @@ const reachable = (el: HTMLElement): boolean => {
  * `wp-drag` makes it a window-drag region, as the sidebar header does; buttons and links inside stay clickable (the
  * auto carve-out in globals.css). Both classes are inert in the browser.
  */
-export const OVERLAY_HEADER_CLASS = "wp-drag wp-lights-gutter -ml-4 select-none";
+const OVERLAY_HEADER_CLASS = "wp-drag wp-lights-gutter -ml-4 select-none";
 export function OverlayHeader({ children, className = "", ...rest }: { children: ReactNode; className?: string } & React.HTMLAttributes<HTMLDivElement>) {
 	return (
 		<div {...rest} className={`${OVERLAY_HEADER_CLASS} ${className}`} data-overlay-header="">

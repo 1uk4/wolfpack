@@ -79,11 +79,11 @@ export function liveSettingsOf(settings: unknown): OverlaySettings {
 }
 
 /** The main wolf is 1.4x the old icon: width in graph units before the clamps, and the screen-px clamps (it was 24 / 26 / 10). */
-export const WOLF_WORLD_SIZE = 34;
-export const WOLF_MAX_PX = 26 * 1.4;
-export const WOLF_MIN_PX = 14;
+const WOLF_WORLD_SIZE = 34;
+const WOLF_MAX_PX = 26 * 1.4;
+const WOLF_MIN_PX = 14;
 /** World units per reference px: the overlay's base size is 55% of the old 1:1 size, and it scales with the camera from there. */
-export const OVERLAY_UNIT = 0.55;
+const OVERLAY_UNIT = 0.55;
 /** Below this wolf width on screen the thread dots and subagent icons are hidden (they would be sub-pixel specks). */
 const WOLF_COMPACT_PX = 3;
 /** Everything else (dots, hubs, subagents, offsets) is drawn in reference px for the old 26 px wolf and keeps that size: m divides the 1.4x out. */
@@ -137,7 +137,7 @@ interface SubState { rep: Repeller; x: number; y: number; off: Elastic; gx: numb
 const FLOAT_MS = 40;
 const FLOAT_MOBILE_MS = 60;
 
-export interface OverlayScale {
+interface OverlayScale {
 	/** Wolf icon width on screen, px. */
 	wolfPx: number;
 	/** World units per reference px (replaces the old `/ k`). */
@@ -146,7 +146,7 @@ export interface OverlayScale {
 	compact: boolean;
 }
 /** The one place the overlay's zoom scaling lives. */
-export function scaleFor(k: number): OverlayScale {
+function scaleFor(k: number): OverlayScale {
 	// World units per reference px is constant: wolves, dots and satellites are world geometry and the camera scales them like den and KB nodes.
 	const wolfPx = WOLF_WORLD_SIZE * OVERLAY_UNIT * k;
 	return { wolfPx, m: OVERLAY_UNIT, compact: wolfPx <= WOLF_COMPACT_PX };
@@ -181,7 +181,7 @@ let wolfHead: Path2D | null = null;
 const wolfHeadPath = (): Path2D => (wolfHead ??= new Path2D(WOLF_HEAD_PATH));
 
 /** "kb": a lit filed entry or a mote in flight; its `label` is the one-line hover summary. */
-export type OverlayKind = "wolf" | "thread" | "feature" | "subagent" | "kb";
+type OverlayKind = "wolf" | "thread" | "feature" | "subagent" | "kb";
 export interface OverlayItem {
 	kind: OverlayKind;
 	key: string;

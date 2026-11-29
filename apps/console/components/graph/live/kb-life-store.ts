@@ -14,7 +14,7 @@ const MAX_EVENTS = 600;
 const EMIT_MS = 250;
 
 /** The memory events seen since the page opened, oldest first, with the browser time each arrived. */
-export function useKbLiveRows(): KbLogRow[] {
+function useKbLiveRows(): KbLogRow[] {
 	const events = useKbLiveEvents();
 	return useMemo(() => foldEvents(events), [events]);
 }
@@ -75,7 +75,7 @@ export function usePoolSeed(enabled = true): Record<string, PoolBar> {
 // ── reset bus: the demo ending clears the log rows and the map's KB state ──
 const resetSubs = new Set<() => void>();
 export const onKbReset = (fn: () => void): (() => void) => (resetSubs.add(fn), () => void resetSubs.delete(fn));
-export const resetKbLife = (): void => resetSubs.forEach((fn) => fn());
+const resetKbLife = (): void => resetSubs.forEach((fn) => fn());
 
 // ── pending queue (the curator's inbox, read from the hub) ──
 const PENDING_POLL_MS = 20_000;
@@ -128,7 +128,7 @@ export function subscribeKbHover(fn: () => void): () => void {
 
 // ── demo ──
 /** The demo plays as a made-up wolf, never a real one. */
-export const DEMO_WOLF = "demo-wolf";
+const DEMO_WOLF = "demo-wolf";
 /** One demo cycle, then it repeats. */
 const DEMO_LOOP_MS = 28_000;
 const hubActor = { kind: "hub", title: "curator" } as const;
@@ -161,7 +161,7 @@ export function demoTargets(edges: readonly { from: string; to: string }[], ids:
 }
 
 /** One scripted cycle (ms offset, event). Real event shapes; `c` makes ids unique per cycle. `targets` are real places on the map (else made-up ids that are not on it). */
-export function demoCycle(c: number, wolf: string = DEMO_WOLF, targets: readonly DemoTarget[] = [], workId?: string): { at: number; event: Omit<ActivityEvent, "id" | "ts" | "v" | "pack" | "ttlMs"> }[] {
+function demoCycle(c: number, wolf: string = DEMO_WOLF, targets: readonly DemoTarget[] = [], workId?: string): { at: number; event: Omit<ActivityEvent, "id" | "ts" | "v" | "pack" | "ttlMs"> }[] {
 	const t = (i: number) => `demo-${c}-t${i}`;
 	const wolfBase = { actor: { kind: "wolf", wolf } as const };
 	const out: { at: number; event: Omit<ActivityEvent, "id" | "ts" | "v" | "pack" | "ttlMs"> }[] = [];

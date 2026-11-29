@@ -31,7 +31,7 @@ function isToolUIPart(part: UIMessage["parts"][number]): boolean {
  * contracts/jobs.ts "THE ASYNC PROTOCOL"), so job tools are NOT returned
  * here. This file carries only the question gate and the shared scan helper.
  */
-export interface PendingToolCall {
+interface PendingToolCall {
 	toolCallId: string;
 	tool: string;
 	/** Tool input (quiz/ask args) — lets the composer pick note vs answer mode. */
@@ -87,7 +87,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
  *  shimmered label on the card itself, replacing the retired transcript
  *  bottom line. Question tools are excluded here: their input-streaming
  *  part renders in the dock, never a live card. */
-export function toolActivityLabel(tool: string): string {
+function toolActivityLabel(tool: string): string {
 	if ((QUESTION_TOOLS as readonly string[]).includes(tool)) return "Writing a question…";
 	return ACTIVITY_LABELS[tool] ?? "Working…";
 }

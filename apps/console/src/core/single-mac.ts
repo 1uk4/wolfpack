@@ -6,7 +6,7 @@
 export const isSingleMac = (env: Record<string, string | undefined> = process.env): boolean => env.WOLFPACK_SINGLE_MAC === "1";
 
 /** Path prefixes (page or API) of hidden features. Matches the prefix itself and anything below it, never a longer sibling name. */
-export const SINGLE_MAC_HIDDEN_PREFIXES = [
+const SINGLE_MAC_HIDDEN_PREFIXES = [
 	"/pair", // pairing a browser or phone to a hub
 	"/api/devices", // paired devices
 	"/api/hub-url", // the hub's public address for pairing

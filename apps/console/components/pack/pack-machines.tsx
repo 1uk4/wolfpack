@@ -49,7 +49,7 @@ export type Send = (hostId: string, cmd: { kind: string; args?: unknown }) => Pr
 export type LogState = { lines: string[]; error: string | null } | "loading";
 
 /** Dev fake for ?machineCmd=<outcome>. */
-export function fakeSend(outcome: string): Send {
+function fakeSend(outcome: string): Send {
 	return async (_h, cmd) => {
 		if (outcome === "unsupported") return { id: "c-fake", ok: false, code: "not_sent_unsupported" };
 		if (outcome === "offline") return { id: "c-fake", ok: false, code: "not_sent_offline" };

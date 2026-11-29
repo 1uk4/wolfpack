@@ -65,7 +65,7 @@ export function threadTintSolid(hex: string): string {
 }
 
 /** A faint background tint for the chat surface (the hex at low alpha). */
-export function threadTint(hex: string): string {
+function threadTint(hex: string): string {
 	return `color-mix(in srgb, ${hex} 5%, transparent)`;
 }
 

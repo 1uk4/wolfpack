@@ -12,7 +12,7 @@ import { fieldRenderer } from "@/components/ask/card-fields";
 import { CardTextInput, otherText, type FieldDictation } from "@/components/ask/card-fields/shared";
 import { BriefHeader } from "@/components/ask/brief-header";
 
-export { CardTextInput };
+;
 
 /**
  * The inline interaction card of a wolf thread (the wolf asked a question): free-text, single-choice, multi-choice (checkboxes) and confirm (yes/no) fields.

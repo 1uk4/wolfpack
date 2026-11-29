@@ -57,8 +57,8 @@ export function pulseTargets(event: MemoryEventFrame, graph: Pick<KbGraph, "node
 	return eventNodeIds(event).filter((id) => present.has(id));
 }
 
-export const PENDING_PULSE_TTL_MS = 10_000;
-export const PENDING_PULSE_MAX = 50;
+const PENDING_PULSE_TTL_MS = 10_000;
+const PENDING_PULSE_MAX = 50;
 
 /** Ids for nodes that don't exist yet (a sweep just created the entry):
  *  held briefly, handed out when a later graph has them. Bounded. */
@@ -147,7 +147,7 @@ export function createPulseBatcher(
 }
 
 /** The most online wolves the graph subscribes to (one SSE each). */
-export const MAX_ACTIVITY_WOLVES = 5;
+const MAX_ACTIVITY_WOLVES = 5;
 
 /** Wolves to listen to: the librarian first, then online wolves, capped. */
 export function activityWolves(

@@ -55,7 +55,7 @@ function KbAnchor({ href, children, node: _node, target: _target, rel: _rel, ...
 }
 
 /** Plain text of a React subtree (heading content), for slugging. */
-export function nodeText(node: ReactNode): string {
+function nodeText(node: ReactNode): string {
 	if (node == null || typeof node === "boolean") return "";
 	if (typeof node === "string" || typeof node === "number") return String(node);
 	if (Array.isArray(node)) return node.map(nodeText).join("");

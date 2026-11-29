@@ -21,7 +21,7 @@ export function joinDictation(current: string, final: string): string {
 }
 
 /** Fired when a draft is written from outside its composer (a floating-chat dictation finishing): a mounted composer for that key picks it up. */
-export const DRAFT_APPENDED = "wolfpack:draft-appended";
+const DRAFT_APPENDED = "wolfpack:draft-appended";
 
 export function readDraft(key: string): string {
 	try {

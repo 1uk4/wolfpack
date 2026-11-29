@@ -11,7 +11,7 @@ export interface MachineWolf {
 	name: string;
 	transport: Transport;
 }
-export interface WolfEntry extends MachineWolf {
+interface WolfEntry extends MachineWolf {
 	hostId: string;
 	machine: string;
 }

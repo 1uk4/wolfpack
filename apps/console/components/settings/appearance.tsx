@@ -23,7 +23,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { FACTORY_SETTINGS, type AppearanceSettings } from "@/src/core";
 
 /** The resolved, fully-concrete appearance view (delta + factory merged). */
-export function resolveAppearance(delta: AppearanceSettings | undefined) {
+function resolveAppearance(delta: AppearanceSettings | undefined) {
 	const f = FACTORY_SETTINGS.appearance;
 	return {
 		mode: delta?.mode ?? f.mode,
@@ -54,7 +54,7 @@ function raise(hex: string, add: number): string {
  *  itself, the raised surfaces (card/popover/secondary/muted, +8), the
  *  accent (+22), the edges (border/input, +47), and primary-foreground
  *  (the inverted text on primary = the background's own color, as today). */
-export function derivedPalette(background: string): Record<string, string> {
+function derivedPalette(background: string): Record<string, string> {
 	const card = raise(background, 8);
 	const accent = raise(background, 22);
 	const border = raise(background, 47);
@@ -74,7 +74,7 @@ export function derivedPalette(background: string): Record<string, string> {
 /** THE mapping: resolved appearance → the CSS variables to set on <html>.
  *  Absent entries = leave the factory stylesheet value in place. Pure —
  *  exported for tests. */
-export function appearanceVars(a: ReturnType<typeof resolveAppearance>): Record<string, string> {
+function appearanceVars(a: ReturnType<typeof resolveAppearance>): Record<string, string> {
 	const vars: Record<string, string> = {};
 	if (a.background !== null) Object.assign(vars, derivedPalette(a.background));
 	if (a.fontFamily !== null) {
@@ -100,7 +100,7 @@ export function appearanceVars(a: ReturnType<typeof resolveAppearance>): Record<
  *  (Owner repro, fix wave: resets and toggle-backs never reverted because
  *  application only ever SET properties — the removal half was missing.)
  *  Exported for tests. */
-export function staleVarNames(
+function staleVarNames(
 	prevNames: readonly string[],
 	nextVars: Record<string, string>,
 ): string[] {

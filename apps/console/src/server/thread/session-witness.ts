@@ -32,7 +32,7 @@ export interface SessionWitness {
 const MAX_ENTRIES = 256;
 /** Writing the file on every hub call would be wasteful: refreshes of known tokens are written at most this often. */
 const PERSIST_EVERY_MS = 10 * 60_000;
-export const DEFAULT_TTL_MS = 72 * 3600_000;
+const DEFAULT_TTL_MS = 72 * 3600_000;
 
 const hashOf = (t: string) => createHash("sha256").update(t).digest("hex");
 

@@ -14,10 +14,10 @@ export interface FlowRow {
 }
 
 /** The order composeProjectContext (packages/harness/src/wolfd/context.ts) adds the system-prompt blocks. A block it did not add for this wolf is simply absent. */
-export const SYSTEM_ORDER = ["system.header", "system.identity", "system.orchestrator", "system.agents-md", "system.claude-md", "system.skills", "system.structured-output", "system.ending-turn"] as const;
+const SYSTEM_ORDER = ["system.header", "system.identity", "system.orchestrator", "system.agents-md", "system.claude-md", "system.skills", "system.structured-output", "system.ending-turn"] as const;
 
 /** The editable entry behind a composed block. (system.structured-output is edited on its own settings-backed card, which is the block's own card.) */
-export const EDITED_IN: Readonly<Record<string, string>> = { "system.identity": "identity", "system.orchestrator": "orchestrator-rules" };
+const EDITED_IN: Readonly<Record<string, string>> = { "system.identity": "identity", "system.orchestrator": "orchestrator-rules" };
 
 /** The background-job prompts the layout knows; any other pipeline.* id falls into Other. */
 const BACKGROUND_IDS = new Set([
@@ -36,17 +36,17 @@ export function standardsOf(profileText: string): string[] {
 }
 
 /** The profiles (by short name) that read a standard, computed from their frontmatter. */
-export function standardUsers(rows: FlowRow[], standardId: string): string[] {
+function standardUsers(rows: FlowRow[], standardId: string): string[] {
 	const name = standardId.replace(/^standard\./, "");
 	return rows.filter((r) => r.id.startsWith("agent.") && standardsOf(r.text).includes(name)).map((r) => r.id.replace(/^agent\./, ""));
 }
 
-export interface TreeItem {
+interface TreeItem {
 	id: string;
 	/** The editable row this composed block is edited in (rendered under the block). */
 	editedIn?: string;
 }
-export interface Subagent {
+interface Subagent {
 	id: string;
 	/** Standard row ids the profile's frontmatter names (those that exist). */
 	reads: string[];
@@ -112,7 +112,7 @@ export function buildTree(allRows: FlowRow[]): TreeNode[] {
 }
 
 export type Host = "wolf" | "hub" | "wolfd-pi-durable";
-export interface FlowStep {
+interface FlowStep {
 	n: number;
 	title: string;
 	host: Host;
@@ -124,7 +124,7 @@ export interface FlowStep {
 	/** The step needs the hub and it is not connected. */
 	hubMissing?: boolean;
 }
-export interface Flow {
+interface Flow {
 	key: string;
 	title: string;
 	steps: FlowStep[];
@@ -136,7 +136,7 @@ export const HOST_LABEL: Record<Host, string> = { wolf: "wolf", hub: "hub", "wol
 export const hostOf = (id: string): Host => (id.startsWith("hub:") ? "hub" : id.startsWith("compaction.") ? "wolfd-pi-durable" : "wolf");
 
 /** Hub rows (hubd GET /v1/settings) as prefixed ids so they cannot collide with a wolf's. */
-export const hubId = (id: string): string => `hub:${id}`;
+const hubId = (id: string): string => `hub:${id}`;
 
 /** The step lists of flows A-D (the graph builder chains them). */
 function buildFlows(allRows: FlowRow[]): Flow[] {
@@ -187,10 +187,10 @@ function buildFlows(allRows: FlowRow[]): Flow[] {
 
 // ---- One dependency graph per flow (the Prompts page draws these; there is no list view). ----
 
-export type GraphKey = "system" | "request" | "subagents" | "tools" | "work" | "kb" | "memory" | "crawl" | "sweep" | "compaction";
-export type PromptsTab = GraphKey;
+type GraphKey = "system" | "request" | "subagents" | "tools" | "work" | "kb" | "memory" | "crawl" | "sweep" | "compaction";
+type PromptsTab = GraphKey;
 /** The tabs, in order. */
-export const PROMPT_TABS: ReadonlyArray<{ key: PromptsTab; title: string }> = [
+const PROMPT_TABS: ReadonlyArray<{ key: PromptsTab; title: string }> = [
 	{ key: "system", title: "System prompt" },
 	{ key: "request", title: "Per request" },
 	{ key: "subagents", title: "Subagents" },
@@ -203,7 +203,7 @@ export const PROMPT_TABS: ReadonlyArray<{ key: PromptsTab; title: string }> = [
 	{ key: "compaction", title: "Compaction" },
 ];
 
-export type NodeMarker = "editable" | "partly editable" | "read-only" | "no prompt";
+type NodeMarker = "editable" | "partly editable" | "read-only" | "no prompt";
 export interface GraphNodeDef {
 	/** Unique within its graph; the prompt id for a one-prompt node, so `?node=pipeline.observer` works. */
 	id: string;

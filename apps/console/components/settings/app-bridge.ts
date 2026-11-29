@@ -7,7 +7,7 @@ import { readSingleMac } from "@/components/shell/single-mac";
  * The desktop app's `window.wolfpack.app` bridge (apps/desktop/electron/preload.cjs), present only when the app runs its own runtime
  * (work-wolfpack-B97I0Gv). Every call answers `{ ok }` or `{ ok:false, error }`; the API key goes in and never comes back.
  */
-export interface Result {
+interface Result {
 	ok: boolean;
 	error?: string;
 	/** The owner said Cancel in the native confirm: not an error. */

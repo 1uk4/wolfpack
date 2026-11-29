@@ -34,11 +34,11 @@ const none = () => null;
 const RANK: Record<Tone, number> = { grey: 0, green: 0, amber: 1, red: 2 };
 
 /** A link that is a problem: not ok, except a sleeping host and rows the hub reported before it stopped answering (as packSummary). */
-export const isProblem = (l: HealthLink): boolean => l.status !== "ok" && l.error !== "host_asleep" && l.error !== "hub_stale";
+const isProblem = (l: HealthLink): boolean => l.status !== "ok" && l.error !== "host_asleep" && l.error !== "hub_stale";
 const worst = (ls: HealthLink[]): Tone => ls.map((l) => toneOf(l.status)).reduce<Tone>((a, t) => (RANK[t] > RANK[a] ? t : a), "grey");
 const badgeOf = (ls: HealthLink[]): PackBadge | null => (ls.length ? { count: ls.length, tone: worst(ls) } : null);
 
-export const cardLinks = (c: HostCard): HealthLink[] => [...(c.hub ? [c.hub] : []), ...c.workerds.flatMap((w) => [w.link, ...w.wolves]), ...c.wolves];
+const cardLinks = (c: HostCard): HealthLink[] => [...(c.hub ? [c.hub] : []), ...c.workerds.flatMap((w) => [w.link, ...w.wolves]), ...c.wolves];
 
 /** The machines with a problem: one badge unit per machine, however many of its links are down. */
 function machinesBadge(ctx: PackBadgeContext): PackBadge | null {

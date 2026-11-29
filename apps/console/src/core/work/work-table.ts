@@ -22,7 +22,7 @@ export interface WorkSort {
 export const DEFAULT_WORK_SORT: WorkSort = { col: "stage", dir: 1 };
 
 /** The direction a column starts in when first clicked. */
-export const firstSortDir = (col: WorkSortCol): 1 | -1 => (col === "created" ? -1 : 1);
+const firstSortDir = (col: WorkSortCol): 1 | -1 => (col === "created" ? -1 : 1);
 
 /** A header click: the active column flips its direction, another column starts in its own first direction. */
 export const nextWorkSort = (cur: WorkSort, col: WorkSortCol): WorkSort =>
@@ -39,7 +39,7 @@ const isDone = (stage: string): boolean => stage === "shipped" || stage === "liv
 const isShipped = (stage: string): boolean => stage === "shipped" || stage === "live";
 
 /** How a chip is drawn: shipped greyed, blocked ringed, ready-to-graduate with the heavy ring. */
-export type ChipState = "ready" | "blocked" | "shipped" | "building" | "plain";
+type ChipState = "ready" | "blocked" | "shipped" | "building" | "plain";
 
 export interface Chip {
 	id: string;
@@ -48,19 +48,19 @@ export interface Chip {
 	state: ChipState;
 }
 
-export interface DepNote {
+interface DepNote {
 	id: string;
 	title: string;
 }
 
-export interface ProgressCell {
+interface ProgressCell {
 	shipped: number;
 	total: number;
 	/** "4/9 shipped" */
 	label: string;
 }
 
-export type RowKind = "initiative" | "feature" | "task";
+type RowKind = "initiative" | "feature" | "task";
 
 export interface TableRow {
 	/** The work id; "" for the synthetic Inbox group. */
@@ -111,13 +111,13 @@ export interface WorkTable {
 /** Key (and data-testid suffix) of the Inbox group; the value predates the rename from "No initiative". */
 export const INBOX_KEY = "no-initiative";
 export const NO_INITIATIVE_KEY = INBOX_KEY;
-export const INBOX_TITLE = "Inbox";
+const INBOX_TITLE = "Inbox";
 
 /**
  * A domain's Inbox container: the container flag or kind first, falling back to the title "Inbox" on a non-leaf kind
  * (initiative / feature / container). Its children are flattened into the Inbox group; it never becomes a row itself.
  */
-export const isInboxContainer = (it: WorkListItem): boolean =>
+const isInboxContainer = (it: WorkListItem): boolean =>
 	it.container === true || it.kind === "container" || (it.title.trim().toLowerCase() === "inbox" && (it.kind === "initiative" || it.kind === "feature"));
 
 const isGraduated = (it: WorkListItem): boolean => it.graduated !== undefined || it.stage === "archived";
@@ -331,7 +331,7 @@ const ratio = (r: TableRow): number => (r.progress && r.progress.total > 0 ? r.p
  * Dependency layering of one sibling set: longest-path layers over the dependsOn edges among the siblings (a cycle's
  * back edge is ignored). Rows keep their incoming (sorted) order within a layer, so parallel siblings stay adjacent.
  */
-export function layerOrder<T extends { id: string; dependsOn: readonly string[] }>(rows: readonly T[]): T[] {
+function layerOrder<T extends { id: string; dependsOn: readonly string[] }>(rows: readonly T[]): T[] {
 	const byId = new Map(rows.map((r) => [r.id, r] as const));
 	const layer = new Map<string, number>();
 	const visiting = new Set<string>();

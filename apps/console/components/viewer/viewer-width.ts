@@ -1,7 +1,7 @@
 /** Viewer column width on desktop: one global persisted value, clamped to [320px, 70% of the window]. */
 export const VIEWER_WIDTH_KEY = "wolfpack:viewer:width";
 export const DEFAULT_VIEWER_WIDTH = 480;
-export const MIN_VIEWER_WIDTH = 320;
+const MIN_VIEWER_WIDTH = 320;
 
 type ReadStore = Pick<Storage, "getItem">;
 type WriteStore = Pick<Storage, "setItem">;

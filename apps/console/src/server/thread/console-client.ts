@@ -46,7 +46,7 @@ export function composeWorkReads(base: ConsoleClient, work: WorkReads): ConsoleC
 export type RequestToken = () => Promise<string | null | undefined>;
 
 /** Next's "called outside a request scope" error (the only failure that means "no request"). */
-export const isOutsideRequestScope = (e: unknown): boolean => e instanceof Error && /was called outside a request scope/.test(e.message);
+const isOutsideRequestScope = (e: unknown): boolean => e instanceof Error && /was called outside a request scope/.test(e.message);
 
 /** `getHeaders` is Next's `headers()` (injected for tests). Fails CLOSED: only the outside-a-request error is `undefined`; any other failure is `null` (-> 401). */
 export function makeRequestToken(getHeaders: () => Promise<Headers>): RequestToken {
@@ -94,7 +94,7 @@ export function isHubAuthError(err: unknown): err is HubAuthError {
  * sends the env token (WOLFPACK_HUB_TOKEN). Each outcome is reported to the session witness (pack health's offline auth). One small client per token, cached: each client
  * holds nothing but its own base URL and token (no response or per-user state), so the cache cannot carry data between tokens.
  */
-export function requestScopedWork(hub: { baseUrl: string; token?: string }, requestToken: RequestToken): WorkReads {
+function requestScopedWork(hub: { baseUrl: string; token?: string }, requestToken: RequestToken): WorkReads {
 	const clients = new Map<string, ConsoleClient>();
 	const forToken = (t: string | undefined): ConsoleClient => {
 		const key = t ?? "";
@@ -134,7 +134,7 @@ const STREAMS = new Set(["watch", "watchMemory", "watchActivity", "watchHubEvent
  * to the wolf's host over its worker link. Credentials are per request exactly as in `requestScopedWork`: with a resolver, no token (or no scope) is a 401 and
  * the client holds no token of its own (createConsoleClient strips the env token); a resolver-less client uses `hub.token`. One HttpConsoleClient per token, cached.
  */
-export function relayClient(hub: { baseUrl: string; token?: string }, requestToken?: RequestToken): ConsoleClient {
+function relayClient(hub: { baseUrl: string; token?: string }, requestToken?: RequestToken): ConsoleClient {
 	const clients = new Map<string, ConsoleClient>();
 	const forToken = (t: string | undefined): ConsoleClient => {
 		const key = t ?? "";

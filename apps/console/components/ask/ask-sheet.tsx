@@ -27,7 +27,7 @@ import { pageBody } from "@/components/ask/ask-answers";
 import type { CardField, CardFieldAnswer } from "@wolfpack/client";
 import { DIAGRAM_ID_RE } from "@wolfpack/protocol";
 
-export { pageBody, pageFieldIds } from "@/components/ask/ask-answers";
+;
 
 /** The question whose inline composer is open. */
 export interface Answering {
@@ -45,7 +45,7 @@ const PREVIEW = "w-full cursor-text rounded-lg border border-dashed bg-backgroun
 const SAFE_MD = { ...mdComponents, img: InertImage };
 
 /** Can typed text answer this question? Free text always; single unless allowOther is false; multi only when allowOther is true (the server refuses the rest). */
-export function typable(f: CardField): boolean {
+function typable(f: CardField): boolean {
 	if (f.kind === "free-text") return true;
 	if (f.kind === "single") return (f as { allowOther?: boolean }).allowOther !== false;
 	if (f.kind === "multi") return (f as { allowOther?: boolean }).allowOther === true;

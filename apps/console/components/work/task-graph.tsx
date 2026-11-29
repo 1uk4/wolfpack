@@ -66,7 +66,7 @@ export function taskNodeView(n: Pick<TaskNode, "id" | "title" | "kind" | "status
 }
 
 /** Keys that activate a focused node (button semantics). */
-export const isActivateKey = (key: string): boolean => key === "Enter" || key === " ";
+const isActivateKey = (key: string): boolean => key === "Enter" || key === " ";
 
 interface CardData extends Record<string, unknown> {
 	view: TaskNodeView;
@@ -175,7 +175,7 @@ function useFlow(model: GraphModel, nodeWidth: number, maxWidth: number, onSelec
 }
 
 /** Panel-width graph: not zoomable (the panel scrolls), fitted to the panel, nodes clickable; Expand opens the overlay. */
-export function TaskGraph({ model, onSelect }: { model: GraphModel; onSelect: (id: string) => void }) {
+function TaskGraph({ model, onSelect }: { model: GraphModel; onSelect: (id: string) => void }) {
 	const [overlay, setOverlay] = useState(false);
 	const expandRef = useRef<HTMLButtonElement>(null);
 	const close = () => {
@@ -286,7 +286,7 @@ export function TaskGraphLarge({ model, selectedId, onSelect }: { model: GraphMo
 }
 
 /** Full-screen view with pan/zoom + Controls. Esc closes (one Esc, one action). */
-export function TaskGraphOverlay({ model, onClose, onSelect }: { model: GraphModel; onClose: () => void; onSelect: (id: string) => void }) {
+function TaskGraphOverlay({ model, onClose, onSelect }: { model: GraphModel; onClose: () => void; onSelect: (id: string) => void }) {
 	const viewportRef = useRef<HTMLDivElement>(null);
 	const [width, setWidth] = useState(1000);
 	useEffect(() => {

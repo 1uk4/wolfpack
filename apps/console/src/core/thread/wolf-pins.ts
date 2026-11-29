@@ -4,7 +4,7 @@ import { rowWolf } from "./subagents.ts";
 export type WolfPrefs = { pinned: string[]; hidden: string[] };
 export type WolfPrefsStore = { getItem(k: string): string | null; setItem(k: string, v: string): void };
 
-export const WOLF_PREFS_KEY = "wolfpack:sidebar-wolf-prefs";
+const WOLF_PREFS_KEY = "wolfpack:sidebar-wolf-prefs";
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 

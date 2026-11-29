@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef } from "react";
 
-export const GRADUATED_EVENT = "wolfpack:graduated";
+const GRADUATED_EVENT = "wolfpack:graduated";
 
 export function notifyGraduated(workId: string): void {
 	window.dispatchEvent(new CustomEvent(GRADUATED_EVENT, { detail: { workId } }));

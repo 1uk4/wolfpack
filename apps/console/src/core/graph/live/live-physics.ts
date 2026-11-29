@@ -91,6 +91,6 @@ export function stepWolves(bodies: WolfBody[], now: number, dtSec: number, p: Ph
 }
 
 /** True while any body still moves noticeably or is still being pulled (the caller keeps the animation loop running). */
-export function wolvesMoving(bodies: readonly WolfBody[], now: number, p: PhysicsParams = DEFAULT_PHYSICS): boolean {
+function wolvesMoving(bodies: readonly WolfBody[], now: number, p: PhysicsParams = DEFAULT_PHYSICS): boolean {
 	return bodies.some((b) => Math.hypot(b.vx, b.vy) > 0.4 || (b.tug !== undefined && springStrength(p, now - b.tug.at) > 0.05));
 }

@@ -56,14 +56,14 @@ export const messageHint = (state: SubagentState | undefined): { mode: "steer" |
 		? { mode: "steer", text: "The subagent is running: your message steers it." }
 		: { mode: "resume", text: "The subagent is not running: your message resumes it." };
 
-export type SubagentPane = "ledger" | "transcript";
+type SubagentPane = "ledger" | "transcript";
 const PANES: { id: SubagentPane; label: string }[] = [
 	{ id: "ledger", label: "Ledger" },
 	{ id: "transcript", label: "Transcript" },
 ];
 
 /** The Ledger | Transcript segmented switch. Below 900px one pane shows at a time; from 900px both sit side by side, so it hides. */
-export function PaneSwitch({ value, onChange }: { value: SubagentPane; onChange: (v: SubagentPane) => void }) {
+function PaneSwitch({ value, onChange }: { value: SubagentPane; onChange: (v: SubagentPane) => void }) {
 	return (
 		<div role="tablist" aria-label="Subagent view" data-testid="subagent-switch" className="flex w-full gap-0.5 rounded-lg bg-muted p-0.5 min-[900px]:hidden max-md:order-last max-md:basis-full md:w-auto">
 			{PANES.map((p) => (
@@ -490,7 +490,7 @@ function SubagentView({ wolf, childThreadId, titleId, close, onLeave }: { wolf: 
 }
 
 /** The wolf a child thread id is prefixed with ("wolf/slug"): the fallback when the caller does not know it. */
-export const wolfOfThread = (threadId: string): string => threadId.split("/")[0] ?? "";
+const wolfOfThread = (threadId: string): string => threadId.split("/")[0] ?? "";
 
 /** The modal: the task graph's full-screen overlay holding the header (title, close), ledger, transcript and the steer/resume field. */
 export function SubagentModal({ wolf, childThreadId, onClose }: { wolf: string; childThreadId: string; onClose: () => void }) {

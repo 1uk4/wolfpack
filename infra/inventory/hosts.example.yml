@@ -1,3 +1,5 @@
+# Example inventory. Copy to hosts.yml (git-ignored) and edit for your own hosts.
+# All addresses, names and paths below are placeholders (192.0.2.0/24 is documentation space).
 all:
   vars:
     wolf_user: wolf
@@ -21,11 +23,11 @@ all:
       # has diverged from the default single-wolf role paths — reprovisioning
       # is a separate, deliberate migration, not a rerun of bootstrap.yml.
       hosts:
-        hal:
-          ansible_host: 100.105.247.31
-          ansible_ssh_private_key_file: ~/.ssh/wolfpack
+        alpha:
+          ansible_host: 192.0.2.10
+          ansible_ssh_private_key_file: ~/.ssh/example_key
           ansible_ssh_extra_args: "-o IdentityAgent=none"
-          wolf_name: hal
+          wolf_name: alpha
           wolf_runtime: claude
           telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN_HAL') }}"
 
@@ -33,47 +35,47 @@ all:
         # tmux server (-L <name>), config dir, and den. Added post-bootstrap
         # via `wolfpack add`; declared here so `redeploy.yml` can flip their
         # runtime.
-        forge:
-          ansible_host: 100.105.247.31
-          ansible_ssh_private_key_file: ~/.ssh/wolfpack
+        builder:
+          ansible_host: 192.0.2.10
+          ansible_ssh_private_key_file: ~/.ssh/example_key
           ansible_ssh_extra_args: "-o IdentityAgent=none"
-          wolf_name: forge
+          wolf_name: builder
           wolf_runtime: claude
-          wolf_den: /home/wolf/wolves/forge/den
-          wolf_config_dir: /home/wolf/wolves/forge/claude
+          wolf_den: /home/wolf/wolves/builder/den
+          wolf_config_dir: /home/wolf/wolves/builder/claude
           wolf_role: ops
           wolf_specialty: "wolfpack builder + droplet ops"
           telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN_FORGE') }}"
           wolf_repos:
             - name: wolfpack
-              url: git@github.com:1uk4/wolfpack.git
+              url: git@github.com:example/wolfpack.git
 
-        snapjack-bi:
-          ansible_host: 100.105.247.31
-          ansible_ssh_private_key_file: ~/.ssh/wolfpack
+        analyst:
+          ansible_host: 192.0.2.10
+          ansible_ssh_private_key_file: ~/.ssh/example_key
           ansible_ssh_extra_args: "-o IdentityAgent=none"
-          wolf_name: snapjack-bi
+          wolf_name: analyst
           wolf_runtime: claude
-          wolf_den: /home/wolf/wolves/snapjack-bi/den
-          wolf_config_dir: /home/wolf/wolves/snapjack-bi/claude
-          telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN_SNAPJACK_BI') }}"
+          wolf_den: /home/wolf/wolves/analyst/den
+          wolf_config_dir: /home/wolf/wolves/analyst/claude
+          telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN_ANALYST') }}"
 
-        librarian:
-          ansible_host: 100.105.247.31
-          ansible_ssh_private_key_file: ~/.ssh/wolfpack
+        curator:
+          ansible_host: 192.0.2.10
+          ansible_ssh_private_key_file: ~/.ssh/example_key
           ansible_ssh_extra_args: "-o IdentityAgent=none"
-          wolf_name: librarian
+          wolf_name: curator
           wolf_runtime: pi
-          wolf_den: /home/wolf/wolves/librarian/den
-          wolf_config_dir: /home/wolf/wolves/librarian/pi
+          wolf_den: /home/wolf/wolves/curator/den
+          wolf_config_dir: /home/wolf/wolves/curator/pi
           wolf_role: knowledge-curator
           wolf_specialty: "pack knowledge base — sole writer, inbox processor, claim assessor"
-          telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN_LIBRARIAN') }}"
+          telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN_CURATOR') }}"
           # Librarian needs write access to the knowledge/base git repo.
           # (No Syncthing KB or ops folders: KB distribution is hub-only.)
           wolf_extra_dirs:
             - /home/wolf/knowledge/base
-            - /home/wolf/librarian
+            - /home/wolf/curator
           pi_settings_template: settings.librarian.json.j2
           wolf_pi_extensions:
             - librarian-kb
@@ -86,4 +88,4 @@ all:
       # wolf). When the pack outgrows one box, move cc_hosts to its own
       # droplet; inventory is the only thing that needs to change.
       hosts:
-        hal:
+        alpha:

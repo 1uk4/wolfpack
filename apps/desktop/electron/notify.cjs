@@ -76,4 +76,4 @@ function createNeedsYouNotifier({ Notification, appOrigin, log = () => {}, now =
 	};
 }
 
-module.exports = { createNeedsYouNotifier };
+module.exports = { safeNotifyHref, isMainFrameSender, createNeedsYouNotifier };

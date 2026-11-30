@@ -329,6 +329,96 @@ Test entry 3`;
     expect(digest.sections.length).toBe(maxTopics);
   });
 
+  it("over the cap under one root, trims the deepest sections and keeps every entry", () => {
+    const mk = (id: string, parent: string | null, childIds: string[]): Section => ({
+      id: id as SectionId,
+      domain: "test-domain" as DomainId,
+      parent: parent as SectionId | null,
+      depth: parent ? 1 : 0,
+      label: id as any,
+      title: id,
+      centroid: new Array(768).fill(0),
+      memberCount: 1,
+      childIds: childIds as SectionId[],
+      summary: id,
+      summaryHash: "",
+      dirty: false, memberCountAtLastLabel: 0,
+      created: "2024-01-01" as any,
+      updated: "2024-01-01" as any,
+    });
+    // root -> 8 mids -> 7 leaves each = 65 sections, one entry in each.
+    const sections: Section[] = [];
+    const mids = Array.from({ length: 8 }, (_, m) => `sec-mid-${m}`);
+    sections.push(mk("sec-root", null, mids));
+    for (let m = 0; m < 8; m++) {
+      const leaves = Array.from({ length: 7 }, (_, l) => `sec-leaf-${m}-${l}`);
+      sections.push(mk(mids[m], "sec-root", leaves));
+      for (const l of leaves) sections.push(mk(l, mids[m], []));
+    }
+    writeSections(roots, sections);
+    const entriesDir = join(roots.kbBase, "domains", "test-domain", "entries");
+    for (const s of sections) {
+      writeFileSync(join(entriesDir, `kb-e-${s.id}.md`), `---\nsection: ${s.id}\n---\nx`);
+    }
+
+    renderDomainDigest(roots, "test-domain");
+    const digest = JSON.parse(readFileSync(join(roots.kbBase, "domains", "test-domain", "_digest.json"), "utf-8"));
+
+    const walk = (s: any): any[] => [s, ...s.children.flatMap(walk)];
+    const all = digest.sections.flatMap(walk);
+    expect(digest.sections.map((s: any) => s.sectionId)).toEqual(["sec-root"]);
+    expect(all.length).toBe(60);
+    expect(all.filter((s) => s.sectionId.startsWith("sec-mid-")).length).toBe(8);
+    const ids = all.flatMap((s) => s.entryIds).sort();
+    expect(ids).toEqual(sections.map((s) => `kb-e-${s.id}`).sort());
+    // The trimmed parents say what they absorbed, so the outline doesn't undersell them.
+    const trimmed = all.filter((s) => s.sectionId.startsWith("sec-mid-") && s.children.length < 7);
+    expect(trimmed.length).toBeGreaterThan(0);
+    for (const t of trimmed) expect(t.summary).toMatch(/\(includes \d+ sub-sections: sec-leaf-/);
+    // Own entry first, absorbed ones after.
+    for (const t of trimmed) expect(t.entryIds[0]).toBe(`kb-e-${t.sectionId}`);
+  });
+
+  it("over the cap with only roots left, folds the surplus roots into one Other topics section and keeps every entry", () => {
+    const mk = (id: string, parent: string | null, childIds: string[]): Section => ({
+      id: id as SectionId,
+      domain: "test-domain" as DomainId,
+      parent: parent as SectionId | null,
+      depth: parent ? 1 : 0,
+      label: id as any,
+      title: id,
+      centroid: new Array(768).fill(0),
+      memberCount: 1,
+      childIds: childIds as SectionId[],
+      summary: id,
+      summaryHash: "",
+      dirty: false, memberCountAtLastLabel: 0,
+      created: "2024-01-01" as any,
+      updated: "2024-01-01" as any,
+    });
+    const sections: Section[] = [];
+    for (let r = 0; r < 70; r++) {
+      sections.push(mk(`sec-r-${r}`, null, [`sec-c-${r}`]));
+      sections.push(mk(`sec-c-${r}`, `sec-r-${r}`, []));
+    }
+    writeSections(roots, sections);
+    const entriesDir = join(roots.kbBase, "domains", "test-domain", "entries");
+    for (const s of sections) {
+      writeFileSync(join(entriesDir, `kb-e-${s.id}.md`), `---\nsection: ${s.id}\n---\nx`);
+    }
+
+    renderDomainDigest(roots, "test-domain");
+    const digest = JSON.parse(readFileSync(join(roots.kbBase, "domains", "test-domain", "_digest.json"), "utf-8"));
+
+    const walk = (s: any): any[] => [s, ...s.children.flatMap(walk)];
+    const all = digest.sections.flatMap(walk);
+    expect(all.length).toBeLessThanOrEqual(60);
+    expect(all.flatMap((s) => s.entryIds).sort()).toEqual(sections.map((s) => `kb-e-${s.id}`).sort());
+    const other = digest.sections.find((s: any) => s.sectionId === "sec-test-domain-other");
+    expect(other.title).toBe("Other topics");
+    expect(other.summary).toContain("sec-r-59");
+  });
+
   it("omits sections with no entries anywhere in their subtree", () => {
     const mk = (id: string, parent: string | null, childIds: string[]): Section => ({
       id: id as SectionId,

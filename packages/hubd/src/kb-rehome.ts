@@ -36,7 +36,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { acquireLease, foldRegistry, freshLeaseIn, groupOf, readLedger, readSections, scanEntryDomains, syncEntryIds } from "@wolfpack/kb/librarian";
+import { acquireLease, foldRegistry, freshLeaseIn, groupOf, readLedger, readSections, readSectionIndex, scanEntryDomains, syncEntryIds } from "@wolfpack/kb/librarian";
 import { ev, type KbEvent } from "@wolfpack/kb/shared";
 import { createHubSweepWriter } from "./curator.js";
 import { createKbWriter } from "./kb-commits.js";
@@ -121,12 +121,13 @@ function plan(opts: RehomeOptions, rep: RehomeReport): { sections: Section[]; af
     const d = /^sec-([a-z0-9-]+)-[A-Za-z0-9]+$/.exec(r)?.[1]; // the domain from the id, so the renders can be redone
     if (d && knownDomains.has(d)) touchedDomains.add(d);
   }
+  const listedNow = readSectionIndex(roots);
   const after = new Map<string, string>(); // entryId -> section after the moves (touched domains only; every entry file)
   const counted = new Map<string, string>(); // the same without grouped entries: what the curator counts
   for (const [id, domain] of domainOf) {
     if (!touchedDomains.has(domain)) continue;
     const raw = readFileSync(eFile(domain, id), "utf-8");
-    const sec = target.get(id) ?? sectionOf(raw);
+    const sec = target.get(id) || sectionOf(raw) || listedNow.get(id) || "";
     after.set(id, sec);
     if (!groupOf(raw)) counted.set(id, sec);
   }
@@ -142,7 +143,7 @@ function plan(opts: RehomeOptions, rep: RehomeReport): { sections: Section[]; af
   for (const [entryId, to] of target) {
     const d = domainOf.get(entryId);
     if (!d) continue;
-    const cur = sectionOf(readFileSync(eFile(d, entryId), "utf-8"));
+    const cur = sectionOf(readFileSync(eFile(d, entryId), "utf-8")) || listedNow.get(entryId) || "";
     rep.moves.push({ entryId, domain: d, from: cur, to, changed: cur !== to, ledgerOnly: cur === to && !placed.has(`${entryId}\0${to}`) });
   }
   const direct = new Map<string, number>();

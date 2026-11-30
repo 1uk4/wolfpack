@@ -4,8 +4,25 @@ import { isSafeSegment } from "../shared/safe-path.js";
 import { wikilinkTargets } from "../shared/knowledgeLint.js";
 import type { KbRoots } from "../shared/paths.js";
 import { listDomainDirs } from "./build.js";
-import { readMarkdownDir, readRelations, str } from "./read.js";
+import { readDigestSections, readMarkdownDir, readRelations, str, type DigestSection } from "./read.js";
 import type { KbBacklink, KbEntryDetail } from "./types.js";
+
+/**
+ * A mirror holds only `_digest.json`, which lists every entry under its section (flat entries carry no `section:` line): the entry's
+ * section is the digest's answer, with the file's `section:` line as the fallback for an entry the digest does not list.
+ */
+function withDigestSection(roots: Pick<KbRoots, "kbBase">, domain: string, id: string, meta: Record<string, unknown>): Record<string, unknown> {
+  const find = (nodes: DigestSection[]): string | undefined => {
+    for (const n of nodes) {
+      if (n.entryIds.includes(id)) return n.sectionId;
+      const inner = find(n.children);
+      if (inner) return inner;
+    }
+    return undefined;
+  };
+  const sectionId = find(readDigestSections(join(roots.kbBase, "domains", domain)));
+  return sectionId ? { ...meta, section: sectionId } : meta;
+}
 
 /**
  * The entry `id` (the frontmatter id the graph emits, else the filename), or null when the id is not a safe segment
@@ -54,7 +71,7 @@ export function readKbEntry(roots: Pick<KbRoots, "kbBase">, id: string, opts: { 
     id,
     title: found.title,
     domain: found.domain,
-    frontmatter: found.meta,
+    frontmatter: withDigestSection(roots, found.domain, id, found.meta),
     body: found.body,
     wikilinks: wikilinkTargets(found.body).map((target) => ({ target, exists: known.has(target) })),
     backlinks,

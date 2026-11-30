@@ -132,6 +132,13 @@ describe("id consistency and edge cases", () => {
     expect(readKbEntry({ kbBase: kb }, "renamed-file")).toBeNull();
     expect(readKbEntry({ kbBase: kb }, "kb-alpha-AAA1111")!.backlinks).toContainEqual({ id: "kb-alpha-ZZZ9999", title: "Renamed", via: "wikilink" });
   });
+  it("readKbEntry names the section the domain digest lists a section-less entry under, and keeps a line for an unlisted one", () => {
+    const kb = makeFixtureKb();
+    put(join(kb, "domains/alpha/entries/kb-alpha-BBB2222.md"), "---\nid: kb-alpha-BBB2222\ntitle: Second\n---\nx\n");
+    put(join(kb, "domains/alpha/entries/kb-alpha-CCC3333.md"), "---\nid: kb-alpha-CCC3333\ntitle: Third\nsection: sec-old\n---\nx\n");
+    expect(readKbEntry({ kbBase: kb }, "kb-alpha-BBB2222")!.frontmatter.section).toBe("sec-alpha-sub");
+    expect(readKbEntry({ kbBase: kb }, "kb-alpha-CCC3333")!.frontmatter.section).toBe("sec-old");
+  });
   it("wikilinks to a non-work file in work/ do not exist, and backlinks are deduped", () => {
     const kb = makeFixtureKb();
     put(join(kb, "domains/alpha/entries/kb-alpha-AAA1111.md"), "---\nid: kb-alpha-AAA1111\ntitle: First\n---\n[[notes]] [[kb-alpha-BBB2222]]\n");

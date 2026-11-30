@@ -21,7 +21,7 @@ function isStale(roots: KbRoots, domain: string, sectionIds: Set<string>): boole
   const walk = (nodes: unknown): boolean => {
     if (!Array.isArray(nodes)) return false;
     for (const n of nodes as DigestNode[]) {
-      if (typeof n.sectionId === "string" && !sectionIds.has(n.sectionId)) return true;
+      if (typeof n.sectionId === "string" && !sectionIds.has(n.sectionId) && n.sectionId !== `sec-${domain}-unplaced`) return true; // the unplaced bucket is a digest-only node
       if (Array.isArray(n.entryIds) && n.entryIds.some((id) => typeof id === "string" && !files.has(id))) return true;
       if (walk(n.children)) return true;
     }

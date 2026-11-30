@@ -31,7 +31,7 @@ import { closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, openS
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
-import { appendLedger, invalidateLedgerCache, pruneEmptySections, recordEntryMoves, removeEmptySection } from "@wolfpack/kb/librarian";
+import { appendLedger, invalidateLedgerCache, pruneEmptySections, readSectionIndex, recordEntryMoves, removeEmptySection } from "@wolfpack/kb/librarian";
 import { KbEventSchema, contentHash, ev, ledgerFile, readDomainRegistry, type KbRoots } from "@wolfpack/kb/shared";
 import { KB_COMMIT_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
@@ -544,17 +544,20 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
     if (e instanceof HubError) throw e;
     throw new HubError("engine_error", "kb commit failed and was rolled back");
   }
+  let listedBefore: ReadonlyMap<string, string> = new Map(); // membership before this commit's moves (a flat entry has no line to name its section)
   // Sections the deletes left empty go in the same writer turn (never fails the commit: a leftover empty section is harmless and
   // the operator route removes it).
   // Membership in _sections.json follows the `section:` lines this commit wrote (deletes drop the entry), in the same writer turn.
   try {
     const moves: Array<{ id: string; to: string | null }> = [];
+    listedBefore = readSectionIndex(roots);
     for (const p of planned) {
       if (!p.entryId) continue;
       if (p.change.op === "delete") moves.push({ id: p.entryId, to: null });
       else {
         const sec = String((parseFrontmatter(p.change.content) as { fields: Record<string, unknown> }).fields.section ?? "");
-        moves.push({ id: p.entryId, to: sec || null });
+        // an entry written without a `section:` line keeps the membership it has (a new one is unplaced until the sweep places it)
+        if (sec) moves.push({ id: p.entryId, to: sec });
       }
     }
     recordEntryMoves(roots, moves);
@@ -565,7 +568,7 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
     const emptied = new Map<string, Set<string>>();
     for (const p of planned) {
       if (p.change.op !== "delete" || !p.entryId || p.prev === null) continue;
-      const sec = String((parseFrontmatter(p.prev.toString("utf8")) as { fields: Record<string, unknown> }).fields.section ?? "");
+      const sec = String((parseFrontmatter(p.prev.toString("utf8")) as { fields: Record<string, unknown> }).fields.section ?? "") || listedBefore.get(p.entryId) || "";
       if (sec) emptied.set(p.change.domain, (emptied.get(p.change.domain) ?? new Set()).add(sec));
     }
     for (const [domain, secs] of emptied) pruneEmptySections(roots, domain, secs);

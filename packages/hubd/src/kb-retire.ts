@@ -17,7 +17,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { anchorOf, copyRetiredEntry, pruneEmptySections, retireEntries, sectionsFile } from "@wolfpack/kb/librarian";
+import { anchorOf, copyRetiredEntry, pruneEmptySections, readSectionIndex, retireEntries, sectionsFile } from "@wolfpack/kb/librarian";
 import { contentHash, entriesDir, readDomainRegistry } from "@wolfpack/kb/shared";
 import { createTokenStore } from "./auth.js";
 import { acquireKbWriterLock, recoverKbCommit } from "./kb-commits.js";
@@ -77,7 +77,8 @@ function plan(opts: KbRetireOptions): KbRetireReport {
     });
     if (anchored.length) throw new Error(`kb-retire: refusing to retire anchored entr${anchored.length === 1 ? "y" : "ies"}: ${anchored.join(", ")}. Anchored entries are pinned records; pass --force to retire them anyway. Nothing written`);
   }
-  const retired = ids.map((entryId) => ({ entryId, domain: ENTRY_ID.exec(entryId)![1]!, section: sectionOfText(texts.get(entryId)!) }));
+  const listedAll = readSectionIndex(roots);
+  const retired = ids.map((entryId) => ({ entryId, domain: ENTRY_ID.exec(entryId)![1]!, section: sectionOfText(texts.get(entryId)!) || listedAll.get(entryId) || "" }));
   const sectionsRemoved: string[] = [];
   for (const domain of new Set(retired.map((r) => r.domain))) {
     const mine = retired.filter((r) => r.domain === domain);

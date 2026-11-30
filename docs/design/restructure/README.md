@@ -49,7 +49,7 @@ Bare bones first. Each step follows the one before it.
 | 10 | Usage | draft settled |
 | 11 | Graph | draft settled |
 | 12 | Activity | draft settled |
-| 13 | Console split | in design |
+| 13 | Console split | draft settled |
 
 ## Files
 
@@ -65,4 +65,5 @@ Bare bones first. Each step follows the one before it.
 - `10-usage.md`: usage recording, prices, filters and budgets (draft settled).
 - `11-graph.md`: the live pack graph (draft settled).
 - `12-activity.md`: activity history (draft settled).
+- `13-console.md`: the console split, offline and hub-optional (draft settled).
 - `current-api.md`: snapshot of today's API, for reference.

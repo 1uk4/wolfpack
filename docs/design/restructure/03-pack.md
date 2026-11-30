@@ -3,6 +3,8 @@
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
 
+See 13-console.md § Hub-optional: the hub's token-signing key, and its public key cached on machines.
+
 The pack is the owner's whole setup. This step fixes how it is written down, where it lives, who does what, and how presence works.
 
 ## 1. Config files

@@ -3,6 +3,8 @@
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
 
+See 13-console.md § Hub-optional: the machine outbox here is the same durable outbox.
+
 Activity is the history companion to the live graph (step 11): what happened to work, the KB and Memory, over time. It holds no content and no dollars.
 
 ## 1. Today

@@ -3,6 +3,8 @@
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
 
+See 13-console.md § Hub-optional: the outbox with `Idempotency-Key`, signed device tokens and a per-item revision.
+
 Basis: the inventory of today's routes in `current-api.md`. The route code itself was not re-read for this step.
 
 The CLI, the console and the wolves all use this one API. The same routes run in a distributed setup and in an all-local one. Only the base URL and the token differ.

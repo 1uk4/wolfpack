@@ -3,6 +3,8 @@
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
 
+See 13-console.md § Hub-optional: a per-item revision and a local work copy.
+
 One work item is one unit of work: initiative, feature, task, issue, spike or idea. This step fixes its schema, its hierarchy, its Record, who works on it, and how it maps to tools, routes and the CLI.
 
 ## 1. Schema

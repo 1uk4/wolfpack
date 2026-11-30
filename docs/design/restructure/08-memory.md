@@ -3,6 +3,8 @@
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
 
+See 13-console.md § Hub-optional: contributions go through the machine outbox.
+
 Memory is what a wolf learns while it works: observations, topics, and the knowledge it contributes to the KB. This step fixes where each part runs, how things are filed, what it costs, and how it meets the KB.
 
 Not read yet: the observer, ledger, session, work-memory and work-log code; the graduation and memory-actions code; the hub curator and its contributions handler (the curator was checked for the merge findings in section 9, but not read in full). Verify these at build time.

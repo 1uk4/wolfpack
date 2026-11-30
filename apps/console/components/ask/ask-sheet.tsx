@@ -198,7 +198,7 @@ export function AskSheet({ target: host, session, queue, answering, setAnswering
 					const on = answering !== null && answering.callId === pc.callId && answering.qid === f.id;
 					const skipped = skippedIds.has(f.id) && !draft[f.id];
 					return (
-						// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- click only stops propagation or mirrors a keyboard path on an inner control
+						// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the click mirrors the Enter/Space onKeyDown + tabIndex below, which only exist while the question is skipped
 						<section
 							key={f.id}
 							data-testid="ask-question"
@@ -278,14 +278,15 @@ function Control({ field, labelId, qn, composer, unsent, onReply, value, onChang
 	if (field.kind === "confirm") {
 		const v = (value as { value?: boolean } | undefined)?.value;
 		return (
-			// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- click only stops propagation or mirrors a keyboard path on an inner control; the focusable options inside carry the keyboard path
-			<div className="inline-flex w-full gap-1 rounded-lg border bg-background/40 p-1 sm:w-auto" role="radiogroup" aria-labelledby={labelId} onClick={stop}>
+			<div role="presentation" className="contents" onClick={stop}>
+			<div className="inline-flex w-full gap-1 rounded-lg border bg-background/40 p-1 sm:w-auto" role="radiogroup" aria-labelledby={labelId}>
 				{[true, false].map((b) => (
 					<button key={String(b)} type="button" role="radio" data-testid="ask-confirm" data-value={String(b)} aria-checked={v === b} onClick={() => (v === b ? onClear() : onChange({ value: b }))} className={cn("flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-5 text-sm transition-colors sm:flex-none", FOCUS, v === b ? cn(ACCENT_TINT, "font-medium text-foreground") : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")}>
 						{v === b && <CheckIcon aria-hidden className="size-3.5" />}
 						{b ? ((field as { confirmLabel?: string }).confirmLabel ?? "Yes") : ((field as { rejectLabel?: string }).rejectLabel ?? "No")}
 					</button>
 				))}
+			</div>
 			</div>
 		);
 	}
@@ -312,8 +313,8 @@ function Control({ field, labelId, qn, composer, unsent, onReply, value, onChang
 	const write = (opts: string[], customs: string[]) => onChange(customs.length === 0 ? make({ value: opts } satisfies MultiA) : make({ value: [...opts, ...customs], other: customs } satisfies MultiA));
 	const otherAllowed = multi ? f.allowOther === true : f.allowOther !== false;
 	return (
-		// eslint-disable-next-line jsx-a11y/click-events-have-key-events -- click only stops propagation or mirrors a keyboard path on an inner control
-		<div className="flex flex-col gap-1.5 text-sm" role={multi ? "group" : "radiogroup"} aria-labelledby={labelId} onClick={stop}>
+		<div role="presentation" className="contents" onClick={stop}>
+		<div className="flex flex-col gap-1.5 text-sm" role={multi ? "group" : "radiogroup"} aria-labelledby={labelId}>
 			{(f.options as Opt[]).map((o) => {
 				const sel = multi ? picked.includes(o.value) : !isOther(value) && cur?.value === o.value;
 				return (
@@ -351,6 +352,7 @@ function Control({ field, labelId, qn, composer, unsent, onReply, value, onChang
 			{otherAllowed && multi && (
 				composer ? composer : <div className="relative"><PencilIcon aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" /><CardTextInput testId="ask-other" aria-label={`${qn} Other`} className={cn(PREVIEW, FOCUS)} placeholder={custom.length ? "Add another answer" : "Other: tap to answer"} value="" onChange={() => {}} readOnly {...replyKeys} />{unsentNote}</div>
 			)}
+		</div>
 		</div>
 	);
 }

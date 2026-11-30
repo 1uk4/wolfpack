@@ -174,8 +174,8 @@ function CheatSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 			className={`fixed inset-0 ${ZC.modal} flex items-center justify-center bg-black/50`}
 			{...backdropDismiss}
 		>
-			{/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- click only stops propagation or mirrors a keyboard path on an inner control */}
 			<div
+				role="presentation"
 				className="max-h-[80vh] w-full max-w-[36rem] overflow-y-auto rounded-xl border bg-card p-5 shadow-2xl"
 				onClick={(e) => e.stopPropagation()}
 			>

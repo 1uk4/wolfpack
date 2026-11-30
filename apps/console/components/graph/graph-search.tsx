@@ -107,7 +107,7 @@ function RowIcon({ row }: { row: SearchRow }) {
 
 function ResultRow({ row, query, active, id, onPick, onHover }: { row: SearchRow; query: string; active: boolean; id: string; onPick: () => void; onHover: () => void }) {
 	return (
-		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- click only stops propagation or mirrors a keyboard path on an inner control; the focusable options inside carry the keyboard path
+		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- the row is picked by the search input's arrow/Enter handler through aria-activedescendant; the row itself is never focused
 		<div
 			id={id}
 			role="option"

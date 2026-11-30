@@ -5,7 +5,7 @@
  * on desktop, a bottom sheet (rows of at least 44px) on the phone. Today it holds Auto-ship tasks, bound to the thread's own setting
  * on the wolf, so the switch here and the one beside the thread page's send button are the same value (see composer-settings.ts).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { SettingsIcon } from "lucide-react";
 import { Hint } from "@/components/ui/hint";
 import { Toggle } from "@/components/settings/controls";
@@ -60,6 +60,7 @@ const FOCUSABLE = "button:not(:disabled), [href], input:not(:disabled), [tabinde
 function SettingsMenu({ wolf, slug, phone, onClose, extra }: { wolf: string; slug: string; phone: boolean; onClose: () => void; extra?: (close: () => void) => React.ReactNode }) {
 	const { settings, loaded, loadFailed, error, change } = useThreadSettings(wolf, slug);
 	const dialog = useRef<HTMLDivElement | null>(null);
+	const autoShipId = useId();
 	const row = cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-sm", phone && "min-h-11");
 
 	// Focus moves in on open (the dialog itself until the switch is enabled, then the first control).
@@ -115,10 +116,9 @@ function SettingsMenu({ wolf, slug, phone, onClose, extra }: { wolf: string; slu
 					</p>
 				) : (
 					// The whole row is the hit target: a click on the words flips the switch.
-					// eslint-disable-next-line jsx-a11y/label-has-associated-control -- the label wraps a role=switch button, which jsx-a11y does not know as a control
-					<label className={cn(row, "cursor-pointer hover:bg-muted/60")}>
+					<label htmlFor={autoShipId} className={cn(row, "cursor-pointer hover:bg-muted/60")}>
 						<span className="min-w-0 flex-1 truncate">Auto-ship tasks</span>
-						<Toggle checked={settings.autoShip} disabled={!loaded} onChange={(next) => void change({ autoShip: next })} label="Auto-ship tasks" title="task_done ships without asking in this thread" />
+						<Toggle id={autoShipId} checked={settings.autoShip} disabled={!loaded} onChange={(next) => void change({ autoShip: next })} label="Auto-ship tasks" title="task_done ships without asking in this thread" />
 					</label>
 				)}
 				{error && (

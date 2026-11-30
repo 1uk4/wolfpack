@@ -241,7 +241,7 @@ export function MenuShell({
 		);
 	}
 	return createPortal(
-		// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- click only stops propagation or mirrors a keyboard path on an inner control
+		// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- arrow-key handler on the menu body, the focus home (tabIndex -1); the menu items inside are the controls
 		<div
 			ref={menuRef}
 			data-testid={testid}

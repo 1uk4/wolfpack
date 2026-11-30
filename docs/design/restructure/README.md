@@ -46,8 +46,8 @@ Bare bones first. Each step follows the one before it.
 | 7 | CLI | draft settled |
 | 8 | Memory | draft settled |
 | 9 | Knowledge | draft settled |
-| 10 | Usage | in design |
-| 11 | Graph, then console | not started |
+| 10 | Usage | draft settled |
+| 11 | Graph, then console | in design |
 
 ## Files
 
@@ -60,4 +60,5 @@ Bare bones first. Each step follows the one before it.
 - `07-cli.md`: the CLI (draft settled).
 - `08-memory.md`: memory, filing, graduation and the KB contract (draft settled).
 - `09-knowledge.md`: the KB store, curator, search and management (draft settled).
+- `10-usage.md`: usage recording, prices, filters and budgets (draft settled).
 - `current-api.md`: snapshot of today's API, for reference.

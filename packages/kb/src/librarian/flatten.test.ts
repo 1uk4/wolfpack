@@ -105,7 +105,7 @@ describe("kb flatten", () => {
 
     it("a live hub or curator lease refuses apply with a stop-first message; force applies", () => {
       const before = readFileSync(tree, "utf-8");
-      const liveHub = () => "a running hubd holds the KB (curator lease, pid 42 on sfo-01)";
+      const liveHub = () => "a running hubd holds the KB (curator lease, pid 42 on hub-host)";
       const r = flatten({ kbBase: kb, sectionsPath: tree, apply: true, liveHub });
       expect(r.violations.join("\n")).toMatch(/refusing --apply: a running hubd holds the KB.*stop hubd first \(pausing the curator is not enough: hubd holds kb-writer\.lock while running\)/);
       expect(readFileSync(tree, "utf-8")).toBe(before);

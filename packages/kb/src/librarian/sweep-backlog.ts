@@ -16,7 +16,10 @@
  *
  * Fallback alert: "a rebuild is due" (notifySplitDue / the onSplitDue hook) fires only for oversized sections the sweep gave up on
  * because their judgement keeps failing. A section kept whole by a verdict is settled, not stuck, and never alerts. Once per distinct
- * set of failed sections.
+ * set of failed sections. Because failures expire after BACKLOG_FAILURE_TTL_MS, a section that still fails is retried and the alert
+ * repeats about once an hour until the LLM or the data is fixed (or a rebuild is run); that is deliberate, not a loop to suppress.
+ * A "skipped" outcome (due by the entry files, but nothing judgeable, e.g. entries not embedded yet) counts as a failure too. Failing to
+ * load the inputs (makeDeps) is counted apart (depsFailures) and never blamed on a section.
  */
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -36,11 +39,11 @@ export const BACKLOG_FAILURE_TTL_MS = 60 * 60 * 1000;
 /** Candidates tried per tick; only the first that reaches the partitioner is judged, the rest are cheap "not due" skips. */
 const MAX_TRIES = 5;
 
-interface State { sig?: string; settled: boolean; alerted?: string; failures: Map<string, { n: number; at: number }> }
+interface State { sig?: string; settled: boolean; depsFailures: number; alerted?: string; failures: Map<string, { n: number; at: number }> }
 const states = new Map<string, State>();
 const stateOf = (roots: KbRoots): State => {
   let s = states.get(roots.kbBase);
-  if (!s) states.set(roots.kbBase, (s = { settled: false, failures: new Map() }));
+  if (!s) states.set(roots.kbBase, (s = { settled: false, depsFailures: 0, failures: new Map() }));
   return s;
 };
 
@@ -100,16 +103,25 @@ export async function settleBacklog(ctx: BacklogContext): Promise<BacklogResult>
   const backlog = oversized
     .filter((c) => splitDue(c.sec, c.n, rules) && !failed(c.domain, String(c.sec.id)))
     .sort((a, b) => b.n - a.n || a.sec.depth - b.sec.depth || (String(a.sec.id) < String(b.sec.id) ? -1 : 1));
+  // Candidates: only sections that are due (cheap count check, no I/O beyond the cached counts), landing sections first, then the
+  // backlog. Filtering BEFORE the MAX_TRIES slice keeps not-due landings from using up the tries.
+  const dueKeys = new Set(backlog.map((c) => keyOf(c.domain, String(c.sec.id))));
   const order: Array<{ domain: string; id: string }> = [];
   const seen = new Set<string>();
   for (const l of landings) {
     const k = keyOf(l.domain, l.sectionId);
-    if (!seen.has(k) && !failed(l.domain, l.sectionId)) { seen.add(k); order.push({ domain: l.domain, id: l.sectionId }); }
+    if (dueKeys.has(k) && !seen.has(k)) { seen.add(k); order.push({ domain: l.domain, id: l.sectionId }); }
   }
   for (const c of backlog) {
     const k = keyOf(c.domain, String(c.sec.id));
     if (!seen.has(k)) { seen.add(k); order.push({ domain: c.domain, id: String(c.sec.id) }); }
   }
+  const fail = (domain: string, id: string, why: string) => {
+    const k = keyOf(domain, id);
+    const n = (st.failures.get(k)?.n ?? 0) + 1;
+    st.failures.set(k, { n, at: now });
+    notify?.(`sweep: split of ${id} did not settle (${n}/${BACKLOG_MAX_FAILURES}): ${why}`);
+  };
 
   let out: BacklogResult = {};
   let split = false;
@@ -118,16 +130,20 @@ export async function settleBacklog(ctx: BacklogContext): Promise<BacklogResult>
     let deps: Omit<SplitOneDeps, "sections"> | undefined;
     let current = sections;
     for (const c of order.slice(0, MAX_TRIES)) {
-      try {
-        if (!deps) {
+      if (!deps) {
+        // Loading the vectors failing is not the section's fault: counted apart, never toward a section's failures.
+        try {
           const d = await ctx.makeDeps();
           const inner: Partitioner | undefined = d.partitioner;
-          deps = {
-            ...d,
-            vectors: mergeVectors(d.vectors, ctx.extraVectors ?? []),
-            partitioner: inner && (async (a) => { judgements++; return inner(a); }),
-          };
+          deps = { ...d, vectors: mergeVectors(d.vectors, ctx.extraVectors ?? []), partitioner: inner && (async (a) => { judgements++; return inner(a); }) };
+        } catch (err) {
+          st.depsFailures++;
+          notify?.(`sweep: backlog could not load its inputs (${st.depsFailures} in a row): ${err instanceof Error ? err.message : String(err)}`);
+          break;
         }
+      }
+      st.depsFailures = 0;
+      try {
         const r = await splitOneSection({ ...deps, sections: current, rules, notify }, c.domain, c.id);
         current = r.sections;
         if (r.outcome === "split") {
@@ -136,13 +152,13 @@ export async function settleBacklog(ctx: BacklogContext): Promise<BacklogResult>
           break;
         }
         if (r.outcome === "kept") { out = { sections: current }; break; }
+        // "skipped": it was due by the files but nothing could be judged (e.g. its entries are not embedded). Counted like a failure
+        // so it ends up in the fallback alert instead of staying oversized silently.
+        fail(c.domain, c.id, "nothing to judge");
         if (judgements > 0) break; // the tick's judgement budget is spent
       } catch (err) {
-        const k = keyOf(c.domain, c.id);
-        const n = (st.failures.get(k)?.n ?? 0) + 1;
-        st.failures.set(k, { n, at: now });
         invalidateDirectCounts(roots, c.domain);
-        notify?.(`sweep: split of ${c.id} failed (${n}/${BACKLOG_MAX_FAILURES}): ${err instanceof Error ? err.message : String(err)}`);
+        fail(c.domain, c.id, err instanceof Error ? err.message : String(err));
         break; // one judgement per tick, failed or not
       }
     }
@@ -163,7 +179,7 @@ export async function settleBacklog(ctx: BacklogContext): Promise<BacklogResult>
     st.alerted = key;
     void notifySplitDue(notify, stuck, ctx.onSplitDue, rules.splitAbove);
   }
-  st.settled = judgements === 0 && !out.sections; // after a judgement the next tick rescans once
+  st.settled = judgements === 0 && !out.sections && st.depsFailures === 0; // inputs failing, or a judgement made: rescan next tick
   st.sig = signature(roots, domains);
   return out;
 }

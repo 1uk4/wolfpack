@@ -126,11 +126,15 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
   const start = currentTreeStart(deps.sections, entries, domain);
   const sec = start?.sections.find((s) => String(s.id) === sectionId);
   if (!start || !sec) return skipped;
-  // Crash recovery: a previous split wrote its children to _sections.json but died before moving the entries. Those children are
-  // empty leaves of this section; drop them so this split does not add a second set next to them.
-  const used = new Set(start.assignment.values());
+  // Crash recovery: a previous split wrote its children to _sections.json but died before moving the entries, so the parent has a
+  // full set of children that hold nothing. Emptiness is read from the entry files (section: lines), not the vectors: an entry that
+  // is not embedded yet still belongs to its child. Only when EVERY child is an empty leaf are they treated as that leftover set;
+  // an empty leaf next to a populated sibling is deliberate and stays.
+  const onDisk = await directCounts(roots, domain);
   const hasKids = new Set(start.sections.map((s) => String(s.parent ?? "")));
-  const stale = new Set(start.sections.filter((s) => String(s.parent ?? "") === sectionId && !used.has(String(s.id)) && !hasKids.has(String(s.id))).map((s) => String(s.id)));
+  const kids = start.sections.filter((s) => String(s.parent ?? "") === sectionId);
+  const isEmptyLeaf = (s: Section) => !hasKids.has(String(s.id)) && !(onDisk.get(String(s.id)) ?? 0) && ![...start.assignment.values()].includes(String(s.id));
+  const stale = new Set(kids.length && kids.every(isEmptyLeaf) ? kids.map((s) => String(s.id)) : []);
   if (stale.size) {
     start.sections = start.sections.filter((s) => !stale.has(String(s.id)));
     sec.childIds = (sec.childIds ?? []).filter((c) => !stale.has(String(c)));

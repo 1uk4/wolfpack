@@ -10,7 +10,8 @@ import { readSections, writeSections, sectionsFile } from "./sections.js";
 import type { Namer } from "./rebuild.js";
 import type { Partitioner } from "./llm-split.js";
 import type { EntryVector } from "./route.js";
-import { BACKLOG_MAX_FAILURES, BACKLOG_FAILURE_TTL_MS } from "./sweep-backlog.js";
+import { BACKLOG_MAX_FAILURES, BACKLOG_FAILURE_TTL_MS, settleBacklog } from "./sweep-backlog.js";
+import { defaultSweepWriter } from "./sweep-writer.js";
 import { mergeVectors } from "./sweep-split.js";
 
 const ROOT = "sec-personal-aaaaaa";
@@ -122,9 +123,17 @@ describe("sweep settles the KB backlog by itself", () => {
     expect(loads).toBe(0);
     expect(calls).toBe(0);
   });
+  // A judgement that throws: the ledger append of the split fails (a failing partitioner falls back to k-means instead of throwing).
+  const down = { writer: { ...defaultSweepWriter, appendLedger: async () => { calls++; throw new Error("ledger down"); } } };
+  const noVectors = { loadEntryVectors: async (): Promise<EntryVector[]> => { throw new Error("embedder down"); } };
 
-  // A judgement that throws (here: the embedder is down while the split loads vectors); a failing partitioner falls back to k-means instead.
-  const down = { loadEntryVectors: async (): Promise<EntryVector[]> => { calls++; throw new Error("embedder down"); } };
+  it("failing to load the vectors is not blamed on a section: no rebuild-is-due alert however long it lasts", async () => {
+    seed(["a", "b", "c"], 12);
+    const notes: string[] = [];
+    for (let i = 0; i < 6; i++) await tick(partitioner, { ...noVectors, notify: (m: string) => notes.push(m) });
+    expect(dueNotes(notes)).toHaveLength(0);
+    expect(notes.filter((m) => /could not load its inputs/.test(m))).toHaveLength(6);
+  });
   const dueNotes = (notes: string[]) => notes.filter((m) => /a rebuild is due/.test(m));
 
   it("a section kept whole by a verdict never triggers the rebuild-is-due alert", async () => {
@@ -171,6 +180,49 @@ describe("sweep settles the KB backlog by itself", () => {
     const after = readSections(roots);
     expect(after).toHaveLength(4); // root + one set of three children, not six
     expect(after.filter((s) => s.parent === ROOT)).toHaveLength(3);
+  });
+
+  const kid = (id: string, memberCount = 0) => ({ ...readSections(roots)[0], id, parent: ROOT, depth: 1, label: id, title: id, memberCount, childIds: [] }) as unknown as Section;
+  const entryFile = (id: string, section: string) => writeFileSync(join(entriesDir(roots, "personal"), `${id}.md`), `---\nid: ${id}\ndomain: personal\ntitle: ${id}\nsection: ${section}\n---\nbody ${id}\n`);
+
+  it("a child whose entry has no vector yet is kept, with its entry still pointing at it", async () => {
+    seed(["a", "b", "c"], 12);
+    entryFile("u-00", "sec-personal-kid001"); // on disk, not embedded: not in loadEntryVectors
+    writeSections(roots, [readSections(roots)[0], kid("sec-personal-kid001", 1)]);
+    await tick(partitioner);
+    expect(readSections(roots).map((s) => String(s.id))).toContain("sec-personal-kid001");
+    expect(readFileSync(join(entriesDir(roots, "personal"), "u-00.md"), "utf8")).toContain("section: sec-personal-kid001");
+  });
+
+  it("a deliberately empty leaf next to a populated sibling survives a split of the parent", async () => {
+    seed(["a", "b", "c"], 12);
+    for (let i = 0; i < 4; i++) { ids.push(`k-0${i}`); entryFile(`k-0${i}`, "sec-personal-kid001"); }
+    writeSections(roots, [readSections(roots)[0], kid("sec-personal-kid001", 4), kid("sec-personal-empty1")]);
+    await tick(partitioner);
+    const after = readSections(roots).map((s) => String(s.id));
+    expect(after).toContain("sec-personal-empty1");
+    expect(after).toContain("sec-personal-kid001");
+  });
+
+  it("an oversized section the sweep cannot judge (its entries are not embedded) is not silent: the rebuild-is-due alert fires once", async () => {
+    seed(["a", "b", "c"], 12);
+    const notes: string[] = [];
+    const run = () => tick(partitioner, { loadEntryVectors: async () => [], notify: (m: string) => notes.push(m) });
+    for (let i = 0; i < BACKLOG_MAX_FAILURES - 1; i++) await run();
+    expect(dueNotes(notes)).toHaveLength(0);
+    for (let i = 0; i < 3; i++) await run();
+    expect(dueNotes(notes)).toHaveLength(1);
+  });
+
+  it("landing sections that are not due do not use up the tries: a due backlog section is still reached", async () => {
+    seed(["a", "b", "c"], 12);
+    const landings = Array.from({ length: 6 }, (_, i) => ({ domain: "personal", sectionId: `sec-personal-small0${i}` }));
+    const r = await settleBacklog({
+      roots, readSections: () => readSections(roots), landings,
+      makeDeps: async () => ({ roots, writer: defaultSweepWriter, vectors: ids.map((id) => ({ entryId: id, canonicalId: id, domain: "personal", vector: vecFor(id) })), namer, partitioner, cache: undefined as never }),
+    });
+    expect(r.splitDomain).toBe("personal");
+    expect(readSections(roots)).toHaveLength(4);
   });
 });
 

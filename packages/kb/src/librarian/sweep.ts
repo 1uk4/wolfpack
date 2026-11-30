@@ -383,7 +383,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
 
   // Backlog step (sweep-backlog.ts): split ONE oversized section per tick. A settled KB costs a few stat() calls.
   // `own` = the caller's in-memory tree and extra vectors (the placement path); the idle path reads them itself.
-  const backlog = async (own?: { sections: Section[]; extra: EntryVector[]; landings: Array<{ domain: string; sectionId: string }> }): Promise<{ sections?: Section[]; splitDomain?: string }> => {
+  const backlog = async (own?: { sections: Section[]; vectors: EntryVector[]; extra: EntryVector[]; landings: Array<{ domain: string; sectionId: string }> }): Promise<{ sections?: Section[]; splitDomain?: string }> => {
     if (ctx.signal?.aborted) return {};
     try {
       return await settleBacklog({
@@ -391,7 +391,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         landings: own?.landings, extraVectors: own?.extra,
         readSections: () => readSections(roots),
         makeDeps: async () => ({
-          roots, writer: w, vectors: await ctx.loadEntryVectors(), rules: ctx.splitRules,
+          roots, writer: w, vectors: own?.vectors ?? await ctx.loadEntryVectors(), rules: ctx.splitRules,
           namer: ctx.namer ?? engineNamer(ctx.engine), partitioner: ctx.partitioner ?? enginePartitioner(ctx.engine),
           cache: ctx.splitCache ?? fileSplitCache(join(roots.denLocal, "split-cache.json")), notify: ctx.notify,
         }),
@@ -1170,7 +1170,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   let splitDone = false;
   if (!ctx.signal?.aborted) {
     const r = await backlog({
-      sections, extra: landings.map((l) => l.vector),
+      sections, vectors: entryVectors, extra: landings.map((l) => l.vector),
       landings: landings.map((l) => ({ domain: l.domain, sectionId: l.sectionId })),
     });
     if (r.sections) sections = r.sections;

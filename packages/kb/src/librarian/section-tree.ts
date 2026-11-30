@@ -469,6 +469,7 @@ export function buildTreeBottomUp(
  *    - If best similarity < isolationThreshold → unplaced
  *    - Descent stops only at a leaf, when the parent keeps the entry (chooseChild margin rule), or at the
  *      safety-net config.maxDepth. There is no abstraction-based stop: the sweep has no real per-entry score.
+ *    - With opts.legacyStops (rebuild and reorg only) the old rules apply instead: stop by abstraction score, no child margin.
  *    - If best child has children, continue descending
  *    - Otherwise place here
  */
@@ -479,7 +480,7 @@ export function placeEntry(
   domainCentroid: Vector,
   sectionMembers: Map<string, EntryWithVector[]>,
   config = SECTION_TREE,
-  /** legacyStops: the pre-sweep rules (abstraction-score stop, no child margin, no maxDepth stop) kept for rebuild and reorg. */
+  /** legacyStops: the pre-sweep rules (abstraction-score stop, no child margin, no maxDepth stop) kept for rebuild and reorg; the sweep omits it. */
   opts: { legacyStops?: boolean } = {}
 ): PlacementResult {
   const legacy = opts.legacyStops === true;

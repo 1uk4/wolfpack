@@ -27,6 +27,8 @@ Visibility first: no default hides or deletes.
 
 Every auto option is off by default.
 
+One API: the CLI, console and wolves all use /v1; the console is a static app.
+
 ## Design order
 
 Bare bones first. Each step follows the one before it.
@@ -38,8 +40,8 @@ Bare bones first. Each step follows the one before it.
 | 3 | Pack, wolves, machines | draft settled |
 | 4 | Thread / session | draft settled |
 | 5 | Kinds and stages | draft settled |
-| 6 | API contract | in design |
-| 7 | CLI | not started |
+| 6 | API contract | draft settled |
+| 7 | CLI | in design |
 | 8 | Memory | not started |
 | 9 | Knowledge | not started |
 | 10 | Usage | not started |
@@ -52,4 +54,5 @@ Bare bones first. Each step follows the one before it.
 - `03-pack.md`: the pack, wolves and machines design (draft settled).
 - `04-thread.md`: threads, sessions, focus and mid-build work (draft settled).
 - `05-kinds-and-stages.md`: roles and phases for kinds and stages (draft settled).
+- `06-contract.md`: the API contract (draft settled).
 - `current-api.md`: snapshot of today's API, for reference.

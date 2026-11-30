@@ -98,7 +98,7 @@ The summary runs on the hub. The hub already has a model table, a librarian engi
 - A new `graduation` model tier. The prompt lives on the hub. A workspace can override it.
 - `POST /v1/work/:id/graduation/preview` returns `202 {jobId}`. Body `{flush:true}` makes the client drain the assignee's observation pool first. If the wolf is offline, it warns with the pending count.
 - The hub refuses with `409 assignee_busy` while the assignee's live thread on that item is running. "Live" is derived from thread focus and presence (see `02-work-item.md` and `03-pack.md`).
-- Route names here (`/graduation`) differ from step 2 (`/graduate`): to be fixed in the contract step.
+- Route names are final in `06-contract.md`: `/graduation` is the job resource, and `/graduate` is dropped.
 - The preview is a row with an expiry, stored on the hub.
 - `POST …/confirm {previewId}` files the approval, or graduates directly if the gate is `none`.
 - `GET …/graduation` is one status resource. `GET …/graduation/observations` reads the hub's store.
@@ -125,7 +125,7 @@ One `/v1`, bearer auth, one `{error}` shape. `/v1/workapi` and X-API-Key are ret
 | PATCH /v1/work/:id (single and batch) | PATCH /v1/work/:id, /workapi/work/:id |
 | DELETE /v1/work/:id | same |
 | GET/POST /v1/work/:id/record | record reads (hub and wolf), recordAppend op |
-| PUT/DELETE /v1/work/:id/hold (assignee-only "start" and release; see `02-work-item.md`; name to be fixed in the contract step) | claim / unclaim |
+| PUT/DELETE /v1/work/:id/hold (assignee-only "start" and release; see `02-work-item.md`) | claim / unclaim |
 | POST /v1/work/:id/graduation | graduate, workapi graduate, graduate-direct |
 | GET /v1/work/:id/graduation | graduate/status |
 | POST /v1/work/:id/graduation/preview, /confirm | wolf graduate/preview, /confirm |
@@ -157,7 +157,7 @@ Every event carries `{ id, workspace, at, by }`, plus:
 
 | Event | Extra payload |
 |---|---|
-| bound / unbound | { wolf, conversationId } |
+| thread.focus-changed | { threadId, workspace, itemId } |
 | record-appended | { lines, group } |
 | stage-changed | { from, to } |
 | graduation-requested | { requestId, previewId } |

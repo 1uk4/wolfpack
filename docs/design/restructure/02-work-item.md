@@ -117,13 +117,13 @@ One batch may mix content ops (body, sections, Record) and field ops (stage, ass
 | task_note | POST /v1/work/:id/record | record |
 | task_update, task_stage, task_move, task_schedule, task_link | PATCH /v1/work/:id | set |
 | task_done | PATCH stage to shipped, plus a card on the client | done |
-| task_graduate | POST /v1/work/:id/graduate (files a request per the gates) | graduate |
+| task_graduate | POST /v1/work/:id/graduation (files a request per the gates) | graduate |
 
 Notes:
 - "Default to the bound item" moves to the client's Focus lookup.
 - The ids multi-card is console UX.
 - Under the new model `hold` is the assignee-only "start" and release. It no longer sets an assignee or holder.
-- **Route names disagree between sources, to be fixed in the contract step:** `01-workspace.md` says `PUT/DELETE /v1/work/:id/holder` and `/graduation`; this table says `/hold` and `/graduate`. Step 1 also says `boundBy` becomes `holder`, which this step reverses.
+- **Route names are final** (`06-contract.md`): `/hold`, `/graduation` and `/record`. `/holder` and `/graduate` are dropped, and `01-workspace.md` now matches.
 
 ## 8. Broken today
 
@@ -151,4 +151,4 @@ Settled by the owner on 2026-11-30:
 5. Gates for assign, archive and graduate are owner-only.
 6. Record caps are editable workspace settings with a per-kind override. Today's numbers are only defaults.
 
-Not read yet: `kb/schema/work.ts` in full, `protocol/work-writes.ts`, and the work reads, state, approvals and idempotency code. Verify them before the contract step.
+Not read yet: `kb/schema/work.ts` in full, `protocol/work-writes.ts`, and the work reads, state, approvals and idempotency code. Verify them before building the contract.

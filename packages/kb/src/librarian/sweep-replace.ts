@@ -4,6 +4,7 @@
  *  - replaceMisfits (R7): re-home entries whose own section no longer fits them. Dry run by default at the sweep.
  */
 import { existsSync } from "node:fs";
+import { placeEntryIds } from "./sections.js";
 import { join } from "node:path";
 import { HIERARCHY } from "@wolfpack/engine";
 import { ev, entriesDir, type KbEvent, type KbRoots } from "../shared/index.js";
@@ -139,6 +140,8 @@ export async function replaceMisfits(ctx: ReplaceContext): Promise<Replacement[]
         await ctx.writer.patchEntry(ctx.roots, domain, c.id, c.raw.replace(/^section: .+$/m, `section: ${m.to}`));
         // entry_placed has no reason field and a closed basis enum: "routed" is the closest; the reason is only in the notify log.
         await ctx.writer.appendLedger(ctx.roots, [ev.entryPlaced({ entryId: c.id, sectionId: m.to, basis: "routed", fit: d.fit })]);
+        // The sweep's one sections write persists the tree it passed in: the move lands in its entryIds there.
+        placeEntryIds(ctx.sections, [{ id: c.id, to: m.to }]);
       }
       out.push(m);
     }

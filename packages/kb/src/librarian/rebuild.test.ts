@@ -387,6 +387,22 @@ describe("commit safety", () => {
     expect(existsSync(join(roots.kbBase, "domains", "wp", "INDEX.md"))).toBe(true);
   });
 
+  it("rebuild apply and restore each leave every section's entryIds equal to the entries' section lines", async () => {
+    const { writeSections } = await import("./sections.js");
+    const { checkMembership } = await import("./membership-check.js");
+    const es = all();
+    for (const e of es) put(e.id, "sec-wp-old000");
+    writeSections(roots, [mkSec("sec-wp-old000", "wp", es[0].vector)]);
+    const disk = () => es.map((e) => ({ id: e.id, section: sectionOf(e.id) }));
+    const plan = await planRebuild({ domain: "wp", entries: es, namer: uniqueNamer });
+    commitRebuild(roots, plan);
+    expect(readSections(roots).flatMap((s) => s.entryIds ?? []).length).toBe(es.length);
+    expect(checkMembership(disk(), readSections(roots))).toEqual([]);
+    restoreRebuild(roots, listRebuildBackups(roots)[0]);
+    expect(readSections(roots).find((s) => s.id === "sec-wp-old000")!.entryIds!.length).toBe(es.length);
+    expect(checkMembership(disk(), readSections(roots))).toEqual([]);
+  });
+
   it("restore recomputes memberCount from the entries as they are now and marks the restored sections dirty", async () => {
     const { writeSections } = await import("./sections.js");
     const es = all();

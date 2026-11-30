@@ -9,6 +9,8 @@ import { existsSync, readFileSync, mkdirSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 import type { KbRoots, KbEvent } from "../shared/index.js";
+import { entriesDir } from "../shared/index.js";
+import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
 import { now } from "../shared/ids.js";
 
@@ -21,7 +23,7 @@ export const sectionsFile = (r: KbRoots) =>
 
 // The snapshot is ~1 MB: parse it once per (path, mtimeMs, size, ino, ctimeMs). Any outside write changes at least ctime, so it is re-read.
 // Callers get their own structuredClone of the parsed value and may mutate it, as with an uncached read.
-const sectionsCache = new Map<string, { mtimeMs: number; size: number; ino: number; ctimeMs: number; parsed: Section[] }>();
+const sectionsCache = new Map<string, { mtimeMs: number; size: number; ino: number; ctimeMs: number; parsed: Section[]; index?: Map<string, string> }>();
 
 /** Read the current section tree snapshot. */
 export function readSections(roots: KbRoots): Section[] {
@@ -45,11 +47,92 @@ export function readSections(roots: KbRoots): Section[] {
   }
 }
 
+/** entryId → id of the section whose entryIds lists it. Cached on the same stat key as readSections; callers must not mutate it. */
+export function readSectionIndex(roots: KbRoots): Map<string, string> {
+  const file = sectionsFile(roots);
+  const sections = readSections(roots); // refreshes the cache entry (or drops it when the file is gone)
+  const hit = sectionsCache.get(file);
+  if (hit?.index) return hit.index;
+  const index = new Map<string, string>();
+  for (const s of sections) for (const id of s.entryIds ?? []) index.set(id, String(s.id));
+  if (hit) hit.index = index;
+  return index;
+}
+
 /** Write the section tree snapshot (atomic). */
 export function writeSections(roots: KbRoots, sections: Section[]): void {
   const file = sectionsFile(roots);
   mkdirSync(dirname(file), { recursive: true });
   atomicWrite(file, JSON.stringify(sections, null, 2));
+}
+
+// ── membership (entryIds) ────────────────────────────────────────────────────
+
+/** Pure, mutating: every move takes the entry out of whichever section lists it and puts it in `to` (null = gone). A section with no entryIds yet is left alone. */
+export function placeEntryIds(sections: Section[], moves: Array<{ id: string; to: string | null }>): void {
+  if (!moves.length) return;
+  const target = new Map(moves.map((m) => [m.id, m.to]));
+  for (const s of sections) {
+    if (!s.entryIds) continue;
+    if (s.entryIds.some((id) => target.has(id))) s.entryIds = s.entryIds.filter((id) => !target.has(id));
+  }
+  const byId = new Map(sections.map((s) => [String(s.id), s]));
+  for (const [id, to] of target) {
+    const s = to ? byId.get(to) : undefined;
+    if (s && s.entryIds && !s.entryIds.includes(id)) s.entryIds.push(id);
+  }
+}
+
+/** Apply `entry_placed` events (in order) to the tree's entryIds. Mutates. */
+export function applyPlacedEvents(sections: Section[], events: KbEvent[]): void {
+  const moves: Array<{ id: string; to: string }> = [];
+  for (const e of events) if (e.t === "entry_placed") moves.push({ id: e.entryId, to: e.sectionId });
+  // last placement of an id wins; placeEntryIds takes the whole batch at once
+  placeEntryIds(sections, [...new Map(moves.map((m) => [m.id, m])).values()]);
+}
+
+/** Entry ids per section id of a domain, from the `section:` lines (grouped entries included). */
+export function scanEntryIds(roots: KbRoots, domain: string): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const dir = entriesDir(roots, domain);
+  if (!existsSync(dir)) return out;
+  for (const f of listEntryFiles(dir)) {
+    if (f.startsWith(".")) continue;
+    try {
+      const sec = String(readEntryCached(join(dir, f))?.fields.section ?? "");
+      if (sec) out.set(sec, [...(out.get(sec) ?? []), f.slice(0, -3)]);
+    } catch { /* unreadable: skipped */ }
+  }
+  return out;
+}
+
+/** Set entryIds on every section of `domains` from the `section:` lines on disk (a rebuild, a reorg and the backfill use it). Mutates. */
+export function syncEntryIds(roots: KbRoots, sections: Section[], domains: Iterable<string>): void {
+  for (const d of new Set(domains)) {
+    const scan = scanEntryIds(roots, d);
+    for (const s of sections) if (String(s.domain) === d) s.entryIds = (scan.get(String(s.id)) ?? []).sort();
+  }
+}
+
+/** Backfill: domains with a section that has no entryIds (a file written before flat entries) get them from one scan. True when something was filled. Mutates. */
+export function ensureEntryIds(roots: KbRoots, sections: Section[]): boolean {
+  const missing = new Set(sections.filter((s) => !s.entryIds).map((s) => String(s.domain)));
+  if (!missing.size) return false;
+  syncEntryIds(roots, sections, missing);
+  return true;
+}
+
+/**
+ * Single-entry writers: read the snapshot, backfill if needed, apply the moves, write. The caller holds the same lock as for its entry
+ * write (commit queue, kb.exclusive), so the section line and this write land in one locked step. No-op when there is no snapshot.
+ */
+export function recordEntryMoves(roots: KbRoots, moves: Array<{ id: string; to: string | null }>): void {
+  if (!moves.length || !existsSync(sectionsFile(roots))) return;
+  const sections = readSections(roots);
+  if (!sections.length) return;
+  ensureEntryIds(roots, sections);
+  placeEntryIds(sections, moves);
+  writeSections(roots, sections);
 }
 
 // ── projection (pure) ────────────────────────────────────────────────────────
@@ -60,6 +143,7 @@ export function writeSections(roots: KbRoots, sections: Section[]): void {
  */
 export function foldSections(events: KbEvent[]): Section[] {
   const sections = new Map<string, Section>();
+  const owner = new Map<string, string>(); // entryId → section id listing it, so a placement is O(1)
 
   for (const e of events) {
     switch (e.t) {
@@ -76,6 +160,7 @@ export function foldSections(events: KbEvent[]): Section[] {
             centroid: new Array(768).fill(0),
             memberCount: 0,
             childIds: [],
+            entryIds: [],
             summary: "",
             summaryHash: "",
             dirty: true, memberCountAtLastLabel: 0,
@@ -99,7 +184,8 @@ export function foldSections(events: KbEvent[]): Section[] {
         for (const raw of e.sections) {
           const sec = raw as unknown as Section;
           // the snapshot carries no centroids; a bootstrap recomputes them (fillMissingCentroids)
-          sections.set(String(sec.id), { ...sec, centroid: sec.centroid ?? [] } as Section);
+          sections.set(String(sec.id), { ...sec, centroid: sec.centroid ?? [], ...(sec.entryIds ? { entryIds: [...sec.entryIds] } : {}) } as Section);
+          for (const id of sec.entryIds ?? []) owner.set(id, String(sec.id));
         }
         break;
       }
@@ -124,6 +210,10 @@ export function foldSections(events: KbEvent[]): Section[] {
       case "entry_placed": {
         const section = sections.get(e.sectionId);
         if (section) {
+          const prev = sections.get(owner.get(e.entryId) ?? "");
+          if (prev?.entryIds) prev.entryIds = prev.entryIds.filter((id) => id !== e.entryId);
+          section.entryIds = [...(section.entryIds ?? []), e.entryId];
+          owner.set(e.entryId, e.sectionId);
           section.memberCount++;
           section.updated = e.at as any;
           section.dirty = true;

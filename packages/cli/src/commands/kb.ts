@@ -35,10 +35,10 @@ export async function kbCmd(argv: string[]): Promise<void> {
   }
 
   const cmd = argv[0];
-  const domain = argv[1];
+  const domain = cmd === "flatten" ? undefined : argv[1];
   // Any remaining args (--dry-run, --resummarize-all, etc.) pass through to
   // the remote CLI so flags actually reach the KB engine.
-  const extraFlags = argv.slice(2).join(" ");
+  const extraFlags = argv.slice(cmd === "flatten" ? 1 : 2).join(" ");
 
   const rp = remotePaths();
   const libId = lib.id ?? "";
@@ -72,12 +72,15 @@ export async function kbCmd(argv: string[]): Promise<void> {
       if (!domain) { console.error("Usage: wolfpack kb rebuild <domain>"); process.exit(1); }
       remoteCmd = `${envSetup} && node ${kbCli} rebuild ${domain} ${extraFlags}`.trim();
       break;
+    case "flatten": // dry run unless --apply; --kb/--sections default to the librarian's own paths
+      remoteCmd = `${envSetup} && node ${kbCli} flatten --kb ${rp.sharedKbBase} ${extraFlags}`.trim();
+      break;
     case "sweep":
       if (!domain) { console.error("Usage: wolfpack kb sweep <domain>"); process.exit(1); }
       remoteCmd = `${envSetup} && node ${kbCli} sweep ${domain} ${extraFlags}`.trim();
       break;
     default:
-      console.error("Usage: wolfpack kb <status|reorg|rebuild|sweep> [domain]");
+      console.error("Usage: wolfpack kb <status|reorg|rebuild|sweep|flatten> [domain]");
       process.exit(1);
   }
 

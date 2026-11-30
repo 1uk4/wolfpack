@@ -44,7 +44,8 @@
  *   WOLFPACK_EMBED_MODEL  — embedding model (default: nomic-embed-text)
  */
 import { join, resolve, dirname } from "node:path";
-import { rmSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { rmSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { flatten, formatFlatten } from "./librarian/flatten.js";
 import { loadModelTable, type Engine } from "@wolfpack/engine";
 import { parseLedgerTime } from "@wolfpack/protocol/ledger-time";
 import { wolvesRoot } from "@wolfpack/protocol/runtime-home";
@@ -615,10 +616,36 @@ async function cmdHistory(): Promise<void> {
   for (const v of versions) console.log(`${v.timestamp}  ${String(v.size).padStart(7)}B  ${v.firstLine}`);
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// flatten — backfill every section's entryIds from the section: lines (dry run unless --apply)
+// ════════════════════════════════════════════════════════════════════════════
+
+async function cmdFlatten(): Promise<void> {
+  const argv = process.argv.slice(3);
+  const val = (flag: string): string | undefined => {
+    const i = argv.findIndex((a) => a === flag || a.startsWith(`${flag}=`));
+    return i < 0 ? undefined : argv[i]!.includes("=") ? argv[i]!.split("=").slice(1).join("=") : argv[i + 1];
+  };
+  const apply = argv.includes("--apply");
+  const kbBase = val("--kb") ?? process.env.KB_BASE;
+  const denRoot = process.env.WOLF_DEN ?? join(wolvesRoot(), "den");
+  const sectionsPath = val("--sections") ?? join(resolve(process.env.KB_DEN_LOCAL ?? join(denRoot, "kb")), "sections", "_sections.json");
+  if (!kbBase) { console.error("usage: flatten --kb <dir containing domains/> [--sections <_sections.json>] [--apply] [--json] [--report <path>]"); process.exit(1); }
+  if (!existsSync(sectionsPath)) { console.error(`no tree file at ${sectionsPath}`); process.exit(1); }
+  const t0 = Date.now();
+  const result = flatten({ kbBase: resolve(kbBase), sectionsPath: resolve(sectionsPath), apply });
+  const reportPath = val("--report");
+  if (reportPath) writeFileSync(resolve(reportPath), JSON.stringify(result, null, 2));
+  console.log(argv.includes("--json") ? JSON.stringify(result, null, 2) : formatFlatten(result, apply));
+  if (!argv.includes("--json")) console.log(`(${Date.now() - t0} ms)`);
+  if (result.violations.length) process.exit(1);
+}
+
 const USAGE =
   "Usage: wolfpack-kb <command>\n" +
   "  status | sweep [--drain] | reindex | rebuild-vectors | reorg [domain] [--dry-run] [--resummarize-all] | rebuild <domain> (--dry-run | --yes) [--from-current|--from-scratch] [--allow-collapse] [--apply-cross-moves | --approve-move <id>...] [--allow-kmeans-fallback] [--allow-uncached-split] [--fresh-split] | rebuild --restore <ts> --yes\n" +
   "  retire <entryId...> [--reason=…] [--dry-run] [--force: anchored entries]\n" +
+  "  flatten --kb <dir> [--sections <_sections.json>] [--apply] [--json] [--report <path>]\n" +
   "  unpark [<wolf>/<file> | <wolf> | --all | --list] | history <entryId> [--show <timestamp>]";
 
 async function main(): Promise<void> {
@@ -657,6 +684,9 @@ async function main(): Promise<void> {
       break;
     case "unpark":
       await cmdUnpark();
+      break;
+    case "flatten":
+      await cmdFlatten();
       break;
     case "history":
       await cmdHistory();

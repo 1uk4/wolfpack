@@ -4,7 +4,7 @@
  * THE WORK READER: a work item opened over the current page ("/" the graph, "/work" the list). Entirely URL-driven:
  * `?item=<id>` on the page you are on. Opening pushes that URL (Back closes, Forward re-opens), the page underneath
  * stays mounted so closing returns to it exactly as it was. Neither page knows about the other.
- * Desktop: a right-side panel. Phone (<768px, Tailwind `max-md`): full screen, h-dvh, safe-area padded.
+ * Desktop: a right-side panel. Phone (<768px, Tailwind `max-md`): full screen, h-app, safe-area padded.
  * Mounted ONCE, in AppShell (components/shell/sidebar.tsx): `?item=<id>` opens it over whichever page is showing.
  *
  * Esc order, topmost first: (1) anything with role dialog/alertdialog/menu/listbox or aria-modal other than the reader
@@ -70,7 +70,7 @@ export function WorkReaderPanel({ id, onClose, onOpenTask }: { id: string; onClo
 			aria-label="Work item reader"
 			data-testid="work-reader"
 			data-work={id}
-			className={`fixed inset-y-0 right-0 ${ZC.viewer} flex w-[min(52rem,70vw)] flex-col border-l bg-background max-md:inset-0 max-md:h-dvh max-md:w-full max-md:border-l-0 max-md:pb-[env(safe-area-inset-bottom)] max-md:pt-[env(safe-area-inset-top)]`}
+			className={`fixed inset-y-0 right-0 ${ZC.viewer} flex w-[min(52rem,70vw)] flex-col border-l bg-background max-md:inset-0 max-md:h-app max-md:w-full max-md:border-l-0 max-md:pb-safe max-md:pt-safe`}
 		>
 			<WorkItemPage id={id} onClose={onClose} onOpenTask={onOpenTask} />
 		</div>

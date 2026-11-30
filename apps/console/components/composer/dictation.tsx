@@ -980,7 +980,7 @@ export function DictationBar({ dictation }: { dictation: Dictation }) {
 					disabled={phase === "stopping"}
 					aria-label="Stop dictation"
 				data-testid="dictation-toggle"
-				className="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-destructive/10 px-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20"
+				className="hit-area-row flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-destructive/10 px-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20"
 			>
 				{phase === "stopping" ? (
 					<Loader2Icon className="size-3.5 animate-spin" />
@@ -1081,7 +1081,7 @@ export function InlineMic({ targetKey: key, onClaim, className }: { targetKey: s
 					data-testid="inline-mic"
 					data-listening={listening || undefined}
 					className={cn(
-						"flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground",
+						"hit-area flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground",
 						listening && "bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive",
 						anyStopping && "cursor-default",
 						className,

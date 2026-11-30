@@ -131,7 +131,7 @@ describe("page host", () => {
 		assert.equal(column.parentElement, row);
 		assert.equal(column.contains(panel), false);
 		assert.match(column.className, /overflow-y-auto/);
-		assert.match(row.className, /max-h-\[100dvh\]/);
+		assert.match(row.className, /max-h-app/);
 	});
 
 	it("reads ?view= on load and writes it back with replace", async () => {

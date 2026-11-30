@@ -51,6 +51,7 @@ export function TopBar({
 	children?: ReactNode;
 }) {
 	return (
+		// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- onMouseDown only starts the desktop window drag; the header keeps its banner role and has no keyboard equivalent
 		<header
 			onMouseDown={onMouseDown}
 			className={`${drag ? "wp-drag " : ""}wp-wco-gutter flex h-15 select-none items-center gap-3 border-b border-border px-3`}

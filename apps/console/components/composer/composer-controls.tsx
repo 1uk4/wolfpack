@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { MenuShell } from "@/components/shell/menu-shell";
 import { Toggle } from "@/components/settings/controls";
@@ -86,6 +86,7 @@ export function ComposerControls({
 }) {
 	const [open, setOpen] = useState(false);
 	const anchor = useRef<HTMLDivElement>(null);
+	const autoShipId = useId();
 	const model = settings.models?.[settings.tier];
 
 	useEffect(() => {
@@ -142,9 +143,9 @@ export function ComposerControls({
 					</MenuShell>
 				)}
 			</div>
-			<label className="flex items-center gap-1.5 text-muted-foreground" title="task_done ships without asking in this thread">
+			<label htmlFor={autoShipId} className="flex items-center gap-1.5 text-muted-foreground" title="task_done ships without asking in this thread">
 				<span className="max-md:hidden">Auto-ship</span><span className="md:hidden">Auto</span>
-				<Toggle checked={settings.autoShip} onChange={(next) => onChange({ autoShip: next })} label="Auto-ship" />
+				<Toggle id={autoShipId} checked={settings.autoShip} onChange={(next) => onChange({ autoShip: next })} label="Auto-ship" />
 			</label>
 		</div>
 	);

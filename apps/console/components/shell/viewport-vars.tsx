@@ -15,10 +15,10 @@ export function ViewportVars() {
 		let lastTop = "";
 		let lastInset = "";
 		let tallest: { width: number; height: number } | null = null;
-		// One hidden probe reads env(safe-area-inset-top) (no JS API for it)
+		// One hidden probe reads var(--safe-top) (no JS API for it)
 		const probe = document.createElement("div");
 		probe.setAttribute("aria-hidden", "true");
-		probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top)";
+		probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding-top:var(--safe-top)";
 		document.body.appendChild(probe);
 		const standalone = () => (navigator as Navigator & { standalone?: boolean }).standalone === true || window.matchMedia("(display-mode: standalone)").matches;
 		const apply = () => {

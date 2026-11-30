@@ -28,7 +28,7 @@ const viewport = (): Viewport => ({ width: window.innerWidth, height: window.inn
 function readInsets(): Insets {
 	if (typeof window.getComputedStyle !== "function") return { top: 0, right: 0, bottom: 0, left: 0 }; // a non-browser DOM: no notch
 	const probe = document.createElement("div");
-	probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+	probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)";
 	document.body.appendChild(probe);
 	const cs = window.getComputedStyle(probe);
 	const px = (v: string) => Number.parseFloat(v) || 0;

@@ -129,6 +129,70 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect((await tw.client.getThread(tw.home)).status).toBe("idle");
   });
 
+  // The tool's cwd here is the wolf den (a temp dir, not a git repo), so these tests exercise the title rule only;
+  // the git rule is covered in ship-checklist.test.ts.
+  const CHECKLIST = "Pre-ship UI checklist";
+  const shipOnce = async (title: string): Promise<{ hold: string; shipped: string; id: string }> => {
+    const t = add({ kind: "task", title });
+    const seen: string[] = [];
+    tw = await wolf([
+      toolUse(fauxToolCall("task_done", { id: t.id })),
+      (context) => {
+        seen.push(toolText(context as never));
+        return toolUse(fauxToolCall("task_done", { id: t.id, confirm: false }));
+      },
+      (context) => {
+        seen.push(toolText(context as never));
+        return fauxAssistantMessage("done");
+      },
+    ]);
+    await tw.submit("ship it");
+    await answer(tw, (await tw.client.getThread(tw.home)).pendingCards![0].callId, true);
+    await drain(tw);
+    return { hold: seen[0], shipped: seen[1], id: t.id };
+  };
+
+  it("a task whose title names the console gets the pre-ship checklist in the hold and the ship reply", async () => {
+    const r = await shipOnce("Console composer overflow on phone");
+    expect(r.hold).toContain(CHECKLIST);
+    expect(r.shipped).toContain(`Shipped: ${r.id}`);
+    expect(r.shipped).toContain(CHECKLIST);
+  });
+
+  it("a non-console task ships with no checklist", async () => {
+    const r = await shipOnce("Hub retry backoff");
+    expect(r.hold).not.toContain(CHECKLIST);
+    expect(r.shipped).toContain(`Shipped: ${r.id}`);
+    expect(r.shipped).not.toContain(CHECKLIST);
+    expect(items.get(r.id)!.stage).toBe("shipped");
+  });
+
+  it("a two-id ship with one console task puts the checklist on the multi card hold", async () => {
+    const a = add({ kind: "task", title: "Console sidebar spacing" });
+    const b = add({ kind: "task", title: "Hub retry backoff" });
+    const seen: string[] = [];
+    tw = await wolf([
+      toolUse(fauxToolCall("task_done", { ids: [a.id, b.id] })),
+      (context) => {
+        seen.push(toolText(context as never));
+        return toolUse(fauxToolCall("task_done", { ids: [a.id, b.id], confirm: false }));
+      },
+      (context) => {
+        seen.push(toolText(context as never));
+        return fauxAssistantMessage("done");
+      },
+    ]);
+    await tw.submit("ship both");
+    const d = await tw.client.getThread(tw.home);
+    expect(d.pendingCards![0].card.fields[0]).toMatchObject({ kind: "multi", options: [{ value: a.id }, { value: b.id }] });
+    await answerShips(tw, d.pendingCards![0].callId, [a.id, b.id]);
+    await drain(tw);
+    expect(seen[0]).toContain(CHECKLIST);
+    expect(seen[1]).toContain(`Shipped: ${a.id}`);
+    expect(seen[1]).toContain(`Shipped: ${b.id}`);
+    expect(seen[1].split(CHECKLIST)).toHaveLength(2); // once for the whole ship, not per task
+  });
+
   it("a long title is kept whole in the field label", async () => {
     const long = "T".repeat(200);
     const t = add({ kind: "task", title: long });

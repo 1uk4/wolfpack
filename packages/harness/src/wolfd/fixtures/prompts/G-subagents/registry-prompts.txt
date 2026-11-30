@@ -440,6 +440,16 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - Switch 3230 to your worktree unless the owner explicitly asks to see something there.
 - Run `scripts/runtime-preview*.test.ts`, or any test that touches real processes, while the owner's preview runs, unless the test file stubs process lookup and kill.
 
+## 7. Pre-ship UI checklist
+`task_done` points you here when the work touched `apps/console`, or when a task title names the console. In your report, say in one line each that you checked it (or why you skipped it):
+- Phone, 390px: no sideways scroll, the composer is visible.
+- Light and dark theme both look right.
+- Tap targets are at least 44px.
+- Loading, empty and error states each show something sensible.
+- No stale state after an action (the screen updates without a reload).
+- Copy reads plainly; icons come from `lucide-react` only.
+- Sibling surfaces (other pages or panels with the same pattern) got the same fix.
+
 
 ===== standard.reading =====
 # Reading and investigating
@@ -681,6 +691,19 @@ Commit: `hub: rename pollMs to pollIntervalMs (work-wolfpack-AbC1234)`
 Stop conditions: `pollMs` is used in any other file; verify fails after one fix attempt; anything unclear.
 
 Return: commit hash, last 10 lines of verify output, anything unexpected.
+```
+
+## 4. Polish brief
+
+For a UI polish fix, add these lines to the brief. Polish rounds recur when a fix lands on one surface and its siblings keep the bug.
+
+```
+Sibling surfaces (name them up front; same pattern, other page or panel):
+- <surface 1>
+- <surface 2>
+
+Fix the same issue on each sibling, not only the one reported.
+Report, per surface: how it was checked, or why it was not (checks: `packages/agents/standards/verify-ui.md` section 7).
 ```
 
 

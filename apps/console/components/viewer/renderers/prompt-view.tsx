@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect } from "react";
+import { Loading } from "@/components/states/states";
 import { KbMarkdown } from "@/components/kb/kb-markdown";
 import { sourceText, type PromptGraph } from "@/src/core";
 import type { ViewRendererProps } from "../registry";
@@ -60,7 +61,7 @@ export function PromptViewRenderer({ descriptor, onTitle }: ViewRendererProps) {
 	useEffect(() => {
 		if (block) onTitle(block.title);
 	}, [block, onTitle]);
-	if (!blocks) return <p className="p-4 text-sm text-muted-foreground" role="status">Loading prompts…</p>;
+	if (!blocks) return <Loading size="sm" className="p-4">Loading prompts…</Loading>;
 	if (!block) return <p className="p-4 text-sm text-muted-foreground" role="status">Prompt block not found: {descriptor.id}</p>;
 	return (
 		<div className="flex flex-col gap-3 p-4 text-sm" data-testid="prompt-view">

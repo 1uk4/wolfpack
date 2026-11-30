@@ -232,6 +232,7 @@ export function Composer({
 	return (
 		<>
 		{chips}
+			{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children */}
 			<form
 				data-testid="composer"
 				data-field={voice?.field}
@@ -332,6 +333,7 @@ export function Composer({
 						}
 					}}
 					placeholder={placeholder}
+					// eslint-disable-next-line jsx-a11y/no-autofocus -- deliberate focus on open; guarded for touch devices
 					autoFocus={autoFocus}
 					rows={1}
 					className={cn("field-sizing-content wp-input max-h-48 min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground", (phoneRow || voice) && "min-w-0 max-md:max-h-[7.25rem] max-md:min-h-11 max-md:text-base max-md:placeholder:truncate", recording && "pr-7")}

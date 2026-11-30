@@ -175,11 +175,11 @@ export function AskSheet({ target: host, session, queue, answering, setAnswering
 					<span className="flex shrink-0 items-center gap-1">
 						{queue && queue.count >= 2 && (
 							<span data-testid="ask-queue" className="flex min-w-0 items-center gap-0.5 font-ui text-xs text-muted-foreground">
-								<button type="button" data-testid="ask-queue-prev" aria-label="Previous questions" onClick={switchTo(queue.prev)} className={cn("flex size-6 items-center justify-center rounded-md hover:bg-accent hover:text-foreground", FOCUS)}>
+								<button type="button" data-testid="ask-queue-prev" aria-label="Previous questions" onClick={switchTo(queue.prev)} className={cn("hit-area-row flex size-6 items-center justify-center rounded-md hover:bg-accent hover:text-foreground", FOCUS)}>
 									<ChevronLeftIcon aria-hidden className="size-3.5" />
 								</button>
 								<span data-testid="ask-queue-label" className="max-w-[40vw] truncate">{queue.index + 1} of {queue.count} · {queue.label}</span>
-								<button type="button" data-testid="ask-queue-next" aria-label="Next questions" onClick={switchTo(queue.next)} className={cn("flex size-6 items-center justify-center rounded-md hover:bg-accent hover:text-foreground", FOCUS)}>
+								<button type="button" data-testid="ask-queue-next" aria-label="Next questions" onClick={switchTo(queue.next)} className={cn("hit-area-row flex size-6 items-center justify-center rounded-md hover:bg-accent hover:text-foreground", FOCUS)}>
 									<ChevronRightIcon aria-hidden className="size-3.5" />
 								</button>
 							</span>
@@ -198,11 +198,13 @@ export function AskSheet({ target: host, session, queue, answering, setAnswering
 					const on = answering !== null && answering.callId === pc.callId && answering.qid === f.id;
 					const skipped = skippedIds.has(f.id) && !draft[f.id];
 					return (
+						// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the click mirrors the Enter/Space onKeyDown + tabIndex below, which only exist while the question is skipped
 						<section
 							key={f.id}
 							data-testid="ask-question"
 							data-qid={f.id}
 							data-skipped={skipped ? "true" : undefined}
+							// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable only while it acts as a button (roving skipped/row state)
 							tabIndex={skipped ? 0 : undefined}
 							onClick={skipped ? () => unskip(f.id) : undefined}
 							onKeyDown={skipped ? (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); unskip(f.id); } } : undefined}
@@ -270,19 +272,21 @@ function Control({ field, labelId, qn, composer, unsent, onReply, value, onChang
 	const unsentNote = hasUnsent(unsent) && <span data-testid="ask-unsent" className="mt-0.5 block font-ui text-xs text-muted-foreground">Unsent{unsent!.text.trim() !== "" ? `: ${unsent!.text.trim()}` : ""} ({unsent!.atts.length} image{unsent!.atts.length === 1 ? "" : "s"}). Tap to continue</span>;
 	if (field.kind === "free-text") {
 		const v = typeof value?.value === "string" ? value.value : "";
-		if (composer) return <div onClick={stop}>{composer}</div>;
-		return <div onClick={stop} className="relative"><PencilIcon aria-hidden className="pointer-events-none absolute left-2.5 top-3 size-3.5 text-muted-foreground" /><CardTextInput testId="ask-free" multiline aria-labelledby={labelId} className={cn(PREVIEW, "min-h-20", v !== "" && "border-solid text-foreground", FOCUS)} value={v} onChange={() => {}} readOnly {...replyKeys} placeholder="Tap to answer" />{hint(v !== "")}{unsentNote}</div>;
+		if (composer) return <div role="presentation" onClick={stop}>{composer}</div>;
+		return <div role="presentation" onClick={stop} className="relative"><PencilIcon aria-hidden className="pointer-events-none absolute left-2.5 top-3 size-3.5 text-muted-foreground" /><CardTextInput testId="ask-free" multiline aria-labelledby={labelId} className={cn(PREVIEW, "min-h-20", v !== "" && "border-solid text-foreground", FOCUS)} value={v} onChange={() => {}} readOnly {...replyKeys} placeholder="Tap to answer" />{hint(v !== "")}{unsentNote}</div>;
 	}
 	if (field.kind === "confirm") {
 		const v = (value as { value?: boolean } | undefined)?.value;
 		return (
-			<div className="inline-flex w-full gap-1 rounded-lg border bg-background/40 p-1 sm:w-auto" role="radiogroup" aria-labelledby={labelId} onClick={stop}>
+			<div role="presentation" className="contents" onClick={stop}>
+			<div className="inline-flex w-full gap-1 rounded-lg border bg-background/40 p-1 sm:w-auto" role="radiogroup" aria-labelledby={labelId}>
 				{[true, false].map((b) => (
 					<button key={String(b)} type="button" role="radio" data-testid="ask-confirm" data-value={String(b)} aria-checked={v === b} onClick={() => (v === b ? onClear() : onChange({ value: b }))} className={cn("flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-5 text-sm transition-colors sm:flex-none", FOCUS, v === b ? cn(ACCENT_TINT, "font-medium text-foreground") : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")}>
 						{v === b && <CheckIcon aria-hidden className="size-3.5" />}
 						{b ? ((field as { confirmLabel?: string }).confirmLabel ?? "Yes") : ((field as { rejectLabel?: string }).rejectLabel ?? "No")}
 					</button>
 				))}
+			</div>
 			</div>
 		);
 	}
@@ -291,7 +295,7 @@ function Control({ field, labelId, qn, composer, unsent, onReply, value, onChang
 		const touched = (value as { value?: number } | undefined)?.value;
 		const shown = touched ?? f.default ?? f.min;
 		return (
-			<div onClick={stop} data-testid="ask-slider" data-touched={touched !== undefined || undefined}>
+			<div role="presentation" onClick={stop} data-testid="ask-slider" data-touched={touched !== undefined || undefined}>
 				<div className="flex items-center gap-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">
 					<span data-testid="ask-slider-min">{f.minLabel ?? f.min}</span>
 					<input type="range" aria-labelledby={labelId} aria-valuetext={touched === undefined ? `${shown} (default)` : String(shown)} min={f.min} max={f.max} step={f.step} value={shown} onChange={(e) => onChange({ value: Number(e.target.value) })} className="h-1.5 min-w-0 flex-1 cursor-pointer accent-(color:--thread-accent)" data-testid="ask-slider-input" />
@@ -309,7 +313,8 @@ function Control({ field, labelId, qn, composer, unsent, onReply, value, onChang
 	const write = (opts: string[], customs: string[]) => onChange(customs.length === 0 ? make({ value: opts } satisfies MultiA) : make({ value: [...opts, ...customs], other: customs } satisfies MultiA));
 	const otherAllowed = multi ? f.allowOther === true : f.allowOther !== false;
 	return (
-		<div className="flex flex-col gap-1.5 text-sm" role={multi ? "group" : "radiogroup"} aria-labelledby={labelId} onClick={stop}>
+		<div role="presentation" className="contents" onClick={stop}>
+		<div className="flex flex-col gap-1.5 text-sm" role={multi ? "group" : "radiogroup"} aria-labelledby={labelId}>
 			{(f.options as Opt[]).map((o) => {
 				const sel = multi ? picked.includes(o.value) : !isOther(value) && cur?.value === o.value;
 				return (
@@ -347,6 +352,7 @@ function Control({ field, labelId, qn, composer, unsent, onReply, value, onChang
 			{otherAllowed && multi && (
 				composer ? composer : <div className="relative"><PencilIcon aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" /><CardTextInput testId="ask-other" aria-label={`${qn} Other`} className={cn(PREVIEW, FOCUS)} placeholder={custom.length ? "Add another answer" : "Other: tap to answer"} value="" onChange={() => {}} readOnly {...replyKeys} />{unsentNote}</div>
 			)}
+		</div>
 		</div>
 	);
 }

@@ -225,15 +225,15 @@ describe("Esc order", () => {
 });
 
 describe("phones", () => {
-	it("the reader is full screen under 768px: inset-0, h-dvh, full width, safe-area padding, a 44px close button", () => {
+	it("the reader is full screen under 768px: inset-0, h-app, full width, safe-area padding, a 44px close button", () => {
 		const html = renderToStaticMarkup(<FakeNav start="/work"><WorkReaderPanel id="f1" onClose={() => {}} /></FakeNav>);
-		for (const c of ["max-md:inset-0", "max-md:h-dvh", "max-md:w-full", "max-md:pt-[env(safe-area-inset-top)]", "max-md:pb-[env(safe-area-inset-bottom)]"]) assert.ok(html.includes(c), c);
+		for (const c of ["max-md:inset-0", "max-md:h-app", "max-md:w-full", "max-md:pt-safe", "max-md:pb-safe"]) assert.ok(html.includes(c), c);
 		const view = renderToStaticMarkup(<WorkItemView id="f1" state={{ kind: "loading" }} onClose={() => {}} />);
 		assert.ok(view.includes('data-testid="work-reader-close"') && view.includes("max-md:size-11"));
 	});
 	it("the KB entry is a full page, not an overlay, with an Open in graph link to the focused node", () => {
 		const html = renderToStaticMarkup(<EntryReaderView id="w/x" state={{ kind: "loading" }} />);
-		assert.ok(html.includes("h-dvh") && !html.includes('role="dialog"') && !html.includes("aria-modal") && !html.includes("entry-reader-close"));
+		assert.ok(html.includes("h-app") && !html.includes('role="dialog"') && !html.includes("aria-modal") && !html.includes("entry-reader-close"));
 		assert.ok(html.includes('href="/?focus=ent%3Aw%2Fx"') && html.includes("entry-open-in-graph"));
 	});
 	it("Open in graph has a phone-size tap target", () => {
@@ -242,7 +242,7 @@ describe("phones", () => {
 	});
 	it("the Work list is a full-height page with no column mode", () => {
 		const list = src("../../../components/work/work-view.tsx");
-		assert.match(list, /h-dvh/);
+		assert.match(list, /h-app/);
 		assert.ok(!/column=|colWidth|WORK_EXPANDED_KEY|publishPane|yieldEsc/.test(list));
 	});
 });
@@ -410,7 +410,7 @@ describe("deep links", () => {
 	it("/kb/work/<id> still renders the full WorkItemPage", () => {
 		assert.match(src("../../../app/kb/work/[id]/page.tsx"), /<WorkItemPage id=\{decodeURIComponent\(id\)\} \/>/);
 		const html = renderToStaticMarkup(<WorkItemView id="f1" state={{ kind: "loading" }} />);
-		assert.ok(html.includes('data-testid="work-item-page"') && html.includes("h-dvh") && !html.includes("work-reader-close"));
+		assert.ok(html.includes('data-testid="work-item-page"') && html.includes("h-app") && !html.includes("work-reader-close"));
 	});
 	it("/kb/entry/<id> is a standalone page outside the (home) graph layout; / and /work both mount the reader host", () => {
 		assert.match(src("../../../app/kb/entry/[id]/page.tsx"), /EntryReaderPage/);

@@ -8,6 +8,7 @@
  * DevicesView is the props-driven markup (SSR-testable); DevicesSection owns the fetches.
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Empty, Loading } from "@/components/states/states";
 import { canPair, canRevoke, devicesToShow } from "@/src/core";
 
 export interface DeviceRow {
@@ -80,9 +81,9 @@ export function DevicesView(p: {
 				</p>
 			)}
 			{p.devices === undefined ? (
-				<p className="text-xs text-muted-foreground/70">Loading devices…</p>
+				<Loading className="text-muted-foreground/70">Loading devices…</Loading>
 			) : p.devices.length === 0 ? (
-				<p className="text-xs text-muted-foreground/70">{p.emptyText ?? "No devices paired."}</p>
+				<Empty className="text-muted-foreground/70">{p.emptyText ?? "No devices paired."}</Empty>
 			) : (
 				<ul className="flex flex-col divide-y divide-border/60" data-testid="devices-list">
 					{p.devices.map((d) => (

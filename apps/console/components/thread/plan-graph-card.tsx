@@ -32,6 +32,7 @@ export function PlanGraphCard({ objectId, rev, data }: ObjectCardProps) {
 			{detailed.length > 0 && (
 				<details className="mt-2 text-xs" data-testid="graph-details">
 					<summary className="cursor-pointer text-muted-foreground">Details</summary>
+					{/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- role=list restores list semantics that Safari drops for list-style: none */}
 					<ul role="list" className="mt-1 flex list-none flex-col gap-1 p-0">
 						{detailed.map((n) => (
 							<li key={n.id}>

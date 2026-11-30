@@ -29,6 +29,8 @@ Every auto option is off by default.
 
 One API: the CLI, console and wolves all use /v1; the console is a static app.
 
+Workspace tooling lives in the workspace (`.wolfpack/commands.yaml`), not in the product CLI.
+
 ## Design order
 
 Bare bones first. Each step follows the one before it.
@@ -41,8 +43,8 @@ Bare bones first. Each step follows the one before it.
 | 4 | Thread / session | draft settled |
 | 5 | Kinds and stages | draft settled |
 | 6 | API contract | draft settled |
-| 7 | CLI | in design |
-| 8 | Memory | not started |
+| 7 | CLI | draft settled |
+| 8 | Memory | in design |
 | 9 | Knowledge | not started |
 | 10 | Usage | not started |
 | 11 | Graph, then console | not started |
@@ -55,4 +57,5 @@ Bare bones first. Each step follows the one before it.
 - `04-thread.md`: threads, sessions, focus and mid-build work (draft settled).
 - `05-kinds-and-stages.md`: roles and phases for kinds and stages (draft settled).
 - `06-contract.md`: the API contract (draft settled).
+- `07-cli.md`: the CLI (draft settled).
 - `current-api.md`: snapshot of today's API, for reference.

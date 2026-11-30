@@ -113,5 +113,3 @@ Settled by the owner on 2026-11-30:
 3. Retiring a wolf reassigns its open items to the owner in the same write.
 4. The hub stores where keys are held, never the values.
 5. A plugin is installed once per pack and enabled per wolf.
-
-Note: `01-workspace.md` still names holder routes and the `holder_busy` refusal. Step 2 drops the holder, so graduation's "holder" becomes the assignee (the intended wolf). To be fixed in the contract step.

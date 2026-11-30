@@ -30,6 +30,11 @@ export function classTokens(attr) {
 			case "ArrayExpression":
 				node.elements.forEach(visit);
 				break;
+			case "ObjectExpression": // cn({ "size-6": open }): the keys are the classes
+				for (const p of node.properties) {
+					if (p.type === "Property" && p.key.type === "Literal" && typeof p.key.value === "string") out.push(...p.key.value.split(/\s+/).filter(Boolean));
+				}
+				break;
 		}
 	};
 	visit(attr?.value);

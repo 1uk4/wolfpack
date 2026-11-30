@@ -982,7 +982,7 @@ export function SessionsSidebar() {
 							href="/"
 							onClick={closeList}
 							aria-label="Home"
-							className="wp-no-drag flex size-9 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50"
+							className="hit-area-row wp-no-drag flex size-9 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50"
 						>
 							<WolfpackMark className="size-6" />
 						</Link>

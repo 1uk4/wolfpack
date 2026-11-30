@@ -9,7 +9,7 @@ import { runPreview } from "./runtime-preview.mjs";
 // @ts-expect-error plain .mjs script
 import { createSlots } from "./runtime-preview-slots.mjs";
 // @ts-expect-error plain .mjs script
-import { pickerModel } from "./runtime-preview-worktree.mjs";
+import { pickerModel, mergedIntoRefs, collectWorktrees } from "./runtime-preview-worktree.mjs";
 
 const fallbackDir = () => path.join(tmp, "picker-checkout");
 const oldCli = (d: string) => fs.writeFileSync(path.join(d, "packages", "cli", "dist", "commands", "preview.js"), "export async function previewCmd() {}\n"); // the task 1 version
@@ -1406,4 +1406,35 @@ describe("wolfpack preview token", () => {
 			srv.close();
 		}
 	}, 30000);
+});
+
+describe("mergedIntoRefs", () => {
+	it("is the origin default branch (else stable), every wolf/* branch and the env extras, without duplicates", () => {
+		expect(mergedIntoRefs({}, {})).toEqual(["stable"]);
+		expect(mergedIntoRefs({}, { originBranch: "main", wolfBranches: ["wolf/acme", "wolf/b"] })).toEqual(["main", "wolf/acme", "wolf/b"]);
+		expect(mergedIntoRefs({ WOLFPACK_PREVIEW_MERGED_INTO: "wolf/acme, release ,," }, { wolfBranches: ["wolf/acme"] })).toEqual(["stable", "wolf/acme", "release"]);
+	});
+});
+
+describe("collectWorktrees merged flag", () => {
+	it("counts a worktree merged into a local wolf/* branch with no configuration", () => {
+		const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rtwt-merged-")));
+		const wt = repo + "--feat";
+		try {
+			const run = (...a: string[]) => g(repo, ...a);
+			run("init", "-q", "-b", "stable");
+			run("config", "user.email", "t@example.invalid");
+			run("config", "user.name", "t");
+			run("commit", "-q", "--allow-empty", "-m", "c1");
+			run("checkout", "-q", "-b", "wolf/acme");
+			run("commit", "-q", "--allow-empty", "-m", "c2");
+			run("checkout", "-q", "stable");
+			run("worktree", "add", "-q", "-b", "feat/x", wt, "wolf/acme");
+			const rows = collectWorktrees({ home: repo, cwd: repo, git: g });
+			expect(rows.find((r: { branch: string }) => r.branch === "feat/x").merged).toBe(true);
+		} finally {
+			fs.rmSync(repo, { recursive: true, force: true });
+			fs.rmSync(wt, { recursive: true, force: true });
+		}
+	});
 });

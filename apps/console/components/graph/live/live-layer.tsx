@@ -177,12 +177,6 @@ export function LiveGraphLayer({ renderer, settings }: { renderer: GraphCanvasRe
 		overlayRef.current?.dispatch({ type: "threads", threads: rows, now: Date.now() });
 	}, [renderer, live.enabled, connected, featureKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-	// The you badge links to the floating chat's attached thread (the chat's target).
-	const att = attachedApi?.attached ?? null;
-	useEffect(() => {
-		overlayRef.current?.setAttached(att ? { wolf: att.wolf, threadId: att.threadId } : null);
-	}, [renderer, att?.wolf, att?.threadId]); // eslint-disable-line react-hooks/exhaustive-deps
-
 	// "Focus thread" (chat bar button, or the /graph?focusThread= link from another page): ease the camera to the thread's node.
 	const pathname = usePathname();
 	const focusParam = useSearchParams()?.get("focusThread") ?? null;

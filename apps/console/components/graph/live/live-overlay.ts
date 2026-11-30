@@ -267,7 +267,6 @@ export class LiveOverlay {
 	/** Pill text widths by label (at 11 px), measured once. */
 	private pillW = new Map<string, number>();
 	private pillTheme: { colors: unknown; light: boolean } | null = null;
-	private attached: AttachedRef | null = null;
 	private highlight: OverlayHighlight | null = null;
 	/** KB life (memory pipeline motion): its own pure state, fed by the same events; drawn by kb-life-draw. */
 	private kb = emptyKbLife(Date.now());
@@ -383,11 +382,6 @@ export class LiveOverlay {
 	/** Draw a soft ring on a node / target / wolf (the activity feed's hover). `null` clears it. */
 	setHighlight(h: OverlayHighlight | null): void {
 		this.highlight = h;
-		this.requestFrame();
-	}
-
-	setAttached(ref: AttachedRef | null): void {
-		this.attached = ref;
 		this.requestFrame();
 	}
 

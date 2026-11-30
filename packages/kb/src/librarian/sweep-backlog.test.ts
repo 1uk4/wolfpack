@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { entriesDir, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import { sweep } from "./sweep.js";
-import { readSections, writeSections } from "./sections.js";
+import { readSections, writeSections, sectionsFile } from "./sections.js";
 import type { Namer } from "./rebuild.js";
 import type { Partitioner } from "./llm-split.js";
 import type { EntryVector } from "./route.js";
@@ -16,7 +16,7 @@ const ROOT = "sec-personal-aaaaaa";
 const vecFor = (id: string): number[] => {
   const n = Number(id.slice(2));
   const axis = id[0] === "a" ? 0 : id[0] === "b" ? 1 : 2;
-  const v = [0, 0, 0, 0, 0, 0];
+  const v = [0, 0, 0, 0, 0, 0, 0];
   v[axis] = 1;
   v[3 + Math.floor(n / 4)] = 0.8; // blocks of four ids form a cluster inside a prefix
   return v;
@@ -40,14 +40,14 @@ describe("sweep settles the KB backlog by itself", () => {
   };
   const keepWhole: Partitioner = async () => { calls++; return { categories: [], doesntFit: [] }; };
 
-  const seed = (prefixes: string[], each: number) => {
+  const seed = (prefixes: string[], each: number | number[]) => {
     ids = [];
-    for (const p of prefixes) for (let i = 0; i < each; i++) {
+    for (const [pi, p] of prefixes.entries()) for (let i = 0; i < (typeof each === "number" ? each : each[pi]); i++) {
       const id = `${p}-${String(i).padStart(2, "0")}`;
       ids.push(id);
       writeFileSync(join(entriesDir(roots, "personal"), `${id}.md`), `---\nid: ${id}\ndomain: personal\ntitle: ${id}\nsection: ${ROOT}\n---\nbody ${id}\n`);
     }
-    writeSections(roots, [{ id: ROOT, domain: "personal", parent: null, depth: 0, label: "personal", title: "Personal", centroid: [0.5, 0.5, 0.5, 0.1, 0.1, 0.1], memberCount: ids.length, childIds: [], summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: ids.length, created: "2026-10-01", updated: "2026-10-01" } as unknown as Section]);
+    writeSections(roots, [{ id: ROOT, domain: "personal", parent: null, depth: 0, label: "personal", title: "Personal", centroid: [0.5, 0.5, 0.5, 0.1, 0.1, 0.1, 0.1], memberCount: ids.length, childIds: [], summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: ids.length, created: "2026-10-01", updated: "2026-10-01" } as unknown as Section]);
   };
   const tick = (p: Partitioner, extra: Record<string, unknown> = {}) => {
     const loadEntryVectors = async (): Promise<EntryVector[]> => { loads++; return ids.map((id) => ({ entryId: id, canonicalId: id, domain: "personal", vector: vecFor(id) })); };
@@ -74,6 +74,22 @@ describe("sweep settles the KB backlog by itself", () => {
     await tick(partitioner);
     expect(count()).toBe(13);
     expect(calls).toBe(before); // nothing due: no judging
+  });
+
+  it("a 46-entry root settles over successive ticks, and one further tick changes nothing", async () => {
+    seed(["a", "b", "c"], [16, 15, 15]); // 46 direct entries under the root, like the live wolfpack root
+    for (let i = 0; i < 10; i++) {
+      const before = calls;
+      await tick(partitioner);
+      if (calls === before) break; // nothing was judged: settled
+    }
+    expect(count()).toBe(16); // root + 3 children + 4 blocks under each child
+    const snapshot = () => [sectionsFile(roots), ...readdirSync(entriesDir(roots, "personal")).map((f) => join(entriesDir(roots, "personal"), f))].map((f) => readFileSync(f, "utf8"));
+    const files = snapshot();
+    const judged = calls;
+    await tick(partitioner);
+    expect(calls).toBe(judged);
+    expect(snapshot()).toEqual(files);
   });
 
   it("an idle tick on a settled KB loads no vectors and judges nothing", async () => {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { KbRoots } from "../shared/index.js";
 import type { Namer, RebuildEntry } from "./rebuild.js";
-import { readSections, writeSections, sectionsFile } from "./sections.js";
+import { readSections, writeSections, sectionsFile, readSectionIndex } from "./sections.js";
 import { readLedger } from "./ledger.js";
 import { restoreRebuild } from "./rebuild.js";
 import { previewToFile, applyPlanFile, loadPlanFile, type PlanFlags } from "./rebuild-plan-file.js";
@@ -32,7 +32,7 @@ describe("rebuild plan file: preview writes it, apply commits exactly it", () =>
   let es: RebuildEntry[];
   const eDir = () => join(roots.kbBase, "domains", "wp", "entries");
   const file = (id: string) => join(eDir(), `${id}.md`);
-  const sectionOf = (id: string) => /^section: (.+)$/m.exec(readFileSync(file(id), "utf-8"))![1];
+  const sectionOf = (id: string) => readSectionIndex(roots).get(id)!; // a rebuild moves entries only in _sections.json
   const put = (id: string, body = "body") =>
     writeFileSync(file(id), `---\nid: ${id}\ntitle: ${id}\ndomain: wp\nsummary: s\nsection: sec-wp-root00\n---\n\n# ${id}\n\ns\n\n${body}\n`);
   const sectionsBytes = () => readFileSync(sectionsFile(roots), "utf-8");
@@ -51,16 +51,17 @@ describe("rebuild plan file: preview writes it, apply commits exactly it", () =>
   });
   afterEach(() => rmSync(base, { recursive: true, force: true }));
 
-  it("apply equals plan: every entry's section line and the domain's tree are the plan's", async () => {
+  it("apply equals plan: every entry is listed in the plan's section, the domain tree is the plan's, and no entry file is written", async () => {
     const { file: planFile } = await preview();
     const plan = loadPlanFile(planFile);
     expect(plan.flags).toEqual(FLAGS);
     expect(plan.assignment).toHaveLength(es.length);
     expect(plan.tree.length).toBeGreaterThan(1);
-    const before = sectionsBytes();
+    const before = sectionsBytes(), eBefore = entriesState();
     const vectors = es.map((e) => ({ entryId: e.id, canonicalId: "", domain: "wp", vector: e.vector }));
     const r = applyPlanFile(roots, planFile, { ...applyOpts(), vectors });
-    expect(r.entriesWritten).toBeGreaterThan(0);
+    expect(r.entriesWritten).toBe(0);
+    expect(entriesState()).toEqual(eBefore);
     for (const s of readSections(roots).filter((x) => x.domain === "wp")) expect(s.centroid.length).toBe(24); // routing needs centroids
     for (const [id, sec] of plan.assignment) expect(sectionOf(id)).toBe(sec);
     const now = readSections(roots).filter((s) => s.domain === "wp");
@@ -94,14 +95,14 @@ describe("rebuild plan file: preview writes it, apply commits exactly it", () =>
     expect(() => applyPlanFile(roots, planFile, { ...applyOpts(), expectFlags: { ...FLAGS, allowCollapse: true } })).toThrow(/flags differ/);
     expect(sectionsBytes()).toBe(sBefore);
     // the same flags are accepted
-    expect(applyPlanFile(roots, planFile, { ...applyOpts(), expectFlags: FLAGS }).entriesWritten).toBeGreaterThan(0);
+    expect(applyPlanFile(roots, planFile, { ...applyOpts(), expectFlags: FLAGS }).stamp).toMatch(/^\d{4}-/);
   });
 
-  it("restore returns the entries' section lines and the sections to the pre-apply state", async () => {
+  it("restore returns the sections to the pre-apply state and leaves every entry file untouched", async () => {
     const { file: planFile } = await preview();
     const sBefore = readSections(roots), eBefore = entriesState();
     const { stamp } = applyPlanFile(roots, planFile, applyOpts());
-    expect(entriesState()).not.toEqual(eBefore);
+    expect(sectionsBytes()).not.toBe(JSON.stringify(sBefore, null, 2));
     restoreRebuild(roots, stamp);
     expect(entriesState()).toEqual(eBefore);
     const after = readSections(roots);

@@ -1,7 +1,7 @@
 // Fails when a private term appears in a file of the public export (work-wolfpack-8sYhoas).
 //   node scripts/check-private-terms.mjs [--root <dir>] [--denylist <file>] [--file <path>]...
-// The denylist (default infra/privacy-denylist.txt, or WOLFPACK_PRIVATE_TERMS) is private and not part of the export:
-// when it is missing this prints a notice and exits 0. One rule per line: `label <TAB> regex [<TAB> allow-glob,allow-glob]`.
+// The denylist (--denylist, or WOLFPACK_PRIVATE_TERMS) is private and not part of the export, so there is no default path:
+// when none is given or the file is missing this prints a notice and exits 0. One rule per line: `label <TAB> regex [<TAB> allow-glob,allow-glob]`.
 // A `(?i)` prefix makes the regex case-insensitive; `#` starts a comment. Output is `file:line: match (label)`: never the regex.
 // The file list is publicExportFiles(root) unless --file is given (tests).
 import { existsSync, readFileSync } from "node:fs";
@@ -36,8 +36,7 @@ function main(argv) {
 		else if (argv[i] === "--file") explicit.push(argv[++i]);
 		else throw new Error(`unknown argument: ${argv[i]}`);
 	}
-	if (!denylist) denylist = join(root, "infra/privacy-denylist.txt");
-	if (!existsSync(denylist)) {
+	if (!denylist || !existsSync(denylist)) {
 		console.log("check-private-terms: no denylist file, nothing to check");
 		return 0;
 	}

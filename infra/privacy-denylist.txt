@@ -9,10 +9,10 @@ host-hal2	\bhal2\b
 host-tailnet	\b[a-z0-9-]+\.(?!example\.ts|tailnet-name\.ts|tail\d*\.ts)[a-z0-9-]+\.ts\.net\b
 # 100.64.0.0/10 minus the documented 100.64.0.x example addresses and the range's top edge 100.127.255.255 (extensions/wolfpack-browser tests).
 ip-tailnet	\b100\.(?!64\.0\.\d+\b|127\.255\.255\b)(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.\d{1,3}\.\d{1,3}\b	apps/console/tests/desktop-remote.test.ts
-owner-path	/Users/lukaflores
-owner-name	lukaflores
+owner-path	/Users/luka[f]lores
+owner-name	luka[f]lores
 owner-realname	Luka Flores	NOTICE,package.json,apps/console/tests/desktop-platform.test.ts
-owner-email	audemears
+owner-email	audemea[r]s
 wolf-hal	\bhal\b
 wolf-hal-unit	wolfd@hal|wolf-hal\b
 wolf-jack	\bjack\b

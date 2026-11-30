@@ -101,10 +101,10 @@ jobs:
         continue-on-error: true
         run: pnpm check:lockfiles
       - name: private terms (the public export names no private host, IP, path, wolf or product)
-        # Reads infra/privacy-denylist.txt (private, not exported); with no denylist file it prints a notice and passes.
+        # The denylist is private and not exported; where the file is absent the script prints a notice and passes.
         id: priv
         continue-on-error: true
-        run: node scripts/check-private-terms.mjs
+        run: node scripts/check-private-terms.mjs --denylist infra/privacy-denylist.txt
       - name: lint (console, eslint)
         id: lint
         continue-on-error: true

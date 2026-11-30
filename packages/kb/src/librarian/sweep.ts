@@ -1239,12 +1239,12 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     const tw = performance.now();
     flushPlaced();
     if (touchedDomains.size > 0 && sections.length > 0) {
-      // Membership is re-derived from the section lines of the touched domains right here, under the tick's lock, so a placement lost
-      // in memory cannot stay lost. Untouched domains take what is on disk now, so a concurrent single-entry write (kb-commits) is not overwritten.
-      reconcileEntryIds(roots, sections, touchedDomains);
-      const disk = new Map(readSections(roots).map((s) => [String(s.id), s]));
-      for (const s of sections) if (!touchedDomains.has(String(s.domain)) && disk.get(String(s.id))?.entryIds) s.entryIds = disk.get(String(s.id))!.entryIds;
-      await w.writeSections(roots, sections);
+      // Membership is re-derived from the section lines of the touched domains, untouched domains take what is on disk now (a concurrent
+      // single-entry write by kb-commits is not overwritten), and the write follows: all in ONE locked step of the writer (no await between).
+      await w.writeSectionsMerged(roots, sections, touchedDomains);
+    } else if (healed > 0 && sections.length > 0) {
+      // Nothing touched, but the tick-start reconcile healed entryIds in memory: persist it once so it is not recomputed every tick.
+      await w.writeSectionsMerged(roots, sections, new Set(sections.map((s) => String(s.domain))));
     }
     T?.add("writeSections", performance.now() - tw);
     const tr = performance.now();

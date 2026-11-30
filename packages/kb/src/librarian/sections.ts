@@ -147,6 +147,19 @@ export function reconcileEntryIds(roots: KbRoots, sections: Section[], domains: 
   return bad;
 }
 
+/**
+ * The sweep's final tree write. Reconcile the touched domains from the section lines, take the untouched domains' entryIds from the file
+ * as it is now, write: read, merge and write with nothing awaited in between, so the caller's one lock hold covers all of it.
+ * Mutates `sections`. Returns how many sections' entryIds the reconcile changed.
+ */
+export function writeSectionsMerged(roots: KbRoots, sections: Section[], touchedDomains: ReadonlySet<string>): number {
+  const healed = reconcileEntryIds(roots, sections, touchedDomains);
+  const disk = new Map(readSections(roots).map((s) => [String(s.id), s]));
+  for (const s of sections) if (!touchedDomains.has(String(s.domain)) && disk.get(String(s.id))?.entryIds) s.entryIds = disk.get(String(s.id))!.entryIds;
+  writeSections(roots, sections);
+  return healed;
+}
+
 /** Read-only: per domain of the tree, how many entries carry a section line and how many entryIds disagree with those lines (checkMembership). Nothing is written. */
 export function membershipReport(roots: KbRoots): Array<{ domain: string; entries: number; disagreements: number }> {
   const sections = readSections(roots);

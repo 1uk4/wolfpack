@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { readSections, writeSections, readSectionIndex, foldSections, sectionsFile } from "./sections.js";
+import { readSections, writeSections, recordEntryMoves, readSectionIndex, foldSections, sectionsFile } from "./sections.js";
 import { checkMembership } from "./membership-check.js";
 import { retireEntries } from "./retire.js";
 import { sweep } from "./sweep.js";
@@ -138,12 +138,42 @@ describe("the sweep heals entryIds from the section lines", () => {
     expect(checkMembership(sjEntries(), readSections(roots))).toEqual([]);
     put("beta");
     // the entry and its section: line land, the tick's one tree write dies: entryIds miss the new entry
-    await tick({ writer: { ...defaultSweepWriter, writeSections: () => { throw new Error("killed"); } } });
+    await tick({ writer: { ...defaultSweepWriter, writeSectionsMerged: () => { throw new Error("killed"); } } });
     expect(sjEntries()).toHaveLength(2);
     expect(checkMembership(sjEntries(), readSections(roots)).map((d) => d.kind)).toEqual(["missing"]);
     put("gamma");
     await tick();
     expect(sjEntries()).toHaveLength(3);
     expect(checkMembership(sjEntries(), readSections(roots))).toEqual([]);
+  });
+
+  it("a tick that touches no domain still persists what the tick-start reconcile healed", async () => {
+    entryFile("kb-fit-aaaaaaa", "s1");
+    writeSections(roots, [mk("s1", { entryIds: [] })]);
+    put("alpha");
+    await tick({ writer: { ...defaultSweepWriter, commitEntry: () => { throw new Error("item fails"); } } }); // the item errors: no domain touched
+    expect(readSections(roots)[0]!.entryIds).toEqual(["kb-fit-aaaaaaa"]);
+  });
+
+  it("a concurrent commit's membership change landing just before the tick's final write survives it", async () => {
+    entryFile("kb-fit-aaaaaaa", "s1");
+    entryFile("kb-fit-bbbbbbb", "s1");
+    writeSections(roots, [mk("s1", { entryIds: ["kb-fit-aaaaaaa", "kb-fit-bbbbbbb"] })]);
+    put("alpha");
+    // the hub's lock would let a kb-commits write in right here: just before the tick's tree write, in the untouched domain "fit"
+    let landed = false;
+    const commit = () => {
+      if (landed) return;
+      landed = true;
+      entryFile("kb-fit-ccccccc", "s1");
+      recordEntryMoves(roots, [{ id: "kb-fit-ccccccc", to: "s1" }]);
+    };
+    await tick({ writer: {
+      ...defaultSweepWriter,
+      writeSections: (r: KbRoots, s: never[]) => { commit(); return defaultSweepWriter.writeSections(r, s); },
+      writeSectionsMerged: (r: KbRoots, s: never[], t: Set<string>) => { commit(); return (defaultSweepWriter as any).writeSectionsMerged(r, s, t); },
+    } });
+    expect(landed).toBe(true);
+    expect(readSections(roots).find((s) => String(s.id) === "s1")!.entryIds).toEqual(["kb-fit-aaaaaaa", "kb-fit-bbbbbbb", "kb-fit-ccccccc"]);
   });
 });

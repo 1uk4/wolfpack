@@ -26,8 +26,10 @@ describe("sweep settles the KB backlog by itself", () => {
   let base: string;
   let roots: KbRoots;
   let ids: string[];
+  let workIds: string[];
   const engine = { call: vi.fn(), usage: { summarize: () => ({}) } } as unknown as Engine;
-  const namer: Namer = async (c) => ({ title: c.fixedTitle ?? "Named", summary: `about ${c.fixedTitle ?? "things"}` });
+  let named = 0;
+  const namer: Namer = async (c) => (named++, { title: c.fixedTitle ?? "Named", summary: `about ${c.fixedTitle ?? "things"}` });
   let calls: number;
   let loads: number;
   // Root: group by prefix. A child (one prefix): group by blocks of four ids, a-00..a-03 | a-04..a-07 | a-08..a-11.
@@ -50,7 +52,7 @@ describe("sweep settles the KB backlog by itself", () => {
     writeSections(roots, [{ id: ROOT, domain: "personal", parent: null, depth: 0, label: "personal", title: "Personal", centroid: [0.5, 0.5, 0.5, 0.1, 0.1, 0.1, 0.1], memberCount: ids.length, childIds: [], summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: ids.length, created: "2026-10-01", updated: "2026-10-01" } as unknown as Section]);
   };
   const tick = (p: Partitioner, extra: Record<string, unknown> = {}) => {
-    const loadEntryVectors = async (): Promise<EntryVector[]> => { loads++; return ids.map((id) => ({ entryId: id, canonicalId: id, domain: "personal", vector: vecFor(id) })); };
+    const loadEntryVectors = async (): Promise<EntryVector[]> => { loads++; return [...ids.map((id) => ({ entryId: id, canonicalId: id, domain: "personal", vector: vecFor(id) })), ...workIds.map((id) => ({ entryId: id, canonicalId: id, domain: "work", vector: vecFor(id) }))]; };
     return sweep({ engine, roots, loadEntryVectors, partitioner: p, namer, replaceDryRun: true, ...extra } as never);
   };
   const count = () => readSections(roots).length;
@@ -61,6 +63,8 @@ describe("sweep settles the KB backlog by itself", () => {
     mkdirSync(join(roots.opsRoot, "inbox", "w1"), { recursive: true });
     mkdirSync(entriesDir(roots, "personal"), { recursive: true });
     calls = 0;
+    named = 0;
+    workIds = [];
     loads = 0;
   });
   afterEach(() => rmSync(base, { recursive: true, force: true }));
@@ -86,10 +90,28 @@ describe("sweep settles the KB backlog by itself", () => {
     expect(count()).toBe(16); // root + 3 children + 4 blocks under each child
     const snapshot = () => [sectionsFile(roots), ...readdirSync(entriesDir(roots, "personal")).map((f) => join(entriesDir(roots, "personal"), f))].map((f) => readFileSync(f, "utf8"));
     const files = snapshot();
-    const judged = calls;
+    const judged = calls, nameCalls = named;
     await tick(partitioner);
     expect(calls).toBe(judged);
+    expect(named).toBe(nameCalls);
     expect(snapshot()).toEqual(files);
+  });
+
+  it("the backlog scan covers every domain: an oversized section in a second domain is split", async () => {
+    seed(["a"], 4); // personal is small: nothing due there
+    const WORK = "sec-work-bbbbbb";
+    mkdirSync(entriesDir(roots, "work"), { recursive: true });
+    for (const p of ["a", "b", "c"]) for (let i = 0; i < 4; i++) {
+      const id = `${p}-${String(i).padStart(2, "0")}`;
+      workIds.push(id);
+      writeFileSync(join(entriesDir(roots, "work"), `${id}.md`), `---\nid: ${id}\ndomain: work\ntitle: ${id}\nsection: ${WORK}\n---\nbody ${id}\n`);
+    }
+    const personalRoot = readSections(roots);
+    writeSections(roots, [...personalRoot, { id: WORK, domain: "work", parent: null, depth: 0, label: "work", title: "Work", centroid: [0.5, 0.5, 0.5, 0.1, 0.1, 0.1, 0.1], memberCount: 12, childIds: [], summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 12, created: "2026-10-01", updated: "2026-10-01" } as unknown as Section]);
+    await tick(partitioner);
+    const sections = readSections(roots);
+    expect(sections.filter((s) => String(s.domain) === "work")).toHaveLength(4);
+    expect(sections.filter((s) => String(s.domain) === "personal")).toHaveLength(1);
   });
 
   it("an idle tick on a settled KB loads no vectors and judges nothing", async () => {

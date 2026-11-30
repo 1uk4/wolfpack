@@ -1,5 +1,5 @@
 /**
- * Declared-domain gate + per-domain INDEX generation (Dewey side).
+ * Declared-domain gate + per-domain INDEX generation (the librarian side).
  *
  * The CLI deploys the declared-domain set to <KB_BASE>/domains.yaml. The sweep
  * may ONLY commit entries into declared domains; anything else is quarantined

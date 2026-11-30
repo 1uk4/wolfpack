@@ -1,7 +1,7 @@
 /**
  * Knowledge lint — deterministic checks that a piece of text is durable
  * knowledge, not changelog. One module, shared by the wolf side (distill at
- * promote) and Dewey (after produce). No LLM, no I/O.
+ * promote) and the librarian (after produce). No LLM, no I/O.
  *
  * Findings carry a short machine-readable `code` and a human `message`.
  * `strippable` findings can be removed deterministically (stripKnowledge);

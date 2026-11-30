@@ -2,7 +2,7 @@
  * Contributions and receipts over the worker link.
  *
  * IN:  `contribute` frames. The wolf must be owned by the sending host (registry; retired wolves are refused). The item is stored in
- *      the librarian's inbox (`inboxRoot/<wolf>/<denTopicId>-<hash10>.md`, the same file the wolf-side emitter writes and Dewey's
+ *      the librarian's inbox (`inboxRoot/<wolf>/<denTopicId>-<hash10>.md`, the same file the wolf-side emitter writes and the librarian's
  *      intake reads) - never straight into the KB. Idempotency: the (hostId, id) pair is kept in a persisted, bounded seen-set
  *      (`<dataDir>/link/contribution-ids.jsonl`, fsynced BEFORE the ack), so a replay after a reconnect or a hub restart is acked as
  *      `duplicate` without touching the inbox. (storeContribution is itself idempotent on topic+hash as a second line of defence.)
@@ -295,7 +295,7 @@ export function createLinkContributions(o: LinkContributionsOptions): LinkContri
           log(`hubd: receipt ${q(wolf)}/${q(name)} not delivered: ${(e as Error).message}`);
         }
       }
-      // Dewey writes receipts by temp file + rename (engine atomicWrite), which bumps the lane dir mtime, so the dir-mtime skip is sound.
+      // The librarian writes receipts by temp file + rename (engine atomicWrite), which bumps the lane dir mtime, so the dir-mtime skip is sound.
       // Still, never trust a lane as clean while its dir mtime is within the settle window (same-tick writes).
       if (pending || t - dirM < SETTLE_MS) cleanDir.delete(wolf);
       else cleanDir.set(wolf, dirM);

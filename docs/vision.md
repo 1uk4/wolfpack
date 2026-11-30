@@ -12,7 +12,7 @@ Personal use first, built to production standard. Single operator now; the proto
 
 Pack → hosts → wolves → threads. Every wolf has the same structure:
 
-- **Home thread:** ad-hoc requests and processes such as planning. Unbound, so observations go den topics → contributions → Dewey → KB.
+- **Home thread:** ad-hoc requests and processes such as planning. Unbound, so observations go den topics → contributions → the librarian → KB.
 - **Feature threads:** one conversation per feature, bound to it. Observations go to the feature's `## Record` → graduation → KB.
 - **Task subagents:** child conversations started by a feature thread. They don't bind and don't record memory.
 - **Process threads:** background work (consolidation, sweeps), shown as job threads.

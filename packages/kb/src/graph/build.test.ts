@@ -74,11 +74,11 @@ describe("buildKbGraph: toggles and filter", () => {
     expect(ids(buildKbGraph(roots), "work")).not.toContain("work:work-alpha-OLD1111");
   });
   it("denTopics adds only the supplied wolf's topics, with no relation edges", () => {
-    const den = { wolf: "dewey", topics: [{ id: "caching", title: "Caching", summary: "s", updated: "2026-01-01", related: ["kb-alpha-AAA1111", "gone"], promotable: true }, { id: "work-alpha-ROOT111~notes", title: "Notes", summary: "", updated: "", related: ["caching"], promotable: false }] };
+    const den = { wolf: "librarian", topics: [{ id: "caching", title: "Caching", summary: "s", updated: "2026-01-01", related: ["kb-alpha-AAA1111", "gone"], promotable: true }, { id: "work-alpha-ROOT111~notes", title: "Notes", summary: "", updated: "", related: ["caching"], promotable: false }] };
     expect(ids(buildKbGraph(roots, { den }), "den-topic")).toEqual([]);
     const g = buildKbGraph(roots, { den, denTopics: true });
-    expect(ids(g, "den-topic")).toEqual(["den:dewey:caching", "den:dewey:work-alpha-ROOT111~notes"]);
-    expect(g.nodes.find((n) => n.id === "den:dewey:caching")).toMatchObject({ kind: "den-topic", depth: 4, wolf: "dewey", promotable: true });
+    expect(ids(g, "den-topic")).toEqual(["den:librarian:caching", "den:librarian:work-alpha-ROOT111~notes"]);
+    expect(g.nodes.find((n) => n.id === "den:librarian:caching")).toMatchObject({ kind: "den-topic", depth: 4, wolf: "librarian", promotable: true });
     expect(g.edges.some((e) => e.source.startsWith("den:") || e.target.startsWith("den:"))).toBe(false);
   });
   it("domain filter keeps one domain, drops cross-domain edges, and lists all domains", () => {

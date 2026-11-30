@@ -142,19 +142,19 @@ describe("hubd worker link: hello and registration", () => {
   });
 
   it("GET /v1/wolves returns the librarian/kbReadable the worker reported (old-shape wolves claim nothing; offline claims nothing)", async () => {
-    await register("dewey");
+    await register("librarian");
     await register("mirror");
     await register("plain");
     const flags = async () => Object.fromEntries(((await (await fetch(`${hub.url}/v1/wolves`, { headers: OP })).json()) as any).wolves.map((w: any) => [w.name, [w.status, w.librarian, w.kbReadable]]));
     const c = await join_((await mint("worker", "box")).token, "box", {
-      wolves: [{ name: "dewey", domains: [], librarian: true }, { name: "mirror", domains: [], kbReadable: true }, { name: "plain", domains: [] }],
+      wolves: [{ name: "librarian", domains: [], librarian: true }, { name: "mirror", domains: [], kbReadable: true }, { name: "plain", domains: [] }],
     });
-    expect(await flags()).toEqual({ dewey: ["online", true, true], mirror: ["online", false, true], plain: ["online", false, false] });
+    expect(await flags()).toEqual({ librarian: ["online", true, true], mirror: ["online", false, true], plain: ["online", false, false] });
     c.send({ t: "wolf.add", wolf: { name: "plain", domains: [], kbReadable: true } }); // a later wolf.add updates the flags
     await c.until(async () => (await flags()).plain[2] === true, "wolf.add flags");
     c.ws.close();
-    await c.until(async () => (await flags()).dewey[0] === "offline", "offline");
-    expect((await flags()).dewey).toEqual(["offline", false, false]);
+    await c.until(async () => (await flags()).librarian[0] === "offline", "offline");
+    expect((await flags()).librarian).toEqual(["offline", false, false]);
   });
 
   it("GET /v1/wolves carries the color the worker reported; a wolf without one has none; a later wolf.add updates it; offline drops it", async () => {

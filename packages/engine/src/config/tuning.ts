@@ -369,7 +369,7 @@ export const CRAWL = {
 
 /**
  * Context digest (DESIGN — see kb/shared/schemas/digest.ts). How much of the
- * pack's existing knowledge Dewey briefs a wolf with at consolidation time.
+ * pack's existing knowledge the librarian briefs a wolf with at consolidation time.
  * Keep lean: summaries, not bodies. Selection is title/keyword match wolf-side
  * (no embeddings needed there).
  */

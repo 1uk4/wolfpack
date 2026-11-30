@@ -99,11 +99,11 @@ describe("the work page offers a thread for a feature", () => {
 
 	it("targets: online wolves, the librarian last", () => {
 		const wolves = [
-			{ name: "dewey", status: "online", librarian: true },
+			{ name: "librarian", status: "online", librarian: true },
 			{ name: "howler", status: "busy" },
 			{ name: "gone", status: "offline" },
 		];
-		assert.deepEqual(featureThreadWolves(wolves), ["howler", "dewey"]);
+		assert.deepEqual(featureThreadWolves(wolves), ["howler", "librarian"]);
 		assert.deepEqual(featureThreadWolves([]), []);
 	});
 });

@@ -24,7 +24,7 @@ function fixture() {
   const receipts = join(root, "receipts");
   const inbox = join(root, "inbox");
   const dataDir = join(root, "hub");
-  const dewey = join(root, "dewey.jsonl");
+  const librarian = join(root, "librarian.jsonl");
   const rec = (wolf: string, name: string, outcome: string, processed: string, body: string) =>
     put(join(receipts, wolf, `${name}.md`), `---\nfrom: ${wolf}\nden_topic_id: ${name.replace(/-[0-9a-f]{10}$/, "")}\noutcome: ${outcome}\nprocessed: "${processed}"\n---\n${body}\n`);
   const proc = (wolf: string, name: string, hash: string, extra = "") =>
@@ -37,14 +37,14 @@ function fixture() {
   proc("alpha", "topic-c-cccccccccc", "h3");
   proc("kb-repair", "topic-d-dddddddddd", "h4"); // via aliased
   proc("kb-repair", "topic-e-eeeeeeeeee", "h5"); // unjoinable
-  put(dewey, [
+  put(librarian, [
     { id: "e1", at: "2026-10-09 12:00", t: "entry_written", entryId: "kb-wolfpack-DDD", canonicalId: "kb-wolfpack-DDD", action: "create" },
     { id: "e2", at: "2026-10-09 12:00", t: "aliased", wolf: "kb-repair", denTopicId: "topic-d", canonicalId: "kb-wolfpack-DDD", hash: "sha256:h4" },
   ].map((e) => JSON.stringify(e)).join("\n") + "\n");
   // hub KB: AAA and BBB exist, DDD retired
   for (const [d, id] of [["wolfpack", "kb-wolfpack-AAA"], ["snapjack", "kb-snapjack-BBB"]] as const)
     put(join(dataDir, "kb", "base", "domains", d, "entries", `${id}.md`), `---\ntitle: T ${id}\n---\nx\n`);
-  return { root, receipts, inbox, dataDir, deweyLedger: dewey };
+  return { root, receipts, inbox, dataDir, librarianLedger: librarian };
 }
 
 const ledgerAfter = (r: { samples: unknown[] }) => r.samples;
@@ -144,19 +144,19 @@ describe("kb-backfill", () => {
     expect(r.invalidItems).toBe(0);
   });
 
-  it("tolerates junk Dewey ledger lines (null, arrays, wrong types)", async () => {
+  it("tolerates junk the librarian ledger lines (null, arrays, wrong types)", async () => {
     const f = fixture();
-    writeFileSync(f.deweyLedger, ["null", "[]", "42", '{"t":"aliased","wolf":1,"hash":"sha256:h4","canonicalId":"kb-wolfpack-DDD","at":"2026-10-09 12:00","denTopicId":"x"}', "{bad"].join("\n") + "\n");
+    writeFileSync(f.librarianLedger, ["null", "[]", "42", '{"t":"aliased","wolf":1,"hash":"sha256:h4","canonicalId":"kb-wolfpack-DDD","at":"2026-10-09 12:00","denTopicId":"x"}', "{bad"].join("\n") + "\n");
     const r = await kbBackfill({ ...f, dryRun: true });
     expect(r.items).toBe(3); // h4 no longer joins (wolf is not a string)
   });
 
-  it("a real run needs --dewey-ledger; a dry run warns; fallbacks are counted", async () => {
+  it("a real run needs --librarian-ledger; a dry run warns; fallbacks are counted", async () => {
     const f = fixture();
-    await expect(kbBackfill({ receipts: f.receipts, inbox: f.inbox, dataDir: f.dataDir })).rejects.toThrow(/--dewey-ledger/);
+    await expect(kbBackfill({ receipts: f.receipts, inbox: f.inbox, dataDir: f.dataDir })).rejects.toThrow(/--librarian-ledger/);
     const r = await kbBackfill({ receipts: f.receipts, inbox: f.inbox, dataDir: f.dataDir, dryRun: true });
-    expect(r.warnings.join()).toMatch(/dewey-ledger/);
-    expect(r.canonicalFallback).toBe(2); // a and b have no entry_written in the Dewey ledger
+    expect(r.warnings.join()).toMatch(/librarian-ledger/);
+    expect(r.canonicalFallback).toBe(2); // a and b have no entry_written in the librarian ledger
     const r2 = await kbBackfill({ ...f, dryRun: true });
     expect(r2.canonicalFallback).toBe(2);
   });
@@ -190,7 +190,7 @@ describe("kb-backfill", () => {
     const f = fixture();
     expect(() => parseArgs(["kb-backfill", "--data-dir", f.dataDir])).toThrow(/--receipts/);
     const lines: string[] = [];
-    await main(["kb-backfill", "--receipts", f.receipts, "--inbox", f.inbox, "--dewey-ledger", f.deweyLedger, "--data-dir", f.dataDir, "--dry-run"], process.env, (m) => lines.push(m));
+    await main(["kb-backfill", "--receipts", f.receipts, "--inbox", f.inbox, "--librarian-ledger", f.librarianLedger, "--data-dir", f.dataDir, "--dry-run"], process.env, (m) => lines.push(m));
     expect(lines[0]).toMatch(/dry run/);
     expect(existsSync(ledgerFile(hubRoots(f.dataDir)))).toBe(false);
   });

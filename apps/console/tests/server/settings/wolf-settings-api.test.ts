@@ -52,7 +52,7 @@ describe("wolf settings API", () => {
 		it("refuses a memory.model that is not an Anthropic catalog model, with 400 and nothing saved", async () => {
 			const calls: unknown[][] = [];
 			for (const m of ["gpt-x", "made-up"]) {
-				const res = await api({}, calls).save("dewey", put({ set: { "memory.model": m } }, "e1"));
+				const res = await api({}, calls).save("librarian", put({ set: { "memory.model": m } }, "e1"));
 				assert.equal(res.status, 400);
 				assert.match((await res.json()).error, /Anthropic/);
 			}
@@ -60,14 +60,14 @@ describe("wolf settings API", () => {
 		});
 		it("accepts an Anthropic catalog model for memory.model", async () => {
 			const calls: unknown[][] = [];
-			assert.equal((await api({}, calls).save("dewey", put({ set: { "memory.model": "claude-opus-5-5" } }, "e1"))).status, 200);
+			assert.equal((await api({}, calls).save("librarian", put({ set: { "memory.model": "claude-opus-5-5" } }, "e1"))).status, 200);
 			assert.equal(calls.length, 1);
 		});
 		it("refuses a chat model of another provider than the wolf's own, or off the catalog", async () => {
 			const calls: unknown[][] = [];
 			const own = { models: { main: { provider: "anthropic", model: "claude-opus-5-5" } } };
-			assert.equal((await api(own, calls).save("dewey", put({ set: { "models.main.model": "gpt-x" } }, "e1"))).status, 400);
-			assert.equal((await api(own, calls).save("dewey", put({ set: { "models.main.model": "nope" } }, "e1"))).status, 400);
+			assert.equal((await api(own, calls).save("librarian", put({ set: { "models.main.model": "gpt-x" } }, "e1"))).status, 400);
+			assert.equal((await api(own, calls).save("librarian", put({ set: { "models.main.model": "nope" } }, "e1"))).status, 400);
 			assert.equal(calls.length, 0);
 		});
 		it("a subscription wolf (claude-stateless) may pick an Anthropic catalog model, and the provider stays", async () => {
@@ -84,7 +84,7 @@ describe("wolf settings API", () => {
 		];
 		const api = (config: Record<string, unknown>, tierProviders: Record<string, string> | undefined, calls: unknown[][] = []) =>
 			createWolfSettingsApi(stub({ getWolfSettings: async () => ({ ...view, config, ...(tierProviders ? { tierProviders } : {}) }), putWolfSettings: async (...a: unknown[]) => (calls.push(a), view) }), { catalog });
-		const save = (a: ReturnType<typeof api>, set: Record<string, unknown>) => a.save("dewey", put({ set }, "e1"));
+		const save = (a: ReturnType<typeof api>, set: Record<string, unknown>) => a.save("librarian", put({ set }, "e1"));
 		it("a provider and model changed together pass when they match and are refused when they don't", async () => {
 			const calls: unknown[][] = [];
 			const a = api({}, { main: "anthropic" }, calls);

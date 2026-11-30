@@ -191,13 +191,13 @@ describe("mixed sources (production-like dev sandbox)", () => {
       expect(fs.existsSync(path.join(dev, "dens/howler-dev/extensions/wolfpack-memory/index.js"))).toBe(true);
       expect(fs.existsSync(path.join(dev, "kb-base/domains.yaml"))).toBe(true);
 
-      await sandboxCmd(["add-wolf", dev, "dewey-dev", "--extensions", "memory"]);
-      expect(fs.existsSync(path.join(dev, "dens/dewey-dev/extensions/wolfpack-memory/index.js"))).toBe(true);
+      await sandboxCmd(["add-wolf", dev, "librarian-dev", "--extensions", "memory"]);
+      expect(fs.existsSync(path.join(dev, "dens/librarian-dev/extensions/wolfpack-memory/index.js"))).toBe(true);
 
       put(path.join(tmp, "stand-in/ledger/work-events.jsonl"), '{"id":"a"}\n{"id":"b"}\n');
       await sandboxCmd(["snapshot", "howler-dev", "--dev-root", dev, "--work-from", path.join(tmp, "stand-in"), "--refresh-work", "--den", path.join(tmp, "den")]);
       expect(fs.readFileSync(path.join(dev, "ledger/work-events.jsonl"), "utf8")).toBe('{"id":"a"}\n{"id":"b"}\n');
-      expect(fs.existsSync(path.join(dev, "dens/dewey-dev/extensions/wolfpack-memory/index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(dev, "dens/librarian-dev/extensions/wolfpack-memory/index.js"))).toBe(true);
       expect(fs.existsSync(path.join(dev, "kb-base/domains.yaml"))).toBe(true);
     } finally {
       [log, err].forEach((x) => x.mockRestore());
@@ -213,7 +213,7 @@ describe("add-wolf on a single-wolf root", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const exit = vi.spyOn(process, "exit").mockImplementation((() => { throw new Error("exit"); }) as never);
     try {
-      await expect(sandboxCmd(["add-wolf", root, "dewey-dev"])).rejects.toThrow("exit");
+      await expect(sandboxCmd(["add-wolf", root, "librarian-dev"])).rejects.toThrow("exit");
       expect(err.mock.calls.flat().join("\n")).toMatch(/single-wolf sandbox .*--shared/);
       expect(fs.existsSync(path.join(root, "dens"))).toBe(false);
     } finally {

@@ -1,5 +1,5 @@
 /**
- * Where the updated parent-feature body goes after a task ships. With WORK_ENDPOINT set the KB tree belongs to the hub/Dewey (a worker's
+ * Where the updated parent-feature body goes after a task ships. With WORK_ENDPOINT set the KB tree belongs to the hub/the librarian (a worker's
  * KB_BASE is a read-only mirror), so the body is sent through the Work API (PATCH /work/:id {body}, packages/agent routes/work.ts).
  * Without an endpoint (librarian, sandbox) the local write stays. An HTTP failure is logged, the user is notified, and the body is spilled to
  * $WOLF_DEN/work-spill/<parentId>-<ts>.md (outside KB_BASE) so it can be replayed; it never falls back to a write into the mirror.

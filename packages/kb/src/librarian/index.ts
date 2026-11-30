@@ -1,6 +1,6 @@
 /**
- * @wolfpack/kb/librarian — Dewey's side. The heavy pipeline, oracles, ledger,
- * registry, embeddings. Runs ONLY where Dewey runs (the harness sweep timer or
+ * @wolfpack/kb/librarian — the librarian's side. The heavy pipeline, oracles, ledger,
+ * registry, embeddings. Runs ONLY where the librarian runs (the harness sweep timer or
  * the kb CLI, both through runSweepTick). Imports @wolfpack/engine. Never imported by the wolf client.
  */
 export { sweep, type SweepContext, type SweepResult, type SweepEvent } from "./sweep.js";

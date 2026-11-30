@@ -6,10 +6,10 @@ durable wolves there run **exactly like production, fully sandboxed**:
 | wolf | role | what it does |
 |---|---|---|
 | `howler-dev` | the durable twin of howler | memory on; real work items; your real den; `promote` emits contributions |
-| `dewey-dev` | a dev librarian (`memory.librarian: true`) | sweeps `howler-dev`'s inbox on a 1-minute timer into the **KB copy**; chat with it and use `kb_status`, `kb_inbox`, `kb_sweep_start`, `kb_sweep_status`, ... |
+| `librarian-dev` | a dev librarian (`memory.librarian: true`) | sweeps `howler-dev`'s inbox on a 1-minute timer into the **KB copy**; chat with it and use `kb_status`, `kb_inbox`, `kb_sweep_start`, `kb_sweep_status`, ... |
 
 The loop closes locally: `howler-dev` talks, `consolidate`, `promote` (contribution lands in `ops/inbox/howler-dev/`), then
-`dewey-dev` sweeps it into `kb-base/` and writes `ops/receipts/howler-dev/<topic>-<hash>.md`, and the next promote (or a
+`librarian-dev` sweeps it into `kb-base/` and writes `ops/receipts/howler-dev/<topic>-<hash>.md`, and the next promote (or a
 restart) runs `reconcileDen`, which archives the absorbed den topic into `memory/archive/`.
 
 ## Layout: one shared root, `~/wolves/dev/sandbox`
@@ -19,8 +19,8 @@ sandbox/
   snapshot.json            manifest: sources, counts, den path, ledger sha256 (also the "this is a sandbox" marker)
   ledger/work-events.jsonl ONE ledger copy      \  served by ONE local work server
   base/domains/<d>/work/*.md  work item files   /  (loopback, token in run/work-server.json, mode 0600)
-  kb-base/                 COPY of the KB base  -> KB_BASE   (Dewey writes here; no work/ dirs: the work server owns them)
-  ops/{inbox,receipts,parked}/<wolf>/             -> KB_OPS    (lanes are named by wolf NAME: howler-dev, dewey-dev)
+  kb-base/                 COPY of the KB base  -> KB_BASE   (the librarian writes here; no work/ dirs: the work server owns them)
+  ops/{inbox,receipts,parked}/<wolf>/             -> KB_OPS    (lanes are named by wolf NAME: howler-dev, librarian-dev)
   dens/<wolf>/             a separate den per wolf -> WOLF_DEN; den-local KB state at dens/<wolf>/kb (KB_DEN_LOCAL)
   run/work-server.{json,lock}  the single writer's run file + lock
   .staging-*/ .replaced-*/     snapshot working dirs (see "Refreshing")
@@ -30,9 +30,9 @@ A single-wolf root (`den/` instead of `dens/<wolf>`, no `kb-base/`) still works:
 when `dens/` exists, and sets `KB_BASE` only when `kb-base/` exists (otherwise `KB_BASE` stays ambient and read-only, and a
 librarian is refused).
 
-`~/wolves/dev/{howler-dev,dewey-dev}/wolf.yaml` point at it with `sandbox: {root: ~/wolves/dev/sandbox}`. `howler-dev` has
+`~/wolves/dev/{howler-dev,librarian-dev}/wolf.yaml` point at it with `sandbox: {root: ~/wolves/dev/sandbox}`. `howler-dev` has
 `extensions: [memory]`, the three real domains (`personal`, `snapjack`, `wolfpack`), `memory.defaultDomain: wolfpack` and
-pi's consolidation defaults (trigger hybrid, 4h; threshold 20000, poolTarget 10000). `dewey-dev` is the same plus
+pi's consolidation defaults (trigger hybrid, 4h; threshold 20000, poolTarget 10000). `librarian-dev` is the same plus
 `memory.librarian: true` and `sweepInterval: 1m`. The bundles in `dens/<wolf>/extensions/` are built from this checkout by
 `wolfpack sandbox snapshot` / `add-wolf` / `install-extensions` (rerun after editing an extension).
 
@@ -71,8 +71,8 @@ anyway (`crawls/`, `viz/`, `stale-*`).
 # 1. one-time: the sandbox from local sources (den + KB copy are local; the ledger stand-in is an empty local dir)
 wolfpack sandbox snapshot howler-dev --dev-root ~/wolves/dev/sandbox --shared --extensions memory \
   --den ~/wolves/local/howler/den --kb-base ~/wolves/knowledge/base --work-from <dir-with-ledger/work-events.jsonl>
-wolfpack sandbox add-wolf ~/wolves/dev/sandbox dewey-dev --extensions memory \
-  --librarian-state ~/wolves/my-hub/dewey/den      # seeds dewey-dev's KB ledger/vectors/sections (read-only source)
+wolfpack sandbox add-wolf ~/wolves/dev/sandbox librarian-dev --extensions memory \
+  --librarian-state ~/wolves/my-hub/librarian/den      # seeds librarian-dev's KB ledger/vectors/sections (read-only source)
 
 # 2. the real work items: ONLY the ledger + work .md files come from my-hub (stop the dev stack first)
 wolfpack sandbox snapshot howler-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --print-plan  # prints, contacts nothing
@@ -80,7 +80,7 @@ wolfpack sandbox snapshot howler-dev --dev-root ~/wolves/dev/sandbox --refresh-w
 wolfpack sandbox snapshot howler-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --yes         # the real pull
 ```
 
-`--refresh-work` re-pulls just the ledger and item files; dens, ops lanes and the KB copy (with Dewey's entries) stay. The
+`--refresh-work` re-pulls just the ledger and item files; dens, ops lanes and the KB copy (with the librarian's entries) stay. The
 old ledger and items go to `.replaced-<ts>/`. To rebuild everything (e.g. a newer KB or den) rerun step 1 with `--force`
 (old parts are again moved aside, other wolves' dens are left alone).
 
@@ -114,7 +114,7 @@ attach mode and there are no `sandbox:stack*` or `dev:stack:desktop` scripts; th
 (`pnpm --filter @wolfpack/desktop dev`).
 
 A models file with transport `api` needs `ANTHROPIC_API_KEY` (e.g. in `~/.wolfpack/.env`); the dev `models.json` is
-`subscription`: the Claude Agent SDK uses your local login. `dewey-dev` embeds with local Ollama
+`subscription`: the Claude Agent SDK uses your local login. `librarian-dev` embeds with local Ollama
 (`127.0.0.1:11434`, `nomic-embed-text`); start it first or its sweep backs off.
 To keep model usage low while testing, add `tiers: {main: {model: claude-haiku-5-5}, smart: {model: claude-haiku-5-5}}` to
 the wolves' `wolf.yaml`.

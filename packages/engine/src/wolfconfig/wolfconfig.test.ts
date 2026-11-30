@@ -248,7 +248,7 @@ describe("applyWolfTierOverrides", () => {
 
 describe("wolf.yaml memory.model", () => {
   const base = () => resolveModelTable({ pack: STARTER_PACK_MODELS, wolf: undefined, location: "vps" });
-  const cfg = (model?: string) => ({ identity: { name: "dewey" }, memory: { ...(model ? { model } : {}) } }) as never;
+  const cfg = (model?: string) => ({ identity: { name: "librarian" }, memory: { ...(model ? { model } : {}) } }) as never;
 
   it("is read from wolf.yaml, and absent when not set", () => {
     expect(loadWolfConfig(wolf("mm", "name: mm\nmemory:\n  model: claude-opus-5-5\n"), { home: "/h" }).config.memory.model).toBe("claude-opus-5-5");
@@ -277,7 +277,7 @@ describe("wolf.yaml memory.model", () => {
     const out = applyWolfMemoryModel(b, cfg("claude-opus-5-5"), (l) => lines.push(l));
     expect(out.tiers.smart.model).toBe("gpt-x");
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain("dewey");
+    expect(lines[0]).toContain("librarian");
     expect(lines[0]).toContain("claude-opus-5-5");
   });
 

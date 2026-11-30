@@ -88,7 +88,7 @@ export function denTopicIdsForPlan(plan: { domain: string; batches?: { topic: st
 export interface CrawlReleaseState {
   /** emitted.json timestamp (handed to the inbox), if any. */
   releasedAt?: number;
-  /** den topic ids Dewey has written a receipt for. */
+  /** den topic ids the librarian has written a receipt for. */
   curated: Set<string>;
   /** den topic ids still in the inbox. */
   inbox: Set<string>;

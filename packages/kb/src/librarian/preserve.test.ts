@@ -289,7 +289,7 @@ describe("dedupeDetail", () => {
     expect(dedupeDetail(`Body.\n\n## History\n\n${a}\n${b}`, new Set([b])).removed).toEqual([]);
   });
   it("drops what repeats text that lives elsewhere now", () => {
-    const moved = "## Topology\n\nThe pack syncs a star of Syncthing folders around Dewey plus a Mac hub, receive-only on wolves.";
+    const moved = "## Topology\n\nThe pack syncs a star of Syncthing folders around the librarian plus a Mac hub, receive-only on wolves.";
     const d = "## Layout\n\nOne ledger file per den, read by every command of the kb CLI.\n\n" + moved;
     const r = dedupeDetail(d, new Set(), moved);
     expect(r.detail.trim()).toBe("## Layout\n\nOne ledger file per den, read by every command of the kb CLI.");

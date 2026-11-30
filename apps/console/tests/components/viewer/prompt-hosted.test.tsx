@@ -74,7 +74,7 @@ describe("prompt renderer", () => {
 
 const PROMPTS = "/pack/wolves/mac/alpha/prompts";
 describe("wolf settings page", () => {
-	const machine = { hostId: "mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: "PK", slots: [], wolves: [{ name: "alpha", transport: "subscription" as const }, { name: "dewey", transport: "subscription" as const }] };
+	const machine = { hostId: "mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: "PK", slots: [], wolves: [{ name: "alpha", transport: "subscription" as const }, { name: "librarian", transport: "subscription" as const }] };
 	const rows = [
 		{ id: "system.header", group: "system", label: "Header", text: "H", source: "default", file: "header.ts" },
 		{ id: "system.identity", group: "system", label: "Identity", text: "I", source: "default", file: "identity.md" },
@@ -266,7 +266,7 @@ describe("wolf settings page", () => {
 			assert.equal([...document.querySelectorAll("button")].some((b) => /Wolves/.test(b.textContent ?? "")), false);
 			const row = q('[data-testid="wolf-row"]')!;
 			const options = [...row.querySelectorAll('select[aria-label="Wolf"] option')].map((o) => o.textContent);
-			assert.deepEqual(options, ["alpha", "dewey"]);
+			assert.deepEqual(options, ["alpha", "librarian"]);
 			assert.match(row.textContent ?? "", /on Mac/);
 			assert.notEqual(row.querySelector('[data-testid="restart-button"]'), null);
 			assert.notEqual(row.querySelector('[data-testid="settings-reload"]'), null);
@@ -278,10 +278,10 @@ describe("wolf settings page", () => {
 			const sel = q('select[aria-label="Wolf"]') as HTMLSelectElement;
 			await act(async () => {
 				const key = Object.keys(sel).find((k) => k.startsWith("__reactProps$"))!;
-				(sel as unknown as Record<string, { onChange: (e: unknown) => void }>)[key]!.onChange({ target: { value: "mac/dewey" }, currentTarget: { value: "mac/dewey" } });
+				(sel as unknown as Record<string, { onChange: (e: unknown) => void }>)[key]!.onChange({ target: { value: "mac/librarian" }, currentTarget: { value: "mac/librarian" } });
 			});
 			await flush();
-			assert.equal(currentUrl(), "/pack/wolves/mac/dewey/prompts");
+			assert.equal(currentUrl(), "/pack/wolves/mac/librarian/prompts");
 		});
 
 		it("Restart is emphasised only when a restart is needed", async () => {

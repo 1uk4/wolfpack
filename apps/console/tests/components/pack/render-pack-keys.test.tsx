@@ -78,7 +78,7 @@ describe("Pack > Keys", () => {
 
 	it("result wording: provider reason on rejection, restarted wolves on success, unknown outcome on timeout", () => {
 		assert.match(outcomeText({ id: "c", ok: false, code: "rejected_key", message: "invalid x-api-key" }).text, /rejected this key: invalid x-api-key.*old key is kept/);
-		assert.equal(outcomeText({ id: "c", ok: true, data: { restarted: [{ wolf: "alpha", midReply: true }, { wolf: "dewey", midReply: false }] } }).text, "Saved. Restarted alpha (was mid-reply), dewey.");
+		assert.equal(outcomeText({ id: "c", ok: true, data: { restarted: [{ wolf: "alpha", midReply: true }, { wolf: "librarian", midReply: false }] } }).text, "Saved. Restarted alpha (was mid-reply), librarian.");
 		assert.equal(outcomeText({ id: "c", ok: true, data: { restarted: [] } }, "anthropic").text, "Saved. No wolf on this machine uses it; the hub's memory picks it up after the hub restarts.");
 		assert.equal(outcomeText({ id: "c", ok: true, data: { restarted: [] } }, "deepgram").text, "Saved.");
 		assert.equal(outcomeText({ id: "c", ok: false, code: "timeout" }).tone, "unknown");

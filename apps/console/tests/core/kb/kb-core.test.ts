@@ -15,11 +15,11 @@ describe("findLibrarian", () => {
 });
 
 describe("findKbSource", () => {
-	const lib = { name: "dewey", status: "online", librarian: true, kbReadable: true };
+	const lib = { name: "librarian", status: "online", librarian: true, kbReadable: true };
 	const mirror = { name: "howler", status: "online", librarian: false, kbReadable: true };
 	const blind = { name: "x", status: "online" };
 	it("prefers the online librarian", () => {
-		assert.deepEqual(findKbSource([mirror, lib]), { name: "dewey", mirror: false });
+		assert.deepEqual(findKbSource([mirror, lib]), { name: "librarian", mirror: false });
 	});
 	it("falls back to the first online wolf with kbReadable, as a mirror", () => {
 		assert.deepEqual(findKbSource([blind, mirror, { ...mirror, name: "other" }]), { name: "howler", mirror: true });

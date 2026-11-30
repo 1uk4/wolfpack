@@ -1,7 +1,7 @@
 /**
  * Retired entries — resolving an entry id to the live entry that replaced it.
- * Pure file reads, shared by Dewey and the wolves (graduation runs on a wolf,
- * which has the KB mirror but not Dewey's ledger). What the mirror carries:
+ * Pure file reads, shared by the librarian and the wolves (graduation runs on a wolf,
+ * which has the KB mirror but not the librarian's ledger). What the mirror carries:
  *
  *  1. `versions/<id>/<stamp>-retired.md`: the retired entry itself. Retirements
  *     made since this was added record `retiredInto: <survivor id>` in its

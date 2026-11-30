@@ -6,7 +6,7 @@ import { groupWolves, keysNeeded, mainProviderOf, memoryIgnoredOn, modelPickers,
 
 const key = { slot: "anthropic", present: true, masked: "••••4f2a", source: "pack" as const };
 const mac: KeyMachine = { hostId: "mac", machine: "Mac", online: true, canSetKeys: true, wolves: [{ name: "alpha", transport: "subscription" }], slots: [] };
-const sfo: KeyMachine = { hostId: "sfo", machine: "my-hub", online: true, canSetKeys: true, wolves: [{ name: "dewey", transport: "api" }, { name: "scout", transport: "api" }], slots: [key] };
+const sfo: KeyMachine = { hostId: "sfo", machine: "my-hub", online: true, canSetKeys: true, wolves: [{ name: "librarian", transport: "api" }, { name: "scout", transport: "api" }], slots: [key] };
 const bare: KeyMachine = { hostId: "box", machine: "box", online: true, canSetKeys: true, wolves: [{ name: "pip", transport: "api" }], slots: [] };
 const catalog = [
 	{ id: "claude-opus-5-5", name: "Opus 5.5", provider: "anthropic" },
@@ -16,15 +16,15 @@ const catalog = [
 describe("Wolves section model", () => {
 	it("groups wolves under their machine, in the machines' order, and skips machines with none", () => {
 		const g = groupWolves([mac, { ...bare, wolves: [] }, sfo]);
-		assert.deepEqual(g.map((x) => [x.machine, x.wolves.map((w) => w.name)]), [["Mac", ["alpha"]], ["my-hub", ["dewey", "scout"]]]);
+		assert.deepEqual(g.map((x) => [x.machine, x.wolves.map((w) => w.name)]), [["Mac", ["alpha"]], ["my-hub", ["librarian", "scout"]]]);
 		assert.equal(g[1]!.wolves[0]!.hostId, "sfo");
 	});
 
 	it("reaches every wolf through the hub in relay mode, and only this machine's wolves in local mode", () => {
 		assert.deepEqual(wolfAccess({ relay: true, machine: "mac" }, sfo), { reachable: true });
 		assert.deepEqual(wolfAccess({ relay: false, machine: "mac" }, mac), { reachable: true });
-		const r = wolfAccess({ relay: false, machine: "mac" }, sfo, "dewey");
-		assert.deepEqual(r, { reachable: false, note: "Open my-hub's console to change dewey's models." });
+		const r = wolfAccess({ relay: false, machine: "mac" }, sfo, "librarian");
+		assert.deepEqual(r, { reachable: false, note: "Open my-hub's console to change librarian's models." });
 	});
 
 	it("treats a console that did not say where it runs as unable to reach the wolf", () => {
@@ -32,9 +32,9 @@ describe("Wolves section model", () => {
 	});
 
 	it("accepts a settings answer only when it is for the wolf shown", () => {
-		assert.equal(settingsAnswerFor("dewey", { name: "dewey" }), true);
-		assert.equal(settingsAnswerFor("dewey", { name: "alpha" }), false);
-		assert.equal(settingsAnswerFor("dewey", {}), false);
+		assert.equal(settingsAnswerFor("librarian", { name: "librarian" }), true);
+		assert.equal(settingsAnswerFor("librarian", { name: "alpha" }), false);
+		assert.equal(settingsAnswerFor("librarian", {}), false);
 	});
 
 	it("names the wolf's main provider from wolf.yaml, else from what it runs on, and only then assumes Anthropic", () => {
@@ -53,20 +53,20 @@ describe("Wolves section model", () => {
 
 	it("offers a wolf's chat picker the models of its own main provider when that provider is keyed", () => {
 		const cat = [...catalog, { id: "gpt-y", name: "GPT Y", provider: "openai" }];
-		const p = modelPickers(sfo, { name: "dewey", transport: "api" }, cat, "anthropic");
+		const p = modelPickers(sfo, { name: "librarian", transport: "api" }, cat, "anthropic");
 		assert.deepEqual(p.chat.kind === "options" && p.chat.models.map((m) => m.id), ["claude-opus-5-5"]);
-		assert.deepEqual(modelPickers(sfo, { name: "dewey", transport: "api" }, cat, "openai").chat, { kind: "nokey", provider: "openai" });
+		assert.deepEqual(modelPickers(sfo, { name: "librarian", transport: "api" }, cat, "openai").chat, { kind: "nokey", provider: "openai" });
 	});
 
 	it("words each save outcome: saved, changed since loaded (409), refused with the server's reason (400), network failure", () => {
-		assert.deepEqual(saveMessage(200, null, "dewey"), { ok: true, text: "Saved to wolf.yaml for dewey only. Takes effect after the wolf restarts." });
-		assert.match(saveMessage(409, null, "dewey").text, /changed since you loaded/);
-		assert.deepEqual(saveMessage(400, { error: "Memory can only use an Anthropic model" }, "dewey"), { ok: false, text: "Memory can only use an Anthropic model" });
-		assert.deepEqual(saveMessage("network", null, "dewey"), { ok: false, text: "Couldn't save; nothing changed." });
+		assert.deepEqual(saveMessage(200, null, "librarian"), { ok: true, text: "Saved to wolf.yaml for librarian only. Takes effect after the wolf restarts." });
+		assert.match(saveMessage(409, null, "librarian").text, /changed since you loaded/);
+		assert.deepEqual(saveMessage(400, { error: "Memory can only use an Anthropic model" }, "librarian"), { ok: false, text: "Memory can only use an Anthropic model" });
+		assert.deepEqual(saveMessage("network", null, "librarian"), { ok: false, text: "Couldn't save; nothing changed." });
 	});
 
 	it("an offline machine's pickers say its keys are not known", () => {
-		const p = modelPickers({ ...sfo, online: false }, { name: "dewey", transport: "api" }, catalog);
+		const p = modelPickers({ ...sfo, online: false }, { name: "librarian", transport: "api" }, catalog);
 		assert.deepEqual([p.chat.kind, p.memory.kind], ["unknown", "unknown"]);
 	});
 
@@ -83,7 +83,7 @@ describe("Wolves section model", () => {
 	});
 
 	it("an API wolf's pickers offer only keyed providers' models; memory is Anthropic only", () => {
-		const p = modelPickers(sfo, { name: "dewey", transport: "api" }, catalog);
+		const p = modelPickers(sfo, { name: "librarian", transport: "api" }, catalog);
 		assert.deepEqual(p.chat.kind === "options" && p.chat.models.map((m) => m.id), ["claude-opus-5-5"]);
 		assert.deepEqual(p.memory.kind === "options" && p.memory.models.map((m) => m.id), ["claude-opus-5-5"]);
 	});
@@ -99,6 +99,6 @@ describe("Wolves section model", () => {
 		assert.deepEqual(sub.map((r) => [r.capability, r.state, r.missing]), [["chat", "subscription", false], ["memory", "none", true]]);
 		const api = keysNeeded(bare, { name: "pip", transport: "api" });
 		assert.deepEqual(api.map((r) => [r.capability, r.state, r.missing]), [["chat", "none", true], ["memory", "none", true]]);
-		assert.equal(keysNeeded(sfo, { name: "dewey", transport: "api" })[0]!.masked, "••••4f2a");
+		assert.equal(keysNeeded(sfo, { name: "librarian", transport: "api" })[0]!.masked, "••••4f2a");
 	});
 });

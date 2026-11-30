@@ -130,10 +130,10 @@ describe("resolveSandbox with a KB copy and per-wolf dens", () => {
     expect(existsSync(join(dev, "dens/howler-dev/memory/t1.md"))).toBe(true);
     expect(JSON.parse(readFileSync(join(dev, "snapshot.json"), "utf8")).den).toBe("dens/howler-dev");
     const a = resolveSandbox(dev, { wolf: "howler-dev" });
-    const b = resolveSandbox(dev, { wolf: "dewey-dev" });
+    const b = resolveSandbox(dev, { wolf: "librarian-dev" });
     expect(a.den).toBe(wolfDenDir(dev, "howler-dev"));
-    expect(b.den).toBe(join(dev, "dens", "dewey-dev"));
-    expect(b.kbDenLocal).toBe(join(dev, "dens", "dewey-dev", "kb"));
+    expect(b.den).toBe(join(dev, "dens", "librarian-dev"));
+    expect(b.kbDenLocal).toBe(join(dev, "dens", "librarian-dev", "kb"));
     expect(a.den).not.toBe(b.den);
     // single-wolf layout: no dens/ -> den/ whatever the name
     const single = tmp("single");
@@ -334,12 +334,12 @@ describe("refresh and re-snapshot never delete", () => {
     const dev = join(tmp("dev"), "box");
     takeSnapshot({ source, devRoot: dev, denName: "w" });
     put(join(dev, "dens/w/local-edit.md"), "dev edit");
-    put(join(dev, "kb-base/domains/wolfpack/entries/kb-dewey-made.md"), "made by the sandbox librarian");
+    put(join(dev, "kb-base/domains/wolfpack/entries/kb-librarian-made.md"), "made by the sandbox librarian");
     takeSnapshot({ source, devRoot: dev, denName: "w", force: true, now: () => new Date("2026-10-26T00:00:00Z") });
     expect(existsSync(join(dev, "dens/w/local-edit.md"))).toBe(false);
     const aside = readdirSync(dev).find((n) => n.startsWith(".replaced-"))!;
     expect(readFileSync(join(dev, aside, "dens/w/local-edit.md"), "utf8")).toBe("dev edit");
-    expect(readFileSync(join(dev, aside, "kb-base/domains/wolfpack/entries/kb-dewey-made.md"), "utf8")).toBe("made by the sandbox librarian");
+    expect(readFileSync(join(dev, aside, "kb-base/domains/wolfpack/entries/kb-librarian-made.md"), "utf8")).toBe("made by the sandbox librarian");
     expect(existsSync(join(dev, aside, "ledger/work-events.jsonl"))).toBe(true);
   });
 
@@ -389,7 +389,7 @@ describe("refresh and re-snapshot never delete", () => {
 
 describe("seedLibrarianState", () => {
   it("copies the KB ledger/vectors/sections/bookkeeping (no backups) from a librarian den, read-only, never overwriting", () => {
-    const src = tmp("dewey-den");
+    const src = tmp("librarian-den");
     put(join(src, "kb/ledger/events.jsonl"), '{"e":1}\n');
     put(join(src, "kb/ledger/events.jsonl.bak-2026"), "backup");
     put(join(src, "kb/vectors/cache.jsonl"), "v\n");
@@ -398,7 +398,7 @@ describe("seedLibrarianState", () => {
     put(join(src, "kb/pass1-backup-x/old.md"), "old");
     put(join(src, "session.sqlite"), "SQLITE");
     const before = hashTree(src);
-    const dest = join(tmp("dest"), "dens/dewey-dev");
+    const dest = join(tmp("dest"), "dens/librarian-dev");
     expect(seedLibrarianState(src, dest)).toBe(4);
     expect(readFileSync(join(dest, "kb/ledger/events.jsonl"), "utf8")).toBe('{"e":1}\n');
     expect(existsSync(join(dest, "kb/vectors/cache.jsonl"))).toBe(true);

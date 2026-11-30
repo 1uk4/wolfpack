@@ -26,7 +26,7 @@ export function fixtureKeysIo(fixture: KeysFixture) {
 		if (fixture === "keys-subscription") {
 			return [
 				{ hostId: "luka-mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: await pk(), fingerprint: "a1b2c3d4e5f60718", midReply: ["alpha"], wolves: [{ name: "alpha", transport: "subscription" }], slots: [] },
-				{ hostId: "my-hub-wolves", machine: "my-hub", online: true, canSetKeys: true, pubkey: await pk(), fingerprint: "0f9e8d7c6b5a4938", wolves: [{ name: "alpha", transport: "subscription" }, { name: "dewey", transport: "api" }], slots: [] },
+				{ hostId: "my-hub-wolves", machine: "my-hub", online: true, canSetKeys: true, pubkey: await pk(), fingerprint: "0f9e8d7c6b5a4938", wolves: [{ name: "alpha", transport: "subscription" }, { name: "librarian", transport: "api" }], slots: [] },
 				{ hostId: "old-box", machine: "old-box", online: true, canSetKeys: true, pubkey: await pk(), fingerprint: "1122334455667788", wolves: [{ name: "scout", transport: "api" }], slots: [{ slot: "anthropic", present: true, masked: "••••9d3c", source: "pack" }] },
 			] as KeyMachine[];
 		}

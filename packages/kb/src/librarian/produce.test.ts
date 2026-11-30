@@ -415,7 +415,7 @@ describe("produceEntry: prevent at source", () => {
     });
 
     it("text of the split-out subject that the model also left in the entry is dropped from it", async () => {
-      const P = "Syncthing runs as a star around Dewey, with a Mac hub and four folder types per wolf, all receive-only.";
+      const P = "Syncthing runs as a star around the librarian, with a Mac hub and four folder types per wolf, all receive-only.";
       const call = vi.fn().mockResolvedValue(op({
         detail: `## Layout\nThe ledger is one append-only file per den, read by every command.\n\n## Topology\n${P}`,
         overflow: { title: "Syncthing topology", summary: "How sync is wired.", detail: `## Topology\n${P}` },

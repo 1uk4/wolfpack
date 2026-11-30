@@ -27,8 +27,8 @@ export interface CliArgs {
   /** kb-backfill */
   receipts?: string;
   inbox?: string;
-  deweyLedger?: string;
-  /** kb-backfill: copy only Dewey's aliased + entry_retired events (works on a ledger with curator events, no --force). */
+  librarianLedger?: string;
+  /** kb-backfill: copy only the librarian's aliased + entry_retired events (works on a ledger with curator events, no --force). */
   aliases?: boolean;
   /** kb-rehome: entryId=sectionId pairs and section ids to remove. */
   moves?: Array<{ entryId: string; sectionId: string }>;
@@ -97,10 +97,10 @@ const USAGE = `usage:
                                                               hubd must be STOPPED even for the dry run (it takes the work-writer lock). --apply aborts unless --force when all items qualify, when a hub of <=10 items has >3, or above 10 items when more than max(3, 10%) qualify. A single genuine orphan on a 1-item hub needs --force (orphans >= total).
   hubd work-import --from-domains <dir> --from-ledger <file> --data-dir <dir> [--dry-run] [--domains personal,wolfpack]
                                                               merge the legacy work store (its domains dir and ledger, read-only) into this hub: migration duplicates collapsed, missing ledger events added (each source keeps its order, merged by time), legacy-only .md copied, newer-wins for items in both, file-only items seeded into the ledger. Backs up under <dir>/backups first. hubd must be STOPPED (work-writer lock); safe to re-run.
-  hubd kb-backfill --aliases --dewey-ledger <file> --data-dir <dir> [--dry-run] [--tz <IANA>]
-                                                              copy Dewey's aliased + entry_retired events (bf- ids, idempotent) so the curator routes known den topics by alias. Skips keys the hub curator already aliased. hubd must be STOPPED (takes the KB writer lock). Safe on a ledger with curator events (no --force). Dry run lists skipped keys and unresolved targets.
-  hubd kb-backfill --receipts <dir> --inbox <dir> --dewey-ledger <file> --data-dir <dir> [--tz <IANA, default UTC>] [--dry-run] [--force]
-                                                              one-off, idempotent: append Dewey's past curation decisions (receipts + _processed, kb-repair via the Dewey ledger's aliased events) to the hub KB ledger so /kb-activity shows history. Run as the hubd user (file ownership); stop hubd or rely on the KB writer lock. Events carry ids starting "bf-".
+  hubd kb-backfill --aliases --librarian-ledger <file> --data-dir <dir> [--dry-run] [--tz <IANA>]
+                                                              copy the librarian's aliased + entry_retired events (bf- ids, idempotent) so the curator routes known den topics by alias. Skips keys the hub curator already aliased. hubd must be STOPPED (takes the KB writer lock). Safe on a ledger with curator events (no --force). Dry run lists skipped keys and unresolved targets.
+  hubd kb-backfill --receipts <dir> --inbox <dir> --librarian-ledger <file> --data-dir <dir> [--tz <IANA, default UTC>] [--dry-run] [--force]
+                                                              one-off, idempotent: append the librarian's past curation decisions (receipts + _processed, kb-repair via the librarian ledger's aliased events) to the hub KB ledger so /kb-activity shows history. Run as the hubd user (file ownership); stop hubd or rely on the KB writer lock. Events carry ids starting "bf-".
   hubd kb-rehome --data-dir <dir> --move <entryId>=<sectionId> ... [--remove-section <sectionId> ...] [--apply | --dry-run]
                                                               move entries between sections and remove emptied sections, through the hub write path (commitKb, ledger entry_placed / sections_replaced, _sections.json, digest/INDEX/registry re-rendered). Dry run unless --apply. hubd must be STOPPED (writer lock) and the curator sweep lease free.
   hubd rebuild preview|apply|restore|list ... --data-dir <dir> [--port 3142] [--host 127.0.0.1]
@@ -151,7 +151,7 @@ export function parseArgs(argv: string[]): CliArgs {
       if (flag === "--dry-run") { out.dryRun = true; continue; }
       if (flag === "--receipts") { out.receipts = val0(); continue; }
       if (flag === "--inbox") { out.inbox = val0(); continue; }
-      if (flag === "--dewey-ledger") { out.deweyLedger = val0(); continue; }
+      if (flag === "--librarian-ledger") { out.librarianLedger = val0(); continue; }
       if (flag === "--tz") { out.tz = val0(); continue; }
       if (flag === "--force") { out.force = true; continue; }
       if (flag === "--aliases") { out.aliases = true; continue; }
@@ -232,7 +232,7 @@ export function parseArgs(argv: string[]): CliArgs {
   if (command === "kb-rehome" && out.apply && out.dryRun) throw new Error("kb-rehome: --apply and --dry-run exclude each other");
   if (command === "kb-rehome" && !out.moves?.length && !out.removeSections?.length) throw new Error("kb-rehome needs at least one --move or --remove-section");
   if (command === "kb-backfill" && !out.aliases && (!out.receipts || !out.inbox)) throw new Error("kb-backfill requires --receipts and --inbox");
-  if (command === "kb-backfill" && out.aliases && !out.deweyLedger) throw new Error("kb-backfill --aliases requires --dewey-ledger");
+  if (command === "kb-backfill" && out.aliases && !out.librarianLedger) throw new Error("kb-backfill --aliases requires --librarian-ledger");
   if (command === "tokens" && out.tokenFile && out.tokenId) throw new Error("tokens owner takes a token id or --token-file, not both");
   if (command === "serve" && !out.dataDir) throw new Error("serve requires --data-dir");
   if (out.socket !== undefined) {
@@ -286,10 +286,10 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   }
   if (args.command === "kb-backfill") {
     if (args.aliases) {
-      for (const l of formatAliasBackfillReport(await kbBackfillAliases({ deweyLedger: args.deweyLedger!, dataDir: args.dataDir!, dryRun: !!args.dryRun, ...(args.tz ? { tz: args.tz } : {}) }))) log(l);
+      for (const l of formatAliasBackfillReport(await kbBackfillAliases({ librarianLedger: args.librarianLedger!, dataDir: args.dataDir!, dryRun: !!args.dryRun, ...(args.tz ? { tz: args.tz } : {}) }))) log(l);
       return;
     }
-    const r = await kbBackfill({ receipts: args.receipts!, inbox: args.inbox!, dataDir: args.dataDir!, dryRun: !!args.dryRun, force: !!args.force, ...(args.deweyLedger ? { deweyLedger: args.deweyLedger } : {}), ...(args.tz ? { tz: args.tz } : {}) });
+    const r = await kbBackfill({ receipts: args.receipts!, inbox: args.inbox!, dataDir: args.dataDir!, dryRun: !!args.dryRun, force: !!args.force, ...(args.librarianLedger ? { librarianLedger: args.librarianLedger } : {}), ...(args.tz ? { tz: args.tz } : {}) });
     for (const l of formatBackfillReport(r)) log(l);
     return;
   }

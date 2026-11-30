@@ -61,12 +61,12 @@ describe("engine usage log", () => {
     vi.stubGlobal("fetch", vi.fn(async () => sse('{"ok": true}')));
     const den = fs.mkdtempSync(path.join(os.tmpdir(), "usage-den-"));
     vi.stubEnv("WOLF_DEN", den);
-    vi.stubEnv("WOLF_NAME", "dewey");
+    vi.stubEnv("WOLF_NAME", "librarian");
     await call(createEngine({ provider: "anthropic", apiKey: "k", defaultModel: "m" }));
     await call(createEngine({ provider: "anthropic", apiKey: "k", defaultModel: "m", usageLog: false }));
     const events = readUsageLog(den);
     expect(events).toHaveLength(1);
-    expect(events[0]!.wolf).toBe("dewey");
+    expect(events[0]!.wolf).toBe("librarian");
   });
 
   it("writes nothing when no den is known", async () => {

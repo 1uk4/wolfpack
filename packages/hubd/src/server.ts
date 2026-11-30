@@ -148,7 +148,7 @@ export interface HubOptions {
   activityBurst?: number;
   /** @internal TEST-ONLY: failure injection inside KB commits. */
   kbFaults?: KbCommitFaults;
-  /** How often hubd scans the KB domain folders for direct writes (Dewey's), ms. Default 3000; 0 disables the timer (tests call scanKb). */
+  /** How often hubd scans the KB domain folders for direct writes (The librarian's), ms. Default 3000; 0 disables the timer (tests call scanKb). */
   kbPollMs?: number;
   /** A file modified more recently than this is left for the next scan, ms. Default 1500. */
   kbSettleMs?: number;

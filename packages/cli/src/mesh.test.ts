@@ -12,7 +12,7 @@ import {
 const registry: DeviceRegistry = {
   devices: {
     hub: { role: "hub", host: "local", deviceId: "HUB", addr: "tcp://100.64.0.1:22000" },
-    DEWEY: { role: "librarian", host: "host-a", deviceId: "DEW", tcpPort: 22000, guiPort: 8384, addr: "tcp://100.64.0.2:22000" },
+    LIBRARIAN: { role: "librarian", host: "host-a", deviceId: "LIB", tcpPort: 22000, guiPort: 8384, addr: "tcp://100.64.0.2:22000" },
     ALPHA: { role: "wolf", host: "host-a", deviceId: "ALPHA", tcpPort: 22001, guiPort: 8385, addr: "tcp://100.64.0.2:22001" },
     WORK: { role: "wolf", host: "host-a", deviceId: "WRK", tcpPort: 22002, guiPort: 8386, addr: "tcp://100.64.0.2:22002" },
   },
@@ -22,7 +22,7 @@ const input: PlanInput = {
   registry,
   wolvesRoot: "/home/dev/wolves",
   wolves: [
-    { id: "DEWEY", name: "dewey", host: "host-a", role: "librarian" },
+    { id: "LIBRARIAN", name: "librarian", host: "host-a", role: "librarian" },
     { id: "ALPHA", name: "alpha", host: "host-a", role: "wolf" },
     { id: "WORK", name: "work", host: "host-a", role: "wolf" },
     { id: "LOCAL1", name: "luk4", host: "local", role: "wolf" },
@@ -60,7 +60,7 @@ describe("planMesh - den backups only", () => {
   it("keeps one den id per provisioned remote wolf", () => {
     expect(byKey("hub").folders.map((f) => f.id).sort()).toEqual([
       "den-host-a-ALPHA",
-      "den-host-a-DEWEY",
+      "den-host-a-LIBRARIAN",
       "den-host-a-WORK",
     ]);
   });

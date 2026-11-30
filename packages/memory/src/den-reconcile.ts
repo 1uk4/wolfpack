@@ -1,7 +1,7 @@
 /**
  * Den reconcile — the den is a staging buffer, the KB is the source of truth.
  *
- * A den topic lives in the den until Dewey's sweep absorbs it. Dewey writes a
+ * A den topic lives in the den until the librarian's sweep absorbs it. The librarian writes a
  * receipt per contribution to librarian-ops/receipts/<wolf>/<topic>-<hash10>.md,
  * keyed by the hash of the exact body emitted. When a receipt for a topic's
  * CURRENT body says create / merge / reject, the KB has that content (or newer

@@ -43,7 +43,7 @@ const acks = (l: RawLink) => l.frames.filter((f): f is Extract<LinkFrame, { t: "
 const receipts = (l: RawLink) => l.frames.filter((f): f is Extract<LinkFrame, { t: "receipt" }> => f.t === "receipt");
 
 describe("contributions over the link", () => {
-  it("delivers into the librarian inbox (Dewey's file name) and empties the outbox", async () => {
+  it("delivers into the librarian inbox (The librarian's file name) and empties the outbox", async () => {
     const r = await rig();
     await r.waitPresence("online");
     const id = r.workerd.link!.contribute("alpha", contribution("alpha", "topic-a"));

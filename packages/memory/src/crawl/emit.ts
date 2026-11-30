@@ -6,9 +6,9 @@
  * idempotent (emitDelta hash-dedups).
  *
  *   --dry-run : render the exact contribution files to <sink>/inbox/ instead of
- *               the real KB_OPS inbox, so you can see precisely what Dewey gets.
+ *               the real KB_OPS inbox, so you can see precisely what the librarian gets.
  *
- * Note: the inbox is NOT the KB. Dewey's sweep still routes/guards/produces
+ * Note: the inbox is NOT the KB. The librarian's sweep still routes/guards/produces
  * before anything is committed. This step just hands contributions to that lane.
  */
 import { readFileSync } from "node:fs";
@@ -35,7 +35,7 @@ export interface EmitCrawlOptions {
   /**
    * The wolf these contributions are attributed to — defaults to the RUNNING
    * wolf (WOLF_NAME) so they ride that wolf's existing synced inbox lane to
-   * Dewey. "scribe" is a ROLE (origin: crawl), not a separate identity, so any
+   * The librarian. "scribe" is a ROLE (origin: crawl), not a separate identity, so any
    * wolf can crawl knowledge in its location and have it reach the librarian.
    */
   wolf?: string;

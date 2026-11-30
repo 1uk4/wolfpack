@@ -260,7 +260,7 @@ describe("sandbox: KB_BASE and task tools", () => {
 
     const dev = join(tmp("dev"), "snap");
     takeSnapshot({ source: { ...live.source, kbBaseDir: kbLive }, devRoot: dev });
-    const ctx = (env: Record<string, string | undefined>, den = join(dev, "den")) => ({ wolfDen: den, wolfName: "dewey-dev", domains: ["wolfpack"], wolfConfig: { sandbox: { root: dev } }, env });
+    const ctx = (env: Record<string, string | undefined>, den = join(dev, "den")) => ({ wolfDen: den, wolfName: "librarian-dev", domains: ["wolfpack"], wolfConfig: { sandbox: { root: dev } }, env });
     const good = { KB_BASE: join(dev, "kb-base"), KB_OPS: join(dev, "ops"), WORK_ENDPOINT: "http://127.0.0.1:1" };
     expect(() => createMemoryExtension({ librarian: true }, ctx(good))).not.toThrow();
     // the live KB next to a copy is refused, by the base gate and by the librarian gate

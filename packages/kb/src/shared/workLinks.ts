@@ -1,6 +1,6 @@
 /**
  * Work links — the note format that records which KB entries a graduated work
- * item created or updated. Pure: shared by Dewey (writes the notes, see
+ * item created or updated. Pure: shared by the librarian (writes the notes, see
  * librarian/work-links.ts) and the wolves (read them back).
  *
  *     KB: created kb-wolfpack-X

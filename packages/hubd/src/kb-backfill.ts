@@ -1,12 +1,12 @@
 /**
- * `hubd kb-backfill --receipts <dir> --inbox <dir> [--dewey-ledger <file>] --data-dir <dir> [--tz <IANA>] [--dry-run]`
+ * `hubd kb-backfill --receipts <dir> --inbox <dir> [--librarian-ledger <file>] --data-dir <dir> [--tz <IANA>] [--dry-run]`
  *
- * One-off, idempotent: fills the hub KB ledger (`<dataDir>/ledger/events.jsonl`) with Dewey's past curation decisions so /kb-activity
+ * One-off, idempotent: fills the hub KB ledger (`<dataDir>/ledger/events.jsonl`) with the librarian's past curation decisions so /kb-activity
  * shows history. Sources are only read.
  *
  *  - receipts `<receipts>/<wolf>/<topic>-<hash10>.md` (frontmatter from, den_topic_id, outcome create|merge|parked, processed; body = entry id)
  *    joined by `<wolf>/<file>` to `<inbox>/<wolf>/_processed/<file>` (frontmatter content_hash, prev_hash, domain_hint, submitted?).
- *  - `_processed` files WITHOUT a receipt (kb-repair): joined by hash to Dewey's `aliased` events (needs --dewey-ledger); else skipped.
+ *  - `_processed` files WITHOUT a receipt (kb-repair): joined by hash to the librarian's `aliased` events (needs --librarian-ledger); else skipped.
  *  - `_bad`, reorg events: not read.
  *
  * Per item, in this order (the order sweep.ts writes: entry first, then the batch with its decision): `contribution` (at `submitted`, else
@@ -17,13 +17,13 @@
  * ORDER: the reader's "latest decision" and write attribution use ledger FILE order, the sort by `at` is only for display. Backfill into a
  * ledger that has newer events appends old-dated events after them; a backfilled decision would count as "latest" for a key that already
  * had a newer one. So a real run REFUSES a ledger that holds any non-`bf-` event unless `force` (--force) is given.
- * SIDE EFFECT (intended): the `contribution` events enter `seenHashes`, so the hub curator will NOT reprocess Dewey's past items (it retires
+ * SIDE EFFECT (intended): the `contribution` events enter `seenHashes`, so the hub curator will NOT reprocess the librarian's past items (it retires
  * a pending file with a seen hash as a duplicate). Do not change this.
  * Registry: only `entry_written` is emitted (no `aliased`, no `clustered`). foldRegistry therefore gets topics with entries and NO aliases;
  * the sweep's alias routing reads `topic.aliases` only (sweep.ts ~543), so it is unaffected, and similarity routing uses entry vectors,
- * not the registry. `canonicalId` falls back to the entry id when Dewey's ledger has no entry_written for it (counted in the report).
+ * not the registry. `canonicalId` falls back to the entry id when the librarian's ledger has no entry_written for it (counted in the report).
  * Validation: every built event is checked with KbEventSchema; an item with an invalid event is dropped and reported (dry run too).
- * Timestamps: Dewey's "YYYY-MM-DD HH:MM" values are local time in --tz (default UTC, verified on my-hub) -> ISO UTC.
+ * Timestamps: The librarian's "YYYY-MM-DD HH:MM" values are local time in --tz (default UTC, verified on my-hub) -> ISO UTC.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -37,7 +37,7 @@ export const DEFAULT_BACKFILL_TZ = "UTC";
 export interface BackfillOptions {
   receipts: string;
   inbox: string;
-  deweyLedger?: string;
+  librarianLedger?: string;
   dataDir: string;
   tz?: string;
   dryRun?: boolean;
@@ -61,7 +61,7 @@ export interface BackfillReport {
   skipped: Array<{ key: string; reason: string }>;
   /** Items dropped because one of their events failed KbEventSchema (also listed in `skipped`). */
   invalidItems: number;
-  /** Items whose canonicalId fell back to the entry id (no entry_written / aliased in the Dewey ledger). */
+  /** Items whose canonicalId fell back to the entry id (no entry_written / aliased in the librarian ledger). */
   canonicalFallback: number;
   warnings: string[];
   samples: KbEvent[];
@@ -129,7 +129,7 @@ interface Item {
   outcome: "create" | "merge" | "parked";
   entryId?: string;
   canonicalId?: string;
-  /** canonicalId is the entry id because Dewey's ledger said nothing. */
+  /** canonicalId is the entry id because the librarian's ledger said nothing. */
   fallback?: boolean;
 }
 
@@ -140,17 +140,17 @@ export async function kbBackfill(opts: BackfillOptions): Promise<BackfillReport>
   const rep: BackfillReport = { dryRun: !!opts.dryRun, tz, items: 0, eventsBuilt: 0, eventsAppended: 0, alreadyPresent: 0, perWolf: {}, perDomain: {}, perOutcome: {}, missingEntries: 0, skipped: [], invalidItems: 0, canonicalFallback: 0, warnings: [], samples: [] };
   const skip = (key: string, reason: string) => rep.skipped.push({ key, reason });
 
-  if (!opts.deweyLedger) {
-    const msg = "no --dewey-ledger: canonical ids fall back to entry ids and ledger-only (kb-repair) items cannot be joined";
-    if (!opts.dryRun) throw new Error(`kb-backfill needs --dewey-ledger for a real run (${msg})`);
+  if (!opts.librarianLedger) {
+    const msg = "no --librarian-ledger: canonical ids fall back to entry ids and ledger-only (kb-repair) items cannot be joined";
+    if (!opts.dryRun) throw new Error(`kb-backfill needs --librarian-ledger for a real run (${msg})`);
     rep.warnings.push(msg);
   }
-  // Dewey's ledger: aliased by hash (kb-repair join), entry_written by entry id / canonical id.
+  // The librarian's ledger: aliased by hash (kb-repair join), entry_written by entry id / canonical id.
   const aliasByHash = new Map<string, { canonicalId: string; at: string; denTopicId: string; wolf: string }>();
   const canonOfEntry = new Map<string, string>();
   const writesOfCanon = new Map<string, Array<{ entryId: string; at: string; action: string }>>();
-  if (opts.deweyLedger) {
-    for (const line of readFileSync(opts.deweyLedger, "utf-8").split("\n")) {
+  if (opts.librarianLedger) {
+    for (const line of readFileSync(opts.librarianLedger, "utf-8").split("\n")) {
       if (!line.trim()) continue;
       let parsed: unknown;
       try {
@@ -221,7 +221,7 @@ export async function kbBackfill(opts: BackfillOptions): Promise<BackfillReport>
       });
     }
   }
-  // _processed files without a receipt: via Dewey's aliased events.
+  // _processed files without a receipt: via the librarian's aliased events.
   for (const wolf of dirs(opts.inbox)) {
     for (const { f, fields: p } of procOf(wolf)) {
       const key = `${wolf}/${f}`;
@@ -318,7 +318,7 @@ export function formatBackfillReport(r: BackfillReport): string[] {
     `per outcome: ${kv(r.perOutcome)}`,
     `range: ${r.earliest ?? "-"} .. ${r.latest ?? "-"}`,
     `entries not in the hub KB (emitted anyway): ${r.missingEntries}`,
-    `canonical id fell back to the entry id (not in the Dewey ledger): ${r.canonicalFallback}`,
+    `canonical id fell back to the entry id (not in the librarian ledger): ${r.canonicalFallback}`,
     `invalid (dropped) items: ${r.invalidItems}`,
     ...r.warnings.map((w) => `warning: ${printable(w)}`),
     `skipped: ${r.skipped.length}`,

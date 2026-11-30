@@ -150,6 +150,10 @@ export function renderDomainIndex(roots: KbRoots, domain: string, sink?: (file: 
   atomicWrite(domainIndex(roots, domain), lines.join("\n"));
 }
 
+function maxCurrency(cs: Currency[]): Currency {
+  return cs.includes("live") ? "live" : cs.includes("snapshot") ? "snapshot" : "archived";
+}
+
 /**
  * Regenerate `domains/<domain>/_digest.json` from the section tree and entries.
  * Deterministic, hierarchical projection of the KB. Hash-guarded write: only
@@ -240,12 +244,19 @@ export function renderDomainDigest(roots: KbRoots, domain: string, sink?: (file:
   };
   const totalSections = digestSections.reduce((sum, s) => sum + countSections(s), 0);
   if (totalSections > DIGEST.maxTopics) {
-    // Trim from the bottom: never drop a whole subtree. Remove leaves from the
-    // deepest level up (last first) until the tree fits; a removed section's
-    // entries roll up into its parent, so no entry leaves the digest. Roots
-    // are only dropped (last first) when nothing but childless roots is left
-    // over the cap, as before: they have no ancestor to roll up into.
+    // Trim from the bottom; the digest must never lose an entry. Childless
+    // sections are removed from the deepest level up and their entries roll up
+    // into the parent (parent's own ids first, then absorbed ones, ordered by
+    // orderGroups over the merged set). Within a level the trim goes round-robin
+    // across parents (last parent first) so no single parent is stripped bare.
     let excess = totalSections - DIGEST.maxTopics;
+    const infoById = new Map(groupInfo.map((g) => [g.id, g] as const));
+    const mergeIds = (own: string[], extra: string[]): string[] => {
+      const merged = [...new Set([...own, ...extra])];
+      return orderGroups(merged.map((id) => infoById.get(id) ?? { id, groupDate: "" })).ordered.map((g) => g.id);
+    };
+    const NOTE_TITLES = 3;
+    const absorbed = new Map<DigestSection, string[]>();
     const maxDepth = (s: DigestSection): number =>
       1 + s.children.reduce((m, c) => Math.max(m, maxDepth(c)), 0);
     for (let depth = digestSections.reduce((m, s) => Math.max(m, maxDepth(s)), 0) - 1; depth >= 1 && excess > 0; depth--) {
@@ -256,20 +267,46 @@ export function renderDomainDigest(roots: KbRoots, domain: string, sink?: (file:
         else s.children.forEach((c) => collect(c, d + 1));
       };
       digestSections.forEach((s) => collect(s, 0));
-      for (const p of parents.reverse()) {
-        for (let i = p.children.length - 1; i >= 0 && excess > 0; i--) {
-          const c = p.children[i];
-          if (c.children.length > 0) continue;
-          p.entryIds.push(...c.entryIds);
-          p.children.splice(i, 1);
-          excess--;
+      parents.reverse();
+      let progressed = true;
+      while (excess > 0 && progressed) {
+        progressed = false;
+        for (const p of parents) {
+          if (excess <= 0) break;
+          for (let i = p.children.length - 1; i >= 0; i--) {
+            const c = p.children[i];
+            if (c.children.length > 0) continue;
+            p.entryIds = mergeIds(p.entryIds, c.entryIds);
+            p.currency = maxCurrency([p.currency, c.currency]);
+            absorbed.set(p, [...(absorbed.get(p) ?? []), c.title]);
+            p.children.splice(i, 1);
+            excess--;
+            progressed = true;
+            break;
+          }
         }
       }
     }
-    for (let i = digestSections.length - 1; i >= 1 && excess > 0; i--) {
-      if (digestSections[i].children.length > 0) continue;
-      digestSections.splice(i, 1);
-      excess--;
+    for (const [p, titles] of absorbed) {
+      const shown = titles.slice(0, NOTE_TITLES).join(", ") + (titles.length > NOTE_TITLES ? ", …" : "");
+      p.summary = `${p.summary} (includes ${titles.length} sub-sections: ${shown})`;
+    }
+    // Only childless roots can remain over the cap. Keep the first cap-1 and fold
+    // the rest into one "Other topics" section, so no root or entry is dropped.
+    if (excess > 0 && digestSections.length > DIGEST.maxTopics) {
+      const keep = digestSections.slice(0, DIGEST.maxTopics - 1);
+      const rest = digestSections.slice(DIGEST.maxTopics - 1);
+      const titles = rest.map((r) => r.title);
+      const shown = titles.slice(0, 8).join(", ") + (titles.length > 8 ? ", …" : "");
+      keep.push({
+        sectionId: `sec-${domain}-other` as any,
+        title: "Other topics",
+        summary: `Folded sections (${titles.length}): ${shown}`,
+        currency: maxCurrency(rest.map((r) => r.currency)),
+        entryIds: mergeIds([], rest.flatMap((r) => r.entryIds)),
+        children: [],
+      });
+      digestSections = keep;
     }
   }
 

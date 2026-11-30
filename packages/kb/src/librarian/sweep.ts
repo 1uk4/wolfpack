@@ -35,7 +35,10 @@ import { survivorOf } from "./alias.js";
 import { lookupAlias, applyAliasRoute, aliasClaim, claimHashes } from "./sweep-alias.js";
 import { maxMergeTargetCharsFor, mergeSizeLimit, exemptFromSizeGuard, notifyKeptOversize, shouldRoutePlacement } from "./sweep-size.js";
 import { exceedsSplitAbove, notifySplitDue, replaceMisfits, type OversizeSection, type SplitDueHook } from "./sweep-replace.js";
-import { splitThresholdFor } from "./tree-rules.js";
+import { splitThresholdFor, type TreeRules } from "./tree-rules.js";
+import { engineNamer, type Namer } from "./rebuild.js";
+import { enginePartitioner, fileSplitCache, type Partitioner, type SplitCache } from "./llm-split.js";
+import { splitOneSection } from "./sweep-split.js";
 import { produceEntry, produceVerbatim, type ProduceEntryInput } from "./produce.js";
 import { type VerbatimResult } from "./produce-verbatim.js";
 import { historyChildIdOf, withDetail, writeHistoryChild } from "./history-child.js";
@@ -117,6 +120,11 @@ export interface SweepContext {
   onSplitDue?: SplitDueHook;
   /** Re-placement of misfit entries (replaceMisfits): default TRUE = only log the planned moves; false writes them. */
   replaceDryRun?: boolean;
+  /** Split rule inputs (default: the rebuild's). The partitioner proposes groups, the namer names the new sections (default: the engine). Test seams. */
+  partitioner?: Partitioner;
+  namer?: Namer;
+  splitCache?: SplitCache;
+  splitRules?: TreeRules;
 }
 
 /** One contribution the sweep could not commit, with a human-readable reason. */
@@ -467,6 +475,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   const declared = readDeclaredDomains(roots);
   ctx.notify?.(`sweep: domain gate source: ${describeGateSource(roots)}`);
   const touchedDomains = new Set<string>();
+  const landings: Array<{ domain: string; sectionId: string; vector: EntryVector }> = []; // where this tick's entries landed
 
   // ── RELATION RESOLVER (first-cut) ──────────────────────────────────────────
   // Drops all proposed relation hints (returns null) → relations[] starts empty.
@@ -1014,6 +1023,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       log.push(...batch);
       batch.length = 0;
       touchedDomains.add(domain);
+      landings.push({ domain, sectionId: String(sectionId), vector: { entryId: entry.id, canonicalId: entry.id, domain, vector: vec } as EntryVector });
 
       // The holder's Delivered list follows its group, whichever side was written last.
       if (!unchanged && (c.anchor || c.group)) {
@@ -1152,6 +1162,25 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       ctx.notify?.(
         `item ${c.from}/${c.denTopicId}: ${route} · llm ${secs(llmMs)} · total ${secs(Date.now() - itemStart)} → ${outcome}`
       );
+    }
+  }
+
+  // ── SPLIT (rebuild's split rule on the landing section): at most ONE section split per tick; never fails the sweep ──
+  if (landings.length > 0 && !ctx.signal?.aborted) {
+    try {
+      const rules = ctx.splitRules;
+      const deps = {
+        roots, writer: w, sections, vectors: [...entryVectors, ...landings.map((l) => l.vector)], rules,
+        namer: ctx.namer ?? engineNamer(ctx.engine), partitioner: ctx.partitioner ?? enginePartitioner(ctx.engine),
+        cache: ctx.splitCache ?? fileSplitCache(join(roots.denLocal, "split-cache.json")), notify: ctx.notify,
+      };
+      for (const l of landings) {
+        const r = await splitOneSection({ ...deps, sections }, l.domain, l.sectionId);
+        sections = r.sections;
+        if (r.outcome === "split") break; // one split per tick
+      }
+    } catch (err) {
+      ctx.notify?.(`sweep: section split failed (skipped): ${cleanError(err)}`);
     }
   }
 

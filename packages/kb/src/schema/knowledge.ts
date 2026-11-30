@@ -95,6 +95,8 @@ export const Section = z.object({
   dirty: z.boolean().default(false),
   /** Entry count when this section was last labeled. Used for drift detection. */
   memberCountAtLastLabel: z.number().int().min(0).default(0),
+  /** Direct-entry count when the split rule last judged this section and kept it whole; re-judged after 25% or +3 growth. */
+  keptDirectCount: z.number().int().min(0).optional(),
   created: IsoDate,
   updated: IsoDate,
 });

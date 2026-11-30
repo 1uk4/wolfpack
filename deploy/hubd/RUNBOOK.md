@@ -61,10 +61,10 @@ rsync -a --delete -e "$S" deploy/hubd/ root@<tailnet-ip>:/root/hubd-stage/deploy
 ## 3. Dry run, then real (on my-hub as root)
 ```
 cd /root/hubd-stage/deploy
-./setup.sh --dry-run setup --bind <tailnet-ip> --port 3150 --wolf howler
+./setup.sh --dry-run setup --bind <tailnet-ip> --port 3150 --wolf <wolf>
 ./setup.sh --dry-run install --bundle /root/hubd-stage/bundle
 # review; any "WOULD FAIL" line must be resolved. Then:
-./setup.sh setup --bind <tailnet-ip> --port 3150 --wolf howler      # add --hub-writes only if the owner wants work writes
+./setup.sh setup --bind <tailnet-ip> --port 3150 --wolf <wolf>      # add --hub-writes only if the owner wants work writes
 ./setup.sh install --bundle /root/hubd-stage/bundle
 systemctl start hubd
 ```
@@ -87,7 +87,7 @@ systemctl cat hubd | grep -c /home                                  # 0: no wolf
 systemd-analyze verify /etc/systemd/system/hubd.service              # no output = ok (warnings about /opt/.../current before install are expected)
 systemctl is-active wolf-W1hOrJ                                     # unit gone (Dewey deleted 2026-11-06): expect inactive / 'could not be found'
 ```
-After the first contribution: `stat -c '%U %a' /var/lib/hubd/kb/ops/contributions/howler/*` (or `_processed/`) is `hubd 644`.
+After the first contribution: `stat -c '%U %a' /var/lib/hubd/kb/ops/contributions/<wolf>/*` (or `_processed/`) is `hubd 644`.
 
 ## 4b. Notify/watchdog deploy and rollback (ticket work-wolfpack-94pN3co)
 The unit moves from `Type=simple` to `Type=notify` + `WatchdogSec=30s` + `WatchdogSignal=SIGKILL` + `NotifyAccess=all`. hubd spawns `systemd-notify READY=1` once it listens, then `systemd-notify WATCHDOG=1` every 15 s from its main event loop. A frozen loop stops the pings and systemd kills hubd and restarts it. Restarts repeat forever by design (see the unit comments). On my-hub as root, in this order.
@@ -143,8 +143,8 @@ systemctl is-active hubd || systemctl start hubd                        # 4. rol
 If only the unit is the problem (keep the new bundle), skip step 3 and run `systemctl restart hubd` after step 2. A hub caught in the start loop shows `activating`, not `active`, so `rollback` will not restart it; step 4 covers that.
 The other way round works: a notify-aware bundle under the old `Type=simple` unit runs fine, because without `NOTIFY_SOCKET` it sends nothing.
 
-## 5. Register, pair, go online (host `mac-howler`, wolf `howler`, domains personal, snapjack, wolfpack)
-workerd announces wolves by **name** (`howler`), not by id (ddkyhT). Wolves must be registered, with their domains, before the Mac connects; order: domains → host → wolves → pair → workerd.
+## 5. Register, pair, go online (host `<mac-host>`, wolf `<wolf>`, domains personal, snapjack, wolfpack)
+workerd announces wolves by **name** (`<wolf>`), not by id (ddkyhT). Wolves must be registered, with their domains, before the Mac connects; order: domains → host → wolves → pair → workerd.
 
 1. A console (owner) token for the registry calls. On my-hub (single-use, 10 minutes):
 ```
@@ -156,19 +156,19 @@ A="Authorization: Bearer $TOKEN"; J='Content-Type: application/json'
 2. Register (each returns 201):
 ```
 for d in personal snapjack wolfpack; do curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/domains -d "{\"name\":\"$d\"}"; echo; done
-curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/hosts  -d '{"name":"mac-howler"}'
-curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/wolves -d '{"name":"howler","host":"mac-howler","domains":["personal","snapjack","wolfpack"]}'
+curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/hosts  -d '{"name":"<mac-host>"}'
+curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/wolves -d '{"name":"<wolf>","host":"<mac-host>","domains":["personal","snapjack","wolfpack"]}'
 curl -sS -H "$A" $H/v1/registry/wolves
 ```
 3. Pair the Mac (single-use code for exactly this host id). On my-hub:
 ```
-runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind worker --host-id mac-howler --data-dir /var/lib/hubd
+runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind worker --host-id <mac-host> --data-dir /var/lib/hubd
 ```
    On the Mac, within 10 minutes: `workerd pair http://<tailnet-ip>:3150 <code>` (writes `~/.wolfpack/workerd/hub.json`, mode 0600; plain http is accepted inside Tailscale only; workerd prints a warning).
 4. Start workerd on the Mac as usual. `runWorkerd` reads `hub.json` at startup (`packages/workerd/src/run.ts:61-71`, called from `bin/workerd.ts`) and opens the link.
 5. Online check (there is no GET for presence):
-   - `curl -sN -m 20 -H "$A" $H/v1/events` shows `wolf.presence` with state `online` for `howler`;
-   - `journalctl -u hubd --since "5 min ago"` has no `rejected wolves` / `not registered` lines for `mac-howler`; workerd on the Mac logs `hub link: online (host mac-howler)`, and `ss -tnp state established '( sport = :<HUBD_PORT> )'` on the hub host (the `HUBD_PORT` you set; 3150 on my-hub) lists the Mac's connection.
+   - `curl -sN -m 20 -H "$A" $H/v1/events` shows `wolf.presence` with state `online` for `<wolf>`;
+   - `journalctl -u hubd --since "5 min ago"` has no `rejected wolves` / `not registered` lines for `<mac-host>`; workerd on the Mac logs `hub link: online (host <mac-host>)`, and `ss -tnp state established '( sport = :<HUBD_PORT> )'` on the hub host (the `HUBD_PORT` you set; 3150 on my-hub) lists the Mac's connection.
 
 ## 5b. Pair a phone or laptop, revoke a device (P2)
 Each device gets its own revocable `browser` token. Set `HUBD_PUBLIC_URL` (hubd.env or the shell running `hubd pair`) to the base URL the PHONE reaches the hub at, including any prefix, e.g. `https://my-hub.example.ts.net/hub`; set `HUBD_CONSOLE_URL` on the serve side so the hub's `/pair` page hands the token to the console (`<console>/pair#token=...`; the fragment never reaches a server or a log).

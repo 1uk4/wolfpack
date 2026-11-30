@@ -54,7 +54,7 @@ The verified hash is passed to `deploy-release.sh --sha256 <hex>`, which require
 - **First press on a host.** The code default for `WOLFPACK_AUTO_UPDATE_UNITS` still includes the link `workerd`, so on my-hub set the env explicitly. Checklist:
   1. `bash deploy/auto-update/setup.sh install`.
   2. Re-run `deploy/console/setup.sh` to install the polkit rule (start-only for `wolfpack-auto-update-now.service`).
-  3. In `/etc/wolfpack/auto-update.env` set `WOLFPACK_AUTO_UPDATE_UNITS="hubd workerd-wolves wolfd console"` and `WOLFPACK_AUTO_UPDATE_WOLVES="alpha"`.
+  3. In `/etc/wolfpack/auto-update.env` set `WOLFPACK_AUTO_UPDATE_UNITS="hubd workerd-wolves wolfd console"` and `WOLFPACK_AUTO_UPDATE_WOLVES="<wolf> ..."`.
   4. Check that `/etc/wolfpack/workerd-wolves.env` has `WORKERD_PORT` (the health probe has no default port).
   5. Run `node /opt/wolfpack-auto-update/auto-update.mjs run --now` once under supervision, before using the button.
   6. Leave `wolfpack-auto-update.timer` disabled.

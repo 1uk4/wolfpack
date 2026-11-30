@@ -34,8 +34,9 @@ import { createOracles } from "./oracles.js";
 import { survivorOf } from "./alias.js";
 import { lookupAlias, applyAliasRoute, aliasClaim, claimHashes } from "./sweep-alias.js";
 import { maxMergeTargetCharsFor, mergeSizeLimit, exemptFromSizeGuard, notifyKeptOversize, shouldRoutePlacement } from "./sweep-size.js";
-import { exceedsSplitAbove, notifySplitDue, replaceMisfits, type OversizeSection, type SplitDueHook } from "./sweep-replace.js";
-import { splitThresholdFor, type TreeRules } from "./tree-rules.js";
+import { replaceMisfits, type SplitDueHook } from "./sweep-replace.js";
+import { settleBacklog } from "./sweep-backlog.js";
+import type { TreeRules } from "./tree-rules.js";
 import { engineNamer, type Namer } from "./rebuild.js";
 import { enginePartitioner, fileSplitCache, type Partitioner, type SplitCache } from "./llm-split.js";
 import { splitOneSection } from "./sweep-split.js";
@@ -72,7 +73,6 @@ import {
 } from "../schema/knowledge.js";
 import type { Engine } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
-import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 import type { Timings } from "./timings.js";
 
 /** Sections of a domain, closest centroid first. */
@@ -367,38 +367,6 @@ export function emptyResult(): SweepResult {
   };
 }
 
-/**
- * Parents (sections with children) whose DIRECT entries outgrew the split threshold, across ALL domains with a tree. The
- * stay-in-parent rule keeps leftovers there and the sweep never reorganises, so this is the signal a rebuild is due.
- * Called once per sweep. Grouped entries follow their holder and are not counted.
- */
-export async function oversizedParents(roots: KbRoots, sections: Section[], timings?: Timings): Promise<OversizeSection[]> {
-  let seen = 0;
-  const out: OversizeSection[] = [];
-  for (const domain of new Set(sections.map((s) => String(s.domain)))) {
-    const withKids = new Set(sections.filter((s) => String(s.domain) === domain && s.parent).map((s) => String(s.parent)));
-    if (!withKids.size) continue;
-    const counts = new Map<string, number>();
-    let domainSize = 0; // ungrouped entries: the split threshold scales with the domain (splitThresholdFor)
-    const dir = join(roots.kbBase, "domains", domain, "entries");
-    if (!existsSync(dir)) continue;
-    for (const f of listEntryFiles(dir)) {
-      if (f.startsWith(".")) continue;
-      if (seen++ % 25 === 24) await new Promise<void>((r) => setImmediate(r)); // read-only: let the hub's loop run
-      let e;
-      const t0 = performance.now();
-      try { e = readEntryCached(join(dir, f)); } catch { continue; } finally { timings?.add("oversized", performance.now() - t0); }
-      if (!e || e.group()) continue;
-      domainSize++;
-      const sec = String(e.fields.section ?? "");
-      if (sec && withKids.has(sec)) counts.set(sec, (counts.get(sec) ?? 0) + 1);
-    }
-    const threshold = splitThresholdFor(domainSize);
-    for (const [id, n] of [...counts].sort()) if (exceedsSplitAbove(n, threshold)) out.push({ id, domain, count: n, threshold });
-  }
-  return out;
-}
-
 async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   const { engine, roots } = ctx;
   const lane = ctx.lane ?? DEFAULT_LANE;
@@ -410,6 +378,40 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     return { ...emptyResult(), remaining: countPending(roots.opsRoot, { lane }).total, paused: recovery.failed, journalBad: badJournalNote(roots) };
   }
   const budgetMs = ctx.budgetMs ?? SWEEP.runBudgetMs;
+
+  // Backlog step (sweep-backlog.ts): split ONE oversized section per tick. A settled KB costs a few stat() calls.
+  // `own` = the caller's in-memory tree and extra vectors (the placement path); the idle path reads them itself.
+  const backlog = async (own?: { sections: Section[]; extra: EntryVector[] }): Promise<{ sections?: Section[]; splitDomain?: string }> => {
+    if (ctx.signal?.aborted) return {};
+    try {
+      return await settleBacklog({
+        roots, sections: own?.sections, rules: ctx.splitRules, notify: ctx.notify, onSplitDue: ctx.onSplitDue,
+        readSections: () => readSections(roots),
+        makeDeps: async () => ({
+          roots, writer: w, vectors: [...(await ctx.loadEntryVectors()), ...(own?.extra ?? [])], rules: ctx.splitRules,
+          namer: ctx.namer ?? engineNamer(ctx.engine), partitioner: ctx.partitioner ?? enginePartitioner(ctx.engine),
+          cache: ctx.splitCache ?? fileSplitCache(join(roots.denLocal, "split-cache.json")), notify: ctx.notify,
+        }),
+      });
+    } catch (err) {
+      ctx.notify?.(`sweep: backlog step failed (skipped): ${cleanError(err)}`);
+      return {};
+    }
+  };
+  // An empty (or all-duplicate) inbox still advances the backlog; a split is rendered and committed here.
+  const idleBacklog = async (): Promise<SweepResult> => {
+    const r = await backlog();
+    if (r.splitDomain) {
+      try {
+        await w.renderDomain(roots, r.splitDomain);
+        await w.gitCommit(roots, `sweep: split ${r.splitDomain}`);
+      } catch (err) {
+        ctx.notify?.(`sweep: backlog render/commit failed (next tick or reorg re-renders): ${cleanError(err)}`);
+      }
+      return { ...emptyResult(), touchedDomains: [r.splitDomain] };
+    }
+    return emptyResult();
+  };
 
   // One contribution per run, oldest first. The timer fires every minute, so the
   // next one is picked up within a minute. An empty inbox returns here: no
@@ -426,7 +428,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   const pending = drainInbox(roots, { lane }).sort((a, b) =>
     (a.submitted || "").localeCompare(b.submitted || "")
   );
-  if (pending.length === 0) return emptyResult();
+  if (pending.length === 0) return idleBacklog();
 
   // An outage backoff is in force: skip the tick (the CLI path is a new process
   // each minute, so the state lives in KB_OPS).
@@ -448,7 +450,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   const seen = seenHashes(log);
   for (const dup of pending.filter((c) => seen.has(c.contentHash))) await w.markProcessed(dup);
   const unseen = pending.filter((c) => !seen.has(c.contentHash));
-  if (unseen.length === 0) return emptyResult();
+  if (unseen.length === 0) return idleBacklog();
 
   const embedder = ctx.getEmbedder?.() ?? createEmbedder(roots);
   let reg = foldRegistry(log); // deterministic identity: (wolf, den topic) -> entry
@@ -464,10 +466,6 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   }
   // Section tree, folded from the ledger / _sections.json.
   let sections: Section[] = timed("sections", () => readSections(roots));
-  {
-    const big = await oversizedParents(roots, sections, T);
-    void notifySplitDue(ctx.notify, big, ctx.onSplitDue);
-  }
 
   const batch: KbEvent[] = [];
   const result = emptyResult();
@@ -1166,6 +1164,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   }
 
   // ── SPLIT (rebuild's split rule on the landing section): at most ONE section split per tick; never fails the sweep ──
+  let splitDone = false;
   if (landings.length > 0 && !ctx.signal?.aborted) {
     try {
       const rules = ctx.splitRules;
@@ -1177,11 +1176,17 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       for (const l of landings) {
         const r = await splitOneSection({ ...deps, sections }, l.domain, l.sectionId);
         sections = r.sections;
-        if (r.outcome === "split") break; // one split per tick
+        if (r.outcome === "split") { splitDone = true; touchedDomains.add(l.domain); break; } // one split per tick
       }
     } catch (err) {
       ctx.notify?.(`sweep: section split failed (skipped): ${cleanError(err)}`);
     }
+  }
+  // No landing split: settle the backlog (the next oversized section anywhere), still at most one split per tick.
+  if (!splitDone && !ctx.signal?.aborted) {
+    const r = await backlog({ sections, extra: landings.map((l) => l.vector) });
+    if (r.sections) sections = r.sections;
+    if (r.splitDomain) { splitDone = true; touchedDomains.add(r.splitDomain); }
   }
 
   // ── RE-PLACEMENT (end of the placement phase): re-home misfit entries, bounded; never fails the sweep ──
@@ -1211,7 +1216,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
 
   // ── PERSIST ────────────────────────────────────────────────────────────────
   try {
-    if (batch.length > 0 || committed) {
+    if (batch.length > 0 || committed || splitDone) {
       const tc = performance.now();
       if (batch.length > 0) await w.appendLedger(roots, batch);
       await w.renderRegistry(roots, foldRegistry([...log, ...batch]));

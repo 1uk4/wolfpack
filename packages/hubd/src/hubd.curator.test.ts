@@ -348,15 +348,24 @@ describe("hub curator: failures", () => {
     expect(calls).toEqual([]);
   }, 30_000);
 
-  it("fires onSplitDue once after a clean tick over an oversize section (the hook path works)", async () => {
+  it("fires onSplitDue once, after the split judgement of an oversize section has failed three ticks in a row (the hook path works)", async () => {
+    // The sweep splits an oversize section itself; "a rebuild is due" is only the fallback for one it cannot settle. The verdict write
+    // (the only writeSections that carries keptDirectCount) throws, so each tick counts one failure for the section.
     const calls: string[] = [];
-    const { hub, dir } = await start({ curator: curatorOpts({ onSplitDue: (d: string) => void calls.push(d) }) });
+    const wrapWriter = (w: any) => ({ ...w, writeSections: (r: any, s: any[]) => { if (s.some((x) => x.keptDirectCount !== undefined)) throw new Error("disk full"); return w.writeSections(r, s); } });
+    const { hub, dir } = await start({ curator: curatorOpts({ onSplitDue: (d: string) => void calls.push(d), wrapWriter }) });
     seedOversize(dir);
-    drop(dir, 1);
+    for (let i = 1; i <= 2; i++) { drop(dir, i); await hub.runCuratorOnce(); }
+    await new Promise((r) => setTimeout(r, 100));
+    expect(calls).toEqual([]);
+    drop(dir, 3);
     await hub.runCuratorOnce();
     await until(() => calls.length > 0, "onSplitDue fired");
+    drop(dir, 4);
+    await hub.runCuratorOnce();
+    await new Promise((r) => setTimeout(r, 100));
     expect(calls).toEqual(["wp"]);
-  }, 30_000);
+  }, 60_000);
 
   it("with autoRebuildPreview off no requester call happens even when a section is oversize", async () => {
     // The server attaches the requester hook only when autoRebuildPreview is true: with it off the curator has no hook to call.

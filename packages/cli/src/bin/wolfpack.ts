@@ -18,7 +18,8 @@ import { wolfConfig } from "../commands/wolf-config.js";
 import { wolfModels } from "../commands/wolf-models.js";
 import { usageCmd } from "../commands/usage.js";
 import { releaseCmd } from "../commands/release.js";
-import { runReleaseCli } from "../release-args.js";
+import { runReleaseCli, DEFAULT_PUBLISH_REF } from "../release-args.js";
+import { loadConfig } from "../config.js";
 import { postMergeCmd, prCmd } from "../commands/pr.js";
 import { previewCmd } from "../commands/preview.js";
 import { stackCmd } from "../commands/stack.js";
@@ -41,6 +42,12 @@ const c = {
   red: (s: string) => `\x1b[31m${s}\x1b[0m`,
 };
 
+/** Default ref for `release publish`: config `release.publishRef`, else the built-in fallback. */
+const configuredPublishRef = () => {
+  const ref: unknown = loadConfig().release?.publishRef; // yaml can hold any type: a non-string falls back instead of throwing
+  return typeof ref === "string" && ref.trim() ? ref.trim() : DEFAULT_PUBLISH_REF;
+};
+
 const HELP = `${c.bold("wolfpack")} — wolf management CLI
 
 ${c.bold("COMMANDS")}
@@ -57,7 +64,7 @@ ${c.bold("COMMANDS")}
   work doctor                     Read-only work-item hygiene check (--domain d, --json)
   deploy <wolf> --release <tag>   Host downloads + verifies a release, switches, health-checks, rolls back (--host, --dry-run, --component hubd|workerd)
   release [component...]         Tag + push changed components (--dry-run, --minor, --major, --version X.Y.Z, --yes)
-  release publish [--ref <br>]   Publish the main channel: dispatch release-main.yml (default ref wolf/1uk4)
+  release publish [--ref <br>]   Publish the main channel: dispatch release-main.yml (default ref ${configuredPublishRef()})
   test [run|related] [paths…]     Run vitest with a result cache; agents queue for a slot (-t <name>, --no-cache)
   preview <ref>|status|off        Run a branch on the Mac stack and return to stable (--dry-run)
   stack <verb>                    Live Mac stack under launchd: install|start|stop|restart|status|logs [-f]|uninstall
@@ -407,6 +414,7 @@ async function main(): Promise<void> {
         await runReleaseCli(process.argv.slice(3), {
           dispatch: (ref) => execFileSync("gh", ["workflow", "run", "release-main.yml", "--ref", ref, "-f", `ref=${ref}`], { stdio: "inherit" }),
           release: releaseCmd,
+          defaultRef: configuredPublishRef(),
           print: (t) => process.stdout.write(t),
         });
         break;

@@ -64,7 +64,7 @@ No content. `ref` points to the source. The Record is pointed to through `ref`, 
 
 **Routes and CLI**
 - `GET /v1/activity/history`. `/v1/kb/activity` reuses the same reader.
-- `POST /v1/activity` persists after it publishes, and drops are counted in the stats. (Ingest stays a throttle; persisting is added after it.)
+- `POST /v1/activity` appends persisted kinds first, then publishes (write, then fan out), so a crash cannot lose an event that was already shown live. Drops are counted in the stats. (Ingest stays a throttle; the append is added to the route.)
 - `wolfpack activity [...] [--follow]`.
 
 **Graph link.** Clicking a graph node opens its history, keyed by the same node ids.
@@ -86,8 +86,5 @@ Settled by the owner on 2026-11-30:
 
 Check these at build time:
 - where the memory frames are defined;
-- the KB events file from about line 121;
-- the console activity page body;
-- `stats.ts`;
-- the equivalent of `changes.jsonl` (not found; maybe the hub's revisions);
-- the console activity model's real path.
+- the console activity page (body and real path);
+- the equivalent of `changes.jsonl` (not found; maybe the hub's revisions).

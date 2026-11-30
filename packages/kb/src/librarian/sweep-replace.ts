@@ -1,6 +1,6 @@
 /**
  * sweep-replace — oversize-section handling and re-placement, split out of sweep.ts:
- *  - the "a rebuild is due" notice (plus the optional host hook `onSplitDue`, R6), and
+ *  - the "a rebuild is due" notice (plus the optional host hook `onSplitDue`, R6); since the backlog settler (sweep-backlog.ts) it fires only as a fallback, and
  *  - replaceMisfits (R7): re-home entries whose own section no longer fits them. Dry run by default at the sweep.
  */
 import { existsSync } from "node:fs";

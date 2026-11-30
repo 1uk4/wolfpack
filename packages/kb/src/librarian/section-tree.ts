@@ -467,7 +467,9 @@ export function buildTreeBottomUp(
  *    - Compute cosine similarity to each child section's centroid
  *    - Best match = highest similarity
  *    - If best similarity < isolationThreshold → unplaced
- *    - If abstractionScore <= normalizedDepth → stop (too general to go deeper)
+ *    - Descent stops only at a leaf, when the parent keeps the entry (chooseChild margin rule), or at the
+ *      safety-net config.maxDepth. There is no abstraction-based stop: the sweep has no real per-entry score.
+ *    - With opts.legacyStops (rebuild and reorg only) the old rules apply instead: stop by abstraction score, no child margin.
  *    - If best child has children, continue descending
  *    - Otherwise place here
  */
@@ -477,20 +479,13 @@ export function placeEntry(
   sections: Section[],
   domainCentroid: Vector,
   sectionMembers: Map<string, EntryWithVector[]>,
-  config = SECTION_TREE
+  config = SECTION_TREE,
+  /** legacyStops: the pre-sweep rules (abstraction-score stop, no child margin, no maxDepth stop) kept for rebuild and reorg; the sweep omits it. */
+  opts: { legacyStops?: boolean } = {}
 ): PlacementResult {
-  // Compute abstraction score
-  let abstractionScore =
-    config.abstractionByKind[entryMeta.kind ?? ""] ?? config.defaultAbstraction;
-  
-  // Apply maturity multiplier
-  const maturityMult =
-    config.maturityMultiplier[entryMeta.maturity ?? ""] ?? 1.0;
-  abstractionScore *= maturityMult;
-  
-  // Clamp to [0, 1]
-  abstractionScore = Math.max(0, Math.min(1, abstractionScore));
-
+  const legacy = opts.legacyStops === true;
+  const maxTreeDepth = Math.max(...sections.map((s) => s.depth), 1);
+  const abstractionScore = Math.max(0, Math.min(1, (config.abstractionByKind[entryMeta.kind ?? ""] ?? config.defaultAbstraction) * (config.maturityMultiplier[entryMeta.maturity ?? ""] ?? 1.0)));
   // Callers pass ONE domain's sections; the domain is read from the first.
   if (sections.length === 0) {
     return { sectionId: "_unplaced", fit: 0, depth: 0 };
@@ -502,9 +497,6 @@ export function placeEntry(
   if (roots.length === 0) {
     return { sectionId: "_unplaced", fit: 0, depth: 0 };
   }
-
-  // Compute max tree depth
-  const maxTreeDepth = Math.max(...sections.map((s) => s.depth), 1);
 
   // Recursive descent helper
   function descend(candidates: Section[], currentDepth: number): PlacementResult {
@@ -524,9 +516,8 @@ export function placeEntry(
       return { sectionId: "_unplaced", fit: bestSim, depth: currentDepth };
     }
 
-    // Check if entry is too general to descend further
-    const normalizedDepth = currentDepth / maxTreeDepth;
-    if (abstractionScore <= normalizedDepth) {
+    if (legacy ? abstractionScore <= currentDepth / maxTreeDepth : currentDepth + 1 >= config.maxDepth) {
+      // sweep: safety net only (roots are depth 0, no section at depth >= maxDepth); legacy: too general to go deeper
       return { sectionId: bestSection.id, fit: bestSim, depth: currentDepth };
     }
 
@@ -540,7 +531,7 @@ export function placeEntry(
 
     // Stay-in-parent rule: with direct entries of its own (the "leftover group"), the parent keeps the entry unless it
     // is coherent with one child (see chooseChild).
-    const pick = chooseChild(entryVector, bestSection, children, sections, sectionMembers);
+    const pick = chooseChild(entryVector, bestSection, children, sections, sectionMembers, legacy ? 0 : CHILD_MARGIN);
     if (pick === "parent") return { sectionId: bestSection.id, fit: bestSim, depth: currentDepth };
 
     // Continue descending. A child chosen by the coherence rule that the next level then rejects as _unplaced (below the
@@ -554,10 +545,18 @@ export function placeEntry(
 }
 
 /**
+ * An entry leaves a parent's direct entries for a child only when the child's centred cosine beats the leftover group's
+ * by more than this. Centred cosines sit in [-1, 1] and real child/leftover gaps are ~0.1-0.5 (validatePartition's
+ * coherence gaps are the same scale), so 0.05 ignores near-ties without blocking clear fits. The parent's direct-entry
+ * count no longer matters beyond minGroup: a crowded parent keeps an entry only when no child clearly fits better.
+ */
+export const CHILD_MARGIN = 0.05;
+
+/**
  * The stay-in-parent rule, the same coherence test tree-rules.validatePartition applies to a proposed split:
  * the parent's subtree vectors are centred, each child's subtree is a group, and the parent's DIRECT entries are
  * the leftover group. The entry (centred the same way) goes into a child only if that child's centroid is the
- * closest of the children AND closer than the leftover group's; otherwise it stays a direct entry of the parent.
+ * closest of the children AND closer than the leftover group's by more than CHILD_MARGIN; otherwise it stays a direct entry of the parent.
  *
  * Returns the child to descend into, "parent" to stay, or null when the rule cannot be applied (the parent has no
  * direct entries to be the leftover group, or no member vectors are known): the caller then descends by centroid.
@@ -567,7 +566,8 @@ export function chooseChild(
   parent: Section,
   children: Section[],
   sections: Section[],
-  sectionMembers: Map<string, EntryWithVector[]>
+  sectionMembers: Map<string, EntryWithVector[]>,
+  margin = CHILD_MARGIN
 ): Section | "parent" | null {
   const direct = (sectionMembers.get(String(parent.id)) ?? []).map((m) => m.vector);
   // The direct entries are a competing group only when there are enough of them to have a meaningful centroid (minGroup,
@@ -592,7 +592,7 @@ export function chooseChild(
   }
   // NaN case: a zero vector (entry equal to the section mean after centring) gives cosine 0, never NaN (tree-rules.cosine
   // guards zero norms), so `bestSim > leftSim` is a plain comparison; a tie stays in the parent.
-  return best && bestSim > leftSim ? best : "parent";
+  return best && bestSim > leftSim + margin ? best : "parent";
 }
 
 // ════════════════════════════════════════════════════════════════════════════

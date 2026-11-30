@@ -473,7 +473,7 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
 }
 
 /** Members of a section removed from the tree go back to `parent` as direct entries. */
-function foldBack(plan: RebuildPlan, t: Tree, parent: Section, k: Section): void {
+function foldBack(plan: LabelPlan, t: Tree, parent: Section, k: Section): void {
   for (const id of t.descendantIds(String(k.id))) {
     for (const [e, s] of plan.state.assignment) if (s === id) plan.state.assignment.set(e, String(parent.id));
     t.remove(id);
@@ -557,8 +557,11 @@ function reuseOldSections(plan: RebuildPlan, t: Tree, oldSections: Section[], en
   }
 }
 
+/** The parts of a RebuildPlan the labelling pass reads and writes (labelNewSections builds just these for a sweep split). */
+type LabelPlan = Pick<RebuildPlan, "domain" | "state" | "rejected" | "leftovers" | "splitChildren" | "unnamed" | "reused" | "noSubject" | "labelKept" | "initialTitles">;
+
 async function labelTree(
-  plan: RebuildPlan, t: Tree, byEntry: Map<string, RebuildEntry>, namer: Namer, rules: TreeRules,
+  plan: LabelPlan, t: Tree, byEntry: Map<string, RebuildEntry>, namer: Namer, rules: TreeRules,
   notify?: (m: string) => void,
 ): Promise<void> {
   const maxDepth = Math.max(0, ...plan.state.sections.map((s) => s.depth));
@@ -650,7 +653,7 @@ async function labelTree(
   await labelGroup(t.st.sections.filter((s) => s.parent === null), null);
 }
 
-function rootTitleId(plan: RebuildPlan, id: string): string {
+function rootTitleId(plan: LabelPlan, id: string): string {
   let cur = plan.state.sections.find((s) => String(s.id) === id);
   for (let g = 0; cur && cur.parent && g < 64; g++) cur = plan.state.sections.find((s) => String(s.id) === String(cur!.parent));
   return cur ? String(cur.id) : id;
@@ -782,10 +785,12 @@ export async function repairPath(
   const t = new Tree(state, vec, domain);
   const created: string[] = [];
   const queue = [leafId];
+  let splits = 0;
   // The threshold scales with the domain size (the same splitThresholdFor the planner uses) when the caller gives it.
   const run = ctx.domainSize !== undefined ? { ...rules, splitAbove: splitThresholdFor(ctx.domainSize) } : rules;
   const deps = { partitioner: ctx.partitioner, cache: ctx.cache, rules: run, notify: ctx.notify };
   while (queue.length) {
+    if (ctx.maxSplits !== undefined && splits >= ctx.maxSplits) break;
     const id = queue.shift()!;
     const sec = state.sections.find((s) => String(s.id) === id);
     if (!sec) continue;
@@ -796,7 +801,8 @@ export async function repairPath(
       domain, parentTitle: sec.title,
       members: members.map((m) => ({ id: m, title: ctx.info?.get(m)?.title ?? m, summary: ctx.info?.get(m)?.summary, vector: vec.get(m)! })),
     });
-    if (!v.decision) continue;
+    if (!v.decision) { ctx.onKept?.(id, members.length); continue; }
+    splits++;
     const made = applySplit(t, state, sec, members, v.decision, vec);
     created.push(...made);
     queue.push(...made);
@@ -905,6 +911,32 @@ export interface RepairContext {
   cache?: SplitCache;
   info?: Map<string, { title: string; summary?: string }>;
   notify?: (msg: string) => void;
+  /** Stop after this many splits (children that stay oversized wait for a later call). Default: no limit. */
+  maxSplits?: number;
+  /** Called when the split rule judged a section and kept it whole, with its direct-entry count. */
+  onKept?: (sectionId: string, direct: number) => void;
+}
+
+/**
+ * Name the children a split just created, the way the rebuild does (labelTree: the namer, the "restates the parent"
+ * re-ask, folding back children that cannot be named). Only the sections in `newIds` are asked; every other section
+ * keeps its title. Folded-back children are removed from `state` and their entries return to the parent.
+ */
+export async function labelNewSections(
+  state: RebuildState, vec: Map<string, number[]>, entries: Map<string, RebuildEntry>, domain: string,
+  parentId: string, newIds: string[], namer: Namer, rules: TreeRules = DEFAULT_RULES, notify?: (m: string) => void,
+): Promise<{ rejected: RejectedSplit[]; unnamed: string[] }> {
+  const fresh = new Set(newIds);
+  const plan: LabelPlan = {
+    domain, state, rejected: [] as RejectedSplit[], leftovers: new Map<string, string[]>(),
+    splitChildren: new Map(newIds.map((c) => [c, parentId] as [string, string])), unnamed: [] as string[],
+    reused: new Set<string>(), noSubject: new Set<string>(),
+    labelKept: new Set(state.sections.map((s) => String(s.id)).filter((id) => !fresh.has(id))),
+    initialTitles: new Map(state.sections.filter((s) => fresh.has(String(s.id)) && s.title).map((s) => [String(s.id), s.title] as [string, string])),
+  };
+  const t = new Tree(state, vec, domain);
+  await labelTree(plan, t, entries, namer, rules, notify);
+  return { rejected: plan.rejected, unnamed: plan.unnamed };
 }
 
 /** Recompute centroid and counts for a section and its ancestors only. */
@@ -947,7 +979,7 @@ export async function insertEntry(
       if (!members.has(sid)) members.set(sid, []);
       members.get(sid)!.push({ entryId: id, sectionId: sid as SectionId, vector: v });
     }
-    const placed = placeEntry(entry.vector, { kind: entry.kind ?? "fact", maturity: entry.maturity }, state.sections, entry.vector, members);
+    const placed = placeEntry(entry.vector, { kind: entry.kind ?? "fact", maturity: entry.maturity }, state.sections, entry.vector, members, undefined, { legacyStops: true });
     if (placed.sectionId === "_unplaced") {
       const rs = state.sections.filter((s) => s.parent === null);
       target = String(rs.reduce((b, r) => (cosine(entry.vector, r.centroid) > cosine(entry.vector, b.centroid) ? r : b)).id);

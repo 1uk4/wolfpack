@@ -348,15 +348,24 @@ describe("hub curator: failures", () => {
     expect(calls).toEqual([]);
   }, 30_000);
 
-  it("fires onSplitDue once after a clean tick over an oversize section (the hook path works)", async () => {
+  it("fires onSplitDue once, after the split judgement of an oversize section has failed three ticks in a row (the hook path works)", async () => {
+    // The sweep splits an oversize section itself; "a rebuild is due" is only the fallback for one it cannot settle. The verdict write
+    // (the only writeSections that carries keptDirectCount) throws, so each tick counts one failure for the section.
     const calls: string[] = [];
-    const { hub, dir } = await start({ curator: curatorOpts({ onSplitDue: (d: string) => void calls.push(d) }) });
+    const wrapWriter = (w: any) => ({ ...w, writeSections: (r: any, s: any[]) => { if (s.some((x) => x.keptDirectCount !== undefined)) throw new Error("disk full"); return w.writeSections(r, s); } });
+    const { hub, dir } = await start({ curator: curatorOpts({ onSplitDue: (d: string) => void calls.push(d), wrapWriter }) });
     seedOversize(dir);
-    drop(dir, 1);
+    for (let i = 1; i <= 2; i++) { drop(dir, i); await hub.runCuratorOnce(); }
+    await new Promise((r) => setTimeout(r, 100));
+    expect(calls).toEqual([]);
+    drop(dir, 3);
     await hub.runCuratorOnce();
     await until(() => calls.length > 0, "onSplitDue fired");
+    drop(dir, 4);
+    await hub.runCuratorOnce();
+    await new Promise((r) => setTimeout(r, 100));
     expect(calls).toEqual(["wp"]);
-  }, 30_000);
+  }, 60_000);
 
   it("with autoRebuildPreview off no requester call happens even when a section is oversize", async () => {
     // The server attaches the requester hook only when autoRebuildPreview is true: with it off the curator has no hook to call.
@@ -725,7 +734,7 @@ describe("hub curator: ancestor repair", () => {
   const sectionOf = (dir: string, id: string) => /^section: (.+)$/m.exec(readFileSync(join(dir, "kb", "base", "domains", "wp", "entries", `${id}.md`), "utf-8"))?.[1];
 
   it("an insert that grows a parent past the threshold splits it into topic sections on disk, and the judged record is saved", async () => {
-    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder }) });
+    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40 }) });
     seed(dir);
     const judgedFile = ancestorJudgedFile(hub.roots);
     mkdirSync(dirname(judgedFile), { recursive: true });
@@ -744,7 +753,7 @@ describe("hub curator: ancestor repair", () => {
   }, 30_000);
 
   it("a corrupt judged record is read as empty: nothing is judged, every ancestor is just recorded", async () => {
-    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder }) });
+    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40 }) });
     seed(dir);
     mkdirSync(dirname(ancestorJudgedFile(hub.roots)), { recursive: true });
     writeFileSync(ancestorJudgedFile(hub.roots), "{not json");
@@ -756,7 +765,7 @@ describe("hub curator: ancestor repair", () => {
   }, 30_000);
 
   it("an entry deleted or re-sectioned while the split is being judged is left alone", async () => {
-    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder }) });
+    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40 }) });
     seed(dir);
     mkdirSync(dirname(ancestorJudgedFile(hub.roots)), { recursive: true });
     writeFileSync(ancestorJudgedFile(hub.roots), JSON.stringify({ "sec-wp-aaaaaa": 10 }));
@@ -775,7 +784,7 @@ describe("hub curator: ancestor repair", () => {
   }, 30_000);
 
   it("a write that fails after the first moved entry leaves every entry in a section that exists, and no empty repair-created child", async () => {
-    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder }) });
+    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40 }) });
     seed(dir);
     const eDir = join(dir, "kb", "base", "domains", "wp", "entries");
     // An entry whose id the commit path refuses (not 7 alphanumerics): its patch throws after the alpha entries (earlier in the scan) moved.
@@ -803,7 +812,7 @@ describe("hub curator: ancestor repair", () => {
       }
       return w.patchEntry(...args);
     } });
-    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, wrapWriter }) });
+    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40, wrapWriter }) });
     eDir = join(dir, "kb", "base", "domains", "wp", "entries");
     seed(dir);
     mkdirSync(dirname(ancestorJudgedFile(hub.roots)), { recursive: true });
@@ -816,7 +825,7 @@ describe("hub curator: ancestor repair", () => {
   }, 30_000);
 
   it("a leftover empty child that an earlier repair created is removed on the next sweep", async () => {
-    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder }) });
+    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40 }) });
     seed(dir);
     const secs = readSections(hub.roots);
     writeSections(hub.roots, [...secs.map((s) => (s.id === "sec-wp-aaaaaa" ? { ...s, childIds: [...s.childIds, "sec-wp-cccccc"] } : s)), { ...secs[1], id: "sec-wp-cccccc", label: "sec-wp-cccccc", title: "sec-wp-cccccc", parent: "sec-wp-aaaaaa", childIds: [], memberCount: 0 }] as never);
@@ -833,7 +842,7 @@ describe("hub curator: ancestor repair", () => {
       if (events.some((e) => e.t === "entry_placed") && ++placed === 2) throw new Error("ledger down");
       return w.appendLedger(roots, events);
     } });
-    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, wrapWriter }) });
+    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40, wrapWriter }) });
     seed(dir);
     mkdirSync(dirname(ancestorJudgedFile(hub.roots)), { recursive: true });
     writeFileSync(ancestorJudgedFile(hub.roots), JSON.stringify({ "sec-wp-aaaaaa": 10 }));
@@ -847,7 +856,7 @@ describe("hub curator: ancestor repair", () => {
   it("KB_ANCESTOR_REPAIR=off leaves the tree alone", async () => {
     process.env.KB_ANCESTOR_REPAIR = "off";
     try {
-      const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder }) });
+      const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40 }) });
       seed(dir);
       mkdirSync(dirname(ancestorJudgedFile(hub.roots)), { recursive: true });
       writeFileSync(ancestorJudgedFile(hub.roots), JSON.stringify({ "sec-wp-aaaaaa": 10 }));
@@ -859,5 +868,21 @@ describe("hub curator: ancestor repair", () => {
     } finally {
       delete process.env.KB_ANCESTOR_REPAIR;
     }
+  }, 30_000);
+
+  it("a tick whose own split restructured the tree skips ancestor repair and leaves its baseline; the next tick that places an entry runs it", async () => {
+    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder }) }); // default threshold: the 24-entry root is oversized
+    seed(dir);
+    const judgedFile = ancestorJudgedFile(hub.roots);
+    mkdirSync(dirname(judgedFile), { recursive: true });
+    writeFileSync(judgedFile, JSON.stringify({ "sec-wp-aaaaaa": 10 })); // both are due: the root is oversized and its subtree grew past the record
+    dropAlpha(dir);
+    await hub.runCuratorOnce();
+    expect(readSections(hub.roots).filter((s) => s.parent === "sec-wp-aaaaaa" && s.id !== "sec-wp-bbbbbb")).toHaveLength(3); // the sweep's own split
+    expect(JSON.parse(readFileSync(judgedFile, "utf-8"))["sec-wp-aaaaaa"]).toBe(10); // ancestor repair did not run
+    const body = "# Alpha two\n\nalpha two";
+    writeFileSync(join(lane(dir), "topic-8-aaaaaaaaa8.md"), `---\nfrom: alpha\nden_topic_id: topic-8\ncontent_hash: ${contentHash(body)}\nprev_hash: null\ndomain_hint: wp\n---\n\n${body}\n`);
+    await hub.runCuratorOnce();
+    expect(JSON.parse(readFileSync(judgedFile, "utf-8"))["sec-wp-aaaaaa"]).toBeGreaterThan(10); // now it ran and recorded the new size
   }, 30_000);
 });

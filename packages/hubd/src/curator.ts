@@ -77,6 +77,8 @@ export interface CuratorOptions {
   onSplitDue?: (domain: string, sections: { id: string; count: number }[]) => void | Promise<void>;
   /** Opt-in (default false; env WOLFPACK_KB_AUTO_REBUILD_PREVIEW=1): the server previews a rebuild for a domain the sweep reports over the split threshold. Off: the sweep only logs "a rebuild is due" and the oversize sections are recorded. */
   autoRebuildPreview?: boolean;
+  /** Test seam: split threshold (direct entries) for the sweep's own splits (default: the tree rules'). */
+  splitAbove?: number;
   /** Re-placement of misfit entries: default TRUE = dry run (planned moves are logged, nothing is written). false (env WOLFPACK_KB_REPLACE_MISFITS=1) writes them. */
   replaceDryRun?: boolean;
   /** Test seam: run budget for the one item (see SweepTickOptions.budgetMs). */
@@ -416,6 +418,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         alert: (m) => console.warn(`[curator] ${m}`),
         onEvent,
         replaceDryRun: o.replaceDryRun !== false,
+        ...(o.splitAbove !== undefined ? { splitAbove: o.splitAbove } : {}),
         ...(o.onSplitDue ? { onSplitDue: (domain: string, list: { id: string; count: number }[]) => void splitDue.push([domain, list]) } : {}),
       });
       const r = tick.sweep;

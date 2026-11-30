@@ -16,7 +16,7 @@ import { hideSourceProperties } from "./source-props.js";
 import { Entry } from "../schema/knowledge.js";
 import { lintKnowledge } from "../shared/knowledgeLint.js";
 import { writeEntrySection } from "./reorg.js";
-import { readSections } from "./sections.js";
+import { readSections, writeSections, readSectionIndex } from "./sections.js";
 import { foldRegistry, readLedger } from "./ledger.js";
 import { flushWorkLinks, pendingWorkLinks, workIdOfTopic, parseKbNotes } from "./work-links.js";
 import type { KbRoots } from "../shared/index.js";
@@ -426,11 +426,16 @@ describe("sweep: graduated work", () => {
       dropV(holderKey, "The initiative", "body", { anchor: holderKey });
       await run({});
       const holder = byAnchor(holderKey);
-      writeEntrySection(entries(), holder, "sec-wp-hhhhhh");
+      // move the holder into its own section, in the tree (a move never rewrites an entry file)
+      const tree = readSections(roots);
+      const first = tree.find((s) => (s.entryIds ?? []).includes(holder))!;
+      first.entryIds = first.entryIds!.filter((i) => i !== holder);
+      tree.push({ ...first, id: "sec-wp-hhhhhh", parent: null, depth: 0, childIds: [], entryIds: [holder] } as never);
+      writeSections(roots, tree);
       dropV("work-wp-FEATA01", "Period A", BODY_A, { anchor: "work-wp-FEATA01", verbatim: true, group: holderKey, groupDate: "2026-10-14" });
       await run({ [holder]: 0.3 });
       const md = file(byAnchor("work-wp-FEATA01"));
-      expect(md).toMatch(/^section: sec-wp-hhhhhh$/m);
+      expect(readSectionIndex(roots).get(byAnchor("work-wp-FEATA01"))).toBe("sec-wp-hhhhhh");
       expect(md).toMatch(/^placement:\n  basis: routed\n  fit: 1.000$/m);
     });
 

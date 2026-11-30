@@ -166,7 +166,7 @@ export function applyPlacedEvents(sections: Section[], events: KbEvent[]): void 
 }
 
 /** Entry ids per section id of a domain, from the `section:` lines (grouped entries included). */
-export function scanEntryIds(roots: KbRoots, domain: string, current: Section[] = [], prefer: "line" | "listed" = "line"): Map<string, string[]> {
+export function scanEntryIds(roots: KbRoots, domain: string, current: Section[] = [], prefer: "line" | "listed" = "listed", overrides?: ReadonlyMap<string, string>): Map<string, string[]> {
   const out = new Map<string, string[]>();
   const dir = entriesDir(roots, domain);
   if (!existsSync(dir)) return out;
@@ -182,7 +182,7 @@ export function scanEntryIds(roots: KbRoots, domain: string, current: Section[] 
       const id = f.slice(0, -3);
       const line = String(e.fields.section ?? "");
       const list = listed.get(id) ?? "";
-      const sec = prefer === "listed" ? (list && known.has(list) ? list : line || list) : (line || list);
+      const sec = overrides?.get(id) || (prefer === "listed" ? (list && known.has(list) ? list : line || list) : (line || list));
       if (sec) out.set(sec, [...(out.get(sec) ?? []), id]);
     } catch { /* unreadable: skipped */ }
   }
@@ -190,9 +190,9 @@ export function scanEntryIds(roots: KbRoots, domain: string, current: Section[] 
 }
 
 /** Set entryIds on every section of `domains` from the `section:` lines on disk (a rebuild, a reorg and the backfill use it). Mutates. */
-export function syncEntryIds(roots: KbRoots, sections: Section[], domains: Iterable<string>): void {
+export function syncEntryIds(roots: KbRoots, sections: Section[], domains: Iterable<string>, overrides?: ReadonlyMap<string, string>): void {
   for (const d of new Set(domains)) {
-    const scan = scanEntryIds(roots, d, sections);
+    const scan = scanEntryIds(roots, d, sections, "listed", overrides);
     for (const s of sections) if (String(s.domain) === d) s.entryIds = (scan.get(String(s.id)) ?? []).sort();
   }
 }

@@ -12,7 +12,7 @@ import { type KbRoots, deliveredBullets, entriesDir, setDelivered, type Delivere
 import { anchorIndex, groupMembers } from "./anchors.js";
 import { snapshotIfChanged } from "./versions.js";
 import { entryHashOf } from "./entry-hash.js";
-import { writeEntrySection } from "./reorg.js";
+import { writeEntrySection, flushEntryMoves } from "./reorg.js";
 import { readSectionIndex } from "./sections.js";
 
 const normTitle = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
@@ -41,6 +41,7 @@ export function syncDelivered(roots: KbRoots, domain: string, holderKey: string)
         writeEntrySection(entriesDir(roots, domain), m.id, section);
       }
     }
+    flushEntryMoves(roots);
   }
   const { body } = parseFrontmatter(md);
 

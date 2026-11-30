@@ -78,8 +78,15 @@ describe("tree writers keep entryIds equal to the section lines", () => {
   });
 });
 
+/** Every entry file is listed exactly once, under a section of the tree, and nothing listed lacks a file. The section line is not consulted: a repair never rewrites it. */
+const onceListed = (tree: ReturnType<typeof readSections>) => {
+  const at = new Map<string, string>();
+  for (const s of tree) for (const id of s.entryIds ?? []) if (!at.has(id)) at.set(id, String(s.id));
+  return checkMembership(diskEntries().map((e) => ({ ...e, section: at.get(e.id) ?? e.section })), tree);
+};
+
 describe("ancestor repair never lists an entry under a section its line does not name", () => {
-  it("every tree write of a repair agrees with the entries on disk at that moment", async () => {
+  it("every tree write of a repair lists every entry on disk exactly once (the repair moves entries in the tree only)", async () => {
     // 3 topics x 5 entries under s2 (depth 2), 3 in its leaf; the parent was judged at 12, now holds 18: a re-judgement splits it
     const vec = new Map<string, number[]>();
     const jitter = (i: number) => ((i * 7919) % 13) / 13 * 0.1;
@@ -101,13 +108,13 @@ describe("ancestor repair never lists an entry under a section its line does not
       return schema.parse({ categories: [0, 1, 2].map((c) => ({ name: `Topic ${c}`, ids: ids.filter((i) => i.startsWith(`e${c}-`)) })), doesntFit: [] });
     }, usage: { summarize: () => ({}) } } as never;
     const seen: Array<ReturnType<typeof checkMembership>> = [];
-    const writer = { ...defaultSweepWriter, writeDomainSections: async (r: KbRoots, d: string, s: never[], o: never) => { await defaultSweepWriter.writeDomainSections(r, d, s, o); seen.push(checkMembership(diskEntries(), readSections(r))); } };
+    const writer = { ...defaultSweepWriter, writeDomainSections: async (r: KbRoots, d: string, s: never[], o: never) => { await defaultSweepWriter.writeDomainSections(r, d, s, o); seen.push(onceListed(readSections(r))); } };
     const out = await repairAncestorsAfterSweep({ roots, engine, writer, sections: readSections(roots), placed: new Map([["fit", new Set(["leaf"])]]), grouped: new Set(),
       loadEntryVectors: async () => [...vec].map(([entryId, vector]) => ({ entryId, canonicalId: entryId, domain: "fit", vector })) } as never);
     expect(out.length).toBeGreaterThan(4); // the repair created sections
     expect(seen.length).toBeGreaterThanOrEqual(2); // the tree before the entries, the membership after them
     expect(seen).toEqual(seen.map(() => []));
-    expect(checkMembership(diskEntries(), readSections(roots))).toEqual([]);
+    expect(onceListed(readSections(roots))).toEqual([]);
   });
 });
 

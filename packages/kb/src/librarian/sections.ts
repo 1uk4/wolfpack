@@ -95,6 +95,13 @@ export function membershipOf(roots: KbRoots, domain: string): Membership {
   return { map, unplaced };
 }
 
+/** entry id → section id from an in-memory tree (a sweep's own array, which runs ahead of the file within a tick). */
+export function sectionIndexOf(sections: Section[]): Map<string, string> {
+  const index = new Map<string, string>();
+  for (const s of sections) for (const id of s.entryIds ?? []) index.set(id, String(s.id));
+  return index;
+}
+
 /** The same answer for one entry (a caller that already has the file's section line passes it). Listed wins. */
 export function sectionOfEntry(roots: KbRoots, entryId: string, sectionLine = ""): string {
   return readSectionIndex(roots).get(entryId) ?? sectionLine;
@@ -159,15 +166,24 @@ export function applyPlacedEvents(sections: Section[], events: KbEvent[]): void 
 }
 
 /** Entry ids per section id of a domain, from the `section:` lines (grouped entries included). */
-export function scanEntryIds(roots: KbRoots, domain: string): Map<string, string[]> {
+export function scanEntryIds(roots: KbRoots, domain: string, current: Section[] = [], prefer: "line" | "listed" = "line"): Map<string, string[]> {
   const out = new Map<string, string[]>();
   const dir = entriesDir(roots, domain);
   if (!existsSync(dir)) return out;
+  // what `current` (the in-memory tree) lists for this domain: the answer for an entry with no section line, or the winning one when prefer is "listed"
+  const known = new Set<string>();
+  const listed = new Map<string, string>();
+  for (const s of current) if (String(s.domain) === domain) { known.add(String(s.id)); for (const id of s.entryIds ?? []) listed.set(id, String(s.id)); }
   for (const f of listEntryFiles(dir)) {
     if (f.startsWith(".")) continue;
     try {
-      const sec = String(readEntryCached(join(dir, f))?.fields.section ?? "");
-      if (sec) out.set(sec, [...(out.get(sec) ?? []), f.slice(0, -3)]);
+      const e = readEntryCached(join(dir, f));
+      if (!e) continue;
+      const id = f.slice(0, -3);
+      const line = String(e.fields.section ?? "");
+      const list = listed.get(id) ?? "";
+      const sec = prefer === "listed" ? (list && known.has(list) ? list : line || list) : (line || list);
+      if (sec) out.set(sec, [...(out.get(sec) ?? []), id]);
     } catch { /* unreadable: skipped */ }
   }
   return out;
@@ -176,7 +192,7 @@ export function scanEntryIds(roots: KbRoots, domain: string): Map<string, string
 /** Set entryIds on every section of `domains` from the `section:` lines on disk (a rebuild, a reorg and the backfill use it). Mutates. */
 export function syncEntryIds(roots: KbRoots, sections: Section[], domains: Iterable<string>): void {
   for (const d of new Set(domains)) {
-    const scan = scanEntryIds(roots, d);
+    const scan = scanEntryIds(roots, d, sections);
     for (const s of sections) if (String(s.domain) === d) s.entryIds = (scan.get(String(s.id)) ?? []).sort();
   }
 }
@@ -188,7 +204,7 @@ export function syncEntryIds(roots: KbRoots, sections: Section[], domains: Itera
 export function reconcileEntryIds(roots: KbRoots, sections: Section[], domains: Iterable<string>): number {
   let bad = 0;
   for (const d of new Set(domains)) {
-    const scan = scanEntryIds(roots, d);
+    const scan = scanEntryIds(roots, d, sections);
     for (const s of sections) {
       if (String(s.domain) !== d) continue;
       const want = (scan.get(String(s.id)) ?? []).sort();
@@ -244,7 +260,7 @@ export function membershipReport(roots: KbRoots): Array<{ domain: string; entrie
   const sections = readSections(roots);
   return [...new Set(sections.map((s) => String(s.domain)))].sort().map((domain) => {
     const entries: MembershipEntry[] = [];
-    for (const [section, ids] of scanEntryIds(roots, domain)) for (const id of ids) entries.push({ id, section });
+    for (const [section, ids] of scanEntryIds(roots, domain, sections)) for (const id of ids) entries.push({ id, section });
     const mine = sections.filter((s) => String(s.domain) === domain).map((s) => ({ id: String(s.id), entryIds: s.entryIds }));
     return { domain, entries: entries.length, disagreements: checkMembership(entries, mine).length };
   });

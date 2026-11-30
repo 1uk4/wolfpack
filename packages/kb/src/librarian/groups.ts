@@ -13,6 +13,7 @@ import { anchorIndex, groupMembers } from "./anchors.js";
 import { snapshotIfChanged } from "./versions.js";
 import { entryHashOf } from "./entry-hash.js";
 import { writeEntrySection } from "./reorg.js";
+import { readSectionIndex } from "./sections.js";
 
 const normTitle = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -31,11 +32,12 @@ export function syncDelivered(roots: KbRoots, domain: string, holderKey: string)
   if (!existsSync(file)) return false;
   const md = readFileSync(file, "utf-8");
   // A member written before its holder sits elsewhere: it joins the holder's section.
-  const section = String(parseFrontmatter(md).fields.section ?? "");
+  const listedAt = readSectionIndex(roots);
+  const section = String(parseFrontmatter(md).fields.section ?? "") || listedAt.get(holderId) || "";
   if (section) {
     for (const m of members) {
       const mf = join(entriesDir(roots, domain), `${m.id}.md`);
-      if (m.id !== holderId && existsSync(mf) && String(parseFrontmatter(readFileSync(mf, "utf-8")).fields.section ?? "") !== section) {
+      if (m.id !== holderId && existsSync(mf) && (String(parseFrontmatter(readFileSync(mf, "utf-8")).fields.section ?? "") || listedAt.get(m.id) || "") !== section) {
         writeEntrySection(entriesDir(roots, domain), m.id, section);
       }
     }

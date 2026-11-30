@@ -9,7 +9,7 @@ import { parseFrontmatter } from "@wolfpack/engine";
 import type { Engine } from "@wolfpack/engine";
 import type { KbRoots } from "../shared/index.js";
 import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
-import { readSections, writeSections, foldSections, syncEntryIds } from "./sections.js";
+import { readSections, writeSections, foldSections, syncEntryIds, readSectionIndex } from "./sections.js";
 import { readLedger, appendLedger, foldRegistry } from "./ledger.js";
 import { renderDomainDigest, renderDomainIndex } from "./domains.js";
 import { renderRegistry } from "./registry.js";
@@ -95,6 +95,14 @@ export interface ReorgResult {
   proposal?: string;
 }
 
+/**
+ * Membership of entries whose file has no `section:` line (flat entries), as _sections.json lists it. A run moves entries by rewriting lines, so a
+ * line always wins; this only answers for a line-less entry. Primed from the tree file at the start of a run (and of repinGroups).
+ */
+let listedFallback: Map<string, string> = new Map();
+function primeListed(roots: KbRoots): void { listedFallback = new Map(readSectionIndex(roots)); }
+const secOf = (id: string, fields: Record<string, unknown>): string => String(fields.section ?? "") || listedFallback.get(id) || "";
+
 function mkSectionId(domain: string): SectionId {
   const chars = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
   let tail = "";
@@ -152,7 +160,7 @@ function entriesPointingAt(eDir: string, sectionId: SectionId | string): string[
   const matches: string[] = [];
   for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
     const { fields } = parseFrontmatter(readFileSync(join(eDir, f), "utf-8"));
-    if (String(fields.section ?? "") === String(sectionId)) {
+    if (secOf(f.replace(/\.md$/, ""), fields) === String(sectionId)) {
       matches.push(f.replace(/\.md$/, ""));
     }
   }
@@ -167,6 +175,7 @@ function entriesPointingAt(eDir: string, sectionId: SectionId | string): string[
 export function repinGroups(roots: KbRoots, domains: string[], dryRun?: boolean): string[] {
   const moved: string[] = [];
   if (dryRun) return moved;
+  primeListed(roots);
   for (const domain of domains) {
     const eDir = join(roots.kbBase, "domains", domain, "entries");
     const { byKey, grouped } = anchorIndex(roots, domain);
@@ -178,9 +187,9 @@ export function repinGroups(roots: KbRoots, domains: string[], dryRun?: boolean)
       if (!holder || holder === id) continue;
       const holderFile = join(eDir, `${holder}.md`);
       if (!existsSync(holderFile)) continue;
-      const section = String(parseFrontmatter(readFileSync(holderFile, "utf-8")).fields.section ?? "");
+      const section = secOf(holder, parseFrontmatter(readFileSync(holderFile, "utf-8")).fields);
       if (!section) continue;
-      const have = String(parseFrontmatter(readFileSync(file, "utf-8")).fields.section ?? "");
+      const have = secOf(id, parseFrontmatter(readFileSync(file, "utf-8")).fields);
       if (have === section) continue;
       writeEntrySection(eDir, id, section);
       moved.push(id);
@@ -202,7 +211,7 @@ export function readSectionCounts(eDir: string): Map<string, number> {
     // A grouped entry follows its holder; it is not a member of the section's tree.
     if (groupOf(raw)) continue;
     const { fields } = parseFrontmatter(raw);
-    const sec = String(fields.section ?? "");
+    const sec = secOf(f.replace(/\.md$/, ""), fields);
     if (sec) counts.set(sec, (counts.get(sec) ?? 0) + 1);
   }
   return counts;
@@ -232,7 +241,7 @@ function sectionHasEntriesOnDisk(eDir: string, sectionId: SectionId | string): b
   if (!existsSync(eDir)) return false;
   for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
     const raw = readFileSync(join(eDir, f), "utf-8");
-    if (raw.includes(`section: ${sectionId}`)) return true;
+    if (raw.includes(`section: ${sectionId}`) || listedFallback.get(f.replace(/\.md$/, "")) === String(sectionId)) return true;
   }
   return false;
 }
@@ -387,7 +396,7 @@ function readDirectMembersFromDisk(
   for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
     const { fields } = parseFrontmatter(readFileSync(join(eDir, f), "utf-8"));
     if (fields.group) continue; // grouped entries do not describe their section
-    if (String(fields.section ?? "") === String(sectionId)) {
+    if (secOf(f.replace(/\.md$/, ""), fields) === String(sectionId)) {
       members.push({
         title: String(fields.title ?? f.replace(/\.md$/, "")),
         summary: fields.summary ? String(fields.summary) : undefined,
@@ -511,6 +520,7 @@ async function reorgUnlocked(opts: ReorgOptions): Promise<ReorgResult> {
 
   if (domains.length === 0) return { splits: 0, merges: 0, crystallized: 0, placements: 0, labelsUpdated: 0, domains: [] };
 
+  primeListed(roots);
   const log = readLedger(roots);
   const reg = foldRegistry(log);
   const embedder = opts.embedder ?? createEmbedder(roots);
@@ -532,7 +542,7 @@ async function reorgUnlocked(opts: ReorgOptions): Promise<ReorgResult> {
       const file = join(eDir, `${v.entryId}.md`);
       if (!existsSync(file)) continue;
       const { fields } = parseFrontmatter(readFileSync(file, "utf-8"));
-      const sec = String(fields.section ?? "");
+      const sec = secOf(v.entryId, fields);
       if (!sec) continue;
       if (!secMembers.has(sec)) secMembers.set(sec, []);
       secMembers.get(sec)!.push(v);
@@ -579,7 +589,7 @@ async function reorgUnlocked(opts: ReorgOptions): Promise<ReorgResult> {
     try {
       for (const domain of domains) {
         const fileIds = listEntryIds(domainsRoot, domain);
-        const entries = loadRebuildEntries(domainsRoot, domain, allVectors);
+        const entries = loadRebuildEntries(domainsRoot, domain, allVectors, readSectionIndex(roots));
         if (entries.length === 0) { notify?.(`rebuild: ${domain} — no entries, skipping`); continue; }
         const oldSections = sections.filter((s) => String(s.domain) === domain);
         const from = opts.rebuildFrom ?? "current";
@@ -867,7 +877,7 @@ if (existsSync(eDir)) {
   for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
     const { fields } = parseFrontmatter(readFileSync(join(eDir, f), "utf-8"));
     const eid = String(fields.id ?? f.replace(/\.md$/, ""));
-    const sec = String(fields.section ?? "");
+    const sec = secOf(eid, fields);
     if (sec) entrySectionMap.set(eid, sec);
   }
 }

@@ -27,7 +27,7 @@ import {
 import type { Partitioner, SplitCache } from "./llm-split.js";
 import type { EntryVector } from "./route.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
-import { placeEntryIds, syncEntryIds } from "./sections.js";
+import { placeEntryIds, syncEntryIds, readSectionIndex } from "./sections.js";
 import type { SweepWriter } from "./sweep-writer.js";
 import { DEFAULT_RULES, type TreeRules } from "./tree-rules.js";
 
@@ -74,6 +74,7 @@ export async function directCounts(roots: KbRoots, domain: string): Promise<Map<
   const hit = counts.get(key);
   if (hit && hit.mtime === m && Date.now() - hit.at < COUNT_TTL_MS) return hit.byId;
   const byId = new Map<string, number>();
+  const listedIdx = readSectionIndex(roots);
   if (existsSync(dir)) {
     let i = 0;
     for (const f of listEntryFiles(dir)) {
@@ -82,7 +83,7 @@ export async function directCounts(roots: KbRoots, domain: string): Promise<Map<
       try {
         const e = readEntryCached(join(dir, f));
         if (!e || e.group()) continue;
-        const sec = String(e.fields.section ?? "");
+        const sec = String(e.fields.section ?? "") || listedIdx.get(f.slice(0, -3)) || "";
         if (sec) byId.set(sec, (byId.get(sec) ?? 0) + 1);
       } catch { continue; }
     }
@@ -122,7 +123,7 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
   const live = deps.sections.find((s) => String(s.id) === sectionId && String(s.domain) === domain);
   if (!live || !splitDue(live, (await directCounts(roots, domain)).get(sectionId) ?? 0, rules)) return skipped;
   const grouped = loadGrouped(domainsRoot, domain);
-  const all = loadRebuildEntries(domainsRoot, domain, deps.vectors);
+  const all = loadRebuildEntries(domainsRoot, domain, deps.vectors, readSectionIndex(roots));
   const entries = all.filter((e) => !grouped.has(e.id)); // grouped entries follow their holder and take no part in judging
   const start = currentTreeStart(deps.sections, entries, domain);
   const sec = start?.sections.find((s) => String(s.id) === sectionId);

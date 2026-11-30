@@ -37,7 +37,7 @@ import type { KbRoots } from "../shared/index.js";
 import { entriesDir } from "../shared/index.js";
 import { ev } from "../shared/ev.js";
 import type { Section } from "../schema/knowledge.js";
-import { sectionsFile } from "./sections.js";
+import { sectionsFile, readSectionIndex } from "./sections.js";
 import { repairAncestors, type RebuildState } from "./rebuild.js";
 import { withSectionLine } from "./rebuild-commit.js";
 import { enginePartitioner, fileSplitCache } from "./llm-split.js";
@@ -109,9 +109,9 @@ const sectionsHash = (roots: KbRoots): string => {
   const f = sectionsFile(roots);
   return createHash("sha1").update(existsSync(f) ? readFileSync(f) : "").digest("hex");
 };
-const sectionLineOf = (file: string): string | undefined => {
+const sectionLineOf = (roots: KbRoots, id: string, file: string): string | undefined => {
   if (!existsSync(file)) return undefined;
-  try { return String(parseFrontmatter(readFileSync(file, "utf-8")).fields.section ?? ""); } catch { return undefined; }
+  try { return String(parseFrontmatter(readFileSync(file, "utf-8")).fields.section ?? "") || readSectionIndex(roots).get(id) || ""; } catch { return undefined; }
 };
 
 /** The `section:` of every entry of a domain (no vectors), and the titles for the proposer. Yields to the loop every 50 files. */
@@ -127,7 +127,7 @@ async function readAssignment(roots: KbRoots, domain: string, grouped: Set<strin
     if (grouped.has(id)) continue;
     try {
       const { fields } = parseFrontmatter(readFileSync(join(dir, `${id}.md`), "utf-8"));
-      const sec = String(fields.section ?? "");
+      const sec = String(fields.section ?? "") || readSectionIndex(roots).get(id) || "";
       if (!sec) continue;
       assignment.set(id, sec);
       info.set(id, { title: String(fields.title ?? id), ...(fields.summary ? { summary: String(fields.summary) } : {}) });
@@ -252,7 +252,7 @@ async function pruneLeftovers(roots: KbRoots, sections: Section[], writer: Sweep
 async function applyResult(a: AncestorRepairInput & { domain: string; state: RebuildState; before: Map<string, string>; created: Set<string>; treeHash: string; out: { adopted: boolean } }): Promise<boolean> {
   const { roots, domain, state, before, created, writer } = a;
   const eDir = entriesDir(roots, domain);
-  const stillThere = (id: string) => sectionLineOf(join(eDir, `${id}.md`)) === before.get(id);
+  const stillThere = (id: string) => sectionLineOf(roots, id, join(eDir, `${id}.md`)) === before.get(id);
   // 1. compare-and-set
   const moves = [...state.assignment].filter(([id, sec]) => before.get(id) !== sec);
   let skipped = 0;

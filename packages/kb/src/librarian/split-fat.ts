@@ -27,7 +27,7 @@ import { withKbLock } from "./lock.js";
 import { BODY_CAP } from "../shared/knowledgeLint.js";
 import { ANCHOR_BODY_CAP } from "./sweep-size.js";
 import { foldHistory, historyChildIdOf, mergeHistoryFrom, writeHistoryChild } from "./history-child.js";
-import { recordEntryMoves } from "./sections.js";
+import { recordEntryMoves, readSectionIndex } from "./sections.js";
 
 // ── Tunables ──────────────────────────────────────────────────────────────
 export const SPLIT_FAT = {
@@ -383,7 +383,7 @@ export async function splitFatEntry(opts: SplitFatOptions): Promise<SplitFatResu
 
   // Shards inherit the parent's section in the ledger (their files drop it;
   // a reorg repaints both).
-  const parentSection = String(parseFrontmatter(raw).fields.section ?? "");
+  const parentSection = String(parseFrontmatter(raw).fields.section ?? "") || readSectionIndex(roots).get(entryId) || "";
 
   // Hold the KB lock so a sweep can't interleave with the writes and the
   // retirement. Each shard's ledger events follow its file immediately, as in

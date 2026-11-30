@@ -65,6 +65,17 @@ describe("replaceMisfits", () => {
     expect(ledger[0]).toMatchObject({ t: "entry_placed", entryId: "m1", sectionId: "sec-b" });
   });
 
+  it("re-places a section-less entry listed in _sections.json, moving it in the tree and leaving its file untouched", async () => {
+    writeFileSync(join(entriesDir(roots, "d"), "flat1.md"), "---\nid: flat1\ndomain: d\n---\nbody\n");
+    vecs.push({ entryId: "flat1", canonicalId: "flat1", domain: "d", vector: [0.1, 1] });
+    const sections = [{ ...sec("sec-a", A), entryIds: ["flat1"] }, { ...sec("sec-b", [0, 1]), entryIds: [] }] as unknown as Section[];
+    const moves = await run({ sections });
+    expect(moves.map((m) => [m.entryId, m.from, m.to])).toEqual([["flat1", "sec-a", "sec-b"]]);
+    expect((sections[1] as unknown as { entryIds: string[] }).entryIds).toEqual(["flat1"]);
+    expect(readFileSync(join(entriesDir(roots, "d"), "flat1.md"), "utf8")).toBe("---\nid: flat1\ndomain: d\n---\nbody\n");
+    expect(ledger[0]).toMatchObject({ t: "entry_placed", entryId: "flat1", sectionId: "sec-b" });
+  });
+
   it("never moves a well-fit entry", async () => {
     add("ok", [1, 0.1]);
     expect(await run()).toEqual([]);

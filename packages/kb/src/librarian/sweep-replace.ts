@@ -12,7 +12,7 @@ import { DEFAULT_RULES } from "./tree-rules.js";
 import { cosine } from "./embed.js";
 import { readEntryCached } from "./entry-cache.js";
 import { routeByTree, type EntryVector } from "./route.js";
-import { placeEntryIds } from "./sections.js";
+import { placeEntryIds, sectionIndexOf } from "./sections.js";
 
 /** At most this many entries are re-homed per sweep. */
 export const MAX_REPLACEMENTS_PER_SWEEP = 10;
@@ -110,11 +110,12 @@ export async function replaceMisfits(ctx: ReplaceContext): Promise<Replacement[]
     if (!existsSync(dir)) continue;
     const inDomain = vectors.filter((v) => v.domain === domain);
     const domainSections = ctx.sections.filter((s) => String(s.domain) === domain);
+    const listed = sectionIndexOf(domainSections);
     const cands: { id: string; from: string; fit: number; vec: EntryVector; raw: string }[] = [];
     for (const v of inDomain) {
       try {
         const e = readEntryCached(join(dir, `${v.entryId}.md`));
-        const from = String(e?.fields.section ?? "");
+        const from = String(e?.fields.section || listed.get(v.entryId) || "");
         const c = centroid.get(from);
         if (!e || !from || !c || e.anchor() || e.group()) continue;
         const fit = cosine(v.vector, c);
@@ -127,7 +128,6 @@ export async function replaceMisfits(ctx: ReplaceContext): Promise<Replacement[]
       const d = routeByTree(c.vec.vector, domain, domainSections, inDomain);
       if (d.section === "_unplaced" || String(d.section) === c.from) continue;
       if (d.fit < threshold || d.fit < c.fit + margin) continue;
-      if (!/^section: .+$/m.test(c.raw)) continue;
       const m: Replacement = { entryId: c.id, domain, from: c.from, to: String(d.section), fromFit: c.fit, toFit: d.fit };
       const memo = `${ctx.roots.kbBase}|${domain}|${c.id}|${m.to}`;
       const quiet = ctx.dryRun && loggedWouldReplace.has(memo);
@@ -137,7 +137,7 @@ export async function replaceMisfits(ctx: ReplaceContext): Promise<Replacement[]
       }
       if (!quiet) ctx.notify?.(`sweep: ${ctx.dryRun ? "would re-place" : "re-placing"} ${c.id}: ${c.from} (${c.fit.toFixed(2)}) -> ${m.to} (${d.fit.toFixed(2)}) [replace-misfit]`);
       if (!ctx.dryRun) {
-        await ctx.writer.patchEntry(ctx.roots, domain, c.id, c.raw.replace(/^section: .+$/m, `section: ${m.to}`));
+        if (/^section: .+$/m.test(c.raw)) await ctx.writer.patchEntry(ctx.roots, domain, c.id, c.raw.replace(/^section: .+$/m, `section: ${m.to}`)); // a flat entry has no line: the tree move below is the whole change
         // entry_placed has no reason field and a closed basis enum: "routed" is the closest; the reason is only in the notify log.
         await ctx.writer.appendLedger(ctx.roots, [ev.entryPlaced({ entryId: c.id, sectionId: m.to, basis: "routed", fit: d.fit })]);
         // ctx.sections is the sweep's own tree array: its one sections write persists this move in entryIds (the final reconcile re-derives it from the line anyway).

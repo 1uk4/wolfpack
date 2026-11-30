@@ -222,7 +222,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 		<SidebarContext.Provider value={{ open: open && !narrow, toggle, mobile, closeList, registerToggle }}>
 			{/* transitions gated on mount: no slide-in flash on page load */}
 			{/* phone: the shell owns the top safe-area inset (pages without a header must not draw under the notch) */}
-			<div data-wp-shell className={cn("flex h-dvh max-md:pt-[env(safe-area-inset-top)]", mounted && "[&_.sidebar-motion]:transition-[width,margin,opacity]")}>{children}</div>
+			<div data-wp-shell className={cn("flex h-app max-md:pt-safe", mounted && "[&_.sidebar-motion]:transition-[width,margin,opacity]")}>{children}</div>
 			<FloatingBack toggles={toggles} open={open && !narrow} mobile={mobile} path={pathname} onClick={toggle} />
 		</SidebarContext.Provider>
 	);
@@ -238,7 +238,7 @@ function FloatingBack({ toggles, open, mobile, path, onClick }: { toggles: numbe
 			data-testid="mobile-back"
 			onClick={onClick}
 			className={`fixed left-2 ${ZC.viewer} flex size-11 items-center justify-center rounded-full border bg-card/90 text-muted-foreground shadow-lg backdrop-blur`}
-			style={{ top: "calc(env(safe-area-inset-top) + 0.5rem)" }}
+			style={{ top: "calc(var(--safe-top) + 0.5rem)" }}
 		>
 			<ArrowLeftIcon className="size-5" />
 		</button>
@@ -621,7 +621,7 @@ function WolfSheet({ wolf, inDen, onToggle, onClose }: { wolf: string; inDen: bo
 	return (
 		<div data-testid="wolf-sheet" role="dialog" aria-modal="true" aria-label={`${wolf} actions`} className="fixed inset-0 z-[80] flex items-end">
 			<button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-black/30" onClick={onClose} />
-			<div className="relative w-full space-y-1 rounded-t-2xl border-t bg-card p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg">
+			<div className="relative w-full space-y-1 rounded-t-2xl border-t bg-card p-2 pb-[max(0.5rem,var(--safe-bottom))] shadow-lg">
 				<div className="px-4 py-1 text-xs uppercase tracking-widest text-muted-foreground/70">{wolf}</div>
 				<button type="button" ref={first} data-testid="wolf-sheet-toggle" onClick={onToggle} className={btn}>
 					{inDen ? <EyeIcon className="size-5" /> : <MoonIcon className="size-5" />}
@@ -958,7 +958,7 @@ export function SessionsSidebar() {
 			data-testid="sidebar"
 			data-mobile-list={(open && mobile) || undefined}
 		>
-			<div className="flex h-full w-72 flex-col border-r bg-background max-md:w-full max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]">
+			<div className="flex h-full w-72 flex-col border-r bg-background max-md:w-full max-md:pt-safe max-md:pb-safe">
 				{/* LH wordmark — the owner's header; close toggle sits at the edge.
 				    Merged chrome (2026-09-17): in Electron this band is the
 				    window's drag surface and starts after the traffic lights

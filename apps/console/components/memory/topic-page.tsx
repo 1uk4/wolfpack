@@ -82,7 +82,7 @@ function TopicPageBody({ wolf, id }: { wolf: string; id: string }) {
 	};
 
 	return (
-		<div className="flex h-dvh flex-col" data-testid="topic-page" data-topic={id}>
+		<div className="flex h-app flex-col" data-testid="topic-page" data-topic={id}>
 			<TopBar>
 				<h1 className="min-w-0 truncate font-title text-2xl tracking-tight md:text-3xl">{title}</h1>
 				<Link href={`/wolf/${encodeURIComponent(wolf)}`} className="ml-auto flex shrink-0 items-center text-xs text-muted-foreground underline underline-offset-2 max-md:min-h-11 max-md:min-w-11 max-md:justify-center" data-testid="topic-back">

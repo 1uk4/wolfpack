@@ -528,7 +528,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const [sheet, setSheet] = useState(false);
 	const inset = useKeyboardInset(phone);
 	// Inline, the ask scrolls inside the visible area: 55% of the viewport, less the iOS keyboard (the dock sits above it, `inset` is its height).
-	const inlineCap = `min(55dvh, 55vh, calc((100dvh - ${inset}px) * 0.55))`;
+	const inlineCap = `min(calc(var(--dvh) * 0.55), 55vh, calc((var(--dvh) - ${inset}px) * 0.55))`;
 	// Phone: focusing the composer folds an open questionnaire to its header so the keyboard fits; blurring (or tapping the header) brings it back. Answers live in the session, so nothing is lost.
 	const focusCollapsed = useRef(false);
 	// A fold belongs to one questionnaire: a new card (or none) starts clean, so a stale flag never reopens the next one.
@@ -704,7 +704,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	}
 
 	if (phone) {
-		const bottomPad = inset > 0 ? 0 : "env(safe-area-inset-bottom)";
+		const bottomPad = inset > 0 ? 0 : "var(--safe-bottom)";
 		const tap = "flex min-h-11 min-w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent";
 		const asSheet = sheet && !minimized;
 		return (
@@ -723,7 +723,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				// Docked in the thread page's slot (not a sheet): the dock is a static block that takes its own height in the page, so the last messages are never under it.
 				className={cn("flex flex-col border-t bg-card", dropping && "ring-2 ring-inset ring-(color:--thread-accent)", docked && !sheet ? "relative w-full" : "fixed inset-x-0", sheet ? cn(ZC.chatSheet, askCard ? "" : "rounded-t-2xl") : docked ? "" : ZC.chatBar)}
 				// A bottom sheet: sized to its content and capped at 70dvh (long content scrolls inside), anchored above the keyboard (bottom: inset), the page dimmed behind it.
-				style={{ ...(docked && !sheet ? {} : { bottom: inset }), paddingBottom: bottomPad, paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)", ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey), backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), ...(composing ? {} : { borderColor: wolfTint ? "var(--wolf-accent)" : color }), ...(sheet ? (askCard ? { height: "100dvh", maxHeight: "100dvh" } : { maxHeight: "70dvh" }) : {}) }}
+				style={{ ...(docked && !sheet ? {} : { bottom: inset }), paddingBottom: bottomPad, paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)", ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey), backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), ...(composing ? {} : { borderColor: wolfTint ? "var(--wolf-accent)" : color }), ...(sheet ? (askCard ? { height: "100dvh", maxHeight: "100dvh" } : { maxHeight: "70dvh" }) : {}) }}
 				onKeyDown={trapTab}
 				onFocusCapture={(e) => {
 					if (askCard && !composing && session.expanded && !sheet && isBarComposerField(e.target)) { focusCollapsed.current = true; session.setExpanded(false); }

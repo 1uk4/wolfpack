@@ -795,7 +795,7 @@ function ThreadChatInner({
 
 	return (
 		<div
-			className="flex h-dvh"
+			className="flex h-app"
 			data-testid="thread-chat"
 			data-thread={threadId}
 			data-dragging={dragging || undefined}

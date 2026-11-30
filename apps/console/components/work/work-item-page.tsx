@@ -94,7 +94,7 @@ export function WorkItemView({ id, state, onOpenTask, onOpenThread, threadError,
 		if (title) titleRef.current?.(title);
 	}, [title]);
 	return (
-		<div className={onClose ? "flex h-full min-h-0 flex-col" : "flex h-dvh flex-col"} data-testid="work-item-page" data-work={id} data-state={state.kind}>
+		<div className={onClose ? "flex h-full min-h-0 flex-col" : "flex h-app flex-col"} data-testid="work-item-page" data-work={id} data-state={state.kind}>
 			{chrome !== "none" && <TopBar>
 				<h1 className="min-w-0 truncate font-title text-3xl tracking-tight">{item?.title ?? id}</h1>
 				{onClose && (

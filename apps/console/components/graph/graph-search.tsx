@@ -231,7 +231,7 @@ export function GraphSearch({
 					<div className="mt-1 text-xs text-muted-foreground">Try fewer words</div>
 				</div>
 			) : (
-				<div className={narrow ? "max-h-[calc(100dvh-8rem)] overflow-y-auto" : ""}>
+				<div className={narrow ? "max-h-[calc(var(--dvh)-8rem)] overflow-y-auto" : ""}>
 					{results.groups.map((g, gi) => (
 						<div key={g.name}>
 							<div className="flex justify-between px-3 pb-1 pt-2 text-[10.5px] uppercase tracking-wider text-muted-foreground">

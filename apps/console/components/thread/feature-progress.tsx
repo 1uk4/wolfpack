@@ -158,7 +158,7 @@ export function FeatureProgressPanel({ model }: FeatureProgressPanelProps) {
 					bound to the feature
 				</span>
 			)}
-			<div role="region" aria-label={`${model.title} graph`} data-testid="feature-progress-panel" className="max-h-[40dvh] min-h-0 overflow-hidden">
+			<div role="region" aria-label={`${model.title} graph`} data-testid="feature-progress-panel" className="max-h-vp-40 min-h-0 overflow-hidden">
 				{model.graph.nodes.length > 0 ? (
 					<PlanGraphView
 						draggable

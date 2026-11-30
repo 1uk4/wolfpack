@@ -751,9 +751,9 @@ export function WorkList({ client: injected, graduate: injectedGraduate, undoMs 
 	const options = domains.some((d) => d.name === domain) ? domains : [{ name: domain, label: domain }, ...domains];
 	const chevron = (col: WorkSortCol) => (sort.col !== col ? null : sort.dir === 1 ? <ChevronUpIcon className="size-3" /> : <ChevronDownIcon className="size-3" />);
 
-	// A direct child of AppShell's <main>: on phones globals.css sizes `main > .h-dvh` to main, under the shell's safe-area inset.
+	// A direct child of AppShell's <main>: on phones globals.css sizes `main > .h-app` to main, under the shell's safe-area inset.
 	return (
-		<div data-testid="work-view" className="flex h-dvh min-h-0 flex-col bg-background">
+		<div data-testid="work-view" className="flex h-app min-h-0 flex-col bg-background">
 			<div className="flex h-full min-h-0 flex-1 flex-col">
 					<TopBar>
 						<span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">

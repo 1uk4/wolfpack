@@ -132,13 +132,13 @@ export function PinnedStrip({ wolf, threadId, objects, task, onDismiss }: { wolf
 					})}
 				</div>
 				{open && body && wide && (
-					<div data-testid="pinned-expanded" role="region" aria-label={open.title ?? open.kind} className="pointer-events-auto max-h-[50dvh] min-h-0 overflow-y-auto overscroll-contain rounded-xl border bg-card p-2 text-card-foreground">
+					<div data-testid="pinned-expanded" role="region" aria-label={open.title ?? open.kind} className="pointer-events-auto max-h-vp-50 min-h-0 overflow-y-auto overscroll-contain rounded-xl border bg-card p-2 text-card-foreground">
 						{body}
 					</div>
 				)}
 			</div>
 			{open && body && !wide && (
-				<div data-testid="pinned-sheet" role="dialog" aria-label={open.title ?? open.kind} className={`pointer-events-auto fixed inset-x-0 bottom-0 ${ZC.menu} flex max-h-[80dvh] flex-col rounded-t-xl border-t bg-card text-card-foreground`}>
+				<div data-testid="pinned-sheet" role="dialog" aria-label={open.title ?? open.kind} className={`pointer-events-auto fixed inset-x-0 bottom-0 ${ZC.menu} flex max-h-vp-80 flex-col rounded-t-xl border-t bg-card text-card-foreground`}>
 					<div className="flex shrink-0 items-center justify-between border-b px-3 py-2 text-sm font-medium">
 						<span className="truncate">{open.title ?? open.kind}</span>
 						<button type="button" aria-label="Close" data-testid="pinned-sheet-close" onClick={() => setExpanded(threadId, null)} className="hit-area flex size-7 items-center justify-center rounded-md hover:bg-accent">

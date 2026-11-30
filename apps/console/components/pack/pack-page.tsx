@@ -110,7 +110,7 @@ export function PackPage({ section: requested }: { section: PackSectionId }) {
 	}, [section]);
 	const Body = PACK_SECTION_BODIES[section];
 	return (
-		<div data-testid="pack-page" className="flex min-h-dvh flex-col text-xs md:h-dvh">
+		<div data-testid="pack-page" className="flex min-h-app flex-col text-xs md:h-app">
 			<header className="wp-drag wp-lights-gutter flex shrink-0 items-center gap-3 border-b px-4 py-2 max-md:flex-wrap">
 				<h1 ref={heading} tabIndex={-1} className="flex items-center gap-1.5 text-sm font-semibold"><SettingsIcon className="size-3.5" aria-hidden />Pack</h1>
 				<span className={cn("flex min-w-0 items-center gap-1.5 truncate", TEXT[sum.tone])}>

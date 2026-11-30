@@ -136,7 +136,7 @@ export function EntryReaderPage({ id }: { id: string }) {
 export function EntryReaderView({ id, state, chrome = "full" }: { id: string; state: EntryReaderState; chrome?: "full" | "none" }) {
 	const entry = state.kind === "ready" ? state.entry : null;
 	return (
-		<div className={chrome === "none" ? "flex flex-col" : "flex h-dvh flex-col"} data-testid="entry-reader" data-entry={id} data-state={state.kind}>
+		<div className={chrome === "none" ? "flex flex-col" : "flex h-app flex-col"} data-testid="entry-reader" data-entry={id} data-state={state.kind}>
 			{chrome !== "none" && <TopBar>
 				<h1 className="min-w-0 truncate font-title text-3xl tracking-tight">{entry?.title ?? id}</h1>
 				<Link href={focusHref(`ent:${id}`)} className="ml-auto flex shrink-0 items-center text-xs text-muted-foreground underline underline-offset-2 max-md:min-h-11 max-md:min-w-11 max-md:justify-center" data-testid="entry-open-in-graph">

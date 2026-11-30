@@ -125,7 +125,7 @@ export function ContextTree({ wolf, items, phone = false, onClose, onLeave }: Pr
 					const i = list.indexOf(document.activeElement as HTMLElement);
 					list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
 				}}
-				className="max-h-[50dvh] min-h-0 overflow-y-auto overflow-x-hidden border-b px-1.5 py-1.5 outline-none"
+				className="max-h-vp-50 min-h-0 overflow-y-auto overflow-x-hidden border-b px-1.5 py-1.5 outline-none"
 			>
 				<div className="flex items-center gap-1.5 px-1 py-0.5 font-ui text-sm" style={{ color: sheet.color }}>
 					<WolfpackMark className="size-4 shrink-0" />

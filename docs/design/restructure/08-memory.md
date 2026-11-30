@@ -36,7 +36,7 @@ Problems:
 KbPort { nearest, lint, submit }
 ```
 
-- `nearest` finds close KB entries (a hint only).
+- `nearest` finds close KB entries (a hint only). It is the same search as the KB: `POST /v1/kb/search` on the hub, with the mirror's lexical search as the offline fallback (step 9).
 - `lint` checks a contribution.
 - `submit` sends it to the hub.
 
@@ -120,7 +120,7 @@ baseHash:           # hash of the entry it was written against
 diff:               # the proposed change
 ```
 
-Open for step 9 (Knowledge): whether `nearest` stays on the machine's mirror or becomes a hub route.
+`nearest` is settled (step 9): it is `POST /v1/kb/search` on the hub, with the mirror's lexical search as the offline fallback.
 
 ## 8. The work-topic rule
 
@@ -175,4 +175,4 @@ Settled by the owner on 2026-11-30:
 5. Graduation offline: the machine is needed only to start. Approval works offline.
 6. A `work:` topic is never promoted directly.
 7. Contributions carry `change`, `target`, `anchor`, and for updates `targets`, `baseHash` and `diff`.
-8. Memory is draft settled. Knowledge (step 9) decides where `nearest` runs.
+8. Memory is draft settled. `nearest` is the hub KB search, with the mirror as the offline fallback.

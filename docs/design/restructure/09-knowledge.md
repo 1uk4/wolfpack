@@ -100,7 +100,7 @@ The merge numbers come from today's tuning. The band decides about 74% of labell
 
 - `POST /v1/kb/search` on the hub is the first choice.
 - The mirror's lexical search is the fallback when the hub cannot be reached.
-- Open: step 8 left it to this step whether `nearest` (the hint used by Memory's distill) stays on the machine's mirror or becomes a hub route. The source for this step does not decide it. The natural fit is the same rule as search (hub first, mirror when offline), but the owner has not confirmed that.
+- `nearest`, the hint Memory's distill uses through `KbPort.nearest`, is this same search: `POST /v1/kb/search` on the hub, with the mirror's lexical search as the offline fallback. The owner settled this.
 
 ## 9. The mirror
 
@@ -140,8 +140,7 @@ Settled by the owner on 2026-11-30:
 6. Management is owner-only, with an audit (new work).
 7. All KB writes go through the store's writer queue.
 8. The settings defaults are today's tuning values.
-
-Still open: where `nearest` runs (section 8).
+9. `nearest` is the hub KB search, with the mirror as the offline fallback (section 8).
 
 ## 13. Unread
 

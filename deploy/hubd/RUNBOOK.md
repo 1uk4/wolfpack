@@ -143,7 +143,7 @@ systemctl is-active hubd || systemctl start hubd                        # 4. rol
 If only the unit is the problem (keep the new bundle), skip step 3 and run `systemctl restart hubd` after step 2. A hub caught in the start loop shows `activating`, not `active`, so `rollback` will not restart it; step 4 covers that.
 The other way round works: a notify-aware bundle under the old `Type=simple` unit runs fine, because without `NOTIFY_SOCKET` it sends nothing.
 
-## 5. Register, pair, go online (host `<mac-host>`, wolf `<wolf>`, domains personal, snapjack, wolfpack)
+## 5. Register, pair, go online (host `<mac-host>`, wolf `<wolf>`, domains personal, acme, wolfpack)
 workerd announces wolves by **name** (`<wolf>`), not by id (ddkyhT). Wolves must be registered, with their domains, before the Mac connects; order: domains → host → wolves → pair → workerd.
 
 1. A console (owner) token for the registry calls. On my-hub (single-use, 10 minutes):
@@ -155,9 +155,9 @@ A="Authorization: Bearer $TOKEN"; J='Content-Type: application/json'
 ```
 2. Register (each returns 201):
 ```
-for d in personal snapjack wolfpack; do curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/domains -d "{\"name\":\"$d\"}"; echo; done
+for d in personal acme wolfpack; do curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/domains -d "{\"name\":\"$d\"}"; echo; done
 curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/hosts  -d '{"name":"<mac-host>"}'
-curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/wolves -d '{"name":"<wolf>","host":"<mac-host>","domains":["personal","snapjack","wolfpack"]}'
+curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/wolves -d '{"name":"<wolf>","host":"<mac-host>","domains":["personal","acme","wolfpack"]}'
 curl -sS -H "$A" $H/v1/registry/wolves
 ```
 3. Pair the Mac (single-use code for exactly this host id). On my-hub:

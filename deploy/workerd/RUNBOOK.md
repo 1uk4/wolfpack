@@ -64,7 +64,7 @@ Order: host and wolf on the hub, then pair, then start. The admin token must nev
 H=http://<tailnet-ip>:3150; J='Content-Type: application/json'
 hubcurl() { curl -sS -H @<(printf 'Authorization: Bearer %s\n' "$(cat /root/hubd-admin.token)") -H "$J" "$@"; }
 hubcurl -X POST $H/v1/registry/hosts  -d '{"name":"my-hub"}'
-hubcurl -X POST $H/v1/registry/wolves -d '{"name":"alpha","host":"my-hub","domains":["personal","snapjack","wolfpack"]}'   # each 201
+hubcurl -X POST $H/v1/registry/wolves -d '{"name":"alpha","host":"my-hub","domains":["personal","acme","wolfpack"]}'   # each 201
 hubcurl $H/v1/registry/wolves
 CODE=$(runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind worker --host-id my-hub --data-dir /var/lib/hubd | sed -n 's/^pairing code: *\([A-Za-z0-9_-]*\).*/\1/p')   # single-use, 10 minutes
 [ "${#CODE}" -eq 16 ] || { echo "STOP: pairing code is ${#CODE} chars, expected 16 (base64url); do not continue, read it from the pair output by hand" >&2; false; }
@@ -81,7 +81,7 @@ ss -tnpe state established '( dport = :3150 )' | grep -E "users:\(\(\"node\"" | 
 ss -ltnp | grep ':7142'                                                                         # 127.0.0.1 only
 ps -o user= -p "$(systemctl show -p MainPID --value workerd)"                                   # workerd
 pgrep -u workerd -a . | wc -l                                                                   # 1: no wolfd children
-ls /var/lib/workerd-kb/domains; du -sh /var/lib/workerd-kb   # fills in (personal, snapjack, wolfpack)
+ls /var/lib/workerd-kb/domains; du -sh /var/lib/workerd-kb   # fills in (personal, acme, wolfpack)
 ```
 Alpha unchanged: `systemctl is-active <wolf-unit>` as recorded in B; exactly one Alpha process (`pgrep -u <wolf-unit> -af agent | wc -l`, same as before); `stat -c '%U:%G %a' /etc/wolfpack/workerd.env /var/lib/workerd/hub.json` is `root:root 600` and `workerd:workerd 600`. (A seccomp journal check proves little here: `SystemCallErrorNumber=EPERM` makes filtered calls fail quietly, so rely on the sandbox smoke test in E.)
 

@@ -31,7 +31,7 @@ when `dens/` exists, and sets `KB_BASE` only when `kb-base/` exists (otherwise `
 librarian is refused).
 
 `~/wolves/dev/{howler-dev,librarian-dev}/wolf.yaml` point at it with `sandbox: {root: ~/wolves/dev/sandbox}`. `howler-dev` has
-`extensions: [memory]`, the three real domains (`personal`, `snapjack`, `wolfpack`), `memory.defaultDomain: wolfpack` and
+`extensions: [memory]`, the three real domains (`personal`, `acme`, `wolfpack`), `memory.defaultDomain: wolfpack` and
 pi's consolidation defaults (trigger hybrid, 4h; threshold 20000, poolTarget 10000). `librarian-dev` is the same plus
 `memory.librarian: true` and `sweepInterval: 1m`. The bundles in `dens/<wolf>/extensions/` are built from this checkout by
 `wolfpack sandbox snapshot` / `add-wolf` / `install-extensions` (rerun after editing an extension).

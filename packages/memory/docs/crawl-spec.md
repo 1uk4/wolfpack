@@ -181,8 +181,8 @@ by high-confidence date; undated ones are held for content placement (§8).
 
 ```yaml
 # crawl-plan.yaml — deterministic, hand-editable
-domain: snapjack
-source: ~/wolves/_archive/old-kb-snapjack/snapjack
+domain: acme
+source: ~/wolves/_archive/old-kb-acme/acme
 currency: archived              # whole-crawl default; per-batch override
 status: draft                   # draft | ready  (run requires ready)
 exclude: ["**/.obsidian/**", "**/.stfolder/**"]

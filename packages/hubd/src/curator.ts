@@ -406,6 +406,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         writer,
         createEngine: curatorEngineFactory(o),
         leaseOwner: "none", // the hub lease is held by this curator for its whole life
+        idleBacklog: true, // only the hub spends LLM calls on the split backlog with nothing queued; wolves never do
         ...(o.getEmbedder ? { getEmbedder: o.getEmbedder } : o.embedUrl || o.embedModel ? { getEmbedder: () => { const env = resolveEmbedConfig(); return createEmbedder(deps.roots, { ...env, baseUrl: o.embedUrl ?? env.baseUrl, model: o.embedModel ?? env.model }); } } : {}),
         budgetMs: o.budgetMs,
         outerBudgetMs: o.outerBudgetMs,

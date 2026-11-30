@@ -752,6 +752,18 @@ describe("hub curator: ancestor repair", () => {
     await until(() => events.text().includes(seedId("alpha", 0)), "kb.changed names a moved entry"); // the ancestor split's own commit announces itself
   }, 30_000);
 
+  it("with no contributions at all, ticks still split an oversize section and the split is committed to the hub KB", async () => {
+    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 20 }) });
+    seed(dir); // the root holds 24 direct entries; the lane is empty
+    const events = followEvents(hub);
+    expect(await hub.runCuratorOnce()).toMatchObject({ outcome: "ran", processed: 0 });
+    expect(readSections(hub.roots).filter((s) => s.parent === "sec-wp-aaaaaa" && s.id !== "sec-wp-bbbbbb")).toHaveLength(3);
+    expect(sectionOf(dir, seedId("alpha", 0))).not.toBe("sec-wp-aaaaaa");
+    await until(() => events.text().includes(seedId("alpha", 0)), "kb.changed names a moved entry"); // the commit went through commitKb
+    expect(readFileSync(join(dir, "kb", "base", "domains", "wp", "_digest.json"), "utf8")).toContain(seedId("alpha", 0));
+    expect(await hub.runCuratorOnce()).toMatchObject({ outcome: "idle" }); // settled: nothing left to split
+  }, 30_000);
+
   it("a corrupt judged record is read as empty: nothing is judged, every ancestor is just recorded", async () => {
     const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40 }) });
     seed(dir);

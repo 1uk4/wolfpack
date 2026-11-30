@@ -54,7 +54,7 @@ async function start() {
   ids.forEach((id, i) => writeFileSync(join(eDir, `${id}.md`), `---\nid: ${id}\ntitle: ${id}\ndomain: wp\nsummary: axis${axisOf(i)} entry ${i}\nsection: sec-wp-root00\n---\n\n# ${id}\n\naxis${axisOf(i)} entry ${i}\n\nbody ${i}\n`));
   mkdirSync(join(dir, "sections"), { recursive: true });
   writeFileSync(join(dir, "sections", "_sections.json"), JSON.stringify([{ id: "sec-wp-root00", domain: "wp", parent: null, depth: 0, label: "root", title: "Root", centroid: [], memberCount: 27, childIds: [], summary: "r", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "x", updated: "x" }]));
-  const hub = await createHubServer({ dataDir: dir, port: 0, curator: { enabled: true, pollMs: 20, createEngine: () => engine, getEmbedder: () => embedder } });
+  const hub = await createHubServer({ dataDir: dir, port: 0, curator: { enabled: true, pollMs: 20, splitAbove: 1000, createEngine: () => engine, getEmbedder: () => embedder } }); // splitAbove: idle ticks would otherwise split the 27-entry root under the rebuild
   servers.push(hub);
   const post = (path: string, body: unknown, headers: Record<string, string> = OP) => fetch(hub.url + path, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   await post("/v1/registry/domains", { name: "wp" });

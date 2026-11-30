@@ -15,7 +15,7 @@
  * than entries pointing at a section that does not exist. `section:` line = membership, _sections.json = which
  * sections exist; the ledger is not folded on the live path.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { SECTION_TREE } from "@wolfpack/engine";
 import { entriesDir, ev, type KbRoots } from "../shared/index.js";
@@ -26,6 +26,7 @@ import {
 } from "./rebuild.js";
 import type { Partitioner, SplitCache } from "./llm-split.js";
 import type { EntryVector } from "./route.js";
+import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 import type { SweepWriter } from "./sweep-writer.js";
 import { DEFAULT_RULES, type TreeRules } from "./tree-rules.js";
 
@@ -41,6 +42,52 @@ export function splitDue(sec: Pick<Section, "keptDirectCount" | "depth">, direct
   const kept = sec.keptDirectCount;
   if (kept === undefined) return true;
   return direct >= kept + KEPT_REJUDGE_ENTRIES || direct >= kept * (1 + KEPT_REJUDGE_GROWTH);
+}
+
+/** Entry vectors without duplicates: `extra` (this tick's landings) wins over `base` (the cache) for the same entryId. */
+export function mergeVectors(base: EntryVector[], extra: EntryVector[]): EntryVector[] {
+  const byId = new Map<string, EntryVector>();
+  for (const v of [...base, ...extra]) byId.set(v.entryId, v);
+  return [...byId.values()];
+}
+
+const COUNT_TTL_MS = 10 * 60 * 1000;
+const YIELD_EVERY = 200;
+const counts = new Map<string, { mtime: number; at: number; byId: Map<string, number> }>();
+
+/** Forget the cached direct counts of a domain (after this process rewrote its entries). */
+export function invalidateDirectCounts(roots: KbRoots, domain: string): void {
+  counts.delete(`${roots.kbBase}|${domain}`);
+}
+
+/**
+ * Direct (ungrouped) entry count per section id of a domain, read from the entry cache without loading vectors. The result is reused
+ * while the entries dir mtime is unchanged (10 min at most): the sweep and the curator write entries by atomic rename, which changes
+ * the dir mtime; an in-place edit of a `section:` line would not, which the TTL bounds. Yields to the event loop every 200 files.
+ */
+export async function directCounts(roots: KbRoots, domain: string): Promise<Map<string, number>> {
+  const dir = entriesDir(roots, domain);
+  const key = `${roots.kbBase}|${domain}`;
+  let m = 0;
+  try { m = statSync(dir).mtimeMs; } catch { /* no dir */ }
+  const hit = counts.get(key);
+  if (hit && hit.mtime === m && Date.now() - hit.at < COUNT_TTL_MS) return hit.byId;
+  const byId = new Map<string, number>();
+  if (existsSync(dir)) {
+    let i = 0;
+    for (const f of listEntryFiles(dir)) {
+      if (++i % YIELD_EVERY === 0) await new Promise<void>((r) => setImmediate(r));
+      if (f.startsWith(".")) continue;
+      try {
+        const e = readEntryCached(join(dir, f));
+        if (!e || e.group()) continue;
+        const sec = String(e.fields.section ?? "");
+        if (sec) byId.set(sec, (byId.get(sec) ?? 0) + 1);
+      } catch { continue; }
+    }
+  }
+  counts.set(key, { mtime: m, at: Date.now(), byId });
+  return byId;
 }
 
 export interface SplitOneDeps {
@@ -70,12 +117,25 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
   const rules = deps.rules ?? DEFAULT_RULES;
   const skipped: SplitOneResult = { outcome: "skipped", created: [], sections: deps.sections };
   const domainsRoot = join(roots.kbBase, "domains");
+  // Cheap due-check first (counts only): the full-domain reads below run only when a judgement is actually due.
+  const live = deps.sections.find((s) => String(s.id) === sectionId && String(s.domain) === domain);
+  if (!live || !splitDue(live, (await directCounts(roots, domain)).get(sectionId) ?? 0, rules)) return skipped;
   const grouped = loadGrouped(domainsRoot, domain);
   const all = loadRebuildEntries(domainsRoot, domain, deps.vectors);
   const entries = all.filter((e) => !grouped.has(e.id)); // grouped entries follow their holder and take no part in judging
   const start = currentTreeStart(deps.sections, entries, domain);
   const sec = start?.sections.find((s) => String(s.id) === sectionId);
   if (!start || !sec) return skipped;
+  // Crash recovery: a previous split wrote its children to _sections.json but died before moving the entries. Those children are
+  // empty leaves of this section; drop them so this split does not add a second set next to them.
+  const used = new Set(start.assignment.values());
+  const hasKids = new Set(start.sections.map((s) => String(s.parent ?? "")));
+  const stale = new Set(start.sections.filter((s) => String(s.parent ?? "") === sectionId && !used.has(String(s.id)) && !hasKids.has(String(s.id))).map((s) => String(s.id)));
+  if (stale.size) {
+    start.sections = start.sections.filter((s) => !stale.has(String(s.id)));
+    sec.childIds = (sec.childIds ?? []).filter((c) => !stale.has(String(c)));
+    notify?.(`sweep: dropped ${stale.size} empty child section(s) of ${sectionId} left by an interrupted split`);
+  }
   const direct = [...start.assignment.values()].filter((s) => s === sectionId).length;
   if (!splitDue(sec, direct, rules)) return skipped;
 
@@ -92,12 +152,12 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
   if (created.length) {
     const { rejected } = await labelNewSections(start, vec, byEntry, domain, sectionId, created, namer, rules, notify);
     for (const r of rejected) notify?.(`sweep split of ${sectionId}: ${r.reason}`);
-    const live = new Set(start.sections.map((s) => String(s.id)));
-    final = created.filter((c) => live.has(c));
+    const liveIds = new Set(start.sections.map((s) => String(s.id)));
+    final = created.filter((c) => liveIds.has(c));
   }
   const parent = start.sections.find((s) => String(s.id) === sectionId)!;
   if (!final.length) {
-    if (!kept && !created.length) return skipped; // the rule made no verdict (e.g. depth)
+    if (!kept && !created.length) { notify?.(`sweep: no split verdict for ${sectionId} (${direct})`); return skipped; } // the rule made no verdict (e.g. depth)
     outcome = "kept"; // judged and kept whole, or every child folded back
     parent.keptDirectCount = direct;
   } else {
@@ -124,6 +184,7 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
     const text = withSectionLine(raw, section);
     if (text !== raw) await writer.patchEntry(roots, domain, id, text);
   }
+  invalidateDirectCounts(roots, domain);
   notify?.(`sweep: split ${sectionId} (${direct}) into ${final.length} sections, ${changed.length} entries moved`);
   return { outcome, created: final, sections: next };
 }

@@ -125,6 +125,8 @@ export interface SweepContext {
   namer?: Namer;
   splitCache?: SplitCache;
   splitRules?: TreeRules;
+  /** Clock (ms) for the split-failure expiry; tests inject it. */
+  now?: () => number;
 }
 
 /** One contribution the sweep could not commit, with a human-readable reason. */
@@ -381,14 +383,15 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
 
   // Backlog step (sweep-backlog.ts): split ONE oversized section per tick. A settled KB costs a few stat() calls.
   // `own` = the caller's in-memory tree and extra vectors (the placement path); the idle path reads them itself.
-  const backlog = async (own?: { sections: Section[]; extra: EntryVector[] }): Promise<{ sections?: Section[]; splitDomain?: string }> => {
+  const backlog = async (own?: { sections: Section[]; extra: EntryVector[]; landings: Array<{ domain: string; sectionId: string }> }): Promise<{ sections?: Section[]; splitDomain?: string }> => {
     if (ctx.signal?.aborted) return {};
     try {
       return await settleBacklog({
-        roots, sections: own?.sections, rules: ctx.splitRules, notify: ctx.notify, onSplitDue: ctx.onSplitDue,
+        roots, sections: own?.sections, rules: ctx.splitRules, notify: ctx.notify, onSplitDue: ctx.onSplitDue, now: ctx.now,
+        landings: own?.landings, extraVectors: own?.extra,
         readSections: () => readSections(roots),
         makeDeps: async () => ({
-          roots, writer: w, vectors: [...(await ctx.loadEntryVectors()), ...(own?.extra ?? [])], rules: ctx.splitRules,
+          roots, writer: w, vectors: await ctx.loadEntryVectors(), rules: ctx.splitRules,
           namer: ctx.namer ?? engineNamer(ctx.engine), partitioner: ctx.partitioner ?? enginePartitioner(ctx.engine),
           cache: ctx.splitCache ?? fileSplitCache(join(roots.denLocal, "split-cache.json")), notify: ctx.notify,
         }),
@@ -1163,28 +1166,13 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     }
   }
 
-  // ── SPLIT (rebuild's split rule on the landing section): at most ONE section split per tick; never fails the sweep ──
+  // ── SPLIT: ONE judgement per tick, landing sections first, then the backlog (sweep-backlog.ts); never fails the sweep ──
   let splitDone = false;
-  if (landings.length > 0 && !ctx.signal?.aborted) {
-    try {
-      const rules = ctx.splitRules;
-      const deps = {
-        roots, writer: w, sections, vectors: [...entryVectors, ...landings.map((l) => l.vector)], rules,
-        namer: ctx.namer ?? engineNamer(ctx.engine), partitioner: ctx.partitioner ?? enginePartitioner(ctx.engine),
-        cache: ctx.splitCache ?? fileSplitCache(join(roots.denLocal, "split-cache.json")), notify: ctx.notify,
-      };
-      for (const l of landings) {
-        const r = await splitOneSection({ ...deps, sections }, l.domain, l.sectionId);
-        sections = r.sections;
-        if (r.outcome === "split") { splitDone = true; touchedDomains.add(l.domain); break; } // one split per tick
-      }
-    } catch (err) {
-      ctx.notify?.(`sweep: section split failed (skipped): ${cleanError(err)}`);
-    }
-  }
-  // No landing split: settle the backlog (the next oversized section anywhere), still at most one split per tick.
-  if (!splitDone && !ctx.signal?.aborted) {
-    const r = await backlog({ sections, extra: landings.map((l) => l.vector) });
+  if (!ctx.signal?.aborted) {
+    const r = await backlog({
+      sections, extra: landings.map((l) => l.vector),
+      landings: landings.map((l) => ({ domain: l.domain, sectionId: l.sectionId })),
+    });
     if (r.sections) sections = r.sections;
     if (r.splitDomain) { splitDone = true; touchedDomains.add(r.splitDomain); }
   }

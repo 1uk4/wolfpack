@@ -473,7 +473,7 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
 }
 
 /** Members of a section removed from the tree go back to `parent` as direct entries. */
-function foldBack(plan: RebuildPlan, t: Tree, parent: Section, k: Section): void {
+function foldBack(plan: LabelPlan, t: Tree, parent: Section, k: Section): void {
   for (const id of t.descendantIds(String(k.id))) {
     for (const [e, s] of plan.state.assignment) if (s === id) plan.state.assignment.set(e, String(parent.id));
     t.remove(id);
@@ -557,8 +557,11 @@ function reuseOldSections(plan: RebuildPlan, t: Tree, oldSections: Section[], en
   }
 }
 
+/** The parts of a RebuildPlan the labelling pass reads and writes (labelNewSections builds just these for a sweep split). */
+type LabelPlan = Pick<RebuildPlan, "domain" | "state" | "rejected" | "leftovers" | "splitChildren" | "unnamed" | "reused" | "noSubject" | "labelKept" | "initialTitles">;
+
 async function labelTree(
-  plan: RebuildPlan, t: Tree, byEntry: Map<string, RebuildEntry>, namer: Namer, rules: TreeRules,
+  plan: LabelPlan, t: Tree, byEntry: Map<string, RebuildEntry>, namer: Namer, rules: TreeRules,
   notify?: (m: string) => void,
 ): Promise<void> {
   const maxDepth = Math.max(0, ...plan.state.sections.map((s) => s.depth));
@@ -650,7 +653,7 @@ async function labelTree(
   await labelGroup(t.st.sections.filter((s) => s.parent === null), null);
 }
 
-function rootTitleId(plan: RebuildPlan, id: string): string {
+function rootTitleId(plan: LabelPlan, id: string): string {
   let cur = plan.state.sections.find((s) => String(s.id) === id);
   for (let g = 0; cur && cur.parent && g < 64; g++) cur = plan.state.sections.find((s) => String(s.id) === String(cur!.parent));
   return cur ? String(cur.id) : id;
@@ -842,13 +845,13 @@ export async function labelNewSections(
   parentId: string, newIds: string[], namer: Namer, rules: TreeRules = DEFAULT_RULES, notify?: (m: string) => void,
 ): Promise<{ rejected: RejectedSplit[]; unnamed: string[] }> {
   const fresh = new Set(newIds);
-  const plan = {
+  const plan: LabelPlan = {
     domain, state, rejected: [] as RejectedSplit[], leftovers: new Map<string, string[]>(),
     splitChildren: new Map(newIds.map((c) => [c, parentId] as [string, string])), unnamed: [] as string[],
     reused: new Set<string>(), noSubject: new Set<string>(),
     labelKept: new Set(state.sections.map((s) => String(s.id)).filter((id) => !fresh.has(id))),
     initialTitles: new Map(state.sections.filter((s) => fresh.has(String(s.id)) && s.title).map((s) => [String(s.id), s.title] as [string, string])),
-  } as unknown as RebuildPlan;
+  };
   const t = new Tree(state, vec, domain);
   await labelTree(plan, t, entries, namer, rules, notify);
   return { rejected: plan.rejected, unnamed: plan.unnamed };

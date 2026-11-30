@@ -10,7 +10,8 @@ import { readSections, writeSections, sectionsFile } from "./sections.js";
 import type { Namer } from "./rebuild.js";
 import type { Partitioner } from "./llm-split.js";
 import type { EntryVector } from "./route.js";
-import { BACKLOG_STALL_TICKS } from "./sweep-backlog.js";
+import { BACKLOG_MAX_FAILURES, BACKLOG_FAILURE_TTL_MS } from "./sweep-backlog.js";
+import { mergeVectors } from "./sweep-split.js";
 
 const ROOT = "sec-personal-aaaaaa";
 const vecFor = (id: string): number[] => {
@@ -122,15 +123,60 @@ describe("sweep settles the KB backlog by itself", () => {
     expect(calls).toBe(0);
   });
 
-  it("alerts that a rebuild is due only after the sweep failed to settle an oversized section for several ticks, once", async () => {
+  // A judgement that throws (here: the embedder is down while the split loads vectors); a failing partitioner falls back to k-means instead.
+  const down = { loadEntryVectors: async (): Promise<EntryVector[]> => { calls++; throw new Error("embedder down"); } };
+  const dueNotes = (notes: string[]) => notes.filter((m) => /a rebuild is due/.test(m));
+
+  it("a section kept whole by a verdict never triggers the rebuild-is-due alert", async () => {
+    seed(["a", "b", "c"], 10); // 30 direct entries, the partitioner finds no groups
+    const notes: string[] = [];
+    const hook: unknown[] = [];
+    for (let i = 0; i < 6; i++) await tick(keepWhole, { notify: (m: string) => notes.push(m), onSplitDue: (...a: unknown[]) => void hook.push(a) });
+    expect(count()).toBe(1);
+    expect(dueNotes(notes)).toHaveLength(0);
+    expect(hook).toEqual([]);
+  });
+
+  it("alerts that a rebuild is due once, when a section's judgement has failed BACKLOG_MAX_FAILURES times", async () => {
     seed(["a", "b", "c"], 12);
     const notes: string[] = [];
     const hook: [string, { id: string; count: number }[]][] = [];
-    const run = () => tick(keepWhole, { notify: (m: string) => notes.push(m), onSplitDue: (d: string, s: { id: string; count: number }[]) => void hook.push([d, s]) });
-    for (let i = 0; i < BACKLOG_STALL_TICKS - 1; i++) await run();
-    expect(notes.filter((m) => /a rebuild is due/.test(m))).toHaveLength(0);
+    const run = () => tick(partitioner, { ...down, notify: (m: string) => notes.push(m), onSplitDue: (d: string, s: { id: string; count: number }[]) => void hook.push([d, s]) });
+    for (let i = 0; i < BACKLOG_MAX_FAILURES - 1; i++) await run();
+    expect(dueNotes(notes)).toHaveLength(0);
     for (let i = 0; i < 3; i++) await run();
-    expect(notes.filter((m) => /a rebuild is due/.test(m))).toHaveLength(1);
+    expect(dueNotes(notes)).toHaveLength(1);
     expect(hook).toEqual([["personal", [{ id: ROOT, count: 36 }]]]);
+  });
+
+  it("a failed section is judged again once the failure has expired (transient LLM outage)", async () => {
+    seed(["a", "b", "c"], 12);
+    let now = 1_000_000;
+    for (let i = 0; i < BACKLOG_MAX_FAILURES + 1; i++) await tick(partitioner, { ...down, now: () => now });
+    const afterFailures = calls;
+    await tick(partitioner, { now: () => now });
+    expect(calls).toBe(afterFailures); // still skipped inside the TTL
+    expect(count()).toBe(1);
+    now += BACKLOG_FAILURE_TTL_MS + 1;
+    await tick(partitioner, { now: () => now });
+    expect(count()).toBe(4);
+  });
+
+  it("crash after the _sections.json write: the next tick does not create a second set of children", async () => {
+    seed(["a", "b", "c"], 12);
+    const root = readSections(roots)[0];
+    const orphan = (id: string) => ({ ...root, id, parent: ROOT, depth: 1, label: id, title: id, memberCount: 0, childIds: [] }) as unknown as Section;
+    writeSections(roots, [root, orphan("sec-personal-orph01"), orphan("sec-personal-orph02"), orphan("sec-personal-orph03")]);
+    await tick(partitioner);
+    const after = readSections(roots);
+    expect(after).toHaveLength(4); // root + one set of three children, not six
+    expect(after.filter((s) => s.parent === ROOT)).toHaveLength(3);
+  });
+});
+
+describe("mergeVectors", () => {
+  it("lists an entry once, the extra (this tick's landing) vector winning over the cached one", () => {
+    const v = (entryId: string, x: number): EntryVector => ({ entryId, canonicalId: entryId, domain: "personal", vector: [x] });
+    expect(mergeVectors([v("e1", 1), v("e2", 1)], [v("e2", 9), v("e3", 9)]).map((e) => [e.entryId, e.vector[0]])).toEqual([["e1", 1], ["e2", 9], ["e3", 9]]);
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Empty, ErrorState, Loading } from "@/components/states/states";
 import { ChevronLeftIcon, ChevronRightIcon, ChevronsLeftIcon, ChevronsRightIcon, InfoIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -413,9 +414,9 @@ function TopicsSection({ wolf }: { wolf: string }) {
 			<SectionHeading label="Topics" info={SECTION_INFO.topics} />
 			{topics && topics.topics.length > 0 && <p className="mb-1 text-[11px] text-muted-foreground" data-testid="memory-topics-header">{topicsHeader(topics)}</p>}
 			{topics === null ? (
-				<p className="text-xs text-muted-foreground">{error ? `Topics unavailable: ${error}` : "Loading…"}</p>
+				error ? <ErrorState>Topics unavailable: {error}</ErrorState> : <Loading />
 			) : topics.topics.length === 0 ? (
-				<p className="text-xs text-muted-foreground">No session topics.</p>
+				<Empty>No session topics.</Empty>
 			) : (
 				<ul className="flex min-w-0 flex-col gap-1">
 					{sortedTopics(topics.topics).map((t) => {
@@ -530,9 +531,9 @@ export function ObservationsSection({ wolf, observations }: {
 			{workApiWarning(observations.blocked) ? <p className="rounded bg-amber-50 px-1.5 py-1 text-[11px] text-amber-700" data-testid="memory-obs-work-api-warning">{workApiWarning(observations.blocked)}</p> : null}
 			{pendingWarning(observations.pending) ? <p className="rounded bg-amber-50 px-1.5 py-1 text-[11px] text-amber-700" data-testid="memory-obs-pending-warning">{pendingWarning(observations.pending)}</p> : null}
 			{tree === null ? (
-				<p className="text-xs text-muted-foreground" data-testid="memory-obs-state">{observations.error ? `Observations unavailable: ${observations.error}` : "Loading…"}</p>
+				observations.error ? <ErrorState data-testid="memory-obs-state">Observations unavailable: {observations.error}</ErrorState> : <Loading data-testid="memory-obs-state" />
 			) : empty ? (
-				<p className="text-xs text-muted-foreground">No pending observations.</p>
+				<Empty>No pending observations.</Empty>
 			) : (
 				<ul className="flex min-w-0 flex-col gap-1" data-testid="memory-obs-groups">
 					{showDen ? item("den", DEN_GROUP, "Den", den!.pending, { den: true, divider: workCount > 0 }) : null}
@@ -582,7 +583,7 @@ function NodeDetail({ wolf, id, label, version, onBack }: { wolf: string; id: st
 				<span className="min-w-0 break-words">{label}</span>
 			</button>
 			{node === null ? (
-				<p className="text-xs text-muted-foreground" data-testid="memory-obs-state">{error ? `Observations unavailable: ${error}` : "Loading…"}</p>
+				error ? <ErrorState data-testid="memory-obs-state">Observations unavailable: {error}</ErrorState> : <Loading data-testid="memory-obs-state" />
 			) : (
 				<ul className="flex min-w-0 flex-col gap-2" data-testid="memory-obs-items" data-group={id}>
 					{node.pending.map((o) => (

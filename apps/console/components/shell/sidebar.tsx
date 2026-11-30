@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes } from "react";
+import { Empty, Loading } from "@/components/states/states";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, HomeIcon, MoonIcon, NetworkIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon } from "lucide-react";
@@ -1107,11 +1108,11 @@ export function SessionsSidebar() {
 					}}
 				>
 					{shown === null ? (
-						<div className="px-2 py-4 text-xs text-muted-foreground">Loading…</div>
+						<Loading as="div" className="px-2 py-4" />
 					) : shown.length === 0 && (searching || roster.length === 0) ? (
-						<div className="px-2 py-4 text-xs text-muted-foreground">
+						<Empty as="div" className="px-2 py-4">
 							{query.trim() ? "No sessions match." : "No sessions yet."}
-						</div>
+						</Empty>
 					) : (
 						[
 							...(parts!.pinned.length > 0 || prefs.pinned.some((n) => roster.some((w) => w.name === n && !homeWolves.has(n)))

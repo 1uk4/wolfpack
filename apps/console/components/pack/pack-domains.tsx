@@ -7,6 +7,7 @@
  * dev: ?packFixture=domains | domains-delete-subscribed | domains-hub-down | domains-duplicate (components/pack/pack-domains-fixtures.ts).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Empty, Loading } from "@/components/states/states";
 import { cn } from "@/lib/utils";
 
 interface Domain {
@@ -81,8 +82,8 @@ export function DomainsTab() {
 		<div data-testid="pack-domains" className="flex flex-col gap-3">
 			<AddForm call={call} onDone={load} />
 			{loadError && <p data-testid="pack-domains-load-error" className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-red-700 dark:text-red-300">{loadError}</p>}
-			{rows === null && !loadError && <p className="text-muted-foreground">Loading domains…</p>}
-			{rows?.length === 0 && <p className="text-muted-foreground">No domains yet.</p>}
+			{rows === null && !loadError && <Loading size="inherit">Loading domains…</Loading>}
+			{rows?.length === 0 && <Empty size="inherit">No domains yet.</Empty>}
 			<ul className="flex flex-col gap-1.5">
 				{rows?.map((d) => <DomainRow key={d.name} domain={d} call={call} onDone={load} />)}
 			</ul>

@@ -2,6 +2,7 @@
 
 /** A KB entry PAGE (/kb/entry/[id]): breadcrumb, frontmatter facts, body with live wikilinks, related + backlinks. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Loading } from "@/components/states/states";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRightIcon } from "lucide-react";
@@ -144,7 +145,7 @@ export function EntryReaderView({ id, state, chrome = "full" }: { id: string; st
 			</TopBar>}
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				<div className="mx-auto max-w-3xl px-6 py-8">
-					{state.kind === "loading" && <p className="text-sm text-muted-foreground">Loading…</p>}
+					{state.kind === "loading" && <Loading size="sm" />}
 					{state.kind === "unavailable" && (
 						<p className="text-sm text-muted-foreground" role="status">
 							The knowledge base is unavailable: no wolf can read it right now.

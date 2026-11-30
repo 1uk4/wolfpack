@@ -6,6 +6,7 @@
  * wraps it in a small modal and fetches /api/release-notes?tag=. The update notice uses it, and What's New on open can reuse the dialog.
  */
 import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { Loading } from "@/components/states/states";
 import { XIcon } from "lucide-react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { InertImage, mdComponents } from "@/components/shell/md-blocks";
@@ -41,7 +42,7 @@ export function useReleaseNotes(tag: string | null): NotesState {
 }
 
 export function ReleaseNotesView({ state, fallbackUrl }: { state: NotesState; fallbackUrl?: string | null }) {
-	if (state === "loading") return <p data-testid="release-notes-loading" className="text-xs text-muted-foreground">Loading release notes…</p>;
+	if (state === "loading") return <Loading data-testid="release-notes-loading">Loading release notes…</Loading>;
 	const url = state === "missing" ? fallbackUrl : state.url || fallbackUrl;
 	return (
 		<div data-testid="release-notes" className="text-sm">

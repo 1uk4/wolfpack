@@ -2,6 +2,7 @@
 
 /** A session topic as its own page (/wolf/<wolf>/memory/topic/<id>): frontmatter block, markdown body, Promote and Keep local. */
 import { useCallback, useEffect, useState } from "react";
+import { ErrorState, Loading } from "@/components/states/states";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { KbMarkdown } from "@/components/kb/kb-markdown";
@@ -90,8 +91,8 @@ function TopicPageBody({ wolf, id }: { wolf: string; id: string }) {
 			</TopBar>
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				<div className="mx-auto min-w-0 max-w-3xl px-4 py-6 md:px-6 md:py-8">
-					{error && <p className="text-sm text-destructive" role="alert">Could not load this topic: {error}</p>}
-					{!error && body === null && <p className="text-sm text-muted-foreground">Loading…</p>}
+					{error && <ErrorState size="sm" tone="destructive">Could not load this topic: {error}</ErrorState>}
+					{!error && body === null && <Loading size="sm" />}
 					{row && <TopicFacts topic={row} />}
 					{row && (
 						<div className="mb-6 flex flex-wrap items-center gap-2" data-testid="topic-actions">

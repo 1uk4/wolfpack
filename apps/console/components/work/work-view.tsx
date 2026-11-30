@@ -16,6 +16,7 @@
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Empty, ErrorState, Loading } from "@/components/states/states";
 import { ZC } from "@/lib/z-layers";
 import { ChevronDownIcon, ChevronRightIcon, ClockIcon, ChevronUpIcon, PanelRightOpenIcon, SearchIcon } from "lucide-react";
 import { TopBar } from "@/components/shell/top-bar";
@@ -812,19 +813,17 @@ export function WorkList({ client: injected, graduate: injectedGraduate, undoMs 
 							<span aria-hidden className={COLS.open} />
 						</div>
 						{load.state === "loading" && (
-							<div data-testid="work-loading" className="px-4 pt-3 text-xs text-muted-foreground">
-								Loading work…
-							</div>
+							<Loading as="div" data-testid="work-loading" className="px-4 pt-3">Loading work…</Loading>
 						)}
 						{load.state === "error" && (
-							<div data-testid="work-error" className="px-4 pt-3 text-xs text-muted-foreground">
+							<ErrorState as="div" data-testid="work-error" className="px-4 pt-3">
 								Work is unavailable: {load.message}
-							</div>
+							</ErrorState>
 						)}
 						{table && table.groups.length === 0 && (
-							<div data-testid="work-empty" className="px-4 pt-3 text-xs text-muted-foreground">
+							<Empty as="div" data-testid="work-empty" className="px-4 pt-3">
 								{query.trim() ? "No matching work." : "No work in this domain."}
-							</div>
+							</Empty>
 						)}
 						{table?.groups.map((g) => (
 							<GroupView key={g.key} group={g} ctx={ctx} />

@@ -31,6 +31,7 @@ tester.run("small-tap-target", plugin.rules["small-tap-target"], {
 		{ code: `const a = <button className="relative size-9 before:absolute before:-inset-[5px]">x</button>;` },
 		{ code: `const a = <button className="h-7 w-7 min-h-11 min-w-11">x</button>;` },
 		{ code: `const a = <button className="h-7 w-full">x</button>;` },
+		{ code: `const a = <button className="h-4.5 w-8 max-md:h-11 max-md:w-12">x</button>;` },
 		{ code: `const a = <div className="size-6" />;` },
 		{ code: `const a = <button className={cn("flex size-7", open && "max-md:size-11")}>x</button>;` },
 	],

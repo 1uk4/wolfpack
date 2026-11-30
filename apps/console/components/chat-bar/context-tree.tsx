@@ -111,6 +111,7 @@ export function ContextTree({ wolf, items, phone = false, onClose, onLeave }: Pr
 	const guide = "ml-2 border-l border-border pl-4"; // 16px of indent per level
 	return (
 		<div className={cn(reveal, shown ? "grid-rows-[1fr]" : "grid-rows-[0fr]", phone && "min-h-0")} data-testid="den-sheet-reveal">
+			{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children */}
 			<div
 				ref={ref}
 				role="dialog"

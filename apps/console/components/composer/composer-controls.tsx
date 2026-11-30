@@ -142,6 +142,7 @@ export function ComposerControls({
 					</MenuShell>
 				)}
 			</div>
+			{/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- the label wraps a role=switch button, which jsx-a11y does not know as a control */}
 			<label className="flex items-center gap-1.5 text-muted-foreground" title="task_done ships without asking in this thread">
 				<span className="max-md:hidden">Auto-ship</span><span className="md:hidden">Auto</span>
 				<Toggle checked={settings.autoShip} onChange={(next) => onChange({ autoShip: next })} label="Auto-ship" />

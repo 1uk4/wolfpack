@@ -241,6 +241,7 @@ export function MenuShell({
 		);
 	}
 	return createPortal(
+		// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- click only stops propagation or mirrors a keyboard path on an inner control
 		<div
 			ref={menuRef}
 			data-testid={testid}

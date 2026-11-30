@@ -710,6 +710,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 		return (
 			<>
 			{asSheet && <button type="button" tabIndex={-1} aria-label="Close chat" data-testid="bar-sheet-backdrop" onClick={() => setSheet(false)} className={`fixed inset-0 ${ZC.chatBackdrop} bg-black/40`} />}
+			{/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- click only stops propagation or mirrors a keyboard path on an inner control */}
 			<div
 				ref={wrapRef}
 				data-testid="chat-bar"

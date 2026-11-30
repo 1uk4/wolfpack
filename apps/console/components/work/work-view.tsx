@@ -282,7 +282,7 @@ function AssigneeCell({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 	const id = row.id;
 	const others = a.wolves.filter((w) => w !== row.assignee);
 	return (
-		<span className={`${COLS.assignee} flex min-w-0 items-center`} onClick={(e) => e.stopPropagation()}>
+		<span role="presentation" className={`${COLS.assignee} flex min-w-0 items-center`} onClick={(e) => e.stopPropagation()}>
 			<button
 				ref={btn}
 				type="button"
@@ -351,6 +351,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 	const draggable = !!mv && !!row.id && !mv.busy.has(row.id) && mv.options(row.id).length > 0;
 	return (
 		<>
+			{/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- click only stops propagation or mirrors a keyboard path on an inner control */}
 			<div
 				data-testid={`work-row-${row.key}`}
 				data-kind={row.kind}
@@ -378,6 +379,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 					e.preventDefault();
 					activate();
 				}}
+				// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable only while it acts as a button (roving skipped/row state)
 				tabIndex={hasKids || row.id ? 0 : undefined}
 				aria-expanded={hasKids ? open : undefined}
 				style={{ height: rowHeight(row), paddingLeft: INDENT_PX[row.depth] + (row.depth > 0 ? ctx.gutter : 0) }}
@@ -394,7 +396,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 								e.stopPropagation();
 								onToggle(row.key);
 							}}
-							className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+							className="hit-area flex size-3.5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
 						>
 							{open ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
 						</button>
@@ -411,7 +413,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 						<AssignError row={row} ctx={ctx} />
 					</span>
 					{/* Only a ready feature (or one with a job in flight) shows the button; why a feature is not ready is the stage cell's tooltip. */}
-					<span className="inline-flex shrink-0" onClick={(e) => e.stopPropagation()}>
+					<span role="presentation" className="inline-flex shrink-0" onClick={(e) => e.stopPropagation()}>
 					{row.id && ctx.pendingApproval?.has(row.id) ? (
 						<button
 							type="button"
@@ -455,7 +457,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 								e.stopPropagation();
 								onSelect(row.id, e);
 							}}
-							className="flex size-6 shrink-0 items-center justify-center gap-1 rounded-md border border-border/70 text-[11px] text-muted-foreground transition-colors hover:text-foreground md:w-auto md:px-1.5"
+							className="hit-area flex size-6 shrink-0 items-center justify-center gap-1 rounded-md border border-border/70 text-[11px] text-muted-foreground transition-colors hover:text-foreground md:w-auto md:px-1.5"
 						>
 							<PanelRightOpenIcon className="size-3.5" />
 							<span className="max-md:hidden">Open</span>
@@ -800,6 +802,7 @@ export function WorkList({ client: injected, graduate: injectedGraduate, undoMs 
 											Assignee
 										</span>
 									)}
+									{/* eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-sort on a sortable column-header button */}
 									<button
 										type="button"
 										data-testid={`work-sort-${h.col}`}

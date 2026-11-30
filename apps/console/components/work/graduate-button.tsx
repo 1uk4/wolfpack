@@ -84,7 +84,7 @@ export function GraduateButton({ itemId, assignee, via, title, client, onDone, t
 	const label = busy ? "Preparing…" : job?.phase === "ready" ? "Review" : job?.phase === "error" ? "Retry" : "Graduate";
 	const shown = error ?? (job?.phase === "error" ? job.message : null);
 	return (
-		<span className="relative inline-flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
+		<span role="presentation" className="relative inline-flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
 			{threadRunning ? (
 				<Hint label={THREAD_RUNNING_LABEL}>
 					<span className="inline-flex">

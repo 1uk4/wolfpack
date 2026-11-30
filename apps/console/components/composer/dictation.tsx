@@ -1081,7 +1081,7 @@ export function InlineMic({ targetKey: key, onClaim, className }: { targetKey: s
 					data-testid="inline-mic"
 					data-listening={listening || undefined}
 					className={cn(
-						"flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground",
+						"hit-area flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground",
 						listening && "bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive",
 						anyStopping && "cursor-default",
 						className,

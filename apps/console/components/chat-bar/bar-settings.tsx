@@ -94,6 +94,7 @@ function SettingsMenu({ wolf, slug, phone, onClose, extra }: { wolf: string; slu
 	return (
 		<>
 			{phone && <button type="button" tabIndex={-1} aria-label="Close settings" data-testid="bar-settings-backdrop" onClick={onClose} className={`fixed inset-0 ${ZC.chatSheet} bg-black/40 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200`} />}
+			{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children */}
 			<div
 				ref={dialog}
 				role="dialog"
@@ -114,6 +115,7 @@ function SettingsMenu({ wolf, slug, phone, onClose, extra }: { wolf: string; slu
 					</p>
 				) : (
 					// The whole row is the hit target: a click on the words flips the switch.
+					// eslint-disable-next-line jsx-a11y/label-has-associated-control -- the label wraps a role=switch button, which jsx-a11y does not know as a control
 					<label className={cn(row, "cursor-pointer hover:bg-muted/60")}>
 						<span className="min-w-0 flex-1 truncate">Auto-ship tasks</span>
 						<Toggle checked={settings.autoShip} disabled={!loaded} onChange={(next) => void change({ autoShip: next })} label="Auto-ship tasks" title="task_done ships without asking in this thread" />

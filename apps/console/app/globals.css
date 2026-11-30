@@ -637,6 +637,21 @@ body {
 .wp-swap-in {
 	animation: wp-swap-in 180ms ease-out;
 }
+/* hit-area: an invisible 44px tap target centred on a small control. The visual size is untouched; the lint rule console-a11y/small-tap-target accepts it. */
+:where(.hit-area:not(.absolute, .fixed, .sticky)) {
+	position: relative;
+}
+.hit-area::before {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	min-width: 44px;
+	min-height: 44px;
+	width: 100%;
+	height: 100%;
+	transform: translate(-50%, -50%);
+}
 .wp-send-label {
 	overflow: hidden;
 	animation: wp-send-narrow 180ms ease-out;

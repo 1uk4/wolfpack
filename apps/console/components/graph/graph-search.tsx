@@ -107,6 +107,7 @@ function RowIcon({ row }: { row: SearchRow }) {
 
 function ResultRow({ row, query, active, id, onPick, onHover }: { row: SearchRow; query: string; active: boolean; id: string; onPick: () => void; onHover: () => void }) {
 	return (
+		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- click only stops propagation or mirrors a keyboard path on an inner control; the focusable options inside carry the keyboard path
 		<div
 			id={id}
 			role="option"
@@ -209,7 +210,7 @@ export function GraphSearch({
 				type="button"
 				aria-label="Search nodes"
 				onClick={() => setOpen(true)}
-				className="graph-chrome-fade-in flex size-9 items-center justify-center rounded-xl border bg-card/85 shadow-lg backdrop-blur hover:bg-accent"
+				className="hit-area graph-chrome-fade-in flex size-9 items-center justify-center rounded-xl border bg-card/85 shadow-lg backdrop-blur hover:bg-accent"
 			>
 				<SearchIcon className="size-4" />
 			</button>
@@ -283,7 +284,7 @@ export function GraphSearch({
 						aria-label="Clear search"
 						onMouseDown={(e) => e.preventDefault()}
 						onClick={clear}
-						className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground"
+						className="hit-area absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground"
 					>
 						<XIcon className="size-3" />
 					</button>

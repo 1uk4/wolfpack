@@ -288,7 +288,7 @@ export function SidebarToggle() {
 				aria-hidden={open}
 				tabIndex={open ? -1 : 0}
 				onClick={toggle}
-				className={cn("sidebar-motion duration-200", open ? "pointer-events-none opacity-0" : "opacity-100")}
+				className={cn("hit-area sidebar-motion duration-200", open ? "pointer-events-none opacity-0" : "opacity-100")}
 			>
 				{/* Owner, round 6: size-4, SAME as the close glyph — the toggle
 				    must not grow when the sidebar is closed (it did: size-5 here).
@@ -641,7 +641,7 @@ function WolfPrefsMenu({ pinned, hidden, onPin, onHide }: WolfMenuProps) {
 		</button>
 	);
 	return (
-		<span className="absolute right-1 top-1 inline-flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 max-md:opacity-100" onClick={(e) => e.stopPropagation()}>
+		<span role="presentation" className="absolute right-1 top-1 inline-flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 max-md:opacity-100" onClick={(e) => e.stopPropagation()}>
 			<span className="relative inline-flex">
 				<button type="button" data-testid="wolf-menu-button" aria-label="Wolf actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11">
 					⋯
@@ -993,7 +993,7 @@ export function SessionsSidebar() {
 							size="icon"
 							aria-label="Close sidebar"
 							onClick={toggle}
-							className="wp-no-drag"
+							className="hit-area wp-no-drag"
 						>
 							<PanelLeftCloseIcon className="size-4" />
 						</Button>

@@ -124,7 +124,7 @@ export function PinnedStrip({ wolf, threadId, objects, task, onDismiss }: { wolf
 										</button>
 									</>
 								)}
-								<button type="button" aria-label={`Unpin ${label}`} data-testid="pinned-chip-dismiss" onClick={() => dismissChip(p)} className="flex size-6 items-center justify-center rounded-r-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+								<button type="button" aria-label={`Unpin ${label}`} data-testid="pinned-chip-dismiss" onClick={() => dismissChip(p)} className="hit-area flex size-6 items-center justify-center rounded-r-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
 									<XIcon className="size-3" />
 								</button>
 							</div>
@@ -141,7 +141,7 @@ export function PinnedStrip({ wolf, threadId, objects, task, onDismiss }: { wolf
 				<div data-testid="pinned-sheet" role="dialog" aria-label={open.title ?? open.kind} className={`pointer-events-auto fixed inset-x-0 bottom-0 ${ZC.menu} flex max-h-[80dvh] flex-col rounded-t-xl border-t bg-card text-card-foreground`}>
 					<div className="flex shrink-0 items-center justify-between border-b px-3 py-2 text-sm font-medium">
 						<span className="truncate">{open.title ?? open.kind}</span>
-						<button type="button" aria-label="Close" data-testid="pinned-sheet-close" onClick={() => setExpanded(threadId, null)} className="flex size-7 items-center justify-center rounded-md hover:bg-accent">
+						<button type="button" aria-label="Close" data-testid="pinned-sheet-close" onClick={() => setExpanded(threadId, null)} className="hit-area flex size-7 items-center justify-center rounded-md hover:bg-accent">
 							<XIcon className="size-4" />
 						</button>
 					</div>

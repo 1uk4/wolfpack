@@ -58,8 +58,9 @@ export function ReleaseNotesView({ state, fallbackUrl }: { state: NotesState; fa
 /** The modal shell around already-known notes state (the update notice owns the fetch; tests render this directly). */
 export function ReleaseNotesModal({ state, title, fallbackUrl, onClose }: { state: NotesState; title: string; fallbackUrl?: string | null; onClose: () => void }) {
 	return (
+		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- click only stops propagation or mirrors a keyboard path on an inner control; container handles bubbled keys/clicks for its focusable children
 		<div role="dialog" aria-modal="true" aria-label={title} className={`fixed inset-0 ${ZC.modal} flex items-center justify-center bg-black/50 p-4`} onClick={onClose}>
-			<div className="relative max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-lg border bg-background p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
+			<div role="presentation" className="relative max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-lg border bg-background p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
 				<button type="button" aria-label="Close" onClick={onClose} className="absolute right-2 top-2 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
 					<XIcon className="size-4" />
 				</button>

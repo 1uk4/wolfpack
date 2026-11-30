@@ -19,6 +19,7 @@ const COMPENSATION = /(^|:)(min-h-11|min-w-11|size-1[1-9]|size-[2-9]\d|hit-area|
  * An interactive element sized below 44px needs a compensating hit area (max-md:size-11 / min-h-11,
  * or the hit-area helper, which grows the tap target without changing the visual size).
  */
+/** @type {import("eslint").Rule.RuleModule} */
 export default {
 	meta: {
 		type: "problem",
@@ -39,6 +40,9 @@ export default {
 					if (size && ICON_SIZES[size]) tokens.push(ICON_SIZES[size]);
 				}
 				if (tokens.some((t) => COMPENSATION.test(t))) return;
+				// A variant-prefixed (phone) h-11+ and w-11+ pair is a compensation too, e.g. `max-md:h-11 max-md:w-12`.
+				const big = (axis) => tokens.some((t) => t.includes(":") && new RegExp(`(^|:)${axis}-(1[1-9]|[2-9]\\d)$`).test(t));
+				if (big("h") && big("w")) return;
 				const dim = (prefix) => {
 					for (const t of tokens) {
 						const m = new RegExp(`^${prefix}-(.+)$`).exec(t);

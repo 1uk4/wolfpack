@@ -1064,6 +1064,7 @@ function ThreadChatInner({
 											chips={<AttachmentChips items={noteMode ? session.note.atts : attachments} onRemove={noteMode ? session.removeNoteAtt : removeAttachment} />}
 											inputRef={inputRef}
 											controls={noteMode ? null : threadSettings.loaded ? <ComposerControls settings={threadSettings.settings} error={threadSettings.error} onChange={(p) => void threadSettings.change(p)} /> : null}
+											// eslint-disable-next-line jsx-a11y/no-autofocus -- deliberate focus on open; guarded for touch devices
 											autoFocus={shouldAutoFocusComposer({ coarse: typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches })}
 											placeholder={noteMode ? "Add a note for the agent…" : busy ? "Steer the running turn…" : "Message the wolf…"}
 										/>

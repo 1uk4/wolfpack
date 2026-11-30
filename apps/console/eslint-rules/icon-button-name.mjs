@@ -2,7 +2,7 @@ import { elementName, findAttr, hasSpread } from "./class-tokens.mjs";
 
 const BUTTONS = new Set(["button", "Button", "IconButton"]);
 
-/** A button whose only content is an icon (lucide-react component or svg) needs aria-label, aria-labelledby or title. */
+/** @type {import("eslint").Rule.RuleModule} */
 export default {
 	meta: {
 		type: "problem",

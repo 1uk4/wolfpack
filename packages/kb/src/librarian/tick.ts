@@ -172,7 +172,9 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
   }
   if (countPending(roots.opsRoot, { lane: opts.lane }).total === 0) {
     await flushDrain(roots, opts.alert);
-    return { outcome: "idle", sweep: emptyResult() };
+    // Nothing queued: only the backlog step can run (one split of a due oversized section). A settled KB costs stat calls: the engine
+    // and embedder are built only when a section is due, and nothing is logged or committed when nothing split.
+    return tick(opts, true);
   }
 
   // Fail closed: an unusable WOLFPACK_DOMAINS_FILE skips this tick (logged, retried next run), it never opens the gate or crashes the loop.
@@ -253,9 +255,15 @@ async function sweepWithin<T>(ms: number, t: AbortTiming, run: (signal: AbortSig
   throw err;
 }
 
-async function tick(opts: SweepTickOptions): Promise<SweepTickResult> {
+/** An engine built on first use: the idle backlog step only needs one when a section is really due. */
+function lazyEngine(create: () => Engine): Engine {
+  let e: Engine | undefined;
+  return new Proxy({} as Engine, { get: (_t, k) => { e ??= create(); const v = Reflect.get(e, k); return typeof v === "function" ? v.bind(e) : v; } });
+}
+
+async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResult> {
   const { roots, notify } = opts;
-  const engine = opts.createEngine();
+  const engine = idle ? lazyEngine(opts.createEngine) : opts.createEngine();
 
   // Built on first use: a duplicate-only inbox never reads the vector cache.
   let embedder: CachedEmbedder | undefined;
@@ -276,6 +284,9 @@ async function tick(opts: SweepTickOptions): Promise<SweepTickResult> {
   const swept = await sweepWithin(opts.outerBudgetMs ?? SWEEP.runBudgetMs + SWEEP.embedTimeoutMs * 4, { graceMs: opts.abortGraceMs ?? ABORT_GRACE_MS, repeatMs: opts.abortRepeatMs ?? ABORT_REPEAT_MS, capMs: opts.abortCapMs ?? ABORT_CAP_MS, warn: (m) => void opts.alert?.(m), onStuck: opts.onSweepStuck }, (signal) =>
     sweep({ engine, roots, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, onSplitDue: opts.onSplitDue, ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
   );
+
+  // Idle (empty inbox): "ran" only when the backlog split something, so the host persists it; no reorg, compaction or timing line.
+  if (idle) return { outcome: swept.touchedDomains.length > 0 ? "ran" : "idle", sweep: swept };
 
   let reorged: ReorgResult | undefined;
   if (postSweepReorgEnabled(opts) && swept.created + swept.merged > 0) {

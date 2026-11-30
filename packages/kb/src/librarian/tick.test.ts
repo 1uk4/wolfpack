@@ -9,6 +9,8 @@ import { runSweepTick } from "./tick.js";
 import { appendLedger } from "./ledger.js";
 import { noteInfraFailure, readBackoff } from "./backoff.js";
 import { ev, vectorsDir, type KbRoots } from "../shared/index.js";
+import type { Section } from "../schema/knowledge.js";
+import { readSections, writeSections, sectionsFile } from "./sections.js";
 
 const reorgCalls = vi.hoisted(() => [] as Array<{ domains?: string[]; embedder?: unknown }>);
 vi.mock("./reorg.js", () => ({
@@ -83,6 +85,44 @@ describe("runSweepTick", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(existsSync(vectorsDir(roots))).toBe(false);
     expect(existsSync(join(roots.denLocal, "ledger.jsonl"))).toBe(false);
+  });
+
+  it("an empty inbox still advances the backlog: one split of a due oversized section per tick, nothing at all once settled", async () => {
+    const dir = join(roots.kbBase, "domains", "wp", "entries");
+    const ids: string[] = [];
+    for (const p of ["a", "b", "c"]) for (let i = 0; i < 12; i++) {
+      const id = `${p}-${String(i).padStart(2, "0")}`;
+      ids.push(id);
+      writeFileSync(join(dir, `${id}.md`), `---\nid: ${id}\ndomain: wp\ntitle: ${id}\nsection: sec-wp-aaaaaa\n---\nbody ${id}\n`);
+    }
+    writeSections(roots, [{ id: "sec-wp-aaaaaa", domain: "wp", parent: null, depth: 0, label: "wp", title: "Wp", centroid: [0.5, 0.5, 0.5], memberCount: 36, childIds: [], summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 36, created: "2026-10-01", updated: "2026-10-01" } as unknown as Section]);
+    const axis = (text: string) => { const v = [0, 0, 0]; v["abc".indexOf(/([abc])-\d\d/.exec(text)?.[1] ?? "a")] = 1; return v; };
+    const getEmbedder = () => ({ embed: async (text: string) => axis(text), shouldCompact: () => false, compact: () => 0 }) as never;
+    const steps: string[] = [];
+    const splitEngine = {
+      call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }) => {
+        steps.push(step);
+        if (step === "proposeSplit") return schema.parse({ categories: ["a", "b", "c"].map((p) => ({ name: `Topic ${p}`, ids: ids.filter((i) => i.startsWith(p)) })), doesntFit: [] });
+        if (step === "sectionSummary") return schema.parse({ summary: "about things" });
+        return schema.parse({ title: "Named" });
+      }),
+      usage: { summarize: () => ({}) },
+    } as unknown as Engine;
+    const idle = () => runSweepTick({ roots, createEngine: () => splitEngine, getEmbedder, notify: () => {}, budgetMs: 1000 });
+    const t = await idle();
+    expect(t.outcome).toBe("ran");
+    expect(t.sweep.touchedDomains).toEqual(["wp"]);
+    expect(readSections(roots)).toHaveLength(4); // the root plus three children
+    expect(readFileSync(join(dir, "a-00.md"), "utf-8")).not.toContain("section: sec-wp-aaaaaa\n");
+    // settled: three children of 12 are not oversized... drive ticks until nothing moves, then one more changes nothing
+    for (let i = 0; i < 5; i++) await idle();
+    const files = () => [sectionsFile(roots), ...ids.map((id) => join(dir, `${id}.md`))].map((f) => readFileSync(f, "utf-8"));
+    const before = files();
+    const callsBefore = splitEngine.call.mock.calls.length;
+    const again = await idle();
+    expect(again.outcome).toBe("idle");
+    expect(splitEngine.call.mock.calls.length).toBe(callsBefore);
+    expect(files()).toEqual(before);
   });
 
   it("a missing WOLFPACK_DOMAINS_FILE skips the tick (logged, nothing consumed), never fails open", async () => {

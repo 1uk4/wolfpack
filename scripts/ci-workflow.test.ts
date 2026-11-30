@@ -119,7 +119,7 @@ describe("ci.yml uses pnpm", () => {
 		const cacheStep = action.runs.steps.find((s) => s.uses?.startsWith("actions/cache@") && /dist/.test(String(s.with?.path)));
 		expect(cacheStep, "tsc output cache step").toBeDefined();
 		const tscJobs = Object.entries(ci.jobs).filter(([, j]) => (j.steps ?? []).some((s) => s.run && /exec tsc --build/.test(s.run)));
-		expect(tscJobs.map(([n]) => n).sort()).toEqual(["checks", "console-tests", "eval", "vitest"]);
+		expect(tscJobs.map(([n]) => n).sort()).toEqual(["checks", "console-smoke", "console-tests", "eval", "vitest"]);
 		for (const [name, j] of tscJobs) {
 			const steps = effective(j);
 			const cacheAt = steps.indexOf(cacheStep!);

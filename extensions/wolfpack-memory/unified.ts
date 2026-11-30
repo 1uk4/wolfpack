@@ -483,7 +483,7 @@ export default function createMemoryExtension(
   // Librarian mode
   const isLibrarian = config.librarian === true;
   
-  // Archive den topics Dewey has absorbed (receipt-driven, silent). Daemon
+  // Archive den topics the librarian has absorbed (receipt-driven, silent). Daemon
   // wolves only do this at startup; between restarts renderDenContext still
   // hides absorbed topics, so wolf_memory stays lean either way.
   try {

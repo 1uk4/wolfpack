@@ -518,9 +518,9 @@ describe("hub seams, domains", () => {
     const f = fixture();
     const svc = svcOf(f, { env: hubEnv });
     expect(svc.declaredDomains()).toBeNull();
-    vi.stubGlobal("fetch", jsonFetch({ "/v1/registry/domains": { status: 200, body: { domains: [{ name: "wolfpack" }, { name: "snapjack" }] } } }));
-    expect([...(await svc.refreshDomains())!].sort()).toEqual(["snapjack", "wolfpack"]);
-    expect(svc.declaredDomains()!.has("snapjack")).toBe(true);
+    vi.stubGlobal("fetch", jsonFetch({ "/v1/registry/domains": { status: 200, body: { domains: [{ name: "wolfpack" }, { name: "acme" }] } } }));
+    expect([...(await svc.refreshDomains())!].sort()).toEqual(["acme", "wolfpack"]);
+    expect(svc.declaredDomains()!.has("acme")).toBe(true);
     const local = svcOf(f, { env: hubEnv, localDomains: () => new Set(["only-local"]) });
     expect([...(await local.refreshDomains())!]).toEqual(["only-local"]);
   });

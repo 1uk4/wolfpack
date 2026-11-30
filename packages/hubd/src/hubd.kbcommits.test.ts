@@ -15,7 +15,7 @@ import { applyKbCommit, acquireKbWriterLock, kbJournalFile, recoverKbCommit } fr
 
 /** createHubServer on a data dir that already holds the test operator token and a worker token for host h1. */
 const createHubServer = (o: Parameters<typeof createRawHubServer>[0]) => (seedTokens(o.dataDir, ["h1"]), createRawHubServer(o));
-const OP = { id: "1uk4", kind: "operator" } as const;
+const OP = { id: "howler", kind: "operator" } as const;
 const SYS = { id: "system", kind: "system" } as const;
 const WOLF = { id: "w1", kind: "wolf" } as const;
 const tmp: string[] = [];

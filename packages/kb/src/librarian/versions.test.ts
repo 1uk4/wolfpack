@@ -214,18 +214,18 @@ describe("History section", () => {
   });
 
   it("passes the contribution date and carries the History line through to the file", async () => {
-    const detail = "Runs on sfo02.\n\n## History\n\n- Until 2026-10-01: Ran on sfo01. Now sfo02, because of a datacenter move.";
+    const detail = "Runs on sfo02.\n\n## History\n\n- Until 2026-10-01: Ran on my-hub. Now sfo02, because of a datacenter move.";
     const { engine, call } = engineReturning({ detail });
     const { entry: e } = await produceEntry(engine, {
       ...base,
       contribution: contribution({ sourceUpdated: "2026-10-01" } as Partial<ParsedContribution>),
       entryId: ID,
-      existingMarkdown: "---\nid: x\nkind: architecture\n---\nRuns on sfo01.",
+      existingMarkdown: "---\nid: x\nkind: architecture\n---\nRuns on my-hub.",
     });
     expect(call.mock.calls[0][2].prompt).toContain("CONTRIBUTION DATE: 2026-10-01");
     expect(call.mock.calls[0][2].system).toContain("## History");
 
-    expect(e.detail).toContain("- Until 2026-10-01: Ran on sfo01. Now sfo02");
+    expect(e.detail).toContain("- Until 2026-10-01: Ran on my-hub. Now sfo02");
   });
 });
 

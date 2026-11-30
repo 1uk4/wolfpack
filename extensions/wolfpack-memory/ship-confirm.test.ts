@@ -21,7 +21,7 @@ let tw: TestWolf | undefined;
 
 const add = (o: Item) => {
   const id = `work-${++n}`;
-  items.set(id, { id, stage: "approved", log: [], container: false, assignee: "1uk4", domain: "wolfpack", body: null, partOf: null, ...o });
+  items.set(id, { id, stage: "approved", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, ...o });
   return items.get(id)!;
 };
 
@@ -84,8 +84,8 @@ const wolf = (script: Parameters<typeof startTestWolf>[0]["script"], tasks: Task
     hooks: {
       extensions: (rt) => [
         adaptToDurable(
-          createTasksExtension(tasks, { wolfDen: rt.den, wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { ...rt.env, WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", ...env } } as never),
-          { wolfDen: rt.den, wolfName: "1uk4", onCardTool: rt.onCardTool },
+          createTasksExtension(tasks, { wolfDen: rt.den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { ...rt.env, WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", ...env } } as never),
+          { wolfDen: rt.den, wolfName: "howler", onCardTool: rt.onCardTool },
         ),
       ],
     },
@@ -127,6 +127,70 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect(seen).toContain(`Ship "Ship me" (${t.id})?: yes (Ship)`);
     expect(items.get(t.id)!.stage).toBe("shipped");
     expect((await tw.client.getThread(tw.home)).status).toBe("idle");
+  });
+
+  // The tool's cwd here is the wolf den (a temp dir, not a git repo), so these tests exercise the title rule only;
+  // the git rule is covered in ship-checklist.test.ts.
+  const CHECKLIST = "Pre-ship UI checklist";
+  const shipOnce = async (title: string): Promise<{ hold: string; shipped: string; id: string }> => {
+    const t = add({ kind: "task", title });
+    const seen: string[] = [];
+    tw = await wolf([
+      toolUse(fauxToolCall("task_done", { id: t.id })),
+      (context) => {
+        seen.push(toolText(context as never));
+        return toolUse(fauxToolCall("task_done", { id: t.id, confirm: false }));
+      },
+      (context) => {
+        seen.push(toolText(context as never));
+        return fauxAssistantMessage("done");
+      },
+    ]);
+    await tw.submit("ship it");
+    await answer(tw, (await tw.client.getThread(tw.home)).pendingCards![0].callId, true);
+    await drain(tw);
+    return { hold: seen[0], shipped: seen[1], id: t.id };
+  };
+
+  it("a task whose title names the console gets the pre-ship checklist in the hold and the ship reply", async () => {
+    const r = await shipOnce("Console composer overflow on phone");
+    expect(r.hold).toContain(CHECKLIST);
+    expect(r.shipped).toContain(`Shipped: ${r.id}`);
+    expect(r.shipped).toContain(CHECKLIST);
+  });
+
+  it("a non-console task ships with no checklist", async () => {
+    const r = await shipOnce("Hub retry backoff");
+    expect(r.hold).not.toContain(CHECKLIST);
+    expect(r.shipped).toContain(`Shipped: ${r.id}`);
+    expect(r.shipped).not.toContain(CHECKLIST);
+    expect(items.get(r.id)!.stage).toBe("shipped");
+  });
+
+  it("a two-id ship with one console task puts the checklist on the multi card hold", async () => {
+    const a = add({ kind: "task", title: "Console sidebar spacing" });
+    const b = add({ kind: "task", title: "Hub retry backoff" });
+    const seen: string[] = [];
+    tw = await wolf([
+      toolUse(fauxToolCall("task_done", { ids: [a.id, b.id] })),
+      (context) => {
+        seen.push(toolText(context as never));
+        return toolUse(fauxToolCall("task_done", { ids: [a.id, b.id], confirm: false }));
+      },
+      (context) => {
+        seen.push(toolText(context as never));
+        return fauxAssistantMessage("done");
+      },
+    ]);
+    await tw.submit("ship both");
+    const d = await tw.client.getThread(tw.home);
+    expect(d.pendingCards![0].card.fields[0]).toMatchObject({ kind: "multi", options: [{ value: a.id }, { value: b.id }] });
+    await answerShips(tw, d.pendingCards![0].callId, [a.id, b.id]);
+    await drain(tw);
+    expect(seen[0]).toContain(CHECKLIST);
+    expect(seen[1]).toContain(`Shipped: ${a.id}`);
+    expect(seen[1]).toContain(`Shipped: ${b.id}`);
+    expect(seen[1].split(CHECKLIST)).toHaveLength(2); // once for the whole ship, not per task
   });
 
   it("a long title is kept whole in the field label", async () => {
@@ -380,9 +444,9 @@ describe("guard registration", () => {
 describe("who can be asked (stubbed conversation)", () => {
   const tool = (ext: ReturnType<typeof createTasksExtension>) => ext.tools!.find((x) => x.name === "task_done")!;
   const mk = (caps: unknown, cfg: TasksConfig = {}) =>
-    createTasksExtension(cfg, { wolfDen: "/tmp/none", wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {}, capabilities: caps, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
+    createTasksExtension(cfg, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: caps, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
   const ctxOf = (kind: "root" | "task") => ({
-    cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "1uk4", conversationId: 1,
+    cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "howler", conversationId: 1,
     conversation: { classify: async () => (kind === "task" ? { kind: "task", taskId: 1, ownerConversationId: 2 } : { kind: "root" }), messagesSince: async () => [], latestCard: async () => undefined },
   });
 
@@ -431,9 +495,9 @@ describe("who can be asked (stubbed conversation)", () => {
 describe("headless: no conversation behind the tool", () => {
   it("ships without a card (no engine, no one to answer)", async () => {
     const t = add({ kind: "task", title: "Headless" });
-    const ext = createTasksExtension({}, { wolfDen: "/tmp/none", wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
+    const ext = createTasksExtension({}, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
     const tool = ext.tools!.find((x) => x.name === "task_done")!;
-    const r = await tool.execute({ id: t.id }, { cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "1uk4", conversationId: 1 });
+    const r = await tool.execute({ id: t.id }, { cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "howler", conversationId: 1 });
     expect(r.card).toBeUndefined();
     expect(r.content[0].text).toContain(`Shipped: ${t.id}`);
     expect(items.get(t.id)!.stage).toBe("shipped");

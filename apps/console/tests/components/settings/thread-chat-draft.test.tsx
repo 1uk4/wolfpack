@@ -38,7 +38,7 @@ const { ThreadChat } = await import("../../../components/thread/thread-chat.tsx"
 const { MemoryEventsProvider } = await import("../../../components/memory/memory-events.tsx");
 const inertSource = () => ({ close() {}, onOpen() {}, onMessage() {}, onError() {} });
 
-const KEY = `wolfpack:draft:1uk4:${FIXTURE_THREAD.id}`;
+const KEY = `wolfpack:draft:howler:${FIXTURE_THREAD.id}`;
 const realFetch = globalThis.fetch;
 let root: Root | null = null;
 let submitStatus = 200;
@@ -64,7 +64,7 @@ async function mount() {
 				<>
 					<MemoryEventsProvider connect={inertSource}>
 						<ThreadChat
-							wolf="1uk4"
+							wolf="howler"
 							slug="home"
 							threadId={FIXTURE_THREAD.id}
 							title="Home"

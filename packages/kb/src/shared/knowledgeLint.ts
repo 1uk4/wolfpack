@@ -1,7 +1,7 @@
 /**
  * Knowledge lint — deterministic checks that a piece of text is durable
  * knowledge, not changelog. One module, shared by the wolf side (distill at
- * promote) and Dewey (after produce). No LLM, no I/O.
+ * promote) and the librarian (after produce). No LLM, no I/O.
  *
  * Findings carry a short machine-readable `code` and a human `message`.
  * `strippable` findings can be removed deterministically (stripKnowledge);
@@ -75,7 +75,7 @@ const TEST_COUNT: RegExp[] = [
 type ScrubMode = "paren" | "lead" | "sentence" | "none";
 const DEPLOY_STATUS: Array<{ re: RegExp; scrub: ScrubMode }> = [
   { re: /\((?:deployed|verified|shipped|merged on main|live)(?:\s+(?:to|on)\s+[^)]*)?\)/i, scrub: "paren" },
-  { re: /\b(?:deployed|shipped|rolled out|released)\s+(?:to|on|in)\s+(?:the\s+)?(?:vps|prod(?:uction)?|dewey|live|hal|mirror)\b/i, scrub: "sentence" },
+  { re: /\b(?:deployed|shipped|rolled out|released)\s+(?:to|on|in)\s+(?:the\s+)?(?:vps|prod(?:uction)?|live|mirror)\b/i, scrub: "sentence" },
   { re: /\bverified\s+(?:live|on the vps|in prod(?:uction)?|end-to-end|working|green)\b/i, scrub: "sentence" },
   { re: /\b(?:status|state)\s*:\s*(?:deployed|verified|shipped|done|complete[d]?)\b/i, scrub: "sentence" },
   { re: /^\W*(?:\*\*)?(?:deployed|verified|shipped|live)\b(?:\*\*)?\s*(?::|[-–—](?=\s))/i, scrub: "lead" },

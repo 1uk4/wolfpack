@@ -6,12 +6,12 @@ import { createHealthApi, inventoryReader, packHealth } from "../../../src/serve
 import { readInventory } from "../../../src/server/pack/inventory.ts";
 
 const manifest = (v: string) => async () => ({ manifest: { schema: 1 as const, generatedAt: "", components: { workerd: { version: v, tag: "", sha: "", publishedAt: "", notesUrl: "" }, wolfd: { version: v, tag: "", sha: "", publishedAt: "", notesUrl: "" } } } });
-const listed = (over: Partial<InventoryListed>): InventoryListed => ({ machine: "sfo-01", kind: "workerd", id: "sfo-01-wolves", ageS: 3, ...over });
+const listed = (over: Partial<InventoryListed>): InventoryListed => ({ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", ageS: 3, ...over });
 function hub(entries: InventoryListed[], status = 200) {
 	const calls: { url: string; method?: string; auth?: string; body?: string }[] = [];
 	const f = (async (url: string, init?: RequestInit) => {
 		calls.push({ url, method: init?.method, auth: (init?.headers as Record<string, string>)?.Authorization, body: init?.body as string | undefined });
-		return status === 200 ? Response.json({ entries, hubMachine: "sfo-01" }) : new Response("{}", { status });
+		return status === 200 ? Response.json({ entries, hubMachine: "my-hub" }) : new Response("{}", { status });
 	}) as unknown as typeof fetch;
 	return { f, calls };
 }
@@ -36,9 +36,9 @@ describe("readInventory (the viewer's own sign-in)", () => {
 describe("GET /api/health/inventory", () => {
 	it("reads with the request's bearer and answers the state, never an error status", async () => {
 		const seen: (string | undefined)[] = [];
-		const api = createHealthApi({ machine: () => "lukas-macbook-pro", platform: "darwin", readInventory: async (t: string | undefined) => (seen.push(t), t === "good" ? { state: "ok", rows: [], hubMachine: "sfo-01" } : t ? { state: "unavailable" } : { state: "signed-out" }) } as unknown as Parameters<typeof createHealthApi>[0]);
+		const api = createHealthApi({ machine: () => "lukas-macbook-pro", platform: "darwin", readInventory: async (t: string | undefined) => (seen.push(t), t === "good" ? { state: "ok", rows: [], hubMachine: "my-hub" } : t ? { state: "unavailable" } : { state: "signed-out" }) } as unknown as Parameters<typeof createHealthApi>[0]);
 		const get = async (auth?: string) => (await api.inventory(new Request("http://c/api/health/inventory", { headers: auth ? { authorization: auth } : {} }))).json();
-		assert.deepEqual(await get("Bearer good"), { state: "ok", rows: [], hubMachine: "sfo-01", self: "lukas-macbook-pro", selfLabel: "Mac" });
+		assert.deepEqual(await get("Bearer good"), { state: "ok", rows: [], hubMachine: "my-hub", self: "lukas-macbook-pro", selfLabel: "Mac" });
 		assert.deepEqual(await get("Bearer other"), { state: "unavailable" });
 		assert.deepEqual(await get(), { state: "signed-out" });
 		assert.deepEqual(seen, ["good", "other", undefined]);
@@ -53,7 +53,7 @@ describe("inventoryReader (what GET /api/health/inventory runs)", () => {
 		const f = (async (url: string, init?: RequestInit) => {
 			calls.push({ url, auth: new Headers(init?.headers).get("authorization") });
 			if (url.startsWith("http://m/")) return o.manifestHangs ? new Promise<Response>(() => {}) : Response.json((await manifest("0.1.6")()).manifest);
-			return o.hub ? o.hub() : Response.json({ entries: rows, hubMachine: "sfo-01" });
+			return o.hub ? o.hub() : Response.json({ entries: rows, hubMachine: "my-hub" });
 		}) as unknown as typeof fetch;
 		return { f, calls };
 	}
@@ -87,7 +87,7 @@ describe("GET /api/health (unauthenticated)", () => {
 	it("never reads or exposes the hub inventory, even when the console has an env hub token", async () => {
 		const calls: { url: string; auth: string | null }[] = [];
 		const real = globalThis.fetch;
-		globalThis.fetch = (async (url: string | URL, init?: RequestInit) => (calls.push({ url: String(url), auth: new Headers(init?.headers).get("authorization") }), Response.json({ entries: [listed({ version: "0.1.5" })], hubMachine: "sfo-01" }))) as typeof fetch;
+		globalThis.fetch = (async (url: string | URL, init?: RequestInit) => (calls.push({ url: String(url), auth: new Headers(init?.headers).get("authorization") }), Response.json({ entries: [listed({ version: "0.1.5" })], hubMachine: "my-hub" }))) as typeof fetch;
 		try {
 			const ph = packHealth({ WOLFPACK_HUB_URL: "http://hub", WOLFPACK_HUB_TOKEN: "env-secret" });
 			await new Promise((r) => setTimeout(r, 50));

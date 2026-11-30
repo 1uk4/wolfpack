@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-const desc = (rev?: number) => ({ kind: "frame", id: "viz/a.html", wolf: "hal", ...(rev === undefined ? {} : { rev }) });
+const desc = (rev?: number) => ({ kind: "frame", id: "viz/a.html", wolf: "alpha", ...(rev === undefined ? {} : { rev }) });
 let reloadFn: (() => void) | null = null;
 const actions = { setReload: (fn: (() => void) | null) => void (reloadFn = fn) };
 async function mount(rev?: number) {
@@ -57,7 +57,7 @@ async function mount(rev?: number) {
 		act(async () =>
 			root!.render(
 				<ViewerActionsContext.Provider value={actions}>
-					<FrameViewRenderer descriptor={desc(r)} wolf="hal" onPush={() => {}} onTitle={() => {}} onClose={() => {}} />
+					<FrameViewRenderer descriptor={desc(r)} wolf="alpha" onPush={() => {}} onTitle={() => {}} onClose={() => {}} />
 				</ViewerActionsContext.Provider>,
 			),
 		);
@@ -89,7 +89,7 @@ describe("frame renderer", () => {
 			doc.startsWith(`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">`),
 		);
 		assert.ok(doc.endsWith(reply.body));
-		assert.deepEqual(calls, ["/api/wolves/hal/frame-file?path=viz%2Fa.html"]);
+		assert.deepEqual(calls, ["/api/wolves/alpha/frame-file?path=viz%2Fa.html"]);
 	});
 
 	it("the CSP forbids form submits and a <base>, and a meta refresh is stripped from the author's html", async () => {
@@ -150,7 +150,7 @@ describe("frame renderer", () => {
 	});
 
 	it("a host without the frame route says it needs an update, not that the frame is gone", async () => {
-		reply = { status: 404, body: JSON.stringify({ error: "no route /v1/wolves/hal/frame-file", code: "host_outdated" }) };
+		reply = { status: 404, body: JSON.stringify({ error: "no route /v1/wolves/alpha/frame-file", code: "host_outdated" }) };
 		await mount();
 		const err = document.querySelector('[data-testid="frame-error"]')!;
 		assert.equal(err.getAttribute("data-gone"), null);
@@ -201,12 +201,12 @@ describe("frame renderer, live refresh", () => {
 
 describe("frame descriptor", () => {
 	it("accepts path (or id), keeps title and rev, and always uses the thread's wolf, ignoring a wolf named in the data", () => {
-		assert.deepEqual(parseFrameDescriptor({ kind: "frame", path: "a.html", title: "A", rev: 3 }, "hal"), { kind: "frame", id: "a.html", wolf: "hal", title: "A", rev: 3 });
-		assert.deepEqual(parseFrameDescriptor({ kind: "frame", id: "a.html", wolf: "victim" }, "jack"), { kind: "frame", id: "a.html", wolf: "jack" });
+		assert.deepEqual(parseFrameDescriptor({ kind: "frame", path: "a.html", title: "A", rev: 3 }, "alpha"), { kind: "frame", id: "a.html", wolf: "alpha", title: "A", rev: 3 });
+		assert.deepEqual(parseFrameDescriptor({ kind: "frame", id: "a.html", wolf: "victim" }, "ranger"), { kind: "frame", id: "a.html", wolf: "ranger" });
 	});
 	it("rejects other kinds, a missing path, and non-objects", () => {
-		assert.equal(parseFrameDescriptor({ kind: "kb", path: "a.html" }, "hal"), null);
-		assert.equal(parseFrameDescriptor({ kind: "frame", path: "" }, "hal"), null);
-		assert.equal(parseFrameDescriptor("frame", "hal"), null);
+		assert.equal(parseFrameDescriptor({ kind: "kb", path: "a.html" }, "alpha"), null);
+		assert.equal(parseFrameDescriptor({ kind: "frame", path: "" }, "alpha"), null);
+		assert.equal(parseFrameDescriptor("frame", "alpha"), null);
 	});
 });

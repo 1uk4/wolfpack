@@ -51,7 +51,7 @@ describe("sweep: a new entry is only placed in its own domain's sections", () =>
 
   it("routes a personal contribution into a personal section even when another domain's section comes first", async () => {
     // Another domain's root is listed first and matches the entry exactly.
-    writeSections(roots, [root("sec-snapjack-aaaaaa", "snapjack"), root("sec-personal-bbbbbb", "personal")]);
+    writeSections(roots, [root("sec-acme-aaaaaa", "acme"), root("sec-personal-bbbbbb", "personal")]);
     writeFileSync(
       join(roots.opsRoot, "inbox", "w1", "job-app-abc.md"),
       ["---", "from: w1", "den_topic_id: job-app", "change: create", "content_hash: sha256:abc",

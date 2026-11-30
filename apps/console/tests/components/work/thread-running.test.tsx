@@ -54,22 +54,22 @@ describe("the thread list store", () => {
 			gates.push(resolve as (rows: unknown[]) => void);
 		});
 		const busy = [{ id: "t1", kind: "feature", boundWorkItem: "work-w-A", status: "busy" }];
-		const a = threadRunningStore.refresh("hal");
-		const b = threadRunningStore.refresh("hal");
-		const c = threadRunningStore.refresh("hal");
+		const a = threadRunningStore.refresh("alpha");
+		const b = threadRunningStore.refresh("alpha");
+		const c = threadRunningStore.refresh("alpha");
 		assert.equal(calls, 1, "three callers, one read");
 		gates[0]!([]);
 		await new Promise((r) => setTimeout(r, 0));
 		assert.equal(calls, 2, "one trailing read for the refreshes that arrived during the first");
 		gates[1]!(busy);
 		await Promise.all([a, b, c]);
-		assert.equal(threadRunningStore.running("hal", "work-w-A"), true);
+		assert.equal(threadRunningStore.running("alpha", "work-w-A"), true);
 		assert.equal(calls, 2);
-		const d = threadRunningStore.refresh("hal");
+		const d = threadRunningStore.refresh("alpha");
 		threadRunningStore.reset();
 		gates[2]!(busy);
 		await d;
-		assert.equal(threadRunningStore.running("hal", "work-w-A"), false, "the stale answer is not applied after the reset");
+		assert.equal(threadRunningStore.running("alpha", "work-w-A"), false, "the stale answer is not applied after the reset");
 	});
 });
 
@@ -97,8 +97,8 @@ describe("the batch graduation card", () => {
 			kind: "multi",
 			label: "Pick",
 			options: [
-				{ value: "work-w-A", label: "Feature A", href: "/work/work-w-A?view=graduation&wolf=hal" },
-				{ value: "work-w-B", label: "Feature B", href: "/work/work-w-B?view=graduation&wolf=hal" },
+				{ value: "work-w-A", label: "Feature A", href: "/work/work-w-A?view=graduation&wolf=alpha" },
+				{ value: "work-w-B", label: "Feature B", href: "/work/work-w-B?view=graduation&wolf=alpha" },
 			],
 		};
 		const host = document.createElement("div");
@@ -115,7 +115,7 @@ describe("the batch graduation card", () => {
 		assert.equal(opt("work-w-B").disabled, false);
 		rows = [];
 		await act(async () => {
-			await threadRunningStore.refresh("hal");
+			await threadRunningStore.refresh("alpha");
 		});
 		assert.equal(opt("work-w-A").disabled, false);
 	});
@@ -129,7 +129,7 @@ describe("GraduateButton while the feature thread runs", () => {
 		document.body.appendChild(host);
 		root = createRoot(host);
 		await act(async () => {
-			root!.render(<GraduateButton itemId="work-w-A" assignee="hal" via="work" client={noClient} />);
+			root!.render(<GraduateButton itemId="work-w-A" assignee="alpha" via="work" client={noClient} />);
 		});
 		await flush();
 		const btn = () => host.querySelector('[data-testid="graduate-button"]') as HTMLButtonElement;
@@ -139,7 +139,7 @@ describe("GraduateButton while the feature thread runs", () => {
 
 		rows = [{ id: "t1", kind: "feature", boundWorkItem: "work-w-A", status: "idle" }];
 		await act(async () => {
-			await threadRunningStore.refresh("hal");
+			await threadRunningStore.refresh("alpha");
 		});
 		assert.equal(btn().disabled, false);
 		assert.equal(btn().getAttribute("data-phase"), "idle");

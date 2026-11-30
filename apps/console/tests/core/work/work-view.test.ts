@@ -4,18 +4,18 @@ import { featureThreadButtons, resolveWork, workRecordView, workWolfCandidates, 
 
 describe("workWolfCandidates", () => {
 	const wolves = [
-		{ name: "hal", status: "online" },
+		{ name: "alpha", status: "online" },
 		{ name: "lib", status: "online", librarian: true },
 		{ name: "old", status: "offline" },
 	];
 	it("librarian first, then other online wolves", () => {
-		assert.deepEqual(workWolfCandidates("lib", wolves), ["lib", "hal"]);
+		assert.deepEqual(workWolfCandidates("lib", wolves), ["lib", "alpha"]);
 	});
 	it("falls back to online wolves without a librarian; none online → empty", () => {
-		assert.deepEqual(workWolfCandidates(null, wolves), ["hal", "lib"]);
+		assert.deepEqual(workWolfCandidates(null, wolves), ["alpha", "lib"]);
 		assert.deepEqual(workWolfCandidates(null, [{ name: "old", status: "offline" }]), []);
 		// a wolf mid-turn (busy) still serves the Work API
-		assert.deepEqual(workWolfCandidates(null, [{ name: "1uk4", status: "busy" }]), ["1uk4"]);
+		assert.deepEqual(workWolfCandidates(null, [{ name: "howler", status: "busy" }]), ["howler"]);
 	});
 });
 
@@ -61,14 +61,14 @@ describe("resolveWork", () => {
 describe("featureThreadButtons", () => {
 	const F = "work-x-F";
 	it("labels each wolf by its thread state and lists the wolf with the live thread first", () => {
-		const out = featureThreadButtons(F, ["hal", "lib", "bob"], {
-			hal: [{ id: "t-old", kind: "feature", boundItem: F, closed: true, closedReason: "Closed by you" }],
+		const out = featureThreadButtons(F, ["alpha", "lib", "bob"], {
+			alpha: [{ id: "t-old", kind: "feature", boundItem: F, closed: true, closedReason: "Closed by you" }],
 			lib: [{ id: "t-live", kind: "feature", boundItem: F }],
 			bob: [{ id: "other", kind: "feature", boundItem: "work-x-G" }],
 		});
 		assert.deepEqual(out, [
 			{ wolf: "lib", state: "open", threadId: "t-live" },
-			{ wolf: "hal", state: "closed", threadId: "t-old" },
+			{ wolf: "alpha", state: "closed", threadId: "t-old" },
 			{ wolf: "bob", state: "none" },
 		]);
 	});

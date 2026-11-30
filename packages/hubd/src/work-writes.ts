@@ -580,7 +580,7 @@ export function graduateItem(roots: KbRoots, id: string) {
 
 /**
  * The whitelist of kb work-ops guard messages hubd maps to protocol codes. Every pattern is anchored. Anything unmatched is an
- * `engine_error` with a generic message (detail logged server-side). kb work-ops error types are deliberately NOT changed (sfo-01
+ * `engine_error` with a generic message (detail logged server-side). kb work-ops error types are deliberately NOT changed (my-hub
  * runs that code), so a reworded guard message fails the per-message tests in hubd.writes.test.ts instead of silently degrading.
  */
 export const GUARD_MESSAGES: readonly { name: string; re: RegExp; code: ErrorCode }[] = [
@@ -607,7 +607,7 @@ export const RECORD_CLOSED = "record_closed";
 
 /**
  * THE errno table for write paths (applied by `mapWorkError(e, {write: true})` only; a failed read is never mapped here):
- *   EROFS            -> `work_store_read_only`: the store is deliberately read-only (sfo-01 ProtectSystem=strict). Retrying is pointless.
+ *   EROFS            -> `work_store_read_only`: the store is deliberately read-only (my-hub ProtectSystem=strict). Retrying is pointless.
  *   EACCES / EPERM   -> `work_store_permission_denied`: looks like a permission fault, NOT a setting; the owner should check it.
  *   ENOSPC/EDQUOT/EIO and the rest -> generic `engine_error` (detail logged server-side).
  * Both typed errors are `engine_error` in the protocol enum (so the envelope status of /v1/work stays ERROR_HTTP_STATUS.engine_error)

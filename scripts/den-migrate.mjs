@@ -4,7 +4,7 @@
 //   node scripts/den-migrate.mjs --source <old den> --target <new den> [--home <new wolf home>]
 //        [--apply] [--strict] [--chown user:group] [--allow <rel/path>@<sha256 prefix>]...
 //        [--no-scan --yes-skip-scan] [--max-bytes N] [--json]
-//   --apply additionally REQUIRES --source-stopped (you confirm the old Hal service is stopped; hal2 should be stopped too).
+//   --apply additionally REQUIRES --source-stopped (you confirm the old Hal service is stopped; my-host-2 should be stopped too).
 //
 // Dry run is the default: it prints the plan and writes nothing. --apply performs it.
 // Cutover: run `--apply --strict` (non-zero exit 2 when anything was withheld, collided or unsafe).
@@ -276,7 +276,7 @@ export function migrate(o) {
 	const maxBytes = o.maxBytes ?? MAX_COPY_BYTES;
 	const fchown = o.fchown ?? ((fd, u, g) => fs.fchownSync(fd, u, g));
 
-	if (o.apply && !o.sourceStopped) throw new Error("--apply requires --source-stopped: stop the old Hal service (and hal2) first, then confirm with the flag");
+	if (o.apply && !o.sourceStopped) throw new Error("--apply requires --source-stopped: stop the old Hal service (and my-host-2) first, then confirm with the flag");
 
 	if (o.apply && !o.scan && !o.noScanConfirmed) throw new Error("--no-scan with --apply requires --yes-skip-scan (nothing would check the copied files for secrets)");
 	if (!o.scan && o.apply) warnings.push("secret scan SKIPPED (--no-scan --yes-skip-scan): only filename/binary/size checks ran");
@@ -289,7 +289,7 @@ export function migrate(o) {
 		if (st) (owner = { uid: st.uid, gid: st.gid }), (ownerFrom = lst(target) ? "target den" : "home");
 	}
 	if (o.apply && isRoot && !owner) throw new Error("running as root but no owner could be resolved from the target den or --chown; refusing --apply");
-	if (o.apply && isRoot && owner && owner.uid === 0 && !o.chownSpec) throw new Error("running as root and the resolved owner is uid 0 (root:root); hal2 could not write these files. Pass --chown <user:group> explicitly");
+	if (o.apply && isRoot && owner && owner.uid === 0 && !o.chownSpec) throw new Error("running as root and the resolved owner is uid 0 (root:root); my-host-2 could not write these files. Pass --chown <user:group> explicitly");
 	const doChown = (p) => owner && chown(p, owner.uid, owner.gid); // directories only; files use fchown on the temp fd
 
 	// state
@@ -302,7 +302,7 @@ export function migrate(o) {
 			if (!parsed || typeof parsed.files !== "object" || parsed.files === null) throw new Error("missing files map");
 			state = parsed;
 		} catch (e) {
-			throw new Error(`${statePath} is corrupt (${e.message}). Restore it from a backup; do NOT delete it: without it every file this tool already wrote would look hal2-owned and collide.`);
+			throw new Error(`${statePath} is corrupt (${e.message}). Restore it from a backup; do NOT delete it: without it every file this tool already wrote would look my-host-2-owned and collide.`);
 		}
 	}
 	const nextState = { version: 1, files: { ...state.files } };
@@ -479,7 +479,7 @@ export function migrate(o) {
 		if (chk.st && !chk.st.isFile()) throw new Unsafe(`destination is a ${typeOf(chk.st)}`);
 		mkdirp(path.dirname(abs));
 		// Residual race: the parent dir is checked above and then used by path; a process that can swap a directory for a
-		// symlink in between could redirect the temp file. Mitigated operationally by stopping hal2 (and the old Hal)
+		// symlink in between could redirect the temp file. Mitigated operationally by stopping my-host-2 (and the old Hal)
 		// for the duration of --apply. The file itself is opened O_EXCL|O_NOFOLLOW and chowned by fd, not by path.
 		const tmp = path.join(path.dirname(abs), `.${path.basename(abs)}.dm-${process.pid}-${crypto.randomBytes(4).toString("hex")}`);
 		const fd = fs.openSync(tmp, C.O_WRONLY | C.O_CREAT | C.O_EXCL | C.O_NOFOLLOW, 0o600);

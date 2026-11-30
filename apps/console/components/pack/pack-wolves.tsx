@@ -8,6 +8,7 @@
  * dev: ?packFixture=wolves | wolves-relay (components/pack/pack-wolves-fixtures.ts).
  */
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Empty, ErrorState, Loading } from "@/components/states/states";
 import type { Draft } from "@/src/core";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -323,7 +324,7 @@ export function WolvesView(props: { machines: KeyMachine[]; catalog: PickerModel
 	const w = sel ? m?.wolves?.find((x) => x.name === sel.name) : undefined;
 	if (sel && m && w) return <WolfDetail key={`${sel.hostId}/${sel.name}`} machine={m} wolf={w} machines={props.machines} catalog={props.catalog} reach={props.reach} call={props.call} />;
 	if (sel) return <p className="text-xs text-muted-foreground" data-testid="wolf-not-found">Wolf not found: {sel.name} on {sel.hostId}. <a href="/pack/wolves" className="underline" onClick={(e) => (e.preventDefault(), router.push("/pack/wolves"))}>All wolves</a></p>;
-	if (groups.length === 0) return <p className="text-xs text-muted-foreground">No wolves have reported yet.</p>;
+	if (groups.length === 0) return <Empty>No wolves have reported yet.</Empty>;
 	return (
 		<div data-testid="pack-wolves" className="flex flex-col gap-4 text-xs">
 			{groups.map((g) => (
@@ -366,7 +367,7 @@ export function WolvesBody() {
 			}
 		})();
 	}, [io]);
-	if (!io || !data) return <p className="text-xs text-muted-foreground">Loading wolves…</p>;
-	if ("error" in data) return <p data-testid="wolves-error" className="text-xs text-destructive">{data.error}</p>;
+	if (!io || !data) return <Loading>Loading wolves…</Loading>;
+	if ("error" in data) return <ErrorState tone="destructive" data-testid="wolves-error">{data.error}</ErrorState>;
 	return <WolvesView machines={data.machines} catalog={data.catalog} reach={data.reach} call={io} />;
 }

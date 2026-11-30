@@ -30,7 +30,7 @@ describe("mapAppEvent", () => {
 });
 
 const unit = (component: string, state: string, extra: object = {}) => ({ component, current: "0.1.18", target: "0.1.19", state, ...extra });
-const file = (units: Record<string, object>, extra: Partial<HostStatusFile> = {}): HostStatusFile => ({ host: "sfo-01", enabled: true, lastCheck: "2026-11-09T11:55:00.000Z", units, ...extra }) as HostStatusFile;
+const file = (units: Record<string, object>, extra: Partial<HostStatusFile> = {}): HostStatusFile => ({ host: "my-hub", enabled: true, lastCheck: "2026-11-09T11:55:00.000Z", units, ...extra }) as HostStatusFile;
 const ctx = { now: NOW, channel: "main" as const };
 
 describe("mapHostStatus", () => {
@@ -40,7 +40,7 @@ describe("mapHostStatus", () => {
 
   it("idle with a newer target is available; idle at target is idle; updating is installing; updated is updated", () => {
     expect(mapHostStatus(file({ console: unit("console", "idle") }), "console", ctx)).toEqual({
-      target: "pack", host: "sfo-01", component: "console", state: "available", current: "0.1.18", latest: "0.1.19", progress: null, lastCheck: "2026-11-09T11:55:00.000Z", channel: "main", auto: "on",
+      target: "pack", host: "my-hub", component: "console", state: "available", current: "0.1.18", latest: "0.1.19", progress: null, lastCheck: "2026-11-09T11:55:00.000Z", channel: "main", auto: "on",
     });
     expect(mapHostStatus(file({ console: unit("console", "idle", { target: "0.1.18" }) }), "console", ctx)).toMatchObject({ state: "idle", latest: "0.1.18" });
     expect(mapHostStatus(file({ console: unit("console", "updating") }), "console", ctx)?.state).toBe("installing");
@@ -118,7 +118,7 @@ describe("plainError", () => {
     expect(plainError("app", { message: 'HttpError: 404 "method: GET url: https://x" Headers: {...}' }, c)).toEqual({ code: "feed-missing", message: "No update is published yet. Wolfpack 0.2.0 is the newest version.", retryable: false });
     expect(plainError("pack", { code: "checksum" }, c)).toEqual({ code: "checksum", message: "The downloaded update did not match its checksum, so it was not installed. Try again later.", retryable: true });
     expect(plainError("pack", { code: "rolled-back" }, c)).toEqual({ code: "rolled-back", message: "The update did not start cleanly, so the previous version was put back.", retryable: false });
-    expect(plainError("app", { message: "boom at /Users/me/x.js --flag" }, c)).toEqual({ code: "unknown", message: "The update failed. Try again later, and if it keeps failing check the logs.", retryable: true });
+    expect(plainError("app", { message: "boom at /home/dev/x.js --flag" }, c)).toEqual({ code: "unknown", message: "The update failed. Try again later, and if it keeps failing check the logs.", retryable: true });
   });
 });
 

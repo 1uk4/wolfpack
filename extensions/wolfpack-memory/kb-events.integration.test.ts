@@ -1,5 +1,5 @@
 /**
- * Dewey's sweep events through a real librarian wolfd: a sandbox with a KB copy, a contribution in
+ * The librarian's sweep events through a real librarian wolfd: a sandbox with a KB copy, a contribution in
  * its inbox, the real sweep tick with a stubbed LLM engine and embedder (the `sweepTick` seam), observed on the wolf's
  * event stream. The "live" KB is hashed before and after.
  */
@@ -105,7 +105,7 @@ const types = (evs: MemoryEvent[]) => evs.map((e) => e.type);
 const contribution = (topic: string, domain = "wolfpack") =>
   `---\nfrom: w1\nden_topic_id: ${topic}\nchange: create\ncontent_hash: ${Buffer.from(topic).toString("hex")}\nprev_hash: null\ndomain_hint: ${domain}\nsubmitted: 2026-10-26T01:00:00Z\n---\n\n# ${topic}\n\nSessions are cached for five minutes.\n`;
 
-describe("Dewey events on a librarian wolfd", { timeout: 30_000 }, () => {
+describe("Librarian events on a librarian wolfd", { timeout: 30_000 }, () => {
   it("a sweep emits started / item / finished, persists the last run across an idle tick", async () => {
     const { live, dev } = await liveAndDev();
     const liveBefore = hashTree(live);

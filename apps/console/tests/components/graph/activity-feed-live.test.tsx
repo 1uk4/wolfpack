@@ -25,7 +25,7 @@ const { ActivityFeed } = await import("../../../components/graph/live/activity-f
 const { FakeNav } = await import("../../helpers/fake-nav.tsx");
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const T = "1uk4/feature-work-wolfpack-ELzLSkV";
+const T = "howler/feature-work-wolfpack-ELzLSkV";
 const enc = new TextEncoder();
 const frame = (event: unknown) => enc.encode(`data: ${JSON.stringify({ type: "pack.activity", at: new Date().toISOString(), event })}\n\n`);
 
@@ -65,7 +65,7 @@ describe("ActivityFeed with live frames", () => {
 			});
 			try {
 				await act(async () => {
-				push(frame({ v: 1, id: "a1", pack: "default", ts: Date.now(), ttlMs: 120000, actor: { kind: "thread", wolf: "1uk4", threadId: T, title: "Live map" }, verb: "thread-active" }));
+				push(frame({ v: 1, id: "a1", pack: "default", ts: Date.now(), ttlMs: 120000, actor: { kind: "thread", wolf: "howler", threadId: T, title: "Live map" }, verb: "thread-active" }));
 				await sleep(250); // the store tells React at most every 150 ms
 				});
 			} catch (e) {
@@ -75,6 +75,6 @@ describe("ActivityFeed with live frames", () => {
 			console.error = orig;
 		}
 		assert.deepEqual(errors, []);
-		assert.match(host.textContent ?? "", /1uk4 · started working Live map/);
+		assert.match(host.textContent ?? "", /howler · started working Live map/);
 	});
 });

@@ -113,7 +113,7 @@ afterEach(async () => {
 });
 after(() => void (globalThis.fetch = realFetch));
 
-Object.defineProperty(window, "location", { configurable: true, value: { pathname: "/wolf/hal/thread/t1", search: "", assign: () => {} } });
+Object.defineProperty(window, "location", { configurable: true, value: { pathname: "/wolf/alpha/thread/t1", search: "", assign: () => {} } });
 const opened: string[] = [];
 const router = { push: (u: string) => void opened.push(u), replace: (u: string) => void opened.push(u) };
 
@@ -310,7 +310,7 @@ describe("console bind API", () => {
 		const { createThreadApi } = await import("../../../src/server/thread/thread-api.ts");
 		const client = new MockConsoleClient({ delayMs: 0, script: [] });
 		const api = createThreadApi(() => client);
-		const ref = { wolf: "1uk4", slug: "home" };
+		const ref = { wolf: "howler", slug: "home" };
 		const ok = await api.bind(ref, new Request("http://t/x", { method: "POST", body: JSON.stringify({ workItemId: "work-x-1" }) }));
 		assert.equal(ok.status, 200);
 		assert.deepEqual(client.binds, [{ threadId: FIXTURE_THREAD.id, workItemId: "work-x-1" }]);
@@ -333,7 +333,7 @@ function serverFetch(boundWorkItem: string | undefined, boundItem?: string): typ
 	return (async (input: RequestInfo | URL) => {
 		const url = new URL(String(input), "http://t");
 		chatRequests.push(url.pathname);
-		if (url.pathname === "/api/wolves/1uk4/threads") return Response.json({ threads: [{ id: FIXTURE_THREAD.id, wolf: "1uk4", kind: "feature", title: "T", ...(boundWorkItem ? { boundWorkItem } : {}), ...(boundItem ? { boundItem } : {}) }] });
+		if (url.pathname === "/api/wolves/howler/threads") return Response.json({ threads: [{ id: FIXTURE_THREAD.id, wolf: "howler", kind: "feature", title: "T", ...(boundWorkItem ? { boundWorkItem } : {}), ...(boundItem ? { boundItem } : {}) }] });
 		const rec = url.pathname.match(/\/work\/([^/]+)\/record$/);
 		if (rec) return Response.json(rec[1] === "F" ? feature() : task(rec[1]!));
 		return new Response("{}", { status: 404 });
@@ -353,7 +353,7 @@ async function mountChat(over: { initialBound?: string; connect?: () => { close(
 				<>
 					<ServerEventsProvider connect={frames}>
 						<MemoryEventsProvider connect={() => ({ close() {}, onOpen() {}, onMessage() {}, onError() {} })}>
-							<ThreadChat wolf="1uk4" slug="home" threadId={FIXTURE_THREAD.id} title="T" initialMessages={threadMessagesToNative([CHECKLIST])} initialBound={over.initialBound} />
+							<ThreadChat wolf="howler" slug="home" threadId={FIXTURE_THREAD.id} title="T" initialMessages={threadMessagesToNative([CHECKLIST])} initialBound={over.initialBound} />
 						</MemoryEventsProvider>
 					</ServerEventsProvider>
 				</>
@@ -367,7 +367,7 @@ describe("ThreadChat pinned area", () => {
 	it("binds and unbinds the task chip while open from the thread-updated event, never listing the wolf's threads", async () => {
 		const on = new Map<string, (d: string) => void>();
 		const connect = () => ({ close() {}, onOpen() {}, onEvent: (n: string, cb: (d: string) => void) => void on.set(n, cb) });
-		const fire = (thread: Record<string, unknown>) => act(async () => void on.get("thread-updated")?.(JSON.stringify({ wolf: "1uk4", thread: { id: FIXTURE_THREAD.id, ...thread } })));
+		const fire = (thread: Record<string, unknown>) => act(async () => void on.get("thread-updated")?.(JSON.stringify({ wolf: "howler", thread: { id: FIXTURE_THREAD.id, ...thread } })));
 		globalThis.fetch = serverFetch(undefined);
 		await mountChat({ connect });
 		assert.ok(q('[data-pin-key="task:task"]') === null);

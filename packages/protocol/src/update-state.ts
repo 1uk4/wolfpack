@@ -24,7 +24,7 @@ export interface UpdateState {
 	host: string;
 	/** Pack only: console, hubd, workerd, wolfd. */
 	component?: string;
-	/** Pack only: the host unit the state comes from when it is not the component itself (workerd-wolves, wolfd@hal2). */
+	/** Pack only: the host unit the state comes from when it is not the component itself (workerd-wolves, wolfd@my-host-2). */
 	unit?: string;
 	state: UpdateStage;
 	current: string | null;

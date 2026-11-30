@@ -90,7 +90,7 @@ describe("GET /api/updates", () => {
 
 	it("compares against the subscribed channel's manifest: on main a -main.N prerelease is newer than the running one, on stable the stable manifest is used", async () => {
 		const stable = await serve({ schema: 1, generatedAt: "2026-11-09T03:30:00Z", components: { workerd: entry("workerd", "0.1.5") } });
-		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/1uk4", generatedAt: "2026-11-09T03:30:00Z", components: { workerd: entry("workerd", "0.1.6-main.2") } });
+		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/howler", generatedAt: "2026-11-09T03:30:00Z", components: { workerd: entry("workerd", "0.1.6-main.2") } });
 		const workerd = await serve({ ok: true, service: "workerd", version: "0.1.6-main.1+abc1234" });
 		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
 		const sub = join(dir, "subscription.json");
@@ -107,7 +107,7 @@ describe("GET /api/updates", () => {
 	});
 
 	it("with no workerd to probe (local mode), takes the running workerd version from the host's status file so a behind Mac is outdated", async () => {
-		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/1uk4", generatedAt: "2026-11-26T03:30:00Z", components: { workerd: entry("workerd", "0.1.16-main.4") } });
+		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/howler", generatedAt: "2026-11-26T03:30:00Z", components: { workerd: entry("workerd", "0.1.16-main.4") } });
 		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
 		const sub = join(dir, "subscription.json");
 		const status = join(dir, "status.json");
@@ -123,7 +123,7 @@ describe("GET /api/updates", () => {
 	});
 
 	it("on a Mac the status file sits under WOLFPACK_HOME, and only workerd borrows its version from it (wolfd stays unknown)", async () => {
-		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/1uk4", generatedAt: "2026-11-26T03:30:00Z", components: { workerd: entry("workerd", "0.1.16-main.4"), wolfd: entry("wolfd", "0.1.16-main.4") } });
+		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/howler", generatedAt: "2026-11-26T03:30:00Z", components: { workerd: entry("workerd", "0.1.16-main.4"), wolfd: entry("wolfd", "0.1.16-main.4") } });
 		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
 		const sub = join(dir, "subscription.json");
 		writeFileSync(sub, JSON.stringify({ schema: 1, channel: "main", mode: "button" }));
@@ -144,11 +144,11 @@ describe("GET /api/updates", () => {
 		const manifestBase = await serve({ schema: 1, generatedAt: "2026-11-09T03:30:00Z", components: { console: entry("console", "0.1.19"), hubd: entry("hubd", "0.1.15"), workerd: entry("workerd", "0.1.6"), wolfd: entry("wolfd", "0.1.15") } });
 		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
 		writeFileSync(join(dir, "VERSION"), "0.1.18\n");
-		// The file scripts/auto-update.mjs writes on sfo-01 (schema 1).
+		// The file scripts/auto-update.mjs writes on my-hub (schema 1).
 		const unit = (component: string, current: string, target: string, state: string, extra = {}) => ({ component, current, target, state, ...extra });
 		const status = {
 			schema: 1,
-			host: "sfo-01",
+			host: "my-hub",
 			enabled: true,
 			lastCheck: "2026-11-09T04:00:00.000Z",
 			result: "failed",
@@ -156,7 +156,7 @@ describe("GET /api/updates", () => {
 				hubd: unit("hubd", "0.1.15", "0.1.15", "updated", { finishedAt: "2026-11-09T03:58:00.000Z" }),
 				workerd: unit("workerd", "0.1.6", "0.1.6", "updated"),
 				"workerd-wolves": unit("workerd", "0.1.5", "0.1.6", "failed", { code: "unhealthy", message: "/healthz on 127.0.0.1:7143: ECONNREFUSED" }),
-				"wolfd@hal2": unit("wolfd", "0.1.14", "0.1.15", "updating", { startedAt: "2026-11-09T03:59:00.000Z" }),
+				"wolfd@my-host-2": unit("wolfd", "0.1.14", "0.1.15", "updating", { startedAt: "2026-11-09T03:59:00.000Z" }),
 				console: unit("console", "0.1.18", "0.1.19", "idle"),
 			},
 		};
@@ -166,22 +166,22 @@ describe("GET /api/updates", () => {
 			const now = () => Date.parse("2026-11-09T04:05:00.000Z"); // 5 min after lastCheck: fresh, so no `stale`
 			const get = createUpdatesHandler({ env: { ...NO_SUBSCRIPTION, WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_AUTO_UPDATE_STATUS: statusFile }, consoleDir: dir, now });
 			const by = Object.fromEntries((await get()).components.map((c) => [c.component, c.updateStatus]));
-			assert.deepEqual(by.hubd, { state: "updated", host: "sfo-01", lastCheck: "2026-11-09T04:00:00.000Z", at: "2026-11-09T03:58:00.000Z" });
-			assert.deepEqual(by.workerd, { state: "failed", host: "sfo-01", lastCheck: "2026-11-09T04:00:00.000Z", unit: "workerd-wolves", code: "unhealthy", message: "/healthz on 127.0.0.1:7143: ECONNREFUSED" });
-			assert.deepEqual(by.wolfd, { state: "updating", host: "sfo-01", lastCheck: "2026-11-09T04:00:00.000Z", unit: "wolfd@hal2", at: "2026-11-09T03:59:00.000Z" });
-			assert.deepEqual(by.console, { state: "idle", host: "sfo-01", lastCheck: "2026-11-09T04:00:00.000Z" });
+			assert.deepEqual(by.hubd, { state: "updated", host: "my-hub", lastCheck: "2026-11-09T04:00:00.000Z", at: "2026-11-09T03:58:00.000Z" });
+			assert.deepEqual(by.workerd, { state: "failed", host: "my-hub", lastCheck: "2026-11-09T04:00:00.000Z", unit: "workerd-wolves", code: "unhealthy", message: "/healthz on 127.0.0.1:7143: ECONNREFUSED" });
+			assert.deepEqual(by.wolfd, { state: "updating", host: "my-hub", lastCheck: "2026-11-09T04:00:00.000Z", unit: "wolfd@my-host-2", at: "2026-11-09T03:59:00.000Z" });
+			assert.deepEqual(by.console, { state: "idle", host: "my-hub", lastCheck: "2026-11-09T04:00:00.000Z" });
 			const steps = Object.fromEntries((await get()).components.map((c) => [c.component, c.updateStep]));
 			assert.equal(steps.workerd, "Update failed: The update installed but the service did not start healthy, so it was left as it is.");
-			assert.equal(steps.wolfd, "Updating wolfd@hal2 on sfo-01 now.");
+			assert.equal(steps.wolfd, "Updating wolfd@my-host-2 on my-hub now.");
 
 			writeFileSync(statusFile, JSON.stringify({ ...status, enabled: true, result: "disabled", disabledReason: "kill switch: /var/lib/wolfpack-auto-update/auto-update.disabled exists", units: { ...status.units, console: unit("console", "0.1.18", "0.1.19", "disabled") } }));
 			const again = await createUpdatesHandler({ env: { ...NO_SUBSCRIPTION, WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_AUTO_UPDATE_STATUS: statusFile }, consoleDir: dir, now })();
 			assert.deepEqual(
 				again.components.find((c) => c.component === "console")?.updateStatus,
-				{ state: "disabled", host: "sfo-01", lastCheck: "2026-11-09T04:00:00.000Z", message: "kill switch: /var/lib/wolfpack-auto-update/auto-update.disabled exists" },
+				{ state: "disabled", host: "my-hub", lastCheck: "2026-11-09T04:00:00.000Z", message: "kill switch: /var/lib/wolfpack-auto-update/auto-update.disabled exists" },
 			);
 			// No path, flag or shell command in any step the UI could show.
-			assert.equal(again.components.find((c) => c.component === "console")?.updateStep, "Auto-updates are paused on sfo-01. Use Update now in Pack > Machines.");
+			assert.equal(again.components.find((c) => c.component === "console")?.updateStep, "Auto-updates are paused on my-hub. Use Update now in Pack > Machines.");
 			for (const c of [...(await get()).components, ...again.components]) assert.doesNotMatch(c.updateStep, /--clear-failed|runtime:update|RUNBOOK|deploy\/|\/var\//);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
@@ -194,15 +194,15 @@ describe("GET /api/updates", () => {
 		writeFileSync(join(dir, "VERSION"), "0.1.18\n");
 		const statusFile = join(dir, "status.json");
 		const write = (lastCheck: string) =>
-			writeFileSync(statusFile, JSON.stringify({ schema: 1, host: "sfo-01", enabled: true, lastCheck, result: "ok", units: { console: { component: "console", current: "0.1.18", target: "0.1.18", state: "idle" } } }));
+			writeFileSync(statusFile, JSON.stringify({ schema: 1, host: "my-hub", enabled: true, lastCheck, result: "ok", units: { console: { component: "console", current: "0.1.18", target: "0.1.18", state: "idle" } } }));
 		const now = () => Date.parse("2026-11-09T12:00:00.000Z");
 		const consoleStatus = async (file: string) =>
 			(await createUpdatesHandler({ env: { ...NO_SUBSCRIPTION, WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_AUTO_UPDATE_STATUS: file }, consoleDir: dir, now })()).components.find((c) => c.component === "console")?.updateStatus;
 		try {
 			write("2026-11-09T09:00:00.000Z"); // 3 h: the timer has missed 6 runs
-			assert.deepEqual(await consoleStatus(statusFile), { state: "idle", host: "sfo-01", lastCheck: "2026-11-09T09:00:00.000Z", stale: true });
+			assert.deepEqual(await consoleStatus(statusFile), { state: "idle", host: "my-hub", lastCheck: "2026-11-09T09:00:00.000Z", stale: true });
 			write("2026-11-09T11:35:00.000Z"); // 25 min: within one interval
-			assert.deepEqual(await consoleStatus(statusFile), { state: "idle", host: "sfo-01", lastCheck: "2026-11-09T11:35:00.000Z" });
+			assert.deepEqual(await consoleStatus(statusFile), { state: "idle", host: "my-hub", lastCheck: "2026-11-09T11:35:00.000Z" });
 			assert.equal(await consoleStatus(join(dir, "missing.json")), undefined);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
@@ -214,10 +214,10 @@ describe("GET /api/updates", () => {
 		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
 		writeFileSync(join(dir, "VERSION"), "0.1.18\n");
 		const statusFile = join(dir, "status.json");
-		writeFileSync(statusFile, JSON.stringify({ schema: 1, host: "hal", enabled: false, lastCheck: "2026-11-01T09:00:00.000Z", result: "ok", units: { console: { component: "console", current: "0.1.18", target: "0.1.18", state: "idle" } } }));
+		writeFileSync(statusFile, JSON.stringify({ schema: 1, host: "alpha", enabled: false, lastCheck: "2026-11-01T09:00:00.000Z", result: "ok", units: { console: { component: "console", current: "0.1.18", target: "0.1.18", state: "idle" } } }));
 		try {
 			const body = await createUpdatesHandler({ env: { ...NO_SUBSCRIPTION, WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_AUTO_UPDATE_STATUS: statusFile }, consoleDir: dir, now: () => Date.parse("2026-11-09T12:00:00.000Z") })();
-			assert.deepEqual(body.components[0]?.updateStatus, { state: "idle", host: "hal", lastCheck: "2026-11-01T09:00:00.000Z", manual: true });
+			assert.deepEqual(body.components[0]?.updateStatus, { state: "idle", host: "alpha", lastCheck: "2026-11-01T09:00:00.000Z", manual: true });
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -229,7 +229,7 @@ describe("GET /api/updates", () => {
 		writeFileSync(join(dir, "VERSION"), "0.1.18\n");
 		const statusFile = join(dir, "status.json");
 		const write = (state: string, disabledReason: string) =>
-			writeFileSync(statusFile, JSON.stringify({ schema: 1, host: "sfo-01", enabled: false, disabledReason, lastCheck: "2026-11-09T09:00:00.000Z", result: "disabled", units: { console: { component: "console", current: "0.1.18", target: null, state } } }));
+			writeFileSync(statusFile, JSON.stringify({ schema: 1, host: "my-hub", enabled: false, disabledReason, lastCheck: "2026-11-09T09:00:00.000Z", result: "disabled", units: { console: { component: "console", current: "0.1.18", target: null, state } } }));
 		const row = async () => (await createUpdatesHandler({ env: { ...NO_SUBSCRIPTION, WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_AUTO_UPDATE_STATUS: statusFile }, consoleDir: dir, now: () => Date.parse("2026-11-09T12:00:00.000Z") })()).components[0]!;
 		try {
 			write("disabled", "mode is button: the timer installs nothing");
@@ -237,7 +237,7 @@ describe("GET /api/updates", () => {
 			assert.equal(c.updateStatus?.manual, true);
 			assert.equal(c.updateStatus?.stale, undefined);
 			assert.equal(c.outdated, true);
-			assert.match(c.updateStep, /^Manual updates on sfo-01/);
+			assert.match(c.updateStep, /^Manual updates on my-hub/);
 			assert.doesNotMatch(c.updateStep, /updates itself/);
 			write("updated", "mode is button: the timer installs nothing");
 			c = await row();
@@ -257,12 +257,12 @@ describe("GET /api/updates", () => {
 		writeFileSync(join(dir, "VERSION"), "0.1.18\n");
 		const statusFile = join(dir, "status.json");
 		const write = (lastCheck: string, state: string, extra: object = {}) =>
-			writeFileSync(statusFile, JSON.stringify({ schema: 1, host: "sfo-01", enabled: true, lastCheck, result: "ok", units: { console: { component: "console", current: "0.1.18", target: "0.1.19", state, ...extra } } }));
+			writeFileSync(statusFile, JSON.stringify({ schema: 1, host: "my-hub", enabled: true, lastCheck, result: "ok", units: { console: { component: "console", current: "0.1.18", target: "0.1.19", state, ...extra } } }));
 		const row = async () => (await createUpdatesHandler({ env: { ...NO_SUBSCRIPTION, WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_AUTO_UPDATE_STATUS: statusFile }, consoleDir: dir, now: () => Date.parse("2026-11-09T12:00:00.000Z") })()).components[0]!;
 		try {
 			write("2026-11-09T11:55:00.000Z", "failed", { code: "checksum" });
 			assert.deepEqual((await row()).updateState, {
-				target: "pack", host: "sfo-01", component: "console", state: "failed", current: "0.1.18", latest: "0.1.19", progress: null, lastCheck: "2026-11-09T11:55:00.000Z", channel: "stable", auto: "on",
+				target: "pack", host: "my-hub", component: "console", state: "failed", current: "0.1.18", latest: "0.1.19", progress: null, lastCheck: "2026-11-09T11:55:00.000Z", channel: "stable", auto: "on",
 				error: { code: "checksum", message: "The downloaded update did not match its checksum, so it was not installed. Try again later.", retryable: true },
 			});
 			write("2026-11-09T09:00:00.000Z", "idle");

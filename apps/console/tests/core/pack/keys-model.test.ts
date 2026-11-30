@@ -7,7 +7,7 @@ const m = (hostId: string, over: Partial<KeyMachine> = {}): KeyMachine => ({ hos
 
 describe("Keys grid model", () => {
 	it("lists Anthropic under both Chat and Memory, with one cell per machine", () => {
-		const g = buildGrid([m("mac"), m("sfo-01")]);
+		const g = buildGrid([m("mac"), m("my-hub")]);
 		assert.deepEqual(g.map((x) => x.capability), ["chat", "memory"]);
 		for (const grp of g) {
 			assert.equal(grp.rows.length, 1);
@@ -24,7 +24,7 @@ describe("Keys grid model", () => {
 
 	it("shows Dictation only when a key exists or a machine serves a console, and flags the gap there", () => {
 		assert.ok(!buildGrid([m("mac")]).some((x) => x.capability === "dictation"));
-		const g = buildGrid([m("mac", { servesConsole: true }), m("sfo-01")]);
+		const g = buildGrid([m("mac", { servesConsole: true }), m("my-hub")]);
 		const row = g.find((x) => x.capability === "dictation")!.rows[0]!;
 		assert.deepEqual(row.cells.map((c) => [c.state, c.missing]), [["none", true], ["none", false]]);
 	});
@@ -42,7 +42,7 @@ describe("Keys grid model", () => {
 	it("marks a Pack key that shadows the environment, and an environment-only key, without carrying values", () => {
 		const g = buildGrid([
 			m("mac", { slots: [{ slot: "anthropic", present: true, masked: "••••abcd", source: "pack", shadowsEnv: true }] }),
-			m("sfo-01", { slots: [{ slot: "anthropic", present: true, masked: "••••wxyz", source: "env", shadowsEnv: false }] }),
+			m("my-hub", { slots: [{ slot: "anthropic", present: true, masked: "••••wxyz", source: "env", shadowsEnv: false }] }),
 		]);
 		const [a, b] = g[0]!.rows[0]!.cells;
 		assert.equal(a!.state, "shadowed");
@@ -52,7 +52,7 @@ describe("Keys grid model", () => {
 	it("a machine whose wolves are all subscription shows 'subscription' in Chat, never 'Needs a key'; a mixed machine still needs the key", () => {
 		const sub = (n: string) => ({ name: n, transport: "subscription" as const });
 		const api = (n: string) => ({ name: n, transport: "api" as const });
-		const g = buildGrid([m("bridge", { wolves: [sub("hal")] }), m("mixed", { wolves: [sub("hal"), api("dewey")] }), m("plain", { wolves: [api("x")] })]);
+		const g = buildGrid([m("bridge", { wolves: [sub("alpha")] }), m("mixed", { wolves: [sub("alpha"), api("librarian")] }), m("plain", { wolves: [api("x")] })]);
 		const chat = g.find((x) => x.capability === "chat")!.rows[0]!.cells;
 		assert.deepEqual(chat.map((c) => [c.state, c.missing]), [["subscription", false], ["none", true], ["none", true]]);
 		const memory = g.find((x) => x.capability === "memory")!.rows[0]!.cells;
@@ -60,7 +60,7 @@ describe("Keys grid model", () => {
 	});
 
 	it("Memory shows 'subscription' when all wolves are subscription and hubd is on the OAuth token or absent; hubd on an API key shows the key slot; hubd with neither needs a key", () => {
-		const sub = [{ name: "hal", transport: "subscription" as const }];
+		const sub = [{ name: "alpha", transport: "subscription" as const }];
 		const g = buildGrid([
 			m("oauth", { wolves: sub, hubMemory: "subscription" }),
 			m("nohub", { wolves: sub }),
@@ -72,7 +72,7 @@ describe("Keys grid model", () => {
 	});
 
 	it("apiWolves lists only the API-key wolves of a machine", () => {
-		assert.deepEqual(apiWolves(m("a", { wolves: [{ name: "hal", transport: "subscription" }, { name: "dewey", transport: "api" }] })), ["dewey"]);
+		assert.deepEqual(apiWolves(m("a", { wolves: [{ name: "alpha", transport: "subscription" }, { name: "librarian", transport: "api" }] })), ["librarian"]);
 		assert.deepEqual(apiWolves(m("b")), []);
 	});
 

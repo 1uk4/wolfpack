@@ -15,9 +15,9 @@ const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
 
 describe("home page", () => {
 	it("shows the logo and one stacked 44px+ link per wolf to /wolf/<name>, with no graph", () => {
-		const html = renderToStaticMarkup(<WolfHomeView wolves={[{ name: "1uk4" }, { name: "hal" }]} />);
+		const html = renderToStaticMarkup(<WolfHomeView wolves={[{ name: "howler" }, { name: "alpha" }]} />);
 		assert.match(html, /<svg[^>]*viewBox="0 0 64 64"/);
-		assert.deepEqual([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ["/wolf/1uk4", "/wolf/hal"]);
+		assert.deepEqual([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ["/wolf/howler", "/wolf/alpha"]);
 		assert.match(html, /flex-col/);
 		assert.match(html, /min-h-11/);
 		assert.doesNotMatch(html, /graph/i);
@@ -29,13 +29,13 @@ describe("home page", () => {
 		const links = () => [...renderToStaticMarkup(<WolfHome />).matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]);
 		assert.deepEqual(links(), []);
 		const realFetch = globalThis.fetch;
-		globalThis.fetch = (async () => Response.json({ wolves: [{ name: "1uk4" }, { name: "hal" }] })) as typeof fetch;
+		globalThis.fetch = (async () => Response.json({ wolves: [{ name: "howler" }, { name: "alpha" }] })) as typeof fetch;
 		try {
 			await dataStore.load("/api/wolves", { maxAgeMs: 0 });
 		} finally {
 			globalThis.fetch = realFetch;
 		}
-		assert.deepEqual(links(), ["/wolf/1uk4", "/wolf/hal"]);
+		assert.deepEqual(links(), ["/wolf/howler", "/wolf/alpha"]);
 		dataStore.clear();
 	});
 	it("/graph renders the graph component", () => {

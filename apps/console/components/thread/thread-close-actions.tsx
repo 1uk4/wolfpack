@@ -126,7 +126,7 @@ export function ThreadActionsMenu({
 	return (
 		// The outer span takes the caller's positioning (the sidebar row pins it absolute at the right edge); the inner one anchors the menu.
 		// They must be separate: `relative` and `absolute` on one element cancel each other and drop the button into the flow, under the title.
-		<span className={`inline-flex shrink-0 ${className}`} onClick={(e) => e.stopPropagation()}>
+		<span role="presentation" className={`inline-flex shrink-0 ${className}`} onClick={(e) => e.stopPropagation()}>
 		<span className="relative inline-flex">
 			<button
 				type="button"

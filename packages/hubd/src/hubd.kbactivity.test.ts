@@ -125,7 +125,7 @@ describe("GET /v1/kb/activity", () => {
   });
 
   it("source reflects a custom inbox root and the curator state", async () => {
-    const lane = mkdtempSync(join(tmpdir(), "dewey-inbox-"));
+    const lane = mkdtempSync(join(tmpdir(), "librarian-inbox-"));
     tmp.push(lane);
     mkdirSync(join(lane, "w9", "_processed"), { recursive: true });
     writeFileSync(join(lane, "w9", "topic-x-0123456789.md"), "x");

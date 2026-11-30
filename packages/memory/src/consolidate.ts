@@ -4,7 +4,7 @@
  * Takes a session's OM memory and promotes it into the wolf's den, then emits
  * contribution deltas to the shared KB. Deterministic — no LLM in this stage.
  *
- * The den is PRIVATE working memory; the KB (Dewey's sweep) is the curated truth
+ * The den is PRIVATE working memory; the KB (The librarian's sweep) is the curated truth
  * and owns merging/clustering/relations. So we do NOT read the whole den or run
  * a model to merge against it here. We upsert session topics by stable slug id
  * and let the KB registry do the scalable merge.
@@ -193,7 +193,7 @@ export async function consolidateSession(
   // Step 2+3: Promote session topics into the den — DETERMINISTIC, no LLM.
   //
   // Architecture note: the den is this wolf's PRIVATE working copy; the shared
-  // KB (Dewey's sweep) is the curated source of truth and already owns the real
+  // KB (The librarian's sweep) is the curated source of truth and already owns the real
   // work — clustering related topics, deriving relations (embeddings), and
   // maintaining the per-domain registry that maps each den topic → a canonical
   // topic. So promote no longer reads the whole den or asks a model to merge

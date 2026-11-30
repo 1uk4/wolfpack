@@ -108,7 +108,7 @@ describe("SessionRow", () => {
 });
 
 describe("Home row meta and compact row", () => {
-	const home = (o: Partial<ChatListItem> & Record<string, unknown>) => item({ kind: "home", meta: "1uk4", ...o } as Partial<ChatListItem>);
+	const home = (o: Partial<ChatListItem> & Record<string, unknown>) => item({ kind: "home", meta: "howler", ...o } as Partial<ChatListItem>);
 	it("Home says orchestrator only when idle; Working… and needs you win", () => {
 		assert.match(render(home({})), />orchestrator</);
 		assert.match(render(home({ busy: true })), /Working…/);
@@ -157,9 +157,9 @@ describe("timeAgo", () => {
 
 describe("wolf header badge", () => {
 	it("labels an offline wolf offline and an online wolf online, with an aria-label", () => {
-		const off = renderToStaticMarkup(<WolfBadge wolf={{ name: "hal2", online: false }} />);
-		assert.ok(off.includes("offline") && off.includes('data-online="false"') && off.includes('aria-label="hal2, offline"'));
-		const on = renderToStaticMarkup(<WolfBadge wolf={{ name: "1uk4", online: true }} />);
+		const off = renderToStaticMarkup(<WolfBadge wolf={{ name: "my-host-2", online: false }} />);
+		assert.ok(off.includes("offline") && off.includes('data-online="false"') && off.includes('aria-label="my-host-2, offline"'));
+		const on = renderToStaticMarkup(<WolfBadge wolf={{ name: "howler", online: true }} />);
 		assert.ok(/data-online="true"/.test(on) && /online<\/span>/.test(on) && !/offline/.test(on));
 	});
 	it("renders inside the Home row (the wolf's group header) and nowhere else", () => {
@@ -169,8 +169,8 @@ describe("wolf header badge", () => {
 		assert.ok(!feature.includes("wolf-badge"));
 	});
 	it("a wolf with no threads gets a header with its badge; offline is greyed", () => {
-		const html = renderToStaticMarkup(<WolfHeaderRow wolf={{ name: "hal", online: false }} />);
-		assert.ok(html.includes('data-testid="wolf-header"') && html.includes("hal") && html.includes("orchestrator") && html.includes("offline") && html.includes("opacity-50"));
+		const html = renderToStaticMarkup(<WolfHeaderRow wolf={{ name: "alpha", online: false }} />);
+		assert.ok(html.includes('data-testid="wolf-header"') && html.includes("alpha") && html.includes("orchestrator") && html.includes("offline") && html.includes("opacity-50"));
 		assert.ok(!html.includes("wolf-roster"));
 	});
 });

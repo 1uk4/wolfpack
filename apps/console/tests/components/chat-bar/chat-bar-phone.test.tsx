@@ -263,10 +263,22 @@ describe("ChatBar on a phone", () => {
 		}
 	});
 
+	it("lets the busy dock row shrink its flexible parts so settings and minimize stay inside the row at 390px", async () => {
+		threadStatus = { "w/a": "busy" };
+		await mount();
+		await until(() => q('[data-testid="chat-bar-working"]'), "the working label");
+		const label = q('[data-testid="chat-bar-working"]')!.className;
+		assert.match(label, /\bwhitespace-nowrap\b/, "the status label never wraps");
+		assert.match(label, /@max-\[27rem\]:sr-only/, "the status label is screen-reader only when the row is narrow, never a fragment");
+		assert.doesNotMatch(label, /\btruncate\b/, "no ellipsis fragment");
+		assert.match(q('[data-testid="chat-bar-working"]')!.parentElement!.className, /(^|\s)@container(\s|$)/, "the row is a container for the label query");
+		assert.match(q('[data-testid="chat-bar-minimize"]')!.parentElement!.className, /\bshrink-0\b/, "the settings and minimize group never shrinks");
+	});
+
 	it("keeps every dock control at 44px or more and respects the safe area", async () => {
 		await mount();
 		for (const id of ["chat-bar-chip", "chat-bar-settings", "chat-bar-minimize"]) assert.match(q(`[data-testid="${id}"]`)!.className, /min-h-11/, id);
-		assert.match(bar().getAttribute("style")!, /env\(safe-area-inset-bottom\)/);
+		assert.match(bar().getAttribute("style")!, /var\(--safe-bottom\)/);
 		await openFull();
 		assert.match(q('[data-testid="bar-sheet-close"]')!.className, /min-h-11/);
 	});
@@ -308,7 +320,7 @@ describe("ChatBar on a phone", () => {
 	});
 
 	it("at 320px the header line keeps one avatar plus a +N button, the name stays whole, and every control is a 44px target the tray can reveal the rest from", async () => {
-		otherWolves = ["hal", "jack", "solo"];
+		otherWolves = ["alpha", "ranger", "solo"];
 		await mount();
 		await until(() => q('[data-testid="den-more"]'), "the overflow button");
 		const strip = q('[data-testid="den-strip"]')!;
@@ -550,11 +562,11 @@ describe("ChatBar on a phone", () => {
 		(window as any).visualViewport = { height: 500, offsetTop: 0, addEventListener: (n: string, cb: () => void) => void (listeners[n] = cb), removeEventListener() {} };
 		await mount();
 		assert.match(bar().getAttribute("style")!, /bottom:\s*300px/);
-		assert.doesNotMatch(bar().getAttribute("style")!, /env\(safe-area-inset-bottom\)/);
+		assert.doesNotMatch(bar().getAttribute("style")!, /var\(--safe-bottom\)/);
 		(window as any).visualViewport.height = 800;
 		await act(async () => listeners.resize?.());
 		assert.match(bar().getAttribute("style")!, /bottom:\s*0(px)?\b/);
-		assert.match(bar().getAttribute("style")!, /env\(safe-area-inset-bottom\)/);
+		assert.match(bar().getAttribute("style")!, /var\(--safe-bottom\)/);
 	});
 
 	it("reserves room for the dock on phone pages, clears it when the bar collapses to the floating icon, and when the dock goes", async () => {
@@ -725,8 +737,8 @@ describe("the phone dock and questionnaire use the full width; typing folds the 
 		bodies.a = { messages: [], pendingCards: [ASK2] };
 		await mount();
 		await until(() => q('[data-testid="ask-sheet"]'), "the ask sheet");
-		assert.match(bar().getAttribute("style")!, /padding-left: ?env\(safe-area-inset-left\)/);
-		assert.match(bar().getAttribute("style")!, /padding-right: ?env\(safe-area-inset-right\)/);
+		assert.match(bar().getAttribute("style")!, /padding-left: ?var\(--safe-left\)/);
+		assert.match(bar().getAttribute("style")!, /padding-right: ?var\(--safe-right\)/);
 		assert.doesNotMatch(bar().className, /\bm[xl]-|\brounded-/);
 		assert.doesNotMatch(q('[data-testid="bar-ask-inline"]')!.className, /\bp[xlr]-|\bm[xlr]-/);
 		assert.doesNotMatch(q('[data-testid="ask-sheet-host"]')!.className, /rounded|\bborder\b/);

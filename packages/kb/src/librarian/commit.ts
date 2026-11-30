@@ -65,7 +65,7 @@ export function markProcessed(c: ParsedContribution): void {
 
 /**
  * Quarantine a contribution that fits no declared domain. Entry-first still
- * holds (committed immediately) but into a Dewey-only holding area that is NEVER
+ * holds (committed immediately) but into a librarian-only holding area that is NEVER
  * mirrored — pending a human `wolfpack domain add`. Records the suggested name.
  */
 export function quarantine(

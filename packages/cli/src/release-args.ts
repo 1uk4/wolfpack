@@ -10,19 +10,27 @@ export interface ReleaseCliDeps {
   dispatch: (ref: string) => void;
   release: (opts: ReleaseCmdOptions) => Promise<void>;
   print: (text: string) => void;
+  /** Default publish ref (config `release.publishRef`); falls back to DEFAULT_PUBLISH_REF. */
+  defaultRef?: string;
 }
 
-const PUBLISH_USAGE = "Usage: wolfpack release publish [--ref <branch>]   (dispatches release-main.yml; default ref wolf/1uk4)";
-const RELEASE_USAGE =
-  "Usage: wolfpack release [component...] [--dry-run] [--minor|--major] [--version X.Y.Z] [--yes]\n       " + PUBLISH_USAGE.slice("Usage: ".length);
+export const DEFAULT_PUBLISH_REF = "wolf/1uk4";
+
+const publishUsage = (ref: string) =>
+  `Usage: wolfpack release publish [--ref <branch>]   (dispatches release-main.yml; default ref ${ref})`;
+const releaseUsage = (ref: string) =>
+  "Usage: wolfpack release [component...] [--dry-run] [--minor|--major] [--version X.Y.Z] [--yes]\n       " + publishUsage(ref).slice("Usage: ".length);
 
 const isHelp = (a: string) => a === "--help" || a === "-h";
 
 export async function runReleaseCli(a: string[], deps: ReleaseCliDeps): Promise<void> {
+  const defaultRef = (typeof deps.defaultRef === "string" && deps.defaultRef.trim()) || DEFAULT_PUBLISH_REF;
+  const PUBLISH_USAGE = publishUsage(defaultRef);
+  const RELEASE_USAGE = releaseUsage(defaultRef);
   if (a[0] === "publish") {
     const rest = a.slice(1);
     if (rest.some(isHelp)) return deps.print(PUBLISH_USAGE + "\n");
-    let ref = "wolf/1uk4";
+    let ref = defaultRef;
     for (let i = 0; i < rest.length; i++) {
       if (rest[i] === "--ref") {
         const v = rest[++i];

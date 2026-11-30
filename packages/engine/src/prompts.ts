@@ -555,7 +555,7 @@ FRONTMATTER RULES (the entry is machine-read — be disciplined):
   entry on these four axes — they are NOT for capturing arbitrary properties.
   Omit any axis you are unsure about; leave facets empty ({}) when none apply.
 - properties: an OPTIONAL open map for concrete structured ATTRIBUTES the source
-  carries that are NOT classification axes — e.g. {"host": "sfo01", "region":
+  carries that are NOT classification axes — e.g. {"host": "my-hub", "region":
   "sfo1", "provider": "digitalocean", "retries": "3"}. Use this (not facets)
   for host/provider/region/version/counts/thresholds and similar specifics.
   Keys: short, descriptive. Values: a single string (stringify numbers).

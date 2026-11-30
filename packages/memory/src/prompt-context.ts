@@ -93,7 +93,7 @@ function renderSectionTree(secs: DigestNode[], depth: number): string {
 
 /**
  * Render KB access context for system prompt injection.
- * Lists subscribed domains with entry counts and Dewey's full section tree
+ * Lists subscribed domains with entry counts and the librarian's full section tree
  * (title, entry count, summary per section) from each domain's _digest.json.
  *
  * @param kbBase - Path to knowledge base root

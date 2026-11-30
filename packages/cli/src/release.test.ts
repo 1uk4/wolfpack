@@ -157,7 +157,7 @@ describe("release filter: only files a component ships make a tag", () => {
     expect(tagsFor(["deploy/unknown/x"])).toEqual([]);
   });
   it("lockfile, root package.json or release-build.sh tag everything", () => {
-    for (const f of ["package-lock.json", "pnpm-lock.yaml", "package.json", "scripts/release-build.sh", "scripts/release-components.json", "infra/release/Dockerfile"]) expect(tagsFor([f]).sort()).toEqual([...all].sort());
+    for (const f of ["package-lock.json", "pnpm-lock.yaml", "package.json", "scripts/release-build.sh", "scripts/release-components.json", "deploy/release/Dockerfile"]) expect(tagsFor([f]).sort()).toEqual([...all].sort());
   });
 });
 

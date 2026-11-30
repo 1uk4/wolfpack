@@ -62,12 +62,14 @@ export function SettingsRow({
 /** The on/off switch — a plain button in the switch role. */
 export function Toggle({
 	checked,
+	id,
 	disabled,
 	onChange,
 	label,
 	discIcon,
 	title,
 }: {
+	id?: string;
 	checked: boolean;
 	disabled?: boolean;
 	onChange: (next: boolean) => void;
@@ -82,6 +84,7 @@ export function Toggle({
 }) {
 	return (
 		<button
+			{...(id ? { id } : {})}
 			type="button"
 			role="switch"
 			aria-checked={checked}

@@ -54,7 +54,7 @@ const actionLog = {
     "- Fixed the build in 5de1684",
     "- Added tests for the sweep",
     "- Updated docs",
-    "- Deployed to sfo-01",
+    "- Deployed to my-hub",
     "- Merged the branch",
     "- Ran the full suite",
   ].join("\n"),

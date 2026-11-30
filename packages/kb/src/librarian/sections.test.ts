@@ -224,14 +224,14 @@ describe("sections — helpers", () => {
     const sections = [
       mkSection("sec-wp-000001", "wolfpack", null),
       mkSection("sec-wp-000002", "wolfpack", "sec-wp-000001"),
-      mkSection("sec-sj-000001", "snapjack", null),
+      mkSection("sec-sj-000001", "acme", null),
     ];
 
     const wpRoots = getRoots(sections, "wolfpack" as DomainId);
     expect(wpRoots.length).toBe(1);
     expect(wpRoots[0].id).toBe("sec-wp-000001" as SectionId);
 
-    const sjRoots = getRoots(sections, "snapjack" as DomainId);
+    const sjRoots = getRoots(sections, "acme" as DomainId);
     expect(sjRoots.length).toBe(1);
     expect(sjRoots[0].id).toBe("sec-sj-000001" as SectionId);
   });

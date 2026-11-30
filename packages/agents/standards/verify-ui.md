@@ -38,3 +38,13 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - Release or reuse another thread's slot.
 - Switch 3230 to your worktree unless the owner explicitly asks to see something there.
 - Run `scripts/runtime-preview*.test.ts`, or any test that touches real processes, while the owner's preview runs, unless the test file stubs process lookup and kill.
+
+## 7. Pre-ship UI checklist
+`task_done` points you here when the work touched `apps/console`, or when a task title names the console. In your report, say in one line each that you checked it (or why you skipped it):
+- Phone, 390px: no sideways scroll, the composer is visible.
+- Light and dark theme both look right.
+- Tap targets are at least 44px.
+- Loading, empty and error states each show something sensible.
+- No stale state after an action (the screen updates without a reload).
+- Copy reads plainly; icons come from `lucide-react` only.
+- Sibling surfaces (other pages or panels with the same pattern) got the same fix.

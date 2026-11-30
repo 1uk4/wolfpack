@@ -23,9 +23,9 @@ function fixture() {
   const root = mkdtempSync(join(tmpdir(), "kb-alias-bf-"));
   tmp.push(root);
   const dataDir = join(root, "hub");
-  const dewey = join(root, "dewey.jsonl");
+  const librarian = join(root, "librarian.jsonl");
   put(join(dataDir, "kb", "base", "domains", "wolfpack", "entries", "kb-wolfpack-AAA.md"), "---\ntitle: A\n---\nx\n");
-  put(dewey, jl([
+  put(librarian, jl([
     { id: "d1", at: "2026-10-01T10:00:00.000Z", t: "entry_written", entryId: "kb-wolfpack-AAA", canonicalId: "kb-wolfpack-AAA", action: "create" },
     { id: "d2", at: "2026-10-01T10:00:00.000Z", t: "aliased", wolf: "w1", denTopicId: "t-a", canonicalId: "kb-wolfpack-AAA", hash: "sha256:h1" },
     { id: "d3", at: "2026-10-02T10:00:00.000Z", t: "aliased", wolf: "w1", denTopicId: "t-curated", canonicalId: "kb-wolfpack-OLD", hash: "sha256:h2" },
@@ -41,7 +41,7 @@ function fixture() {
     { id: "cur1", at: "2026-11-05T00:00:00.000Z", t: "entry_written", entryId: "kb-wolfpack-CUR", canonicalId: "kb-wolfpack-CUR", action: "create" },
     { id: "cur2", at: "2026-11-05T00:00:01.000Z", t: "aliased", wolf: "w1", denTopicId: "t-curated", canonicalId: "kb-wolfpack-AAA", hash: "sha256:new" },
   ]));
-  return { dataDir, deweyLedger: dewey, roots };
+  return { dataDir, librarianLedger: librarian, roots };
 }
 
 describe("kb-backfill --aliases", () => {
@@ -70,20 +70,20 @@ describe("kb-backfill --aliases", () => {
     expect(log.filter((e) => e.id.startsWith("bf-")).length).toBe(4);
     const reg = foldRegistry(log);
     const owner = [...reg.values()].find((t) => t.aliases.some((a) => a.wolf === "w1" && a.denTopicId === "t-curated"));
-    expect(owner?.canonicalId).toBe("kb-wolfpack-AAA"); // curator's, not Dewey's kb-wolfpack-OLD
+    expect(owner?.canonicalId).toBe("kb-wolfpack-AAA"); // curator's, not the librarian's kb-wolfpack-OLD
     expect(owner?.aliases.find((a) => a.denTopicId === "t-curated")?.lastHash).toBe("sha256:new");
     expect([...reg.values()].some((t) => t.aliases.some((a) => a.denTopicId === "t-a"))).toBe(true);
   });
 
-  it("is wired in the CLI and needs --dewey-ledger", async () => {
-    expect(() => parseArgs(["kb-backfill", "--aliases", "--data-dir", "/x"])).toThrow(/dewey-ledger/);
+  it("is wired in the CLI and needs --librarian-ledger", async () => {
+    expect(() => parseArgs(["kb-backfill", "--aliases", "--data-dir", "/x"])).toThrow(/librarian-ledger/);
     const f = fixture();
     const out: string[] = [];
-    await main(["kb-backfill", "--aliases", "--dewey-ledger", f.deweyLedger, "--data-dir", f.dataDir, "--dry-run"], {}, (m) => out.push(m));
+    await main(["kb-backfill", "--aliases", "--librarian-ledger", f.librarianLedger, "--data-dir", f.dataDir, "--dry-run"], {}, (m) => out.push(m));
     expect(out.join("\n")).toContain("dry run");
   });
 
-  it("skips a Dewey entry_retired when the hub ledger already has a curator retire for that entry", async () => {
+  it("skips a librarian entry_retired when the hub ledger already has a curator retire for that entry", async () => {
     const f = fixture();
     appendFileSync(ledgerFile(f.roots), jl([{ id: "cur3", at: "2026-11-06T00:00:00.000Z", t: "entry_retired", entryId: "kb-wolfpack-RET", reason: "merged into kb-wolfpack-CUR" }]));
     const r = await kbBackfillAliases(f);
@@ -94,7 +94,7 @@ describe("kb-backfill --aliases", () => {
   it("collapses duplicate source events by their derived id", async () => {
     const f = fixture();
     const dup = { id: "dupe", at: "2026-10-05T10:00:00.000Z", t: "aliased", wolf: "w9", denTopicId: "t-dup", canonicalId: "kb-wolfpack-AAA", hash: "sha256:hd" };
-    appendFileSync(f.deweyLedger, jl([dup, dup]));
+    appendFileSync(f.librarianLedger, jl([dup, dup]));
     const r = await kbBackfillAliases(f);
     expect(r.appended).toBe(5);
     expect(readLedger(f.roots).filter((e) => e.t === "aliased" && e.denTopicId === "t-dup").length).toBe(1);

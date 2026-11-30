@@ -35,7 +35,7 @@ export interface SupervisorOptions {
   transport?: "socket" | "tcp";
   backoff?: Partial<BackoffOptions>;
   /**
-   * True when each wolf runs as the systemd unit `wolfd@<name>` behind a wrapper (infra/wolves/wolfd-unit.sh). Then a restart must go
+   * True when each wolf runs as the systemd unit `wolfd@<name>` behind a wrapper. Then a restart must go
    * through the unit: killing the wrapper leaves the unit running, and the re-run `systemctl start` is a no-op. Default: true when
    * `command` names wolfd-unit.sh.
    */

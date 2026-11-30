@@ -72,7 +72,7 @@ function compactionPrompts(wolves: WolfSettings[] = []): CompactionPromptInfo[] 
 			runsIn: "wolf",
 			source: "@earendil-works/pi-durable/dist/harness/compaction.js (SUMMARIZATION_SYSTEM_PROMPT, SUMMARIZATION_PROMPT)",
 			text: piDurableText(wolves),
-			note: "wolfd's engine compacts every wolf thread, including hal's: automatically past the thresholds (packages/harness/src/engine/compaction.ts) and on POST /v1/threads/:id/compact (wolfd/server.ts compactThread). The text is the one the wolf reads from its installed pi-durable (system prompt, a rule, then the instructions), taken from the wolf's prompts as compaction.pi-durable-system and compaction.pi-durable-instructions; null when no wolf answered.",
+			note: "wolfd's engine compacts every wolf thread, including alpha's: automatically past the thresholds (packages/harness/src/engine/compaction.ts) and on POST /v1/threads/:id/compact (wolfd/server.ts compactThread). The text is the one the wolf reads from its installed pi-durable (system prompt, a rule, then the instructions), taken from the wolf's prompts as compaction.pi-durable-system and compaction.pi-durable-instructions; null when no wolf answered.",
 		},
 	];
 }

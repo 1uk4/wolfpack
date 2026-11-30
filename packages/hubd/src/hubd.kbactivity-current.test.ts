@@ -29,8 +29,8 @@ function setup(running = true) {
 describe("sweep.current", () => {
   it("is present while an item is in progress", () => {
     const s = setup();
-    writeFileSync(s.file, JSON.stringify({ from: "1uk4", denTopicId: "t1", startedAt: 1793922503645, route: "merge into kb-wolfpack-X (9391 chars)" }));
-    expect(s.sweep()).toEqual({ running: true, current: { from: "1uk4", denTopicId: "t1", startedAt: 1793922503645, route: "merge into kb-wolfpack-X (9391 chars)" } });
+    writeFileSync(s.file, JSON.stringify({ from: "howler", denTopicId: "t1", startedAt: 1793922503645, route: "merge into kb-wolfpack-X (9391 chars)" }));
+    expect(s.sweep()).toEqual({ running: true, current: { from: "howler", denTopicId: "t1", startedAt: 1793922503645, route: "merge into kb-wolfpack-X (9391 chars)" } });
   });
   it("route is optional", () => {
     const s = setup();

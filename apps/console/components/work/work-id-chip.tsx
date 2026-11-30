@@ -22,7 +22,7 @@ import { fetchWolfThreads, fetchWolves, fetchWorkRecord, openFeatureThread, type
 import { openWorkItem } from "@/components/work/work-reader-nav";
 import { useOpenView } from "@/components/viewer/viewer-context";
 import { featureThreadWolves, findLibrarian, resolveWork, threadHref, workWolfCandidates, type WorkRecordResponse } from "@/src/core";
-import { shortWorkId, workIdDomain } from "@/src/core";
+import { isFullWorkId, shortWorkId, workIdDomain } from "@/src/core";
 import { ZC } from "@/lib/z-layers";
 
 // ─── Lookup + cache ──────────────────────────────────────────────────────────
@@ -117,7 +117,7 @@ async function fetchLookup(id: string, current: string | null, now: number): Pro
 /** Cached lookup: one request per id per TTL, concurrent callers share it. Transient failures are not cached. */
 export function lookupWorkItem(id: string, current: string | null = null, now: () => number = Date.now): Promise<WorkLookup> {
 	// Not a work id (a branch name, a ref): never asked, so it cannot 404.
-	if (!/^work-[a-z]+-(?=[0-9A-Za-z]*[A-Z0-9])[0-9A-Za-z]{7}$/.test(id)) return Promise.resolve({ kind: "unknown" });
+	if (!isFullWorkId(id)) return Promise.resolve({ kind: "unknown" });
 	const c = cache.get(id);
 	// A confirmed 404 stays cached for the whole session; found items refresh after the TTL.
 	if (c && (c.value.kind === "unknown" || now() - c.at < WORK_CACHE_TTL_MS)) return Promise.resolve(c.value);

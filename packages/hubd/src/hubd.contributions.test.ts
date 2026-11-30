@@ -55,7 +55,7 @@ describe("contributions on disk", () => {
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ from: "fenrir", denTopicId: "topic-a", origin: "crawl", sourcePath: "/src", contentHash: contentHash("The body."), summary: "Summary line." });
     expect(countPending(roots.opsRoot, { lane: CONTRIBUTIONS_LANE }).wolves.some((w) => w.startsWith("fenrir("))).toBe(true);
-    // The default lane (sfo-01's inbox/) sees nothing of the hub.
+    // The default lane (my-hub's inbox/) sees nothing of the hub.
     expect(drainInbox(roots)).toEqual([]);
     expect(countPending(roots.opsRoot).total).toBe(0);
   });

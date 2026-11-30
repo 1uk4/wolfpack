@@ -1,13 +1,13 @@
 /**
  * digest.ts — the CONTEXT DIGEST contract (DESIGN; not yet wired).
  *
- * The fix for "Dewey should help produce better observations & consolidations."
+ * The fix for "The librarian should help produce better observations & consolidations."
  * A wolf (live) or a scribe (crawl) otherwise works BLIND to what the pack
  * already knows — even though the curated entries are in the KB mirror and
- * wolves can read them. This contract is how Dewey
+ * wolves can read them. This contract is how the librarian
  * *briefs the researcher before they write*, on BOTH ingestion paths.
  *
- *   Dewey sweep ──(regenerates per domain, like INDEX)──▶ domains/<d>/_digest.json
+ *   The librarian sweep ──(regenerates per domain, like INDEX)──▶ domains/<d>/_digest.json
  *          │                                                      │  hub-link mirror 
  *          ▼                                                      ▼
  *   canonical topics + summaries + vocab + gaps + journey   consumed by both paths
@@ -22,13 +22,13 @@
  * ── PATH B · CRAWL (scribe, historical/batch) ────────────────────────────────
  *   Same two priming points, plus three crawl-specific behaviors:
  *     1. EXTEND-THE-REAL-ENTRY (not wired): buildCrawlConsolidatePrompt(existing) resolves
- *        `existing` from digest.topics[match] (Dewey's canonical entry) — the
+ *        `existing` from digest.topics[match] (The librarian's canonical entry) — the
  *        crawl extends kb-<d>-… instead of spawning a near-duplicate.
  *     2. CURRENCY-AWARE: digest topics carry `currency`; a crawl batch is
  *        archived/snapshot, so when it matches a LIVE topic it ADDS dated history
  *        as context and never overwrites current truth (the archived-vs-live
  *        guard, enforced at the source stage, not just in `contradict`).
- *     3. RUNNING DIGEST: crawl outruns Dewey's sweep timer, so the consumer
+ *     3. RUNNING DIGEST: crawl outruns the librarian's sweep timer, so the consumer
  *        merges the published digest with the topics THIS crawl has produced so
  *        far (oldest→newest). Batch N therefore dedups against batches 1..N-1
  *        without waiting for a republish. See `mergeRunningDigest` note below.
@@ -36,7 +36,7 @@
  *        history so CRAWL_JOURNEY extends the narrative instead of restarting it.
  *
  * WHY: raises INPUT quality for the whole KB on both paths. Categorizing with
- * context at the source means Dewey's sweep does less LLM re-work → less variance.
+ * context at the source means the librarian's sweep does less LLM re-work → less variance.
  *
  * BUILD ORDER: implement AFTER the typed Entry + assembler land. Wiring points:
  *   1. kb/librarian: `renderDomainDigest(roots, domain)` — write _digest.json each
@@ -82,7 +82,7 @@ export const DigestGapSchema = z.object({
 });
 export type DigestGap = z.infer<typeof DigestGapSchema>;
 
-/** The per-domain brief Dewey publishes. Deterministic; regenerated each sweep.
+/** The per-domain brief the librarian publishes. Deterministic; regenerated each sweep.
  *  Now a hierarchical section tree projection instead of flat topics. */
 export const ContextDigestSchema = z.object({
   domain: z.string(),
@@ -106,7 +106,7 @@ export type ContextDigest = z.infer<typeof ContextDigestSchema>;
 
 /**
  * RUNNING DIGEST (crawl only) — the consumer-side merge the crawl maintains so a
- * fast batch run doesn't wait on Dewey's sweep timer:
+ * fast batch run doesn't wait on the librarian's sweep timer:
  *
  *   runningDigest(batchN) = publishedDigest  ⊕  sections produced by batches 1..N-1
  *

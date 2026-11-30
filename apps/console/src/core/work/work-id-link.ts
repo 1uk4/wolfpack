@@ -6,18 +6,25 @@
  * md-blocks turns into a chip. Fenced code (also inside blockquotes and list items), indented code blocks, existing
  * inline code (the `code` override handles those), link labels/destinations, autolinks and URLs are left alone.
  *
- * False-positive guards: only the known domains; the id part is exactly 7 alphanumerics at a word boundary, is not
+ * False-positive guards: matched by shape (slug + exactly 7 id chars, see ID_SOURCE); the id part is exactly 7 alphanumerics at a word boundary, is not
  * followed by `.<letter>` (a file name), and is not all lowercase letters (real ids are random base62, so
  * `work-wolfpack-section` is a slug, not an id).
  */
 
-/** The work domains an id can name (the KB's configured domains; keep in step with the wolves' config). */
-export const WORK_DOMAINS = ["personal", "snapjack", "wolfpack"] as const;
+/**
+ * One full work id by SHAPE: `work-<domain slug>-<7 alphanumerics>`. The slug is `[a-z0-9][a-z0-9-]{0,38}`; a hyphenated
+ * slug is anchored on the final 7-char segment. The console does not know the domain list, so shape is the whole rule.
+ */
+const ID_SOURCE = "work-[a-z0-9][a-z0-9-]{0,38}-[0-9A-Za-z]{7}";
+const EXACT = new RegExp(`^${ID_SOURCE}$`);
+const IN_TEXT = new RegExp(`(?<![\\w/.:@#-])${ID_SOURCE}(?![\\w-])(?!\\.[A-Za-z])`, "g");
+const FIRST_IN_TEXT = new RegExp(`(?<![\\w/.:@#-])${ID_SOURCE}(?![\\w-])`);
 
-const DOMAIN_ALT = WORK_DOMAINS.join("|");
-export const WORK_ID_SOURCE = `work-(?:${DOMAIN_ALT})-[0-9A-Za-z]{7}`;
-const EXACT = new RegExp(`^${WORK_ID_SOURCE}$`);
-const IN_TEXT = new RegExp(`(?<![\\w/.:@#-])${WORK_ID_SOURCE}(?![\\w-])(?!\\.[A-Za-z])`, "g");
+/** The first full `work-<domain>-<id>` in `text` (a commit subject), or null. */
+export function findWorkId(text: string): string | null {
+	const m = FIRST_IN_TEXT.exec(text)?.[0] ?? null;
+	return m && looksRandom(m) ? m : null;
+}
 
 /** Marker origin of a rewritten id link. */
 const WORK_LINK_PREFIX = "https://work-item.invalid/";

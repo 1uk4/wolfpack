@@ -5,7 +5,7 @@ import { acquireLiveFeed, getLiveSnapshot, subscribeLive } from "../../component
 const g = globalThis as unknown as Record<string, unknown>;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const frame = (i: number) =>
-	`data: ${JSON.stringify({ type: "pack.activity", event: { v: 1, id: `e${i}`, pack: "p", ts: 0, ttlMs: 60_000, actor: { kind: "wolf", wolf: "hal" }, verb: "kb-read", target: { kind: "kb-entry", id: `k${i}` } } })}\n\n`;
+	`data: ${JSON.stringify({ type: "pack.activity", event: { v: 1, id: `e${i}`, pack: "p", ts: 0, ttlMs: 60_000, actor: { kind: "wolf", wolf: "alpha" }, verb: "kb-read", target: { kind: "kb-entry", id: `k${i}` } } })}\n\n`;
 
 describe("live store", () => {
 	afterEach(() => {

@@ -31,7 +31,7 @@ const { FakeNav, currentUrl, navOptions, navLog, historyBack } = await import(".
 let root: Root | null = null;
 const q = (s: string) => document.querySelector(s) as HTMLElement | null;
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
-async function mount(node: React.ReactNode, start = "/pack/wolves/mac/hal") {
+async function mount(node: React.ReactNode, start = "/pack/wolves/mac/alpha") {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -47,7 +47,7 @@ afterEach(async () => {
 	document.body.innerHTML = "";
 });
 
-const BLOCK = { id: "system.identity", title: "Identity", source: "Edited for this wolf (identity.md)", flow: "Step 2 of 3 in System prompt. After: Header. Before: Orchestrator.", texts: [{ label: "Identity", text: "You are **Hal**." }] };
+const BLOCK = { id: "system.identity", title: "Identity", source: "Edited for this wolf (identity.md)", flow: "Step 2 of 3 in System prompt. After: Header. Before: Orchestrator.", texts: [{ label: "Identity", text: "You are **Alpha**." }] };
 const renderer = (blocks: unknown, id: string, titles: string[] = []) => (
 	<PromptBlocksContext.Provider value={{ blocks: blocks as never }}>
 		<PromptViewRenderer descriptor={{ kind: "prompt", id }} onPush={() => {}} onTitle={(t) => titles.push(t)} onClose={() => {}} />
@@ -62,7 +62,7 @@ describe("prompt renderer", () => {
 		assert.match(t, /Identity/);
 		assert.match(t, /Edited for this wolf \(identity\.md\)/);
 		assert.match(t, /Step 2 of 3 in System prompt\. After: Header\. Before: Orchestrator\./);
-		assert.equal(q("strong")?.textContent, "Hal");
+		assert.equal(q("strong")?.textContent, "Alpha");
 		assert.deepEqual(titles, ["Identity"]);
 	});
 
@@ -72,15 +72,15 @@ describe("prompt renderer", () => {
 	});
 });
 
-const PROMPTS = "/pack/wolves/mac/hal/prompts";
+const PROMPTS = "/pack/wolves/mac/alpha/prompts";
 describe("wolf settings page", () => {
-	const machine = { hostId: "mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: "PK", slots: [], wolves: [{ name: "hal", transport: "subscription" as const }, { name: "dewey", transport: "subscription" as const }] };
+	const machine = { hostId: "mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: "PK", slots: [], wolves: [{ name: "alpha", transport: "subscription" as const }, { name: "librarian", transport: "subscription" as const }] };
 	const rows = [
 		{ id: "system.header", group: "system", label: "Header", text: "H", source: "default", file: "header.ts" },
 		{ id: "system.identity", group: "system", label: "Identity", text: "I", source: "default", file: "identity.md" },
 	];
 	const call = (async (u: string) =>
-		String(u).endsWith("/prompts") ? Response.json({ prompts: rows }) : Response.json({ config: { name: "hal" }, etag: "e", editable: [] })) as typeof fetch;
+		String(u).endsWith("/prompts") ? Response.json({ prompts: rows }) : Response.json({ config: { name: "alpha" }, etag: "e", editable: [] })) as typeof fetch;
 
 	it("clicking a graph node opens kind prompt on the page's own stack, successive clicks push, and the list under the graph is gone", async () => {
 		await mount(<WolfDetail machine={machine} wolf={machine.wolves[0]!} machines={[machine]} catalog={[]} reach={{ relay: false, machine: "Mac" }} call={call} />, PROMPTS);
@@ -90,7 +90,7 @@ describe("wolf settings page", () => {
 		const click = async (i: number) => { await act(async () => void hits()[i]!.dispatchEvent(Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 }))); await flush(); };
 		await click(0);
 		await click(1);
-		const stack = getViewerState("page", "settings:hal").stack.map((d) => `${d.kind}:${d.id}`);
+		const stack = getViewerState("page", "settings:alpha").stack.map((d) => `${d.kind}:${d.id}`);
 		assert.deepEqual(stack, ["prompt:system.header", "prompt:system.identity"]);
 		assert.match(q('[data-testid="viewer-panel"]')?.textContent ?? "", /Identity/);
 	});
@@ -109,9 +109,9 @@ describe("wolf settings page", () => {
 
 	it("the wolf is in the path (/pack/wolves/<host>/<name>/<tab>): a link restores the detail on that tab, and there is no \"← Wolves\" button", async () => {
 		const { WolvesView } = await import("../../../components/pack/pack-wolves.tsx");
-		await mount(<WolvesView machines={[machine]} catalog={[]} reach={{ relay: false, machine: "Mac" }} call={call} />, "/pack/wolves/mac/hal/prompts");
+		await mount(<WolvesView machines={[machine]} catalog={[]} reach={{ relay: false, machine: "Mac" }} call={call} />, "/pack/wolves/mac/alpha/prompts");
 		await flush();
-		assert.notEqual(q('[data-testid="wolf-detail-hal"]'), null);
+		assert.notEqual(q('[data-testid="wolf-detail-alpha"]'), null);
 		assert.notEqual(q('[data-testid="wolf-prompts"]'), null);
 		assert.equal(q('[data-testid="wolf-back"]'), null);
 	});
@@ -120,9 +120,9 @@ describe("wolf settings page", () => {
 		const { WolvesView } = await import("../../../components/pack/pack-wolves.tsx");
 		await mount(<WolvesView machines={[machine]} catalog={[]} reach={{ relay: false, machine: "Mac" }} call={call} />, "/pack/wolves");
 		await flush();
-		await act(async () => void (q('[data-testid="wolf-row-hal"]') as HTMLElement).dispatchEvent(Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 })));
+		await act(async () => void (q('[data-testid="wolf-row-alpha"]') as HTMLElement).dispatchEvent(Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 })));
 		await flush();
-		assert.equal(currentUrl(), "/pack/wolves/mac/hal");
+		assert.equal(currentUrl(), "/pack/wolves/mac/alpha");
 		assert.equal(navLog.stack.length, 2);
 	});
 
@@ -141,7 +141,7 @@ describe("wolf settings page", () => {
 			assert.equal(q('[data-testid="wolf-prompts"]'), null);
 		});
 
-		const full = (threshold: number, etag: string) => ({ config: { name: "hal", compaction: { threshold } }, etag, editable: ["color", "compaction.threshold", "subagents.enabled", "memory.enabled", "other.thing"], env: [{ name: "ANTHROPIC_API_KEY", set: true, secret: true, purpose: "chat" }], restartNeeded: true, restartable: true, restartAvailableInSeconds: 0 });
+		const full = (threshold: number, etag: string) => ({ config: { name: "alpha", compaction: { threshold } }, etag, editable: ["color", "compaction.threshold", "subagents.enabled", "memory.enabled", "other.thing"], env: [{ name: "ANTHROPIC_API_KEY", set: true, secret: true, purpose: "chat" }], restartNeeded: true, restartable: true, restartAvailableInSeconds: 0 });
 		const fullCall = (async (u: string, init?: RequestInit) => {
 			if (String(u).endsWith("/prompts")) return Response.json({ prompts: rows });
 			return Response.json(init?.method === "PUT" ? full(90, "e2") : full(80, "e1"));
@@ -199,12 +199,12 @@ describe("wolf settings page", () => {
 		});
 
 		it("clicking Prompts shows the graph, hides the cards and navigates (push) to the prompts path", async () => {
-			await mount(detail(), "/pack/wolves/mac/hal");
+			await mount(detail(), "/pack/wolves/mac/alpha");
 			await flush();
 			await press(tab("Prompts"));
 			assert.notEqual(q('[data-testid="wolf-prompts"]'), null);
 			assert.equal(q('[data-testid="wolf-models"]'), null);
-			assert.equal(currentUrl(), "/pack/wolves/mac/hal/prompts");
+			assert.equal(currentUrl(), "/pack/wolves/mac/alpha/prompts");
 			assert.equal(navLog.stack.length, 2);
 		});
 
@@ -216,30 +216,30 @@ describe("wolf settings page", () => {
 		});
 
 		it("opens on Prompts, with the block open, for ?view=prompt:<id> on a non-prompts path, and the URL ends on /prompts keeping view", async () => {
-			await mount(detail(), "/pack/wolves/mac/hal?view=prompt:system.identity");
+			await mount(detail(), "/pack/wolves/mac/alpha?view=prompt:system.identity");
 			await flush();
 			assert.equal(tab("Prompts").getAttribute("aria-selected"), "true");
 			assert.match(q('[data-testid="viewer-panel"]')?.textContent ?? "", /Identity/);
-			assert.equal(currentUrl(), "/pack/wolves/mac/hal/prompts?view=prompt%3Asystem.identity");
+			assert.equal(currentUrl(), "/pack/wolves/mac/alpha/prompts?view=prompt%3Asystem.identity");
 		});
 
 		it("closing a viewer that was opened by ?view=prompt:<id> alone keeps the Prompts tab, and the path stays /prompts", async () => {
-			await mount(detail(), "/pack/wolves/mac/hal?view=prompt:system.identity");
+			await mount(detail(), "/pack/wolves/mac/alpha?view=prompt:system.identity");
 			await flush();
 			await press(q('[data-testid="viewer-close"]') as HTMLElement);
 			assert.equal(tab("Prompts").getAttribute("aria-selected"), "true");
 			assert.notEqual(q('[data-testid="wolf-prompts"]'), null);
-			assert.equal(currentUrl(), "/pack/wolves/mac/hal/prompts");
+			assert.equal(currentUrl(), "/pack/wolves/mac/alpha/prompts");
 		});
 
 		it("switching to Models closes the open prompt and clears ?view=", async () => {
 			await mount(detail(), PROMPTS);
 			await flush();
 			await press(document.querySelector('[data-testid="graph-node-hit"]') as HTMLElement);
-			assert.equal(getViewerState("page", "settings:hal").open, true);
+			assert.equal(getViewerState("page", "settings:alpha").open, true);
 			await press(tab("Models"));
-			assert.equal(getViewerState("page", "settings:hal").open, false);
-			assert.equal(currentUrl(), "/pack/wolves/mac/hal");
+			assert.equal(getViewerState("page", "settings:alpha").open, false);
+			assert.equal(currentUrl(), "/pack/wolves/mac/alpha");
 		});
 
 		it("one click on Models from Prompts with a prompt open from the URL switches in one write: Models selected, no view, no wolfTab", async () => {
@@ -255,18 +255,18 @@ describe("wolf settings page", () => {
 				navOptions.defer = false;
 			}
 			assert.equal(navLog.writes, 1);
-			assert.equal(currentUrl(), "/pack/wolves/mac/hal");
+			assert.equal(currentUrl(), "/pack/wolves/mac/alpha");
 			assert.equal(tab("Models").getAttribute("aria-selected"), "true");
 		});
 
 		it("has no \"← Wolves\" button; the wolf row has a dropdown of every wolf, on the machine, with Restart and Reload", async () => {
-			await mount(fullDetail(), "/pack/wolves/mac/hal");
+			await mount(fullDetail(), "/pack/wolves/mac/alpha");
 			await flush();
 			assert.equal(q('[data-testid="wolf-back"]'), null);
 			assert.equal([...document.querySelectorAll("button")].some((b) => /Wolves/.test(b.textContent ?? "")), false);
 			const row = q('[data-testid="wolf-row"]')!;
 			const options = [...row.querySelectorAll('select[aria-label="Wolf"] option')].map((o) => o.textContent);
-			assert.deepEqual(options, ["hal", "dewey"]);
+			assert.deepEqual(options, ["alpha", "librarian"]);
 			assert.match(row.textContent ?? "", /on Mac/);
 			assert.notEqual(row.querySelector('[data-testid="restart-button"]'), null);
 			assert.notEqual(row.querySelector('[data-testid="settings-reload"]'), null);
@@ -278,20 +278,20 @@ describe("wolf settings page", () => {
 			const sel = q('select[aria-label="Wolf"]') as HTMLSelectElement;
 			await act(async () => {
 				const key = Object.keys(sel).find((k) => k.startsWith("__reactProps$"))!;
-				(sel as unknown as Record<string, { onChange: (e: unknown) => void }>)[key]!.onChange({ target: { value: "mac/dewey" }, currentTarget: { value: "mac/dewey" } });
+				(sel as unknown as Record<string, { onChange: (e: unknown) => void }>)[key]!.onChange({ target: { value: "mac/librarian" }, currentTarget: { value: "mac/librarian" } });
 			});
 			await flush();
-			assert.equal(currentUrl(), "/pack/wolves/mac/dewey/prompts");
+			assert.equal(currentUrl(), "/pack/wolves/mac/librarian/prompts");
 		});
 
 		it("Restart is emphasised only when a restart is needed", async () => {
-			await mount(fullDetail(), "/pack/wolves/mac/hal");
+			await mount(fullDetail(), "/pack/wolves/mac/alpha");
 			await flush();
 			const btn = q('[data-testid="restart-button"]')!;
 			assert.equal(btn.getAttribute("data-emphasis"), "true"); // the fixture says restartNeeded
 			await act(async () => root?.unmount());
 			document.body.innerHTML = "";
-			await mount(<WolfDetail machine={machine} wolf={machine.wolves[0]!} machines={[machine]} catalog={[]} reach={{ relay: false, machine: "Mac" }} call={(async (u: string) => String(u).endsWith("/prompts") ? Response.json({ prompts: rows }) : Response.json({ ...full(80, "e1"), restartNeeded: false })) as typeof fetch} />, "/pack/wolves/mac/hal");
+			await mount(<WolfDetail machine={machine} wolf={machine.wolves[0]!} machines={[machine]} catalog={[]} reach={{ relay: false, machine: "Mac" }} call={(async (u: string) => String(u).endsWith("/prompts") ? Response.json({ prompts: rows }) : Response.json({ ...full(80, "e1"), restartNeeded: false })) as typeof fetch} />, "/pack/wolves/mac/alpha");
 			await flush();
 			assert.equal(q('[data-testid="restart-button"]')!.getAttribute("data-emphasis"), "false");
 		});
@@ -312,15 +312,15 @@ describe("wolf settings page", () => {
 		});
 
 		it("browser Back from an open prompt leaves it: the viewer closes and the URL goes to the entry before the Prompts tab", async () => {
-			await mount(detail(), "/pack/wolves/mac/hal");
+			await mount(detail(), "/pack/wolves/mac/alpha");
 			await flush();
 			await press(tab("Prompts"));
 			await press(document.querySelector('[data-testid="graph-node-hit"]') as HTMLElement);
 			assert.match(currentUrl(), /\/prompts\?view=prompt/);
 			await act(async () => historyBack());
 			await flush();
-			assert.equal(currentUrl(), "/pack/wolves/mac/hal");
-			assert.equal(getViewerState("page", "settings:hal").open, false);
+			assert.equal(currentUrl(), "/pack/wolves/mac/alpha");
+			assert.equal(getViewerState("page", "settings:alpha").open, false);
 		});
 
 		const typeThreshold = async (value: string) => {
@@ -365,7 +365,7 @@ describe("wolf settings page", () => {
 		});
 
 		it("Arrow, Home and End move focus only (no history entry); every tab and panel is linked by id, aria-controls and aria-labelledby", async () => {
-			await mount(fullDetail(), "/pack/wolves/mac/hal");
+			await mount(fullDetail(), "/pack/wolves/mac/alpha");
 			await flush();
 			const key = async (el: HTMLElement, k: string) => { await act(async () => void el.dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: k }))); await flush(); };
 			const focused: string[] = [];
@@ -374,7 +374,7 @@ describe("wolf settings page", () => {
 			const before = navLog.stack.length;
 			for (const k of ["ArrowRight", "ArrowLeft", "End", "Home"]) await key(tab("Models"), k);
 			assert.equal(navLog.stack.length, before);
-			assert.equal(currentUrl(), "/pack/wolves/mac/hal");
+			assert.equal(currentUrl(), "/pack/wolves/mac/alpha");
 			await key(tab("Models"), "End");
 			assert.equal(focused.at(-1), "wolf-tab-prompts");
 			await key(tab("Models"), "Home");
@@ -388,7 +388,7 @@ describe("wolf settings page", () => {
 		});
 
 		it("a wolf name containing a slash survives the switcher", async () => {
-			await mount(fullDetail(), "/pack/wolves/mac/hal");
+			await mount(fullDetail(), "/pack/wolves/mac/alpha");
 			await flush();
 			const sel = q('select[aria-label="Wolf"]') as HTMLSelectElement;
 			await act(async () => {

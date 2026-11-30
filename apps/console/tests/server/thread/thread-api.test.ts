@@ -11,7 +11,7 @@ import { createThreadApi, resumeCursor } from "../../../src/server/thread/thread
 import { createConsoleClient, getConsoleClient, setConsoleClient } from "../../../src/server/thread/console-client.ts";
 import { HUB_AUTH_HEADER } from "../../../src/core/ui/hub-auth.ts";
 
-const ref = { wolf: "1uk4", slug: "home" };
+const ref = { wolf: "howler", slug: "home" };
 
 interface Frame {
 	id?: number;
@@ -137,7 +137,7 @@ describe("thread API: SSE stream", () => {
 
 	it("404s an unknown thread or wolf", async () => {
 		const api = createThreadApi(() => new MockConsoleClient({ delayMs: 0 }));
-		assert.equal((await api.stream({ wolf: "1uk4", slug: "nope" }, new Request("http://t/s"))).status, 404);
+		assert.equal((await api.stream({ wolf: "howler", slug: "nope" }, new Request("http://t/s"))).status, 404);
 		assert.equal((await api.stream({ wolf: "ghost", slug: "home" }, new Request("http://t/s"))).status, 404);
 	});
 });
@@ -147,24 +147,24 @@ describe("thread API: reads and commands", () => {
 		const asked: unknown[] = [];
 		const client = { listThreads: async (_wolf: string, opts?: unknown) => (asked.push(opts), []) };
 		const api = createThreadApi(() => client as never);
-		await api.threads("1uk4");
-		await api.threads("1uk4", { all: true });
+		await api.threads("howler");
+		await api.threads("howler", { all: true });
 		assert.deepEqual(asked, [undefined, { all: true }]);
 	});
 
 	it("the default threads list carries only what the sidebar draws: workspace shrinks to its branch; `all` keeps the full summary", async () => {
-		const full = { id: "1uk4/home", wolf: "1uk4", kind: "home", title: "Home", workspace: { repo: "wolfpack", toplevel: "/r", path: "/r", base: "main", branch: "wolf/1uk4", isWorktree: false } };
+		const full = { id: "howler/home", wolf: "howler", kind: "home", title: "Home", workspace: { repo: "wolfpack", toplevel: "/r", path: "/r", base: "main", branch: "wolf/howler", isWorktree: false } };
 		const api = createThreadApi(() => ({ listThreads: async () => [full] }) as never);
-		const trimmed = (await (await api.threads("1uk4")).json()) as { threads: unknown[] };
-		assert.deepEqual(trimmed.threads, [{ ...full, workspace: { branch: "wolf/1uk4" } }]);
-		const all = (await (await api.threads("1uk4", { all: true })).json()) as { threads: unknown[] };
+		const trimmed = (await (await api.threads("howler")).json()) as { threads: unknown[] };
+		assert.deepEqual(trimmed.threads, [{ ...full, workspace: { branch: "wolf/howler" } }]);
+		const all = (await (await api.threads("howler", { all: true })).json()) as { threads: unknown[] };
 		assert.deepEqual(all.threads, [full]);
 	});
 
 	it("the children list asks the client for the settled subagents only when `all` is set", async () => {
 		const asked: unknown[] = [];
 		const client = {
-			listThreads: async () => [{ id: "1uk4/home", wolf: "1uk4", kind: "home", title: "Home" }],
+			listThreads: async () => [{ id: "howler/home", wolf: "howler", kind: "home", title: "Home" }],
 			listChildren: async (_id: string, opts?: unknown) => (asked.push(opts), []),
 		};
 		const api = createThreadApi(() => client as never);
@@ -175,10 +175,10 @@ describe("thread API: reads and commands", () => {
 
 	it("lists wolves and threads, serves thread detail by slug", async () => {
 		const api = createThreadApi(() => new MockConsoleClient({ delayMs: 0 }));
-		assert.deepEqual(((await (await api.wolves()).json()) as { wolves: { name: string }[] }).wolves.map((w) => w.name), ["1uk4"]);
-		assert.deepEqual(((await (await api.threads("1uk4")).json()) as { threads: { id: string }[] }).threads.map((t) => t.id), ["1uk4/home"]);
+		assert.deepEqual(((await (await api.wolves()).json()) as { wolves: { name: string }[] }).wolves.map((w) => w.name), ["howler"]);
+		assert.deepEqual(((await (await api.threads("howler")).json()) as { threads: { id: string }[] }).threads.map((t) => t.id), ["howler/home"]);
 		const detail = (await (await api.thread(ref)).json()) as { id: string; busy: boolean };
-		assert.equal(detail.id, "1uk4/home");
+		assert.equal(detail.id, "howler/home");
 		assert.equal(detail.busy, false);
 	});
 
@@ -221,7 +221,7 @@ describe("thread API: close, reopen, remove", () => {
 		await api.close(ref);
 		assert.deepEqual(await (await api.remove(ref)).json(), { removed: true });
 		assert.equal((await api.thread(ref)).status, 404);
-		const bare = createThreadApi(() => ({ listThreads: async () => [{ id: "1uk4/home", wolf: "1uk4", kind: "home", title: "Home" }] }) as never);
+		const bare = createThreadApi(() => ({ listThreads: async () => [{ id: "howler/home", wolf: "howler", kind: "home", title: "Home" }] }) as never);
 		assert.equal((await bare.close(ref)).status, 501);
 	});
 });
@@ -249,7 +249,7 @@ describe("error matching", () => {
     } as unknown as import("@wolfpack/client").ConsoleClient;
     const api = createThreadApi(() => foreign);
     assert.equal((await api.threads("w")).status, 404);
-    const known = { ...foreign, listThreads: async () => [{ id: "1uk4/home" }] } as unknown as typeof foreign;
+    const known = { ...foreign, listThreads: async () => [{ id: "howler/home" }] } as unknown as typeof foreign;
     const post = createThreadApi(() => known).submit(ref, new Request("http://t", { method: "POST", body: JSON.stringify({ input: "a" }) }));
     assert.equal((await post).status, 409);
   });
@@ -268,14 +268,14 @@ describe("console client factory env switch", () => {
 describe("thread API: snapshot frames", () => {
 	it("forwards a mid-turn snapshot as a `snapshot` frame, in order, and the adapter ends with the corrected text", async () => {
 		const { ThreadEventAdapter } = await import("../../../src/core/index.ts");
-		const env = { threadId: "1uk4/home", at: "2026-01-01T00:00:00.000Z", actor: { id: "w", kind: "wolf" } };
+		const env = { threadId: "howler/home", at: "2026-01-01T00:00:00.000Z", actor: { id: "w", kind: "wolf" } };
 		const snap = {
 			...env, id: 2, type: "snapshot", upToId: 2,
 			inFlight: { turnId: "t1", text: "HEAD-the full text" },
-			thread: { id: "1uk4/home", wolf: "1uk4", kind: "home", title: "home", busy: true, lastEventId: 2, messages: [] },
+			thread: { id: "howler/home", wolf: "howler", kind: "home", title: "home", busy: true, lastEventId: 2, messages: [] },
 		};
 		const client = {
-			listThreads: async () => [{ id: "1uk4/home" }],
+			listThreads: async () => [{ id: "howler/home" }],
 			async *watch(_id: string, opts: { onSnapshot?: (s: unknown) => void }) {
 				yield { ...env, id: 1, type: "turn-start", turnId: "t1" };
 				yield { ...env, id: 2, type: "text-delta", turnId: "t1", text: "stale partial" };
@@ -300,7 +300,7 @@ describe("frame file proxy", () => {
 
 	it("relays the wolf's html sandboxed and uncached, and maps its refusals to 400/403/404/413", async () => {
 		const html = new TextEncoder().encode("<p>hi</p>");
-		const ok = await withFrames(async () => ({ bytes: html, mimeType: "text/html; charset=utf-8" })).frameFile("1uk4", "a.html");
+		const ok = await withFrames(async () => ({ bytes: html, mimeType: "text/html; charset=utf-8" })).frameFile("howler", "a.html");
 		assert.equal(ok.status, 200);
 		assert.equal(await ok.text(), "<p>hi</p>");
 		assert.equal(ok.headers.get("content-type"), "text/html; charset=utf-8");
@@ -309,21 +309,21 @@ describe("frame file proxy", () => {
 		assert.equal(ok.headers.get("x-content-type-options"), "nosniff");
 
 		const status = async (err: Error) =>
-			(await withFrames(async () => { throw err; }).frameFile("1uk4", "a.html")).status;
+			(await withFrames(async () => { throw err; }).frameFile("howler", "a.html")).status;
 		assert.equal(await status(named("NotFoundError")), 404);
 		assert.equal(await status(named("ProtocolError", "forbidden")), 403);
 		assert.equal(await status(named("ProtocolError", "too_large")), 413);
 		assert.equal(await status(named("ProtocolError", "invalid_request")), 400);
-		assert.equal((await withFrames(async () => ({ bytes: html, mimeType: "" })).frameFile("1uk4", null)).status, 400);
+		assert.equal((await withFrames(async () => ({ bytes: html, mimeType: "" })).frameFile("howler", null)).status, 400);
 	});
 
 	it("tells a host that has no frame route (404 'no route' / 'no such path') from a missing file (404 'no such frame file')", async () => {
 		const answer = async (message: string) => {
-			const res = await withFrames(async () => { throw Object.assign(new Error(message), { name: "NotFoundError" }); }).frameFile("hal", "progress.html");
+			const res = await withFrames(async () => { throw Object.assign(new Error(message), { name: "NotFoundError" }); }).frameFile("alpha", "progress.html");
 			return { status: res.status, code: ((await res.json()) as { code?: string }).code };
 		};
-		assert.deepEqual(await answer("no route /v1/wolves/hal/frame-file"), { status: 404, code: "host_outdated" });
-		assert.deepEqual(await answer("no such path: /v1/wolves/hal/frame-file"), { status: 404, code: "host_outdated" });
+		assert.deepEqual(await answer("no route /v1/wolves/alpha/frame-file"), { status: 404, code: "host_outdated" });
+		assert.deepEqual(await answer("no such path: /v1/wolves/alpha/frame-file"), { status: 404, code: "host_outdated" });
 		assert.deepEqual(await answer("no such frame file"), { status: 404, code: undefined });
 	});
 
@@ -334,7 +334,7 @@ describe("frame file proxy", () => {
 					getThreadSettings: async () => ({}),
 					listThreads: async () => { throw named("ProtocolError", code); },
 				}),
-			).getSettings({ wolf: "1uk4", slug: "x" });
+			).getSettings({ wolf: "howler", slug: "x" });
 		assert.equal((await other("forbidden")).status, 500);
 		assert.equal((await other("too_large")).status, 500);
 	});
@@ -352,10 +352,10 @@ describe("hub-auth failures (relay mode, unpaired or revoked browser)", () => {
 	};
 	it("a plain route (wolves, threads)", async () => {
 		assert401(await api().wolves());
-		assert401(await api().threads("1uk4"));
+		assert401(await api().threads("howler"));
 	});
 	it("the stream route answers 401 as a normal response, not an opened event stream", async () => {
-		const res = await api().stream(ref, new Request("http://x/api/wolves/1uk4/threads/home/stream"));
+		const res = await api().stream(ref, new Request("http://x/api/wolves/howler/threads/home/stream"));
 		assert401(res);
 		assert.notEqual(res.headers.get("content-type"), "text/event-stream");
 	});

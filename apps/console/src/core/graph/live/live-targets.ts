@@ -49,7 +49,7 @@ export function subagentTaskNodeId(a: { workItem?: string }, parent: { bound?: {
 	return parent?.bound?.kind === "work-item" ? workNode(parent.bound.id, domain, has) : null;
 }
 
-/** A wolfd thread id (`1uk4/feature-x`) or a URL slug (`feature-x`) reduced to the slug, so the two compare equal. */
+/** A wolfd thread id (`howler/feature-x`) or a URL slug (`feature-x`) reduced to the slug, so the two compare equal. */
 export function threadSlugOf(wolf: string, id: string): string {
 	return id.startsWith(`${wolf}/`) ? id.slice(wolf.length + 1) : id;
 }

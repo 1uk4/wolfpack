@@ -28,8 +28,8 @@ function snapshot(opts: { kb?: boolean } = {}): string {
   put(join(src, "kb/domains.yaml"), "domains: [wolfpack]\n");
   const source: SnapshotSource = { workDir: join(src, "work"), denDir: join(src, "den"), ...(opts.kb ? { kbBaseDir: join(src, "kb") } : {}) };
   const dev = join(tmp("dev"), "box");
-  takeSnapshot({ source, devRoot: dev, denName: "1uk4-dev" });
-  mkdirSync(join(dev, "dens/dewey-dev"), { recursive: true });
+  takeSnapshot({ source, devRoot: dev, denName: "howler-dev" });
+  mkdirSync(join(dev, "dens/librarian-dev"), { recursive: true });
   return dev;
 }
 
@@ -49,18 +49,18 @@ describe("startSandbox: one writer, many wolves", () => {
   it("each wolf gets its own den and the shared KB copy as KB_BASE", async () => {
     const dev = snapshot({ kb: true });
     const { start } = countingStarter();
-    const a = await startSandbox(dev, { startWorkServer: start, wolf: "dewey-dev" });
+    const a = await startSandbox(dev, { startWorkServer: start, wolf: "librarian-dev" });
     closers.push(() => a.close());
-    expect(a.env.WOLF_DEN).toBe(join(dev, "dens/dewey-dev"));
+    expect(a.env.WOLF_DEN).toBe(join(dev, "dens/librarian-dev"));
     expect(a.env.KB_BASE).toBe(join(dev, "kb-base"));
     expect(a.env.KB_OPS).toBe(join(dev, "ops"));
-    expect(a.env.KB_DEN_LOCAL).toBe(join(dev, "dens/dewey-dev/kb"));
+    expect(a.env.KB_DEN_LOCAL).toBe(join(dev, "dens/librarian-dev/kb"));
   });
 
   it("the first starter owns the server and publishes it; closing releases the lock and the run file", async () => {
     const dev = snapshot();
     const c = countingStarter();
-    const a = await startSandbox(dev, { startWorkServer: c.start, wolf: "1uk4-dev" });
+    const a = await startSandbox(dev, { startWorkServer: c.start, wolf: "howler-dev" });
     expect(c.started).toHaveLength(1);
     expect(existsSync(sandboxPaths(dev).workServerLock)).toBe(true);
     expect(JSON.parse(readFileSync(sandboxPaths(dev).workServerFile, "utf8")).url).toBe(a.resolved.workEndpoint);
@@ -74,7 +74,7 @@ describe("startSandbox: one writer, many wolves", () => {
     const shared = await startSharedWorkServer(dev); // real local work server, as workerd does
     closers.push(() => shared.close());
     const c = countingStarter();
-    const wolf = await startSandbox(dev, { startWorkServer: c.start, wolf: "1uk4-dev" });
+    const wolf = await startSandbox(dev, { startWorkServer: c.start, wolf: "howler-dev" });
     expect(c.started).toHaveLength(0);
     expect(wolf.resolved.workEndpoint).toBe(shared.url);
     expect(wolf.env.WORK_ENDPOINT).toBe(shared.url);
@@ -95,7 +95,7 @@ describe("startSandbox: one writer, many wolves", () => {
     const p = sandboxPaths(dev);
     put(p.workServerLock, JSON.stringify({ pid: process.ppid })); // another live process holds the ledger, no run file
     const c = countingStarter();
-    await expect(startSandbox(dev, { startWorkServer: c.start, wolf: "1uk4-dev" })).rejects.toThrow(/already has a writer/);
+    await expect(startSandbox(dev, { startWorkServer: c.start, wolf: "howler-dev" })).rejects.toThrow(/already has a writer/);
     expect(c.started).toHaveLength(0);
   });
 
@@ -105,7 +105,7 @@ describe("startSandbox: one writer, many wolves", () => {
     put(p.workServerLock, JSON.stringify({ pid: 2 ** 22 + 777 }));
     put(p.workServerFile, JSON.stringify({ pid: 2 ** 22 + 777, url: "http://127.0.0.1:9", token: "x" }));
     const c = countingStarter();
-    const a = await startSandbox(dev, { startWorkServer: c.start, wolf: "1uk4-dev" });
+    const a = await startSandbox(dev, { startWorkServer: c.start, wolf: "howler-dev" });
     closers.push(() => a.close());
     expect(c.started).toHaveLength(1);
   });
@@ -115,14 +115,14 @@ describe("startSandbox: librarian only on a KB copy", () => {
   it("is refused when the snapshot has no kb-base, before any server starts", async () => {
     const dev = snapshot();
     const c = countingStarter();
-    await expect(startSandbox(dev, { startWorkServer: c.start, wolf: "dewey-dev", librarian: true })).rejects.toThrow(/librarian.*KB copy/);
+    await expect(startSandbox(dev, { startWorkServer: c.start, wolf: "librarian-dev", librarian: true })).rejects.toThrow(/librarian.*KB copy/);
     expect(c.started).toHaveLength(0);
     expect(existsSync(sandboxPaths(dev).workServerLock)).toBe(false);
   });
 
   it("is allowed with a kb-base copy: KB_BASE, KB_OPS and the den-local state are all inside the root", async () => {
     const dev = snapshot({ kb: true });
-    const a = await startSandbox(dev, { startWorkServer: countingStarter().start, wolf: "dewey-dev", librarian: true });
+    const a = await startSandbox(dev, { startWorkServer: countingStarter().start, wolf: "librarian-dev", librarian: true });
     closers.push(() => a.close());
     for (const k of ["KB_BASE", "KB_OPS", "KB_DEN_LOCAL", "WOLF_DEN"]) expect(a.env[k].startsWith(dev)).toBe(true);
   });
@@ -143,7 +143,7 @@ describe("startSandbox: publish failure", () => {
         },
       };
     };
-    await expect(startSandbox(dev, { startWorkServer: start, wolf: "1uk4-dev" })).rejects.toThrow();
+    await expect(startSandbox(dev, { startWorkServer: start, wolf: "howler-dev" })).rejects.toThrow();
     expect(events).toEqual(["started(lock held: true)", "closed(lock still held: true)"]);
     expect(existsSync(sandboxPaths(dev).workServerLock)).toBe(false);
   });

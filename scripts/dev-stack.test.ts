@@ -43,7 +43,7 @@ describe("dev-stack", () => {
 	});
 	it("refuses the live wolves folder, its parents, children and symlinks to it", () => {
 		const home = path.join(tmp, "home");
-		fs.mkdirSync(path.join(home, "wolves/local/1uk4"), { recursive: true });
+		fs.mkdirSync(path.join(home, "wolves/local/howler"), { recursive: true });
 		expect(() => dev.assertSandboxDir(path.join(home, "wolves/local"), home)).toThrow(/live wolves/);
 		expect(() => dev.assertSandboxDir(path.join(home, "wolves/local/x"), home)).toThrow(/live wolves/);
 		expect(() => dev.assertSandboxDir(path.join(home, "wolves"), home)).toThrow(/live wolves/);

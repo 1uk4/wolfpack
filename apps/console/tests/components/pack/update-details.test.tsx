@@ -9,7 +9,7 @@ import { UpdateDetails, feedLabel } from "../../../components/pack/update-detail
 import type { UpdateState } from "../../../../../packages/protocol/src/update-state.ts";
 
 const NOW = Date.parse("2026-11-26T12:00:00Z");
-const st = (over: Partial<UpdateState> = {}): UpdateState => ({ target: "pack", host: "sfo-01", component: "hubd", state: "idle", current: "0.1.24", latest: "0.1.25", progress: null, lastCheck: "2026-11-26T11:55:00Z", channel: "main", auto: "on", ...over });
+const st = (over: Partial<UpdateState> = {}): UpdateState => ({ target: "pack", host: "my-hub", component: "hubd", state: "idle", current: "0.1.24", latest: "0.1.25", progress: null, lastCheck: "2026-11-26T11:55:00Z", channel: "main", auto: "on", ...over });
 const text = (s: string) => s.replace(/<[^>]*>/g, " ").replace(/&gt;/g, ">").replace(/\s+/g, " ");
 
 describe("UpdateDetails", () => {

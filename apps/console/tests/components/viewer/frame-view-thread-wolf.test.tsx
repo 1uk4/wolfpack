@@ -56,25 +56,25 @@ async function mount(start: string, panel: React.ReactNode) {
 	await act(async () => root!.render(<FakeNav start={start}>{panel}</FakeNav>));
 	await flush();
 }
-const HAL = "/api/wolves/hal/frame-file?path=progress.html";
+const ALPHA = "/api/wolves/alpha/frame-file?path=progress.html";
 
 describe("frame view on a thread", () => {
 	it("opened from ?view=frame:<path> (reload or shared link) fetches the thread's wolf", async () => {
-		await mount("/t?view=frame%3Aprogress.html", <ViewerPanel wolf="hal" threadId="t1" />);
-		assert.deepEqual(calls, [HAL]);
+		await mount("/t?view=frame%3Aprogress.html", <ViewerPanel wolf="alpha" threadId="t1" />);
+		assert.deepEqual(calls, [ALPHA]);
 	});
 
 	it("restored from a saved stack without a wolf fetches the thread's wolf", async () => {
-		vs.setViewerState("hal", "t1", { stack: [{ kind: "frame", id: "progress.html" }], open: true });
-		await mount("/t", <ViewerPanel wolf="hal" threadId="t1" />);
-		assert.deepEqual(calls, [HAL]);
+		vs.setViewerState("alpha", "t1", { stack: [{ kind: "frame", id: "progress.html" }], open: true });
+		await mount("/t", <ViewerPanel wolf="alpha" threadId="t1" />);
+		assert.deepEqual(calls, [ALPHA]);
 	});
 
 	it("opened from a card or the pinned strip (openView with no wolf) fetches the thread's wolf", async () => {
-		await mount("/t", <ViewerPanel wolf="hal" threadId="t1" />);
-		await act(async () => vs.openView("hal", "t1", { kind: "frame", id: "progress.html", title: "Progress" }));
+		await mount("/t", <ViewerPanel wolf="alpha" threadId="t1" />);
+		await act(async () => vs.openView("alpha", "t1", { kind: "frame", id: "progress.html", title: "Progress" }));
 		await flush();
-		assert.deepEqual(calls, [HAL]);
+		assert.deepEqual(calls, [ALPHA]);
 	});
 
 	it("on a host with no wolf shows a clear error and never fetches", async () => {

@@ -43,11 +43,11 @@ function stubDesktop(desktop: boolean) {
 }
 
 async function mount() {
-	vs.setViewerState("hal", "t1", { stack: [{ kind: "tall", id: "x" }], open: true });
+	vs.setViewerState("alpha", "t1", { stack: [{ kind: "tall", id: "x" }], open: true });
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => root!.render(<FakeNav start="/t"><ViewerPanel wolf="hal" threadId="t1" /></FakeNav>));
+	await act(async () => root!.render(<FakeNav start="/t"><ViewerPanel wolf="alpha" threadId="t1" /></FakeNav>));
 }
 
 const ptr = (type: string, clientX: number) => Object.assign(new dom.window.Event(type, { bubbles: true }), { clientX, pointerId: 1 });

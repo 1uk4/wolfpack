@@ -11,7 +11,7 @@ Object.assign(globalThis, { window: { localStorage } });
 
 const { openView, pushView, backView, closeViewer, clearViewer, getViewerState, flushViewer, resetViewerCache, viewerKey } = await import("../../../components/viewer/viewer-store.ts");
 
-const W = "hal";
+const W = "alpha";
 const T = "t1";
 const a = { kind: "work", id: "A" };
 const b = { kind: "work", id: "B" };
@@ -65,7 +65,7 @@ describe("viewer store", () => {
 		openView(W, T, a);
 		pushView(W, T, b);
 		flushViewer();
-		assert.deepEqual(JSON.parse(mem.get("wolfpack:viewer:hal:t1")!), { stack: [a, b], open: true });
+		assert.deepEqual(JSON.parse(mem.get("wolfpack:viewer:alpha:t1")!), { stack: [a, b], open: true });
 		resetViewerCache();
 		assert.deepEqual(getViewerState(W, T), { stack: [a, b], open: true });
 	});

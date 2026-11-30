@@ -24,28 +24,28 @@ afterEach(() => {
 
 describe("fetchWolfThreads", () => {
 	it("two readers opening together send one request per wolf", async () => {
-		const [a, b, c] = await Promise.all([fetchWolfThreads("hal"), fetchWolfThreads("hal"), fetchWolfThreads("jack")]);
+		const [a, b, c] = await Promise.all([fetchWolfThreads("alpha"), fetchWolfThreads("alpha"), fetchWolfThreads("ranger")]);
 		assert.ok(a.ok && b.ok && c.ok);
-		assert.deepEqual(calls.map((c) => c.url).sort(), ["/api/wolves/hal/threads", "/api/wolves/jack/threads"]);
+		assert.deepEqual(calls.map((c) => c.url).sort(), ["/api/wolves/alpha/threads", "/api/wolves/ranger/threads"]);
 	});
 
 	it("a forced read (maxAgeMs 0) goes to the server even when the list is fresh", async () => {
-		await fetchWolfThreads("hal");
-		await fetchWolfThreads("hal", 0);
+		await fetchWolfThreads("alpha");
+		await fetchWolfThreads("alpha", 0);
 		assert.equal(calls.length, 2);
 	});
 
 	it("creating a thread makes the next read refetch", async () => {
-		await fetchWolfThreads("hal");
-		await openFeatureThread("hal", "work-x-1");
-		await fetchWolfThreads("hal");
+		await fetchWolfThreads("alpha");
+		await openFeatureThread("alpha", "work-x-1");
+		await fetchWolfThreads("alpha");
 		assert.deepEqual(calls.map((c) => c.method), ["GET", "POST", "GET"]);
 	});
 
 	it("invalidateThreads (for call sites that write with their own fetch) makes the next read refetch", async () => {
-		await fetchWolfThreads("hal");
-		invalidateThreads("hal");
-		await fetchWolfThreads("hal");
+		await fetchWolfThreads("alpha");
+		invalidateThreads("alpha");
+		await fetchWolfThreads("alpha");
 		assert.equal(calls.length, 2);
 	});
 });

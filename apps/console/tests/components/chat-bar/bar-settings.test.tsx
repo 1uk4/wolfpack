@@ -37,7 +37,7 @@ const props = (el: HTMLElement, name: string) => (el as any)[Object.keys(el).fin
 async function mount(phone = false) {
 	const host = document.body.appendChild(document.createElement("div"));
 	root = createRoot(host);
-	await act(async () => root!.render(<BarSettings wolf="1uk4" slug="home" phone={phone} buttonClass="gear" />));
+	await act(async () => root!.render(<BarSettings wolf="howler" slug="home" phone={phone} buttonClass="gear" />));
 	await act(async () => void props(q('[data-testid="chat-bar-settings"]')!, "onClick")({}));
 	await flush();
 }

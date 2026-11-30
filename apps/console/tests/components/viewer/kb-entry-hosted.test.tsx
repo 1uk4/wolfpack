@@ -49,7 +49,7 @@ async function mount() {
 	root = createRoot(host);
 	await act(async () =>
 		root!.render(
-			<FakeNav start="/wolf/hal/thread/t1">
+			<FakeNav start="/wolf/alpha/thread/t1">
 				<KbEntryViewRenderer descriptor={{ kind: "kb", id: "e1" }} onPush={(d) => pushed.push(d)} onTitle={(t) => titles.push(t)} onClose={() => {}} />
 			</FakeNav>,
 		),

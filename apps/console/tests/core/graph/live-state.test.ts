@@ -6,21 +6,21 @@ import { emptyLiveState, featureTethers, handoffEdges, homeDomainOf, reduceLive,
 
 let n = 0;
 const ev = (verb: string, o: Record<string, unknown> = {}): ActivityEvent =>
-	({ v: 1, id: `e${++n}`, pack: "p", ts: 0, ttlMs: 60_000, actor: { kind: "thread", wolf: "hal", threadId: "t1" }, verb, ...o }) as unknown as ActivityEvent;
+	({ v: 1, id: `e${++n}`, pack: "p", ts: 0, ttlMs: 60_000, actor: { kind: "thread", wolf: "alpha", threadId: "t1" }, verb, ...o }) as unknown as ActivityEvent;
 const feed = (s: LiveState, e: ActivityEvent, now: number) => reduceLive(s, { type: "event", event: e, now });
 const tick = (s: LiveState, now: number) => reduceLive(s, { type: "tick", now });
 const kb = { kind: "kb-entry", id: "kb-x", domain: "personal" };
-const sub = { kind: "subagent", wolf: "hal", subagent: "w1", parentThreadId: "t1" };
+const sub = { kind: "subagent", wolf: "alpha", subagent: "w1", parentThreadId: "t1" };
 
 describe("live overlay reducer", () => {
 	it("keys a wolf-prefixed thread id once: roster row and subagent parent (either form) join the same hub", () => {
-		const id = "1uk4/feature-work-wolfpack-X";
-		let s = feed(emptyLiveState(), ev("thread-active", { actor: { kind: "thread", wolf: "1uk4", threadId: id } }), 0);
+		const id = "howler/feature-work-wolfpack-X";
+		let s = feed(emptyLiveState(), ev("thread-active", { actor: { kind: "thread", wolf: "howler", threadId: id } }), 0);
 		assert.deepEqual(Object.keys(s.threads), [id]);
-		s = reduceLive(s, { type: "threads", threads: [{ wolf: "1uk4", id: "feature-work-wolfpack-X" }], now: 1 } as never);
+		s = reduceLive(s, { type: "threads", threads: [{ wolf: "howler", id: "feature-work-wolfpack-X" }], now: 1 } as never);
 		assert.deepEqual(Object.keys(s.threads), [id]);
 		for (const [i, parentThreadId] of [id, "feature-work-wolfpack-X"].entries()) {
-			const sa = { kind: "subagent", wolf: "1uk4", subagent: `w${i}`, parentThreadId, threadId: `1uk4/sub-${i}` };
+			const sa = { kind: "subagent", wolf: "howler", subagent: `w${i}`, parentThreadId, threadId: `howler/sub-${i}` };
 			s = feed(s, ev("subagent-spawned", { actor: sa, ttlMs: 600_000 }), 2);
 		}
 		s = tick(s, 3);
@@ -29,18 +29,18 @@ describe("live overlay reducer", () => {
 	});
 
 	it("threadKey prefixes a bare slug, keeps a prefixed id, is idempotent, and treats another wolf's prefix as a slug", () => {
-		assert.equal(threadKey("1uk4", "feature-x"), "1uk4/feature-x");
-		assert.equal(threadKey("1uk4", "1uk4/feature-x"), "1uk4/feature-x");
-		assert.equal(threadKey("1uk4", threadKey("1uk4", "hal/x")), "1uk4/hal/x");
+		assert.equal(threadKey("howler", "feature-x"), "howler/feature-x");
+		assert.equal(threadKey("howler", "howler/feature-x"), "howler/feature-x");
+		assert.equal(threadKey("howler", threadKey("howler", "alpha/x")), "howler/alpha/x");
 	});
 
 	it("thread-active brings the wolf online with a visible thread; thread-idle fades an unbound thread out over the fade window", () => {
-		let s = feed(emptyLiveState(), ev("thread-active", { actor: { kind: "thread", wolf: "hal", threadId: "t1", title: "Plan" } }), 1000);
-		assert.equal(s.wolves.hal!.online, true);
+		let s = feed(emptyLiveState(), ev("thread-active", { actor: { kind: "thread", wolf: "alpha", threadId: "t1", title: "Plan" } }), 1000);
+		assert.equal(s.wolves.alpha!.online, true);
 		assert.deepEqual(visibleThreads(s).map((t) => [t.id, t.title]), [["t1", "Plan"]]);
 		s = feed(s, ev("thread-idle"), 2000);
 		assert.deepEqual(visibleThreads(s, 15, 10_000).map((t) => t.id), ["t1"]); // still there, dimmed, 8 s into the 15 s fade
-		assert.equal(threadAlpha(s, s.threads["hal/t1"]!, 9500, 15), 0.5);
+		assert.equal(threadAlpha(s, s.threads["alpha/t1"]!, 9500, 15), 0.5);
 		assert.deepEqual(visibleThreads(s, 15, 17_000), []);
 		s = tick(s, 17_100);
 		assert.deepEqual(Object.keys(s.threads), []);
@@ -59,7 +59,7 @@ describe("live overlay reducer", () => {
 		s = feed(s, ev("thread-idle"), 200);
 		s = tick(s, 100_000);
 		assert.deepEqual(visibleThreads(s, 15, 100_000).map((t) => t.id), ["t1"]);
-		assert.equal(threadAlpha(s, s.threads["hal/t1"]!, 100_000, 15), 1);
+		assert.equal(threadAlpha(s, s.threads["alpha/t1"]!, 100_000, 15), 1);
 		s = feed(s, ev("subagent-finished", { actor: sub }), 100_000);
 		assert.deepEqual(visibleThreads(s, 15, 110_000).map((t) => t.id), ["t1"]);
 		assert.deepEqual(visibleThreads(s, 15, 116_000), []);
@@ -75,21 +75,28 @@ describe("live overlay reducer", () => {
 
 	it("kb-read sets the wolf's last target and adds a pulse and a trail; unknown verbs are ignored", () => {
 		const s = feed(emptyLiveState(), ev("kb-read", { target: kb }), 5);
-		assert.equal(s.wolves.hal!.lastTarget?.id, "kb-x");
+		assert.equal(s.wolves.alpha!.lastTarget?.id, "kb-x");
 		assert.equal(s.trails.length, 1);
 		assert.equal(s.pulses.length, 1);
 		assert.equal(feed(s, ev("teleport"), 6), s);
 	});
 
-	it("expires a wolf by its event ttl but keeps it on the roster, offline", () => {
-		let s = feed(emptyLiveState(), ev("thread-active", { ttlMs: 1000 }), 0);
-		s = tick(s, 1500);
-		assert.equal(s.wolves.hal!.online, false);
+	it("keeps roster wolves offline with no home domain until their events show one, and expires a wolf by its event ttl without dropping it", () => {
+		let s = reduceLive(emptyLiveState(), { type: "roster", wolves: ["alpha", "zed"], now: 0 });
+		assert.deepEqual([s.wolves.alpha!.online, s.wolves.zed!.online], [false, false]);
+		assert.deepEqual([homeDomainOf(s.wolves.alpha), homeDomainOf(s.wolves.zed)], [undefined, undefined]);
+		s = feed(s, ev("kb-read", { ttlMs: 1000, target: { kind: "kb-entry", id: "a", domain: "acme" } }), 0);
+		s = feed(s, ev("kb-read", { ttlMs: 1000, target: { kind: "kb-entry", id: "b", domain: "wolfpack" } }), 1);
+		s = feed(s, ev("kb-read", { ttlMs: 1000, target: { kind: "kb-entry", id: "c", domain: "wolfpack" } }), 2);
+		assert.equal(homeDomainOf(s.wolves.alpha), "wolfpack"); // the most frequent event domain
+		assert.equal(homeDomainOf(s.wolves.zed), undefined);
+		s = tick(s, 5000);
+		assert.equal(s.wolves.alpha!.online, false);
 		assert.deepEqual(visibleThreads(s), []);
 	});
 
 	it("a subagent's thread-active heartbeat creates or refreshes it, attached to its parent thread; only subagent-finished ends it", () => {
-		const beat = { kind: "subagent", wolf: "hal", threadId: "hal/sub-1", subagent: "w1", parentThreadId: "t1" };
+		const beat = { kind: "subagent", wolf: "alpha", threadId: "alpha/sub-1", subagent: "w1", parentThreadId: "t1" };
 		const snapshot = { v: 1, at: 1000, wolves: [], threads: [], subagents: [{ event: ev("thread-active", { actor: beat }), expiresAt: 61_000 }], owner: [] } as unknown as PresenceSnapshot;
 		let s = reduceLive(emptyLiveState(), { type: "snapshot", snapshot, now: 5000 });
 		assert.deepEqual(Object.values(s.subagents).map((a) => [a.name, a.parentThreadId, a.finishedAt]), [["w1", "t1", undefined]]);
@@ -121,39 +128,39 @@ describe("live overlay reducer", () => {
 
 	it("clears the wolf's needs-you flag once its needs-you thread expires", () => {
 		let s = feed(emptyLiveState(), ev("needs-you", { ttlMs: 1000 }), 0);
-		assert.equal(s.wolves.hal!.needsYou, true);
-		s = feed(s, ev("thread-active", { actor: { kind: "thread", wolf: "hal", threadId: "t2" }, ttlMs: 60_000 }), 500);
+		assert.equal(s.wolves.alpha!.needsYou, true);
+		s = feed(s, ev("thread-active", { actor: { kind: "thread", wolf: "alpha", threadId: "t2" }, ttlMs: 60_000 }), 500);
 		s = tick(s, 1500);
-		assert.equal(s.threads["hal/t1"], undefined);
-		assert.equal(s.wolves.hal!.online, true);
-		assert.equal(s.wolves.hal!.needsYou, false);
+		assert.equal(s.threads["alpha/t1"], undefined);
+		assert.equal(s.wolves.alpha!.online, true);
+		assert.equal(s.wolves.alpha!.needsYou, false);
 	});
 
 	it("answered clears the wolf flag even when the thread is not in state", () => {
-		let s = feed(emptyLiveState(), ev("needs-you", { actor: { kind: "thread", wolf: "hal" } }), 0);
-		assert.equal(s.wolves.hal!.needsYou, true);
-		s = feed(s, ev("answered", { actor: { kind: "thread", wolf: "hal", threadId: "gone" } }), 5);
-		assert.equal(s.wolves.hal!.needsYou, false);
+		let s = feed(emptyLiveState(), ev("needs-you", { actor: { kind: "thread", wolf: "alpha" } }), 0);
+		assert.equal(s.wolves.alpha!.needsYou, true);
+		s = feed(s, ev("answered", { actor: { kind: "thread", wolf: "alpha", threadId: "gone" } }), 5);
+		assert.equal(s.wolves.alpha!.needsYou, false);
 	});
 
 	it("a thread-less needs-you sticks on a wolf that already has threads", () => {
 		let s = feed(emptyLiveState(), ev("thread-active"), 0);
-		s = feed(s, ev("needs-you", { actor: { kind: "thread", wolf: "hal" } }), 5);
-		assert.equal(s.wolves.hal!.needsYou, true);
+		s = feed(s, ev("needs-you", { actor: { kind: "thread", wolf: "alpha" } }), 5);
+		assert.equal(s.wolves.alpha!.needsYou, true);
 		s = tick(s, 10);
-		assert.equal(s.wolves.hal!.needsYou, true);
+		assert.equal(s.wolves.alpha!.needsYou, true);
 	});
 
 	it("a snapshot holding only a wolf heartbeat marks the wolf online; wolf-offline and an expired heartbeat dim it, without threads or trails", () => {
-		const beat = ev("wolf-online", { actor: { kind: "wolf", wolf: "hal" }, ttlMs: 180_000 });
+		const beat = ev("wolf-online", { actor: { kind: "wolf", wolf: "alpha" }, ttlMs: 180_000 });
 		const snapshot = { v: 1, at: 1000, wolves: [{ event: beat, expiresAt: 181_000 }], threads: [], subagents: [], owner: [] } as unknown as PresenceSnapshot;
 		let s = reduceLive(emptyLiveState(), { type: "snapshot", snapshot, now: 5000 });
-		assert.equal(s.wolves.hal!.online, true);
+		assert.equal(s.wolves.alpha!.online, true);
 		assert.deepEqual([Object.keys(s.threads), s.trails.length], [[], 0]);
-		s = feed(s, ev("wolf-offline", { actor: { kind: "wolf", wolf: "hal" } }), 6000);
-		assert.equal(tick(s, 6001).wolves.hal!.online, false);
+		s = feed(s, ev("wolf-offline", { actor: { kind: "wolf", wolf: "alpha" } }), 6000);
+		assert.equal(tick(s, 6001).wolves.alpha!.online, false);
 		s = reduceLive(emptyLiveState(), { type: "snapshot", snapshot, now: 5000 });
-		assert.equal(tick(s, 5000 + 180_001).wolves.hal!.online, false);
+		assert.equal(tick(s, 5000 + 180_001).wolves.alpha!.online, false);
 	});
 
 	it("a hub actor's kb-write draws no straight trail or pulse and creates no wolf", () => {
@@ -164,7 +171,7 @@ describe("live overlay reducer", () => {
 	});
 
 	it("restores a finished subagent from a snapshot with its real remaining life", () => {
-		const fin = { v: 1, id: "s1", pack: "p", ts: 0, ttlMs: 60_000, actor: { kind: "subagent", wolf: "hal", subagent: "w1", parentThreadId: "t1" }, verb: "subagent-finished" } as unknown as ActivityEvent;
+		const fin = { v: 1, id: "s1", pack: "p", ts: 0, ttlMs: 60_000, actor: { kind: "subagent", wolf: "alpha", subagent: "w1", parentThreadId: "t1" }, verb: "subagent-finished" } as unknown as ActivityEvent;
 		const snapshot = { v: 1, at: 1000, wolves: [], threads: [], subagents: [{ event: fin, expiresAt: 4000 }], owner: [] } as unknown as PresenceSnapshot;
 		const s = reduceLive(emptyLiveState(), { type: "snapshot", snapshot, now: 50_000 });
 		assert.equal(Object.keys(tick(s, 52_900).subagents).length, 1);
@@ -173,23 +180,16 @@ describe("live overlay reducer", () => {
 
 	it("needs-you rings the thread and its wolf until answered", () => {
 		let s = feed(emptyLiveState(), ev("needs-you"), 0);
-		assert.equal(s.threads["hal/t1"]!.needsYou, true);
-		assert.equal(s.wolves.hal!.needsYou, true);
+		assert.equal(s.threads["alpha/t1"]!.needsYou, true);
+		assert.equal(s.wolves.alpha!.needsYou, true);
 		s = feed(s, ev("answered"), 5);
-		assert.equal(s.threads["hal/t1"]!.needsYou, false);
-		assert.equal(s.wolves.hal!.needsYou, false);
-	});
-
-	it("roster wolves stay, offline, with a home domain guess", () => {
-		const s = reduceLive(emptyLiveState(), { type: "roster", wolves: ["jack", "zed"], now: 0 });
-		assert.equal(s.wolves.jack!.online, false);
-		assert.equal(homeDomainOf(s.wolves.jack, "jack"), "snapjack");
-		assert.equal(homeDomainOf(s.wolves.zed, "zed"), undefined);
+		assert.equal(s.threads["alpha/t1"]!.needsYou, false);
+		assert.equal(s.wolves.alpha!.needsYou, false);
 	});
 
 	it("owner-viewing sets the you-node target until it expires", () => {
-		let s = feed(emptyLiveState(), ev("owner-viewing", { actor: { kind: "owner" }, ttlMs: 1000, target: { kind: "thread", id: "hal/t1" } }), 0);
-		assert.equal(s.owner?.viewing?.id, "hal/t1");
+		let s = feed(emptyLiveState(), ev("owner-viewing", { actor: { kind: "owner" }, ttlMs: 1000, target: { kind: "thread", id: "alpha/t1" } }), 0);
+		assert.equal(s.owner?.viewing?.id, "alpha/t1");
 		s = tick(s, 1001);
 		assert.equal(s.owner, null);
 	});
@@ -202,32 +202,32 @@ describe("live overlay reducer", () => {
 		} as unknown as PresenceSnapshot;
 		let s = feed(emptyLiveState(), ev("thread-active", { actor: { kind: "thread", wolf: "old", threadId: "z" } }), 0);
 		s = reduceLive(s, { type: "snapshot", snapshot: snap, now: 50 });
-		assert.deepEqual(Object.keys(s.threads), ["hal/t1"]);
-		assert.equal(s.threads["hal/t1"]!.expiresAt, 50 + 60_000);
-		assert.equal(s.wolves.hal!.needsYou, true);
+		assert.deepEqual(Object.keys(s.threads), ["alpha/t1"]);
+		assert.equal(s.threads["alpha/t1"]!.expiresAt, 50 + 60_000);
+		assert.equal(s.wolves.alpha!.needsYou, true);
 		assert.equal(s.wolves.old!.online, false);
 		assert.equal(s.trails.length, 0);
 		s = reduceLive(s, { type: "resync", now: 60 });
-		assert.deepEqual([Object.keys(s.threads).length, s.wolves.hal!.online], [0, false]);
+		assert.deepEqual([Object.keys(s.threads).length, s.wolves.alpha!.online], [0, false]);
 	});
 
 	it("tethers only the hovered wolf to its feature hubs: one per shared feature, none for plain threads", () => {
 		const th = (wolf: string, id: string, o: Record<string, unknown> = {}) => [`${wolf}/${id}`, { id: `${wolf}/${id}`, wolf, active: false, needsYou: false, expiresAt: 0, ...o }] as const;
 		const threads = Object.fromEntries([
-			th("hal", "feature-work-personal-A", { feature: "work-personal-A" }),
-			th("hal", "feature-work-personal-A-2", { feature: "work-personal-A", active: true }),
-			th("hal", "feature-work-personal-B", { feature: "work-personal-B" }),
-			th("hal", "chat"),
-			th("jack", "feature-work-snapjack-C", { feature: "work-snapjack-C", needsYou: true }),
+			th("alpha", "feature-work-personal-A", { feature: "work-personal-A" }),
+			th("alpha", "feature-work-personal-A-2", { feature: "work-personal-A", active: true }),
+			th("alpha", "feature-work-personal-B", { feature: "work-personal-B" }),
+			th("alpha", "chat"),
+			th("ranger", "feature-work-acme-C", { feature: "work-acme-C", needsYou: true }),
 		]);
-		const got = featureTethers(threads as never, "hal").map((x) => [x.wolf, x.feature, x.hot]);
-		assert.deepEqual(got, [["hal", "work-personal-A", true], ["hal", "work-personal-B", false]]);
-		assert.deepEqual(featureTethers(threads as never, "jack").map((x) => x.feature), ["work-snapjack-C"]);
+		const got = featureTethers(threads as never, "alpha").map((x) => [x.wolf, x.feature, x.hot]);
+		assert.deepEqual(got, [["alpha", "work-personal-A", true], ["alpha", "work-personal-B", false]]);
+		assert.deepEqual(featureTethers(threads as never, "ranger").map((x) => x.feature), ["work-acme-C"]);
 		assert.deepEqual(featureTethers(threads as never, null), []);
 	});
 
 	it("a subagent kb-read arriving before its subagent-spawned draws from the subagent and creates it under its parent", () => {
-		const a = { kind: "subagent", wolf: "hal", subagent: "w1", parentThreadId: "t1", threadId: "hal/sub-1" };
+		const a = { kind: "subagent", wolf: "alpha", subagent: "w1", parentThreadId: "t1", threadId: "alpha/sub-1" };
 		let s = feed(emptyLiveState(), ev("kb-read", { actor: a, target: kb }), 10);
 		const [key] = Object.keys(s.subagents);
 		assert.deepEqual(Object.values(s.subagents).map((x) => [x.name, x.parentThreadId]), [["w1", "t1"]]);
@@ -237,17 +237,17 @@ describe("live overlay reducer", () => {
 	});
 
 	it("a roster row's opener becomes a persistent edge from that thread to the feature thread it handed off; a non-feature row or one without an opener makes none", () => {
-		let s = feed(emptyLiveState(), ev("thread-active", { actor: { kind: "thread", wolf: "1uk4", threadId: "home" } }), 0);
+		let s = feed(emptyLiveState(), ev("thread-active", { actor: { kind: "thread", wolf: "howler", threadId: "home" } }), 0);
 		s = reduceLive(s, {
 			type: "threads",
 			threads: [
-				{ wolf: "1uk4", id: "feature-work-wolfpack-AAA", openerThreadId: "home" },
-				{ wolf: "1uk4", id: "feature-work-wolfpack-BBB" },
-				{ wolf: "1uk4", id: "other-thread", openerThreadId: "home" },
+				{ wolf: "howler", id: "feature-work-wolfpack-AAA", openerThreadId: "home" },
+				{ wolf: "howler", id: "feature-work-wolfpack-BBB" },
+				{ wolf: "howler", id: "other-thread", openerThreadId: "home" },
 			],
 			now: 1,
 		});
-		assert.deepEqual(handoffEdges(s), [{ from: "1uk4/home", to: "1uk4/feature-work-wolfpack-AAA" }]);
+		assert.deepEqual(handoffEdges(s), [{ from: "howler/home", to: "howler/feature-work-wolfpack-AAA" }]);
 	});
 
 	it("work-handoff and work-reviewed each draw a pulse and a trail on the feature's work node", () => {

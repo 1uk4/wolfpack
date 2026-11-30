@@ -14,18 +14,18 @@ afterEach(async () => {
 
 describe("runWorkerd link-only", () => {
   it("opens the link as host, announces the wolf, syncs the KB (base layout), and spawns no wolfd", async () => {
-    const r: LinkRig = await startLinkRig({ wolves: ["hal"], noHub: true, kbDomains: ["personal"], grants: { hal: ["personal"] } });
+    const r: LinkRig = await startLinkRig({ wolves: ["alpha"], noHub: true, kbDomains: ["personal"], grants: { alpha: ["personal"] } });
     cleanup.push(() => r.close());
     const tmp = mkdtempSync(join(tmpdir(), "link-only-"));
     cleanup.push(() => rmSync(tmp, { recursive: true, force: true }));
-    // wolvesDir holds a real hal wolf.yaml (fake wolf) that must be ignored; no `command` is given (placeholder path).
+    // wolvesDir holds a real alpha wolf.yaml (fake wolf) that must be ignored; no `command` is given (placeholder path).
     const lines: string[] = [];
     const mirror = join(tmp, "mirror");
     const w = await runWorkerd({
       wolvesDir: r.wolvesDir,
       port: 0,
       linkOnly: true,
-      announce: ["hal"],
+      announce: ["alpha"],
       hub: { hubUrl: r.hub.url, token: r.token, hostId: r.hostId },
       linkOptions: { baseMs: 20, capMs: 200, rand: () => 0.5 },
       kbMirrorDir: mirror,
@@ -40,7 +40,7 @@ describe("runWorkerd link-only", () => {
     await r.waitPresence("online");
     expect(w.supervisor.wolves()).toEqual([]);
     expect(w.supervisor.configs()).toEqual([]);
-    expect((await r.registry("wolves")).map((x) => [x.name, x.host])).toEqual([["hal", "box"]]);
+    expect((await r.registry("wolves")).map((x) => [x.name, x.host])).toEqual([["alpha", "box"]]);
     await r.kbWrite("personal", "INDEX.md", "# Index\n");
     await r.eventually(() => existsSync(join(mirror, "domains", "personal", "INDEX.md")), "mirror filled (base layout)");
     await new Promise((res) => setTimeout(res, 300));
@@ -53,7 +53,7 @@ describe("runWorkerd link-only", () => {
   });
 
   it("a corrupt machine-key.pem is logged and workerd starts without a pubkey or key commands; the file is not regenerated", async () => {
-    const r: LinkRig = await startLinkRig({ wolves: ["hal"], noHub: true });
+    const r: LinkRig = await startLinkRig({ wolves: ["alpha"], noHub: true });
     cleanup.push(() => r.close());
     const tmp = mkdtempSync(join(tmpdir(), "badkey-"));
     cleanup.push(() => rmSync(tmp, { recursive: true, force: true }));
@@ -65,7 +65,7 @@ describe("runWorkerd link-only", () => {
       wolvesDir: r.wolvesDir,
       port: 0,
       linkOnly: true,
-      announce: ["hal"],
+      announce: ["alpha"],
       configDir: join(tmp, "cfg"),
       keyFile: join(tmp, "keys.env"),
       hub: { hubUrl: r.hub.url, token: r.token, hostId: r.hostId },
@@ -88,12 +88,12 @@ describe("runWorkerd link-only", () => {
 
   it("refuses link-only with nothing to announce or without a hub", async () => {
     await expect(runWorkerd({ linkOnly: true, announce: [], hub: false, port: 0 })).rejects.toThrow(/announced wolf/);
-    await expect(runWorkerd({ linkOnly: true, announce: ["hal"], hub: false, port: 0 })).rejects.toThrow(/hub link/);
+    await expect(runWorkerd({ linkOnly: true, announce: ["alpha"], hub: false, port: 0 })).rejects.toThrow(/hub link/);
   });
 
   it("rejects only/command in link-only", async () => {
-    await expect(runWorkerd({ linkOnly: true, announce: ["hal"], only: ["hal"], port: 0, hub: { hubUrl: "http://127.0.0.1:1", token: "t", hostId: "h" } })).rejects.toThrow(/only/);
-    await expect(runWorkerd({ linkOnly: true, announce: ["hal"], command: ["x"], port: 0, hub: { hubUrl: "http://127.0.0.1:1", token: "t", hostId: "h" } })).rejects.toThrow(/command/);
+    await expect(runWorkerd({ linkOnly: true, announce: ["alpha"], only: ["alpha"], port: 0, hub: { hubUrl: "http://127.0.0.1:1", token: "t", hostId: "h" } })).rejects.toThrow(/only/);
+    await expect(runWorkerd({ linkOnly: true, announce: ["alpha"], command: ["x"], port: 0, hub: { hubUrl: "http://127.0.0.1:1", token: "t", hostId: "h" } })).rejects.toThrow(/command/);
   });
 });
 
@@ -124,7 +124,7 @@ describe("workerd CLI args", () => {
     expect(parseServeArgs(["--port", "1", "--host", "0.0.0.0"], {})).toMatchObject({ opts: { host: "0.0.0.0" } }); // default mode unchanged
   });
   it("runWorkerd link-only throws on a non-loopback host", async () => {
-    await expect(runWorkerd({ linkOnly: true, announce: ["hal"], host: "0.0.0.0", port: 0, hub: { hubUrl: "http://127.0.0.1:1", token: "t", hostId: "h" } })).rejects.toThrow(/loopback/);
+    await expect(runWorkerd({ linkOnly: true, announce: ["alpha"], host: "0.0.0.0", port: 0, hub: { hubUrl: "http://127.0.0.1:1", token: "t", hostId: "h" } })).rejects.toThrow(/loopback/);
   });
   it("has no key file unless --key-file or WORKERD_KEY_FILE names one (no silent default location)", () => {
     expect((parseServeArgs([], {}) as { opts: { keyFile?: string } }).opts.keyFile).toBeUndefined();
@@ -140,7 +140,7 @@ describe("workerd CLI args", () => {
     expect(parseServeArgs([], { WORKERD_KEY_FILE: "/k", WORKERD_MIGRATE_KEYS: "1", WORKERD_MIGRATE_ENV_FILES: "/a.env:/b.env" })).toMatchObject({ opts: { keyMigration: { serviceEnvFiles: ["/a.env", "/b.env"] } } });
   });
   it("--announce without link-only is an error", () => {
-    expect(parseServeArgs(["--announce", "hal"], {})).toHaveProperty("error");
+    expect(parseServeArgs(["--announce", "alpha"], {})).toHaveProperty("error");
   });
   it("--wolfd and --only are rejected with link-only (flag or env)", () => {
     expect(parseServeArgs(["--link-only", "--wolfd", "x"], {})).toHaveProperty("error");
@@ -168,7 +168,7 @@ describe("--wolfd-transport (supervising workerd)", () => {
 
 describe("link-only defaults from env", () => {
   it("feed is on only when explicitly enabled", async () => {
-    const r: LinkRig = await startLinkRig({ wolves: ["hal"], noHub: true });
+    const r: LinkRig = await startLinkRig({ wolves: ["alpha"], noHub: true });
     cleanup.push(() => r.close());
     const tmp = mkdtempSync(join(tmpdir(), "link-only-feed-"));
     cleanup.push(() => rmSync(tmp, { recursive: true, force: true }));
@@ -176,7 +176,7 @@ describe("link-only defaults from env", () => {
       if (env === undefined) vi.stubEnv("WORKERD_FEED", "");
       else vi.stubEnv("WORKERD_FEED", env);
       const lines: string[] = [];
-      const w = await runWorkerd({ linkOnly: true, announce: ["hal"], port: 0, hub: { hubUrl: r.hub.url, token: r.token, hostId: r.hostId }, kbMirrorDir: join(tmp, "m" + env), kbOps: join(tmp, "ops"), outboxDir: join(tmp, "o" + env), wake: { intervalMs: 3_600_000, netPollMs: 3_600_000 }, log: (l) => void lines.push(l) });
+      const w = await runWorkerd({ linkOnly: true, announce: ["alpha"], port: 0, hub: { hubUrl: r.hub.url, token: r.token, hostId: r.hostId }, kbMirrorDir: join(tmp, "m" + env), kbOps: join(tmp, "ops"), outboxDir: join(tmp, "o" + env), wake: { intervalMs: 3_600_000, netPollMs: 3_600_000 }, log: (l) => void lines.push(l) });
       cleanup.push(() => w.close());
       return lines;
     };

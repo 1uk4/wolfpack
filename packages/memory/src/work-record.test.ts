@@ -278,14 +278,14 @@ describe("a refused write is its own cause", () => {
     new HttpWorkRecordStore("http://w", "t", (async (_u: unknown, init?: RequestInit) =>
       init?.method === "PATCH"
         ? new Response("{}", { status: patchStatus })
-        : new Response(JSON.stringify({ item: { id: "a", title: "T", kind: "feature", stage: "in_build", assignee: "hal" }, body: "" }), { status: 200 })) as typeof fetch);
+        : new Response(JSON.stringify({ item: { id: "a", title: "T", kind: "feature", stage: "in_build", assignee: "alpha" }, body: "" }), { status: 200 })) as typeof fetch);
 
   it("a 403 on the Record write is cause forbidden, with the assignee; the backoff state records it", async () => {
     const state = new WorkPendingState(undefined);
     const out = await consolidateWorkRecords({ engine: fakeEngine([rec({ findings: ["f"] })]), store: http(403), observations: obs("a", "x"), state });
-    expect(out[0]).toMatchObject({ status: "pending", cause: "forbidden", assignee: "hal" });
+    expect(out[0]).toMatchObject({ status: "pending", cause: "forbidden", assignee: "alpha" });
     // both the hub's words and the assignee are stored, and a refusal has no backoff
-    expect(state.entry("a")).toMatchObject({ cause: "forbidden", assignee: "hal", message: "Work API PATCH a: HTTP 403", tries: 1, nextAttemptAt: 0 });
+    expect(state.entry("a")).toMatchObject({ cause: "forbidden", assignee: "alpha", message: "Work API PATCH a: HTTP 403", tries: 1, nextAttemptAt: 0 });
     expect(state.due("a")).toBe(true);
   });
 
@@ -438,7 +438,7 @@ describe("the Record follows the item", () => {
   });
 
   it("a 403 is a final 'forbidden' with the hub's message: kept pending, no backoff, tried again on the next run", async () => {
-    const msg = "assigned to hal; only hal or the owner can change it";
+    const msg = "assigned to alpha; only alpha or the owner can change it";
     const { store } = fakeStore({ f: { kind: "feature" }, t: { partOf: "f" } }, { forbid: msg });
     const state = new WorkPendingState(undefined, () => 1000);
     const out = await consolidateWorkRecords({ engine: fakeEngine([rec({ findings: ["x"] }), rec({ findings: ["x"] })]), store, state, observations: one("t") });
@@ -480,9 +480,9 @@ describe("the Record follows the item", () => {
   });
 
   it("the HTTP store reports a refused write as a WorkApiError with the status and the hub's message", async () => {
-    const fetchImpl = (async () => new Response(JSON.stringify({ error: "assigned to hal; only hal or the owner can change it" }), { status: 403 })) as unknown as typeof fetch;
+    const fetchImpl = (async () => new Response(JSON.stringify({ error: "assigned to alpha; only alpha or the owner can change it" }), { status: 403 })) as unknown as typeof fetch;
     const store = new HttpWorkRecordStore("http://h/v1/workapi", "tok", fetchImpl, "wa");
-    await expect(store.setRecord("t", "## Record\n\n### Findings\n\n- x")).rejects.toMatchObject({ status: 403, message: "assigned to hal; only hal or the owner can change it" });
+    await expect(store.setRecord("t", "## Record\n\n### Findings\n\n- x")).rejects.toMatchObject({ status: 403, message: "assigned to alpha; only alpha or the owner can change it" });
   });
 });
 
@@ -683,7 +683,7 @@ describe("pending entries do not outlive their observations", () => {
 // ── appendRecord ─────────────────────────────────────────────────────────────
 
 describe("appendRecord", () => {
-  const line = (id: string, text = "did x") => ({ at: "2026-11-09T10:05:00Z", src: "hal", kind: "change" as const, text, ids: [id] });
+  const line = (id: string, text = "did x") => ({ at: "2026-11-09T10:05:00Z", src: "alpha", kind: "change" as const, text, ids: [id] });
   const capture = (status = 200, json: unknown = {}) => {
     const calls: Array<{ url: string; init: { method: string; headers: Record<string, string>; body: string } }> = [];
     const fetchImpl = (async (url: string, init: { method: string; headers: Record<string, string>; body: string }) => {
@@ -736,7 +736,7 @@ describe("appendRecord", () => {
     const body = (await mem.get("t"))!.body;
     expect(body).toContain("## Plan\n\np");
     expect(body.match(/first/g)).toHaveLength(1);
-    expect(body).toContain("- 10:05 [hal\u00b7change] second <!-- src:o2 -->");
+    expect(body).toContain("- 10:05 [alpha\u00b7change] second <!-- src:o2 -->");
     const big = (p: string) => Array.from({ length: 20 }, (_, i) => line(`${p}${i}`, "y".repeat(240)));
     expect(await mem.appendRecord("t", big("b"))).toEqual({ ok: true });
     const full = (await mem.get("t"))!.body;
@@ -755,7 +755,7 @@ describe("appendRecord", () => {
     await mem.appendRecord("f", [line("o2", "new change")], { group: "Changes" });
     await mem.appendRecord("f", [line("o3", "new decision")], { group: "Decisions" });
     expect((await mem.get("f"))!.body).toBe(
-      "## Record\n\n### Changes\n\n- 09:00 [x\u00b7Changes] old <!-- src:a -->\n- 10:05 [hal\u00b7change] new change <!-- src:o2 -->\n\n### Findings\n\n- 09:01 [x\u00b7Findings] older <!-- src:b -->\n\n### Decisions\n\n- 10:05 [hal\u00b7change] new decision <!-- src:o3 -->\n",
+      "## Record\n\n### Changes\n\n- 09:00 [x\u00b7Changes] old <!-- src:a -->\n- 10:05 [alpha\u00b7change] new change <!-- src:o2 -->\n\n### Findings\n\n- 09:01 [x\u00b7Findings] older <!-- src:b -->\n\n### Decisions\n\n- 10:05 [alpha\u00b7change] new decision <!-- src:o3 -->\n",
     );
   });
 });

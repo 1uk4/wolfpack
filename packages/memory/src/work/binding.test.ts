@@ -11,7 +11,7 @@ import {
   recordFeatureId,
 } from "./binding.js";
 
-const base = { kind: "task", assignee: "1uk4", wolf: "1uk4", bound: false };
+const base = { kind: "task", assignee: "howler", wolf: "howler", bound: false };
 
 describe("shouldBindOnCreate", () => {
   it("binds a task/issue/spike assigned to this wolf when nothing is bound", () => {
@@ -19,7 +19,7 @@ describe("shouldBindOnCreate", () => {
   });
   it("does not bind when something is bound, when assigned elsewhere, or for workspaces", () => {
     expect(shouldBindOnCreate({ ...base, bound: true })).toBe(false);
-    expect(shouldBindOnCreate({ ...base, assignee: "hal" })).toBe(false);
+    expect(shouldBindOnCreate({ ...base, assignee: "alpha" })).toBe(false);
     for (const kind of ["feature", "initiative", "idea"]) expect(shouldBindOnCreate({ ...base, kind })).toBe(false);
   });
   it("an explicit bind wins for bindable items, never for workspaces", () => {
@@ -29,7 +29,7 @@ describe("shouldBindOnCreate", () => {
   });
   it("says why it did not bind", () => {
     expect(notBoundReason({ ...base, bound: true })).toContain("already bound");
-    expect(notBoundReason({ ...base, assignee: "hal" })).toContain("hal");
+    expect(notBoundReason({ ...base, assignee: "alpha" })).toContain("alpha");
     expect(notBoundReason({ ...base, kind: "feature" })).toContain("workspaces");
     expect(notBoundReason({ ...base, bind: false })).toContain("bind was false");
   });

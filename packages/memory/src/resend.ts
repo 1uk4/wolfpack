@@ -1,5 +1,5 @@
 /**
- * Resend: the den half of a Dewey rebuild from scratch (/wolf:resend-all and
+ * Resend: the den half of a librarian rebuild from scratch (/wolf:resend-all and
  * the CLI's --emit-den). Both callers go through here, so the set they send
  * and the force they pass cannot drift apart.
  */
@@ -7,7 +7,7 @@ import { readResendTopics, type ArchivedDenTopic, type DenTopic } from "./den.js
 import { promoteTopics, type PromoteOptions, type PromoteStats } from "./distill.js";
 
 export interface ResendSet {
-  /** Absorbed by Dewey: latest stint per id, rejects included, oldest absorbed first. */
+  /** Absorbed by the librarian: latest stint per id, rejects included, oldest absorbed first. */
   archived: ArchivedDenTopic[];
   pending: DenTopic[];
   /** Send order: archived, then pending. */
@@ -25,7 +25,7 @@ export function readResendSet(denRoot: string): ResendSet {
  *
  * No onHold writeback here, on purpose: a topic distill holds back stays as it
  * is. Writing `promotable: false` would edit an archived stint, which is a
- * record of what Dewey absorbed, not a live den topic.
+ * record of what the librarian absorbed, not a live den topic.
  */
 export function resendDenTopics(
   set: ResendSet,

@@ -137,7 +137,7 @@ async function setupLibrarian(config: CliConfig, opts: { yes?: boolean }): Promi
     return;
   }
 
-  const name = (await prompt("Librarian name", "dewey")) || "dewey";
+  const name = (await prompt("Librarian name", "librarian")) || "librarian";
 
   // Location: local (on the hub) or a registered host.
   const hostNames = Object.keys(config.hosts);

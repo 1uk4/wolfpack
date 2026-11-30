@@ -86,14 +86,14 @@ describe("test queue", () => {
 
   it("describes the place in line and the run that is going", async () => {
     const q = open(1);
-    const a = await q.enqueue({ wolf: "1uk4", cwd: "/w/x", args: ["related", "a.ts"] });
+    const a = await q.enqueue({ wolf: "howler", cwd: "/w/x", args: ["related", "a.ts"] });
     await q.waitTurn(a, { timeoutMs: 1000 });
     clock += 192_000;
     const b = await q.enqueue(run("b"));
     const c = await q.enqueue(run("c"));
     expect(c.seq).toBeGreaterThan(b.seq);
     expect(formatWait(q.status(c), clock)).toBe(
-      "Waiting for a test slot: 2nd in line (1 ahead of you). Running now: 1uk4 in /w/x: wolfpack test related a.ts (3m12s).",
+      "Waiting for a test slot: 2nd in line (1 ahead of you). Running now: howler in /w/x: wolfpack test related a.ts (3m12s).",
     );
   });
 });

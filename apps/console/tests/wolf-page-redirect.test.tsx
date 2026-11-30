@@ -43,8 +43,8 @@ afterEach(() => setConsoleClient(undefined));
 
 describe("/wolf/<name>", () => {
 	it("redirects to the wolf's Home thread", async () => {
-		fake({ "1uk4": [{ id: "1uk4/f1", wolf: "1uk4", kind: "feature", title: "F" }, { id: "1uk4/home", wolf: "1uk4", kind: "home", title: "Home" }] });
-		assert.equal(await visit("1uk4"), "/wolf/1uk4/thread/home");
+		fake({ "howler": [{ id: "howler/f1", wolf: "howler", kind: "feature", title: "F" }, { id: "howler/home", wolf: "howler", kind: "home", title: "Home" }] });
+		assert.equal(await visit("howler"), "/wolf/howler/thread/home");
 	});
 
 	it("404s for an unknown wolf", async () => {

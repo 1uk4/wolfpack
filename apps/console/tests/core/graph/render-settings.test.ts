@@ -244,7 +244,7 @@ describe("KB-graph view settings", () => {
 	});
 
 	test("domain filter: a trimmed non-empty string, else null", () => {
-		assert.equal(sanitizeRenderSettings({ domain: " snapjack " }).domain, "snapjack");
+		assert.equal(sanitizeRenderSettings({ domain: " acme " }).domain, "acme");
 		assert.equal(sanitizeRenderSettings({ domain: "" }).domain, null);
 		assert.equal(sanitizeRenderSettings({ domain: 7 }).domain, null);
 		assert.equal(sanitizeRenderSettings({ domain: "x".repeat(200) }).domain, null);

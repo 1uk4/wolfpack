@@ -1,0 +1,20 @@
+# Paths left out of the public export (work-wolfpack-5mg9yvi). Gitignore-style subset, one per line:
+#   dir/        a directory and everything below it
+#   path/file   one exact file
+#   *.ext, **   globs (* stays inside a path segment, ** crosses them)
+# Read by scripts/public-export.mjs. Nothing that survives the export may mention these paths
+# (scripts/public-export.test.ts enforces it); docs/self-hosting.md replaces them for readers.
+
+# Owner's hosts: Ansible, tracer, wolf units, proofs, the private release docs and proofs.
+infra/
+# Tailscale serve routes for the owner's host (generic steps live in docs/self-hosting.md).
+deploy/tailscale/
+# Wrapper that runs the private tracer.
+scripts/verify.sh
+# Runbooks about the owner's own host.
+docs/runbooks/
+# Owner-side den migration tool (private hosts and wolf names by design).
+scripts/den-migrate.mjs
+scripts/den-migrate.test.ts
+# This list names the private paths, so it stays private too.
+public-export.exclude

@@ -49,7 +49,7 @@ describe("owner presence API", () => {
 	it("refuses a chunked body over 4 KB that declares no length", async () => {
 		let n = 0;
 		const fetchStub = (async () => (n++, new Response(null, { status: 202 }))) as unknown as typeof fetch;
-		const text = JSON.stringify({ kind: "thread", id: "hal/t", pad: "x".repeat(6000) });
+		const text = JSON.stringify({ kind: "thread", id: "alpha/t", pad: "x".repeat(6000) });
 		const stream = new ReadableStream<Uint8Array>({
 			start(c) {
 				c.enqueue(new TextEncoder().encode(text.slice(0, 3000)));

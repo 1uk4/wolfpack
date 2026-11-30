@@ -16,6 +16,7 @@
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Empty, ErrorState, Loading } from "@/components/states/states";
 import { ZC } from "@/lib/z-layers";
 import { ChevronDownIcon, ChevronRightIcon, ClockIcon, ChevronUpIcon, PanelRightOpenIcon, SearchIcon } from "lucide-react";
 import { TopBar } from "@/components/shell/top-bar";
@@ -282,7 +283,7 @@ function AssigneeCell({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 	const id = row.id;
 	const others = a.wolves.filter((w) => w !== row.assignee);
 	return (
-		<span className={`${COLS.assignee} flex min-w-0 items-center`} onClick={(e) => e.stopPropagation()}>
+		<span role="presentation" className={`${COLS.assignee} flex min-w-0 items-center`} onClick={(e) => e.stopPropagation()}>
 			<button
 				ref={btn}
 				type="button"
@@ -351,6 +352,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 	const draggable = !!mv && !!row.id && !mv.busy.has(row.id) && mv.options(row.id).length > 0;
 	return (
 		<>
+			{/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the row click mirrors the Enter/Space onKeyDown + tabIndex below; the row holds nested buttons so it cannot be a button itself */}
 			<div
 				data-testid={`work-row-${row.key}`}
 				data-kind={row.kind}
@@ -378,6 +380,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 					e.preventDefault();
 					activate();
 				}}
+				// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable only while it acts as a button (roving skipped/row state)
 				tabIndex={hasKids || row.id ? 0 : undefined}
 				aria-expanded={hasKids ? open : undefined}
 				style={{ height: rowHeight(row), paddingLeft: INDENT_PX[row.depth] + (row.depth > 0 ? ctx.gutter : 0) }}
@@ -394,7 +397,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 								e.stopPropagation();
 								onToggle(row.key);
 							}}
-							className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+							className="hit-area-row [--hit-h:32px] flex size-3.5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
 						>
 							{open ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
 						</button>
@@ -411,7 +414,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 						<AssignError row={row} ctx={ctx} />
 					</span>
 					{/* Only a ready feature (or one with a job in flight) shows the button; why a feature is not ready is the stage cell's tooltip. */}
-					<span className="inline-flex shrink-0" onClick={(e) => e.stopPropagation()}>
+					<span role="presentation" className="inline-flex shrink-0" onClick={(e) => e.stopPropagation()}>
 					{row.id && ctx.pendingApproval?.has(row.id) ? (
 						<button
 							type="button"
@@ -455,7 +458,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 								e.stopPropagation();
 								onSelect(row.id, e);
 							}}
-							className="flex size-6 shrink-0 items-center justify-center gap-1 rounded-md border border-border/70 text-[11px] text-muted-foreground transition-colors hover:text-foreground md:w-auto md:px-1.5"
+							className="hit-area-row [--hit-h:32px] flex size-6 shrink-0 items-center justify-center gap-1 rounded-md border border-border/70 text-[11px] text-muted-foreground transition-colors hover:text-foreground md:w-auto md:px-1.5"
 						>
 							<PanelRightOpenIcon className="size-3.5" />
 							<span className="max-md:hidden">Open</span>
@@ -748,9 +751,9 @@ export function WorkList({ client: injected, graduate: injectedGraduate, undoMs 
 	const options = domains.some((d) => d.name === domain) ? domains : [{ name: domain, label: domain }, ...domains];
 	const chevron = (col: WorkSortCol) => (sort.col !== col ? null : sort.dir === 1 ? <ChevronUpIcon className="size-3" /> : <ChevronDownIcon className="size-3" />);
 
-	// A direct child of AppShell's <main>: on phones globals.css sizes `main > .h-dvh` to main, under the shell's safe-area inset.
+	// A direct child of AppShell's <main>: on phones globals.css sizes `main > .h-app` to main, under the shell's safe-area inset.
 	return (
-		<div data-testid="work-view" className="flex h-dvh min-h-0 flex-col bg-background">
+		<div data-testid="work-view" className="flex h-app min-h-0 flex-col bg-background">
 			<div className="flex h-full min-h-0 flex-1 flex-col">
 					<TopBar>
 						<span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
@@ -792,41 +795,35 @@ export function WorkList({ client: injected, graduate: injectedGraduate, undoMs 
 						</div>
 					</TopBar>
 					<div className="min-h-0 flex-1 overflow-y-auto">
-						<div className="sticky top-0 z-10 flex items-center gap-1 border-b border-border/60 bg-background/80 px-3 py-1.5 text-[11px] uppercase tracking-widest text-muted-foreground/70 backdrop-blur">
+						<div role="row" className="sticky top-0 z-10 flex items-center gap-1 border-b border-border/60 bg-background/80 px-3 py-1.5 text-[11px] uppercase tracking-widest text-muted-foreground/70 backdrop-blur">
 							{HEADERS.map((h) => (
 								<Fragment key={h.col}>
 									{h.col === "stage" && (
-										<span data-testid="work-header-assignee" className={COLS.assignee}>
+										<span role="columnheader" data-testid="work-header-assignee" className={COLS.assignee}>
 											Assignee
 										</span>
 									)}
-									<button
-										type="button"
-										data-testid={`work-sort-${h.col}`}
-										aria-sort={sort.col === h.col ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
-										onClick={() => setSort((cur) => nextWorkSort(cur, h.col))}
-										className={`flex items-center gap-1 text-left transition-colors hover:text-foreground ${h.cls}`}
-									>
-										{h.label} {chevron(h.col)}
-									</button>
+									<div role="columnheader" aria-sort={sort.col === h.col ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className={`flex ${h.cls}`}>
+										<button type="button" data-testid={`work-sort-${h.col}`} onClick={() => setSort((cur) => nextWorkSort(cur, h.col))} className="flex items-center gap-1 text-left transition-colors hover:text-foreground">
+											{h.label} {chevron(h.col)}
+										</button>
+									</div>
 								</Fragment>
 							))}
 							<span aria-hidden className={COLS.open} />
 						</div>
 						{load.state === "loading" && (
-							<div data-testid="work-loading" className="px-4 pt-3 text-xs text-muted-foreground">
-								Loading work…
-							</div>
+							<Loading as="div" data-testid="work-loading" className="px-4 pt-3">Loading work…</Loading>
 						)}
 						{load.state === "error" && (
-							<div data-testid="work-error" className="px-4 pt-3 text-xs text-muted-foreground">
+							<ErrorState as="div" data-testid="work-error" className="px-4 pt-3">
 								Work is unavailable: {load.message}
-							</div>
+							</ErrorState>
 						)}
 						{table && table.groups.length === 0 && (
-							<div data-testid="work-empty" className="px-4 pt-3 text-xs text-muted-foreground">
+							<Empty as="div" data-testid="work-empty" className="px-4 pt-3">
 								{query.trim() ? "No matching work." : "No work in this domain."}
-							</div>
+							</Empty>
 						)}
 						{table?.groups.map((g) => (
 							<GroupView key={g.key} group={g} ctx={ctx} />

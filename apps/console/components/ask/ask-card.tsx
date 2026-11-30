@@ -129,6 +129,7 @@ export function AskCard({ card, answer, dismissed, closed: closedProp, heldAnswe
 	const shownFields = closed ? visibleFields(card, answered ? answer : draft) : stepped ? (steps[step]?.fields ?? []) : visibleFields(card, folded.draft);
 
 	return (
+		// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the key handler only watches Enter bubbling up from the card's text inputs; the card itself is not a control
 		<div
 			className={cn("rounded-xl border bg-card text-card-foreground", compact ? "p-2.5 text-sm" : "p-4", closedKind && CLOSED_STYLE[closedKind].card)}
 			data-testid={closedKind === "skipped" || closedKind === "superseded" ? "dismissed-card" : answered ? "answered-card" : "pending-card"}

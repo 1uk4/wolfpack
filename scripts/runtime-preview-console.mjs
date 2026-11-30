@@ -74,7 +74,7 @@ function loadAgent({ home, env: hostEnv = {}, args, workingDir, port, stackPort,
 	const logFile = path.join(home, ".wolfpack", "preview", "console.log");
 	fs.mkdirSync(path.dirname(logFile), { recursive: true });
 	// With a hub the console runs in RELAY mode like stable (the browser pairs once, then every call goes through the hub, so every wolf is
-	// listed, Hal included). The origin is the loopback address: http, so the cookie mirror uses the plain (non-Secure) name. Without a
+	// listed, Alpha included). The origin is the loopback address: http, so the cookie mirror uses the plain (non-Secure) name. Without a
 	// hub: today's local-only env, which lists only the wolves on this stack.
 	const hub = resolveHub({ home, env: hostEnv });
 	const access = hub

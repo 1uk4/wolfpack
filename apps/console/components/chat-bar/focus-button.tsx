@@ -27,7 +27,7 @@ export function FocusThreadButton({ target, className }: { target: FocusThreadRe
 					if (onGraph) window.dispatchEvent(new CustomEvent(FOCUS_THREAD_EVENT, { detail: target }));
 					else router.push(focusThreadHref(target));
 				}}
-				className={cn("flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40", className)}
+				className={cn("hit-area flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40", className)}
 			>
 				<LocateFixedIcon className="size-4" />
 			</button>

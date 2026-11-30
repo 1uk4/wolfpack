@@ -19,7 +19,7 @@
 ---
 
 ## Where it runs
-- **Authority:** Dewey, the librarian wolf, on **the VPS host** (wolf id `<wolf-id>`).
+- **Authority:** the librarian, the librarian wolf, on **the VPS host** (wolf id `<wolf-id>`).
   KB at `/home/wolf-<wolf-id>/knowledge/base`; den-local state (ledger, sections,
   vectors) at `/var/lib/wolfpack-kb/<wolf-id>`. The harness runs the sweep tick on a
   1-minute timer, one contribution per tick (on a local Mac, a launchd job runs
@@ -27,7 +27,7 @@
   `/opt/wolfpack-kb/cli.cjs` by `wolf sync`.
 - **Mirrors:** every other wolf gets each `domains/<domain>/` folder as a
   **read-only** mirror, mirrored by `workerd` `kb-sync` from hubd. Syncthing no longer carries the KB; it carries den backups only, pending H3GuSmC. Edits or deletions on a mirror never reach
-  Dewey — change the KB on the VPS host (e.g. `kb retire`), never by editing the mirror.
+  the librarian — change the KB on the VPS host (e.g. `kb retire`), never by editing the mirror.
 - **Contributions** flow wolf → `opsRoot/inbox/<wolf>/` → sweep. Wolves produce
   them by promoting den topics (`emitDelta`), crawling documents, or graduating
   shipped work.
@@ -61,7 +61,7 @@ packages/kb/src/
   schema/work.ts              WorkItem + work events (Factory)
   shared/                     contribution/event/registry/digest schemas, ids, paths
   client/                     wolf side: emitDelta, work-store, work-ops (no LLM)
-  librarian/                  Dewey side: sweep, route, hierarchy, sections, oracles,
+  librarian/                  the librarian side: sweep, route, hierarchy, sections, oracles,
                               produce, commit, domains (INDEX + digest), registry,
                               ledger, summarize, embed, intake, retire, observability
   cli.ts                      wolfpack-kb: status | sweep | reindex | rebuild-vectors

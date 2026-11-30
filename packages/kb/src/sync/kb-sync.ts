@@ -94,7 +94,7 @@ interface RunCtx {
 }
 /** The mass-delete guard refused a manifest diff (nothing was changed). */
 class Refused extends Retry {}
-/** AbortSignal.any needs Node >= 20.3 (no `engines` is declared; sfo-01 runs v22): fall back by hand. */
+/** AbortSignal.any needs Node >= 20.3 (no `engines` is declared; my-hub runs v22): fall back by hand. */
 function anySignal(signals: AbortSignal[]): { signal: AbortSignal; dispose(): void } {
   const any = (AbortSignal as unknown as { any?: (s: AbortSignal[]) => AbortSignal }).any;
   if (any) return { signal: any.call(AbortSignal, signals), dispose() {} };
@@ -212,7 +212,7 @@ export class KbSync {
   }
   /**
    * The group every shared file/dir is given: the mirror root's. In group-read mode the root is NEVER auto-created (the operator makes it
-   * workerd:wolfpack-kb 0750): a missing root throws. Warns (once) when the root cannot give Hal read access: its group is workerd's own
+   * workerd:wolfpack-kb 0750): a missing root throws. Warns (once) when the root cannot give Alpha read access: its group is workerd's own
    * effective group, or the group bits lack r-x.
    */
   private rootGid(): number {

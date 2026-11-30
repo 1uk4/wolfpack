@@ -1,12 +1,12 @@
 /**
  * embed — the dedicated relevance model. A LOCAL embedding model served by
- * Ollama on the VPS where Dewey runs (NOT a chat LLM, NOT OpenRouter).
+ * Ollama on the VPS where the librarian runs (NOT a chat LLM, NOT OpenRouter).
  *
  * Vectors are cached by content hash in den-local vectors/ and never synced —
  * fully derived/replayable from entries. Brute-force cosine in memory is the
  * right call at pack scale (hundreds–thousands of entries); no vector DB.
  *
- * Provisioned as part of adding the librarian wolf (infra/roles/ollama).
+ * Provisioned as part of adding the librarian wolf.
  */
 import {
   existsSync,
@@ -40,7 +40,7 @@ export interface Embedder {
 }
 
 export interface EmbedConfig {
-  /** Ollama base URL — localhost on the VPS where Dewey + Ollama co-reside. */
+  /** Ollama base URL — localhost on the VPS where the librarian + Ollama co-reside. */
   baseUrl: string;
   /** Embedding model (pulled during provisioning). */
   model: string;
@@ -373,7 +373,7 @@ export function currentEntryHashes(roots: KbRoots, model: string = resolveEmbedC
 }
 
 /**
- * Build the entry-vector index Dewey routes against. Scans every curated entry
+ * Build the entry-vector index the librarian routes against. Scans every curated entry
  * in kb-base, embeds a consistent text shape (cached by hash), and tags each
  * with its canonical topic from the registry.
  */

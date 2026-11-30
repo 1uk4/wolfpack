@@ -46,18 +46,18 @@ describe("the chat bar's Focus thread button", () => {
 		const seen: unknown[] = [];
 		const on = (e: Event) => seen.push((e as CustomEvent).detail);
 		window.addEventListener(FOCUS_THREAD_EVENT, on);
-		const btn = await mount("/graph", { wolf: "1uk4", threadId: "1uk4/feat-a" });
+		const btn = await mount("/graph", { wolf: "howler", threadId: "howler/feat-a" });
 		assert.equal(btn.getAttribute("aria-label"), "Focus thread");
 		await act(async () => btn.click());
 		window.removeEventListener(FOCUS_THREAD_EVENT, on);
-		assert.deepEqual(seen, [{ wolf: "1uk4", threadId: "1uk4/feat-a" }]);
+		assert.deepEqual(seen, [{ wolf: "howler", threadId: "howler/feat-a" }]);
 		assert.equal(currentUrl(), "/graph");
 	});
 
 	it("off the graph it opens /graph with the thread to focus", async () => {
-		const btn = await mount("/wolf/1uk4/thread/feat-a", { wolf: "1uk4", threadId: "1uk4/feat-a" });
+		const btn = await mount("/wolf/howler/thread/feat-a", { wolf: "howler", threadId: "howler/feat-a" });
 		await act(async () => btn.click());
-		assert.equal(currentUrl(), "/graph?focusThread=1uk4%2F1uk4%2Ffeat-a");
+		assert.equal(currentUrl(), "/graph?focusThread=howler%2Fhowler%2Ffeat-a");
 	});
 
 	it("is disabled when there is no thread", async () => {

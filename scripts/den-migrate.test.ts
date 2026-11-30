@@ -48,7 +48,7 @@ function snapshot(root: string, rel = ""): Record<string, string> {
 beforeEach(() => {
 	tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "denmig-")));
 	src = path.join(tmp, "old/den");
-	home = path.join(tmp, "hal2");
+	home = path.join(tmp, "my-host-2");
 	den = path.join(home, "den");
 	put(src, "NOTES.md", "# Hal\n\n## Skills\n- **gym-log** — workouts\n- **day-planner** — schedule\n", MT);
 	put(src, "fitness/lift-log.csv", "date,lift\n1,squat\n", MT, 0o640);
@@ -76,9 +76,9 @@ beforeEach(() => {
 	put(src, "factory/.keep", "");
 	put(src, "planner/p.md", "p");
 	put(src, "extensions/e/index.ts", "x");
-	put(den, "memory/topics/a.md", "hal2 own A");
+	put(den, "memory/topics/a.md", "my-host-2 own A");
 	put(den, ".memory/pool/observations.jsonl", '{"id":"h2"}\n');
-	put(home, "agent/AGENTS.md", "# hal2 persona\n");
+	put(home, "agent/AGENTS.md", "# my-host-2 persona\n");
 });
 afterEach(() => {
 	unlock(tmp);
@@ -121,7 +121,7 @@ describe("apply", () => {
 	it("produces the tree, never clobbers, keeps mtimes and source modes, holds topics", () => {
 		run({ apply: true });
 		const f = (...p: string[]) => path.join(den, ...p);
-		expect(fs.readFileSync(f("memory/topics/a.md"), "utf8")).toBe("hal2 own A");
+		expect(fs.readFileSync(f("memory/topics/a.md"), "utf8")).toBe("my-host-2 own A");
 		expect(fs.readFileSync(f("memory/topics/legacy-hal-a.md"), "utf8")).toContain("A from hal");
 		expect(fs.existsSync(f("memory/items"))).toBe(true);
 		expect(fs.readFileSync(f(".memory/pool/observations.jsonl"), "utf8")).toBe('{"id":"h2"}\n');
@@ -150,10 +150,10 @@ describe("apply", () => {
 		expect(fs.statSync(arch).mode & 0o777).toBe(0o500);
 		// persona proposed, installed persona untouched
 		const persona = fs.readFileSync(path.join(home, "migration/AGENTS.proposed.md"), "utf8");
-		expect(persona).toContain("# hal2 persona");
+		expect(persona).toContain("# my-host-2 persona");
 		expect(persona).toContain("gym-log");
 		expect(persona).not.toMatch(/\*\*day-planner\*\*/);
-		expect(fs.readFileSync(path.join(home, "agent/AGENTS.md"), "utf8")).toBe("# hal2 persona\n");
+		expect(fs.readFileSync(path.join(home, "agent/AGENTS.md"), "utf8")).toBe("# my-host-2 persona\n");
 	});
 
 	it("leaves the source byte-for-byte untouched (hashes, modes, mtimes)", () => {
@@ -164,7 +164,7 @@ describe("apply", () => {
 		expect(snapshot(src)).toEqual(before);
 	});
 
-	it("is idempotent, picks up source changes, never overwrites hal2 edits", () => {
+	it("is idempotent, picks up source changes, never overwrites my-host-2 edits", () => {
 		run({ apply: true });
 		const again = run({ apply: true });
 		expect(again.entries.every((e: any) => !e._op)).toBe(true);
@@ -175,18 +175,18 @@ describe("apply", () => {
 		expect(fs.readFileSync(path.join(den, "fitness/lift-log.csv"), "utf8")).toContain("bench");
 		expect(fs.readFileSync(path.join(home, "migration/archive/kb/emitted.json"), "utf8")).toBe('{"n":2}');
 		expect(fs.statSync(path.join(home, "migration/archive")).mode & 0o777).toBe(0o500);
-		fs.writeFileSync(path.join(den, "fitness/lift-log.csv"), "hal2 edit");
+		fs.writeFileSync(path.join(den, "fitness/lift-log.csv"), "my-host-2 edit");
 		put(src, "fitness/lift-log.csv", "newer", MT + 200);
 		const r2 = run({ apply: true });
 		expect(find(r2, "fitness/lift-log.csv").status).toBe("collision->renamed");
-		expect(fs.readFileSync(path.join(den, "fitness/lift-log.csv"), "utf8")).toBe("hal2 edit");
+		expect(fs.readFileSync(path.join(den, "fitness/lift-log.csv"), "utf8")).toBe("my-host-2 edit");
 	});
 
 	it("skips a colliding skill", () => {
-		put(den, "skills/gym-log/SKILL.md", "hal2 gym");
+		put(den, "skills/gym-log/SKILL.md", "my-host-2 gym");
 		const r = run({ apply: true });
 		expect(find(r, "skills/gym-log/SKILL.md").status).toBe("collision-skipped");
-		expect(fs.readFileSync(path.join(den, "skills/gym-log/SKILL.md"), "utf8")).toBe("hal2 gym");
+		expect(fs.readFileSync(path.join(den, "skills/gym-log/SKILL.md"), "utf8")).toBe("my-host-2 gym");
 	});
 });
 
@@ -408,10 +408,10 @@ describe("ownership", () => {
 		const r = run();
 		expect(r.ownerFrom).toBe("target den");
 		const etc = path.join(tmp, "etc");
-		put(etc, "passwd", "hal2:x:1234:2345::/home/hal2:/bin/sh\n");
+		put(etc, "passwd", "my-host-2:x:1234:2345::/home/my-host-2:/bin/sh\n");
 		put(etc, "group", "wolves:x:3456:\n");
-		expect(resolveOwner("hal2:wolves", etc)).toEqual({ uid: 1234, gid: 3456 });
-		expect(resolveOwner("hal2", etc)).toEqual({ uid: 1234, gid: 2345 });
+		expect(resolveOwner("my-host-2:wolves", etc)).toEqual({ uid: 1234, gid: 3456 });
+		expect(resolveOwner("my-host-2", etc)).toEqual({ uid: 1234, gid: 2345 });
 		expect(resolveOwner("7:8", etc)).toEqual({ uid: 7, gid: 8 });
 		expect(() => resolveOwner("ghost:wolves", etc)).toThrow(/unknown user/);
 	});

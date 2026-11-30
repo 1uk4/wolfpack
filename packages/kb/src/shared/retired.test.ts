@@ -17,7 +17,7 @@ describe("resolveRetiredIds (what a wolf can know: the mirror)", () => {
   const registry = (topics: Record<string, { entries: string[]; aliases: string[] }>) =>
     writeFileSync(
       dom("_registry.md"),
-      Object.entries(topics).map(([id, t]) => `## ${id}\n\n- domain: —\n- entries: ${t.entries.join(", ")}\n- subscribers: 1uk4\n- aliases:\n${t.aliases.map((a) => `  - 1uk4:${a} (2026-10-23 01:24)`).join("\n")}\n`).join("\n"),
+      Object.entries(topics).map(([id, t]) => `## ${id}\n\n- domain: —\n- entries: ${t.entries.join(", ")}\n- subscribers: howler\n- aliases:\n${t.aliases.map((a) => `  - howler:${a} (2026-10-23 01:24)`).join("\n")}\n`).join("\n"),
     );
 
   beforeEach(() => {

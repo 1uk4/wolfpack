@@ -23,7 +23,7 @@ const snap = (...links: HealthLink[]) => ({ checkedAt: "2026-11-09T14:09:58Z", i
 
 describe("service cards (one per service in the pack panel)", () => {
 	it("gives console, hubd, wolfd and workerd one card each with running and latest version, Update only when behind, Roll back only when an older release is kept", () => {
-		const links = [link("hubd", "ok", { version: "0.1.14" }), link("workerd", "down", { version: "0.1.5" }), link("wolfd@hal", "ok", { version: "0.1.14" })];
+		const links = [link("hubd", "ok", { version: "0.1.14" }), link("workerd", "down", { version: "0.1.5" }), link("wolfd@alpha", "ok", { version: "0.1.14" })];
 		const actions = {
 			systemd: true,
 			rollback: [
@@ -55,54 +55,54 @@ describe("console card version", () => {
 });
 
 describe("service rows per machine (the inventory panel)", () => {
-	const inv = (kind: "workerd" | "wolfd" | "hubd", id: string, over: Record<string, unknown> = {}) => ({ machine: "sfo-01", kind, id, ageS: 4, latest: null, ...over }) as Parameters<typeof machineServices>[1][number];
+	const inv = (kind: "workerd" | "wolfd" | "hubd", id: string, over: Record<string, unknown> = {}) => ({ machine: "my-hub", kind, id, ageS: 4, latest: null, ...over }) as Parameters<typeof machineServices>[1][number];
 	const remote = { console: false, hub: null, wolves: [] };
 
 	it("lists wolves under their workerd with their own version, folds the hub link into the workerd row, and rounds ms to whole numbers; response shows only where measured", () => {
 		const card = { ...remote, workerds: [{ link: link("hub-link@sfo", "ok", { kind: "hublink", version: null }), wolves: [] }] };
 		const rows = machineServices(card, [
 			inv("workerd", "sfo", { version: "0.1.20", channel: "stable", uptimeS: 90, lagMs: 3.6 }),
-			inv("wolfd", "hal", { parent: "sfo", version: "0.1.19", channel: "stable", responseMs: 11.4, lagMs: 2.2, latest: "0.1.20" }),
+			inv("wolfd", "alpha", { parent: "sfo", version: "0.1.19", channel: "stable", responseMs: 11.4, lagMs: 2.2, latest: "0.1.20" }),
 			inv("wolfd", "ada", { parent: "sfo" }),
 		], null);
 		assert.equal(rows.length, 1);
 		assert.deepEqual([rows[0]!.name, rows[0]!.version, rows[0]!.channel, rows[0]!.verdict, rows[0]!.response, rows[0]!.lag, rows[0]!.status], ["sfo", "0.1.20", "stable", "up to date", "—", "4 ms", "ok"]);
-		assert.deepEqual(rows[0]!.children.map((c) => [c.name, c.version, c.verdict, c.response, c.lag]), [["hal", "0.1.19", "behind → v0.1.20", "11 ms", "2 ms"], ["ada", null, "version unknown", "—", "—"]]);
+		assert.deepEqual(rows[0]!.children.map((c) => [c.name, c.version, c.verdict, c.response, c.lag]), [["alpha", "0.1.19", "behind → v0.1.20", "11 ms", "2 ms"], ["ada", null, "version unknown", "—", "—"]]);
 	});
 
 	it("shows each wolf once when hub-presence links and inventory entries both name it (Mac: no workerd link), with the inventory version and the link's status", () => {
-		const card = { console: false, hub: null, workerds: [{ link: link("hub-link@mac-1uk4", "ok", { kind: "hublink", version: null, host: "lukas-macbook-pro" }), wolves: [] }], wolves: [link("wolfd@1uk4", "degraded", { version: null }), link("wolfd@jack", "ok", { version: null })] };
+		const card = { console: false, hub: null, workerds: [{ link: link("hub-link@mac-howler", "ok", { kind: "hublink", version: null, host: "lukas-macbook-pro" }), wolves: [] }], wolves: [link("wolfd@howler", "degraded", { version: null }), link("wolfd@ranger", "ok", { version: null })] };
 		const rows = machineServices(card, [
-			inv("workerd", "mac-1uk4", { version: "0.1.19-main.5" }),
-			inv("wolfd", "1uk4", { parent: "mac-1uk4", version: "0.1.19-main.5" }),
-			inv("wolfd", "jack", { parent: "mac-1uk4", version: "0.1.19-main.5" }),
+			inv("workerd", "mac-howler", { version: "0.1.19-main.5" }),
+			inv("wolfd", "howler", { parent: "mac-howler", version: "0.1.19-main.5" }),
+			inv("wolfd", "ranger", { parent: "mac-howler", version: "0.1.19-main.5" }),
 		], null);
 		const wolves = rows.flatMap((r) => [r, ...r.children]).filter((r) => r.kind === "wolfd");
-		assert.deepEqual(wolves.map((w) => [w.name, w.version, w.status]), [["1uk4", "0.1.19-main.5", "degraded"], ["jack", "0.1.19-main.5", "ok"]]);
+		assert.deepEqual(wolves.map((w) => [w.name, w.version, w.status]), [["howler", "0.1.19-main.5", "degraded"], ["ranger", "0.1.19-main.5", "ok"]]);
 	});
 
 	it("folds the console's local workerd probe into the one inventory workerd on its machine (ids differ), one row per wolf", () => {
-		const card = { console: true, hub: null, wolves: [], workerds: [{ link: link("workerd", "ok", { version: "0.1.10-main.5", host: "lukas-macbook-pro" }), wolves: [link("wolfd@1uk4", "ok", { via: "workerd", version: null }), link("wolfd@jack", "degraded", { via: "workerd", version: null })] }] };
+		const card = { console: true, hub: null, wolves: [], workerds: [{ link: link("workerd", "ok", { version: "0.1.10-main.5", host: "lukas-macbook-pro" }), wolves: [link("wolfd@howler", "ok", { via: "workerd", version: null }), link("wolfd@ranger", "degraded", { via: "workerd", version: null })] }] };
 		const m = { machine: "lukas-macbook-pro" };
 		const rows = machineServices(card, [
-			inv("workerd", "mac-1uk4", { ...m, version: "0.1.10-main.5", channel: "main" }),
-			inv("wolfd", "1uk4", { ...m, parent: "mac-1uk4", version: "0.1.19-main.5" }),
-			inv("wolfd", "jack", { ...m, parent: "mac-1uk4", version: "0.1.19-main.5" }),
+			inv("workerd", "mac-howler", { ...m, version: "0.1.10-main.5", channel: "main" }),
+			inv("wolfd", "howler", { ...m, parent: "mac-howler", version: "0.1.19-main.5" }),
+			inv("wolfd", "ranger", { ...m, parent: "mac-howler", version: "0.1.19-main.5" }),
 		], null).filter((r) => r.kind !== "console");
 		assert.equal(rows.length, 1);
-		assert.deepEqual([rows[0]!.name, rows[0]!.status, rows[0]!.version], ["mac-1uk4", "ok", "0.1.10-main.5"]);
-		assert.deepEqual(rows[0]!.children.map((c) => [c.name, c.status, c.version]), [["1uk4", "ok", "0.1.19-main.5"], ["jack", "degraded", "0.1.19-main.5"]]);
+		assert.deepEqual([rows[0]!.name, rows[0]!.status, rows[0]!.version], ["mac-howler", "ok", "0.1.10-main.5"]);
+		assert.deepEqual(rows[0]!.children.map((c) => [c.name, c.status, c.version]), [["howler", "ok", "0.1.19-main.5"], ["ranger", "degraded", "0.1.19-main.5"]]);
 	});
 
 	it("keeps one row per wolf when the workerd link carries the wolves", () => {
-		const card = { ...remote, workerds: [{ link: link("workerd", "ok"), wolves: [link("wolfd@hal", "ok", { version: null })] }] };
-		const rows = machineServices(card, [inv("workerd", "workerd", { version: "0.1.19" }), inv("wolfd", "hal", { parent: "workerd", version: "0.1.19" })], null);
-		assert.deepEqual(rows.flatMap((r) => r.children).map((c) => [c.name, c.version]), [["hal", "0.1.19"]]);
+		const card = { ...remote, workerds: [{ link: link("workerd", "ok"), wolves: [link("wolfd@alpha", "ok", { version: null })] }] };
+		const rows = machineServices(card, [inv("workerd", "workerd", { version: "0.1.19" }), inv("wolfd", "alpha", { parent: "workerd", version: "0.1.19" })], null);
+		assert.deepEqual(rows.flatMap((r) => r.children).map((c) => [c.name, c.version]), [["alpha", "0.1.19"]]);
 		assert.equal(rows.length, 1);
 	});
 
 	it("shows response in whole ms on the hub, a local workerd and its wolves, where the console measured a round trip", () => {
-		const card = { console: false, hub: link("hubd", "ok", { responseMs: 70.6 }), workerds: [{ link: link("workerd", "ok", { responseMs: 4.2 }), wolves: [link("wolfd@hal", "ok", { responseMs: 9.4 })] }], wolves: [] };
+		const card = { console: false, hub: link("hubd", "ok", { responseMs: 70.6 }), workerds: [{ link: link("workerd", "ok", { responseMs: 4.2 }), wolves: [link("wolfd@alpha", "ok", { responseMs: 9.4 })] }], wolves: [] };
 		const rows = machineServices(card, [], null);
 		assert.deepEqual(rows.map((r) => [r.name, r.response]), [["Hub", "71 ms"], ["workerd", "4 ms"]]);
 		assert.equal(rows[1]!.children[0]!.response, "9 ms");
@@ -142,7 +142,7 @@ describe("update controls per machine", () => {
 	it("offers the service cards (Update, Roll back) only on the console's own machine, built from that machine's links", () => {
 		const actions = { systemd: true, rollback: [{ service: "hubd", from: "0.1.14", to: "0.1.13", last: null }] } as unknown as Parameters<typeof serviceCards>[1];
 		const units = [{ component: "hubd", from: "0.1.14", to: "0.1.15" }];
-		const here = { console: true, hub: link("hubd", "ok"), workerds: [{ link: link("workerd", "ok"), wolves: [link("wolfd@hal", "ok")] }], wolves: [] };
+		const here = { console: true, hub: link("hubd", "ok"), workerds: [{ link: link("workerd", "ok"), wolves: [link("wolfd@alpha", "ok")] }], wolves: [] };
 		const other = { console: false, hub: null, workerds: [{ link: link("workerd-ci", "ok", { version: "0.1.2" }), wolves: [] }], wolves: [] };
 		assert.deepEqual(machineServiceCards(here, actions, units).map((c) => [c.component, c.canUpdate]), [["console", false], ["hubd", true], ["wolfd", false], ["workerd", false]]);
 		assert.deepEqual(machineServiceCards(other, actions, units), []);
@@ -158,19 +158,19 @@ describe("update controls per machine", () => {
 
 describe("pack health summary (the sidebar bar)", () => {
 	it("is green 'All good' when every link is ok", () => {
-		assert.deepEqual(packSummary({ snapshot: snap(link("hubd", "ok"), link("workerd", "ok"), link("wolfd@hal", "ok")), reachable: true, now: NOW }), { tone: "green", label: "All good" });
+		assert.deepEqual(packSummary({ snapshot: snap(link("hubd", "ok"), link("workerd", "ok"), link("wolfd@alpha", "ok")), reachable: true, now: NOW }), { tone: "green", label: "All good" });
 	});
 
 	it("names a single broken link, red for down/frozen and amber for restarting", () => {
 		assert.deepEqual(packSummary({ snapshot: snap(link("hubd", "down"), link("workerd", "ok")), reachable: true, now: NOW }), { tone: "red", label: "Hub down" });
-		assert.deepEqual(packSummary({ snapshot: snap(link("hubd", "ok"), link("wolfd@hal", "frozen")), reachable: true, now: NOW }), { tone: "red", label: "hal frozen" });
+		assert.deepEqual(packSummary({ snapshot: snap(link("hubd", "ok"), link("wolfd@alpha", "frozen")), reachable: true, now: NOW }), { tone: "red", label: "alpha frozen" });
 		assert.deepEqual(packSummary({ snapshot: snap(link("hubd", "restarting"), link("workerd", "ok")), reachable: true, now: NOW }), { tone: "amber", label: "Hub restarting…" });
 	});
 
 	it("says 'Recovering…' when every issue is only recovering, and counts mixed issues with the worst colour", () => {
-		assert.deepEqual(packSummary({ snapshot: snap(link("hubd", "recovering"), link("workerd", "recovering"), link("wolfd@hal", "ok")), reachable: true, now: NOW }), { tone: "amber", label: "Recovering…" });
-		assert.deepEqual(packSummary({ snapshot: snap(link("hubd", "degraded"), link("workerd", "down"), link("wolfd@hal", "unknown")), reachable: true, now: NOW }), { tone: "red", label: "3 issues" });
-		assert.deepEqual(packSummary({ snapshot: snap(link("hubd", "ok"), link("wolfd@hal", "unknown")), reachable: true, now: NOW }), { tone: "grey", label: "hal unknown" });
+		assert.deepEqual(packSummary({ snapshot: snap(link("hubd", "recovering"), link("workerd", "recovering"), link("wolfd@alpha", "ok")), reachable: true, now: NOW }), { tone: "amber", label: "Recovering…" });
+		assert.deepEqual(packSummary({ snapshot: snap(link("hubd", "degraded"), link("workerd", "down"), link("wolfd@alpha", "unknown")), reachable: true, now: NOW }), { tone: "red", label: "3 issues" });
+		assert.deepEqual(packSummary({ snapshot: snap(link("hubd", "ok"), link("wolfd@alpha", "unknown")), reachable: true, now: NOW }), { tone: "grey", label: "alpha unknown" });
 	});
 
 	it("counts a host the hub reports offline (and its wolves), not one asleep, nor rows the hub reported before it stopped answering", () => {
@@ -303,7 +303,7 @@ describe("update button", () => {
 
 	it("turns the POST status into started, nothing to update, already running, or a countdown", () => {
 		assert.deepEqual(updateOutcome(202, null), { kind: "issued" });
-		assert.deepEqual(updateOutcome(409, null, { code: "no_update" }, "sfo-01"), { kind: "error", message: "Already up to date on sfo-01" });
+		assert.deepEqual(updateOutcome(409, null, { code: "no_update" }, "my-hub"), { kind: "error", message: "Already up to date on my-hub" });
 		assert.deepEqual(updateOutcome(409, null, { code: "up_to_date" }), { kind: "error", message: "Already up to date" });
 		assert.deepEqual(updateOutcome(409, null, { code: "running" }), { kind: "error", message: "An update is already running" });
 		assert.deepEqual(updateOutcome(429, "240"), { kind: "wait", retryS: 240 });
@@ -315,8 +315,8 @@ describe("update warnings (sidebar notice)", () => {
 	const now = Date.parse("2026-11-09T12:00:00Z");
 	const st = (over: object) => ({ updateStatus: { state: "idle", lastCheck: "2026-11-09T11:20:00Z", ...over } });
 	it("names the machine on a stale warning and says manual mode, not stale, when auto-update is off; one line per machine", () => {
-		const rows = [st({ host: "sfo-01", stale: true }), st({ host: "sfo-01", stale: true }), st({ host: "hal", manual: true }), {}];
-		assert.deepEqual(updateWarnings(rows, now), ["Auto-update hasn't run on sfo-01 for 40m. Its update timer may have stopped; check the machine.", "Manual updates: auto-update is off on hal"]);
+		const rows = [st({ host: "my-hub", stale: true }), st({ host: "my-hub", stale: true }), st({ host: "alpha", manual: true }), {}];
+		assert.deepEqual(updateWarnings(rows, now), ["Auto-update hasn't run on my-hub for 40m. Its update timer may have stopped; check the machine.", "Manual updates: auto-update is off on alpha"]);
 	});
 });
 

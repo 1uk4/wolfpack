@@ -64,7 +64,7 @@ const fake = (over: Partial<Fake> = {}): Fake => {
 	const f: Fake = {
 		calls: [],
 		items: ITEMS,
-		domains: async () => [{ name: "wolfpack", label: "Wolfpack" }, { name: "snapjack", label: "Snapjack" }],
+		domains: async () => [{ name: "wolfpack", label: "Wolfpack" }, { name: "acme", label: "Acme" }],
 		list: async (domain, graduated) => {
 			f.calls.push({ domain, graduated });
 			return { ok: true, data: { items: graduated ? [...f.items, ...GRADUATED] : f.items } };
@@ -195,7 +195,7 @@ describe("opening an item", () => {
 	it("closing (X, Esc or Back) restores the list exactly: expanded rows, search, domain, sort", async () => {
 		const c = fake();
 		await open(c);
-		await change(q("work-domain")!, { value: "snapjack" });
+		await change(q("work-domain")!, { value: "acme" });
 		await settle();
 		await click(q("work-toggle-i1")!);
 		await click(q("work-toggle-f1")!);
@@ -214,7 +214,7 @@ describe("opening an item", () => {
 			assert.equal(q("work-reader"), null, how);
 			assert.equal(currentUrl(), "/work", how);
 			assert.deepEqual(rows(), before, how);
-			assert.equal((q("work-domain") as HTMLSelectElement).value, "snapjack", how);
+			assert.equal((q("work-domain") as HTMLSelectElement).value, "acme", how);
 		}
 	});
 	it("Forward re-opens the reader; /work?item=<id> opened directly shows it, and closing a deep link replaces the URL", async () => {
@@ -253,22 +253,22 @@ describe("domain", () => {
 		await open(c);
 		const sel = q("work-domain") as HTMLSelectElement;
 		assert.equal(sel.value, "wolfpack");
-		assert.deepEqual(qa('[data-testid="work-domain"] option').map((o) => o.textContent), ["Wolfpack", "Snapjack"]);
+		assert.deepEqual(qa('[data-testid="work-domain"] option').map((o) => o.textContent), ["Wolfpack", "Acme"]);
 		assert.deepEqual(c.calls[0], { domain: "wolfpack", graduated: true });
 	});
 	it("remembers the choice in localStorage and starts there next time", async () => {
 		const c = fake();
 		await open(c);
-		await change(q("work-domain")!, { value: "snapjack" });
+		await change(q("work-domain")!, { value: "acme" });
 		await settle();
-		assert.equal(store.get(WORK_DOMAIN_KEY), "snapjack");
-		assert.equal(c.calls.at(-1)!.domain, "snapjack");
+		assert.equal(store.get(WORK_DOMAIN_KEY), "acme");
+		assert.equal(c.calls.at(-1)!.domain, "acme");
 		await act(async () => root?.unmount());
 		document.body.innerHTML = "";
 		const c2 = fake();
 		await open(c2);
-		assert.equal((q("work-domain") as HTMLSelectElement).value, "snapjack");
-		assert.equal(c2.calls[0]!.domain, "snapjack");
+		assert.equal((q("work-domain") as HTMLSelectElement).value, "acme");
+		assert.equal(c2.calls[0]!.domain, "acme");
 	});
 });
 
@@ -371,15 +371,15 @@ describe("sorting", () => {
 		await open();
 		await click(q("work-toggle-i1")!);
 		assert.deepEqual(rows(), ["i1", "f1", "f2", "no-initiative"]); // in build, then shipped
-		assert.equal(q("work-sort-stage")!.getAttribute("aria-sort"), "ascending");
+		assert.equal(q("work-sort-stage")!.closest("[role=columnheader]")!.getAttribute("aria-sort"), "ascending");
 		await click(q("work-sort-name")!);
 		assert.deepEqual(rows(), ["i1", "f1", "f2", "no-initiative"]); // Graduate, Work view
-		assert.equal(q("work-sort-name")!.getAttribute("aria-sort"), "ascending");
-		assert.equal(q("work-sort-stage")!.getAttribute("aria-sort"), "none");
+		assert.equal(q("work-sort-name")!.closest("[role=columnheader]")!.getAttribute("aria-sort"), "ascending");
+		assert.equal(q("work-sort-stage")!.closest("[role=columnheader]")!.getAttribute("aria-sort"), "none");
 		assert.ok(q("work-sort-name")!.querySelector("svg"));
 		await click(q("work-sort-name")!);
 		assert.deepEqual(rows(), ["i1", "f1", "f2", "no-initiative"]);
-		assert.equal(q("work-sort-name")!.getAttribute("aria-sort"), "descending");
+		assert.equal(q("work-sort-name")!.closest("[role=columnheader]")!.getAttribute("aria-sort"), "descending");
 	});
 	it("created sorts newest first on its first click", async () => {
 		await open();
@@ -449,7 +449,7 @@ describe("graduated toggle, refresh and select", () => {
 
 describe("the assignee column", () => {
 	const ok = async () => ({ ok: true as const, data: {} });
-	const withOwner = (over: Partial<Fake> = {}) => fake({ assignees: async () => ({ ok: true, data: ["hal", "luka"] }), assign: ok, ...over });
+	const withOwner = (over: Partial<Fake> = {}) => fake({ assignees: async () => ({ ok: true, data: ["alpha", "luka"] }), assign: ok, ...over });
 	const cell = (key: string) => q(`work-assignee-${key}`) as HTMLButtonElement;
 	const optionKeys = (key: string) => qa(`[data-testid^="work-assignee-option-${key}-"]`).map((o) => o.getAttribute("data-testid")!.slice(`work-assignee-option-${key}-`.length));
 	/** Open the row's assignee menu and pick a wolf, the way a click does. */
@@ -463,8 +463,8 @@ describe("the assignee column", () => {
 		return { promise, resolve };
 	};
 	const TREE = [
-		item("f1", "feature", { assignee: "hal", title: "F1" }),
-		item("t1", "task", { partOf: "f1", assignee: "hal" }),
+		item("f1", "feature", { assignee: "alpha", title: "F1" }),
+		item("t1", "task", { partOf: "f1", assignee: "alpha" }),
 		item("lt", "task", { assignee: "luka" }),
 	];
 	const openTree = async (c: Fake) => {
@@ -477,13 +477,13 @@ describe("the assignee column", () => {
 		await openTree(withOwner({ items: TREE.concat(item("nb", "task", { title: "NB" })) }));
 		const heads = qa('[data-testid^="work-sort-"], [data-testid="work-header-assignee"]').map((h) => h.textContent!.trim());
 		assert.deepEqual(heads, ["Name", "Assignee", "Status", "Created"]);
-		assert.equal(cell("f1").textContent, "hal");
+		assert.equal(cell("f1").textContent, "alpha");
 		assert.equal(cell("f1").tagName, "BUTTON");
 		assert.equal(cell("f1").querySelectorAll("svg").length, 2, "wolf icon + dropdown chevron");
 		assert.equal(cell("lt").textContent, "luka");
 		assert.equal(cell("nb").textContent, "—");
 		assert.equal(cell("t1").tagName, "SPAN", "a feature's child task is static");
-		assert.equal(cell("t1").textContent, "hal");
+		assert.equal(cell("t1").textContent, "alpha");
 		assert.equal(cell("t1").querySelectorAll("svg").length, 1);
 	});
 	it("an assignable assignee carries the accent colour and a dropdown chevron; a static one carries neither", async () => {
@@ -520,7 +520,7 @@ describe("the assignee column", () => {
 		await settle();
 		assert.equal(q("work-assignee-error-f1")!.textContent, 'unknown assignee "zed"');
 		assert.equal(q("work-assignee-error-lt"), null);
-		assert.equal(cell("f1").textContent, "hal");
+		assert.equal(cell("f1").textContent, "alpha");
 		assert.equal(cell("f1").disabled, false);
 	});
 	it("after a successful change the reloaded list shows the new assignee on the feature and on its child tasks", async () => {
@@ -541,7 +541,7 @@ describe("the assignee column", () => {
 		const c = withOwner({ items: TREE, assign: (id) => (id === "f1" ? a.promise : b.promise) });
 		await openTree(c);
 		await assignTo("f1", "luka");
-		await assignTo("lt", "hal");
+		await assignTo("lt", "alpha");
 		assert.deepEqual([cell("f1").disabled, cell("lt").disabled], [true, true]);
 		await act(async () => a.resolve({ ok: false, reason: "error", message: "f1 refused" }));
 		assert.deepEqual([cell("f1").disabled, cell("lt").disabled], [false, true]);
@@ -583,7 +583,7 @@ describe("the assignee column", () => {
 	});
 	const evt = (el: Element, type: string, props: object = {}) => act(async () => { el.dispatchEvent(Object.assign(new dom.window.Event(type, { bubbles: true, cancelable: true }), props)); });
 	it("the menu has menu/menuitem roles, arrow keys walk the options, and a pick hands focus back to the button", async () => {
-		await openTree(withOwner({ items: TREE, assignees: async () => ({ ok: true, data: ["hal", "luka", "zed"] }) }));
+		await openTree(withOwner({ items: TREE, assignees: async () => ({ ok: true, data: ["alpha", "luka", "zed"] }) }));
 		assert.equal(cell("f1").getAttribute("aria-haspopup"), "menu");
 		await click(cell("f1"));
 		assert.equal(qa('[role="menu"]').length, 1);
@@ -620,7 +620,7 @@ describe("the assignee column", () => {
 describe("moving items", () => {
 	const MV = [
 		item("i1", "initiative", { title: "Phase 1" }),
-		item("f1", "feature", { partOf: "i1", assignee: "hal", title: "F1" }),
+		item("f1", "feature", { partOf: "i1", assignee: "alpha", title: "F1" }),
 		item("f2", "feature", { partOf: "i1", assignee: "luka", title: "F2" }),
 		item("t1", "task", { partOf: "f1" }),
 		item("lt", "task", { title: "LT" }),
@@ -666,7 +666,7 @@ describe("moving items", () => {
 	});
 	it("says the task was handed to the other wolf only when the hub reports it, and keeps it after the reload", async () => {
 		let reassigned = true;
-		await openAll(withMove(async (id) => ({ ok: true, data: reassigned ? { reassigned: [{ id, from: "hal", to: "luka" }] } : {} })));
+		await openAll(withMove(async (id) => ({ ok: true, data: reassigned ? { reassigned: [{ id, from: "alpha", to: "luka" }] } : {} })));
 		await drag("t1", "f2");
 		assert.equal(q("work-move-msg-t1")!.textContent, "Moved under F2; now assigned to luka");
 		reassigned = false;
@@ -681,7 +681,7 @@ describe("moving items", () => {
 		assert.equal(qa("[data-drop-target]").length, 0);
 	});
 	it("drops the handoff note once the list has been read again after the move's own reload", async () => {
-		await openAll(withMove(async (id) => ({ ok: true, data: { reassigned: [{ id, from: "hal", to: "luka" }] } })));
+		await openAll(withMove(async (id) => ({ ok: true, data: { reassigned: [{ id, from: "alpha", to: "luka" }] } })));
 		await drag("t1", "f2");
 		assert.equal(q("work-move-msg-t1")?.getAttribute("data-kind"), "handoff");
 		await act(async () => { window.dispatchEvent(new dom.window.Event("focus")); });
@@ -715,7 +715,7 @@ describe("moving items", () => {
 describe("undoing a move", () => {
 	const UI = [
 		item("i1", "initiative", { title: "Phase 1" }),
-		item("f1", "feature", { partOf: "i1", assignee: "hal", title: "F1" }),
+		item("f1", "feature", { partOf: "i1", assignee: "alpha", title: "F1" }),
 		item("f2", "feature", { partOf: "i1", assignee: "luka", title: "F2" }),
 		item("t1", "task", { partOf: "f1", title: "T1" }),
 		item("lt", "task", { title: "LT" }),
@@ -753,7 +753,7 @@ describe("undoing a move", () => {
 		await pick("t1");
 		assert.equal(text(), "Moved T1 to F2");
 		assert.ok(q("work-move-undo"));
-		await setup({ move: handoff("t1", "hal") });
+		await setup({ move: handoff("t1", "alpha") });
 		await pick("t1");
 		assert.equal(text(), "Moved T1 to F2 and assigned to luka");
 	});
@@ -771,17 +771,17 @@ describe("undoing a move", () => {
 		assert.deepEqual(r.moves.slice(2), [["it", "f1"], ["it", "inbox"]]);
 	});
 	it("undo after a handoff gives the old assignee back, unless the move-back already did", async () => {
-		const r = await setup({ move: (id, _to, n) => handoff(id, "hal")().then((x) => (n === 2 ? { ok: true as const, data: { reassigned: [{ id, from: "luka", to: "hal" }] } } : x)) });
+		const r = await setup({ move: (id, _to, n) => handoff(id, "alpha")().then((x) => (n === 2 ? { ok: true as const, data: { reassigned: [{ id, from: "luka", to: "alpha" }] } } : x)) });
 		await pick("t1");
 		await click(q("work-move-undo")!);
 		await settle();
 		assert.deepEqual(r.moves, [["t1", "f2"], ["t1", "f1"]]);
-		assert.deepEqual(r.assigns, [], "the move-back handed it to hal already");
-		const r2 = await setup({ move: (id, _to, n) => (n === 2 ? Promise.resolve({ ok: true as const, data: {} }) : handoff(id, "hal")()) });
+		assert.deepEqual(r.assigns, [], "the move-back handed it to alpha already");
+		const r2 = await setup({ move: (id, _to, n) => (n === 2 ? Promise.resolve({ ok: true as const, data: {} }) : handoff(id, "alpha")()) });
 		await pick("t1");
 		await click(q("work-move-undo")!);
 		await settle();
-		assert.deepEqual(r2.assigns, [["t1", "hal"]]);
+		assert.deepEqual(r2.assigns, [["t1", "alpha"]]);
 	});
 	it("a failed undo shows the hub's message, keeps the notification and leaves the list alone", async () => {
 		const r = await setup({ move: (_id, _to, n) => Promise.resolve(n === 1 ? { ok: true as const, data: {} } : { ok: false as const, reason: "error" as const, message: "hub says no" }) });
@@ -795,11 +795,11 @@ describe("undoing a move", () => {
 		assert.equal(r.assigns.length, 0);
 	});
 	it("says so when the move-back worked but the assignee could not be restored", async () => {
-		await setup({ move: (id, _to, n) => (n === 2 ? Promise.resolve({ ok: true as const, data: {} }) : handoff(id, "hal")()), assign: async () => ({ ok: false, reason: "error", message: "hal is offline" }) });
+		await setup({ move: (id, _to, n) => (n === 2 ? Promise.resolve({ ok: true as const, data: {} }) : handoff(id, "alpha")()), assign: async () => ({ ok: false, reason: "error", message: "alpha is offline" }) });
 		await pick("t1");
 		await click(q("work-move-undo")!);
 		await settle();
-		assert.equal(text(), "moved back, but couldn't restore the assignee: hal is offline");
+		assert.equal(text(), "moved back, but couldn't restore the assignee: alpha is offline");
 	});
 	it("the notification goes after its timeout, and a second move replaces it", async () => {
 		await setup({ undoMs: 60 });
@@ -811,7 +811,7 @@ describe("undoing a move", () => {
 		assert.equal(q("work-move-toast"), null);
 	});
 	it("a double click on Undo sends one undo, not two", async () => {
-		const r = await setup({ move: (id, _to, n) => (n === 2 ? Promise.resolve({ ok: true as const, data: {} }) : handoff(id, "hal")()) });
+		const r = await setup({ move: (id, _to, n) => (n === 2 ? Promise.resolve({ ok: true as const, data: {} }) : handoff(id, "alpha")()) });
 		await pick("t1");
 		const btn = q("work-move-undo")!;
 		await act(async () => {
@@ -820,7 +820,7 @@ describe("undoing a move", () => {
 		});
 		await settle();
 		assert.equal(r.moves.length, 2);
-		assert.deepEqual(r.assigns, [["t1", "hal"]]);
+		assert.deepEqual(r.assigns, [["t1", "alpha"]]);
 	});
 	it("a failed undo's notification times out too, Undo with it", async () => {
 		await setup({ undoMs: 60, move: (_id, _to, n) => Promise.resolve(n === 1 ? { ok: true as const, data: {} } : { ok: false as const, reason: "error" as const, message: "hub says no" }) });

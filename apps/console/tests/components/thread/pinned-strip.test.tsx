@@ -53,7 +53,7 @@ const chip = (key: string) => `[data-pin-key="${key}"]`;
 const decision = { type: "decision", id: "db", rev: 1, data: { title: "Datastore", options: [{ id: "pg", label: "Postgres" }, { id: "sq", label: "SQLite" }], chosen: "pg", rationale: "Concurrent writers." } } as const;
 const checklist = { type: "checklist", id: "cl", rev: 1, data: { title: "Plan", items: [{ id: "i0", label: "Step zero", state: "done" }, { id: "i1", label: "Step one", state: "todo" }] } } as const;
 const objects = [checklist, decision];
-const strip = () => <PinnedStrip wolf="hal" threadId="t1" objects={objects} />;
+const strip = () => <PinnedStrip wolf="alpha" threadId="t1" objects={objects} />;
 
 describe("pinned strip", () => {
 	it("renders one chip per pin in store order, with the kind icon and title (id as fallback)", async () => {
@@ -95,7 +95,7 @@ describe("pinned strip", () => {
 		ps.pin("t1", { kind: "kb", id: "k1", title: "Entry", pinnedBy: "owner" });
 		await mount(strip());
 		await click(q(`${chip("kb:k1")} [data-testid="pinned-chip-open"]`));
-		const s = vs.getViewerState("hal", "t1");
+		const s = vs.getViewerState("alpha", "t1");
 		assert.equal(s.open, true);
 		assert.deepEqual(s.stack.at(-1), { kind: "kb", id: "k1", title: "Entry" });
 		assert.equal(q('[data-testid="pinned-expanded"]'), null);
@@ -145,7 +145,7 @@ describe("bound task chip", () => {
 	const model = { kind: "graph", featureId: "F", title: "Feat", shipped: 1, total: 4, label: "1/4 done", graph: { title: "Feat", nodes: [], edges: [] }, boundId: null } as never;
 	const withTask = (extra: React.ReactNode = null) => (
 		<>
-			<PinnedStrip wolf="hal" threadId="t1" objects={objects} task={{ model, busy: false }} />
+			<PinnedStrip wolf="alpha" threadId="t1" objects={objects} task={{ model, busy: false }} />
 			{extra}
 		</>
 	);
@@ -163,9 +163,9 @@ describe("bound task chip", () => {
 
 	it("a task chip whose item is not the bound task any more opens that work item in the viewer", async () => {
 		ps.pin("t1", { kind: "task", id: "task", title: "work-w-Old", pinnedBy: "agent" });
-		await mount(<PinnedStrip wolf="hal" threadId="t1" objects={objects} />);
+		await mount(<PinnedStrip wolf="alpha" threadId="t1" objects={objects} />);
 		await click(q(`${chip("task:task")} [data-testid="pinned-chip-open"]`));
-		const s = vs.getViewerState("hal", "t1");
+		const s = vs.getViewerState("alpha", "t1");
 		assert.equal(s.open, true);
 		assert.deepEqual(s.stack.at(-1), { kind: "work", id: "work-w-Old" });
 		assert.equal(qa(`${chip("task:task")} [data-testid="pinned-chip-dismiss"]`).length, 1, "keeps its x");
@@ -238,7 +238,7 @@ describe("bound task chip", () => {
 		await mount(withTask());
 		assert.deepEqual(keys(), ["checklist:cl", "task:task"]);
 		await click(q(`${chip("task:task")} [data-testid="pinned-task-title"]`));
-		assert.deepEqual(vs.getViewerState("hal", "t1").stack.at(-1), { kind: "work", id: "work-w-F" });
+		assert.deepEqual(vs.getViewerState("alpha", "t1").stack.at(-1), { kind: "work", id: "work-w-F" });
 		assert.equal(q('[data-testid="pinned-expanded"]'), null);
 		await click(q(`${chip("task:task")} [data-testid="pinned-chip-open"]`));
 		assert.ok(q('[data-testid="pinned-expanded"] [data-testid="feature-progress"]'));

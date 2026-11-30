@@ -3,6 +3,8 @@ import nextPlugin from "@next/eslint-plugin-next";
 import tsParser from "@typescript-eslint/parser";
 import importPlugin from "eslint-plugin-import";
 import reactHooks from "eslint-plugin-react-hooks";
+import jsxA11y from "eslint-plugin-jsx-a11y";
+import consoleA11y from "./eslint-rules/index.mjs";
 
 // Layering rules only (see docs/architecture.md); this is not a style linter.
 //   components/  -> only the "@/src/core" barrel
@@ -13,6 +15,18 @@ const layer = (target, from, message, except) => ({ target, from, message, ...(e
 
 export default defineConfig([
 	globalIgnores([".next/**", "node_modules/**", "data/**", "next-env.d.ts", "scripts/**", "electron/**", "dist/**"]),
+	{
+		files: ["**/*.tsx"],
+		plugins: { "jsx-a11y": jsxA11y, "console-a11y": consoleA11y },
+		rules: {
+			...jsxA11y.flatConfigs.recommended.rules,
+			// Local rules (eslint-rules/): icon-only buttons need a name; interactive targets under 44px need a hit area (`hit-area` helper in globals.css).
+			"console-a11y/icon-button-name": "error",
+			"console-a11y/small-tap-target": "error",
+			// Phone shell primitives (top of app/globals.css) are the only place for env(safe-area-inset-*), dvh and 100vh.
+			"console-a11y/no-raw-viewport": "error",
+		},
+	},
 	{
 		files: ["**/*.{js,mjs,ts,tsx}"],
 		languageOptions: {

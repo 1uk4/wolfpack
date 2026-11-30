@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Loading } from "@/components/states/states";
 import { Button } from "@/components/ui/button";
 import type { ViewRendererProps } from "../registry";
 import { useViewerReload } from "../viewer-actions";
@@ -110,7 +111,7 @@ export function FrameViewRenderer({ descriptor, wolf = "", onTitle }: ViewRender
 	const reload = useCallback(() => setNonce((n) => n + 1), []);
 	useViewerReload(reload);
 
-	if (state.phase === "loading") return <p className="p-4 text-sm text-muted-foreground" role="status">Loading frame…</p>;
+	if (state.phase === "loading") return <Loading size="sm" className="p-4">Loading frame…</Loading>;
 	if (state.phase === "nowolf") {
 		return (
 			<div className="p-4 text-sm text-muted-foreground" role="alert" data-testid="frame-error">

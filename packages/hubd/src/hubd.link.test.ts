@@ -142,19 +142,19 @@ describe("hubd worker link: hello and registration", () => {
   });
 
   it("GET /v1/wolves returns the librarian/kbReadable the worker reported (old-shape wolves claim nothing; offline claims nothing)", async () => {
-    await register("dewey");
+    await register("librarian");
     await register("mirror");
     await register("plain");
     const flags = async () => Object.fromEntries(((await (await fetch(`${hub.url}/v1/wolves`, { headers: OP })).json()) as any).wolves.map((w: any) => [w.name, [w.status, w.librarian, w.kbReadable]]));
     const c = await join_((await mint("worker", "box")).token, "box", {
-      wolves: [{ name: "dewey", domains: [], librarian: true }, { name: "mirror", domains: [], kbReadable: true }, { name: "plain", domains: [] }],
+      wolves: [{ name: "librarian", domains: [], librarian: true }, { name: "mirror", domains: [], kbReadable: true }, { name: "plain", domains: [] }],
     });
-    expect(await flags()).toEqual({ dewey: ["online", true, true], mirror: ["online", false, true], plain: ["online", false, false] });
+    expect(await flags()).toEqual({ librarian: ["online", true, true], mirror: ["online", false, true], plain: ["online", false, false] });
     c.send({ t: "wolf.add", wolf: { name: "plain", domains: [], kbReadable: true } }); // a later wolf.add updates the flags
     await c.until(async () => (await flags()).plain[2] === true, "wolf.add flags");
     c.ws.close();
-    await c.until(async () => (await flags()).dewey[0] === "offline", "offline");
-    expect((await flags()).dewey).toEqual(["offline", false, false]);
+    await c.until(async () => (await flags()).librarian[0] === "offline", "offline");
+    expect((await flags()).librarian).toEqual(["offline", false, false]);
   });
 
   it("GET /v1/wolves carries the color the worker reported; a wolf without one has none; a later wolf.add updates it; offline drops it", async () => {
@@ -214,20 +214,20 @@ describe("hubd worker link: hello and registration", () => {
 
   it("the registry owns domains: a reported domain is not granted, an empty report does not wipe them, mismatches are listed", async () => {
     await domain("wolfpack");
-    await domain("snapjack");
+    await domain("acme");
     await register("alpha", ["wolfpack"]);
     await register("beta", ["wolfpack"]);
-    const c = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "alpha", domains: ["wolfpack", "snapjack"] }, { name: "beta", domains: [] }] });
+    const c = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "alpha", domains: ["wolfpack", "acme"] }, { name: "beta", domains: [] }] });
     const mm = c.frame("welcome")!.domainMismatch;
     expect(mm).toEqual([
-      { wolf: "alpha", reported: ["snapjack", "wolfpack"], granted: ["wolfpack"] },
+      { wolf: "alpha", reported: ["acme", "wolfpack"], granted: ["wolfpack"] },
       { wolf: "beta", reported: [], granted: ["wolfpack"] },
     ]);
     expect((await wolfOf("alpha")).domains).toEqual(["wolfpack"]);
     expect((await wolfOf("beta")).domains).toEqual(["wolfpack"]);
     const subs = (await reg("subscriptions")).subscriptions;
-    expect(subs.filter((s: any) => s.domain === "snapjack")).toEqual([]);
-    c.send({ t: "wolf.add", wolf: { name: "alpha", domains: ["snapjack"] } });
+    expect(subs.filter((s: any) => s.domain === "acme")).toEqual([]);
+    c.send({ t: "wolf.add", wolf: { name: "alpha", domains: ["acme"] } });
     await sleep(100);
     expect((await wolfOf("alpha")).domains).toEqual(["wolfpack"]);
   });
@@ -338,7 +338,7 @@ describe("hubd /healthz pack summary", () => {
   it("lists every host with its presence, pairing label and non-retired wolves, sorted, without a token", async () => {
     for (const w of ["beta", "alpha", "old", "lappy"]) await register(w);
     const pair = (hostId: string, label: string) => store.redeem(store.mintPairingCode({ kind: "worker", hostId }).code, label, "worker", hostId).token;
-    const box = await join_(pair("sfo", "sfo-01"), "sfo", { machine: "sfo-01", commands: ["key.set", "wolves.restart", "workerd.restart", "key.remove", "logs.fetch", "update.run"], wolves: [{ name: "beta", domains: [] }, { name: "alpha", domains: [] }, { name: "old", domains: [] }] });
+    const box = await join_(pair("sfo", "my-hub"), "sfo", { machine: "my-hub", commands: ["key.set", "wolves.restart", "workerd.restart", "key.remove", "logs.fetch", "update.run"], wolves: [{ name: "beta", domains: [] }, { name: "alpha", domains: [] }, { name: "old", domains: [] }] });
     expect((await fetch(`${hub.url}/v1/registry/wolves/old/retire`, { method: "POST", headers: OP })).status).toBe(200);
     const lap = await join_(pair("mac", "Lukas MBP"), "mac", { laptop: true, wolves: [{ name: "lappy", domains: [] }] });
     lap.send({ t: "sleep" });
@@ -352,7 +352,7 @@ describe("hubd /healthz pack summary", () => {
     expect(body.hosts.map(({ since: _s, ...h }) => h)).toEqual([
       { id: "cron", label: "cron-box", presence: "offline", wolves: [] },
       { id: "mac", presence: "asleep", wolves: [{ name: "lappy", status: "offline" }] },
-      { id: "sfo", label: "sfo-01", machine: "sfo-01", commands: ["wolves.restart", "workerd.restart", "logs.fetch", "update.run"], presence: "online", wolves: [{ name: "alpha", status: "online" }, { name: "beta", status: "online" }] },
+      { id: "sfo", label: "my-hub", machine: "my-hub", commands: ["wolves.restart", "workerd.restart", "logs.fetch", "update.run"], presence: "online", wolves: [{ name: "alpha", status: "online" }, { name: "beta", status: "online" }] },
     ]);
     for (const h of body.hosts) expect(Number.isNaN(Date.parse(h.since ?? ""))).toBe(false); // each presence change is timestamped
     // Key kinds are advertised to the hub but never listed on the unauthenticated /healthz.
@@ -374,8 +374,8 @@ describe("hubd /healthz pack summary", () => {
 describe("hubd worker link: machine", () => {
   it("stores the normalised machine, ignores an invalid one, and an older worker reconnecting clears the stale value", async () => {
     const token = (await mint("worker", "box")).token;
-    const a = await join_(token, "box", { machine: "SFO-01.local" });
-    expect(hub.link.machine("box")).toBe("sfo-01");
+    const a = await join_(token, "box", { machine: "MY-HUB.local" });
+    expect(hub.link.machine("box")).toBe("my-hub");
     a.ws.close(1000);
     await a.until(() => hub.link.presence("box") === "offline", "offline");
     const b = await join_(token, "box", { machine: "my_box" });

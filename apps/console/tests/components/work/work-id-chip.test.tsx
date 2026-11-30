@@ -56,12 +56,17 @@ describe("work id rendering", () => {
 		assert.equal(linkifyWorkIds(md), md);
 		assert.ok(!render(md).includes("data-work-id"));
 	});
-	it("does not link slugs, other domains or file names", () => {
-		for (const t of ["work-item-details", "work-wolfpack-section", "work-wolfpack-abc1234.md", "work-other-cEg92qS"]) {
+	it("does not link slugs, lookalikes, wrong id lengths or file names", () => {
+		for (const t of ["work-item-details", "work-wolfpack-section", "work-wolfpack-abc1234.md", "work-in-progress", "homework-acme-AbC1234", "work-acme-AbC1234x", "work-acme-AbC123"]) {
 			assert.equal(linkifyWorkIds(`see ${t} here`), `see ${t} here`, t);
 		}
 		assert.ok(linkifyWorkIds(`see ${ID}.`).includes("work-item.invalid"), "a sentence-ending period still links");
-		assert.ok(linkifyWorkIds("work-snapjack-0p87p9Q ok").includes("work-item.invalid"));
+	});
+	it("links an id of any domain by shape, including a hyphenated domain", () => {
+		const a = linkifyWorkIds("work-acme-0p87p9Q ok");
+		assert.equal(a, "[0p87p9Q](https://work-item.invalid/work-acme-0p87p9Q) ok");
+		assert.equal(linkifyWorkIds("work-my-dom-0p87p9Q ok"), "[0p87p9Q](https://work-item.invalid/work-my-dom-0p87p9Q) ok");
+		assert.ok(linkifyWorkIds("work-other-cEg92qS").includes("work-item.invalid"));
 	});
 	it("a malformed escape in the href yields null instead of throwing", () => {
 		assert.equal(workIdFromHref("https://work-item.invalid/%E0%A4%A"), null);
@@ -207,8 +212,8 @@ describe("hover card", () => {
 		assert.equal((await lookupWorkItem(gone, null, () => (t += 10 * 60_000))).kind, "unknown");
 		assert.equal(calls.length, n);
 		assert.equal((await lookupWorkItem("work-wolfpack-preview-slot-pair")).kind, "unknown");
-		assert.equal((await lookupWorkItem("origin/wolf/1uk4")).kind, "unknown");
-		for (const d of ["personal", "snapjack", "wolfpack"]) assert.equal((await lookupWorkItem(`work-${d}-preview`)).kind, "unknown");
+		assert.equal((await lookupWorkItem("origin/wolf/howler")).kind, "unknown");
+		for (const d of ["personal", "acme", "wolfpack"]) assert.equal((await lookupWorkItem(`work-${d}-preview`)).kind, "unknown");
 		assert.equal(calls.length, n);
 	});
 
@@ -237,7 +242,7 @@ describe("hover card", () => {
 		let wolvesCalls = 0;
 		// the first wolves list request fails (a blip); the next works
 		(globalThis as Record<string, unknown>).fetch = (u: string) => (u === "/api/wolves" && wolvesCalls++ === 0 ? Promise.resolve(Response.json({ error: "x" }, { status: 503 })) : ok(u));
-		const overview = { ...EMPTY_OVERVIEW, main: { name: "wolf/w", kind: "wolf" as const }, home: "wolf/w", branches: [{ name: branch, shortId: "bOm8itk", landed: false, ahead: 1, behind: 0, forkAt: NOW - 3600, parent: "wolf/w" }] } as never;
+		const overview = { ...EMPTY_OVERVIEW, main: { name: "wolf/w", kind: "wolf" as const }, home: "wolf/w", history: [{ workId: "work-wolfpack-AAAAAAA", count: 1, sha: "a", subject: "x (work-wolfpack-AAAAAAA)", shas: ["a"], time: NOW - 7200, added: 0, removed: 0 }], branches: [{ name: branch, shortId: "bOm8itk", landed: false, ahead: 1, behind: 0, forkAt: NOW - 3600, parent: "wolf/w" }] } as never;
 		const host = document.createElement("div");
 		document.body.appendChild(host);
 		root = createRoot(host);
@@ -265,14 +270,14 @@ describe("hover card", () => {
 		respond({ [ID]: record({ partOf: null }) });
 		const assigned: string[] = [];
 		const realLocation = Object.getOwnPropertyDescriptor(window, "location");
-		Object.defineProperty(window, "location", { configurable: true, value: { pathname: "/wolf/hal/thread/t1", search: "?x=1", assign: (u: string) => assigned.push(u) } });
+		Object.defineProperty(window, "location", { configurable: true, value: { pathname: "/wolf/alpha/thread/t1", search: "?x=1", assign: (u: string) => assigned.push(u) } });
 		await openChip();
 		const btn = q('[data-testid="work-card-work"]')!;
 		assert.equal(btn.textContent!.trim(), "Open");
 		await act(async () => void btn.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
 		if (realLocation) Object.defineProperty(window, "location", realLocation);
 		else delete (window as unknown as Record<string, unknown>).location;
-		assert.deepEqual(assigned, [`/wolf/hal/thread/t1?x=1&item=${ID}`]);
+		assert.deepEqual(assigned, [`/wolf/alpha/thread/t1?x=1&item=${ID}`]);
 	});
 
 	it("an unknown id shows Unknown item", async () => {

@@ -1,6 +1,6 @@
 /**
  * The machine's key file and the KeyHandler that writes it (work-wolfpack-6EmU8pu).
- * One env-style file per machine (`KEY=value` lines, written atomically, mode 0600 by default; 0640 on sfo-01 with a shared group).
+ * One env-style file per machine (`KEY=value` lines, written atomically, mode 0600 by default; 0640 on my-hub with a shared group).
  * The location is always an explicit input. The Pack's file wins over the machine's own environment: whatever reads keys loads this
  * file after the environment, so the Pack's value overrides.
  *
@@ -165,7 +165,7 @@ export function createKeyStore(o: KeyStoreOptions): KeyHandler & { set(a: { slot
       try {
         writeSync(fd, text ? text + "\n" : "");
         chmodSync(tmp, mode); // umask can only have narrowed it
-        // Keep the old file's group (sfo-01 shares it with the readers); only the owner's own groups are allowed, so EPERM is fine.
+        // Keep the old file's group (my-hub shares it with the readers); only the owner's own groups are allowed, so EPERM is fine.
         if (existsSync(o.file)) {
           try {
             chownSync(tmp, -1, statSync(o.file).gid);

@@ -8,27 +8,27 @@ import { featureThreadWolves, foldWolfThreads, resolveThreadId, threadHref } fro
 import { createThreadApi } from "../../../src/server/thread/thread-api.ts";
 
 const feat = { id: "work-x-F", title: "Feat", kind: "feature", stage: "in_build", domain: "wolfpack", partOf: null, dependsOn: [], plan: "the plan", record: "", children: [] };
-const post = (body: unknown) => new Request("http://t/api/wolves/1uk4/threads", { method: "POST", body: JSON.stringify(body) });
+const post = (body: unknown) => new Request("http://t/api/wolves/howler/threads", { method: "POST", body: JSON.stringify(body) });
 
 describe("opening a feature thread", () => {
 	it("POST creates the feature thread, bound to the feature; the same feature returns the same thread", async () => {
 		const api = createThreadApi(() => client);
 		const client = new MockConsoleClient({ delayMs: 0 });
-		const first = (await (await api.createThread("1uk4", post({ kind: "feature", workItemId: "work-x-F" }))).json()) as { id: string; kind: string; boundWorkItem: string };
+		const first = (await (await api.createThread("howler", post({ kind: "feature", workItemId: "work-x-F" }))).json()) as { id: string; kind: string; boundWorkItem: string };
 		assert.equal(first.kind, "feature");
 		assert.equal(first.boundWorkItem, "work-x-F");
-		const again = (await (await api.createThread("1uk4", post({ kind: "feature", workItemId: "work-x-F" }))).json()) as { id: string };
+		const again = (await (await api.createThread("howler", post({ kind: "feature", workItemId: "work-x-F" }))).json()) as { id: string };
 		assert.equal(again.id, first.id);
-		const list = ((await (await api.threads("1uk4")).json()) as { threads: { id: string; kind: string }[] }).threads;
+		const list = ((await (await api.threads("howler")).json()) as { threads: { id: string; kind: string }[] }).threads;
 		assert.deepEqual(list.map((t) => t.kind), ["home", "feature"]);
 	});
 
 	it("rejects anything but a feature with a work item id; an unknown wolf is 404", async () => {
 		const client = new MockConsoleClient({ delayMs: 0 });
 		const api = createThreadApi(() => client);
-		assert.equal((await api.createThread("1uk4", post({ kind: "home" }))).status, 400);
-		assert.equal((await api.createThread("1uk4", post({ kind: "feature" }))).status, 400);
-		assert.equal((await api.createThread("1uk4", new Request("http://t", { method: "POST", body: "nope" }))).status, 400);
+		assert.equal((await api.createThread("howler", post({ kind: "home" }))).status, 400);
+		assert.equal((await api.createThread("howler", post({ kind: "feature" }))).status, 400);
+		assert.equal((await api.createThread("howler", new Request("http://t", { method: "POST", body: "nope" }))).status, 400);
 		assert.equal((await api.createThread("nobody", post({ kind: "feature", workItemId: "w" }))).status, 404);
 	});
 
@@ -36,47 +36,47 @@ describe("opening a feature thread", () => {
 		const client = new MockConsoleClient({ delayMs: 0 });
 		const bare = { ...client, listThreads: client.listThreads.bind(client) } as unknown as MockConsoleClient;
 		(bare as { createThread?: unknown }).createThread = undefined;
-		assert.equal((await createThreadApi(() => bare).createThread("1uk4", post({ kind: "feature", workItemId: "w" }))).status, 501);
+		assert.equal((await createThreadApi(() => bare).createThread("howler", post({ kind: "feature", workItemId: "w" }))).status, 501);
 	});
 
 	it("the thread opens at its own route and is listed at the top level beside home", async () => {
 		const client = new MockConsoleClient({ delayMs: 0 });
-		const t = await client.createThread!("1uk4", { kind: "feature", workItemId: "work-x-F" });
-		assert.equal(threadHref("1uk4", t.id), "/wolf/1uk4/thread/feature-work-x-F");
-		assert.equal(resolveThreadId("1uk4", "feature-work-x-F", await client.listThreads("1uk4")), t.id);
-		const rows = foldWolfThreads(null, [{ wolf: "1uk4", threads: await client.listThreads("1uk4") }]);
-		assert.deepEqual(rows.map((r) => (r as { href: string }).href), ["/wolf/1uk4/thread/home", "/wolf/1uk4/thread/feature-work-x-F"]);
+		const t = await client.createThread!("howler", { kind: "feature", workItemId: "work-x-F" });
+		assert.equal(threadHref("howler", t.id), "/wolf/howler/thread/feature-work-x-F");
+		assert.equal(resolveThreadId("howler", "feature-work-x-F", await client.listThreads("howler")), t.id);
+		const rows = foldWolfThreads(null, [{ wolf: "howler", threads: await client.listThreads("howler") }]);
+		assert.deepEqual(rows.map((r) => (r as { href: string }).href), ["/wolf/howler/thread/home", "/wolf/howler/thread/feature-work-x-F"]);
 	});
 
 	it("a feature thread takes turns like home", async () => {
 		const api = createThreadApi(() => client);
 		const client = new MockConsoleClient({ delayMs: 0 });
-		const t = await client.createThread!("1uk4", { kind: "feature", workItemId: "work-x-F" });
+		const t = await client.createThread!("howler", { kind: "feature", workItemId: "work-x-F" });
 		await client.submit(t.id, "hello");
 		for await (const _ of client.watch(t.id));
-		const detail = (await (await api.thread({ wolf: "1uk4", slug: "feature-work-x-F" })).json()) as { messages: { role: string }[] };
+		const detail = (await (await api.thread({ wolf: "howler", slug: "feature-work-x-F" })).json()) as { messages: { role: string }[] };
 		assert.deepEqual(detail.messages.map((m) => m.role), ["user", "assistant"]);
 	});
 });
 
 describe("the work page offers a thread for a feature", () => {
 	it("a feature with wolves shows one button per wolf; a lone wolf says just 'Open thread'", () => {
-		const one = renderToStaticMarkup(<WorkItemView id="work-x-F" state={{ kind: "ready", item: feat, parent: null, threadWolves: ["1uk4"] }} />);
+		const one = renderToStaticMarkup(<WorkItemView id="work-x-F" state={{ kind: "ready", item: feat, parent: null, threadWolves: ["howler"] }} />);
 		assert.match(one, /data-testid="open-feature-thread"/);
 		assert.match(one, />Open thread</);
-		const two = renderToStaticMarkup(<WorkItemView id="work-x-F" state={{ kind: "ready", item: feat, parent: null, threadWolves: ["1uk4", "hal"] }} />);
-		assert.match(two, /Open thread on 1uk4/);
-		assert.match(two, /Open thread on hal/);
+		const two = renderToStaticMarkup(<WorkItemView id="work-x-F" state={{ kind: "ready", item: feat, parent: null, threadWolves: ["howler", "alpha"] }} />);
+		assert.match(two, /Open thread on howler/);
+		assert.match(two, /Open thread on alpha/);
 	});
 
 	it("labels each wolf's button by its thread: go to the open one, reopen the closed one, open for none", () => {
 		const html = renderToStaticMarkup(
-			<WorkItemView id="work-x-F" state={{ kind: "ready", item: feat, parent: null, threadWolves: ["1uk4", "hal", "bob"], threadButtons: [{ wolf: "hal", state: "open", threadId: "t1" }, { wolf: "1uk4", state: "closed", threadId: "t2" }, { wolf: "bob", state: "none" }] }} />,
+			<WorkItemView id="work-x-F" state={{ kind: "ready", item: feat, parent: null, threadWolves: ["howler", "alpha", "bob"], threadButtons: [{ wolf: "alpha", state: "open", threadId: "t1" }, { wolf: "howler", state: "closed", threadId: "t2" }, { wolf: "bob", state: "none" }] }} />,
 		);
-		assert.match(html, /Go to thread on hal/);
-		assert.match(html, /Reopen thread on 1uk4/);
+		assert.match(html, /Go to thread on alpha/);
+		assert.match(html, /Reopen thread on howler/);
 		assert.match(html, /Open thread on bob/);
-		assert.ok(html.indexOf("Go to thread on hal") < html.indexOf("Reopen thread on 1uk4"), "the live thread's wolf is first");
+		assert.ok(html.indexOf("Go to thread on alpha") < html.indexOf("Reopen thread on howler"), "the live thread's wolf is first");
 	});
 
 	it("a task, a container, or no wolf online offers none", () => {
@@ -84,14 +84,14 @@ describe("the work page offers a thread for a feature", () => {
 		assert.doesNotMatch(task, /open-feature-thread/);
 		const none = renderToStaticMarkup(<WorkItemView id="work-x-F" state={{ kind: "ready", item: feat, parent: null, threadWolves: [] }} />);
 		assert.doesNotMatch(none, /open-feature-thread/);
-		const inbox = renderToStaticMarkup(<WorkItemView id="i" state={{ kind: "ready", item: { ...feat, container: true }, parent: null, threadWolves: ["1uk4"] }} />);
+		const inbox = renderToStaticMarkup(<WorkItemView id="i" state={{ kind: "ready", item: { ...feat, container: true }, parent: null, threadWolves: ["howler"] }} />);
 		assert.doesNotMatch(inbox, /open-feature-thread/);
 	});
 
 	it("offers Graduate (work-wolfpack-F85qPOc) only when the page found the item ready to graduate", () => {
-		const ready = renderToStaticMarkup(<WorkItemView id="work-x-F" state={{ kind: "ready", item: { ...feat, stage: "shipped" }, parent: null, graduate: { assignee: "hal", ready: true, reason: "" } }} />);
+		const ready = renderToStaticMarkup(<WorkItemView id="work-x-F" state={{ kind: "ready", item: { ...feat, stage: "shipped" }, parent: null, graduate: { assignee: "alpha", ready: true, reason: "" } }} />);
 		assert.match(ready, /data-testid="graduate-button"/);
-		const notReady = renderToStaticMarkup(<WorkItemView id="work-x-F" state={{ kind: "ready", item: feat, parent: null, graduate: { assignee: "hal", ready: false, reason: "not shipped yet" } }} />);
+		const notReady = renderToStaticMarkup(<WorkItemView id="work-x-F" state={{ kind: "ready", item: feat, parent: null, graduate: { assignee: "alpha", ready: false, reason: "not shipped yet" } }} />);
 		assert.doesNotMatch(notReady, /graduate-button/);
 		const plain = renderToStaticMarkup(<WorkItemView id="work-x-F" state={{ kind: "ready", item: feat, parent: null }} />);
 		assert.doesNotMatch(plain, /graduate-button/);
@@ -99,11 +99,11 @@ describe("the work page offers a thread for a feature", () => {
 
 	it("targets: online wolves, the librarian last", () => {
 		const wolves = [
-			{ name: "dewey", status: "online", librarian: true },
-			{ name: "1uk4", status: "busy" },
+			{ name: "librarian", status: "online", librarian: true },
+			{ name: "howler", status: "busy" },
 			{ name: "gone", status: "offline" },
 		];
-		assert.deepEqual(featureThreadWolves(wolves), ["1uk4", "dewey"]);
+		assert.deepEqual(featureThreadWolves(wolves), ["howler", "librarian"]);
 		assert.deepEqual(featureThreadWolves([]), []);
 	});
 });

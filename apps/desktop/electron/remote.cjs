@@ -1,6 +1,6 @@
 /**
  * Remote-console mode (work-wolfpack-G85VZR0): point the shell at a console
- * served elsewhere (e.g. https://sfo-01.<tailnet>.ts.net) instead of the
+ * served elsewhere (e.g. https://my-hub.example.ts.net) instead of the
  * bundled local server. Pure helpers, no Electron — unit-tested from
  * apps/console/tests/desktop-remote.test.ts.
  *

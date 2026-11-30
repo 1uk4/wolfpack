@@ -36,11 +36,11 @@ describe("reorg: entries are re-homed into their own domain's tree", () => {
     rmSync(base, { recursive: true, force: true });
   });
 
-  it("moves a personal entry out of a snapjack section into a personal one", async () => {
-    writeSections(roots, [root("sec-snapjack-aaaaaa", "snapjack"), root("sec-personal-bbbbbb", "personal")]);
-    entry("snapjack", "kb-snapjack-AAAAAAA", "sec-snapjack-aaaaaa");
+  it("moves a personal entry out of a acme section into a personal one", async () => {
+    writeSections(roots, [root("sec-acme-aaaaaa", "acme"), root("sec-personal-bbbbbb", "personal")]);
+    entry("acme", "kb-acme-AAAAAAA", "sec-acme-aaaaaa");
     entry("personal", "kb-personal-BBBBBBB", "sec-personal-bbbbbb");
-    entry("personal", "kb-personal-MISPLCD", "sec-snapjack-aaaaaa");
+    entry("personal", "kb-personal-MISPLCD", "sec-acme-aaaaaa");
 
     const notes: string[] = [];
     const engine = { call: vi.fn(), usage: { summarize: () => ({}) } } as unknown as Engine;
@@ -68,9 +68,9 @@ describe("reorg: entries are re-homed into their own domain's tree", () => {
   });
 
   it("gives an entry nothing in its domain is close to a new section of its own domain", async () => {
-    writeSections(roots, [root("sec-snapjack-aaaaaa", "snapjack"), { ...root("sec-personal-bbbbbb", "personal"), centroid: [0, 0, 1] } as Section]);
-    entry("snapjack", "kb-snapjack-AAAAAAA", "sec-snapjack-aaaaaa");
-    entry("personal", "kb-personal-MISPLCD", "sec-snapjack-aaaaaa");
+    writeSections(roots, [root("sec-acme-aaaaaa", "acme"), { ...root("sec-personal-bbbbbb", "personal"), centroid: [0, 0, 1] } as Section]);
+    entry("acme", "kb-acme-AAAAAAA", "sec-acme-aaaaaa");
+    entry("personal", "kb-personal-MISPLCD", "sec-acme-aaaaaa");
 
     const notes: string[] = [];
     const engine = { call: vi.fn(), usage: { summarize: () => ({}) } } as unknown as Engine;

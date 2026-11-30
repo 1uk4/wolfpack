@@ -81,7 +81,7 @@ function ProgressPanelView({ panel, onClose, onOpenTask }: { panel: ProgressPane
 		<aside
 			data-testid="work-progress-panel"
 			data-work={panel.id}
-			className="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:max-h-[60dvh] max-md:rounded-b-none max-md:pb-[env(safe-area-inset-bottom)] w-full shrink-0 overflow-y-auto rounded-xl border bg-popover/80 p-4 shadow-lg backdrop-blur-xl md:w-80"
+			className="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:max-h-vp-60 max-md:rounded-b-none max-md:pb-safe w-full shrink-0 overflow-y-auto rounded-xl border bg-popover/80 p-4 shadow-lg backdrop-blur-xl md:w-80"
 			aria-label={`Progress: ${panel.title}`}
 		>
 			<div className="mb-3 flex items-start gap-2">
@@ -156,7 +156,7 @@ export function WorkGraphSection({ model, wolf, domain, onOpenTask }: { model: G
 	return (
 		<div className="space-y-3" data-testid="task-graph">
 			<ProgressBar model={model} />
-			<div className="flex h-[70dvh] min-h-80 flex-col gap-3 md:flex-row">
+			<div className="flex h-vp-70 min-h-80 flex-col gap-3 md:flex-row">
 				<div className="min-h-0 min-w-0 flex-1">
 					<TaskGraphLarge model={model} selectedId={selected} onSelect={select} />
 				</div>

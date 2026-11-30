@@ -14,7 +14,7 @@
     "composite": true
   },
   "files": [],
-  "exclude": ["infra/**", "extensions/**", "apps/**", "node_modules/**", "vitest.config.ts"],
+  "exclude": ["extensions/**", "apps/**", "node_modules/**", "vitest.config.ts"],
   "references": [
     { "path": "packages/engine" },
     { "path": "packages/agents" },

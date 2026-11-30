@@ -19,7 +19,7 @@ describe("buildSearchResults", () => {
 	const onGraph = [
 		n({ id: "sec:s1", kind: "section", label: "Graph views", sectionId: "s1" }),
 		n({ id: "ent:e1", kind: "entry", label: "Graph cache path", sectionId: "s1" }),
-		n({ id: "work:AAA", kind: "work", label: "Graph cache ETag", stage: "in_build", workKind: "task", assignee: "1uk4" }),
+		n({ id: "work:AAA", kind: "work", label: "Graph cache ETag", stage: "in_build", workKind: "task", assignee: "howler" }),
 	];
 	const archived = [n({ id: "work:ZZZ", kind: "work", label: "Old graph cache", stage: "archived" })];
 

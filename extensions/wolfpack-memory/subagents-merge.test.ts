@@ -167,8 +167,8 @@ async function start() {
     hooks: {
       extensions: (rt) => [
         adaptToDurable(
-          createTasksExtension({ autoShip: true }, { wolfDen: rt.den, wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { ...rt.env, WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never),
-          { wolfDen: rt.den, wolfName: "1uk4", onCardTool: rt.onCardTool },
+          createTasksExtension({ autoShip: true }, { wolfDen: rt.den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { ...rt.env, WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never),
+          { wolfDen: rt.den, wolfName: "howler", onCardTool: rt.onCardTool },
         ),
       ],
     },

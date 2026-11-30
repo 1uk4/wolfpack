@@ -1,5 +1,5 @@
 /**
- * ACTIVITY FEED FORMATTER (pure, no DOM): turns the live event ring into short feed lines, e.g. "1uk4 · scout read Crawl Pipeline".
+ * ACTIVITY FEED FORMATTER (pure, no DOM): turns the live event ring into short feed lines, e.g. "howler · scout read Crawl Pipeline".
  * A thread starting (thread-active while it was not active) and going idle are lines; heartbeats of an active thread are dropped. A consecutive duplicate (same actor + verb + target) within 30 s is merged
  * into one line carrying the latest time. Also: relative time, a stable wolf colour and the collapsed "N new" counter reducer.
  */

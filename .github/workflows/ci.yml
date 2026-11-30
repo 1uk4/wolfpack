@@ -100,6 +100,11 @@ jobs:
         id: lock
         continue-on-error: true
         run: pnpm check:lockfiles
+      - name: private terms (the public export names no private host, IP, path, wolf or product)
+        # The denylist is private and not exported; where the file is absent the script prints a notice and passes.
+        id: priv
+        continue-on-error: true
+        run: node scripts/check-private-terms.mjs --denylist infra/privacy-denylist.txt
       - name: lint (console, eslint)
         id: lint
         continue-on-error: true
@@ -115,11 +120,12 @@ jobs:
         if: always()
         env:
           LOCK: ${{ steps.lock.outcome }}
+          PRIV: ${{ steps.priv.outcome }}
           LINT: ${{ steps.lint.outcome }}
           TSC: ${{ steps.tsc.outcome }}
         run: |
-          echo "lockfile guard: $LOCK; console lint: $LINT; tsc --build: $TSC"
-          if [ "$LOCK" != success ] || [ "$LINT" != success ] || [ "$TSC" != success ]; then exit 1; fi
+          echo "lockfile guard: $LOCK; private terms: $PRIV; console lint: $LINT; tsc --build: $TSC"
+          if [ "$LOCK" != success ] || [ "$PRIV" != success ] || [ "$LINT" != success ] || [ "$TSC" != success ]; then exit 1; fi
 
   vitest:
     # same affected-packages command as the old verify job plus vitest's --shard, applied after the file filter, so the shards together run every file once
@@ -205,6 +211,26 @@ jobs:
       - name: console tests
         run: pnpm --filter @wolfpack/console test
 
+  console-smoke:
+    # 390px headless smoke (apps/console/scripts/smoke-390.mjs): production build + `next start` with no hub, each main route checked for overflow, composer position and page errors
+    needs: detect
+    if: needs.detect.outputs.any == 'true' && needs.detect.outputs.coveredByPr != 'true' && fromJSON(needs.detect.outputs.affected).consoleTests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: tsc --build (the packages the console imports from dist)
+        run: pnpm exec tsc --build packages/client packages/protocol packages/harness
+      - name: install chromium (browser + system libs; no inline actions/cache here, the setup-action test forbids it)
+        run: pnpm exec playwright-core install --with-deps chromium
+      - name: build console (next build; fonts are fetched from Google, so this needs network)
+        run: pnpm --filter @wolfpack/console build
+      - name: 390px smoke
+        run: pnpm --filter @wolfpack/console test:smoke
+
   tracer:
     needs: detect
     if: needs.detect.outputs.coveredByPr != 'true' && (needs.detect.outputs.release == 'true' || fromJSON(needs.detect.outputs.affected).tracer)
@@ -215,6 +241,7 @@ jobs:
         with:
           persist-credentials: false
       - name: stub tracer (hubd + workerd + stub wolfd, no secrets)
+        if: hashFiles('infra/tracer/run-tracer.sh') != ''
         run: infra/tracer/run-tracer.sh
       - name: upload tracer logs
         if: failure()
@@ -270,7 +297,7 @@ jobs:
 
   ci:
     if: always()
-    needs: [detect, checks, vitest, console-tests, tracer, release-smoke, eval]
+    needs: [detect, checks, vitest, console-tests, console-smoke, tracer, release-smoke, eval]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

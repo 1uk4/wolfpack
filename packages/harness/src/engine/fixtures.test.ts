@@ -127,7 +127,7 @@ describe("protocol conformance", () => {
     for (const f of [load("1-submit.json").root.rec, load("3-steer.json").rec, load("4-abort.json")["mid-tool"].rec, load("6-tools.json").rec]) {
       let id = 0;
       for (const e of run(batchesOf(f))) {
-        const stamped = stampEvent(e as ThreadEventDraft, { threadId: "t1", id: ++id, actor: { id: "1uk4", kind: "wolf" } });
+        const stamped = stampEvent(e as ThreadEventDraft, { threadId: "t1", id: ++id, actor: { id: "howler", kind: "wolf" } });
         expect(() => ThreadEventSchema.parse(stamped)).not.toThrow();
       }
     }

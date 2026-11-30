@@ -42,11 +42,11 @@ const STABLE = "/repo/stable";
 const WOLF = "/repo/wolf";
 const FEAT = "/repo/feat-a";
 
-/** A repo after the owner merged: stable moved to s2 (a merge commit); wolf/1uk4 is at s1, feat/a at f1 (both inside s2). */
+/** A repo after the owner merged: stable moved to s2 (a merge commit); wolf/howler is at s1, feat/a at f1 (both inside s2). */
 function base(over: Over = {}): Over {
   return {
-    worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/1uk4" }, { path: FEAT, branch: "feat/a" }],
-    tips: { stable: "s1", "wolf/1uk4": "s1", "feat/a": "f1", "origin/stable": "s2" },
+    worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/howler" }, { path: FEAT, branch: "feat/a" }],
+    tips: { stable: "s1", "wolf/howler": "s1", "feat/a": "f1", "origin/stable": "s2" },
     ancestors: ["s1>s2", "f1>s2", "f1>s1"],
     current: WOLF,
     ...over,
@@ -159,7 +159,7 @@ describe("wolfpack pr post-merge: the plan (no --apply)", () => {
     expect(f.builds).toEqual([]);
     const text = f.out.join("\n");
     expect(text).toContain(`would fast-forward stable (${STABLE})`);
-    expect(text).toContain(`would fast-forward wolf/1uk4 (${WOLF})`);
+    expect(text).toContain(`would fast-forward wolf/howler (${WOLF})`);
     expect(text).toContain("would archive feat/a at refs/archive/feat/a");
     expect(text).toContain("would remove the worktree " + FEAT);
     expect(text).toContain("would delete the branch feat/a");
@@ -186,15 +186,15 @@ describe("wolfpack pr post-merge: --apply", () => {
   });
 
   it("finds the worktrees from git worktree list, not from assumed paths", async () => {
-    const f = fakes({ worktrees: [{ path: MAIN }, { path: "/elsewhere/odd place/s", branch: "stable" }, { path: "/x/w", branch: "wolf/1uk4" }], current: "/x/w" });
+    const f = fakes({ worktrees: [{ path: MAIN }, { path: "/elsewhere/odd place/s", branch: "stable" }, { path: "/x/w", branch: "wolf/howler" }], current: "/x/w" });
     await prPostMerge({ apply: true }, f.deps);
     expect(f.calls.filter((c) => c.args[0] === "merge").map((c) => c.cwd)).toEqual(["/elsewhere/odd place/s", "/x/w"]);
   });
 
   it("skips a dirty worktree and one that has diverged, reports why, and builds only what moved", async () => {
     const f = fakes({
-      worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable", status: [" M README.md"] }, { path: WOLF, branch: "wolf/1uk4" }, { path: FEAT, branch: "feat/a" }],
-      tips: { stable: "s1", "wolf/1uk4": "w9", "feat/a": "f1", "origin/stable": "s2" },
+      worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable", status: [" M README.md"] }, { path: WOLF, branch: "wolf/howler" }, { path: FEAT, branch: "feat/a" }],
+      tips: { stable: "s1", "wolf/howler": "w9", "feat/a": "f1", "origin/stable": "s2" },
       ancestors: ["s1>s2", "f1>s2"],
     });
     await prPostMerge({ apply: true }, f.deps);
@@ -202,7 +202,7 @@ describe("wolfpack pr post-merge: --apply", () => {
     expect(f.builds).toEqual([]);
     const text = f.out.join("\n");
     expect(text).toContain(`skipped stable (${STABLE}): it has uncommitted changes`);
-    expect(text).toContain(`skipped wolf/1uk4 (${WOLF}): it has diverged from origin/stable (cannot fast-forward)`);
+    expect(text).toContain(`skipped wolf/howler (${WOLF}): it has diverged from origin/stable (cannot fast-forward)`);
   });
 
   it("does not count the console's generated next-env.d.ts as a dirty tree", async () => {
@@ -212,12 +212,12 @@ describe("wolfpack pr post-merge: --apply", () => {
   });
 
   it("says a worktree is already up to date, or ahead of origin/stable, and leaves it alone", async () => {
-    const f = fakes({ tips: { stable: "s2", "wolf/1uk4": "w9", "feat/a": "f1", "origin/stable": "s2" }, ancestors: ["f1>s2", "s2>w9"] });
+    const f = fakes({ tips: { stable: "s2", "wolf/howler": "w9", "feat/a": "f1", "origin/stable": "s2" }, ancestors: ["f1>s2", "s2>w9"] });
     await prPostMerge({ apply: true }, f.deps);
     expect(f.calls.some((c) => c.args[0] === "merge")).toBe(false);
     const text = f.out.join("\n");
     expect(text).toContain("stable is already up to date");
-    expect(text).toContain("wolf/1uk4 is ahead of origin/stable; nothing to do");
+    expect(text).toContain("wolf/howler is ahead of origin/stable; nothing to do");
   });
 
   it("archives a merged feature branch at refs/archive/<branch>, removes its clean worktree and deletes the branch with -d", async () => {
@@ -233,7 +233,7 @@ describe("wolfpack pr post-merge: --apply", () => {
   });
 
   it("never touches a feature branch that is not fully in origin/stable", async () => {
-    const f = fakes({ tips: { stable: "s1", "wolf/1uk4": "s1", "feat/a": "f1", "feat/b": "f7", "origin/stable": "s2" } , worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/1uk4" }, { path: FEAT, branch: "feat/a" }, { path: "/repo/feat-b", branch: "feat/b" }] });
+    const f = fakes({ tips: { stable: "s1", "wolf/howler": "s1", "feat/a": "f1", "feat/b": "f7", "origin/stable": "s2" } , worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/howler" }, { path: FEAT, branch: "feat/a" }, { path: "/repo/feat-b", branch: "feat/b" }] });
     await prPostMerge({ apply: true }, f.deps);
     expect(f.archives["feat/b"]).toBeUndefined();
     expect(f.removed).not.toContain("/repo/feat-b");
@@ -259,7 +259,7 @@ describe("wolfpack pr post-merge: --apply", () => {
   });
 
   it("keeps a dirty feature worktree and its branch, but still archives the tip", async () => {
-    const f = fakes({ worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/1uk4" }, { path: FEAT, branch: "feat/a", status: ["?? scratch.txt"] }] });
+    const f = fakes({ worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/howler" }, { path: FEAT, branch: "feat/a", status: ["?? scratch.txt"] }] });
     await prPostMerge({ apply: true }, f.deps);
     expect(f.archives["feat/a"]).toBe("f1");
     expect(f.removed).toEqual([]);
@@ -284,8 +284,8 @@ describe("wolfpack pr post-merge: --apply", () => {
   it("fast-forwards only stable and the current wolf's branch: another wolf's worktree is left alone and not built", async () => {
     const OTHER = "/repo/other-wolf";
     const f = fakes({
-      worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/1uk4" }, { path: OTHER, branch: "wolf/other" }, { path: FEAT, branch: "feat/a" }],
-      tips: { stable: "s1", "wolf/1uk4": "s1", "wolf/other": "o1", "feat/a": "f1", "origin/stable": "s2" },
+      worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/howler" }, { path: OTHER, branch: "wolf/other" }, { path: FEAT, branch: "feat/a" }],
+      tips: { stable: "s1", "wolf/howler": "s1", "wolf/other": "o1", "feat/a": "f1", "origin/stable": "s2" },
       ancestors: ["s1>s2", "o1>s2", "f1>s2", "f1>s1"],
     });
     await prPostMerge({ apply: true }, f.deps);
@@ -304,7 +304,7 @@ describe("wolfpack pr post-merge: --apply", () => {
   });
 
   it("from a detached HEAD it also moves only stable and says so", async () => {
-    const f = fakes({ worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/1uk4" }], current: "/repo/detached" });
+    const f = fakes({ worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/howler" }], current: "/repo/detached" });
     await prPostMerge({ apply: true }, f.deps);
     expect(f.calls.filter((c) => c.args[0] === "merge").map((c) => c.cwd)).toEqual([STABLE]);
     expect(f.out.join("\n")).toContain("not on a wolf/<name> branch (detached HEAD)");
@@ -327,8 +327,8 @@ describe("wolfpack pr post-merge: --apply", () => {
 
   it("knows the main checkout by real path: it is listed under a symlinked path and is still never removed", async () => {
     const f = fakes({
-      worktrees: [{ path: "/links/main", branch: "feat/m" }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/1uk4" }],
-      tips: { stable: "s1", "wolf/1uk4": "s1", "feat/m": "m1", "origin/stable": "s2" },
+      worktrees: [{ path: "/links/main", branch: "feat/m" }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/howler" }],
+      tips: { stable: "s1", "wolf/howler": "s1", "feat/m": "m1", "origin/stable": "s2" },
       ancestors: ["s1>s2", "m1>s2", "m1>s1"],
       links: { "/links/main": "/repo/real-main" },
       current: WOLF,
@@ -340,7 +340,7 @@ describe("wolfpack pr post-merge: --apply", () => {
   });
 
   it("says 'ahead' not 'diverged' and moves nothing when stable is merely ahead of origin/stable", async () => {
-    const f = fakes({ tips: { stable: "s3", "wolf/1uk4": "s3", "feat/a": "f1", "origin/stable": "s2" }, ancestors: ["s2>s3", "f1>s2", "f1>s3"] });
+    const f = fakes({ tips: { stable: "s3", "wolf/howler": "s3", "feat/a": "f1", "origin/stable": "s2" }, ancestors: ["s2>s3", "f1>s2", "f1>s3"] });
     await prPostMerge({ apply: true }, f.deps);
     const text = f.out.join("\n");
     expect(text).toContain("stable is ahead of origin/stable; nothing to do");
@@ -394,8 +394,8 @@ describe("wolfpack pr post-merge: --apply", () => {
 
   it("creates no archive for the main checkout's branch, nor for the branch of the current HEAD at an unmatched path", async () => {
     const f = fakes({
-      worktrees: [{ path: MAIN, branch: "feat/m" }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/1uk4" }, { path: FEAT, branch: "feat/a" }],
-      tips: { stable: "s1", "wolf/1uk4": "s1", "feat/a": "f1", "feat/m": "m1", "origin/stable": "s2" },
+      worktrees: [{ path: MAIN, branch: "feat/m" }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/howler" }, { path: FEAT, branch: "feat/a" }],
+      tips: { stable: "s1", "wolf/howler": "s1", "feat/a": "f1", "feat/m": "m1", "origin/stable": "s2" },
       ancestors: ["s1>s2", "f1>s2", "m1>s2", "f1>s1", "m1>s1"],
       current: "/somewhere/else",
       currentBranch: "feat/a",
@@ -421,8 +421,8 @@ describe("wolfpack pr post-merge: --apply", () => {
   });
 
   it("skips a branch whose tip equals the tip of stable, origin/stable or any wolf branch", async () => {
-    for (const same of ["stable", "wolf/1uk4", "origin/stable"]) {
-      const tips: Record<string, string> = { stable: "s1", "wolf/1uk4": "w1", "feat/a": "f1", "origin/stable": "s2" };
+    for (const same of ["stable", "wolf/howler", "origin/stable"]) {
+      const tips: Record<string, string> = { stable: "s1", "wolf/howler": "w1", "feat/a": "f1", "origin/stable": "s2" };
       tips["feat/a"] = tips[same]!;
       const f = fakes({ tips, ancestors: ["s1>s2", "w1>s2", "s1>w1"] });
       await prPostMerge({ apply: true }, f.deps);
@@ -454,7 +454,7 @@ describe("wolfpack pr post-merge: --apply", () => {
   });
 
   it("does not build when nothing fast-forwarded", async () => {
-    const f = fakes({ tips: { stable: "s2", "wolf/1uk4": "s2", "feat/a": "f1", "origin/stable": "s2" } });
+    const f = fakes({ tips: { stable: "s2", "wolf/howler": "s2", "feat/a": "f1", "origin/stable": "s2" } });
     await prPostMerge({ apply: true }, f.deps);
     expect(f.builds).toEqual([]);
   });

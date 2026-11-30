@@ -24,10 +24,10 @@ function liveFixture(): { root: string; source: SnapshotSource } {
   put(join(root, "work/ledger/work-events.jsonl"), '{"id":"a"}\n{"id":"b"}\n{"id":"torn');
   put(join(root, "base/domains/wolfpack/work/work-wolfpack-a.md"), "# a\n");
   put(join(root, "base/domains/wolfpack/entries/kb-secret.md"), "not a work item\n");
-  put(join(root, "ops/inbox/hal/c1.md"), "contribution\n");
-  put(join(root, "ops/receipts/hal/r1.json"), "{}\n");
-  put(join(root, "ops/parked/hal/p1.md"), "parked\n");
-  put(join(root, "ops/rejected/hal/x.md"), "rejected\n");
+  put(join(root, "ops/inbox/alpha/c1.md"), "contribution\n");
+  put(join(root, "ops/receipts/alpha/r1.json"), "{}\n");
+  put(join(root, "ops/parked/alpha/p1.md"), "parked\n");
+  put(join(root, "ops/rejected/alpha/x.md"), "rejected\n");
   put(join(root, "den/memory/t1.md"), "topic\n");
   put(join(root, "den/session.sqlite"), "SQLITE");
   put(join(root, "den/session.sqlite-wal"), "WAL");
@@ -37,7 +37,7 @@ function liveFixture(): { root: string; source: SnapshotSource } {
   put(join(root, "den/tasks/t-keep.md"), "task\n");
   put(join(root, "den/.memory/pool/observations.jsonl"), "{}\n");
   put(join(root, "den/.memory/watermarks/1.json"), "{}");
-  put(join(root, "den/.memory/sessions/hal/topic.md"), "session topic\n");
+  put(join(root, "den/.memory/sessions/alpha/topic.md"), "session topic\n");
   put(join(root, "den/memory/topics/k.md"), "knowledge\n");
   put(join(root, "den/archive/old.md"), "archived\n");
   put(join(root, "den/JOURNEY.md"), "journey\n");
@@ -59,9 +59,9 @@ describe("takeSnapshot (local sources)", () => {
     expect(readFileSync(join(dev, "ledger/work-events.jsonl"), "utf8")).toBe('{"id":"a"}\n{"id":"b"}\n'); // torn tail dropped
     expect(existsSync(join(dev, "base/domains/wolfpack/work/work-wolfpack-a.md"))).toBe(true);
     expect(existsSync(join(dev, "base/domains/wolfpack/entries/kb-secret.md"))).toBe(false);
-    expect(existsSync(join(dev, "ops/inbox/hal/c1.md"))).toBe(true);
-    expect(existsSync(join(dev, "ops/receipts/hal/r1.json"))).toBe(true);
-    expect(existsSync(join(dev, "ops/parked/hal/p1.md"))).toBe(true);
+    expect(existsSync(join(dev, "ops/inbox/alpha/c1.md"))).toBe(true);
+    expect(existsSync(join(dev, "ops/receipts/alpha/r1.json"))).toBe(true);
+    expect(existsSync(join(dev, "ops/parked/alpha/p1.md"))).toBe(true);
     expect(existsSync(join(dev, "ops/rejected"))).toBe(false);
     expect(existsSync(join(dev, "den/memory/t1.md"))).toBe(true);
     expect(existsSync(join(dev, "den/session.sqlite"))).toBe(false);
@@ -80,7 +80,7 @@ describe("takeSnapshot (local sources)", () => {
     for (const gone of ["factory/conversations", "tasks/active.json", "tasks/active.json.migrated", ".memory/pool", ".memory/watermarks"]) {
       expect(existsSync(join(dev, "den", gone)), gone).toBe(false);
     }
-    for (const kept of ["tasks/t-keep.md", ".memory/sessions/hal/topic.md", "memory/t1.md", "memory/topics/k.md", "archive/old.md", "JOURNEY.md", "kb/entry.md"]) {
+    for (const kept of ["tasks/t-keep.md", ".memory/sessions/alpha/topic.md", "memory/t1.md", "memory/topics/k.md", "archive/old.md", "JOURNEY.md", "kb/entry.md"]) {
       expect(existsSync(join(dev, "den", kept)), kept).toBe(true);
     }
     expect(m.excluded).toEqual(expect.arrayContaining(["session.sqlite*", ...DEN_STATE_EXCLUDES]));
@@ -148,7 +148,7 @@ describe("takeSnapshot (local sources)", () => {
 describe("isRemoteSpec", () => {
   it.each([
     ["root@100.1.2.3:/var/wolfpack/kb/work", true],
-    ["sfo-01:/var/wolfpack/kb/ops", true],
+    ["my-hub:/var/wolfpack/kb/ops", true],
     ["/var/wolfpack/kb/ops", false],
     ["./rel:colon", false],
     ["~/wolves", false],
@@ -234,8 +234,8 @@ describe("remote rsync (argv + filters)", () => {
     expect(existsSync(join(base, "domains/wolfpack/entries"))).toBe(false);
     const ops = join(dev, "ops");
     run(source.opsDir!, ops, RSYNC_RULES.ops);
-    expect(existsSync(join(ops, "inbox/hal/c1.md"))).toBe(true);
-    expect(existsSync(join(ops, "parked/hal/p1.md"))).toBe(true);
+    expect(existsSync(join(ops, "inbox/alpha/c1.md"))).toBe(true);
+    expect(existsSync(join(ops, "parked/alpha/p1.md"))).toBe(true);
     expect(existsSync(join(ops, "rejected"))).toBe(false);
   });
 
@@ -252,7 +252,7 @@ describe("remote rsync (argv + filters)", () => {
     for (const gone of ["factory/conversations", "tasks/active.json", "tasks/active.json.migrated", ".memory/pool", ".memory/watermarks", "session.sqlite", "extensions"]) {
       expect(existsSync(join(dest, gone)), gone).toBe(false);
     }
-    for (const kept of ["tasks/t-keep.md", ".memory/sessions/hal/topic.md", "memory/topics/k.md", "JOURNEY.md", "nested/factory/conversations/x.md"]) {
+    for (const kept of ["tasks/t-keep.md", ".memory/sessions/alpha/topic.md", "memory/topics/k.md", "JOURNEY.md", "nested/factory/conversations/x.md"]) {
       expect(existsSync(join(dest, kept)), kept).toBe(true);
     }
   });

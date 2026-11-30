@@ -19,7 +19,7 @@ const t4 = w("task", "plan", fb.id);
 const fc = w("feature", "plan");
 const idea = w("idea", "idea", null, { domain: "wolfpack" as any });
 const planIdea = w("idea", "plan", null, { domain: "wolfpack" as any }); // kind idea, stage plan: still an idea
-const otherIdea = w("idea", "idea", null, { domain: "snapjack" as any });
+const otherIdea = w("idea", "idea", null, { domain: "acme" as any });
 const folderId = "ideas:wolfpack";
 const all = [inbox, init, fa, fb, t1, t2, t3, t4, fc, idea, planIdea, otherIdea];
 
@@ -32,16 +32,16 @@ const press = (s: SelectorState, keys: string[], bound: string | null = null) =>
 
 describe("selector rows", () => {
   it("left: Inbox, Ideas folder (collapsed), initiatives, standalone features", () => {
-    expect(leftRows(all, []).map((r) => r.item.id)).toEqual([inbox.id, folderId, "ideas:snapjack", init.id, fc.id]);
+    expect(leftRows(all, []).map((r) => r.item.id)).toEqual([inbox.id, folderId, "ideas:acme", init.id, fc.id]);
     expect(leftRows(all, [init.id]).map((r) => [r.item.id, r.depth])).toEqual([
-      [inbox.id, 0], [folderId, 0], ["ideas:snapjack", 0], [init.id, 0], [fa.id, 1], [fb.id, 1], [fc.id, 0],
+      [inbox.id, 0], [folderId, 0], ["ideas:acme", 0], [init.id, 0], [fa.id, 1], [fb.id, 1], [fc.id, 0],
     ]);
   });
 
   it("Ideas folder: groups by kind, expands to depth-1 ideas, counts, never a real item", () => {
     const rows = leftRows(all, [folderId]);
     expect(rows.map((r) => [r.item.id, r.depth])).toEqual([
-      [inbox.id, 0], [folderId, 0], [planIdea.id, 1], [idea.id, 1], ["ideas:snapjack", 0], [init.id, 0], [fc.id, 0],
+      [inbox.id, 0], [folderId, 0], [planIdea.id, 1], [idea.id, 1], ["ideas:acme", 0], [init.id, 0], [fc.id, 0],
     ]);
     const folder = rows[1].item;
     expect(isIdeasFolder(folder)).toBe(true);

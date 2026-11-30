@@ -123,7 +123,7 @@ interface LinkHistoryEntry {
 }
 
 export interface LinkSnapshot {
-	/** The systemd unit name without `.service` ("hubd", "workerd", "wolfd@hal"); also the id `POST /api/health/restart` takes. */
+	/** The systemd unit name without `.service` ("hubd", "workerd", "wolfd@alpha"); also the id `POST /api/health/restart` takes. */
 	id: string;
 	kind: LinkKind;
 	status: LinkStatus;

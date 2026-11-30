@@ -1,5 +1,5 @@
 /**
- * `wolfpack deploy`: pure planning for a host-side release deploy (infra/release/deploy-release.sh).
+ * `wolfpack deploy`: pure planning for a host-side release deploy (deploy/release/deploy-release.sh).
  * Tag/version parsing, wolf->host resolution and the ssh argv live here (unit-tested); running ssh is injected.
  */
 import { sshKeyArgs } from "./ssh-helper.js";
@@ -52,7 +52,7 @@ export interface DeployRequest {
   healthTimeout?: number;
   /** workerd only: link | wolves | both | auto (default). */
   unit?: string;
-  /** sha256 of infra/wolves/wolfd-unit.sh (workerd wolves/both): the host warns when the live copy differs. */
+  /** sha256 of the repo wolfd-unit.sh (workerd wolves/both): the host warns when the live copy differs. */
   wolfdUnitSha256?: string;
 }
 

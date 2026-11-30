@@ -35,7 +35,7 @@ function hashTree(dir: string): Record<string, string> {
 }
 
 async function boot(o: { name?: string; librarian?: boolean; kb?: string; withDen?: boolean } = {}): Promise<{ url: string; name: string; den: string }> {
-  const name = o.name ?? "dewey";
+  const name = o.name ?? "librarian";
   const den = mkdtempSync(join(tmpdir(), "kb-routes-den-"));
   dirs.push(den);
   if (o.withDen !== false) {
@@ -88,10 +88,10 @@ describe("kb routes", { timeout: 30_000 }, () => {
   it("the den layer is the serving wolf's own den topics, named by wolf", async () => {
     const kb = makeFixtureKb();
     dirs.push(kb);
-    const a = await boot({ name: "dewey", librarian: true, kb });
-    const g = KbGraphSchema.parse(await (await get(a.url, "/v1/wolves/dewey/kb/graph?denTopics=true")).json());
-    expect(g.nodes.filter((n) => n.kind === "den-topic").map((n) => n.id)).toEqual(["den:dewey:caching", "den:dewey:secret"]);
-    expect(g.nodes.find((n) => n.id === "den:dewey:secret")).toMatchObject({ wolf: "dewey", promotable: false });
+    const a = await boot({ name: "librarian", librarian: true, kb });
+    const g = KbGraphSchema.parse(await (await get(a.url, "/v1/wolves/librarian/kb/graph?denTopics=true")).json());
+    expect(g.nodes.filter((n) => n.kind === "den-topic").map((n) => n.id)).toEqual(["den:librarian:caching", "den:librarian:secret"]);
+    expect(g.nodes.find((n) => n.id === "den:librarian:secret")).toMatchObject({ wolf: "librarian", promotable: false });
 
     // a second librarian with an empty den shows none of the first's topics
     const b = await boot({ name: "other", librarian: true, kb, withDen: false });
@@ -102,10 +102,10 @@ describe("kb routes", { timeout: 30_000 }, () => {
   it("denTopics on a wolf with no den reports the layer off, without error", async () => {
     const kb = makeFixtureKb();
     dirs.push(kb);
-    const server = new WolfServer({ name: "dewey", conversation: new ScriptedEngine(), librarian: true, kbRoots: { kbBase: kb, opsRoot: kb, denLocal: kb } });
+    const server = new WolfServer({ name: "librarian", conversation: new ScriptedEngine(), librarian: true, kbRoots: { kbBase: kb, opsRoot: kb, denLocal: kb } });
     servers.push(server);
     await server.attach();
-    const g = KbGraphSchema.parse(await (await get(await server.listen(), "/v1/wolves/dewey/kb/graph?denTopics=true")).json());
+    const g = KbGraphSchema.parse(await (await get(await server.listen(), "/v1/wolves/librarian/kb/graph?denTopics=true")).json());
     expect(g.layers.denTopics).toBe(false);
     expect(g.nodes.some((n) => n.kind === "den-topic")).toBe(false);
   });
@@ -160,7 +160,7 @@ describe("kb routes", { timeout: 30_000 }, () => {
   });
 
   it("a wolf without KB roots answers kb_unavailable (409) and reports kbReadable false", async () => {
-    const cases = [await boot({ librarian: false }), await boot({ name: "dewey", librarian: true })];
+    const cases = [await boot({ librarian: false }), await boot({ name: "librarian", librarian: true })];
     for (const c of cases) {
       for (const path of [`/v1/wolves/${c.name}/kb/graph`, `/v1/wolves/${c.name}/kb/entries/kb-alpha-AAA1111`]) {
         const r = await get(c.url, path);

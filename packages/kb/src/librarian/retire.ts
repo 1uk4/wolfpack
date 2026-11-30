@@ -29,11 +29,12 @@ function sectionOfFile(file: string): string {
  * Drop sections the retire just emptied: a section that held a retired entry, has no live entry left and no child section
  * (its parent is then checked the same way). Sections that were never populated are left alone. Returns the ids removed.
  */
-export function pruneEmptySections(roots: KbRoots, domain: string, candidates: Set<string>, dryRun = false): string[] {
+export function pruneEmptySections(roots: KbRoots, domain: string, candidates: Set<string>, dryRun = false, ignoring?: Set<string>): string[] {
   if (!candidates.size) return [];
   const dir = entriesDir(roots, domain);
   const used = new Set<string>();
-  if (existsSync(dir)) for (const f of listEntryFiles(dir)) used.add(sectionOfFile(join(dir, f)));
+  // `ignoring`: entry ids about to be retired (a dry run plans the prune before the files are gone).
+  if (existsSync(dir)) for (const f of listEntryFiles(dir)) if (!ignoring?.has(f.replace(/\.md$/, ""))) used.add(sectionOfFile(join(dir, f)));
   const sections = readSections(roots);
   const removed: string[] = [];
   const queue = [...candidates];

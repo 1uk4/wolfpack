@@ -240,17 +240,37 @@ export function renderDomainDigest(roots: KbRoots, domain: string, sink?: (file:
   };
   const totalSections = digestSections.reduce((sum, s) => sum + countSections(s), 0);
   if (totalSections > DIGEST.maxTopics) {
-    // Simple truncation strategy: keep only the first N root sections
-    // A more sophisticated approach could prune by depth or importance
-    let count = 0;
-    digestSections = digestSections.filter((section) => {
-      const sectionCount = countSections(section);
-      if (count + sectionCount <= DIGEST.maxTopics) {
-        count += sectionCount;
-        return true;
+    // Trim from the bottom: never drop a whole subtree. Remove leaves from the
+    // deepest level up (last first) until the tree fits; a removed section's
+    // entries roll up into its parent, so no entry leaves the digest. Roots
+    // are only dropped (last first) when nothing but childless roots is left
+    // over the cap, as before: they have no ancestor to roll up into.
+    let excess = totalSections - DIGEST.maxTopics;
+    const maxDepth = (s: DigestSection): number =>
+      1 + s.children.reduce((m, c) => Math.max(m, maxDepth(c)), 0);
+    for (let depth = digestSections.reduce((m, s) => Math.max(m, maxDepth(s)), 0) - 1; depth >= 1 && excess > 0; depth--) {
+      // Collect parents whose children sit at `depth`, in reverse document order.
+      const parents: DigestSection[] = [];
+      const collect = (s: DigestSection, d: number): void => {
+        if (d === depth - 1) parents.push(s);
+        else s.children.forEach((c) => collect(c, d + 1));
+      };
+      digestSections.forEach((s) => collect(s, 0));
+      for (const p of parents.reverse()) {
+        for (let i = p.children.length - 1; i >= 0 && excess > 0; i--) {
+          const c = p.children[i];
+          if (c.children.length > 0) continue;
+          p.entryIds.push(...c.entryIds);
+          p.children.splice(i, 1);
+          excess--;
+        }
       }
-      return false;
-    });
+    }
+    for (let i = digestSections.length - 1; i >= 1 && excess > 0; i--) {
+      if (digestSections[i].children.length > 0) continue;
+      digestSections.splice(i, 1);
+      excess--;
+    }
   }
 
   // Build the digest

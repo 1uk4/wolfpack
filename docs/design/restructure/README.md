@@ -19,6 +19,10 @@ It runs distributed (a hub with remote machines) or all-local, with the same con
 
 A wolf is a persona (its own budget, memory and models). It can work in any workspace. The workspace is set per thread.
 
+## Principle
+
+Standard defaults, always customizable: every limit, prompt and rule ships with a sensible default and is editable in settings; nothing is hardcoded.
+
 ## Design order
 
 Bare bones first. Each step follows the one before it.
@@ -26,9 +30,9 @@ Bare bones first. Each step follows the one before it.
 | # | Step | State |
 |---|---|---|
 | 1 | Workspace | draft settled |
-| 2 | Work item | in design |
-| 3 | Pack, wolves, machines | not started |
-| 4 | Thread / session | not started |
+| 2 | Work item | draft settled |
+| 3 | Pack, wolves, machines | draft settled |
+| 4 | Thread / session | in design |
 | 5 | API contract | not started |
 | 6 | CLI | not started |
 | 7 | Memory | not started |
@@ -39,4 +43,6 @@ Bare bones first. Each step follows the one before it.
 ## Files
 
 - `01-workspace.md`: the workspace design (draft settled).
+- `02-work-item.md`: the work item design (draft settled).
+- `03-pack.md`: the pack, wolves and machines design (draft settled).
 - `current-api.md`: snapshot of today's API, for reference.

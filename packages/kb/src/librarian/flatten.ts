@@ -4,7 +4,7 @@
  * re-checks. Entry files are never written: apply hashes them before and after and fails if one differs.
  * Entry safety comes first in the report (files, parseable, unparseable, unplaced, listed after apply); tree-shape issues are secondary.
  */
-import { copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { constants, copyFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { atomicWrite, parseFrontmatter } from "@wolfpack/engine";
@@ -36,20 +36,68 @@ export interface FlattenReport {
   sectionsToChange: number;
 }
 
-export interface FlattenOptions { kbBase: string; sectionsPath: string; apply?: boolean; now?: () => Date }
+export interface FlattenOptions {
+  kbBase: string;
+  sectionsPath: string;
+  apply?: boolean;
+  now?: () => Date;
+  /** Apply even though entries are unplaced or unparseable (they stay in no section's entryIds until placed). */
+  allowUnplaced?: boolean;
+  /** Apply even when a live hub / fresh curator lease is reported. */
+  force?: boolean;
+  /** Returns a message when a live curator or hub holds the KB (the CLI passes assertNoLiveHub); apply refuses unless force. */
+  liveHub?: () => string | null;
+  /** Seam for the concurrency check: runs after the backup, right before the tree file is re-checked and written. */
+  onBeforeWrite?: () => void;
+}
 export interface FlattenResult {
   report: FlattenReport;
   applied: boolean;
   alreadyFlat: boolean;
   backupPath?: string;
   entryFilesUnchanged?: { unchanged: number; total: number };
-  /** Problems that make the run a failure (exit non-zero). */
+  /** Problems that make the run a failure (exit 1). */
   violations: string[];
+  /** Entry-safety findings that need a decision: unplaced or unparseable entries (a dry run exits 2; apply refuses without allowUnplaced). */
+  blockers: string[];
+}
+
+/** The process exit code for a result: 1 for a violation, 2 for a dry run that found blockers, else 0. */
+export function flattenExitCode(r: FlattenResult): number {
+  if (r.violations.length) return 1;
+  if (!r.applied && r.blockers.length) return 2;
+  return 0;
 }
 
 type Sec = Record<string, unknown> & { id: string; domain: string; title?: string; entryIds?: string[] };
 
-const readTree = (path: string): Sec[] => JSON.parse(readFileSync(path, "utf-8")) as Sec[];
+interface TreeRead { sections: Sec[]; size: number; mtimeMs: number; hash: string }
+const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+
+function readTree(path: string): TreeRead {
+  const st = statSync(path);
+  const raw = readFileSync(path);
+  let sections: unknown;
+  try { sections = JSON.parse(raw.toString("utf-8")); } catch (e) { throw new Error(`the tree file ${path} is not valid JSON (${e instanceof Error ? e.message : e}); nothing was changed`); }
+  if (!Array.isArray(sections)) throw new Error(`the tree file ${path} is not a JSON array of sections; nothing was changed`);
+  return { sections: sections as Sec[], size: st.size, mtimeMs: st.mtimeMs, hash: sha(raw) };
+}
+
+/** True when the file still has the size, mtime and bytes it had when read. */
+function unchangedSince(path: string, t: TreeRead): boolean {
+  try {
+    const st = statSync(path);
+    return st.size === t.size && st.mtimeMs === t.mtimeMs && sha(readFileSync(path)) === t.hash;
+  } catch { return false; }
+}
+
+/** Back the tree up beside itself without overwriting anything: a name collision gets a numeric suffix. */
+function backUp(path: string, stamp: string): string {
+  for (let n = 0; ; n++) {
+    const dest = `${path}.pre-flatten-${stamp}${n ? `-${n}` : ""}`;
+    try { copyFileSync(path, dest, constants.COPYFILE_EXCL); return dest; } catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e; }
+  }
+}
 
 interface Scanned { files: number; entries: Map<string, string>; unparseable: string[] } // entries: id -> section line ("" = none)
 
@@ -138,16 +186,37 @@ export function hashEntryFiles(kbBase: string): Map<string, string> {
 }
 
 export function flatten(opts: FlattenOptions): FlattenResult {
-  const sections = readTree(opts.sectionsPath);
+  const read = readTree(opts.sectionsPath);
+  const sections = read.sections;
   const report = analyzeFlatten(opts.kbBase, sections);
   const alreadyFlat = report.sectionsToChange === 0;
-  const res: FlattenResult = { report, applied: false, alreadyFlat, violations: [] };
-  if (!opts.apply || alreadyFlat) return res;
+  const blockers: string[] = [];
+  for (const d of report.domains) {
+    if (d.unplaced.length) blockers.push(`${d.domain}: ${d.unplaced.length} unplaced entr${d.unplaced.length === 1 ? "y" : "ies"} (in no section after apply)`);
+    if (d.unparseable.length) blockers.push(`${d.domain}: ${d.unparseable.length} unparseable entr${d.unparseable.length === 1 ? "y" : "ies"}`);
+  }
+  const res: FlattenResult = { report, applied: false, alreadyFlat, violations: [], blockers };
+  if (!opts.apply) return res;
+  if (!opts.force) {
+    const live = opts.liveHub?.();
+    if (live) { res.violations.push(`refusing --apply: ${live}; stop hubd or pause the curator first (--force overrides)`); return res; }
+  }
+  if (blockers.length && !opts.allowUnplaced) {
+    res.violations.push(`refusing --apply: ${blockers.join("; ")} (resolve them, or pass --allow-unplaced to apply anyway)`);
+    return res;
+  }
+  if (alreadyFlat) return res;
 
   const before = hashEntryFiles(opts.kbBase);
   const stamp = (opts.now?.() ?? new Date()).toISOString().replace(/[:.]/g, "-");
-  res.backupPath = `${opts.sectionsPath}.pre-flatten-${stamp}`;
-  copyFileSync(opts.sectionsPath, res.backupPath);
+  const changed = "the tree file changed while flatten was running (size, mtime or content differ from what it read); nothing was written";
+  if (!unchangedSince(opts.sectionsPath, read)) { res.violations.push(changed); return res; }
+  const backupPath = backUp(opts.sectionsPath, stamp);
+  opts.onBeforeWrite?.();
+  // re-check right before the write: a concurrent writer (a curator tick, a commit) must not be overwritten by this stale backfill.
+  // On a change the backup is removed again (it would copy a tree that is no longer the file) and nothing is written.
+  if (!unchangedSince(opts.sectionsPath, read)) { rmSync(backupPath, { force: true }); res.violations.push(`${changed}; the backup was removed`); return res; }
+  res.backupPath = backupPath;
   const next = structuredClone(sections);
   for (const d of new Set(next.map((s) => String(s.domain)))) {
     const want = wanted(next, d, scan(opts.kbBase, d));
@@ -163,7 +232,7 @@ export function flatten(opts: FlattenOptions): FlattenResult {
   if (unchanged !== before.size || after.size !== before.size) res.violations.push(`entry files changed: ${unchanged}/${before.size} unchanged`);
 
   // re-check from the written file: every parseable entry is listed exactly once, or is in the unplaced list
-  const fresh = readTree(opts.sectionsPath);
+  const fresh = readTree(opts.sectionsPath).sections;
   res.report = analyzeFlatten(opts.kbBase, fresh);
   for (const dr of res.report.domains) {
     const counts = new Map<string, number>();
@@ -192,8 +261,10 @@ export function formatFlatten(r: FlattenResult, apply: boolean): string {
   else if (!r.applied) L.push(`${r.report.sectionsToChange} section(s) would change; dry run, nothing written (--apply to write)`);
   if (r.applied) {
     L.push(`backup: ${r.backupPath}`);
-    L.push(`applied: ${apply ? "tree written" : ""}; entry files unchanged: ${r.entryFilesUnchanged!.unchanged}/${r.entryFilesUnchanged!.total}`);
+    L.push(`applied: tree written; entry files unchanged: ${r.entryFilesUnchanged!.unchanged}/${r.entryFilesUnchanged!.total}`);
   }
+  if (!apply && r.blockers.length) L.push(`NOT SAFE TO APPLY (dry run exits 2): ${r.blockers.join("; ")}`);
+  if (!apply && !r.alreadyFlat) L.push("before --apply: stop hubd or pause the curator first");
   for (const v of r.violations) L.push(`VIOLATION: ${v}`);
   return L.join("\n");
 }

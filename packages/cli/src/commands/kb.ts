@@ -73,7 +73,9 @@ export async function kbCmd(argv: string[]): Promise<void> {
       remoteCmd = `${envSetup} && node ${kbCli} rebuild ${domain} ${extraFlags}`.trim();
       break;
     case "flatten": // dry run unless --apply; --kb/--sections default to the librarian's own paths
-      remoteCmd = `${envSetup} && node ${kbCli} flatten --kb ${rp.sharedKbBase} ${extraFlags}`.trim();
+      // The kb CLI takes the FIRST --kb it finds, so the librarian's own path goes after the user's flags: a user-given --kb wins.
+      // --apply needs hubd stopped / the curator paused first (the kb CLI refuses while a lease is live).
+      remoteCmd = `${envSetup} && node ${kbCli} flatten ${extraFlags} --kb ${rp.sharedKbBase}`.trim();
       break;
     case "sweep":
       if (!domain) { console.error("Usage: wolfpack kb sweep <domain>"); process.exit(1); }

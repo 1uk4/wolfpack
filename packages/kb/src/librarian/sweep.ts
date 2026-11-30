@@ -458,8 +458,9 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           // the entry's section: line landed before this append, so the same self-heal as the tick start applies: re-derive from the lines for the domains placed into
           ensureEntryIds(roots, tree);
           const into = new Set(placed.flatMap((e) => (e.t === "entry_placed" ? [String(tree.find((s) => String(s.id) === e.sectionId)?.domain ?? "")] : [])).filter(Boolean));
-          reconcileEntryIds(roots, tree, into);
-          await w.writeSections(roots, tree);
+          // merged locked write: reconciles the placed-into domains and takes every other domain's entryIds from the file as it is now,
+          // so a commit landing since the read above survives
+          await w.writeSectionsMerged(roots, tree, into);
         }
       },
       notify: ctx.notify,

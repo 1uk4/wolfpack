@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { flatten } from "./flatten.js";
+import { flatten, flattenExitCode } from "./flatten.js";
 
 let dir: string, kb: string, tree: string;
 const entry = (id: string, section?: string) => `---\nid: ${id}\ntitle: ${id}\n${section ? `section: ${section}\n` : ""}---\n\nbody of ${id}\n`;
@@ -49,12 +49,14 @@ describe("kb flatten", () => {
     });
     expect(r.report.sectionsToChange).toBe(3); // sec-a gains two ids, sec-b loses both, sec-c gains an empty list
     expect(r.alreadyFlat).toBe(false);
+    expect(r.blockers).toEqual(["d: 2 unplaced entries (in no section after apply)", "d: 1 unparseable entry"]);
+    expect(flattenExitCode(r)).toBe(2); // a dry run that finds unplaced or unparseable entries is not a clean pass
   });
 
   it("apply backs up the tree, backfills entryIds, leaves entry files byte-identical, and a rerun writes nothing", () => {
     const original = readFileSync(tree, "utf-8");
     const entriesBefore = hashes();
-    const r = flatten({ kbBase: kb, sectionsPath: tree, apply: true, now: () => new Date("2026-11-30T10:00:00.000Z") });
+    const r = flatten({ kbBase: kb, sectionsPath: tree, apply: true, allowUnplaced: true, now: () => new Date("2026-11-30T10:00:00.000Z") });
     expect(r.violations).toEqual([]);
     expect(r.applied).toBe(true);
     expect(readFileSync(r.backupPath!, "utf-8")).toBe(original);
@@ -66,10 +68,69 @@ describe("kb flatten", () => {
     expect(r.report.domains[0]!.unplaced).toEqual(["e3", "e4"]); // recorded, not dropped
 
     const treeBytes = readFileSync(tree, "utf-8"), files = readdirSync(join(dir, "sections")).sort();
-    const again = flatten({ kbBase: kb, sectionsPath: tree, apply: true });
+    const again = flatten({ kbBase: kb, sectionsPath: tree, apply: true, allowUnplaced: true });
     expect(again.alreadyFlat).toBe(true);
     expect(again.applied).toBe(false);
     expect(readFileSync(tree, "utf-8")).toBe(treeBytes);
     expect(readdirSync(join(dir, "sections")).sort()).toEqual(files); // no second backup
+  });
+
+  it("apply with unplaced or unparseable entries refuses (exit 1) and writes nothing, unless allowUnplaced", () => {
+    const before = readFileSync(tree, "utf-8");
+    const r = flatten({ kbBase: kb, sectionsPath: tree, apply: true });
+    expect(r.applied).toBe(false);
+    expect(r.violations[0]).toMatch(/refusing --apply: .*2 unplaced.*1 unparseable.*--allow-unplaced/);
+    expect(flattenExitCode(r)).toBe(1);
+    expect(readFileSync(tree, "utf-8")).toBe(before);
+    expect(readdirSync(join(dir, "sections"))).toEqual(["_sections.json"]);
+  });
+
+  describe("on a tree with every entry placed", () => {
+    const ed = () => join(kb, "domains", "d", "entries");
+    beforeEach(() => { for (const f of ["e3.md", "e4.md", "e5.md"]) rmSync(join(ed(), f)); });
+
+    it("a tree file that changes between the read and the write aborts: nothing written, no backup left, exit 1", () => {
+      const theirs = JSON.stringify([sec("sec-a", { entryIds: ["e1"] }), sec("sec-new")], null, 2);
+      const r = flatten({ kbBase: kb, sectionsPath: tree, apply: true, onBeforeWrite: () => writeFileSync(tree, theirs) });
+      expect(r.applied).toBe(false);
+      expect(r.violations.join("\n")).toMatch(/tree file changed while flatten was running.*nothing was written/);
+      expect(flattenExitCode(r)).toBe(1);
+      expect(readFileSync(tree, "utf-8")).toBe(theirs); // the concurrent writer's tree stands
+      expect(readdirSync(join(dir, "sections"))).toEqual(["_sections.json"]); // the backup that would mislead is gone
+    });
+
+    it("a live hub or curator lease refuses apply with a stop-first message; force applies", () => {
+      const before = readFileSync(tree, "utf-8");
+      const liveHub = () => "a running hubd holds the KB (curator lease, pid 42 on sfo-01)";
+      const r = flatten({ kbBase: kb, sectionsPath: tree, apply: true, liveHub });
+      expect(r.violations.join("\n")).toMatch(/refusing --apply: a running hubd holds the KB.*stop hubd or pause the curator first/);
+      expect(readFileSync(tree, "utf-8")).toBe(before);
+      expect(readdirSync(join(dir, "sections"))).toEqual(["_sections.json"]);
+      const forced = flatten({ kbBase: kb, sectionsPath: tree, apply: true, liveHub, force: true });
+      expect(forced.violations).toEqual([]);
+      expect(forced.applied).toBe(true);
+    });
+
+    it("an entry listed in two sections after apply is a violation (a duplicated section id lists it twice)", () => {
+      writeFileSync(tree, JSON.stringify([sec("sec-a"), sec("sec-a"), sec("sec-b"), sec("sec-c")], null, 2));
+      const r = flatten({ kbBase: kb, sectionsPath: tree, apply: true });
+      expect(r.violations).toContain("d: e1 is listed 2 time(s)");
+      expect(flattenExitCode(r)).toBe(1);
+    });
+
+    it("an existing backup of the same name is never overwritten", () => {
+      const now = () => new Date("2026-11-30T10:00:00.000Z");
+      const taken = `${tree}.pre-flatten-2026-11-30T10-00-00-000Z`;
+      writeFileSync(taken, "older backup");
+      const r = flatten({ kbBase: kb, sectionsPath: tree, apply: true, now });
+      expect(readFileSync(taken, "utf-8")).toBe("older backup");
+      expect(r.backupPath).toBe(`${taken}-1`);
+    });
+
+    it("a tree file that is not valid JSON throws a clear error and changes nothing", () => {
+      writeFileSync(tree, "{ not json");
+      expect(() => flatten({ kbBase: kb, sectionsPath: tree })).toThrow(/is not valid JSON.*nothing was changed/);
+      expect(readFileSync(tree, "utf-8")).toBe("{ not json");
+    });
   });
 });

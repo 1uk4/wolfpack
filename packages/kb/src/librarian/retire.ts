@@ -49,6 +49,8 @@ export function pruneEmptySections(roots: KbRoots, domain: string, candidates: S
   if (!removed.length || dryRun) return removed;
   // Events first: a crash between the two leaves an event the next fold replays, never a snapshot with no event behind it.
   appendLedger(roots, removed.map((id) => ev.sectionRemoved(id, domain)));
+  // `sections` was read above (before the ledger append): a commit landing into a pruned section meanwhile is NOT lost. Its entry file keeps
+  // the section: line, the section is gone from the tree, so the entry shows as unplaced on the next reconcile (never silently dropped).
   writeSections(roots, sections.filter((s) => !removed.includes(String(s.id))).map((s) => ({ ...s, childIds: s.childIds.filter((c) => !removed.includes(String(c))) })));
   return removed;
 }

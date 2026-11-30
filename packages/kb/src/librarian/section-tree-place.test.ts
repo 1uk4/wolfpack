@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { placeEntry, chooseChild } from "./section-tree.js";
 import type { Section } from "../schema/knowledge.js";
 import type { EntryWithVector } from "./hierarchy.js";
+import { SECTION_TREE } from "@wolfpack/engine";
 import { rng } from "./tree-rules.js";
 
 const DIM = 12;
@@ -81,6 +82,24 @@ describe("placeEntry: stay in the parent unless coherent with a child", () => {
       const r = placeEntry(v, { kind: "fact" }, secs, v, m);
       expect(r.sectionId, `${nDirect} direct`).toBe("root");
     }
+  });
+
+  it("descends past depth 2 to a deeper child that fits, with no abstraction score given", () => {
+    const v = vecOf(1);
+    const chain = [sec("r0", null, v, 0), sec("c1", "r0", v, 1), sec("c2", "c1", v, 2), sec("c3", "c2", v, 3)];
+    const none = new Map<string, EntryWithVector[]>();
+    expect(placeEntry(v, {}, chain, v, none).sectionId).toBe("c3");
+    // the configured max depth still caps descent (safety net)
+    expect(placeEntry(v, {}, chain, v, none, { ...SECTION_TREE, maxDepth: 2 }).sectionId).toBe("c1");
+  });
+
+  it("stays in a crowded parent when the best child beats the leftover group by less than the margin, descends when by more", () => {
+    // leftover = child A's vectors pulled slightly toward axis 5: A is closer, but only barely
+    const nearTwin = kidA.map((e, i) => ent(`n${i}`, "root", unitv(e.vector.map((x, d) => x + (d === 5 ? 0.05 : 0)))));
+    const kids = [sections[1], sections[2]];
+    const m1 = new Map(members); m1.set("root", nearTwin);
+    expect(chooseChild(vecOf(1), sections[0], kids, sections, m1)).toBe("parent");
+    expect(chooseChild(vecOf(1), sections[0], kids, sections, members)).toBe(sections[1]);
   });
 
   it("a tie between the best child and the leftover group stays in the parent", () => {

@@ -71,7 +71,7 @@ Every local command was classified. The owner accepted the table as written.
 |---|---|---|
 | Product | `stack install` and friends; `setup` | `stack install` becomes `hub service install\|start\|stop\|status\|logs\|uninstall`. `setup` becomes `pack init`, on the SDK. |
 | Workspace command | `test`, `pr`, `release`, `preview`, `stack dev`, `sandbox` | Move to the wolfpack repo's own workspace commands (section 5). `pr` re-points its work lookup to the SDK. `release` is one shared planner with auto-tag. `sandbox` is trimmed: the ledger copy is dropped. |
-| Machine command or job | `deploy`; `usage ingest`; `host add` | `deploy` becomes `update apply` and `rollback` (the host script stays). `usage ingest` becomes a machine job posting to `POST /v1/activity`. `host add` becomes `machine add`: a pairing code plus a one-line bootstrap, no SSH. |
+| Machine command or job | `deploy`; `usage ingest`; `host add` | `deploy` becomes `update apply` and `rollback` (the host script stays). `usage ingest` becomes a machine job posting to `POST /v1/usage`. `host add` becomes `machine add`: a pairing code plus a one-line bootstrap, no SSH. |
 | Delete | `usage install-schedule`; `host redeploy`; `host list`, `host status`; `host sync`; `kb` over SSH; `mesh` | `host redeploy` is replaced by the rotate machine command. The `mesh` and file-sync commands are deleted now. A `backup` machine command comes later, with the den migration tool. Until then there is no den backup command. |
 
 Not read yet: the bodies of the stack, dev-stack and preview scripts, the wolf commands, and whether `mesh` was actually used. Check these at build time, along with the tail of the main CLI file and SSH use inside the host and wolf commands.

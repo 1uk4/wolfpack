@@ -103,7 +103,7 @@ Budgets belong to the later feature, but the groundwork keeps room for them.
 ## 7. Sync
 
 - Rows stay local, on the machine.
-- A daily summary per wolf, machine, workspace and step goes to the hub with `POST /v1/activity`. It is on by default, and can be switched off per machine.
+- A daily summary per wolf, machine, workspace and step goes to the hub with `POST /v1/usage`. It is on by default, and can be switched off per machine. (`/v1/activity` stays the content-free live pack-map channel and carries no usage.)
 - `GET /v1/usage` reads it.
 
 ## 8. All-local

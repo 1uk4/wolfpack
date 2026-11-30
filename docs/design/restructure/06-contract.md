@@ -84,7 +84,7 @@ H means the hub. M means a machine, reached through the hub's link.
 | Presence | GET /v1/presence, plus SSE | H | presence |
 | KB | /v1/kb/entries/:id, /graph, /commits, /match, /activity, /domains/:d/*, admin rebuild | H | kb ... |
 | Memory | /v1/contributions, /v1/wolves/:name/memory/* | H, M | memory ... |
-| Usage | /v1/usage[/stats], POST /v1/activity | H | usage |
+| Usage | /v1/usage[/stats], POST /v1/usage | H | usage |
 | Events | GET /v1/events | H | events tail |
 | Settings | /v1/settings (pack-wide), /v1/prefs/:key, per wolf via /v1/wolves/:name | H | settings |
 | Updates | GET /v1/updates, and the machine commands update and rollback | H, M | update |

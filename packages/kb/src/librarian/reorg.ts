@@ -982,7 +982,7 @@ if (!opts.touchedSections && unplaced.length > 0) {
       meta = { kind: fields.kind ? String(fields.kind) : undefined, maturity: fields.maturity ? String(fields.maturity) : undefined };
     }
     // Live filter: splits above may have added sections to this domain's tree.
-    const decision = placeEntryFn(entry.vector, meta, sections.filter((s) => s.domain === domain), domainCentroid, sectionMembers);
+    const decision = placeEntryFn(entry.vector, meta, sections.filter((s) => s.domain === domain), domainCentroid, sectionMembers, undefined, { legacyStops: true });
     if (decision.sectionId !== "_unplaced") {
       const targetSec = sections.find((s) => s.id === decision.sectionId);
       if (targetSec) {

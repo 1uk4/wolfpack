@@ -894,7 +894,7 @@ export async function insertEntry(
       if (!members.has(sid)) members.set(sid, []);
       members.get(sid)!.push({ entryId: id, sectionId: sid as SectionId, vector: v });
     }
-    const placed = placeEntry(entry.vector, { kind: entry.kind ?? "fact", maturity: entry.maturity }, state.sections, entry.vector, members);
+    const placed = placeEntry(entry.vector, { kind: entry.kind ?? "fact", maturity: entry.maturity }, state.sections, entry.vector, members, undefined, { legacyStops: true });
     if (placed.sectionId === "_unplaced") {
       const rs = state.sections.filter((s) => s.parent === null);
       target = String(rs.reduce((b, r) => (cosine(entry.vector, r.centroid) > cosine(entry.vector, b.centroid) ? r : b)).id);

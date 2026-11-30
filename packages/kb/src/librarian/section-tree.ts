@@ -478,8 +478,13 @@ export function placeEntry(
   sections: Section[],
   domainCentroid: Vector,
   sectionMembers: Map<string, EntryWithVector[]>,
-  config = SECTION_TREE
+  config = SECTION_TREE,
+  /** legacyStops: the pre-sweep rules (abstraction-score stop, no child margin, no maxDepth stop) kept for rebuild and reorg. */
+  opts: { legacyStops?: boolean } = {}
 ): PlacementResult {
+  const legacy = opts.legacyStops === true;
+  const maxTreeDepth = Math.max(...sections.map((s) => s.depth), 1);
+  const abstractionScore = Math.max(0, Math.min(1, (config.abstractionByKind[entryMeta.kind ?? ""] ?? config.defaultAbstraction) * (config.maturityMultiplier[entryMeta.maturity ?? ""] ?? 1.0)));
   // Callers pass ONE domain's sections; the domain is read from the first.
   if (sections.length === 0) {
     return { sectionId: "_unplaced", fit: 0, depth: 0 };
@@ -510,8 +515,8 @@ export function placeEntry(
       return { sectionId: "_unplaced", fit: bestSim, depth: currentDepth };
     }
 
-    // Safety net only: roots are depth 0 and no section exists at depth >= maxDepth.
-    if (currentDepth + 1 >= config.maxDepth) {
+    if (legacy ? abstractionScore <= currentDepth / maxTreeDepth : currentDepth + 1 >= config.maxDepth) {
+      // sweep: safety net only (roots are depth 0, no section at depth >= maxDepth); legacy: too general to go deeper
       return { sectionId: bestSection.id, fit: bestSim, depth: currentDepth };
     }
 
@@ -525,7 +530,7 @@ export function placeEntry(
 
     // Stay-in-parent rule: with direct entries of its own (the "leftover group"), the parent keeps the entry unless it
     // is coherent with one child (see chooseChild).
-    const pick = chooseChild(entryVector, bestSection, children, sections, sectionMembers);
+    const pick = chooseChild(entryVector, bestSection, children, sections, sectionMembers, legacy ? 0 : CHILD_MARGIN);
     if (pick === "parent") return { sectionId: bestSection.id, fit: bestSim, depth: currentDepth };
 
     // Continue descending. A child chosen by the coherence rule that the next level then rejects as _unplaced (below the
@@ -560,7 +565,8 @@ export function chooseChild(
   parent: Section,
   children: Section[],
   sections: Section[],
-  sectionMembers: Map<string, EntryWithVector[]>
+  sectionMembers: Map<string, EntryWithVector[]>,
+  margin = CHILD_MARGIN
 ): Section | "parent" | null {
   const direct = (sectionMembers.get(String(parent.id)) ?? []).map((m) => m.vector);
   // The direct entries are a competing group only when there are enough of them to have a meaningful centroid (minGroup,
@@ -585,7 +591,7 @@ export function chooseChild(
   }
   // NaN case: a zero vector (entry equal to the section mean after centring) gives cosine 0, never NaN (tree-rules.cosine
   // guards zero norms), so `bestSim > leftSim` is a plain comparison; a tie stays in the parent.
-  return best && bestSim > leftSim + CHILD_MARGIN ? best : "parent";
+  return best && bestSim > leftSim + margin ? best : "parent";
 }
 
 // ════════════════════════════════════════════════════════════════════════════

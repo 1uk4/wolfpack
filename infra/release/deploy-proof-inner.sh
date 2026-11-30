@@ -79,8 +79,12 @@ useradd -M wolf-lnk; mkdir /home/real-lnk; ln -s /home/real-lnk /home/wolf-lnk; 
 run D wolfd 0.1.0 --wolf lnk $T; [ $? = 1 ] && echo "$out" | grep -q "symlink" && ok "symlinked wolf home refused" || bad "symlink home"
 run D wolfd 0.1.0 --wolf own $T; [ $? = 1 ] && echo "$out" | grep -q "not owned" && ok "wolf home not owned by wolf-<name> refused" || bad "owner check"
 echo "--- test seams are off without DEPLOY_TEST"
-out=$(env -u DEPLOY_TEST bash -s -- wolfd 9.9.9 --wolf hal2 $T < /opt/release-src/deploy-release.sh 2>&1); rc=$?
-[ $rc = 1 ] && echo "$out" | grep -q "https://github.com/1uk4/wolfpack/releases/download/wolfd/v9.9.9" && ! echo "$out" | grep -q 127.0.0.1 && ok "DEPLOY_BASE_URL ignored in production mode (url is github https)" || { echo "$out"; bad "seam leak"; }
+out=$(env -u DEPLOY_TEST DEPLOY_BASE_URL=http://127.0.0.1:1/rel bash -s -- wolfd 9.9.9 --wolf hal2 $T < /opt/release-src/deploy-release.sh 2>&1); rc=$?
+[ $rc = 1 ] && echo "$out" | grep -q "must start with https://" && ! echo "$out" | grep -q "download" && ok "an http DEPLOY_BASE_URL is refused outside test mode (rc 1, no download)" || { echo "$out"; bad "http base url accepted"; }
+out=$(env -u DEPLOY_TEST DEPLOY_BASE_URL=https://example.invalid/rel bash -s -- wolfd 9.9.9 --wolf hal2 --dry-run < /opt/release-src/deploy-release.sh 2>&1); rc=$?
+[ $rc = 0 ] && echo "$out" | grep -q "download  https://example.invalid/rel/wolfd/v9.9.9/" && ok "an https DEPLOY_BASE_URL is used for the download URL (dry run)" || { echo "$out"; bad "https base url not used"; }
+out=$(env -u DEPLOY_TEST DEPLOY_HOME_ROOT=/tmp/evil DEPLOY_ENV_DIR=/tmp/evil bash -s -- wolfd 9.9.9 --wolf hal2 --dry-run < /opt/release-src/deploy-release.sh 2>&1); rc=$?
+[ $rc = 0 ] && ! echo "$out" | grep -q /tmp/evil && ok "test seams (DEPLOY_HOME_ROOT, DEPLOY_ENV_DIR) are ignored outside test mode" || { echo "$out"; bad "seam leak"; }
 echo "--- lock: a concurrent deploy for the same wolf is refused"
 exec 8>/run/deploy-release-wolfd-hal2.lock; flock -n 8 || bad "proof could not take the lock"
 run D wolfd 0.1.0 --wolf hal2 $T; rc=$?; exec 8>&-

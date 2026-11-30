@@ -352,7 +352,7 @@ describe("hub curator: failures", () => {
     // The sweep splits an oversize section itself; "a rebuild is due" is only the fallback for one it cannot settle. The verdict write
     // (the only writeSections that carries keptDirectCount) throws, so each tick counts one failure for the section.
     const calls: string[] = [];
-    const wrapWriter = (w: any) => ({ ...w, writeSections: (r: any, s: any[]) => { if (s.some((x) => x.keptDirectCount !== undefined)) throw new Error("disk full"); return w.writeSections(r, s); } });
+    const wrapWriter = (w: any) => ({ ...w, writeDomainSections: (r: any, d: string, s: any[], o: any) => { if (s.some((x) => x.keptDirectCount !== undefined)) throw new Error("disk full"); return w.writeDomainSections(r, d, s, o); } });
     const { hub, dir } = await start({ curator: curatorOpts({ onSplitDue: (d: string) => void calls.push(d), wrapWriter }) });
     seedOversize(dir);
     for (let i = 1; i <= 2; i++) { drop(dir, i); await hub.runCuratorOnce(); }

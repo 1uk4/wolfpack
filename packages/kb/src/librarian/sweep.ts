@@ -409,6 +409,18 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   };
   // An empty (or all-duplicate) inbox still advances the backlog; a split is rendered and committed here.
   const idleBacklog = async (): Promise<SweepResult> => {
+    // Heal first: an idle hub never reaches the tick-start reconcile below, so entryIds would stay unwritten on a quiet KB.
+    // Writes only when something disagreed (the ~1 MB snapshot is not rewritten on a healthy tree), through the writer's merged (locked) write.
+    try {
+      const tree = readSections(roots);
+      const domains = new Set(tree.map((s) => String(s.domain)));
+      if (tree.length && reconcileEntryIds(roots, tree, domains) > 0) {
+        await w.writeSectionsMerged(roots, tree, domains);
+        ctx.notify?.("sweep: idle tick re-derived entryIds from the section lines");
+      }
+    } catch (err) {
+      ctx.notify?.(`sweep: idle membership heal failed (next tick retries): ${cleanError(err)}`);
+    }
     if (ctx.idleBacklog === false) return emptyResult();
     const r = await backlog();
     if (r.splitDomain) {
@@ -446,8 +458,9 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           // the entry's section: line landed before this append, so the same self-heal as the tick start applies: re-derive from the lines for the domains placed into
           ensureEntryIds(roots, tree);
           const into = new Set(placed.flatMap((e) => (e.t === "entry_placed" ? [String(tree.find((s) => String(s.id) === e.sectionId)?.domain ?? "")] : [])).filter(Boolean));
-          reconcileEntryIds(roots, tree, into);
-          await w.writeSections(roots, tree);
+          // merged locked write: reconciles the placed-into domains and takes every other domain's entryIds from the file as it is now,
+          // so a commit landing since the read above survives
+          await w.writeSectionsMerged(roots, tree, into);
         }
       },
       notify: ctx.notify,

@@ -66,7 +66,7 @@ describe("kb-rehome", () => {
     const snap = readSections(f.roots);
     expect(snap.map((s) => String(s.id)).sort()).toEqual(["sec-acme-x", GOOD]);
     expect(snap.find((s) => String(s.id) === GOOD)?.memberCount).toBe(2);
-    expect(Object.fromEntries(snap.map((s) => [String(s.id), s.entryIds]))).toEqual({ [GOOD]: [A, B], "sec-acme-x": undefined }); // touched domain follows the rewritten section lines; the untouched one stays as it was
+    expect(Object.fromEntries(snap.map((s) => [String(s.id), s.entryIds]))).toEqual({ [GOOD]: [A, B], "sec-acme-x": ["kb-acme-CCCCCCC"] }); // touched domain follows the rewritten section lines; the untouched one keeps what the file says now (the hub commit of the move backfilled it)
     expect(snap.find((s) => String(s.id) === GOOD)?.centroid).toEqual([1, 0]);
     const folded = foldSections(log).filter((s) => String(s.domain) === "wolfpack");
     expect(folded.map((s) => String(s.id))).toEqual([GOOD]);
@@ -195,10 +195,11 @@ describe("kb-rehome", () => {
     const f = fixture();
     mkdirSync(dirname(ledgerFile(f.roots)), { recursive: true });
     appendFileSync(ledgerFile(f.roots), JSON.stringify({ id: "cur1", at: "2026-10-01T00:00:00.000Z", t: "entry_written", entryId: C, canonicalId: C, action: "create" }) + "\n");
-    const snapBefore = JSON.stringify(readSections(f.roots).filter((s) => String(s.domain) === "acme"));
+    const acmeNow = () => JSON.stringify(readSections(f.roots).filter((s) => String(s.domain) === "acme").map(({ entryIds: _e, ...rest }) => rest)); // entryIds: a commit elsewhere may backfill them, the merged write keeps the file's
+    const snapBefore = acmeNow();
     const entryBefore = read(f.ep("acme", C));
     await kbRehome({ dataDir: f.dataDir, moves: [{ entryId: A, sectionId: GOOD }], removeSections: [JUNK], apply: true });
-    expect(JSON.stringify(readSections(f.roots).filter((s) => String(s.domain) === "acme"))).toBe(snapBefore);
+    expect(acmeNow()).toBe(snapBefore);
     expect(read(f.ep("acme", C))).toBe(entryBefore);
     expect(existsSync(join(f.roots.kbBase, "domains", "acme", "INDEX.md"))).toBe(false);
     const log = readLedger(f.roots);

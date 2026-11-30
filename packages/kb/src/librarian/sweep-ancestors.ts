@@ -45,7 +45,6 @@ import { DEFAULT_RULES } from "./tree-rules.js";
 import type { SweepWriter } from "./sweep-writer.js";
 import type { Engine } from "@wolfpack/engine";
 import type { EntryVector } from "./embed.js";
-import { reconcileEntryIds } from "./sections.js";
 
 export const ancestorJudgedFile = (r: KbRoots) => join(dirname(sectionsFile(r)), "_ancestor-judged.json");
 
@@ -240,7 +239,7 @@ async function pruneLeftovers(roots: KbRoots, sections: Section[], writer: Sweep
     if (sectionsHash(roots) !== treeHash) { notify?.("sweep: ancestor repair prune skipped (the tree changed under it)"); return sections; }
     sections = sections.filter((s) => !gone.has(String(s.id)));
     for (const s of sections) s.childIds = (s.childIds as unknown as string[]).filter((c) => !gone.has(String(c))) as never;
-    await writer.writeSections(roots, sections);
+    await writer.writeSectionsMerged(roots, sections, new Set()); // entryIds of every section come from the file as it is now
     // After the write, as the owner asked: a crash in between leaves a tree without the event, and the next sweep's prune finds nothing
     // listed to do; the fold then still has the section, which section_removed events would have dropped.
     await writer.appendLedger(roots, dead.map((s) => ev.sectionRemoved(String(s.id), String(s.domain))));
@@ -269,12 +268,11 @@ async function applyResult(a: AncestorRepairInput & { domain: string; state: Reb
   const preMoveIds = () => {
     for (const s of state.sections) { const had = baseIds.get(String(s.id)); s.entryIds = had ? [...had] : created.has(String(s.id)) ? [] : undefined; }
   };
-  const syncIds = () => { reconcileEntryIds(roots, state.sections, [domain]); };
   // 2. the tree first; the new ids are recorded before, so a crash leaves a trail the next sweep can prune
   const listed = readCreated(roots);
   writeCreated(roots, new Set([...listed, ...created]));
   preMoveIds();
-  await writer.writeSections(roots, [...others(), ...state.sections]);
+  await writer.writeDomainSections(roots, domain, state.sections, { reconcile: false, fallbackOthers: others() });
   a.out.adopted = true;
   // 3. entries, each re-checked right before its write
   let late = 0;
@@ -292,16 +290,14 @@ async function applyResult(a: AncestorRepairInput & { domain: string; state: Reb
     for (const [id] of moves) if (!moved.has(id)) state.assignment.set(id, before.get(id)!);
     pruneAndRecount(state, created);
     try { // best effort, after the entry_placed events: the ledger fold then takes the tree that is really on disk
-      syncIds();
-      await writer.writeSections(roots, [...others(), ...state.sections]);
+      await writer.writeDomainSections(roots, domain, state.sections, { reconcile: true, fallbackOthers: others() });
       await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot())]);
     } catch (e2) { a.notify?.(`sweep: ancestor repair in ${domain}: sectionsReplaced not recorded (${e2 instanceof Error ? e2.message : String(e2)})`); }
     throw e;
   } // on a throw the trail stays: the next sweep prunes whatever is still empty
   try { writeCreated(roots, new Set([...readCreated(roots)].filter((id) => !created.has(id)))); } catch { /* the trail is advisory */ }
   if (late) pruneAndRecount(state, created);
-  syncIds();
-  await writer.writeSections(roots, [...others(), ...state.sections]); // the membership of the moves that landed
+  await writer.writeDomainSections(roots, domain, state.sections, { reconcile: true, fallbackOthers: others() }); // the membership of the moves that landed
   // 4. the ledger event of the new tree
   await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot())]);
   a.notify?.(`sweep: ancestor repair in ${domain}: ${created.size} new section(s), ${moves.length - skipped - late} entr${moves.length - skipped - late === 1 ? "y" : "ies"} moved`);

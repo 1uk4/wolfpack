@@ -6,7 +6,8 @@ import type { Engine } from "@wolfpack/engine";
 import { entriesDir, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import { sweep } from "./sweep.js";
-import { readSections, writeSections, foldSections } from "./sections.js";
+import { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
+import { readSections, writeSections, foldSections, recordEntryMoves } from "./sections.js";
 import { checkMembership } from "./membership-check.js";
 import { readLedger } from "./ledger.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
@@ -55,7 +56,7 @@ describe("sweep splits the landing section like a rebuild", () => {
   });
   const namer: Namer = async (c) => ({ title: c.fixedTitle ?? "Named by namer", summary: `about ${c.fixedTitle ?? "things"}` });
 
-  const tick = async (partitioner: Partitioner, n = namer) => {
+  const tick = async (partitioner: Partitioner, n = namer, writer?: SweepWriter) => {
     const name = `c${++seq}`;
     writeFileSync(
       join(roots.opsRoot, "inbox", "w1", `${name}-abc${seq}.md`),
@@ -64,7 +65,7 @@ describe("sweep splits the landing section like a rebuild", () => {
     const loadEntryVectors = async (): Promise<EntryVector[]> =>
       readdirSync(entriesDir(roots, "personal")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3))
         .map((id) => ({ entryId: id, canonicalId: id, domain: "personal", vector: known.get(id) ?? newVec }));
-    const r = await sweep({ engine, roots, loadEntryVectors, partitioner, namer: n, replaceDryRun: true } as never);
+    const r = await sweep({ engine, roots, loadEntryVectors, partitioner, namer: n, replaceDryRun: true, ...(writer ? { writer } : {}) } as never);
     // later ticks see the swept entry with the vector it was embedded with
     for (const f of readdirSync(entriesDir(roots, "personal"))) if (!known.has(f.slice(0, -3))) known.set(f.slice(0, -3), newVec);
     return r;
@@ -113,6 +114,29 @@ describe("sweep splits the landing section like a rebuild", () => {
     const digest = readdirSync(dDir).find((f) => f.includes("digest"));
     expect(digest && readFileSync(join(dDir, digest), "utf8")).toContain("Alpha topic");
     expect(existsSync(join(dDir, "INDEX.md")) && readFileSync(join(dDir, "INDEX.md"), "utf8")).toContain("a-00");
+  });
+
+  it("a commit that lands just before the split's tree write keeps its entryIds", async () => {
+    seed(4, 3, 3);
+    let landed = false;
+    const landCommit = () => {
+      if (landed) return;
+      landed = true;
+      addEntry("z-00", A(0)); // a single-entry commit into the parent (the hub's kb-commits write): its section line, then its tree move
+      recordEntryMoves(roots, [{ id: "z-00", to: PARENT }]);
+    };
+    const afterSplit: string[][] = []; // the parent's entryIds in the file right after each tree write of the tick
+    const racing: SweepWriter = {
+      ...defaultSweepWriter,
+      writeSections: async (r, s) => { landCommit(); await defaultSweepWriter.writeSections(r, s); afterSplit.push(readSections(r).find((x) => String(x.id) === PARENT)?.entryIds ?? []); },
+      writeDomainSections: async (r, d, s, o) => { landCommit(); await defaultSweepWriter.writeDomainSections(r, d, s, o); afterSplit.push(readSections(r).find((x) => String(x.id) === PARENT)?.entryIds ?? []); },
+    };
+    await tick(byPrefix, namer, racing);
+    expect(landed).toBe(true);
+    const onDisk = listEntryFiles(entriesDir(roots, "personal")).map((f) => ({ id: f.slice(0, -3), section: String(readEntryCached(join(entriesDir(roots, "personal"), f))!.fields.section ?? "") }));
+    expect(onDisk.find((e) => e.id === "z-00")!.section).toBe(PARENT);
+    expect(checkMembership(onDisk, readSections(roots))).toEqual([]);
+    expect(afterSplit[0]).toContain("z-00"); // the split's own write kept it (the final heal would hide a loss)
   });
 
   it("a kept section is not re-judged until it grows by 25% or 3 entries", async () => {

@@ -1,9 +1,11 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync, utimesSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync, utimesSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { sweep } from "./sweep.js";
+import { readSections, writeSections, sectionsFile } from "./sections.js";
+import { checkMembership } from "./membership-check.js";
 import { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 import { readLedger } from "./ledger.js";
 import { acquireLease, assertNoLiveHub, freshLease, freshLeaseIn, leaseFile, LEASE_STALE_MS, MUTEX_STALE_MS } from "./curator-lease.js";
@@ -268,5 +270,25 @@ describe("curator lease races", () => {
     await runSweepTick({ roots: r, createEngine: () => engine, leaseOwner: "none", getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as any, notePoster: null, notify: () => { owner ??= freshLease(join(r.opsRoot, "inbox"))?.owner; } });
     expect(owner).toBeUndefined();
     hub.release();
+  });
+});
+
+describe("idle tick heals membership", () => {
+  it("an idle tick (empty inbox) writes the missing entryIds, and a healed tree is not rewritten", async () => {
+    const r = setup("inbox");
+    rmSync(join(r.opsRoot, "inbox", "w1", "t.md"));
+    const eDir = join(r.kbBase, "domains", "sj", "entries");
+    mkdirSync(eDir, { recursive: true });
+    writeFileSync(join(eDir, "e1.md"), "---\nid: e1\ndomain: sj\ntitle: E1\nsection: sec-sj-a\n---\nbody\n");
+    writeFileSync(join(eDir, "e2.md"), "---\nid: e2\ndomain: sj\ntitle: E2\nsection: sec-sj-a\n---\nbody\n");
+    writeSections(r, [{ id: "sec-sj-a", domain: "sj", parent: null, depth: 0, label: "a", title: "A", centroid: [], memberCount: 2, childIds: [], summary: "", summaryHash: "", dirty: false, memberCountAtLastLabel: 2, created: "2026-10-01", updated: "2026-10-01" } as never]);
+    await sweep(ctx(r));
+    const after = readSections(r);
+    expect(after[0]!.entryIds).toEqual(["e1", "e2"]);
+    expect(checkMembership([{ id: "e1", section: "sec-sj-a" }, { id: "e2", section: "sec-sj-a" }], after)).toEqual([]);
+    const m1 = statSync(sectionsFile(r)).mtimeMs;
+    await new Promise((res) => setTimeout(res, 20));
+    await sweep(ctx(r));
+    expect(statSync(sectionsFile(r)).mtimeMs).toBe(m1);
   });
 });

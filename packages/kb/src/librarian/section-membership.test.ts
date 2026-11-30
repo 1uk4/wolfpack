@@ -8,6 +8,7 @@ import { retireEntries } from "./retire.js";
 import { sweep } from "./sweep.js";
 import { repairAncestorsAfterSweep } from "./sweep-ancestors.js";
 import { defaultSweepWriter } from "./sweep-writer.js";
+import { writeIntent, intentDigest } from "./intent.js";
 import { ev, contentHash, type KbRoots } from "../shared/index.js";
 import { entriesDir } from "../shared/index.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
@@ -100,7 +101,7 @@ describe("ancestor repair never lists an entry under a section its line does not
       return schema.parse({ categories: [0, 1, 2].map((c) => ({ name: `Topic ${c}`, ids: ids.filter((i) => i.startsWith(`e${c}-`)) })), doesntFit: [] });
     }, usage: { summarize: () => ({}) } } as never;
     const seen: Array<ReturnType<typeof checkMembership>> = [];
-    const writer = { ...defaultSweepWriter, writeSections: (r: KbRoots, s: never[]) => { seen.push(checkMembership(diskEntries(), s)); return defaultSweepWriter.writeSections(r, s); } };
+    const writer = { ...defaultSweepWriter, writeDomainSections: async (r: KbRoots, d: string, s: never[], o: never) => { await defaultSweepWriter.writeDomainSections(r, d, s, o); seen.push(checkMembership(diskEntries(), readSections(r))); } };
     const out = await repairAncestorsAfterSweep({ roots, engine, writer, sections: readSections(roots), placed: new Map([["fit", new Set(["leaf"])]]), grouped: new Set(),
       loadEntryVectors: async () => [...vec].map(([entryId, vector]) => ({ entryId, canonicalId: entryId, domain: "fit", vector })) } as never);
     expect(out.length).toBeGreaterThan(4); // the repair created sections
@@ -175,5 +176,32 @@ describe("the sweep heals entryIds from the section lines", () => {
     } });
     expect(landed).toBe(true);
     expect(readSections(roots).find((s) => String(s.id) === "s1")!.entryIds).toEqual(["kb-fit-aaaaaaa", "kb-fit-bbbbbbb", "kb-fit-ccccccc"]);
+  });
+
+  it("a commit landing between the intent replay's tree read and its write survives", async () => {
+    entryFile("kb-fit-aaaaaaa", "s1");
+    writeSections(roots, [mk("s1", { entryIds: ["kb-fit-aaaaaaa"] })]);
+    // a crashed commit left an intent: the entry is live (create, no prev), its placement is not in the ledger yet
+    const text = readFileSync(join(entriesDir(roots, "fit"), "kb-fit-aaaaaaa.md"), "utf-8");
+    mkdirSync(join(roots.opsRoot, "ledger"), { recursive: true });
+    writeIntent(roots, { hash: "h1", entryId: "kb-fit-aaaaaaa", domain: "fit", expect: intentDigest(text),
+      events: [ev.contribution({ from: "w1", denTopicId: "t", hash: "h1", prevHash: null, domainHint: "fit" }), ev.entryPlaced({ entryId: "kb-fit-aaaaaaa", sectionId: "s1", basis: "routed", fit: 0.9 })] });
+    let landed = false;
+    const commit = () => {
+      if (landed) return;
+      landed = true;
+      entryFile("kb-fit-ccccccc", "s1");
+      recordEntryMoves(roots, [{ id: "kb-fit-ccccccc", to: "s1" }]);
+    };
+    // the first tree write of the tick is the replay's: look at the file right after it (a later tick-start heal would mask a loss)
+    let afterReplayWrite: string[] | undefined;
+    const snap = () => { afterReplayWrite ??= readSections(roots).find((s) => String(s.id) === "s1")!.entryIds; };
+    await tick({ writer: {
+      ...defaultSweepWriter,
+      writeSections: async (r: KbRoots, s: never[]) => { commit(); await defaultSweepWriter.writeSections(r, s); snap(); },
+      writeSectionsMerged: async (r: KbRoots, s: never[], t: Set<string>) => { commit(); await (defaultSweepWriter as any).writeSectionsMerged(r, s, t); snap(); },
+    } });
+    expect(landed).toBe(true);
+    expect(afterReplayWrite).toEqual(["kb-fit-aaaaaaa", "kb-fit-ccccccc"]);
   });
 });

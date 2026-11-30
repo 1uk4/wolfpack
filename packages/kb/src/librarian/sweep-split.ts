@@ -93,7 +93,7 @@ export async function directCounts(roots: KbRoots, domain: string): Promise<Map<
 
 export interface SplitOneDeps {
   roots: KbRoots;
-  writer: Pick<SweepWriter, "appendLedger" | "writeSections" | "patchEntry">;
+  writer: Pick<SweepWriter, "appendLedger" | "writeDomainSections" | "patchEntry">;
   /** The section tree of every domain; the result carries the new one. */
   sections: Section[];
   /** Vectors of the domain's entries, including any written this tick. */
@@ -173,7 +173,7 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
 
   const next = [...deps.sections.filter((s) => String(s.domain) !== domain), ...start.sections];
   if (outcome === "kept") {
-    await writer.writeSections(roots, next);
+    await writer.writeDomainSections(roots, domain, start.sections, { reconcile: false, fallbackOthers: next }); // no membership change: the file's entryIds stand
     return { outcome, created: [], sections: next };
   }
 
@@ -183,10 +183,11 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
   const current = new Map(all.map((e) => [e.id, e.section]));
   const changed = [...target].filter(([id, s]) => current.get(id) !== s).sort(([a], [b]) => (a < b ? -1 : 1));
 
-  placeEntryIds(start.sections, changed.map(([id, to]) => ({ id, to }))); // next + the ledger snapshot carry the new membership
+  const moves = changed.map(([id, to]) => ({ id, to }));
+  placeEntryIds(start.sections, moves); // the ledger snapshot carries the new membership
   const snapshot = start.sections.map(({ centroid: _c, ...rest }) => rest) as unknown as Array<Record<string, unknown>>;
   await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot)]);
-  await writer.writeSections(roots, next);
+  await writer.writeDomainSections(roots, domain, start.sections, { reconcile: false, moves, fallbackOthers: next }); // file's entryIds + the planned moves
   for (const [id, section] of changed) {
     const raw = readFileSync(join(entriesDir(roots, domain), `${id}.md`), "utf-8");
     const text = withSectionLine(raw, section);

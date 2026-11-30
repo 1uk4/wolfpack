@@ -396,7 +396,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 								e.stopPropagation();
 								onToggle(row.key);
 							}}
-							className="hit-area flex size-3.5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+							className="hit-area-row [--hit-h:32px] flex size-3.5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
 						>
 							{open ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
 						</button>
@@ -457,7 +457,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 								e.stopPropagation();
 								onSelect(row.id, e);
 							}}
-							className="hit-area flex size-6 shrink-0 items-center justify-center gap-1 rounded-md border border-border/70 text-[11px] text-muted-foreground transition-colors hover:text-foreground md:w-auto md:px-1.5"
+							className="hit-area-row [--hit-h:32px] flex size-6 shrink-0 items-center justify-center gap-1 rounded-md border border-border/70 text-[11px] text-muted-foreground transition-colors hover:text-foreground md:w-auto md:px-1.5"
 						>
 							<PanelRightOpenIcon className="size-3.5" />
 							<span className="max-md:hidden">Open</span>

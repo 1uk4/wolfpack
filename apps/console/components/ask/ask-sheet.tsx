@@ -175,11 +175,11 @@ export function AskSheet({ target: host, session, queue, answering, setAnswering
 					<span className="flex shrink-0 items-center gap-1">
 						{queue && queue.count >= 2 && (
 							<span data-testid="ask-queue" className="flex min-w-0 items-center gap-0.5 font-ui text-xs text-muted-foreground">
-								<button type="button" data-testid="ask-queue-prev" aria-label="Previous questions" onClick={switchTo(queue.prev)} className={cn("hit-area flex size-6 items-center justify-center rounded-md hover:bg-accent hover:text-foreground", FOCUS)}>
+								<button type="button" data-testid="ask-queue-prev" aria-label="Previous questions" onClick={switchTo(queue.prev)} className={cn("hit-area-row flex size-6 items-center justify-center rounded-md hover:bg-accent hover:text-foreground", FOCUS)}>
 									<ChevronLeftIcon aria-hidden className="size-3.5" />
 								</button>
 								<span data-testid="ask-queue-label" className="max-w-[40vw] truncate">{queue.index + 1} of {queue.count} · {queue.label}</span>
-								<button type="button" data-testid="ask-queue-next" aria-label="Next questions" onClick={switchTo(queue.next)} className={cn("hit-area flex size-6 items-center justify-center rounded-md hover:bg-accent hover:text-foreground", FOCUS)}>
+								<button type="button" data-testid="ask-queue-next" aria-label="Next questions" onClick={switchTo(queue.next)} className={cn("hit-area-row flex size-6 items-center justify-center rounded-md hover:bg-accent hover:text-foreground", FOCUS)}>
 									<ChevronRightIcon aria-hidden className="size-3.5" />
 								</button>
 							</span>

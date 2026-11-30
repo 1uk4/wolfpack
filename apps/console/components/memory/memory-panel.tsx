@@ -372,7 +372,7 @@ export function MemoryPanel({ wolf, threadId, slug, embedded = false }: {
 	if (!open) {
 		return (
 			<aside className="flex w-9 shrink-0 flex-col items-center border-l border-border py-2" data-testid="memory-panel" data-open="false">
-				<Button variant="ghost" size="icon" aria-label="Open status panel" onClick={toggle} className="hit-area">
+				<Button variant="ghost" size="icon" aria-label="Open status panel" onClick={toggle} className="hit-area-row">
 					<ChevronsLeftIcon />
 				</Button>
 			</aside>
@@ -383,7 +383,7 @@ export function MemoryPanel({ wolf, threadId, slug, embedded = false }: {
 		<aside className="relative flex w-80 shrink-0 flex-col border-l border-border text-sm" data-testid="memory-panel" data-open="true">
 			<div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-3">
 				<span className="font-medium">Status</span>
-				<Button variant="ghost" size="icon" aria-label="Collapse status panel" onClick={toggle} className="hit-area">
+				<Button variant="ghost" size="icon" aria-label="Collapse status panel" onClick={toggle} className="hit-area-row">
 					<ChevronsRightIcon />
 				</Button>
 			</div>

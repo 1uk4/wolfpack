@@ -124,7 +124,7 @@ export function PinnedStrip({ wolf, threadId, objects, task, onDismiss }: { wolf
 										</button>
 									</>
 								)}
-								<button type="button" aria-label={`Unpin ${label}`} data-testid="pinned-chip-dismiss" onClick={() => dismissChip(p)} className="hit-area flex size-6 items-center justify-center rounded-r-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+								<button type="button" aria-label={`Unpin ${label}`} data-testid="pinned-chip-dismiss" onClick={() => dismissChip(p)} className="hit-area-row flex size-6 items-center justify-center rounded-r-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
 									<XIcon className="size-3" />
 								</button>
 							</div>

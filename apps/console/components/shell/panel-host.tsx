@@ -220,7 +220,7 @@ export function RightPanelHost() {
 							);
 						})}
 					</div>
-					<Button variant="ghost" size="icon" aria-label="Collapse side panel" onClick={actions.toggle} className="hit-area">
+					<Button variant="ghost" size="icon" aria-label="Collapse side panel" onClick={actions.toggle} className="hit-area-row">
 						<ChevronsRightIcon />
 					</Button>
 				</div>

@@ -42,7 +42,7 @@ kinds: [idea, initiative, feature, task, issue, spike]
 stages: [idea, plan, feasibility, approved, in_build, shipped, live, archived]
 placement: { feature: { under: [initiative, null] }, task: { under: [feature] } }
 requires: { task: { pastStage: plan, field: successCriteria } }
-roles: { owner: [owner], worker: [hal, jack], librarian: [dewey] }
+roles: { owner: [owner], worker: [ranger, howler], librarian: [scribe] }
 gates: { graduate: owner, archive: owner, reassign: owner }
 graduation: { model: graduation, prompt: .wolfpack/graduate.md, maxCostUsd: 2 }
 systems: { memory: { focus: core }, knowledge: { domain: wolfpack }, usage: { enabled: true } }

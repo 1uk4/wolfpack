@@ -18,7 +18,7 @@ The pack is the owner's whole setup. This step fixes how it is written down, whe
 
 ```yaml
 version: 1
-pack: {id: 1uk4, name: "Luka's pack", owner: luka}
+pack: {id: demo, name: "Demo pack", owner: owner}
 hub:  {url: https://hub.example}            # all-local: http://127.0.0.1:7420
 devices: [{id: phone-1, kind: browser, label: iPhone}]
 machines:
@@ -32,12 +32,12 @@ keys: {anthropic: {machines: [hub-host, mac]}}   # where keys live, never values
 plugins: {my-provider: {source: plugins/my-provider}}
 channels: {telegram: {enabled: false}, relay: {enabled: true}}
 wolves:
-  1uk4:
+  alpha:
     machine: mac
-    persona: {identity: wolves/1uk4/AGENTS.md, color: amber}
+    persona: {identity: wolves/alpha/AGENTS.md, color: amber}
     models: {main: anthropic/claude-sonnet-5-5}
     budget: {mode: soft, perDay: 150}        # mode: none | soft | hard
-    roles: {wolfpack: owner-assistant, snapjack: contributor, personal: librarian}
+    roles: {wolfpack: owner-assistant, acme: contributor, personal: librarian}
     plugins: [my-provider]
     runtime: {tools: [coding], subagents: 3, memory: {consolidation: {trigger: hybrid}}}
 ```

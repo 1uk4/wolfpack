@@ -220,7 +220,7 @@ Inferred from feature titles only. Check each against its item before acting.
 | `work-wolfpack-IpsrlM6` Backup and restore | Later | F18 uses a scripted snapshot meanwhile |
 | `work-wolfpack-uAajvvB` KB crawl pack-wide | Later | Builds on F8 and F12 |
 | `work-wolfpack-9XMAhft` Deferred small items | Unaffected | Triage after the cutover |
-| `work-wolfpack-addu2zw` Hal assistant features | Later | Sits on the SDK tools (F14) |
+| `work-wolfpack-addu2zw` Assistant wolf features | Later | Sits on the SDK tools (F14) |
 | `work-wolfpack-M70L5At` One New session | Finish now, port in F17 | In build |
 | `work-wolfpack-XQp7Z6D` Client isolation | Later | Needs F5 and F6 |
 | `work-wolfpack-VXTJfdG` Site delivery standard | Unaffected | A workspace standard |

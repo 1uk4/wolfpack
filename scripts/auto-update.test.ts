@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { acquireLock, createReleaseVerifier, exitCodeFor, holdUnits, readStatus, readSubscription, runAutoUpdate, sfoDeps, systemdTimerEnabled, versionAtLeast } from "./auto-update.mjs";
+import { acquireLock, createReleaseVerifier, exitCodeFor, holdUnits, readStatus, readSubscription, runAutoUpdate, sfoDeps, systemdTimerEnabled, updateHost, versionAtLeast } from "./auto-update.mjs";
 
 type Entry = { version: string; tag: string };
 type Unit = { id: string; component: string };
@@ -205,6 +205,13 @@ describe("runAutoUpdate", () => {
 		expect(held.calls).toEqual([]);
 		const newer = host({ running: { hubd: "0.1.13" }, versions: { hubd: "0.1.15" } });
 		expect((await newer.run()).result).toBe("updated");
+	});
+
+	it("the host name is WOLFPACK_AUTO_UPDATE_HOST, else the short OS hostname; a rollback hold records it", () => {
+		expect(updateHost({ WOLFPACK_AUTO_UPDATE_HOST: "box-7" })).toBe("box-7");
+		expect(updateHost({})).toBe(os.hostname().split(".")[0].toLowerCase());
+		holdUnits({ statusFile: path.join(dir, "status.json"), lockFile: path.join(dir, "run.lock"), units: [{ id: "hubd", component: "hubd" }], component: "hubd", currentVersion: () => "0.1.14", env: { WOLFPACK_AUTO_UPDATE_HOST: "box-7" } });
+		expect(readStatus(path.join(dir, "status.json"))?.host).toBe("box-7");
 	});
 
 	it("a workerd rollback holds both workerd units", async () => {

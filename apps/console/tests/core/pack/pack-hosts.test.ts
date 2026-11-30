@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { groupByHost, type HostCard } from "../../../src/core/pack/pack-hosts.ts";
+import { packMap } from "../../../src/core/pack/pack-map.ts";
 import type { HealthLink, HealthSnapshotView } from "../../../src/core/pack/pack-health-view.ts";
 
 const link = (id: string, host: string, over: Partial<HealthLink> = {}): HealthLink => ({
@@ -34,6 +35,13 @@ const shape = (cards: HostCard[]) =>
 		workerds: c.workerds.map((w) => [w.link.id, w.wolves.map((x) => x.id)]),
 		wolves: c.wolves.map((x) => x.id),
 	}));
+
+describe("pack map hub host", () => {
+	it("names the hub host from WOLFPACK_PACK_HUB_HOST at call time, trimmed, else my-hub", () => {
+		assert.equal(packMap({}).find((h) => h.services.some((s) => s.name === "hubd"))?.host, "my-hub");
+		assert.equal(packMap({ WOLFPACK_PACK_HUB_HOST: "  hub-9 " }).find((h) => h.services.some((s) => s.name === "hubd"))?.host, "hub-9");
+	});
+});
 
 describe("inventory rows land on the right card", () => {
 	it("puts the Mac's reports (machine example-macbook-pro, workerd id mac-1uk4) on the card its hub link is on, and carries the inventory state", () => {

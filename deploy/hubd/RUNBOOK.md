@@ -10,14 +10,14 @@ Prepared, NOT yet run. Run only after owner confirmation. Never print `/etc/wolf
 | unit | `/etc/systemd/system/hubd.service`: `After=tailscaled`, `Type=notify` with `WatchdogSec=30s` (a hub whose event loop stops pinging is killed and restarted), `Restart=on-failure`, hardened (see file). Install the bundle that sends READY=1 BEFORE this unit: an older hubd never sends it, so its start times out after `TimeoutStartSec=300`. Order and rollback: section 4b |
 | env | `/etc/wolfpack/hubd.env`, root:root 600 |
 | code | `/opt/wolfpack-hubd/releases/<ts>-<sha>/hubd.mjs`, symlinks `current` and `previous` (node: `/usr/bin/node` v22) |
-| data | `/var/lib/wolfpack-hubd` (0700): ledger, registry, tokens, `kb-rev`, `run`, hub-owned `kb/base`, `kb/ops` |
-| KB | `/var/lib/wolfpack-hubd/kb/base/domains`, a real hubd-owned directory (the hub curator writes it; no wolf home is involved) |
-| contributions / receipts | `/var/lib/wolfpack-hubd/kb/ops/{contributions,receipts}/<wolf>/` (curator lanes, under the data dir) |
+| data | `/var/lib/hubd` (0700): ledger, registry, tokens, `kb-rev`, `run`, hub-owned `kb/base`, `kb/ops` |
+| KB | `/var/lib/hubd/kb/base/domains`, a real hubd-owned directory (the hub curator writes it; no wolf home is involved) |
+| contributions / receipts | `/var/lib/hubd/kb/ops/{contributions,receipts}/<wolf>/` (curator lanes, under the data dir) |
 
 > **Dewey (wolf-W1hOrJ) was deleted 2026-11-06.** KB curation runs inside hubd (`HUBD_CURATOR=1`, section 8). The unit and `setup.sh` no longer mention any wolf path: no `/home` binds, no inbox/receipts lanes, no `--hub-writes` / `wolfpack-work` group, no `--wolf` / `--work-user` (the flags are accepted and ignored with a warning, so old command lines still run).
 
 ### How access works
-- hubd runs as `hubd` and owns everything it touches under `/var/lib/wolfpack-hubd` (0700): ledger, registry, tokens, `kb/base/domains` (KB and work dirs), `kb/ops` (contribution lanes and receipts), `sections/`. The unit's only writable path is `ReadWritePaths=/var/lib/wolfpack-hubd`; `ProtectSystem=strict` + `ProtectHome=tmpfs` hide the rest. Nothing is bound from a wolf's home, so no wolf-owned path can make the start fail with `226/NAMESPACE`.
+- hubd runs as `hubd` and owns everything it touches under `/var/lib/hubd` (0700): ledger, registry, tokens, `kb/base/domains` (KB and work dirs), `kb/ops` (contribution lanes and receipts), `sections/`. The unit's only writable path is `ReadWritePaths=/var/lib/hubd`; `ProtectSystem=strict` + `ProtectHome=tmpfs` hide the rest. Nothing is bound from a wolf's home, so no wolf-owned path can make the start fail with `226/NAMESPACE`.
 - **UMask=0022**; the data dir is 0700 so nothing inside it is reachable by other users; `tokens.json` is written 0600 explicitly.
 - `setup.sh setup` creates `kb/base/domains` as a real hubd-owned directory and **refuses** if `kb/base` or `domains` is a symlink (the old layout into a wolf's home; migrate by section 8 step 2).
 - **Unit and drop-ins.** `setup` writes the unit and removes the obsolete drop-ins: `work-writes.conf`, `work-writes.conf.disabled-*` / `.off-*`, and `curator-local.conf` (only if it contains nothing but `BindReadOnlyPaths=` / `BindPaths=` / `ReadWritePaths=` lines; if it has anything else it is kept and a warning prints). `install` (what a release deploy runs) does the same **once**, when the installed unit still has a `/home` path in `BindReadOnlyPaths=` / `BindPaths=` / `ReadWritePaths=`: it replaces the unit from the bundle's `hubd.service`, deletes those drop-ins, runs `daemon-reload`, and the restart that `install` already does applies it. A unit without `/home` paths is left untouched, so a hand-tuned unit is not overwritten on every deploy.
@@ -28,13 +28,13 @@ Prepared, NOT yet run. Run only after owner confirmation. Never print `/etc/wolf
 /opt/wolfpack-hubd/setup.sh --dry-run setup --bind <tailnet-ip> --port 3150   # shows the unit rewrite and the drop-ins it removes; changes nothing
 /opt/wolfpack-hubd/setup.sh setup --bind <tailnet-ip> --port 3150
 systemctl restart hubd
-systemctl cat hubd | grep -E '/home|ReadWritePaths|BindPaths'                   # only ReadWritePaths=/var/lib/wolfpack-hubd
+systemctl cat hubd | grep -E '/home|ReadWritePaths|BindPaths'                   # only ReadWritePaths=/var/lib/hubd
 systemctl show hubd -p DropInPaths                                              # empty (curator-local.conf and work-writes.conf* gone)
 journalctl -u hubd -n 20 --no-pager                                             # listening, no errors
 ```
 **Roll back the unit:** restore the previous unit/drop-ins from the copy noted before the change (`cp -a /etc/systemd/system/hubd.service /root/hubd.service.bak-<date>` and `cp -a /etc/systemd/system/hubd.service.d /root/hubd.service.d.bak-<date>` first), then `systemctl daemon-reload && systemctl restart hubd`. The old Dewey `/home` binds only work if that home still exists; without it use the saved `curator-local.conf` drop-in instead.
 - Machine name: `WOLFPACK_MACHINE` (my-hub: `my-hub`) names the machine hubd runs on; it is shown on `/healthz` so the console's pack panel puts the hub on that machine's card. Set the same value in workerd's env. Default: the OS hostname.
-- Contributions: hubd stores them in `/var/lib/wolfpack-hubd/kb/ops/contributions/<wolf>/`, the hub curator sweeps them and writes receipts to `/var/lib/wolfpack-hubd/kb/ops/receipts/<wolf>/` (the link relays them to workers). Other env hubd reads: `HUBD_PUBLIC_URL`, `HUBD_CONSOLE_URL`, KB poll/settle (`kbPollMs`, `kbSettleMs`) and relay/link timers are code options with defaults, not env vars. **Removed in ticket 11:** `HUBD_API_KEY` and the `X-Wolfpack-Actor` header no longer exist; `hubd serve` refuses to start while `HUBD_API_KEY` is set, so delete it from `/etc/wolfpack/hubd.env`. Only per-device tokens (`hubd pair`) authenticate; clients use `WOLFPACK_HUB_TOKEN`.
+- Contributions: hubd stores them in `/var/lib/hubd/kb/ops/contributions/<wolf>/`, the hub curator sweeps them and writes receipts to `/var/lib/hubd/kb/ops/receipts/<wolf>/` (the link relays them to workers). Other env hubd reads: `HUBD_PUBLIC_URL`, `HUBD_CONSOLE_URL`, KB poll/settle (`kbPollMs`, `kbSettleMs`) and relay/link timers are code options with defaults, not env vars. **Removed in ticket 11:** `HUBD_API_KEY` and the `X-Wolfpack-Actor` header no longer exist; `hubd serve` refuses to start while `HUBD_API_KEY` is set, so delete it from `/etc/wolfpack/hubd.env`. Only per-device tokens (`hubd pair`) authenticate; clients use `WOLFPACK_HUB_TOKEN`.
 
 ## 0. Build (Mac)
 ```
@@ -47,10 +47,10 @@ node /tmp/hubd-bundle/hubd.mjs | head -2               # expect "usage:"
 node --version; command -v node                       # /usr/bin/node, >= 22
 tailscale ip -4; systemctl is-active tailscaled
 ss -ltnp | grep -E ':(3141|3150)\b'                   # 3141 must be empty (agent retired 2026-11-06); 3150 free before first start
-id hubd; ls -d /etc/wolfpack /opt/wolfpack-hubd /var/lib/wolfpack-hubd   # all absent on first run
-stat -c '%a %U %n' /var/lib/wolfpack-hubd /var/lib/wolfpack-hubd/kb/base/domains            # hubd-owned, 700 / 755 (a symlink here is the old layout: setup refuses)
+id hubd; ls -d /etc/wolfpack /opt/wolfpack-hubd /var/lib/hubd   # all absent on first run
+stat -c '%a %U %n' /var/lib/hubd /var/lib/hubd/kb/base/domains            # hubd-owned, 700 / 755 (a symlink here is the old layout: setup refuses)
 ```
-A symlink at `/var/lib/wolfpack-hubd/kb/base/domains` means the old layout into a wolf's home: migrate it first (section 8 step 2).
+A symlink at `/var/lib/hubd/kb/base/domains` means the old layout into a wolf's home: migrate it first (section 8 step 2).
 
 ## 2. Copy (staging only)
 ```
@@ -68,7 +68,7 @@ cd /root/hubd-stage/deploy
 ./setup.sh install --bundle /root/hubd-stage/bundle
 systemctl start hubd
 ```
-`setup` stops with an error, before it creates users, dirs or the unit, if node is not in /usr/bin|/usr/local/bin, port 3150 is held by anything but hubd, an existing env file has a bad port/host, or `kb/base` / `kb/base/domains` is a symlink (the symlink check runs after the hubd user and the data dir are created, but before `domains/`, the env file and the unit). It then creates the hubd user, the data dirs and an empty hubd-owned `domains/`, writes the unit (`ReadWritePaths=/var/lib/wolfpack-hubd`, no `/home` binds) and deletes obsolete drop-ins. `install` smoke-tests the bundle; on an unit that still has `/home` paths it first backs up the unit (`hubd.service.bak-<ts>`) and the drop-ins (`/opt/wolfpack-hubd/unit-backup-<ts>/`), replaces the unit (fatal on any error; drop-ins are removed only after the new unit is verified), then flips `current` atomically (rename), keeps 5 releases, restarts hubd only if already active.
+`setup` stops with an error, before it creates users, dirs or the unit, if node is not in /usr/bin|/usr/local/bin, port 3150 is held by anything but hubd, an existing env file has a bad port/host, or `kb/base` / `kb/base/domains` is a symlink (the symlink check runs after the hubd user and the data dir are created, but before `domains/`, the env file and the unit). It then creates the hubd user, the data dirs and an empty hubd-owned `domains/`, writes the unit (`ReadWritePaths=/var/lib/hubd`, no `/home` binds) and deletes obsolete drop-ins. `install` smoke-tests the bundle; on an unit that still has `/home` paths it first backs up the unit (`hubd.service.bak-<ts>`) and the drop-ins (`/opt/wolfpack-hubd/unit-backup-<ts>/`), replaces the unit (fatal on any error; drop-ins are removed only after the new unit is verified), then flips `current` atomically (rename), keeps 5 releases, restarts hubd only if already active.
 
 ## 4. Verify
 `WOLFPACK_KB_WRITER=1` (in `hubd.env`, from `hubd.env.example`) turns off the worker-mirror write guard (`@wolfpack/kb` mirror-guard): hubd (and, until its retirement on 2026-11-06, the my-hub `wolfpack-agent`) writes the KB tree on purpose. Never set it on Mac workers.
@@ -81,13 +81,13 @@ stat -c '%U:%G %a' /etc/wolfpack/hubd.env                            # root:root
 curl -s -o /dev/null -w '%{http_code}\n' http://<tailnet-ip>:3150/v1/registry/wolves       # 401: up, tokens enforced (no unauthenticated health route)
 curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3150/v1/registry/wolves       # 000: not on loopback
 # as the hubd user (outside the sandbox these test plain file permissions)
-runuser -u hubd -- test -w /var/lib/wolfpack-hubd/kb/base/domains && echo kb-write ok
+runuser -u hubd -- test -w /var/lib/hubd/kb/base/domains && echo kb-write ok
 systemctl cat hubd | grep -c /home                                  # 0: no wolf paths in the unit; also no drop-ins (systemctl show hubd -p DropInPaths)
 # the unit file itself:
 systemd-analyze verify /etc/systemd/system/hubd.service              # no output = ok (warnings about /opt/.../current before install are expected)
 systemctl is-active wolf-W1hOrJ                                     # unit gone (Dewey deleted 2026-11-06): expect inactive / 'could not be found'
 ```
-After the first contribution: `stat -c '%U %a' /var/lib/wolfpack-hubd/kb/ops/contributions/1uk4/*` (or `_processed/`) is `hubd 644`.
+After the first contribution: `stat -c '%U %a' /var/lib/hubd/kb/ops/contributions/1uk4/*` (or `_processed/`) is `hubd 644`.
 
 ## 4b. Notify/watchdog deploy and rollback (ticket work-wolfpack-94pN3co)
 The unit moves from `Type=simple` to `Type=notify` + `WatchdogSec=30s` + `WatchdogSignal=SIGKILL` + `NotifyAccess=all`. hubd spawns `systemd-notify READY=1` once it listens, then `systemd-notify WATCHDOG=1` every 15 s from its main event loop. A frozen loop stops the pings and systemd kills hubd and restarts it. Restarts repeat forever by design (see the unit comments). On my-hub as root, in this order.
@@ -95,7 +95,7 @@ The unit moves from `Type=simple` to `Type=notify` + `WatchdogSec=30s` + `Watchd
 **Which setup.sh.** Every `setup.sh` call in this section, deploy and rollback, uses the staged copy from section 2: `D=/root/hubd-stage/deploy` (copied from the NEW checkout), never a `setup.sh` lying around in `/opt/wolfpack-hubd/`. Reason: `setup` writes the unit from `$HERE/hubd.service`, the template in the same directory as the `setup.sh` you run (`HERE` at setup.sh line 25, `write_unit "$HERE/hubd.service"` at line 170). `install` copies only `hubd.mjs`, `RUNBOOK.md` and `VERSION` into a release, so nothing keeps `/opt/wolfpack-hubd/setup.sh` up to date: it can be stale and would write the old `Type=simple` unit. `rollback` reads no template (it only swaps the `current`/`previous` symlinks), so any copy would do. The staged one is used there too, so there is only one copy to think about.
 
 **Deploy**
-1. **Staged check first** (the live hub is untouched). `systemd-notify` must exist, and a throwaway unit with the same user and the same hardening as `hubd.service` must be able to notify from a child process. The `-p` list below is every `[Service]` sandboxing line of `deploy/hubd/hubd.service` (user, capabilities, filesystem, devices, kernel, namespaces, address families, syscall filter). Left out on purpose: `ReadWritePaths=/var/lib/wolfpack-hubd`, `StateDirectory`, `EnvironmentFile`, `UMask` and the `ExecStartPre` guards, because none of them affects how `systemd-notify` reaches `/run/systemd/notify`. If the unit gains a hardening line, add it here too.
+1. **Staged check first** (the live hub is untouched). `systemd-notify` must exist, and a throwaway unit with the same user and the same hardening as `hubd.service` must be able to notify from a child process. The `-p` list below is every `[Service]` sandboxing line of `deploy/hubd/hubd.service` (user, capabilities, filesystem, devices, kernel, namespaces, address families, syscall filter). Left out on purpose: `ReadWritePaths=/var/lib/hubd`, `StateDirectory`, `EnvironmentFile`, `UMask` and the `ExecStartPre` guards, because none of them affects how `systemd-notify` reaches `/run/systemd/notify`. If the unit gains a hardening line, add it here too.
    ```
    command -v systemd-notify && systemd-notify --version | head -1    # systemd >= 246 (sd_notify_barrier)
    systemd-run --unit=notify-check -p Type=notify -p NotifyAccess=all -p WatchdogSec=30s -p User=hubd -p Group=hubd \
@@ -148,7 +148,7 @@ workerd announces wolves by **name** (`1uk4`), not by id (ddkyhT). Wolves must b
 
 1. A console (owner) token for the registry calls. On my-hub (single-use, 10 minutes):
 ```
-umask 077; runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind console --data-dir /var/lib/wolfpack-hubd
+umask 077; runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind console --data-dir /var/lib/hubd
 H=http://<tailnet-ip>:3150
 TOKEN=$(curl -sS -H 'Content-Type: application/json' -X POST $H/v1/pair -d '{"code":"<code>","label":"sfo-admin","kind":"console"}' | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')   # keep in the shell, never echo
 A="Authorization: Bearer $TOKEN"; J='Content-Type: application/json'
@@ -162,7 +162,7 @@ curl -sS -H "$A" $H/v1/registry/wolves
 ```
 3. Pair the Mac (single-use code for exactly this host id). On my-hub:
 ```
-runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind worker --host-id mac-1uk4 --data-dir /var/lib/wolfpack-hubd
+runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind worker --host-id mac-1uk4 --data-dir /var/lib/hubd
 ```
    On the Mac, within 10 minutes: `workerd pair http://<tailnet-ip>:3150 <code>` (writes `~/.wolfpack/workerd/hub.json`, mode 0600; plain http is accepted inside Tailscale only; workerd prints a warning).
 4. Start workerd on the Mac as usual. `runWorkerd` reads `hub.json` at startup (`packages/workerd/src/run.ts:61-71`, called from `bin/workerd.ts`) and opens the link.
@@ -173,13 +173,13 @@ runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind
 ## 5b. Pair a phone or laptop, revoke a device (P2)
 Each device gets its own revocable `browser` token. Set `HUBD_PUBLIC_URL` (hubd.env or the shell running `hubd pair`) to the base URL the PHONE reaches the hub at, including any prefix, e.g. `https://my-hub.example.ts.net/hub`; set `HUBD_CONSOLE_URL` on the serve side so the hub's `/pair` page hands the token to the console (`<console>/pair#token=...`; the fragment never reaches a server or a log).
 ```
-runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind browser --label "Luka iPhone" --data-dir /var/lib/wolfpack-hubd
+runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind browser --label "Luka iPhone" --data-dir /var/lib/hubd
 ```
 It prints a QR code and the plain link `<HUBD_PUBLIC_URL>/pair?code=<one-time code>`. Scan it (or open the link), tap Pair. The code is single-use and expires after 10 minutes; `--label` names the device (default `Browser <date>`) and shows in `hubd tokens list` with kind `browser`, `lastUsed`. `--url` overrides `HUBD_PUBLIC_URL` for one call. The code is a secret until used: do not paste the QR into chats. The hub's pairing page posts to the relative path `v1/pair`, so it works behind a proxy that strips `/hub`.
 Revoke a lost device (effective on its next request; open event streams are closed):
 ```
-runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs tokens list --data-dir /var/lib/wolfpack-hubd
-runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs tokens revoke tok-xxxxxxxxxx --data-dir /var/lib/wolfpack-hubd
+runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs tokens list --data-dir /var/lib/hubd
+runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs tokens revoke tok-xxxxxxxxxx --data-dir /var/lib/hubd
 ```
 **Pair rate limit and the proxy:** failed exchanges are limited per socket peer address (10 failures per minute, then 429). Behind `tailscale serve` (or any local reverse proxy) every request arrives from 127.0.0.1, so the bucket is GLOBAL: someone guessing codes can lock out your own pairing for a minute. Codes are 96-bit random, so guessing is not a real risk; just retry after a minute. `X-Forwarded-For` / `Tailscale-User-Login` are deliberately not trusted (no trusted-proxy flag yet).
 The hub warns at startup when `HUBD_CONSOLE_URL` is plain http on a non-loopback host.
@@ -187,28 +187,28 @@ The console forwards each browser's own token verbatim. It no longer uses a `WOL
 
 ## 6. Rollback / removal
 - Bad release: `./setup.sh rollback` (swaps `current` and `previous`). If the `Type=notify` unit is installed and `previous` predates the watchdog, revert the unit FIRST and `daemon-reload` before running `rollback` (section 4b, Rollback): `rollback` restarts an active hubd under whatever unit is loaded.
-- Remove hubd (no wolf dirs are involved): `./setup.sh --dry-run uninstall`, then `./setup.sh uninstall`. It keeps `/var/lib/wolfpack-hubd`, the env file and the user; `uninstall --purge` removes them too (stop first and back the state up if it matters). **`hubd export` does not work on my-hub**: its tree walk refuses symlinks (`refusing to export a symlink: kb/base/domains`, `export.ts walk`), so it fails safely and never reads Dewey's KB, but it also produces no backup. Back up with the service stopped; hubd is always restarted, even if tar fails:
+- Remove hubd (no wolf dirs are involved): `./setup.sh --dry-run uninstall`, then `./setup.sh uninstall`. It keeps `/var/lib/hubd`, the env file and the user; `uninstall --purge` removes them too (stop first and back the state up if it matters). **`hubd export` does not work on my-hub**: its tree walk refuses symlinks (`refusing to export a symlink: kb/base/domains`, `export.ts walk`), so it fails safely and never reads Dewey's KB, but it also produces no backup. Back up with the service stopped; hubd is always restarted, even if tar fails:
 ```
 systemctl stop hubd
 ( umask 077; tar --one-file-system -C /var/lib -cpf /root/hubd-state.tar hubd ); rc=$?
 systemctl start hubd
 [ "$rc" -eq 0 ] && echo "backup ok" || echo "BACKUP FAILED (tar rc=$rc); hubd restarted" >&2
 ```
-(GNU tar stores the `domains` symlink as a link, not its contents; the tar holds tokens, so it is created 0600.) Restore, with hubd stopped and `/var/lib/wolfpack-hubd` moved aside: `tar -xpf /root/hubd-state.tar -C /var/lib` as root (`-p` and root's default `--same-owner` keep owner hubd:hubd and the 0700/0600 modes), then `systemctl start hubd`.
+(GNU tar stores the `domains` symlink as a link, not its contents; the tar holds tokens, so it is created 0600.) Restore, with hubd stopped and `/var/lib/hubd` moved aside: `tar -xpf /root/hubd-state.tar -C /var/lib` as root (`-p` and root's default `--same-owner` keep owner hubd:hubd and the 0700/0600 modes), then `systemctl start hubd`.
 - **Work write idempotency is not exported.** `hubd export` skips `link/`, so `link/work-idempotency.jsonl` (the first answer per `Idempotency-Key`, kept 7 days, `work-idempotency.ts`) is lost on export/import or a move to a new data dir. A wolf whose outbox (`<den>/factory/work-outbox`) still holds a write that already landed before the move would then apply it a second time. Before exporting or migrating, check every wolf's outbox is empty (hub reachable, no `*.json` left in it). The tar backup above keeps `link/`, so a restore from it keeps the keys.
-- Setup sets no ACLs and touches no wolf dirs, so there is nothing outside `/var/lib/wolfpack-hubd`, `/opt/wolfpack-hubd` and `/etc/wolfpack` to undo.
+- Setup sets no ACLs and touches no wolf dirs, so there is nothing outside `/var/lib/hubd`, `/opt/wolfpack-hubd` and `/etc/wolfpack` to undo.
 
 ## 7. Merge the legacy work store into hubd (`hubd work-import`, ticket work-wolfpack-MMeb8jJ)
-Until the old wolves are repointed to the hub, work is written in two places: hubd's store (`/var/lib/wolfpack-hubd/ledger/work-events.jsonl` + the work dirs behind the `kb/base/domains` symlink) and the legacy store (`/var/lib/workerd-kb/domains/<d>/work/*.md` + `/var/wolfpack/kb/work/ledger/work-events.jsonl`, written by the legacy wolfpack-agent, retired 2026-11-06; the store is archived at `/root/archive-work-20261106`, so no new legacy writes). `work-import` merges legacy into hubd; the legacy paths are only read. What it does:
+Until the old wolves are repointed to the hub, work is written in two places: hubd's store (`/var/lib/hubd/ledger/work-events.jsonl` + the work dirs behind the `kb/base/domains` symlink) and the legacy store (`/var/lib/workerd-kb/domains/<d>/work/*.md` + `/var/wolfpack/kb/work/ledger/work-events.jsonl`, written by the legacy wolfpack-agent, retired 2026-11-06; the store is archived at `/root/archive-work-20261106`, so no new legacy writes). `work-import` merges legacy into hubd; the legacy paths are only read. What it does:
 - **Ledger:** legacy migration duplicates are collapsed first (exact copies; the same note text on the same item, first one kept; an event equal to the previous one of the item ignoring `at`; a `staged` to the stage the item already has; a stage change is never dropped; an item whose folded state would change is kept whole). The result is diffed against hubd's ledger (sha256 of the canonical event, as a multiset) and the missing events are merged in: each source keeps its own order, the heads are compared by `at`, hubd's 5+ events are never touched or reordered. Events with a non-date `at` are skipped and counted (they would make the fold throw).
 - **Files:** legacy-only `.md` are copied; for items in both, the file with the newer effective `updated` wins (tie: the one matching the merged ledger's stage, else hubd's is kept and listed as a conflict); hubd-only files are never deleted.
 - **Seed:** a file whose id the merged ledger never mentions gets synthetic events (`by: hubd-work-import-seed`) so hubd's ledger-only write path knows it. On the 2026-11-03 data this is 0 items (the legacy ledger already covers all 459 hubd-only files), the step is a safety net. A file whose id is in the ledger (even deleted) is never seeded.
-- It takes the work-writer lock (even for `--dry-run`), so it **refuses while hubd runs**. Run it as the `hubd` user so new files get the right owner. Unreadable files abort the run; malformed ones are skipped and counted. A dry run writes exactly one file, the list of dropped duplicates (`/var/lib/wolfpack-hubd/backups/work-import-dryrun-<stamp>-dropped.tsv`); a real run puts it in its backup dir (`dropped-duplicates.tsv`).
+- It takes the work-writer lock (even for `--dry-run`), so it **refuses while hubd runs**. Run it as the `hubd` user so new files get the right owner. Unreadable files abort the run; malformed ones are skipped and counted. A dry run writes exactly one file, the list of dropped duplicates (`/var/lib/hubd/backups/work-import-dryrun-<stamp>-dropped.tsv`); a real run puts it in its backup dir (`dropped-duplicates.tsv`).
 All commands on my-hub as root:
 ```
 N="runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs"
 LEG_L=/var/wolfpack/kb/work/ledger/work-events.jsonl; LEG_D=/var/lib/workerd-kb/domains
-ARGS="--from-domains $LEG_D --from-ledger $LEG_L --data-dir /var/lib/wolfpack-hubd --domains personal,wolfpack"
+ARGS="--from-domains $LEG_D --from-ledger $LEG_L --data-dir /var/lib/hubd --domains personal,wolfpack"
 
 # 0. read-access pre-checks AS hubd (a permission problem aborts the import anyway; find it first)
 runuser -u hubd -- test -r $LEG_L && echo ledger readable
@@ -217,12 +217,12 @@ runuser -u hubd -- ls $LEG_D/wolfpack/work $LEG_D/personal/work >/dev/null && ec
 # 1. stop hubd
 systemctl stop hubd
 
-# 2. back up. The tar of /var/lib/wolfpack-hubd holds only the kb/base/domains SYMLINK, so also copy the real work dirs and the ledger
+# 2. back up. The tar of /var/lib/hubd holds only the kb/base/domains SYMLINK, so also copy the real work dirs and the ledger
 B=/root/hubd-pre-work-import-$(date +%Y%m%d-%H%M%S); mkdir -p "$B"
 ( umask 077; tar --one-file-system -C /var/lib -cpf "$B/hubd-state.tar" hubd )
-for d in personal wolfpack; do mkdir -p "$B/work/$d"; cp -a /var/lib/wolfpack-hubd/kb/base/domains/$d/work/. "$B/work/$d/"; done   # cp follows the symlink
+for d in personal wolfpack; do mkdir -p "$B/work/$d"; cp -a /var/lib/hubd/kb/base/domains/$d/work/. "$B/work/$d/"; done   # cp follows the symlink
 ls "$B/work/wolfpack" | wc -l                                                          # expect ~484 (before import)
-# (the import also makes its own copy under /var/lib/wolfpack-hubd/backups/work-import-<stamp>/ before writing)
+# (the import also makes its own copy under /var/lib/hubd/backups/work-import-<stamp>/ before writing)
 
 # 3. dry run: writes nothing but the dropped-duplicates list
 $N work-import $ARGS --dry-run
@@ -244,19 +244,19 @@ systemctl start hubd
 
 # 6. checks
 systemctl is-active hubd; journalctl -u hubd -n 20 --no-pager
-wc -l /var/lib/wolfpack-hubd/ledger/work-events.jsonl      # 5 + 3824 = 3829 (+ seed events, if any)
-ls /var/lib/wolfpack-hubd/kb/base/domains/wolfpack/work/*.md | wc -l   # ~530 (484 + 46)
+wc -l /var/lib/hubd/ledger/work-events.jsonl      # 5 + 3824 = 3829 (+ seed events, if any)
+ls /var/lib/hubd/kb/base/domains/wolfpack/work/*.md | wc -l   # ~530 (484 + 46)
 # through the console/API: work-wolfpack-0HuY8Al is a shipped feature with its ~17 children; a PATCH (note/stage) to a formerly file-only item returns 200, not 404; the 38 items the legacy ledger deleted are not listed
 ```
 
 **Rollback** (only valid BEFORE hubd takes new writes; after that, writes made since would be lost). With hubd stopped:
 ```
 systemctl stop hubd
-ls /var/lib/wolfpack-hubd/backups                                   # the import's own backup: work-import-<stamp>/ (ledger/ + kb/base/domains/<d>/work/)
-S=/var/lib/wolfpack-hubd/backups/work-import-<stamp>                # fill in the stamp
-cp -p $S/ledger/work-events.jsonl /var/lib/wolfpack-hubd/ledger/work-events.jsonl                 # the pre-import ledger (5 events)
+ls /var/lib/hubd/backups                                   # the import's own backup: work-import-<stamp>/ (ledger/ + kb/base/domains/<d>/work/)
+S=/var/lib/hubd/backups/work-import-<stamp>                # fill in the stamp
+cp -p $S/ledger/work-events.jsonl /var/lib/hubd/ledger/work-events.jsonl                 # the pre-import ledger (5 events)
 for d in personal wolfpack; do
-  W=/var/lib/wolfpack-hubd/kb/base/domains/$d/work
+  W=/var/lib/hubd/kb/base/domains/$d/work
   cp -a "$B/work/$d/." "$W/"                                # restore replaced files (and anything else that was there)
   for f in "$W"/*.md; do [ -e "$B/work/$d/$(basename "$f")" ] || rm -v -- "$f"; done   # remove files the import ADDED (not in the pre-import copy)
 done
@@ -283,9 +283,9 @@ Env (`hubd.env.example`): `HUBD_CURATOR` (default 0), `HUBD_CURATOR_POLL_MS` (60
 - **Restart after a crash:** a lease left by the crashed hubd is cleared at once only when its pid is dead on this host. systemd normally restarts hubd with a new pid; the old lease is then dead-pid stale and taken. A lease from a LIVE other pid or from another hostname (a restored copy, a second hubd, a wolf sweep) blocks the start with `could not take the sweep lease` until it is 2 x the tick budget old (about 40 minutes), or until you remove `<data-dir>/kb/ops/contributions/.sweep-lease` by hand after checking nobody sweeps.
 - The lease covers the two kinds of SWEEP only. `kb reorg`, retire, split-fat and the sweep's tryRecoverAndRender are NOT covered: they take only the den-local KB lock and write the KB directly, bypassing `commitKb`. Do not run them against the hub's KB while the hub is live.
 - **Section rebuild is a hub command and needs no stop.** hubd must be running with the curator on; all commands run on the hub host as the hubd user and talk to `127.0.0.1` (they mint a short-lived console token in the data dir and revoke it afterwards):
-  1. `hubd rebuild preview <domain> --data-dir /var/lib/wolfpack-hubd --wait [--allow-kmeans-fallback ...]`: plans in the background (model + embedding calls, no KB lock, reads only) and writes `/var/lib/wolfpack-hubd/rebuild-plans/<domain>-<stamp>.json` plus the proposal `.md` beside it. Read the `.md`: it starts with the engine outcome. A section whose namer call failed is auto-titled and fails the preview (a `WARNING:` line heads the `.md`) unless `--allow-kmeans-fallback` is given; partitioner fallbacks to k-means are refused the same way. The plan JSON records the same under `engine`.
-  2. `hubd rebuild apply <planId> --data-dir /var/lib/wolfpack-hubd`: applies EXACTLY that plan under the hub's KB lock with the curator paused (no model calls; the API keeps answering; workers and the Mac mirror get a new KB revision). It refuses (409) if the domain's entries were added, removed or edited since the plan; It also refuses (409) a malformed plan file or one whose sections base changed (a reorg) since the plan. Give the preview's flag options to `apply` (or `--expect-flags`) and they are sent as the expected flags: a plan made with other flags is refused; with none, the plan's own flags are used. If a curator tick will not stop within its wait, apply answers 409 `busy`: retry. The embedding vectors for the new sections' centroids are warmed before the lock; the result says `centroids: "missing"` with a count when some were not cached. Apply keeps an extra copy of the domain in `/var/lib/wolfpack-hubd/rebuild-backups/<stamp>/` (newest 5; restore does NOT read it) and prints the restore command with the `stamp` the apply returned (the `commitRebuild` restore point).
-  3. `hubd rebuild restore <domain> <stamp> --data-dir /var/lib/wolfpack-hubd`: puts the entries' `section:` lines and the domain's sections back. Restore is exact for the entries and their `section:` lines; `_sections.json` is not byte-identical afterwards (member counts, the dirty flag and ordering may differ).
+  1. `hubd rebuild preview <domain> --data-dir /var/lib/hubd --wait [--allow-kmeans-fallback ...]`: plans in the background (model + embedding calls, no KB lock, reads only) and writes `/var/lib/hubd/rebuild-plans/<domain>-<stamp>.json` plus the proposal `.md` beside it. Read the `.md`: it starts with the engine outcome. A section whose namer call failed is auto-titled and fails the preview (a `WARNING:` line heads the `.md`) unless `--allow-kmeans-fallback` is given; partitioner fallbacks to k-means are refused the same way. The plan JSON records the same under `engine`.
+  2. `hubd rebuild apply <planId> --data-dir /var/lib/hubd`: applies EXACTLY that plan under the hub's KB lock with the curator paused (no model calls; the API keeps answering; workers and the Mac mirror get a new KB revision). It refuses (409) if the domain's entries were added, removed or edited since the plan; It also refuses (409) a malformed plan file or one whose sections base changed (a reorg) since the plan. Give the preview's flag options to `apply` (or `--expect-flags`) and they are sent as the expected flags: a plan made with other flags is refused; with none, the plan's own flags are used. If a curator tick will not stop within its wait, apply answers 409 `busy`: retry. The embedding vectors for the new sections' centroids are warmed before the lock; the result says `centroids: "missing"` with a count when some were not cached. Apply keeps an extra copy of the domain in `/var/lib/hubd/rebuild-backups/<stamp>/` (newest 5; restore does NOT read it) and prints the restore command with the `stamp` the apply returned (the `commitRebuild` restore point).
+  3. `hubd rebuild restore <domain> <stamp> --data-dir /var/lib/hubd`: puts the entries' `section:` lines and the domain's sections back. Restore is exact for the entries and their `section:` lines; `_sections.json` is not byte-identical afterwards (member counts, the dirty flag and ordering may differ).
   `hubd rebuild list` shows plans, preview jobs and restore points. The standalone `wolfpack-kb rebuild` (offline copies only) now refuses while the hub holds the curator lease or `run/kb-writer.lock` (held whenever hubd runs, curator on or off). The commit is synchronous file work: expect the hub to be unresponsive for the length of the write (a fraction of a second for ~1000 entries).
 - **Leftovers:** a crash can leave `.sweep-lease.<pid>.<hex>` and `.sweep-lease.takeover*` files in the lane directory. They are harmless (dotfiles are never read as contributions) and safe to delete; a stale `.sweep-lease.takeover` clears itself after 60 s.
 - **Shutdown:** `close()` stops the timer and refuses writes that would OPEN a new item (a new entry commit, a patch, a quarantine, a reject receipt, a duplicate move) while an item that already committed is allowed to finish (its ledger append, Delivered sync, receipt and `_processed` move), so a routine restart never leaves a live entry whose contribution is unseen. It waits up to 15 s (under `TimeoutStopSec=20`), and keeps the lease until that tick has ended.
@@ -293,12 +293,12 @@ Env (`hubd.env.example`): `HUBD_CURATOR` (default 0), `HUBD_CURATOR_POLL_MS` (60
 
 ### Cutover (owner steps on my-hub, in this order; first run for real 2026-11-05/06, ticket work-wolfpack-cd7SyRt)
 **Done on my-hub 2026-11-05/06; Dewey (user, home and wolf unit) was deleted 2026-11-06.** The steps below are the record of that cutover and mention Dewey's paths only as sources to copy from; they cannot be repeated now that his home is gone. Since then `setup.sh` / `install` no longer need or write any Dewey path, and a hubd release deploy replaces an old unit that still has `/home` binds and removes `curator-local.conf` / `work-writes.conf*` by itself (step 5 below is then automatic).
-`<dewey-wolf>` = Dewey's wolf user (my-hub: `wolf-W1hOrJ`). Check each write before the next. Before anything: `cp -a /etc/wolfpack/hubd.env /etc/wolfpack/hubd.env.bak-<date>`, `cp -a /var/lib/wolfpack-hubd/ledger /var/lib/wolfpack-hubd/ledger.bak-<date>` (hubd stopped for the copy, or accept a tiny race), and note the current drop-ins in `/etc/systemd/system/hubd.service.d/`.
+`<dewey-wolf>` = Dewey's wolf user (my-hub: `wolf-W1hOrJ`). Check each write before the next. Before anything: `cp -a /etc/wolfpack/hubd.env /etc/wolfpack/hubd.env.bak-<date>`, `cp -a /var/lib/hubd/ledger /var/lib/hubd/ledger.bak-<date>` (hubd stopped for the copy, or accept a tiny race), and note the current drop-ins in `/etc/systemd/system/hubd.service.d/`.
 
 1. Stop Dewey's sweep so only the hub sweeps: stop the librarian wolf's sweep timer (or the whole wolf) and any `kb sweep` cron. Let it finish its tick first (`ls /home/<dewey-wolf>/librarian/inbox/*/` must be empty or you accept those items staying for Dewey). Re-run the final `hubd kb-backfill` (contributions/entries/decisions) before any curator write.
-2. **Make the KB the hub's, as a real directory (not a symlink into Dewey's home).** `/var/lib/wolfpack-hubd/kb/base/domains` is a symlink to Dewey's tree and the unit binds it read-only. With hubd stopped:
+2. **Make the KB the hub's, as a real directory (not a symlink into Dewey's home).** `/var/lib/hubd/kb/base/domains` is a symlink to Dewey's tree and the unit binds it read-only. With hubd stopped:
    ```
-   cd /var/lib/wolfpack-hubd/kb/base
+   cd /var/lib/hubd/kb/base
    mv domains domains.dewey-link-<date>          # keep the symlink for rollback
    mkdir domains
    rsync -a /home/<dewey-wolf>/knowledge/base/domains/ domains/
@@ -307,15 +307,15 @@ Env (`hubd.env.example`): `HUBD_CURATOR` (default 0), `HUBD_CURATOR_POLL_MS` (60
    ```
 3. **Copy Dewey's section tree BEFORE enabling the curator.** Dewey's tree is `/home/<dewey-wolf>/den/kb/sections/_sections.json`; the curator reads `<dataDir>/sections/_sections.json`. If it is missing the curator starts with an empty tree, invents junk top-level sections named after entry summaries, and the domain `_digest.json` collapses.
    ```
-   install -d -o hubd -g hubd /var/lib/wolfpack-hubd/sections
-   install -o hubd -g hubd -m 640 /home/<dewey-wolf>/den/kb/sections/_sections.json /var/lib/wolfpack-hubd/sections/_sections.json
+   install -d -o hubd -g hubd /var/lib/hubd/sections
+   install -o hubd -g hubd -m 640 /home/<dewey-wolf>/den/kb/sections/_sections.json /var/lib/hubd/sections/_sections.json
    ```
-   Recovery if missed: `hubd kb-rehome --data-dir /var/lib/wolfpack-hubd --move <entryId>=<sectionId> ... --remove-section <id> ... [--apply]` (dry run by default; hubd MUST be stopped: it needs the KB writer lock and the sweep lease). Do the alias backfill (step 4) before any rehome.
+   Recovery if missed: `hubd kb-rehome --data-dir /var/lib/hubd --move <entryId>=<sectionId> ... --remove-section <id> ... [--apply]` (dry run by default; hubd MUST be stopped: it needs the KB writer lock and the sweep lease). Do the alias backfill (step 4) before any rehome.
 4. **Copy Dewey's topic links (aliases) and retire records.** The earlier `hubd kb-backfill` writes only contribution / entry_written / decision events. Without Dewey's `aliased` and `entry_retired` events a re-promoted topic is routed by similarity and can duplicate, and `_registry.md` renders empty alias lists. With hubd stopped and `ledger/` backed up (above):
    ```
    cp /home/<dewey-wolf>/den/kb/ledger/events.jsonl /root/dewey-events.<date>.jsonl
-   hubd kb-backfill --aliases --dewey-ledger /root/dewey-events.<date>.jsonl --data-dir /var/lib/wolfpack-hubd --dry-run
-   hubd kb-backfill --aliases --dewey-ledger /root/dewey-events.<date>.jsonl --data-dir /var/lib/wolfpack-hubd
+   hubd kb-backfill --aliases --dewey-ledger /root/dewey-events.<date>.jsonl --data-dir /var/lib/hubd --dry-run
+   hubd kb-backfill --aliases --dewey-ledger /root/dewey-events.<date>.jsonl --data-dir /var/lib/hubd
    ```
    It skips keys the hub curator already aliased and retires for entries the curator rewrote; idempotent. It must run BEFORE any kb-rehome (rehome's writes count as curator writes for the skip rule). The dry run will list alias targets with no file and no survivor (entries the owner retired): harmless. Other files in Dewey's `den/kb` (`sweep-attempts.json`, `split-cache.json`, `emitted*`, `work-links.jsonl`, vectors) need no copying.
 5. **Unit: remove ALL `/home` binds at once.** Removing only some of `BindReadOnlyPaths=` / `BindPaths=` / `ReadWritePaths=` into Dewey's home makes hubd fail with `226/NAMESPACE` ("Failed to set up mount namespacing: .../librarian/inbox: No such file or directory"). Use a drop-in (my-hub: `/etc/systemd/system/hubd.service.d/curator-local.conf`):
@@ -324,24 +324,24 @@ Env (`hubd.env.example`): `HUBD_CURATOR` (default 0), `HUBD_CURATOR_POLL_MS` (60
    BindReadOnlyPaths=
    BindPaths=
    ReadWritePaths=
-   ReadWritePaths=/var/lib/wolfpack-hubd
+   ReadWritePaths=/var/lib/hubd
    ```
    Disable the old work-writes drop-in by renaming it (e.g. `mv work-writes.conf work-writes.conf.off-<date>`; not `.conf~`). Then `systemctl daemon-reload` (do not restart yet).
-6. **Model access for user `hubd`, tested in the sandbox first.** Put a copy of Dewey's models.json at e.g. `/etc/wolfpack/curator-models.json` (`root:hubd`, 640). The Claude Agent SDK comes from the host's global install (`/usr/lib/node_modules/@anthropic-ai/claude-agent-sdk`); the sandbox must resolve it. Test with a transient unit carrying the same properties before touching the live hub (hubd stopped or on other paths; use the unit's `User=`, `EnvironmentFile=`, `ProtectHome`/`ProtectSystem` and `ReadWritePaths=/var/lib/wolfpack-hubd` as in `systemctl cat hubd`):
+6. **Model access for user `hubd`, tested in the sandbox first.** Put a copy of Dewey's models.json at e.g. `/etc/wolfpack/curator-models.json` (`root:hubd`, 640). The Claude Agent SDK comes from the host's global install (`/usr/lib/node_modules/@anthropic-ai/claude-agent-sdk`); the sandbox must resolve it. Test with a transient unit carrying the same properties before touching the live hub (hubd stopped or on other paths; use the unit's `User=`, `EnvironmentFile=`, `ProtectHome`/`ProtectSystem` and `ReadWritePaths=/var/lib/hubd` as in `systemctl cat hubd`):
    ```
-   systemd-run --wait --pipe -p User=hubd -p EnvironmentFile=/etc/wolfpack/hubd.env -p ProtectSystem=strict -p ProtectHome=yes -p ReadWritePaths=/var/lib/wolfpack-hubd \
+   systemd-run --wait --pipe -p User=hubd -p EnvironmentFile=/etc/wolfpack/hubd.env -p ProtectSystem=strict -p ProtectHome=yes -p ReadWritePaths=/var/lib/hubd \
      /bin/sh -c '<check>'
    ```
-   `<check>` covers: (a) `node -e "require.resolve(\"@anthropic-ai/claude-agent-sdk\")"` resolves (set `NODE_PATH=/usr/lib/node_modules` if needed); (b) Ollama embeddings: POST to `$HUBD_EMBED_URL` with `$HUBD_EMBED_MODEL` (`nomic-embed-text`) returns a 768-dim vector; (c) a one-shot haiku call through the SDK with `CLAUDE_CODE_OAUTH_TOKEN` succeeds; (d) `/var/lib/wolfpack-hubd/kb` and `sections` are writable. Check `RestrictAddressFamilies`/`SystemCallFilter` still allow the engine.
+   `<check>` covers: (a) `node -e "require.resolve(\"@anthropic-ai/claude-agent-sdk\")"` resolves (set `NODE_PATH=/usr/lib/node_modules` if needed); (b) Ollama embeddings: POST to `$HUBD_EMBED_URL` with `$HUBD_EMBED_MODEL` (`nomic-embed-text`) returns a 768-dim vector; (c) a one-shot haiku call through the SDK with `CLAUDE_CODE_OAUTH_TOKEN` succeeds; (d) `/var/lib/hubd/kb` and `sections` are writable. Check `RestrictAddressFamilies`/`SystemCallFilter` still allow the engine.
 7. **Env** in `/etc/wolfpack/hubd.env` (backup taken above; names only here): set `HUBD_CURATOR=1`, `HUBD_CURATOR_POLL_MS`, `HUBD_CURATOR_MODELS` (the path from step 6), `HUBD_EMBED_URL`, `HUBD_EMBED_MODEL`, `CLAUDE_CODE_OAUTH_TOKEN` (the subscription token; never echo it). REMOVE `HUBD_INBOX_ROOT` and `HUBD_RECEIPTS_ROOT` (startup refuses otherwise). Workers keep contributing over the link; files already in Dewey's inbox are NOT migrated (drain them first, step 1).
-8. Install the new bundle if not yet (`setup.sh install`), `systemctl restart hubd`. Check `systemctl status hubd`, `journalctl -u hubd -f` for `[curator]` lines, and `ls /var/lib/wolfpack-hubd/kb/ops/contributions/.sweep-lease`. **The first tick can take ~4 min** (cold vector cache); do not restart during it.
+8. Install the new bundle if not yet (`setup.sh install`), `systemctl restart hubd`. Check `systemctl status hubd`, `journalctl -u hubd -f` for `[curator]` lines, and `ls /var/lib/hubd/kb/ops/contributions/.sweep-lease`. **The first tick can take ~4 min** (cold vector cache); do not restart during it.
 9. Verify: push one test contribution (a worker `contribute`); see `sweep_started` -> `sweep_item` -> `sweep_finished` and `kb.changed` on `/v1/events`, the entry under `kb/base/domains/<d>/entries/`, the receipt in the worker, and the item (incoming, in progress, then decided) on `/v1/kb/activity` and the console's /kb-activity page, without any backfill. Re-compare per-domain entry counts and check `<domain>/_digest.json` still has the real section tree (no junk top-level sections) and `_registry.md` shows alias lists.
 
 **Roll back:** (all with hubd stopped where noted)
 1. `systemctl stop hubd`.
 2. Env: restore `/etc/wolfpack/hubd.env` from the backup (this also drops `HUBD_CURATOR=1` and restores the two lane vars).
 3. Unit: remove `curator-local.conf`, rename the old work-writes drop-in back, `systemctl daemon-reload`.
-4. KB: `cd /var/lib/wolfpack-hubd/kb/base; mv domains domains.hub-<date>; mv domains.dewey-link-<date> domains` (entries the curator wrote live only in `domains.hub-<date>`; copy back what you need).
+4. KB: `cd /var/lib/hubd/kb/base; mv domains domains.hub-<date>; mv domains.dewey-link-<date> domains` (entries the curator wrote live only in `domains.hub-<date>`; copy back what you need).
 5. Ledger: restore the backed-up `ledger/` dir (`mv ledger ledger.bad; cp -a ledger.bak-<date> ledger`). `sections/` may stay.
 6. `systemctl start hubd`; re-enable and start the Dewey wolf unit / sweep timer. If you only need to pause the curator without the full revert: set `HUBD_CURATOR=0`, restart hubd (the lease is removed on a clean stop; a stale one is ignored after 2 x the tick budget or when its pid is gone), restart Dewey's sweep; entries the curator wrote stay.
 

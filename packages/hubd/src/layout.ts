@@ -15,7 +15,7 @@ export function hubRoots(dataDir: string): KbRoots {
   return { kbBase: join(dataDir, "kb", "base"), opsRoot: join(dataDir, "kb", "ops"), denLocal: dataDir };
 }
 
-/** The lane directory name under the ops root (`<opsRoot>/contributions/<wolf>/`): my-hub's equivalent is `inbox`. */
+/** The lane directory name under the ops root (`<opsRoot>/contributions/<wolf>/`): the older librarian layout used `inbox`. */
 export const CONTRIBUTIONS_LANE = "contributions";
 
 /**

@@ -1,6 +1,6 @@
 /**
  * The host updater's state for the inventory (work-wolfpack-NqEVJAU): reads the status file scripts/auto-update.mjs writes
- * (WOLFPACK_AUTO_UPDATE_STATUS, default the default path) and maps it with the same code the console uses for its own machine, so a remote
+ * (WOLFPACK_AUTO_UPDATE_STATUS, default /var/lib/wolfpack-auto-update/status.json) and maps it with the same code the console uses for its own machine, so a remote
  * machine's card says what the local one says. A missing or unreadable file means "nothing to report".
  */
 import { readFileSync } from "node:fs";

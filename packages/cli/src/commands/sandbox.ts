@@ -5,7 +5,7 @@
  * wolfpack sandbox add-wolf <dev-root> <wolf> [--extensions k1,k2] [--den-extensions <dir>] [--librarian-state <den>]
  *
  * add-wolf --librarian-state <den> seeds the new wolf's <den>/kb (KB ledger, vectors, sections; no backups) from a real
- * librarian's den (read-only source, e.g. the den backup ~/wolves/my-hub/dewey/den), for a sandbox librarian.
+ * librarian's den (read-only source, e.g. the den backup ~/wolves/<host>/<wolf>/den), for a sandbox librarian.
  *
  * MIXED sources (the production-like dev sandbox): local den + local KB copy + the work ledger from a host.
  *   --den <dir>                local den to copy (read-only source)
@@ -105,9 +105,20 @@ export function syncthingFolderPaths(configXml: string): string[] {
  * (under the wolves root) and every Syncthing-synced folder.
  */
 export function protectedRoots(config: Pick<CliConfig, "wolvesRoot">, syncthingConfig = path.join(os.homedir(), "Library", "Application Support", "Syncthing", "config.xml")): string[] {
-  // Host mirror dirs under the wolves root: WOLFPACK_PROTECTED_HOST_DIRS (comma list), default "my-hub".
-  const hostDirs = (process.env.WOLFPACK_PROTECTED_HOST_DIRS ?? "my-hub").split(",").map((d) => d.trim()).filter(Boolean);
-  const roots = ["knowledge", "librarian", "local", ...hostDirs].map((d) => path.join(config.wolvesRoot, d));
+  // Host mirror dirs under the wolves root: every existing directory there that is not a sandbox (a sandbox has a
+  // snapshot.json), plus the optional WOLFPACK_PROTECTED_HOST_DIRS comma list (plain directory names only).
+  const hostDirs = new Set<string>();
+  try {
+    for (const e of fs.readdirSync(config.wolvesRoot, { withFileTypes: true })) {
+      if (e.isDirectory() && !fs.existsSync(path.join(config.wolvesRoot, e.name, "snapshot.json"))) hostDirs.add(e.name);
+    }
+  } catch {
+    /* no wolves root here */
+  }
+  for (const d of (process.env.WOLFPACK_PROTECTED_HOST_DIRS ?? "").split(",").map((x) => x.trim())) {
+    if (d && d !== ".." && d !== "." && !d.includes("/") && !d.includes("\\") && !path.isAbsolute(d)) hostDirs.add(d);
+  }
+  const roots = [...new Set(["knowledge", "librarian", "local", ...hostDirs])].map((d) => path.join(config.wolvesRoot, d));
   try {
     roots.push(...syncthingFolderPaths(fs.readFileSync(syncthingConfig, "utf8")));
   } catch {

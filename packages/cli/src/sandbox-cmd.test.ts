@@ -143,8 +143,28 @@ describe("mixed sources (production-like dev sandbox)", () => {
     const cfg = path.join(tmp, "config.xml");
     fs.writeFileSync(cfg, xml);
     const roots = protectedRoots({ wolvesRoot: "/w" }, cfg);
-    expect(roots).toEqual(expect.arrayContaining(["/w/knowledge", "/w/librarian", "/w/local", "/w/my-hub", "/home/dev/wolves/knowledge/base/domains/wolfpack"]));
-    expect(protectedRoots({ wolvesRoot: "/w" }, path.join(tmp, "missing.xml"))).toHaveLength(4);
+    expect(roots).toEqual(expect.arrayContaining(["/w/knowledge", "/w/librarian", "/w/local", "/home/dev/wolves/knowledge/base/domains/wolfpack"]));
+    expect(protectedRoots({ wolvesRoot: "/w" }, path.join(tmp, "missing.xml"))).toHaveLength(3);
+  });
+
+  it("protectedRoots protects every existing non-sandbox dir under the wolves root without any env, and skips sandbox dirs", () => {
+    const wr = path.join(tmp, "wolves");
+    fs.mkdirSync(path.join(wr, "some-host"), { recursive: true });
+    put(path.join(wr, "a-sandbox", "snapshot.json"), "{}");
+    const roots = protectedRoots({ wolvesRoot: wr }, path.join(tmp, "missing.xml"));
+    expect(roots).toContain(path.join(wr, "some-host"));
+    expect(roots).not.toContain(path.join(wr, "a-sandbox"));
+  });
+
+  it("WOLFPACK_PROTECTED_HOST_DIRS adds trimmed extra dirs and rejects absolute, slash and .. entries", () => {
+    const prev = process.env.WOLFPACK_PROTECTED_HOST_DIRS;
+    process.env.WOLFPACK_PROTECTED_HOST_DIRS = " extra-host , ../escape, /abs, a/b, .., ";
+    try {
+      const roots = protectedRoots({ wolvesRoot: "/w" }, path.join(tmp, "missing.xml"));
+      expect(roots).toEqual(["/w/knowledge", "/w/librarian", "/w/local", "/w/extra-host"]);
+    } finally {
+      if (prev === undefined) delete process.env.WOLFPACK_PROTECTED_HOST_DIRS; else process.env.WOLFPACK_PROTECTED_HOST_DIRS = prev;
+    }
   });
 
   it("mixedSnapshotSource: the ledger/items are the only remote part; den, KB and ops stay local", () => {

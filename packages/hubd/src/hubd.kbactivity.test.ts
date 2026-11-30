@@ -170,7 +170,7 @@ describe("GET /v1/kb/activity", () => {
     expect(out).not.toContain("/home");
     expect(out).not.toContain("stack");
     expect(out).toContain("kb-1.md");
-    expect(safeError("failed at /var/lib/wolfpack-hubd/secret-dir/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")).toContain("<path>");
+    expect(safeError("failed at /var/lib/hubd/secret-dir/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")).toContain("<path>");
   });
 
   it("generatedAt follows the injected clock", () => {

@@ -13,7 +13,7 @@ import {
   type KbRoots,
 } from "../shared/index.js";
 
-/** The lane directory (under the ops root) holding `<wolf>/*.md`: my-hub's `inbox`; hubd's is `contributions`. */
+/** The lane directory (under the ops root) holding `<wolf>/*.md`: the older librarian layout's `inbox`; hubd's is `contributions`. */
 export interface LaneOptions {
   lane?: string;
 }

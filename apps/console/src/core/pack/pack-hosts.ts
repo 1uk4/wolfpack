@@ -14,7 +14,7 @@
  * A map host no live link runs on still gets a card with its facts, marked not checked from here.
  */
 import type { HealthLink, HealthSnapshotView, InventoryRowView, InventoryState } from "./pack-health-view.ts";
-import { PACK_MAP, type PackMapHost } from "./pack-map.ts";
+import { packMap, type PackMapHost } from "./pack-map.ts";
 
 export interface HostInfo {
 	id: string;
@@ -51,10 +51,10 @@ export function parseHostLabels(raw: string | undefined): Map<string, string> {
 }
 
 /** The map host named exactly `name` (normalised as a host id), or null. */
-const mapByName = (name: string): PackMapHost | null => PACK_MAP.find((h) => hostId(h.host) === hostId(name)) ?? null;
-const mapHost = (name: string): PackMapHost | null => PACK_MAP.find((h) => h.host === name) ?? null;
+const mapByName = (name: string): PackMapHost | null => packMap().find((h) => hostId(h.host) === hostId(name)) ?? null;
+const mapHost = (name: string): PackMapHost | null => packMap().find((h) => h.host === name) ?? null;
 /** The map host that runs hubd (pack-map.ts services). */
-const hubMapHost = (): PackMapHost | null => PACK_MAP.find((h) => h.services.some((s) => s.name === "hubd")) ?? null;
+const hubMapHost = (): PackMapHost | null => packMap().find((h) => h.services.some((s) => s.name === "hubd")) ?? null;
 
 /** The friendly name of a host: an override, else a map host's name when the id is exactly it, else "Mac" for this console on darwin, else the id. */
 export function hostLabel(id: string, o: { isThisConsole: boolean; platform?: string }, overrides: Map<string, string> = new Map()): string {
@@ -156,7 +156,7 @@ export function groupByHost(snapshot: HealthSnapshotView): HostCard[] {
 	const rank = (c: HostCard) => (c.console ? 0 : hubHost && c.id === hostOf(hubHost) ? 1 : 2);
 	const live = [...cards.values()].sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label));
 	const used = new Set(live.map((c) => c.facts?.host));
-	const mapOnly: HostCard[] = PACK_MAP.filter((h) => !used.has(h.host))
+	const mapOnly: HostCard[] = packMap().filter((h) => !used.has(h.host))
 		.map((h) => ({ id: h.host.toLowerCase(), label: h.host, checked: false, console: false, facts: h, hub: null, workerds: [], wolves: [], inventory: [] }))
 		.sort((a, b) => a.label.localeCompare(b.label));
 	return [...live, ...mapOnly];

@@ -34,6 +34,7 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -408,7 +409,7 @@ async function locked(o, now, log, base) {
  * reinstalls it; only a newer release (or --clear-failed) lifts the hold. `currentVersion(unit)` reads that version (after the swap it is
  * the `previous` release). Takes the run lock; returns false when another run holds it or the unit/version is unknown.
  */
-export function holdUnits({ statusFile, lockFile, units, component, currentVersion, host = "my-hub", now = () => new Date() }) {
+export function holdUnits({ statusFile, lockFile, units, component, currentVersion, env = process.env, host = updateHost(env), now = () => new Date() }) {
 	const release = acquireLock(lockFile);
 	if (!release) return false;
 	try {
@@ -588,6 +589,11 @@ export function systemdTimerEnabled(r) {
 	return null;
 }
 
+/** The name this host goes by in the status file: WOLFPACK_AUTO_UPDATE_HOST, else the short OS hostname. */
+export function updateHost(env = process.env) {
+	return env.WOLFPACK_AUTO_UPDATE_HOST?.trim() || os.hostname().split(".")[0].toLowerCase();
+}
+
 export function exitCodeFor(result, manual) {
 	if (result === "failed" || result === "manifest-error") return 1;
 	if (manual && result === "disabled") return 3;
@@ -611,7 +617,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
 		const sub = readSubscription(paths.subscriptionFile) ?? { channel: "stable", mode: undefined };
 		const oi = flags.indexOf("--only");
 		const { result } = await runAutoUpdate({
-			host: env.WOLFPACK_AUTO_UPDATE_HOST || "my-hub",
+			host: updateHost(env),
 			units: sfoUnits(env),
 			...paths,
 			enabled: env.WOLFPACK_AUTO_UPDATE === "1",

@@ -30,12 +30,16 @@ export interface PackMapHost {
 	backups: string;
 }
 
-/** The server host that runs hubd, as the pack names it: WOLFPACK_PACK_HUB_HOST (set it to the machine name the hub reports), else "my-hub". */
-const HUB_HOST = process.env.WOLFPACK_PACK_HUB_HOST?.trim() || "my-hub";
-
-export const PACK_MAP: PackMapHost[] = [
+/**
+ * The map, built per call so WOLFPACK_PACK_HUB_HOST is read at runtime (never at import or build). The server host that runs hubd
+ * takes that name (set it to the machine name the hub reports); unset, "my-hub". The hub rule in pack-hosts.ts moves the hubd
+ * link's card onto this host whatever name the hub reports, so the var only names the card.
+ */
+export function packMap(env: Record<string, string | undefined> = process.env): PackMapHost[] {
+	const hubHost = env.WOLFPACK_PACK_HUB_HOST?.trim() || "my-hub";
+	return [
 	{
-		host: HUB_HOST,
+		host: hubHost,
 		services: [
 			{ name: "hubd", at: "tailnet :3150", what: "the hub: registry, tokens, work ledger, KB curator" },
 			{ name: "console", at: "127.0.0.1:3200 (tailscale serve /)", what: "this console" },
@@ -65,4 +69,5 @@ export const PACK_MAP: PackMapHost[] = [
 		],
 		backups: "dens via Syncthing (den backups only; docs/architecture.md)",
 	},
-];
+	];
+}

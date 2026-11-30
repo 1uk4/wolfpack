@@ -51,8 +51,8 @@ describe("A main wolf prompt", () => {
     put("ws/AGENTS.md", "WORKSPACE AGENTS FIXTURE");
     put("ws/CLAUDE.md", "WORKSPACE CLAUDE FIXTURE");
     put("den/skills/demo/SKILL.md", "---\nname: demo\ndescription: A demo skill\n---\n\nSkill body.\n");
-    put("ops-reference.md", "ops");
-    process.env.WOLFPACK_OPS_REF = join(tmp, "ops-reference.md");
+    put("ops.md", "ops");
+    process.env.WOLFPACK_OPS_REF = join(tmp, "ops.md");
     try {
       const ctx = composeProjectContext({ name: "fixture-wolf", domains: ["alpha", "beta"], cwd: join(tmp, "ws"), den: join(tmp, "den"), home: tmp, wolfHome: join(tmp, "wolf") });
       const blocks = ctx.blocks.map((b) => `===== BLOCK ${b.id} (${b.label}; source: ${b.source}) =====\n${b.text}`).join("\n\n");

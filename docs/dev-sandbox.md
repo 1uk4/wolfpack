@@ -5,11 +5,11 @@ durable wolves there run **exactly like production, fully sandboxed**:
 
 | wolf | role | what it does |
 |---|---|---|
-| `1uk4-dev` | the durable twin of 1uk4 | memory on; real work items; your real den; `promote` emits contributions |
-| `dewey-dev` | a dev librarian (`memory.librarian: true`) | sweeps `1uk4-dev`'s inbox on a 1-minute timer into the **KB copy**; chat with it and use `kb_status`, `kb_inbox`, `kb_sweep_start`, `kb_sweep_status`, ... |
+| `howler-dev` | the durable twin of howler | memory on; real work items; your real den; `promote` emits contributions |
+| `dewey-dev` | a dev librarian (`memory.librarian: true`) | sweeps `howler-dev`'s inbox on a 1-minute timer into the **KB copy**; chat with it and use `kb_status`, `kb_inbox`, `kb_sweep_start`, `kb_sweep_status`, ... |
 
-The loop closes locally: `1uk4-dev` talks, `consolidate`, `promote` (contribution lands in `ops/inbox/1uk4-dev/`), then
-`dewey-dev` sweeps it into `kb-base/` and writes `ops/receipts/1uk4-dev/<topic>-<hash>.md`, and the next promote (or a
+The loop closes locally: `howler-dev` talks, `consolidate`, `promote` (contribution lands in `ops/inbox/howler-dev/`), then
+`dewey-dev` sweeps it into `kb-base/` and writes `ops/receipts/howler-dev/<topic>-<hash>.md`, and the next promote (or a
 restart) runs `reconcileDen`, which archives the absorbed den topic into `memory/archive/`.
 
 ## Layout: one shared root, `~/wolves/dev/sandbox`
@@ -20,7 +20,7 @@ sandbox/
   ledger/work-events.jsonl ONE ledger copy      \  served by ONE local work server
   base/domains/<d>/work/*.md  work item files   /  (loopback, token in run/work-server.json, mode 0600)
   kb-base/                 COPY of the KB base  -> KB_BASE   (Dewey writes here; no work/ dirs: the work server owns them)
-  ops/{inbox,receipts,parked}/<wolf>/             -> KB_OPS    (lanes are named by wolf NAME: 1uk4-dev, dewey-dev)
+  ops/{inbox,receipts,parked}/<wolf>/             -> KB_OPS    (lanes are named by wolf NAME: howler-dev, dewey-dev)
   dens/<wolf>/             a separate den per wolf -> WOLF_DEN; den-local KB state at dens/<wolf>/kb (KB_DEN_LOCAL)
   run/work-server.{json,lock}  the single writer's run file + lock
   .staging-*/ .replaced-*/     snapshot working dirs (see "Refreshing")
@@ -30,7 +30,7 @@ A single-wolf root (`den/` instead of `dens/<wolf>`, no `kb-base/`) still works:
 when `dens/` exists, and sets `KB_BASE` only when `kb-base/` exists (otherwise `KB_BASE` stays ambient and read-only, and a
 librarian is refused).
 
-`~/wolves/dev/{1uk4-dev,dewey-dev}/wolf.yaml` point at it with `sandbox: {root: ~/wolves/dev/sandbox}`. `1uk4-dev` has
+`~/wolves/dev/{howler-dev,dewey-dev}/wolf.yaml` point at it with `sandbox: {root: ~/wolves/dev/sandbox}`. `howler-dev` has
 `extensions: [memory]`, the three real domains (`personal`, `snapjack`, `wolfpack`), `memory.defaultDomain: wolfpack` and
 pi's consolidation defaults (trigger hybrid, 4h; threshold 20000, poolTarget 10000). `dewey-dev` is the same plus
 `memory.librarian: true` and `sweepInterval: 1m`. The bundles in `dens/<wolf>/extensions/` are built from this checkout by
@@ -55,7 +55,7 @@ pi's consolidation defaults (trigger hybrid, 4h; threshold 20000, poolTarget 100
   server runs.
 * **The remote part is read-only by construction** (below).
 
-## What `1uk4-dev` copies from 1uk4's den (pi den -> durable)
+## What `howler-dev` copies from howler's den (pi den -> durable)
 
 Compatible as-is: `memory/topics` + `memory/archive` (same frontmatter: `id/title/summary/updated/absorbed_into`),
 `kb/` den-local state (`emitted.json`, `distill/`, ledgers; durable's `denLocal` is `<den>/kb`, the same place), `usage/`.
@@ -69,15 +69,15 @@ anyway (`crawls/`, `viz/`, `stale-*`).
 
 ```sh
 # 1. one-time: the sandbox from local sources (den + KB copy are local; the ledger stand-in is an empty local dir)
-wolfpack sandbox snapshot 1uk4-dev --dev-root ~/wolves/dev/sandbox --shared --extensions memory \
-  --den ~/wolves/local/1uk4/den --kb-base ~/wolves/knowledge/base --work-from <dir-with-ledger/work-events.jsonl>
+wolfpack sandbox snapshot howler-dev --dev-root ~/wolves/dev/sandbox --shared --extensions memory \
+  --den ~/wolves/local/howler/den --kb-base ~/wolves/knowledge/base --work-from <dir-with-ledger/work-events.jsonl>
 wolfpack sandbox add-wolf ~/wolves/dev/sandbox dewey-dev --extensions memory \
   --librarian-state ~/wolves/my-hub/dewey/den      # seeds dewey-dev's KB ledger/vectors/sections (read-only source)
 
 # 2. the real work items: ONLY the ledger + work .md files come from my-hub (stop the dev stack first)
-wolfpack sandbox snapshot 1uk4-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --print-plan  # prints, contacts nothing
-wolfpack sandbox snapshot 1uk4-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --dry-run     # rsync -n: lists files
-wolfpack sandbox snapshot 1uk4-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --yes         # the real pull
+wolfpack sandbox snapshot howler-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --print-plan  # prints, contacts nothing
+wolfpack sandbox snapshot howler-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --dry-run     # rsync -n: lists files
+wolfpack sandbox snapshot howler-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --yes         # the real pull
 ```
 
 `--refresh-work` re-pulls just the ledger and item files; dens, ops lanes and the KB copy (with Dewey's entries) stay. The
@@ -163,7 +163,7 @@ wolfpack preview off             # stop the console
 - **The picker** (the numbered list only when there is no terminal) has one line per worktree: the branch without `feat/` cut to its
   id and two words (`yu741qH-floating-chat…`), then the folder name; a worker's copy shows as `detach-chat (worker)`. The
   highlighted row's hint is the path. The current console's worktree is `active` and first, then the worktree you are in, then
-  the newest commit. `stable`, the main checkout, detached heads and branches already merged into `wolf/1uk4` or `stable` with no
+  the newest commit. `stable`, the main checkout, detached heads and branches already merged into `wolf/<wolf>` or `stable` with no
   edits are hidden; "Show all worktrees…" lists them. The runtime checkout (`~/wolves/local/runtime/wolfpack`) is never offered.
 - **A name** picks directly: an exact match on the folder or branch (with or without `feat/`) wins, else a substring. An ambiguous
   name lists the matches and exits 1; no match says so (a git ref with no worktree still previews the old way, see below).

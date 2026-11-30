@@ -28,7 +28,7 @@ One thin slice across features 1, 2, 3 and 6:
 3. workerd direct mode: one durable wolf, submit/stream/steer/abort/reconnect proven headless (spike first).
 4. One real chat window: mock swapped for the SDK against local workerd, plus a minimal ask card.
 
-Done when a real conversation with a durable 1uk4 in the console replaces one pi TUI session. No hub, no Work API, no cards beyond ask.
+Done when a real conversation with a durable howler in the console replaces one pi TUI session. No hub, no Work API, no cards beyond ask.
 
 ## Branch policy: two buckets
 

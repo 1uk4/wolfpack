@@ -6,7 +6,7 @@ Current state only. Anything not yet built is under **Planned** and says so. Rat
 
 **Pack → host → wolf → thread.**
 
-- A *pack* is the set of wolves (hal, dewey, 1uk4).
+- A *pack* is the set of wolves (alpha, dewey, howler).
 - A *host* is a machine running wolves. Hosts are attributes of a wolf, never URL path segments.
 - A *wolf* is a long-lived agent, keyed by name.
 - A *thread* is one conversation of a wolf. Kinds: `home`, `feature`, `subagent`, `process` (`ThreadKind` in `packages/client/src/types.ts`).

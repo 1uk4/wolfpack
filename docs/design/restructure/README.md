@@ -47,7 +47,9 @@ Bare bones first. Each step follows the one before it.
 | 8 | Memory | draft settled |
 | 9 | Knowledge | draft settled |
 | 10 | Usage | draft settled |
-| 11 | Graph, then console | in design |
+| 11 | Graph | draft settled |
+| 12 | Activity | draft settled |
+| 13 | Console split | in design |
 
 ## Files
 
@@ -61,4 +63,6 @@ Bare bones first. Each step follows the one before it.
 - `08-memory.md`: memory, filing, graduation and the KB contract (draft settled).
 - `09-knowledge.md`: the KB store, curator, search and management (draft settled).
 - `10-usage.md`: usage recording, prices, filters and budgets (draft settled).
+- `11-graph.md`: the live pack graph (draft settled).
+- `12-activity.md`: activity history (draft settled).
 - `current-api.md`: snapshot of today's API, for reference.

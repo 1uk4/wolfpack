@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { flatten, flattenExitCode } from "./flatten.js";
+import { flatten, flattenExitCode, flattenGuard, formatFlatten } from "./flatten.js";
 
 let dir: string, kb: string, tree: string;
 const entry = (id: string, section?: string) => `---\nid: ${id}\ntitle: ${id}\n${section ? `section: ${section}\n` : ""}---\n\nbody of ${id}\n`;
@@ -68,9 +68,13 @@ describe("kb flatten", () => {
     expect(r.report.domains[0]!.unplaced).toEqual(["e3", "e4"]); // recorded, not dropped
 
     const treeBytes = readFileSync(tree, "utf-8"), files = readdirSync(join(dir, "sections")).sort();
-    const again = flatten({ kbBase: kb, sectionsPath: tree, apply: true, allowUnplaced: true });
+    const again = flatten({ kbBase: kb, sectionsPath: tree, apply: true }); // unplaced entries are recorded, yet a rerun is a clean no-op
     expect(again.alreadyFlat).toBe(true);
     expect(again.applied).toBe(false);
+    expect(again.violations).toEqual([]);
+    expect(flattenExitCode(again)).toBe(0);
+    expect(flattenExitCode(flatten({ kbBase: kb, sectionsPath: tree }))).toBe(0); // dry run on the flat tree: nothing to decide
+    expect(formatFlatten(again, true)).not.toMatch(/NOT SAFE/);
     expect(readFileSync(tree, "utf-8")).toBe(treeBytes);
     expect(readdirSync(join(dir, "sections")).sort()).toEqual(files); // no second backup
   });
@@ -103,7 +107,7 @@ describe("kb flatten", () => {
       const before = readFileSync(tree, "utf-8");
       const liveHub = () => "a running hubd holds the KB (curator lease, pid 42 on sfo-01)";
       const r = flatten({ kbBase: kb, sectionsPath: tree, apply: true, liveHub });
-      expect(r.violations.join("\n")).toMatch(/refusing --apply: a running hubd holds the KB.*stop hubd or pause the curator first/);
+      expect(r.violations.join("\n")).toMatch(/refusing --apply: a running hubd holds the KB.*stop hubd first \(pausing the curator is not enough: hubd holds kb-writer\.lock while running\)/);
       expect(readFileSync(tree, "utf-8")).toBe(before);
       expect(readdirSync(join(dir, "sections"))).toEqual(["_sections.json"]);
       const forced = flatten({ kbBase: kb, sectionsPath: tree, apply: true, liveHub, force: true });
@@ -132,5 +136,39 @@ describe("kb flatten", () => {
       expect(() => flatten({ kbBase: kb, sectionsPath: tree })).toThrow(/is not valid JSON.*nothing was changed/);
       expect(readFileSync(tree, "utf-8")).toBe("{ not json");
     });
+  });
+});
+
+describe("flatten live-hub guard paths", () => {
+  const base = { sectionsGiven: true, apply: true, force: false, opsRoot: "/ops", defaultDenLocal: "/den/kb" };
+  const snap = "/snap/sections/_sections.json";
+  const mk = () => { const d = mkdtempSync(join(tmpdir(), "guard-")); mkdirSync(join(d, "sections"), { recursive: true }); return d; };
+
+  it("--sections derives the den-local dir the lock is checked in, and names the lock and lease dirs", () => {
+    const g = flattenGuard({ ...base, sectionsPath: snap });
+    expect(g.denLocal).toBe("/snap");
+    expect(g.lockPath).toBe("/snap/run/kb-writer.lock");
+    expect(g.leaseDirs).toEqual(["/ops/inbox", "/ops/contributions"]);
+  });
+
+  it("a KB_DEN_LOCAL that disagrees with --sections refuses apply naming both, unless force", () => {
+    const g = flattenGuard({ ...base, sectionsPath: snap, envDenLocal: "/other" });
+    expect(g.refusals.join("\n")).toMatch(/KB_DEN_LOCAL \(\/other\).*\/snap/);
+    expect(flattenGuard({ ...base, force: true, sectionsPath: snap, envDenLocal: "/other" }).refusals).toEqual([]);
+    expect(flattenGuard({ ...base, apply: false, sectionsPath: snap, envDenLocal: "/other" }).refusals).toEqual([]);
+    expect(flattenGuard({ ...base, sectionsPath: snap, envDenLocal: "/snap" }).refusals).toEqual([]);
+  });
+
+  it("apply refuses when the den-local dir has no run/ and the tree is not at <denLocal>/sections/_sections.json", () => {
+    const d = mk();
+    try {
+      const odd = join(d, "sections", "copy.json");
+      expect(flattenGuard({ ...base, sectionsPath: odd }).refusals.join("\n")).toMatch(/no run\/ dir/);
+      expect(flattenGuard({ ...base, sectionsPath: join(d, "sections", "_sections.json") }).refusals).toEqual([]);
+      mkdirSync(join(d, "run"));
+      expect(flattenGuard({ ...base, sectionsPath: odd }).refusals).toEqual([]);
+      rmSync(join(d, "run"), { recursive: true });
+      expect(flattenGuard({ ...base, force: true, sectionsPath: odd }).refusals).toEqual([]);
+    } finally { rmSync(d, { recursive: true, force: true }); }
   });
 });

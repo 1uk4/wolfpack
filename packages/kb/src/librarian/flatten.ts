@@ -6,7 +6,7 @@
  */
 import { constants, copyFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { atomicWrite, parseFrontmatter } from "@wolfpack/engine";
 
 export interface FlattenDomainReport {
@@ -49,11 +49,57 @@ export interface FlattenOptions {
   liveHub?: () => string | null;
   /** Seam for the concurrency check: runs after the backup, right before the tree file is re-checked and written. */
   onBeforeWrite?: () => void;
+  /** The lock file and lease dirs the live-hub check looks at; copied into the result so the operator can see them. */
+  checked?: { lockPath: string; leaseDirs: string[] };
+}
+
+export interface FlattenGuardInput {
+  sectionsPath: string;
+  /** True when --sections was passed: the den-local dir is then derived from it. */
+  sectionsGiven: boolean;
+  /** KB_DEN_LOCAL, when set. */
+  envDenLocal?: string;
+  /** The den's kb dir, used when neither --sections nor KB_DEN_LOCAL says otherwise. */
+  defaultDenLocal: string;
+  opsRoot?: string;
+  apply: boolean;
+  force: boolean;
+}
+export interface FlattenGuard {
+  denLocal: string;
+  lockPath: string;
+  leaseDirs: string[];
+  /** Reasons the live-hub check cannot be trusted (apply without force only): the CLI refuses on any. */
+  refusals: string[];
+}
+
+/** Where the live-hub check looks, and whether those paths can be trusted to be the hub's. */
+export function flattenGuard(i: FlattenGuardInput): FlattenGuard {
+  const sectionsPath = resolve(i.sectionsPath);
+  const env = i.envDenLocal ? resolve(i.envDenLocal) : undefined;
+  const derived = i.sectionsGiven ? dirname(dirname(sectionsPath)) : undefined;
+  const denLocal = derived ?? env ?? resolve(i.defaultDenLocal);
+  const refusals: string[] = [];
+  if (i.apply && !i.force) {
+    if (derived && env && env !== derived) refusals.push(`KB_DEN_LOCAL (${env}) and --sections (${sectionsPath}, den-local ${derived}) point at different places`);
+    if (!existsSync(join(denLocal, "run")) && sectionsPath !== join(denLocal, "sections", "_sections.json")) {
+      refusals.push(`${denLocal} has no run/ dir and the tree is not at ${join(denLocal, "sections", "_sections.json")}: the kb-writer.lock check would look at the wrong place`);
+    }
+    if (!i.opsRoot) refusals.push("KB_OPS is not set, so the curator lease cannot be checked");
+  }
+  return {
+    denLocal,
+    lockPath: join(denLocal, "run", "kb-writer.lock"),
+    leaseDirs: i.opsRoot ? [join(resolve(i.opsRoot), "inbox"), join(resolve(i.opsRoot), "contributions")] : [],
+    refusals,
+  };
 }
 export interface FlattenResult {
   report: FlattenReport;
   applied: boolean;
   alreadyFlat: boolean;
+  /** The lock file and lease dirs the live-hub check looked at. */
+  checked?: { lockPath: string; leaseDirs: string[] };
   backupPath?: string;
   entryFilesUnchanged?: { unchanged: number; total: number };
   /** Problems that make the run a failure (exit 1). */
@@ -65,7 +111,7 @@ export interface FlattenResult {
 /** The process exit code for a result: 1 for a violation, 2 for a dry run that found blockers, else 0. */
 export function flattenExitCode(r: FlattenResult): number {
   if (r.violations.length) return 1;
-  if (!r.applied && r.blockers.length) return 2;
+  if (!r.applied && !r.alreadyFlat && r.blockers.length) return 2;
   return 0;
 }
 
@@ -195,17 +241,17 @@ export function flatten(opts: FlattenOptions): FlattenResult {
     if (d.unplaced.length) blockers.push(`${d.domain}: ${d.unplaced.length} unplaced entr${d.unplaced.length === 1 ? "y" : "ies"} (in no section after apply)`);
     if (d.unparseable.length) blockers.push(`${d.domain}: ${d.unparseable.length} unparseable entr${d.unparseable.length === 1 ? "y" : "ies"}`);
   }
-  const res: FlattenResult = { report, applied: false, alreadyFlat, violations: [], blockers };
+  const res: FlattenResult = { report, applied: false, alreadyFlat, violations: [], blockers, ...(opts.checked ? { checked: opts.checked } : {}) };
   if (!opts.apply) return res;
   if (!opts.force) {
     const live = opts.liveHub?.();
-    if (live) { res.violations.push(`refusing --apply: ${live}; stop hubd or pause the curator first (--force overrides)`); return res; }
+    if (live) { res.violations.push(`refusing --apply: ${live}; stop hubd first (pausing the curator is not enough: hubd holds kb-writer.lock while running) (--force overrides)`); return res; }
   }
+  if (alreadyFlat) return res; // a rerun is a no-op even with unplaced entries recorded
   if (blockers.length && !opts.allowUnplaced) {
     res.violations.push(`refusing --apply: ${blockers.join("; ")} (resolve them, or pass --allow-unplaced to apply anyway)`);
     return res;
   }
-  if (alreadyFlat) return res;
 
   const before = hashEntryFiles(opts.kbBase);
   const stamp = (opts.now?.() ?? new Date()).toISOString().replace(/[:.]/g, "-");
@@ -257,14 +303,15 @@ export function formatFlatten(r: FlattenResult, apply: boolean): string {
     const s = d.shape;
     L.push(`  tree: ${s.sections} sections (${s.withEntryIds} with entryIds, ${s.withoutEntryIds} without); ${s.emptySections.length} empty, ${s.untitledSections.length} untitled, ${s.danglingEntryIds.length} dangling ids, ${s.idsInTwoSections.length} ids in two sections, ${s.missingSectionRefs.length} entries naming a missing section, ${s.noSectionLine.length} with no section: line`);
   }
+  if (r.checked) L.push(`live-hub check: lock ${r.checked.lockPath}; lease dirs ${r.checked.leaseDirs.join(", ") || "(none: KB_OPS unset)"}`);
   if (r.alreadyFlat) L.push("already flat: nothing to change");
   else if (!r.applied) L.push(`${r.report.sectionsToChange} section(s) would change; dry run, nothing written (--apply to write)`);
   if (r.applied) {
     L.push(`backup: ${r.backupPath}`);
     L.push(`applied: tree written; entry files unchanged: ${r.entryFilesUnchanged!.unchanged}/${r.entryFilesUnchanged!.total}`);
   }
-  if (!apply && r.blockers.length) L.push(`NOT SAFE TO APPLY (dry run exits 2): ${r.blockers.join("; ")}`);
-  if (!apply && !r.alreadyFlat) L.push("before --apply: stop hubd or pause the curator first");
+  if (!apply && !r.alreadyFlat && r.blockers.length) L.push(`NOT SAFE TO APPLY (dry run exits 2): ${r.blockers.join("; ")}`);
+  if (!apply && !r.alreadyFlat) L.push("before --apply: stop hubd first (pausing the curator is not enough: hubd holds kb-writer.lock while running)");
   for (const v of r.violations) L.push(`VIOLATION: ${v}`);
   return L.join("\n");
 }

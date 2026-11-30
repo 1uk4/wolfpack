@@ -45,7 +45,7 @@
  */
 import { join, resolve, dirname } from "node:path";
 import { rmSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { flatten, flattenExitCode, formatFlatten } from "./librarian/flatten.js";
+import { flatten, flattenExitCode, flattenGuard, formatFlatten } from "./librarian/flatten.js";
 import { loadModelTable, type Engine } from "@wolfpack/engine";
 import { parseLedgerTime } from "@wolfpack/protocol/ledger-time";
 import { wolvesRoot } from "@wolfpack/protocol/runtime-home";
@@ -630,19 +630,26 @@ async function cmdFlatten(): Promise<void> {
   const kbBase = val("--kb") ?? process.env.KB_BASE;
   const denRoot = process.env.WOLF_DEN ?? join(wolvesRoot(), "den");
   const sectionsPath = val("--sections") ?? join(resolve(process.env.KB_DEN_LOCAL ?? join(denRoot, "kb")), "sections", "_sections.json");
-  if (!kbBase) { console.error("usage: flatten --kb <dir containing domains/> [--sections <_sections.json>] [--apply [--allow-unplaced] [--force]] [--json] [--report <path>]\nstop hubd or pause the curator before --apply"); process.exit(1); }
+  if (!kbBase) { console.error("usage: flatten --kb <dir containing domains/> [--sections <_sections.json>] [--apply [--allow-unplaced] [--force]] [--json] [--report <path>]\nstop hubd before --apply (pausing the curator is not enough)"); process.exit(1); }
   if (!existsSync(sectionsPath)) { console.error(`no tree file at ${sectionsPath}`); process.exit(1); }
   const t0 = Date.now();
-  // The live-hub check needs the ops root (the curator lease lives there): without KB_OPS an apply cannot prove the curator is paused.
+  // The live-hub check needs the ops root (the curator lease lives there) and the hub's den-local dir (kb-writer.lock lives there):
+  // --sections implies the den-local dir, and a path that is not the hub's would let the check pass silently.
   const opsRoot = process.env.KB_OPS;
-  if (apply && !opsRoot && !argv.includes("--force")) { console.error("flatten --apply needs KB_OPS set (to check for a live curator lease), or --force; stop hubd or pause the curator first"); process.exit(1); }
+  const force = argv.includes("--force");
+  const guard = flattenGuard({ sectionsPath: resolve(sectionsPath), sectionsGiven: val("--sections") !== undefined, envDenLocal: process.env.KB_DEN_LOCAL, defaultDenLocal: join(denRoot, "kb"), opsRoot, apply, force });
+  const checked = { lockPath: guard.lockPath, leaseDirs: guard.leaseDirs };
+  if (guard.refusals.length) {
+    console.error(`flatten --apply refused: ${guard.refusals.join("; ")}\nchecked: lock ${checked.lockPath}; lease dirs ${checked.leaseDirs.join(", ") || "(none)"}\nstop hubd first (pausing the curator is not enough: hubd holds kb-writer.lock while running); --force overrides`);
+    process.exit(1);
+  }
   const liveHub = (): string | null => {
     if (!opsRoot) return null;
-    try { assertNoLiveHub({ kbBase: resolve(kbBase), opsRoot: resolve(opsRoot), denLocal: resolve(process.env.KB_DEN_LOCAL ?? join(denRoot, "kb")) }); return null; } catch (e) { return e instanceof Error ? e.message : String(e); }
+    try { assertNoLiveHub({ kbBase: resolve(kbBase), opsRoot: resolve(opsRoot), denLocal: guard.denLocal }, ""); return null; } catch (e) { return e instanceof Error ? e.message : String(e); }
   };
   let result: ReturnType<typeof flatten>;
   try {
-    result = flatten({ kbBase: resolve(kbBase), sectionsPath: resolve(sectionsPath), apply, allowUnplaced: argv.includes("--allow-unplaced"), force: argv.includes("--force"), liveHub });
+    result = flatten({ kbBase: resolve(kbBase), sectionsPath: resolve(sectionsPath), apply, allowUnplaced: argv.includes("--allow-unplaced"), force, liveHub, checked });
   } catch (e) { console.error(e instanceof Error ? e.message : e); process.exit(1); }
   const reportPath = val("--report");
   if (reportPath) writeFileSync(resolve(reportPath), JSON.stringify(result, null, 2));
@@ -656,7 +663,7 @@ const USAGE =
   "Usage: wolfpack-kb <command>\n" +
   "  status | sweep [--drain] | reindex | rebuild-vectors | reorg [domain] [--dry-run] [--resummarize-all] | rebuild <domain> (--dry-run | --yes) [--from-current|--from-scratch] [--allow-collapse] [--apply-cross-moves | --approve-move <id>...] [--allow-kmeans-fallback] [--allow-uncached-split] [--fresh-split] | rebuild --restore <ts> --yes\n" +
   "  retire <entryId...> [--reason=…] [--dry-run] [--force: anchored entries]\n" +
-  "  flatten --kb <dir> [--sections <_sections.json>] [--apply [--allow-unplaced] [--force]] [--json] [--report <path>]  (stop hubd or pause the curator before --apply; dry run exits 2 when entries are unplaced/unparseable, any failure exits 1)\n" +
+  "  flatten --kb <dir> [--sections <_sections.json>] [--apply [--allow-unplaced] [--force]] [--json] [--report <path>]  (stop hubd before --apply: pausing the curator is not enough, hubd holds kb-writer.lock while running; --sections implies the den-local dir <sections>/../.. for the lock check; a dry run exits 2 when entries are unplaced/unparseable on a not-yet-flat tree, a rerun on an already-flat tree exits 0, any failure exits 1)\n" +
   "  unpark [<wolf>/<file> | <wolf> | --all | --list] | history <entryId> [--show <timestamp>]";
 
 async function main(): Promise<void> {

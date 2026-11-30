@@ -20,6 +20,11 @@ export function asLibrarianUser(config: Pick<CliConfig, "remote">, libId: string
   return `sudo -u ${remotePathsFrom(config).user(libId)} bash -c '${remoteCmd.replace(/'/g, `'\\''`)}'`;
 }
 
+/** The process exit code for a finished ssh: the remote command's own code (flatten uses 1 and 2), and a signal-killed ssh is a failure. */
+export function remoteExitCode(code: number | null, signal: NodeJS.Signals | null): number {
+  return code ?? (signal ? 1 : 0);
+}
+
 export async function kbCmd(argv: string[]): Promise<void> {
   const config = loadConfig();
   const lib = config.librarian;
@@ -101,5 +106,5 @@ export async function kbCmd(argv: string[]): Promise<void> {
   ];
 
   const child = spawn("ssh", sshArgs, { stdio: "inherit" });
-  child.on("exit", (code) => process.exit(code ?? 0));
+  child.on("exit", (code, signal) => process.exit(remoteExitCode(code, signal)));
 }

@@ -26,7 +26,7 @@ function release(root: string, name: string, memory: string, stamp: string | nul
   return rel;
 }
 
-function wolfHome(root: string, yaml = "identity:\n  name: hal\nextensions: [ memory ]  # trailing comment\n") {
+function wolfHome(root: string, yaml = "identity:\n  name: alpha\nextensions: [ memory ]  # trailing comment\n") {
   const home = join(root, "home");
   put(join(home, "wolf.yaml"), yaml);
   put(join(home, "den/extensions/wolfpack-memory/index.js"), "old memory");

@@ -14,7 +14,7 @@ let items: Map<string, Item>;
 let n: number;
 const add = (o: Item) => {
   const id = `work-${++n}`;
-  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "1uk4", domain: "wolfpack", body: null, partOf: null, ...o });
+  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, ...o });
   return items.get(id)!;
 };
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
@@ -44,8 +44,8 @@ let ext: ReturnType<typeof createTasksExtension>;
 const readBoundTask = (d: string) => readBound({ wolfDen: d, conversationId: 1 });
 const tool = (name: string) => ext.tools!.find((t) => t.name === name)!;
 const run = async (name: string, args: Record<string, unknown> = {}, conversationId = 1) =>
-  (await tool(name).execute(args, { cwd: den, wolfDen: den, wolfName: "1uk4", conversationId })).content[0].text;
-const sectionText = (name: string, conversationId = 1) => ext.sections!.find((s) => s.name === name)!.render({ wolfDen: den, wolfName: "1uk4", conversationId } as any) as Promise<string>;
+  (await tool(name).execute(args, { cwd: den, wolfDen: den, wolfName: "howler", conversationId })).content[0].text;
+const sectionText = (name: string, conversationId = 1) => ext.sections!.find((s) => s.name === name)!.render({ wolfDen: den, wolfName: "howler", conversationId } as any) as Promise<string>;
 
 beforeEach(() => {
   den = mkdtempSync(join(tmpdir(), "bind-d-"));
@@ -55,7 +55,7 @@ beforeEach(() => {
   vi.stubEnv("WORK_ENDPOINT", "http://127.0.0.1:1");
   vi.stubEnv("WORK_TOKEN", "t");
   vi.stubGlobal("fetch", fetchImpl);
-  ext = createTasksExtension({}, { wolfDen: den, wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {} });
+  ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {} });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -93,7 +93,7 @@ describe("completing a work item unbinds its conversations", () => {
     bind(2, t1.id, f.id);
     await run("task_done", { confirm: false }, 1);
     const active = ext.sections!.find((s) => s.name === "active_task")!;
-    const peeked = await active.peek!({ wolfDen: den, wolfName: "1uk4", conversationId: 2 } as any);
+    const peeked = await active.peek!({ wolfDen: den, wolfName: "howler", conversationId: 2 } as any);
     expect(peeked).toContain(NOTICE("One")); // the peek shows it...
     expect(await sectionText("active_task", 2)).toContain(NOTICE("One")); // ...without consuming it
     expect(await sectionText("active_task", 2)).not.toContain("Your previous work item");
@@ -215,7 +215,7 @@ describe("completing a work item unbinds its conversations", () => {
   });
 
   it("a hub-approved graduation forgets the cached completion of the feature and its children, and promotes once", async () => {
-    createMemoryExtension({ live: true, engine: { call: async () => { throw new Error("unused"); } } } as never, { wolfDen: den, wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {}, env: {} });
+    createMemoryExtension({ live: true, engine: { call: async () => { throw new Error("unused"); } } } as never, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: {} });
     const actions = memoryActionsFor(den)!;
     const promote = vi.fn(async () => {});
     actions.promoteForFeature = promote;

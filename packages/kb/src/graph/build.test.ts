@@ -174,7 +174,7 @@ describe("id consistency and edge cases", () => {
     const kb = makeFixtureKb();
     const work = [
       { id: "w-feat", domain: "alpha", title: "Feature", kind: "feature", stage: "in_build" },
-      { id: "w-task", domain: "alpha", title: "Task", kind: "task", stage: "plan", partOf: "w-feat", dependsOn: ["w-feat"], assignee: "1uk4" },
+      { id: "w-task", domain: "alpha", title: "Task", kind: "task", stage: "plan", partOf: "w-feat", dependsOn: ["w-feat"], assignee: "howler" },
       { id: "w-old", domain: "alpha", title: "Old", stage: "archived" },
       { id: "w-beta", domain: "beta", title: "Beta thing", stage: "idea" },
       { id: "w-gone", domain: "nowhere", title: "Unknown domain" },
@@ -188,7 +188,7 @@ describe("id consistency and edge cases", () => {
     expect(g.edges).toContainEqual({ source: "fac:beta", target: "work:w-beta", kind: "hierarchy" });
     expect(g.edges).toContainEqual({ source: "work:w-feat", target: "work:w-task", kind: "hierarchy" });
     expect(g.edges).toContainEqual({ source: "work:w-task", target: "work:w-feat", kind: "partOf" });
-    expect(g.nodes.find((n) => n.id === "work:w-task")).toMatchObject({ workKind: "task", stage: "plan", assignee: "1uk4", domain: "alpha" });
+    expect(g.nodes.find((n) => n.id === "work:w-task")).toMatchObject({ workKind: "task", stage: "plan", assignee: "howler", domain: "alpha" });
     // none of the file items leak in
     expect(ids(g, "work")).not.toContain("work:work-alpha-ROOT111");
     // archived hidden by default, shown with the layer

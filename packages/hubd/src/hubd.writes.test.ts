@@ -57,7 +57,7 @@ describe("ledger byte compatibility", () => {
 
     // A: through hubd HTTP
     const hub = await start(a);
-    const created = (await (await req(hub, "POST", "/v1/work", { kind: "task", domain: FIXTURE_DOMAIN, title: "New task", assignee: "1uk4", partOf: seeded.feature.id, successCriteria: "ok" })).json()) as { id: string };
+    const created = (await (await req(hub, "POST", "/v1/work", { kind: "task", domain: FIXTURE_DOMAIN, title: "New task", assignee: "howler", partOf: seeded.feature.id, successCriteria: "ok" })).json()) as { id: string };
     expect((await req(hub, "PATCH", `/v1/work/${created.id}`, { stage: "in_build" })).status).toBe(200);
     expect((await req(hub, "PATCH", `/v1/work/${t1}`, { note: "a note" })).status).toBe(200);
     expect((await req(hub, "PATCH", `/v1/work/${t1}`, { moveTo: inbox })).status).toBe(200);
@@ -67,7 +67,7 @@ describe("ledger byte compatibility", () => {
 
     // B: directly through work-ops, same sequence
     const rb = hubRoots(b);
-    const c = createWork(rb, { kind: "task", domain: FIXTURE_DOMAIN, title: "New task", assignee: "1uk4", partOf: seeded.feature.id, successCriteria: "ok" });
+    const c = createWork(rb, { kind: "task", domain: FIXTURE_DOMAIN, title: "New task", assignee: "howler", partOf: seeded.feature.id, successCriteria: "ok" });
     stageWork(rb, c.id, "in_build");
     noteWork(rb, t1, "a note");
     moveWork(rb, t1, inbox);
@@ -96,7 +96,7 @@ describe("serialised concurrent writers", () => {
     const hub = await start(dir);
     const N = 25;
     const created = await Promise.all(
-      Array.from({ length: N }, (_, i) => req(hub, "POST", "/v1/work", { kind: "task", domain: FIXTURE_DOMAIN, title: `c${i}`, assignee: "1uk4", partOf: seeded.feature.id }).then((r) => r.json() as Promise<{ id: string }>)),
+      Array.from({ length: N }, (_, i) => req(hub, "POST", "/v1/work", { kind: "task", domain: FIXTURE_DOMAIN, title: `c${i}`, assignee: "howler", partOf: seeded.feature.id }).then((r) => r.json() as Promise<{ id: string }>)),
     );
     expect(new Set(created.map((c) => c.id)).size).toBe(N);
     const patches = await Promise.all(
@@ -119,7 +119,7 @@ describe("serialised concurrent writers", () => {
       expect(actor.id).toBe("owner"); // the operator token's identity
       seen.push(...events.map((e) => e.type));
     });
-    await req(hub, "POST", "/v1/work", { kind: "idea", domain: FIXTURE_DOMAIN, title: "hooked", assignee: "1uk4" });
+    await req(hub, "POST", "/v1/work", { kind: "idea", domain: FIXTURE_DOMAIN, title: "hooked", assignee: "howler" });
     expect(seen[0]).toBe("work.created");
   });
 });

@@ -90,7 +90,7 @@ describe("GET /api/updates", () => {
 
 	it("compares against the subscribed channel's manifest: on main a -main.N prerelease is newer than the running one, on stable the stable manifest is used", async () => {
 		const stable = await serve({ schema: 1, generatedAt: "2026-11-09T03:30:00Z", components: { workerd: entry("workerd", "0.1.5") } });
-		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/1uk4", generatedAt: "2026-11-09T03:30:00Z", components: { workerd: entry("workerd", "0.1.6-main.2") } });
+		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/howler", generatedAt: "2026-11-09T03:30:00Z", components: { workerd: entry("workerd", "0.1.6-main.2") } });
 		const workerd = await serve({ ok: true, service: "workerd", version: "0.1.6-main.1+abc1234" });
 		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
 		const sub = join(dir, "subscription.json");
@@ -107,7 +107,7 @@ describe("GET /api/updates", () => {
 	});
 
 	it("with no workerd to probe (local mode), takes the running workerd version from the host's status file so a behind Mac is outdated", async () => {
-		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/1uk4", generatedAt: "2026-11-26T03:30:00Z", components: { workerd: entry("workerd", "0.1.16-main.4") } });
+		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/howler", generatedAt: "2026-11-26T03:30:00Z", components: { workerd: entry("workerd", "0.1.16-main.4") } });
 		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
 		const sub = join(dir, "subscription.json");
 		const status = join(dir, "status.json");
@@ -123,7 +123,7 @@ describe("GET /api/updates", () => {
 	});
 
 	it("on a Mac the status file sits under WOLFPACK_HOME, and only workerd borrows its version from it (wolfd stays unknown)", async () => {
-		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/1uk4", generatedAt: "2026-11-26T03:30:00Z", components: { workerd: entry("workerd", "0.1.16-main.4"), wolfd: entry("wolfd", "0.1.16-main.4") } });
+		const main = await serve({ schema: 1, channel: "main", sha: "abc", ref: "wolf/howler", generatedAt: "2026-11-26T03:30:00Z", components: { workerd: entry("workerd", "0.1.16-main.4"), wolfd: entry("wolfd", "0.1.16-main.4") } });
 		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
 		const sub = join(dir, "subscription.json");
 		writeFileSync(sub, JSON.stringify({ schema: 1, channel: "main", mode: "button" }));
@@ -214,10 +214,10 @@ describe("GET /api/updates", () => {
 		const dir = mkdtempSync(join(tmpdir(), "console-ver-"));
 		writeFileSync(join(dir, "VERSION"), "0.1.18\n");
 		const statusFile = join(dir, "status.json");
-		writeFileSync(statusFile, JSON.stringify({ schema: 1, host: "hal", enabled: false, lastCheck: "2026-11-01T09:00:00.000Z", result: "ok", units: { console: { component: "console", current: "0.1.18", target: "0.1.18", state: "idle" } } }));
+		writeFileSync(statusFile, JSON.stringify({ schema: 1, host: "alpha", enabled: false, lastCheck: "2026-11-01T09:00:00.000Z", result: "ok", units: { console: { component: "console", current: "0.1.18", target: "0.1.18", state: "idle" } } }));
 		try {
 			const body = await createUpdatesHandler({ env: { ...NO_SUBSCRIPTION, WOLFPACK_UPDATE_MANIFEST_URL: `${manifestBase}/stable.json`, WOLFPACK_AUTO_UPDATE_STATUS: statusFile }, consoleDir: dir, now: () => Date.parse("2026-11-09T12:00:00.000Z") })();
-			assert.deepEqual(body.components[0]?.updateStatus, { state: "idle", host: "hal", lastCheck: "2026-11-01T09:00:00.000Z", manual: true });
+			assert.deepEqual(body.components[0]?.updateStatus, { state: "idle", host: "alpha", lastCheck: "2026-11-01T09:00:00.000Z", manual: true });
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

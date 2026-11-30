@@ -13,7 +13,7 @@ let proxy: WorkerdServer;
 let url = "";
 beforeAll(async () => {
   const upstream = await stub.listen();
-  proxy = new WorkerdServer({ registry: staticRegistry({ "1uk4": upstream, hal: upstream }) });
+  proxy = new WorkerdServer({ registry: staticRegistry({ "howler": upstream, alpha: upstream }) });
   url = await proxy.listen();
 });
 afterAll(async () => {

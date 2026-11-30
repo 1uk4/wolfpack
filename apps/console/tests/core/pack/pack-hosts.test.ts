@@ -44,17 +44,17 @@ describe("pack map hub host", () => {
 });
 
 describe("inventory rows land on the right card", () => {
-	it("puts the Mac's reports (machine example-macbook-pro, workerd id mac-1uk4) on the card its hub link is on, and carries the inventory state", () => {
+	it("puts the Mac's reports (machine example-macbook-pro, workerd id mac-howler) on the card its hub link is on, and carries the inventory state", () => {
 		const row = (kind: "workerd" | "wolfd", id: string, parent?: string) => ({ machine: "Example-MacBook-Pro.local", kind, id, ...(parent ? { parent } : {}), version: "0.1.20", ageS: 2, latest: null });
 		const snap: HealthSnapshotView = {
 			checkedAt: null,
 			intervalMs: 5000,
 			hosts: [{ id: "my-hub", label: "my-hub", isThisConsole: true }, { id: "example-macbook-pro", label: "Mac", isThisConsole: false }],
-			links: [link("hub-link@mac-1uk4", "example-macbook-pro")],
-			inventory: { state: "ok", stale: false, hubMachine: "my-hub", rows: [row("workerd", "mac-1uk4"), row("wolfd", "luka", "mac-1uk4")] },
+			links: [link("hub-link@mac-howler", "example-macbook-pro")],
+			inventory: { state: "ok", stale: false, hubMachine: "my-hub", rows: [row("workerd", "mac-howler"), row("wolfd", "luka", "mac-howler")] },
 		};
 		const mac = groupByHost(snap).find((c) => c.id === "example-macbook-pro")!;
-		assert.deepEqual(mac.inventory.map((r) => r.id), ["mac-1uk4", "luka"]);
+		assert.deepEqual(mac.inventory.map((r) => r.id), ["mac-howler", "luka"]);
 		assert.equal(mac.inventoryState, "ok");
 		assert.equal(groupByHost({ ...snap, inventory: { state: "signed-out", stale: false, hubMachine: null, rows: [] } }).find((c) => c.id === "example-macbook-pro")!.inventoryState, "signed-out");
 	});
@@ -66,15 +66,15 @@ describe("pack health by host", () => {
 			checkedAt: null,
 			intervalMs: 5000,
 			hosts: [{ id: "my-hub", label: "my-hub", isThisConsole: true, platform: "linux" }],
-			links: [link("hubd", "my-hub"), link("workerd", "my-hub"), link("workerd-wolves", "my-hub"), link("wolfd@hal", "my-hub", { via: "workerd-wolves" })],
+			links: [link("hubd", "my-hub"), link("workerd", "my-hub"), link("workerd-wolves", "my-hub"), link("wolfd@alpha", "my-hub", { via: "workerd-wolves" })],
 		};
 		assert.deepEqual(shape(groupByHost(snap)), [
-			{ id: "my-hub", label: "my-hub", checked: true, console: true, facts: "my-hub", hub: "hubd", workerds: [["workerd", []], ["workerd-wolves", ["wolfd@hal"]]], wolves: [] },
+			{ id: "my-hub", label: "my-hub", checked: true, console: true, facts: "my-hub", hub: "hubd", workerds: [["workerd", []], ["workerd-wolves", ["wolfd@alpha"]]], wolves: [] },
 			{ id: "mac", label: "Mac", checked: false, console: false, facts: "Mac", hub: null, workerds: [], wolves: [] },
 		]);
 	});
 
-	it("puts my-hub's hub, its workerd-wolves (a different hub host id) and wolfd@hal in ONE my-hub card when they report the machine my-hub, while the console stays on its own machine", () => {
+	it("puts my-hub's hub, its workerd-wolves (a different hub host id) and wolfd@alpha in ONE my-hub card when they report the machine my-hub, while the console stays on its own machine", () => {
 		const snap: HealthSnapshotView = {
 			checkedAt: null,
 			intervalMs: 5000,
@@ -82,11 +82,11 @@ describe("pack health by host", () => {
 				{ id: "luka-air", label: "Mac", isThisConsole: true, platform: "darwin" },
 				{ id: "my-hub", label: "my-hub", isThisConsole: false },
 			],
-			links: [link("hubd", "my-hub"), link("workerd-wolves", "my-hub"), link("wolfd@hal", "my-hub", { via: "workerd-wolves" })],
+			links: [link("hubd", "my-hub"), link("workerd-wolves", "my-hub"), link("wolfd@alpha", "my-hub", { via: "workerd-wolves" })],
 		};
 		assert.deepEqual(
 			shape(groupByHost(snap)).filter((c) => c.checked).map((c) => [c.id, c.console, c.hub, c.workerds]),
-			[["luka-air", true, null, []], ["my-hub", false, "hubd", [["workerd-wolves", ["wolfd@hal"]]]]],
+			[["luka-air", true, null, []], ["my-hub", false, "hubd", [["workerd-wolves", ["wolfd@alpha"]]]]],
 		);
 	});
 
@@ -103,12 +103,12 @@ describe("pack health by host", () => {
 				link("hubd", "my-hub"),
 				link("workerd-ci", "build-box"),
 				link("workerd", "luka-air"),
-				link("wolfd@hal", "luka-air", { via: "workerd" }),
+				link("wolfd@alpha", "luka-air", { via: "workerd" }),
 				link("wolfd@ada", "build-box"),
 			],
 		};
 		assert.deepEqual(shape(groupByHost(snap)), [
-			{ id: "luka-air", label: "Mac", checked: true, console: true, facts: "Mac", hub: null, workerds: [["workerd", ["wolfd@hal"]]], wolves: [] },
+			{ id: "luka-air", label: "Mac", checked: true, console: true, facts: "Mac", hub: null, workerds: [["workerd", ["wolfd@alpha"]]], wolves: [] },
 			{ id: "my-hub", label: "my-hub", checked: true, console: false, facts: "my-hub", hub: "hubd", workerds: [], wolves: [] },
 			{ id: "build-box", label: "build-box", checked: true, console: false, facts: null, hub: null, workerds: [["workerd-ci", []]], wolves: ["wolfd@ada"] },
 		]);
@@ -128,13 +128,13 @@ describe("pack health by host", () => {
 				link("hubd", "100.64.0.1"),
 				link("workerd", "luka-air"),
 				link("hub-link@sfo", "my-hub", { source: "hub" }),
-				link("wolfd@hal", "my-hub", { via: "hub-link@sfo", source: "hub" }),
+				link("wolfd@alpha", "my-hub", { via: "hub-link@sfo", source: "hub" }),
 				link("hub-link@x", "my-hub0", { source: "hub" }),
 			],
 		};
 		assert.deepEqual(shape(groupByHost(snap)), [
 			{ id: "luka-air", label: "Mac", checked: true, console: true, facts: "Mac", hub: null, workerds: [["workerd", []]], wolves: [] },
-			{ id: "my-hub", label: "my-hub", checked: true, console: false, facts: "my-hub", hub: "hubd", workerds: [["hub-link@sfo", ["wolfd@hal"]]], wolves: [] },
+			{ id: "my-hub", label: "my-hub", checked: true, console: false, facts: "my-hub", hub: "hubd", workerds: [["hub-link@sfo", ["wolfd@alpha"]]], wolves: [] },
 			{ id: "my-hub0", label: "my-hub0", checked: true, console: false, facts: null, hub: null, workerds: [["hub-link@x", []]], wolves: [] },
 		]);
 	});

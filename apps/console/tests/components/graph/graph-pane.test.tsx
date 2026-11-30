@@ -42,7 +42,7 @@ const { GRAPH_PANE_WIDTH_KEY, PANE_MAX_WIDTH, PANE_MIN_WIDTH, clampPaneWidth, pa
 import type { KbGraph } from "../../../src/core/kb/kb.ts";
 import type { NodeCard } from "../../../src/core/graph/kb-graph-model.ts";
 
-const w = (id: string, workKind: string, stage: string, label = id) => ({ id: `work:${id}`, kind: "work" as const, label, depth: 3, domain: "d", workKind, stage, assignee: "hal", updated: "2026-10-27" });
+const w = (id: string, workKind: string, stage: string, label = id) => ({ id: `work:${id}`, kind: "work" as const, label, depth: 3, domain: "d", workKind, stage, assignee: "alpha", updated: "2026-10-27" });
 const graph: KbGraph = {
 	nodes: [
 		{ id: "dom:d", kind: "domain", label: "D", depth: 0, domain: "d" },
@@ -86,7 +86,7 @@ const json = (status: number, body: unknown) => ({ ok: status < 300, status, jso
 globalThis.fetch = (async (url: string, init?: RequestInit) => {
 	const method = init?.method ?? "GET";
 	calls.push({ url, method });
-	if (url === "/api/wolves") return json(200, { wolves: [{ id: "1", name: "lib", host: "h", status: "online", librarian: true }, { id: "2", name: "hal", host: "h", status: "online" }] });
+	if (url === "/api/wolves") return json(200, { wolves: [{ id: "1", name: "lib", host: "h", status: "online", librarian: true }, { id: "2", name: "alpha", host: "h", status: "online" }] });
 	const rec = /\/work\/([^/]+)\/record$/.exec(url);
 	if (rec) return workRecords[rec[1]!] ? json(200, workRecords[rec[1]!]) : json(404, { error: "nope" });
 	if (/\/kb\/entries\/x$/.test(url)) return json(200, { id: "x", title: "Entry X", domain: "d", body: "Entry body text **here**.", frontmatter: { maturity: "stable" }, wikilinks: [], backlinks: [] });
@@ -191,7 +191,7 @@ describe("GraphPane content", () => {
 		mount(<Harness target="work:F" spies={spies()} />);
 		// facts + loading before the fetch lands
 		assert.ok(q("graph-pane") && q("graph-pane").getAttribute("data-kind") === "work");
-		for (const t of ["Feat", "in build", "feature", "hal", "2026-10-27"]) assert.ok(text().includes(t), t);
+		for (const t of ["Feat", "in build", "feature", "alpha", "2026-10-27"]) assert.ok(text().includes(t), t);
 		assert.ok(q("pane-loading"));
 		await settle();
 		assert.ok(!q("pane-loading"));
@@ -340,8 +340,8 @@ describe("feature actions", () => {
 		mount(<Harness target="work:F" spies={s} />);
 		await settle();
 		const btns = [...document.querySelectorAll('[data-testid="pane-open-thread"]')] as HTMLElement[];
-		assert.deepEqual(btns.map((b) => b.getAttribute("data-wolf")), ["hal", "lib"], "worker wolves first, then the librarian");
-		assert.equal(btns[0]!.textContent, "Open thread on hal");
+		assert.deepEqual(btns.map((b) => b.getAttribute("data-wolf")), ["alpha", "lib"], "worker wolves first, then the librarian");
+		assert.equal(btns[0]!.textContent, "Open thread on alpha");
 		threadResult = { ok: false };
 		await act(async () => { btns[0]!.click(); await new Promise((r) => setTimeout(r, 10)); });
 		assert.ok(q("graph-pane").textContent!.includes("boom"));
@@ -349,8 +349,8 @@ describe("feature actions", () => {
 		threadResult = { ok: true };
 		await act(async () => { btns[0]!.click(); await new Promise((r) => setTimeout(r, 10)); });
 		const post = calls.find((c) => c.method === "POST");
-		assert.equal(post!.url, "/api/wolves/hal/threads");
+		assert.equal(post!.url, "/api/wolves/alpha/threads");
 		assert.equal(s.navigated.length, 1);
-		assert.ok(String(s.navigated[0]).startsWith("/wolf/hal/thread/"));
+		assert.ok(String(s.navigated[0]).startsWith("/wolf/alpha/thread/"));
 	});
 });

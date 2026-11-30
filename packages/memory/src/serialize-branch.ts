@@ -5,7 +5,7 @@
  * orchestrator relays what matters in its own words.
  */
 const SUBAGENT_TOOLS = new Set(["subagent", "subagent_message", "subagent_merge", "subagent_stop", "subagents_list"]);
-// A delivered subagent report keeps no customType/details in the durable entries (captured from wolf 1uk4's session
+// A delivered subagent report keeps no customType/details in the durable entries (captured from wolf howler's session
 // store: it is a plain `user` message), so only its text identifies it: the leading line, or the trailing delivery tag.
 const SUBAGENT_LEAD = /^Sub-agent "[^"\n]+" (?:completed|failed|stopped|error|merge:)/;
 const SUBAGENT_TRAILER = /\n\[delivery sub-[0-9a-f]+\.[0-9a-f]+\]\s*$/;

@@ -5,7 +5,7 @@ import type { KeyMachine } from "../../../src/core/pack/keys-model.ts";
 import { groupWolves, keysNeeded, mainProviderOf, memoryIgnoredOn, modelPickers, saveMessage, settingsAnswerFor, wolfAccess } from "../../../src/core/pack/wolves-model.ts";
 
 const key = { slot: "anthropic", present: true, masked: "••••4f2a", source: "pack" as const };
-const mac: KeyMachine = { hostId: "mac", machine: "Mac", online: true, canSetKeys: true, wolves: [{ name: "hal", transport: "subscription" }], slots: [] };
+const mac: KeyMachine = { hostId: "mac", machine: "Mac", online: true, canSetKeys: true, wolves: [{ name: "alpha", transport: "subscription" }], slots: [] };
 const sfo: KeyMachine = { hostId: "sfo", machine: "my-hub", online: true, canSetKeys: true, wolves: [{ name: "dewey", transport: "api" }, { name: "scout", transport: "api" }], slots: [key] };
 const bare: KeyMachine = { hostId: "box", machine: "box", online: true, canSetKeys: true, wolves: [{ name: "pip", transport: "api" }], slots: [] };
 const catalog = [
@@ -16,7 +16,7 @@ const catalog = [
 describe("Wolves section model", () => {
 	it("groups wolves under their machine, in the machines' order, and skips machines with none", () => {
 		const g = groupWolves([mac, { ...bare, wolves: [] }, sfo]);
-		assert.deepEqual(g.map((x) => [x.machine, x.wolves.map((w) => w.name)]), [["Mac", ["hal"]], ["my-hub", ["dewey", "scout"]]]);
+		assert.deepEqual(g.map((x) => [x.machine, x.wolves.map((w) => w.name)]), [["Mac", ["alpha"]], ["my-hub", ["dewey", "scout"]]]);
 		assert.equal(g[1]!.wolves[0]!.hostId, "sfo");
 	});
 
@@ -28,12 +28,12 @@ describe("Wolves section model", () => {
 	});
 
 	it("treats a console that did not say where it runs as unable to reach the wolf", () => {
-		assert.equal(wolfAccess(undefined, mac, "hal").reachable, false);
+		assert.equal(wolfAccess(undefined, mac, "alpha").reachable, false);
 	});
 
 	it("accepts a settings answer only when it is for the wolf shown", () => {
 		assert.equal(settingsAnswerFor("dewey", { name: "dewey" }), true);
-		assert.equal(settingsAnswerFor("dewey", { name: "hal" }), false);
+		assert.equal(settingsAnswerFor("dewey", { name: "alpha" }), false);
 		assert.equal(settingsAnswerFor("dewey", {}), false);
 	});
 
@@ -71,14 +71,14 @@ describe("Wolves section model", () => {
 	});
 
 	it("a subscription wolf's memory picker still needs the machine's Anthropic key", () => {
-		assert.deepEqual(modelPickers(mac, { name: "hal", transport: "subscription" }, catalog).memory, { kind: "nokey", provider: "Anthropic" });
+		assert.deepEqual(modelPickers(mac, { name: "alpha", transport: "subscription" }, catalog).memory, { kind: "nokey", provider: "Anthropic" });
 		const keyed = { ...mac, slots: [key] };
-		const m = modelPickers(keyed, { name: "hal", transport: "subscription" }, catalog).memory;
+		const m = modelPickers(keyed, { name: "alpha", transport: "subscription" }, catalog).memory;
 		assert.deepEqual(m.kind === "options" && m.models.map((x) => x.id), ["claude-opus-5-5"]);
 	});
 
 	it("a subscription wolf's chat picker offers no Pack key and says it runs on the subscription", () => {
-		const p = modelPickers(mac, { name: "hal", transport: "subscription" }, catalog);
+		const p = modelPickers(mac, { name: "alpha", transport: "subscription" }, catalog);
 		assert.equal(p.chat.kind, "subscription");
 	});
 
@@ -95,7 +95,7 @@ describe("Wolves section model", () => {
 	});
 
 	it("lists the keys a wolf needs: none for chat on a subscription wolf, a flagged gap for an API wolf without one", () => {
-		const sub = keysNeeded(mac, { name: "hal", transport: "subscription" });
+		const sub = keysNeeded(mac, { name: "alpha", transport: "subscription" });
 		assert.deepEqual(sub.map((r) => [r.capability, r.state, r.missing]), [["chat", "subscription", false], ["memory", "none", true]]);
 		const api = keysNeeded(bare, { name: "pip", transport: "api" });
 		assert.deepEqual(api.map((r) => [r.capability, r.state, r.missing]), [["chat", "none", true], ["memory", "none", true]]);

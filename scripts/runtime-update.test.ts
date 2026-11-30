@@ -317,7 +317,7 @@ describe("classify", () => {
 	it("restart for runtime packages, extensions, refreshed bundles", () => {
 		for (const f of ["packages/harness/src/a.ts", "packages/workerd/src/a.ts", "packages/protocol/src/a.ts", "packages/client/src/a.ts", "packages/engine/src/a.ts", "packages/memory/src/a.ts", "packages/kb/src/a.ts", "extensions/wolfpack-memory/index.ts"])
 			expect(classify(["apps/console/a.tsx", f]).lines[0]).toContain("restart the stack");
-		expect(classify([], ["1uk4"]).action).toBe("restart");
+		expect(classify([], ["howler"]).action).toBe("restart");
 	});
 	it("agent adds the redeploy note", () => {
 		expect(classify(["packages/agent/src/a.ts"]).lines).toEqual(["restart the stack: npm run stack -- restart", "my-hub runs packages/agent: redeploy needed"]);

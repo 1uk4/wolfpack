@@ -174,7 +174,7 @@ async function mount(client: CardClient, opts: { inFlight?: boolean; poppedOut?:
 		<>
 			<MemoryEventsProvider connect={inertSource}>
 				<ThreadChat
-					wolf="1uk4"
+					wolf="howler"
 					slug="home"
 					threadId={FIXTURE_THREAD.id}
 					title="Home"
@@ -185,11 +185,11 @@ async function mount(client: CardClient, opts: { inFlight?: boolean; poppedOut?:
 			</MemoryEventsProvider>
 		</>
 	);
-	if (opts.poppedOut) store.set(ATTACHED_KEY, JSON.stringify({ wolf: "1uk4", slug: "home", threadId: FIXTURE_THREAD.id }));
+	if (opts.poppedOut) store.set(ATTACHED_KEY, JSON.stringify({ wolf: "howler", slug: "home", threadId: FIXTURE_THREAD.id }));
 	await act(async () => {
 		root!.render(
 			opts.poppedOut ? (
-				<FakeNav start="/wolf/1uk4/thread/home">
+				<FakeNav start="/wolf/howler/thread/home">
 					<>
 						<ServerEventsProvider connect={() => ({ close() {}, onOpen() {}, onEvent() {} })}>
 							<AttachedThreadProvider>
@@ -262,7 +262,7 @@ const leavePage = async () => {
 const barTa = () => q('[data-testid="chat-bar"] textarea') as HTMLTextAreaElement | null;
 /** Composer cards on the thread page itself (the floating chat's own card is inside [data-testid="chat-bar"]). */
 const pageComposers = () => document.querySelectorAll('[data-testid="composer"]').length - document.querySelectorAll('[data-testid="chat-bar"] [data-testid="composer"]').length;
-const DRAFT = () => store.get(`wolfpack:draft:1uk4:${FIXTURE_THREAD.id}`);
+const DRAFT = () => store.get(`wolfpack:draft:howler:${FIXTURE_THREAD.id}`);
 const press = (el: Element, init: { key: string; metaKey?: boolean }) =>
 	act(async () => {
 		el.dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), init));
@@ -298,7 +298,7 @@ describe("ThreadChat dictation", () => {
 		await act(async () => root?.unmount());
 		root = null;
 		assert.equal(ws.readyState, 3, "socket closed");
-		assert.equal(store.get(`wolfpack:draft:1uk4:${FIXTURE_THREAD.id}`), "heard before leaving");
+		assert.equal(store.get(`wolfpack:draft:howler:${FIXTURE_THREAD.id}`), "heard before leaving");
 	});
 
 	it("a finished run suspends the shared AudioContext (no idle audio output); a start right after a stop ends running, even if the suspend lands late", async () => {
@@ -425,7 +425,7 @@ describe("ThreadChat dictation", () => {
 		assert.equal(sent.length, 1);
 		assert.match(JSON.stringify(sent[0]!.body), /typed spoken tail/);
 		assert.equal(composer().value, "");
-		assert.equal(store.get(`wolfpack:draft:1uk4:${FIXTURE_THREAD.id}`), undefined, "nothing left in the draft");
+		assert.equal(store.get(`wolfpack:draft:howler:${FIXTURE_THREAD.id}`), undefined, "nothing left in the draft");
 	});
 
 	it("on the attached thread's own page the docked bar is the only composer; dictating there fills its input, unsent", async () => {

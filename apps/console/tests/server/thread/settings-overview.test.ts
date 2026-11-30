@@ -12,16 +12,16 @@ const wolf = (name: string, host: string, status = "online") => ({ id: name, nam
 const prompt = (id: string) => ({ id, group: "g", label: id, editable: true, text: `text of ${id}`, source: "default", etag: "e" });
 const reply = (body: unknown, status = 200) => Response.json(body, { status });
 
-/** A hub with wolves local + hal; hal's prompts route fails. Records the Authorization header of every call. */
+/** A hub with wolves local + alpha; alpha's prompts route fails. Records the Authorization header of every call. */
 function stubHub(): string[] {
 	const auth: string[] = [];
 	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
 		auth.push(new Headers(init?.headers).get("authorization") ?? "(none)");
-		if (url.pathname === "/v1/wolves") return reply({ wolves: [wolf("local", "mac"), wolf("hal", "my-hub")] });
+		if (url.pathname === "/v1/wolves") return reply({ wolves: [wolf("local", "mac"), wolf("alpha", "my-hub")] });
 		if (url.pathname === "/v1/settings") return reply({ version: "0.1.0", prompts: [{ id: "sweep", group: "KB", label: "Sweep", text: "sweep text" }], config: { port: 1 } });
 		if (url.pathname === "/v1/wolves/local/prompts") return reply({ prompts: [prompt("orchestrator-rules"), prompt("compaction.pi-durable-system"), prompt("compaction.pi-durable-instructions")] });
-		if (url.pathname === "/v1/wolves/hal/prompts") return reply({ code: "engine_error", message: "host my-hub unreachable", retryable: true }, 502);
+		if (url.pathname === "/v1/wolves/alpha/prompts") return reply({ code: "engine_error", message: "host my-hub unreachable", retryable: true }, 502);
 		return reply({ code: "not_found", message: "no route", retryable: false }, 404);
 	}) as typeof fetch;
 	return auth;
@@ -41,9 +41,9 @@ describe("settings overview API", () => {
 		const byName = Object.fromEntries(body.wolves.map((w: { name: string }) => [w.name, w]));
 		assert.equal(byName.local.host, "mac");
 		assert.equal(byName.local.prompts[0].text, "text of orchestrator-rules");
-		assert.equal(byName.hal.host, "my-hub");
-		assert.equal(byName.hal.prompts, undefined);
-		assert.match(byName.hal.error, /unreachable/);
+		assert.equal(byName.alpha.host, "my-hub");
+		assert.equal(byName.alpha.prompts, undefined);
+		assert.match(byName.alpha.error, /unreachable/);
 	});
 
 	it("a revoked hub token on the hub settings or a wolf read answers 401 + the hub-auth marker, not a 200 with error strings", async () => {
@@ -70,7 +70,7 @@ describe("settings overview API", () => {
 	it("reports a wolf that never answers as timed out instead of hanging", async () => {
 		globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-			if (url.pathname === "/v1/wolves") return reply({ wolves: [wolf("hal", "my-hub")] });
+			if (url.pathname === "/v1/wolves") return reply({ wolves: [wolf("alpha", "my-hub")] });
 			if (url.pathname === "/v1/settings") return reply({ version: "0.1.0", prompts: [], config: {} });
 			return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
 		}) as typeof fetch;

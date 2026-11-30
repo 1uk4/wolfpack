@@ -373,11 +373,11 @@ describe("a graph node click: the reader only", () => {
 	it("a feature or task node click also attaches the floating chat to the feature's thread; with no thread the chat stays", () => {
 		const node = (id: string, workKind: string) => ({ id, kind: "work", label: id, depth: 3, domain: "wolfpack", workKind });
 		const graph = { nodes: [node("work:f1", "feature"), node("work:t1", "task"), node("work:f2", "feature")], edges: [{ source: "work:t1", target: "work:f1", kind: "partOf" }] } as never;
-		const threads = { "1uk4": [{ id: "1uk4/feature-work-wolfpack-f1", title: "F1", kind: "feature" }] };
+		const threads = { "howler": [{ id: "howler/feature-work-wolfpack-f1", title: "F1", kind: "feature" }] };
 		const calls: unknown[] = [];
 		const attach = (ref: unknown) => void calls.push(ref);
 		assert.equal(attachWorkNodeThread(graph, "work:t1", threads, attach), true);
-		assert.deepEqual(calls, [{ wolf: "1uk4", threadId: "1uk4/feature-work-wolfpack-f1" }]);
+		assert.deepEqual(calls, [{ wolf: "howler", threadId: "howler/feature-work-wolfpack-f1" }]);
 		assert.equal(attachWorkNodeThread(graph, "work:f2", threads, attach), false);
 		assert.equal(calls.length, 1);
 		const g = src("../../../components/graph/graph-view.tsx");
@@ -443,9 +443,9 @@ describe("opening a work item from any page", () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);
 		root = createRoot(host);
-		await act(async () => root!.render(<FakeNav start="/wolf/hal/thread/t1?x=1"><Opener /></FakeNav>));
+		await act(async () => root!.render(<FakeNav start="/wolf/alpha/thread/t1?x=1"><Opener /></FakeNav>));
 		await act(async () => (document.querySelector('[data-testid="go"]') as HTMLElement).click());
-		assert.equal(currentUrl(), "/wolf/hal/thread/t1?x=1&item=wk1");
+		assert.equal(currentUrl(), "/wolf/alpha/thread/t1?x=1&item=wk1");
 		assert.equal(navLog.stack.length, 2);
 		await act(async () => (document.querySelector('[data-testid="go"]') as HTMLElement).click());
 		assert.equal(navLog.stack.length, 2, "switching items does not add a history entry");
@@ -453,7 +453,7 @@ describe("opening a work item from any page", () => {
 
 	it("a second open before the router has updated window.location replaces instead of stacking a second entry", async () => {
 		settleReaderOpen();
-		const committed = "/wolf/hal/thread/t1"; // window.location lags: it still shows the page without ?item=
+		const committed = "/wolf/alpha/thread/t1"; // window.location lags: it still shows the page without ?item=
 		Object.defineProperty(window, "location", { configurable: true, value: { pathname: committed, search: "", assign: () => {} } });
 		function Two() {
 			const open = useOpenWorkItem();
@@ -468,7 +468,7 @@ describe("opening a work item from any page", () => {
 			(document.querySelector('[data-testid="b"]') as HTMLElement).click();
 		});
 		assert.equal(navLog.stack.length, 2, "one pushed entry, not two");
-		assert.equal(currentUrl(), "/wolf/hal/thread/t1?item=wk2");
+		assert.equal(currentUrl(), "/wolf/alpha/thread/t1?item=wk2");
 		settleReaderOpen();
 	});
 
@@ -476,7 +476,7 @@ describe("opening a work item from any page", () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);
 		root = createRoot(host);
-		await act(async () => root!.render(<FakeNav start="/wolf/hal/thread/t1?item=wk1"><WorkReaderHost /></FakeNav>));
+		await act(async () => root!.render(<FakeNav start="/wolf/alpha/thread/t1?item=wk1"><WorkReaderHost /></FakeNav>));
 		assert.equal(document.querySelector('[data-testid="work-reader"]')?.getAttribute("data-work"), "wk1");
 	});
 
@@ -499,13 +499,13 @@ describe("opening a work item from any page", () => {
 		document.body.appendChild(host);
 		root = createRoot(host);
 		await act(async () => root!.render(
-			<FakeNav start="/wolf/hal/thread/t1">
+			<FakeNav start="/wolf/alpha/thread/t1">
 				<PlanGraphCard objectId="o" type="graph" rev={1} data={data} />
 			</FakeNav>,
 		));
 		const hit = document.querySelector('[data-node-id="work-wolfpack-ASNQgEf"] [data-testid="graph-node-hit"]') as HTMLElement;
 		await act(async () => void hit.dispatchEvent(new dom.window.Event("click", { bubbles: true, cancelable: true })));
-		assert.equal(currentUrl(), "/wolf/hal/thread/t1?item=work-wolfpack-ASNQgEf");
+		assert.equal(currentUrl(), "/wolf/alpha/thread/t1?item=work-wolfpack-ASNQgEf");
 		settleReaderOpen();
 	});
 

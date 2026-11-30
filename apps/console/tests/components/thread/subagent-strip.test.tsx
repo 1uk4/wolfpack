@@ -44,8 +44,8 @@ const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const PARENT = FIXTURE_THREAD.id;
 
 const child = (n: number, over: Partial<ThreadSummary> = {}): ThreadSummary => ({
-	id: `1uk4/sub-${n}`,
-	wolf: "1uk4",
+	id: `howler/sub-${n}`,
+	wolf: "howler",
 	kind: "subagent",
 	title: `Task ${n}`,
 	parentThreadId: PARENT,
@@ -103,7 +103,7 @@ const eventsSource = () => ({
 	onOpen: (cb: () => void) => void (resync = cb),
 	onEvent: (name: string, cb: (d: string) => void) => void frames.set(name, cb),
 });
-const fire = (thread: ThreadSummary) => act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf: "1uk4", thread })));
+const fire = (thread: ThreadSummary) => act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf: "howler", thread })));
 
 function routeFetch(client: SubClient): typeof fetch {
 	const api = createThreadApi(() => client);
@@ -118,10 +118,10 @@ function routeFetch(client: SubClient): typeof fetch {
 
 let liveClock = false;
 function Harness() {
-	const items = useSubagentChildren("1uk4", "home", PARENT);
+	const items = useSubagentChildren("howler", "home", PARENT);
 	return (
 		<>
-			<SubagentStrip wolf="1uk4" slug="home" items={items} now={liveClock ? undefined : NOW} />
+			<SubagentStrip wolf="howler" slug="home" items={items} now={liveClock ? undefined : NOW} />
 		</>
 	);
 }
@@ -181,7 +181,7 @@ describe("the status strip", () => {
 		assert.equal(q('[data-testid="subagent-tokens"]')!.textContent, "20k");
 		await fire(child(2));
 		assert.equal(qa('[data-testid="subagent-row"]').length, 2);
-		await fire(child(9, { parentThreadId: "1uk4/other" }));
+		await fire(child(9, { parentThreadId: "howler/other" }));
 		assert.equal(qa('[data-testid="subagent-row"]').length, 2);
 		await fire(child(1, { state: "stopped", finishedAt: ago(1000) }));
 		assert.equal(qa('[data-testid="subagent-row"]').length, 1); // a settled child leaves at once
@@ -203,7 +203,7 @@ describe("the status strip", () => {
 		await mount(c);
 		await click(q('[data-testid="subagent-stop"]')!);
 		await settle();
-		assert.deepEqual(c.aborted, ["1uk4/sub-1"]);
+		assert.deepEqual(c.aborted, ["howler/sub-1"]);
 	});
 
 	it("a click opens the subagent modal over the page, without navigating", async () => {
@@ -214,7 +214,7 @@ describe("the status strip", () => {
 		assert.equal(q('[data-testid="subagent-modal"]'), null);
 		await click(q('[data-testid="subagent-open"]')!);
 		await settle();
-		assert.equal(q('[data-testid="subagent-view"]')!.getAttribute("data-child"), "1uk4/sub-1");
+		assert.equal(q('[data-testid="subagent-view"]')!.getAttribute("data-child"), "howler/sub-1");
 		assert.deepEqual(pushed, []);
 	});
 });
@@ -251,16 +251,16 @@ describe("the strip's done rows", () => {
 
 describe("the sidebar", () => {
 	const wire = (c: ThreadSummary) => c;
-	const rows = core.foldWolfThreads(null, [{ wolf: "1uk4", threads: [wire({ ...FIXTURE_THREAD, id: PARENT, title: "Home" }), child(1), child(2, { state: "done", finishedAt: ago(1000) }), child(3, { state: "failed", finishedAt: ago(1000) })] }]) as (ReturnType<typeof core.threadListItem>)[];
+	const rows = core.foldWolfThreads(null, [{ wolf: "howler", threads: [wire({ ...FIXTURE_THREAD, id: PARENT, title: "Home" }), child(1), child(2, { state: "done", finishedAt: ago(1000) }), child(3, { state: "failed", finishedAt: ago(1000) })] }]) as (ReturnType<typeof core.threadListItem>)[];
 
 	it("a closed (graduated) thread is marked archived", () => {
-		const [closed, open] = core.foldWolfThreads(null, [{ wolf: "1uk4", threads: [wire({ ...FIXTURE_THREAD, id: "1uk4/f1", title: "Done feature", closed: true }), wire({ ...FIXTURE_THREAD, id: "1uk4/f2", title: "Live feature" })] }]) as (ReturnType<typeof core.threadListItem>)[];
+		const [closed, open] = core.foldWolfThreads(null, [{ wolf: "howler", threads: [wire({ ...FIXTURE_THREAD, id: "howler/f1", title: "Done feature", closed: true }), wire({ ...FIXTURE_THREAD, id: "howler/f2", title: "Live feature" })] }]) as (ReturnType<typeof core.threadListItem>)[];
 		assert.equal(closed!.archived, true);
 		assert.equal(open!.archived, undefined);
 	});
 
 	it("rows carry a subagent's fields", () => {
-		const r = rows.find((x) => x.id === "1uk4/sub-1")!;
+		const r = rows.find((x) => x.id === "howler/sub-1")!;
 		assert.equal(r.parentThreadId, PARENT);
 		assert.equal(r.state, "running");
 		assert.equal(r.taskId, "work-1");
@@ -269,13 +269,13 @@ describe("the sidebar", () => {
 	it("children nest under their parent; settled ones are not listed; never at the top level", () => {
 		const groups = core.sidebarGroups(rows, rows, false);
 		assert.deepEqual(groups.map((g) => g.top.id), [PARENT]);
-		assert.deepEqual(groups[0]!.kids.map((k) => k.id), ["1uk4/sub-1"]);
+		assert.deepEqual(groups[0]!.kids.map((k) => k.id), ["howler/sub-1"]);
 	});
 
 	it("a search finds a live child under its parent, never a settled one", () => {
 		const ranked = rows.filter((r) => r.title === "Task 1" || r.title === "Task 2");
 		const groups = core.sidebarGroups(rows, ranked, true);
-		assert.deepEqual(groups.map((g) => [g.top.id, g.kids.map((k) => k.id)]), [[PARENT, ["1uk4/sub-1"]]]);
+		assert.deepEqual(groups.map((g) => [g.top.id, g.kids.map((k) => k.id)]), [[PARENT, ["howler/sub-1"]]]);
 	});
 
 	it("a subagent whose parent is not listed is never a top-level row", () => {
@@ -284,7 +284,7 @@ describe("the sidebar", () => {
 	});
 
 	it("a subagent row shows its agent, state and step, indented", () => {
-		const html = renderToStaticMarkup(<SessionRow chat={rows.find((r) => r.id === "1uk4/sub-1")!} active={false} onOpen={() => {}} nested />);
+		const html = renderToStaticMarkup(<SessionRow chat={rows.find((r) => r.id === "howler/sub-1")!} active={false} onOpen={() => {}} nested />);
 		assert.match(html, />Task 1<\/span><span> · worker</);
 		assert.match(html, /data-compact="true"/);
 		assert.match(html, /ml-8/);
@@ -295,17 +295,17 @@ describe("the sidebar", () => {
 
 	it("a feature row's meta line is its git branch (truncated, full in the tooltip); no branch = no line", () => {
 		const BR = "feat/07auwWg-app-follow-ups-after-the-cutov";
-		const [withBr, noBr, archived] = core.foldWolfThreads(null, [{ wolf: "1uk4", threads: [
-			wire({ ...FIXTURE_THREAD, id: "1uk4/f1", title: "F1", kind: "feature", workspace: { repo: "r", toplevel: "/t", branch: BR, path: "/p", isWorktree: true } } as never),
-			wire({ ...FIXTURE_THREAD, id: "1uk4/f2", title: "F2", kind: "feature", workspace: undefined } as never),
-			wire({ ...FIXTURE_THREAD, id: "1uk4/f3", title: "F3", kind: "feature", closed: true, workspace: { repo: "r", toplevel: "/t", branch: "feat/old", path: "/p", isWorktree: true } } as never),
+		const [withBr, noBr, archived] = core.foldWolfThreads(null, [{ wolf: "howler", threads: [
+			wire({ ...FIXTURE_THREAD, id: "howler/f1", title: "F1", kind: "feature", workspace: { repo: "r", toplevel: "/t", branch: BR, path: "/p", isWorktree: true } } as never),
+			wire({ ...FIXTURE_THREAD, id: "howler/f2", title: "F2", kind: "feature", workspace: undefined } as never),
+			wire({ ...FIXTURE_THREAD, id: "howler/f3", title: "F3", kind: "feature", closed: true, workspace: { repo: "r", toplevel: "/t", branch: "feat/old", path: "/p", isWorktree: true } } as never),
 		] }]) as (ReturnType<typeof core.threadListItem>)[];
 		const html = (r: typeof withBr) => renderToStaticMarkup(<SessionRow chat={r!} active={false} onOpen={() => {}} />);
 		assert.equal(withBr!.branch, BR);
 		assert.match(html(withBr), new RegExp(`title="${BR}"[^>]*>${BR}<`));
 		assert.match(html(withBr), /truncate/);
-		assert.doesNotMatch(html(withBr), />1uk4</);
-		assert.doesNotMatch(html(noBr), /session-meta|>1uk4</); // no gap, no wolf name
+		assert.doesNotMatch(html(withBr), />howler</);
+		assert.doesNotMatch(html(noBr), /session-meta|>howler</); // no gap, no wolf name
 		assert.match(html(archived), />feat\/old</);
 		assert.notEqual(core.fuzzyScore("07auw", withBr!.branch!), null);
 	});
@@ -317,28 +317,28 @@ describe("the sidebar", () => {
 	});
 
 	it("the kind rides the list row", () => {
-		const [h] = core.foldWolfThreads(null, [{ wolf: "1uk4", threads: [wire({ ...FIXTURE_THREAD, id: "1uk4/home", title: "Home", kind: "home" })] }]) as (ReturnType<typeof core.threadListItem>)[];
+		const [h] = core.foldWolfThreads(null, [{ wolf: "howler", threads: [wire({ ...FIXTURE_THREAD, id: "howler/home", title: "Home", kind: "home" })] }]) as (ReturnType<typeof core.threadListItem>)[];
 		assert.equal(h!.kind, "home");
-		assert.equal(h!.title, "1uk4"); // labelled by the wolf, found by kind not title
+		assert.equal(h!.title, "howler"); // labelled by the wolf, found by kind not title
 		assert.equal(h!.alias, "Home");
 	});
 
 	it("the Home row shows the wolf with an orchestrator icon; search finds it by wolf name and by home", () => {
-		const [h] = core.foldWolfThreads(null, [{ wolf: "1uk4", threads: [wire({ ...FIXTURE_THREAD, id: "1uk4/home", title: "Home", kind: "home" })] }]) as (ReturnType<typeof core.threadListItem>)[];
+		const [h] = core.foldWolfThreads(null, [{ wolf: "howler", threads: [wire({ ...FIXTURE_THREAD, id: "howler/home", title: "Home", kind: "home" })] }]) as (ReturnType<typeof core.threadListItem>)[];
 		const html = renderToStaticMarkup(<SessionRow chat={h!} active={false} onOpen={() => {}} />);
 		assert.match(html, /orchestrator-icon/);
-		assert.match(html, />1uk4</);
+		assert.match(html, />howler</);
 		assert.match(html, />orchestrator</);
 		assert.doesNotMatch(html, />Home</);
-		assert.notEqual(core.fuzzyScore("1uk", h!.title), null);
+		assert.notEqual(core.fuzzyScore("how", h!.title), null);
 		assert.notEqual(core.fuzzyScore("home", h!.alias!), null);
-		assert.equal(core.threadLabel("1uk4", { kind: "feature", title: "Home" }), "Home"); // by kind, not title
+		assert.equal(core.threadLabel("howler", { kind: "feature", title: "Home" }), "Home"); // by kind, not title
 	});
 });
 
 describe("the compact subagent row", () => {
 	const html = (over: Partial<ThreadSummary>) => {
-		const r = core.foldWolfThreads(null, [{ wolf: "1uk4", threads: [child(1, over)] }])[0] as never;
+		const r = core.foldWolfThreads(null, [{ wolf: "howler", threads: [child(1, over)] }])[0] as never;
 		return renderToStaticMarkup(<AppRouterContext.Provider value={{ push() {}, prefetch() {} } as never}><SessionRow chat={r} active={false} onOpen={() => {}} nested /></AppRouterContext.Provider>);
 	};
 
@@ -363,7 +363,7 @@ describe("the activity bridge", () => {
 	it("a wolf's thread-updated goes to the bus as thread-updated, not as a needs-you poke", async () => {
 		class WatchClient extends MockConsoleClient {
 			async *watchActivity() {
-				yield { type: "thread-updated", id: 1, wolf: "1uk4", at: ago(0), thread: child(1) } as never;
+				yield { type: "thread-updated", id: 1, wolf: "howler", at: ago(0), thread: child(1) } as never;
 				await new Promise(() => {});
 			}
 		}
@@ -374,7 +374,7 @@ describe("the activity bridge", () => {
 		await new Promise((r) => setTimeout(r, 50));
 		await new Promise((r) => setTimeout(r, 50));
 		bridge.stop();
-		assert.deepEqual(threads, [["1uk4", "1uk4/sub-1"]]);
+		assert.deepEqual(threads, [["howler", "howler/sub-1"]]);
 		assert.deepEqual(pokes, []);
 	});
 });
@@ -390,7 +390,7 @@ describe("the fetch/event race", () => {
 		await fire(child(1, { step: "bash" }));
 		await pending;
 		await settle(120);
-		assert.deepEqual(qa('[data-testid="subagent-row"]').map((r) => r.dataset.child), ["1uk4/sub-1", "1uk4/sub-2", "1uk4/sub-3"]);
+		assert.deepEqual(qa('[data-testid="subagent-row"]').map((r) => r.dataset.child), ["howler/sub-1", "howler/sub-2", "howler/sub-3"]);
 		assert.equal(qa('[data-testid="subagent-step"]')[0]!.textContent, "bash");
 	});
 
@@ -407,10 +407,10 @@ describe("the fetch/event race", () => {
 		assert.equal(qa('[data-testid="subagent-row"]').length, 3);
 		c.childrenDelay = 0;
 		c.kids = [child(1), child(2), child(3), child(4)];
-		await act(async () => frames.get("needs-you-changed")!(JSON.stringify({ wolf: "1uk4" })));
+		await act(async () => frames.get("needs-you-changed")!(JSON.stringify({ wolf: "howler" })));
 		await settle();
 		assert.equal(qa('[data-testid="subagent-row"]').length, 4);
-		await act(async () => frames.get("needs-you-changed")!(JSON.stringify({ wolf: "1uk4", threadId: "1uk4/home", kind: "status" })));
+		await act(async () => frames.get("needs-you-changed")!(JSON.stringify({ wolf: "howler", threadId: "howler/home", kind: "status" })));
 		c.kids = [];
 		await settle();
 		assert.equal(qa('[data-testid="subagent-row"]').length, 4); // a named thread's change is not a baseline
@@ -534,8 +534,8 @@ describe("subagent openers: the modal opens over the page, with the wolf the cal
 		globalThis.fetch = (async (input: RequestInfo | URL) => {
 			const u = new URL(String(input), "http://t");
 			urls.push(u.pathname);
-			if (u.pathname === "/api/wolves") return Response.json({ wolves: [{ name: "1uk4" }] });
-			if (u.pathname === "/api/wolves/1uk4/threads") return Response.json({ threads: threads ?? [{ id: PARENT, title: "Home" }, wire(1)] });
+			if (u.pathname === "/api/wolves") return Response.json({ wolves: [{ name: "howler" }] });
+			if (u.pathname === "/api/wolves/howler/threads") return Response.json({ threads: threads ?? [{ id: PARENT, title: "Home" }, wire(1)] });
 			return new Response("{}", { status: 404 });
 		}) as typeof fetch;
 		const host = document.createElement("div");
@@ -565,9 +565,9 @@ describe("subagent openers: the modal opens over the page, with the wolf the cal
 		await mountSidebar(pushed, urls);
 		await click(rowButton("Task 1"));
 		await settle();
-		assert.equal(q('[data-testid="subagent-view"]')!.getAttribute("data-child"), "1uk4/sub-1");
+		assert.equal(q('[data-testid="subagent-view"]')!.getAttribute("data-child"), "howler/sub-1");
 		assert.deepEqual(pushed, []);
-		assert.ok(urls.some((u) => u.startsWith("/api/wolves/1uk4/threads/sub-1")));
+		assert.ok(urls.some((u) => u.startsWith("/api/wolves/howler/threads/sub-1")));
 	});
 
 	it("a normal sidebar row still navigates", async () => {
@@ -589,12 +589,12 @@ describe("subagent openers: the modal opens over the page, with the wolf the cal
 		await press("ArrowDown"); // the subagent under it
 		await press("Enter");
 		await settle();
-		assert.equal(q('[data-testid="subagent-view"]')!.getAttribute("data-child"), "1uk4/sub-1");
+		assert.equal(q('[data-testid="subagent-view"]')!.getAttribute("data-child"), "howler/sub-1");
 		assert.deepEqual(pushed, []);
 	});
 
-	const archivedFeature = { id: "1uk4/f1", title: "Old feature", kind: "feature", closed: true };
-	const liveUnderArchived = { ...child(1), parentThreadId: "1uk4/f1" };
+	const archivedFeature = { id: "howler/f1", title: "Old feature", kind: "feature", closed: true };
+	const liveUnderArchived = { ...child(1), parentThreadId: "howler/f1" };
 
 	it("there is no Archived section; a closed thread still shows as a row when searching", async () => {
 		await mountSidebar([], [], [{ id: PARENT, title: "Home", kind: "home" }, archivedFeature]);
@@ -618,7 +618,7 @@ describe("subagent openers: the modal opens over the page, with the wolf the cal
 	const homeNeedsYou = { id: PARENT, title: "Home", kind: "home", status: "needs-you" };
 
 	it("a wolf in the Den is out of the list and its needs-you count shows on the Den badge", async () => {
-		store.set("wolfpack:sidebar-wolf-prefs", JSON.stringify({ pinned: [], hidden: ["1uk4"] }));
+		store.set("wolfpack:sidebar-wolf-prefs", JSON.stringify({ pinned: [], hidden: ["howler"] }));
 		await mountSidebar([], [], [homeNeedsYou]);
 		assert.match(q('[data-testid="den-badge"]')!.textContent!, /^1/);
 		assert.equal(qa('[data-testid^="session-row"]').length, 0);
@@ -633,16 +633,16 @@ describe("subagent openers: the modal opens over the page, with the wolf the cal
 		await drag(row, "dragstart", dt);
 		assert.deepEqual(dt.types, [WOLF_TYPE]);
 		await drag(q('[data-testid="den"]')!, "drop", dt);
-		assert.deepEqual(savedHidden(), ["1uk4"]);
+		assert.deepEqual(savedHidden(), ["howler"]);
 		assert.equal(qa('[data-testid^="session-row"]').length, 0);
 		store.clear();
 	});
 
 	it("dropping a Den wolf on the list shows it again", async () => {
-		store.set("wolfpack:sidebar-wolf-prefs", JSON.stringify({ pinned: [], hidden: ["1uk4"] }));
+		store.set("wolfpack:sidebar-wolf-prefs", JSON.stringify({ pinned: [], hidden: ["howler"] }));
 		await mountSidebar([], [], [homeNeedsYou]);
 		const dt = makeDt();
-		dt.setData(WOLF_TYPE, "1uk4");
+		dt.setData(WOLF_TYPE, "howler");
 		await drag(q('[data-testid="den"]')!.parentElement!, "drop", dt);
 		assert.deepEqual(savedHidden(), []);
 		assert.ok(qa('[data-testid^="session-row"]').some((b) => b.textContent?.includes("needs you")));
@@ -653,7 +653,7 @@ describe("subagent openers: the modal opens over the page, with the wolf the cal
 		store.clear();
 		await mountSidebar([], [], [homeNeedsYou]);
 		const dt = makeDt();
-		dt.setData(WOLF_TYPE, "1uk4");
+		dt.setData(WOLF_TYPE, "howler");
 		const den = q('[data-testid="den"]')!;
 		await drag(den, "dragover", dt);
 		assert.match(den.className, /ring-2/);
@@ -674,7 +674,7 @@ describe("subagent openers: the modal opens over the page, with the wolf the cal
 		(dom.window.Element.prototype as unknown as Record<string, unknown>).scrollIntoView = function (this: HTMLElement) {
 			scrolled.push(this.textContent ?? "");
 		};
-		await mountSidebar([], [], [{ id: PARENT, title: "Home", kind: "home" }, { id: "1uk4/f2", title: "Live feature", kind: "feature" }, archivedFeature]);
+		await mountSidebar([], [], [{ id: PARENT, title: "Home", kind: "home" }, { id: "howler/f2", title: "Live feature", kind: "feature" }, archivedFeature]);
 		const input = q('[data-testid="session-search"]')!;
 		const key = Object.keys(input).find((k) => k.startsWith("__reactProps$"))!;
 		const press = (k: string) => act(async () => void (input as unknown as Record<string, { onKeyDown: (e: unknown) => void }>)[key]!.onKeyDown({ key: k, preventDefault() {}, currentTarget: { blur() {} } }));

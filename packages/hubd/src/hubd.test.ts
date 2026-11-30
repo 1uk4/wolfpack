@@ -50,7 +50,7 @@ describe("hubd work reads", () => {
 
 describe("hubd actor (the token's identity; nothing a client sends can assert one)", () => {
   it("an X-Wolfpack-Actor header, valid, malformed or asserting system, is ignored", async () => {
-    for (const v of [JSON.stringify({ id: "1uk4", kind: "wolf" }), "nope", JSON.stringify({ id: "system", kind: "system" })]) {
+    for (const v of [JSON.stringify({ id: "howler", kind: "wolf" }), "nope", JSON.stringify({ id: "system", kind: "system" })]) {
       expect((await get(`/v1/work?domain=${FIXTURE_DOMAIN}`, { "X-Wolfpack-Actor": v })).status).toBe(200);
     }
   });

@@ -14,7 +14,7 @@ const { RouterStub } = await import("../../helpers/router-stub.tsx");
 
 const view: WolfSettingsView = {
 	etag: "e1",
-	config: { name: "hal", models: { main: { model: "claude-opus-5-5", provider: "anthropic", thinking: "high" } }, memory: { model: "claude-haiku-5-5", enabled: true }, compaction: { threshold: 80 } },
+	config: { name: "alpha", models: { main: { model: "claude-opus-5-5", provider: "anthropic", thinking: "high" } }, memory: { model: "claude-haiku-5-5", enabled: true }, compaction: { threshold: 80 } },
 	editable: ["prompts.structuredOutput", "models.main.model", "models.main.provider", "models.main.thinking", "memory.model", "memory.enabled", "compaction.threshold"],
 	tierModels: { main: "claude-opus-5-5" },
 	env: [{ name: "ANTHROPIC_API_KEY", set: true, secret: true, purpose: "chat" }],
@@ -26,7 +26,7 @@ const noCall = (async () => new Response("{}")) as typeof fetch;
 
 describe("Pack > Wolves > All settings", () => {
 	it("offers every editable setting except the three the Pack's own pickers own", () => {
-		const html = renderToStaticMarkup(<WolfAllSettings wolfName="hal" view={view} call={noCall} onView={() => {}} sections={["models", "subagents", "compaction", "memory", "other", "env"]} />);
+		const html = renderToStaticMarkup(<WolfAllSettings wolfName="alpha" view={view} call={noCall} onView={() => {}} sections={["models", "subagents", "compaction", "memory", "other", "env"]} />);
 		for (const k of ["models.main.thinking", "memory.enabled", "compaction.threshold"]) assert.match(html, new RegExp(`data-testid="field-${k}"`), k);
 		for (const k of ["models.main.model", "models.main.provider", "memory.model"]) assert.ok(!html.includes(`data-testid="field-${k}"`), k);
 		assert.ok(!html.includes('data-testid="field-prompts.structuredOutput"'), "structured-output editing is gone");
@@ -34,10 +34,10 @@ describe("Pack > Wolves > All settings", () => {
 	});
 
 	it("renders only the sections a tab asks for, and the restart bar carries the banner and the Restart button", () => {
-		const only = renderToStaticMarkup(<WolfAllSettings wolfName="hal" view={view} call={noCall} onView={() => {}} sections={["env"]} />);
+		const only = renderToStaticMarkup(<WolfAllSettings wolfName="alpha" view={view} call={noCall} onView={() => {}} sections={["env"]} />);
 		assert.match(only, /data-testid="section-env"/);
 		for (const id of ["color", "models", "subagents", "compaction", "memory", "other", "config"]) assert.ok(!only.includes(`data-testid="section-${id}"`), id);
-		const bar = renderToStaticMarkup(<WolfRestartBar wolfName="hal" view={view} call={noCall} onView={() => {}} onReload={() => {}} />);
+		const bar = renderToStaticMarkup(<WolfRestartBar wolfName="alpha" view={view} call={noCall} onView={() => {}} onReload={() => {}} />);
 		assert.match(bar, /data-testid="banner-restart-needed"/);
 		assert.match(bar, /data-testid="restart-button"/);
 	});
@@ -86,7 +86,7 @@ describe("Pack > Wolves > All settings (interaction)", () => {
 			calls.push({ url, init });
 			return new Response(JSON.stringify({ ...view, etag: "e2" }), { status: 200 });
 		}) as unknown as typeof fetch;
-		const { dom, root, q } = await mount(<WolfAllSettings wolfName="hal" view={view} call={call} onView={() => {}} sections={["models", "subagents", "compaction", "memory", "other", "env"]} />);
+		const { dom, root, q } = await mount(<WolfAllSettings wolfName="alpha" view={view} call={call} onView={() => {}} sections={["models", "subagents", "compaction", "memory", "other", "env"]} />);
 		await typeInto(dom, q("field-compaction.threshold")!, "90");
 		await click(dom, q("settings-save")!);
 		assert.equal(calls.length, 1);
@@ -103,7 +103,7 @@ describe("Pack > Wolves > All settings (interaction)", () => {
 			await new Promise((r) => setTimeout(r, 20));
 			return new Response(JSON.stringify({ ...view, etag: "e2" }), { status: 200 });
 		}) as unknown as typeof fetch;
-		const { dom, root, q } = await mount(<WolfAllSettings wolfName="hal" view={view} call={call} onView={() => {}} sections={["compaction"]} />);
+		const { dom, root, q } = await mount(<WolfAllSettings wolfName="alpha" view={view} call={call} onView={() => {}} sections={["compaction"]} />);
 		assert.equal((q("settings-save") as HTMLButtonElement).disabled, true);
 		assert.equal(q("settings-unsaved"), null);
 		await typeInto(dom, q("field-compaction.threshold")!, "90");
@@ -119,7 +119,7 @@ describe("Pack > Wolves > All settings (interaction)", () => {
 	});
 
 	it("typing a field back to its saved value counts as no change: Save disabled, no unsaved label, no edited mark", async () => {
-		const { dom, root, q } = await mount(<WolfAllSettings wolfName="hal" view={view} call={noCall} onView={() => {}} sections={["compaction", "memory"]} />);
+		const { dom, root, q } = await mount(<WolfAllSettings wolfName="alpha" view={view} call={noCall} onView={() => {}} sections={["compaction", "memory"]} />);
 		await typeInto(dom, q("field-compaction.threshold")!, "90");
 		assert.equal((q("settings-save") as HTMLButtonElement).disabled, false);
 		await typeInto(dom, q("field-compaction.threshold")!, "80"); // saved value is the number 80
@@ -136,19 +136,19 @@ describe("Pack > Wolves > All settings (interaction)", () => {
 			await new Promise((r) => setTimeout(r, 20));
 			return new Response("{}", { status: 200 });
 		}) as unknown as typeof fetch;
-		const { dom, root, q } = await mount(<WolfRestartBar wolfName="hal" view={view} call={call} onView={() => {}} onReload={() => {}} />);
+		const { dom, root, q } = await mount(<WolfRestartBar wolfName="alpha" view={view} call={call} onView={() => {}} onReload={() => {}} />);
 		await act(async () => {
 			q("restart-button")!.dispatchEvent(new dom.window.Event("click", { bubbles: true, cancelable: true }));
 			q("restart-button")!.dispatchEvent(new dom.window.Event("click", { bubbles: true, cancelable: true }));
 		});
 		await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
-		assert.deepEqual(calls.map((c) => [c.url, c.init?.method]), [["/api/wolves/hal/settings/restart", "POST"]]);
+		assert.deepEqual(calls.map((c) => [c.url, c.init?.method]), [["/api/wolves/alpha/settings/restart", "POST"]]);
 		await act(async () => root.unmount());
 	});
 
 	it("a 400 about a setting the form does not show still appears as a visible form error", async () => {
 		const call = (async () => new Response(JSON.stringify({ error: "memory.model: not a model" }), { status: 400 })) as unknown as typeof fetch;
-		const { dom, root, q } = await mount(<WolfAllSettings wolfName="hal" view={view} call={call} onView={() => {}} sections={["models", "subagents", "compaction", "memory", "other", "env"]} />);
+		const { dom, root, q } = await mount(<WolfAllSettings wolfName="alpha" view={view} call={call} onView={() => {}} sections={["models", "subagents", "compaction", "memory", "other", "env"]} />);
 		await typeInto(dom, q("field-compaction.threshold")!, "90");
 		await click(dom, q("settings-save")!);
 		assert.match(q("settings-form-error")?.textContent ?? "", /memory\.model: not a model/);

@@ -33,7 +33,7 @@ const create = (h: HubServer, domain = FIXTURE_DOMAIN) =>
   fetch(h.url + "/v1/work", {
     method: "POST",
     headers: { ...OP, "Content-Type": "application/json" },
-    body: JSON.stringify({ kind: "task", domain, title: "t", assignee: "1uk4" }),
+    body: JSON.stringify({ kind: "task", domain, title: "t", assignee: "howler" }),
   }).then((r) => r.json() as Promise<{ id: string }>);
 
 type Frame = { id?: string; data: any };

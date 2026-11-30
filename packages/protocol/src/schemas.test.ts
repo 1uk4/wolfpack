@@ -38,11 +38,11 @@ import {
   parseThreadEvent,
 } from "./index.js";
 
-const actor = { id: "1uk4", kind: "operator" as const };
+const actor = { id: "howler", kind: "operator" as const };
 const at = "2026-10-24T12:00:00.000Z";
-const env = (id: number) => ({ id, threadId: "1uk4/home", at, actor });
+const env = (id: number) => ({ id, threadId: "howler/home", at, actor });
 
-const summary = { id: "1uk4/home", wolf: "1uk4", kind: "home", title: "Home" };
+const summary = { id: "howler/home", wolf: "howler", kind: "home", title: "Home" };
 const message = { id: "m1", role: "user", text: "hi", at };
 const detail = { ...summary, messages: [message], busy: true, lastEventId: 3 };
 
@@ -90,7 +90,7 @@ describe("error envelope", () => {
 
 describe("resources", () => {
   it("WolfSummary", () => {
-    const w = { id: "1uk4", name: "1uk4", host: "local", status: "online" };
+    const w = { id: "howler", name: "howler", host: "local", status: "online" };
     expect(WolfSummarySchema.parse(w)).toEqual(w);
     expect(WolfSummarySchema.safeParse({ ...w, status: "asleep" }).success).toBe(false);
   });
@@ -183,7 +183,7 @@ describe("ignore-unknown contract", () => {
 
 describe("commands", () => {
   it("SubmitRequest requires whenBusy", () => {
-    const ok = { threadId: "1uk4/home", input: "hi", whenBusy: "reject" };
+    const ok = { threadId: "howler/home", input: "hi", whenBusy: "reject" };
     expect(SubmitRequestSchema.parse(ok)).toEqual(ok);
     for (const w of ["steer", "followUp", "reject"]) {
       expect(SubmitRequestSchema.safeParse({ ...ok, whenBusy: w }).success).toBe(true);
@@ -203,10 +203,10 @@ describe("commands", () => {
     expect(AbortRequestSchema.safeParse({}).success).toBe(false);
   });
   it("CreateThreadRequest allows home and feature (with a work item id); response is a ThreadSummary", () => {
-    expect(CreateThreadRequestSchema.parse({ wolf: "1uk4", kind: "home" })).toEqual({ wolf: "1uk4", kind: "home" });
-    expect(CreateThreadRequestSchema.safeParse({ wolf: "1uk4", kind: "feature" }).success).toBe(false);
-    expect(CreateThreadRequestSchema.parse({ wolf: "1uk4", kind: "feature", workItemId: "work-x-1" })).toEqual({ wolf: "1uk4", kind: "feature", workItemId: "work-x-1" });
-    expect(CreateThreadRequestSchema.safeParse({ wolf: "1uk4", kind: "subagent", workItemId: "w" }).success).toBe(false);
+    expect(CreateThreadRequestSchema.parse({ wolf: "howler", kind: "home" })).toEqual({ wolf: "howler", kind: "home" });
+    expect(CreateThreadRequestSchema.safeParse({ wolf: "howler", kind: "feature" }).success).toBe(false);
+    expect(CreateThreadRequestSchema.parse({ wolf: "howler", kind: "feature", workItemId: "work-x-1" })).toEqual({ wolf: "howler", kind: "feature", workItemId: "work-x-1" });
+    expect(CreateThreadRequestSchema.safeParse({ wolf: "howler", kind: "subagent", workItemId: "w" }).success).toBe(false);
     expect(CreateThreadResponseSchema.parse(summary)).toEqual(summary);
   });
 });

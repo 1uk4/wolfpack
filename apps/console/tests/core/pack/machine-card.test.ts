@@ -63,16 +63,16 @@ describe("machineCard wolves", () => {
 		const inv = (id: string, version: string) => ({ machine: "my-hub", kind: "wolfd" as const, id, parent: "workerd", version, ageS: 3, latest: null });
 		const c = card({
 			commands: ["logs.fetch"],
-			inventory: [inv("hal", "0.1.21"), inv("1uk4", "0.1.20")],
-			workerds: [{ link: link("workerd", "workerd"), wolves: [link("wolfd@hal", "wolfd", { version: "0.1.21" }), link("wolfd@1uk4", "wolfd", { status: "down", error: "refused", version: "0.1.20" })] }],
+			inventory: [inv("alpha", "0.1.21"), inv("howler", "0.1.20")],
+			workerds: [{ link: link("workerd", "workerd"), wolves: [link("wolfd@alpha", "wolfd", { version: "0.1.21" }), link("wolfd@howler", "wolfd", { status: "down", error: "refused", version: "0.1.20" })] }],
 		});
 		const s = machineCard(c, null).services.find((x) => x.kind === "wolfd")!;
 		assert.equal(s.count, 2);
 		assert.equal(s.down, true);
-		assert.equal(s.logService, "1uk4");
+		assert.equal(s.logService, "howler");
 		assert.deepEqual(s.wolves, [
-			{ name: "1uk4", status: "down", tone: "red", version: "0.1.20" },
-			{ name: "hal", status: "ok", tone: "green", version: "0.1.21" },
+			{ name: "alpha", status: "ok", tone: "green", version: "0.1.21" },
+			{ name: "howler", status: "down", tone: "red", version: "0.1.20" },
 		]);
 	});
 });

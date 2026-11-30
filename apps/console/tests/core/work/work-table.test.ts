@@ -12,7 +12,7 @@ const items: WorkListItem[] = [
 	item("t2", "task", { partOf: "f1", stage: "in_build", dependsOn: ["t1"], created: "2026-10-06" }),
 	item("t3", "task", { partOf: "f1", stage: "plan", dependsOn: ["t1", "t2"], created: "2026-10-07" }),
 	item("f2", "feature", { partOf: "i1", stage: "shipped", created: "2026-10-02", dependsOn: ["f1"], title: "Graduate" }),
-	item("f3", "feature", { stage: "plan", created: "2026-10-09", assignee: "hal", title: "Loose feature" }),
+	item("f3", "feature", { stage: "plan", created: "2026-10-09", assignee: "alpha", title: "Loose feature" }),
 	item("f4", "feature", { stage: "idea", created: "2026-10-08", title: "Zeta" }),
 	item("inbox", "feature", { container: true, title: "Inbox" }),
 	item("old", "feature", { stage: "archived", graduated: "2026-10-03", created: "2026-09-01", title: "Old one" }),

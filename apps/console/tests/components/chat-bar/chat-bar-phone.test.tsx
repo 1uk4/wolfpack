@@ -308,7 +308,7 @@ describe("ChatBar on a phone", () => {
 	});
 
 	it("at 320px the header line keeps one avatar plus a +N button, the name stays whole, and every control is a 44px target the tray can reveal the rest from", async () => {
-		otherWolves = ["hal", "jack", "solo"];
+		otherWolves = ["alpha", "ranger", "solo"];
 		await mount();
 		await until(() => q('[data-testid="den-more"]'), "the overflow button");
 		const strip = q('[data-testid="den-strip"]')!;

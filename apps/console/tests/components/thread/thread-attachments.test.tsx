@@ -18,7 +18,7 @@ import { threadFetch } from "../../helpers/thread-fetch.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const shot = () => new File([PNG], "Screenshot.png", { type: "image/png" });
-const transport = threadTransport("1uk4", "home");
+const transport = threadTransport("howler", "home");
 
 describe("pasted images", () => {
 	it("pulls image files off a clipboard and ignores text and non-image files", () => {
@@ -94,7 +94,7 @@ describe("chip state", () => {
 
 describe("upload relay size cap", () => {
 	const api = (client: MockConsoleClient) => createThreadApi(() => client);
-	const ref = { wolf: "1uk4", slug: "home" };
+	const ref = { wolf: "howler", slug: "home" };
 
 	it("rejects by Content-Length before reading, as 413", async () => {
 		const client = new MockConsoleClient({ delayMs: 0 });

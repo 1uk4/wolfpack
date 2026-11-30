@@ -29,12 +29,12 @@ function fixture() {
     put(join(receipts, wolf, `${name}.md`), `---\nfrom: ${wolf}\nden_topic_id: ${name.replace(/-[0-9a-f]{10}$/, "")}\noutcome: ${outcome}\nprocessed: "${processed}"\n---\n${body}\n`);
   const proc = (wolf: string, name: string, hash: string, extra = "") =>
     put(join(inbox, wolf, "_processed", `${name}.md`), `---\nfrom: ${wolf}\nden_topic_id: ${name.replace(/-[0-9a-f]{10}$/, "")}\nchange: x\ncontent_hash: sha256:${hash}\nprev_hash: null\ndomain_hint: wolfpack\n${extra}---\nbody\n`);
-  rec("1uk4", "topic-a-aaaaaaaaaa", "create", "2026-10-06 05:02", "kb-wolfpack-AAA");
-  proc("1uk4", "topic-a-aaaaaaaaaa", "h1", 'submitted: "2026-10-06T04:50:00.000Z"\n');
-  rec("hal", "topic-b-bbbbbbbbbb", "merge", "2026-10-07 10:00", "kb-snapjack-BBB"); // no submitted
-  proc("hal", "topic-b-bbbbbbbbbb", "h2");
-  rec("hal", "topic-c-cccccccccc", "parked", "2026-10-08 10:00", "");
-  proc("hal", "topic-c-cccccccccc", "h3");
+  rec("howler", "topic-a-aaaaaaaaaa", "create", "2026-10-06 05:02", "kb-wolfpack-AAA");
+  proc("howler", "topic-a-aaaaaaaaaa", "h1", 'submitted: "2026-10-06T04:50:00.000Z"\n');
+  rec("alpha", "topic-b-bbbbbbbbbb", "merge", "2026-10-07 10:00", "kb-snapjack-BBB"); // no submitted
+  proc("alpha", "topic-b-bbbbbbbbbb", "h2");
+  rec("alpha", "topic-c-cccccccccc", "parked", "2026-10-08 10:00", "");
+  proc("alpha", "topic-c-cccccccccc", "h3");
   proc("kb-repair", "topic-d-dddddddddd", "h4"); // via aliased
   proc("kb-repair", "topic-e-eeeeeeeeee", "h5"); // unjoinable
   put(dewey, [
@@ -60,7 +60,7 @@ describe("kb-backfill", () => {
     expect(r.missingEntries).toBe(1); // DDD retired
     const evs = ledger(f.dataDir);
     const a = evs.filter((e) => e.t === "contribution" && e.hash === "sha256:h1");
-    expect(a[0]).toMatchObject({ from: "1uk4", at: "2026-10-06T04:50:00.000Z", prevHash: null, domainHint: "wolfpack" });
+    expect(a[0]).toMatchObject({ from: "howler", at: "2026-10-06T04:50:00.000Z", prevHash: null, domainHint: "wolfpack" });
     const dec = evs.find((e) => e.t === "decision" && e.hash === "sha256:h1");
     expect(dec).toMatchObject({ outcome: "create", entryId: "kb-wolfpack-AAA", at: "2026-10-06T05:02:00.000Z" });
     // missing submitted -> processed
@@ -73,9 +73,9 @@ describe("kb-backfill", () => {
 
   it("joins graduation receipts by den topic + hash tag, and falls back to entry_id + submitted", async () => {
     const f = fixture();
-    put(join(f.receipts, "1uk4", "work-x-ZZZ-6ddda4775r.md"), `---\nfrom: 1uk4\nden_topic_id: work-x-ZZZ\noutcome: merge\nprocessed: "2026-10-19 20:19"\n---\nkb-wolfpack-ZZZ\n`);
-    put(join(f.inbox, "1uk4", "_processed", "grad-feature-work-x-ZZZ-1792.md"), `---\nfrom: 1uk4\nden_topic_id: work-x-ZZZ\nchange: create\ncontent_hash: 46bc5f56ddda4775r1\nprev_hash: null\ndomain_hint: wolfpack\nsubmitted: 2026-10-19T20:15:37.526Z\n---\nb\n`);
-    put(join(f.inbox, "kb-repair", "_processed", "grad-feature-work-y-YYY-1.md"), `---\nfrom: 1uk4\nden_topic_id: work-y-YYY\nchange: create\ncontent_hash: zz99\nprev_hash: null\ndomain_hint: wolfpack\nentry_id: kb-wolfpack-YYY\nsubmitted: 2026-10-20T01:00:00Z\n---\nb\n`);
+    put(join(f.receipts, "howler", "work-x-ZZZ-6ddda4775r.md"), `---\nfrom: howler\nden_topic_id: work-x-ZZZ\noutcome: merge\nprocessed: "2026-10-19 20:19"\n---\nkb-wolfpack-ZZZ\n`);
+    put(join(f.inbox, "howler", "_processed", "grad-feature-work-x-ZZZ-1792.md"), `---\nfrom: howler\nden_topic_id: work-x-ZZZ\nchange: create\ncontent_hash: 46bc5f56ddda4775r1\nprev_hash: null\ndomain_hint: wolfpack\nsubmitted: 2026-10-19T20:15:37.526Z\n---\nb\n`);
+    put(join(f.inbox, "kb-repair", "_processed", "grad-feature-work-y-YYY-1.md"), `---\nfrom: howler\nden_topic_id: work-y-YYY\nchange: create\ncontent_hash: zz99\nprev_hash: null\ndomain_hint: wolfpack\nentry_id: kb-wolfpack-YYY\nsubmitted: 2026-10-20T01:00:00Z\n---\nb\n`);
     const r = await kbBackfill({ ...f, dryRun: true });
     expect(r.items).toBe(6); // a, b, c, d + ZZZ (tag join) + YYY (entry_id fallback)
     expect(r.skipped).toHaveLength(1);
@@ -99,7 +99,7 @@ describe("kb-backfill", () => {
     expect(r.eventsBuilt).toBeGreaterThan(0);
     expect(r.samples).toHaveLength(3);
     expect(existsSync(ledgerFile(hubRoots(f.dataDir)))).toBe(false);
-    expect(r.perWolf).toMatchObject({ "1uk4": 1, hal: 2, "kb-repair": 1 });
+    expect(r.perWolf).toMatchObject({ "howler": 1, alpha: 2, "kb-repair": 1 });
   });
 
   it("converts wall-clock times from --tz", () => {
@@ -116,12 +116,12 @@ describe("kb-backfill", () => {
     const kbBase = hubRoots(f.dataDir).kbBase;
     const page = pageActivity(idx, {}, fsEntryResolver(kbBase, scanEntryDomains(kbBase)));
     const d = page.decisions.items.find((x) => x.entryId === "kb-snapjack-BBB")!;
-    expect(d).toMatchObject({ from: "hal", outcome: "merge" });
+    expect(d).toMatchObject({ from: "alpha", outcome: "merge" });
     expect(page.decisions.counts).toMatchObject({ create: 2, merge: 1, parked: 1 });
     const snap = page.changes.domains.find((x) => x.domain === "snapjack")!;
-    expect(snap.items[0]).toMatchObject({ entryId: "kb-snapjack-BBB", action: "merge", from: "hal" });
+    expect(snap.items[0]).toMatchObject({ entryId: "kb-snapjack-BBB", action: "merge", from: "alpha" });
     const wp = page.changes.domains.find((x) => x.domain === "wolfpack")!;
-    expect(wp.items[0]).toMatchObject({ entryId: "kb-wolfpack-AAA", from: "1uk4", title: "T kb-wolfpack-AAA" });
+    expect(wp.items[0]).toMatchObject({ entryId: "kb-wolfpack-AAA", from: "howler", title: "T kb-wolfpack-AAA" });
     // the retired entry's change is still attributed to its wolf (domain unknown -> unplaced)
     const un = page.changes.domains.find((x) => x.domain === "(unplaced)")!;
     expect(un.items[0]).toMatchObject({ entryId: "kb-wolfpack-DDD", from: "kb-repair" });
@@ -130,11 +130,11 @@ describe("kb-backfill", () => {
   it("drops items whose events fail the schema, in the dry run too", async () => {
     const f = fixture();
     // a receipt whose _processed file has an empty-string-free but schema-invalid shape: parked outcome is fine, so break via a non-string-safe path
-    put(join(f.receipts, "hal", "bad-0000000000.md"), `---\nfrom: hal\nden_topic_id: bad\noutcome: create\nprocessed: "2026-10-08 10:00"\n---\nnot an entry id\n`);
-    put(join(f.inbox, "hal", "_processed", "bad-0000000000.md"), `---\nfrom: hal\ncontent_hash: sha256:hb\n---\nb\n`);
+    put(join(f.receipts, "alpha", "bad-0000000000.md"), `---\nfrom: alpha\nden_topic_id: bad\noutcome: create\nprocessed: "2026-10-08 10:00"\n---\nnot an entry id\n`);
+    put(join(f.inbox, "alpha", "_processed", "bad-0000000000.md"), `---\nfrom: alpha\ncontent_hash: sha256:hb\n---\nb\n`);
     const r = await kbBackfill({ ...f, dryRun: true });
     expect(r.items).toBe(4);
-    expect(r.skipped.some((s) => s.key === "hal/bad-0000000000.md" && /entry id/.test(s.reason))).toBe(true);
+    expect(r.skipped.some((s) => s.key === "alpha/bad-0000000000.md" && /entry id/.test(s.reason))).toBe(true);
   });
 
   it("counts invalid events via KbEventSchema (non-string field)", async () => {
@@ -177,10 +177,10 @@ describe("kb-backfill", () => {
     expect(toIsoUtc("2026-13-01 10:00", "UTC")).toBeUndefined();
     expect(toIsoUtc("2026-10-06 24:00", "UTC")).toBeUndefined();
     const f = fixture();
-    put(join(f.receipts, "1uk4", "topic-a-aaaaaaaaaa.md"), `\uFEFF---\nfrom: 1uk4\nden_topic_id: topic-a\noutcome: create\nprocessed: "2026-10-06 05:02"\n---\nkb-wolfpack-AAA\n`);
-    put(join(f.receipts, "hal", "evil\u001b[31m-1111111111.md"), `---\nfrom: hal\nden_topic_id: e\noutcome: bogus\nprocessed: "x"\n---\n`);
+    put(join(f.receipts, "howler", "topic-a-aaaaaaaaaa.md"), `\uFEFF---\nfrom: howler\nden_topic_id: topic-a\noutcome: create\nprocessed: "2026-10-06 05:02"\n---\nkb-wolfpack-AAA\n`);
+    put(join(f.receipts, "alpha", "evil\u001b[31m-1111111111.md"), `---\nfrom: alpha\nden_topic_id: e\noutcome: bogus\nprocessed: "x"\n---\n`);
     const r = await kbBackfill({ ...f, dryRun: true });
-    expect(r.perWolf["1uk4"]).toBe(1);
+    expect(r.perWolf["howler"]).toBe(1);
     const out = formatBackfillReport(r).join("\n");
     expect(out).not.toContain("\u001b");
     expect(out).toContain("evil");

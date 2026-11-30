@@ -11,13 +11,13 @@ import { bearer, mintOperatorToken, registerWolfOnHost } from "./testing/tokens.
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-domainhint-"));
 let hub: HubServer;
 let operator: Record<string, string>;
-let hal: Record<string, string>;
+let alpha: Record<string, string>;
 beforeAll(async () => {
   hub = await createHubServer({ dataDir });
   operator = bearer(mintOperatorToken(dataDir));
   const json = { "Content-Type": "application/json", ...operator };
   for (const name of ["personal", "wolfpack"]) await fetch(`${hub.url}/v1/registry/domains`, { method: "POST", headers: json, body: JSON.stringify({ name }) });
-  hal = await registerWolfOnHost(hub, operator, "my-host-2", "h-my-host-2", { domains: ["personal"] });
+  alpha = await registerWolfOnHost(hub, operator, "my-host-2", "h-my-host-2", { domains: ["personal"] });
 });
 afterAll(async () => {
   await hub.close();
@@ -34,10 +34,10 @@ const stored = () => readdirSync(contributionsDir(dataDir, "my-host-2")).filter(
 
 describe("POST /v1/contributions domain_hint", () => {
   it("accepts a wolf's subscribed domain", async () => {
-    expect((await post(contribution("own", "personal"), hal)).status).toBe(201);
+    expect((await post(contribution("own", "personal"), alpha)).status).toBe(201);
   });
   it("refuses a foreign domain from the wolf, and stores nothing for it", async () => {
-    const res = await post(contribution("foreign", "wolfpack"), hal);
+    const res = await post(contribution("foreign", "wolfpack"), alpha);
     expect(res.status).toBe(400);
     expect(await res.text()).toMatch(/subscribed domains/);
     expect(stored()).toHaveLength(1);

@@ -18,7 +18,7 @@ describe("live feed connection policy", () => {
 		for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
 	};
 	const evFrame = (id: string) =>
-		`data: ${JSON.stringify({ type: "pack.activity", event: { v: 1, id, pack: "p", ts: 0, ttlMs: 1000, actor: { kind: "thread", wolf: "hal" }, verb: "thread-active" } })}\n\n`;
+		`data: ${JSON.stringify({ type: "pack.activity", event: { v: 1, id, pack: "p", ts: 0, ttlMs: 1000, actor: { kind: "thread", wolf: "alpha" }, verb: "thread-active" } })}\n\n`;
 	const streamOf = (chunks: string[], keepOpen?: { release: () => void }) => {
 		let ctl!: ReadableStreamDefaultController<Uint8Array>;
 		const body = new ReadableStream<Uint8Array>({

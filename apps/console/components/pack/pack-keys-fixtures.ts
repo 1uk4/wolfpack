@@ -25,13 +25,13 @@ export function fixtureKeysIo(fixture: KeysFixture) {
 		const shadow = fixture === "keys-env-shadow";
 		if (fixture === "keys-subscription") {
 			return [
-				{ hostId: "luka-mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: await pk(), fingerprint: "a1b2c3d4e5f60718", midReply: ["hal"], wolves: [{ name: "hal", transport: "subscription" }], slots: [] },
-				{ hostId: "my-hub-wolves", machine: "my-hub", online: true, canSetKeys: true, pubkey: await pk(), fingerprint: "0f9e8d7c6b5a4938", wolves: [{ name: "hal", transport: "subscription" }, { name: "dewey", transport: "api" }], slots: [] },
+				{ hostId: "luka-mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: await pk(), fingerprint: "a1b2c3d4e5f60718", midReply: ["alpha"], wolves: [{ name: "alpha", transport: "subscription" }], slots: [] },
+				{ hostId: "my-hub-wolves", machine: "my-hub", online: true, canSetKeys: true, pubkey: await pk(), fingerprint: "0f9e8d7c6b5a4938", wolves: [{ name: "alpha", transport: "subscription" }, { name: "dewey", transport: "api" }], slots: [] },
 				{ hostId: "old-box", machine: "old-box", online: true, canSetKeys: true, pubkey: await pk(), fingerprint: "1122334455667788", wolves: [{ name: "scout", transport: "api" }], slots: [{ slot: "anthropic", present: true, masked: "••••9d3c", source: "pack" }] },
 			] as KeyMachine[];
 		}
 		return [
-			{ hostId: "luka-mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: await pk(), fingerprint: "a1b2c3d4e5f60718", midReply: ["hal"], wolves: [{ name: "hal", transport: "api" }], slots: [{ slot: "anthropic", present: true, masked: "••••4f2a", source: "pack" }] },
+			{ hostId: "luka-mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: await pk(), fingerprint: "a1b2c3d4e5f60718", midReply: ["alpha"], wolves: [{ name: "alpha", transport: "api" }], slots: [{ slot: "anthropic", present: true, masked: "••••4f2a", source: "pack" }] },
 			{ hostId: "my-hub-wolves", machine: "my-hub", online: true, canSetKeys: true, servesConsole: true, pubkey: await pk(), fingerprint: "0f9e8d7c6b5a4938", slots: [{ slot: "anthropic", present: true, masked: "••••9c1e", source: "pack", shadowsEnv: shadow }, { slot: "deepgram", present: true, masked: "••••77ab", source: "env" }] },
 			{ hostId: "old-box", machine: "old-box", online: true, canSetKeys: false, slots: [] },
 		];
@@ -43,7 +43,7 @@ export function fixtureKeysIo(fixture: KeysFixture) {
 			if (cmd.kind === "key.remove") return { id: "c-fx", ok: true, data: { restarted: [] } };
 			if (fixture === "keys-rejected") return { id: "c-fx", ok: false, code: "rejected_key", message: "invalid x-api-key" };
 			if (fixture === "keys-timeout") return { id: "c-fx", ok: false, code: "timeout", message: "no answer in time; the outcome is unknown" };
-			return { id: "c-fx", ok: true, data: { restarted: [{ wolf: "hal", wasActive: true, midReply: true }] } };
+			return { id: "c-fx", ok: true, data: { restarted: [{ wolf: "alpha", wasActive: true, midReply: true }] } };
 		},
 	};
 }

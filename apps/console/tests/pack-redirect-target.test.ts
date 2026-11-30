@@ -8,8 +8,8 @@ describe("packRedirectTarget", () => {
 		assert.equal(packRedirectTarget("/work", "?pack=keys&x=1"), "/pack/keys?from=%2Fwork%3Fx%3D1");
 		assert.equal(packRedirectTarget("/", "?pack=nope"), "/pack/machines?from=%2F");
 		assert.equal(
-			packRedirectTarget("/work", "?pack=wolves&wolf=my-hub-wolves%2Fhal&view=prompt%3Asystem.ending-turn"),
-			"/pack/wolves/my-hub-wolves/hal/prompts?view=prompt%3Asystem.ending-turn&from=%2Fwork",
+			packRedirectTarget("/work", "?pack=wolves&wolf=my-hub-wolves%2Falpha&view=prompt%3Asystem.ending-turn"),
+			"/pack/wolves/my-hub-wolves/alpha/prompts?view=prompt%3Asystem.ending-turn&from=%2Fwork",
 		);
 	});
 	it("leaves alone the API, the Pack itself, /pair, framework and static paths, and URLs without ?pack=", () => {

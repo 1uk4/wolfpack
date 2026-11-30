@@ -11,13 +11,13 @@ describe("wolf settings API", () => {
 	it("save passes the changed keys and the browser's If-Match to the client", async () => {
 		const calls: unknown[][] = [];
 		const api = createWolfSettingsApi(stub({ putWolfSettings: async (...a: unknown[]) => (calls.push(a), view) }));
-		const res = await api.save("hal", put({ set: { "subagents.maxRunning": 3 } }, "e1"));
+		const res = await api.save("alpha", put({ set: { "subagents.maxRunning": 3 } }, "e1"));
 		assert.equal(res.status, 200);
-		assert.deepEqual(calls, [["hal", { "subagents.maxRunning": 3 }, "e1"]]);
+		assert.deepEqual(calls, [["alpha", { "subagents.maxRunning": 3 }, "e1"]]);
 	});
 	it("passes 400, 409 and 429 (with retryAfterSeconds) through with the protocol code", async () => {
 		const fail = (code: "invalid_request" | "conflict" | "rate_limited", details?: Record<string, string | number>) =>
-			createWolfSettingsApi(stub({ putWolfSettings: async () => { throw new ProtocolError(code, "nope", false, details); } })).save("hal", put({ set: {} }, "e1"));
+			createWolfSettingsApi(stub({ putWolfSettings: async () => { throw new ProtocolError(code, "nope", false, details); } })).save("alpha", put({ set: {} }, "e1"));
 		const bad = await fail("invalid_request");
 		assert.equal(bad.status, 400);
 		assert.equal((await fail("conflict")).status, 409);
@@ -27,7 +27,7 @@ describe("wolf settings API", () => {
 	});
 	it("refuses a save without If-Match (400) before reaching the client", async () => {
 		const api = createWolfSettingsApi(stub({ putWolfSettings: async () => { throw new Error("must not be called"); } }));
-		const res = await api.save("hal", put({ set: { "subagents.maxRunning": 3 } }));
+		const res = await api.save("alpha", put({ set: { "subagents.maxRunning": 3 } }));
 		assert.equal(res.status, 400);
 		assert.equal((await res.json()).code, "invalid_request");
 	});
@@ -73,8 +73,8 @@ describe("wolf settings API", () => {
 		it("a subscription wolf (claude-stateless) may pick an Anthropic catalog model, and the provider stays", async () => {
 			const calls: unknown[][] = [];
 			const sub = { models: { main: { provider: "claude-stateless", model: "claude-opus-5-5" } } };
-			assert.equal((await api(sub, calls).save("hal", put({ set: { "models.main.model": "claude-opus-5-5" } }, "e1"))).status, 200);
-			assert.deepEqual(calls, [["hal", { "models.main.model": "claude-opus-5-5" }, "e1"]]);
+			assert.equal((await api(sub, calls).save("alpha", put({ set: { "models.main.model": "claude-opus-5-5" } }, "e1"))).status, 200);
+			assert.deepEqual(calls, [["alpha", { "models.main.model": "claude-opus-5-5" }, "e1"]]);
 		});
 	});
 	describe("provider and model are checked as a pair", () => {
@@ -117,6 +117,6 @@ describe("wolf settings API", () => {
 		});
 	});
 	it("answers 503 when the client has no settings support (mock mode)", async () => {
-		assert.equal((await createWolfSettingsApi(stub({})).get("hal")).status, 503);
+		assert.equal((await createWolfSettingsApi(stub({})).get("alpha")).status, 503);
 	});
 });

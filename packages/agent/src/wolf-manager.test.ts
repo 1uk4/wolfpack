@@ -29,7 +29,7 @@ describe("harness bundle rollback", () => {
     fs.mkdirSync(path.join(root, "data"), { recursive: true });
     fs.writeFileSync(
       path.join(root, "data", "wolves.json"),
-      JSON.stringify([{ id: "abc123", name: "hal", runtime: "pi-durable", role: "r", domains: [], extensions: [] }]),
+      JSON.stringify([{ id: "abc123", name: "alpha", runtime: "pi-durable", role: "r", domains: [], extensions: [] }]),
     );
     manager = new WolfManager(path.join(root, "data"));
     await manager.init();
@@ -42,7 +42,7 @@ describe("harness bundle rollback", () => {
 
   it("an update keeps the bundle it replaces as harness.prev.cjs; rollback puts it back and restarts", async () => {
     fs.writeFileSync(path.join(agentDir(), "harness.cjs"), "OLD");
-    await manager.updatePiDurableBundle("abc123", b64("NEW"), b64("id: abc123\nname: hal\n"), b64("# persona"));
+    await manager.updatePiDurableBundle("abc123", b64("NEW"), b64("id: abc123\nname: alpha\n"), b64("# persona"));
     expect(fs.readFileSync(path.join(agentDir(), "harness.cjs"), "utf8")).toBe("NEW");
     expect(fs.readFileSync(path.join(agentDir(), "harness.prev.cjs"), "utf8")).toBe("OLD");
 
@@ -53,7 +53,7 @@ describe("harness bundle rollback", () => {
   });
 
   it("the first update has nothing to keep; rollback with no previous bundle throws and restarts nothing", async () => {
-    await manager.updatePiDurableBundle("abc123", b64("NEW"), b64("id: abc123\nname: hal\n"), b64("# persona"));
+    await manager.updatePiDurableBundle("abc123", b64("NEW"), b64("id: abc123\nname: alpha\n"), b64("# persona"));
     expect(fs.existsSync(path.join(agentDir(), "harness.prev.cjs"))).toBe(false);
     calls.length = 0;
     await expect(manager.rollbackHarness("abc123")).rejects.toThrow(/No previous harness bundle/);
@@ -63,7 +63,7 @@ describe("harness bundle rollback", () => {
 
   it("rollback restores the den extensions the bad sync replaced, and leaves owner extensions alone", async () => {
     const ext = (n: string) => path.join(root, "home", "wolf-abc123", "den", "extensions", n, "index.js");
-    const yaml = b64("id: abc123\nname: hal\n");
+    const yaml = b64("id: abc123\nname: alpha\n");
     fs.writeFileSync(path.join(agentDir(), "harness.cjs"), "H0");
     await manager.updatePiDurableBundle("abc123", b64("H1"), yaml, b64("#"), { memory: b64("M1"), old: b64("O1") });
     await manager.confirmSync("abc123");
@@ -84,8 +84,8 @@ describe("harness bundle rollback", () => {
     const home = path.join(root, "home", "wolf-abc123");
     fs.writeFileSync(path.join(agentDir(), "harness.cjs"), "H0");
     fs.writeFileSync(path.join(home, "models.json"), "MODELS0");
-    fs.writeFileSync(path.join(home, "wolf.yaml"), "id: abc123\nname: hal\nrole: old\n");
-    await manager.updatePiDurableBundle("abc123", b64("H1"), b64("id: abc123\nname: hal\nrole: new\n"), b64("#"), {}, b64("MODELS1"));
+    fs.writeFileSync(path.join(home, "wolf.yaml"), "id: abc123\nname: alpha\nrole: old\n");
+    await manager.updatePiDurableBundle("abc123", b64("H1"), b64("id: abc123\nname: alpha\nrole: new\n"), b64("#"), {}, b64("MODELS1"));
     expect(fs.readFileSync(path.join(home, "models.json"), "utf8")).toBe("MODELS1");
     await manager.rollbackHarness("abc123");
     expect(fs.readFileSync(path.join(home, "models.json"), "utf8")).toBe("MODELS0");
@@ -96,7 +96,7 @@ describe("harness bundle rollback", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       fs.writeFileSync(path.join(agentDir(), "harness.cjs"), "H0");
-      await manager.updatePiDurableBundle("abc123", b64("H1"), b64("id: abc123\nname: hal\n"), b64("#"));
+      await manager.updatePiDurableBundle("abc123", b64("H1"), b64("id: abc123\nname: alpha\n"), b64("#"));
       await manager.rollbackHarness("abc123");
       expect(warn.mock.calls.map((c) => String(c[0])).join("\n")).toMatch(/no extensions\.prev/);
     } finally {
@@ -105,7 +105,7 @@ describe("harness bundle rollback", () => {
   });
 
   it("two bad syncs in a row do not overwrite the good pair; a confirmed sync rotates", async () => {
-    const yaml = b64("id: abc123\nname: hal\n");
+    const yaml = b64("id: abc123\nname: alpha\n");
     fs.writeFileSync(path.join(agentDir(), "harness.cjs"), "GOOD");
     await manager.updatePiDurableBundle("abc123", b64("BAD1"), yaml, b64("#"), { m: b64("M-BAD1") });
     await manager.updatePiDurableBundle("abc123", b64("BAD2"), yaml, b64("#"), { m: b64("M-BAD2") });

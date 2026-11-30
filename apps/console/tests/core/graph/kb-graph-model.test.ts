@@ -54,10 +54,10 @@ function fixture(): KbGraph {
 			node({ id: "ent:orphan", kind: "entry", label: "Orphan", domain: "wolfpack" }),
 			node({ id: "ent:s1", kind: "entry", label: "Snap entry", domain: "snapjack" }),
 			node({ id: "work:w1", kind: "work", label: "Feature", domain: "wolfpack", stage: "in_build", workKind: "feature" }),
-			node({ id: "work:w2", kind: "work", label: "Task", domain: "wolfpack", stage: "plan", workKind: "task", assignee: "1uk4" }),
+			node({ id: "work:w2", kind: "work", label: "Task", domain: "wolfpack", stage: "plan", workKind: "task", assignee: "howler" }),
 			node({ id: "work:w3", kind: "work", label: "Old", domain: "wolfpack", stage: "archived" }),
-			node({ id: "den:hal:t1", kind: "den-topic", label: "Topic", wolf: "hal", promotable: false, summary: "private" }),
-			node({ id: "den:hal:t2", kind: "den-topic", label: "Topic 2", wolf: "hal" }),
+			node({ id: "den:alpha:t1", kind: "den-topic", label: "Topic", wolf: "alpha", promotable: false, summary: "private" }),
+			node({ id: "den:alpha:t2", kind: "den-topic", label: "Topic 2", wolf: "alpha" }),
 		],
 		edges: [
 			{ source: "dom:wolfpack", target: "sec:arch", kind: "hierarchy" },
@@ -184,17 +184,17 @@ describe("groupClusters", () => {
 
 	it("by domain: one region per domain plus one per wolf's den", () => {
 		const cs = groupClusters(g, "domain");
-		assert.deepEqual(ids(cs), ["den:hal", "dom:snapjack", "dom:wolfpack"]);
+		assert.deepEqual(ids(cs), ["den:alpha", "dom:snapjack", "dom:wolfpack"]);
 		const wolfpack = cs.find((c) => c.id === "dom:wolfpack")!;
 		assert.equal(wolfpack.label, "Wolfpack");
 		assert.ok(wolfpack.members.includes("dom:wolfpack") && wolfpack.members.includes("ent:e1") && wolfpack.members.includes("work:w1"));
-		assert.ok(!wolfpack.members.includes("den:hal:t1"), "den topics stay out of domain groups");
-		assert.equal(cs.find((c) => c.id === "den:hal")!.color, NEUTRAL_NODE_COLOR);
+		assert.ok(!wolfpack.members.includes("den:alpha:t1"), "den topics stay out of domain groups");
+		assert.equal(cs.find((c) => c.id === "den:alpha")!.color, NEUTRAL_NODE_COLOR);
 	});
 
 	it("by section: sections own their entries; the rest stays with the domain", () => {
 		const cs = groupClusters(g, "section");
-		assert.deepEqual(ids(cs), ["den:hal", "dom:snapjack", "dom:wolfpack", "sec:arch", "sec:arch-sub"]);
+		assert.deepEqual(ids(cs), ["den:alpha", "dom:snapjack", "dom:wolfpack", "sec:arch", "sec:arch-sub"]);
 		assert.deepEqual(cs.find((c) => c.id === "sec:arch")!.members.sort(), ["ent:e1", "sec:arch"]);
 		assert.deepEqual(cs.find((c) => c.id === "sec:arch-sub")!.members.sort(), ["ent:e2", "sec:arch-sub"]);
 		const dom = cs.find((c) => c.id === "dom:wolfpack")!;
@@ -240,7 +240,7 @@ describe("toCanvasData", () => {
 		assert.equal(e1.shape, "disc");
 		assert.equal(e1.label, "Entry one");
 		assert.equal(data.nodes.find((n) => n.id === "ent:s1")!.color, "#abcdef", "override flows to nodes");
-		assert.equal(data.nodes.find((n) => n.id === "den:hal:t1")!.color, NEUTRAL_NODE_COLOR);
+		assert.equal(data.nodes.find((n) => n.id === "den:alpha:t1")!.color, NEUTRAL_NODE_COLOR);
 		const w1 = data.nodes.find((n) => n.id === "work:w1")!;
 		assert.equal(w1.shape, "disc", "in_build work is a bright filled disc");
 		const w2 = data.nodes.find((n) => n.id === "work:w2")!;
@@ -264,8 +264,8 @@ describe("toCanvasData", () => {
 		assert.equal(data.depths.get("sec:arch"), 1);
 		assert.equal(data.depths.get("ent:e1"), 2);
 		assert.equal(data.depths.get("work:w1"), 2); // loose feature: Factory 1 → work 2
-		assert.equal(data.depths.get("den:hal:t1"), 4);
-		assert.deepEqual(data.clusters.map((c) => c.id), ["den:hal", "dom:snapjack", "dom:wolfpack"]);
+		assert.equal(data.depths.get("den:alpha:t1"), 4);
+		assert.deepEqual(data.clusters.map((c) => c.id), ["den:alpha", "dom:snapjack", "dom:wolfpack"]);
 		assert.ok(toCanvasData(fixture(), { groupBy: "section" }).clusters.some((c) => c.id === "sec:arch"));
 	});
 
@@ -298,7 +298,7 @@ describe("searchNodes (ranked graph search)", () => {
 	const nodes = [
 		n({ id: "ent:a", kind: "entry", label: "KB sweep reads the graph cache", domain: "wolfpack" }),
 		n({ id: "ent:c", kind: "entry", label: "Reading list", summary: "mentions graph cache invalidation", domain: "wolfpack" }),
-		n({ id: "work:KNMBskd", kind: "work", label: "Graph cache: ETag", domain: "wolfpack", stage: "in_build", workKind: "task", assignee: "1uk4" }),
+		n({ id: "work:KNMBskd", kind: "work", label: "Graph cache: ETag", domain: "wolfpack", stage: "in_build", workKind: "task", assignee: "howler" }),
 	];
 
 	it("requires every word in any order and ranks title matches above other fields, prefix first", () => {
@@ -314,7 +314,7 @@ describe("searchNodes (ranked graph search)", () => {
 		assert.equal(workFullId(n({ id: "work:work-wolfpack-3PFPTab", kind: "work", label: "x", domain: "wolfpack" })), "work-wolfpack-3PFPTab");
 		assert.deepEqual(searchNodes([n({ id: "work:work-wolfpack-3PFPTab", kind: "work", label: "Reassign", domain: "wolfpack" })], "work-wolfpack-3pfptab").length, 1);
 		assert.deepEqual(searchNodes(nodes, "work-wolfpack-knmbskd").map((h) => h.node.id), ["work:KNMBskd"]);
-		assert.deepEqual(searchNodes(nodes, "in_build 1uk4").map((h) => h.node.id), ["work:KNMBskd"]);
+		assert.deepEqual(searchNodes(nodes, "in_build howler").map((h) => h.node.id), ["work:KNMBskd"]);
 	});
 
 	it("an empty query has no hits", () => {
@@ -343,7 +343,7 @@ describe("describeNode (the detail cards)", () => {
 		const c = describeNode(g, "work:w2")!;
 		assert.equal(c.stage, "plan");
 		assert.equal(c.workKind, "task");
-		assert.equal(c.assignee, "1uk4");
+		assert.equal(c.assignee, "howler");
 		assert.deepEqual(c.parent, { id: "work:w1", label: "Feature", kind: "work" });
 		assert.deepEqual(c.dependencies.map((d) => d.id), ["work:w3"]);
 		assert.equal(c.openHref, "/kb/work/w2");
@@ -361,8 +361,8 @@ describe("describeNode (the detail cards)", () => {
 	});
 
 	it("den topic: minimal (wolf, promotable, summary)", () => {
-		const c = describeNode(g, "den:hal:t1")!;
-		assert.equal(c.wolf, "hal");
+		const c = describeNode(g, "den:alpha:t1")!;
+		assert.equal(c.wolf, "alpha");
 		assert.equal(c.promotable, false);
 		assert.equal(c.summary, "private");
 		assert.equal(c.openHref, undefined);
@@ -385,7 +385,7 @@ describe("parseFocusParam", () => {
 	it("accepts well-formed node ids from a string or URLSearchParams", () => {
 		assert.equal(parseFocusParam("?focus=ent%3Aabc"), "ent:abc");
 		assert.equal(parseFocusParam("focus=work:work-wolfpack-X1"), "work:work-wolfpack-X1");
-		assert.equal(parseFocusParam(new URLSearchParams({ focus: "den:hal:t1" })), "den:hal:t1");
+		assert.equal(parseFocusParam(new URLSearchParams({ focus: "den:alpha:t1" })), "den:alpha:t1");
 		assert.equal(parseFocusParam(new URLSearchParams({ focus: "dom:wolfpack" })), "dom:wolfpack");
 		assert.equal(parseFocusParam(new URLSearchParams({ focus: "sec:arch" })), "sec:arch");
 	});
@@ -406,14 +406,14 @@ describe("focusRemedy", () => {
 	});
 	it("work ids ask for archived work, den ids for den topics, a filter for all domains", () => {
 		assert.deepEqual(focusRemedy("work:x", view()), { archivedWork: true });
-		assert.deepEqual(focusRemedy("den:hal:t", view()), { denTopics: true });
+		assert.deepEqual(focusRemedy("den:alpha:t", view()), { denTopics: true });
 		assert.deepEqual(focusRemedy("ent:x", view({ domain: "wolfpack" })), { allDomains: true });
 		assert.deepEqual(focusRemedy("work:x", view({ domain: "wolfpack" })), { archivedWork: true, allDomains: true });
 	});
 	it("nothing left to widen → null", () => {
 		assert.equal(focusRemedy("ent:x", view()), null);
 		assert.equal(focusRemedy("work:x", view({ archivedWork: true })), null);
-		assert.equal(focusRemedy("den:hal:t", view({ denTopics: true })), null);
+		assert.equal(focusRemedy("den:alpha:t", view({ denTopics: true })), null);
 	});
 });
 

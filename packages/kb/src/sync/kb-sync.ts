@@ -212,7 +212,7 @@ export class KbSync {
   }
   /**
    * The group every shared file/dir is given: the mirror root's. In group-read mode the root is NEVER auto-created (the operator makes it
-   * workerd:wolfpack-kb 0750): a missing root throws. Warns (once) when the root cannot give Hal read access: its group is workerd's own
+   * workerd:wolfpack-kb 0750): a missing root throws. Warns (once) when the root cannot give Alpha read access: its group is workerd's own
    * effective group, or the group bits lack r-x.
    */
   private rootGid(): number {

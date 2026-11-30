@@ -53,10 +53,10 @@ export interface StubFixture {
 
 export const DEFAULT_FIXTURE: StubFixture = {
   wolves: [
-    { id: "1uk4", name: "1uk4", host: "local", status: "online" },
-    { id: "hal", name: "hal", host: "wolf-01", status: "online" },
+    { id: "howler", name: "howler", host: "local", status: "online" },
+    { id: "alpha", name: "alpha", host: "wolf-01", status: "online" },
   ],
-  threads: [{ id: "1uk4/home", wolf: "1uk4", kind: "home", title: "Home" }],
+  threads: [{ id: "howler/home", wolf: "howler", kind: "home", title: "Home" }],
   script: [
     { kind: "thinking", text: "The user wants me to look at a file. " },
     { kind: "thinking", text: "I should read it before answering." },

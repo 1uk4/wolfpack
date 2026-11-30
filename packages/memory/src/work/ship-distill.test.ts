@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { distillTaskToFeature, sweepPendingDistills } from "./ship-distill.js";
 import { InMemoryWorkRecordStore } from "../work-record.js";
 
-const TASK_LOG = "## Record\n\n- 10:00 [hal\u00b7Changes] switched the cache to a TTL map <!-- src:o1 -->\n- 10:02 [hal\u00b7Findings] eviction ran on every read <!-- src:o2 -->";
+const TASK_LOG = "## Record\n\n- 10:00 [alpha\u00b7Changes] switched the cache to a TTL map <!-- src:o1 -->\n- 10:02 [alpha\u00b7Findings] eviction ran on every read <!-- src:o2 -->";
 
 function setup(over: { featureBody?: string; taskBody?: string; reply?: unknown | Error } = {}) {
   const store = new InMemoryWorkRecordStore({
@@ -17,7 +17,7 @@ function setup(over: { featureBody?: string; taskBody?: string; reply?: unknown 
       return over.reply ?? { lines: [{ group: "Decisions", text: "Use a TTL map" }, { group: "Findings", text: "Eviction ran on every read" }] };
     },
   } as never;
-  const run = () => distillTaskToFeature({ store, engine, taskId: "t", src: "hal", now: () => new Date("2026-11-09T10:30:00Z") });
+  const run = () => distillTaskToFeature({ store, engine, taskId: "t", src: "alpha", now: () => new Date("2026-11-09T10:30:00Z") });
   return { store, prompts, run };
 }
 
@@ -26,8 +26,8 @@ describe("distillTaskToFeature", () => {
     const { store, run } = setup();
     expect(await run()).toEqual({ ok: true, status: "distilled", lines: 2 });
     const body = (await store.get("f"))!.body;
-    expect(body).toContain("### Decisions\n\n- 10:30 [hal\u00b7decision] Use a TTL map <!-- src:distilled:t:decision:1 -->");
-    expect(body).toContain("### Findings\n\n- 10:30 [hal\u00b7finding] Eviction ran on every read <!-- src:distilled:t:finding:1,distilled:t -->");
+    expect(body).toContain("### Decisions\n\n- 10:30 [alpha\u00b7decision] Use a TTL map <!-- src:distilled:t:decision:1 -->");
+    expect(body).toContain("### Findings\n\n- 10:30 [alpha\u00b7finding] Eviction ran on every read <!-- src:distilled:t:finding:1,distilled:t -->");
     expect(body).toContain("### Changes\n\n- 09:00 [x\u00b7Changes] earlier");
   });
 
@@ -86,7 +86,7 @@ describe("distillTaskToFeature", () => {
         return step === "workCompact" ? { lines: [{ kind: "change", text: "old stuff", from: ["l2", "l3"] }] } : { lines: [{ group: "Decisions", text: "Use a TTL map" }] };
       },
     } as never;
-    const res = await distillTaskToFeature({ store, engine, taskId: "t", src: "hal", now: () => new Date("2026-11-09T10:30:00Z") });
+    const res = await distillTaskToFeature({ store, engine, taskId: "t", src: "alpha", now: () => new Date("2026-11-09T10:30:00Z") });
     expect(res).toEqual({ ok: true, status: "distilled", lines: 1 });
     expect(steps).toEqual(["workDistill", "workCompact"]);
     const body = (await store.get("f"))!.body;
@@ -126,7 +126,7 @@ describe("distilling on archive", () => {
 });
 
 describe("sweepPendingDistills", () => {
-  const log = (n: string) => `## Record\n\n- 10:00 [hal\u00b7Changes] did ${n} <!-- src:o${n} -->`;
+  const log = (n: string) => `## Record\n\n- 10:00 [alpha\u00b7Changes] did ${n} <!-- src:o${n} -->`;
   function sweepSetup(
     tasks: Array<{ id: string; stage?: string; updated: string; body?: string }>,
     featureBody = "## Record\n\n### Changes\n\n- 09:00 [x\u00b7Changes] earlier <!-- src:a -->",
@@ -153,14 +153,14 @@ describe("sweepPendingDistills", () => {
         return [{ id: "f", kind: "feature", stage: "in_build", partOf: null, updated: "2026-01-01" }];
       },
     };
-    const run = (limit?: number) => sweepPendingDistills({ client, store, engine, src: "hal", limit, now: () => new Date("2026-11-09T10:30:00Z") });
+    const run = (limit?: number) => sweepPendingDistills({ client, store, engine, src: "alpha", limit, now: () => new Date("2026-11-09T10:30:00Z") });
     return { store, calls, queries, run };
   }
 
   it("distills only the shipped task whose feature lacks its marker: one model call", async () => {
     const s = sweepSetup(
       [{ id: "t1", updated: "2026-02-01" }, { id: "t2", updated: "2026-02-02" }],
-      "## Record\n\n### Changes\n\n- 09:00 [hal\u00b7Changes] old <!-- src:distilled:t1,distilled:t1:1 -->",
+      "## Record\n\n### Changes\n\n- 09:00 [alpha\u00b7Changes] old <!-- src:distilled:t1,distilled:t1:1 -->",
     );
     const r = await s.run();
     expect(s.calls).toHaveLength(1);

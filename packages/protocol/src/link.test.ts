@@ -38,14 +38,14 @@ describe("command frames", () => {
   it("cmd and cmd.result round-trip; unknown kinds, bad ids and bad line counts are refused", () => {
     const cmd = { t: "cmd", id: "c-1b2e", kind: "logs.fetch", args: { service: "workerd", lines: 200 } };
     expect(parseLinkFrame(JSON.stringify(cmd))).toEqual({ ok: true, frame: cmd });
-    const restart = { t: "cmd", id: "c-2", kind: "wolves.restart", args: { wolf: "hal" } };
+    const restart = { t: "cmd", id: "c-2", kind: "wolves.restart", args: { wolf: "alpha" } };
     expect(parseLinkFrame(JSON.stringify(restart)).ok).toBe(true);
     const key = { t: "cmd", id: "c-3", kind: "key.set", args: { slot: "anthropic" }, sealed: "AAAA" };
     expect(parseLinkFrame(JSON.stringify(key))).toEqual({ ok: true, frame: key });
     expect(parseLinkFrame(JSON.stringify({ ...cmd, kind: "rm.rf" })).ok).toBe(false);
     expect(parseLinkFrame(JSON.stringify({ ...cmd, id: "x-1" })).ok).toBe(false);
     expect(parseLinkFrame(JSON.stringify({ ...cmd, args: { service: "workerd", lines: 5000 } })).ok).toBe(false);
-    const res = { t: "cmd.result", id: "c-2", ok: true, data: { restarted: [{ wolf: "hal", wasActive: true, midReply: false }] } };
+    const res = { t: "cmd.result", id: "c-2", ok: true, data: { restarted: [{ wolf: "alpha", wasActive: true, midReply: false }] } };
     expect(parseLinkFrame(JSON.stringify(res))).toEqual({ ok: true, frame: res });
     const fail = { t: "cmd.result", id: "c-2", ok: false, code: "restart_failed", message: "boom" };
     expect(parseLinkFrame(JSON.stringify(fail))).toEqual({ ok: true, frame: fail });
@@ -57,7 +57,7 @@ describe("command frames", () => {
     expect(f("workerd.restart", {})).toBe(true);
     expect(f("workerd.restart", { slot: "x" })).toBe(false);
     expect(f("key.remove", { slot: "a", extra: 1 })).toBe(false);
-    expect(f("logs.fetch", { service: "workerd", lines: 5, wolf: "hal" })).toBe(false);
+    expect(f("logs.fetch", { service: "workerd", lines: 5, wolf: "alpha" })).toBe(false);
     expect(f("wolves.restart", { service: "workerd", lines: 5 })).toBe(false);
     expect(f("wolves.restart", {})).toBe(true);
   });

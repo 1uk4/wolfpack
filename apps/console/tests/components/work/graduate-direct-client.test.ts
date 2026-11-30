@@ -53,19 +53,19 @@ describe("getPendingPreview", () => {
 
 	it("answers none when the wolf holds no preview", async () => {
 		reply(200, { state: "none" });
-		assert.deepEqual(await getPendingPreview("hal", "i1"), { ok: true, none: true });
+		assert.deepEqual(await getPendingPreview("alpha", "i1"), { ok: true, none: true });
 	});
 
 	it("returns a fresh preview and treats an expired one as none", async () => {
 		reply(200, { state: "preview_ready", preview: preview(new Date().toISOString()) });
-		const fresh = await getPendingPreview("hal", "i1");
+		const fresh = await getPendingPreview("alpha", "i1");
 		assert.equal(fresh.ok && "preview" in fresh && fresh.preview.token, "tok");
 		reply(200, { state: "preview_ready", preview: preview(new Date(Date.now() - 7 * 3600_000).toISOString()) });
-		assert.deepEqual(await getPendingPreview("hal", "i1"), { ok: true, none: true });
+		assert.deepEqual(await getPendingPreview("alpha", "i1"), { ok: true, none: true });
 	});
 
 	it("treats a preview with an unreadable createdAt as expired", async () => {
 		reply(200, { state: "preview_ready", preview: preview("not a date") });
-		assert.deepEqual(await getPendingPreview("hal", "i1"), { ok: true, none: true });
+		assert.deepEqual(await getPendingPreview("alpha", "i1"), { ok: true, none: true });
 	});
 });

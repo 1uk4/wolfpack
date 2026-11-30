@@ -269,7 +269,7 @@ export function machineServices(card: Pick<HostCard, "console" | "hub" | "worker
 	};
 	const linked = new Set<string>();
 	// A workerd link pairs with the inventory workerd of the same id; the console's local probe (id "workerd") has a different id from the
-	// inventory's ("mac-1uk4"), so a link left over takes the one unlinked inventory workerd, or the one whose wolves share its wolves' names.
+	// inventory's ("mac-howler"), so a link left over takes the one unlinked inventory workerd, or the one whose wolves share its wolves' names.
 	const pairs = new Map<(typeof card.workerds)[number], InventoryRowView>();
 	for (const w of card.workerds) {
 		const e = workerE.find((x) => x.id === bare(w.link.id) || x.id === w.link.id);

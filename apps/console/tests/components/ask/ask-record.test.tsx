@@ -210,7 +210,7 @@ describe("ThreadChat renders the record", () => {
 				<>
 					<ServerEventsProvider connect={eventsSource}>
 						<MemoryEventsProvider connect={inertSource}>
-							<ThreadChat wolf="1uk4" slug="home" threadId={FIXTURE_THREAD.id} title="Home" initialMessages={threadMessagesToNative(detail.messages)} initialCards={cardsOfThread(detail)} />
+							<ThreadChat wolf="howler" slug="home" threadId={FIXTURE_THREAD.id} title="Home" initialMessages={threadMessagesToNative(detail.messages)} initialCards={cardsOfThread(detail)} />
 						</MemoryEventsProvider>
 					</ServerEventsProvider>
 				</>
@@ -221,12 +221,12 @@ describe("ThreadChat renders the record", () => {
 		assert.deepEqual(lines().slice(0, 2), ["Which DB? → sqlite", "Why? → skipped"]);
 		assert.match(document.body.textContent!, /never mind, ship it/);
 		await click(q('[data-testid="ask-record-expand"]')!);
-		assert.equal(q("img")!.getAttribute("src"), "/api/wolves/1uk4/threads/home/diagrams/dg-1");
+		assert.equal(q("img")!.getAttribute("src"), "/api/wolves/howler/threads/home/diagrams/dg-1");
 	});
 });
 
 describe("console diagram relay", () => {
-	const ref = { wolf: "1uk4", slug: "home" };
+	const ref = { wolf: "howler", slug: "home" };
 	class DiagramClient extends MockConsoleClient {
 		async getDiagram(_t: string, id: string) {
 			if (id === "viz-gone-1.png") throw new (await import("@wolfpack/client")).NotFoundError("diagram");
@@ -258,7 +258,7 @@ describe("superseded note", () => {
 				<>
 					<ServerEventsProvider connect={eventsSource}>
 						<MemoryEventsProvider connect={inertSource}>
-							<ThreadChat wolf="1uk4" slug="home" threadId={FIXTURE_THREAD.id} title="Home" initialMessages={threadMessagesToNative(detail.messages)} initialCards={cardsOfThread(detail)} />
+							<ThreadChat wolf="howler" slug="home" threadId={FIXTURE_THREAD.id} title="Home" initialMessages={threadMessagesToNative(detail.messages)} initialCards={cardsOfThread(detail)} />
 						</MemoryEventsProvider>
 					</ServerEventsProvider>
 				</>

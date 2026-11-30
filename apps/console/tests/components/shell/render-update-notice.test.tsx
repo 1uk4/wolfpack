@@ -124,11 +124,11 @@ describe("sidebar update notice", () => {
 		const ownInventory = {
 			self: "lukas-macbook-pro",
 			rows: [
-				inv("lukas-macbook-pro", "wolfd", "1uk4", "0.1.24-main.3", "0.1.24-main.4"),
-				inv("lukas-macbook-pro", "wolfd", "jack", "0.1.24-main.3", "0.1.24-main.4"),
-				inv("lukas-macbook-pro", "workerd", "mac-1uk4", "0.1.10", "0.1.11"),
+				inv("lukas-macbook-pro", "wolfd", "howler", "0.1.24-main.3", "0.1.24-main.4"),
+				inv("lukas-macbook-pro", "wolfd", "ranger", "0.1.24-main.3", "0.1.24-main.4"),
+				inv("lukas-macbook-pro", "workerd", "mac-howler", "0.1.10", "0.1.11"),
 				inv("lukas-macbook-pro", "hubd", "hubd", "0.1.1", null),
-				inv("my-hub", "wolfd", "hal", "0.1.1", "0.1.2"),
+				inv("my-hub", "wolfd", "alpha", "0.1.1", "0.1.2"),
 			],
 		} as never;
 		const view = (rows: ReturnType<typeof row>[]) => text(renderToStaticMarkup(<UpdateNoticeView rows={rows} ownInventory={ownInventory} dismissed={new Set()} onDismiss={() => {}} />));
@@ -144,7 +144,7 @@ describe("sidebar update notice", () => {
 
 	it("names this machine like its card (selfLabel) and does not list workerd twice when /api/updates rows carry no host", () => {
 		const inv = (kind: string, id: string, version: string, latest: string) => ({ machine: "lukas-macbook-pro", kind, id, version, latest, ageS: 1 });
-		const ownInventory = { self: "lukas-macbook-pro", selfLabel: "Mac", rows: [inv("wolfd", "1uk4", "0.1.24-main.3", "0.1.24-main.4"), inv("workerd", "mac-1uk4", "0.1.10", "0.1.11")] } as never;
+		const ownInventory = { self: "lukas-macbook-pro", selfLabel: "Mac", rows: [inv("wolfd", "howler", "0.1.24-main.3", "0.1.24-main.4"), inv("workerd", "mac-howler", "0.1.10", "0.1.11")] } as never;
 		const hostless = { component: "workerd", running: "0.1.10", latest: "0.1.11", outdated: true, notesUrl: null };
 		const h = renderToStaticMarkup(<UpdateNoticeView rows={[hostless]} ownInventory={ownInventory} dismissed={new Set()} onDismiss={() => {}} />);
 		const t = text(h);

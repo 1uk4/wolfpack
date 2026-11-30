@@ -22,15 +22,15 @@ import { createThreadApi } from "../../../src/server/thread/thread-api.ts";
 import { HubAuthError } from "../../../src/server/thread/console-client.ts";
 
 const ask = (question: string, title?: string): Card => ({ tool: "ask_user_question", ...(title ? { title } : {}), fields: [{ id: "answer", kind: "free-text", label: question }] });
-const HOME = "1uk4/home";
+const HOME = "howler/home";
 const answerReq = (answers: unknown) => new Request("http://t/answer", { method: "POST", body: JSON.stringify({ answers }) });
 
 const item = (over: Partial<NeedsYouItem> & { callId: string }): NeedsYouItem => ({
-	wolf: "1uk4",
+	wolf: "howler",
 	threadId: HOME,
 	threadTitle: "Home",
 	slug: "home",
-	href: "/wolf/1uk4/thread/home",
+	href: "/wolf/howler/thread/home",
 	card: ask("Which branch?"),
 	raisedAt: "2026-10-26T10:00:00.000Z",
 	...over,
@@ -44,31 +44,31 @@ describe("needs-you list", () => {
 		client.raiseCard(HOME, ask("Which branch?", "Release"), "c-early", "2026-10-26T10:00:00.000Z");
 		const [first, second] = buildNeedsYou((await collectNeedsYou(client)).reports);
 		assert.deepEqual([first?.callId, second?.callId], ["c-early", late.callId]);
-		assert.equal(first?.wolf, "1uk4");
+		assert.equal(first?.wolf, "howler");
 		assert.equal(first?.threadTitle, "Home");
-		assert.equal(first?.href, "/wolf/1uk4/thread/home");
+		assert.equal(first?.href, "/wolf/howler/thread/home");
 		assert.equal(cardHeadline(first!.card), "Release");
 		assert.equal(cardHeadline(second!.card), "Later?");
 		// ThreadSummary.status drives the row dot
-		const summary = (await client.listThreads("1uk4"))[0]!;
+		const summary = (await client.listThreads("howler"))[0]!;
 		assert.equal(summary.status, "needs-you");
-		assert.equal(threadListItem("1uk4", summary).needsYou, true);
-		assert.equal(threadListItem("1uk4", { id: HOME, title: "Home", status: "idle" }).needsYou, false);
+		assert.equal(threadListItem("howler", summary).needsYou, true);
+		assert.equal(threadListItem("howler", { id: HOME, title: "Home", status: "idle" }).needsYou, false);
 	});
 
 	it("a subagent's questionnaire opens the parent thread and notifies once together with the parent's own", () => {
 		const p = (callId: string, threadId: string, source: PendingCard["source"]): PendingCard => ({ callId, threadId, card: ask(callId), raisedAt: "2026-10-26T09:00:00.000Z", source });
 		const items = buildNeedsYou([
 			{
-				wolf: "1uk4",
-				cards: [p("mine", "1uk4/feat", { kind: "self", label: "you" }), p("kid", "1uk4/sub", { kind: "subagent", label: "worker: sheet" })],
-				threads: [{ id: "1uk4/feat", title: "Feature" }, { id: "1uk4/sub", title: "sheet", parentThreadId: "1uk4/feat" }],
+				wolf: "howler",
+				cards: [p("mine", "howler/feat", { kind: "self", label: "you" }), p("kid", "howler/sub", { kind: "subagent", label: "worker: sheet" })],
+				threads: [{ id: "howler/feat", title: "Feature" }, { id: "howler/sub", title: "sheet", parentThreadId: "howler/feat" }],
 			},
 		]);
-		assert.deepEqual(items.map((i) => [i.callId, i.href]), [["mine", "/wolf/1uk4/thread/feat"], ["kid", "/wolf/1uk4/thread/feat"]]);
+		assert.deepEqual(items.map((i) => [i.callId, i.href]), [["mine", "/wolf/howler/thread/feat"], ["kid", "/wolf/howler/thread/feat"]]);
 		const s = planNotifications(INITIAL_NOTIFY_STATE, [], { focused: false }).state;
 		const r = planNotifications(s, items, { focused: false });
-		assert.deepEqual(r.notifications.map((n) => n.href), ["/wolf/1uk4/thread/feat"]);
+		assert.deepEqual(r.notifications.map((n) => n.href), ["/wolf/howler/thread/feat"]);
 		assert.deepEqual(planNotifications(r.state, items, { focused: false }).notifications, []);
 	});
 
@@ -76,25 +76,25 @@ describe("needs-you list", () => {
 		const p = (callId: string, threadId: string): PendingCard => ({ callId, threadId, card: ask(callId), raisedAt: "2026-10-26T09:00:00.000Z", source: { kind: "subagent", label: "worker" } });
 		const items = buildNeedsYou([
 			{
-				wolf: "1uk4",
-				cards: [p("grand", "1uk4/gc"), p("orphan", "1uk4/orphan"), p("loop", "1uk4/x")],
+				wolf: "howler",
+				cards: [p("grand", "howler/gc"), p("orphan", "howler/orphan"), p("loop", "howler/x")],
 				threads: [
-					{ id: "1uk4/feat", title: "Feature" },
-					{ id: "1uk4/sub", title: "sub", parentThreadId: "1uk4/feat" },
-					{ id: "1uk4/gc", title: "grandchild", parentThreadId: "1uk4/sub" },
-					{ id: "1uk4/orphan", title: "orphan", parentThreadId: "1uk4/gone" },
-					{ id: "1uk4/x", title: "x", parentThreadId: "1uk4/y" },
-					{ id: "1uk4/y", title: "y", parentThreadId: "1uk4/x" },
+					{ id: "howler/feat", title: "Feature" },
+					{ id: "howler/sub", title: "sub", parentThreadId: "howler/feat" },
+					{ id: "howler/gc", title: "grandchild", parentThreadId: "howler/sub" },
+					{ id: "howler/orphan", title: "orphan", parentThreadId: "howler/gone" },
+					{ id: "howler/x", title: "x", parentThreadId: "howler/y" },
+					{ id: "howler/y", title: "y", parentThreadId: "howler/x" },
 				],
 			},
 		]);
 		const by = (id: string) => items.find((i) => i.callId === id)!;
-		assert.equal(by("grand").href, "/wolf/1uk4/thread/feat");
-		assert.equal(by("orphan").href, "/wolf/1uk4/thread/orphan");
-		assert.equal(by("loop").href.startsWith("/wolf/1uk4/thread/"), true); // a parent cycle ends
+		assert.equal(by("grand").href, "/wolf/howler/thread/feat");
+		assert.equal(by("orphan").href, "/wolf/howler/thread/orphan");
+		assert.equal(by("loop").href.startsWith("/wolf/howler/thread/"), true); // a parent cycle ends
 		const s = planNotifications(INITIAL_NOTIFY_STATE, [], { focused: false }).state;
 		const r = planNotifications(s, [by("grand")], { focused: false });
-		assert.equal(r.notifications[0]!.title, "1uk4 · Feature");
+		assert.equal(r.notifications[0]!.title, "howler · Feature");
 	});
 
 	it("merges wolves; a wolf that fails is skipped, not fatal", () => {
@@ -118,7 +118,7 @@ describe("needs-you list", () => {
 	it("a pending approval request is listed keyed by its work item, with no live thread", async () => {
 		const client = new MockConsoleClient({ delayMs: 0 });
 		const approvals = async () => [
-			{ id: "r1", workId: "work-wolfpack-abc1234", kind: "graduate" as const, requestedBy: { wolf: "1uk4" }, requestedAt: "2026-11-20T10:00:00.000Z", preview: { contributions: [] }, target: null, status: "pending" as const, title: "Ship the thing" },
+			{ id: "r1", workId: "work-wolfpack-abc1234", kind: "graduate" as const, requestedBy: { wolf: "howler" }, requestedAt: "2026-11-20T10:00:00.000Z", preview: { contributions: [] }, target: null, status: "pending" as const, title: "Ship the thing" },
 		];
 		const res = await createNeedsYouApi(() => client, { approvals }).list();
 		const body = (await res.json()) as { items: NeedsYouItem[]; approvals: { requestId: string; workId: string; label: string; href: string }[] };
@@ -164,8 +164,8 @@ describe("needs-you list", () => {
 		const res = await createThreadApi(() => client).answerCard({ wolf: it1.wolf, slug: it1.slug }, it1.callId, answerReq({ answer: { value: "main" } }));
 		assert.equal(res.status, 200);
 		assert.deepEqual(client.cardAnswers, [{ threadId: HOME, callId: "c1", answers: { answer: { value: "main" } } }]);
-		assert.deepEqual((await collectNeedsYou(client)).reports, [{ wolf: "1uk4", cards: [], threads: await client.listThreads("1uk4") }]);
-		assert.equal((await client.listThreads("1uk4"))[0]?.status, "idle");
+		assert.deepEqual((await collectNeedsYou(client)).reports, [{ wolf: "howler", cards: [], threads: await client.listThreads("howler") }]);
+		assert.equal((await client.listThreads("howler"))[0]?.status, "idle");
 		// answered elsewhere / superseded: 404
 		const again = await createThreadApi(() => client).answerCard({ wolf: it1.wolf, slug: it1.slug }, it1.callId, answerReq({ answer: { value: "x" } }));
 		assert.equal(again.status, 404);
@@ -178,18 +178,18 @@ describe("skipping a card", () => {
 		const events: unknown[] = [];
 		const ac = new AbortController();
 		void (async () => {
-			for await (const ev of client.watchActivity!("1uk4", { signal: ac.signal })) events.push(ev);
+			for await (const ev of client.watchActivity!("howler", { signal: ac.signal })) events.push(ev);
 		})();
 		await new Promise((r) => setTimeout(r, 20));
 		client.raiseCard(HOME, ask("Q"), "c1");
-		assert.equal(threadListItem("1uk4", (await client.listThreads("1uk4"))[0]!).needsYou, true);
-		assert.equal((await createThreadApi(() => client).skipCard({ wolf: "1uk4", slug: "home" }, "c1")).status, 200);
-		assert.equal(threadListItem("1uk4", (await client.listThreads("1uk4"))[0]!).needsYou, false);
+		assert.equal(threadListItem("howler", (await client.listThreads("howler"))[0]!).needsYou, true);
+		assert.equal((await createThreadApi(() => client).skipCard({ wolf: "howler", slug: "home" }, "c1")).status, 200);
+		assert.equal(threadListItem("howler", (await client.listThreads("howler"))[0]!).needsYou, false);
 		assert.deepEqual(buildNeedsYou((await collectNeedsYou(client)).reports), []);
 		await new Promise((r) => setTimeout(r, 20));
 		ac.abort();
 		assert.ok(events.some((e) => (e as { type?: string; closed?: string }).type === "card-settled" && (e as { closed?: string }).closed === "skipped"));
-		assert.equal((await createThreadApi(() => client).skipCard({ wolf: "1uk4", slug: "home" }, "c1")).status, 404);
+		assert.equal((await createThreadApi(() => client).skipCard({ wolf: "howler", slug: "home" }, "c1")).status, 404);
 	});
 });
 
@@ -201,10 +201,10 @@ describe("activity bridge", () => {
 		bridge.ensure(client);
 		bridge.ensure(client); // idempotent
 		await new Promise((r) => setTimeout(r, 20));
-		assert.deepEqual([...bridge.following], ["1uk4"]);
+		assert.deepEqual([...bridge.following], ["howler"]);
 		client.raiseCard(HOME, ask("Q"), "c1"); // card-pending + thread-status
 		await new Promise((r) => setTimeout(r, 20));
-		assert.deepEqual(poked, ["1uk4", "1uk4"]); // card-pending + thread-status (no poke for the bare connect)
+		assert.deepEqual(poked, ["howler", "howler"]); // card-pending + thread-status (no poke for the bare connect)
 		bridge.stop();
 	});
 
@@ -219,13 +219,13 @@ describe("activity bridge", () => {
 		await new Promise((r) => setTimeout(r, 20));
 		off();
 		bridge.stop();
-		assert.ok(seen.some((e) => e.type === "needs-you-changed" && (e as { wolf?: string }).wolf === "1uk4"));
+		assert.ok(seen.some((e) => e.type === "needs-you-changed" && (e as { wolf?: string }).wolf === "howler"));
 	});
 });
 
 describe("notification trigger (planNotifications)", () => {
 	const A = item({ callId: "a", card: ask("Which branch?") });
-	const B = item({ callId: "b", threadId: "1uk4/feat", threadTitle: "Feature", href: "/wolf/1uk4/thread/feat", card: ask("Ship it?") });
+	const B = item({ callId: "b", threadId: "howler/feat", threadTitle: "Feature", href: "/wolf/howler/thread/feat", card: ask("Ship it?") });
 
 	it("never fires for the first snapshot (cards already pending at startup)", () => {
 		const r = planNotifications(INITIAL_NOTIFY_STATE, [A], { focused: false });
@@ -236,7 +236,7 @@ describe("notification trigger (planNotifications)", () => {
 	it("fires for a card that newly appears while unfocused: wolf + thread in the title, the question in the body", () => {
 		const s = planNotifications(INITIAL_NOTIFY_STATE, [], { focused: false }).state;
 		const r = planNotifications(s, [A], { focused: false });
-		assert.deepEqual(r.notifications, [{ key: itemKey(A), title: "1uk4 · Home", body: "Which branch?", href: "/wolf/1uk4/thread/home" }]);
+		assert.deepEqual(r.notifications, [{ key: itemKey(A), title: "howler · Home", body: "Which branch?", href: "/wolf/howler/thread/home" }]);
 	});
 
 	it("dedupes per card: a refetch or a held-answer update does not fire again", () => {
@@ -250,7 +250,7 @@ describe("notification trigger (planNotifications)", () => {
 		const A2 = item({ callId: "a2", card: ask("Second?") });
 		const s = planNotifications(INITIAL_NOTIFY_STATE, [], { focused: false }).state;
 		const r = planNotifications(s, [A, A2, B], { focused: false });
-		assert.deepEqual(r.notifications.map((n) => n.title), ["1uk4 · Home", "1uk4 · Feature"]);
+		assert.deepEqual(r.notifications.map((n) => n.title), ["howler · Home", "howler · Feature"]);
 		assert.equal(r.notifications[0]?.body, "Which branch?");
 		// the sibling is seen too: it does not fire later
 		assert.deepEqual(planNotifications(r.state, [A, A2, B], { focused: false }).notifications, []);
@@ -305,8 +305,8 @@ describe("thread transport", () => {
 	it("hands live card events to the chat and keeps them out of the message stream", async () => {
 		const { threadTransport } = await import("../../../components/thread/thread-transport.ts");
 		const heard: string[] = [];
-		const wire = threadTransport("1uk4", "home", (ev) => heard.push(ev.type)).createWire();
-		const base = { id: 1, threadId: HOME, at: "2026-10-26T10:00:00.000Z", actor: { id: "1uk4", kind: "wolf" } };
+		const wire = threadTransport("howler", "home", (ev) => heard.push(ev.type)).createWire();
+		const base = { id: 1, threadId: HOME, at: "2026-10-26T10:00:00.000Z", actor: { id: "howler", kind: "wolf" } };
 		const pending: PendingCard = { callId: "c1", threadId: HOME, card: ask("Q"), raisedAt: base.at };
 		assert.deepEqual(wire({ ...base, type: "card-pending", card: pending }), []);
 		assert.deepEqual(wire({ ...base, id: 2, type: "card-settled", callId: "c1", outcome: "answered" }), []);
@@ -320,29 +320,29 @@ describe("wolf outage", () => {
 
 	it("collectNeedsYou reports which wolves responded; a failing wolf is absent from both", async () => {
 		const client = new MockConsoleClient({ delayMs: 0 });
-		client.listWolves = async () => [{ id: "1uk4", name: "1uk4", host: "local", status: "online" }, { id: "gone", name: "gone", host: "x", status: "offline" }];
+		client.listWolves = async () => [{ id: "howler", name: "howler", host: "local", status: "online" }, { id: "gone", name: "gone", host: "x", status: "offline" }];
 		const { reports, responded } = await collectNeedsYou(client);
-		assert.deepEqual(responded, ["1uk4"]);
-		assert.deepEqual(reports.map((r) => r.wolf), ["1uk4"]);
-		assert.deepEqual((await collectNeedsYou(client, "1uk4")).responded, ["1uk4"]);
+		assert.deepEqual(responded, ["howler"]);
+		assert.deepEqual(reports.map((r) => r.wolf), ["howler"]);
+		assert.deepEqual((await collectNeedsYou(client, "howler")).responded, ["howler"]);
 	});
 
 	it("a wolf that drops out and returns does not re-notify; only responding wolves are pruned", () => {
 		let s = planNotifications(INITIAL_NOTIFY_STATE, [], { focused: false }).state;
-		s = planNotifications(s, [A, away], { focused: false, responded: ["1uk4", "other"] }).state;
+		s = planNotifications(s, [A, away], { focused: false, responded: ["howler", "other"] }).state;
 		// "other" is down: its card vanishes from the fetch, but its key stays seen
-		s = planNotifications(s, [A], { focused: false, responded: ["1uk4"] }).state;
+		s = planNotifications(s, [A], { focused: false, responded: ["howler"] }).state;
 		assert.ok(s.seen.has(itemKey(away)));
-		const back = planNotifications(s, [A, away], { focused: false, responded: ["1uk4", "other"] });
+		const back = planNotifications(s, [A, away], { focused: false, responded: ["howler", "other"] });
 		assert.deepEqual(back.notifications, []);
 		// once it DID respond without the card, the key is forgotten (a new card of the same id would be new)
-		const gone = planNotifications(back.state, [A], { focused: false, responded: ["1uk4", "other"] });
+		const gone = planNotifications(back.state, [A], { focused: false, responded: ["howler", "other"] });
 		assert.ok(!gone.state.seen.has(itemKey(away)));
 	});
 
 	it("mergeReport keeps a down wolf's items and replaces the responders'", () => {
 		const a2 = item({ callId: "a2", raisedAt: "2026-10-26T09:00:00.000Z" });
-		const merged = mergeReport([A, away], ["1uk4"], [a2]);
+		const merged = mergeReport([A, away], ["howler"], [a2]);
 		assert.deepEqual(merged.map((i) => i.callId), ["a2", "z"]);
 	});
 });
@@ -354,7 +354,7 @@ describe("activity bridge recovery", () => {
 		client.watchActivity = async function* () {
 			opens++;
 			if (opens < 3) throw new Error("connection lost");
-			yield { type: "resync", id: 1, wolf: "1uk4", at: new Date().toISOString() } as never; // the baseline of the good connection
+			yield { type: "resync", id: 1, wolf: "howler", at: new Date().toISOString() } as never; // the baseline of the good connection
 			await new Promise(() => {}); // stays open
 		};
 		const poked: string[] = [];
@@ -399,7 +399,7 @@ describe("bridge hygiene", () => {
 
 	it("unfollows a wolf that is no longer listed", async () => {
 		const client = new MockConsoleClient({ delayMs: 0 });
-		const names = ["1uk4", "extra"];
+		const names = ["howler", "extra"];
 		client.listWolves = async () => names.map((n) => ({ id: n, name: n, host: "x", status: "online" as const }));
 		const opened: string[] = [];
 		const closed: string[] = [];
@@ -411,31 +411,31 @@ describe("bridge hygiene", () => {
 		const bridge = createActivityBridge(() => {}, { wolvesTtlMs: 0, backoffMs: [5] });
 		bridge.ensure(client);
 		await new Promise((r) => setTimeout(r, 20));
-		assert.deepEqual([...bridge.following].sort(), ["1uk4", "extra"]);
+		assert.deepEqual([...bridge.following].sort(), ["extra", "howler"]);
 		names.pop();
 		bridge.ensure(client);
 		await new Promise((r) => setTimeout(r, 40));
 		assert.deepEqual(closed, ["extra"]);
-		assert.deepEqual([...bridge.following], ["1uk4"]);
+		assert.deepEqual([...bridge.following], ["howler"]);
 		bridge.stop();
 	});
 
 	it("a full fetch drops wolves that left the wolf list (no ghost cards)", () => {
 		const A = item({ callId: "a" });
 		const ghost = item({ callId: "g", wolf: "gone", threadId: "gone/home" });
-		assert.deepEqual(mergeReport([A, ghost], ["1uk4"], [A], ["1uk4"]).map((i) => i.callId), ["a"]);
-		assert.deepEqual(mergeReport([A, ghost], ["1uk4"], [A]).map((i) => i.callId).sort(), ["a", "g"], "a per-wolf fetch leaves others alone");
+		assert.deepEqual(mergeReport([A, ghost], ["howler"], [A], ["howler"]).map((i) => i.callId), ["a"]);
+		assert.deepEqual(mergeReport([A, ghost], ["howler"], [A]).map((i) => i.callId).sort(), ["a", "g"], "a per-wolf fetch leaves others alone");
 	});
 
 	it("a wolf that was down at first load is primed by its first report, not notified for it", () => {
 		const A = item({ callId: "a" });
 		const late = item({ callId: "l", wolf: "late", threadId: "late/home", href: "/wolf/late/thread/home" });
-		let s = planNotifications(INITIAL_NOTIFY_STATE, [A], { focused: false, responded: ["1uk4"] }).state;
-		const first = planNotifications(s, [A, late], { focused: false, responded: ["1uk4", "late"] });
+		let s = planNotifications(INITIAL_NOTIFY_STATE, [A], { focused: false, responded: ["howler"] }).state;
+		const first = planNotifications(s, [A, late], { focused: false, responded: ["howler", "late"] });
 		assert.deepEqual(first.notifications, [], "its existing cards only prime");
 		s = first.state;
 		const next = item({ callId: "l2", wolf: "late", threadId: "late/home", href: "/wolf/late/thread/home" });
-		assert.equal(planNotifications(s, [A, late, next], { focused: false, responded: ["1uk4", "late"] }).notifications.length, 1);
+		assert.equal(planNotifications(s, [A, late, next], { focused: false, responded: ["howler", "late"] }).notifications.length, 1);
 	});
 });
 
@@ -448,7 +448,7 @@ describe("electron notify guards", () => {
 	const ORIGIN = "http://127.0.0.1:3000";
 
 	it("accepts in-app paths and rejects anything that leaves the origin", () => {
-		assert.equal(safeNotifyHref("/wolf/1uk4/thread/home", ORIGIN), "/wolf/1uk4/thread/home");
+		assert.equal(safeNotifyHref("/wolf/howler/thread/home", ORIGIN), "/wolf/howler/thread/home");
 		assert.equal(safeNotifyHref("/wolf/a?x=1#h", ORIGIN), "/wolf/a?x=1#h");
 		for (const bad of ["https://evil.com/x", "//evil.com", "/.//evil.com", "/\\evil.com", "\\\\evil.com", "javascript:alert(1)", "http://127.0.0.1:3001/", "", 5, null]) {
 			assert.equal(safeNotifyHref(bad, ORIGIN), null, String(bad));
@@ -481,7 +481,7 @@ describe("electron notify guards", () => {
 		};
 		return { Notification, shown, sent, clicks, win, mainFrame };
 	}
-	const note = { key: "k1", title: "1uk4 · Home", body: "Which branch?", href: "/wolf/1uk4/thread/home" };
+	const note = { key: "k1", title: "howler · Home", body: "Which branch?", href: "/wolf/howler/thread/home" };
 
 	it("only the app window's main frame may notify", () => {
 		const f = fakes();
@@ -500,9 +500,9 @@ describe("electron notify guards", () => {
 		assert.equal(notify(ev, f.win, note), true);
 		assert.equal(notify(ev, f.win, note), false, "deduped by key");
 		assert.equal(notify(ev, f.win, { ...note, key: "k2", href: "/\\evil.com" }), false);
-		assert.deepEqual(f.shown, [{ title: "1uk4 · Home", body: "Which branch?" }]);
+		assert.deepEqual(f.shown, [{ title: "howler · Home", body: "Which branch?" }]);
 		f.clicks[0]!();
-		assert.deepEqual(f.sent, ["/wolf/1uk4/thread/home"]);
+		assert.deepEqual(f.sent, ["/wolf/howler/thread/home"]);
 		const focused = fakes(true);
 		assert.equal(createNeedsYouNotifier({ Notification: focused.Notification, appOrigin: ORIGIN })({ senderFrame: focused.mainFrame }, focused.win, note), false);
 		// A reply notification (always) is decided by the renderer per thread, so a focused window still shows it.

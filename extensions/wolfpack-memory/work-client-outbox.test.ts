@@ -63,7 +63,7 @@ describe("WorkClient outbox", () => {
     const dir = outbox();
     const c = client(dir);
     await expect(c.note("work-personal-abcd123", "first")).rejects.toBeInstanceOf(WorkQueuedError);
-    await expect(c.create({ kind: "task", domain: "personal", title: "offline", assignee: "1uk4" } as never)).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(c.create({ kind: "task", domain: "personal", title: "offline", assignee: "howler" } as never)).rejects.toBeInstanceOf(WorkQueuedError);
     await expect(c.stage("work-personal-abcd123", "shipped")).rejects.toThrow(/Queued, hub unreachable/);
     expect(h.sent).toEqual([]);
 
@@ -72,7 +72,7 @@ describe("WorkClient outbox", () => {
     await after.note("work-personal-abcd123", "fourth");
     expect(h.sent.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
       { method: "PATCH", path: "/work-personal-abcd123", body: { note: "first" } },
-      { method: "POST", path: "", body: { kind: "task", domain: "personal", title: "offline", assignee: "1uk4" } },
+      { method: "POST", path: "", body: { kind: "task", domain: "personal", title: "offline", assignee: "howler" } },
       { method: "PATCH", path: "/work-personal-abcd123", body: { stage: "shipped" } },
       { method: "PATCH", path: "/work-personal-abcd123", body: { note: "fourth" } },
     ]);
@@ -280,9 +280,9 @@ describe("WorkClient outbox", () => {
     const den = mkdtempSync(join(tmpdir(), "work-outbox-den-"));
     dirs.push(den);
     vi.stubEnv("PI_SUBAGENT_AGENT", "");
-    const ext = createTasksExtension({}, { wolfDen: den, wolfName: "1uk4", domains: ["personal"], wolfConfig: {}, env: { WORK_ENDPOINT: "http://hub/w", WORK_TOKEN: "tok" } as never });
+    const ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["personal"], wolfConfig: {}, env: { WORK_ENDPOINT: "http://hub/w", WORK_TOKEN: "tok" } as never });
     const note = ext.tools!.find((t) => t.name === "task_note")!;
-    const r = await note.execute({ id: "work-personal-abcd123", text: "while down" }, { cwd: den, wolfDen: den, wolfName: "1uk4", conversationId: 1 } as never);
+    const r = await note.execute({ id: "work-personal-abcd123", text: "while down" }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 } as never);
     expect(r.isError).toBeUndefined();
     expect(r.content[0].text).toMatch(/^Queued, hub unreachable/);
   });

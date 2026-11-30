@@ -207,7 +207,7 @@ describe("hover card", () => {
 		assert.equal((await lookupWorkItem(gone, null, () => (t += 10 * 60_000))).kind, "unknown");
 		assert.equal(calls.length, n);
 		assert.equal((await lookupWorkItem("work-wolfpack-preview-slot-pair")).kind, "unknown");
-		assert.equal((await lookupWorkItem("origin/wolf/1uk4")).kind, "unknown");
+		assert.equal((await lookupWorkItem("origin/wolf/howler")).kind, "unknown");
 		for (const d of ["personal", "snapjack", "wolfpack"]) assert.equal((await lookupWorkItem(`work-${d}-preview`)).kind, "unknown");
 		assert.equal(calls.length, n);
 	});
@@ -265,14 +265,14 @@ describe("hover card", () => {
 		respond({ [ID]: record({ partOf: null }) });
 		const assigned: string[] = [];
 		const realLocation = Object.getOwnPropertyDescriptor(window, "location");
-		Object.defineProperty(window, "location", { configurable: true, value: { pathname: "/wolf/hal/thread/t1", search: "?x=1", assign: (u: string) => assigned.push(u) } });
+		Object.defineProperty(window, "location", { configurable: true, value: { pathname: "/wolf/alpha/thread/t1", search: "?x=1", assign: (u: string) => assigned.push(u) } });
 		await openChip();
 		const btn = q('[data-testid="work-card-work"]')!;
 		assert.equal(btn.textContent!.trim(), "Open");
 		await act(async () => void btn.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
 		if (realLocation) Object.defineProperty(window, "location", realLocation);
 		else delete (window as unknown as Record<string, unknown>).location;
-		assert.deepEqual(assigned, [`/wolf/hal/thread/t1?x=1&item=${ID}`]);
+		assert.deepEqual(assigned, [`/wolf/alpha/thread/t1?x=1&item=${ID}`]);
 	});
 
 	it("an unknown id shows Unknown item", async () => {

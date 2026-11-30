@@ -161,7 +161,7 @@ export function tryOutboxLock(dir: string, hooks: { beforeTakeover?: () => void 
   return undefined;
 }
 
-/** The wolf-facing words for a handoff or an inherited assignee: "; now assigned to hal" (empty when nothing was reassigned). */
+/** The wolf-facing words for a handoff or an inherited assignee: "; now assigned to alpha" (empty when nothing was reassigned). */
 export function handoffText(reassigned: { id: string; from: string | null; to: string }[]): string {
   return reassigned.map((r) => `; now assigned to ${r.to}`).join("");
 }

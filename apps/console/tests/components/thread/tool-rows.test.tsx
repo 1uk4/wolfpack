@@ -292,7 +292,7 @@ describe("tool groups", () => {
 
 describe("bash summary", () => {
 	it("strips a leading cd <path> && / ;", () => {
-		assert.equal(stripCd("cd /home/dev/wt/1uk4-dev && npm test"), "npm test");
+		assert.equal(stripCd("cd /home/dev/wt/howler-dev && npm test"), "npm test");
 		assert.equal(stripCd("cd /a/b; ls -la"), "ls -la");
 		assert.equal(stripCd('cd "/a b/c" && git status'), "git status");
 		assert.equal(stripCd("cd /a && cd /b && make"), "make");
@@ -302,7 +302,7 @@ describe("bash summary", () => {
 		assert.equal(stripCd("cd '/a b' && cd \"/c d\" && ls"), "ls"); // quoted paths
 		assert.equal(stripCd('cd "/a \\"b\\"" && ls'), "ls"); // escaped quote inside a quoted path
 		assert.equal(stripCd("cd /a\\ b && ls"), "ls"); // escaped space
-		assert.equal(summarizeArgs("bash", { command: "cd /home/dev/Code/wolfpack-wt/1uk4-dev && npm test" }), "npm test");
+		assert.equal(summarizeArgs("bash", { command: "cd /home/dev/Code/wolfpack-wt/howler-dev && npm test" }), "npm test");
 	});
 
 	it("keeps the full command for the expanded view", () => {

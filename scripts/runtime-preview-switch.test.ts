@@ -39,7 +39,7 @@ const sw = (o: { bootstrapResults?: number[]; healthy?: boolean; okPhase?: strin
 /** Outputs captured from the live console. */
 const realConsole = async (url: string): Promise<Json> =>
 	url.endsWith("/api/wolves")
-		? { wolves: [{ id: "ddkyhT", name: "1uk4", host: "local", status: "busy", librarian: false, kbReadable: true }] }
+		? { wolves: [{ id: "ddkyhT", name: "howler", host: "local", status: "busy", librarian: false, kbReadable: true }] }
 		: { chats: [{ id: "chat_1", title: "t", createdAt: "2026-11-06T00:00:00Z", updatedAt: "2026-11-06T00:00:00Z", version: 1, messageCount: 0, pendingQuestion: false, busy: false, compacting: false }] };
 const state = () => JSON.parse(fs.readFileSync(stateFile, "utf8"));
 const phase = () => JSON.parse(fs.readFileSync(stateFile, "utf8")).phase;

@@ -138,8 +138,8 @@ describe("mixed sources (production-like dev sandbox)", () => {
   };
 
   it("syncthingFolderPaths reads only <folder path=...> and protectedRoots adds the live KB, lanes, local and host mirrors", () => {
-    const xml = '<configuration><folder id="a" label="x" path="/home/dev/wolves/knowledge/base/domains/wolfpack" type="sendreceive"><device id="SECRET-DEVICE-ID"/></folder><folder id="b" path="~/wolves/librarian/inbox/1uk4"></folder><folder id="default" label="Default Folder" path=""></folder><device id="D" name="n"><address>dynamic</address></device></configuration>';
-    expect(syncthingFolderPaths(xml)).toEqual(["/home/dev/wolves/knowledge/base/domains/wolfpack", path.join(os.homedir(), "wolves/librarian/inbox/1uk4")]);
+    const xml = '<configuration><folder id="a" label="x" path="/home/dev/wolves/knowledge/base/domains/wolfpack" type="sendreceive"><device id="SECRET-DEVICE-ID"/></folder><folder id="b" path="~/wolves/librarian/inbox/howler"></folder><folder id="default" label="Default Folder" path=""></folder><device id="D" name="n"><address>dynamic</address></device></configuration>';
+    expect(syncthingFolderPaths(xml)).toEqual(["/home/dev/wolves/knowledge/base/domains/wolfpack", path.join(os.homedir(), "wolves/librarian/inbox/howler")]);
     const cfg = path.join(tmp, "config.xml");
     fs.writeFileSync(cfg, xml);
     const roots = protectedRoots({ wolvesRoot: "/w" }, cfg);
@@ -170,8 +170,8 @@ describe("mixed sources (production-like dev sandbox)", () => {
   it("mixedSnapshotSource: the ledger/items are the only remote part; den, KB and ops stay local", () => {
     const remote = mixedSnapshotSource({ den: "/d", kbBase: "/kb", workMdFrom: "/mirror", ledgerRemote: { at: "root@h", kbRoot: "/var/wolfpack/kb" } });
     expect(remote).toEqual({ workDir: "root@h:/var/wolfpack/kb/work", workBaseDir: "/mirror", denDir: "/d", kbBaseDir: "/kb" });
-    const local = mixedSnapshotSource({ den: "/d", workFrom: "/w", ops: "/o", opsLane: "1uk4-dev, x" });
-    expect(local).toEqual({ workDir: "/w", denDir: "/d", opsDir: "/o", opsLanes: ["1uk4-dev", "x"] });
+    const local = mixedSnapshotSource({ den: "/d", workFrom: "/w", ops: "/o", opsLane: "howler-dev, x" });
+    expect(local).toEqual({ workDir: "/w", denDir: "/d", opsDir: "/o", opsLanes: ["howler-dev", "x"] });
   });
 
   it("sandbox snapshot --den --kb-base --work-from --shared builds a shared root; add-wolf adds the librarian's den; refresh keeps both", async () => {
@@ -183,19 +183,19 @@ describe("mixed sources (production-like dev sandbox)", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      await sandboxCmd(["snapshot", "1uk4-dev", "--dev-root", dev, "--den", path.join(tmp, "den"), "--kb-base", path.join(tmp, "kb"), "--work-from", path.join(tmp, "stand-in"), "--shared", "--extensions", "memory"]);
+      await sandboxCmd(["snapshot", "howler-dev", "--dev-root", dev, "--den", path.join(tmp, "den"), "--kb-base", path.join(tmp, "kb"), "--work-from", path.join(tmp, "stand-in"), "--shared", "--extensions", "memory"]);
       const m = JSON.parse(fs.readFileSync(path.join(dev, "snapshot.json"), "utf8"));
-      expect(m.den).toBe("dens/1uk4-dev");
+      expect(m.den).toBe("dens/howler-dev");
       expect(m.counts).toMatchObject({ ledgerEvents: 1, workItems: 1, kbBaseFiles: 1 });
-      expect(fs.existsSync(path.join(dev, "dens/1uk4-dev/memory/t.md"))).toBe(true);
-      expect(fs.existsSync(path.join(dev, "dens/1uk4-dev/extensions/wolfpack-memory/index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(dev, "dens/howler-dev/memory/t.md"))).toBe(true);
+      expect(fs.existsSync(path.join(dev, "dens/howler-dev/extensions/wolfpack-memory/index.js"))).toBe(true);
       expect(fs.existsSync(path.join(dev, "kb-base/domains.yaml"))).toBe(true);
 
       await sandboxCmd(["add-wolf", dev, "dewey-dev", "--extensions", "memory"]);
       expect(fs.existsSync(path.join(dev, "dens/dewey-dev/extensions/wolfpack-memory/index.js"))).toBe(true);
 
       put(path.join(tmp, "stand-in/ledger/work-events.jsonl"), '{"id":"a"}\n{"id":"b"}\n');
-      await sandboxCmd(["snapshot", "1uk4-dev", "--dev-root", dev, "--work-from", path.join(tmp, "stand-in"), "--refresh-work", "--den", path.join(tmp, "den")]);
+      await sandboxCmd(["snapshot", "howler-dev", "--dev-root", dev, "--work-from", path.join(tmp, "stand-in"), "--refresh-work", "--den", path.join(tmp, "den")]);
       expect(fs.readFileSync(path.join(dev, "ledger/work-events.jsonl"), "utf8")).toBe('{"id":"a"}\n{"id":"b"}\n');
       expect(fs.existsSync(path.join(dev, "dens/dewey-dev/extensions/wolfpack-memory/index.js"))).toBe(true);
       expect(fs.existsSync(path.join(dev, "kb-base/domains.yaml"))).toBe(true);

@@ -44,7 +44,7 @@ describe("Pack keys API", () => {
 					hubMachine: "my-hub",
 					entries: [
 						{ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", ageS: 1, keys: [] },
-						{ machine: "my-hub", kind: "wolfd", id: "hal", parent: "my-hub-wolves", ageS: 1, busy: true, transport: "subscription" },
+						{ machine: "my-hub", kind: "wolfd", id: "alpha", parent: "my-hub-wolves", ageS: 1, busy: true, transport: "subscription" },
 						{ machine: "my-hub", kind: "wolfd", id: "idle", parent: "my-hub-wolves", ageS: 1, transport: "api" },
 						{ machine: "my-hub", kind: "wolfd", id: "old", parent: "my-hub-wolves", ageS: 1 },
 						{ machine: "my-hub", kind: "console", id: "c1", ageS: 2 },
@@ -56,9 +56,9 @@ describe("Pack keys API", () => {
 		});
 		const body = (await (await api.machines(req("GET"))).json()) as { machines: { hostId: string; midReply?: string[]; servesConsole?: boolean; online: boolean }[] };
 		const sfo = body.machines.find((m) => m.hostId === "my-hub-wolves")!;
-		assert.deepEqual(sfo.midReply, ["hal"]);
+		assert.deepEqual(sfo.midReply, ["alpha"]);
 		// A wolf that reports no transport is treated as subscription: the metered key is never assumed for it.
-		assert.deepEqual((sfo as { wolves?: unknown }).wolves, [{ name: "hal", transport: "subscription" }, { name: "idle", transport: "api" }, { name: "old", transport: "subscription" }]);
+		assert.deepEqual((sfo as { wolves?: unknown }).wolves, [{ name: "alpha", transport: "subscription" }, { name: "idle", transport: "api" }, { name: "old", transport: "subscription" }]);
 		assert.equal(sfo.servesConsole, true);
 		assert.equal(sfo.online, true);
 		const gone = body.machines.find((m) => m.hostId === "gone-wolves")!;

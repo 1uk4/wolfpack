@@ -5,7 +5,7 @@ import { LiveOverlay, LIVE_DEFAULTS } from "../../components/graph/live/live-ove
 
 let n = 0;
 const ev = (verb: string, o: Record<string, unknown> = {}): ActivityEvent =>
-	({ v: 1, id: `e${++n}`, pack: "p", ts: 0, ttlMs: 600_000, actor: { kind: "thread", wolf: "hal", threadId: "t1" }, verb, ...o }) as unknown as ActivityEvent;
+	({ v: 1, id: `e${++n}`, pack: "p", ts: 0, ttlMs: 600_000, actor: { kind: "thread", wolf: "alpha", threadId: "t1" }, verb, ...o }) as unknown as ActivityEvent;
 
 describe("live overlay frame scheduling", () => {
 	let frames = 0;
@@ -103,7 +103,7 @@ describe("live overlay fade clock", () => {
 		o.stop();
 		mock.timers.reset();
 	});
-	const th = (id: string, sub?: string) => ({ kind: "thread", wolf: "hal", threadId: id, ...(sub ? { subagent: sub } : {}) });
+	const th = (id: string, sub?: string) => ({ kind: "thread", wolf: "alpha", threadId: id, ...(sub ? { subagent: sub } : {}) });
 
 	it("an idle thread is half faded 7.5 s into a 15 s fade when the renderer passes its monotonic clock to step and draw", () => {
 		const mono = 123_456; // performance.now(): tiny next to epoch ms

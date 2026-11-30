@@ -135,8 +135,8 @@ describe("work-ops", () => {
       assignee: "owner",
     });
 
-    const { item } = assignWork(roots, id, "hal");
-    expect(item.assignee).toBe("hal");
+    const { item } = assignWork(roots, id, "alpha");
+    expect(item.assignee).toBe("alpha");
   });
 
   it("noteWork appends to the log", () => {
@@ -202,12 +202,12 @@ describe("work-ops", () => {
 
   it("queryWork filters by domain and assignee", () => {
     createWork(roots, { kind: "feature", domain: "snapjack", title: "a", assignee: "owner" });
-    createWork(roots, { kind: "feature", domain: "snapjack", title: "b", assignee: "hal" });
+    createWork(roots, { kind: "feature", domain: "snapjack", title: "b", assignee: "alpha" });
     createWork(roots, { kind: "feature", domain: "personal", title: "c", assignee: "owner" });
 
     expect(queryWork(roots, { domain: "snapjack" })).toHaveLength(2);
     expect(queryWork(roots, { assignee: "owner" })).toHaveLength(2);
-    expect(queryWork(roots, { domain: "snapjack", assignee: "hal" })).toHaveLength(1);
+    expect(queryWork(roots, { domain: "snapjack", assignee: "alpha" })).toHaveLength(1);
     expect(queryWork(roots)).toHaveLength(3);
   });
 

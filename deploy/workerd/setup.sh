@@ -5,7 +5,7 @@
 #   setup.sh [--dry-run] rollback
 #   setup.sh [--dry-run] uninstall [--purge]
 # --dry-run prints every state-changing action ("DRY-RUN: ...") and changes nothing; read-only probes still run.
-# Never touches Hal's unit or .env, Dewey's tree, or any KB copy. The unit starts only once /var/lib/workerd/hub.json exists (workerd pair).
+# Never touches Alpha's unit or .env, Dewey's tree, or any KB copy. The unit starts only once /var/lib/workerd/hub.json exists (workerd pair).
 set -euo pipefail
 # SETUP_ROOT: path prefix for the install tree and unit, so tests can drive `install` in a temp dir (also skips the root check). Unset on hosts.
 R="${SETUP_ROOT:-}"
@@ -16,7 +16,7 @@ WU=workerd
 WG=workerd
 HAL_UNIT=wolf-ETAy7b
 DATA_DIR=/var/lib/workerd
-# The hub KB mirror lives OUTSIDE the 0700 state dir so Hal can read it through a group (see RUNBOOK "Hal reads the hub mirror").
+# The hub KB mirror lives OUTSIDE the 0700 state dir so Alpha can read it through a group (see RUNBOOK "Alpha reads the hub mirror").
 KB_DIR=/var/lib/workerd-kb
 KB_GROUP=wolfpack-kb
 HAL_USER=wolf-ETAy7b
@@ -77,7 +77,7 @@ no_spawn_checks() { # no_spawn_checks <env file or example>
   local f=$1
   need "$f: WORKERD_LINK_ONLY must be 1 (otherwise workerd would supervise and spawn wolves)" test "$(envval "$f" WORKERD_LINK_ONLY)" = 1
   need "$f: WORKERD_ANNOUNCE is empty" test -n "$(envval "$f" WORKERD_ANNOUNCE)"
-  need "$f: WORKERD_FEED must be 0 (Hal writes into Dewey's inbox directly)" test "$(envval "$f" WORKERD_FEED)" = 0
+  need "$f: WORKERD_FEED must be 0 (Alpha writes into Dewey's inbox directly)" test "$(envval "$f" WORKERD_FEED)" = 0
   need "$f: WORKERD_KB_LAYOUT must be base" test "$(envval "$f" WORKERD_KB_LAYOUT)" = base
   if [[ $(envval "$f" WORKERD_KB_MIRROR_GROUP_READ) == 1 ]]; then
     need "$f: WORKERD_KB_MIRROR_GROUP_READ=1 needs WORKERD_KB_MIRROR_DIR=$KB_DIR" test "$(envval "$f" WORKERD_KB_MIRROR_DIR)" = "$KB_DIR"
@@ -113,16 +113,16 @@ cmd_setup() {
   [[ -z $foreign ]] || need "port $PORT is already in use by something other than workerd: $foreign" false
   if [[ -e $ENV_FILE ]]; then no_spawn_checks "$ENV_FILE"; else no_spawn_checks "$HERE/workerd.env.example"; fi
   if ! ((${#ANNOUNCE[@]} == 1)) || [[ ${ANNOUNCE[0]} != hal ]]; then echo "NOTE: announcing ${ANNOUNCE[*]}"; fi
-  # Hal must exist as its own unit and must not be touched; show its state for the record.
-  need "$HAL_UNIT.service not found (Hal runs from his own unit; workerd must not replace it)" hal_unit_exists
-  echo "Hal unit $HAL_UNIT: $(systemctl is-active "$HAL_UNIT" 2>/dev/null || echo unknown) (left untouched)"
+  # Alpha must exist as its own unit and must not be touched; show its state for the record.
+  need "$HAL_UNIT.service not found (Alpha runs from its own unit; workerd must not replace it)" hal_unit_exists
+  echo "Alpha unit $HAL_UNIT: $(systemctl is-active "$HAL_UNIT" 2>/dev/null || echo unknown) (left untouched)"
   echo "target: node $node, 127.0.0.1:$PORT, announce ${ANNOUNCE[*]}, link-only, feed off, mirror $KB_DIR (base layout, group $KB_GROUP, via WORKERD_KB_MIRROR_DIR in the env file; default $DATA_DIR/kb-mirror)"
 
   log "user and group"
   getent group "$WG" >/dev/null 2>&1 || run groupadd --system "$WG"
   workerd_user_exists || run useradd --system --gid "$WG" --home-dir "$DATA_DIR" --no-create-home --shell /usr/sbin/nologin "$WU"
 
-  # Shared-read group for the mirror: workerd writes, Hal (if his user exists) reads. Hal's own unit is not touched (his group list only
+  # Shared-read group for the mirror: workerd writes, Alpha (if its user exists) reads. Alpha's own unit is not touched (its group list only
   # takes effect when wolf-ETAy7b.service is restarted).
   getent group "$KB_GROUP" >/dev/null 2>&1 || run groupadd --system "$KB_GROUP"
   run usermod -aG "$KB_GROUP" "$WU"
@@ -210,7 +210,7 @@ cmd_rollback() {
 cmd_uninstall() {
   if ((PURGE)); then
     # Best-effort: look for anything that still points at the mirror (systemd units, /etc/wolfpack, /var/wolfpack, home .env files,
-    # and Hal's real EnvironmentFile= / WorkingDirectory= resolved from `systemctl cat`).
+    # and Alpha's real EnvironmentFile= / WorkingDirectory= resolved from `systemctl cat`).
     local refs="" targets=() l v t
     while IFS= read -r l; do
       case "$l" in
@@ -228,7 +228,7 @@ cmd_uninstall() {
       exit 1 # also in a dry run
     fi
   fi
-  log "uninstall workerd (Hal's unit, Dewey's tree and every KB copy are never touched)"
+  log "uninstall workerd (Alpha's unit, Dewey's tree and every KB copy are never touched)"
   if ((DRY)) || systemctl cat workerd.service >/dev/null 2>&1; then run systemctl disable --now workerd.service; else echo "workerd.service not installed; skipping disable"; fi
   run rm -f "$UNIT"
   run systemctl daemon-reload

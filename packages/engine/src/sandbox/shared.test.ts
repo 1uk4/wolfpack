@@ -50,10 +50,10 @@ function fixture() {
   put(join(root, "kb/domains.yaml"), "domains: [wolfpack]\n");
   put(join(root, "kb/.DS_Store"), "x");
   put(join(root, "den/memory/t1.md"), "topic\n");
-  put(join(root, "ops/inbox/1uk4-dev/c1.md"), "mine\n");
-  put(join(root, "ops/inbox/hal/c2.md"), "not mine\n");
-  put(join(root, "ops/receipts/1uk4-dev/r1.json"), "{}\n");
-  const source: SnapshotSource = { workDir: join(root, "work"), workBaseDir: join(root, "work/base"), denDir: join(root, "den"), kbBaseDir: join(root, "kb"), opsDir: join(root, "ops"), opsLanes: ["1uk4-dev"] };
+  put(join(root, "ops/inbox/howler-dev/c1.md"), "mine\n");
+  put(join(root, "ops/inbox/alpha/c2.md"), "not mine\n");
+  put(join(root, "ops/receipts/howler-dev/r1.json"), "{}\n");
+  const source: SnapshotSource = { workDir: join(root, "work"), workBaseDir: join(root, "work/base"), denDir: join(root, "den"), kbBaseDir: join(root, "kb"), opsDir: join(root, "ops"), opsLanes: ["howler-dev"] };
   return { root, source };
 }
 
@@ -85,9 +85,9 @@ describe("KB copy in the snapshot", () => {
     const { source } = fixture();
     const dev = join(tmp("dev"), "box");
     takeSnapshot({ source, devRoot: dev });
-    expect(existsSync(join(dev, "ops/inbox/1uk4-dev/c1.md"))).toBe(true);
-    expect(existsSync(join(dev, "ops/receipts/1uk4-dev/r1.json"))).toBe(true);
-    expect(existsSync(join(dev, "ops/inbox/hal"))).toBe(false);
+    expect(existsSync(join(dev, "ops/inbox/howler-dev/c1.md"))).toBe(true);
+    expect(existsSync(join(dev, "ops/receipts/howler-dev/r1.json"))).toBe(true);
+    expect(existsSync(join(dev, "ops/inbox/alpha"))).toBe(false);
   });
 
   it("refuses a dev root that overlaps a protected/synced path (either way), before copying anything", () => {
@@ -126,12 +126,12 @@ describe("resolveSandbox with a KB copy and per-wolf dens", () => {
   it("a shared root gives each wolf its own den under dens/<wolf>; a single-wolf root keeps den/", () => {
     const { source } = fixture();
     const dev = join(tmp("dev"), "box");
-    takeSnapshot({ source, devRoot: dev, denName: "1uk4-dev" });
-    expect(existsSync(join(dev, "dens/1uk4-dev/memory/t1.md"))).toBe(true);
-    expect(JSON.parse(readFileSync(join(dev, "snapshot.json"), "utf8")).den).toBe("dens/1uk4-dev");
-    const a = resolveSandbox(dev, { wolf: "1uk4-dev" });
+    takeSnapshot({ source, devRoot: dev, denName: "howler-dev" });
+    expect(existsSync(join(dev, "dens/howler-dev/memory/t1.md"))).toBe(true);
+    expect(JSON.parse(readFileSync(join(dev, "snapshot.json"), "utf8")).den).toBe("dens/howler-dev");
+    const a = resolveSandbox(dev, { wolf: "howler-dev" });
     const b = resolveSandbox(dev, { wolf: "dewey-dev" });
-    expect(a.den).toBe(wolfDenDir(dev, "1uk4-dev"));
+    expect(a.den).toBe(wolfDenDir(dev, "howler-dev"));
     expect(b.den).toBe(join(dev, "dens", "dewey-dev"));
     expect(b.kbDenLocal).toBe(join(dev, "dens", "dewey-dev", "kb"));
     expect(a.den).not.toBe(b.den);
@@ -357,13 +357,13 @@ describe("refresh and re-snapshot never delete", () => {
     const dev = join(tmp("dev"), "box");
     takeSnapshot({ source, devRoot: dev, denName: "w" });
     put(join(dev, "dens/w/memory/new.md"), "wolf made");
-    put(join(dev, "ops/inbox/1uk4-dev/c-new.md"), "queued");
+    put(join(dev, "ops/inbox/howler-dev/c-new.md"), "queued");
     put(join(root, "work/ledger/work-events.jsonl"), '{"id":"a"}\n{"id":"b"}\n{"id":"c"}\n');
     const m = takeSnapshot({ source: { ...source, kbBaseDir: undefined }, devRoot: dev, workOnly: true, now: () => new Date("2026-10-26T01:00:00Z") });
     expect(m.counts.ledgerEvents).toBe(3);
     expect(m.den).toBe("dens/w");
     expect(existsSync(join(dev, "dens/w/memory/new.md"))).toBe(true);
-    expect(existsSync(join(dev, "ops/inbox/1uk4-dev/c-new.md"))).toBe(true);
+    expect(existsSync(join(dev, "ops/inbox/howler-dev/c-new.md"))).toBe(true);
     expect(existsSync(join(dev, "kb-base/domains.yaml"))).toBe(true);
     const aside = readdirSync(dev).find((n) => n.startsWith(".replaced-"))!;
     expect(readFileSync(join(dev, aside, "ledger/work-events.jsonl"), "utf8")).toBe('{"id":"a"}\n{"id":"b"}\n');

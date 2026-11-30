@@ -18,10 +18,10 @@ const A = "work-wolfpack-AAAAAAA"; // legacy only
 const B = "work-wolfpack-BBBBBBB"; // both, legacy newer
 const C = "work-wolfpack-CCCCCCC"; // both, hubd newer
 const E = "work-wolfpack-EEEEEEE"; // hubd only
-const created = (id: string, at: string, extra: object = {}) => ({ type: "work.created", id, at, kind: "task", domain: "wolfpack", title: `t ${id}`, assignee: "1uk4", stage: "plan", ...extra });
+const created = (id: string, at: string, extra: object = {}) => ({ type: "work.created", id, at, kind: "task", domain: "wolfpack", title: `t ${id}`, assignee: "howler", stage: "plan", ...extra });
 const staged = (id: string, at: string, to: string) => ({ type: "work.staged", id, at, to });
 const md = (id: string, stage: string, updated: string, body = "") =>
-  `---\nid: ${id}\nnodeType: work\nkind: task\ndomain: wolfpack\ntitle: "t ${id}"\nstage: ${stage}\nassignee: 1uk4\ncreated: 2026-10-01\nupdated: ${updated}\n---\n\n# t ${id}\n\n${body}\n`;
+  `---\nid: ${id}\nnodeType: work\nkind: task\ndomain: wolfpack\ntitle: "t ${id}"\nstage: ${stage}\nassignee: howler\ncreated: 2026-10-01\nupdated: ${updated}\n---\n\n# t ${id}\n\n${body}\n`;
 const jl = (evs: object[]) => evs.map((e) => JSON.stringify(e)).join("\n") + "\n";
 
 function rig() {
@@ -201,7 +201,7 @@ describe("hubd work-import", () => {
     // hubd-only files with links, a parent and a graduated date
     const P = "work-wolfpack-PPPPPPP", Q = "work-wolfpack-QQQQQQQ";
     writeFileSync(r.H(`${P}.md`), md(P, "in_build", "2026-10-09").replace("stage: in_build", "stage: in_build\ndependsOn:\n  - " + E));
-    writeFileSync(r.H(`${Q}.md`), md(Q, "archived", "2026-10-20").replace("assignee: 1uk4", "assignee: 1uk4\npartOf: " + P + "\ngraduated: 2026-10-20"));
+    writeFileSync(r.H(`${Q}.md`), md(Q, "archived", "2026-10-20").replace("assignee: howler", "assignee: howler\npartOf: " + P + "\ngraduated: 2026-10-20"));
     const list = () => listWorkItems(hubRoots(r.data), "wolfpack", true).items.filter((i) => [E, P, Q].includes(i.id));
     const before = list();
     expect(before).toHaveLength(3);
@@ -216,10 +216,10 @@ describe("hubd work-import", () => {
 
   it("counts legacy events of other domains as out of scope and binds are reported", () => {
     const r = rig();
-    writeFileSync(r.ledger, readFileSync(r.ledger, "utf8") + jl([{ ...created("work-snapjack-SSSSSSS", "2026-10-02 10:00"), domain: "snapjack" }, { type: "work.bound", id: A, at: "2026-10-05 10:00", wolf: "old-hal" }]));
+    writeFileSync(r.ledger, readFileSync(r.ledger, "utf8") + jl([{ ...created("work-snapjack-SSSSSSS", "2026-10-02 10:00"), domain: "snapjack" }, { type: "work.bound", id: A, at: "2026-10-05 10:00", wolf: "old-alpha" }]));
     const rep = importWork({ ...r.opts, dryRun: true, ...quiet });
     expect(rep.eventsOutOfScope).toBe(1);
-    expect(rep.bound).toEqual({ "old-hal": 1 });
+    expect(rep.bound).toEqual({ "old-alpha": 1 });
   });
 
   it("ledger cache: a repeated read is served from the cache and any append or rewrite invalidates it", () => {

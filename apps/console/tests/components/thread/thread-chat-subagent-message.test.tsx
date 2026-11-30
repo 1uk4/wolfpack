@@ -88,7 +88,7 @@ const q = (sel: string) => document.querySelector(sel) as HTMLElement | null;
 async function mount(messages: unknown[], closedReason?: string) {
 	globalThis.fetch = (async (input: RequestInfo | URL) => {
 		const url = String(input);
-		if (url.endsWith("/children")) return Response.json({ threads: [{ id: "1uk4/task-a", title: "task-a-multiply", parentThreadId: "1uk4/home", agent: "worker", state: "done" }] });
+		if (url.endsWith("/children")) return Response.json({ threads: [{ id: "howler/task-a", title: "task-a-multiply", parentThreadId: "howler/home", agent: "worker", state: "done" }] });
 		return new Response("{}", { status: 404 });
 	}) as typeof fetch;
 	const host = document.createElement("div");
@@ -101,7 +101,7 @@ async function mount(messages: unknown[], closedReason?: string) {
 					<ServerEventsProvider connect={eventsSource}>
 						<MemoryEventsProvider connect={inertSource}>
 							<SubagentModalProvider>
-								<ThreadChat wolf="1uk4" slug="home" threadId="1uk4/home" title="Home" initialMessages={threadMessagesToNative(messages as never)} closedReason={closedReason} />
+								<ThreadChat wolf="howler" slug="home" threadId="howler/home" title="Home" initialMessages={threadMessagesToNative(messages as never)} closedReason={closedReason} />
 							</SubagentModalProvider>
 						</MemoryEventsProvider>
 					</ServerEventsProvider>

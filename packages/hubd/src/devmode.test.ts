@@ -90,19 +90,19 @@ describe("hubd cli args", () => {
 describe("data-dir guards", () => {
   const home = mk("hubd-home-");
   mkdirSync(join(home, "wolves/knowledge/base"), { recursive: true });
-  mkdirSync(join(home, "wolves/my-hub/hal/den"), { recursive: true });
-  mkdirSync(join(home, "wolves/local/1uk4/den"), { recursive: true });
+  mkdirSync(join(home, "wolves/my-hub/alpha/den"), { recursive: true });
+  mkdirSync(join(home, "wolves/local/howler/den"), { recursive: true });
   it("refuses live knowledge, wolf dens and /var/wolfpack", () => {
     expect(() => assertSafeDevDataDir(join(home, "wolves/knowledge"), home)).toThrow(/knowledge/);
     expect(() => assertSafeDevDataDir(join(home, "wolves/knowledge/base/x"), home)).toThrow(/knowledge/);
-    expect(() => assertSafeDevDataDir(join(home, "wolves/my-hub/hal/den/kb"), home)).toThrow(/den/);
-    expect(() => assertSafeDevDataDir(join(home, "wolves/local/1uk4/den"), home)).toThrow(/den/);
+    expect(() => assertSafeDevDataDir(join(home, "wolves/my-hub/alpha/den/kb"), home)).toThrow(/den/);
+    expect(() => assertSafeDevDataDir(join(home, "wolves/local/howler/den"), home)).toThrow(/den/);
     expect(() => assertSafeDevDataDir("/var/wolfpack/kb/work", home)).toThrow(/wolfpack/);
   });
   it("refuses a den at any depth (e.g. a stateless wolf's den)", () => {
-    mkdirSync(join(home, "wolves/local/1uk4/claude-stateless/den/sessions"), { recursive: true });
-    expect(() => assertSafeDevDataDir(join(home, "wolves/local/1uk4/claude-stateless/den"), home)).toThrow(/den/);
-    expect(() => assertSafeDevDataDir(join(home, "wolves/local/1uk4/claude-stateless/den/sessions/x"), home)).toThrow(/den/);
+    mkdirSync(join(home, "wolves/local/howler/claude-stateless/den/sessions"), { recursive: true });
+    expect(() => assertSafeDevDataDir(join(home, "wolves/local/howler/claude-stateless/den"), home)).toThrow(/den/);
+    expect(() => assertSafeDevDataDir(join(home, "wolves/local/howler/claude-stateless/den/sessions/x"), home)).toThrow(/den/);
     expect(() => assertSafeDevDataDir(join(home, "wolves/a/b/c/d/den/e"), home)).toThrow(/den/);
     // a name that merely contains "den" is fine
     expect(assertSafeDevDataDir(join(home, "wolves/hidden/garden/x"), home)).toContain("garden");
@@ -112,7 +112,7 @@ describe("data-dir guards", () => {
   });
   it.runIf(process.platform === "darwin")("compares case-insensitively on darwin", () => {
     expect(() => assertSafeDevDataDir(join(home, "wolves/KNOWLEDGE/x"), home)).toThrow(/knowledge/);
-    expect(() => assertSafeDevDataDir(join(home, "wolves/local/1uk4/claude-stateless/DEN/x"), home)).toThrow(/den/);
+    expect(() => assertSafeDevDataDir(join(home, "wolves/local/howler/claude-stateless/DEN/x"), home)).toThrow(/den/);
   });
   it("returns the realpath", () => {
     const base = mk("hubd-real-");
@@ -123,7 +123,7 @@ describe("data-dir guards", () => {
   it("refuses a symlink pointing out of a safe dir into a live tree", () => {
     const safe = join(home, ".wolfpack/hubd-dev/safe");
     mkdirSync(safe, { recursive: true });
-    symlinkSync(join(home, "wolves/local/1uk4/den"), join(safe, "to-den"));
+    symlinkSync(join(home, "wolves/local/howler/den"), join(safe, "to-den"));
     symlinkSync(join(home, "wolves/knowledge/base"), join(safe, "to-kb"));
     expect(() => assertSafeDevDataDir(join(safe, "to-den", "x"), home)).toThrow(/den/);
     expect(() => assertSafeDevDataDir(join(safe, "to-kb"), home)).toThrow(/knowledge/);
@@ -153,11 +153,11 @@ describe("data-dir guards", () => {
 describe("serve guard (assertNotLiveMirror) vs dev guard (assertSafeDevDataDir)", () => {
   const home = mk("hubd-home2-");
   mkdirSync(join(home, "wolves/knowledge/base"), { recursive: true });
-  mkdirSync(join(home, "wolves/local/1uk4/claude-stateless/den"), { recursive: true });
+  mkdirSync(join(home, "wolves/local/howler/claude-stateless/den"), { recursive: true });
   it("both refuse live knowledge and dens at any depth", () => {
     for (const guard of [assertNotLiveMirror, assertSafeDevDataDir]) {
       expect(() => guard(join(home, "wolves/knowledge/base/x"), home)).toThrow(/knowledge/);
-      expect(() => guard(join(home, "wolves/local/1uk4/claude-stateless/den/s"), home)).toThrow(/den/);
+      expect(() => guard(join(home, "wolves/local/howler/claude-stateless/den/s"), home)).toThrow(/den/);
       expect(() => guard(join(home, ".wolfpack/hub"), home)).not.toThrow();
     }
   });

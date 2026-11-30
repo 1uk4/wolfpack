@@ -5,7 +5,7 @@ import { emptyKbLife, KB_WAIT_MAX_MS, kbPendingCount, reduceKbLife, stepKbLife, 
 
 const T0 = 1_000_000;
 let n = 0;
-const ev = (verb: string, over: Partial<ActivityEvent>): ActivityEvent => ({ v: 1, id: `o${n++}`, pack: "p", ts: 0, ttlMs: 60_000, actor: { kind: "wolf", wolf: "1uk4" }, verb, ...over }) as ActivityEvent;
+const ev = (verb: string, over: Partial<ActivityEvent>): ActivityEvent => ({ v: 1, id: `o${n++}`, pack: "p", ts: 0, ttlMs: 60_000, actor: { kind: "wolf", wolf: "howler" }, verb, ...over }) as ActivityEvent;
 const hub = { kind: "hub", title: "curator" } as const;
 const promote = (topic: string) => ev("memory-promote", { target: { kind: "domain", id: "wolfpack" }, detail: { ref: `c-${topic}`, topicIds: [topic] } });
 const start = (topic: string) => ev("curate-start", { actor: hub, detail: { ref: topic, topicIds: [topic] } });
@@ -31,12 +31,12 @@ describe("kb orbit (work-wolfpack-W24l0C6)", () => {
 	});
 
 	it("items pending when the graph opens orbit Home at once, never time out, and drop out when the hub no longer lists them", () => {
-		let s = syncPendingKb(emptyKbLife(T0), [{ wolf: "1uk4", denTopicId: "p1", domain: "wolfpack" }, { wolf: "1uk4", denTopicId: "p2" }], T0);
-		assert.deepEqual(s.flights.map((f) => [f.id, f.stage, f.wolf]), [["p1", "wait", "1uk4"], ["p2", "wait", "1uk4"]]);
+		let s = syncPendingKb(emptyKbLife(T0), [{ wolf: "howler", denTopicId: "p1", domain: "wolfpack" }, { wolf: "howler", denTopicId: "p2" }], T0);
+		assert.deepEqual(s.flights.map((f) => [f.id, f.stage, f.wolf]), [["p1", "wait", "howler"], ["p2", "wait", "howler"]]);
 		assert.equal(kbPendingCount(s), 2);
 		s = stepKbLife(s, T0 + 5 * KB_WAIT_MAX_MS);
 		assert.equal(s.flights.length, 2);
-		s = syncPendingKb(s, [{ wolf: "1uk4", denTopicId: "p2" }], T0 + 1);
+		s = syncPendingKb(s, [{ wolf: "howler", denTopicId: "p2" }], T0 + 1);
 		assert.deepEqual(s.flights.map((f) => f.id), ["p2"]);
 		s = reduceKbLife(s, done("p2", "merge"), T0 + 2);
 		assert.equal(s.flights[0]!.result?.outcome, "merge"); // curate-done finds the seeded item

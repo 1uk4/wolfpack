@@ -21,7 +21,7 @@ let tw: TestWolf | undefined;
 
 const add = (o: Item) => {
   const id = `work-${++n}`;
-  items.set(id, { id, stage: "approved", log: [], container: false, assignee: "1uk4", domain: "wolfpack", body: null, partOf: null, ...o });
+  items.set(id, { id, stage: "approved", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, ...o });
   return items.get(id)!;
 };
 
@@ -84,8 +84,8 @@ const wolf = (script: Parameters<typeof startTestWolf>[0]["script"], tasks: Task
     hooks: {
       extensions: (rt) => [
         adaptToDurable(
-          createTasksExtension(tasks, { wolfDen: rt.den, wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { ...rt.env, WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", ...env } } as never),
-          { wolfDen: rt.den, wolfName: "1uk4", onCardTool: rt.onCardTool },
+          createTasksExtension(tasks, { wolfDen: rt.den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { ...rt.env, WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", ...env } } as never),
+          { wolfDen: rt.den, wolfName: "howler", onCardTool: rt.onCardTool },
         ),
       ],
     },
@@ -380,9 +380,9 @@ describe("guard registration", () => {
 describe("who can be asked (stubbed conversation)", () => {
   const tool = (ext: ReturnType<typeof createTasksExtension>) => ext.tools!.find((x) => x.name === "task_done")!;
   const mk = (caps: unknown, cfg: TasksConfig = {}) =>
-    createTasksExtension(cfg, { wolfDen: "/tmp/none", wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {}, capabilities: caps, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
+    createTasksExtension(cfg, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: caps, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
   const ctxOf = (kind: "root" | "task") => ({
-    cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "1uk4", conversationId: 1,
+    cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "howler", conversationId: 1,
     conversation: { classify: async () => (kind === "task" ? { kind: "task", taskId: 1, ownerConversationId: 2 } : { kind: "root" }), messagesSince: async () => [], latestCard: async () => undefined },
   });
 
@@ -431,9 +431,9 @@ describe("who can be asked (stubbed conversation)", () => {
 describe("headless: no conversation behind the tool", () => {
   it("ships without a card (no engine, no one to answer)", async () => {
     const t = add({ kind: "task", title: "Headless" });
-    const ext = createTasksExtension({}, { wolfDen: "/tmp/none", wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
+    const ext = createTasksExtension({}, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
     const tool = ext.tools!.find((x) => x.name === "task_done")!;
-    const r = await tool.execute({ id: t.id }, { cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "1uk4", conversationId: 1 });
+    const r = await tool.execute({ id: t.id }, { cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "howler", conversationId: 1 });
     expect(r.card).toBeUndefined();
     expect(r.content[0].text).toContain(`Shipped: ${t.id}`);
     expect(items.get(t.id)!.stage).toBe("shipped");

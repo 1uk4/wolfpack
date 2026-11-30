@@ -1,10 +1,10 @@
 import type { ThreadSummary, WolfSummary, WorkListItem, WorkRecordResponse } from "./types.js";
 
-export const FIXTURE_WOLF: WolfSummary = { id: "1uk4", name: "1uk4", host: "local", status: "online" };
+export const FIXTURE_WOLF: WolfSummary = { id: "howler", name: "howler", host: "local", status: "online" };
 
 export const FIXTURE_THREAD: ThreadSummary = {
-  id: "1uk4/home",
-  wolf: "1uk4",
+  id: "howler/home",
+  wolf: "howler",
   kind: "home",
   title: "Home",
 };
@@ -34,9 +34,9 @@ export const FIXTURE_SCRIPT: ScriptStep[] = [
 /** Work fixtures the mock serves: one feature with two tasks, in the domain "wolfpack". */
 export const FIXTURE_WORK_DOMAIN = "wolfpack";
 export const FIXTURE_WORK: WorkListItem[] = [
-  { id: "work-wolfpack-feat001", title: "Fixture feature", kind: "feature", stage: "build", domain: "wolfpack", partOf: null, dependsOn: [], assignee: "1uk4", created: "2026-10-01" },
-  { id: "work-wolfpack-task001", title: "First fixture task", kind: "task", stage: "done", domain: "wolfpack", partOf: "work-wolfpack-feat001", dependsOn: [], assignee: "1uk4", created: "2026-10-01" },
-  { id: "work-wolfpack-task002", title: "Second fixture task", kind: "task", stage: "plan", domain: "wolfpack", partOf: "work-wolfpack-feat001", dependsOn: ["work-wolfpack-task001"], assignee: "1uk4", created: "2026-10-02" },
+  { id: "work-wolfpack-feat001", title: "Fixture feature", kind: "feature", stage: "build", domain: "wolfpack", partOf: null, dependsOn: [], assignee: "howler", created: "2026-10-01" },
+  { id: "work-wolfpack-task001", title: "First fixture task", kind: "task", stage: "done", domain: "wolfpack", partOf: "work-wolfpack-feat001", dependsOn: [], assignee: "howler", created: "2026-10-01" },
+  { id: "work-wolfpack-task002", title: "Second fixture task", kind: "task", stage: "plan", domain: "wolfpack", partOf: "work-wolfpack-feat001", dependsOn: ["work-wolfpack-task001"], assignee: "howler", created: "2026-10-02" },
   { id: "work-wolfpack-old0001", title: "Graduated fixture", kind: "feature", stage: "done", domain: "wolfpack", partOf: null, dependsOn: [], graduated: "2026-09-30" },
 ];
 

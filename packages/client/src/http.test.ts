@@ -454,6 +454,6 @@ describe("HttpConsoleClient hub work reads", () => {
   });
   it("without a hub, work reads still use the wolf-scoped routes", async () => {
     const c = make();
-    await expect(c.listWork("1uk4", { domain: "x" })).rejects.toBeInstanceOf(ProtocolError); // stub: no Work API
+    await expect(c.listWork("howler", { domain: "x" })).rejects.toBeInstanceOf(ProtocolError); // stub: no Work API
   });
 });

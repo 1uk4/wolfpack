@@ -27,10 +27,10 @@ describe("wolf colour tokens", () => {
 	});
 
 	it("gives a wolf with no config colour the colour the den strip shows, and lets the config win", () => {
-		assert.equal(effectiveWolfColor({ name: "1uk4" }), "yellow");
-		assert.equal(effectiveWolfColor({ name: "hal" }), "teal");
-		assert.equal(effectiveWolfColor({ name: "hal", color: "pink" }), "pink");
-		assert.equal(effectiveWolfColor({ name: "hal", color: "chartreuse" }), "teal");
+		assert.equal(effectiveWolfColor({ name: "howler" }), "purple");
+		assert.equal(effectiveWolfColor({ name: "alpha" }), "green");
+		assert.equal(effectiveWolfColor({ name: "alpha", color: "pink" }), "pink");
+		assert.equal(effectiveWolfColor({ name: "alpha", color: "chartreuse" }), "green");
 	});
 
 	it("gives the accent a readable foreground in each theme", () => {

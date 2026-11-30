@@ -1,9 +1,9 @@
 /**
  * DEV ONLY (work-wolfpack-eE5FKDy): a fake backend for the Wolves section, so it can be checked without a hub.
- *   ?packFixture=wolves   a Mac wolf on the Claude subscription (hal), an my-hub API wolf with a key (dewey),
+ *   ?packFixture=wolves   a Mac wolf on the Claude subscription (alpha), an my-hub API wolf with a key (dewey),
  *                         and a wolf whose machine has no Anthropic key (scout on old-box). Saving works, in memory.
  *   ?packFixture=wolves-relay   the same machines, but the console reports relay mode, so every wolf (dewey, with a key) is editable.
- * Without -relay the console is local on the Mac, so only hal is editable. Ignored in production.
+ * Without -relay the console is local on the Mac, so only alpha is editable. Ignored in production.
  */
 export function wolvesFixtureFromUrl(search: string): "local" | "relay" | null {
 	if (process.env.NODE_ENV === "production") return null;
@@ -14,7 +14,7 @@ export function wolvesFixtureFromUrl(search: string): "local" | "relay" | null {
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 const MACHINES = [
-	{ hostId: "luka-mac", machine: "Mac", online: true, canSetKeys: true, wolves: [{ name: "hal", transport: "subscription" }], slots: [] },
+	{ hostId: "luka-mac", machine: "Mac", online: true, canSetKeys: true, wolves: [{ name: "alpha", transport: "subscription" }], slots: [] },
 	{ hostId: "my-hub-wolves", machine: "my-hub", online: true, canSetKeys: true, wolves: [{ name: "dewey", transport: "api" }], slots: [{ slot: "anthropic", present: true, masked: "••••9c1e", source: "pack" }] },
 	{ hostId: "old-box", machine: "old-box", online: true, canSetKeys: true, wolves: [{ name: "scout", transport: "api" }], slots: [] },
 ];
@@ -58,7 +58,7 @@ const ENV = [
 
 export function fixtureWolvesFetch(mode: "local" | "relay" = "local"): typeof fetch {
 	const config: Record<string, Record<string, unknown>> = {
-		hal: { name: "hal", domains: ["wolfpack", "personal"], models: { main: { model: "claude-opus-5-5" } } },
+		alpha: { name: "alpha", domains: ["wolfpack", "personal"], models: { main: { model: "claude-opus-5-5" } } },
 		dewey: { name: "dewey", domains: ["wolfpack"], models: { main: { model: "claude-sonnet-5-5" } }, memory: { model: "claude-haiku-5-5" } },
 		scout: { name: "scout", domains: ["snapjack"], models: { main: { model: "claude-sonnet-5-5" } } },
 	};

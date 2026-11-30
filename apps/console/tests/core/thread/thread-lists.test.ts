@@ -58,8 +58,8 @@ describe("foldWolfRoster", () => {
 		assert.deepEqual(foldWolfRoster(a, undefined), [{ name: "w", online: false, color: "pink" }, { name: "x", online: false }]);
 	});
 	it("an offline wolf is listed after a fresh load with no threads", () => {
-		const r = foldWolfRoster(null, [{ name: "1uk4", status: "online" }, { name: "my-host-2", status: "offline" }]);
-		assert.deepEqual(r, [{ name: "1uk4", online: true }, { name: "my-host-2", online: false }]);
+		const r = foldWolfRoster(null, [{ name: "howler", status: "online" }, { name: "my-host-2", status: "offline" }]);
+		assert.deepEqual(r, [{ name: "howler", online: true }, { name: "my-host-2", online: false }]);
 	});
 
 	it("status flips online -> offline -> online", () => {

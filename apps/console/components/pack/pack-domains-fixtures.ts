@@ -38,7 +38,7 @@ export function fixtureDomainsFetch(fixture: DomainFixture): typeof fetch {
 			return reply(200, { domain: rows.find((r) => r.name === name) });
 		}
 		if (fixture === "domains-delete-subscribed") {
-			return reply(409, { error: `Can't delete ${name}: these wolves are still subscribed to it: hal, 1uk4. Unsubscribe them in each wolf's settings first.`, code: "subscribed", wolves: ["hal", "1uk4"] });
+			return reply(409, { error: `Can't delete ${name}: these wolves are still subscribed to it: alpha, howler. Unsubscribe them in each wolf's settings first.`, code: "subscribed", wolves: ["alpha", "howler"] });
 		}
 		rows = rows.filter((r) => r.name !== name);
 		return reply(200, { deleted: name });

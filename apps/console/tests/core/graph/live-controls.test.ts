@@ -67,7 +67,7 @@ describe("live settings sanitizer", () => {
 
 let n = 0;
 const ev = (verb: string, o: Record<string, unknown> = {}): ActivityEvent =>
-	({ v: 1, id: `c${++n}`, pack: "p", ts: 0, ttlMs: 600_000, actor: { kind: "thread", wolf: "hal", threadId: "t1" }, verb, ...o }) as unknown as ActivityEvent;
+	({ v: 1, id: `c${++n}`, pack: "p", ts: 0, ttlMs: 600_000, actor: { kind: "thread", wolf: "alpha", threadId: "t1" }, verb, ...o }) as unknown as ActivityEvent;
 
 describe("reducer follows changed live settings mid-stream", () => {
 	it("a changed trailSec applies to trails already on screen at the next tick", () => {
@@ -79,7 +79,7 @@ describe("reducer follows changed live settings mid-stream", () => {
 		assert.equal(reduceLive(s, { type: "tick", now: 21_000 }, { ...DEFAULT_LIVE_OPTIONS, trailSec: 5 }).trails.length, 0);
 	});
 	it("a changed subagentFadeSec applies to a subagent that already finished", () => {
-		const actor = { kind: "subagent", wolf: "hal", subagent: "w1", parentThreadId: "t1" };
+		const actor = { kind: "subagent", wolf: "alpha", subagent: "w1", parentThreadId: "t1" };
 		let s = reduceLive(emptyLiveState(), { type: "event", event: ev("subagent-spawned", { actor }), now: 0 });
 		s = reduceLive(s, { type: "event", event: ev("subagent-finished", { actor }), now: 1000 }, { ...DEFAULT_LIVE_OPTIONS, subagentFadeSec: 15 });
 		const keep = (sec: number, now: number) => Object.keys(reduceLive(s, { type: "tick", now }, { ...DEFAULT_LIVE_OPTIONS, subagentFadeSec: sec }).subagents).length;

@@ -141,7 +141,7 @@ describe("events-stream: hub frames stay on their own connection", () => {
 	it("two connections on different tokens each get only their own bridge's frames, exactly once", async () => {
 		const mk = (tag: string) =>
 			clientOf(async function* (o) {
-				yield { type: "sweep_item", id: 1, at, from: "hal", denTopicId: tag, outcome: "create", tag };
+				yield { type: "sweep_item", id: 1, at, from: "alpha", denTopicId: tag, outcome: "create", tag };
 				yield { type: "work.changed", id: 2, at, itemId: "x", event: "e" };
 				yield { type: "kb.changed", id: 3, at, entryIds: [tag], tag };
 				await new Promise<void>((r) => o.signal?.addEventListener("abort", () => r()));

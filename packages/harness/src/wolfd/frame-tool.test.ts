@@ -16,27 +16,27 @@ afterEach(() => rmSync(home, { recursive: true, force: true }));
 
 type Result = { isError?: boolean; output: Array<{ text: string }> };
 async function showView(args: Record<string, unknown>): Promise<Result> {
-  const ext = createObjectsExtension(home, { wolf: "hal", check: (p) => frameProblem(home, p) });
+  const ext = createObjectsExtension(home, { wolf: "alpha", check: (p) => frameProblem(home, p) });
   const tool = ext.tools!.find((t) => t.name === "show_view")!;
-  return (await tool.execute({ kind: "frame", wolf: "hal", objectId: "viz", ...args } as never, {} as never, {} as never)) as Result;
+  return (await tool.execute({ kind: "frame", wolf: "alpha", objectId: "viz", ...args } as never, {} as never, {} as never)) as Result;
 }
 
 describe("show_view kind frame", () => {
   it("accepts an existing file and emits the descriptor the console reads, same objectId for a revision", async () => {
     const r = await showView({ path: "pack-health.html", title: "Pack health" });
     expect(r.isError).toBeFalsy();
-    const call = { kind: "frame", wolf: "hal", path: "pack-health.html", title: "Pack health", objectId: "viz" };
+    const call = { kind: "frame", wolf: "alpha", path: "pack-health.html", title: "Pack health", objectId: "viz" };
     expect(objectFromCall("show_view", call)).toEqual({
       objectId: "viz",
       type: "view",
-      data: { kind: "frame", id: "pack-health.html", path: "pack-health.html", wolf: "hal", title: "Pack health" },
+      data: { kind: "frame", id: "pack-health.html", path: "pack-health.html", wolf: "alpha", title: "Pack health" },
     });
     // a second call for the same objectId is just another valid call: the rev rule counts it
     expect((await showView({ path: "pack-health.html" })).isError).toBeFalsy();
   });
 
   it.each(["../x.html", "/etc/x.html", ".hidden.html", "chart.js"])("rejects the path %s and names the path as the problem", async (path) => {
-    expect(objectFromCall("show_view", { kind: "frame", wolf: "hal", path, objectId: "viz" })).toBeUndefined();
+    expect(objectFromCall("show_view", { kind: "frame", wolf: "alpha", path, objectId: "viz" })).toBeUndefined();
     const r = await showView({ path });
     expect(r.isError).toBe(true);
     expect(r.output[0]!.text).toMatch(/^Invalid arguments: path: /);
@@ -53,6 +53,6 @@ describe("show_view kind frame", () => {
   });
 
   it("refuses another wolf's name", async () => {
-    expect((await showView({ path: "pack-health.html", wolf: "jack" })).isError).toBe(true);
+    expect((await showView({ path: "pack-health.html", wolf: "ranger" })).isError).toBe(true);
   });
 });

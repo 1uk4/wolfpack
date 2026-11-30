@@ -137,7 +137,7 @@ describe("workerd inventory reporter", () => {
 
   it("puts the host's failed or installing update state on its own workerd entry only", async () => {
     const failed: UpdateState = { target: "pack", host: "my-hub", component: "workerd", state: "failed", current: "0.1.9", latest: "0.1.10", progress: null, lastCheck: null, channel: "stable", auto: "on", error: { code: "checksum", message: "The download did not match.", retryable: true } };
-    const { r, sent } = reporter([child("hal", null)], { updateState: () => failed });
+    const { r, sent } = reporter([child("alpha", null)], { updateState: () => failed });
     await r.report();
     expect(sent[0]!.find((e) => e.kind === "workerd")!.updateState).toEqual(failed);
     expect(sent[0]!.find((e) => e.kind === "wolfd")!.updateState).toBeUndefined();

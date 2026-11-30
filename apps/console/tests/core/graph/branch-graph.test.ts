@@ -252,7 +252,7 @@ describe("placeBandLabel", () => {
 
 describe("middleClip", () => {
 	it("keeps short text, and clips the middle of long text with an ellipsis", () => {
-		assert.equal(middleClip("wolf/1uk4", 20), "wolf/1uk4");
+		assert.equal(middleClip("wolf/howler", 20), "wolf/howler");
 		assert.equal(middleClip("feat/n73bJGY-console-polish--thread-git-graph", 21), "feat/n73bJ…-git-graph");
 		assert.equal(middleClip("feat/n73bJGY-console-polish--thread-git-graph", 21).length, 21);
 	});
@@ -345,7 +345,7 @@ describe("featureOfItem", () => {
 
 describe("parsePrs", () => {
 	it("reads PR numbers from first-parent merge commits on stable, ignoring other merges", () => {
-		const out = "a\0p1 p2\0Merge pull request #10 from 1uk4/wolf/1uk4\x00200\nb\0q1 q2\0Merge branch 'x'\x00150\nc\0r1 r2\0Merge pull request #7 from 1uk4/feat/y\x00100\n";
+		const out = "a\0p1 p2\0Merge pull request #10 from 1uk4/wolf/howler\x00200\nb\0q1 q2\0Merge branch 'x'\x00150\nc\0r1 r2\0Merge pull request #7 from howler/feat/y\x00100\n";
 		assert.deepEqual(parsePrs(out), [{ n: 7, at: 100, sha: "c" }, { n: 10, at: 200, sha: "a" }]);
 	});
 });
@@ -357,9 +357,9 @@ describe("headerStatus", () => {
 		assert.equal(headerStatus(ov({ branches: [br("feat/a", 1)] }), true), "dirty · 1 active branch");
 	});
 	it("feature: says landed at 0 ahead, else ahead/behind, against its parent", () => {
-		const parentOf = (ahead: number, behind: number) => ov({ main: { name: "feat/M72D2sk-install-and-onboarding", kind: "feature" }, parent: { name: "wolf/1uk4", ahead, behind } });
-		assert.equal(headerStatus(parentOf(0, 20), false), "feat/M72D2sk ← wolf/1uk4 · landed (0 ahead · 20 behind) · clean");
-		assert.equal(headerStatus(parentOf(3, 1), true), "feat/M72D2sk ← wolf/1uk4 · 3 ahead · 1 behind · dirty");
+		const parentOf = (ahead: number, behind: number) => ov({ main: { name: "feat/M72D2sk-install-and-onboarding", kind: "feature" }, parent: { name: "wolf/howler", ahead, behind } });
+		assert.equal(headerStatus(parentOf(0, 20), false), "feat/M72D2sk ← wolf/howler · landed (0 ahead · 20 behind) · clean");
+		assert.equal(headerStatus(parentOf(3, 1), true), "feat/M72D2sk ← wolf/howler · 3 ahead · 1 behind · dirty");
 	});
 });
 
@@ -457,7 +457,7 @@ describe("workspaceGraph (real repo)", () => {
 		g("branch", "stable");
 		commit(dir, "home 1");
 		g("checkout", "-q", "stable");
-		g("merge", "--no-ff", "-m", "Merge pull request #7 from 1uk4/wolf/w", "wolf/w");
+		g("merge", "--no-ff", "-m", "Merge pull request #7 from howler/wolf/w", "wolf/w");
 		g("tag", "-a", "console/v0.1.14", "-m", "release");
 		g("tag", "nightly");
 		g("checkout", "-q", "wolf/w");

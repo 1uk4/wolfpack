@@ -113,7 +113,7 @@ const harness = (o: { confirm?: boolean | "none"; pick?: (items: Item[]) => unkn
 		fetchJson: async () => {
 			if (flags.consoleDown) throw new Error("connection refused");
 			if (flags.unpaired) throw new Error("answered 401"); // what the real step does for a non-2xx
-			return { wolves: [{ id: "x", name: "1uk4" }], chats: [] };
+			return { wolves: [{ id: "x", name: "howler" }], chats: [] };
 		},
 		build: (dir: string, b?: { logFile?: string }) => (builds.push({ dir, logFile: b?.logFile }), markBuilt(dir)),
 		health: async () => true,
@@ -325,10 +325,10 @@ describe("worktree preview: the wolves run straight from a built worktree", () =
 		await h.run(["off", "--all"]);
 		expect(h.logs).toContain("restoring stable…");
 		expect(h.logs.join("\n")).not.toContain("wolf session");
-		await h.run(["--wolves", wtA], main, { WOLF_NAME: "1uk4" });
+		await h.run(["--wolves", wtA], main, { WOLF_NAME: "howler" });
 		expect(h.logs.join("\n")).toContain("the wolf session running this command will end");
 		h.logs.length = 0;
-		await h.run(["off", "--all"], main, { WOLF_NAME: "1uk4" });
+		await h.run(["off", "--all"], main, { WOLF_NAME: "howler" });
 		expect(h.logs.join("\n")).toContain("restoring stable: the wolf session running this command will end");
 	});
 

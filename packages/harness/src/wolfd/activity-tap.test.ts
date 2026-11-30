@@ -19,13 +19,13 @@ describe("ActivityTap", () => {
   it("announces the wolf at start and every 60 s, idle or busy, on an unref'd timer; stop sends wolf-offline", () => {
     const { tap, emitted } = setup();
     const spy = vi.spyOn(globalThis, "setInterval");
-    tap.startWolfBeat("hal");
-    expect(emitted).toMatchObject([{ verb: "wolf-online", actor: { kind: "wolf", wolf: "hal" } }]);
+    tap.startWolfBeat("alpha");
+    expect(emitted).toMatchObject([{ verb: "wolf-online", actor: { kind: "wolf", wolf: "alpha" } }]);
     vi.advanceTimersByTime(125_000);
     expect(emitted.map((e) => e.verb)).toEqual(["wolf-online", "wolf-online", "wolf-online"]);
     expect((spy.mock.results.at(-1)!.value as { hasRef(): boolean }).hasRef()).toBe(false);
     tap.stop();
-    expect(emitted.at(-1)).toMatchObject({ verb: "wolf-offline", actor: { kind: "wolf", wolf: "hal" } });
+    expect(emitted.at(-1)).toMatchObject({ verb: "wolf-offline", actor: { kind: "wolf", wolf: "alpha" } });
     const n = emitted.length;
     vi.advanceTimersByTime(300_000);
     expect(emitted.length).toBe(n);

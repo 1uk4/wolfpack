@@ -31,7 +31,7 @@ describe("curator line", () => {
 		await act(async () => root.render(<CuratorLine events={[]} />));
 		assert.equal(host.textContent, "");
 
-		queue = { items: [{ wolf: "jack", denTopicId: "a" }, { wolf: "jack", denTopicId: "b" }, { wolf: "hal", denTopicId: "c" }], total: 3 };
+		queue = { items: [{ wolf: "ranger", denTopicId: "a" }, { wolf: "ranger", denTopicId: "b" }, { wolf: "alpha", denTopicId: "c" }], total: 3 };
 		let stop = () => {};
 		await act(async () => {
 			stop = watchKbPending(() => {});
@@ -58,7 +58,7 @@ describe("curator line", () => {
 		document.body.appendChild(host);
 		const root = createRoot(host);
 		await act(async () => root.render(<CuratorLine events={[]} />));
-		queue = { items: [{ wolf: "jack", denTopicId: "a" }], total: 1 };
+		queue = { items: [{ wolf: "ranger", denTopicId: "a" }], total: 1 };
 		let stop = () => {};
 		await act(async () => {
 			stop = watchKbPending(() => {});

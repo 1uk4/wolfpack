@@ -35,7 +35,7 @@ function base(now: number): HealthLink[] {
 		host: "my-hub",
 		...over,
 	});
-	return [ok("hubd", "hubd"), ok("workerd", "workerd"), ok("workerd-wolves", "workerd"), ok("wolfd@hal", "wolfd", { via: "workerd-wolves" })];
+	return [ok("hubd", "hubd"), ok("workerd", "workerd"), ok("workerd-wolves", "workerd"), ok("wolfd@alpha", "wolfd", { via: "workerd-wolves" })];
 }
 
 const patch = (links: HealthLink[], id: string, over: Partial<HealthLink>) => links.map((l) => (l.id === id ? { ...l, ...over } : l));
@@ -67,7 +67,7 @@ function hubRow(id: string, host: string, now: number, over: Partial<HealthLink>
 /** The Mac as the hub sees it from my-hub: its link and its two wolves. */
 const macFromHub = (now: number, over: Partial<HealthLink> = {}): HealthLink[] => [
 	hubRow("hub-link@luka-air", "luka-air", now, over),
-	hubRow("wolfd@1uk4", "luka-air", now, { via: "hub-link@luka-air", ...over }),
+	hubRow("wolfd@howler", "luka-air", now, { via: "hub-link@luka-air", ...over }),
 	hubRow("wolfd@ada", "luka-air", now, { via: "hub-link@luka-air", ...over }),
 ];
 /** What a server's worker advertises (restart wolves and the background service) and what the Mac app advertises (wolves only). */
@@ -82,7 +82,7 @@ export function fixtureSnapshot(name: HealthFixture, now: number): HealthSnapsho
 	let hosts: HostInfo[] = [{ id: "my-hub", label: "my-hub", isThisConsole: true, platform: "linux", hubId: "my-hub", commands: SERVER_COMMANDS }];
 	switch (name) {
 		case "ok":
-			links = [...patch(links, "wolfd@hal", { hubStatus: "online" }), ...macFromHub(now)];
+			links = [...patch(links, "wolfd@alpha", { hubStatus: "online" }), ...macFromHub(now)];
 			hosts = SFO_HOSTS();
 			break;
 		case "hub-view-host-offline": {
@@ -118,7 +118,7 @@ export function fixtureSnapshot(name: HealthFixture, now: number): HealthSnapsho
 			break;
 		case "unknown-wolf":
 			links = patch(links, "workerd-wolves", { status: "down", error: "refused", responseMs: 1, lagMs: null, version: null, uptimeS: null, lastOkAt: at(60_000), history: [{ status: "ok", at: at(3_600_000) }, { status: "down", at: at(55_000) }] });
-			links = patch(links, "wolfd@hal", { status: "unknown", error: "workerd_unavailable", history: [{ status: "ok", at: at(3_600_000) }, { status: "unknown", at: at(55_000) }] });
+			links = patch(links, "wolfd@alpha", { status: "unknown", error: "workerd_unavailable", history: [{ status: "ok", at: at(3_600_000) }, { status: "unknown", at: at(55_000) }] });
 			break;
 		case "workerd-down-unadvertised":
 			// Same as unknown-wolf (the background service is down) but the machine advertised no workerd.restart: no Restart button, a hint instead.
@@ -130,7 +130,7 @@ export function fixtureSnapshot(name: HealthFixture, now: number): HealthSnapsho
 			break;
 		case "issues":
 			links = patch(links, "hubd", { status: "degraded", error: "slow", responseMs: 900, lagMs: 650, history: [{ status: "ok", at: at(3_600_000) }, { status: "degraded", at: at(30_000) }] });
-			links = patch(links, "wolfd@hal", { status: "down", error: "wolf_failed", hubStatus: "offline", history: [{ status: "ok", at: at(3_600_000) }, { status: "down", at: at(20_000) }] });
+			links = patch(links, "wolfd@alpha", { status: "down", error: "wolf_failed", hubStatus: "offline", history: [{ status: "ok", at: at(3_600_000) }, { status: "down", at: at(20_000) }] });
 			links = [...links, ...macFromHub(now).map((l) => (l.id === "wolfd@ada" ? { ...l, status: "down" as const, error: "wolf_offline", history: [{ status: "ok" as const, at: at(3_600_000) }, { status: "down" as const, at: at(90_000) }] } : l))];
 			hosts = SFO_HOSTS();
 			break;
@@ -151,12 +151,12 @@ export function fixtureSnapshot(name: HealthFixture, now: number): HealthSnapsho
 			}
 			// A newer hub: the local workerd names its hub host (merged), my-hub and its wolves come from the hub.
 			const merged = mac.map((l) => (l.kind === "workerd" ? { ...l, hubPresence: "online" as const } : l.kind === "wolfd" ? { ...l, hubStatus: "online" as const } : l));
-			merged.push(hubRow("hub-link@my-hub", "my-hub", now), hubRow("wolfd@hal", "my-hub", now, { via: "hub-link@my-hub" }));
+			merged.push(hubRow("hub-link@my-hub", "my-hub", now), hubRow("wolfd@alpha", "my-hub", now, { via: "hub-link@my-hub" }));
 			const newer: HostInfo[] = [
 				{ id: "luka-air", label: "Mac", isThisConsole: true, platform: "darwin", hubId: "luka-air", commands: MAC_COMMANDS },
 				{ id: "my-hub", label: "my-hub", isThisConsole: false, hubId: "my-hub", commands: SERVER_COMMANDS },
 			];
-			return { checkedAt: at(2_000), intervalMs: 5000, links: merged.filter((l) => !(l.id === "wolfd@hal" && l.source !== "hub")), hosts: newer, actions: { systemd: false, rollback: [] } };
+			return { checkedAt: at(2_000), intervalMs: 5000, links: merged.filter((l) => !(l.id === "wolfd@alpha" && l.source !== "hub")), hosts: newer, actions: { systemd: false, rollback: [] } };
 		}
 	}
 	return { checkedAt: at(2_000), intervalMs: 5000, links, hosts, actions: { systemd: true, rollback: [{ service: "hubd", from: "0.1.14", to: "0.1.13" }, { service: "console", from: "0.1.18", to: "0.1.17" }] } };

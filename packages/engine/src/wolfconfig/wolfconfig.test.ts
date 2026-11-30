@@ -372,7 +372,7 @@ describe("wolf.yaml models:", () => {
   });
 
   it("owner-shaped wolf.yaml resolves to the current models.json: unchanged", () => {
-    // Shape of ~/wolves/local/1uk4/models.json + ~/.wolfpack/config.yaml models: (no secrets there).
+    // Shape of ~/wolves/local/howler/models.json + ~/.wolfpack/config.yaml models: (no secrets there).
     const tier = (model: string, modelSource: string, piProvider: string) => ({
       model, modelSource, provider: "claude-agent-sdk", piModel: `${piProvider}/${model}`, piProvider,
     });
@@ -392,7 +392,7 @@ describe("wolf.yaml models:", () => {
       },
       warnings: [],
     };
-    const file = wolf("local/owner", "name: 1uk4\n" + YAML.split("\n").slice(1).join("\n"));
+    const file = wolf("local/owner", "name: howler\n" + YAML.split("\n").slice(1).join("\n"));
     const mj = path.join(path.dirname(file), "models.json");
     const cfg = loadWolfConfig(file, { home: "/h" }).config;
     const regen = () => regenerateWolfModelsFile({ wolfYaml: file, models: cfg.capability.models, packConfigFile: packFile() });

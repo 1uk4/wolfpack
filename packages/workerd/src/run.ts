@@ -76,7 +76,7 @@ export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   feed?: boolean;
   /**
    * Link-only mode (env WORKERD_LINK_ONLY=1): open the hub link and the KB sync, announce `announce` to the hub, and supervise NOTHING:
-   * no wolf discovery, no wolfd spawned, no work server. For a host whose wolves run from their own units (my-hub hosting Hal).
+   * no wolf discovery, no wolfd spawned, no work server. For a host whose wolves run from their own units (my-hub hosting Alpha).
    */
   linkOnly?: boolean;
   /** Link-only: the wolf names announced in hello (env WORKERD_ANNOUNCE, comma separated). Domains are sent empty: the hub registry is the source. */

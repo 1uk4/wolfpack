@@ -22,7 +22,7 @@ describe(`ConsoleClient (${label})`, () => {
   it("lists the wolf and its home thread", async () => {
     const c = make();
     const [wolf] = await c.listWolves();
-    expect(wolf).toMatchObject({ id: "1uk4", host: "local", status: "online" });
+    expect(wolf).toMatchObject({ id: "howler", host: "local", status: "online" });
     const threads = await c.listThreads(wolf.id);
     expect(threads).toHaveLength(1);
     expect(threads[0].kind).toBe("home");

@@ -37,13 +37,13 @@ describe("engine usage log", () => {
       provider: "anthropic",
       apiKey: "k",
       defaultModel: "claude-haiku-5-5",
-      usageLog: { den, wolf: "hal" },
+      usageLog: { den, wolf: "alpha" },
     });
     await call(engine);
     const events = readUsageLog(den);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
-      wolf: "hal",
+      wolf: "alpha",
       source: "engine",
       use: "step:classify",
       provider: "anthropic",

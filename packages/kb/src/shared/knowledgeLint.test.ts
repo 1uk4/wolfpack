@@ -48,7 +48,7 @@ describe("lintKnowledge: positives (text from real den topics)", () => {
   });
   it("deploy / verified status", () => {
     expect(codes("## Current design (deployed)\n- one item per sweep")).toContain("deploy-status");
-    expect(codes("# KB Sweep Merge Pipeline (deployed to Dewey and Hal)\n")).toContain("deploy-status");
+    expect(codes("# KB Sweep Merge Pipeline (deployed to Dewey and Alpha)\n")).toContain("deploy-status");
     expect(codes("Deployed to the VPS with the Oct 22 sync.")).toContain("deploy-status");
     expect(codes("Verified live on a real inbox item.")).toContain("deploy-status");
   });

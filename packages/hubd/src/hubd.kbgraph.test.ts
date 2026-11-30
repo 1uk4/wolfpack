@@ -95,7 +95,7 @@ describe("hub KB graph", () => {
     const variants = ["?archivedWork=0", "?archivedWork=1"];
     const before = await Promise.all(variants.map(get));
     expect(await Promise.all(variants.map(get))).toEqual(before); // no change: same cached body
-    const f = await call("POST", "/v1/work", OP_HEADERS, { kind: "feature", domain: "alpha", title: "Fresh feature", assignee: "1uk4" });
+    const f = await call("POST", "/v1/work", OP_HEADERS, { kind: "feature", domain: "alpha", title: "Fresh feature", assignee: "howler" });
     expect(f.status).toBe(201);
     const { id } = (await f.json()) as { id: string };
     for (const q of variants) expect((JSON.parse(await get(q)) as W).nodes.map((n) => n.id), q).toContain(`work:${id}`);

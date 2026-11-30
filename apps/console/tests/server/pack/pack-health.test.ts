@@ -133,7 +133,7 @@ describe("pack health: GET /api/health", () => {
 		// The network boundary: each URL answers a canned /healthz body (old builds send no `host`).
 		const bodies: Record<string, Record<string, unknown>> = {
 			"http://my-hub.example.ts.net:3150/healthz": { ok: true, service: "hubd" },
-			"http://127.0.0.1:7141/healthz": { ok: true, service: "workerd", host: "Build-Box.local", wolves: [{ name: "hal", state: "online" }] },
+			"http://127.0.0.1:7141/healthz": { ok: true, service: "workerd", host: "Build-Box.local", wolves: [{ name: "alpha", state: "online" }] },
 			"http://127.0.0.1:7151/healthz": { ok: true, service: "workerd", wolves: [] },
 			"http://100.64.0.1:7200/healthz": { ok: true, service: "wolfd" },
 			"http://127.0.0.1:7300/healthz": { ok: true, service: "wolfd", host: "my-hub0" },
@@ -157,7 +157,7 @@ describe("pack health: GET /api/health", () => {
 			"workerd-old": "luka-air",
 			"wolfd@ada": "100.64.0.1",
 			"wolfd@bob": "my-hub0",
-			"wolfd@hal": "build-box",
+			"wolfd@alpha": "build-box",
 		});
 		assert.deepEqual([...snap.hosts].sort((a, b) => a.id.localeCompare(b.id)), [
 			{ id: "100.64.0.1", label: "ada box", isThisConsole: false },
@@ -183,7 +183,7 @@ describe("pack health: GET /api/health", () => {
 
 	it("lists the hosts and wolves the hub reports: a local workerd stands in for its host's hub link, the hub's wolves join or enrich it, the rest show hub-only without actions", async () => {
 		const hubHosts = [
-			{ id: "sfo", label: "my-hub", presence: "online", wolves: [{ name: "ada", status: "online" }, { name: "hal", status: "online" }] },
+			{ id: "sfo", label: "my-hub", presence: "online", wolves: [{ name: "ada", status: "online" }, { name: "alpha", status: "online" }] },
 			{ id: "lap", label: "Mac", commands: ["wolves.restart", "made.up", 7], presence: "asleep", since: iso(T0 - 600_000), wolves: [{ name: "lappy", status: "offline" }] },
 			{ id: "cron", presence: "offline", since: iso(T0 - 60_000), wolves: [{ name: "job", status: "offline" }] },
 		];
@@ -193,7 +193,7 @@ describe("pack health: GET /api/health", () => {
 				if (hub === "refused") throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
 				return new Response(JSON.stringify(hub));
 			}
-			return new Response(JSON.stringify({ ok: true, service: "workerd", host: "my-hub", hubHostId: "sfo", wolves: [{ name: "hal", state: "online" }] }));
+			return new Response(JSON.stringify({ ok: true, service: "workerd", host: "my-hub", hubHostId: "sfo", wolves: [{ name: "alpha", state: "online" }] }));
 		}) as unknown as typeof fetch;
 		let t = T0;
 		const health = createPackHealth({ targets: healthTargets({ WOLFPACK_HEALTH_WORKERDS: "workerd=http://127.0.0.1:7141" }), fetch: fakeFetch, now: () => t, consoleHost: "my-hub", platform: "linux", log: () => {} });
@@ -203,7 +203,7 @@ describe("pack health: GET /api/health", () => {
 		assert.deepEqual(view(snap), {
 			hubd: ["my-hub", "ok", null, null, null, true],
 			workerd: ["my-hub", "ok", null, null, null, true],
-			"wolfd@hal": ["my-hub", "ok", null, "workerd", null, true],
+			"wolfd@alpha": ["my-hub", "ok", null, "workerd", null, true],
 			"wolfd@ada": ["my-hub", "ok", null, "workerd", "hub", false],
 			"hub-link@lap": ["mac", "unknown", "host_asleep", null, "hub", false],
 			"wolfd@lappy": ["mac", "unknown", "host_asleep", "hub-link@lap", "hub", false],
@@ -211,36 +211,36 @@ describe("pack health: GET /api/health", () => {
 			"wolfd@job": ["cron", "down", "wolf_offline", "hub-link@cron", "hub", false],
 		});
 		assert.equal(linkOf(snap, "workerd").hubPresence, "online");
-		assert.equal(linkOf(snap, "wolfd@hal").hubStatus, "online");
+		assert.equal(linkOf(snap, "wolfd@alpha").hubStatus, "online");
 		assert.equal(linkOf(snap, "hub-link@lap").since, iso(T0 - 600_000));
 		assert.deepEqual(snap.hosts.find((h) => h.id === "mac"), { id: "mac", label: "Mac", isThisConsole: false, hubId: "lap", commands: ["wolves.restart"] }); // only known command kinds pass
-		assert.deepEqual([...health.restartable()].sort(), ["hubd", "wolfd@hal", "workerd"]); // hub-only rows are never a restart target
+		assert.deepEqual([...health.restartable()].sort(), ["hubd", "wolfd@alpha", "workerd"]); // hub-only rows are never a restart target
 		// The hub stops answering: its last list stays, graded unknown and dated; the local checks stay live.
 		hub = "refused";
 		t = T0 + 30_000;
 		const stale = await health.tick();
 		assert.deepEqual([linkOf(stale, "hub-link@cron").status, linkOf(stale, "hub-link@cron").error, linkOf(stale, "hub-link@cron").hubSeenAt], ["unknown", "hub_stale", iso(T0)]);
 		assert.deepEqual([linkOf(stale, "wolfd@ada").status, linkOf(stale, "wolfd@ada").error], ["unknown", "hub_stale"]);
-		assert.deepEqual([linkOf(stale, "wolfd@hal").status, linkOf(stale, "hubd").status], ["ok", "down"]);
+		assert.deepEqual([linkOf(stale, "wolfd@alpha").status, linkOf(stale, "hubd").status], ["ok", "down"]);
 		// An older hub that answers without `hosts`: back to the local checks only.
 		hub = { ok: true, service: "hubd" };
 		const old = await health.tick();
-		assert.deepEqual(old.links.map((l) => l.id).sort(), ["hubd", "wolfd@hal", "workerd"]);
+		assert.deepEqual(old.links.map((l) => l.id).sort(), ["hubd", "wolfd@alpha", "workerd"]);
 	});
 
 	it("shows an older workerd's machine once: the hub host whose label is that workerd's host joins its card; a free-text label is ignored", async () => {
 		const fakeFetch = (async (url: string) => {
 			if (url === "http://127.0.0.1:3150/healthz") {
 				return new Response(JSON.stringify({ ok: true, service: "hubd", hosts: [
-					{ id: "sfo", label: "my-hub", presence: "online", wolves: [{ name: "hal", status: "online" }] },
+					{ id: "sfo", label: "my-hub", presence: "online", wolves: [{ name: "alpha", status: "online" }] },
 					{ id: "cron", label: "Ada Lovelace", presence: "offline", wolves: [] },
 				] }));
 			}
-			return new Response(JSON.stringify({ ok: true, service: "workerd", host: "my-hub", wolves: [{ name: "hal", state: "online" }] })); // an older build: no hubHostId
+			return new Response(JSON.stringify({ ok: true, service: "workerd", host: "my-hub", wolves: [{ name: "alpha", state: "online" }] })); // an older build: no hubHostId
 		}) as unknown as typeof fetch;
 		const health = createPackHealth({ targets: healthTargets({ WOLFPACK_HEALTH_WORKERDS: "workerd=http://127.0.0.1:7141" }), fetch: fakeFetch, now: () => T0, consoleHost: "luka-air", platform: "darwin", log: () => {} });
 		const snap = await health.tick();
-		assert.deepEqual(snap.links.map((l) => l.id).sort(), ["hub-link@cron", "hubd", "wolfd@hal", "workerd"]); // no hub-link@sfo: the workerd is that host
+		assert.deepEqual(snap.links.map((l) => l.id).sort(), ["hub-link@cron", "hubd", "wolfd@alpha", "workerd"]); // no hub-link@sfo: the workerd is that host
 		assert.equal(linkOf(snap, "workerd").hubPresence, "online");
 		assert.equal(linkOf(snap, "hub-link@cron").host, "cron"); // not "ada-lovelace"
 	});
@@ -249,15 +249,15 @@ describe("pack health: GET /api/health", () => {
 		const fakeFetch = (async (url: string) => {
 			if (url === "http://127.0.0.1:3150/healthz") {
 				return new Response(JSON.stringify({ ok: true, service: "hubd", host: "ip-10-0-0-5", machine: "my-hub", hosts: [
-					{ id: "my-hub-wolves", label: "ip-10-0-0-5", machine: "my-hub", presence: "online", wolves: [{ name: "hal", status: "online" }] },
+					{ id: "my-hub-wolves", label: "ip-10-0-0-5", machine: "my-hub", presence: "online", wolves: [{ name: "alpha", status: "online" }] },
 					{ id: "ci", label: "ci-runner", machine: "Build-Box", presence: "offline", wolves: [] },
 				] }));
 			}
-			return new Response(JSON.stringify({ ok: true, service: "workerd", host: "ip-10-0-0-5", machine: "my-hub", hubHostId: "my-hub-wolves", wolves: [{ name: "hal", state: "online" }] }));
+			return new Response(JSON.stringify({ ok: true, service: "workerd", host: "ip-10-0-0-5", machine: "my-hub", hubHostId: "my-hub-wolves", wolves: [{ name: "alpha", state: "online" }] }));
 		}) as unknown as typeof fetch;
 		const health = createPackHealth({ targets: healthTargets({ WOLFPACK_HEALTH_WORKERDS: "workerd-wolves=http://127.0.0.1:7141" }), fetch: fakeFetch, now: () => T0, consoleHost: "luka-air", platform: "darwin", log: () => {} });
 		const snap = await health.tick();
-		for (const id of ["hubd", "workerd-wolves", "wolfd@hal"]) assert.equal(linkOf(snap, id).host, "my-hub", id);
+		for (const id of ["hubd", "workerd-wolves", "wolfd@alpha"]) assert.equal(linkOf(snap, id).host, "my-hub", id);
 		assert.equal(linkOf(snap, "hub-link@ci").host, "build-box");
 		assert.deepEqual(snap.hosts?.filter((h) => h.isThisConsole).map((h) => h.id), ["luka-air"]);
 	});
@@ -324,7 +324,7 @@ describe("pack health: GET /api/health", () => {
 	});
 
 	it("names each failure by a short code (no raw error text, paths or addresses in the unauthenticated snapshot)", async () => {
-		const s = await setup({ wolves: () => [{ name: "hal", state: "failed: /home/wolf-hal/den", restarts: 3 }] });
+		const s = await setup({ wolves: () => [{ name: "alpha", state: "failed: /home/wolf-alpha/den", restarts: 3 }] });
 		const codes: (string | null)[] = [];
 		const all: (string | null)[] = [];
 		const round = async (at: number) => {
@@ -405,31 +405,31 @@ describe("pack health: SSE and the session file", () => {
 
 describe("pack health: wolves read off workerd", () => {
 	it("a restarted wolf stays restarting while workerd still reports the old process online; ends when its restart count goes up", async () => {
-		let wolf = { name: "hal", state: "online", restarts: 2 };
+		let wolf = { name: "alpha", state: "online", restarts: 2 };
 		const s = await setup({ wolves: () => [wolf] });
 		s.witness.verified("tok");
 		await s.tick(T0);
 		s.clock.set(T0 + 1000);
-		assert.equal((await s.api.restart(restartReq("wolfd@hal", "tok"))).status, 202);
-		assert.equal(linkOf(await s.tick(T0 + 5000), "wolfd@hal").status, "restarting"); // still the old process: same count, never went out
-		assert.equal(linkOf(await s.tick(T0 + 10_000), "wolfd@hal").status, "restarting");
-		wolf = { name: "hal", state: "online", restarts: 3 };
-		const back = linkOf(await s.tick(T0 + 15_000), "wolfd@hal");
+		assert.equal((await s.api.restart(restartReq("wolfd@alpha", "tok"))).status, 202);
+		assert.equal(linkOf(await s.tick(T0 + 5000), "wolfd@alpha").status, "restarting"); // still the old process: same count, never went out
+		assert.equal(linkOf(await s.tick(T0 + 10_000), "wolfd@alpha").status, "restarting");
+		wolf = { name: "alpha", state: "online", restarts: 3 };
+		const back = linkOf(await s.tick(T0 + 15_000), "wolfd@alpha");
 		assert.equal(back.status, "ok");
 		assert.deepEqual(back.history.map((h) => h.status), ["ok", "restarting", "ok"]);
 	});
 
 	it("a restarted wolf seen out then online again ends restarting; one never seen out ends at the 120 s deadline", async () => {
-		const states: Record<string, string> = { hal: "online", ada: "online" };
+		const states: Record<string, string> = { alpha: "online", ada: "online" };
 		const s = await setup({ wolves: () => Object.entries(states).map(([name, state]) => ({ name, state, restarts: 0 })) });
 		s.witness.verified("tok");
 		await s.tick(T0);
-		for (const w of ["wolfd@hal", "wolfd@ada"]) assert.equal((await s.api.restart(restartReq(w, "tok"))).status, 202);
-		states.hal = "stopped";
+		for (const w of ["wolfd@alpha", "wolfd@ada"]) assert.equal((await s.api.restart(restartReq(w, "tok"))).status, 202);
+		states.alpha = "stopped";
 		await s.tick(T0 + 5000);
-		states.hal = "online";
+		states.alpha = "online";
 		const mid = await s.tick(T0 + 10_000);
-		assert.equal(linkOf(mid, "wolfd@hal").status, "ok");
+		assert.equal(linkOf(mid, "wolfd@alpha").status, "ok");
 		assert.equal(linkOf(mid, "wolfd@ada").status, "restarting");
 		assert.equal(linkOf(await s.tick(T0 + 119_000), "wolfd@ada").status, "restarting");
 		assert.equal(linkOf(await s.tick(T0 + 121_000), "wolfd@ada").status, "ok");
@@ -450,18 +450,18 @@ describe("pack health: wolves read off workerd", () => {
 	});
 
 	it("keeps the wolves of a frozen workerd as unknown (workerd_unavailable); the 10 min prune counts only while that workerd answers", async () => {
-		let wolves = [{ name: "hal", state: "online", restarts: 0 }];
+		let wolves = [{ name: "alpha", state: "online", restarts: 0 }];
 		const s = await setup({ wolves: () => wolves });
 		await s.tick(T0);
 		s.workerd.set("hang");
-		const frozen = linkOf(await s.tick(T0 + 15 * 60_000), "wolfd@hal");
+		const frozen = linkOf(await s.tick(T0 + 15 * 60_000), "wolfd@alpha");
 		assert.deepEqual([frozen.status, frozen.error], ["unknown", "workerd_unavailable"]);
 		s.workerd.set("ok");
 		wolves = [];
-		const left = linkOf(await s.tick(T0 + 16 * 60_000), "wolfd@hal");
+		const left = linkOf(await s.tick(T0 + 16 * 60_000), "wolfd@alpha");
 		assert.deepEqual([left.status, left.error], ["unknown", "not_reported"]);
-		assert.equal((await s.tick(T0 + 25 * 60_000)).links.some((l) => l.id === "wolfd@hal"), true);
-		assert.equal((await s.tick(T0 + 25 * 60_000 + 1)).links.some((l) => l.id === "wolfd@hal"), false);
+		assert.equal((await s.tick(T0 + 25 * 60_000)).links.some((l) => l.id === "wolfd@alpha"), true);
+		assert.equal((await s.tick(T0 + 25 * 60_000 + 1)).links.some((l) => l.id === "wolfd@alpha"), false);
 	});
 });
 
@@ -470,18 +470,18 @@ const restartReq = (service: unknown, token?: string) =>
 
 describe("pack health: POST /api/health/restart", () => {
 	it("restarts hubd, a workerd unit and a wolf the workerd reported via argv systemctl; rejects unknown and injected names before running anything", async () => {
-		const s = await setup({ wolves: () => [{ name: "hal", state: "online", restarts: 0 }] });
+		const s = await setup({ wolves: () => [{ name: "alpha", state: "online", restarts: 0 }] });
 		s.witness.verified("tok");
 		const snap = await s.tick(T0);
-		assert.equal(linkOf(snap, "wolfd@hal").status, "ok");
-		assert.equal(linkOf(snap, "wolfd@hal").via, "workerd");
-		for (const service of ["hubd", "workerd", "wolfd@hal"]) assert.equal((await s.api.restart(restartReq(service, "tok"))).status, 202, service);
+		assert.equal(linkOf(snap, "wolfd@alpha").status, "ok");
+		assert.equal(linkOf(snap, "wolfd@alpha").via, "workerd");
+		for (const service of ["hubd", "workerd", "wolfd@alpha"]) assert.equal((await s.api.restart(restartReq(service, "tok"))).status, 202, service);
 		assert.deepEqual(s.runs, [
 			["systemctl", "--no-ask-password", "--no-block", "restart", "hubd.service"],
 			["systemctl", "--no-ask-password", "--no-block", "restart", "workerd.service"],
-			["systemctl", "--no-ask-password", "--no-block", "restart", "wolfd@hal.service"],
+			["systemctl", "--no-ask-password", "--no-block", "restart", "wolfd@alpha.service"],
 		]);
-		for (const bad of ["wolfd@ghost", "ssh", "hubd; rm -rf /", "wolfd@hal.service --now", "wolfd@../x", "", 7, null]) {
+		for (const bad of ["wolfd@ghost", "ssh", "hubd; rm -rf /", "wolfd@alpha.service --now", "wolfd@../x", "", 7, null]) {
 			const r = await s.api.restart(restartReq(bad, "tok"));
 			assert.equal(r.status, 400, String(bad));
 			assert.equal(((await r.json()) as { code: string }).code, "invalid_request");
@@ -630,12 +630,12 @@ function optWithHubdPrevious(o: { previousNewer?: boolean } = {}): string {
 describe("pack health: POST /api/health/rollback", () => {
 	it("starts the rollback unit for a service with a kept previous release, names the version it goes back to, and allows one per service per 10 min", async () => {
 		const opt = optWithHubdPrevious();
-		const s = await setup({ optRoot: opt, wolves: () => [{ name: "hal", state: "online", restarts: 0 }] });
+		const s = await setup({ optRoot: opt, wolves: () => [{ name: "alpha", state: "online", restarts: 0 }] });
 		await s.tick(T0);
 		assert.deepEqual((await s.get()).actions.rollback, [{ service: "hubd", from: "0.1.14+abc", to: "0.1.13", last: null }]);
 		assert.equal((await s.api.rollback(rollbackReq("hubd"))).status, 401);
 		s.witness.verified("tok");
-		for (const bad of ["wolfd@hal", "ssh", "hubd; rm -rf /", "hubd --now", "", null]) {
+		for (const bad of ["wolfd@alpha", "ssh", "hubd; rm -rf /", "hubd --now", "", null]) {
 			const r = await s.api.rollback(rollbackReq(bad, "tok"));
 			assert.equal(r.status, 400, String(bad));
 		}

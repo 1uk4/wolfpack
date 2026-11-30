@@ -40,7 +40,7 @@ async function mint(kind: "console" | "worker" | "browser", extra: Record<string
 }
 const bearer = (t: string, extra: Record<string, string> = {}) => ({ Authorization: `Bearer ${t}`, ...extra });
 const createWork = (headers: Record<string, string>) =>
-  fetch(`${hub.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "1uk4", partOf: featureId, successCriteria: "ok" }) });
+  fetch(`${hub.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "howler", partOf: featureId, successCriteria: "ok" }) });
 
 describe("hubd token auth", () => {
   it("401 for a missing, malformed or unknown token on every route (pair excepted)", async () => {
@@ -260,8 +260,8 @@ describe("hubd token auth", () => {
   it("the code fixes kind and hostId: a mismatch is 401 (and does not consume the code), a match or omission works", async () => {
     const { code } = store.mintPairingCode({ kind: "worker", hostId: "my-hub" });
     expect((await pairVia({ label: "w", kind: "console" }, code)).status).toBe(401);
-    expect((await pairVia({ label: "w", kind: "worker", hostId: "1uk4" }, code)).status).toBe(401); // cannot choose another host
-    expect((await pairVia({ label: "w", hostId: "1uk4" }, code)).status).toBe(401);
+    expect((await pairVia({ label: "w", kind: "worker", hostId: "howler" }, code)).status).toBe(401); // cannot choose another host
+    expect((await pairVia({ label: "w", hostId: "howler" }, code)).status).toBe(401);
     const ok = await pairVia({ label: "w" }, code); // omitted: taken from the code
     expect(ok.status).toBe(200);
     const { tokenId } = (await ok.json()) as { tokenId: string };

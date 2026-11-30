@@ -17,8 +17,8 @@ describe("threadColor", () => {
 		assert.equal(keys.size, 8);
 	});
 	it("keeps hashing ids to the original 8 colours, so existing automatic colours never move", () => {
-		const got = ["a", "b", "wolf/home", "hal/home", "1uk4/home", "t-123", "w/feature-x", "snap/home"].map(autoThreadColor);
-		assert.deepEqual(got, ["teal", "blue", "blue", "teal", "yellow", "purple", "yellow", "orange"]);
+		const got = ["a", "b", "wolf/home", "alpha/home", "howler/home", "t-123", "w/feature-x", "snap/home"].map(autoThreadColor);
+		assert.deepEqual(got, ["teal", "blue", "blue", "green", "purple", "purple", "yellow", "orange"]);
 	});
 	it("a subagent gets its parent's automatic color, even if the parent is unknown", () => {
 		const kid = { id: "w/sub-1", parentThreadId: "w/feature-a" };

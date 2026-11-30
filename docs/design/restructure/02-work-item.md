@@ -2,6 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
+**Builds in:** F1, F4, F7, F14. See [14-plan.md](14-plan.md).
 
 See 13-console.md § Hub-optional: a per-item revision and a local work copy.
 

@@ -2,6 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
+**Builds in:** F10 (groundwork). The full feature comes later. See [14-plan.md](14-plan.md).
 
 Usage is what the pack spends: tokens and cost per model call. This step fixes what is recorded, how it is priced and filtered, what is built now and what comes later.
 

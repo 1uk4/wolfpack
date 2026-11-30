@@ -2,6 +2,7 @@
 
 **Status:** draft settled. Design only, not built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
+**Builds in:** F6, F7 (graduation), F18. See [14-plan.md](14-plan.md).
 
 ## Concepts
 

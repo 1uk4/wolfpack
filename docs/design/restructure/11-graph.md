@@ -2,6 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
+**Builds in:** F11. See [14-plan.md](14-plan.md).
 
 The graph is the live view of the pack: what is open or touched now. History belongs to Activity (step 12). The graph is live; Activity is history.
 

@@ -2,6 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
+**Builds in:** F11 (with F4 for the outbox). See [14-plan.md](14-plan.md).
 
 See 13-console.md § Hub-optional: the machine outbox here is the same durable outbox.
 

@@ -2,6 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
+**Builds in:** F1, F2, F4, F5, F18. See [14-plan.md](14-plan.md).
 
 See 13-console.md § Hub-optional: the outbox with `Idempotency-Key`, signed device tokens and a per-item revision.
 

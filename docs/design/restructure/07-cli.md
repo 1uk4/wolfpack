@@ -2,6 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
+**Builds in:** F2, F3, F14. See [14-plan.md](14-plan.md).
 
 The CLI is a thin client of the `/v1` API (step 6). One tool, one grammar.
 

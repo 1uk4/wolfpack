@@ -2,6 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
+**Builds in:** F8. See [14-plan.md](14-plan.md).
 
 The KB is the shared, curated store of what the pack knows. In this document "domain" means only a KB store (a folder of entries). Everywhere else the word is "workspace". This step fixes how entries are stored, written, merged, searched and managed.
 

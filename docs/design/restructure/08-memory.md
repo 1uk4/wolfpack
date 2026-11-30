@@ -2,6 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
+**Builds in:** F9 (with F7 for graduation). See [14-plan.md](14-plan.md).
 
 See 13-console.md § Hub-optional: contributions go through the machine outbox.
 

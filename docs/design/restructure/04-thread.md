@@ -2,6 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
+**Builds in:** F13. See [14-plan.md](14-plan.md).
 
 A thread is where a wolf talks and works. This step fixes what a thread is, how it lives and ends, what it is focused on, how new work found mid-build is filed, and how a remote client reaches it.
 

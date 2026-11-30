@@ -2,6 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
+**Builds in:** F6. See [14-plan.md](14-plan.md).
 
 Kind and stage names are free per workspace. Code reads roles and phases, never names.
 

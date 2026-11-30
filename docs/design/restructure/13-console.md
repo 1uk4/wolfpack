@@ -2,6 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
+**Builds in:** F2, F4, F12, F15, F16, F17. See [14-plan.md](14-plan.md).
 
 The console becomes a static app, split by system, that talks to the hub only through the SDK and `/v1`. This step also settles that the hub is preferred, not required (section 6).
 

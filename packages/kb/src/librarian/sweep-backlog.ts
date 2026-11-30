@@ -11,7 +11,8 @@
  * settled state short-circuits the scan; a scan itself counts direct entries from the entry cache (sweep-split directCounts) and
  * reads vectors only when something is actually due.
  *
- * Failures: a judgement that throws is counted per section (landing or backlog alike). After BACKLOG_MAX_FAILURES the section is left
+ * Failures: an infrastructure-class error (see classifyError) is rethrown, uncounted, for the host to back off on. Any other judgement
+ * that throws is counted per section (landing or backlog alike). After BACKLOG_MAX_FAILURES the section is left
  * alone until the count expires (BACKLOG_FAILURE_TTL_MS, so a transient LLM outage does not park it until restart).
  *
  * Fallback alert: "a rebuild is due" (notifySplitDue / the onSplitDue hook) fires only for oversized sections the sweep gave up on
@@ -28,6 +29,7 @@ import type { Section } from "../schema/knowledge.js";
 import type { Partitioner } from "./llm-split.js";
 import type { EntryVector } from "./route.js";
 import { sectionsFile } from "./sections.js";
+import { classifyError } from "./backoff.js";
 import { directCounts, invalidateDirectCounts, mergeVectors, splitDue, splitOneSection, type SplitOneDeps } from "./sweep-split.js";
 import { notifySplitDue, type OversizeSection, type SplitDueHook } from "./sweep-replace.js";
 import { DEFAULT_RULES, type TreeRules } from "./tree-rules.js";
@@ -137,6 +139,7 @@ export async function settleBacklog(ctx: BacklogContext): Promise<BacklogResult>
           const inner: Partitioner | undefined = d.partitioner;
           deps = { ...d, vectors: mergeVectors(d.vectors, ctx.extraVectors ?? []), partitioner: inner && (async (a) => { judgements++; return inner(a); }) };
         } catch (err) {
+          if (classifyError(err) === "infra") throw err; // an outage (embedder, disk, network) is the host's to back off on, not a failure of anything here
           st.depsFailures++;
           notify?.(`sweep: backlog could not load its inputs (${st.depsFailures} in a row): ${err instanceof Error ? err.message : String(err)}`);
           break;
@@ -158,6 +161,7 @@ export async function settleBacklog(ctx: BacklogContext): Promise<BacklogResult>
         if (judgements > 0) break; // the tick's judgement budget is spent
       } catch (err) {
         invalidateDirectCounts(roots, c.domain);
+        if (classifyError(err) === "infra") throw err; // never counted toward the section's failures (and so never toward the split-due alert)
         fail(c.domain, c.id, err instanceof Error ? err.message : String(err));
         break; // one judgement per tick, failed or not
       }

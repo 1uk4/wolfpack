@@ -79,6 +79,12 @@ export interface SweepTickOptions {
   leaseOwner?: "wolf" | "none";
   /** Where the sweep's writes go (default: straight to disk; see sweep-writer.ts). Not used by the post-sweep reorg. */
   writer?: SweepWriter;
+  /**
+   * Opt in to the idle backlog step: with an empty (or all-duplicate) inbox the tick may split one due oversized section, which costs
+   * LLM calls and writes the KB. Only the hub curator sets it. Wolf-side sweeps (harness timer, kb CLI) must not: a wolf would spend
+   * tokens every minute and diverge from a hub-mirrored KB. Default false: an empty inbox is a stat-only idle tick.
+   */
+  idleBacklog?: boolean;
 }
 
 function postSweepReorgEnabled(opts: SweepTickOptions): boolean {
@@ -172,9 +178,19 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
   }
   if (countPending(roots.opsRoot, { lane: opts.lane }).total === 0) {
     await flushDrain(roots, opts.alert);
+    if (opts.idleBacklog !== true) return { outcome: "idle", sweep: emptyResult() };
     // Nothing queued: only the backlog step can run (one split of a due oversized section). A settled KB costs stat calls: the engine
     // and embedder are built only when a section is due, and nothing is logged or committed when nothing split.
-    return tick(opts, true);
+    // Deliberately skipped here, unlike a working tick: the WOLFPACK_DOMAINS_FILE gate (nothing from the inbox is admitted, so there
+    // is nothing to fail closed on) and noteDrainProgress (no item was drained). An idle split can make a pending rebuild plan stale
+    // (its apply answers 409); accepted, because the sweep replaces rebuilds.
+    // A kept verdict only writes keptDirectCount to _sections.json; that file lives outside the git-committed KB base (see
+    // sweep-ancestors.ts), so there is nothing to commit and the tick returns idle. Only a split (entries and tree moved) is "ran".
+    try {
+      return await tick(opts, true);
+    } catch (err) {
+      return infraBackoff(opts, err);
+    }
   }
 
   // Fail closed: an unusable WOLFPACK_DOMAINS_FILE skips this tick (logged, retried next run), it never opens the gate or crashes the loop.
@@ -193,11 +209,16 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
     if (!result.sweep.paused && countPending(roots.opsRoot, { lane: opts.lane }).total === 0) await flushDrain(roots, opts.alert);
     return result;
   } catch (err) {
-    if (classifyError(err) !== "infra") throw err;
-    const state = await noteInfraFailure(roots, err, opts.alert);
-    opts.notify?.(`sweep: infrastructure error, backing off (${state.consecutive} in a row): ${err instanceof Error ? err.message : err}`);
-    return { outcome: "backoff", sweep: { ...emptyResult(), paused: state.reason } };
+    return infraBackoff(opts, err);
   }
+}
+
+/** An infrastructure error enters the shared backoff and comes back as "backoff"; any other error is rethrown. */
+async function infraBackoff(opts: SweepTickOptions, err: unknown): Promise<SweepTickResult> {
+  if (classifyError(err) !== "infra") throw err;
+  const state = await noteInfraFailure(opts.roots, err, opts.alert);
+  opts.notify?.(`sweep: infrastructure error, backing off (${state.consecutive} in a row): ${err instanceof Error ? err.message : err}`);
+  return { outcome: "backoff", sweep: { ...emptyResult(), paused: state.reason } };
 }
 
 const ABORT_GRACE_MS = 60_000;
@@ -258,7 +279,7 @@ async function sweepWithin<T>(ms: number, t: AbortTiming, run: (signal: AbortSig
 /** An engine built on first use: the idle backlog step only needs one when a section is really due. */
 function lazyEngine(create: () => Engine): Engine {
   let e: Engine | undefined;
-  return new Proxy({} as Engine, { get: (_t, k) => { e ??= create(); const v = Reflect.get(e, k); return typeof v === "function" ? v.bind(e) : v; } });
+  return new Proxy({} as Engine, { get: (_t, k) => { if (typeof k === "symbol" || k === "then" || k === "toJSON") return undefined; e ??= create(); const v = Reflect.get(e, k); return typeof v === "function" ? v.bind(e) : v; } });
 }
 
 async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResult> {
@@ -282,7 +303,7 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
 
   // Past the run budget plus slack the sweep is aborted (it stops at the next item boundary) and the tick waits for it to end.
   const swept = await sweepWithin(opts.outerBudgetMs ?? SWEEP.runBudgetMs + SWEEP.embedTimeoutMs * 4, { graceMs: opts.abortGraceMs ?? ABORT_GRACE_MS, repeatMs: opts.abortRepeatMs ?? ABORT_REPEAT_MS, capMs: opts.abortCapMs ?? ABORT_CAP_MS, warn: (m) => void opts.alert?.(m), onStuck: opts.onSweepStuck }, (signal) =>
-    sweep({ engine, roots, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, onSplitDue: opts.onSplitDue, ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
+    sweep({ engine, roots, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
   );
 
   // Idle (empty inbox): "ran" only when the backlog split something, so the host persists it; no reorg, compaction or timing line.

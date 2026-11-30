@@ -113,6 +113,8 @@ export interface SweepContext {
   lane?: string;
   /** Where the sweep's writes go (default: straight to disk; see sweep-writer.ts). */
   writer?: SweepWriter;
+  /** An empty or all-duplicate inbox still advances the split backlog (default true; the tick passes false for wolf-side sweeps). */
+  idleBacklog?: boolean;
   /** The tick's once-per-tick ledger read (memoized by the caller, so vectors and sweep parse the file once). Default: read it. */
   readLog?: () => KbEvent[] | Promise<KbEvent[]>;
   /** Step timings for the tick's one log line (see timings.ts). */
@@ -398,12 +400,16 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         }),
       });
     } catch (err) {
+      // An idle tick (nothing placed) has nothing to lose: an infra error goes to the tick, which backs off. After a placement it is
+      // skipped, so the committed item is still reported.
+      if (!own && classifyError(err) === "infra") throw err;
       ctx.notify?.(`sweep: backlog step failed (skipped): ${cleanError(err)}`);
       return {};
     }
   };
   // An empty (or all-duplicate) inbox still advances the backlog; a split is rendered and committed here.
   const idleBacklog = async (): Promise<SweepResult> => {
+    if (ctx.idleBacklog === false) return emptyResult();
     const r = await backlog();
     if (r.splitDomain) {
       try {

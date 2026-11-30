@@ -7,7 +7,8 @@ import type { Engine } from "@wolfpack/engine";
 import { EMBED } from "@wolfpack/engine";
 import { runSweepTick } from "./tick.js";
 import { appendLedger } from "./ledger.js";
-import { noteInfraFailure, readBackoff } from "./backoff.js";
+import { defaultSweepWriter } from "./sweep-writer.js";
+import { noteInfraFailure, noteSweepSuccess, readBackoff } from "./backoff.js";
 import { ev, vectorsDir, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import { readSections, writeSections, sectionsFile } from "./sections.js";
@@ -87,7 +88,8 @@ describe("runSweepTick", () => {
     expect(existsSync(join(roots.denLocal, "ledger.jsonl"))).toBe(false);
   });
 
-  it("an empty inbox still advances the backlog: one split of a due oversized section per tick, nothing at all once settled", async () => {
+  /** One oversized root section (36 direct entries in three topics) and an engine that splits it. */
+  const oversizedKb = () => {
     const dir = join(roots.kbBase, "domains", "wp", "entries");
     const ids: string[] = [];
     for (const p of ["a", "b", "c"]) for (let i = 0; i < 12; i++) {
@@ -97,18 +99,21 @@ describe("runSweepTick", () => {
     }
     writeSections(roots, [{ id: "sec-wp-aaaaaa", domain: "wp", parent: null, depth: 0, label: "wp", title: "Wp", centroid: [0.5, 0.5, 0.5], memberCount: 36, childIds: [], summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 36, created: "2026-10-01", updated: "2026-10-01" } as unknown as Section]);
     const axis = (text: string) => { const v = [0, 0, 0]; v["abc".indexOf(/([abc])-\d\d/.exec(text)?.[1] ?? "a")] = 1; return v; };
-    const getEmbedder = () => ({ embed: async (text: string) => axis(text), shouldCompact: () => false, compact: () => 0 }) as never;
-    const steps: string[] = [];
+    const getEmbedder = vi.fn(() => ({ embed: async (text: string) => axis(text), shouldCompact: () => false, compact: () => 0 }) as never);
     const splitEngine = {
       call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }) => {
-        steps.push(step);
         if (step === "proposeSplit") return schema.parse({ categories: ["a", "b", "c"].map((p) => ({ name: `Topic ${p}`, ids: ids.filter((i) => i.startsWith(p)) })), doesntFit: [] });
         if (step === "sectionSummary") return schema.parse({ summary: "about things" });
         return schema.parse({ title: "Named" });
       }),
       usage: { summarize: () => ({}) },
     } as unknown as Engine;
-    const idle = () => runSweepTick({ roots, createEngine: () => splitEngine, getEmbedder, notify: () => {}, budgetMs: 1000 });
+    return { dir, ids, getEmbedder, splitEngine };
+  };
+
+  it("an empty inbox still advances the backlog when the host opts in: one split of a due oversized section per tick, nothing at all once settled", async () => {
+    const { dir, ids, getEmbedder, splitEngine } = oversizedKb();
+    const idle = () => runSweepTick({ roots, idleBacklog: true, createEngine: () => splitEngine, getEmbedder, notify: () => {}, budgetMs: 1000 });
     const t = await idle();
     expect(t.outcome).toBe("ran");
     expect(t.sweep.touchedDomains).toEqual(["wp"]);
@@ -123,6 +128,62 @@ describe("runSweepTick", () => {
     expect(again.outcome).toBe("idle");
     expect(splitEngine.call.mock.calls.length).toBe(callsBefore);
     expect(files()).toEqual(before);
+  });
+
+  it("an empty inbox without the idleBacklog opt-in stays idle: a wolf-side sweep never builds an engine or splits", async () => {
+    const { splitEngine, getEmbedder } = oversizedKb();
+    const create = vi.fn(() => splitEngine);
+    const t = await runSweepTick({ roots, createEngine: create, getEmbedder, notify: () => {}, budgetMs: 1000 });
+    expect(t.outcome).toBe("idle");
+    expect(create).not.toHaveBeenCalled();
+    expect(getEmbedder).not.toHaveBeenCalled();
+    expect(readSections(roots)).toHaveLength(1);
+  });
+
+  it("a settled idle backlog tick builds neither engine nor embedder", async () => {
+    const { getEmbedder } = oversizedKb();
+    writeSections(roots, []); // nothing to split
+    const create = vi.fn(() => engine);
+    const t = await runSweepTick({ roots, idleBacklog: true, createEngine: create, getEmbedder, notify: () => {}, budgetMs: 1000 });
+    expect(t.outcome).toBe("idle");
+    expect(create).not.toHaveBeenCalled();
+    expect(getEmbedder).not.toHaveBeenCalled();
+  });
+
+  /** Four idle backlog ticks on the oversized KB whose writer throws `err` when the new tree is written; the backoff is cleared between ticks so each one really runs. */
+  const failingIdleTicks = async (err: Error) => {
+    const { splitEngine, getEmbedder } = oversizedKb();
+    const writer = { ...defaultSweepWriter, writeSections: async () => { throw err; } };
+    const due: string[] = [];
+    const outcomes: string[] = [];
+    let backoffs = 0;
+    for (let i = 0; i < 4; i++) {
+      const t = await runSweepTick({ roots, idleBacklog: true, writer, createEngine: () => splitEngine, getEmbedder, onSplitDue: (d) => void due.push(d), notify: () => {}, alert: () => {}, budgetMs: 1000 });
+      outcomes.push(t.outcome);
+      if (readBackoff(roots)) { backoffs++; await noteSweepSuccess(roots); }
+    }
+    return { due, outcomes, backoffs };
+  };
+
+  it("an infra error while the idle backlog splits backs off and never counts toward the split-due alert", async () => {
+    const r = await failingIdleTicks(Object.assign(new Error("LLM unreachable"), { errorClass: "infra" }));
+    expect(r.outcomes).toEqual(["backoff", "backoff", "backoff", "backoff"]);
+    expect(r.backoffs).toBe(4);
+    expect(r.due).toEqual([]);
+  });
+
+  it("an embedder outage while the idle backlog loads its inputs backs off instead of idling", async () => {
+    const { splitEngine } = oversizedKb();
+    const getEmbedder = () => ({ embed: async () => { throw Object.assign(new Error("embedder down"), { errorClass: "infra" }); }, shouldCompact: () => false, compact: () => 0 }) as never;
+    const t = await runSweepTick({ roots, idleBacklog: true, createEngine: () => splitEngine, getEmbedder, notify: () => {}, alert: () => {}, budgetMs: 1000 });
+    expect(t.outcome).toBe("backoff");
+    expect(readBackoff(roots)?.consecutive).toBe(1);
+  });
+
+  it("a section's own split failure on idle ticks still counts toward the split-due alert", async () => {
+    const r = await failingIdleTicks(new Error("model returned junk"));
+    expect(r.backoffs).toBe(0);
+    expect(r.due).toEqual(["wp"]);
   });
 
   it("a missing WOLFPACK_DOMAINS_FILE skips the tick (logged, nothing consumed), never fails open", async () => {

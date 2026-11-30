@@ -442,7 +442,13 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         await append(e);
         const placed = placedPending.splice(0);
         const tree = placed.length ? readSections(roots) : [];
-        if (tree.length) { ensureEntryIds(roots, tree); applyPlacedEvents(tree, placed); await w.writeSections(roots, tree); }
+        if (tree.length) {
+          // the entry's section: line landed before this append, so the same self-heal as the tick start applies: re-derive from the lines for the domains placed into
+          ensureEntryIds(roots, tree);
+          const into = new Set(placed.flatMap((e) => (e.t === "entry_placed" ? [String(tree.find((s) => String(s.id) === e.sectionId)?.domain ?? "")] : [])).filter(Boolean));
+          reconcileEntryIds(roots, tree, into);
+          await w.writeSections(roots, tree);
+        }
       },
       notify: ctx.notify,
     });

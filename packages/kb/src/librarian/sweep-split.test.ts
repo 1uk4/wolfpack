@@ -6,7 +6,10 @@ import type { Engine } from "@wolfpack/engine";
 import { entriesDir, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import { sweep } from "./sweep.js";
-import { readSections, writeSections } from "./sections.js";
+import { readSections, writeSections, foldSections } from "./sections.js";
+import { checkMembership } from "./membership-check.js";
+import { readLedger } from "./ledger.js";
+import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 import type { Namer } from "./rebuild.js";
 import type { Partitioner } from "./llm-split.js";
 import type { EntryVector } from "./route.js";
@@ -97,6 +100,15 @@ describe("sweep splits the landing section like a rebuild", () => {
     expect(sectionLine("b-00")).toBe(String(beta.id));
     const swept = readdirSync(entriesDir(roots, "personal")).map((f) => f.slice(0, -3)).find((id) => !before.has(id))!;
     expect(sectionLine(swept)).toBe(String(alpha.id));
+    // membership: the children list exactly the entries whose lines name them, in _sections.json and in the ledger snapshot the split journals
+    const onDisk = listEntryFiles(entriesDir(roots, "personal")).map((f) => ({ id: f.slice(0, -3), section: String(readEntryCached(join(entriesDir(roots, "personal"), f))!.fields.section ?? "") }));
+    expect(checkMembership(onDisk, secs)).toEqual([]);
+    const ids = (s: Section, prefix: string) => (s.entryIds ?? []).filter((i) => i.startsWith(prefix));
+    expect(ids(alpha, "a-")).toEqual(["a-00", "a-01", "a-02", "a-03"]);
+    expect(beta.entryIds).toEqual(["b-00", "b-01", "b-02"]);
+    expect(secs.find((s) => String(s.id) === PARENT)!.entryIds).toEqual([]);
+    const journaled = foldSections(readLedger(roots)).filter((s) => String(s.domain) === "personal");
+    expect(journaled.find((s) => String(s.id) === String(beta.id))!.entryIds).toEqual(["b-00", "b-01", "b-02"]);
     const dDir = join(roots.kbBase, "domains", "personal");
     const digest = readdirSync(dDir).find((f) => f.includes("digest"));
     expect(digest && readFileSync(join(dDir, digest), "utf8")).toContain("Alpha topic");

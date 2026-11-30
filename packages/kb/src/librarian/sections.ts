@@ -13,6 +13,7 @@ import { entriesDir } from "../shared/index.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
 import { now } from "../shared/ids.js";
+import { checkMembership, type MembershipEntry } from "./membership-check.js";
 
 // ── paths ────────────────────────────────────────────────────────────────────
 
@@ -146,6 +147,17 @@ export function reconcileEntryIds(roots: KbRoots, sections: Section[], domains: 
   return bad;
 }
 
+/** Read-only: per domain of the tree, how many entries carry a section line and how many entryIds disagree with those lines (checkMembership). Nothing is written. */
+export function membershipReport(roots: KbRoots): Array<{ domain: string; entries: number; disagreements: number }> {
+  const sections = readSections(roots);
+  return [...new Set(sections.map((s) => String(s.domain)))].sort().map((domain) => {
+    const entries: MembershipEntry[] = [];
+    for (const [section, ids] of scanEntryIds(roots, domain)) for (const id of ids) entries.push({ id, section });
+    const mine = sections.filter((s) => String(s.domain) === domain).map((s) => ({ id: String(s.id), entryIds: s.entryIds }));
+    return { domain, entries: entries.length, disagreements: checkMembership(entries, mine).length };
+  });
+}
+
 /** Backfill: domains with a section that has no entryIds (a file written before flat entries) get them from one scan. True when something was filled. Mutates. */
 export function ensureEntryIds(roots: KbRoots, sections: Section[]): boolean {
   const missing = new Set(sections.filter((s) => !s.entryIds).map((s) => String(s.domain)));
@@ -171,6 +183,14 @@ export function recordEntryMoves(roots: KbRoots, moves: Array<{ id: string; to: 
 /**
  * Fold section events into a section tree. This mirrors foldRegistry from
  * ledger.ts — events are the truth, the tree is derived.
+ *
+ * entryIds from the fold are best-effort, NOT authoritative. Folded: `sections_replaced` (copies the snapshot's entryIds) and `entry_placed`
+ * (moves the id). Not folded: retire, supersede, merge, split, crystallize and history children change membership without an event that
+ * names the entry (retire/merge/split rewrite `section:` lines and write the tree directly), and `section_removed` drops the section with its
+ * list. Only two fallbacks call it: reorg's bootstrap when _sections.json is empty (reorg then re-reads entryIds from the lines with
+ * syncEntryIds) and rebuild's other-domains fallback when the snapshot is missing or unparsable. Whatever it leaves wrong, the next sweep
+ * tick's reconcileEntryIds (all domains) re-derives from the `section:` lines. So the fold is deliberately not extended per event type.
+ * Sort order: every other writer (placeEntryIds, syncEntryIds, reconcileEntryIds) keeps lists sorted; the fold appends in event order (unsorted).
  */
 export function foldSections(events: KbEvent[]): Section[] {
   const sections = new Map<string, Section>();

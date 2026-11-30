@@ -8,7 +8,9 @@ One work item is one unit of work: initiative, feature, task, issue, spike or id
 ## 1. Schema
 
 **Keep:** id, title, kind, stage, area, partOf, assignee, successCriteria, standing, dependsOn, graduated, body, summary (up to 140 characters).
-- kind and stage are checked against the workspace config.
+- kind and stage are checked against the workspace config. Their names are free per workspace; code reads each kind's role and each stage's phase, never the names (`05-kinds-and-stages.md`).
+- graduated and archived are flags on the item, not stages. Cancelled is a stage.
+- No kind needs a parent. `partOf` is optional for every kind.
 - body is returned only by `GET /v1/work/:id`, never in lists.
 
 **Rename:** domain becomes workspace.
@@ -34,8 +36,8 @@ One work item is one unit of work: initiative, feature, task, issue, spike or id
 ## 2. Hierarchy
 
 The rules live in `workspace.yaml`, not in code:
-- kinds, and where each may sit (placement)
-- stages: their order, the terminal ones, and the claimable ones
+- kinds: each with a role (container, deliverable, unit, note) and the allowed parents (none is always allowed)
+- stages: their order and the phase each maps to (open, ready, active, waiting, done, closed)
 - gates (who may assign, archive, graduate)
 - Record caps
 - the inbox setting
@@ -144,6 +146,7 @@ Settled by the owner on 2026-11-30:
 1. Intended wolf (assignee) and live wolf (from focus) are separate. Holder and boundBy are dropped.
 2. One Record replaces log and note. Old notes are migrated.
 3. The Inbox is a workspace setting. `partOf` null means Inbox. container is dropped.
+   Kinds and stages come from roles and phases. Graduated and archived are flags. No kind needs a parent (step 5).
 4. Mixed content and field batch edits are allowed.
 5. Gates for assign, archive and graduate are owner-only.
 6. Record caps are editable workspace settings with a per-kind override. Today's numbers are only defaults.

@@ -23,6 +23,10 @@ A wolf is a persona (its own budget, memory and models). It can work in any work
 
 Standard defaults, always customizable: every limit, prompt and rule ships with a sensible default and is editable in settings; nothing is hardcoded.
 
+Visibility first: no default hides or deletes.
+
+Every auto option is off by default.
+
 ## Design order
 
 Bare bones first. Each step follows the one before it.
@@ -32,17 +36,20 @@ Bare bones first. Each step follows the one before it.
 | 1 | Workspace | draft settled |
 | 2 | Work item | draft settled |
 | 3 | Pack, wolves, machines | draft settled |
-| 4 | Thread / session | in design |
-| 5 | API contract | not started |
-| 6 | CLI | not started |
-| 7 | Memory | not started |
-| 8 | Knowledge | not started |
-| 9 | Usage | not started |
-| 10 | Graph, then console | not started |
+| 4 | Thread / session | draft settled |
+| 5 | Kinds and stages | draft settled |
+| 6 | API contract | in design |
+| 7 | CLI | not started |
+| 8 | Memory | not started |
+| 9 | Knowledge | not started |
+| 10 | Usage | not started |
+| 11 | Graph, then console | not started |
 
 ## Files
 
 - `01-workspace.md`: the workspace design (draft settled).
 - `02-work-item.md`: the work item design (draft settled).
 - `03-pack.md`: the pack, wolves and machines design (draft settled).
+- `04-thread.md`: threads, sessions, focus and mid-build work (draft settled).
+- `05-kinds-and-stages.md`: roles and phases for kinds and stages (draft settled).
 - `current-api.md`: snapshot of today's API, for reference.

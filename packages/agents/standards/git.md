@@ -30,7 +30,7 @@ Reviewers only check against this standard; they never commit, fix up or rebase.
 - Never rewrite history that is already merged.
 - Never force-push a shared branch (`wolf/<wolf>`, `stable`).
 - Task branches merge into their feature branch automatically on task_done: wolfd rebases them and fast-forwards.
-- A feature branch lands on the home branch (`wolf/<wolf>`, e.g. `wolf/howler`) through a PR, as a **merge commit**. No squash merge, no rebase merge: per-task commits and hashes are kept, and the feature can be reverted with `git revert -m 1`.
+- A feature branch lands on the home branch (`wolf/<wolf>`) through a PR, as a **merge commit**. No squash merge, no rebase merge: per-task commits and hashes are kept, and the feature can be reverted with `git revert -m 1`.
 - `stable` changes only through a PR from the home branch. GitHub rejects direct pushes to `stable` (ruleset).
 - The owner merges every PR. Agents open PRs, watch CI and report; they never run `gh pr merge` and never merge into `stable` or the home branch themselves.
 - The release PR from the home branch into `stable` is also merged with a merge commit, never squashed. Flow: `docs/releases.md`.

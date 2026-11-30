@@ -23,6 +23,8 @@ export default defineConfig([
 			// Local rules (eslint-rules/): icon-only buttons need a name; interactive targets under 44px need a hit area (`hit-area` helper in globals.css).
 			"console-a11y/icon-button-name": "error",
 			"console-a11y/small-tap-target": "error",
+			// Phone shell primitives (top of app/globals.css) are the only place for env(safe-area-inset-*), dvh and 100vh.
+			"console-a11y/no-raw-viewport": "error",
 		},
 	},
 	{

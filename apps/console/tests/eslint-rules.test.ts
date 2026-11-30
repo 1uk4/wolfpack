@@ -58,3 +58,31 @@ tester.run("small-tap-target", plugin.rules["small-tap-target"], {
 		{ code: "const a = <button className={`flex size-6`}>x</button>;", errors: [{ messageId: "small" }] },
 	],
 });
+
+tester.run("no-raw-viewport", plugin.rules["no-raw-viewport"], {
+	valid: [
+		{ code: `const a = <div className="h-app max-h-vp-60 pb-safe max-md:pt-safe" />;` },
+		{ code: `const a = <div className="pb-[max(1rem,var(--safe-bottom))] max-h-[calc(var(--dvh)-8rem)]" />;` },
+		{ code: `const a = <div style={{ paddingBottom: "var(--safe-bottom)" }} />;` },
+		{ code: `const a = <div className="max-h-[60vh] h-full" />;` }, // a plain vh cap is not the phone-viewport bug
+		{ code: `const probe = "env(safe-area-inset-top)";` }, // a name that is not class/style-like
+		{ code: `const row = cn("h-app", x && "max-h-vp-60");` },
+		{ code: `el.style.cssText = "padding-top:var(--safe-top)";` },
+	],
+	invalid: [
+		{ code: `const a = <div className="pb-[env(safe-area-inset-bottom)]" />;`, errors: [{ messageId: "raw" }] },
+		{ code: "const a = <div className={`flex h-dvh ${x}`} />;", errors: [{ messageId: "raw" }] },
+		{ code: `const a = <div className="max-md:min-h-screen" />;`, errors: [{ messageId: "raw" }] },
+		{ code: `const a = <div className="h-screen" />;`, errors: [{ messageId: "raw" }] },
+		{ code: `const a = <div className="max-h-[60dvh]" />;`, errors: [{ messageId: "raw" }] },
+		{ code: `const a = <div className={cn(open && "h-[100vh]")} />;`, errors: [{ messageId: "raw" }] },
+		{ code: `const a = <div style={{ paddingBottom: "env(safe-area-inset-bottom)" }} />;`, errors: [{ messageId: "raw" }] },
+		{ code: `const a = <div style={{ maxHeight: "calc(100dvh - 8px)" }} />;`, errors: [{ messageId: "raw" }] },
+		{ code: `const row = cn("flex h-dvh", x);`, errors: [{ messageId: "raw" }] },
+		{ code: `const row = cva("pb-[env(safe-area-inset-bottom)]", { variants: {} });`, errors: [{ messageId: "raw" }] },
+		{ code: `const rowClass = "max-h-[60dvh]";`, errors: [{ messageId: "raw" }] },
+		{ code: `const props = { className: "min-h-screen" };`, errors: [{ messageId: "raw" }] },
+		{ code: `el.style.cssText = "padding-top:env(safe-area-inset-top)";`, errors: [{ messageId: "raw" }] },
+		{ code: `const a = <div className={cn("h-dvh")} />;`, errors: [{ messageId: "raw" }] }, // one report, not one per container
+	],
+});

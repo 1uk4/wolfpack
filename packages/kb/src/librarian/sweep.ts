@@ -56,7 +56,7 @@ import {
   quarantine,
 } from "./commit.js";
 import { renderDomainIndex, renderDomainDigest, readDeclaredDomains, describeGateSource, isDeclared } from "./domains.js";
-import { readSections, writeSections, ensureEntryIds, applyPlacedEvents } from "./sections.js";
+import { readSections, writeSections, ensureEntryIds, applyPlacedEvents, reconcileEntryIds } from "./sections.js";
 import { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.js";
 import { withBudget, BudgetExceeded, recordFailure, recordOverrun, clearAttempts, park } from "./park.js";
 import { classifyError, shouldParkNow, backoffRemainingMs, noteInfraFailure, noteSweepSuccess, type Alert } from "./backoff.js";
@@ -491,7 +491,10 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   }
   // Section tree, folded from the ledger / _sections.json.
   let sections: Section[] = timed("sections", () => readSections(roots));
-  ensureEntryIds(roots, sections); // a file from before flat entries: one scan, then it stays in sync
+  // Self-heal at tick start: a previous tick that died after placing (before its tree write), a rollback to a writer that ignored entryIds
+  // and a file from before flat entries all leave entryIds off the section lines. One stat-cached scan of every domain in the tree.
+  const healed = timed("membership", () => reconcileEntryIds(roots, sections, sections.map((s) => String(s.domain))));
+  if (healed > 0) ctx.notify?.(`sweep: entryIds disagreed with the section lines in ${healed} section(s); re-derived from the entries`);
   const flushPlaced = () => { applyPlacedEvents(sections, placedPending.splice(0)); };
 
   const batch: KbEvent[] = [];
@@ -1229,7 +1232,14 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   try {
     const tw = performance.now();
     flushPlaced();
-    if (touchedDomains.size > 0 && sections.length > 0) await w.writeSections(roots, sections);
+    if (touchedDomains.size > 0 && sections.length > 0) {
+      // Membership is re-derived from the section lines of the touched domains right here, under the tick's lock, so a placement lost
+      // in memory cannot stay lost. Untouched domains take what is on disk now, so a concurrent single-entry write (kb-commits) is not overwritten.
+      reconcileEntryIds(roots, sections, touchedDomains);
+      const disk = new Map(readSections(roots).map((s) => [String(s.id), s]));
+      for (const s of sections) if (!touchedDomains.has(String(s.domain)) && disk.get(String(s.id))?.entryIds) s.entryIds = disk.get(String(s.id))!.entryIds;
+      await w.writeSections(roots, sections);
+    }
     T?.add("writeSections", performance.now() - tw);
     const tr = performance.now();
     for (const domain of touchedDomains) await w.renderDomain(roots, domain);

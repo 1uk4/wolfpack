@@ -68,19 +68,31 @@ export function writeSections(roots: KbRoots, sections: Section[]): void {
 
 // ── membership (entryIds) ────────────────────────────────────────────────────
 
-/** Pure, mutating: every move takes the entry out of whichever section lists it and puts it in `to` (null = gone). A section with no entryIds yet is left alone. */
-export function placeEntryIds(sections: Section[], moves: Array<{ id: string; to: string | null }>): void {
-  if (!moves.length) return;
-  const target = new Map(moves.map((m) => [m.id, m.to]));
-  for (const s of sections) {
-    if (!s.entryIds) continue;
-    if (s.entryIds.some((id) => target.has(id))) s.entryIds = s.entryIds.filter((id) => !target.has(id));
-  }
+/**
+ * Pure, mutating: every move takes the entry out of whichever section lists it and puts it in `to` (null = gone). A section with no entryIds yet is left alone.
+ * A `to` that is not in the tree (unknown, created concurrently) leaves the old membership untouched: the entry's section: line still names
+ * it, and the self-heal (reconcileEntryIds) lists it once the section exists. Lists stay sorted. Returns true when anything changed.
+ */
+export function placeEntryIds(sections: Section[], moves: Array<{ id: string; to: string | null }>): boolean {
+  if (!moves.length) return false;
   const byId = new Map(sections.map((s) => [String(s.id), s]));
+  const target = new Map<string, string | null>();
+  for (const m of moves) {
+    if (m.to === null || byId.get(m.to)?.entryIds) target.set(m.id, m.to);
+    else console.warn(`kb: entry ${m.id} moved to section ${m.to}, which the tree does not list: membership left as it was (the next sweep heals it)`);
+  }
+  let changed = false;
+  for (const s of sections) {
+    if (!s.entryIds || !s.entryIds.some((id) => target.has(id))) continue;
+    // an entry already listed where it is going stays; everything else leaves
+    s.entryIds = s.entryIds.filter((id) => !target.has(id) || target.get(id) === String(s.id));
+    changed = true;
+  }
   for (const [id, to] of target) {
     const s = to ? byId.get(to) : undefined;
-    if (s && s.entryIds && !s.entryIds.includes(id)) s.entryIds.push(id);
+    if (s?.entryIds && !s.entryIds.includes(id)) { s.entryIds.push(id); s.entryIds.sort(); changed = true; }
   }
+  return changed;
 }
 
 /** Apply `entry_placed` events (in order) to the tree's entryIds. Mutates. */
@@ -114,6 +126,26 @@ export function syncEntryIds(roots: KbRoots, sections: Section[], domains: Itera
   }
 }
 
+/**
+ * Self-heal: re-derive entryIds of `domains` from the section lines and report how many sections disagreed (0 = already right, nothing changed).
+ * Covers a tick that died before its tree write, a rollback to a writer that ignored entryIds, dangling ids of a crashed retire. Mutates.
+ */
+export function reconcileEntryIds(roots: KbRoots, sections: Section[], domains: Iterable<string>): number {
+  let bad = 0;
+  for (const d of new Set(domains)) {
+    const scan = scanEntryIds(roots, d);
+    for (const s of sections) {
+      if (String(s.domain) !== d) continue;
+      const want = (scan.get(String(s.id)) ?? []).sort();
+      const have = s.entryIds;
+      if (have && have.length === want.length && have.every((id, i) => id === want[i])) continue;
+      s.entryIds = want;
+      bad++;
+    }
+  }
+  return bad;
+}
+
 /** Backfill: domains with a section that has no entryIds (a file written before flat entries) get them from one scan. True when something was filled. Mutates. */
 export function ensureEntryIds(roots: KbRoots, sections: Section[]): boolean {
   const missing = new Set(sections.filter((s) => !s.entryIds).map((s) => String(s.domain)));
@@ -130,9 +162,8 @@ export function recordEntryMoves(roots: KbRoots, moves: Array<{ id: string; to: 
   if (!moves.length || !existsSync(sectionsFile(roots))) return;
   const sections = readSections(roots);
   if (!sections.length) return;
-  ensureEntryIds(roots, sections);
-  placeEntryIds(sections, moves);
-  writeSections(roots, sections);
+  const filled = ensureEntryIds(roots, sections);
+  if (placeEntryIds(sections, moves) || filled) writeSections(roots, sections); // a no-op update does not rewrite the ~1 MB snapshot
 }
 
 // ── projection (pure) ────────────────────────────────────────────────────────

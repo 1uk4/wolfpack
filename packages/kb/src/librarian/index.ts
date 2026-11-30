@@ -10,7 +10,7 @@ export { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 export { renderEntry, markProcessed } from "./commit.js";
 export { renderDomainDigest } from "./domains.js";
 export { syncDelivered } from "./groups.js";
-export { writeSections, readSections, readSectionIndex, foldSections, sectionsFile, placeEntryIds, recordEntryMoves, syncEntryIds, ensureEntryIds } from "./sections.js";
+export { writeSections, readSections, readSectionIndex, foldSections, sectionsFile, placeEntryIds, recordEntryMoves, syncEntryIds, ensureEntryIds, reconcileEntryIds } from "./sections.js";
 export { checkMembership, type Disagreement } from "./membership-check.js";
 export { groupOf, anchorOf } from "./anchors.js";
 export { entryDomain, survivorOf, survivorsOf, resolveAliasedEntry } from "./alias.js";

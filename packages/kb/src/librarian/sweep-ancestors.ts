@@ -45,7 +45,7 @@ import { DEFAULT_RULES } from "./tree-rules.js";
 import type { SweepWriter } from "./sweep-writer.js";
 import type { Engine } from "@wolfpack/engine";
 import type { EntryVector } from "./embed.js";
-import { placeEntryIds } from "./sections.js";
+import { reconcileEntryIds } from "./sections.js";
 
 export const ancestorJudgedFile = (r: KbRoots) => join(dirname(sectionsFile(r)), "_ancestor-judged.json");
 
@@ -263,16 +263,17 @@ async function applyResult(a: AncestorRepairInput & { domain: string; state: Reb
   if (sectionsHash(roots) !== a.treeHash) return false;
   const snapshot = () => state.sections.map(({ dirty: _d, ...rest }) => rest) as unknown as Array<Record<string, unknown>>;
   const others = () => [...a.sections.filter((s) => String(s.domain) !== domain)];
-  // entryIds follow state.assignment: the tree's own lists, plus the moves that still stand (new sections start empty); recomputed before every write
+  // entryIds follow the entries, never run ahead of them: the first tree write carries the membership from before the moves (new sections
+  // start empty); once the entry writes are done (or stopped) the membership is re-derived from the section lines on disk.
   const baseIds = new Map(state.sections.map((s) => [String(s.id), s.entryIds ? [...s.entryIds] : undefined]));
-  const syncIds = () => {
-    for (const s of state.sections) s.entryIds = baseIds.has(String(s.id)) ? (baseIds.get(String(s.id)) ? [...baseIds.get(String(s.id))!] : undefined) : [];
-    placeEntryIds(state.sections, moves.filter(([id, sec]) => state.assignment.get(id) === sec).map(([id, to]) => ({ id, to })));
+  const preMoveIds = () => {
+    for (const s of state.sections) { const had = baseIds.get(String(s.id)); s.entryIds = had ? [...had] : created.has(String(s.id)) ? [] : undefined; }
   };
+  const syncIds = () => { reconcileEntryIds(roots, state.sections, [domain]); };
   // 2. the tree first; the new ids are recorded before, so a crash leaves a trail the next sweep can prune
   const listed = readCreated(roots);
   writeCreated(roots, new Set([...listed, ...created]));
-  syncIds();
+  preMoveIds();
   await writer.writeSections(roots, [...others(), ...state.sections]);
   a.out.adopted = true;
   // 3. entries, each re-checked right before its write
@@ -298,7 +299,9 @@ async function applyResult(a: AncestorRepairInput & { domain: string; state: Reb
     throw e;
   } // on a throw the trail stays: the next sweep prunes whatever is still empty
   try { writeCreated(roots, new Set([...readCreated(roots)].filter((id) => !created.has(id)))); } catch { /* the trail is advisory */ }
-  if (late) { pruneAndRecount(state, created); syncIds(); await writer.writeSections(roots, [...others(), ...state.sections]); }
+  if (late) pruneAndRecount(state, created);
+  syncIds();
+  await writer.writeSections(roots, [...others(), ...state.sections]); // the membership of the moves that landed
   // 4. the ledger event of the new tree
   await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot())]);
   a.notify?.(`sweep: ancestor repair in ${domain}: ${created.size} new section(s), ${moves.length - skipped - late} entr${moves.length - skipped - late === 1 ? "y" : "ies"} moved`);

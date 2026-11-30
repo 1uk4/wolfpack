@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import { readSections, writeSections, readSectionIndex, foldSections, sectionsFile } from "./sections.js";
 import { checkMembership } from "./membership-check.js";
 import { retireEntries } from "./retire.js";
-import { ev, type KbRoots } from "../shared/index.js";
+import { sweep } from "./sweep.js";
+import { repairAncestorsAfterSweep } from "./sweep-ancestors.js";
+import { defaultSweepWriter } from "./sweep-writer.js";
+import { ev, contentHash, type KbRoots } from "../shared/index.js";
 import { entriesDir } from "../shared/index.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 
@@ -71,5 +74,76 @@ describe("tree writers keep entryIds equal to the section lines", () => {
     retireEntries(roots, ["kb-fit-aaaaaaa"], { reason: "dup" });
     expect(readSections(roots)[0]!.entryIds).toEqual(["kb-fit-bbbbbbb"]);
     expect(checkMembership(diskEntries(), readSections(roots))).toEqual([]);
+  });
+});
+
+describe("ancestor repair never lists an entry under a section its line does not name", () => {
+  it("every tree write of a repair agrees with the entries on disk at that moment", async () => {
+    // 3 topics x 5 entries under s2 (depth 2), 3 in its leaf; the parent was judged at 12, now holds 18: a re-judgement splits it
+    const vec = new Map<string, number[]>();
+    const jitter = (i: number) => ((i * 7919) % 13) / 13 * 0.1;
+    const ids: string[] = [];
+    for (let c = 0; c < 3; c++) for (let k = 0; k < 5; k++) {
+      const id = `e${c}-${k}`;
+      ids.push(id);
+      const v = Array.from({ length: 24 }, (_, d) => (d === 0 ? 3 : 0) + (d === c + 1 ? 1.6 : 0) + jitter(c * 5 + k + d));
+      vec.set(id, v);
+      entryFile(id, "s2");
+    }
+    for (const id of ["l0", "l1", "l2"]) { entryFile(id, "leaf"); vec.set(id, vec.get("e0-0")!); }
+    const secs = [mk("s0", { childIds: ["s1"], entryIds: [] }), mk("s1", { parent: "s0", depth: 1, childIds: ["s2"], entryIds: [] }),
+      mk("s2", { parent: "s1", depth: 2, childIds: ["leaf"], entryIds: [...ids].sort() }), mk("leaf", { parent: "s2", depth: 3, entryIds: ["l0", "l1", "l2"] })];
+    writeSections(roots, secs);
+    writeFileSync(join(roots.denLocal, "sections", "_ancestor-judged.json"), JSON.stringify({ s2: 12 }));
+    const engine = { call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
+      if (step !== "proposeSplit") throw new Error(`unexpected step ${step}`);
+      return schema.parse({ categories: [0, 1, 2].map((c) => ({ name: `Topic ${c}`, ids: ids.filter((i) => i.startsWith(`e${c}-`)) })), doesntFit: [] });
+    }, usage: { summarize: () => ({}) } } as never;
+    const seen: Array<ReturnType<typeof checkMembership>> = [];
+    const writer = { ...defaultSweepWriter, writeSections: (r: KbRoots, s: never[]) => { seen.push(checkMembership(diskEntries(), s)); return defaultSweepWriter.writeSections(r, s); } };
+    const out = await repairAncestorsAfterSweep({ roots, engine, writer, sections: readSections(roots), placed: new Map([["fit", new Set(["leaf"])]]), grouped: new Set(),
+      loadEntryVectors: async () => [...vec].map(([entryId, vector]) => ({ entryId, canonicalId: entryId, domain: "fit", vector })) } as never);
+    expect(out.length).toBeGreaterThan(4); // the repair created sections
+    expect(seen.length).toBeGreaterThanOrEqual(2); // the tree before the entries, the membership after them
+    expect(seen).toEqual(seen.map(() => []));
+    expect(checkMembership(diskEntries(), readSections(roots))).toEqual([]);
+  });
+});
+
+describe("the sweep heals entryIds from the section lines", () => {
+  const engine = {
+    call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
+      if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
+      if (step === "matchSubject") return schema.parse({ match: "new", reason: "different" });
+      return schema.parse({ title: "Topic", kind: { type: "fact" }, summary: "s", detail: "d", confidence: "high", facets: { subsystem: "core", surface: "api", layer: "service", lifecycle: "stable" }, properties: {}, proposedRelations: [] });
+    },
+    usage: { summarize: () => ({}) },
+  } as never;
+  const put = (topic: string) => {
+    mkdirSync(join(roots.opsRoot, "inbox", "w1"), { recursive: true });
+    mkdirSync(join(roots.opsRoot, "ledger"), { recursive: true });
+    const body = `# ${topic}\n\nbody of ${topic}`;
+    const hash = contentHash(body);
+    writeFileSync(join(roots.opsRoot, "inbox", "w1", `${topic}-${hash.slice(0, 10)}.md`), `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: ${hash}\nprev_hash: null\ndomain_hint: sj\nsummary: "About ${topic}"\nsubmitted: 2026-10-01 12:00\n---\n\n${body}\n`);
+  };
+  const tick = (extra: object = {}) => sweep({ engine, roots, getEmbedder: () => ({ embed: async () => [1, 0, 0] }), loadEntryVectors: async () => [], ...extra } as never);
+  const sjEntries = () => {
+    const dir = entriesDir(roots, "sj");
+    return listEntryFiles(dir).map((f) => ({ id: f.slice(0, -3), section: String(readEntryCached(join(dir, f))!.fields.section ?? "") }));
+  };
+
+  it("a tick that dies after placing an entry (before the tree write) is healed by the next tick", async () => {
+    put("alpha");
+    await tick();
+    expect(checkMembership(sjEntries(), readSections(roots))).toEqual([]);
+    put("beta");
+    // the entry and its section: line land, the tick's one tree write dies: entryIds miss the new entry
+    await tick({ writer: { ...defaultSweepWriter, writeSections: () => { throw new Error("killed"); } } });
+    expect(sjEntries()).toHaveLength(2);
+    expect(checkMembership(sjEntries(), readSections(roots)).map((d) => d.kind)).toEqual(["missing"]);
+    put("gamma");
+    await tick();
+    expect(sjEntries()).toHaveLength(3);
+    expect(checkMembership(sjEntries(), readSections(roots))).toEqual([]);
   });
 });

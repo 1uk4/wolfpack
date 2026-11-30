@@ -60,6 +60,60 @@ export function readSectionIndex(roots: KbRoots): Map<string, string> {
   return index;
 }
 
+export interface Membership {
+  /** entry id → section id, for every entry that has one (listed in `_sections.json`, else named by its `section:` line). */
+  map: Map<string, string>;
+  /** Entries on disk with neither: never dropped, readers show them in an "unplaced" bucket. */
+  unplaced: string[];
+}
+
+/**
+ * Where each entry file of `domain` lives in the tree. `_sections.json` entryIds win; an entry no section lists falls back to its `section:` line
+ * (a tree from before flat entries, or a write that died between the two); an entry with neither is `unplaced`. One cached read of the
+ * snapshot and one pass over the (cached) entry files; no other scan. A listed id with no file is ignored.
+ */
+export function membershipOf(roots: KbRoots, domain: string): Membership {
+  const listed = readSectionIndex(roots);
+  const map = new Map<string, string>();
+  const unplaced: string[] = [];
+  const dir = entriesDir(roots, domain);
+  if (!existsSync(dir)) return { map, unplaced };
+  for (const f of listEntryFiles(dir)) {
+    if (f.startsWith(".")) continue;
+    const id = f.slice(0, -3);
+    const hit = listed.get(id);
+    if (hit) { map.set(id, hit); continue; }
+    let line = "";
+    try {
+      const e = readEntryCached(join(dir, f));
+      if (!e) continue; // not parseable: not an entry
+      line = String(e.fields.section ?? "");
+    } catch { continue; }
+    if (line) map.set(id, line); else unplaced.push(id);
+  }
+  unplaced.sort();
+  return { map, unplaced };
+}
+
+/** The same answer for one entry (a caller that already has the file's section line passes it). Listed wins. */
+export function sectionOfEntry(roots: KbRoots, entryId: string, sectionLine = ""): string {
+  return readSectionIndex(roots).get(entryId) ?? sectionLine;
+}
+
+/** Mirror consumers have only `domains/<d>/_digest.json`: entry id → section id from its (nested) sections, including the "Other topics" fold. */
+export function digestMembership(digest: { sections?: DigestNode[] } | null | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (nodes: DigestNode[] | undefined): void => {
+    for (const n of nodes ?? []) {
+      for (const id of n.entryIds ?? []) if (!out.has(id)) out.set(id, String(n.sectionId));
+      walk(n.children);
+    }
+  };
+  walk(digest?.sections);
+  return out;
+}
+export interface DigestNode { sectionId: string; entryIds?: string[]; children?: DigestNode[] }
+
 /** Write the section tree snapshot (atomic). */
 export function writeSections(roots: KbRoots, sections: Section[]): void {
   const file = sectionsFile(roots);

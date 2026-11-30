@@ -101,7 +101,7 @@ For a worker machine use `--kind worker --host-id <host-name>`; on that machine 
 
 ## 4. workerd
 
-The shipped workerd unit runs in link-only mode: it keeps the link from a machine to the hub and mirrors the knowledge base, and spawns nothing. Install it like hubd (`workerd/setup.sh setup [--announce <wolf-name>]... [--port N]`, then `install --bundle`). The unit refuses to start unless the env file below sets the link-only variables.
+The shipped workerd unit runs in link-only mode: it keeps the link from a machine to the hub and mirrors the knowledge base, and spawns nothing. Install it like hubd (`workerd/setup.sh setup [--announce <wolf-name>]... [--port N] [--wolf-unit <unit>]`; without `--announce` it reuses `WORKERD_ANNOUNCE` from an existing env file, else announces nothing and you set it, then `install --bundle`). The unit refuses to start unless the env file below sets the link-only variables.
 
 `/etc/wolfpack/workerd.env` (root-owned, mode 600; no secrets, the hub token lives in `/var/lib/workerd/hub.json` after `workerd pair`):
 

@@ -94,7 +94,7 @@ clone() { # <comp> <from> <new> [hook run inside the unpacked <comp> dir]: a new
   mkdir -p /srv/www/$c/v$n; tar -czf /srv/www/$c/v$n/$c-v$n-linux-x64.tar.gz -C $t $c; ( cd /srv/www/$c/v$n && sha256sum $c-v$n-linux-x64.tar.gz > $c-v$n-linux-x64.tar.gz.sha256 ); rm -rf $t
 }
 iidof() { systemctl show -p InvocationID --value "$1"; }
-ex workerd 0.9.1; bash /opt/deploy/workerd/setup.sh setup --port 7142 >/tmp/ws.log 2>&1 || { tail -15 /tmp/ws.log; bad "workerd setup"; }
+ex workerd 0.9.1; bash /opt/deploy/workerd/setup.sh setup --announce alpha --wolf-unit wolf-ETAy7b --port 7142 >/tmp/ws.log 2>&1 || { tail -15 /tmp/ws.log; bad "workerd setup"; }
 bash /opt/deploy/workerd/setup.sh install --bundle /tmp/x-workerd-0.9.1/workerd >/tmp/wi.log 2>&1 || { tail -5 /tmp/wi.log; bad "workerd install A"; }
 echo '{"hubUrl":"http://127.0.0.1:1","token":"t","hostId":"proof"}' > /var/lib/workerd/hub.json; chown workerd:workerd /var/lib/workerd/hub.json; chmod 600 /var/lib/workerd/hub.json
 # workerd-wolves as the repo ships it (infra/wolves): own user, state, env, install dir (workerd.mjs + wolfd-unit.sh), a root-owned `current` symlink like sfo-01

@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Idempotent workerd (link-only) setup/install for my-hub. Run as root ON the host, after the owner confirms.
-#   setup.sh [--dry-run] setup    [--announce NAME]... [--port N]
+#   setup.sh [--dry-run] setup    [--announce NAME]... [--port N] [--wolf-unit UNIT] [--wolf-user USER]
 #   setup.sh [--dry-run] install  --bundle <dir with workerd.mjs, RUNBOOK.md, VERSION>
 #   setup.sh [--dry-run] rollback
 #   setup.sh [--dry-run] uninstall [--purge]
 # --dry-run prints every state-changing action ("DRY-RUN: ...") and changes nothing; read-only probes still run.
-# Never touches Alpha's unit or .env, Dewey's tree, or any KB copy. The unit starts only once /var/lib/workerd/hub.json exists (workerd pair).
+# --announce: wolves this workerd announces (registered on the hub for this host). Without it, setup reuses WORKERD_ANNOUNCE from an existing env file;
+#   if there is none, nothing is announced and setup says so (set WORKERD_ANNOUNCE in the env file before starting the unit).
+# --wolf-unit / --wolf-user (or WORKERD_WOLF_UNIT / WORKERD_WOLF_USER): an existing wolf unit that keeps running beside workerd. Optional;
+#   when given, setup checks it exists, reports its state and lets its user read the hub mirror. Never modified.
+# Never touches that wolf unit or its .env, the librarian's tree, or any KB copy. The unit starts only once /var/lib/workerd/hub.json exists (workerd pair).
 set -euo pipefail
 # SETUP_ROOT: path prefix for the install tree and unit, so tests can drive `install` in a temp dir (also skips the root check). Unset on hosts.
 R="${SETUP_ROOT:-}"
@@ -14,14 +18,14 @@ DRY=0 CMD="" BUNDLE="" PORT=7142 PURGE=0
 ANNOUNCE=()
 WU=workerd
 WG=workerd
-HAL_UNIT=wolf-ETAy7b
+WOLF_UNIT="${WORKERD_WOLF_UNIT:-}"
+WOLF_USER="${WORKERD_WOLF_USER:-}" # defaults to the unit name
 DATA_DIR=/var/lib/workerd
-# The hub KB mirror lives OUTSIDE the 0700 state dir so Alpha can read it through a group (see RUNBOOK "Alpha reads the hub mirror").
+# The hub KB mirror lives OUTSIDE the 0700 state dir so an existing wolf can read it through a group (see RUNBOOK "Reading the hub mirror").
 KB_DIR=/var/lib/workerd-kb
 KB_GROUP=wolfpack-kb
-HAL_USER=wolf-ETAy7b
 OPT="$R"/opt/wolfpack-workerd
-ENV_DIR=/etc/wolfpack
+ENV_DIR="$R"/etc/wolfpack
 ENV_FILE=$ENV_DIR/workerd.env
 UNIT="$R"/etc/systemd/system/workerd.service
 KEEP_RELEASES=5
@@ -45,6 +49,8 @@ while (($#)); do
     --bundle) BUNDLE="${2:?--bundle needs a dir}"; shift ;;
     --port) PORT="${2:?--port needs a number}"; shift ;;
     --announce) valid_wolf "${2:?--announce needs a name}" || die "bad wolf name $2"; ANNOUNCE+=("$2"); shift ;;
+    --wolf-unit) WOLF_UNIT="${2:?--wolf-unit needs a unit name}"; shift ;;
+    --wolf-user) WOLF_USER="${2:?--wolf-user needs a user name}"; shift ;;
     --purge) PURGE=1 ;;
     setup | install | rollback | uninstall) CMD="$1" ;;
     *) die "unknown argument $1" ;;
@@ -53,10 +59,12 @@ while (($#)); do
 done
 [[ -n $CMD ]] || die "usage: setup.sh [--dry-run] setup|install|rollback|uninstall [options]"
 valid_port "$PORT" || die "bad --port $PORT (1024-65535, never 3141 wolfpack-agent, 3150 hubd, 7141 Mac workerd)"
-((${#ANNOUNCE[@]})) || ANNOUNCE=(hal)
+ANN_CSV="$(IFS=,; echo "${ANNOUNCE[*]-}")"
+[[ -z $WOLF_UNIT || $WOLF_UNIT =~ ^[A-Za-z0-9@._-]+$ ]] || die "bad --wolf-unit $WOLF_UNIT"
+[[ -n $WOLF_USER ]] || WOLF_USER="$WOLF_UNIT"
 ((DRY)) || [[ -n $R || $EUID -eq 0 ]] || die "run as root (or use --dry-run)"
 
-hal_unit_exists() { systemctl cat "$HAL_UNIT.service" >/dev/null 2>&1; }
+wolf_unit_exists() { systemctl cat "$WOLF_UNIT.service" >/dev/null 2>&1; }
 workerd_user_exists() { id "$WU" >/dev/null 2>&1; }
 # Value of KEY in a file (last assignment), empty if absent.
 envval() { sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
@@ -76,8 +84,8 @@ port_foreign_listener() {
 no_spawn_checks() { # no_spawn_checks <env file or example>
   local f=$1
   need "$f: WORKERD_LINK_ONLY must be 1 (otherwise workerd would supervise and spawn wolves)" test "$(envval "$f" WORKERD_LINK_ONLY)" = 1
-  need "$f: WORKERD_ANNOUNCE is empty" test -n "$(envval "$f" WORKERD_ANNOUNCE)"
-  need "$f: WORKERD_FEED must be 0 (Alpha writes into Dewey's inbox directly)" test "$(envval "$f" WORKERD_FEED)" = 0
+  if [[ ${2:-} != allow-empty-announce ]]; then need "$f: WORKERD_ANNOUNCE is empty" test -n "$(envval "$f" WORKERD_ANNOUNCE)"; fi
+  need "$f: WORKERD_FEED must be 0 (wolves write into the librarian's inbox directly)" test "$(envval "$f" WORKERD_FEED)" = 0
   need "$f: WORKERD_KB_LAYOUT must be base" test "$(envval "$f" WORKERD_KB_LAYOUT)" = base
   if [[ $(envval "$f" WORKERD_KB_MIRROR_GROUP_READ) == 1 ]]; then
     need "$f: WORKERD_KB_MIRROR_GROUP_READ=1 needs WORKERD_KB_MIRROR_DIR=$KB_DIR" test "$(envval "$f" WORKERD_KB_MIRROR_DIR)" = "$KB_DIR"
@@ -105,28 +113,34 @@ cmd_setup() {
     local envport envann
     envport="$(envval "$ENV_FILE" WORKERD_PORT)"; envann="$(envval "$ENV_FILE" WORKERD_ANNOUNCE)"
     if [[ -n $envport && $envport != "$PORT" ]]; then echo "NOTICE: $ENV_FILE exists; its WORKERD_PORT=$envport is used, --port $PORT is ignored"; fi
-    if [[ -n $envann && $envann != "$(IFS=,; echo "${ANNOUNCE[*]}")" ]]; then echo "NOTICE: $ENV_FILE exists; its WORKERD_ANNOUNCE=$envann is used, --announce is ignored"; fi
+    if [[ -z $ANN_CSV ]]; then ANN_CSV="$envann"
+    elif [[ -n $envann && $envann != "$ANN_CSV" ]]; then echo "NOTICE: $ENV_FILE exists; its WORKERD_ANNOUNCE=$envann is used, --announce is ignored"; ANN_CSV="$envann"; fi
     [[ -z $envport ]] || PORT="$envport"
   fi
   need "bad port $PORT" valid_port "$PORT"
   foreign="$(port_foreign_listener "$PORT" || true)"
   [[ -z $foreign ]] || need "port $PORT is already in use by something other than workerd: $foreign" false
-  if [[ -e $ENV_FILE ]]; then no_spawn_checks "$ENV_FILE"; else no_spawn_checks "$HERE/workerd.env.example"; fi
-  if ! ((${#ANNOUNCE[@]} == 1)) || [[ ${ANNOUNCE[0]} != hal ]]; then echo "NOTE: announcing ${ANNOUNCE[*]}"; fi
-  # Alpha must exist as its own unit and must not be touched; show its state for the record.
-  need "$HAL_UNIT.service not found (Alpha runs from its own unit; workerd must not replace it)" hal_unit_exists
-  echo "Alpha unit $HAL_UNIT: $(systemctl is-active "$HAL_UNIT" 2>/dev/null || echo unknown) (left untouched)"
-  echo "target: node $node, 127.0.0.1:$PORT, announce ${ANNOUNCE[*]}, link-only, feed off, mirror $KB_DIR (base layout, group $KB_GROUP, via WORKERD_KB_MIRROR_DIR in the env file; default $DATA_DIR/kb-mirror)"
+  if [[ -e $ENV_FILE ]]; then no_spawn_checks "$ENV_FILE"; else no_spawn_checks "$HERE/workerd.env.example" allow-empty-announce; fi
+  if [[ -z $ANN_CSV ]]; then echo "NOTE: announcing NO wolves (no --announce and no WORKERD_ANNOUNCE in an existing env file). Set WORKERD_ANNOUNCE in $ENV_FILE before starting workerd."; else echo "NOTE: announcing $ANN_CSV"; fi
+  if [[ -n $WOLF_UNIT ]]; then
+    # The existing wolf must exist as its own unit and must not be touched; show its state for the record.
+    need "$WOLF_UNIT.service not found (that wolf runs from its own unit; workerd must not replace it)" wolf_unit_exists
+    echo "wolf unit $WOLF_UNIT: $(systemctl is-active "$WOLF_UNIT" 2>/dev/null || echo unknown) (left untouched)"
+  else
+    echo "NOTE: no --wolf-unit given; not checking for an existing wolf unit"
+  fi
+  echo "target: node $node, 127.0.0.1:$PORT, announce ${ANN_CSV:-none}, link-only, feed off, mirror $KB_DIR (base layout, group $KB_GROUP, via WORKERD_KB_MIRROR_DIR in the env file; default $DATA_DIR/kb-mirror)"
 
   log "user and group"
   getent group "$WG" >/dev/null 2>&1 || run groupadd --system "$WG"
   workerd_user_exists || run useradd --system --gid "$WG" --home-dir "$DATA_DIR" --no-create-home --shell /usr/sbin/nologin "$WU"
 
-  # Shared-read group for the mirror: workerd writes, Alpha (if its user exists) reads. Alpha's own unit is not touched (its group list only
-  # takes effect when wolf-ETAy7b.service is restarted).
+  # Shared-read group for the mirror: workerd writes, the existing wolf's user (--wolf-user, if given and it exists) reads. Its unit is not touched (its group list only
+  # takes effect when that unit is restarted).
   getent group "$KB_GROUP" >/dev/null 2>&1 || run groupadd --system "$KB_GROUP"
   run usermod -aG "$KB_GROUP" "$WU"
-  if id "$HAL_USER" >/dev/null 2>&1; then run usermod -aG "$KB_GROUP" "$HAL_USER"; else echo "NOTE: user $HAL_USER not found; add it to $KB_GROUP by hand"; fi
+  if [[ -z $WOLF_USER ]]; then echo "NOTE: no --wolf-user/--wolf-unit given; add any wolf user that should read the mirror to $KB_GROUP by hand"
+  elif id "$WOLF_USER" >/dev/null 2>&1; then run usermod -aG "$KB_GROUP" "$WOLF_USER"; else echo "NOTE: user $WOLF_USER not found; add it to $KB_GROUP by hand"; fi
 
   log "directories"
   run install -d -o "$WU" -g "$WG" -m 0700 "$DATA_DIR" "$DATA_DIR/ops"
@@ -142,12 +156,12 @@ cmd_setup() {
     echo "keeping existing $ENV_FILE"
     run chown root:root "$ENV_FILE"; run chmod 600 "$ENV_FILE"
   elif ((DRY)); then
-    echo "DRY-RUN: write $ENV_FILE (root:root 600) from workerd.env.example with WORKERD_PORT=$PORT WORKERD_ANNOUNCE=$(IFS=,; echo "${ANNOUNCE[*]}")"
+    echo "DRY-RUN: write $ENV_FILE (root:root 600) from workerd.env.example with WORKERD_PORT=$PORT WORKERD_ANNOUNCE=$ANN_CSV"
   else
     (
       umask 077
       trap 'rm -f "$ENV_FILE.tmp"' EXIT
-      sed -e "s|^WORKERD_PORT=.*|WORKERD_PORT=$PORT|" -e "s|^WORKERD_ANNOUNCE=.*|WORKERD_ANNOUNCE=$(IFS=,; echo "${ANNOUNCE[*]}")|" "$HERE/workerd.env.example" >"$ENV_FILE.tmp"
+      sed -e "s|^WORKERD_PORT=.*|WORKERD_PORT=$PORT|" -e "s|^WORKERD_ANNOUNCE=.*|WORKERD_ANNOUNCE=$ANN_CSV|" "$HERE/workerd.env.example" >"$ENV_FILE.tmp"
       chown root:root "$ENV_FILE.tmp"; chmod 600 "$ENV_FILE.tmp"; mv "$ENV_FILE.tmp" "$ENV_FILE"
     )
   fi
@@ -210,14 +224,14 @@ cmd_rollback() {
 cmd_uninstall() {
   if ((PURGE)); then
     # Best-effort: look for anything that still points at the mirror (systemd units, /etc/wolfpack, /var/wolfpack, home .env files,
-    # and Alpha's real EnvironmentFile= / WorkingDirectory= resolved from `systemctl cat`).
+    # and the existing wolf unit's EnvironmentFile= / WorkingDirectory= resolved from `systemctl cat`).
     local refs="" targets=() l v t
     while IFS= read -r l; do
       case "$l" in
         EnvironmentFile=* | WorkingDirectory=*)
           v="${l#*=}"; v="${v#-}"; v="${v%% *}"; [[ -n $v ]] && targets+=("$v") ;;
       esac
-    done < <(systemctl cat "$HAL_UNIT" 2>/dev/null || true)
+    done < <([[ -z $WOLF_UNIT ]] || systemctl cat "$WOLF_UNIT" 2>/dev/null || true)
     for t in /etc/systemd/system /run/systemd/system /usr/lib/systemd/system /etc/wolfpack /var/wolfpack /home/*/.env /home/*/agent/.env ${targets[@]+"${targets[@]}"}; do
       [[ -e $t ]] || continue
       refs+="$(grep -rlsF -e "$DATA_DIR/kb-mirror" -e "$KB_DIR" "$t" 2>/dev/null | grep -vx -e "$ENV_FILE" -e "$UNIT" || true)"$'\n'
@@ -228,13 +242,13 @@ cmd_uninstall() {
       exit 1 # also in a dry run
     fi
   fi
-  log "uninstall workerd (Alpha's unit, Dewey's tree and every KB copy are never touched)"
+  log "uninstall workerd (an existing wolf's unit, the librarian's tree and every KB copy are never touched)"
   if ((DRY)) || systemctl cat workerd.service >/dev/null 2>&1; then run systemctl disable --now workerd.service; else echo "workerd.service not installed; skipping disable"; fi
   run rm -f "$UNIT"
   run systemctl daemon-reload
   run rm -rf "$OPT"
   if ((PURGE)); then
-    echo "--purge: deleting $DATA_DIR and $KB_DIR (hub.json, outbox and the hub KB MIRROR; the mirror is a derived copy, Syncthing/Dewey KB is not affected)."
+    echo "--purge: deleting $DATA_DIR and $KB_DIR (hub.json, outbox and the hub KB MIRROR; the mirror is a derived copy, Syncthing/librarian KB is not affected)."
     run rm -rf "$DATA_DIR" "$KB_DIR"
     run rm -f "$ENV_FILE"
     if workerd_user_exists; then run userdel "$WU"; else echo "user $WU already gone"; fi

@@ -53,7 +53,7 @@ export interface ImportReport {
   dryRun: boolean;
   domains: string[];
   eventsToAppend: number;
-  /** Legacy events whose domain is not in --domains (e.g. snapjack): not imported. */
+  /** Legacy events whose domain is not in --domains (e.g. acme): not imported. */
   eventsOutOfScope: number;
   filesToAdd: string[];
   filesToUpdate: Array<{ id: string; from: string; to: string; reason: string }>;

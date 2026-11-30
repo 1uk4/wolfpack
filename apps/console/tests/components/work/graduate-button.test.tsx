@@ -47,7 +47,7 @@ const PREVIEW = {
 const fakeClient = (): GraduateClient & { previews: number } => {
 	const c = {
 		previews: 0,
-		wolves: async () => [{ name: "hal", status: "online" }],
+		wolves: async () => [{ name: "alpha", status: "online" }],
 		startPreview: async () => (c.previews++, { ok: true as const, data: { jobId: "j", kind: "preview" as const, state: "running" as const, startedAt: "t" } }),
 		startConfirm: async () => ({ ok: false as const, reason: "error" as const, message: "unused" }),
 		approve: async () => ({ ok: true as const, data: {} }),
@@ -96,7 +96,7 @@ async function mount(via: "work" | "graph" = "work") {
 	const el = document.createElement("div");
 	document.body.appendChild(el);
 	root = createRoot(el);
-	await act(async () => root!.render(<GraduateButton itemId="work-wolfpack-F1" assignee="hal" via={via} title="Caching" client={c} />));
+	await act(async () => root!.render(<GraduateButton itemId="work-wolfpack-F1" assignee="alpha" via={via} title="Caching" client={c} />));
 	return c;
 }
 const click = (id: string) => act(async () => void q(id)!.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
@@ -110,11 +110,11 @@ describe("GraduateButton", () => {
 		await click("graduate-button");
 		await until("popover", () => q("graduate-popover") !== null);
 		assert.match(q("graduate-popover")!.textContent ?? "", /Explains how lookups are cached\./);
-		assert.equal(q("graduate-more")!.getAttribute("href"), "/work/work-wolfpack-F1?view=graduation&wolf=hal");
+		assert.equal(q("graduate-more")!.getAttribute("href"), "/work/work-wolfpack-F1?view=graduation&wolf=alpha");
 		await click("graduate-confirm");
 		await until("graduated", () => q("graduate-button")?.getAttribute("data-phase") === "graduated");
 		assert.equal(posts[0]?.url, "/api/work/work-wolfpack-F1/graduate-direct");
-		assert.deepEqual(posts[0]?.body, { contributions: PREVIEW.contributions, summary: PREVIEW.summary, via: "graph", wolf: "hal" });
+		assert.deepEqual(posts[0]?.body, { contributions: PREVIEW.contributions, summary: PREVIEW.summary, via: "graph", wolf: "alpha" });
 		assert.deepEqual(signalled, ["work-wolfpack-F1"]);
 		assert.equal(graduateStore.get("work-wolfpack-F1"), undefined);
 		off();

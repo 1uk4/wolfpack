@@ -12,7 +12,7 @@ let items: Map<string, Item>;
 let n: number;
 const add = (o: Item) => {
   const id = `work-${++n}`;
-  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "1uk4", domain: "wolfpack", body: null, partOf: null, ...o });
+  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, ...o });
   return items.get(id)!;
 };
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
@@ -52,8 +52,8 @@ let ext: ReturnType<typeof createTasksExtension>;
 const readBoundTask = (d: string) => readBound({ wolfDen: d, conversationId: 1 });
 const tool = (name: string) => ext.tools!.find((t) => t.name === name)!;
 const run = async (name: string, args: Record<string, unknown> = {}) =>
-  (await tool(name).execute(args, { cwd: den, wolfDen: den, wolfName: "1uk4", conversationId: 1 })).content[0].text;
-const sectionText = (name: string) => ext.sections!.find((s) => s.name === name)!.render({ wolfDen: den, wolfName: "1uk4", conversationId: 1 } as any) as Promise<string>;
+  (await tool(name).execute(args, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 })).content[0].text;
+const sectionText = (name: string) => ext.sections!.find((s) => s.name === name)!.render({ wolfDen: den, wolfName: "howler", conversationId: 1 } as any) as Promise<string>;
 
 beforeEach(() => {
   den = mkdtempSync(join(tmpdir(), "bind-d-"));
@@ -63,7 +63,7 @@ beforeEach(() => {
   vi.stubEnv("WORK_ENDPOINT", "http://127.0.0.1:1");
   vi.stubEnv("WORK_TOKEN", "t");
   vi.stubGlobal("fetch", fetchImpl);
-  ext = createTasksExtension({}, { wolfDen: den, wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {} });
+  ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {} });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -134,25 +134,25 @@ describe("durable task tools: binding", () => {
   });
 
   it("task_create under a feature takes the feature's assignee and says so, even when another is asked for", async () => {
-    const f = add({ kind: "feature", title: "F", assignee: "hal" });
+    const f = add({ kind: "feature", title: "F", assignee: "alpha" });
     const r = await run("task_create", { kind: "task", domain: "wolfpack", title: "T", partOf: f.id, assignee: "sam" });
-    expect(r).toContain("; now assigned to hal");
-    expect(r).toContain("the feature's assignee hal applies, not sam");
-    expect(items.get("work-2")!.assignee).toBe("hal");
+    expect(r).toContain("; now assigned to alpha");
+    expect(r).toContain("the feature's assignee alpha applies, not sam");
+    expect(items.get("work-2")!.assignee).toBe("alpha");
   });
 
   it("task_create for a loose item sends the asked assignee to the hub, and shows a hub refusal as the hub's message", async () => {
-    await run("task_create", { kind: "task", domain: "wolfpack", title: "Loose", assignee: "hal" });
-    expect(items.get("work-1")!.assignee).toBe("hal");
-    const refused = await tool("task_create").execute({ kind: "task", domain: "wolfpack", title: "Refused", assignee: "hal" }, { cwd: den, wolfDen: den, wolfName: "1uk4", conversationId: 1 });
+    await run("task_create", { kind: "task", domain: "wolfpack", title: "Loose", assignee: "alpha" });
+    expect(items.get("work-1")!.assignee).toBe("alpha");
+    const refused = await tool("task_create").execute({ kind: "task", domain: "wolfpack", title: "Refused", assignee: "alpha" }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 });
     expect(refused.isError).toBe(true);
     expect(refused.content[0].text).toBe("Failed to create: a wolf can only create a loose item for itself; only the owner can assign one to another wolf");
   });
 
   it("task_create under another wolf's feature without an assignee says it was assigned, with no override note", async () => {
-    const f = add({ kind: "feature", title: "F", assignee: "hal" });
+    const f = add({ kind: "feature", title: "F", assignee: "alpha" });
     const r = await run("task_create", { kind: "task", domain: "wolfpack", title: "T", partOf: f.id });
-    expect(r).toContain("; now assigned to hal");
+    expect(r).toContain("; now assigned to alpha");
     expect(r).not.toContain("applies, not");
   });
 
@@ -216,10 +216,10 @@ describe("durable task tools: subagent sessions (PI_SUBAGENT_AGENT)", () => {
     expect((await readBoundTask(den))?.taskId).toBe(mine.id);
 
     vi.stubEnv("PI_SUBAGENT_AGENT", "worker");
-    const sub = createTasksExtension({}, { wolfDen: den, wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {} });
+    const sub = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {} });
     const call = async (name: string, args: Record<string, unknown> = {}) =>
-      sub.tools!.find((t) => t.name === name)!.execute(args, { cwd: den, wolfDen: den, wolfName: "1uk4", conversationId: 1 });
-    const section = (name: string) => sub.sections!.find((s) => s.name === name)!.render({ wolfDen: den, wolfName: "1uk4", conversationId: 1 } as any) as Promise<string>;
+      sub.tools!.find((t) => t.name === name)!.execute(args, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 });
+    const section = (name: string) => sub.sections!.find((s) => s.name === name)!.render({ wolfDen: den, wolfName: "howler", conversationId: 1 } as any) as Promise<string>;
 
     expect(await section("active_task")).toBe("");
     expect(await section("task_tools")).not.toContain("Work item binding");
@@ -260,7 +260,7 @@ describe("durable task tools: finishing the last task stays bound until graduate
     expect(await sectionText("active_task")).not.toContain(readyLine);
     expect(await run("task_query", { current: true })).toContain(readyLine);
     // task_done does not ship the feature
-    const again = await tool("task_done").execute({ confirm: false }, { cwd: den, wolfDen: den, wolfName: "1uk4", conversationId: 1 });
+    const again = await tool("task_done").execute({ confirm: false }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 });
     expect(again.isError).toBe(true);
     expect(items.get(f.id)!.stage).not.toBe("shipped");
     // a task added later: the binding stays

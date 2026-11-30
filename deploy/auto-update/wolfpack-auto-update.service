@@ -1,4 +1,4 @@
-# Wolfpack auto-update on sfo-01 (work-wolfpack-qrU6cCO). UNVERIFIED until run on the host (deploy/auto-update/RUNBOOK.md).
+# Wolfpack auto-update on my-hub (work-wolfpack-qrU6cCO). UNVERIFIED until run on the host (deploy/auto-update/RUNBOOK.md).
 # One pass: poll the stable manifest, verify, install via deploy-release.sh, health-check, write the status file. Root: it installs services.
 # Started by wolfpack-auto-update.timer; a manual run is `systemctl start wolfpack-auto-update` (needs WOLFPACK_AUTO_UPDATE=1) or
 # `node /opt/wolfpack-auto-update/auto-update.mjs run --now`.

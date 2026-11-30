@@ -5,7 +5,7 @@
  * goes through the SAME route as every other piece of knowledge: the item's
  * plan, Record, Outcomes and tasks are turned into contributions by the normal
  * distill step (with a short graduation framing in its prompt), shown to the
- * owner as a preview, and only then written to the wolf's inbox. Dewey's sweep
+ * owner as a preview, and only then written to the wolf's inbox. The librarian's sweep
  * routes each one by alias or subject check, like any contribution. There are
  * no owned or special entries.
  *
@@ -316,7 +316,7 @@ export interface PreviewContribution {
   initiative: boolean;
   /** The `- ` lines of its History section (they carry the work id). */
   history: string[];
-  /** The existing entry distill says this is about (a hint for Dewey's subject check). */
+  /** The existing entry distill says this is about (a hint for the librarian's subject check). */
   target?: string;
   /** A standing feature's own entry: stored verbatim, pinned to the item, grouped under the initiative. */
   feature?: boolean;
@@ -589,7 +589,7 @@ export function renderGraduationPreview(p: GraduationPreview): string {
   const rest = p.archive.length - 1;
   out.push(
     "",
-    "Dewey routes each contribution to the entry it is about (or creates one). " +
+    "The librarian routes each contribution to the entry it is about (or creates one). " +
       `Then ${p.kind === "feature" || p.kind === "initiative" ? "it" : "the item"} is marked graduated and archived${rest > 0 ? ` with its ${rest} item(s)` : ""}; history is kept.`,
   );
   return out.join("\n");

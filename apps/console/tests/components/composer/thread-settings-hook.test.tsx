@@ -35,7 +35,7 @@ const flush = () => act(async () => void (await Promise.all([1, 2, 3, 4].map(() 
 async function holder(): Promise<{ get: () => Holder }> {
 	let latest: Holder | null = null;
 	function Probe() {
-		latest = useThreadSettings("1uk4", "home");
+		latest = useThreadSettings("howler", "home");
 		return null;
 	}
 	const root = createRoot(document.body.appendChild(document.createElement("div")));

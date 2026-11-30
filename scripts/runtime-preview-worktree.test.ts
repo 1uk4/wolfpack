@@ -9,7 +9,7 @@ import { runPreview } from "./runtime-preview.mjs";
 // @ts-expect-error plain .mjs script
 import { createSlots } from "./runtime-preview-slots.mjs";
 // @ts-expect-error plain .mjs script
-import { pickerModel } from "./runtime-preview-worktree.mjs";
+import { pickerModel, mergedIntoRefs, collectWorktrees } from "./runtime-preview-worktree.mjs";
 
 const fallbackDir = () => path.join(tmp, "picker-checkout");
 const oldCli = (d: string) => fs.writeFileSync(path.join(d, "packages", "cli", "dist", "commands", "preview.js"), "export async function previewCmd() {}\n"); // the task 1 version
@@ -56,7 +56,7 @@ beforeEach(() => {
 	home = path.join(tmp, "home");
 	fs.mkdirSync(path.join(home, "Library", "LaunchAgents"), { recursive: true });
 	fs.mkdirSync(path.join(ud(), "Wolfpack Console"), { recursive: true });
-	fs.writeFileSync(path.join(ud(), "Wolfpack Console", "console.json"), JSON.stringify({ consoleUrl: "https://sfo-01.example" }));
+	fs.writeFileSync(path.join(ud(), "Wolfpack Console", "console.json"), JSON.stringify({ consoleUrl: "https://my-hub.example" }));
 	main = path.join(tmp, "main");
 	g(tmp, "init", "-q", "-b", "main", main);
 	g(main, "config", "user.email", "t@t");
@@ -113,7 +113,7 @@ const harness = (o: { confirm?: boolean | "none"; pick?: (items: Item[]) => unkn
 		fetchJson: async () => {
 			if (flags.consoleDown) throw new Error("connection refused");
 			if (flags.unpaired) throw new Error("answered 401"); // what the real step does for a non-2xx
-			return { wolves: [{ id: "x", name: "1uk4" }], chats: [] };
+			return { wolves: [{ id: "x", name: "howler" }], chats: [] };
 		},
 		build: (dir: string, b?: { logFile?: string }) => (builds.push({ dir, logFile: b?.logFile }), markBuilt(dir)),
 		health: async () => true,
@@ -325,10 +325,10 @@ describe("worktree preview: the wolves run straight from a built worktree", () =
 		await h.run(["off", "--all"]);
 		expect(h.logs).toContain("restoring stable…");
 		expect(h.logs.join("\n")).not.toContain("wolf session");
-		await h.run(["--wolves", wtA], main, { WOLF_NAME: "1uk4" });
+		await h.run(["--wolves", wtA], main, { WOLF_NAME: "howler" });
 		expect(h.logs.join("\n")).toContain("the wolf session running this command will end");
 		h.logs.length = 0;
-		await h.run(["off", "--all"], main, { WOLF_NAME: "1uk4" });
+		await h.run(["off", "--all"], main, { WOLF_NAME: "howler" });
 		expect(h.logs.join("\n")).toContain("restoring stable: the wolf session running this command will end");
 	});
 
@@ -766,13 +766,13 @@ describe("worktree preview: the wolves run straight from a built worktree", () =
 		it("--console stops the live console but leaves the wolves on the worktree, and the app stays on its own console", async () => {
 			const h = harness();
 			await h.run(["--wolves", wtA]);
-			expect(appUrl()).toBe("https://sfo-01.example"); // starting never points the app
+			expect(appUrl()).toBe("https://my-hub.example"); // starting never points the app
 			h.helper.length = 0;
 			h.asked.length = 0;
 			h.lc.length = 0;
 			expect((await h.run(["off", "--console"])).exitCode).toBe(0);
 			expect(h.asked).toEqual([]); // the flag skips the question
-			expect(appUrl()).toBe("https://sfo-01.example");
+			expect(appUrl()).toBe("https://my-hub.example");
 			expect(h.lc.some((a) => a[0] === "bootout" && a[1].endsWith("com.wolfpack.preview-console"))).toBe(true);
 			expect(h.helper).toEqual([]);
 			expect(fs.readFileSync(plistFile(), "utf8")).toBe(stackPlist(wtA));
@@ -1406,4 +1406,35 @@ describe("wolfpack preview token", () => {
 			srv.close();
 		}
 	}, 30000);
+});
+
+describe("mergedIntoRefs", () => {
+	it("is the origin default branch (else stable), every wolf/* branch and the env extras, without duplicates", () => {
+		expect(mergedIntoRefs({}, {})).toEqual(["stable"]);
+		expect(mergedIntoRefs({}, { originBranch: "main", wolfBranches: ["wolf/acme", "wolf/b"] })).toEqual(["main", "wolf/acme", "wolf/b"]);
+		expect(mergedIntoRefs({ WOLFPACK_PREVIEW_MERGED_INTO: "wolf/acme, release ,," }, { wolfBranches: ["wolf/acme"] })).toEqual(["stable", "wolf/acme", "release"]);
+	});
+});
+
+describe("collectWorktrees merged flag", () => {
+	it("counts a worktree merged into a local wolf/* branch with no configuration", () => {
+		const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rtwt-merged-")));
+		const wt = repo + "--feat";
+		try {
+			const run = (...a: string[]) => g(repo, ...a);
+			run("init", "-q", "-b", "stable");
+			run("config", "user.email", "t@example.invalid");
+			run("config", "user.name", "t");
+			run("commit", "-q", "--allow-empty", "-m", "c1");
+			run("checkout", "-q", "-b", "wolf/acme");
+			run("commit", "-q", "--allow-empty", "-m", "c2");
+			run("checkout", "-q", "stable");
+			run("worktree", "add", "-q", "-b", "feat/x", wt, "wolf/acme");
+			const rows = collectWorktrees({ home: repo, cwd: repo, git: g });
+			expect(rows.find((r: { branch: string }) => r.branch === "feat/x").merged).toBe(true);
+		} finally {
+			fs.rmSync(repo, { recursive: true, force: true });
+			fs.rmSync(wt, { recursive: true, force: true });
+		}
+	});
 });

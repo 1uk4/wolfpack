@@ -102,8 +102,8 @@ const inertSource = () => ({ close() {}, onOpen() {}, onMessage() {}, onError() 
 const realFetch = globalThis.fetch;
 let root: Root | null = null;
 const TID = FIXTURE_THREAD.id;
-const VIZ = vizKey("1uk4", TID);
-const DRAFT = `wolfpack:draft:1uk4:${TID}`;
+const VIZ = vizKey("howler", TID);
+const DRAFT = `wolfpack:draft:howler:${TID}`;
 
 const th = (id: string, status = "idle") => ({ id, title: id, kind: "feature", status });
 let homeStatus = "idle"; // the status the thread list gives this page's thread (needs-you: a pending ask)
@@ -117,8 +117,8 @@ let pagedAsk = false; // the thread has a pending paged ask: the bar fetches it 
 const barFetch = (async (input: RequestInfo | URL) => {
 	const url = String(input);
 	if (url.includes("/api/stt/token")) return new Response(JSON.stringify({ token: "tok" }), { status: 200 });
-	if (lists && url === "/api/wolves") return Response.json({ wolves: [{ name: "1uk4" }] });
-	if (lists && url === "/api/wolves/1uk4/threads") return Response.json({ threads: [th("1uk4/other"), th("1uk4/waiting", "needs-you"), th("1uk4/home", homeStatus)] });
+	if (lists && url === "/api/wolves") return Response.json({ wolves: [{ name: "howler" }] });
+	if (lists && url === "/api/wolves/howler/threads") return Response.json({ threads: [th("howler/other"), th("howler/waiting", "needs-you"), th("howler/home", homeStatus)] });
 	if (lists && url === "/api/needs-you") return Response.json({ items: [] });
 	if (pagedAsk && /\/threads\/home\?limit=/.test(url)) return Response.json({ messages: [], pendingCards: [{ callId: "call-ask", threadId: TID, card: PAGED_ASK, raisedAt: "2026-11-09T00:00:00Z" }] });
 	return new Response("{}", { status: 404 });
@@ -141,14 +141,14 @@ async function mount(opts: { chat?: boolean; start?: string; ask?: boolean } = {
 	root = createRoot(host);
 	await act(async () => {
 		root!.render(
-			<FakeNav start={opts.start ?? "/wolf/1uk4/thread/home"}>
+			<FakeNav start={opts.start ?? "/wolf/howler/thread/home"}>
 				<ServerEventsProvider connect={() => ({ close() {}, onOpen() {}, onEvent() {} })}>
 					<AttachedThreadProvider>
 						<ChatBar />
 						<Probe />
 						<MemoryEventsProvider connect={inertSource}>
 							<Gate>
-								{opts.chat === false ? null : <ThreadChat wolf="1uk4" slug="home" threadId={TID} title="Home" initialMessages={threadMessagesToNative(detail.messages)} initialCards={cardsOfThread(detail)} />}
+								{opts.chat === false ? null : <ThreadChat wolf="howler" slug="home" threadId={TID} title="Home" initialMessages={threadMessagesToNative(detail.messages)} initialCards={cardsOfThread(detail)} />}
 							</Gate>
 						</MemoryEventsProvider>
 					</AttachedThreadProvider>
@@ -168,7 +168,7 @@ const typeIn = (el: HTMLTextAreaElement, v: string) =>
 		const k = Object.keys(el).find((x) => x.startsWith("__reactProps$"))!;
 		(el as any)[k].onChange({ target: el, currentTarget: el });
 	});
-const openKb = () => act(async () => vs.openView("1uk4", TID, { kind: "kb", id: "e1" }));
+const openKb = () => act(async () => vs.openView("howler", TID, { kind: "kb", id: "e1" }));
 const mainHidden = () => (q('[data-testid="thread-main"]')!.getAttribute("class") ?? "").split(" ").includes("hidden");
 
 after(() => {
@@ -217,7 +217,7 @@ describe("thread visualization mode", () => {
 	});
 
 	it("reading a thread's choice deletes the old wolf-prefixed key without migrating it", async () => {
-		const OLD = `wolfpack:viz:1uk4:${TID}`;
+		const OLD = `wolfpack:viz:howler:${TID}`;
 		store.set(OLD, "1");
 		await mount();
 		assert.equal(store.has(OLD), false);
@@ -271,11 +271,11 @@ describe("thread visualization mode", () => {
 	});
 
 	it("arriving on ?view=frame:<path> turns the mode on, a work or kb ?view= key leaves it off, and leaving the mode is not undone", async () => {
-		await mount({ start: "/wolf/1uk4/thread/home?view=frame%3Aa.html" });
+		await mount({ start: "/wolf/howler/thread/home?view=frame%3Aa.html" });
 		await settle(60);
 		assert.equal(store.get(VIZ), "1");
 		assert.equal(mainHidden(), true);
-		await act(async () => vs.closeViewer("1uk4", TID));
+		await act(async () => vs.closeViewer("howler", TID));
 		await settle(60);
 		assert.equal(store.get(VIZ), undefined, "later renders do not re-enable it");
 		assert.equal(mainHidden(), false);
@@ -285,7 +285,7 @@ describe("thread visualization mode", () => {
 		vs.resetViewerCache();
 		document.body.innerHTML = "";
 		for (const key of ["work%3Ax", "kb%3Ae1"]) {
-			await mount({ start: `/wolf/1uk4/thread/home?view=${key}` });
+			await mount({ start: `/wolf/howler/thread/home?view=${key}` });
 			await settle(60);
 			assert.equal(store.get(VIZ), undefined, key);
 			assert.equal(mainHidden(), false, key);
@@ -302,7 +302,7 @@ describe("thread visualization mode", () => {
 		await openKb();
 		await click(q('[data-testid="viz-toggle"]')!);
 		await settle(60);
-		await act(async () => vs.closeViewer("1uk4", TID));
+		await act(async () => vs.closeViewer("howler", TID));
 		await settle(60);
 		assert.equal(mainHidden(), false);
 		assert.equal(store.get(VIZ), undefined);
@@ -354,12 +354,12 @@ describe("thread visualization mode", () => {
 		afterEach(() => void ((lists = false), Object.assign(BAR_EXTRAS, saved)));
 
 		it("a bar attached to another thread keeps its needs-you badge and switcher while viz is on for this one", async () => {
-			store.set(ATTACHED_KEY, JSON.stringify({ wolf: "1uk4", slug: "other", threadId: "1uk4/other" }));
+			store.set(ATTACHED_KEY, JSON.stringify({ wolf: "howler", slug: "other", threadId: "howler/other" }));
 			await mount({ chat: false, start: "/kb" }); // a page that is not a thread page, so the bar shows for its own target
-			await act(async () => setVizActive({ wolf: "1uk4", threadId: TID }));
+			await act(async () => setVizActive({ wolf: "howler", threadId: TID }));
 			await settle(80);
 			assert.ok(q('[data-testid="chat-bar"]'), "the bar shows for its own target");
-			assert.equal(q('[data-testid="chat-bar-needs-you"]')?.getAttribute("data-thread"), "1uk4/waiting");
+			assert.equal(q('[data-testid="chat-bar-needs-you"]')?.getAttribute("data-thread"), "howler/waiting");
 			await click(q('[data-testid="chat-bar-chip"]')!);
 			assert.ok(q('[data-testid="den-sheet"]'), "the switcher opens");
 		});
@@ -388,13 +388,13 @@ describe("thread visualization mode", () => {
 });
 
 describe("automatic docking: one composer on a thread page", () => {
-	const OTHER = { wolf: "1uk4", slug: "other", threadId: "1uk4/other" };
+	const OTHER = { wolf: "howler", slug: "other", threadId: "howler/other" };
 	const composers = () => document.querySelectorAll('[data-testid="composer"]').length;
 	beforeEach(() => void (lists = true));
 	afterEach(() => void (lists = false));
 
 	it("attached == the page's thread: the bar is docked into the page, the only composer, no pill", async () => {
-		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "1uk4", slug: "home", threadId: TID }));
+		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "howler", slug: "home", threadId: TID }));
 		await mount();
 		assert.equal(composers(), 1);
 		assert.ok(q('[data-testid="thread-main"] [data-testid="chat-bar"] [data-testid="composer"]'), "the docked bar, inside the thread's chat panel");
@@ -408,7 +408,7 @@ describe("automatic docking: one composer on a thread page", () => {
 		assert.equal(composers(), 1);
 		assert.ok(q('[data-testid="chat-bar"] [data-testid="composer"]'), "the bar's composer is the one");
 		assert.equal(q('[data-testid="thread-composer-card"]'), null);
-		assert.equal(q('[data-testid="chat-bar-swap"]')!.getAttribute("aria-label"), "Swap to 1uk4/home");
+		assert.equal(q('[data-testid="chat-bar-swap"]')!.getAttribute("aria-label"), "Swap to howler/home");
 	});
 
 	it("swapping attaches the page's thread and docks: still one composer, now the page's; the other thread's draft stays with it", async () => {
@@ -422,7 +422,7 @@ describe("automatic docking: one composer on a thread page", () => {
 		assert.ok(q('[data-testid="thread-main"] [data-testid="composer"]'), "docked into the page");
 
 		assert.equal((q('[data-testid="thread-main"] textarea') as HTMLTextAreaElement).value, "", "the page's own draft is its own");
-		assert.equal(store.get("wolfpack:draft:1uk4:1uk4/other"), "for other", "the other thread's draft stays with it");
+		assert.equal(store.get("wolfpack:draft:howler:howler/other"), "for other", "the other thread's draft stays with it");
 	});
 
 	it("the page's thread waits on the owner: its ask sheet is hidden under the bar, so the pill turns amber (Answer); swapping docks and shows the sheet", async () => {
@@ -432,7 +432,7 @@ describe("automatic docking: one composer on a thread page", () => {
 		assert.equal(q('[data-testid="thread-main"] [data-testid="ask-sheet"]'), null, "hidden while the bar floats over the page");
 		const pill = q('[data-testid="chat-bar-swap"]')!;
 		assert.equal(pill.getAttribute("data-needs-you"), "true");
-		assert.equal(pill.getAttribute("aria-label"), "Answer 1uk4/home");
+		assert.equal(pill.getAttribute("aria-label"), "Answer howler/home");
 		await click(pill);
 		await settle(80);
 		assert.equal(JSON.parse(store.get(ATTACHED_KEY)!).threadId, TID);
@@ -446,11 +446,11 @@ describe("automatic docking: one composer on a thread page", () => {
 		await mount({ ask: true }); // homeStatus stays idle: a stale list
 		const pill = q('[data-testid="chat-bar-swap"]')!;
 		assert.equal(pill.getAttribute("data-needs-you"), "true");
-		assert.equal(pill.getAttribute("aria-label"), "Answer 1uk4/home");
+		assert.equal(pill.getAttribute("aria-label"), "Answer howler/home");
 	});
 
 	it("a draft typed in the docked bar inside the debounce window survives the chat moving to another thread and back", async () => {
-		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "1uk4", slug: "home", threadId: TID }));
+		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "howler", slug: "home", threadId: TID }));
 		await mount();
 		await typeIn(q('[data-testid="thread-main"] textarea') as HTMLTextAreaElement, "typed just before");
 		await act(async () => attachApi!.attach(OTHER)); // well inside the 300ms debounce
@@ -463,7 +463,7 @@ describe("automatic docking: one composer on a thread page", () => {
 
 	it("a deeper path under the thread page has no pill, so it must not hide the page composer either", async () => {
 		store.set(ATTACHED_KEY, JSON.stringify(OTHER));
-		await mount({ start: "/wolf/1uk4/thread/home/files" });
+		await mount({ start: "/wolf/howler/thread/home/files" });
 		assert.equal(q('[data-testid="chat-bar-swap"]'), null);
 		assert.ok(q('[data-testid="thread-composer-card"]'), "the page composer stays");
 	});

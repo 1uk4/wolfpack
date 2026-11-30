@@ -14,7 +14,7 @@
  *
  * This arm is the ONLY writer of ~/.wolfpack/domains.yaml. `domain add` records
  * intent and scaffolds the hub copy; `wolfpack sync` / redeploy makes it live
- * on Dewey + subscribers.
+ * on the librarian + subscribers.
  */
 
 import fs from "node:fs";
@@ -228,7 +228,7 @@ async function domainAdd(name: string | undefined, opts: DomainOpts): Promise<vo
   }
 
   // Scaffold the hub-side KB base folder so the domain is immediately visible
-  // to `domain list`. Authoritative provisioning (Dewey host) happens on
+  // to `domain list`. Authoritative provisioning (the librarian host) happens on
   // deploy/sync; the hub link distributes the KB.
   scaffoldDomainFolder(name, entry);
 
@@ -381,10 +381,10 @@ function scaffoldDomainFolder(name: string, entry: DomainEntry): void {
       indexPath,
       `# ${entry.label} — knowledge index\n\n` +
         `${entry.description || ""}\n\n` +
-        `_No entries yet. Dewey populates this on sweep._\n`,
+        `_No entries yet. The librarian populates this on sweep._\n`,
     );
   }
-  // Keep a deployed copy of the full registry at the KB base root (Dewey reads
+  // Keep a deployed copy of the full registry at the KB base root (the librarian reads
   // it to validate classification). Not inside any domain folder → never
   // mirrored to wolves.
   const reg = loadRegistry();

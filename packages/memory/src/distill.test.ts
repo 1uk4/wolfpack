@@ -204,15 +204,15 @@ describe("promoteTopics domain mapping (work-wolfpack-0BdguCL)", () => {
     expect(await run("fitness", { allowedDomains: [] })).toBe("wolfpack");
   });
   it("falls back to WOLF_DOMAINS when allowedDomains is omitted", async () => {
-    vi.stubEnv("WOLF_DOMAINS", "personal,snapjack");
+    vi.stubEnv("WOLF_DOMAINS", "personal,acme");
     expect(await run("fitness")).toBe("personal");
   });
   it("a wrong WOLF_DOMAINS never overrides an explicit allowedDomains", async () => {
-    vi.stubEnv("WOLF_DOMAINS", "snapjack");
+    vi.stubEnv("WOLF_DOMAINS", "acme");
     expect(await run("fitness", { allowedDomains: ["personal"] })).toBe("personal");
   });
   it("an explicit env wins over process.env when allowedDomains is omitted", async () => {
-    vi.stubEnv("WOLF_DOMAINS", "snapjack");
+    vi.stubEnv("WOLF_DOMAINS", "acme");
     expect(await run("fitness", { env: { WOLF_DOMAINS: "personal" } })).toBe("personal");
   });
   it("the no-list warning goes through onProgress, once", async () => {
@@ -228,7 +228,7 @@ describe("promoteTopics domain mapping (work-wolfpack-0BdguCL)", () => {
     expect(envDomains({ WOLF_DOMAINS: " a , b ,," })).toEqual(["a", "b"]);
   });
   it("a topic with no domain and an unsubscribed default gets the first subscribed domain", async () => {
-    expect(await run(undefined, { allowedDomains: ["snapjack", "personal"] })).toBe("snapjack");
+    expect(await run(undefined, { allowedDomains: ["acme", "personal"] })).toBe("acme");
   });
   it("default differs from the allowed list: tag and default both unsubscribed -> first allowed", async () => {
     expect(await run("memory", { defaultDomain: "tooling", allowedDomains: ["personal"] })).toBe("personal");

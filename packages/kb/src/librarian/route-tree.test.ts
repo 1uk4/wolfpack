@@ -129,7 +129,7 @@ describe("routeByTree — deterministic tree-descent router", () => {
 
   it("respects domain boundaries", () => {
     const wpRoot = mkSection("sec-wp-000001", "wolfpack", null, 0, [1, 0, 0]);
-    const sjRoot = mkSection("sec-sj-000001", "snapjack", null, 0, [1, 0, 0]);
+    const sjRoot = mkSection("sec-sj-000001", "acme", null, 0, [1, 0, 0]);
     
     const sections = [wpRoot, sjRoot];
     const vec = mkVec([1, 0, 0]);
@@ -138,8 +138,8 @@ describe("routeByTree — deterministic tree-descent router", () => {
     const wpResult = routeByTree(vec, "wolfpack", sections, []);
     expect(wpResult.section).toBe("sec-wp-000001" as SectionId);
     
-    // Should route to snapjack section
-    const sjResult = routeByTree(vec, "snapjack", sections, []);
+    // Should route to acme section
+    const sjResult = routeByTree(vec, "acme", sections, []);
     expect(sjResult.section).toBe("sec-sj-000001" as SectionId);
   });
 });

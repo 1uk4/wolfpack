@@ -27,7 +27,8 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 const KB_BASE = process.env.KB_BASE || join(process.env.HOME, "wolves", "knowledge", "base");
-const KB_DEN_LOCAL = process.env.KB_DEN_LOCAL || join(process.env.HOME, "wolves", "local", "dewey", "kb");
+const KB_DEN_LOCAL = process.env.KB_DEN_LOCAL;
+if (!KB_DEN_LOCAL) { console.error("kb-health: set KB_DEN_LOCAL to the librarian den kb directory"); process.exit(1); }
 const SECTIONS_FILE = join(KB_DEN_LOCAL, "sections", "_sections.json");
 const OUT = process.env.OUT || join(KB_BASE, "maps");
 

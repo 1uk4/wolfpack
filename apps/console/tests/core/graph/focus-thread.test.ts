@@ -20,6 +20,6 @@ describe("which graph node the Focus thread button flies to", () => {
 
 describe("the graph link that focuses a thread from another page", () => {
 	it("carries the wolf and thread id in the focusThread param", () => {
-		assert.equal(focusThreadHref({ wolf: "1uk4", threadId: "1uk4/feat-a" }), "/graph?focusThread=1uk4%2F1uk4%2Ffeat-a");
+		assert.equal(focusThreadHref({ wolf: "howler", threadId: "howler/feat-a" }), "/graph?focusThread=howler%2Fhowler%2Ffeat-a");
 	});
 });

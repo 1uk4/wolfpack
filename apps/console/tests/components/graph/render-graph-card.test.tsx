@@ -24,7 +24,7 @@ const graph: KbGraph = {
 		{ id: "ent:e2", kind: "entry", label: "Entry two", depth: 2, domain: "wolfpack" },
 		{ id: "work:w1", kind: "work", label: "Feature", depth: 3, domain: "wolfpack", stage: "in_build" },
 		{ id: "work:w2", kind: "work", label: "Task", depth: 3, domain: "wolfpack", stage: "plan" },
-		{ id: "den:hal:t", kind: "den-topic", label: "Topic", depth: 4, wolf: "hal", summary: "private notes" },
+		{ id: "den:alpha:t", kind: "den-topic", label: "Topic", depth: 4, wolf: "alpha", summary: "private notes" },
 	],
 	edges: [
 		{ source: "sec:arch", target: "ent:e1", kind: "hierarchy" },
@@ -72,8 +72,8 @@ describe("GraphCard", () => {
 	});
 
 	it("den topic: minimal — wolf and summary only", () => {
-		const h = html("den:hal:t");
-		assert.ok(h.includes("hal") && h.includes("private notes"));
+		const h = html("den:alpha:t");
+		assert.ok(h.includes("alpha") && h.includes("private notes"));
 		assert.ok(!h.includes(">Open<") && !h.includes(">Focus<"));
 	});
 

@@ -104,7 +104,7 @@ export interface ReleaseItem {
  * Files that cannot change a shipped artifact: CI config and scripts, tests, test/turbo config, the CLI and auto-tagger
  * (no component bundles them: nothing depends on @wolfpack/cli and the release build stages only the wolfd closure).
  * Docs need no rule here: computeAffected already ignores them. Lockfiles, root package.json/tsconfig, workspace config,
- * build/release recipes (scripts/release-*, scripts/build-*, infra/release/**) mark everything.
+ * build/release recipes (scripts/release-*, scripts/build-*, deploy/release/**) mark everything.
  * CI keeps using the unfiltered computeAffected.
  */
 const NOT_SHIPPED = [
@@ -118,10 +118,10 @@ const NOT_SHIPPED = [
 ];
 
 /** Build and release recipes: computeAffected ignores them, but a change can alter every artifact. */
-const REBUILDS_ALL = [/^scripts\/(release|build)-[^/]*$/, /^infra\/release\//];
+const REBUILDS_ALL = [/^scripts\/(release|build)-[^/]*$/, /^deploy\/release\//];
 
 /**
- * Non-code runtime assets a package ships (read relative to dist; infra/release/Dockerfile copies package.json "files").
+ * Non-code runtime assets a package ships (read relative to dist; deploy/release/Dockerfile copies package.json "files").
  * computeAffected ignores *.md, so each is reported as a change to its package's package.json: the package and its
  * dependents tag. Only @wolfpack/agents lists such dirs.
  */

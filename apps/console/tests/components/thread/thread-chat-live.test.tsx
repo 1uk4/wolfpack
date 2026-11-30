@@ -99,7 +99,7 @@ let posts: string[] = [];
 
 function routeFetch(client: ServerTurnClient): typeof fetch {
 	const api = createThreadApi(() => client);
-	const ref = { wolf: "1uk4", slug: "home" };
+	const ref = { wolf: "howler", slug: "home" };
 	return (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = new URL(String(input), "http://t");
 		if (init?.method === "POST") posts.push(url.pathname);
@@ -138,7 +138,7 @@ async function mount(client: ServerTurnClient, opts: { initialBound?: string; ho
 				<>
 					<ServerEventsProvider connect={eventsSource}>
 						<MemoryEventsProvider connect={inertSource}>
-							<ThreadChat wolf="1uk4" slug="home" threadId={FIXTURE_THREAD.id} title="Home" initialMessages={threadMessagesToNative(detail.messages)} initialCards={cardsOfThread(detail)} {...(opts.initialBound ? { initialBound: opts.initialBound } : {})} />
+							<ThreadChat wolf="howler" slug="home" threadId={FIXTURE_THREAD.id} title="Home" initialMessages={threadMessagesToNative(detail.messages)} initialCards={cardsOfThread(detail)} {...(opts.initialBound ? { initialBound: opts.initialBound } : {})} />
 						</MemoryEventsProvider>
 					</ServerEventsProvider>
 				</>
@@ -148,7 +148,7 @@ async function mount(client: ServerTurnClient, opts: { initialBound?: string; ho
 }
 
 const settle = (ms = 40) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
-const busy = (threadId = FIXTURE_THREAD.id) => act(async () => frames.get("needs-you-changed")!(JSON.stringify({ wolf: "1uk4", threadId, kind: "status", status: "busy" })));
+const busy = (threadId = FIXTURE_THREAD.id) => act(async () => frames.get("needs-you-changed")!(JSON.stringify({ wolf: "howler", threadId, kind: "status", status: "busy" })));
 const text = () => document.body.textContent ?? "";
 const q = (sel: string) => document.querySelector(sel) as HTMLElement | null;
 
@@ -229,7 +229,7 @@ describe("ThreadChat follows a server-started turn", () => {
 		const client = new ServerTurnClient();
 		await mount(client);
 		client.push({ type: "turn-start" });
-		await busy("1uk4/other");
+		await busy("howler/other");
 		await settle();
 		assert.equal(client.watches, 0);
 	});
@@ -238,7 +238,7 @@ describe("ThreadChat follows a server-started turn", () => {
 		const client = new ServerTurnClient();
 		await mount(client);
 		assert.equal(q('[data-testid="thread-closed"]'), null);
-		await act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf: "1uk4", thread: { id: FIXTURE_THREAD.id, title: "Home", closed: true, closedReason: "This feature has graduated." } })));
+		await act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf: "howler", thread: { id: FIXTURE_THREAD.id, title: "Home", closed: true, closedReason: "This feature has graduated." } })));
 		await settle();
 		assert.match(q('[data-testid="thread-closed"]')!.textContent ?? "", /This feature has graduated\./);
 	});
@@ -247,7 +247,7 @@ describe("ThreadChat follows a server-started turn", () => {
 		const client = new ServerTurnClient();
 		await mount(client);
 		const closed = (wolf: string, id: string) => act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf, thread: { id, title: "x", closed: true, closedReason: "gone" } })));
-		await closed("1uk4", "1uk4/other");
+		await closed("howler", "howler/other");
 		await closed("other-wolf", FIXTURE_THREAD.id);
 		await settle();
 		assert.equal(q('[data-testid="thread-closed"]'), null);
@@ -260,13 +260,13 @@ describe("ThreadChat follows a server-started turn", () => {
 		client.push({ type: "turn-start" });
 		await busy();
 		await settle();
-		await act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf: "1uk4", thread: { id: FIXTURE_THREAD.id, title: "Home", closed: true, closedReason: "gone" } })));
+		await act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf: "howler", thread: { id: FIXTURE_THREAD.id, title: "Home", closed: true, closedReason: "gone" } })));
 		await settle();
 		assert.equal(q('[data-testid="thread-composer-card"]'), null);
 		const stop = q('[data-testid="thread-closed-stop"]')!;
 		assert.ok(stop, "Stop stays reachable");
 		await act(async () => void (stop as any)[Object.keys(stop).find((k) => k.startsWith("__reactProps$"))!].onClick());
-		assert.deepEqual(posts, ["/api/wolves/1uk4/threads/home/abort"]);
+		assert.deepEqual(posts, ["/api/wolves/howler/threads/home/abort"]);
 	});
 });
 
@@ -299,12 +299,12 @@ describe("ThreadChat send button", () => {
 			startPreview: async () => ({ ok: true as const, data: { jobId: "j", kind: "preview" as const, state: "running" as const, startedAt: "t" } }),
 			status: async () => ({ ok: true as const, data: { state: "preview_ready" as const, preview } }),
 			startConfirm: () => never,
-			wolves: async () => [{ name: "1uk4", status: "online" }],
+			wolves: async () => [{ name: "howler", status: "online" }],
 		} as never;
 		await mount(new ServerTurnClient(), { initialBound: "work-wolfpack-F1" });
 		await typeHi();
 		assert.equal(sendButton().disabled, false);
-		await graduateStore.startPreview(client, { id: "work-wolfpack-F1", title: "T" }, "1uk4");
+		await graduateStore.startPreview(client, { id: "work-wolfpack-F1", title: "T" }, "howler");
 		await settle(100);
 		void graduateStore.confirm(client, "work-wolfpack-F1");
 		await settle();

@@ -18,7 +18,7 @@ import { hubRoots } from "./layout.js";
 export const SNAPSHOT_MANIFEST = "snapshot-manifest.json";
 export const DEV_MARKER = "DEV-SNAPSHOT";
 
-/** Remote locations on a wolfpack host (see ops.md). `kb/base/domains` is a symlink there; the trailing slash makes rsync follow it. */
+/** Remote locations on a wolfpack host (see your ops notes). `kb/base/domains` is a symlink there; the trailing slash makes rsync follow it. */
 export const REMOTE_KB_DOMAINS = "/var/wolfpack/kb/base/domains/";
 export const REMOTE_LEDGER = "/var/wolfpack/kb/work/ledger/work-events.jsonl";
 

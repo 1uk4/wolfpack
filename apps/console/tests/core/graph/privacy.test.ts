@@ -13,8 +13,8 @@ describe("private view redaction", () => {
 		assert.equal(redact(undefined, true), undefined);
 	});
 	it("redactLines drops every line when private: no dots, no characters", () => {
-		assert.deepEqual(redactLines(["Pure Poker", "app"], true), []);
-		assert.deepEqual(redactLines(["Pure Poker"], false), ["Pure Poker"]);
+		assert.deepEqual(redactLines(["Acme Cards", "app"], true), []);
+		assert.deepEqual(redactLines(["Acme Cards"], false), ["Acme Cards"]);
 	});
 	it("redactCard empties the title and drops summary, domain, section and links, but keeps kind, stage and wolf", () => {
 		const card = {
@@ -25,7 +25,7 @@ describe("private view redaction", () => {
 			domain: { name: "personal", label: "Personal" },
 			section: { id: "s", label: "Taxes" },
 			stage: "doing",
-			wolf: "hal",
+			wolf: "alpha",
 			parent: { id: "p", label: "Parent title" },
 			dependencies: [{ id: "d", label: "Dep title" }],
 			openHref: "/work/x",
@@ -38,25 +38,25 @@ describe("private view redaction", () => {
 		assert.equal(r.parent, null);
 		assert.deepEqual(r.dependencies, []);
 		assert.equal(r.openHref, undefined);
-		assert.deepEqual([r.kind, r.stage, r.wolf], ["work", "doing", "hal"]);
+		assert.deepEqual([r.kind, r.stage, r.wolf], ["work", "doing", "alpha"]);
 		assert.equal(redactCard(card as never, false), card);
 	});
 	it("the feed keeps the wolf and verb but drops the target title in private", () => {
-		const e = { id: "1", at: 1, verb: "kb-read", actor: { wolf: "hal" }, target: { kind: "kb-entry", id: "kb-x", title: "Tax notes" } };
+		const e = { id: "1", at: 1, verb: "kb-read", actor: { wolf: "alpha" }, target: { kind: "kb-entry", id: "kb-x", title: "Tax notes" } };
 		assert.equal(formatFeed([e] as never, { private: true })[0]!.text.includes("Tax notes"), false);
 		assert.equal(formatFeed([e] as never, { private: false })[0]!.text.includes("Tax notes"), true);
 	});
 	it("overlay cards show a wolf's name but drop thread titles and the lines that would carry them", () => {
 		const o = new LiveOverlay(() => {});
 		o.setPrivate(true);
-		const item = { kind: "thread", key: "hal/t1", wolf: "hal", threadId: "t1", label: "Plan my divorce", x: 0, y: 0, r: 1, alpha: 1, needsYou: false, online: true, color: "#fff" };
+		const item = { kind: "thread", key: "alpha/t1", wolf: "alpha", threadId: "t1", label: "Plan my divorce", x: 0, y: 0, r: 1, alpha: 1, needsYou: false, online: true, color: "#fff" };
 		const card = o.cardFor({ item, sx: 0, sy: 0 } as never);
 		assert.equal(card.title, "");
-		assert.ok(card.lines.includes("Wolf: hal"));
+		assert.ok(card.lines.includes("Wolf: alpha"));
 		const f = o.cardFor({ item: { ...item, kind: "feature", nodeLabel: "Secret item" }, sx: 0, sy: 0 } as never);
 		assert.equal(f.lines.some((l: string) => /Secret|Work item|•/.test(l)), false);
-		const wolf = o.cardFor({ item: { ...item, kind: "wolf", label: "hal" }, sx: 0, sy: 0 } as never);
-		assert.equal(wolf.title, "hal");
+		const wolf = o.cardFor({ item: { ...item, kind: "wolf", label: "alpha" }, sx: 0, sy: 0 } as never);
+		assert.equal(wolf.title, "alpha");
 	});
 });
 

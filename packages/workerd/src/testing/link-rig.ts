@@ -48,7 +48,7 @@ export interface LinkRig {
   restartWorkerd(): Promise<void>;
   /** Where workerd mirrors the hub KB. */
   kbMirrorDir: string;
-  /** Write a file into the hub's KB domain folder like Dewey does (backdated), then scan so it becomes a revision. */
+  /** Write a file into the hub's KB domain folder like the librarian does (backdated), then scan so it becomes a revision. */
   kbWrite(domain: string, path: string, text: string): Promise<void>;
   kbRemove(domain: string, path: string): Promise<void>;
   /** Operator: set the registry's granted domains for a wolf. */

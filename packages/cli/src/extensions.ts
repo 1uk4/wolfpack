@@ -123,7 +123,7 @@ export function isLibrarian(keys: string[]): boolean {
 /**
  * Full librarian detection: either the `kb` marker key (used by
  * non-pi-durable wolves) OR a pi-durable wolf whose memory extension declares
- * librarian mode in-config (dewey's pattern since the Oct 2026 migration).
+ * librarian mode in-config (librarian's pattern since the Oct 2026 migration).
  *
  * Must match the harness's runtime check (`config.memory?.librarian === true`
  * in createWolfHarness) so sync ships the KB CLI to every wolf that runs the

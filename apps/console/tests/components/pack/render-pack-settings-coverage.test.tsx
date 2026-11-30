@@ -16,7 +16,7 @@ import { AppBridgeContext, type AppBridge } from "../../../components/settings/a
 const { RouterStub } = await import("../../helpers/router-stub.tsx");
 
 const noCall = (async () => new Response("{}")) as typeof fetch;
-const machine = { hostId: "mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: "PK", slots: [], wolves: [{ name: "hal", transport: "subscription" as const }] };
+const machine = { hostId: "mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: "PK", slots: [], wolves: [{ name: "alpha", transport: "subscription" as const }] };
 const mac = { resetAppUi: async () => ({ ok: true }) } as unknown as AppBridge;
 
 describe("every former Settings tab has a Pack home", () => {
@@ -43,7 +43,7 @@ describe("every former Settings tab has a Pack home", () => {
 	});
 
 	it("Prompts: the wolf's prompts graph", () => {
-		const prompts = renderToStaticMarkup(<RouterStub path="/pack/wolves/mac/hal/prompts"><WolfDetail machine={machine} wolf={machine.wolves[0]!} catalog={[]} reach={{ relay: false, machine: "Mac" }} call={noCall} /></RouterStub>);
+		const prompts = renderToStaticMarkup(<RouterStub path="/pack/wolves/mac/alpha/prompts"><WolfDetail machine={machine} wolf={machine.wolves[0]!} catalog={[]} reach={{ relay: false, machine: "Mac" }} call={noCall} /></RouterStub>);
 		assert.match(prompts, /data-testid="wolf-prompts"/);
 	});
 

@@ -2,19 +2,19 @@
  * End-to-end sandbox acceptance for "Durable memory embedding" (feature work-wolfpack-4WHYc9m).
  *
  * One scenario, driven through the public surfaces (/v1 HTTP, the client SDK, task tools called by the scripted
- * model) against a sandboxed durable wolf named 1uk4. A fake "live" tree (ledger with a feature + task, ops inbox,
+ * model) against a sandboxed durable wolf named howler. A fake "live" tree (ledger with a feature + task, ops inbox,
  * KB_BASE with 2 domains, den) is hashed, snapshotted with takeSnapshot (what `wolfpack sandbox snapshot` calls) into
  * a dev root, and the wolf is booted on that root.
  *
  * Done-when -> assertion (search the marker in the scenario below):
- *   [D1] home talk lands in dev den topics ........ observation_captured (threadId 1uk4/home) + consolidate -> session
+ *   [D1] home talk lands in dev den topics ........ observation_captured (threadId howler/home) + consolidate -> session
  *                                                    topic file under <dev>/den/.memory/sessions, promote -> den topic
  *   [D2] bound conversation -> snapshot Record ..... bound via the scripted `task_bind` tool call; the feature (the task's
  *                                                    parent) read back from the snapshot work server has both MARK_BOUND and MARK_FORK
  *                                                    in its Record; the subagent's MARK_SUB is nowhere
  *   [D3] consolidate and promote are API actions ... POST .../memory/consolidate -> 200 counts; promote -> 202 jobId,
  *                                                    promote_finished carries the same jobId; contribution files land
- *                                                    in <dev>/ops/inbox/1uk4
+ *                                                    in <dev>/ops/inbox/howler
  *   [D4] memory events stream ...................... client.watchMemory: observation_captured (den + work targets,
  *                                                    domains), topic_consolidated, promote_started,
  *                                                    contribution_emitted, promote_finished, in order; metadata only
@@ -123,15 +123,15 @@ async function buildLive(): Promise<Live> {
   const http = async (body: unknown) =>
     (await (await fetch(`${srv.url}/work`, { method: "POST", headers: { "Content-Type": "application/json", "X-API-Key": "live-fixture" }, body: JSON.stringify(body) })).json()) as { id: string };
   const feature = await http({ kind: "feature", domain: "wolfpack", title: "acceptance feature", assignee: "owner" });
-  const task = await http({ kind: "task", domain: "wolfpack", title: "acceptance task", assignee: "1uk4", successCriteria: "ok", partOf: feature.id });
+  const task = await http({ kind: "task", domain: "wolfpack", title: "acceptance task", assignee: "howler", successCriteria: "ok", partOf: feature.id });
   await srv.close();
-  mkdirSync(join(root, "ops", "inbox", "1uk4"), { recursive: true });
-  writeFileSync(join(root, "ops", "inbox", "1uk4", "old.md"), "an existing live contribution\n");
+  mkdirSync(join(root, "ops", "inbox", "howler"), { recursive: true });
+  writeFileSync(join(root, "ops", "inbox", "howler", "old.md"), "an existing live contribution\n");
   mkdirSync(join(root, "den", "kb"), { recursive: true });
   writeFileSync(join(root, "den", "notes.md"), "live den note\n");
   const kb = join(root, "kb");
-  writeFileSync(join(mkdirSync(kb, { recursive: true }) ?? kb, "domains.yaml"), "domains:\n  wolfpack:\n    label: Wolfpack\n    description: The wolf system\n  snapjack:\n    label: Snapjack\n    description: The sports app\n");
-  for (const d of ["wolfpack", "snapjack"]) {
+  writeFileSync(join(mkdirSync(kb, { recursive: true }) ?? kb, "domains.yaml"), "domains:\n  wolfpack:\n    label: Wolfpack\n    description: The wolf system\n  acme:\n    label: Acme\n    description: The sports app\n");
+  for (const d of ["wolfpack", "acme"]) {
     mkdirSync(join(kb, "domains", d, "entries"), { recursive: true });
     writeFileSync(join(kb, "domains", d, "INDEX.md"), `# ${d}\n`);
   }
@@ -164,7 +164,7 @@ async function runOn(conv: { submit: Function; waitForIdle: Function }, text: st
 }
 const types = (evs: MemoryEvent[]) => evs.map((e) => e.type);
 const post = (t: TestWolf, action: "consolidate" | "promote") =>
-  fetch(`${t.url}/v1/wolves/1uk4/memory/${action}`, { method: "POST", headers: { "X-Protocol-Version": String(PROTOCOL_VERSION) } });
+  fetch(`${t.url}/v1/wolves/howler/memory/${action}`, { method: "POST", headers: { "X-Protocol-Version": String(PROTOCOL_VERSION) } });
 /** consolidate, retrying while an observer-triggered consolidation (low threshold) holds the lock. */
 async function consolidate(t: TestWolf) {
   for (let i = 0; i < 40; i++) {
@@ -186,22 +186,22 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
 
     // Script, consumed in order (one reply per model request): home; bound (tool call, then its reply); fork; subagent.
     tw = await startTestWolf({
-      name: "1uk4",
+      name: "howler",
       script: [
-        reply("MARK_HOME DOM_snapjack"),
+        reply("MARK_HOME DOM_acme"),
         fauxAssistantMessage([fauxText("Binding the task."), fauxToolCall("task_bind", { id: live.taskId })], { stopReason: "toolUse" }),
         reply("MARK_BOUND"),
         reply("MARK_FORK"),
         reply("MARK_SUB"),
       ],
-      yaml: `domains: [wolfpack, snapjack]\nsandbox:\n  root: ${live.dev}\nmemory:\n  defaultDomain: wolfpack\n  consolidation:\n    trigger: manual\n    threshold: 20\n    poolTarget: 1\n`,
+      yaml: `domains: [wolfpack, acme]\nsandbox:\n  root: ${live.dev}\nmemory:\n  defaultDomain: wolfpack\n  consolidation:\n    trigger: manual\n    threshold: 20\n    poolTarget: 1\n`,
       hooks: {
         extensions: ({ config, den, env }) => {
-          const c = { wolfDen: den, wolfName: "1uk4", domains: config.identity.domains, wolfConfig: { sandbox: config.sandbox, memory: config.memory }, env: { ...env, KB_BASE: live.kb } };
+          const c = { wolfDen: den, wolfName: "howler", domains: config.identity.domains, wolfConfig: { sandbox: config.sandbox, memory: config.memory }, env: { ...env, KB_BASE: live.kb } };
           return [
             parkExtension,
-            adaptToDurable(createMemoryExtension({ ...config.memory, workLog: "fold", engine: stubEngine() }, c), { wolfDen: den, wolfName: "1uk4" }),
-            adaptToDurable(createTasksExtension({ workLog: "fold" }, c), { wolfDen: den, wolfName: "1uk4" }),
+            adaptToDurable(createMemoryExtension({ ...config.memory, workLog: "fold", engine: stubEngine() }, c), { wolfDen: den, wolfName: "howler" }),
+            adaptToDurable(createTasksExtension({ workLog: "fold" }, c), { wolfDen: den, wolfName: "howler" }),
           ];
         },
       },
@@ -219,14 +219,14 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     const ctl = new AbortController();
     aborts.push(ctl);
     (async () => {
-      for await (const e of t.client.watchMemory!("1uk4", { signal: ctl.signal })) events.push(MemoryEventSchema.parse(e));
+      for await (const e of t.client.watchMemory!("howler", { signal: ctl.signal })) events.push(MemoryEventSchema.parse(e));
     })().catch(() => {});
     await new Promise((r) => setTimeout(r, 100));
 
     // [D1] home talk -> observation_captured with the home threadId, in the classified domain
     await t.submit(say("hello from home"));
     await waitFor(() => events.some((e) => e.type === "observation_captured"));
-    expect(events[0]).toMatchObject({ type: "observation_captured", wolf: "1uk4", threadId: "1uk4/home", target: { kind: "den" }, domain: "snapjack" });
+    expect(events[0]).toMatchObject({ type: "observation_captured", wolf: "howler", threadId: "howler/home", target: { kind: "den" }, domain: "acme" });
     await observed(t, 1);
 
     // [D2] a second root conversation binds the snapshot task via the scripted task_bind tool call, then talks
@@ -241,7 +241,7 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     await waitFor(() => events.some((e) => e.type === "observation_captured" && e.target.kind === "work"));
     const workEvent = events.find((e) => e.type === "observation_captured" && e.target.kind === "work")!;
     expect(workEvent).toMatchObject({ domain: "wolfpack", target: { kind: "work", workId: live.taskId, featureId: live.featureId } });
-    // only the conversation backing the home thread is "1uk4/home"; a second root has no threadId, just its conversationId
+    // only the conversation backing the home thread is "howler/home"; a second root has no threadId, just its conversationId
     expect(workEvent.threadId).toBeUndefined();
     expect(workEvent.conversationId).toBe(boundId);
     expect(events[0].conversationId).toBe(1);
@@ -293,10 +293,10 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     await waitFor(() => events.some((e) => e.type === "promote_finished"));
     const fin = events.find((e) => e.type === "promote_finished")!;
     expect(fin).toMatchObject({ jobId: job.jobId, contributions: 1 });
-    // dev den topics + contribution in the dev ops inbox lane for 1uk4
+    // dev den topics + contribution in the dev ops inbox lane for howler
     const denTopics = readdirSync(join(den, "kb"), { recursive: true }).map(String);
     expect(denTopics.some((f) => f.endsWith("caching.md") || f.includes("caching"))).toBe(true);
-    const lane = readdirSync(join(live.dev, "ops", "inbox", "1uk4"));
+    const lane = readdirSync(join(live.dev, "ops", "inbox", "howler"));
     expect(lane).toContain("old.md"); // the snapshot's copy
     expect(lane.length).toBeGreaterThan(1); // + the new contribution
 
@@ -308,7 +308,7 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     expect(order.indexOf("contribution_emitted")).toBeGreaterThan(order.indexOf("promote_started"));
     expect(order.at(-1)).toBe("promote_finished");
     expect(events.find((e) => e.type === "promote_started")).toMatchObject({ jobId: job.jobId });
-    expect(events.find((e) => e.type === "contribution_emitted")).toMatchObject({ lane: "inbox/1uk4" });
+    expect(events.find((e) => e.type === "contribution_emitted")).toMatchObject({ lane: "inbox/howler" });
     expect(JSON.stringify(events)).not.toContain("hot path"); // metadata only
 
     // [D5] the live tree (ledger, inbox, KB, den) is byte-identical
@@ -320,13 +320,13 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
   it("[D6] a wolf without sandbox or memory.live has inert memory: no events, no pool (the 409s are in memory-routes)", async () => {
     const kb = tmp("kb");
     tw = await startTestWolf({
-      name: "1uk4",
+      name: "howler",
       script: [reply("MARK_INERT")],
       hooks: {
         extensions: ({ config, den, env }) => [
           adaptToDurable(
-            createMemoryExtension({ ...config.memory, engine: stubEngine() }, { wolfDen: den, wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env: { ...env, KB_BASE: kb } }),
-            { wolfDen: den, wolfName: "1uk4" },
+            createMemoryExtension({ ...config.memory, engine: stubEngine() }, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env: { ...env, KB_BASE: kb } }),
+            { wolfDen: den, wolfName: "howler" },
           ),
         ],
       },
@@ -335,7 +335,7 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     const ctl = new AbortController();
     aborts.push(ctl);
     (async () => {
-      for await (const e of tw!.client.watchMemory!("1uk4", { signal: ctl.signal })) events.push(e);
+      for await (const e of tw!.client.watchMemory!("howler", { signal: ctl.signal })) events.push(e);
     })().catch(() => {});
     await new Promise((r) => setTimeout(r, 100));
     await tw.submit("hello");

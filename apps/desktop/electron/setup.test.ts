@@ -88,13 +88,13 @@ const nodeBin = pickNodeBin();
 
 describe("wolves folder", () => {
   it("offers ~/Wolves/local to a new install, keeps ~/Wolves for an older one, and a recorded path or the env wins", () => {
-    const home = "/Users/ann";
+    const home = "/home/dev";
     const fresh = join(root, "wd-fresh");
-    expect(resolveWolvesDir({ stateDir: fresh, home, env: {} })).toBe("/Users/ann/Wolves/local");
+    expect(resolveWolvesDir({ stateDir: fresh, home, env: {} })).toBe("/home/dev/Wolves/local");
     const old = join(root, "wd-old");
     mkdirSync(old, { recursive: true });
     writeFileSync(join(old, "setup.json"), JSON.stringify({ wolf: "ann", complete: true }));
-    expect(resolveWolvesDir({ stateDir: old, home, env: {} })).toBe("/Users/ann/Wolves");
+    expect(resolveWolvesDir({ stateDir: old, home, env: {} })).toBe("/home/dev/Wolves");
     const rec = join(root, "wd-rec");
     mkdirSync(rec, { recursive: true });
     writeFileSync(join(rec, "setup.json"), JSON.stringify({ wolf: "ann", complete: true, wolvesDir: "/data/w" }));

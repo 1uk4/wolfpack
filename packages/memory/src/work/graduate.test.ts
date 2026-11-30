@@ -518,7 +518,7 @@ describe("Delivered follows retired entries (the Ss47OBh case)", () => {
     for (const id of ["kb-wp-340zBGW", "kb-wp-bWGgKqJ"]) writeFileSync(join(d, "entries", `${id}.md`), `---\nid: ${id}\n---\nb`);
     mkdirSync(join(d, "versions", "kb-wp-T4pp4qR"), { recursive: true });
     writeFileSync(join(d, "versions", "kb-wp-T4pp4qR", "2026-10-23T17-39-14.001Z-retired.md"), "---\nid: kb-wp-T4pp4qR\n---\nold");
-    writeFileSync(join(d, "_registry.md"), "## kb-wp-340zBGW\n\n- entries: kb-wp-340zBGW\n- aliases:\n  - 1uk4:work-wp-Ss47OBh (2026-10-23 17:39)\n\n## kb-wp-bWGgKqJ\n\n- entries: kb-wp-bWGgKqJ\n- aliases:\n  - 1uk4:work-wp-Ss47OBh~local-first-pack-topology (2026-10-23 01:24)\n");
+    writeFileSync(join(d, "_registry.md"), "## kb-wp-340zBGW\n\n- entries: kb-wp-340zBGW\n- aliases:\n  - howler:work-wp-Ss47OBh (2026-10-23 17:39)\n\n## kb-wp-bWGgKqJ\n\n- entries: kb-wp-bWGgKqJ\n- aliases:\n  - howler:work-wp-Ss47OBh~local-first-pack-topology (2026-10-23 01:24)\n");
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 

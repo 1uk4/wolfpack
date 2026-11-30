@@ -100,6 +100,11 @@ jobs:
         id: lock
         continue-on-error: true
         run: pnpm check:lockfiles
+      - name: private terms (the public export names no private host, IP, path, wolf or product)
+        # The denylist is private and not exported; where the file is absent the script prints a notice and passes.
+        id: priv
+        continue-on-error: true
+        run: node scripts/check-private-terms.mjs --denylist infra/privacy-denylist.txt
       - name: lint (console, eslint)
         id: lint
         continue-on-error: true
@@ -115,11 +120,12 @@ jobs:
         if: always()
         env:
           LOCK: ${{ steps.lock.outcome }}
+          PRIV: ${{ steps.priv.outcome }}
           LINT: ${{ steps.lint.outcome }}
           TSC: ${{ steps.tsc.outcome }}
         run: |
-          echo "lockfile guard: $LOCK; console lint: $LINT; tsc --build: $TSC"
-          if [ "$LOCK" != success ] || [ "$LINT" != success ] || [ "$TSC" != success ]; then exit 1; fi
+          echo "lockfile guard: $LOCK; private terms: $PRIV; console lint: $LINT; tsc --build: $TSC"
+          if [ "$LOCK" != success ] || [ "$PRIV" != success ] || [ "$LINT" != success ] || [ "$TSC" != success ]; then exit 1; fi
 
   vitest:
     # same affected-packages command as the old verify job plus vitest's --shard, applied after the file filter, so the shards together run every file once
@@ -235,6 +241,7 @@ jobs:
         with:
           persist-credentials: false
       - name: stub tracer (hubd + workerd + stub wolfd, no secrets)
+        if: hashFiles('infra/tracer/run-tracer.sh') != ''
         run: infra/tracer/run-tracer.sh
       - name: upload tracer logs
         if: failure()

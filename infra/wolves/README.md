@@ -29,7 +29,7 @@ Lives at `<dirname(WOLF_DEN)>/claude-stateless/<basename(den)>` = `/home/wolf-<n
 Back up per wolf, from the outside (a root timer, not the wolf): `den/` (**`session.sqlite`+`-wal`+`-shm`, taken with `sqlite3 .backup` or `VACUUM INTO`, not a raw copy of a live db**), `wolf.yaml`, `agent/` (identity), `.env` (separately, encrypted: it holds the token; the token is also re-creatable with `claude setup-token`). Skip `release/` (reproducible from the tarball), `claude-stateless/` and `work/` caches unless the workspace holds unpushed work. Daily snapshot + a DO droplet snapshot weekly; keep `den/backups/` (pre-upgrade store copies written by `backupSessionStore`) as is. Restore = stop `wolfd@n`, put the files back, start.
 
 ## Files
-`wolfd@.service`, `workerd-wolves.service`, `50-workerd-wolves.rules`, `wolfd-unit.sh`, `provision-wolf.sh`, `render-wolfd-service.sh` (regenerates `infra/release/wolfd.service`, the placeholder form in the tarball), `check-units.sh` (static check, runs `systemd-analyze verify` when available), `run-sim.sh`+`sim-test.sh`+`fake-systemctl.sh`, `Dockerfile.systemd`.
+`wolfd@.service`, `workerd-wolves.service`, `50-workerd-wolves.rules`, `wolfd-unit.sh`, `provision-wolf.sh`, `render-wolfd-service.sh` (regenerates `deploy/release/wolfd.service`, the placeholder form in the tarball), `check-units.sh` (static check, runs `systemd-analyze verify` when available), `run-sim.sh`+`sim-test.sh`+`fake-systemctl.sh`, `Dockerfile.systemd`.
 
 ## Validation status
 * `check-units.sh`: units carry the required hardening; link-only unit unchanged.

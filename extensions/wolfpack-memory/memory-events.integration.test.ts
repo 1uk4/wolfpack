@@ -213,7 +213,7 @@ describe("MemoryEvents on the wolf stream", { timeout: 30_000 }, () => {
     await waitFor(() => types(events).includes("promote_finished"));
     expect(types(events)).not.toContain("topic_archived");
 
-    // Dewey's receipt for the emitted contribution: same file name as the inbox file.
+    // The librarian's receipt for the emitted contribution: same file name as the inbox file.
     const ops = t.wolf.sandbox!.resolved.kbOps;
     const file = readdirSync(join(ops, "inbox", "testwolf")).find((f) => f.endsWith(".md"))!;
     mkdirSync(join(ops, "receipts", "testwolf"), { recursive: true });

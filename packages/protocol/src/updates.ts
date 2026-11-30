@@ -74,7 +74,7 @@ export interface UpdateRow {
 
 /**
  * An unstamped build (`<package.json>-dev`, `-dev+<sha>`): its version says nothing about the release it came from.
- * Not semver at all (e.g. the old bare-sha VERSION files still on sfo-01) is not dev either: it fails `parse`, so `compareVersions`
+ * Not semver at all (e.g. the old bare-sha VERSION files still on my-hub) is not dev either: it fails `parse`, so `compareVersions`
  * gives null and the row is unknown (`outdated: null`), never prompted. Such a host gets no notice until it runs a stamped release.
  */
 export function isDevVersion(v: string): boolean {

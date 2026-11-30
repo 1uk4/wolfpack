@@ -1,7 +1,7 @@
 /**
  * wolfpack deploy <wolf> --release <wolfd/vX.Y.Z|vX.Y.Z|X.Y.Z> [--host h] [--dry-run] [--health-timeout s]
  * wolfpack deploy --component hubd|workerd --release <tag|version> --host <h> [--unit link|wolves|both] (default link; wolves/both restart workerd-wolves) [--dry-run]
- * Runs infra/release/deploy-release.sh on the host over ssh (script piped on stdin) and streams its output.
+ * Runs deploy/release/deploy-release.sh on the host over ssh (script piped on stdin) and streams its output.
  * The host downloads the GitHub release, verifies sha256, switches, health-checks and rolls back by itself.
  */
 import { spawn } from "node:child_process";
@@ -29,7 +29,7 @@ export function defaultSshRunner(argv: string[], stdin: string): Promise<number>
 
 export function scriptPath(): string {
   // packages/cli/dist/commands/deploy.js (or src/commands/deploy.ts) -> repo root
-  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../infra/release/deploy-release.sh");
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../deploy/release/deploy-release.sh");
 }
 
 export interface DeployDeps {

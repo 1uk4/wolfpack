@@ -33,12 +33,12 @@ export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   /**
    * The machine's key file (explicit; never inferred). With it, workerd stores keys sent by key.set there and reports key presence.
    * Set only by --key-file / WORKERD_KEY_FILE; there is no default location. Without it key.set/key.remove are not advertised and no Pack keys are reported.
-   * sfo-01: the shared /var/lib/workerd-wolves/keys.env (0640, group-readable). Dev stack: set by scripts/dev-stack.mjs inside the sandbox.
+   * my-hub: the shared /var/lib/workerd-wolves/keys.env (0640, group-readable). Dev stack: set by scripts/dev-stack.mjs inside the sandbox.
    */
   keyFile?: string;
   /** Enable the one-time copy of keys from these explicit sources into the key file (needs keyFile). Absent = migration off. */
   keyMigration?: Pick<MigrateOptions, "wolfEnvFiles" | "serviceEnvFiles" | "authJson">;
-  /** Mode of the key file (default 0600; sfo-01 uses 0o640 with a shared group). Env WORKERD_KEY_FILE_MODE (octal). */
+  /** Mode of the key file (default 0600; my-hub uses 0o640 with a shared group). Env WORKERD_KEY_FILE_MODE (octal). */
   keyFileMode?: number;
   port?: number;
   host?: string;
@@ -72,11 +72,11 @@ export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   feedIntervalMs?: number;
   /** The hub's inbox root when hubd runs on this host (default env HUBD_INBOX_ROOT). The feed is skipped when kbOps/inbox is that dir. */
   hubInboxRoot?: string;
-  /** Turn the inbox feed off. Also env WORKERD_FEED=0. A workerd that shares a host (and lanes) with hubd, e.g. on sfo-01 hosting a wolf, MUST set it. */
+  /** Turn the inbox feed off. Also env WORKERD_FEED=0. A workerd that shares a host (and lanes) with hubd, e.g. on my-hub hosting a wolf, MUST set it. */
   feed?: boolean;
   /**
    * Link-only mode (env WORKERD_LINK_ONLY=1): open the hub link and the KB sync, announce `announce` to the hub, and supervise NOTHING:
-   * no wolf discovery, no wolfd spawned, no work server. For a host whose wolves run from their own units (sfo-01 hosting Hal).
+   * no wolf discovery, no wolfd spawned, no work server. For a host whose wolves run from their own units (my-hub hosting Alpha).
    */
   linkOnly?: boolean;
   /** Link-only: the wolf names announced in hello (env WORKERD_ANNOUNCE, comma separated). Domains are sent empty: the hub registry is the source. */

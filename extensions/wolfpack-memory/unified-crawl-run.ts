@@ -347,7 +347,7 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: ReturnType<
       const curatedNow = items.filter((c) => pv.curated.has(c.denTopicId)).length;
       const already =
         release.releasedAt || curatedNow
-          ? `Already released ${release.releasedAt ? agoLabel(release.releasedAt) : ""}${curatedNow ? ` · ${curatedNow} already curated by Dewey` : ""}. Re-releasing is idempotent (unchanged are skipped).`
+          ? `Already released ${release.releasedAt ? agoLabel(release.releasedAt) : ""}${curatedNow ? ` · ${curatedNow} already curated by the librarian` : ""}. Re-releasing is idempotent (unchanged are skipped).`
           : "";
       const list = items.map((c) => `- ${c.kind === "history" ? "history" : c.topic} — ${c.title} (${c.bodyChars} chars, ${c.status === "emit" ? "new/changed" : "unchanged"})`).join("\n");
       const review = `${items.length} contribution(s) from ${dir} (domain ${plan.domain}):\n${list}`;
@@ -385,9 +385,9 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: ReturnType<
           title: "Release to the librarian?",
           question: label,
           description:
-            `${already ? `${already}\n\n` : ""}${hubNote ? `${hubNote}${hubWhy}\n\n` : ""}**${toEmit}** contribution(s) in "${plan.domain}" → ${describeTarget(target, ctx.wolfName)} → Dewey` +
+            `${already ? `${already}\n\n` : ""}${hubNote ? `${hubNote}${hubWhy}\n\n` : ""}**${toEmit}** contribution(s) in "${plan.domain}" → ${describeTarget(target, ctx.wolfName)} → the librarian` +
             `${unchanged ? ` (${unchanged} unchanged will be skipped)` : ""}.\n\n${list}\n\n` +
-            `This is a SHARED, one-way handoff: Dewey's sweep will route, guard, and curate them into the KB.`,
+            `This is a SHARED, one-way handoff: The librarian's sweep will route, guard, and curate them into the KB.`,
           confirmLabel: "Release",
           rejectLabel: "Not now",
         }));
@@ -398,7 +398,7 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: ReturnType<
         const r = await service.release(dir, { wolf: ctx.wolfName, roots, confirmed: true });
         const refusedN = r.rejected?.length ?? 0;
         const head = refusedN ? (r.emitted ? `${releasedLine(dir)} ${r.emitted} released, ${refusedN} refused` : `NOT released: all ${refusedN} refused by the hub`) : `${releasedLine(dir)} ${r.emitted} contribution(s)`;
-        return text(`${head}${r.skipped ? ` (${r.skipped} unchanged)` : ""} → ${r.dest}\n${r.emitted ? "Dewey's sweep will route + curate them." : "Nothing was handed to Dewey."}${r.warnings.length ? `\nWarning: ${r.warnings.join("; ")}` : ""}`, { details: { emitted: r.emitted, skipped: r.skipped, dest: r.dest, rejected: r.rejected?.length ?? 0 }, ...(r.rejected?.length ? { isError: true } : {}) });
+        return text(`${head}${r.skipped ? ` (${r.skipped} unchanged)` : ""} → ${r.dest}\n${r.emitted ? "The librarian's sweep will route + curate them." : "Nothing was handed to the librarian."}${r.warnings.length ? `\nWarning: ${r.warnings.join("; ")}` : ""}`, { details: { emitted: r.emitted, skipped: r.skipped, dest: r.dest, rejected: r.rejected?.length ?? 0 }, ...(r.rejected?.length ? { isError: true } : {}) });
       } catch (e) {
         return fail(`Release failed: ${e instanceof Error ? e.message : String(e)}`);
       }

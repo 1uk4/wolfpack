@@ -71,7 +71,7 @@ function fakes(over: Over = {}) {
       gitCalls.push(args);
       calls.push(`git ${args.join(" ")}`);
       const key = args.join(" ");
-      if (key === "rev-parse --abbrev-ref HEAD") return ok(over.branch ?? "wolf/1uk4");
+      if (key === "rev-parse --abbrev-ref HEAD") return ok(over.branch ?? "wolf/howler");
       if (key === "status --porcelain") return ok(over.dirty ?? "");
       if (key === "merge-base --is-ancestor origin/stable HEAD") return { code: over.ancestor ?? 0, out: "", err: over.ancestor && over.ancestor > 1 ? "fatal: Not a valid commit name origin/stable" : "" };
       if (key === "merge --no-edit origin/stable") return { code: over.merge ?? 0, out: "", err: "CONFLICT (content): Merge conflict in a.ts" };
@@ -153,7 +153,7 @@ describe("wolfpack pr prepare: refusals", () => {
     ["the tree is dirty", { dirty: " M a.ts" }, {}, /dirty/],
     ["the branch is not wolf/<wolf>", { branch: "feat/x" }, {}, /wolf\/<wolf>/],
     ["gh is not authenticated", { ghAuth: 1 }, {}, /not authenticated/],
-    ["a base other than stable is asked for", {}, { base: "wolf/1uk4" }, /stable only/],
+    ["a base other than stable is asked for", {}, { base: "wolf/howler" }, /stable only/],
     ["there is nothing beyond origin/stable", { log: "" }, {}, /nothing to release/],
     ["build or tests fail", { verifyOk: false }, {}, /tests failed/],
   ] as [string, Over, PrPrepareOptions, RegExp][])("refuses, pushing and opening nothing, when %s", async (_n, over, opts, msg) => {
@@ -282,8 +282,8 @@ describe("wolfpack pr prepare: syncing stable", () => {
     const err = await failure(run({}, f));
     expect(err).toBeInstanceOf(PrRefusal);
     expect(err!.message).toContain("HTTP 422: Validation Failed");
-    expect(err!.message).toMatch(/wolf\/1uk4 was pushed, but opening the pull request failed\. Run prepare again\./);
-    expect(cmds(f)).toContain("git push origin refs/heads/wolf/1uk4:refs/heads/wolf/1uk4");
+    expect(err!.message).toMatch(/wolf\/howler was pushed, but opening the pull request failed\. Run prepare again\./);
+    expect(cmds(f)).toContain("git push origin refs/heads/wolf/howler:refs/heads/wolf/howler");
   });
 
   it("says the merge commit was pushed, and to run prepare again, when a later step refuses", async () => {
@@ -291,7 +291,7 @@ describe("wolfpack pr prepare: syncing stable", () => {
     const err = await failure(run({}, f));
     expect(err).toBeInstanceOf(PrRefusal);
     expect(err!.message).toMatch(/tests failed/);
-    expect(err!.message).toMatch(/wolf\/1uk4 was pushed/);
+    expect(err!.message).toMatch(/wolf\/howler was pushed/);
     expect(writes(f).filter((c) => c.startsWith("gh pr"))).toEqual([]);
   });
 
@@ -311,9 +311,9 @@ describe("wolfpack pr prepare: opening the PR", () => {
     const f = fakes();
     await run({}, f);
     const c = cmds(f);
-    expect(c.filter((x) => x.startsWith("git push"))).toEqual(["git push origin refs/heads/wolf/1uk4:refs/heads/wolf/1uk4"]);
+    expect(c.filter((x) => x.startsWith("git push"))).toEqual(["git push origin refs/heads/wolf/howler:refs/heads/wolf/howler"]);
     const create = f.ghCalls.find((g) => g.args[1] === "create")!;
-    expect(create.args).toEqual(["pr", "create", "--base", "stable", "--head", "wolf/1uk4", "--title", "Release 1uk4 2026-11-06: 1 feature", "--body-file", "-"]);
+    expect(create.args).toEqual(["pr", "create", "--base", "stable", "--head", "wolf/howler", "--title", "Release howler 2026-11-06: 1 feature", "--body-file", "-"]);
     expect(create.input).toContain("### Git standards (work-wolfpack-feat0001)");
     expect(create.input).toContain("```mermaid\ngraph TD; A-->B\n```");
     expect(create.input).toContain("- bbb2222 chore(deps): bump");
@@ -344,7 +344,7 @@ describe("wolfpack pr prepare: opening the PR", () => {
     const f = fakes({ log: `aaa1111\tboth (${T1}) (${T2})` });
     await run({}, f);
     const b = body(f);
-    expect(f.ghCalls.find((g) => g.args[1] === "create")!.args).toContain("Release 1uk4 2026-11-06: 2 features");
+    expect(f.ghCalls.find((g) => g.args[1] === "create")!.args).toContain("Release howler 2026-11-06: 2 features");
     expect(b).toContain("### Git standards (work-wolfpack-feat0001)");
     expect(b).toContain("### Second feature (work-wolfpack-feat0002)");
     expect(b).toContain("## Other commits\nnone");
@@ -593,8 +593,8 @@ describe("wolfpack pr prepare: dry run", () => {
     const f = fakes({ ancestor: 1 });
     await run({ dryRun: true }, f);
     const text = f.out.join("\n");
-    expect(text).toContain("# Release 1uk4 2026-11-06: 1 feature");
-    expect(text).toContain("would run\n  git push origin refs/heads/wolf/1uk4:refs/heads/wolf/1uk4\n  gh pr create --base stable");
+    expect(text).toContain("# Release howler 2026-11-06: 1 feature");
+    expect(text).toContain("would run\n  git push origin refs/heads/wolf/howler:refs/heads/wolf/howler\n  gh pr create --base stable");
     expect(cmds(f)).not.toContain("git merge --no-edit origin/stable");
     expect(cmds(f).filter((c) => c.startsWith("git fetch"))).toEqual([]);
     expect(f.verifyCalls()).toBe(0);

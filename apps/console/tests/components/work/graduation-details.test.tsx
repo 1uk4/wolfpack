@@ -76,7 +76,7 @@ async function mount(p: { wolf?: string; assignee?: string; ready?: boolean; rea
 	const el = document.createElement("div");
 	document.body.appendChild(el);
 	root = createRoot(el);
-	await act(async () => root!.render(<GraduationDetails itemId="work-wolfpack-F1" wolf={p.wolf ?? "hal"} assignee={p.assignee ?? "hal"} ready={p.ready ?? true} reason={p.reason} />));
+	await act(async () => root!.render(<GraduationDetails itemId="work-wolfpack-F1" wolf={p.wolf ?? "alpha"} assignee={p.assignee ?? "alpha"} ready={p.ready ?? true} reason={p.reason} />));
 }
 
 describe("GraduationDetails", () => {
@@ -84,7 +84,7 @@ describe("GraduationDetails", () => {
 		stub({ state: "preview_ready", preview: PREVIEW });
 		await mount();
 		await until("the summary", () => q("graduation-summary") !== null);
-		assert.equal(urls[0], "/api/wolves/hal/work/work-wolfpack-F1/graduate/status");
+		assert.equal(urls[0], "/api/wolves/alpha/work/work-wolfpack-F1/graduate/status");
 		assert.equal(q("graduation-summary")!.textContent, "Explains how lookups are cached.");
 		const parts = [...document.querySelectorAll('[data-testid="graduation-contribution"]')].map((e) => e.textContent ?? "");
 		assert.equal(parts.length, 2);
@@ -104,14 +104,14 @@ describe("GraduationDetails", () => {
 
 	it("notes when the preview was prepared by a wolf other than the assignee", async () => {
 		stub({ state: "preview_ready", preview: PREVIEW });
-		await mount({ wolf: "hal", assignee: "kit" });
+		await mount({ wolf: "alpha", assignee: "kit" });
 		await until("the summary", () => q("graduation-summary") !== null);
-		assert.equal(q("graduation-wolf-note")!.textContent, "Preview prepared by hal, not the assignee kit");
+		assert.equal(q("graduation-wolf-note")!.textContent, "Preview prepared by alpha, not the assignee kit");
 	});
 
 	it("shows no wolf note when the preview wolf is the assignee", async () => {
 		stub({ state: "preview_ready", preview: PREVIEW });
-		await mount({ wolf: "hal", assignee: "hal" });
+		await mount({ wolf: "alpha", assignee: "alpha" });
 		await until("the summary", () => q("graduation-summary") !== null);
 		assert.equal(q("graduation-wolf-note"), null);
 	});

@@ -26,12 +26,12 @@ describe("memory API: pass-through", () => {
 				},
 			}),
 		);
-		const res = await api.memoryStatus("1uk4", "t1");
+		const res = await api.memoryStatus("howler", "t1");
 		assert.equal(res.status, 200);
 		assert.deepEqual(await body(res), { state: "on" });
-		assert.deepEqual(calls[0], ["1uk4", { thread: "t1" }]);
-		await api.memoryStatus("1uk4");
-		assert.deepEqual(calls[1], ["1uk4", {}]);
+		assert.deepEqual(calls[0], ["howler", { thread: "t1" }]);
+		await api.memoryStatus("howler");
+		assert.deepEqual(calls[1], ["howler", {}]);
 	});
 
 	it("memoryTopic passes a valid scope", async () => {
@@ -82,22 +82,22 @@ describe("memory API: pass-through", () => {
 
 	it("workOp passes assign and move to the hub, refuses any other op, and returns the hub's message on failure", async () => {
 		const calls: unknown[][] = [];
-		const api = createMemoryApi(stub({ listWolves: async () => [{ name: "hal" }, { name: "luka" }], patchWork: async (...a: unknown[]) => (calls.push(a), { item: { id: a[0] } }) }));
-		assert.equal((await api.workOp("work-x-1", { assignee: "hal" })).status, 200);
+		const api = createMemoryApi(stub({ listWolves: async () => [{ name: "alpha" }, { name: "luka" }], patchWork: async (...a: unknown[]) => (calls.push(a), { item: { id: a[0] } }) }));
+		assert.equal((await api.workOp("work-x-1", { assignee: "alpha" })).status, 200);
 		assert.equal((await api.workOp("work-x-1", { moveTo: null })).status, 200);
-		assert.deepEqual(calls, [["work-x-1", { assignee: "hal" }], ["work-x-1", { moveTo: null }]]);
-		for (const bad of [{ title: "x" }, { body: "## Plan" }, { assignee: "hal", note: "x" }, { assignee: "" }, { ops: [] }, JSON.parse('{"__proto__":{"assignee":"hal"}}'), { moveTo: "" }, { moveTo: 5 }, null, ["assignee"]]) {
+		assert.deepEqual(calls, [["work-x-1", { assignee: "alpha" }], ["work-x-1", { moveTo: null }]]);
+		for (const bad of [{ title: "x" }, { body: "## Plan" }, { assignee: "alpha", note: "x" }, { assignee: "" }, { ops: [] }, JSON.parse('{"__proto__":{"assignee":"alpha"}}'), { moveTo: "" }, { moveTo: 5 }, null, ["assignee"]]) {
 			assert.equal((await api.workOp("work-x-1", bad)).status, 400, JSON.stringify(bad));
 		}
 		assert.equal(calls.length, 2, "refused ops never reach the hub");
-		const forbidden = createMemoryApi(stub({ listWolves: async () => [{ name: "hal" }], patchWork: async () => { throw new ProtocolError("forbidden", "only the owner can change it", false); } }));
-		const res = await forbidden.workOp("work-x-1", { assignee: "hal" });
+		const forbidden = createMemoryApi(stub({ listWolves: async () => [{ name: "alpha" }], patchWork: async () => { throw new ProtocolError("forbidden", "only the owner can change it", false); } }));
+		const res = await forbidden.workOp("work-x-1", { assignee: "alpha" });
 		assert.equal(res.status, 403);
 		assert.deepEqual(await body(res), { error: "only the owner can change it", code: "forbidden" });
 	});
 
 	it("workOp returns the hub's reassigned list on a move, so the page can say the task was handed over", async () => {
-		const reassigned = [{ id: "work-x-1", from: "hal", to: "luka" }];
+		const reassigned = [{ id: "work-x-1", from: "alpha", to: "luka" }];
 		const api = createMemoryApi(stub({ patchWork: async () => ({ item: { id: "work-x-1" }, reassigned }) }));
 		const res = await api.workOp("work-x-1", { moveTo: "work-x-2" });
 		assert.equal(res.status, 200);
@@ -107,19 +107,19 @@ describe("memory API: pass-through", () => {
 	it("workOp refuses an assignee that is not in the hub's wolf list, and fails closed when the list is missing, without calling the hub", async () => {
 		const calls: unknown[][] = [];
 		const patchWork = async (...a: unknown[]) => (calls.push(a), { item: { id: a[0] } });
-		const res = await createMemoryApi(stub({ listWolves: async () => [{ name: "hal" }], patchWork })).workOp("work-x-1", { assignee: "nope-not-a-wolf" });
+		const res = await createMemoryApi(stub({ listWolves: async () => [{ name: "alpha" }], patchWork })).workOp("work-x-1", { assignee: "nope-not-a-wolf" });
 		assert.equal(res.status, 400);
 		assert.match(String((await body(res)).error), /nope-not-a-wolf/);
-		const failed = await createMemoryApi(stub({ listWolves: async () => { throw new Error("fetch failed"); }, patchWork })).workOp("work-x-1", { assignee: "hal" });
+		const failed = await createMemoryApi(stub({ listWolves: async () => { throw new Error("fetch failed"); }, patchWork })).workOp("work-x-1", { assignee: "alpha" });
 		assert.equal(failed.status, 502);
-		const empty = await createMemoryApi(stub({ listWolves: async () => [], patchWork })).workOp("work-x-1", { assignee: "hal" });
+		const empty = await createMemoryApi(stub({ listWolves: async () => [], patchWork })).workOp("work-x-1", { assignee: "alpha" });
 		assert.equal(empty.status, 502);
 		assert.equal(calls.length, 0, "no refused assign reaches the hub");
 	});
 
 	it("workOp rejects a malformed id (dot segments) before any call, and answers 502 'hub unreachable' when the hub cannot be reached", async () => {
 		const calls: unknown[][] = [];
-		const api = createMemoryApi(stub({ listWolves: async () => [{ name: "hal" }], patchWork: async (...a: unknown[]) => (calls.push(a), { item: {} }) }));
+		const api = createMemoryApi(stub({ listWolves: async () => [{ name: "alpha" }], patchWork: async (...a: unknown[]) => (calls.push(a), { item: {} }) }));
 		for (const id of ["..", ".", "work-x", "work-x-1/../y", ""]) assert.equal((await api.workOp(id, { moveTo: null })).status, 400, id);
 		assert.equal(calls.length, 0);
 		const down = createMemoryApi(stub({ patchWork: async () => { throw new TypeError("fetch failed"); } }));
@@ -352,9 +352,9 @@ describe("memory API: graduation", () => {
 				startGraduationConfirm: async (...a: unknown[]) => (calls.push(["confirm", ...a]), { graduated: true }),
 			}),
 		);
-		assert.deepEqual(await body(await api.graduatePreview("hal", "work-x-1")), { token: "abc123abc123" });
-		assert.deepEqual(await body(await api.graduateConfirm("hal", "work-x-1", { token: "abc123abc123" })), { graduated: true });
-		assert.deepEqual(calls, [["preview", "hal", "work-x-1"], ["confirm", "hal", "work-x-1", "abc123abc123"]]);
+		assert.deepEqual(await body(await api.graduatePreview("alpha", "work-x-1")), { token: "abc123abc123" });
+		assert.deepEqual(await body(await api.graduateConfirm("alpha", "work-x-1", { token: "abc123abc123" })), { graduated: true });
+		assert.deepEqual(calls, [["preview", "alpha", "work-x-1"], ["confirm", "alpha", "work-x-1", "abc123abc123"]]);
 	});
 
 	it("graduateStatus and graduateObservations call the client", async () => {
@@ -365,32 +365,32 @@ describe("memory API: graduation", () => {
 				graduationObservations: async (...a: unknown[]) => (calls.push(["count", ...a]), { total: 0, byWork: [] }),
 			}),
 		);
-		assert.deepEqual(await body(await api.graduateStatus("hal", "work-x-1")), { state: "none" });
-		assert.deepEqual(await body(await api.graduateObservations("hal", "work-x-1")), { total: 0, byWork: [] });
-		assert.deepEqual(calls, [["status", "hal", "work-x-1"], ["count", "hal", "work-x-1"]]);
-		assert.equal((await createMemoryApi(stub({})).graduateStatus("hal", "w")).status, 409);
-		assert.equal((await createMemoryApi(stub({})).graduateObservations("hal", "w")).status, 409);
+		assert.deepEqual(await body(await api.graduateStatus("alpha", "work-x-1")), { state: "none" });
+		assert.deepEqual(await body(await api.graduateObservations("alpha", "work-x-1")), { total: 0, byWork: [] });
+		assert.deepEqual(calls, [["status", "alpha", "work-x-1"], ["count", "alpha", "work-x-1"]]);
+		assert.equal((await createMemoryApi(stub({})).graduateStatus("alpha", "w")).status, 409);
+		assert.equal((await createMemoryApi(stub({})).graduateObservations("alpha", "w")).status, 409);
 	});
 
 	it("confirm needs a token and a client that graduates", async () => {
 		const api = createMemoryApi(stub({ startGraduationConfirm: async () => ({}) }));
 		for (const bad of [null, {}, { token: "" }, { token: 4 }]) {
-			const res = await api.graduateConfirm("hal", "work-x-1", bad);
+			const res = await api.graduateConfirm("alpha", "work-x-1", bad);
 			assert.equal(res.status, 400);
 			assert.equal((await body(res)).code, "invalid_request");
 		}
-		assert.equal((await createMemoryApi(stub({})).graduatePreview("hal", "w")).status, 409);
-		assert.equal((await createMemoryApi(stub({})).graduateConfirm("hal", "w", { token: "t" })).status, 409);
+		assert.equal((await createMemoryApi(stub({})).graduatePreview("alpha", "w")).status, 409);
+		assert.equal((await createMemoryApi(stub({})).graduateConfirm("alpha", "w", { token: "t" })).status, 409);
 	});
 
 	it("maps the refusals to 409 with their code and an engine failure to 502", async () => {
 		const fail = (code: string) => stub({ startGraduationPreview: async () => { throw new ProtocolError(code as never, `no: ${code}`, false); } });
 		for (const code of ["not_ready", "preview_stale", "memory_unavailable"]) {
-			const res = await createMemoryApi(fail(code)).graduatePreview("hal", "w");
+			const res = await createMemoryApi(fail(code)).graduatePreview("alpha", "w");
 			assert.equal(res.status, 409);
 			assert.deepEqual(await body(res), { error: `no: ${code}`, code });
 		}
-		assert.equal((await createMemoryApi(fail("engine_error")).graduatePreview("hal", "w")).status, 502);
+		assert.equal((await createMemoryApi(fail("engine_error")).graduatePreview("alpha", "w")).status, 502);
 	});
 });
 
@@ -406,13 +406,13 @@ describe("memory API: session topics", () => {
 				return { id: a[1], keepLocal: a[2] };
 			},
 		}));
-		assert.deepEqual(await body(await api.memorySessionTopics("1uk4")), list);
-		const ok = await api.memoryKeepLocal("1uk4", "a", { keepLocal: true });
+		assert.deepEqual(await body(await api.memorySessionTopics("howler")), list);
+		const ok = await api.memoryKeepLocal("howler", "a", { keepLocal: true });
 		assert.equal(ok.status, 200);
 		assert.deepEqual(await body(ok), { id: "a", keepLocal: true });
-		assert.deepEqual(calls[0], ["1uk4", "a", true]);
-		for (const bad of [null, {}, { keepLocal: "yes" }]) assert.equal((await api.memoryKeepLocal("1uk4", "a", bad)).status, 400);
-		assert.equal((await api.memoryKeepLocal("1uk4", "gone", { keepLocal: false })).status, 404);
-		assert.equal((await createMemoryApi(stub({})).memorySessionTopics("1uk4")).status, 409);
+		assert.deepEqual(calls[0], ["howler", "a", true]);
+		for (const bad of [null, {}, { keepLocal: "yes" }]) assert.equal((await api.memoryKeepLocal("howler", "a", bad)).status, 400);
+		assert.equal((await api.memoryKeepLocal("howler", "gone", { keepLocal: false })).status, 404);
+		assert.equal((await createMemoryApi(stub({})).memorySessionTopics("howler")).status, 409);
 	});
 });

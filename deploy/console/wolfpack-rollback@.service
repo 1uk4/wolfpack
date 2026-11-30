@@ -3,7 +3,7 @@
 # `systemctl start wolfpack-rollback@<svc>.service`, which polkit (50-console-restart.rules) allows for exactly those three instances; or by
 # root by hand. Never started automatically: no [Install] section, no timer, no OnFailure= anywhere points here.
 # Runs as root in its OWN unit, so rolling back the console (which restarts console.service) does not kill the rollback half-way.
-# console-rollback-release.sh (the console bundle's copy of infra/release/deploy-release.sh) --rollback validates the instance again (hubd|workerd|console only), takes the deploy lock, swaps current/previous,
+# console-rollback-release.sh (the console bundle's copy of deploy/release/deploy-release.sh) --rollback validates the instance again (hubd|workerd|console only), takes the deploy lock, swaps current/previous,
 # restarts the service and checks it settles. Output: journalctl -u wolfpack-rollback@<svc> (also shown in the modal's Logs) and
 # /var/log/deploy-release.log.
 [Unit]

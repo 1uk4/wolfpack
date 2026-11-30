@@ -7,7 +7,7 @@
  * Untagged observations (no work, no feature) are not this module's job: they are skipped, get no outcome, and so stay in the pool.
  *
  * Outcomes per group: written (appended, or the model found nothing durable: batch consumed) · discarded (item deleted or
- * archived) · pending (infra/model error, hub `error`, `forbidden`, or a full log; kept with backoff in `pending`).
+ * archived) · pending (infrastructure or model error, hub `error`, `forbidden`, or a full log; kept with backoff in `pending`).
  */
 import { z } from "zod";
 import { LlmInfraError, WORK_LOG_SYSTEM, buildWorkLogPrompt, parseWorkLogOutput, type Engine } from "@wolfpack/engine";

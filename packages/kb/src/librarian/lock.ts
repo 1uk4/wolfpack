@@ -3,7 +3,7 @@
  * sections or the ledger (sweep, reorg, rebuild).
  *
  * Two layers:
- *   - in-process: Dewey can start several writers in one process (e.g. two
+ *   - in-process: the librarian can start several writers in one process (e.g. two
  *     kb_reorg tool calls in parallel); they wait for each other.
  *   - on disk: `<denLocal>/sweep.lock` holds { pid, at } so other processes
  *     (the admin CLI) see it. It is created with O_EXCL, so two processes

@@ -5,7 +5,7 @@ import { KB_MAX_DOMAINS, KB_NERVE_GLOW_MS, KB_NERVE_MS, KB_PULSE_MS, kbNerveStat
 
 const T0 = 1_000_000;
 let n = 0;
-const ev = (verb: string, over: Partial<ActivityEvent>): ActivityEvent => ({ v: 1, id: `e${n++}`, pack: "p", ts: 0, ttlMs: 60_000, actor: { kind: "wolf", wolf: "1uk4" }, verb, ...over }) as ActivityEvent;
+const ev = (verb: string, over: Partial<ActivityEvent>): ActivityEvent => ({ v: 1, id: `e${n++}`, pack: "p", ts: 0, ttlMs: 60_000, actor: { kind: "wolf", wolf: "howler" }, verb, ...over }) as ActivityEvent;
 const observe = (count: number) => ev("memory-observe", { detail: { count, capacity: 40_000 } });
 const consolidate = (...topicIds: string[]) => ev("memory-consolidate", { detail: { count: 12, topicIds } });
 const promote = (topic: string, domain = "wolfpack") => ev("memory-promote", { target: { kind: "domain", id: domain }, detail: { ref: `c-${topic}`, topicIds: [topic] } });
@@ -17,15 +17,15 @@ const feed = (events: ActivityEvent[], now = T0, reduced = false): KbLife => eve
 describe("kb life model", () => {
 	it("fills a wolf's buffer ring as count over capacity and eases it from the old value", () => {
 		const s = feed([observe(10_000)]);
-		assert.equal(s.wolves["1uk4"]!.fill, 0.25);
+		assert.equal(s.wolves["howler"]!.fill, 0.25);
 		const s2 = reduceKbLife(s, observe(30_000), T0 + 1000);
-		assert.equal(displayFill(s2.wolves["1uk4"]!, T0 + 1000), 0.25); // starts where it was
-		assert.equal(displayFill(s2.wolves["1uk4"]!, T0 + 5000), 0.75);
+		assert.equal(displayFill(s2.wolves["howler"]!, T0 + 1000), 0.25); // starts where it was
+		assert.equal(displayFill(s2.wolves["howler"]!, T0 + 5000), 0.75);
 	});
 
 	it("consolidate empties the ring into topic dots beside the wolf; promote takes a dot and queues a flight", () => {
 		let s = feed([observe(20_000), consolidate("t1", "t2")]);
-		assert.equal(s.wolves["1uk4"]!.fill, 0);
+		assert.equal(s.wolves["howler"]!.fill, 0);
 		assert.deepEqual(s.topics.map((t) => t.id), ["t1", "t2"]);
 		s = reduceKbLife(s, promote("t1"), T0);
 		assert.deepEqual(s.topics.map((t) => t.id), ["t2"]);
@@ -92,9 +92,9 @@ describe("kb life model", () => {
 	});
 
 	it("a curate-done with no promote seen still lands its result", () => {
-		let s = feed([done("tx", "merge", { target: { kind: "kb-entry", id: "kb-z", domain: "snapjack" } })]);
+		let s = feed([done("tx", "merge", { target: { kind: "kb-entry", id: "kb-z", domain: "acme" } })]);
 		s = stepKbLife(stepKbLife(s, T0), T0 + 3000);
-		assert.deepEqual(s.pulses.map((p) => [p.kind, p.domain]), [["merge", "snapjack"]]);
+		assert.deepEqual(s.pulses.map((p) => [p.kind, p.domain]), [["merge", "acme"]]);
 	});
 
 	it("reduced motion: no flight time, the result lands at once", () => {
@@ -124,7 +124,7 @@ describe("kb filing visuals", () => {
 
 	it("hover text is one line: title, outcome, domain › section", () => {
 		assert.equal(kbHoverText({ title: "Caching rules", outcome: "merge", domain: "wolfpack", sectionTitle: "Memory" }), "Caching rules · merged · wolfpack › Memory");
-		assert.equal(kbHoverText({ outcome: "retire", domain: "spot" }), "Entry · retired · spot");
+		assert.equal(kbHoverText({ outcome: "retire", domain: "globex" }), "Entry · retired · globex");
 		assert.equal(kbHoverText({ title: "New", outcome: "create" }), "New · created");
 	});
 });
@@ -167,31 +167,31 @@ describe("kb life log", () => {
 	});
 
 	it("one row per item: promote, start and done of a topic join, the state moves on, and the title is the entry title", () => {
-		const target = { kind: "kb-entry" as const, id: "kb-x", domain: "snapjack", title: "Zod standard" };
-		const sent = foldEvents([at(observe(1), 0), at(promote("t1", "snapjack"), 100)]);
-		assert.deepEqual(sent.map((r) => [r.verb, r.domain, r.title]).sort(), [["observe", null, "1uk4 observed"], ["promote", "snapjack", "1uk4 → snapjack"]].sort());
-		const rows = foldEvents([at(promote("t1", "snapjack"), 100), at(start("t1"), 200), at(done("t1", "create", { target }), 3000)]);
-		assert.deepEqual(rows.map((r) => [r.verb, r.domain, r.title, r.n, r.entryId]), [["created", "snapjack", "Zod standard", 1, "kb-x"]]);
+		const target = { kind: "kb-entry" as const, id: "kb-x", domain: "acme", title: "Zod standard" };
+		const sent = foldEvents([at(observe(1), 0), at(promote("t1", "acme"), 100)]);
+		assert.deepEqual(sent.map((r) => [r.verb, r.domain, r.title]).sort(), [["observe", null, "howler observed"], ["promote", "acme", "howler → acme"]].sort());
+		const rows = foldEvents([at(promote("t1", "acme"), 100), at(start("t1"), 200), at(done("t1", "create", { target }), 3000)]);
+		assert.deepEqual(rows.map((r) => [r.verb, r.domain, r.title, r.n, r.entryId]), [["created", "acme", "Zod standard", 1, "kb-x"]]);
 		assert.ok(["t1", "c-t1"].every((id) => rows[0]!.ids.includes(id))); // ids stay in the details
 	});
 
 	it("a merged row without an event title takes the ledger entry title, else shows the entry id; the section title is never the title", () => {
-		const target = { kind: "kb-entry" as const, id: "kb-x", domain: "snapjack" };
+		const target = { kind: "kb-entry" as const, id: "kb-x", domain: "acme" };
 		const [r] = foldEvents([at(done("t1", "merge", { target }), 0)]);
 		assert.deepEqual([r!.title, r!.sectionTitle], ["kb-x", "Memory"]);
 		assert.equal(withTitles([r!], new Map([["kb-x", "Zod standard"]]))[0]!.title, "Zod standard");
 	});
 
 	it("a rejected item keeps the sender label (no raw topic id), and the reason joins in from the ledger by topic id", () => {
-		const rows = foldEvents([at(promote("t1", "snapjack"), 100), at(start("t1"), 200), at(done("t1", "reject"), 900)]);
-		assert.deepEqual(rows.map((r) => [r.verb, r.title]), [["rejected", "1uk4 → snapjack"]]);
+		const rows = foldEvents([at(promote("t1", "acme"), 100), at(start("t1"), 200), at(done("t1", "reject"), 900)]);
+		assert.deepEqual(rows.map((r) => [r.verb, r.title]), [["rejected", "howler → acme"]]);
 		assert.equal(withReasons(rows, { t1: "duplicate" })[0]!.reason, "duplicate");
 		assert.equal(withReasons(rows, {})[0]!.reason, undefined);
 	});
 
 	it("puts a topic under the domain its promote named, wolves' own steps in a null group", () => {
-		const groups = groupRows(foldEvents([at(observe(1), 0), at(promote("t1", "snapjack"), 100), at(start("t1"), 200)]));
-		assert.deepEqual(groups.map((g) => [g.domain, g.rows.map((r) => r.verb)]).sort(), [["snapjack", ["processing"]], [null, ["observe"]]].sort());
+		const groups = groupRows(foldEvents([at(observe(1), 0), at(promote("t1", "acme"), 100), at(start("t1"), 200)]));
+		assert.deepEqual(groups.map((g) => [g.domain, g.rows.map((r) => r.verb)]).sort(), [["acme", ["processing"]], [null, ["observe"]]].sort());
 	});
 
 	it("carries ids, outcome, tokens and ms on the row for the details", () => {

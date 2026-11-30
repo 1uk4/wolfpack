@@ -33,7 +33,7 @@ describe("prompt resolver", () => {
     writePromptOverride(a, "orchestrator-rules", "Custom for {{opsRef}} / {{paneNote}}");
     expect(resolvePrompt("orchestrator-rules", a)).toMatchObject({ source: "override", text: "Custom for {{opsRef}} / {{paneNote}}" });
     expect(resolvePrompt("orchestrator-rules", b)).toEqual(base);
-    expect(orchestratorRules({ opsRef: "/ops.md", surface: "tui", wolfHome: a })).toMatch(/^Custom for \/ops\.md \/ Each agent has its own pane/);
+    expect(orchestratorRules({ opsRef: "/ops-reference.md", surface: "tui", wolfHome: a })).toMatch(/^Custom for \/ops-reference\.md \/ Each agent has its own pane/);
     expect(resetPromptOverride(a, "orchestrator-rules")).toEqual(base);
   });
 

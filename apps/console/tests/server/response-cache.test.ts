@@ -105,16 +105,16 @@ describe("response cache", () => {
 		let n = 0;
 		const compute = async () => ok({ n: ++n })();
 		const opts = { ttlMs: 60_000, now: () => 0 };
-		const first = await cachedResponse(req(), "work:hal?domain=wolfpack", compute, opts);
+		const first = await cachedResponse(req(), "work:alpha?domain=wolfpack", compute, opts);
 
 		const failed = invalidateAfter(new Response("{}", { status: 400 }), ["work:"]);
 		assert.equal(failed.status, 400);
-		const still = await cachedResponse(req(), "work:hal?domain=wolfpack", compute, opts);
+		const still = await cachedResponse(req(), "work:alpha?domain=wolfpack", compute, opts);
 		assert.equal(still.headers.get("etag"), first.headers.get("etag"));
 
 		const patched = invalidateAfter(new Response("{}", { status: 200 }), ["work:"]);
 		assert.equal(patched.status, 200);
-		const next = await cachedResponse(req({ "if-none-match": first.headers.get("etag")! }), "work:hal?domain=wolfpack", compute, opts);
+		const next = await cachedResponse(req({ "if-none-match": first.headers.get("etag")! }), "work:alpha?domain=wolfpack", compute, opts);
 		assert.equal(next.status, 200);
 		assert.deepEqual(await next.json(), { n: 2 });
 	});

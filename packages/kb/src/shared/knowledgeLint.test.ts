@@ -6,9 +6,9 @@ const codes = (body: string, extra: Partial<Parameters<typeof lintKnowledge>[0]>
 
 describe("lintKnowledge: title length", () => {
   it("flags a sentence-long title and accepts a short noun phrase", () => {
-    const long = "SPOT Dispatch is a rebuild of the Base44 dispatcher app, kept to its ideas and look, living in a private repo";
+    const long = "Globex Dispatch is a rebuild of the Base44 dispatcher app, kept to its ideas and look, living in a private repo";
     expect(codes("x", { title: long })).toContain("long-title");
-    expect(codes("x", { title: "SPOT Dispatch rebuild of the Base44 dispatcher" })).not.toContain("long-title");
+    expect(codes("x", { title: "Globex Dispatch rebuild of the Base44 dispatcher" })).not.toContain("long-title");
     expect(hardFindings(lintKnowledge({ body: "x", title: long }))).toEqual([]);
   });
 });
@@ -48,7 +48,7 @@ describe("lintKnowledge: positives (text from real den topics)", () => {
   });
   it("deploy / verified status", () => {
     expect(codes("## Current design (deployed)\n- one item per sweep")).toContain("deploy-status");
-    expect(codes("# KB Sweep Merge Pipeline (deployed to Dewey and Hal)\n")).toContain("deploy-status");
+    expect(codes("# KB Sweep Merge Pipeline (deployed to the librarian and Alpha)\n")).toContain("deploy-status");
     expect(codes("Deployed to the VPS with the Oct 22 sync.")).toContain("deploy-status");
     expect(codes("Verified live on a real inbox item.")).toContain("deploy-status");
   });
@@ -69,7 +69,7 @@ describe("lintKnowledge: positives (text from real den topics)", () => {
     expect(codes(`## How it works\nstuff`, { summary: lede })).not.toContain("lede-repeat");
   });
   it("forbidden property keys", () => {
-    const f = lintKnowledge({ body: "x", properties: { commit: "abc", "test-count": "42", "eval-score": "9", task: "t", "work-id": "w", host: "sfo01" } });
+    const f = lintKnowledge({ body: "x", properties: { commit: "abc", "test-count": "42", "eval-score": "9", task: "t", "work-id": "w", host: "my-hub" } });
     expect(f.filter((x) => x.code === "forbidden-property").map((x) => x.sample).sort()).toEqual(["commit", "eval-score", "task", "test-count", "work-id"]);
   });
 });
@@ -96,13 +96,13 @@ describe("lintKnowledge: negatives", () => {
     expect(codes("Each task handler runs the tests before the build. Two tests cover the default.")).toEqual([]);
   });
   it("the eval topic is clean", () => {
-    expect(codes("24 questions with answers verified against code and repos (never against the KB): 13 wolfpack, 8 snapjack, 3 personal.")).toEqual([]);
+    expect(codes("24 questions with answers verified against code and repos (never against the KB): 13 wolfpack, 8 acme, 3 personal.")).toEqual([]);
   });
 });
 
 describe("strip helpers", () => {
   it("drops forbidden properties, keeps the rest", () => {
-    expect(stripProperties({ commit: "a", host: "sfo01", "test-count": "3" })).toEqual({ host: "sfo01" });
+    expect(stripProperties({ commit: "a", host: "my-hub", "test-count": "3" })).toEqual({ host: "my-hub" });
   });
   it("drops a repeated lede paragraph", () => {
     const lede = "The sweep merges one contribution per run into the best matching entry.";
@@ -192,7 +192,7 @@ describe("dropDeployStatusLines", () => {
 describe("scrubDeployStatus", () => {
   const cases: Array<[string, string, string]> = [
     ["removes a parenthetical", "The panel opens on tap (shipped).", "The panel opens on tap."],
-    ["removes a parenthetical with a target mid-line", "The hub runs a curator (deployed to sfo-01) every hour.", "The hub runs a curator every hour."],
+    ["removes a parenthetical with a target mid-line", "The hub runs a curator (deployed to my-hub) every hour.", "The hub runs a curator every hour."],
     ["strips a leading label in a quote", "> Shipped: the panel opens on tap", "> The panel opens on tap"],
     ["strips a leading label in a heading", "## Live: the panel", "## The panel"],
     ["strips a bold label with the colon inside", "- **Verified:** the panel opens on tap", "- The panel opens on tap"],

@@ -8,7 +8,7 @@ import type { HostCard } from "../../../src/core/pack/pack-hosts.ts";
 const link = (id: string, kind: HealthLink["kind"], over: Partial<HealthLink> = {}): HealthLink => ({
 	id, kind, status: "ok", responseMs: 5, lagMs: 1, lastOkAt: null, lastCheckedAt: null, error: null, version: "0.1.20", uptimeS: 60, history: [], lastRestart: null, restartable: true, ...over,
 });
-const card = (over: Partial<HostCard> = {}): HostCard => ({ id: "sfo-01", label: "sfo-01", hubId: "sfo-01", checked: true, console: false, facts: null, hub: null, workerds: [], wolves: [], inventory: [], ...over });
+const card = (over: Partial<HostCard> = {}): HostCard => ({ id: "my-hub", label: "my-hub", hubId: "my-hub", checked: true, console: false, facts: null, hub: null, workerds: [], wolves: [], inventory: [], ...over });
 
 describe("machineCard", () => {
 	it("names the four services and flags the one that is down with its log service", () => {
@@ -23,7 +23,7 @@ describe("machineCard", () => {
 		assert.deepEqual(v.services.map((s) => s.restart), [undefined]);
 	});
 	it("shows another machine's channel read-only, and the console's own as editable", () => {
-		const inv = [{ machine: "sfo-01", kind: "workerd" as const, id: "workerd", version: "0.1.20", channel: "main" as const, ageS: 3, latest: null }];
+		const inv = [{ machine: "my-hub", kind: "workerd" as const, id: "workerd", version: "0.1.20", channel: "main" as const, ageS: 3, latest: null }];
 		assert.deepEqual(machineCard(card({ inventory: inv, workerds: [{ link: link("workerd", "workerd"), wolves: [] }] }), null).channel, { value: "main", editable: false, note: "Change it from that machine's console" });
 		assert.equal(machineCard(card({ console: true, workerds: [{ link: link("workerd", "workerd"), wolves: [] }] }), "stable").channel.editable, true);
 	});
@@ -60,25 +60,25 @@ describe("machineCard in the Mac app (single-Mac)", () => {
 
 describe("machineCard wolves", () => {
 	it("lists each wolf by name under the Wolf runtime summary, sorted, with its own status and version", () => {
-		const inv = (id: string, version: string) => ({ machine: "sfo-01", kind: "wolfd" as const, id, parent: "workerd", version, ageS: 3, latest: null });
+		const inv = (id: string, version: string) => ({ machine: "my-hub", kind: "wolfd" as const, id, parent: "workerd", version, ageS: 3, latest: null });
 		const c = card({
 			commands: ["logs.fetch"],
-			inventory: [inv("hal", "0.1.21"), inv("1uk4", "0.1.20")],
-			workerds: [{ link: link("workerd", "workerd"), wolves: [link("wolfd@hal", "wolfd", { version: "0.1.21" }), link("wolfd@1uk4", "wolfd", { status: "down", error: "refused", version: "0.1.20" })] }],
+			inventory: [inv("alpha", "0.1.21"), inv("howler", "0.1.20")],
+			workerds: [{ link: link("workerd", "workerd"), wolves: [link("wolfd@alpha", "wolfd", { version: "0.1.21" }), link("wolfd@howler", "wolfd", { status: "down", error: "refused", version: "0.1.20" })] }],
 		});
 		const s = machineCard(c, null).services.find((x) => x.kind === "wolfd")!;
 		assert.equal(s.count, 2);
 		assert.equal(s.down, true);
-		assert.equal(s.logService, "1uk4");
+		assert.equal(s.logService, "howler");
 		assert.deepEqual(s.wolves, [
-			{ name: "1uk4", status: "down", tone: "red", version: "0.1.20" },
-			{ name: "hal", status: "ok", tone: "green", version: "0.1.21" },
+			{ name: "alpha", status: "ok", tone: "green", version: "0.1.21" },
+			{ name: "howler", status: "down", tone: "red", version: "0.1.20" },
 		]);
 	});
 });
 
 describe("machineCard inventory states", () => {
-	const wolfRow = (id: string, version?: string) => ({ machine: "sfo-01", kind: "wolfd" as const, id, parent: "workerd", ...(version ? { version } : {}), ageS: 3, latest: null });
+	const wolfRow = (id: string, version?: string) => ({ machine: "my-hub", kind: "wolfd" as const, id, parent: "workerd", ...(version ? { version } : {}), ageS: 3, latest: null });
 	const bare = (inventoryState?: HostCard["inventoryState"], inventory = [wolfRow("a"), wolfRow("b", "0.1.21")]) =>
 		card({ inventory, ...(inventoryState ? { inventoryState } : {}), workerds: [{ link: link("workerd", "workerd", { version: null }), wolves: [] }] });
 	it("shows the first reported version of a kind, not just the first row's", () => {
@@ -191,8 +191,8 @@ describe("logLines", () => {
 });
 
 describe("machineCard remote update (work-wolfpack-NqEVJAU)", () => {
-	const failed = { target: "pack" as const, host: "sfo-01", component: "workerd", state: "failed" as const, current: "0.1.9", latest: "0.1.10", progress: null, lastCheck: null, channel: "stable" as const, auto: "on" as const, error: { code: "checksum", message: "The download did not match.", retryable: true } };
-	const row = { machine: "sfo-01", kind: "workerd" as const, id: "workerd", version: "0.1.9", channel: "stable" as const, ageS: 3, latest: "0.1.10", updateState: failed };
+	const failed = { target: "pack" as const, host: "my-hub", component: "workerd", state: "failed" as const, current: "0.1.9", latest: "0.1.10", progress: null, lastCheck: null, channel: "stable" as const, auto: "on" as const, error: { code: "checksum", message: "The download did not match.", retryable: true } };
+	const row = { machine: "my-hub", kind: "workerd" as const, id: "workerd", version: "0.1.9", channel: "stable" as const, ageS: 3, latest: "0.1.10", updateState: failed };
 	const remote = (commands: string[]) => card({ commands, inventory: [row], workerds: [{ link: link("workerd", "workerd"), wolves: [] }] });
 	it("carries the machine's own update state, whether it is behind, and whether it can run an update (update.run advertised)", () => {
 		assert.deepEqual(machineCard(remote(["logs.fetch", "update.run"]), null).update, { kind: "pack", availableText: "workerd 0.1.10 is available", canRun: true, behind: true, hostState: failed });

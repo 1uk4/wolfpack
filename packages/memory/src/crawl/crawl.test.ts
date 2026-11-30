@@ -81,7 +81,7 @@ describe("grouping", () => {
   });
   it("by-folder groups by directory", () => {
     const files = [df("api/a.md", "2026-04"), df("api/b.md", "2026-05"), df("bi/c.md", "2026-03")];
-    const plan = buildPlan(files, { strategy: "by-folder", domain: "snapjack", source: "/x" });
+    const plan = buildPlan(files, { strategy: "by-folder", domain: "acme", source: "/x" });
     const topics = plan.batches.map((b) => b.topic);
     expect(topics).toContain("api");
     expect(topics).toContain("bi");
@@ -96,7 +96,7 @@ describe("grouping", () => {
     ];
     const plan = buildPlan(files, {
       strategy: "by-folder",
-      domain: "snapjack",
+      domain: "acme",
       source: "/x",
       folderDepth: 2,
     });
@@ -125,7 +125,7 @@ describe("grouping", () => {
 
 describe("run gate", () => {
   const base: CrawlPlan = {
-    domain: "snapjack",
+    domain: "acme",
     source: "/x",
     currency: "archived",
     status: "ready",
@@ -136,7 +136,7 @@ describe("run gate", () => {
   const files: SourceFile[] = [{ absPath: "/x/api/a.md", relPath: "api/a.md", bytes: 1 }];
 
   it("passes a well-formed ready plan", () => {
-    const fails = gatePlan(base, { files, declared: new Set(["snapjack"]), sourceExists: true });
+    const fails = gatePlan(base, { files, declared: new Set(["acme"]), sourceExists: true });
     expect(fails).toEqual([]);
   });
   it("rejects draft status", () => {
@@ -189,13 +189,13 @@ describe("temporal stamping", () => {
   });
   it("renders frontmatter with temporal + currency", () => {
     const doc = renderTopicDoc(
-      "crawl-snapjack-api",
+      "crawl-acme-api",
       { title: "API", summary: "the api", body: "- POST /x", events: [{ date: "2026-04", change: "shipped API" }] },
       { sourceCreated: "2026-02", sourceUpdated: "2026-05", dateBasis: "frontmatter", dateConfidence: "high" },
       "archived",
       "/src"
     );
-    expect(doc).toContain("id: crawl-snapjack-api");
+    expect(doc).toContain("id: crawl-acme-api");
     expect(doc).toContain("source_updated: 2026-05");
     expect(doc).toContain("currency: archived");
     expect(doc).toContain("- POST /x");

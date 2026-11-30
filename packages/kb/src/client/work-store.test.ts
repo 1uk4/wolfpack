@@ -25,10 +25,10 @@ function makeRoots(): KbRoots {
 }
 
 const testItem: WorkItem = {
-  id: WorkId.parse("work-snapjack-Ft00001"),
+  id: WorkId.parse("work-acme-Ft00001"),
   nodeType: "work",
   kind: "feature",
-  domain: DomainId.parse("snapjack"),
+  domain: DomainId.parse("acme"),
   area: Slug.parse("marketing"),
   title: "referral program",
   summary: null,
@@ -55,8 +55,8 @@ describe("work-store", () => {
   describe("commitWorkItem + resolveWorkItem", () => {
     it("round-trips a work item through markdown", () => {
       commitWorkItem(roots, testItem);
-      const resolved = resolveWorkItem(roots, "snapjack", "work-snapjack-Ft00001");
-      expect(resolved!.item.id).toBe("work-snapjack-Ft00001");
+      const resolved = resolveWorkItem(roots, "acme", "work-acme-Ft00001");
+      expect(resolved!.item.id).toBe("work-acme-Ft00001");
       expect(resolved!.item.kind).toBe("feature");
       expect(resolved!.item.area).toBe("marketing");
       expect(resolved!.item.title).toBe("referral program");
@@ -65,13 +65,13 @@ describe("work-store", () => {
 
     it("preserves body content", () => {
       commitWorkItem(roots, testItem, "Custom plan content here.");
-      const resolved = resolveWorkItem(roots, "snapjack", "work-snapjack-Ft00001");
+      const resolved = resolveWorkItem(roots, "acme", "work-acme-Ft00001");
       expect(resolved!.body).toContain("Custom plan content here.");
     });
 
     it("writes a single H1 (the current title) even when the body carries an old one", () => {
       commitWorkItem(roots, testItem, "# referral program v1\n\n# referral program\n\n## Plan\nx\n");
-      const file = readFileSync(resolveWorkItem(roots, "snapjack", "work-snapjack-Ft00001")!.filePath, "utf8");
+      const file = readFileSync(resolveWorkItem(roots, "acme", "work-acme-Ft00001")!.filePath, "utf8");
       expect(file.match(/^# /gm)).toEqual(["# "]);
       expect(file).toContain("# referral program\n\n## Plan\nx");
     });
@@ -84,8 +84,8 @@ describe("work-store", () => {
 
     it("lists committed items", () => {
       commitWorkItem(roots, testItem);
-      const ids = listWorkItems(roots, "snapjack");
-      expect(ids).toContain("work-snapjack-Ft00001");
+      const ids = listWorkItems(roots, "acme");
+      expect(ids).toContain("work-acme-Ft00001");
     });
   });
 
@@ -94,10 +94,10 @@ describe("work-store", () => {
       const events: WorkEvent[] = [
         {
           type: "work.created",
-          id: WorkId.parse("work-snapjack-Ft00001"),
+          id: WorkId.parse("work-acme-Ft00001"),
           at: "2026-10-09 10:00",
           kind: "feature",
-          domain: DomainId.parse("snapjack"),
+          domain: DomainId.parse("acme"),
           title: "referral program",
           assignee: WolfId.parse("owner"),
           area: Slug.parse("marketing"),
@@ -108,7 +108,7 @@ describe("work-store", () => {
         },
         {
           type: "work.staged",
-          id: WorkId.parse("work-snapjack-Ft00001"),
+          id: WorkId.parse("work-acme-Ft00001"),
           at: "2026-10-09 11:00",
           to: "in_build",
         },
@@ -125,10 +125,10 @@ describe("work-store", () => {
       const events: WorkEvent[] = [
         {
           type: "work.created",
-          id: WorkId.parse("work-snapjack-Ft00001"),
+          id: WorkId.parse("work-acme-Ft00001"),
           at: "2026-10-09 10:00",
           kind: "feature",
-          domain: DomainId.parse("snapjack"),
+          domain: DomainId.parse("acme"),
           title: "referral program",
           assignee: WolfId.parse("owner"),
           area: null,
@@ -141,7 +141,7 @@ describe("work-store", () => {
       appendWorkLedger(roots, events);
       const state = loadWorkState(roots);
       expect(state.size).toBe(1);
-      expect(state.get(WorkId.parse("work-snapjack-Ft00001"))!.title).toBe("referral program");
+      expect(state.get(WorkId.parse("work-acme-Ft00001"))!.title).toBe("referral program");
     });
 
     it("returns empty state for non-existent ledger", () => {
@@ -173,7 +173,7 @@ describe("generated log section", () => {
 describe("ledger attribution at append time", () => {
   it("merges by/tokenId/hostId into each event in the single append, never over an existing field, and never rewrites", () => {
     const roots = makeRoots();
-    const id = WorkId.parse("work-snapjack-Ft00002");
+    const id = WorkId.parse("work-acme-Ft00002");
     appendWorkLedger(roots, [{ type: "work.noted", id, at: "2026-01-01", text: "before" }]);
     const file = join(roots.denLocal, "ledger", "work-events.jsonl");
     const before = readFileSync(file, "utf8");

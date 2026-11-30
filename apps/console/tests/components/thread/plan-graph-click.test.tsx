@@ -55,7 +55,7 @@ async function mount(node: React.ReactNode) {
 	await act(async () => root!.render(node));
 }
 
-Object.defineProperty(window, "location", { configurable: true, value: { pathname: "/wolf/hal/thread/t1", search: "", assign: () => {} } });
+Object.defineProperty(window, "location", { configurable: true, value: { pathname: "/wolf/alpha/thread/t1", search: "", assign: () => {} } });
 const pushed: string[] = [];
 const router = { push: (u: string) => void pushed.push(u), replace: (u: string) => void pushed.push(u) };
 

@@ -308,10 +308,10 @@ describe("produceEntry: knowledge lint", () => {
 
   it("does not retry a clean answer; strips forbidden properties, repeated lede and the Detail heading", async () => {
     const lede = "A lede that is long enough to be compared.";
-    const call = vi.fn().mockResolvedValue(op({ summary: lede, detail: `## Detail\n\n${lede}\n\n## How\nclean`, properties: { commit: "abc", "test-count": "9", host: "sfo01" } }));
+    const call = vi.fn().mockResolvedValue(op({ summary: lede, detail: `## Detail\n\n${lede}\n\n## How\nclean`, properties: { commit: "abc", "test-count": "9", host: "my-hub" } }));
     const r = await produceEntry({ call } as unknown as Engine, input());
     expect(call).toHaveBeenCalledTimes(1);
-    expect(r.entry.properties).toEqual({ host: "sfo01" });
+    expect(r.entry.properties).toEqual({ host: "my-hub" });
     expect(r.entry.detail).not.toContain("## Detail");
     expect(r.entry.detail.split(lede).length).toBe(1);
   });
@@ -351,7 +351,7 @@ describe("produceEntry: knowledge lint", () => {
     const call = vi.fn().mockResolvedValue(op({ detail: big }));
     const r = await produceEntry({ call } as unknown as Engine, input());
     expect(r.lint?.after.map((f) => f.code)).toEqual(["oversize"]);
-    const sj = await produceEntry({ call } as unknown as Engine, { ...input(), domain: "snapjack" });
+    const sj = await produceEntry({ call } as unknown as Engine, { ...input(), domain: "acme" });
     expect(sj.lint?.after.map((f) => f.code)).toEqual(["oversize"]);
   });
 });
@@ -415,7 +415,7 @@ describe("produceEntry: prevent at source", () => {
     });
 
     it("text of the split-out subject that the model also left in the entry is dropped from it", async () => {
-      const P = "Syncthing runs as a star around Dewey, with a Mac hub and four folder types per wolf, all receive-only.";
+      const P = "Syncthing runs as a star around the librarian, with a Mac hub and four folder types per wolf, all receive-only.";
       const call = vi.fn().mockResolvedValue(op({
         detail: `## Layout\nThe ledger is one append-only file per den, read by every command.\n\n## Topology\n${P}`,
         overflow: { title: "Syncthing topology", summary: "How sync is wired.", detail: `## Topology\n${P}` },

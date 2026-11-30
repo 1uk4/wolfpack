@@ -17,7 +17,7 @@ afterEach(() => {
 const line = (ts: string, output: number): string =>
   JSON.stringify({
     ts,
-    wolf: "1uk4",
+    wolf: "howler",
     source: "engine",
     provider: "anthropic",
     model: "claude-sonnet-4-5",
@@ -41,7 +41,7 @@ describe("ingestUsage scoped to one den", () => {
       ledgerDir,
       wolvesRoot: path.join(tmp, "none"),
       hosts: [],
-      dens: [{ den, wolf: "1uk4", host: "local" }],
+      dens: [{ den, wolf: "howler", host: "local" }],
     };
 
     const first = await ingestUsage(opts);
@@ -112,7 +112,7 @@ function makeDen(root: string, registry = true): string {
     fs.mkdirSync(path.join(den, "wolfd"));
     fs.writeFileSync(
       path.join(den, "wolfd", "subagents.json"),
-      JSON.stringify({ children: [{ id: "1uk4/sub-x", conversationId: "5", agent: "scout" }] }),
+      JSON.stringify({ children: [{ id: "howler/sub-x", conversationId: "5", agent: "scout" }] }),
     );
   }
   return den;
@@ -124,7 +124,7 @@ const addEntry = (den: string, id: number, rec = record("claude-haiku-5-5", Date
   db.close();
 };
 
-const optsFor = (den: string, ledgerDir: string) => ({ ledgerDir, wolvesRoot: "", hosts: [], dens: [{ den, wolf: "1uk4", host: "local" }] });
+const optsFor = (den: string, ledgerDir: string) => ({ ledgerDir, wolvesRoot: "", hosts: [], dens: [{ den, wolf: "howler", host: "local" }] });
 
 describe("ingestUsage reads the wolf's own session.sqlite", () => {
   it("adds notional-priced durable rows (main and subagent:<agent>), and none again on a re-run", async () => {
@@ -195,7 +195,7 @@ describe("ingestUsage reads the wolf's own session.sqlite", () => {
       {
         id: "pi:old:1",
         ts: new Date(T0 + 2000).toISOString(),
-        wolf: "1uk4",
+        wolf: "howler",
         source: "pi",
         use: "main",
         provider: "claude-stateless",
@@ -274,7 +274,7 @@ describe("ingestUsage on the wolf's own live store", () => {
   it("reads a mirrored host's store whole, and does not read the local host's own den through the hosts path", async () => {
     const root = path.join(tmp, "wolves");
     makeDen(path.join(root, "vps", "w1"));
-    makeDen(path.join(root, "local", "1uk4"));
+    makeDen(path.join(root, "local", "howler"));
     const r = await ingestUsage({
       ledgerDir: path.join(tmp, "ledger"),
       wolvesRoot: root,

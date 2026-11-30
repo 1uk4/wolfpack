@@ -8,7 +8,7 @@ const feature = (o: Partial<ReleaseFeature> = {}): ReleaseFeature => ({
   ...o,
 });
 const input = (o: Partial<ReleaseInput> = {}): ReleaseInput => ({
-  wolf: "1uk4",
+  wolf: "howler",
   date: "2026-11-06",
   previousStable: "abc1234",
   features: [feature()],
@@ -22,8 +22,8 @@ const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[
 
 describe("release PR title", () => {
   it("names the wolf, the date and the feature count", () => {
-    expect(releaseTitle(input({ features: [feature(), feature({ id: "work-wolfpack-feat0002" })] }))).toBe("Release 1uk4 2026-11-06: 2 features");
-    expect(releaseTitle(input())).toBe("Release 1uk4 2026-11-06: 1 feature");
+    expect(releaseTitle(input({ features: [feature(), feature({ id: "work-wolfpack-feat0002" })] }))).toBe("Release howler 2026-11-06: 2 features");
+    expect(releaseTitle(input())).toBe("Release howler 2026-11-06: 1 feature");
   });
 });
 

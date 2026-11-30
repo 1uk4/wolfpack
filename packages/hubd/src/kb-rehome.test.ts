@@ -29,17 +29,17 @@ function fixture() {
   const ep = (d: string, id: string) => join(roots.kbBase, "domains", d, "entries", `${id}.md`);
   put(ep("wolfpack", "kb-wolfpack-AAAAAAA"), entry("kb-wolfpack-AAAAAAA", "wolfpack", "sec-wolfpack-junk"));
   put(ep("wolfpack", "kb-wolfpack-BBBBBBB"), entry("kb-wolfpack-BBBBBBB", "wolfpack", "sec-wolfpack-good"));
-  put(ep("snapjack", "kb-snapjack-CCCCCCC"), entry("kb-snapjack-CCCCCCC", "snapjack", "sec-snapjack-x"));
-  put(join(roots.kbBase, "domains.yaml"), "domains:\n  wolfpack:\n    label: Wolfpack\n  snapjack:\n    label: Snapjack\n");
+  put(ep("acme", "kb-acme-CCCCCCC"), entry("kb-acme-CCCCCCC", "acme", "sec-acme-x"));
+  put(join(roots.kbBase, "domains.yaml"), "domains:\n  wolfpack:\n    label: Wolfpack\n  acme:\n    label: Acme\n");
   writeSections(roots, [
     sec("sec-wolfpack-junk", "wolfpack", null, [], 1),
     sec("sec-wolfpack-good", "wolfpack", null, [], 1),
-    sec("sec-snapjack-x", "snapjack", null, [], 1),
+    sec("sec-acme-x", "acme", null, [], 1),
   ] as never);
   return { dataDir, roots, ep };
 }
 
-const A = "kb-wolfpack-AAAAAAA", B = "kb-wolfpack-BBBBBBB", C = "kb-snapjack-CCCCCCC";
+const A = "kb-wolfpack-AAAAAAA", B = "kb-wolfpack-BBBBBBB", C = "kb-acme-CCCCCCC";
 const JUNK = "sec-wolfpack-junk", GOOD = "sec-wolfpack-good";
 const read = (f: string) => readFileSync(f, "utf-8");
 
@@ -64,7 +64,7 @@ describe("kb-rehome", () => {
     expect(log.find((e) => e.t === "entry_placed")).toMatchObject({ entryId: A, sectionId: GOOD, basis: "curator-pinned" });
     expect(log.filter((e) => e.t === "sections_replaced").length).toBe(1);
     const snap = readSections(f.roots);
-    expect(snap.map((s) => String(s.id)).sort()).toEqual(["sec-snapjack-x", GOOD]);
+    expect(snap.map((s) => String(s.id)).sort()).toEqual(["sec-acme-x", GOOD]);
     expect(snap.find((s) => String(s.id) === GOOD)?.memberCount).toBe(2);
     expect(snap.find((s) => String(s.id) === GOOD)?.centroid).toEqual([1, 0]);
     const folded = foldSections(log).filter((s) => String(s.domain) === "wolfpack");
@@ -84,9 +84,9 @@ describe("kb-rehome", () => {
 
   it("refuses a target section in another domain or a missing one (dry run reports, apply throws, nothing written)", async () => {
     const f = fixture();
-    const dry = await kbRehome({ dataDir: f.dataDir, moves: [{ entryId: A, sectionId: "sec-snapjack-x" }] });
-    expect(dry.errors.join(" ")).toMatch(/is in domain snapjack/);
-    await expect(kbRehome({ dataDir: f.dataDir, apply: true, moves: [{ entryId: A, sectionId: "sec-snapjack-x" }] })).rejects.toThrow(/is in domain snapjack/);
+    const dry = await kbRehome({ dataDir: f.dataDir, moves: [{ entryId: A, sectionId: "sec-acme-x" }] });
+    expect(dry.errors.join(" ")).toMatch(/is in domain acme/);
+    await expect(kbRehome({ dataDir: f.dataDir, apply: true, moves: [{ entryId: A, sectionId: "sec-acme-x" }] })).rejects.toThrow(/is in domain acme/);
     await expect(kbRehome({ dataDir: f.dataDir, apply: true, moves: [{ entryId: A, sectionId: "sec-nope" }] })).rejects.toThrow(/does not exist/);
     expect(read(f.ep("wolfpack", A))).toContain(JUNK);
     expect(readLedger(f.roots).length).toBe(0);
@@ -177,7 +177,7 @@ describe("kb-rehome", () => {
       sec("sec-wolfpack-par", "wolfpack", "sec-wolfpack-root", ["sec-wolfpack-kid"], 0),
       sec("sec-wolfpack-kid", "wolfpack", "sec-wolfpack-par", [], 1),
       sec(GOOD, "wolfpack", null, [], 1),
-      sec("sec-snapjack-x", "snapjack", null, [], 1),
+      sec("sec-acme-x", "acme", null, [], 1),
     ] as never);
     writeFileSync(f.ep("wolfpack", A), entry(A, "wolfpack", "sec-wolfpack-kid"));
     const base = { dataDir: f.dataDir, apply: true };
@@ -185,7 +185,7 @@ describe("kb-rehome", () => {
     await expect(kbRehome({ ...base, moves: [{ entryId: A, sectionId: "sec-wolfpack-kid" }], removeSections: ["sec-wolfpack-kid"] })).rejects.toThrow(/move target/);
     await kbRehome({ ...base, moves: [{ entryId: A, sectionId: GOOD }], removeSections: ["sec-wolfpack-par", "sec-wolfpack-kid"] });
     const snap = readSections(f.roots);
-    expect(snap.map((s) => String(s.id)).sort()).toEqual(["sec-snapjack-x", GOOD, "sec-wolfpack-root"]);
+    expect(snap.map((s) => String(s.id)).sort()).toEqual(["sec-acme-x", GOOD, "sec-wolfpack-root"]);
     expect(snap.find((s) => String(s.id) === "sec-wolfpack-root")?.childIds).toEqual([]);
     expect(snap.find((s) => String(s.id) === GOOD)?.memberCount).toBe(3 - 1); // A and B directly, nothing from a subtree
   });
@@ -194,15 +194,15 @@ describe("kb-rehome", () => {
     const f = fixture();
     mkdirSync(dirname(ledgerFile(f.roots)), { recursive: true });
     appendFileSync(ledgerFile(f.roots), JSON.stringify({ id: "cur1", at: "2026-10-01T00:00:00.000Z", t: "entry_written", entryId: C, canonicalId: C, action: "create" }) + "\n");
-    const snapBefore = JSON.stringify(readSections(f.roots).filter((s) => String(s.domain) === "snapjack"));
-    const entryBefore = read(f.ep("snapjack", C));
+    const snapBefore = JSON.stringify(readSections(f.roots).filter((s) => String(s.domain) === "acme"));
+    const entryBefore = read(f.ep("acme", C));
     await kbRehome({ dataDir: f.dataDir, moves: [{ entryId: A, sectionId: GOOD }], removeSections: [JUNK], apply: true });
-    expect(JSON.stringify(readSections(f.roots).filter((s) => String(s.domain) === "snapjack"))).toBe(snapBefore);
-    expect(read(f.ep("snapjack", C))).toBe(entryBefore);
-    expect(existsSync(join(f.roots.kbBase, "domains", "snapjack", "INDEX.md"))).toBe(false);
+    expect(JSON.stringify(readSections(f.roots).filter((s) => String(s.domain) === "acme"))).toBe(snapBefore);
+    expect(read(f.ep("acme", C))).toBe(entryBefore);
+    expect(existsSync(join(f.roots.kbBase, "domains", "acme", "INDEX.md"))).toBe(false);
     const log = readLedger(f.roots);
     expect(log[0]!.id).toBe("cur1"); // prior events kept, in place
-    expect(log.some((e) => e.t === "sections_replaced" && (e as { domain: string }).domain === "snapjack")).toBe(false);
+    expect(log.some((e) => e.t === "sections_replaced" && (e as { domain: string }).domain === "acme")).toBe(false);
     expect(log.some((e) => e.t === "entry_placed" && (e as { entryId: string }).entryId === C)).toBe(false);
   });
 
@@ -242,7 +242,7 @@ describe("kb-rehome", () => {
     const lines = formatRehomeReport(dry).join("\n");
     expect(lines).toContain(`memberCount ${GOOD} [wolfpack]: 1 -> 1`);
     expect(lines).toContain(`memberCount ${JUNK} [wolfpack]: 1 -> 0`);
-    expect(lines).not.toContain("snapjack"); // untouched domain is not listed
+    expect(lines).not.toContain("acme"); // untouched domain is not listed
     // already in the target but never placed in the ledger: marked
     writeFileSync(f.ep("wolfpack", A), entry(A, "wolfpack", GOOD));
     const dry2 = await kbRehome({ dataDir: f.dataDir, moves: [{ entryId: A, sectionId: GOOD }] });

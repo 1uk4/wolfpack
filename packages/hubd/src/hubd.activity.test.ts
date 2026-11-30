@@ -168,12 +168,12 @@ describe("memory pool presence", () => {
   it("keeps each wolf's last memory-observe in the snapshot, whatever transient events follow", () => {
     const store = createPresenceStore();
     const w = (verb: string, wolf: string, detail?: object) => ev({ pack: "p", verb, ...(detail ? { detail } : {}) }, { kind: "wolf", wolf }) as ActivityEvent;
-    store.set(w("memory-observe", "hal", { count: 100, capacity: 40000 }));
-    store.set(w("memory-observe", "hal", { count: 200, capacity: 40000 }));
-    store.set(w("memory-observe", "jack", { count: 5, capacity: 20000 }));
-    store.set(w("memory-consolidate", "hal", { count: 3 }));
+    store.set(w("memory-observe", "alpha", { count: 100, capacity: 40000 }));
+    store.set(w("memory-observe", "alpha", { count: 200, capacity: 40000 }));
+    store.set(w("memory-observe", "ranger", { count: 5, capacity: 20000 }));
+    store.set(w("memory-consolidate", "alpha", { count: 3 }));
     const seen = store.snapshot("p").wolves.filter((e) => e.event.verb === "memory-observe").map((e) => [e.event.actor.wolf, e.event.detail?.count]).sort();
-    expect(seen).toEqual([["hal", 200], ["jack", 5]]);
+    expect(seen).toEqual([["alpha", 200], ["ranger", 5]]);
     store.stop();
   });
 });
@@ -183,11 +183,11 @@ describe("wolf presence", () => {
     let t = 1000;
     const store = createPresenceStore({ now: () => t });
     const w = (verb: string, wolf: string) => ev({ pack: "p", verb, ttlMs: 180_000 }, { kind: "wolf", wolf }) as ActivityEvent;
-    store.set(w("wolf-online", "hal"));
-    store.set(w("wolf-online", "jack"));
-    expect(store.snapshot("p").wolves.map((e) => e.event.actor.wolf).sort()).toEqual(["hal", "jack"]);
-    store.set(w("wolf-offline", "jack"));
-    expect(store.snapshot("p").wolves.map((e) => e.event.actor.wolf)).toEqual(["hal"]);
+    store.set(w("wolf-online", "alpha"));
+    store.set(w("wolf-online", "ranger"));
+    expect(store.snapshot("p").wolves.map((e) => e.event.actor.wolf).sort()).toEqual(["alpha", "ranger"]);
+    store.set(w("wolf-offline", "ranger"));
+    expect(store.snapshot("p").wolves.map((e) => e.event.actor.wolf)).toEqual(["alpha"]);
     t += 180_001;
     expect(store.snapshot("p").wolves).toEqual([]);
     store.stop();

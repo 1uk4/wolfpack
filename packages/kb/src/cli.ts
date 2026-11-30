@@ -114,7 +114,7 @@ function makeEngine(): Engine {
   return createLibrarianEngine(loadModelTable().table);
 }
 
-/** Send a Telegram message as Dewey (best-effort; silent if unconfigured). */
+/** Send a Telegram message as the librarian (best-effort; silent if unconfigured). */
 async function tg(text: string): Promise<void> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   // The systemd unit sets WOLFPACK_OWNER_TELEGRAM_ID; a wolf's .env uses TELEGRAM_OWNER_ID.
@@ -298,7 +298,7 @@ async function cmdStatus(): Promise<void> {
       regTopics += (readFileSync(rf, "utf-8").match(/^## /gm) ?? []).length;
   }
 
-  console.log(`\u{1F9F9} Dewey KB status`);
+  console.log(`\u{1F9F9} the librarian KB status`);
   console.log(`  KB_BASE : ${roots.kbBase}`);
   console.log(`  KB_OPS  : ${roots.opsRoot}`);
   console.log(`  ledger  : ${events.length} events${lastAt ? `, last ${lastAt}` : ""}`);

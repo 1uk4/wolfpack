@@ -26,6 +26,21 @@ describe("wolfpack release argument handling", () => {
     expect(m.dispatch.mock.calls).toEqual([["wolf/1uk4"], ["feat/x"]]);
   });
 
+  it("publish ref precedence is --ref, then the configured default, then wolf/1uk4; usage shows the effective default", async () => {
+    const m = mocks();
+    await runReleaseCli(["publish"], { ...m, defaultRef: "wolf/acme" });
+    await runReleaseCli(["publish", "--ref", "feat/x"], { ...m, defaultRef: "wolf/acme" });
+    expect(m.dispatch.mock.calls).toEqual([["wolf/acme"], ["feat/x"]]);
+    await runReleaseCli(["publish", "--help"], { ...m, defaultRef: "wolf/acme" });
+    expect(m.print.mock.calls.join("\n")).toContain("default ref wolf/acme");
+  });
+
+  it("publish falls back to the built-in ref when the configured default is not a non-empty string", async () => {
+    const m = mocks();
+    for (const bad of [42, "  ", {}, ["x"]]) await runReleaseCli(["publish"], { ...m, defaultRef: bad as unknown as string });
+    expect(m.dispatch.mock.calls).toEqual([["wolf/1uk4"], ["wolf/1uk4"], ["wolf/1uk4"], ["wolf/1uk4"]]);
+  });
+
   it("release --help prints usage and tags nothing; unknown flags are refused", async () => {
     const m = mocks();
     await runReleaseCli(["--help"], m);

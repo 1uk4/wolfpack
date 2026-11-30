@@ -4,7 +4,7 @@ import type { ActivityEvent } from "@wolfpack/protocol";
 import { curatorCounts, curatorText, formatPool, memoryRows, pendingNotice, poolBars, poolSeed, resolveTab, tabItems, tabsFor, type FeedLine } from "../../../src/core/index.ts";
 
 let n = 0;
-const ev = (verb: string, o: Partial<ActivityEvent> = {}): ActivityEvent => ({ v: 1, id: `m${++n}`, pack: "p", ts: 0, ttlMs: 1000, actor: { kind: "wolf", wolf: "jack" }, verb, ...o }) as ActivityEvent;
+const ev = (verb: string, o: Partial<ActivityEvent> = {}): ActivityEvent => ({ v: 1, id: `m${++n}`, pack: "p", ts: 0, ttlMs: 1000, actor: { kind: "wolf", wolf: "ranger" }, verb, ...o }) as ActivityEvent;
 const hub = { kind: "hub", title: "curator" } as ActivityEvent["actor"];
 const at = (event: ActivityEvent, t: number) => ({ event, at: t });
 
@@ -20,7 +20,7 @@ describe("memory rows", () => {
 			at(ev("curate-done", { actor: hub, target: { kind: "kb-entry", id: "kb-wolfpack-B", domain: "wolfpack", title: "Graph" }, detail: { outcome: "merge", topicIds: ["t2"] } }), 10_000),
 			at(ev("curate-done", { actor: hub, detail: { outcome: "reject", topicIds: ["t3"] } }), 11_000),
 		]);
-		assert.deepEqual(rows.map((r) => r.text), ["Rejected", "Merged into Graph", "Filed into Wolfpack › Console", "3 topics to the curator", "jack saved 5 notes"]);
+		assert.deepEqual(rows.map((r) => r.text), ["Rejected", "Merged into Graph", "Filed into Wolfpack › Console", "3 topics to the curator", "ranger saved 5 notes"]);
 		assert.deepEqual(rows.map((r) => r.at), [11_000, 10_000, 9000, 5000, 2000]);
 	});
 
@@ -29,13 +29,13 @@ describe("memory rows", () => {
 			at(ev("memory-promote", { detail: { ref: "r1", topicIds: ["t1"] } }), 3000),
 			at(ev("curate-done", { actor: hub, target: { kind: "kb-entry", id: "kb-wolfpack-A", domain: "wolfpack", title: "Console" }, detail: { outcome: "create", topicIds: ["t1"] } }), 9000),
 		]);
-		assert.deepEqual(rows[0]!.focus, { wolf: "jack", target: { kind: "kb-entry", id: "kb-wolfpack-A", domain: "wolfpack" }, topicId: "t1" });
-		assert.deepEqual(rows[1]!.focus, { wolf: "jack", topicId: "t1" });
+		assert.deepEqual(rows[0]!.focus, { wolf: "ranger", target: { kind: "kb-entry", id: "kb-wolfpack-A", domain: "wolfpack" }, topicId: "t1" });
+		assert.deepEqual(rows[1]!.focus, { wolf: "ranger", topicId: "t1" });
 	});
 
 	it("says one note and one topic in the singular", () => {
 		const rows = memoryRows([at(ev("memory-consolidate", { detail: { count: 1 } }), 1), at(ev("memory-promote", { detail: { topicIds: ["x"] } }), 70_000)]);
-		assert.deepEqual(rows.map((r) => r.text), ["1 topic to the curator", "jack saved 1 note"]);
+		assert.deepEqual(rows.map((r) => r.text), ["1 topic to the curator", "ranger saved 1 note"]);
 	});
 });
 
@@ -43,11 +43,11 @@ describe("pool bars", () => {
 	it("keeps the latest observe per wolf as tokens against the threshold", () => {
 		const bars = poolBars([
 			at(ev("memory-observe", { detail: { count: 6000, capacity: 40000 } }), 1),
-			at(ev("memory-observe", { actor: { kind: "wolf", wolf: "hal" }, detail: { count: 100, capacity: 20000 } }), 2),
+			at(ev("memory-observe", { actor: { kind: "wolf", wolf: "alpha" }, detail: { count: 100, capacity: 20000 } }), 2),
 			at(ev("memory-observe", { detail: { count: 8600, capacity: 40000 } }), 3),
 			at(ev("memory-consolidate", { detail: { count: 3 } }), 4),
 		]);
-		assert.deepEqual(bars, { jack: { count: 8600, capacity: 40000 }, hal: { count: 100, capacity: 20000 } });
+		assert.deepEqual(bars, { ranger: { count: 8600, capacity: 40000 }, alpha: { count: 100, capacity: 20000 } });
 	});
 
 	it("formats '8.6k of 40k' and clamps nothing for a wolf not seen yet", () => {
@@ -62,10 +62,10 @@ describe("pool bars", () => {
 
 	it("starts from the hub's presence snapshot, and a live observe replaces the seeded bar (the newest wins)", () => {
 		const entry = (wolf: string, count: number) => ({ event: ev("memory-observe", { actor: { kind: "wolf", wolf }, detail: { count, capacity: 40000 } }), expiresAt: 9 });
-		const seed = poolSeed({ v: 1, pack: "p", at: 0, wolves: [entry("hal", 500), entry("jack", 100), { event: ev("wolf-online", { actor: { kind: "wolf", wolf: "x" } }), expiresAt: 9 }], threads: [], subagents: [], owner: [] });
-		assert.deepEqual(seed, { hal: { count: 500, capacity: 40000 }, jack: { count: 100, capacity: 40000 } });
+		const seed = poolSeed({ v: 1, pack: "p", at: 0, wolves: [entry("alpha", 500), entry("ranger", 100), { event: ev("wolf-online", { actor: { kind: "wolf", wolf: "x" } }), expiresAt: 9 }], threads: [], subagents: [], owner: [] });
+		assert.deepEqual(seed, { alpha: { count: 500, capacity: 40000 }, ranger: { count: 100, capacity: 40000 } });
 		const bars = poolBars([at(ev("memory-observe", { detail: { count: 900, capacity: 40000 } }), 1)], seed);
-		assert.deepEqual(bars, { hal: { count: 500, capacity: 40000 }, jack: { count: 900, capacity: 40000 } });
+		assert.deepEqual(bars, { alpha: { count: 500, capacity: 40000 }, ranger: { count: 900, capacity: 40000 } });
 	});
 });
 
@@ -83,7 +83,7 @@ describe("stuck saves notice", () => {
 });
 
 describe("tabs", () => {
-	const line = (key: string, time: number): FeedLine => ({ key, wolf: "jack", color: "red", text: key, time, tone: "normal" });
+	const line = (key: string, time: number): FeedLine => ({ key, wolf: "ranger", color: "red", text: key, time, tone: "normal" });
 	const row = (key: string, time: number) => ({ key, at: time, text: key, focus: {} });
 
 	it("hides the Memory tab when the graph's Memory switch is off, and falls back to All", () => {

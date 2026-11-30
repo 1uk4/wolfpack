@@ -3,7 +3,7 @@
  * releases, landed work). The thread's branch is the bold lane; children, sibling features, the home branch and stable
  * are the others. Pure; src/server/thread/branch-graph.ts feeds it from read-only git.
  */
-import { WORK_DOMAINS, WORK_ID_SOURCE, workIdDomain } from "../work/work-id-link.ts";
+import { findWorkId, workIdDomain } from "../work/work-id-link.ts";
 
 /** One `git log` row (newest first). */
 export interface RawCommit {
@@ -92,11 +92,9 @@ export interface GitOverview {
 
 export const EMPTY_OVERVIEW: GitOverview = { main: { name: "", kind: "wolf" }, history: [], branches: [], siblings: [], home: "", stable: null, parent: null, prs: [], tags: [], landings: [], unreleased: null, unmerged: null };
 
-const WORK_ID_IN_SUBJECT = new RegExp(WORK_ID_SOURCE);
-
 /** The first full `work-<domain>-<id>` in a commit subject, or null. */
 export function workIdOfSubject(subject: string): string | null {
-	return WORK_ID_IN_SUBJECT.exec(subject)?.[0] ?? null;
+	return findWorkId(subject);
 }
 
 /** Group a newest-first log into oldest → newest runs of consecutive commits sharing a work ID. */
@@ -157,17 +155,16 @@ export function headerStatus(overview: GitOverview, dirty: boolean): string {
 	return [state, `${active} active ${active === 1 ? "branch" : "branches"}`, ...(landed > 0 ? [`${landed} landed`] : [])].join(" · ");
 }
 
-/** Every full work ID a 7-char branch id could be: one per work domain. */
-export function candidateWorkIds(shortId: string, preferred?: string): string[] {
-	const domains = preferred && (WORK_DOMAINS as readonly string[]).includes(preferred) ? [preferred, ...WORK_DOMAINS.filter((d) => d !== preferred)] : [...WORK_DOMAINS];
+/** Every full work ID a 7-char branch id could be: one per domain the caller has seen (see `domainsByUse`). */
+export function candidateWorkIds(shortId: string, domains: readonly string[]): string[] {
 	return domains.map((d) => `work-${d}-${shortId}`);
 }
 
-/** The work domain most of the given full work IDs belong to (the thread's own), or undefined. */
-export function preferredDomain(ids: string[]): string | undefined {
+/** The domains of the given full work IDs, most used first (ties keep first-seen order): the thread's own domain leads. */
+export function domainsByUse(ids: string[]): string[] {
 	const n = new Map<string, number>();
 	for (const id of ids) n.set(workIdDomain(id), (n.get(workIdDomain(id)) ?? 0) + 1);
-	return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+	return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([d]) => d);
 }
 
 /** The feature an item belongs to: itself for a feature, its parent when that is a feature, else null (loose work). */

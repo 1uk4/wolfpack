@@ -9,7 +9,7 @@ import { packEntrySummary, type Tone } from "@/src/core";
 const DOT: Record<Tone, string> = { red: "bg-red-500", amber: "bg-amber-500", grey: "bg-muted-foreground/50", green: "bg-emerald-500" };
 const TEXT: Record<Tone, string> = { red: "text-red-600 dark:text-red-400", amber: "text-amber-600 dark:text-amber-400", grey: "text-muted-foreground", green: "text-emerald-600 dark:text-emerald-400" };
 
-/** The sidebar's Settings entry (the gear): opens the Pack page, and says how the pack is ("All good", "2 need attention", "sfo-01 offline"). */
+/** The sidebar's Settings entry (the gear): opens the Pack page, and says how the pack is ("All good", "2 need attention", "my-hub offline"). */
 export function PackSettingsEntry({ onOpen }: { onOpen?: () => void }) {
 	const h = usePackHealth();
 	const sum = packEntrySummary({ snapshot: h.snapshot, reachable: h.reachable, lastSeenAt: h.lastSeenAt, now: h.now });

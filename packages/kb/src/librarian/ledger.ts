@@ -1,7 +1,7 @@
 /**
  * Ledger — append-only truth + pure projections.
  *
- * Stored as JSONL at den-local ledger/events.jsonl (never synced). Dewey's
+ * Stored as JSONL at den-local ledger/events.jsonl (never synced). The librarian's
  * entire brain (registry, clusters, aliases, subscriptions) is derived from
  * this log via the fold functions below — mirroring foldLedger in the memory
  * package. Replayable: delete vectors/clusters caches and rebuild from here.

@@ -14,7 +14,7 @@ import type { KeyMachine } from "../../../src/core/pack/keys-model.ts";
 const send = (async () => ({ id: "c", ok: true })) as never;
 const machines: KeyMachine[] = [
 	{ hostId: "mac", machine: "Mac", online: true, canSetKeys: true, servesConsole: true, pubkey: "PK", slots: [{ slot: "anthropic", present: true, masked: "••••4f2a", source: "pack" }] },
-	{ hostId: "sfo", machine: "sfo-01", online: true, canSetKeys: true, pubkey: "PK2", keyChanged: true, fingerprint: "ff00", slots: [{ slot: "anthropic", present: true, masked: "••••9c1e", source: "pack", shadowsEnv: true }] },
+	{ hostId: "sfo", machine: "my-hub", online: true, canSetKeys: true, pubkey: "PK2", keyChanged: true, fingerprint: "ff00", slots: [{ slot: "anthropic", present: true, masked: "••••9c1e", source: "pack", shadowsEnv: true }] },
 ];
 
 describe("Pack > Keys", () => {
@@ -59,15 +59,15 @@ describe("Pack > Keys", () => {
 	});
 
 	it("names mid-reply wolves before sending", () => {
-		const m = machines.map((x, i) => (i === 0 ? { ...x, midReply: ["hal", "bridge"], wolves: [{ name: "hal", transport: "api" as const }, { name: "bridge", transport: "subscription" as const }] } : x));
+		const m = machines.map((x, i) => (i === 0 ? { ...x, midReply: ["alpha", "bridge"], wolves: [{ name: "alpha", transport: "api" as const }, { name: "bridge", transport: "subscription" as const }] } : x));
 		const html = renderToStaticMarkup(<KeyEditor slot="anthropic" providerName="Anthropic" machines={m} support={{ ok: true }} send={send} onClose={() => {}} onDone={() => {}} />);
-		assert.match(html, /Mid-reply right now: hal on Mac\./);
+		assert.match(html, /Mid-reply right now: alpha on Mac\./);
 		assert.ok(!html.includes("bridge on Mac"));
-		assert.match(html, /restarts hal on Mac/);
+		assert.match(html, /restarts alpha on Mac/);
 	});
 
 	it("a subscription-only machine is not restarted and not warned about, and its grid cell says Claude subscription", () => {
-		const m: KeyMachine[] = [{ hostId: "b", machine: "Bridge", online: true, canSetKeys: true, pubkey: "PK", midReply: ["hal"], wolves: [{ name: "hal", transport: "subscription" }], slots: [] }];
+		const m: KeyMachine[] = [{ hostId: "b", machine: "Bridge", online: true, canSetKeys: true, pubkey: "PK", midReply: ["alpha"], wolves: [{ name: "alpha", transport: "subscription" }], slots: [] }];
 		const editor = renderToStaticMarkup(<KeyEditor slot="anthropic" providerName="Anthropic" machines={m} support={{ ok: true }} send={send} onClose={() => {}} onDone={() => {}} />);
 		assert.ok(!editor.includes("keys-midreply"));
 		assert.match(editor, /restarts no wolves/);
@@ -78,7 +78,7 @@ describe("Pack > Keys", () => {
 
 	it("result wording: provider reason on rejection, restarted wolves on success, unknown outcome on timeout", () => {
 		assert.match(outcomeText({ id: "c", ok: false, code: "rejected_key", message: "invalid x-api-key" }).text, /rejected this key: invalid x-api-key.*old key is kept/);
-		assert.equal(outcomeText({ id: "c", ok: true, data: { restarted: [{ wolf: "hal", midReply: true }, { wolf: "dewey", midReply: false }] } }).text, "Saved. Restarted hal (was mid-reply), dewey.");
+		assert.equal(outcomeText({ id: "c", ok: true, data: { restarted: [{ wolf: "alpha", midReply: true }, { wolf: "librarian", midReply: false }] } }).text, "Saved. Restarted alpha (was mid-reply), librarian.");
 		assert.equal(outcomeText({ id: "c", ok: true, data: { restarted: [] } }, "anthropic").text, "Saved. No wolf on this machine uses it; the hub's memory picks it up after the hub restarts.");
 		assert.equal(outcomeText({ id: "c", ok: true, data: { restarted: [] } }, "deepgram").text, "Saved.");
 		assert.equal(outcomeText({ id: "c", ok: false, code: "timeout" }).tone, "unknown");

@@ -6,7 +6,7 @@ import { LIVE_DEFAULTS, LiveOverlay } from "../../components/graph/live/live-ove
 
 describe("idle float (pure function of time)", () => {
 	it("gives the same offset for the same time, stays inside the amplitude, and actually moves", () => {
-		const h = nameHash("hal");
+		const h = nameHash("alpha");
 		const a = floatOffset(h, 123_456, 3.5);
 		assert.deepEqual(floatOffset(h, 123_456, 3.5), a);
 		let moved = 0;
@@ -23,8 +23,8 @@ describe("idle float (pure function of time)", () => {
 	});
 
 	it("is zero under reduced motion or with no amplitude", () => {
-		assert.deepEqual(floatOffset(nameHash("hal"), 9999, 3.5, { reduced: true }), { dx: 0, dy: 0 });
-		assert.deepEqual(floatOffset(nameHash("hal"), 9999, 0), { dx: 0, dy: 0 });
+		assert.deepEqual(floatOffset(nameHash("alpha"), 9999, 3.5, { reduced: true }), { dx: 0, dy: 0 });
+		assert.deepEqual(floatOffset(nameHash("alpha"), 9999, 0), { dx: 0, dy: 0 });
 	});
 });
 
@@ -45,7 +45,7 @@ describe("floating wolves in the overlay", () => {
 		mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 5_000_000_000_000 });
 		o = new LiveOverlay(() => {});
 		o.configure(LIVE_DEFAULTS);
-		o.dispatch({ type: "event", event: ev("thread-active", { kind: "thread", wolf: "hal", threadId: "t1" }), now: Date.now() });
+		o.dispatch({ type: "event", event: ev("thread-active", { kind: "thread", wolf: "alpha", threadId: "t1" }), now: Date.now() });
 		o.step(0, 0.016, host, 1);
 	});
 	afterEach(() => {
@@ -79,7 +79,7 @@ describe("floating wolves in the overlay", () => {
 		assert.equal(active.find((i) => i.kind === "wolf")!.working, true);
 		const busy = active.find((i) => i.kind === "thread")!;
 		assert.equal(busy.working, true);
-		o.dispatch({ type: "event", event: ev("thread-idle", { kind: "thread", wolf: "hal", threadId: "t1" }), now });
+		o.dispatch({ type: "event", event: ev("thread-idle", { kind: "thread", wolf: "alpha", threadId: "t1" }), now });
 		const idle = at();
 		assert.equal(idle.find((i) => i.kind === "wolf")!.working, false);
 		const dim = idle.find((i) => i.kind === "thread")!;
@@ -134,7 +134,7 @@ describe("wolf spacing: ring anchors, activity bias, soft separation", () => {
 
 	it("three wolves seeded at t=0 start at least two wolf-diameters apart", () => {
 		const host = mk(1000);
-		spawn(["1uk4", "hal", "jack"]);
+		spawn(["howler", "alpha", "ranger"]);
 		o.step(0, 0.016, host, 1);
 		const w = wolves(host);
 		assert.equal(w.length, 3);
@@ -144,7 +144,7 @@ describe("wolf spacing: ring anchors, activity bias, soft separation", () => {
 	it("reduced motion: no float, anchors are stable across frames, and the spacing stays", () => {
 		reduce();
 		const host = mk(1000);
-		spawn(["1uk4", "hal", "jack"]);
+		spawn(["howler", "alpha", "ranger"]);
 		o.step(0, 0.016, host, 1);
 		const first = wolves(host, T0).map((i) => [i.key, i.x, i.y]);
 		for (let t = 40; t < 20_000; t += 40) o.step(t, 0.04, host, 1);
@@ -157,7 +157,7 @@ describe("wolf spacing: ring anchors, activity bias, soft separation", () => {
 	it("two wolves whose anchors coincide are pushed apart over a few steps", () => {
 		reduce();
 		const host = mk(10); // a ring of radius 4: the anchors coincide to within a fraction of a wolf
-		spawn(["hal", "jack"]);
+		spawn(["alpha", "ranger"]);
 		o.step(0, 0.016, host, 1);
 		for (let t = 40; t < 6000; t += 40) o.step(t, 0.04, host, 1);
 		const w = wolves(host);

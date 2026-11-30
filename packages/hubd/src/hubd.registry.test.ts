@@ -195,7 +195,7 @@ describe("hub registry", () => {
     seedFixture(dir);
     const roots = hubRoots(dir);
     const mk = () => {
-      const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "1uk4", successCriteria: "ok" } as never).id as string;
+      const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "howler", successCriteria: "ok" } as never).id as string;
       stageWork(roots, id, "approved");
       return id;
     };
@@ -313,7 +313,7 @@ describe("hub registry", () => {
     const dir = mkdir();
     seedFixture(dir);
     const roots = hubRoots(dir);
-    const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "1uk4", successCriteria: "ok" } as never).id as string;
+    const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "howler", successCriteria: "ok" } as never).id as string;
     stageWork(roots, id, "approved");
     const { call, place } = await start(dir);
     expect((await call("POST", "/v1/registry/wolves", { name: "w1", status: "retired" })).status).toBe(400);
@@ -331,7 +331,7 @@ describe("hub registry", () => {
     seedFixture(dir);
     const roots = hubRoots(dir);
     const mk = () => {
-      const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "1uk4", successCriteria: "ok" } as never).id as string;
+      const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "howler", successCriteria: "ok" } as never).id as string;
       stageWork(roots, id, "approved");
       return id;
     };

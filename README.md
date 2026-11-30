@@ -38,3 +38,5 @@ Licensed under the [GNU AGPL v3](LICENSE). The console and the Mac app shell are
 ## Working on Wolfpack
 
 The repo is a pnpm monorepo: `apps/console` (the web console), `apps/desktop` (the Mac app), `packages/*` (hub, worker, wolf runtime, memory, knowledge base, CLI) and `packages/plugins/*` (provider plug-ins). Start with [docs/development.md](docs/development.md), then [docs/architecture.md](docs/architecture.md) and the decision records in [docs/decisions](docs/decisions). `pnpm install && pnpm verify` builds and tests everything.
+
+To run the server side yourself on a Linux host, follow [docs/self-hosting.md](docs/self-hosting.md).

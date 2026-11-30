@@ -68,7 +68,7 @@ export async function restartWolves(w: WolfControl, names?: string[]): Promise<{
 /**
  * True when something will start this workerd again after it exits 75: a systemd service (systemd sets INVOCATION_ID for every unit and
  * also JOURNAL_STREAM or NOTIFY_SOCKET for most; failing those, being a direct child of pid 1). A bare INVOCATION_ID exported into a shell
- * is not enough. sfo-01's unit has Restart=on-failure. The Mac app does NOT respawn workerd (apps/desktop/electron/supervisor.cjs), and its
+ * is not enough. my-hub's unit has Restart=on-failure. The Mac app does NOT respawn workerd (apps/desktop/electron/supervisor.cjs), and its
  * supervisor marks every child it spawns with WOLFPACK_EXIT_WITH_PARENT=1, so that wins. A bare terminal run has no supervisor either.
  */
 export function canRestartSelf(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, ppid: number = process.ppid): boolean {
@@ -86,7 +86,7 @@ export type KeyResult = { ok: true; data?: unknown } | { ok: false; code: KeyFai
  * createCommandRunner, key.set / key.remove are not advertised and the hub answers not_sent_unsupported.
  *
  * Where a key is stored must be an explicit input to the handler (a path or store it is constructed with), never derived from a home
- * directory. On sfo-01 workerd-wolves cannot write a wolf's /home/wolf-<name>/.env: ProtectHome=yes, a different user, mode 600.
+ * directory. On my-hub workerd-wolves cannot write a wolf's /home/wolf-<name>/.env: ProtectHome=yes, a different user, mode 600.
  */
 export interface KeyHandler {
   set(a: { slot: string; sealed: string; hostId: string; cmdId: string }): Promise<KeyResult>;

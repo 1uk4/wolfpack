@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Host-side release deploy (C3). Runs AS ROOT on the host; needs only bash, curl, sha256sum, GNU tar, systemctl (+ journalctl for the health check).
-# Designed to be piped: `ssh host sudo bash -s -- wolfd 0.1.2 --wolf hal2 < deploy-release.sh`. All code is inside main() and `main "$@"` is the
+# Designed to be piped: `ssh host sudo bash -s -- wolfd 0.1.2 --wolf my-host-2 < deploy-release.sh`. All code is inside main() and `main "$@"` is the
 # last line, so bash has parsed the whole script before running anything; nothing inside reads stdin (every external command gets </dev/null).
 #
 #   deploy-release.sh <wolfd|hubd|workerd|console> <X.Y.Z> [--wolf <name>] [--sha256 HEX] [--dry-run] [--health-timeout SEC] [--settle SEC]
@@ -18,17 +18,21 @@
 # console is a hubd/workerd-style bundle (its own setup.sh install --bundle).
 # Exit: 0 ok / no-op, 1 refused or failed before any change, 2 usage, 3 deploy failed and rolled back, 4 failed AND rollback unhealthy / manual recovery.
 # Recovery: a run that finds `release` missing (killed mid-swap) restores release.prev (or the newest release.prev-*) first.
-# Test seams (DEPLOY_BASE_URL, DEPLOY_SYSTEMCTL, DEPLOY_JOURNALCTL, DEPLOY_HOME_ROOT, DEPLOY_OPT_ROOT, DEPLOY_ENV_DIR, DEPLOY_LOG) are honoured ONLY when DEPLOY_TEST=1.
+# Owner overrides, honoured always: DEPLOY_BASE_URL (must start with https://) and DEPLOY_OPT_ROOT (absolute, no .., no whitespace, no //;
+#   when set it must be an existing real directory, not a symlink, owned by root, not group- or world-writable).
+# Trust: without --sha256, a custom DEPLOY_BASE_URL is trusted for BOTH the tarball and its .sha256 file, so the check gives integrity
+#   (a corrupt download), not authenticity. Pass --sha256 (a hash you verified elsewhere) for any mirror you do not fully trust.
+# Test seams (DEPLOY_SYSTEMCTL, DEPLOY_JOURNALCTL, DEPLOY_HOME_ROOT, DEPLOY_ENV_DIR, DEPLOY_LOG, DEPLOY_TMP, DEPLOY_LOCK_DIR, DEPLOY_CGLS) are honoured ONLY when DEPLOY_TEST=1.
 # Never prints .env values or tokens.
 set -uo pipefail
 trap '' PIPE HUP   # an ssh disconnect must not kill a half-done switch
 
 main() {
   local PROD_URL="https://github.com/1uk4/wolfpack/releases/download"
-  local BASE_URL="$PROD_URL" HOME_ROOT=/home OPT_ROOT=/opt ENV_DIR=/etc/wolfpack LOGF=/var/log/deploy-release.log TMPROOT=/tmp LOCKDIR=/run
+  local BASE_URL="${DEPLOY_BASE_URL:-$PROD_URL}" HOME_ROOT=/home OPT_ROOT="${DEPLOY_OPT_ROOT:-/opt}" ENV_DIR=/etc/wolfpack LOGF=/var/log/deploy-release.log TMPROOT=/tmp LOCKDIR=/run
   local SYSTEMCTL=systemctl JOURNALCTL=journalctl CGLS=systemd-cgls PROTO='=https'
   if [ "${DEPLOY_TEST:-}" = 1 ]; then
-    BASE_URL="${DEPLOY_BASE_URL:-$PROD_URL}"; HOME_ROOT="${DEPLOY_HOME_ROOT:-/home}"; OPT_ROOT="${DEPLOY_OPT_ROOT:-/opt}"
+    HOME_ROOT="${DEPLOY_HOME_ROOT:-/home}"
     ENV_DIR="${DEPLOY_ENV_DIR:-/etc/wolfpack}"; LOGF="${DEPLOY_LOG:-$LOGF}"
     TMPROOT="${DEPLOY_TMP:-/tmp}"; LOCKDIR="${DEPLOY_LOCK_DIR:-/run}"
     SYSTEMCTL="${DEPLOY_SYSTEMCTL:-systemctl}"; CGLS="${DEPLOY_CGLS:-systemd-cgls}"; JOURNALCTL="${DEPLOY_JOURNALCTL:-journalctl}"; PROTO='=http,https'
@@ -36,6 +40,19 @@ main() {
   local COMP="" VER="" WOLF="" UNITSEL=auto UNITSET=0 WUSHA="" PINSHA="" DRY=0 HTIMEOUT=60 SETTLE=6
   log() { echo "deploy: $*"; }
   die() { echo "deploy: REFUSED: $1" >&2; exit "${2:-1}"; }
+  # Owner overrides are honoured in production, so they are checked: https only (test mode may use a local http server), absolute opt root without ..
+  if [ "${DEPLOY_TEST:-}" != 1 ]; then case "$BASE_URL" in https://*) ;; *) die "DEPLOY_BASE_URL must start with https://" ;; esac; fi
+  case "$OPT_ROOT" in /*) ;; *) die "DEPLOY_OPT_ROOT must be an absolute path without .." ;; esac
+  case "/$OPT_ROOT/" in */../*) die "DEPLOY_OPT_ROOT must be an absolute path without .." ;; esac
+  case "$OPT_ROOT" in *[[:space:]]*|*//*) die "DEPLOY_OPT_ROOT must not contain whitespace or //" ;; esac
+  if [ -n "${DEPLOY_OPT_ROOT:-}" ]; then # an override is a root-run install prefix: it must be a real, root-owned, non-writable directory
+    { [ -d "$OPT_ROOT" ] && [ ! -L "$OPT_ROOT" ]; } || die "DEPLOY_OPT_ROOT must be an existing real directory (not a symlink)"
+    if [ "${DEPLOY_TEST:-}" != 1 ]; then # test mode runs as non-root, so only the owner and writable checks are skipped there
+      local ost; ost=$(stat -c '%u %a' -- "$OPT_ROOT" </dev/null 2>/dev/null) || die "cannot stat DEPLOY_OPT_ROOT"
+      [ "${ost%% *}" = 0 ] || die "DEPLOY_OPT_ROOT must be owned by root"
+      (( (8#${ost##* } & 8#022) == 0 )) || die "DEPLOY_OPT_ROOT must not be group- or world-writable"
+    fi
+  fi
   usage() {
     cat >&2 <<'USAGE'
 usage: deploy-release.sh <wolfd|hubd|workerd|console> <X.Y.Z> [--wolf <name>] [--unit link|wolves|both] [--wolfd-unit-sha256 HEX] [--sha256 HEX] [--dry-run] [--health-timeout SEC] [--settle SEC]
@@ -199,7 +216,7 @@ USAGE
     ((${#WOLF} <= 27)) || die "wolf name too long (max 27 chars: the Linux user wolf-<name> is limited to 32)" 2
     USR="wolf-$WOLF"; HOME_DIR="$HOME_ROOT/$USR"; UNIT="wolfd@$WOLF.service"
     REL="$HOME_DIR/release"; PREV="$HOME_DIR/release.prev"; ENVF="$HOME_DIR/.env"; SOCK="/run/wolfd-$WOLF/serve.sock"
-    id "$USR" >/dev/null 2>&1 </dev/null || die "no Linux user $USR (provision the wolf first: infra/wolves/provision-wolf.sh)"
+    id "$USR" >/dev/null 2>&1 </dev/null || die "no Linux user $USR (create the wolf user first)"
   else
     [ -z "$WOLF" ] || die "--wolf only applies to wolfd" 2
     SVC="$COMP.service"; OPT="$OPT_ROOT/wolfpack-$COMP"
@@ -213,10 +230,10 @@ USAGE
   local WOLVES_DIR="$OPT_ROOT/wolfpack-workerd-wolves"
   if [ "$COMP" != wolfd ] && ((!DRY)); then # deploy only upgrades: refuse a host that was never set up (first install is `setup.sh setup`, an owner step)
     if [ "$UNITSEL" != wolves ] && ! { [ -L "$OPT/current" ] && [ -e "$OPT/current" ]; }; then
-      die "no existing $COMP install ($OPT/current is missing): deploy only upgrades. First install: unpack the release and run 'bash $COMP/setup.sh setup' then 'install --bundle' yourself (see infra/release/README.md)"
+      die "no existing $COMP install ($OPT/current is missing): deploy only upgrades. First install: unpack the release and run 'bash $COMP/setup.sh setup' then 'install --bundle' yourself"
     fi
     if [ "$UNITSEL" != link ] && [ "$COMP" = workerd ]; then
-      [ -d "$WOLVES_DIR" ] || die "no existing workerd-wolves install ($WOLVES_DIR is missing): not set up (infra/wolves/README.md); use --unit link"
+      [ -d "$WOLVES_DIR" ] || die "no existing workerd-wolves install ($WOLVES_DIR is missing): not set up; use --unit link"
       [ -L "$WOLVES_DIR/current" ] || die "$WOLVES_DIR/current is not a symlink (expected releases/<id>); refusing to touch workerd-wolves"
       [ -e "$WOLVES_DIR/current" ] || die "$WOLVES_DIR/current is a dangling symlink; refusing to touch workerd-wolves"
     fi
@@ -453,8 +470,8 @@ USAGE
       for p in "$o" "$o/releases" "$live"; do [ "$(stat -c %u "$p" </dev/null)" = 0 ] || { log "$p is not root-owned"; return 1; }; done
       [ -f "$live/wolfd-unit.sh" ] && [ ! -L "$live/wolfd-unit.sh" ] || { log "no regular (non-symlink) wolfd-unit.sh in the live workerd-wolves release ($live); the release tarball does not ship it"; return 1; }
       got=$(sha256sum "$live/wolfd-unit.sh" </dev/null | cut -d' ' -f1)
-      if [ -n "$WUSHA" ] && [ "$got" != "$WUSHA" ]; then log "WARNING: the live wolfd-unit.sh (${got:0:12}…) differs from infra/wolves/wolfd-unit.sh (${WUSHA:0:12}…); it is carried over unchanged"
-      elif [ -z "$WUSHA" ]; then log "note: carrying wolfd-unit.sh ${got:0:12}… over unchanged; compare with sha256sum infra/wolves/wolfd-unit.sh"; fi
+      if [ -n "$WUSHA" ] && [ "$got" != "$WUSHA" ]; then log "WARNING: the live wolfd-unit.sh (${got:0:12}…) differs from the wolfd-unit.sh in the repo (${WUSHA:0:12}…); it is carried over unchanged"
+      elif [ -z "$WUSHA" ]; then log "note: carrying wolfd-unit.sh ${got:0:12}… over unchanged; compare with sha256sum of wolfd-unit.sh from the repo"; fi
       node=$(command -v node || true); [ -n "$node" ] || { log "node not found"; return 1; }
       rel="$o/releases/$(date -u +%Y%m%dT%H%M%SZ)-$ver"
       install -d -m 0755 "$rel" && install -m 0644 "$B/workerd.mjs" "$B/RUNBOOK.md" "$B/VERSION" "$rel/" && install -m 0755 "$live/wolfd-unit.sh" "$rel/" \

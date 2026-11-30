@@ -27,13 +27,13 @@ describe("SweepManager events", () => {
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), "kb-worker-events-"));
     events = [];
-    off = memoryEventsFor(base, "dewey").subscribe((e) => events.push(e));
+    off = memoryEventsFor(base, "librarian").subscribe((e) => events.push(e));
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     mgr = new SweepManager({
       kbBase: join(base, "kb"), kbOps: join(base, "ops"), denLocal: join(base, "den"),
       models: { tiers: {} } as unknown as ModelTable,
-      emit: (d) => memoryEventsFor(base, "dewey").emit(d),
+      emit: (d) => memoryEventsFor(base, "librarian").emit(d),
       sweepTick: (o) => next(o),
     });
   });
@@ -51,7 +51,7 @@ describe("SweepManager events", () => {
     };
     await tick();
     expect(events.map((e) => e.type)).toEqual(["sweep_started", "sweep_item", "sweep_finished"]);
-    expect(events[0]).toMatchObject({ wolf: "dewey", pending: 3 });
+    expect(events[0]).toMatchObject({ wolf: "librarian", pending: 3 });
     expect(events[1]).toMatchObject({ from: "w1", denTopicId: "alpha", outcome: "create", entryId: "kb-wp-AAAAAAA" });
     expect(events[2]).toMatchObject({ processed: 1, created: 1, merged: 0, rejected: 0, parked: 0, remaining: 2 });
     for (const e of events) expect(MemoryEventSchema.safeParse(e).success).toBe(true);

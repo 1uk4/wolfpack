@@ -1,5 +1,5 @@
 /**
- * @wolfpack/kb/shared — imported by BOTH the wolf client and Dewey's librarian.
+ * @wolfpack/kb/shared — imported by BOTH the wolf client and the librarian's librarian.
  * Schemas, paths, hashing, ids, event factories. No LLM, no engine.
  */
 export * from "./schemas/contribution.js";

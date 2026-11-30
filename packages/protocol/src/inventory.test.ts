@@ -6,12 +6,12 @@ import { INVENTORY_MAX_ENTRIES, InventoryEntrySchema } from "./inventory.js";
 import { parseLinkFrame } from "./link.js";
 import { readMachineChannel, readMachineMode } from "./health-lag.js";
 
-const entry = { machine: "sfo-01", kind: "workerd", id: "sfo-01-wolves", version: "0.1.5", channel: "main" };
+const entry = { machine: "my-hub", kind: "workerd", id: "my-hub-wolves", version: "0.1.5", channel: "main" };
 
 describe("inventory link frames", () => {
   it("a report frame carries entries; a bad kind, an extra-long list or a missing list is rejected", () => {
     const ok = parseLinkFrame(JSON.stringify({ t: "report", entries: [entry] }));
-    expect(ok.ok && ok.frame).toMatchObject({ t: "report", entries: [{ id: "sfo-01-wolves", channel: "main" }] });
+    expect(ok.ok && ok.frame).toMatchObject({ t: "report", entries: [{ id: "my-hub-wolves", channel: "main" }] });
     expect(parseLinkFrame(JSON.stringify({ t: "report", entries: [{ ...entry, kind: "toaster" }] })).ok).toBe(false);
     const many = Array.from({ length: INVENTORY_MAX_ENTRIES + 1 }, () => entry);
     expect(parseLinkFrame(JSON.stringify({ t: "report", entries: many })).ok).toBe(false);
@@ -27,7 +27,7 @@ describe("inventory link frames", () => {
   });
 
   it("a workerd entry keeps the host update state it reports, and drops nothing of it", () => {
-    const updateState = { target: "pack", host: "sfo-01", component: "workerd", state: "failed", current: "0.1.9", latest: "0.1.10", progress: null, lastCheck: null, channel: "stable", auto: "on", error: { code: "checksum", message: "The download did not match.", retryable: true } };
+    const updateState = { target: "pack", host: "my-hub", component: "workerd", state: "failed", current: "0.1.9", latest: "0.1.10", progress: null, lastCheck: null, channel: "stable", auto: "on", error: { code: "checksum", message: "The download did not match.", retryable: true } };
     const r = InventoryEntrySchema.safeParse({ ...entry, updateState });
     expect(r.success && r.data.updateState).toEqual(updateState);
     expect(InventoryEntrySchema.safeParse({ ...entry, updateState: { ...updateState, state: "exploded" } }).success).toBe(false);

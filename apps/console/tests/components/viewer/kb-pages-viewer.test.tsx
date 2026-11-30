@@ -74,14 +74,14 @@ async function mount(start: string, node: React.ReactNode) {
 
 describe("KB pages open entries in the page viewer", () => {
 	it("topic page: a click on a KB entry id opens kind kb in the shared kb scope without navigating", async () => {
-		await mount("/wolf/hal/memory/topic/tp", <TopicPage wolf="hal" id="tp" />);
+		await mount("/wolf/alpha/memory/topic/tp", <TopicPage wolf="alpha" id="tp" />);
 		await click(q('a[href="/kb/entry/e1"]')!);
 		assert.deepEqual(stack(), ["kb:e1"]);
 		assert.equal(navLog.stack.length, 1);
 	});
 
 	it("cmd-click on an entry link is left to the browser: nothing opens", async () => {
-		await mount("/wolf/hal/memory/topic/tp", <TopicPage wolf="hal" id="tp" />);
+		await mount("/wolf/alpha/memory/topic/tp", <TopicPage wolf="alpha" id="tp" />);
 		const ev = Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0, metaKey: true });
 		await act(async () => { q('a[href="/kb/entry/e1"]')!.dispatchEvent(ev); });
 		assert.equal(ev.defaultPrevented, false);

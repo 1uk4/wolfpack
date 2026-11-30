@@ -18,9 +18,9 @@ const id = (s: string) => WorkId.parse(s);
 const wolf = (s: string) => WolfId.parse(s);
 const dom = (s: string) => DomainId.parse(s);
 
-// A snapjack/marketing feature with one task under it.
-const feature = id("work-snapjack-Ft00001");
-const task = id("work-snapjack-Tk00002");
+// A acme/marketing feature with one task under it.
+const feature = id("work-acme-Ft00001");
+const task = id("work-acme-Tk00002");
 
 const events: WorkEvent[] = [
   {
@@ -28,7 +28,7 @@ const events: WorkEvent[] = [
     id: feature,
     at: "2026-10-09 10:00",
     kind: "feature",
-    domain: dom("snapjack"),
+    domain: dom("acme"),
     title: "referral program",
     assignee: wolf("owner"),
     area: Slug.parse("marketing"),
@@ -42,7 +42,7 @@ const events: WorkEvent[] = [
     id: task,
     at: "2026-10-09 10:05",
     kind: "task",
-    domain: dom("snapjack"),
+    domain: dom("acme"),
     title: "wire referral codes",
     assignee: wolf("owner"),
     area: Slug.parse("marketing"),
@@ -55,9 +55,9 @@ const events: WorkEvent[] = [
   { type: "work.noted", id: task, at: "2026-10-09 11:30", text: "codes generate; redemption WIP" },
   // Legacy work → KB links still parse: references is dropped, graduated_to
   // becomes the graduation date.
-  { type: "work.linked", id: task, at: "2026-10-09 12:00", rel: "references", target: "kb-snapjack-aB3xZ9k" },
-  { type: "work.linked", id: feature, at: "2026-10-09 12:05", rel: "graduated_to", target: "kb-snapjack-Ft00001" },
-  { type: "work.assigned", id: task, at: "2026-10-09 12:10", assignee: wolf("hal") },
+  { type: "work.linked", id: task, at: "2026-10-09 12:00", rel: "references", target: "kb-acme-aB3xZ9k" },
+  { type: "work.linked", id: feature, at: "2026-10-09 12:05", rel: "graduated_to", target: "kb-acme-Ft00001" },
+  { type: "work.assigned", id: task, at: "2026-10-09 12:10", assignee: wolf("alpha") },
 ];
 
 describe("foldWork", () => {
@@ -74,7 +74,7 @@ describe("foldWork", () => {
     expect(t.stage).toBe("in_build"); // last staged event wins
     expect(t.partOf).toBe(feature); // the work tree
     expect(t.area).toBe("marketing"); // inherited (set at creation)
-    expect(t.assignee).toBe("hal"); // reassigned from owner → hal
+    expect(t.assignee).toBe("alpha"); // reassigned from owner → alpha
     expect(t.log).toHaveLength(1);
     expect(t).not.toHaveProperty("references");
     expect(t.graduated).toBeNull();
@@ -89,7 +89,7 @@ describe("foldWork", () => {
 
   it("skips events for an unknown id instead of throwing", () => {
     const orphan: WorkEvent[] = [
-      { type: "work.staged", id: id("work-snapjack-Zz99999"), at: "2026-10-09 09:00", to: "shipped" },
+      { type: "work.staged", id: id("work-acme-Zz99999"), at: "2026-10-09 09:00", to: "shipped" },
     ];
     expect(foldWork(orphan).size).toBe(0);
   });
@@ -116,7 +116,7 @@ describe("foldWork", () => {
 
   it("projectWork returns one item or null", () => {
     expect(projectWork(events, task)?.title).toBe("wire referral codes");
-    expect(projectWork(events, id("work-snapjack-NoSuch0"))).toBeNull();
+    expect(projectWork(events, id("work-acme-NoSuch0"))).toBeNull();
   });
 });
 
@@ -133,7 +133,7 @@ describe("assertAdvanceable", () => {
     id: task,
     nodeType: "work",
     kind: "task",
-    domain: dom("snapjack"),
+    domain: dom("acme"),
     area: Slug.parse("marketing"),
     title: "x",
     summary: null,

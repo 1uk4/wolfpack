@@ -244,10 +244,10 @@ describe("promote pass", () => {
 
   it("promotes a den-only topic to the domain in its frontmatter", async () => {
     const { den, root } = setup([20]);
-    writeDenTopic(den, { id: "new-s", title: "new-s", summary: "s", updated: "2026-11-13 00:00", body: "snap body", domain: "snapjack" });
+    writeDenTopic(den, { id: "new-s", title: "new-s", summary: "s", updated: "2026-11-13 00:00", body: "snap body", domain: "acme" });
     const domains: Record<string, string | undefined> = {};
     await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...deps({}), promote: async (ts) => { for (const t of ts) domains[t.id] = t.domain; } });
-    expect(domains).toEqual({ "new-s": "snapjack" });
+    expect(domains).toEqual({ "new-s": "acme" });
   });
 
   it("drops a stale routing link when its entry resolves to nothing", async () => {

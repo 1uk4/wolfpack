@@ -51,7 +51,7 @@ describe("sweep: a new entry is only placed in its own domain's sections", () =>
 
   it("routes a personal contribution into a personal section even when another domain's section comes first", async () => {
     // Another domain's root is listed first and matches the entry exactly.
-    writeSections(roots, [root("sec-snapjack-aaaaaa", "snapjack"), root("sec-personal-bbbbbb", "personal")]);
+    writeSections(roots, [root("sec-acme-aaaaaa", "acme"), root("sec-personal-bbbbbb", "personal")]);
     writeFileSync(
       join(roots.opsRoot, "inbox", "w1", "job-app-abc.md"),
       ["---", "from: w1", "den_topic_id: job-app", "change: create", "content_hash: sha256:abc",
@@ -112,13 +112,13 @@ describe("sweep: logs parents whose direct entries outgrew the split threshold (
   });
 
   it("checks every domain with a tree, even when the item touches a different one (once per sweep)", async () => {
-    const other = (id: string, parent: string | null) => ({ ...sec(id, parent), domain: "snapjack" }) as Section;
-    writeSections(roots, [sec("sec-personal-p", null), sec("sec-personal-k", "sec-personal-p"), other("sec-snapjack-p", null), other("sec-snapjack-k", "sec-snapjack-p")]);
-    const sdir = join(roots.kbBase, "domains", "snapjack", "entries");
+    const other = (id: string, parent: string | null) => ({ ...sec(id, parent), domain: "acme" }) as Section;
+    writeSections(roots, [sec("sec-personal-p", null), sec("sec-personal-k", "sec-personal-p"), other("sec-acme-p", null), other("sec-acme-k", "sec-acme-p")]);
+    const sdir = join(roots.kbBase, "domains", "acme", "entries");
     mkdirSync(sdir, { recursive: true });
     for (let i = 0; i < 13; i++) {
-      const id = `kb-snapjack-E${String(i).padStart(6, "0")}`;
-      writeFileSync(join(sdir, `${id}.md`), `---\nid: ${id}\ntitle: ${id}\ndomain: snapjack\nsummary: s\nsection: sec-snapjack-p\n---\n\nbody\n`);
+      const id = `kb-acme-E${String(i).padStart(6, "0")}`;
+      writeFileSync(join(sdir, `${id}.md`), `---\nid: ${id}\ntitle: ${id}\ndomain: acme\nsummary: s\nsection: sec-acme-p\n---\n\nbody\n`);
     }
     writeFileSync(join(roots.opsRoot, "inbox", "w1", "x-abc.md"),
       ["---", "from: w1", "den_topic_id: x", "change: create", "content_hash: sha256:abc", "prev_hash: null", "domain_hint: personal", "submitted: 2026-10-20T01:00:00Z", "---", "", "text", ""].join("\n"));
@@ -126,7 +126,7 @@ describe("sweep: logs parents whose direct entries outgrew the split threshold (
     await sweep({ engine, roots, loadEntryVectors: async () => [], notify: (m) => notes.push(m) });
     const hits = notes.filter((m) => /a rebuild is due/.test(m));
     expect(hits).toHaveLength(1);
-    expect(hits[0]).toContain("sec-snapjack-p (13)");
+    expect(hits[0]).toContain("sec-acme-p (13)");
   });
 });
 

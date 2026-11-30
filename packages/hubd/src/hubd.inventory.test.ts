@@ -55,11 +55,11 @@ const consoleEntry = (over: Record<string, unknown> = {}) => ({ machine: "mac", 
 
 describe("hubd inventory", () => {
   it("the welcome advertises inventory; a worker's report is listed under the host's hello machine; disconnect clears it", async () => {
-    const w = await worker("sfo-01-wolves", "SFO-01");
+    const w = await worker("my-hub-wolves", "MY-HUB");
     expect(w.frames.find((f) => f.t === "welcome")).toMatchObject({ inventory: true });
     w.report([
-      { machine: "liar", kind: "workerd", id: "sfo-01-wolves", version: "0.1.5", channel: "main" },
-      { machine: "liar", kind: "wolfd", id: "hal", parent: "sfo-01-wolves", version: "0.1.15", responseMs: 3 },
+      { machine: "liar", kind: "workerd", id: "my-hub-wolves", version: "0.1.5", channel: "main" },
+      { machine: "liar", kind: "wolfd", id: "alpha", parent: "my-hub-wolves", version: "0.1.15", responseMs: 3 },
       { machine: "liar", kind: "hubd", id: "evil", version: "9.9.9" },
       { machine: "liar", kind: "console", id: "console", version: "0.1.20", channel: "stable" },
     ]);
@@ -67,9 +67,9 @@ describe("hubd inventory", () => {
     const { entries, hubMachine } = await list();
     expect(hubMachine).toBe("hub-box");
     expect(entries.filter((e) => e.id !== "hubd" || e.machine !== "hub-box").map((e) => [e.machine, e.kind, e.id, e.version])).toEqual([
-      ["sfo-01", "workerd", "sfo-01-wolves", "0.1.5"],
-      ["sfo-01", "wolfd", "hal", "0.1.15"],
-      ["sfo-01", "console", "console", "0.1.20"],
+      ["my-hub", "workerd", "my-hub-wolves", "0.1.5"],
+      ["my-hub", "wolfd", "alpha", "0.1.15"],
+      ["my-hub", "console", "console", "0.1.20"],
     ]);
     expect(entries.find((e) => e.kind === "hubd")).toMatchObject({ machine: "hub-box", id: "hubd" });
     w.ws.close();
@@ -77,7 +77,7 @@ describe("hubd inventory", () => {
   });
 
   it("a worker's console entry is the machine's own one: one per report, only its version fields kept", async () => {
-    const w = await worker("mac-1uk4", "Mac");
+    const w = await worker("mac-howler", "Mac");
     w.report([
       { machine: "x", kind: "console", id: "console", version: "0.1.20", channel: "stable", uptimeS: 5, lagMs: 2, busy: true, transport: "api", parent: "evil", keys: [{ slot: "s", present: true }] },
       { machine: "x", kind: "console", id: "second", version: "6.6.6" },
@@ -90,7 +90,7 @@ describe("hubd inventory", () => {
 
   it("during skew a machine's old console heartbeat and its workerd's console entry list as one console, the workerd's", async () => {
     expect((await post(operator(), consoleEntry({ machine: "mac", version: "0.1.19" }))).status).toBe(200);
-    const w = await worker("mac-1uk4", "mac");
+    const w = await worker("mac-howler", "mac");
     w.report([{ machine: "mac", kind: "console", id: "console", version: "0.1.21" }]);
     await until(async () => (await list()).entries.some((e) => e.kind === "console" && e.version === "0.1.21"), "workerd console listed");
     const consoles = (await list()).entries.filter((e) => e.kind === "console");

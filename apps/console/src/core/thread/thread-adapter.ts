@@ -332,7 +332,7 @@ function appendText(blocks: Block[], kind: "text" | "thinking", delta: string): 
 	return [...blocks, kind === "text" ? ({ type: "text", text: delta } as Block) : ({ type: "thinking", thinking: delta } as Block)];
 }
 
-/** Thread routing helpers: ids may carry the wolf prefix ("1uk4/home"), which
+/** Thread routing helpers: ids may carry the wolf prefix ("howler/home"), which
  *  doesn't belong in a URL segment. */
 export function threadSlug(wolf: string, threadId: string): string {
 	return threadId.startsWith(`${wolf}/`) ? threadId.slice(wolf.length + 1) : threadId;

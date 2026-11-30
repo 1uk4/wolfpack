@@ -10,8 +10,15 @@
 import { loadConfig, getHost } from "../config.js";
 import { c } from "../render.js";
 import { spawn } from "node:child_process";
-import { remotePaths } from "../paths.js";
+import { remotePaths, remotePathsFrom } from "../paths.js";
+import type { CliConfig } from "../config.js";
 import { sshKeyArgs } from "../ssh-helper.js";
+
+/** Wrap `remoteCmd` to run as the librarian wolf's unix user (honours remote.wolfUserPrefix). */
+export function asLibrarianUser(config: Pick<CliConfig, "remote">, libId: string, remoteCmd: string): string {
+  if (!libId) throw new Error("config.librarian.id is missing: set librarian.id in ~/.wolfpack/config.yaml (run `wolfpack setup`)");
+  return `sudo -u ${remotePathsFrom(config).user(libId)} bash -c '${remoteCmd.replace(/'/g, `'\\''`)}'`;
+}
 
 export async function kbCmd(argv: string[]): Promise<void> {
   const config = loadConfig();
@@ -79,7 +86,7 @@ export async function kbCmd(argv: string[]): Promise<void> {
   // Run as the librarian wolf's own user, not the SSH user (root): the KB
   // engine writes into the wolf's den (lock, sections, ledger) and its
   // knowledge folder, and root-owned files there block the wolf's own sweep.
-  const asWolf = `sudo -u wolf-${lib.id} bash -c '${remoteCmd.replace(/'/g, `'\\''`)}'`;
+  const asWolf = asLibrarianUser(config, lib.id ?? "", remoteCmd);
   const sshKey = host.ssh?.key;
   const sshUser = host.ssh?.user ?? "root";
   const sshArgs = [

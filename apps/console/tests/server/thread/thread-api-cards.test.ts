@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { MockConsoleClient } from "@wolfpack/client";
 import { createThreadApi } from "../../../src/server/thread/thread-api.ts";
 
-const ref = { wolf: "1uk4", slug: "home" };
+const ref = { wolf: "howler", slug: "home" };
 const post = (body: unknown) => new Request("http://t/answer", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
 
 describe("thread API: answerCard", () => {

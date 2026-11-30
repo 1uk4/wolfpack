@@ -168,7 +168,7 @@ describe("parseKeyedValue", () => {
     expect(parseKeyedValue("sets: 10", "Sets")?.n).toBe(10);
   });
 
-  it("handles the Hal summary line with pipe separators", () => {
+  it("handles the Alpha summary line with pipe separators", () => {
     const line = "Sets: 24 | Volume: 13,543 lb | Duration: 2:18";
     expect(parseKeyedValue(line, "Sets")?.n).toBe(24);
     expect(parseKeyedValue(line, "Volume")?.n).toBe(13543);
@@ -278,7 +278,7 @@ describe("rollupToParent (orchestrator)", () => {
         if (id === "task-1") return "# T\n";
         const seen = store.body;
         // a hub append lands right after the first read of the parent
-        if (reads++ === 0) store.body += "- 10:00 [hal·Changes] appended mid-rollup <!-- src:b -->\n";
+        if (reads++ === 0) store.body += "- 10:00 [alpha·Changes] appended mid-rollup <!-- src:b -->\n";
         return seen;
       },
       async updateBody(_id, body) {
@@ -304,7 +304,7 @@ describe("rollupToParent (orchestrator)", () => {
       async getBodyWithEtag(id) { return { body: id === "task-1" ? "# T\n" : store.body, etag: String(store.rev) }; },
       async updateBody(_id, body, opts) {
         writes.push(opts?.ifMatch);
-        if (writes.length <= conflicts) { store.body += "- 10:00 [hal·Changes] appended mid-rollup <!-- src:b -->\n"; store.rev++; }
+        if (writes.length <= conflicts) { store.body += "- 10:00 [alpha·Changes] appended mid-rollup <!-- src:b -->\n"; store.rev++; }
         if (opts?.ifMatch !== undefined && opts.ifMatch !== String(store.rev)) throw new WorkConflictError();
         store.body = body; store.rev++;
       },

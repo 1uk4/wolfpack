@@ -19,7 +19,7 @@ const noop = () => {};
 describe("thread row", () => {
 	it("a needs-you thread shows the dot and says so; an idle one has none", () => {
 		const row = (status: "idle" | "needs-you" | "busy") =>
-			renderToStaticMarkup(<SessionRow chat={threadListItem("1uk4", { id: "1uk4/home", title: "Home", status })} active={false} onOpen={noop} />);
+			renderToStaticMarkup(<SessionRow chat={threadListItem("howler", { id: "howler/home", title: "Home", status })} active={false} onOpen={noop} />);
 		const needs = row("needs-you");
 		assert.ok(needs.includes('data-testid="needs-you-dot"'));
 		assert.ok(needs.includes("needs you"));
@@ -54,11 +54,11 @@ describe("NeedsYouNotifier (headless)", () => {
 		const saved = { window: globalThis.window, document: globalThis.document, fetch: globalThis.fetch, IS_REACT_ACT_ENVIRONMENT: g.IS_REACT_ACT_ENVIRONMENT };
 		Object.assign(globalThis, { window: dom.window, document: Object.assign(dom.document, { hasFocus: () => false }), IS_REACT_ACT_ENVIRONMENT: true });
 		const waiting: NeedsYouItem = {
-			wolf: "1uk4",
-			threadId: "1uk4/home",
+			wolf: "howler",
+			threadId: "howler/home",
 			threadTitle: "Home",
 			slug: "home",
-			href: "/wolf/1uk4/thread/home",
+			href: "/wolf/howler/thread/home",
 			callId: "c1",
 			card: { tool: "ask_user_question", fields: [{ id: "answer", kind: "free-text", label: "Which branch?" }] },
 			raisedAt: "2026-10-26T10:00:00.000Z",
@@ -67,7 +67,7 @@ describe("NeedsYouNotifier (headless)", () => {
 		let listed: NeedsYouItem[] = []; // the first snapshot only primes: nothing notifies until a card newly appears
 		globalThis.fetch = (async () => {
 			fetches++;
-			return new Response(JSON.stringify({ items: listed, responded: ["1uk4"], wolves: ["1uk4"] }), { status: 200 });
+			return new Response(JSON.stringify({ items: listed, responded: ["howler"], wolves: ["howler"] }), { status: 200 });
 		}) as typeof fetch;
 		let poke: ((d: string) => void) | undefined;
 		const source = () => ({ close() {}, onOpen() {}, onEvent: (name: string, cb: (d: string) => void) => void (name === "needs-you-changed" && (poke = cb)) });
@@ -91,12 +91,12 @@ describe("NeedsYouNotifier (headless)", () => {
 			assert.equal(notified.length, 0, "the first snapshot only primes");
 			listed = [waiting];
 			const before = fetches;
-			await act(async () => poke!(JSON.stringify({ wolf: "1uk4" })));
+			await act(async () => poke!(JSON.stringify({ wolf: "howler" })));
 			await settle();
 			assert.ok(fetches > before, "a poke refetches");
 			assert.equal(notified.length, 1);
 			assert.equal(notified[0]!.href, waiting.href);
-			await act(async () => poke!(JSON.stringify({ wolf: "1uk4" })));
+			await act(async () => poke!(JSON.stringify({ wolf: "howler" })));
 			await settle();
 			assert.equal(notified.length, 1, "the same card does not notify twice");
 		} finally {

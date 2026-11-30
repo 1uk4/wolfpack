@@ -248,7 +248,7 @@ describe("applyWolfTierOverrides", () => {
 
 describe("wolf.yaml memory.model", () => {
   const base = () => resolveModelTable({ pack: STARTER_PACK_MODELS, wolf: undefined, location: "vps" });
-  const cfg = (model?: string) => ({ identity: { name: "dewey" }, memory: { ...(model ? { model } : {}) } }) as never;
+  const cfg = (model?: string) => ({ identity: { name: "librarian" }, memory: { ...(model ? { model } : {}) } }) as never;
 
   it("is read from wolf.yaml, and absent when not set", () => {
     expect(loadWolfConfig(wolf("mm", "name: mm\nmemory:\n  model: claude-opus-5-5\n"), { home: "/h" }).config.memory.model).toBe("claude-opus-5-5");
@@ -277,7 +277,7 @@ describe("wolf.yaml memory.model", () => {
     const out = applyWolfMemoryModel(b, cfg("claude-opus-5-5"), (l) => lines.push(l));
     expect(out.tiers.smart.model).toBe("gpt-x");
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain("dewey");
+    expect(lines[0]).toContain("librarian");
     expect(lines[0]).toContain("claude-opus-5-5");
   });
 
@@ -372,7 +372,7 @@ describe("wolf.yaml models:", () => {
   });
 
   it("owner-shaped wolf.yaml resolves to the current models.json: unchanged", () => {
-    // Shape of ~/wolves/local/1uk4/models.json + ~/.wolfpack/config.yaml models: (no secrets there).
+    // Shape of ~/wolves/local/howler/models.json + ~/.wolfpack/config.yaml models: (no secrets there).
     const tier = (model: string, modelSource: string, piProvider: string) => ({
       model, modelSource, provider: "claude-agent-sdk", piModel: `${piProvider}/${model}`, piProvider,
     });
@@ -392,7 +392,7 @@ describe("wolf.yaml models:", () => {
       },
       warnings: [],
     };
-    const file = wolf("local/owner", "name: 1uk4\n" + YAML.split("\n").slice(1).join("\n"));
+    const file = wolf("local/owner", "name: howler\n" + YAML.split("\n").slice(1).join("\n"));
     const mj = path.join(path.dirname(file), "models.json");
     const cfg = loadWolfConfig(file, { home: "/h" }).config;
     const regen = () => regenerateWolfModelsFile({ wolfYaml: file, models: cfg.capability.models, packConfigFile: packFile() });

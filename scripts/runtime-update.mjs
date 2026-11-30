@@ -96,7 +96,7 @@ export function classify(files, refreshedExtensions = [], pm = "npm") {
 	if (action === "restart") lines.push(pm === "pnpm" ? "restart the stack: pnpm stack restart" : "restart the stack: npm run stack -- restart");
 	else if (action === "reload") lines.push("console only: reload the window (Cmd-R)");
 	else lines.push(files.length ? "docs/tests only: nothing to restart" : "already up to date");
-	if (agent) lines.push("sfo-01 runs packages/agent: redeploy needed");
+	if (agent) lines.push("my-hub runs packages/agent: redeploy needed");
 	return { action, agent, lines };
 }
 

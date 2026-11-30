@@ -24,7 +24,7 @@ const { ViewerProvider } = await import("../../../components/viewer/viewer-conte
 const { pageHost } = await import("../../../components/viewer/viewer-host.ts");
 const { getViewerState, resetViewerCache } = await import("../../../components/viewer/viewer-store.ts");
 
-const HREF = "/work/work-wolfpack-F1?view=graduation&wolf=hal";
+const HREF = "/work/work-wolfpack-F1?view=graduation&wolf=alpha";
 const field = { kind: "multi", options: [{ label: "Graduate F1", value: "F1", href: HREF }] } as never;
 let root: Root | null = null;
 beforeEach(() => {
@@ -59,7 +59,7 @@ async function clickMore(kinds: readonly string[]) {
 describe("graduation More details link", () => {
 	it("opens the graduation view (id item@wolf) in a host that allows it", async () => {
 		assert.equal(await clickMore(["work", "graduation"]), true);
-		assert.deepEqual(getViewerState("page", "work").stack.map((d) => `${d.kind}:${d.id}`), ["graduation:work-wolfpack-F1@hal"]);
+		assert.deepEqual(getViewerState("page", "work").stack.map((d) => `${d.kind}:${d.id}`), ["graduation:work-wolfpack-F1@alpha"]);
 	});
 
 	it("keeps the link's own navigation in a host that does not allow it", async () => {

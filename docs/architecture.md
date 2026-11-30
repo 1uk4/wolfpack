@@ -6,7 +6,7 @@ Current state only. Anything not yet built is under **Planned** and says so. Rat
 
 **Pack → host → wolf → thread.**
 
-- A *pack* is the set of wolves (hal, dewey, 1uk4).
+- A *pack* is the set of wolves (alpha, librarian, howler).
 - A *host* is a machine running wolves. Hosts are attributes of a wolf, never URL path segments.
 - A *wolf* is a long-lived agent, keyed by name.
 - A *thread* is one conversation of a wolf. Kinds: `home`, `feature`, `subagent`, `process` (`ThreadKind` in `packages/client/src/types.ts`).
@@ -62,7 +62,7 @@ Nothing in this section exists yet. Feature numbers refer to the initiative `wor
 
 - **Protocol and SDK** (feature 2, `packages/protocol`): versioned zod schemas, grown per feature; `packages/client` becomes the real typed SDK without moving the `ConsoleClient` interface.
 - **workerd** (feature 3): runs wolves, one process each, behind a `ProcessRunner`; pi-durable behind an engine interface in `packages/harness`. Holds dens, workspaces and the KB copy. Wolves talk only to their own worker over a local socket and hold no hub credentials.
-- **hubd** (feature 4): pack registry, Work API and ledger, KB authority (Dewey + sweep), contributions inbox, relay, and the claim operation (moving an item to in_build assigns the wolf and binds the feature thread atomically). A role, not a fixed machine: starts on the Mac, final home a VPS.
+- **hubd** (feature 4): pack registry, Work API and ledger, KB authority (the librarian + sweep), contributions inbox, relay, and the claim operation (moving an item to in_build assigns the wolf and binds the feature thread atomically). A role, not a fixed machine: starts on the Mac, final home a VPS.
 - **Worker link** (feature 5): workers dial out to the hub and keep the connection open (registration, presence, relay). The console talks to the hub, with an optional direct path to a local worker.
 - **Security** (feature 5): tokens always required (per device and per worker); Tailscale for the personal pack, TLS for others, unix socket / 127.0.0.1 for Mac-only. Never publicly exposed by design.
 - **KB distribution** (feature 5): workers pull the KB from the hub, which enforces domain access; replaces the Syncthing KB and ops folders. KB distribution is hub-only (hubd serves it; `workerd` `kb-sync` mirrors it on each worker). Syncthing carries den backups only (`den-<host>-<wolf-id>`), pending feature H3GuSmC, which builds a backup system and removes it.

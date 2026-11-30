@@ -54,7 +54,7 @@ async function setup(over: Partial<HubOptions> = {}, existing?: string) {
     commit: (...changes: KbChange[]) =>
       fetch(hub.url + "/v1/kb/commits", { method: "POST", headers: { ...OP_HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ changes }) }),
     file: (d: string, p: string) => join(base, d, p),
-    /** Direct write like Dewey's; `old` backdates the mtime out of any settle window. */
+    /** Direct write like the librarian's; `old` backdates the mtime out of any settle window. */
     write(d: string, p: string, text: string, old = true) {
       const f = join(base, d, p);
       mkdirSync(dirname(f), { recursive: true });
@@ -478,18 +478,18 @@ describe("KB revisions", () => {
     expect(ok(await s.changes("alpha", `?since=3&epoch=${epoch}`)).files).toEqual([]);
   });
 
-  it("a Dewey overwrite between the commit and its record is not hidden", async () => {
-    const dewey = entry("alpha", A1, "dewey");
+  it("a librarian overwrite between the commit and its record is not hidden", async () => {
+    const librarian = entry("alpha", A1, "librarian");
     let hit = false;
     let writeIt = () => {};
     const s = await setup({ kbFaults: { at: (st) => { if (st === "committed") { hit = true; writeIt(); } } } });
-    writeIt = () => writeFileSync(s.file("alpha", `entries/${A1}.md`), dewey);
+    writeIt = () => writeFileSync(s.file("alpha", `entries/${A1}.md`), librarian);
     expect((await s.commit(create("alpha", A1))).status).toBe(200);
     expect(hit).toBe(true);
     const m = (await (await s.get("/v1/kb/domains/alpha/manifest")).json()) as { files: Record<string, string>; revision: number };
-    expect(m.files[`entries/${A1}.md`]).toBe(contentHash(dewey)); // what is on disk, not what was committed
+    expect(m.files[`entries/${A1}.md`]).toBe(contentHash(librarian)); // what is on disk, not what was committed
     const c = ok(await s.changes("alpha"));
-    expect(c.files[0]).toMatchObject({ content: dewey, contentHash: contentHash(dewey) });
+    expect(c.files[0]).toMatchObject({ content: librarian, contentHash: contentHash(librarian) });
     await s.hub.scanKb({ settle: false });
     expect(await s.rev("alpha")).toBe(m.revision); // nothing further to record
   });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseActivityBatch, parseActivityEvent } from "./activity.js";
 
 const base = { v: 1, id: "e1", pack: "p1", ts: 1700000000000, ttlMs: 60000, verb: "thread-active" };
-const wolf = { kind: "wolf", wolf: "1uk4" };
+const wolf = { kind: "wolf", wolf: "howler" };
 
 describe("activity events", () => {
   it("parses each actor kind", () => {

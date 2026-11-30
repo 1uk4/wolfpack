@@ -1,5 +1,5 @@
-# Wolfpack console (Next.js standalone) on sfo-01. Installed by deploy/console/setup.sh (it substitutes @NODE@; bind/port come from /etc/wolfpack/console.env).
-# Binds 127.0.0.1 ONLY: the tailnet reaches it through `tailscale serve` (deploy/tailscale/serve.sh), which terminates HTTPS.
+# Wolfpack console (Next.js standalone) on my-hub. Installed by deploy/console/setup.sh (it substitutes @NODE@; bind/port come from /etc/wolfpack/console.env).
+# Binds 127.0.0.1 ONLY: the tailnet reaches it through `tailscale serve` (see docs/self-hosting.md), which terminates HTTPS.
 # Runs as the dedicated user "console": no access to /home, no hub token needed (the browser's own device token is forwarded).
 [Unit]
 Description=Wolfpack console (Next.js standalone)

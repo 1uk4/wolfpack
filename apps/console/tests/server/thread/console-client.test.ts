@@ -26,7 +26,7 @@ describe("createConsoleClient", () => {
 			for (const env of [{ WOLFPACK_HUB_URL: url, WOLFPACK_HUB_TOKEN: "k" }, { WOLFPACK_API_URL: "http://127.0.0.1:1", WOLFPACK_HUB_URL: url, WOLFPACK_HUB_TOKEN: "k" }]) {
 				seen.length = 0;
 				const c = createConsoleClient(env);
-				assert.deepEqual(await c.listWork!("1uk4", { domain: "wolfpack" }), { items: [] });
+				assert.deepEqual(await c.listWork!("howler", { domain: "wolfpack" }), { items: [] });
 				assert.deepEqual(seen, [{ url: "/v1/work?domain=wolfpack", auth: "Bearer k", key: "undefined" }]);
 			}
 		} finally {
@@ -54,7 +54,7 @@ describe("relay is the default with a hub + token and no direct wolf host", () =
 			assert.deepEqual(urls, ["/v1/wolves/alpha/threads"]);
 			// off: threads stay on the mock, work reads still use the hub
 			urls.length = 0;
-			await createConsoleClient({ ...base, WOLFPACK_HUB_RELAY: "0" }).listThreads("1uk4");
+			await createConsoleClient({ ...base, WOLFPACK_HUB_RELAY: "0" }).listThreads("howler");
 			assert.deepEqual(urls, [], "off: threads stay on the mock, nothing reaches the hub");
 			// direct wolf configured: direct mode
 			assert.ok(createConsoleClient({ ...base, WOLFPACK_API_URL: "http://127.0.0.1:1" }) instanceof HttpConsoleClient);
@@ -121,7 +121,7 @@ describe("the removed WOLFPACK_HUB_KEY", () => {
 		const orig = console.warn;
 		console.warn = (m: unknown) => void warnings.push(String(m));
 		try {
-			await createConsoleClient({ WOLFPACK_HUB_URL: url, WOLFPACK_HUB_KEY: "old-shared-key-0123456789" }).listWork!("1uk4", { domain: "wolfpack" }).catch(() => undefined);
+			await createConsoleClient({ WOLFPACK_HUB_URL: url, WOLFPACK_HUB_KEY: "old-shared-key-0123456789" }).listWork!("howler", { domain: "wolfpack" }).catch(() => undefined);
 		} finally {
 			console.warn = orig;
 			hub.close();

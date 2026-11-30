@@ -64,7 +64,7 @@ const fake = (over: Partial<Fake> = {}): Fake => {
 	const f: Fake = {
 		calls: [],
 		items: ITEMS,
-		domains: async () => [{ name: "wolfpack", label: "Wolfpack" }, { name: "snapjack", label: "Snapjack" }],
+		domains: async () => [{ name: "wolfpack", label: "Wolfpack" }, { name: "acme", label: "Acme" }],
 		list: async (domain, graduated) => {
 			f.calls.push({ domain, graduated });
 			return { ok: true, data: { items: graduated ? [...f.items, ...GRADUATED] : f.items } };
@@ -195,7 +195,7 @@ describe("opening an item", () => {
 	it("closing (X, Esc or Back) restores the list exactly: expanded rows, search, domain, sort", async () => {
 		const c = fake();
 		await open(c);
-		await change(q("work-domain")!, { value: "snapjack" });
+		await change(q("work-domain")!, { value: "acme" });
 		await settle();
 		await click(q("work-toggle-i1")!);
 		await click(q("work-toggle-f1")!);
@@ -214,7 +214,7 @@ describe("opening an item", () => {
 			assert.equal(q("work-reader"), null, how);
 			assert.equal(currentUrl(), "/work", how);
 			assert.deepEqual(rows(), before, how);
-			assert.equal((q("work-domain") as HTMLSelectElement).value, "snapjack", how);
+			assert.equal((q("work-domain") as HTMLSelectElement).value, "acme", how);
 		}
 	});
 	it("Forward re-opens the reader; /work?item=<id> opened directly shows it, and closing a deep link replaces the URL", async () => {
@@ -253,22 +253,22 @@ describe("domain", () => {
 		await open(c);
 		const sel = q("work-domain") as HTMLSelectElement;
 		assert.equal(sel.value, "wolfpack");
-		assert.deepEqual(qa('[data-testid="work-domain"] option').map((o) => o.textContent), ["Wolfpack", "Snapjack"]);
+		assert.deepEqual(qa('[data-testid="work-domain"] option').map((o) => o.textContent), ["Wolfpack", "Acme"]);
 		assert.deepEqual(c.calls[0], { domain: "wolfpack", graduated: true });
 	});
 	it("remembers the choice in localStorage and starts there next time", async () => {
 		const c = fake();
 		await open(c);
-		await change(q("work-domain")!, { value: "snapjack" });
+		await change(q("work-domain")!, { value: "acme" });
 		await settle();
-		assert.equal(store.get(WORK_DOMAIN_KEY), "snapjack");
-		assert.equal(c.calls.at(-1)!.domain, "snapjack");
+		assert.equal(store.get(WORK_DOMAIN_KEY), "acme");
+		assert.equal(c.calls.at(-1)!.domain, "acme");
 		await act(async () => root?.unmount());
 		document.body.innerHTML = "";
 		const c2 = fake();
 		await open(c2);
-		assert.equal((q("work-domain") as HTMLSelectElement).value, "snapjack");
-		assert.equal(c2.calls[0]!.domain, "snapjack");
+		assert.equal((q("work-domain") as HTMLSelectElement).value, "acme");
+		assert.equal(c2.calls[0]!.domain, "acme");
 	});
 });
 

@@ -29,10 +29,10 @@ describe("declared-domain gate", () => {
   it("reads declared names and gates undeclared", () => {
     writeFileSync(
       join(roots.kbBase, "domains.yaml"),
-      "domains:\n  wolfpack:\n    label: Wolfpack\n  snapjack:\n    label: Snapjack\n",
+      "domains:\n  wolfpack:\n    label: Wolfpack\n  acme:\n    label: Acme\n",
     );
     const declared = readDeclaredDomains(roots)!;
-    expect([...declared].sort()).toEqual(["snapjack", "wolfpack"]);
+    expect([...declared].sort()).toEqual(["acme", "wolfpack"]);
     expect(isDeclared(declared, "wolfpack")).toBe(true);
     expect(isDeclared(declared, "personal")).toBe(false);
   });

@@ -214,20 +214,20 @@ describe("hubd worker link: hello and registration", () => {
 
   it("the registry owns domains: a reported domain is not granted, an empty report does not wipe them, mismatches are listed", async () => {
     await domain("wolfpack");
-    await domain("snapjack");
+    await domain("acme");
     await register("alpha", ["wolfpack"]);
     await register("beta", ["wolfpack"]);
-    const c = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "alpha", domains: ["wolfpack", "snapjack"] }, { name: "beta", domains: [] }] });
+    const c = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "alpha", domains: ["wolfpack", "acme"] }, { name: "beta", domains: [] }] });
     const mm = c.frame("welcome")!.domainMismatch;
     expect(mm).toEqual([
-      { wolf: "alpha", reported: ["snapjack", "wolfpack"], granted: ["wolfpack"] },
+      { wolf: "alpha", reported: ["acme", "wolfpack"], granted: ["wolfpack"] },
       { wolf: "beta", reported: [], granted: ["wolfpack"] },
     ]);
     expect((await wolfOf("alpha")).domains).toEqual(["wolfpack"]);
     expect((await wolfOf("beta")).domains).toEqual(["wolfpack"]);
     const subs = (await reg("subscriptions")).subscriptions;
-    expect(subs.filter((s: any) => s.domain === "snapjack")).toEqual([]);
-    c.send({ t: "wolf.add", wolf: { name: "alpha", domains: ["snapjack"] } });
+    expect(subs.filter((s: any) => s.domain === "acme")).toEqual([]);
+    c.send({ t: "wolf.add", wolf: { name: "alpha", domains: ["acme"] } });
     await sleep(100);
     expect((await wolfOf("alpha")).domains).toEqual(["wolfpack"]);
   });

@@ -45,14 +45,14 @@ it("per-request sections of the main wolf: den topics, retired notes and the KB 
   put("kb/domains/wolfpack/entries/e1.md", "---\ntitle: E1\n---\n");
   put("kb/domains/wolfpack/entries/e2.md", "---\ntitle: E2\n---\n");
   put("kb/domains/wolfpack/_digest.json", JSON.stringify({ sections: [{ title: "Hub", summary: "Hub work", entryIds: ["e1"], children: [{ title: "Sync", summary: "Mirror sync", entryIds: ["e2"] }] }] }));
-  put("kb/domains/snapjack/entries/s1.md", "---\ntitle: S1\n---\n");
+  put("kb/domains/acme/entries/s1.md", "---\ntitle: S1\n---\n");
   const den = join(root, "den");
   updateTopicState(den, "old", { promotedAt: "2026-11-01T00:00:00.000Z", retiredAt: "2026-11-02T00:00:00.000Z", receipt: { outcome: "create", entryIds: ["e1"] } });
   const pin = (t: string | null) => String(t).split(root).join("<TMP>");
   const out = [
     `## wolf_memory\n${pin(renderDenContext(den, "fixture-wolf"))}`,
     `## wolf_memory_retired\n${pin(renderRetiredContext(den, { resolveEntry: (id) => id, readEntry: (id) => ({ title: `Title ${id}`, summary: `About ${id}` }) }))}`,
-    `## kb_access\n${pin(renderKbAccess(join(root, "kb"), ["wolfpack", "snapjack"]))}`,
+    `## kb_access\n${pin(renderKbAccess(join(root, "kb"), ["wolfpack", "acme"]))}`,
   ].join("\n\n");
   expectGolden(join(__dirname, "fixtures", "prompts", "A-main-wolf"), "request-sections.txt", out);
 });

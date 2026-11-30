@@ -31,7 +31,7 @@ function fixture() {
     put(join(inbox, wolf, "_processed", `${name}.md`), `---\nfrom: ${wolf}\nden_topic_id: ${name.replace(/-[0-9a-f]{10}$/, "")}\nchange: x\ncontent_hash: sha256:${hash}\nprev_hash: null\ndomain_hint: wolfpack\n${extra}---\nbody\n`);
   rec("howler", "topic-a-aaaaaaaaaa", "create", "2026-10-06 05:02", "kb-wolfpack-AAA");
   proc("howler", "topic-a-aaaaaaaaaa", "h1", 'submitted: "2026-10-06T04:50:00.000Z"\n');
-  rec("alpha", "topic-b-bbbbbbbbbb", "merge", "2026-10-07 10:00", "kb-snapjack-BBB"); // no submitted
+  rec("alpha", "topic-b-bbbbbbbbbb", "merge", "2026-10-07 10:00", "kb-acme-BBB"); // no submitted
   proc("alpha", "topic-b-bbbbbbbbbb", "h2");
   rec("alpha", "topic-c-cccccccccc", "parked", "2026-10-08 10:00", "");
   proc("alpha", "topic-c-cccccccccc", "h3");
@@ -42,7 +42,7 @@ function fixture() {
     { id: "e2", at: "2026-10-09 12:00", t: "aliased", wolf: "kb-repair", denTopicId: "topic-d", canonicalId: "kb-wolfpack-DDD", hash: "sha256:h4" },
   ].map((e) => JSON.stringify(e)).join("\n") + "\n");
   // hub KB: AAA and BBB exist, DDD retired
-  for (const [d, id] of [["wolfpack", "kb-wolfpack-AAA"], ["snapjack", "kb-snapjack-BBB"]] as const)
+  for (const [d, id] of [["wolfpack", "kb-wolfpack-AAA"], ["acme", "kb-acme-BBB"]] as const)
     put(join(dataDir, "kb", "base", "domains", d, "entries", `${id}.md`), `---\ntitle: T ${id}\n---\nx\n`);
   return { root, receipts, inbox, dataDir, librarianLedger: librarian };
 }
@@ -66,7 +66,7 @@ describe("kb-backfill", () => {
     // missing submitted -> processed
     expect(evs.find((e) => e.t === "contribution" && e.hash === "sha256:h2")!.at).toBe("2026-10-07T10:00:00.000Z");
     // parked: no entry_written
-    expect(evs.filter((e) => e.t === "entry_written").map((e) => (e as { entryId: string }).entryId).sort()).toEqual(["kb-snapjack-BBB", "kb-wolfpack-AAA", "kb-wolfpack-DDD"]);
+    expect(evs.filter((e) => e.t === "entry_written").map((e) => (e as { entryId: string }).entryId).sort()).toEqual(["kb-acme-BBB", "kb-wolfpack-AAA", "kb-wolfpack-DDD"]);
     // kb-repair via aliased
     expect(evs.find((e) => e.t === "decision" && e.hash === "sha256:h4")).toMatchObject({ from: "kb-repair", outcome: "create", entryId: "kb-wolfpack-DDD" });
   });
@@ -115,11 +115,11 @@ describe("kb-backfill", () => {
     const idx = buildActivityIndex(ledger(f.dataDir));
     const kbBase = hubRoots(f.dataDir).kbBase;
     const page = pageActivity(idx, {}, fsEntryResolver(kbBase, scanEntryDomains(kbBase)));
-    const d = page.decisions.items.find((x) => x.entryId === "kb-snapjack-BBB")!;
+    const d = page.decisions.items.find((x) => x.entryId === "kb-acme-BBB")!;
     expect(d).toMatchObject({ from: "alpha", outcome: "merge" });
     expect(page.decisions.counts).toMatchObject({ create: 2, merge: 1, parked: 1 });
-    const snap = page.changes.domains.find((x) => x.domain === "snapjack")!;
-    expect(snap.items[0]).toMatchObject({ entryId: "kb-snapjack-BBB", action: "merge", from: "alpha" });
+    const snap = page.changes.domains.find((x) => x.domain === "acme")!;
+    expect(snap.items[0]).toMatchObject({ entryId: "kb-acme-BBB", action: "merge", from: "alpha" });
     const wp = page.changes.domains.find((x) => x.domain === "wolfpack")!;
     expect(wp.items[0]).toMatchObject({ entryId: "kb-wolfpack-AAA", from: "howler", title: "T kb-wolfpack-AAA" });
     // the retired entry's change is still attributed to its wolf (domain unknown -> unplaced)

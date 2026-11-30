@@ -216,7 +216,7 @@ describe("hubd work-import", () => {
 
   it("counts legacy events of other domains as out of scope and binds are reported", () => {
     const r = rig();
-    writeFileSync(r.ledger, readFileSync(r.ledger, "utf8") + jl([{ ...created("work-snapjack-SSSSSSS", "2026-10-02 10:00"), domain: "snapjack" }, { type: "work.bound", id: A, at: "2026-10-05 10:00", wolf: "old-alpha" }]));
+    writeFileSync(r.ledger, readFileSync(r.ledger, "utf8") + jl([{ ...created("work-acme-SSSSSSS", "2026-10-02 10:00"), domain: "acme" }, { type: "work.bound", id: A, at: "2026-10-05 10:00", wolf: "old-alpha" }]));
     const rep = importWork({ ...r.opts, dryRun: true, ...quiet });
     expect(rep.eventsOutOfScope).toBe(1);
     expect(rep.bound).toEqual({ "old-alpha": 1 });

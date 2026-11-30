@@ -130,8 +130,8 @@ async function buildLive(): Promise<Live> {
   mkdirSync(join(root, "den", "kb"), { recursive: true });
   writeFileSync(join(root, "den", "notes.md"), "live den note\n");
   const kb = join(root, "kb");
-  writeFileSync(join(mkdirSync(kb, { recursive: true }) ?? kb, "domains.yaml"), "domains:\n  wolfpack:\n    label: Wolfpack\n    description: The wolf system\n  snapjack:\n    label: Snapjack\n    description: The sports app\n");
-  for (const d of ["wolfpack", "snapjack"]) {
+  writeFileSync(join(mkdirSync(kb, { recursive: true }) ?? kb, "domains.yaml"), "domains:\n  wolfpack:\n    label: Wolfpack\n    description: The wolf system\n  acme:\n    label: Acme\n    description: The sports app\n");
+  for (const d of ["wolfpack", "acme"]) {
     mkdirSync(join(kb, "domains", d, "entries"), { recursive: true });
     writeFileSync(join(kb, "domains", d, "INDEX.md"), `# ${d}\n`);
   }
@@ -188,13 +188,13 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     tw = await startTestWolf({
       name: "howler",
       script: [
-        reply("MARK_HOME DOM_snapjack"),
+        reply("MARK_HOME DOM_acme"),
         fauxAssistantMessage([fauxText("Binding the task."), fauxToolCall("task_bind", { id: live.taskId })], { stopReason: "toolUse" }),
         reply("MARK_BOUND"),
         reply("MARK_FORK"),
         reply("MARK_SUB"),
       ],
-      yaml: `domains: [wolfpack, snapjack]\nsandbox:\n  root: ${live.dev}\nmemory:\n  defaultDomain: wolfpack\n  consolidation:\n    trigger: manual\n    threshold: 20\n    poolTarget: 1\n`,
+      yaml: `domains: [wolfpack, acme]\nsandbox:\n  root: ${live.dev}\nmemory:\n  defaultDomain: wolfpack\n  consolidation:\n    trigger: manual\n    threshold: 20\n    poolTarget: 1\n`,
       hooks: {
         extensions: ({ config, den, env }) => {
           const c = { wolfDen: den, wolfName: "howler", domains: config.identity.domains, wolfConfig: { sandbox: config.sandbox, memory: config.memory }, env: { ...env, KB_BASE: live.kb } };
@@ -226,7 +226,7 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     // [D1] home talk -> observation_captured with the home threadId, in the classified domain
     await t.submit(say("hello from home"));
     await waitFor(() => events.some((e) => e.type === "observation_captured"));
-    expect(events[0]).toMatchObject({ type: "observation_captured", wolf: "howler", threadId: "howler/home", target: { kind: "den" }, domain: "snapjack" });
+    expect(events[0]).toMatchObject({ type: "observation_captured", wolf: "howler", threadId: "howler/home", target: { kind: "den" }, domain: "acme" });
     await observed(t, 1);
 
     // [D2] a second root conversation binds the snapshot task via the scripted task_bind tool call, then talks

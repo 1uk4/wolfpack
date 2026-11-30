@@ -93,18 +93,18 @@ describe("startWolf", () => {
   });
 
   it("exports the wolf's subscriptions as WOLF_DOMAINS, overriding an inherited value, restored on close", async () => {
-    writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\nworkspace: ${join(root, "work")}\ndomains: [personal, snapjack]\n`);
+    writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\nworkspace: ${join(root, "work")}\ndomains: [personal, acme]\n`);
     const saved = process.env.WOLF_DOMAINS;
     process.env.WOLF_DOMAINS = "stale";
     try {
       const w = await startWolf({ configPath: join(root, "wolf.yaml"), home: root });
-      expect(process.env.WOLF_DOMAINS).toBe("personal,snapjack");
+      expect(process.env.WOLF_DOMAINS).toBe("personal,acme");
       await w.close();
       expect(process.env.WOLF_DOMAINS).toBe("stale");
       let seen: NodeJS.ProcessEnv | undefined;
       const w2 = await startWolf({ configPath: join(root, "wolf.yaml"), env: { ...env, WOLF_DOMAINS: "stale" }, home: root, extraExtensions: (c) => { seen = c.env; return []; } });
       running.push(w2);
-      expect(seen?.WOLF_DOMAINS).toBe("personal,snapjack");
+      expect(seen?.WOLF_DOMAINS).toBe("personal,acme");
     } finally {
       if (saved === undefined) delete process.env.WOLF_DOMAINS; else process.env.WOLF_DOMAINS = saved;
     }

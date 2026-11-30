@@ -24,13 +24,13 @@ const stored = () => readdirSync(join(root, "my-host-2")).filter((f) => f.endsWi
 describe("storeContribution domain_hint guard", () => {
   it("refuses a foreign hint and quarantines it", () => {
     expect(() => storeContribution(root, actor, make("bad", "wolfpack"), root, ["personal"])).toThrow(ContributionError);
-    expect(() => storeContribution(root, actor, make("bad2", "snapjack"), root, ["personal"])).toThrow(/not one of the wolf's subscribed domains/);
+    expect(() => storeContribution(root, actor, make("bad2", "acme"), root, ["personal"])).toThrow(/not one of the wolf's subscribed domains/);
     expect(stored()).toHaveLength(0);
     expect(existsSync(join(root, "my-host-2", "_bad"))).toBe(true);
   });
 
   it("does not check when the subscriptions are unknown", () => {
     expect(storeContribution(root, actor, make("free", "wolfpack"), root).duplicate).toBe(false);
-    expect(storeContribution(root, actor, make("free2", "snapjack"), root, []).duplicate).toBe(false);
+    expect(storeContribution(root, actor, make("free2", "acme"), root, []).duplicate).toBe(false);
   });
 });

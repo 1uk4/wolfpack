@@ -173,7 +173,7 @@ describe("produceEntry guards", () => {
   });
 
   it("every domain gets the same prompt: current state plus History", async () => {
-    for (const domain of ["snapjack", "wolfpack"]) {
+    for (const domain of ["acme", "wolfpack"]) {
       const a = engineReturning({});
       await produceEntry(a.engine, { ...input, domain, contribution: contribution() });
       const sys = a.call.mock.calls[0][2].system as string;
@@ -183,7 +183,7 @@ describe("produceEntry guards", () => {
   });
 });
 
-describe("superseded decisions and snapjack merges", () => {
+describe("superseded decisions and acme merges", () => {
   let base: string;
   let roots: KbRoots;
   beforeEach(() => {
@@ -230,12 +230,12 @@ describe("superseded decisions and snapjack merges", () => {
     expect(readFileSync(join(dir, "kb-wp-OLDOLDO.md"), "utf-8")).toContain("We do A.");
   });
 
-  it("a snapjack merge replaces the superseded fact in the body and records it in History", async () => {
-    const dir = join(roots.kbBase, "domains", "snapjack", "entries");
+  it("a acme merge replaces the superseded fact in the body and records it in History", async () => {
+    const dir = join(roots.kbBase, "domains", "acme", "entries");
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "kb-snapjack-GAMEGAM.md"), "---\nid: kb-snapjack-GAMEGAM\ntitle: Game rooms\nkind: architecture\nsection: sec-snapjack-aaaaaa\ncreated: 2026-03-01\nupdated: 2026-03-01\n---\n\n# Game rooms\n\nA room holds players.\n\n## Limits\n\nA room holds at most 4 players.\n");
+    writeFileSync(join(dir, "kb-acme-GAMEGAM.md"), "---\nid: kb-acme-GAMEGAM\ntitle: Game rooms\nkind: architecture\nsection: sec-acme-aaaaaa\ncreated: 2026-03-01\nupdated: 2026-03-01\n---\n\n# Game rooms\n\nA room holds players.\n\n## Limits\n\nA room holds at most 4 players.\n");
     mkdirSync(join(roots.opsRoot, "inbox", "w1"), { recursive: true });
-    writeFileSync(join(roots.opsRoot, "inbox", "w1", "t.md"), "---\nfrom: w1\nden_topic_id: t\ncontent_hash: c1\nprev_hash: null\ndomain_hint: snapjack\n---\n\n# Game rooms\n\nA room now holds at most 6 players.\n");
+    writeFileSync(join(roots.opsRoot, "inbox", "w1", "t.md"), "---\nfrom: w1\nden_topic_id: t\ncontent_hash: c1\nprev_hash: null\ndomain_hint: acme\n---\n\n# Game rooms\n\nA room now holds at most 6 players.\n");
     const systems: string[] = [];
     const engine = {
       call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }, opts: { system: string }) => {
@@ -251,10 +251,10 @@ describe("superseded decisions and snapjack merges", () => {
     await sweep({
       engine, roots, notify: () => {},
       getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
-      loadEntryVectors: async () => [{ entryId: "kb-snapjack-GAMEGAM", domain: "snapjack", vector: [1, 0, 0] }] as any,
+      loadEntryVectors: async () => [{ entryId: "kb-acme-GAMEGAM", domain: "acme", vector: [1, 0, 0] }] as any,
     });
     expect(systems[0]).not.toContain("DOMAIN STYLE");
-    const md = readFileSync(join(dir, "kb-snapjack-GAMEGAM.md"), "utf-8");
+    const md = readFileSync(join(dir, "kb-acme-GAMEGAM.md"), "utf-8");
     const [body, history] = md.split("## History");
     expect(body).toContain("at most 6 players");
     expect(body).not.toContain("at most 4 players");

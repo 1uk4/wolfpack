@@ -52,7 +52,7 @@ describe("hub work reads from the KB copy", () => {
     const roots = rig();
     expect(ids(listWorkItems(roots, "wolfpack", false))).toEqual([F, T1, T2].sort());
     expect(ids(listWorkItems(roots, "personal", false))).toEqual([P]);
-    expect(ids(listWorkItems(roots, "snapjack", false))).toEqual([]);
+    expect(ids(listWorkItems(roots, "acme", false))).toEqual([]);
   });
 
   it("a ledger event overrides the KB stage; other items keep the file's", () => {

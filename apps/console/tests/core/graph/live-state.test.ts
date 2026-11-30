@@ -85,7 +85,7 @@ describe("live overlay reducer", () => {
 		let s = reduceLive(emptyLiveState(), { type: "roster", wolves: ["alpha", "zed"], now: 0 });
 		assert.deepEqual([s.wolves.alpha!.online, s.wolves.zed!.online], [false, false]);
 		assert.deepEqual([homeDomainOf(s.wolves.alpha), homeDomainOf(s.wolves.zed)], [undefined, undefined]);
-		s = feed(s, ev("kb-read", { ttlMs: 1000, target: { kind: "kb-entry", id: "a", domain: "snapjack" } }), 0);
+		s = feed(s, ev("kb-read", { ttlMs: 1000, target: { kind: "kb-entry", id: "a", domain: "acme" } }), 0);
 		s = feed(s, ev("kb-read", { ttlMs: 1000, target: { kind: "kb-entry", id: "b", domain: "wolfpack" } }), 1);
 		s = feed(s, ev("kb-read", { ttlMs: 1000, target: { kind: "kb-entry", id: "c", domain: "wolfpack" } }), 2);
 		assert.equal(homeDomainOf(s.wolves.alpha), "wolfpack"); // the most frequent event domain
@@ -218,11 +218,11 @@ describe("live overlay reducer", () => {
 			th("alpha", "feature-work-personal-A-2", { feature: "work-personal-A", active: true }),
 			th("alpha", "feature-work-personal-B", { feature: "work-personal-B" }),
 			th("alpha", "chat"),
-			th("ranger", "feature-work-snapjack-C", { feature: "work-snapjack-C", needsYou: true }),
+			th("ranger", "feature-work-acme-C", { feature: "work-acme-C", needsYou: true }),
 		]);
 		const got = featureTethers(threads as never, "alpha").map((x) => [x.wolf, x.feature, x.hot]);
 		assert.deepEqual(got, [["alpha", "work-personal-A", true], ["alpha", "work-personal-B", false]]);
-		assert.deepEqual(featureTethers(threads as never, "ranger").map((x) => x.feature), ["work-snapjack-C"]);
+		assert.deepEqual(featureTethers(threads as never, "ranger").map((x) => x.feature), ["work-acme-C"]);
 		assert.deepEqual(featureTethers(threads as never, null), []);
 	});
 

@@ -20,7 +20,7 @@ import {
 describe("SectionId branded primitive", () => {
   it("accepts valid section ids", () => {
     expect(() => SectionId.parse("sec-wolfpack-abc123")).not.toThrow();
-    expect(() => SectionId.parse("sec-snapjack-XYZ789")).not.toThrow();
+    expect(() => SectionId.parse("sec-acme-XYZ789")).not.toThrow();
     expect(() => SectionId.parse("sec-test-1a2B3c")).not.toThrow();
   });
 

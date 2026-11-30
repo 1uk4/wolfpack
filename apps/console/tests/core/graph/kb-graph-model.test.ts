@@ -45,14 +45,14 @@ function fixture(): KbGraph {
 	return {
 		nodes: [
 			node({ id: "dom:wolfpack", kind: "domain", label: "Wolfpack", domain: "wolfpack" }),
-			node({ id: "dom:snapjack", kind: "domain", label: "Snapjack", domain: "snapjack" }),
+			node({ id: "dom:acme", kind: "domain", label: "Acme", domain: "acme" }),
 			node({ id: "fac:wolfpack", kind: "factory", label: "Factory", domain: "wolfpack" }),
 			node({ id: "sec:arch", kind: "section", label: "Architecture", domain: "wolfpack", sectionId: "arch", summary: "How it fits" }),
 			node({ id: "sec:arch-sub", kind: "section", label: "Memory", domain: "wolfpack", sectionId: "arch-sub" }),
 			node({ id: "ent:e1", kind: "entry", label: "Entry one", domain: "wolfpack", sectionId: "arch", summary: "First", maturity: "stable", entryKind: "decision" }),
 			node({ id: "ent:e2", kind: "entry", label: "Entry two", domain: "wolfpack", sectionId: "arch-sub" }),
 			node({ id: "ent:orphan", kind: "entry", label: "Orphan", domain: "wolfpack" }),
-			node({ id: "ent:s1", kind: "entry", label: "Snap entry", domain: "snapjack" }),
+			node({ id: "ent:s1", kind: "entry", label: "Snap entry", domain: "acme" }),
 			node({ id: "work:w1", kind: "work", label: "Feature", domain: "wolfpack", stage: "in_build", workKind: "feature" }),
 			node({ id: "work:w2", kind: "work", label: "Task", domain: "wolfpack", stage: "plan", workKind: "task", assignee: "howler" }),
 			node({ id: "work:w3", kind: "work", label: "Old", domain: "wolfpack", stage: "archived" }),
@@ -78,7 +78,7 @@ function fixture(): KbGraph {
 		domain: null,
 		domains: [
 			{ name: "wolfpack", label: "Wolfpack" },
-			{ name: "snapjack", label: "Snapjack", color: "#ABCDEF" },
+			{ name: "acme", label: "Acme", color: "#ABCDEF" },
 		],
 		generated: "2026-10-27T00:00:00.000Z",
 	};
@@ -110,7 +110,7 @@ describe("domainHue", () => {
 
 	it("domainColors applies overrides and covers domains only nodes mention", () => {
 		const colors = domainColors(fixture());
-		assert.equal(colors.get("snapjack"), "#abcdef");
+		assert.equal(colors.get("acme"), "#abcdef");
 		assert.equal(colors.get("wolfpack"), DOMAIN_PALETTE[0]);
 		const extra = domainColors({ domains: [], nodes: [node({ id: "ent:x", kind: "entry", domain: "ghost" })] });
 		assert.equal(extra.get("ghost"), domainHue("ghost"));
@@ -185,7 +185,7 @@ describe("groupClusters", () => {
 
 	it("by domain: one region per domain plus one per wolf's den", () => {
 		const cs = groupClusters(g, "domain");
-		assert.deepEqual(ids(cs), ["den:alpha", "dom:snapjack", "dom:wolfpack"]);
+		assert.deepEqual(ids(cs), ["den:alpha", "dom:acme", "dom:wolfpack"]);
 		const wolfpack = cs.find((c) => c.id === "dom:wolfpack")!;
 		assert.equal(wolfpack.label, "Wolfpack");
 		assert.ok(wolfpack.members.includes("dom:wolfpack") && wolfpack.members.includes("ent:e1") && wolfpack.members.includes("work:w1"));
@@ -195,7 +195,7 @@ describe("groupClusters", () => {
 
 	it("by section: sections own their entries; the rest stays with the domain", () => {
 		const cs = groupClusters(g, "section");
-		assert.deepEqual(ids(cs), ["den:alpha", "dom:snapjack", "dom:wolfpack", "sec:arch", "sec:arch-sub"]);
+		assert.deepEqual(ids(cs), ["den:alpha", "dom:acme", "dom:wolfpack", "sec:arch", "sec:arch-sub"]);
 		assert.deepEqual(cs.find((c) => c.id === "sec:arch")!.members.sort(), ["ent:e1", "sec:arch"]);
 		assert.deepEqual(cs.find((c) => c.id === "sec:arch-sub")!.members.sort(), ["ent:e2", "sec:arch-sub"]);
 		const dom = cs.find((c) => c.id === "dom:wolfpack")!;
@@ -266,7 +266,7 @@ describe("toCanvasData", () => {
 		assert.equal(data.depths.get("ent:e1"), 2);
 		assert.equal(data.depths.get("work:w1"), 2); // loose feature: Factory 1 → work 2
 		assert.equal(data.depths.get("den:alpha:t1"), 4);
-		assert.deepEqual(data.clusters.map((c) => c.id), ["den:alpha", "dom:snapjack", "dom:wolfpack"]);
+		assert.deepEqual(data.clusters.map((c) => c.id), ["den:alpha", "dom:acme", "dom:wolfpack"]);
 		assert.ok(toCanvasData(fixture(), { groupBy: "section" }).clusters.some((c) => c.id === "sec:arch"));
 	});
 
@@ -282,7 +282,7 @@ describe("search", () => {
 	it("empty query matches everything; matching is case-insensitive over label/id/summary/domain/stage", () => {
 		assert.equal(visibleNodeIds(g.nodes, "  ").size, g.nodes.length);
 		assert.deepEqual([...visibleNodeIds(g.nodes, "ENTRY ONE")], ["ent:e1"]);
-		assert.ok(visibleNodeIds(g.nodes, "snapjack").has("ent:s1"));
+		assert.ok(visibleNodeIds(g.nodes, "acme").has("ent:s1"));
 		assert.ok(visibleNodeIds(g.nodes, "in_build").has("work:w1"));
 		assert.ok(visibleNodeIds(g.nodes, "how it fits").has("sec:arch"));
 		assert.ok(visibleNodeIds(g.nodes, "e1").has("ent:e1"), "ids match too");
@@ -452,7 +452,7 @@ describe("focusStep (the /?focus= flow)", () => {
 
 describe("factory sub-halo", () => {
 	it("factoryShade keeps the hue and lowers lightness", () => {
-		for (const hex of [domainHue("wolfpack"), domainHue("snapjack"), "#abcdef"]) {
+		for (const hex of [domainHue("wolfpack"), domainHue("acme"), "#abcdef"]) {
 			const a = hexToHsl(hex);
 			const b = hexToHsl(factoryShade(hex));
 			assert.ok(a.l - b.l > 0.2 || b.l <= 0.12 + 1e-6, `${hex}: ${a.l} -> ${b.l}`);
@@ -461,7 +461,7 @@ describe("factory sub-halo", () => {
 	});
 
 	it("kbShade keeps the hue and raises lightness, so KB and work regions differ by more than 0.3", () => {
-		for (const hex of [domainHue("wolfpack"), domainHue("snapjack"), "#abcdef"]) {
+		for (const hex of [domainHue("wolfpack"), domainHue("acme"), "#abcdef"]) {
 			const a = hexToHsl(hex);
 			const k = hexToHsl(kbShade(hex));
 			const f = hexToHsl(factoryShade(hex));

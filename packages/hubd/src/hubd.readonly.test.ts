@@ -255,7 +255,7 @@ describe("probe domain names", () => {
     tmp.push(d);
     const r = hubRoots(d);
     mkdirSync(join(r.kbBase, "domains"), { recursive: true });
-    for (const ok of ["personal", "snapjack", "wolfpack", "my.domain", "a_b-c"]) expect(() => probeWorkStore(r, ok), ok).not.toThrow();
+    for (const ok of ["personal", "acme", "wolfpack", "my.domain", "a_b-c"]) expect(() => probeWorkStore(r, ok), ok).not.toThrow();
     for (const bad of [".hidden", "a..b", "..", "a/b", "a\\b", ""]) {
       expect(() => probeWorkStore(r, bad), bad).toThrow(/invalid domain name/);
       try { probeWorkStore(r, bad, "ledger"); } catch (e) { expect((e as { code: string }).code).toBe("engine_error"); expect((e as Error).message).toBe("internal hub error"); }

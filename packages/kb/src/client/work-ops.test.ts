@@ -38,14 +38,14 @@ describe("work-ops", () => {
   it("createWork produces an item, event, and file", () => {
     const result = createWork(roots, {
       kind: "task",
-      domain: "snapjack",
+      domain: "acme",
       title: "wire referral codes",
       assignee: "owner",
       area: "marketing",
       successCriteria: "code redeems → credit applied",
     });
 
-    expect(result.id).toMatch(/^work-snapjack-/);
+    expect(result.id).toMatch(/^work-acme-/);
     expect(result.item.kind).toBe("task");
     expect(result.item.stage).toBe("plan");
     expect(result.item.assignee).toBe("owner");
@@ -54,7 +54,7 @@ describe("work-ops", () => {
     const events = readWorkLedger(roots);
     expect(events.map((e) => e.type)).toEqual(["work.created", "work.created"]);
     const inbox = loadWorkState(roots).get(result.item.partOf!)!;
-    expect(inbox).toMatchObject({ kind: "feature", title: "Inbox", container: true, domain: "snapjack" });
+    expect(inbox).toMatchObject({ kind: "feature", title: "Inbox", container: true, domain: "acme" });
     expect(loadWorkState(roots).size).toBe(2);
   });
 
@@ -94,7 +94,7 @@ describe("work-ops", () => {
   it("stageWork advances the stage", () => {
     const { id } = createWork(roots, {
       kind: "task",
-      domain: "snapjack",
+      domain: "acme",
       title: "test task",
       assignee: "owner",
       successCriteria: "it works",
@@ -119,7 +119,7 @@ describe("work-ops", () => {
   it("stageWork blocks a task without criteria", () => {
     const { id } = createWork(roots, {
       kind: "task",
-      domain: "snapjack",
+      domain: "acme",
       title: "no criteria task",
       assignee: "owner",
     });
@@ -130,7 +130,7 @@ describe("work-ops", () => {
   it("assignWork changes the assignee", () => {
     const { id } = createWork(roots, {
       kind: "task",
-      domain: "snapjack",
+      domain: "acme",
       title: "test",
       assignee: "owner",
     });
@@ -142,7 +142,7 @@ describe("work-ops", () => {
   it("noteWork appends to the log", () => {
     const { id } = createWork(roots, {
       kind: "task",
-      domain: "snapjack",
+      domain: "acme",
       title: "test",
       assignee: "owner",
     });
@@ -156,30 +156,30 @@ describe("work-ops", () => {
   it("linkWork refuses links to KB entries", () => {
     const { id } = createWork(roots, {
       kind: "task",
-      domain: "snapjack",
+      domain: "acme",
       title: "test",
       assignee: "owner",
     });
 
     const before = readWorkLedger(roots).length;
-    expect(() => linkWork(roots, id, "references", "kb-snapjack-aB3xZ9k")).toThrow(/only link to each other/);
-    expect(() => linkWork(roots, id, "graduated_to", "kb-snapjack-aB3xZ9k")).toThrow(/only link to each other/);
-    expect(() => unlinkWork(roots, id, "references", "kb-snapjack-aB3xZ9k")).toThrow(/only link to each other/);
+    expect(() => linkWork(roots, id, "references", "kb-acme-aB3xZ9k")).toThrow(/only link to each other/);
+    expect(() => linkWork(roots, id, "graduated_to", "kb-acme-aB3xZ9k")).toThrow(/only link to each other/);
+    expect(() => unlinkWork(roots, id, "references", "kb-acme-aB3xZ9k")).toThrow(/only link to each other/);
     expect(readWorkLedger(roots)).toHaveLength(before);
   });
 
   it("graduateWork records the date once and links nothing", () => {
-    const { id } = createWork(roots, { kind: "feature", domain: "snapjack", title: "f", assignee: "owner" });
+    const { id } = createWork(roots, { kind: "feature", domain: "acme", title: "f", assignee: "owner" });
     const first = graduateWork(roots, id);
     expect(first.item.graduated).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(graduateWork(roots, id).event).toBeNull();
-    expect(resolveWorkItem(roots, "snapjack", id)!.item.graduated).toBe(first.item.graduated);
+    expect(resolveWorkItem(roots, "acme", id)!.item.graduated).toBe(first.item.graduated);
   });
 
   it("setCriteria updates success criteria", () => {
     const { id } = createWork(roots, {
       kind: "task",
-      domain: "snapjack",
+      domain: "acme",
       title: "test",
       assignee: "owner",
     });
@@ -191,7 +191,7 @@ describe("work-ops", () => {
   it("retitleWork changes the title", () => {
     const { id } = createWork(roots, {
       kind: "task",
-      domain: "snapjack",
+      domain: "acme",
       title: "old title",
       assignee: "owner",
     });
@@ -201,26 +201,26 @@ describe("work-ops", () => {
   });
 
   it("queryWork filters by domain and assignee", () => {
-    createWork(roots, { kind: "feature", domain: "snapjack", title: "a", assignee: "owner" });
-    createWork(roots, { kind: "feature", domain: "snapjack", title: "b", assignee: "alpha" });
+    createWork(roots, { kind: "feature", domain: "acme", title: "a", assignee: "owner" });
+    createWork(roots, { kind: "feature", domain: "acme", title: "b", assignee: "alpha" });
     createWork(roots, { kind: "feature", domain: "personal", title: "c", assignee: "owner" });
 
-    expect(queryWork(roots, { domain: "snapjack" })).toHaveLength(2);
+    expect(queryWork(roots, { domain: "acme" })).toHaveLength(2);
     expect(queryWork(roots, { assignee: "owner" })).toHaveLength(2);
-    expect(queryWork(roots, { domain: "snapjack", assignee: "alpha" })).toHaveLength(1);
+    expect(queryWork(roots, { domain: "acme", assignee: "alpha" })).toHaveLength(1);
     expect(queryWork(roots)).toHaveLength(3);
   });
 
   it("getWorkTree returns the item and its children", () => {
     const parent = createWork(roots, {
       kind: "initiative",
-      domain: "snapjack",
+      domain: "acme",
       title: "Q2 launch",
       assignee: "owner",
     });
     createWork(roots, {
       kind: "feature",
-      domain: "snapjack",
+      domain: "acme",
       title: "referral program",
       assignee: "owner",
       partOf: parent.id,
@@ -240,20 +240,20 @@ describe("work-ops", () => {
   it("deleteWork removes an item and all children", () => {
     const parent = createWork(roots, {
       kind: "initiative",
-      domain: "snapjack",
+      domain: "acme",
       title: "Q2 launch",
       assignee: "owner",
     });
     const child = createWork(roots, {
       kind: "feature",
-      domain: "snapjack",
+      domain: "acme",
       title: "referral program",
       assignee: "owner",
       partOf: parent.id,
     });
     const unrelated = createWork(roots, {
       kind: "task",
-      domain: "snapjack",
+      domain: "acme",
       title: "unrelated",
       assignee: "owner",
     });
@@ -264,13 +264,13 @@ describe("work-ops", () => {
     expect(loadWorkState(roots).has(parent.id)).toBe(false);
     expect(loadWorkState(roots).has(child.id)).toBe(false);
     expect(loadWorkState(roots).has(unrelated.id)).toBe(true);
-    expect(resolveWorkItem(roots, "snapjack", parent.id)).toBeNull();
-    expect(resolveWorkItem(roots, "snapjack", child.id)).toBeNull();
+    expect(resolveWorkItem(roots, "acme", parent.id)).toBeNull();
+    expect(resolveWorkItem(roots, "acme", child.id)).toBeNull();
     expect(readWorkLedger(roots).filter((e) => e.type === "work.deleted")).toHaveLength(2);
   });
 
   it("throws on unknown work item", () => {
-    expect(() => stageWork(roots, "work-snapjack-NoSuch0", "in_build")).toThrow(/not found/);
+    expect(() => stageWork(roots, "work-acme-NoSuch0", "in_build")).toThrow(/not found/);
   });
 
   describe("hierarchy", () => {
@@ -297,8 +297,8 @@ describe("work-ops", () => {
       expect(() => mk("feature", feat.id)).toThrow(/only sit under an initiative/);
       expect(() => mk("initiative", init.id)).toThrow(/cannot have a parent/);
       expect(() => mk("idea", feat.id)).toThrow(/cannot have a parent/);
-      expect(() => mk("task", mk("feature", undefined, "snapjack").id)).toThrow(/domain/);
-      expect(readWorkLedger(roots)).toHaveLength(before + 1); // only the snapjack feature
+      expect(() => mk("task", mk("feature", undefined, "acme").id)).toThrow(/domain/);
+      expect(readWorkLedger(roots)).toHaveLength(before + 1); // only the acme feature
     });
   });
 

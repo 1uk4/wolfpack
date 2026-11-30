@@ -212,8 +212,8 @@ describe("unbound talk naming a work item: which ids count", () => {
   it("leaves an item of another domain than the observation's untagged", async () => {
     const dev = await devRoot();
     tw = await boot(dev, [fauxAssistantMessage(say("A_D1"))], noteEngine());
-    const other = await newItem(tw, { kind: "task", title: "other domain", successCriteria: "ok", domain: "snapjack" });
-    expect(other).toMatch(/^work-snapjack-/);
+    const other = await newItem(tw, { kind: "task", title: "other domain", successCriteria: "ok", domain: "acme" });
+    expect(other).toMatch(/^work-acme-/);
     expect((await talkOnce(tw, other, 1)).work).toBeUndefined();
   });
 

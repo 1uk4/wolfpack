@@ -90,7 +90,7 @@ describe("emitDelta allowedDomains (domain_hint guard)", () => {
   });
 
   it("does not check when the wolf's domains are unknown (none / empty list)", () => {
-    expect(emitDelta(input("c", { domainHint: "snapjack" }))).not.toBeNull();
-    expect(emitDelta(input("d", { denTopicId: "t2", domainHint: "snapjack", allowedDomains: [] }))).not.toBeNull();
+    expect(emitDelta(input("c", { domainHint: "acme" }))).not.toBeNull();
+    expect(emitDelta(input("d", { denTopicId: "t2", domainHint: "acme", allowedDomains: [] }))).not.toBeNull();
   });
 });

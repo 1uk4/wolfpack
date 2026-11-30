@@ -18,7 +18,7 @@ export function fixtureDomainsFetch(fixture: DomainFixture): typeof fetch {
 	let rows: D[] = [
 		{ name: "personal", label: "Personal", description: "Life, health and money.", color: "#3b82f6", created: "2026-08-01" },
 		{ name: "wolfpack", label: "Wolfpack", description: "The pack itself: code, design, operations.", color: "#f59e0b", created: "2026-08-01" },
-		{ name: "snapjack", label: "Snapjack", description: "The group-first poker app.", color: "#10b981", created: "2026-09-12" },
+		{ name: "acme", label: "Acme", description: "The group-first poker app.", color: "#10b981", created: "2026-09-12" },
 	];
 	const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 	return (async (url: RequestInfo | URL, init?: RequestInit) => {

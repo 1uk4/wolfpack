@@ -18,30 +18,30 @@ import { readGraphGroups, writeGraphGroups } from "../../../src/store/graph-grou
 
 describe("group CRUD", () => {
 	it("creates, renames, adds and removes domains, and deletes a group, leaving the others alone", () => {
-		let s = createGroup(EMPTY_GROUPS, "g1", { name: "Threadstone", color: "#3366ff", domains: ["spot"] });
+		let s = createGroup(EMPTY_GROUPS, "g1", { name: "Initech", color: "#3366ff", domains: ["globex"] });
 		s = createGroup(s, "g2", { name: "Other", domains: ["personal"] });
-		s = renameGroup(s, "g1", "  Threadstone Co  ");
+		s = renameGroup(s, "g1", "  Initech Co  ");
 		s = addDomainToGroup(s, "g1", "wolfpack");
-		assert.deepEqual(s.groups[0], { id: "g1", name: "Threadstone Co", color: "#3366ff", icon: null, domains: ["spot", "wolfpack"] });
-		s = removeDomainFromGroup(s, "g1", "spot");
+		assert.deepEqual(s.groups[0], { id: "g1", name: "Initech Co", color: "#3366ff", icon: null, domains: ["globex", "wolfpack"] });
+		s = removeDomainFromGroup(s, "g1", "globex");
 		assert.deepEqual(s.groups[0]!.domains, ["wolfpack"]);
 		s = deleteGroup(s, "g1");
 		assert.deepEqual(s.groups.map((g) => g.id), ["g2"]);
 	});
 
 	it("keeps a domain in at most one group: adding or creating moves it, bad saved data is repaired", () => {
-		let s = createGroup(EMPTY_GROUPS, "a", { name: "A", domains: ["spot"] });
-		s = createGroup(s, "b", { name: "B", domains: ["spot", "snapjack"] });
-		assert.deepEqual(s.groups.map((g) => g.domains), [[], ["spot", "snapjack"]]);
-		s = addDomainToGroup(s, "a", "snapjack");
-		assert.deepEqual(s.groups.map((g) => g.domains), [["snapjack"], ["spot"]]);
+		let s = createGroup(EMPTY_GROUPS, "a", { name: "A", domains: ["globex"] });
+		s = createGroup(s, "b", { name: "B", domains: ["globex", "acme"] });
+		assert.deepEqual(s.groups.map((g) => g.domains), [[], ["globex", "acme"]]);
+		s = addDomainToGroup(s, "a", "acme");
+		assert.deepEqual(s.groups.map((g) => g.domains), [["acme"], ["globex"]]);
 		const bad = sanitizeGroups({ groups: [{ id: "x", name: "X", domains: ["d", "d"] }, { id: "y", name: "Y", domains: ["d", "e"] }, { id: "z", name: " " }] });
 		assert.deepEqual(bad.groups.map((g) => g.domains), [["d"], ["e"]]);
 	});
 
 	it("maps a group to every node of its domains for the layout", () => {
-		const s = createGroup(EMPTY_GROUPS, "g", { name: "G", domains: ["spot", "wolfpack"] });
-		const nodes = [{ id: "1", domain: "spot" }, { id: "2", domain: "wolfpack" }, { id: "3", domain: "personal" }, { id: "4" }];
+		const s = createGroup(EMPTY_GROUPS, "g", { name: "G", domains: ["globex", "wolfpack"] });
+		const nodes = [{ id: "1", domain: "globex" }, { id: "2", domain: "wolfpack" }, { id: "3", domain: "personal" }, { id: "4" }];
 		assert.deepEqual(groupMembers(s, nodes), [{ id: "g", members: ["1", "2"] }]);
 	});
 });
@@ -51,8 +51,8 @@ describe("group storage", () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "groups-"));
 		const file = path.join(dir, "nested", "groups.json");
 		assert.deepEqual(readGraphGroups(file), EMPTY_GROUPS);
-		const stored = writeGraphGroups({ groups: [{ id: "g", name: "Threadstone", domains: ["spot", "spot"] }] }, file);
-		assert.deepEqual(stored.groups[0]!.domains, ["spot"]);
+		const stored = writeGraphGroups({ groups: [{ id: "g", name: "Initech", domains: ["globex", "globex"] }] }, file);
+		assert.deepEqual(stored.groups[0]!.domains, ["globex"]);
 		assert.deepEqual(readGraphGroups(file), stored);
 		fs.rmSync(dir, { recursive: true });
 	});

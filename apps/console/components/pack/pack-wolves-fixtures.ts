@@ -60,7 +60,7 @@ export function fixtureWolvesFetch(mode: "local" | "relay" = "local"): typeof fe
 	const config: Record<string, Record<string, unknown>> = {
 		alpha: { name: "alpha", domains: ["wolfpack", "personal"], models: { main: { model: "claude-opus-5-5" } } },
 		librarian: { name: "librarian", domains: ["wolfpack"], models: { main: { model: "claude-sonnet-5-5" } }, memory: { model: "claude-haiku-5-5" } },
-		scout: { name: "scout", domains: ["snapjack"], models: { main: { model: "claude-sonnet-5-5" } } },
+		scout: { name: "scout", domains: ["acme"], models: { main: { model: "claude-sonnet-5-5" } } },
 	};
 	// Values for the All settings form, so it is not empty in the browser. Spread under each wolf's own config below.
 	const FORM_DEFAULTS = { color: "blue", tiers: { smart: { model: "claude-sonnet-5-5" } }, subagents: { maxRunning: 3 }, compaction: { enabled: true } };

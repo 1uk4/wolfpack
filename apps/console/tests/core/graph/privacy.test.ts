@@ -13,8 +13,8 @@ describe("private view redaction", () => {
 		assert.equal(redact(undefined, true), undefined);
 	});
 	it("redactLines drops every line when private: no dots, no characters", () => {
-		assert.deepEqual(redactLines(["Pure Poker", "app"], true), []);
-		assert.deepEqual(redactLines(["Pure Poker"], false), ["Pure Poker"]);
+		assert.deepEqual(redactLines(["Acme Cards", "app"], true), []);
+		assert.deepEqual(redactLines(["Acme Cards"], false), ["Acme Cards"]);
 	});
 	it("redactCard empties the title and drops summary, domain, section and links, but keeps kind, stage and wolf", () => {
 		const card = {

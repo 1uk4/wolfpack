@@ -6,9 +6,9 @@ const codes = (body: string, extra: Partial<Parameters<typeof lintKnowledge>[0]>
 
 describe("lintKnowledge: title length", () => {
   it("flags a sentence-long title and accepts a short noun phrase", () => {
-    const long = "SPOT Dispatch is a rebuild of the Base44 dispatcher app, kept to its ideas and look, living in a private repo";
+    const long = "Globex Dispatch is a rebuild of the Base44 dispatcher app, kept to its ideas and look, living in a private repo";
     expect(codes("x", { title: long })).toContain("long-title");
-    expect(codes("x", { title: "SPOT Dispatch rebuild of the Base44 dispatcher" })).not.toContain("long-title");
+    expect(codes("x", { title: "Globex Dispatch rebuild of the Base44 dispatcher" })).not.toContain("long-title");
     expect(hardFindings(lintKnowledge({ body: "x", title: long }))).toEqual([]);
   });
 });
@@ -96,7 +96,7 @@ describe("lintKnowledge: negatives", () => {
     expect(codes("Each task handler runs the tests before the build. Two tests cover the default.")).toEqual([]);
   });
   it("the eval topic is clean", () => {
-    expect(codes("24 questions with answers verified against code and repos (never against the KB): 13 wolfpack, 8 snapjack, 3 personal.")).toEqual([]);
+    expect(codes("24 questions with answers verified against code and repos (never against the KB): 13 wolfpack, 8 acme, 3 personal.")).toEqual([]);
   });
 });
 

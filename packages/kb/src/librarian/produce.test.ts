@@ -351,7 +351,7 @@ describe("produceEntry: knowledge lint", () => {
     const call = vi.fn().mockResolvedValue(op({ detail: big }));
     const r = await produceEntry({ call } as unknown as Engine, input());
     expect(r.lint?.after.map((f) => f.code)).toEqual(["oversize"]);
-    const sj = await produceEntry({ call } as unknown as Engine, { ...input(), domain: "snapjack" });
+    const sj = await produceEntry({ call } as unknown as Engine, { ...input(), domain: "acme" });
     expect(sj.lint?.after.map((f) => f.code)).toEqual(["oversize"]);
   });
 });

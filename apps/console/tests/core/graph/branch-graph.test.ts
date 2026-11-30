@@ -348,7 +348,7 @@ describe("featureOfItem", () => {
 
 describe("parsePrs", () => {
 	it("reads PR numbers from first-parent merge commits on stable, ignoring other merges", () => {
-		const out = "a\0p1 p2\0Merge pull request #10 from 1uk4/wolf/howler\x00200\nb\0q1 q2\0Merge branch 'x'\x00150\nc\0r1 r2\0Merge pull request #7 from 1uk4/feat/y\x00100\n";
+		const out = "a\0p1 p2\0Merge pull request #10 from owner/wolf/howler\x00200\nb\0q1 q2\0Merge branch 'x'\x00150\nc\0r1 r2\0Merge pull request #7 from owner/feat/y\x00100\n";
 		assert.deepEqual(parsePrs(out), [{ n: 7, at: 100, sha: "c" }, { n: 10, at: 200, sha: "a" }]);
 	});
 });

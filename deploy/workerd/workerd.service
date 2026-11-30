@@ -1,5 +1,5 @@
 # workerd (link-and-KB-sync only) on my-hub. Installed by deploy/workerd/setup.sh (it substitutes @NODE@).
-# It supervises NO wolves: Alpha runs from his own unit. Runs as the dedicated user "workerd"; needs no access to /home.
+# It supervises NO wolves: wolves run from their own units. Runs as the dedicated user "workerd"; needs no access to /home.
 [Unit]
 Description=Wolfpack workerd (hub link + KB sync only)
 Documentation=file:///opt/wolfpack-workerd/current/RUNBOOK.md

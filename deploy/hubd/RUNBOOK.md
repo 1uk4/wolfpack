@@ -14,7 +14,7 @@ Prepared, NOT yet run. Run only after owner confirmation. Never print `/etc/wolf
 | KB | `/var/lib/hubd/kb/base/domains`, a real hubd-owned directory (the hub curator writes it; no wolf home is involved) |
 | contributions / receipts | `/var/lib/hubd/kb/ops/{contributions,receipts}/<wolf>/` (curator lanes, under the data dir) |
 
-> **the librarian (wolf-W1hOrJ) was deleted 2026-11-06.** KB curation runs inside hubd (`HUBD_CURATOR=1`, section 8). The unit and `setup.sh` no longer mention any wolf path: no `/home` binds, no inbox/receipts lanes, no `--hub-writes` / `wolfpack-work` group, no `--wolf` / `--work-user` (the flags are accepted and ignored with a warning, so old command lines still run).
+> **The separate librarian wolf is gone (deleted 2026-11-06); if your host still has its unit (`<librarian-wolf-unit>`), it should stay stopped.** KB curation runs inside hubd (`HUBD_CURATOR=1`, section 8). The unit and `setup.sh` no longer mention any wolf path: no `/home` binds, no inbox/receipts lanes, no `--hub-writes` / `wolfpack-work` group, no `--wolf` / `--work-user` (the flags are accepted and ignored with a warning, so old command lines still run).
 
 ### How access works
 - hubd runs as `hubd` and owns everything it touches under `/var/lib/hubd` (0700): ledger, registry, tokens, `kb/base/domains` (KB and work dirs), `kb/ops` (contribution lanes and receipts), `sections/`. The unit's only writable path is `ReadWritePaths=/var/lib/hubd`; `ProtectSystem=strict` + `ProtectHome=tmpfs` hide the rest. Nothing is bound from a wolf's home, so no wolf-owned path can make the start fail with `226/NAMESPACE`.
@@ -85,7 +85,7 @@ runuser -u hubd -- test -w /var/lib/hubd/kb/base/domains && echo kb-write ok
 systemctl cat hubd | grep -c /home                                  # 0: no wolf paths in the unit; also no drop-ins (systemctl show hubd -p DropInPaths)
 # the unit file itself:
 systemd-analyze verify /etc/systemd/system/hubd.service              # no output = ok (warnings about /opt/.../current before install are expected)
-systemctl is-active wolf-W1hOrJ                                     # unit gone (the librarian deleted 2026-11-06): expect inactive / 'could not be found'
+systemctl is-active <librarian-wolf-unit>                                     # unit gone (the separate librarian wolf is deleted): expect inactive / 'could not be found'
 ```
 After the first contribution: `stat -c '%U %a' /var/lib/hubd/kb/ops/contributions/<wolf>/*` (or `_processed/`) is `hubd 644`.
 
@@ -150,7 +150,7 @@ workerd announces wolves by **name** (`<wolf>`), not by id (ddkyhT). Wolves must
 ```
 umask 077; runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind console --data-dir /var/lib/hubd
 H=http://<tailnet-ip>:3150
-TOKEN=$(curl -sS -H 'Content-Type: application/json' -X POST $H/v1/pair -d '{"code":"<code>","label":"sfo-admin","kind":"console"}' | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')   # keep in the shell, never echo
+TOKEN=$(curl -sS -H 'Content-Type: application/json' -X POST $H/v1/pair -d '{"code":"<code>","label":"<admin-user>","kind":"console"}' | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')   # keep in the shell, never echo
 A="Authorization: Bearer $TOKEN"; J='Content-Type: application/json'
 ```
 2. Register (each returns 201):
@@ -173,7 +173,7 @@ runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind
 ## 5b. Pair a phone or laptop, revoke a device (P2)
 Each device gets its own revocable `browser` token. Set `HUBD_PUBLIC_URL` (hubd.env or the shell running `hubd pair`) to the base URL the PHONE reaches the hub at, including any prefix, e.g. `https://my-hub.example.ts.net/hub`; set `HUBD_CONSOLE_URL` on the serve side so the hub's `/pair` page hands the token to the console (`<console>/pair#token=...`; the fragment never reaches a server or a log).
 ```
-runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind browser --label "Luka iPhone" --data-dir /var/lib/hubd
+runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind browser --label "My iPhone" --data-dir /var/lib/hubd
 ```
 It prints a QR code and the plain link `<HUBD_PUBLIC_URL>/pair?code=<one-time code>`. Scan it (or open the link), tap Pair. The code is single-use and expires after 10 minutes; `--label` names the device (default `Browser <date>`) and shows in `hubd tokens list` with kind `browser`, `lastUsed`. `--url` overrides `HUBD_PUBLIC_URL` for one call. The code is a secret until used: do not paste the QR into chats. The hub's pairing page posts to the relative path `v1/pair`, so it works behind a proxy that strips `/hub`.
 Revoke a lost device (effective on its next request; open event streams are closed):
@@ -293,7 +293,7 @@ Env (`hubd.env.example`): `HUBD_CURATOR` (default 0), `HUBD_CURATOR_POLL_MS` (60
 
 ### Cutover (owner steps on my-hub, in this order; first run for real 2026-11-05/06, ticket work-wolfpack-cd7SyRt)
 **Done on my-hub 2026-11-05/06; the librarian (user, home and wolf unit) was deleted 2026-11-06.** The steps below are the record of that cutover and mention the librarian's paths only as sources to copy from; they cannot be repeated now that his home is gone. Since then `setup.sh` / `install` no longer need or write any the librarian path, and a hubd release deploy replaces an old unit that still has `/home` binds and removes `curator-local.conf` / `work-writes.conf*` by itself (step 5 below is then automatic).
-`<librarian-wolf>` = the librarian's wolf user (my-hub: `wolf-W1hOrJ`). Check each write before the next. Before anything: `cp -a /etc/wolfpack/hubd.env /etc/wolfpack/hubd.env.bak-<date>`, `cp -a /var/lib/hubd/ledger /var/lib/hubd/ledger.bak-<date>` (hubd stopped for the copy, or accept a tiny race), and note the current drop-ins in `/etc/systemd/system/hubd.service.d/`.
+`<librarian-wolf>` = the librarian's wolf user (its systemd unit is `<librarian-wolf-unit>`). Check each write before the next. Before anything: `cp -a /etc/wolfpack/hubd.env /etc/wolfpack/hubd.env.bak-<date>`, `cp -a /var/lib/hubd/ledger /var/lib/hubd/ledger.bak-<date>` (hubd stopped for the copy, or accept a tiny race), and note the current drop-ins in `/etc/systemd/system/hubd.service.d/`.
 
 1. Stop the librarian's sweep so only the hub sweeps: stop the librarian wolf's sweep timer (or the whole wolf) and any `kb sweep` cron. Let it finish its tick first (`ls /home/<librarian-wolf>/librarian/inbox/*/` must be empty or you accept those items staying for the librarian). Re-run the final `hubd kb-backfill` (contributions/entries/decisions) before any curator write.
 2. **Make the KB the hub's, as a real directory (not a symlink into the librarian's home).** `/var/lib/hubd/kb/base/domains` is a symlink to the librarian's tree and the unit binds it read-only. With hubd stopped:

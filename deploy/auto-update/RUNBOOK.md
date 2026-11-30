@@ -3,7 +3,7 @@
 **UNVERIFIED: none of this has run on a host yet.** Each host pulls the stable manifest itself; GitHub never connects to a host.
 
 ## How it works
-- **Manifest**: `https://github.com/1uk4/wolfpack/releases/download/stable-manifest/stable.json` (scripts/stable-manifest.mjs).
+- **Manifest**: `https://github.com/<owner>/<repo>/releases/download/stable-manifest/stable.json` (scripts/stable-manifest.mjs).
 - **Core**: `scripts/auto-update.mjs` `runAutoUpdate`. One pass reads each unit's running version, compares it with the manifest, and updates units **one at a time, in order**:
   verify -> install -> health check.
 - **Only plain releases update**: the target must be exactly `X.Y.Z` (no `+build`, and the GitHub Release must not be a prerelease). A running `X.Y.Z+build` reads as `X.Y.Z`. A dev build (`-dev`) or an unreadable version (an old bare sha) is never touched and shows `idle` with code `dev-build` / `unreadable-version`.

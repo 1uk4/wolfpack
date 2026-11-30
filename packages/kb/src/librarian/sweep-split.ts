@@ -21,7 +21,7 @@ import { SECTION_TREE } from "@wolfpack/engine";
 import { entriesDir, ev, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import {
-  currentTreeStart, labelNewSections, loadGrouped, loadRebuildEntries, repairPath, withSectionLine,
+  currentTreeStart, labelNewSections, loadGrouped, loadRebuildEntries, repairPath,
   type Namer, type RebuildEntry,
 } from "./rebuild.js";
 import type { Partitioner, SplitCache } from "./llm-split.js";
@@ -83,7 +83,7 @@ export async function directCounts(roots: KbRoots, domain: string): Promise<Map<
       try {
         const e = readEntryCached(join(dir, f));
         if (!e || e.group()) continue;
-        const sec = String(e.fields.section ?? "") || listedIdx.get(f.slice(0, -3)) || "";
+        const sec = listedIdx.get(f.slice(0, -3)) || String(e.fields.section ?? "");
         if (sec) byId.set(sec, (byId.get(sec) ?? 0) + 1);
       } catch { continue; }
     }
@@ -189,11 +189,6 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
   const snapshot = start.sections.map(({ centroid: _c, ...rest }) => rest) as unknown as Array<Record<string, unknown>>;
   await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot)]);
   await writer.writeDomainSections(roots, domain, start.sections, { reconcile: false, moves, fallbackOthers: next }); // file's entryIds + the planned moves
-  for (const [id, section] of changed) {
-    const raw = readFileSync(join(entriesDir(roots, domain), `${id}.md`), "utf-8");
-    const text = withSectionLine(raw, section);
-    if (text !== raw) await writer.patchEntry(roots, domain, id, text);
-  }
   invalidateDirectCounts(roots, domain);
   notify?.(`sweep: split ${sectionId} (${direct}) into ${final.length} sections, ${changed.length} entries moved`);
   return { outcome, created: final, sections: next };

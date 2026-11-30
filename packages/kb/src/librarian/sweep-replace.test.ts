@@ -7,7 +7,7 @@ import { entriesDir, ev, type KbEvent, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import { notifySplitDue, replaceMisfits } from "./sweep-replace.js";
 import { sweep } from "./sweep.js";
-import { writeSections } from "./sections.js";
+import { writeSections, readSectionIndex } from "./sections.js";
 import type { EntryVector } from "./route.js";
 
 const sec = (id: string, centroid: number[], domain = "d"): Section =>
@@ -39,13 +39,17 @@ describe("replaceMisfits", () => {
     patchEntry: (_r: KbRoots, domain: string, id: string, content: string) => writeFileSync(join(entriesDir(roots, domain), `${id}.md`), content),
     appendLedger: (_r: KbRoots, e: KbEvent[]) => void ledger.push(...e),
   };
+  const addedIds: string[] = [];
   const add = (id: string, vector: number[], section = "sec-a", extra = "") => {
+    addedIds.push(id);
     writeFileSync(join(entriesDir(roots, "d"), `${id}.md`), `---\nid: ${id}\ndomain: d\nsection: ${section}\n${extra}---\nbody\n`);
     vecs.push({ entryId: id, canonicalId: id, domain: "d", vector });
   };
-  const SECTIONS = () => [sec("sec-a", A), sec("sec-b", [0, 1])];
-  const run = (o: object = {}) => replaceMisfits({ roots, sections: SECTIONS(), domains: ["d"], loadEntryVectors: async () => vecs, writer, ...o });
-  const sectionOf = (id: string) => /^section: (.+)$/m.exec(readFileSync(join(entriesDir(roots, "d"), `${id}.md`), "utf8"))?.[1];
+  const SECTIONS = () => [{ ...sec("sec-a", A), entryIds: [...addedIds] }, { ...sec("sec-b", [0, 1]), entryIds: [] }] as unknown as Section[];
+  let last: Section[] = [];
+  const run = (o: { sections?: Section[] } = {}) => { last = o.sections ?? SECTIONS(); return replaceMisfits({ roots, domains: ["d"], loadEntryVectors: async () => vecs, writer, ...o, sections: last }); };
+  /** where the tree lists the entry after the last run: a re-placement moves it there, never in the entry file */
+  const sectionOf = (id: string) => last.find((s) => (s as unknown as { entryIds?: string[] }).entryIds?.includes(id))?.id as string | undefined;
 
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), "kb-replace-"));
@@ -53,6 +57,7 @@ describe("replaceMisfits", () => {
     mkdirSync(entriesDir(roots, "d"), { recursive: true });
     ledger = [];
     vecs.length = 0;
+    addedIds.length = 0;
   });
   afterEach(() => rmSync(base, { recursive: true, force: true }));
 
@@ -117,7 +122,7 @@ describe("replaceMisfits", () => {
 
   it("does not move when the router answers _unplaced (no sections for the domain)", async () => {
     add("x", [0.1, 1]);
-    expect(await run({ sections: [sec("sec-a", A), sec("sec-z", [0, 1], "other")].filter((s) => s.id !== "sec-z") })).toEqual([]);
+    expect(await run({ sections: [{ ...sec("sec-a", A), entryIds: ["x"] }] as unknown as Section[] })).toEqual([]);
     expect(sectionOf("x")).toBe("sec-a");
   });
 
@@ -165,7 +170,7 @@ describe("sweep wiring: re-placement is a dry run unless switched on", () => {
     }),
     usage: { summarize: () => ({}) },
   } as unknown as Engine;
-  const sectionOf = () => /^section: (.+)$/m.exec(readFileSync(join(entriesDir(roots, "personal"), "old.md"), "utf8"))?.[1];
+  const sectionOf = () => readSectionIndex(roots).get("old");
 
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), "kb-replace-sweep-"));
@@ -173,7 +178,7 @@ describe("sweep wiring: re-placement is a dry run unless switched on", () => {
     mkdirSync(join(roots.opsRoot, "inbox", "w1"), { recursive: true });
     mkdirSync(entriesDir(roots, "personal"), { recursive: true });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: VEC }))));
-    writeSections(roots, [sec("sec-personal-aaaaaa", [1, 0, 0], "personal"), sec("sec-personal-bbbbbb", [0, 1, 0], "personal")]);
+    writeSections(roots, [{ ...sec("sec-personal-aaaaaa", [1, 0, 0], "personal"), entryIds: ["old"] }, { ...sec("sec-personal-bbbbbb", [0, 1, 0], "personal"), entryIds: [] }] as unknown as Section[]);
     writeFileSync(join(entriesDir(roots, "personal"), "old.md"), "---\nid: old\ndomain: personal\nsection: sec-personal-aaaaaa\n---\nbody\n");
     writeFileSync(
       join(roots.opsRoot, "inbox", "w1", "c-abc.md"),

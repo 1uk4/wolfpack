@@ -115,7 +115,7 @@ export async function replaceMisfits(ctx: ReplaceContext): Promise<Replacement[]
     for (const v of inDomain) {
       try {
         const e = readEntryCached(join(dir, `${v.entryId}.md`));
-        const from = String(e?.fields.section || listed.get(v.entryId) || "");
+        const from = String(listed.get(v.entryId) || e?.fields.section || "");
         const c = centroid.get(from);
         if (!e || !from || !c || e.anchor() || e.group()) continue;
         const fit = cosine(v.vector, c);
@@ -137,7 +137,6 @@ export async function replaceMisfits(ctx: ReplaceContext): Promise<Replacement[]
       }
       if (!quiet) ctx.notify?.(`sweep: ${ctx.dryRun ? "would re-place" : "re-placing"} ${c.id}: ${c.from} (${c.fit.toFixed(2)}) -> ${m.to} (${d.fit.toFixed(2)}) [replace-misfit]`);
       if (!ctx.dryRun) {
-        if (/^section: .+$/m.test(c.raw)) await ctx.writer.patchEntry(ctx.roots, domain, c.id, c.raw.replace(/^section: .+$/m, `section: ${m.to}`)); // a flat entry has no line: the tree move below is the whole change
         // entry_placed has no reason field and a closed basis enum: "routed" is the closest; the reason is only in the notify log.
         await ctx.writer.appendLedger(ctx.roots, [ev.entryPlaced({ entryId: c.id, sectionId: m.to, basis: "routed", fit: d.fit })]);
         // ctx.sections is the sweep's own tree array: its one sections write persists this move in entryIds (the final reconcile re-derives it from the line anyway).

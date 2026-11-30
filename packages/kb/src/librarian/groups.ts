@@ -33,11 +33,11 @@ export function syncDelivered(roots: KbRoots, domain: string, holderKey: string)
   const md = readFileSync(file, "utf-8");
   // A member written before its holder sits elsewhere: it joins the holder's section.
   const listedAt = readSectionIndex(roots);
-  const section = String(parseFrontmatter(md).fields.section ?? "") || listedAt.get(holderId) || "";
+  const section = listedAt.get(holderId) || String(parseFrontmatter(md).fields.section ?? "");
   if (section) {
     for (const m of members) {
       const mf = join(entriesDir(roots, domain), `${m.id}.md`);
-      if (m.id !== holderId && existsSync(mf) && (String(parseFrontmatter(readFileSync(mf, "utf-8")).fields.section ?? "") || listedAt.get(m.id) || "") !== section) {
+      if (m.id !== holderId && existsSync(mf) && (listedAt.get(m.id) || String(parseFrontmatter(readFileSync(mf, "utf-8")).fields.section ?? "")) !== section) {
         writeEntrySection(entriesDir(roots, domain), m.id, section);
       }
     }

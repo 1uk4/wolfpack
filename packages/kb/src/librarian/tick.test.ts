@@ -11,7 +11,7 @@ import { defaultSweepWriter } from "./sweep-writer.js";
 import { noteInfraFailure, noteSweepSuccess, readBackoff } from "./backoff.js";
 import { ev, vectorsDir, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
-import { readSections, writeSections, sectionsFile } from "./sections.js";
+import { readSections, writeSections, sectionsFile, readSectionIndex } from "./sections.js";
 
 const reorgCalls = vi.hoisted(() => [] as Array<{ domains?: string[]; embedder?: unknown }>);
 vi.mock("./reorg.js", () => ({
@@ -118,7 +118,7 @@ describe("runSweepTick", () => {
     expect(t.outcome).toBe("ran");
     expect(t.sweep.touchedDomains).toEqual(["wp"]);
     expect(readSections(roots)).toHaveLength(4); // the root plus three children
-    expect(readFileSync(join(dir, "a-00.md"), "utf-8")).not.toContain("section: sec-wp-aaaaaa\n");
+    expect(readSectionIndex(roots).get("a-00")).not.toBe("sec-wp-aaaaaa"); // moved into a child, in the tree only
     // settled: three children of 12 are not oversized... drive ticks until nothing moves, then one more changes nothing
     for (let i = 0; i < 5; i++) await idle();
     const files = () => [sectionsFile(roots), ...ids.map((id) => join(dir, `${id}.md`))].map((f) => readFileSync(f, "utf-8"));

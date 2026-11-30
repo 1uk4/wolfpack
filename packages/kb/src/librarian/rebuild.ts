@@ -739,7 +739,7 @@ export function loadRebuildEntries(domainsRoot: string, domain: string, vectors:
       summary: fields.summary ? String(fields.summary) : undefined,
       kind: fields.kind ? String(fields.kind) : undefined,
       maturity: fields.maturity ? String(fields.maturity) : undefined,
-      vector: v.vector, section: fields.section ? String(fields.section) : listed?.get(v.entryId),
+      vector: v.vector, section: listed?.get(v.entryId) || (fields.section ? String(fields.section) : undefined),
     });
   }
   return out;

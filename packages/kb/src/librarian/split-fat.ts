@@ -329,7 +329,7 @@ async function foldAnchorHistory(opts: SplitFatOptions, raw: string, yaml: strin
   const shards = [{ entryId: childId, title: child.title, size: child.body.length }];
   if (opts.dryRun) return { entryId, parentSize: raw.length, shards, retired: false };
   const fm = parseFrontmatter(raw).fields;
-  const parentSection = String(fm.section ?? "");
+  const parentSection = readSectionIndex(roots).get(entryId) || String(fm.section ?? "");
   const placement = { basis: String(fm.placement && typeof fm.placement === "object" ? (fm.placement as Record<string, unknown>).basis ?? "routed" : "routed"), fit: 1 };
   await withKbLock(roots, async () => {
     const events = SectionId.safeParse(parentSection).success
@@ -383,7 +383,7 @@ export async function splitFatEntry(opts: SplitFatOptions): Promise<SplitFatResu
 
   // Shards inherit the parent's section in the ledger (their files drop it;
   // a reorg repaints both).
-  const parentSection = String(parseFrontmatter(raw).fields.section ?? "") || readSectionIndex(roots).get(entryId) || "";
+  const parentSection = readSectionIndex(roots).get(entryId) || String(parseFrontmatter(raw).fields.section ?? "");
 
   // Hold the KB lock so a sweep can't interleave with the writes and the
   // retirement. Each shard's ledger events follow its file immediately, as in

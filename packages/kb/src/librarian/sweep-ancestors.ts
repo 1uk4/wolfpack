@@ -37,9 +37,8 @@ import type { KbRoots } from "../shared/index.js";
 import { entriesDir } from "../shared/index.js";
 import { ev } from "../shared/ev.js";
 import type { Section } from "../schema/knowledge.js";
-import { sectionsFile, readSectionIndex } from "./sections.js";
+import { sectionsFile, readSectionIndex, placeEntryIds } from "./sections.js";
 import { repairAncestors, type RebuildState } from "./rebuild.js";
-import { withSectionLine } from "./rebuild-commit.js";
 import { enginePartitioner, fileSplitCache } from "./llm-split.js";
 import { DEFAULT_RULES } from "./tree-rules.js";
 import type { SweepWriter } from "./sweep-writer.js";
@@ -111,7 +110,7 @@ const sectionsHash = (roots: KbRoots): string => {
 };
 const sectionLineOf = (roots: KbRoots, id: string, file: string): string | undefined => {
   if (!existsSync(file)) return undefined;
-  try { return String(parseFrontmatter(readFileSync(file, "utf-8")).fields.section ?? "") || readSectionIndex(roots).get(id) || ""; } catch { return undefined; }
+  try { return readSectionIndex(roots).get(id) || String(parseFrontmatter(readFileSync(file, "utf-8")).fields.section ?? ""); } catch { return undefined; }
 };
 
 /** The `section:` of every entry of a domain (no vectors), and the titles for the proposer. Yields to the loop every 50 files. */
@@ -127,7 +126,7 @@ async function readAssignment(roots: KbRoots, domain: string, grouped: Set<strin
     if (grouped.has(id)) continue;
     try {
       const { fields } = parseFrontmatter(readFileSync(join(dir, `${id}.md`), "utf-8"));
-      const sec = String(fields.section ?? "") || readSectionIndex(roots).get(id) || "";
+      const sec = readSectionIndex(roots).get(id) || String(fields.section ?? "");
       if (!sec) continue;
       assignment.set(id, sec);
       info.set(id, { title: String(fields.title ?? id), ...(fields.summary ? { summary: String(fields.summary) } : {}) });
@@ -281,7 +280,7 @@ async function applyResult(a: AncestorRepairInput & { domain: string; state: Reb
     for (const [id, sec] of moves) {
       if (state.assignment.get(id) !== sec) continue;
       if (!stillThere(id)) { state.assignment.set(id, before.get(id)!); late++; continue; }
-      await writer.patchEntry(roots, domain, id, withSectionLine(readFileSync(join(eDir, `${id}.md`), "utf-8"), sec));
+      placeEntryIds(state.sections, [{ id, to: sec }]); // membership is the tree: no entry file is written
       moved.add(id);
       await writer.appendLedger(roots, [ev.entryPlaced({ entryId: id, sectionId: sec, basis: "routed", fit: 1 })]);
     }

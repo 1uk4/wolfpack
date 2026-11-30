@@ -22,7 +22,7 @@ import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 
 /** The section an entry file sits in ("" when none). */
 function sectionOfFile(roots: KbRoots, file: string): string {
-  try { return String(readEntryCached(file)?.fields.section ?? "") || readSectionIndex(roots).get(basename(file, ".md")) || ""; } catch { return ""; }
+  try { return readSectionIndex(roots).get(basename(file, ".md")) || String(readEntryCached(file)?.fields.section ?? ""); } catch { return ""; }
 }
 
 /**

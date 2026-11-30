@@ -160,6 +160,31 @@ export function writeSectionsMerged(roots: KbRoots, sections: Section[], touched
   return healed;
 }
 
+/**
+ * A one-domain tree write (ancestor repair, split): the OTHER domains' sections are taken from the file as it is now (a concurrent commit may
+ * have changed their entryIds or a sweep elsewhere their tree), `sections` replaces this domain's. Read, merge and write with nothing awaited
+ * in between, so the caller's one lock hold covers all of it.
+ *   reconcile: true  - this domain's entryIds are re-derived from the section lines (the post-move write).
+ *   reconcile: false - sections the file already lists keep the FILE's entryIds (a concurrent commit into this domain survives); new ones keep
+ *                      their own; then `moves` are applied on top (a split's planned membership). Nothing is derived from the lines, so the
+ *                      tree can run ahead of the entry writes that follow it.
+ * `fallbackOthers` stands in for the other domains only when the file is missing or unreadable. Mutates `sections`.
+ */
+export function writeDomainMerged(
+  roots: KbRoots, domain: string, sections: Section[],
+  opts: { reconcile: boolean; moves?: Array<{ id: string; to: string | null }>; fallbackOthers?: Section[] },
+): void {
+  const disk = readSections(roots);
+  const others = disk.length ? disk.filter((s) => String(s.domain) !== domain) : (opts.fallbackOthers ?? []).filter((s) => String(s.domain) !== domain);
+  if (opts.reconcile) reconcileEntryIds(roots, sections, [domain]);
+  else {
+    const onDisk = new Map(disk.filter((s) => String(s.domain) === domain).map((s) => [String(s.id), s]));
+    for (const s of sections) { const d = onDisk.get(String(s.id)); if (d?.entryIds) s.entryIds = [...d.entryIds]; }
+    placeEntryIds(sections, opts.moves ?? []);
+  }
+  writeSections(roots, [...others, ...sections]);
+}
+
 /** Read-only: per domain of the tree, how many entries carry a section line and how many entryIds disagree with those lines (checkMembership). Nothing is written. */
 export function membershipReport(roots: KbRoots): Array<{ domain: string; entries: number; disagreements: number }> {
   const sections = readSections(roots);

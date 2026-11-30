@@ -153,7 +153,7 @@ describe("runSweepTick", () => {
   /** Four idle backlog ticks on the oversized KB whose writer throws `err` when the new tree is written; the backoff is cleared between ticks so each one really runs. */
   const failingIdleTicks = async (err: Error) => {
     const { splitEngine, getEmbedder } = oversizedKb();
-    const writer = { ...defaultSweepWriter, writeSections: async () => { throw err; } };
+    const writer = { ...defaultSweepWriter, writeDomainSections: async () => { throw err; } };
     const due: string[] = [];
     const outcomes: string[] = [];
     let backoffs = 0;

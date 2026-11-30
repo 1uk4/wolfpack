@@ -43,6 +43,7 @@ import {
   wolfLeaseDirs,
   writeSections,
   writeSectionsMerged,
+  writeDomainMerged,
   type CachedEmbedder,
   type LeaseHandle,
   type SweepEvent,
@@ -257,6 +258,9 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
     async writeSectionsMerged(roots, sections, touched) {
       // reconcile + re-read of the untouched domains + write in ONE hold of the lock: a kb-commits write (same queue) cannot land between them
       await excl(() => void writeSectionsMerged(roots, sections, touched));
+    },
+    async writeDomainSections(roots, domain, sections, opts) {
+      await excl(() => writeDomainMerged(roots, domain, sections, opts)); // read of the other domains + write in one lock hold
     },
     async renderDomain(roots, domain) {
       await commitFiles(roots, collect((sink) => {

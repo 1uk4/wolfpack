@@ -100,7 +100,7 @@ describe("ancestor repair never lists an entry under a section its line does not
       return schema.parse({ categories: [0, 1, 2].map((c) => ({ name: `Topic ${c}`, ids: ids.filter((i) => i.startsWith(`e${c}-`)) })), doesntFit: [] });
     }, usage: { summarize: () => ({}) } } as never;
     const seen: Array<ReturnType<typeof checkMembership>> = [];
-    const writer = { ...defaultSweepWriter, writeSections: (r: KbRoots, s: never[]) => { seen.push(checkMembership(diskEntries(), s)); return defaultSweepWriter.writeSections(r, s); } };
+    const writer = { ...defaultSweepWriter, writeDomainSections: async (r: KbRoots, d: string, s: never[], o: never) => { await defaultSweepWriter.writeDomainSections(r, d, s, o); seen.push(checkMembership(diskEntries(), readSections(r))); } };
     const out = await repairAncestorsAfterSweep({ roots, engine, writer, sections: readSections(roots), placed: new Map([["fit", new Set(["leaf"])]]), grouped: new Set(),
       loadEntryVectors: async () => [...vec].map(([entryId, vector]) => ({ entryId, canonicalId: entryId, domain: "fit", vector })) } as never);
     expect(out.length).toBeGreaterThan(4); // the repair created sections

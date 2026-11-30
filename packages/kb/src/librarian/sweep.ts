@@ -409,6 +409,18 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   };
   // An empty (or all-duplicate) inbox still advances the backlog; a split is rendered and committed here.
   const idleBacklog = async (): Promise<SweepResult> => {
+    // Heal first: an idle hub never reaches the tick-start reconcile below, so entryIds would stay unwritten on a quiet KB.
+    // Writes only when something disagreed (the ~1 MB snapshot is not rewritten on a healthy tree), through the writer's merged (locked) write.
+    try {
+      const tree = readSections(roots);
+      const domains = new Set(tree.map((s) => String(s.domain)));
+      if (tree.length && reconcileEntryIds(roots, tree, domains) > 0) {
+        await w.writeSectionsMerged(roots, tree, domains);
+        ctx.notify?.("sweep: idle tick re-derived entryIds from the section lines");
+      }
+    } catch (err) {
+      ctx.notify?.(`sweep: idle membership heal failed (next tick retries): ${cleanError(err)}`);
+    }
     if (ctx.idleBacklog === false) return emptyResult();
     const r = await backlog();
     if (r.splitDomain) {

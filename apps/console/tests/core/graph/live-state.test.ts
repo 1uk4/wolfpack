@@ -81,9 +81,16 @@ describe("live overlay reducer", () => {
 		assert.equal(feed(s, ev("teleport"), 6), s);
 	});
 
-	it("expires a wolf by its event ttl but keeps it on the roster, offline", () => {
-		let s = feed(emptyLiveState(), ev("thread-active", { ttlMs: 1000 }), 0);
-		s = tick(s, 1500);
+	it("keeps roster wolves offline with no home domain until their events show one, and expires a wolf by its event ttl without dropping it", () => {
+		let s = reduceLive(emptyLiveState(), { type: "roster", wolves: ["alpha", "zed"], now: 0 });
+		assert.deepEqual([s.wolves.alpha!.online, s.wolves.zed!.online], [false, false]);
+		assert.deepEqual([homeDomainOf(s.wolves.alpha), homeDomainOf(s.wolves.zed)], [undefined, undefined]);
+		s = feed(s, ev("kb-read", { ttlMs: 1000, target: { kind: "kb-entry", id: "a", domain: "snapjack" } }), 0);
+		s = feed(s, ev("kb-read", { ttlMs: 1000, target: { kind: "kb-entry", id: "b", domain: "wolfpack" } }), 1);
+		s = feed(s, ev("kb-read", { ttlMs: 1000, target: { kind: "kb-entry", id: "c", domain: "wolfpack" } }), 2);
+		assert.equal(homeDomainOf(s.wolves.alpha), "wolfpack"); // the most frequent event domain
+		assert.equal(homeDomainOf(s.wolves.zed), undefined);
+		s = tick(s, 5000);
 		assert.equal(s.wolves.alpha!.online, false);
 		assert.deepEqual(visibleThreads(s), []);
 	});
@@ -178,13 +185,6 @@ describe("live overlay reducer", () => {
 		s = feed(s, ev("answered"), 5);
 		assert.equal(s.threads["alpha/t1"]!.needsYou, false);
 		assert.equal(s.wolves.alpha!.needsYou, false);
-	});
-
-	it("roster wolves stay, offline, with no home domain until their events show one", () => {
-		const s = reduceLive(emptyLiveState(), { type: "roster", wolves: ["alpha", "zed"], now: 0 });
-		assert.equal(s.wolves.alpha!.online, false);
-		assert.equal(homeDomainOf(s.wolves.alpha, "alpha"), undefined);
-		assert.equal(homeDomainOf(s.wolves.zed, "zed"), undefined);
 	});
 
 	it("owner-viewing sets the you-node target until it expires", () => {

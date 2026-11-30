@@ -168,7 +168,7 @@ function wolfEntry(s: LiveState, name: string): LiveWolf {
 }
 
 /** The wolf's home domain: its event domains' most frequent value, else undefined (a wolf with no events yet has no home domain). */
-export function homeDomainOf(w: LiveWolf | undefined, _name?: string): string | undefined {
+export function homeDomainOf(w: LiveWolf | undefined): string | undefined {
 	let best: string | undefined;
 	let n = 0;
 	for (const [d, c] of Object.entries(w?.domainCounts ?? {})) if (c > n) [best, n] = [d, c];

@@ -27,9 +27,9 @@
  * my-hub CLI (root; installed by deploy/auto-update/setup.sh, run by wolfpack-auto-update.timer):
  *   node auto-update.mjs run [--now] [--clear-failed]     --now: manual run (works without WOLFPACK_AUTO_UPDATE=1)
  *   node auto-update.mjs status                            print the status file
- * Env (/etc/wolfpack/auto-update.env): WOLFPACK_AUTO_UPDATE=1, WOLFPACK_AUTO_UPDATE_WOLVES="my-host-2 ...",
+ * Env (/etc/wolfpack/auto-update.env): WOLFPACK_AUTO_UPDATE=1, WOLFPACK_AUTO_UPDATE_WOLVES="<wolf-a> <wolf-b>",
  *   WOLFPACK_AUTO_UPDATE_UNITS (default "hubd workerd workerd-wolves wolfd console"), WOLFPACK_AUTO_UPDATE_STATE (/var/lib/wolfpack-auto-update),
- *   WOLFPACK_UPDATE_MANIFEST_URL (default: the GitHub stable manifest).
+ *   WOLFPACK_UPDATE_MANIFEST_URL (default: the GitHub stable manifest of WOLFPACK_UPDATE_REPO, owner/name, default 1uk4/wolfpack).
  */
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -38,7 +38,16 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPO = "1uk4/wolfpack";
+/** The GitHub repo releases are read from: WOLFPACK_UPDATE_REPO (owner/name), else the default. A malformed value falls back and is logged. */
+export function resolveUpdateRepo(env = process.env, warn = (m) => console.error(m)) {
+	const v = env.WOLFPACK_UPDATE_REPO?.trim();
+	if (!v) return "1uk4/wolfpack";
+	if (/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(v) && !v.split("/").some((s) => s === "." || s === "..")) return v;
+	warn(`WOLFPACK_UPDATE_REPO="${v}" is not owner/name; using 1uk4/wolfpack`);
+	return "1uk4/wolfpack";
+}
+
+const REPO = resolveUpdateRepo();
 export const MANIFEST_URL = `https://github.com/${REPO}/releases/download/stable-manifest/stable.json`;
 export const MAIN_MANIFEST_URL = `https://github.com/${REPO}/releases/download/main-manifest/main.json`;
 

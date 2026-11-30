@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { acquireLock, createReleaseVerifier, exitCodeFor, holdUnits, readStatus, readSubscription, runAutoUpdate, sfoDeps, systemdTimerEnabled, updateHost, versionAtLeast } from "./auto-update.mjs";
+import { acquireLock, createReleaseVerifier, exitCodeFor, holdUnits, readStatus, readSubscription, resolveUpdateRepo, runAutoUpdate, sfoDeps, systemdTimerEnabled, updateHost, versionAtLeast } from "./auto-update.mjs";
 
 type Entry = { version: string; tag: string };
 type Unit = { id: string; component: string };
@@ -449,5 +449,19 @@ describe("timer state parsing", () => {
 		expect(systemdTimerEnabled({ status: 1, stdout: "" })).toBeNull();
 		expect(systemdTimerEnabled({ status: null, stdout: "" })).toBeNull();
 		expect(systemdTimerEnabled({ error: new Error("ENOENT"), status: null, stdout: "" })).toBeNull();
+	});
+});
+
+describe("resolveUpdateRepo", () => {
+	it("takes WOLFPACK_UPDATE_REPO when owner/name, else falls back and logs", () => {
+		const warned: string[] = [];
+		const warn = (m: string) => warned.push(m);
+		expect(resolveUpdateRepo({ WOLFPACK_UPDATE_REPO: "acme/wolfpack-fork" }, warn)).toBe("acme/wolfpack-fork");
+		expect(resolveUpdateRepo({}, warn)).toBe("1uk4/wolfpack");
+		expect(warned).toEqual([]);
+		expect(resolveUpdateRepo({ WOLFPACK_UPDATE_REPO: "evil/../x/y" }, warn)).toBe("1uk4/wolfpack");
+		expect(warned).toHaveLength(1);
+		for (const bad of ["../x", "x/..", "./x"]) expect(resolveUpdateRepo({ WOLFPACK_UPDATE_REPO: bad }, warn)).toBe("1uk4/wolfpack");
+		expect(warned).toHaveLength(4);
 	});
 });

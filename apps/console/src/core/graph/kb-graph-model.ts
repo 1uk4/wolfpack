@@ -38,7 +38,7 @@ export const DOMAIN_PALETTE: readonly string[] = [
 
 /** Domains that own a fixed palette slot, so their colour never depends on
  *  what else exists. Everything else takes a hash-derived hue. */
-export const PINNED_DOMAIN_SLOTS: Readonly<Record<string, number>> = { wolfpack: 0, snapjack: 1, personal: 2 };
+export const PINNED_DOMAIN_SLOTS: Readonly<Record<string, number>> = { wolfpack: 0, personal: 2 };
 
 /** Colour of nodes that belong to no domain (den topics without one). */
 export const NEUTRAL_NODE_COLOR = "#8a8f98";

@@ -87,7 +87,8 @@ function fixture(): KbGraph {
 describe("domainHue", () => {
 	it("is stable: pinned domains take their palette slot, unknown ones a hash hue", () => {
 		assert.equal(domainHue("wolfpack"), DOMAIN_PALETTE[PINNED_DOMAIN_SLOTS.wolfpack!]);
-		assert.equal(domainHue("snapjack"), DOMAIN_PALETTE[PINNED_DOMAIN_SLOTS.snapjack!]);
+		assert.equal(domainHue("personal"), DOMAIN_PALETTE[PINNED_DOMAIN_SLOTS.personal!]);
+		assert.notEqual(domainHue("acme"), DOMAIN_PALETTE[0], "an unpinned domain does not take the first slot's colour");
 		const a = domainHue("research");
 		assert.equal(domainHue("research"), a, "same name, same colour");
 		assert.match(a, /^#[0-9a-f]{6}$/);

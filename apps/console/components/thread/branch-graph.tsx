@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { WorkIdChip, lookupWorkItem } from "@/components/work/work-id-chip";
-import { agentName, branchShortId, buildMoments, candidateWorkIds, collapseRows, featureOfItem, landedMoments, mergeNear, middleClip, placeBandLabel, placeLabels, preferredDomain, shipMoments, swimLanes, timeScale, type GitOverview, type Moment, type ShipSubject, type SwimLane } from "@/src/core";
+import { agentName, branchShortId, buildMoments, candidateWorkIds, collapseRows, featureOfItem, landedMoments, mergeNear, middleClip, placeBandLabel, placeLabels, domainsByUse, shipMoments, swimLanes, timeScale, type GitOverview, type Moment, type ShipSubject, type SwimLane } from "@/src/core";
 
 const LANE_H = 22;
 /** Lane-label column widths: the card, and the large view. */
@@ -27,7 +27,7 @@ const DAY = 86400;
 const clip = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1)}…`);
 
 /** The work item a feature branch's 7-char id names: tried in every work domain, first hit wins. */
-function useBranchTitle(shortId: string | null, domain?: string): string | undefined {
+function useBranchTitle(shortId: string | null, domains: readonly string[]): string | undefined {
 	const [title, setTitle] = useState<string>();
 	useEffect(() => {
 		if (!shortId) return;
@@ -35,7 +35,7 @@ function useBranchTitle(shortId: string | null, domain?: string): string | undef
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const attempt = async (left: number): Promise<void> => {
 			let blip = false;
-			for (const id of candidateWorkIds(shortId, domain)) {
+			for (const id of candidateWorkIds(shortId, domains)) {
 				const v = await lookupWorkItem(id);
 				if (v.kind === "ok") {
 					if (live) setTitle(v.item.title);
@@ -51,14 +51,14 @@ function useBranchTitle(shortId: string | null, domain?: string): string | undef
 			live = false;
 			if (timer) clearTimeout(timer);
 		};
-	}, [shortId, domain]);
+	}, [shortId, domains.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 	return title;
 }
 
 /** A lane's label: the agent name for a subagent, the work item title for a feature, else the branch name. The full text is the tooltip. */
-function LaneLabel({ lane, y, labelW, domain }: { lane: SwimLane; y: number; labelW: number; domain?: string }) {
+function LaneLabel({ lane, y, labelW, domains }: { lane: SwimLane; y: number; labelW: number; domains: readonly string[] }) {
 	const subagent = lane.role === "child";
-	const title = useBranchTitle(!subagent && (lane.role === "main" || lane.role === "sibling" || lane.role === "feature") ? branchShortId(lane.name) : null, domain);
+	const title = useBranchTitle(!subagent && (lane.role === "main" || lane.role === "sibling" || lane.role === "feature") ? branchShortId(lane.name) : null, domains);
 	const max = Math.max(8, Math.floor((labelW - PAD_L - 6) / CHAR_PX));
 	const text = subagent ? clip(agentName(lane.name), max) : title ? clip(title, max) : middleClip(lane.name, max);
 	return (
@@ -129,7 +129,7 @@ export function useRings(overview: GitOverview | undefined, nowSec: number): Mom
 			};
 			for (const id of ids) take(id, await lookupWorkItem(id));
 			for (const short of shorts) {
-				for (const id of candidateWorkIds(short, domainOf(overview))) {
+				for (const id of candidateWorkIds(short, domainsOf(overview))) {
 					const v = await lookupWorkItem(id);
 					if (v.kind === "ok") {
 						take(id, v);
@@ -150,8 +150,8 @@ export function useRings(overview: GitOverview | undefined, nowSec: number): Mom
 	return rings;
 }
 
-/** The work domain of the thread's own items (from the work IDs its commits and landings name), asked first on lookups. */
-const domainOf = (o: GitOverview): string | undefined => preferredDomain([...o.landings.flatMap((l) => l.workIds), ...o.history.map((r) => r.workId).filter((x): x is string => x !== null)]);
+/** The work domains the thread's commits and landings name (own domain first): a branch's short id is looked up in these. */
+const domainsOf = (o: GitOverview): string[] => domainsByUse([...o.landings.flatMap((l) => l.workIds), ...o.history.map((r) => r.workId).filter((x): x is string => x !== null)]);
 
 const dayLabel = (t: number, days: number): string => {
 	const d = new Date(t * 1000);
@@ -243,7 +243,7 @@ export function Swimlanes({ overview, rings, days, nowSec, labelW = CARD_LABEL_W
 				const fx = enters ? x0 : x(l.forkAt!);
 				return (
 					<g key={l.name} data-testid="branch-graph-lane" data-kind={l.role}>
-						<LaneLabel lane={l} y={ly} labelW={labelW} domain={domainOf(overview)} />
+						<LaneLabel lane={l} y={ly} labelW={labelW} domains={domainsOf(overview)} />
 						{l.parent && !enters && (
 							<>
 								<circle cx={fx} cy={y(l.parent)} r={DOT} fill={color} />

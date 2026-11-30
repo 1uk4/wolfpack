@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { ageLabel, agentName, featureOfItem, candidateWorkIds, collapseRows, preferredDomain, buildMoments, createdAt, headerStatus, branchShortId, groupRuns, isVersionTag, landedMoments, landingsFrom, mergeNear, middleClip, placeBandLabel, parseReflog, placeLabels, shipMoments, swimLanes, tagLabel, timeScale, workIdOfSubject, type GitOverview, type Landing, type Moment, type OverviewBranch, type RawCommit } from "../../../src/core/graph/branch-graph.ts";
+import { ageLabel, agentName, featureOfItem, candidateWorkIds, collapseRows, domainsByUse, buildMoments, createdAt, headerStatus, branchShortId, groupRuns, isVersionTag, landedMoments, landingsFrom, mergeNear, middleClip, placeBandLabel, parseReflog, placeLabels, shipMoments, swimLanes, tagLabel, timeScale, workIdOfSubject, type GitOverview, type Landing, type Moment, type OverviewBranch, type RawCommit } from "../../../src/core/graph/branch-graph.ts";
 import { parseLog, parsePrs, workspaceGraph } from "../../../src/server/thread/branch-graph.ts";
 
 const raw = (...subjects: string[]): RawCommit[] => subjects.map((subject, i) => ({ sha: `s${i}`, parents: [], subject }));
@@ -17,7 +17,7 @@ describe("groupRuns", () => {
 		assert.deepEqual(runs[3]!.shas, ["s1", "s0"]);
 	});
 	it("reads the full work ID from a subject and the short ID from a branch name", () => {
-		assert.equal(workIdOfSubject("console: x (work-snapjack-AbC1234)"), "work-snapjack-AbC1234");
+		assert.equal(workIdOfSubject("console: x (work-wolfpack-AbC1234)"), "work-wolfpack-AbC1234");
 		assert.equal(workIdOfSubject("no id here"), null);
 		assert.equal(branchShortId("feat/n73bJGY-console-polish--thread-git-graph-b7f21ea4"), "n73bJGY");
 		assert.equal(branchShortId("feat/home--x-1"), null);
@@ -29,12 +29,15 @@ describe("groupRuns", () => {
 		const runs = groupRuns(log);
 		assert.deepEqual(runs.map((r) => [r.count, r.added, r.removed]), [[2, 13, 5]]);
 	});
-	it("looks a branch's short id up in every work domain", () => {
-		assert.deepEqual(candidateWorkIds("0HuY8Al"), ["work-personal-0HuY8Al", "work-snapjack-0HuY8Al", "work-wolfpack-0HuY8Al"]);
-		// the thread's own domain goes first, so the other domains are not asked (and do not 404) once it hits
-		assert.deepEqual(candidateWorkIds("0HuY8Al", "wolfpack"), ["work-wolfpack-0HuY8Al", "work-personal-0HuY8Al", "work-snapjack-0HuY8Al"]);
-		assert.equal(preferredDomain(["work-wolfpack-AAAAAAA", "work-snapjack-BBBBBBB", "work-wolfpack-CCCCCCC"]), "wolfpack");
-		assert.equal(preferredDomain([]), undefined);
+	it("looks a branch's short id up in the domains the thread's own work ids name, most used first", () => {
+		const domains = domainsByUse(["work-wolfpack-AAAAAAA", "work-acme-BBBBBBB", "work-wolfpack-CCCCCCC"]);
+		assert.deepEqual(domains, ["wolfpack", "acme"]);
+		assert.deepEqual(candidateWorkIds("0HuY8Al", domains), ["work-wolfpack-0HuY8Al", "work-acme-0HuY8Al"]);
+		assert.deepEqual(domainsByUse([]), []);
+	});
+	it("finds a hyphenated-domain id in a subject and ignores lookalikes", () => {
+		assert.equal(workIdOfSubject("x (work-my-dom-AbC1234)"), "work-my-dom-AbC1234");
+		assert.equal(workIdOfSubject("work in progress, work-in-progress"), null);
 	});
 	it("labels ages", () => {
 		assert.equal(ageLabel(1000, 1000 + 4 * 86400 + 5), "4d ago");

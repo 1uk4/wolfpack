@@ -21,9 +21,6 @@ export interface LiveOptions {
 }
 export const DEFAULT_LIVE_OPTIONS: LiveOptions = { subagentFadeSec: 15, trailSec: 15, maxTrails: 200, pulseMs: 2600 };
 
-/** Console-wide home-domain guesses, used until a wolf shows its real domain through its events. */
-const HOME_DOMAIN_GUESS: Readonly<Record<string, string>> = { hal: "personal", jack: "snapjack", "1uk4": "wolfpack" };
-
 /** One row of the console's thread roster (every wolf's threads), as far as the map needs it. */
 export interface RosterThread { wolf: string; id: string; title?: string; closed?: boolean; openerThreadId?: string }
 export interface LiveTarget { kind: string; id: string; domain?: string; title?: string }
@@ -170,12 +167,12 @@ function wolfEntry(s: LiveState, name: string): LiveWolf {
 	return s.wolves[name] ?? { name, online: false, expiresAt: 0, needsYou: false, domainCounts: {} };
 }
 
-/** The wolf's home domain: its event domains' most frequent value, else the console's name guess, else undefined. */
-export function homeDomainOf(w: LiveWolf | undefined, name: string): string | undefined {
+/** The wolf's home domain: its event domains' most frequent value, else undefined (a wolf with no events yet has no home domain). */
+export function homeDomainOf(w: LiveWolf | undefined, _name?: string): string | undefined {
 	let best: string | undefined;
 	let n = 0;
 	for (const [d, c] of Object.entries(w?.domainCounts ?? {})) if (c > n) [best, n] = [d, c];
-	return best ?? HOME_DOMAIN_GUESS[name];
+	return best;
 }
 
 /**

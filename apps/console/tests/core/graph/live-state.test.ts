@@ -180,10 +180,10 @@ describe("live overlay reducer", () => {
 		assert.equal(s.wolves.hal!.needsYou, false);
 	});
 
-	it("roster wolves stay, offline, with a home domain guess", () => {
-		const s = reduceLive(emptyLiveState(), { type: "roster", wolves: ["jack", "zed"], now: 0 });
-		assert.equal(s.wolves.jack!.online, false);
-		assert.equal(homeDomainOf(s.wolves.jack, "jack"), "snapjack");
+	it("roster wolves stay, offline, with no home domain until their events show one", () => {
+		const s = reduceLive(emptyLiveState(), { type: "roster", wolves: ["hal", "zed"], now: 0 });
+		assert.equal(s.wolves.hal!.online, false);
+		assert.equal(homeDomainOf(s.wolves.hal, "hal"), undefined);
 		assert.equal(homeDomainOf(s.wolves.zed, "zed"), undefined);
 	});
 

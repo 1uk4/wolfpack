@@ -56,7 +56,7 @@ import {
   quarantine,
 } from "./commit.js";
 import { renderDomainIndex, renderDomainDigest, readDeclaredDomains, describeGateSource, isDeclared } from "./domains.js";
-import { readSections, writeSections } from "./sections.js";
+import { readSections, writeSections, ensureEntryIds, applyPlacedEvents, reconcileEntryIds } from "./sections.js";
 import { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.js";
 import { withBudget, BudgetExceeded, recordFailure, recordOverrun, clearAttempts, park } from "./park.js";
 import { classifyError, shouldParkNow, backoffRemainingMs, noteInfraFailure, noteSweepSuccess, type Alert } from "./backoff.js";
@@ -429,8 +429,29 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   // A commit intent left by a crash between "entry live" and "ledger appended" is finished (or dropped) first.
   // If this replay's append throws, the intent is kept and the error propagates: the tick is BLOCKED (nothing is drained or routed)
   // until the ledger append works again, because routing on with an unrecorded live entry is what makes a twin entry.
+  // Placements the tick records are applied to the in-memory tree as entryIds (flushPlaced), which the tick's one sections write persists.
+  const placedPending: KbEvent[] = [];
+  const append = async (events: KbEvent[]) => {
+    await w.appendLedger(roots, events);
+    for (const e of events) if (e.t === "entry_placed") placedPending.push(e);
+  };
   try {
-    await replayIntent(roots, { append: (e) => w.appendLedger(roots, e), notify: ctx.notify });
+    // The first replay runs before the tree is loaded and may end the tick early: its placements are written to _sections.json now.
+    await replayIntent(roots, {
+      append: async (e) => {
+        await append(e);
+        const placed = placedPending.splice(0);
+        const tree = placed.length ? readSections(roots) : [];
+        if (tree.length) {
+          // the entry's section: line landed before this append, so the same self-heal as the tick start applies: re-derive from the lines for the domains placed into
+          ensureEntryIds(roots, tree);
+          const into = new Set(placed.flatMap((e) => (e.t === "entry_placed" ? [String(tree.find((s) => String(s.id) === e.sectionId)?.domain ?? "")] : [])).filter(Boolean));
+          reconcileEntryIds(roots, tree, into);
+          await w.writeSections(roots, tree);
+        }
+      },
+      notify: ctx.notify,
+    });
   } catch (err) {
     ctx.notify?.(`sweep: BLOCKED: could not replay the pending commit intent (pending-commit.json is kept; the next tick retries): ${cleanError(err)}`);
     throw err;
@@ -476,6 +497,11 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   }
   // Section tree, folded from the ledger / _sections.json.
   let sections: Section[] = timed("sections", () => readSections(roots));
+  // Self-heal at tick start: a previous tick that died after placing (before its tree write), a rollback to a writer that ignored entryIds
+  // and a file from before flat entries all leave entryIds off the section lines. One stat-cached scan of every domain in the tree.
+  const healed = timed("membership", () => reconcileEntryIds(roots, sections, sections.map((s) => String(s.domain))));
+  if (healed > 0) ctx.notify?.(`sweep: entryIds disagreed with the section lines in ${healed} section(s); re-derived from the entries`);
+  const flushPlaced = () => { applyPlacedEvents(sections, placedPending.splice(0)); };
 
   const batch: KbEvent[] = [];
   const result = emptyResult();
@@ -959,7 +985,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       // Anchor History fold: the child is written first; if that fails the parent keeps its History (no dangling pointer).
       if (historyChild) {
         try {
-          await w.appendLedger(roots, writeHistoryChild(roots, { parentId: entry.id, domain, section: entry.section, placement: entry.placement, date: entry.updated, ...historyChild }));
+          await append(writeHistoryChild(roots, { parentId: entry.id, domain, section: entry.section, placement: entry.placement, date: entry.updated, ...historyChild }));
         } catch (err) {
           entry = withDetail(entry, fullDetail ?? entry.detail, !existingMarkdown || !historyChildIdOf(existingMarkdown));
           ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → History fold of ${entry.id} not written, kept in place: ${cleanError(err)}`);
@@ -1024,7 +1050,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
 
       // The entry is live: record it in the ledger BEFORE anything else, so a
       // crash can't leave a live entry with no ledger record.
-      await w.appendLedger(roots, batch);
+      await append(batch);
       clearIntent(roots);
       intentOwn = undefined;
       decided = true;
@@ -1088,7 +1114,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           let recorded = false;
           let replayFailed = false;
           try {
-            recorded = (await replayIntent(roots, { append: (e) => w.appendLedger(roots, e), notify: ctx.notify })) === "recorded";
+            recorded = (await replayIntent(roots, { append: (e) => append(e), notify: ctx.notify })) === "recorded";
           } catch {
             replayFailed = true; // the intent stays; the next tick replays it
           }
@@ -1177,6 +1203,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
 
   // ── SPLIT: ONE judgement per tick, landing sections first, then the backlog (sweep-backlog.ts); never fails the sweep ──
   let splitDone = false;
+  flushPlaced();
   if (!ctx.signal?.aborted) {
     const r = await backlog({
       sections, vectors: entryVectors, extra: landings.map((l) => l.vector),
@@ -1210,7 +1237,15 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   // or a reorg re-renders, so log it and carry on to the registry and commit.
   try {
     const tw = performance.now();
-    if (touchedDomains.size > 0 && sections.length > 0) await w.writeSections(roots, sections);
+    flushPlaced();
+    if (touchedDomains.size > 0 && sections.length > 0) {
+      // Membership is re-derived from the section lines of the touched domains, untouched domains take what is on disk now (a concurrent
+      // single-entry write by kb-commits is not overwritten), and the write follows: all in ONE locked step of the writer (no await between).
+      await w.writeSectionsMerged(roots, sections, touchedDomains);
+    } else if (healed > 0 && sections.length > 0) {
+      // Nothing touched, but the tick-start reconcile healed entryIds in memory: persist it once so it is not recomputed every tick.
+      await w.writeSectionsMerged(roots, sections, new Set(sections.map((s) => String(s.domain))));
+    }
     T?.add("writeSections", performance.now() - tw);
     const tr = performance.now();
     for (const domain of touchedDomains) await w.renderDomain(roots, domain);
@@ -1223,7 +1258,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   try {
     if (batch.length > 0 || committed || splitDone) {
       const tc = performance.now();
-      if (batch.length > 0) await w.appendLedger(roots, batch);
+      if (batch.length > 0) await append(batch);
       await w.renderRegistry(roots, foldRegistry([...log, ...batch]));
       await w.gitCommit(roots, `sweep: ${result.created}c ${result.merged}m ${result.rejected}r`);
       T?.add("commit", performance.now() - tc);

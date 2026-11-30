@@ -27,6 +27,7 @@ import {
 import type { Partitioner, SplitCache } from "./llm-split.js";
 import type { EntryVector } from "./route.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
+import { placeEntryIds, syncEntryIds } from "./sections.js";
 import type { SweepWriter } from "./sweep-writer.js";
 import { DEFAULT_RULES, type TreeRules } from "./tree-rules.js";
 
@@ -142,6 +143,7 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
   }
   const direct = [...start.assignment.values()].filter((s) => s === sectionId).length;
   if (!splitDue(sec, direct, rules)) return skipped;
+  if (start.sections.some((s) => !s.entryIds)) syncEntryIds(roots, start.sections, [domain]); // a tree from before flat entries
 
   const vec = new Map(entries.map((e) => [e.id, e.vector]));
   const byEntry = new Map<string, RebuildEntry>(entries.map((e) => [e.id, e]));
@@ -151,6 +153,7 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
     partitioner: deps.partitioner, cache: deps.cache, info, notify, maxSplits: 1,
     onKept: (id) => { if (id === sectionId) kept = true; },
   });
+  for (const s of start.sections) s.entryIds ??= []; // the children repairPath just created
   let outcome: SplitOneResult["outcome"] = "split";
   let final = created;
   if (created.length) {
@@ -180,6 +183,7 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
   const current = new Map(all.map((e) => [e.id, e.section]));
   const changed = [...target].filter(([id, s]) => current.get(id) !== s).sort(([a], [b]) => (a < b ? -1 : 1));
 
+  placeEntryIds(start.sections, changed.map(([id, to]) => ({ id, to }))); // next + the ledger snapshot carry the new membership
   const snapshot = start.sections.map(({ centroid: _c, ...rest }) => rest) as unknown as Array<Record<string, unknown>>;
   await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot)]);
   await writer.writeSections(roots, next);

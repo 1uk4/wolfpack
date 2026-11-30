@@ -64,7 +64,7 @@
   ],
   [
    "den/sections/_sections.json",
-   "[\n  {\n    \"id\": \"SEC\",\n    \"domain\": \"sj\",\n    \"parent\": null,\n    \"depth\": 0,\n    \"label\": \"about-alpha\",\n    \"title\": \"About alpha\",\n    \"centroid\": [\n      1,\n      0,\n      0\n    ],\n    \"memberCount\": 0,\n    \"childIds\": [],\n    \"summary\": \"About alpha\",\n    \"summaryHash\": \"\",\n    \"dirty\": true,\n    \"memberCountAtLastLabel\": 0,\n    \"created\": \"DATE\",\n    \"updated\": \"DATE\"\n  }\n]"
+   "[\n  {\n    \"id\": \"SEC\",\n    \"domain\": \"sj\",\n    \"parent\": null,\n    \"depth\": 0,\n    \"label\": \"about-alpha\",\n    \"title\": \"About alpha\",\n    \"centroid\": [\n      1,\n      0,\n      0\n    ],\n    \"memberCount\": 0,\n    \"childIds\": [],\n    \"summary\": \"About alpha\",\n    \"summaryHash\": \"\",\n    \"dirty\": true,\n    \"memberCountAtLastLabel\": 0,\n    \"created\": \"DATE\",\n    \"updated\": \"DATE\",\n    \"entryIds\": [\n      \"ID\",\n      \"ID\",\n      \"ID\"\n    ]\n  }\n]"
   ],
   [
    "ops/inbox/w1/_processed/alpha-sha256:776.md",

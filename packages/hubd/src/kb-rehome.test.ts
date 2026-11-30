@@ -66,6 +66,7 @@ describe("kb-rehome", () => {
     const snap = readSections(f.roots);
     expect(snap.map((s) => String(s.id)).sort()).toEqual(["sec-acme-x", GOOD]);
     expect(snap.find((s) => String(s.id) === GOOD)?.memberCount).toBe(2);
+    expect(Object.fromEntries(snap.map((s) => [String(s.id), s.entryIds]))).toEqual({ [GOOD]: [A, B], "sec-acme-x": undefined }); // touched domain follows the rewritten section lines; the untouched one stays as it was
     expect(snap.find((s) => String(s.id) === GOOD)?.centroid).toEqual([1, 0]);
     const folded = foldSections(log).filter((s) => String(s.domain) === "wolfpack");
     expect(folded.map((s) => String(s.id))).toEqual([GOOD]);

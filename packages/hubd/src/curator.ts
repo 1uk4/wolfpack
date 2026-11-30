@@ -31,6 +31,7 @@ import {
   defaultSweepWriter,
   resolveEmbedConfig,
   isNomicModel,
+  membershipReport,
   freshLeaseIn,
   renderDomainDigest,
   renderDomainIndex,
@@ -41,6 +42,7 @@ import {
   syncDelivered,
   wolfLeaseDirs,
   writeSections,
+  writeSectionsMerged,
   type CachedEmbedder,
   type LeaseHandle,
   type SweepEvent,
@@ -251,6 +253,10 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
     },
     async writeSections(roots, sections) {
       await excl(() => writeSections(roots, sections));
+    },
+    async writeSectionsMerged(roots, sections, touched) {
+      // reconcile + re-read of the untouched domains + write in ONE hold of the lock: a kb-commits write (same queue) cannot land between them
+      await excl(() => void writeSectionsMerged(roots, sections, touched));
     },
     async renderDomain(roots, domain) {
       await commitFiles(roots, collect((sink) => {
@@ -466,6 +472,11 @@ export function createCurator(deps: CuratorDeps): Curator {
       if (!enabled || pollMs <= 0 || timer) return;
       timer = setInterval(() => void runOnce().catch((e) => console.error("[curator] tick failed:", err1(e))), pollMs);
       timer.unref();
+      try { // read-only look at the dual-write state (section lines vs entryIds); the first tick heals any disagreement
+        const report = membershipReport(deps.roots);
+        const bad = report.filter((r) => r.disagreements > 0);
+        console.log(`[curator] membership: ${report.reduce((n, r) => n + r.entries, 0)} entries in ${report.length} domain(s), ${bad.length ? `disagreements: ${bad.map((r) => `${r.domain}=${r.disagreements}`).join(", ")} (the first tick heals them)` : "entryIds agree with the section lines"}`);
+      } catch (e) { console.warn(`[curator] membership check failed: ${err1(e)}`); }
       const warm = o.warmSdk ?? defaultWarmSdk(o);
       if (warm) {
         warmTimer = setTimeout(() => {

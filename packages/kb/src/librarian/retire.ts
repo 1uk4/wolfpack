@@ -17,7 +17,7 @@ import { anchorOf } from "./anchors.js";
 import { renderRegistry } from "./registry.js";
 import { archiveRetiredEntry } from "./versions.js";
 import { renderDomainIndex, renderDomainDigest } from "./domains.js";
-import { readSections, writeSections } from "./sections.js";
+import { readSections, writeSections, recordEntryMoves } from "./sections.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 
 /** The section an entry file sits in ("" when none). */
@@ -142,6 +142,7 @@ export function retireEntries(
     if (r.hadFile) archiveRetiredEntry(roots, r.domain, r.entryId, join(entriesDir(roots, r.domain), `${r.entryId}.md`), opts.reason, survivors);
   }
 
+  recordEntryMoves(roots, result.retired.map((r) => ({ id: r.entryId, to: null })));
   for (const [domain, secs] of emptied) pruneEmptySections(roots, domain, secs);
   renderRegistry(roots, foldRegistry(readLedger(roots)), result.domains);
   for (const d of result.domains) {

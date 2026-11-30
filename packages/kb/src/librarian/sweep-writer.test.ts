@@ -49,7 +49,7 @@ describe("sweep write hook", () => {
     expect(readdirSync(join(b.opsRoot, "receipts", "w1"))).toHaveLength(1);
     expect(readLedger(b).map((e) => (e as { t: string }).t)).toEqual(readLedger(a).map((e) => (e as { t: string }).t));
     // every kind of write went through the hook
-    for (const k of ["commitEntry", "appendLedger", "writeSections", "renderDomain", "renderRegistry", "writeReceipt", "markProcessed", "gitCommit"]) expect(calls).toContain(k);
+    for (const k of ["commitEntry", "appendLedger", "writeSectionsMerged", "renderDomain", "renderRegistry", "writeReceipt", "markProcessed", "gitCommit"]) expect(calls).toContain(k);
   });
 
   it("does not append its mid-sweep events to the ledger array the caller handed in", async () => {

@@ -111,6 +111,7 @@ export function ContextTree({ wolf, items, phone = false, onClose, onLeave }: Pr
 	const guide = "ml-2 border-l border-border pl-4"; // 16px of indent per level
 	return (
 		<div className={cn(reveal, shown ? "grid-rows-[1fr]" : "grid-rows-[0fr]", phone && "min-h-0")} data-testid="den-sheet-reveal">
+			{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children */}
 			<div
 				ref={ref}
 				role="dialog"
@@ -124,7 +125,7 @@ export function ContextTree({ wolf, items, phone = false, onClose, onLeave }: Pr
 					const i = list.indexOf(document.activeElement as HTMLElement);
 					list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
 				}}
-				className="max-h-[50dvh] min-h-0 overflow-y-auto overflow-x-hidden border-b px-1.5 py-1.5 outline-none"
+				className="max-h-vp-50 min-h-0 overflow-y-auto overflow-x-hidden border-b px-1.5 py-1.5 outline-none"
 			>
 				<div className="flex items-center gap-1.5 px-1 py-0.5 font-ui text-sm" style={{ color: sheet.color }}>
 					<WolfpackMark className="size-4 shrink-0" />

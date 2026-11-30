@@ -528,7 +528,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const [sheet, setSheet] = useState(false);
 	const inset = useKeyboardInset(phone);
 	// Inline, the ask scrolls inside the visible area: 55% of the viewport, less the iOS keyboard (the dock sits above it, `inset` is its height).
-	const inlineCap = `min(55dvh, 55vh, calc((100dvh - ${inset}px) * 0.55))`;
+	const inlineCap = `min(calc(var(--dvh) * 0.55), 55vh, calc((var(--dvh) - ${inset}px) * 0.55))`;
 	// Phone: focusing the composer folds an open questionnaire to its header so the keyboard fits; blurring (or tapping the header) brings it back. Answers live in the session, so nothing is lost.
 	const focusCollapsed = useRef(false);
 	// A fold belongs to one questionnaire: a new card (or none) starts clean, so a stale flag never reopens the next one.
@@ -704,12 +704,13 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	}
 
 	if (phone) {
-		const bottomPad = inset > 0 ? 0 : "env(safe-area-inset-bottom)";
+		const bottomPad = inset > 0 ? 0 : "var(--safe-bottom)";
 		const tap = "flex min-h-11 min-w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent";
 		const asSheet = sheet && !minimized;
 		return (
 			<>
 			{asSheet && <button type="button" tabIndex={-1} aria-label="Close chat" data-testid="bar-sheet-backdrop" onClick={() => setSheet(false)} className={`fixed inset-0 ${ZC.chatBackdrop} bg-black/40`} />}
+			{/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the bar only observes bubbled keys (Tab trap), focus and file drops for its focusable children; it is not a control itself */}
 			<div
 				ref={wrapRef}
 				data-testid="chat-bar"
@@ -721,8 +722,8 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				{...(sheet && !minimized ? { role: "dialog", "aria-modal": true, "aria-label": `Chat with ${title}` } : {})}
 				// Docked in the thread page's slot (not a sheet): the dock is a static block that takes its own height in the page, so the last messages are never under it.
 				className={cn("flex flex-col border-t bg-card", dropping && "ring-2 ring-inset ring-(color:--thread-accent)", docked && !sheet ? "relative w-full" : "fixed inset-x-0", sheet ? cn(ZC.chatSheet, askCard ? "" : "rounded-t-2xl") : docked ? "" : ZC.chatBar)}
-				// A bottom sheet: sized to its content and capped at 70dvh (long content scrolls inside), anchored above the keyboard (bottom: inset), the page dimmed behind it.
-				style={{ ...(docked && !sheet ? {} : { bottom: inset }), paddingBottom: bottomPad, paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)", ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey), backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), ...(composing ? {} : { borderColor: wolfTint ? "var(--wolf-accent)" : color }), ...(sheet ? (askCard ? { height: "100dvh", maxHeight: "100dvh" } : { maxHeight: "70dvh" }) : {}) }}
+				// A bottom sheet: sized to its content and capped at 70% of --dvh (long content scrolls inside), anchored above the keyboard (bottom: inset), the page dimmed behind it.
+				style={{ ...(docked && !sheet ? {} : { bottom: inset }), paddingBottom: bottomPad, paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)", ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey), backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), ...(composing ? {} : { borderColor: wolfTint ? "var(--wolf-accent)" : color }), ...(sheet ? (askCard ? { height: "var(--dvh)", maxHeight: "var(--dvh)" } : { maxHeight: "calc(var(--dvh) * 0.7)" }) : {}) }}
 				onKeyDown={trapTab}
 				onFocusCapture={(e) => {
 					if (askCard && !composing && session.expanded && !sheet && isBarComposerField(e.target)) { focusCollapsed.current = true; session.setExpanded(false); }
@@ -775,13 +776,13 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 					</button>
 				)}
 				{!minimized && !sheet && chipRow}
-				<div className="relative flex items-center gap-1 px-1.5">
+				<div className="@container relative flex items-center gap-1 px-1.5">
 					{chip}
 					<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} className="min-h-11 min-w-11" />
 					{!sheet && !minimized && !vizOn && <DenStrip inline swap={denSwap} onSwap={onDenSwap} open={BAR_EXTRAS.switcher ? switcher : null} setOpen={setSwitcher} />}
 					{sheet && badge}
-					{working && <span data-testid="chat-bar-working" className="font-ui text-xs text-muted-foreground">working…</span>}
-					<div className="ml-auto flex items-center">
+					{working && <span data-testid="chat-bar-working" className="whitespace-nowrap font-ui text-xs text-muted-foreground @max-[27rem]:sr-only">working…</span>}
+					<div className="ml-auto flex shrink-0 items-center">
 						<BarSettings wolf={target.wolf} slug={target.slug} phone buttonClass={tap} extra={sheet ? undefined : (close) => (
 							<button type="button" aria-label="Open full screen" data-testid="bar-sheet-open" onClick={() => { close(); openSheet(false); }} className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/60">
 								<ChevronUpIcon aria-hidden className="size-4" />

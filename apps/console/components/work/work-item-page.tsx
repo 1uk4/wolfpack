@@ -2,6 +2,7 @@
 
 /** A work item page body (/kb/work/[id]): header facts, links to parent / dependencies, plan and Record. */
 import { useEffect, useRef, useState } from "react";
+import { Loading } from "@/components/states/states";
 import { useRouter, useSearchParams } from "next/navigation";
 import { XIcon } from "lucide-react";
 import Link from "next/link";
@@ -93,7 +94,7 @@ export function WorkItemView({ id, state, onOpenTask, onOpenThread, threadError,
 		if (title) titleRef.current?.(title);
 	}, [title]);
 	return (
-		<div className={onClose ? "flex h-full min-h-0 flex-col" : "flex h-dvh flex-col"} data-testid="work-item-page" data-work={id} data-state={state.kind}>
+		<div className={onClose ? "flex h-full min-h-0 flex-col" : "flex h-app flex-col"} data-testid="work-item-page" data-work={id} data-state={state.kind}>
 			{chrome !== "none" && <TopBar>
 				<h1 className="min-w-0 truncate font-title text-3xl tracking-tight">{item?.title ?? id}</h1>
 				{onClose && (
@@ -109,7 +110,7 @@ export function WorkItemView({ id, state, onOpenTask, onOpenThread, threadError,
 			</TopBar>}
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				<div className={`mx-auto px-6 py-8 ${item && (item.kind === "feature" || item.kind === "initiative") && (item.children?.length ?? 0) > 0 ? "max-w-6xl" : "max-w-3xl"}`}>
-					{state.kind === "loading" && <p className="text-sm text-muted-foreground">Loading…</p>}
+					{state.kind === "loading" && <Loading size="sm" />}
 					{state.kind === "unavailable" && (
 						<p className="text-sm text-muted-foreground" role="status">
 							No wolf is online to serve this work item.

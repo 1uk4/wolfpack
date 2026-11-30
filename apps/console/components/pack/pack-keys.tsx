@@ -7,6 +7,7 @@
  * dev: ?packFixture=keys | keys-env-shadow | keys-rejected | keys-timeout | keys-subscription (components/pack/pack-keys-fixtures.ts).
  */
 import { useCallback, useEffect, useState } from "react";
+import { Empty, ErrorState, Loading } from "@/components/states/states";
 import { cn } from "@/lib/utils";
 import { useSingleMac } from "@/components/shell/single-mac";
 import {
@@ -291,9 +292,9 @@ export function KeysBody() {
 		},
 		[reload],
 	);
-	if (!io || !state || !support) return <p className="text-xs text-muted-foreground">Loading keys…</p>;
-	if ("error" in state) return <p data-testid="keys-error" className="text-xs text-destructive">{state.error}</p>;
-	if (state.machines.length === 0) return <p className="text-xs text-muted-foreground">No machines have reported yet.</p>;
+	if (!io || !state || !support) return <Loading>Loading keys…</Loading>;
+	if ("error" in state) return <ErrorState tone="destructive" data-testid="keys-error">{state.error}</ErrorState>;
+	if (state.machines.length === 0) return <Empty>No machines have reported yet.</Empty>;
 	return (
 		<>
 			{ackError ? <p data-testid="keys-ack-error" role="alert" className="mb-2 text-xs text-destructive">{ackError}</p> : null}

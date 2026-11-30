@@ -842,7 +842,7 @@ describe("ThreadChat on the thread's own page shows a pending paged ask as a she
 			const layer = q('[data-testid="ask-sheet-host"]')!;
 			assert.equal(layer.getAttribute("data-layout"), "fullscreen");
 			// sized to its content, capped below the safe-area top; sits on the composer card instead of being pinned to the screen
-			assert.doesNotMatch(layer.getAttribute("class") ?? "", /\b(fixed|top-0|h-full|h-dvh)\b/);
+			assert.doesNotMatch(layer.getAttribute("class") ?? "", /\b(fixed|top-0|h-full|h-app)\b/);
 			// bounded by layout, not viewport arithmetic: no inline cap; the sheet shrinks (min-h-0) inside a dock that is at most as tall as
 			// the area below the header (max-h-full), so its top can never slide under the header or git row
 			assert.equal(layer.style.maxHeight, "");

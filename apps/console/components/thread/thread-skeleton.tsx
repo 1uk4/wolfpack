@@ -6,7 +6,7 @@ import { TopBar } from "@/components/shell/top-bar";
  */
 export function ThreadSkeleton() {
 	return (
-		<div className="flex h-dvh" data-testid="thread-skeleton" aria-busy="true">
+		<div className="flex h-app" data-testid="thread-skeleton" aria-busy="true">
 			<div className="flex min-w-0 flex-1 flex-col">
 				<TopBar>
 					<span className="h-6 w-40 animate-pulse rounded bg-muted motion-reduce:animate-none" />

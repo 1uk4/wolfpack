@@ -113,7 +113,7 @@ export function TaskPinToggle({ threadId, bound }: { threadId: string; bound: st
 			aria-label="Show the bound task"
 			title="Show the bound task"
 			onClick={() => showTaskPin(threadId, bound)}
-			className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+			className="hit-area flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 		>
 			<GaugeIcon className="size-4" />
 		</button>

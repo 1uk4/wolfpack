@@ -291,7 +291,7 @@ describe("an approved hub request closes the feature thread live", () => {
   });
   const push = (ev: object) => { for (const s of streams) s.write(`id: 1\ndata: ${JSON.stringify(ev)}\n\n`); };
 
-  it("closes on an approved graduate, unbinds other holders, and leaves an approved archive open", async () => {
+  it("closes on an approved graduate or archive, unbinds other holders, and leaves an approved reassign open", async () => {
     hub = createServer((req, res) => {
       if (!(req.url ?? "").startsWith("/v1/events")) { res.statusCode = 404; return void res.end(); }
       res.writeHead(200, { "content-type": "text/event-stream" });
@@ -317,15 +317,15 @@ describe("an approved hub request closes the feature thread live", () => {
     writeBindingFile(den, 4242, { workId: "work-wolfpack-appr0001", domain: "wolfpack", boundAt: new Date().toISOString() });
     await vi.waitFor(() => expect(streams.size).toBe(1), { timeout: 5000 });
 
-    // archive approved for A: nothing closes. Then graduate approved for B: once B is closed, A's earlier event has been handled too.
-    push({ type: "work-request-changed", id: 1, requestId: "r1", itemId: "work-wolfpack-appr0001", kind: "archive", status: "approved" });
+    // reassign approved for A: nothing closes. Then graduate approved for B: once B is closed, A's earlier event has been handled too.
+    push({ type: "work-request-changed", id: 1, requestId: "r1", itemId: "work-wolfpack-appr0001", kind: "reassign", status: "approved" });
     push({ type: "work-request-changed", id: 2, requestId: "r2", itemId: "work-wolfpack-appr0002", kind: "graduate", status: "approved" });
     await vi.waitFor(async () => expect((await w.client.getThread(b.id)).closed).toBe(true), { timeout: 5000 });
     expect((await w.client.getThread(b.id)).closedReason).toBe(GRADUATED);
     expect((await w.client.getThread(a.id)).closed).toBeFalsy();
     expect(readBindingFile(den, 4242)?.workId).toBe("work-wolfpack-appr0001");
 
-    push({ type: "work-request-changed", id: 3, requestId: "r3", itemId: "work-wolfpack-appr0001", kind: "graduate", status: "approved" });
+    push({ type: "work-request-changed", id: 3, requestId: "r3", itemId: "work-wolfpack-appr0001", kind: "archive", status: "approved" });
     await vi.waitFor(async () => expect((await w.client.getThread(a.id)).closed).toBe(true), { timeout: 5000 });
     expect((await w.client.getThread(a.id)).closedReason).toBe(GRADUATED);
     expect(readBindingFile(den, 4242)).toBeNull();

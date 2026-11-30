@@ -34,6 +34,7 @@ import { createOracles } from "./oracles.js";
 import { survivorOf } from "./alias.js";
 import { lookupAlias, applyAliasRoute, aliasClaim, claimHashes } from "./sweep-alias.js";
 import { maxMergeTargetCharsFor, mergeSizeLimit, exemptFromSizeGuard, notifyKeptOversize, shouldRoutePlacement } from "./sweep-size.js";
+import { ancestorRepairEnabled, repairAncestorsAfterSweep } from "./sweep-ancestors.js";
 import { exceedsSplitAbove, notifySplitDue, replaceMisfits, type OversizeSection, type SplitDueHook } from "./sweep-replace.js";
 import { splitThresholdFor } from "./tree-rules.js";
 import { produceEntry, produceVerbatim, type ProduceEntryInput } from "./produce.js";
@@ -467,6 +468,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   const declared = readDeclaredDomains(roots);
   ctx.notify?.(`sweep: domain gate source: ${describeGateSource(roots)}`);
   const touchedDomains = new Set<string>();
+  const placedLeaves = new Map<string, Set<string>>(); // domain → sections entries were committed into this run (ancestor repair)
 
   // ── RELATION RESOLVER (first-cut) ──────────────────────────────────────────
   // Drops all proposed relation hints (returns null) → relations[] starts empty.
@@ -1014,6 +1016,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       log.push(...batch);
       batch.length = 0;
       touchedDomains.add(domain);
+      if (!unchanged) { const set = placedLeaves.get(domain) ?? new Set<string>(); set.add(String(entry.section)); placedLeaves.set(domain, set); }
 
       // The holder's Delivered list follows its group, whichever side was written last.
       if (!unchanged && (c.anchor || c.group)) {
@@ -1162,6 +1165,13 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     } catch (err) {
       ctx.notify?.(`sweep: re-placement failed (skipped): ${cleanError(err)}`);
     }
+  }
+
+  // ── ANCESTOR REPAIR: re-judge ancestors of the leaves that grew (LLM calls here, outside any writer queue; writes via the writer) ──
+  if (placedLeaves.size > 0 && !ctx.signal?.aborted && ancestorRepairEnabled()) {
+    const grouped = new Set<string>();
+    for (const d of placedLeaves.keys()) for (const g of anchorIndex(roots, d).grouped) grouped.add(g);
+    sections = await repairAncestorsAfterSweep({ roots, engine: ctx.engine, writer: w, sections, placed: placedLeaves, grouped, loadEntryVectors: ctx.loadEntryVectors, signal: ctx.signal, notify: ctx.notify });
   }
 
   result.touchedDomains = [...touchedDomains];

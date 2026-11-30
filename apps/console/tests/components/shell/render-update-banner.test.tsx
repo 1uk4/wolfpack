@@ -97,4 +97,34 @@ describe("update banner (Wave C)", () => {
 		root.unmount();
 		host.remove();
 	});
+
+	it("X dismisses the banner, stays hidden after a remount for that version, and shows again for a newer one", async () => {
+		const store = new Map<string, string>();
+		(globalThis as Record<string, unknown>).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+		const mount = async (version: string) => {
+			let pushed: ((s: { status: string; version: string | null }) => void) | null = null;
+			(window as { wolfpack?: unknown }).wolfpack = { onUpdateStatus: (cb: typeof pushed) => ((pushed = cb), () => {}), installUpdate: () => {} };
+			const host = document.createElement("div");
+			document.body.appendChild(host);
+			const root = ReactDOMClient.createRoot(host);
+			flushSync(() => root.render(<UpdateBanner />));
+			await new Promise((r) => setTimeout(r, 0));
+			flushSync(() => pushed?.({ status: "downloaded", version }));
+			return { host, done: () => (root.unmount(), host.remove()) };
+		};
+		const first = await mount("0.3.1");
+		assert.ok(first.host.querySelector("[data-testid='update-banner']"), "shown before dismissal");
+		flushSync(() => first.host.querySelector<HTMLButtonElement>("button[aria-label='Dismiss']")!.click());
+		assert.equal(first.host.querySelector("[data-testid='update-banner']"), null, "X hides it");
+		first.done();
+
+		const same = await mount("0.3.1");
+		assert.equal(same.host.querySelector("[data-testid='update-banner']"), null, "still hidden for the same version");
+		same.done();
+
+		const newer = await mount("0.3.2");
+		assert.ok(newer.host.innerHTML.includes("0.3.2"), "a newer version shows again");
+		newer.done();
+		delete (globalThis as Record<string, unknown>).localStorage;
+	});
 });

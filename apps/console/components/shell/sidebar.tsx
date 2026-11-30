@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes } from "react";
+import { Empty, Loading } from "@/components/states/states";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, HomeIcon, MoonIcon, NetworkIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon } from "lucide-react";
@@ -221,7 +222,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 		<SidebarContext.Provider value={{ open: open && !narrow, toggle, mobile, closeList, registerToggle }}>
 			{/* transitions gated on mount: no slide-in flash on page load */}
 			{/* phone: the shell owns the top safe-area inset (pages without a header must not draw under the notch) */}
-			<div data-wp-shell className={cn("flex h-dvh max-md:pt-[env(safe-area-inset-top)]", mounted && "[&_.sidebar-motion]:transition-[width,margin,opacity]")}>{children}</div>
+			<div data-wp-shell className={cn("flex h-app max-md:pt-safe", mounted && "[&_.sidebar-motion]:transition-[width,margin,opacity]")}>{children}</div>
 			<FloatingBack toggles={toggles} open={open && !narrow} mobile={mobile} path={pathname} onClick={toggle} />
 		</SidebarContext.Provider>
 	);
@@ -237,7 +238,7 @@ function FloatingBack({ toggles, open, mobile, path, onClick }: { toggles: numbe
 			data-testid="mobile-back"
 			onClick={onClick}
 			className={`fixed left-2 ${ZC.viewer} flex size-11 items-center justify-center rounded-full border bg-card/90 text-muted-foreground shadow-lg backdrop-blur`}
-			style={{ top: "calc(env(safe-area-inset-top) + 0.5rem)" }}
+			style={{ top: "calc(var(--safe-top) + 0.5rem)" }}
 		>
 			<ArrowLeftIcon className="size-5" />
 		</button>
@@ -288,7 +289,7 @@ export function SidebarToggle() {
 				aria-hidden={open}
 				tabIndex={open ? -1 : 0}
 				onClick={toggle}
-				className={cn("sidebar-motion duration-200", open ? "pointer-events-none opacity-0" : "opacity-100")}
+				className={cn("hit-area sidebar-motion duration-200", open ? "pointer-events-none opacity-0" : "opacity-100")}
 			>
 				{/* Owner, round 6: size-4, SAME as the close glyph — the toggle
 				    must not grow when the sidebar is closed (it did: size-5 here).
@@ -620,7 +621,7 @@ function WolfSheet({ wolf, inDen, onToggle, onClose }: { wolf: string; inDen: bo
 	return (
 		<div data-testid="wolf-sheet" role="dialog" aria-modal="true" aria-label={`${wolf} actions`} className="fixed inset-0 z-[80] flex items-end">
 			<button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-black/30" onClick={onClose} />
-			<div className="relative w-full space-y-1 rounded-t-2xl border-t bg-card p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg">
+			<div className="relative w-full space-y-1 rounded-t-2xl border-t bg-card p-2 pb-[max(0.5rem,var(--safe-bottom))] shadow-lg">
 				<div className="px-4 py-1 text-xs uppercase tracking-widest text-muted-foreground/70">{wolf}</div>
 				<button type="button" ref={first} data-testid="wolf-sheet-toggle" onClick={onToggle} className={btn}>
 					{inDen ? <EyeIcon className="size-5" /> : <MoonIcon className="size-5" />}
@@ -641,7 +642,7 @@ function WolfPrefsMenu({ pinned, hidden, onPin, onHide }: WolfMenuProps) {
 		</button>
 	);
 	return (
-		<span className="absolute right-1 top-1 inline-flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 max-md:opacity-100" onClick={(e) => e.stopPropagation()}>
+		<span role="presentation" className="absolute right-1 top-1 inline-flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 max-md:opacity-100" onClick={(e) => e.stopPropagation()}>
 			<span className="relative inline-flex">
 				<button type="button" data-testid="wolf-menu-button" aria-label="Wolf actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11">
 					⋯
@@ -957,7 +958,7 @@ export function SessionsSidebar() {
 			data-testid="sidebar"
 			data-mobile-list={(open && mobile) || undefined}
 		>
-			<div className="flex h-full w-72 flex-col border-r bg-background max-md:w-full max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]">
+			<div className="flex h-full w-72 flex-col border-r bg-background max-md:w-full max-md:pt-safe max-md:pb-safe">
 				{/* LH wordmark — the owner's header; close toggle sits at the edge.
 				    Merged chrome (2026-09-17): in Electron this band is the
 				    window's drag surface and starts after the traffic lights
@@ -982,7 +983,7 @@ export function SessionsSidebar() {
 							href="/"
 							onClick={closeList}
 							aria-label="Home"
-							className="wp-no-drag flex size-9 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50"
+							className="hit-area-row wp-no-drag flex size-9 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50"
 						>
 							<WolfpackMark className="size-6" />
 						</Link>
@@ -993,7 +994,7 @@ export function SessionsSidebar() {
 							size="icon"
 							aria-label="Close sidebar"
 							onClick={toggle}
-							className="wp-no-drag"
+							className="hit-area wp-no-drag"
 						>
 							<PanelLeftCloseIcon className="size-4" />
 						</Button>
@@ -1107,11 +1108,11 @@ export function SessionsSidebar() {
 					}}
 				>
 					{shown === null ? (
-						<div className="px-2 py-4 text-xs text-muted-foreground">Loading…</div>
+						<Loading as="div" className="px-2 py-4" />
 					) : shown.length === 0 && (searching || roster.length === 0) ? (
-						<div className="px-2 py-4 text-xs text-muted-foreground">
+						<Empty as="div" className="px-2 py-4">
 							{query.trim() ? "No sessions match." : "No sessions yet."}
-						</div>
+						</Empty>
 					) : (
 						[
 							...(parts!.pinned.length > 0 || prefs.pinned.some((n) => roster.some((w) => w.name === n && !homeWolves.has(n)))

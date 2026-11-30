@@ -351,7 +351,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }) {
 	const draggable = !!mv && !!row.id && !mv.busy.has(row.id) && mv.options(row.id).length > 0;
 	return (
 		<>
-			{/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- click only stops propagation or mirrors a keyboard path on an inner control */}
+			{/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the row click mirrors the Enter/Space onKeyDown + tabIndex below; the row holds nested buttons so it cannot be a button itself */}
 			<div
 				data-testid={`work-row-${row.key}`}
 				data-kind={row.kind}
@@ -794,24 +794,19 @@ export function WorkList({ client: injected, graduate: injectedGraduate, undoMs 
 						</div>
 					</TopBar>
 					<div className="min-h-0 flex-1 overflow-y-auto">
-						<div className="sticky top-0 z-10 flex items-center gap-1 border-b border-border/60 bg-background/80 px-3 py-1.5 text-[11px] uppercase tracking-widest text-muted-foreground/70 backdrop-blur">
+						<div role="row" className="sticky top-0 z-10 flex items-center gap-1 border-b border-border/60 bg-background/80 px-3 py-1.5 text-[11px] uppercase tracking-widest text-muted-foreground/70 backdrop-blur">
 							{HEADERS.map((h) => (
 								<Fragment key={h.col}>
 									{h.col === "stage" && (
-										<span data-testid="work-header-assignee" className={COLS.assignee}>
+										<span role="columnheader" data-testid="work-header-assignee" className={COLS.assignee}>
 											Assignee
 										</span>
 									)}
-									{/* eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-sort on a sortable column-header button */}
-									<button
-										type="button"
-										data-testid={`work-sort-${h.col}`}
-										aria-sort={sort.col === h.col ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
-										onClick={() => setSort((cur) => nextWorkSort(cur, h.col))}
-										className={`flex items-center gap-1 text-left transition-colors hover:text-foreground ${h.cls}`}
-									>
-										{h.label} {chevron(h.col)}
-									</button>
+									<div role="columnheader" aria-sort={sort.col === h.col ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className={`flex ${h.cls}`}>
+										<button type="button" data-testid={`work-sort-${h.col}`} onClick={() => setSort((cur) => nextWorkSort(cur, h.col))} className="flex items-center gap-1 text-left transition-colors hover:text-foreground">
+											{h.label} {chevron(h.col)}
+										</button>
+									</div>
 								</Fragment>
 							))}
 							<span aria-hidden className={COLS.open} />

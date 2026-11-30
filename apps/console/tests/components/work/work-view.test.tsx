@@ -371,15 +371,15 @@ describe("sorting", () => {
 		await open();
 		await click(q("work-toggle-i1")!);
 		assert.deepEqual(rows(), ["i1", "f1", "f2", "no-initiative"]); // in build, then shipped
-		assert.equal(q("work-sort-stage")!.getAttribute("aria-sort"), "ascending");
+		assert.equal(q("work-sort-stage")!.closest("[role=columnheader]")!.getAttribute("aria-sort"), "ascending");
 		await click(q("work-sort-name")!);
 		assert.deepEqual(rows(), ["i1", "f1", "f2", "no-initiative"]); // Graduate, Work view
-		assert.equal(q("work-sort-name")!.getAttribute("aria-sort"), "ascending");
-		assert.equal(q("work-sort-stage")!.getAttribute("aria-sort"), "none");
+		assert.equal(q("work-sort-name")!.closest("[role=columnheader]")!.getAttribute("aria-sort"), "ascending");
+		assert.equal(q("work-sort-stage")!.closest("[role=columnheader]")!.getAttribute("aria-sort"), "none");
 		assert.ok(q("work-sort-name")!.querySelector("svg"));
 		await click(q("work-sort-name")!);
 		assert.deepEqual(rows(), ["i1", "f1", "f2", "no-initiative"]);
-		assert.equal(q("work-sort-name")!.getAttribute("aria-sort"), "descending");
+		assert.equal(q("work-sort-name")!.closest("[role=columnheader]")!.getAttribute("aria-sort"), "descending");
 	});
 	it("created sorts newest first on its first click", async () => {
 		await open();

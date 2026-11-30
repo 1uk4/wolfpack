@@ -44,8 +44,8 @@ Bare bones first. Each step follows the one before it.
 | 5 | Kinds and stages | draft settled |
 | 6 | API contract | draft settled |
 | 7 | CLI | draft settled |
-| 8 | Memory | in design |
-| 9 | Knowledge | not started |
+| 8 | Memory | draft settled |
+| 9 | Knowledge | in design |
 | 10 | Usage | not started |
 | 11 | Graph, then console | not started |
 
@@ -58,4 +58,5 @@ Bare bones first. Each step follows the one before it.
 - `05-kinds-and-stages.md`: roles and phases for kinds and stages (draft settled).
 - `06-contract.md`: the API contract (draft settled).
 - `07-cli.md`: the CLI (draft settled).
+- `08-memory.md`: memory, filing, graduation and the KB contract (draft settled).
 - `current-api.md`: snapshot of today's API, for reference.

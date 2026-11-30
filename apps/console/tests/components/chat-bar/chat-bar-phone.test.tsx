@@ -263,6 +263,18 @@ describe("ChatBar on a phone", () => {
 		}
 	});
 
+	it("lets the busy dock row shrink its flexible parts so settings and minimize stay inside the row at 390px", async () => {
+		threadStatus = { "w/a": "busy" };
+		await mount();
+		await until(() => q('[data-testid="chat-bar-working"]'), "the working label");
+		const label = q('[data-testid="chat-bar-working"]')!.className;
+		assert.match(label, /\bwhitespace-nowrap\b/, "the status label never wraps");
+		assert.match(label, /@max-\[27rem\]:sr-only/, "the status label is screen-reader only when the row is narrow, never a fragment");
+		assert.doesNotMatch(label, /\btruncate\b/, "no ellipsis fragment");
+		assert.match(q('[data-testid="chat-bar-working"]')!.parentElement!.className, /(^|\s)@container(\s|$)/, "the row is a container for the label query");
+		assert.match(q('[data-testid="chat-bar-minimize"]')!.parentElement!.className, /\bshrink-0\b/, "the settings and minimize group never shrinks");
+	});
+
 	it("keeps every dock control at 44px or more and respects the safe area", async () => {
 		await mount();
 		for (const id of ["chat-bar-chip", "chat-bar-settings", "chat-bar-minimize"]) assert.match(q(`[data-testid="${id}"]`)!.className, /min-h-11/, id);

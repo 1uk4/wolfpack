@@ -776,13 +776,13 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 					</button>
 				)}
 				{!minimized && !sheet && chipRow}
-				<div className="relative flex items-center gap-1 px-1.5">
+				<div className="@container relative flex items-center gap-1 px-1.5">
 					{chip}
 					<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} className="min-h-11 min-w-11" />
 					{!sheet && !minimized && !vizOn && <DenStrip inline swap={denSwap} onSwap={onDenSwap} open={BAR_EXTRAS.switcher ? switcher : null} setOpen={setSwitcher} />}
 					{sheet && badge}
-					{working && <span data-testid="chat-bar-working" className="font-ui text-xs text-muted-foreground">working…</span>}
-					<div className="ml-auto flex items-center">
+					{working && <span data-testid="chat-bar-working" className="whitespace-nowrap font-ui text-xs text-muted-foreground @max-[27rem]:sr-only">working…</span>}
+					<div className="ml-auto flex shrink-0 items-center">
 						<BarSettings wolf={target.wolf} slug={target.slug} phone buttonClass={tap} extra={sheet ? undefined : (close) => (
 							<button type="button" aria-label="Open full screen" data-testid="bar-sheet-open" onClick={() => { close(); openSheet(false); }} className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/60">
 								<ChevronUpIcon aria-hidden className="size-4" />

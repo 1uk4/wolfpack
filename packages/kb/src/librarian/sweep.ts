@@ -40,6 +40,7 @@ import type { TreeRules } from "./tree-rules.js";
 import { engineNamer, type Namer } from "./rebuild.js";
 import { enginePartitioner, fileSplitCache, type Partitioner, type SplitCache } from "./llm-split.js";
 import { splitOneSection } from "./sweep-split.js";
+import { placeUnplaced } from "./sweep-unplaced.js";
 import { ancestorRepairEnabled, repairAncestorsAfterSweep } from "./sweep-ancestors.js";
 import { produceEntry, produceVerbatim, type ProduceEntryInput } from "./produce.js";
 import { type VerbatimResult } from "./produce-verbatim.js";
@@ -422,6 +423,17 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       ctx.notify?.(`sweep: idle membership heal failed (next tick retries): ${cleanError(err)}`);
     }
     if (ctx.idleBacklog === false) return emptyResult();
+    // Place a few entries no section lists (bounded; cached vectors only), the same descent a new entry takes.
+    try {
+      const tree = readSections(roots);
+      if (tree.length) {
+        const moved = await placeUnplaced({ roots, sections: tree, loadEntryVectors: ctx.loadEntryVectors, writer: w, notify: ctx.notify });
+        const domains = new Set(moved.map((m) => String(tree.find((s) => String(s.id) === m.to)?.domain ?? "")).filter(Boolean));
+        for (const d of domains) await w.renderDomain(roots, d);
+      }
+    } catch (err) {
+      ctx.notify?.(`sweep: placing unplaced entries failed (next tick retries): ${cleanError(err)}`);
+    }
     const r = await backlog();
     if (r.splitDomain) {
       try {

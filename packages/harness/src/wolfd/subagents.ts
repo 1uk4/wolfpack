@@ -1763,7 +1763,7 @@ ${text}`;
    * current HEAD, the thread's cwd (and prompt) moved into it, then saved on the thread. Serialised per repo, so two
    * threads never race for a branch. Refuses a branch or path that already exists and is not this thread's.
    */
-  private featureWorkspace(parent: ThreadRuntime, repo: RepoInfo, baseDir: string): Promise<{ ws: Workspace; created: boolean }> {
+  private featureWorkspace(parent: ThreadRuntime, repo: RepoInfo, baseDir: string, baseRef?: string): Promise<{ ws: Workspace; created: boolean }> {
     const key = repo.mainDir;
     const run = async (): Promise<{ ws: Workspace; created: boolean }> => {
       const saved = this.savedThread(parent);
@@ -1772,11 +1772,11 @@ ${text}`;
       const slug = this.featureSlug(parent, saved);
       const taken = await workspaceConflict({ root, repo, branch: featureBranch(slug) });
       if (taken) throw new Error(`the feature workspace for this thread would be ${featureBranch(slug)}, but ${taken} and it is not recorded as this thread's workspace. Move or delete it, then spawn again; nothing was changed.`);
-      const ws = await ensureFeatureWorkspace({ root, repo, featureSlug: slug, baseDir });
+      const ws = await ensureFeatureWorkspace({ root, repo, featureSlug: slug, baseDir, ...(baseRef ? { baseRef } : {}) });
       try {
         await parent.conv.configure({ cwd: ws.path, ...(this.opts.instructionsFor ? { instructions: this.opts.instructionsFor(ws.path) } : {}) });
-        const base = await gitOk(baseDir, ["branch", "--show-current"]).catch(() => "");
-        setThreadWorkspace(this.port.den, parent.summary.id, ws, (e) => this.port.onError(e), base || undefined);
+        const base = baseRef ? `origin/${baseRef}` : await gitOk(baseDir, ["branch", "--show-current"]).catch(() => "");
+        setThreadWorkspace(this.port.den, parent.summary.id, ws, (e) => this.port.onError(e), base || undefined, baseRef);
       } catch (e) {
         await abandonChild(ws).catch((err) => this.port.onError(err)); // just created, nothing on it
         throw e;
@@ -1796,13 +1796,13 @@ ${text}`;
    * The feature worktree of a feature thread, for a handoff: created once (feat/<last 7 of the work id>-<title>, cut from the
    * home cwd's HEAD, the wolf's working branch), then reused. A no-op outside a git checkout.
    */
-  async ensureFeatureThreadWorkspace(threadId: string): Promise<{ ws: Workspace; created: boolean } | undefined> {
+  async ensureFeatureThreadWorkspace(threadId: string, baseRef?: string): Promise<{ ws: Workspace; created: boolean } | undefined> {
     const t = this.port.thread(threadId);
     if (!t || t.summary.kind !== "feature") return undefined;
     const base = this.opts.workspace;
     if (!base || !insideGit(base)) return undefined;
     const repo = await repoOf(base).catch(() => null);
-    return repo ? this.featureWorkspace(t, repo, base) : undefined;
+    return repo ? this.featureWorkspace(t, repo, base, baseRef) : undefined;
   }
 
   /** Take back a worktree a handoff just created: remove it and its branch, drop the saved workspace, point the thread at the home cwd again. */

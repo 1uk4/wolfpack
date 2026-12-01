@@ -76,6 +76,32 @@ describe("feature workspace", () => {
     const feat = await ensureFeatureWorkspace({ root: t.root, repo, featureSlug: "f2", baseDir: t.dir });
     expect(t.git(["rev-parse", "HEAD"], feat.path)).toBe(sha);
   });
+  it("cuts from origin/<baseRef> after a fetch, not from the checkout's HEAD", async () => {
+    const repo = (await repoOf(t.dir)) as RepoInfo;
+    const origin = join(t.base, "origin.git");
+    t.git(["clone", "-q", "--bare", t.dir, origin]);
+    t.git(["remote", "add", "origin", origin]);
+    // a `rel` branch one commit ahead, only on the remote (never fetched here yet)
+    const other = join(t.base, "other");
+    t.git(["clone", "-q", origin, other]);
+    t.git(["config", "user.name", "T"], other);
+    t.git(["config", "user.email", "t@example.com"], other);
+    t.git(["config", "commit.gpgsign", "false"], other);
+    t.git(["checkout", "-q", "-b", "rel"], other);
+    const ahead = t.commitFile("rel.txt", "r", "on rel", other);
+    t.git(["push", "-q", "origin", "rel"], other);
+    const feat = await ensureFeatureWorkspace({ root: t.root, repo, featureSlug: "f3", baseDir: t.dir, baseRef: "rel" });
+    expect(t.git(["rev-parse", "HEAD"], feat.path)).toBe(ahead);
+    expect(t.git(["rev-parse", "HEAD"])).not.toBe(ahead);
+  });
+  it("rejects a malformed or unfetchable baseRef and creates nothing", async () => {
+    const repo = (await repoOf(t.dir)) as RepoInfo;
+    for (const baseRef of ["-x", "a..b", "a b", ""]) {
+      await expect(ensureFeatureWorkspace({ root: t.root, repo, featureSlug: "f4", baseDir: t.dir, baseRef })).rejects.toThrow(/base ref/);
+    }
+    await expect(ensureFeatureWorkspace({ root: t.root, repo, featureSlug: "f4", baseDir: t.dir, baseRef: "ranger" })).rejects.toThrow(/ranger/);
+    expect(t.git(["branch", "--list", "feat/f4"])).toBe("");
+  });
 });
 
 describe("child workspace", () => {

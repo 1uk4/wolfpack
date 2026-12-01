@@ -26,6 +26,8 @@ export interface SavedThread {
   workspace?: Workspace;
   /** Header git tree: the branch the feature branch was cut from, recorded when the workspace was created. */
   workspaceBase?: string;
+  /** The `branch-base:` ref the feature branch was cut from (origin/<ref>); absent when it was cut from the home branch. */
+  baseRef?: string;
   /** Composer settings (model tier, auto-ship). Absent = the defaults (main, off). */
   tier?: ThreadSettings["tier"];
   autoShip?: boolean;
@@ -124,13 +126,13 @@ export function saveThread(den: string, thread: SavedThread, onError?: (e: unkno
 }
 
 /** Record (or, with undefined, drop) the feature workspace of a saved thread (no-op when the thread is not saved). */
-export function setThreadWorkspace(den: string, id: string, workspace: Workspace | undefined, onError?: (e: unknown) => void, base?: string): void {
+export function setThreadWorkspace(den: string, id: string, workspace: Workspace | undefined, onError?: (e: unknown) => void, base?: string, baseRef?: string): void {
   const threads = loadThreads(den, onError);
   if (!threads.some((t) => t.id === id)) return;
   writeThreads(den, threads.map((t) => {
     if (t.id !== id) return t;
-    const { workspace: _drop, workspaceBase: _dropBase, ...rest } = t;
-    return workspace ? { ...rest, workspace, ...(base ? { workspaceBase: base } : {}) } : rest;
+    const { workspace: _drop, workspaceBase: _dropBase, baseRef: _dropRef, ...rest } = t;
+    return workspace ? { ...rest, workspace, ...(base ? { workspaceBase: base } : {}), ...(baseRef ? { baseRef } : {}) } : rest;
   }));
 }
 

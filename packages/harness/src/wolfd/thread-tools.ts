@@ -18,7 +18,7 @@ export interface ThreadHost {
   /** Open or reuse the feature thread and submit the pointer into it (createThread with a brief). */
   open(workId: string, firstPrompt: string, openerThreadId: string): Promise<ThreadSummary & { created: boolean }>;
   /** Every feature thread of this wolf. */
-  featureThreads(): ThreadSummary[];
+  featureThreads(): (ThreadSummary & { baseRef?: string })[];
 }
 
 export class ThreadBridge {
@@ -57,7 +57,7 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
       description:
         "Hand a groomed feature to its own thread (home thread only). The feature's plan on the work item is the brief: the thread's first message is only a short pointer to it, so groom the plan first. " +
         "Asks the owner to confirm with a card (Hand off / Cancel); nothing opens without their yes. After a yes, call the same tool again with the same workId to open it. " +
-        "The thread gets its own worktree and branch; reusing an open one just sends the pointer again. Fire-and-forget: returns when the thread has taken the pointer; do not wait for it or poll.",
+        "The thread gets its own worktree and branch, cut from the home branch unless the feature's working document (or its initiative's) has a line `branch-base: <ref>`, then from origin/<ref>; reusing an open one just sends the pointer again. Fire-and-forget: returns when the thread has taken the pointer; do not wait for it or poll.",
       parameters: Type.Object({ workId: Type.String({ description: "The full feature work id, e.g. work-wolfpack-abc1234. Must be a feature in this wolf's domains." }) }),
       execute: async (args, ctx: ToolContext) => {
         const workId = String((args as { workId: string }).workId).trim();
@@ -104,7 +104,7 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         if (me?.kind !== "home") return refuse("threads_list works from the home thread only.");
         const rows = host.featureThreads().map((s) => {
           const opener = s.openerThreadId ? (s.openerThreadId === me.id ? "handed off by this home" : `opened from ${s.openerThreadId}`) : "no opener";
-          return `- ${s.boundWorkItem ?? s.id} ${s.title} [${threadState(s)}] branch ${s.workspace?.branch ?? "(none)"}, ${opener}`;
+          return `- ${s.boundWorkItem ?? s.id} ${s.title} [${threadState(s)}] branch ${s.workspace?.branch ?? "(none)"}${s.baseRef ? ` base ${s.baseRef}` : ""}, ${opener}`;
         });
         return text(rows.length ? rows.join("\n") : "No feature threads.");
       },

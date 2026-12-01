@@ -53,6 +53,13 @@ describe("thread_review digest", () => {
     expect(r.text).toContain("Last reply:\nStep 2 is done; tests pass.");
   });
 
+  it("names the base branch only when the thread was cut from a branch-base", async () => {
+    const withBase = await reviewDigest(FEATURE, "1", bridgeWith({ branch: "feat/x", baseRef: "origin/rel" }), work);
+    expect(withBase.text).toContain("branch feat/x, base origin/rel, opened by this home.");
+    const without = await reviewDigest(FEATURE, "1", bridgeWith({ branch: "feat/x" }), work);
+    expect(without.text).toContain("branch feat/x, opened by this home.");
+  });
+
   it("says so when the feature has no thread yet", async () => {
     const r = await reviewDigest(FEATURE, "1", bridgeWith(undefined), work);
     expect(r.text).toContain("Thread: none yet.");

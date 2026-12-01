@@ -16,7 +16,7 @@ const yes: Lookup = { status: "answered", answers: { confirm: { value: true } },
 
 function setup(opts: { kind?: string; card?: Lookup; cardLabel?: string; itemKind?: string | null; domain?: string; item?: Awaited<ReturnType<ThreadHost["item"]>>; openError?: string } = {}) {
   const opened: Array<{ id: string; prompt: string; opener: string }> = [];
-  const threads: ThreadSummary[] = [];
+  const threads: (ThreadSummary & { baseRef?: string })[] = [];
   const host: ThreadHost = {
     threadOf: () => ({ id: "w/home", kind: opts.kind ?? "home" }),
     item: async () => opts.item ?? { ok: true, title: "Plan it", ...(opts.itemKind === null ? {} : { kind: opts.itemKind ?? "feature" }), domain: opts.domain ?? "wolfpack" },
@@ -134,17 +134,17 @@ describe("thread_open", () => {
 describe("threads_list", () => {
   it("shows each feature thread's state and marks the ones this home handed off", async () => {
     const s = setup();
-    const mk = (n: string, extra: Partial<ThreadSummary>) => ({ id: `w/${n}`, wolf: "w", kind: "feature", title: `T-${n}`, boundWorkItem: `work-wolfpack-${n}`, workspace: { branch: `feat/${n}` }, ...extra }) as ThreadSummary;
+    const mk = (n: string, extra: Partial<ThreadSummary> & { baseRef?: string }) => ({ id: `w/${n}`, wolf: "w", kind: "feature", title: `T-${n}`, boundWorkItem: `work-wolfpack-${n}`, workspace: { branch: `feat/${n}` }, ...extra }) as ThreadSummary;
     s.threads.push(
       mk("a", { status: "busy", openerThreadId: "w/home" }),
-      mk("b", { status: "needs-you" }),
+      mk("b", { status: "needs-you", baseRef: "origin/rel" }),
       mk("c", { status: "idle", openerThreadId: "w/other" }),
       mk("d", { status: "idle", closed: true }),
     );
     expect(textOf(await s.run("threads_list", {}))).toBe(
       [
         "- work-wolfpack-a T-a [working] branch feat/a, handed off by this home",
-        "- work-wolfpack-b T-b [waiting on you] branch feat/b, no opener",
+        "- work-wolfpack-b T-b [waiting on you] branch feat/b base origin/rel, no opener",
         "- work-wolfpack-c T-c [idle] branch feat/c, opened from w/other",
         "- work-wolfpack-d T-d [done] branch feat/d, no opener",
       ].join("\n"),

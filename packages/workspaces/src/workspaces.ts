@@ -147,16 +147,34 @@ async function ensureWorktree(repo: RepoInfo, branch: string, path: string, star
 /**
  * Create feat/<featureSlug> (cut from the current HEAD of `baseDir`) and its worktree, if missing.
  * Idempotent: an existing branch/worktree is returned as is.
+ * With `baseRef`, a new branch is cut from `origin/<baseRef>` after fetching it instead (a failure to fetch is an error,
+ * never a fallback to HEAD).
  */
 export async function ensureFeatureWorkspace(opts: {
   root: string;
   repo: RepoInfo;
   featureSlug: string;
   baseDir: string;
+  baseRef?: string;
 }): Promise<Workspace> {
   const branch = featureBranch(opts.featureSlug);
-  const head = await gitOk(opts.baseDir, ["rev-parse", "HEAD"]);
-  return ensureWorktree(opts.repo, branch, workspacePath(opts.root, opts.repo.name, branch), head);
+  const path = workspacePath(opts.root, opts.repo.name, branch);
+  if (opts.baseRef === undefined) {
+    return ensureWorktree(opts.repo, branch, path, await gitOk(opts.baseDir, ["rev-parse", "HEAD"]));
+  }
+  const ref = opts.baseRef;
+  if (!/^[A-Za-z0-9._/-]+$/.test(ref) || ref.startsWith("-") || ref.includes("..")) {
+    throw new Error(`invalid base ref ${JSON.stringify(ref)}: letters, digits, . _ / - only, no leading - and no ..`);
+  }
+  // An existing worktree or branch is reused untouched; only a fresh branch needs the base.
+  if ((await worktreeOf(opts.repo.mainDir, branch)) || (await branchExists(opts.repo.mainDir, branch))) {
+    return ensureWorktree(opts.repo, branch, path, "HEAD");
+  }
+  const fetched = await git(opts.repo.mainDir, ["fetch", "origin", ref]);
+  if (fetched.code !== 0) throw new Error(`could not fetch base branch origin/${ref}: ${fetched.stderr.trim()}`);
+  const start = await git(opts.repo.mainDir, ["rev-parse", "--verify", `refs/remotes/origin/${ref}^{commit}`]);
+  if (start.code !== 0) throw new Error(`base branch origin/${ref} does not exist after fetching it`);
+  return ensureWorktree(opts.repo, branch, path, start.stdout.trim());
 }
 
 /** Create feat/<slug>--<child> cut from the feature branch, plus its worktree (idempotent). */

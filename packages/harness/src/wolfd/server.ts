@@ -90,6 +90,7 @@ import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.
 import type { Workspace } from "@wolfpack/workspaces";
 import { readFeatureClosed, unbindOnGraduation, writeThreadAutoShip } from "@wolfpack/memory";
 import type { ThreadReviewBridge } from "./thread-review-tool.js";
+import { BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { bindFeature, featureInfo, featureThreadId, findBindingHolder, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unbindConversation } from "./threads.js";
 
 export interface WolfServerOptions {
@@ -301,7 +302,7 @@ export class WolfServer {
           const r = await this.openFeatureThread(id);
           return { ...(await this.handoff(r, { firstPrompt, openerThreadId })), created: r.created };
         },
-        featureThreads: () => [...this.threads.values()].filter((t) => t.summary.kind === "feature").map((t) => t.threadSummary()),
+        featureThreads: () => [...this.threads.values()].filter((t) => t.summary.kind === "feature").map((t) => ({ ...t.threadSummary(), ...this.baseRefOf(t.summary.id) })),
       };
     }
     if (opts.askBridge) {
@@ -323,6 +324,7 @@ export class WolfServer {
           const summary = await this.withWorkspace(t.threadSummary());
           return {
             status: summary.status ?? "idle",
+            ...this.baseRefOf(t.summary.id),
             ...(summary.workspace?.branch ? { branch: summary.workspace.branch } : {}),
             ...(summary.openerThreadId ? { openerThreadId: summary.openerThreadId } : {}),
             openedByCaller: summary.openerThreadId === caller.summary.id,
@@ -753,6 +755,24 @@ export class WolfServer {
     return h.firstPrompt ? { ...summary, handoff: { accepted: true } } : summary;
   }
 
+  /** The `branch-base:` ref a feature thread was cut from, when it was. */
+  private baseRefOf(threadId: string): { baseRef?: string } {
+    const ref = this.opts.den ? loadThreads(this.opts.den).find((s) => s.id === threadId)?.baseRef : undefined;
+    return ref ? { baseRef: ref } : {};
+  }
+
+  /** The `branch-base:` ref of a feature (its own document, else its initiative's); undefined when absent or the Work API cannot be read (today's behaviour: cut from the home branch). */
+  private async branchBaseOf(workId: string | undefined): Promise<string | undefined> {
+    if (!workId) return undefined;
+    const work = this.opts.work ?? {};
+    const own = await fetchWorkItem(workId, work);
+    if (own.kind !== "ok") return undefined;
+    const direct = readDirective(own.body, BRANCH_BASE_KEY);
+    if (direct || !own.item.partOf) return direct;
+    const parent = await fetchWorkItem(own.item.partOf, work);
+    return parent.kind === "ok" ? readDirective(parent.body, BRANCH_BASE_KEY) : undefined;
+  }
+
   /**
    * The worktree, then the opener. Only a real handoff (one with a brief) moves the thread into a worktree; an opener alone is
    * just recorded. Returns the workspace when this call created it (the thread's cwd moved). If the opener cannot be recorded
@@ -764,7 +784,8 @@ export class WolfServer {
     const id = t.summary.id;
     const lookup = () => (den ? loadThreads(den, onError).find((s) => s.id === id) : undefined);
     if (!lookup()) throw new HttpError("engine_error", `thread ${id} is not in the thread registry`); // nothing is created before this check
-    const made = h.firstPrompt ? await this.subagents?.ensureFeatureThreadWorkspace(id) : undefined;
+    const baseRef = h.firstPrompt && !lookup()?.workspace ? await this.branchBaseOf(lookup()?.workItemId) : undefined;
+    const made = h.firstPrompt ? await this.subagents?.ensureFeatureThreadWorkspace(id, baseRef) : undefined;
     try {
       if (h.openerThreadId && !t.summary.openerThreadId) {
         await this.opts.beforeOpenerSave?.(id);

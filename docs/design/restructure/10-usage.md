@@ -88,7 +88,7 @@ The ingest path to the hub is `POST /v1/usage` (one path, F10).
 
 **Full feature later, as its own feature (about 12 to 14 tasks):**
 - the console dashboard, replacing the one outside the repo (about 4 with the removal below);
-- usage views (this feature is post-cutover, not part of F10);
+- usage views (this feature is post-cutover, not part of F10), including cost on wolves and machines, which 11 also defers;
 - console chat and job usage records (`ChatRecord.turns`, `JobRecord.usage`): they stay in the console's own store until this feature maps them into the shared ledger, so until then `wolfpack usage` and the console count different populations;
 - removing the console's own price table, `scripts/sync-pricing.ts` and its test (1 to 2);
 - feature roll-up (2);
@@ -142,6 +142,7 @@ What changed in this fold-in:
 - One ingest path: wolfd, then `POST /v1/usage`. Legacy readers are kept for backfill and run from wolfd only; the hourly job removal is an F10 task with its plist uninstall; `ingestUsageQuietly` is deleted.
 - Console chat and job usage records are named in section 5 as part of the later post-cutover usage-views feature. Usage views and the plugin system are post-cutover.
 - The binding is described as a durable current-only file, "Linux is blind" is dropped, `@wolfpack/usage` is noted as mostly existing in the engine, and `tidy` is marked as step 8's new surface.
+- Reconciled with 11: cost on wolves and machines is deferred to the post-cutover usage views.
 
 Open for the build:
 - Where budget enforcement runs, machine (local ledger) or hub; a daily summary cannot refuse calls in real time. Decide before task 5 (F10).

@@ -117,7 +117,8 @@ They live in `.wolfpack/templates/<kind>.md`, are referenced from `workspace.yam
 ## 8. Remote client
 
 - Thread ids resolve through the hub to the machine, using the pack's placement.
-- Transcripts stream over the link, with paging and resume.
+- Transcripts stream over the link, with paging and resume. Resume uses the `<boot>:<seq>` cursor (`13-console.md`, F15); the SDK thread watch moves to it from numeric ids in F13.
+- Owner events such as "answered" are posted to the hub by the console in F13 (`12-activity.md`).
 - No file paths on the wire. They become branch labels and attachment ids.
 - An offline machine shows its threads as "offline", from presence.
 - Closed state comes from the item on the hub.
@@ -157,6 +158,7 @@ What changed in this fold-in:
 - Archive is a new operation beside today's closed-only remove. Retention is hide plus per-type sizes; conversation delete waits for an engine task (pi-durable has no delete API).
 - hubd has zero thread routes today; the hub side is new in F13 and F15. Subagent caps today (3 per wolf, 6 per host), the 24 console proxies and the `PUT` settings route are stated.
 - Focus: `thread.focus-changed` goes onto the wolfd events, the presence payload is `focus {workspace, itemId, since}`, exclusivity moves to `/hold`, and switch-card versus scope-card precedence is a stated rule. Close-on-archive uses `work.changed`.
+- Reconciled with 12 and 13: resume uses the `<boot>:<seq>` cursor, and the console posts owner "answered" events to the hub in F13.
 
 Open for the build:
 - Confirm the card precedence rule and the presence `focus` field shape with the F12 presence fields (F13).

@@ -303,6 +303,24 @@ export class WolfServer {
           return { ...(await this.handoff(r, { firstPrompt, openerThreadId })), created: r.created };
         },
         featureThreads: () => [...this.threads.values()].filter((t) => t.summary.kind === "feature").map((t) => ({ ...t.threadSummary(), ...this.baseRefOf(t.summary.id) })),
+        // "steer": an idle thread starts a turn, a busy one has the text steered into the running turn (never interrupted).
+        message: async (workId, text) => {
+          const t = this.threads.get(featureThreadId(this.name, workId));
+          if (!t) throw new HttpError("not_found", `${workId} has no feature thread; open one with thread_open first`);
+          await this.assertOpen(t);
+          return (await t.submit(text, "steer", [])).disposition;
+        },
+        // To the opener's home thread (the home that handed the feature off), else the home thread; also a note on the feature.
+        reportHome: async (fromConversationId, text) => {
+          const from = [...this.threads.values()].find((x) => String(x.conv.id) === String(fromConversationId));
+          const workId = from?.summary.kind === "feature" ? from.summary.boundWorkItem : undefined;
+          if (!from || !workId) throw new HttpError("invalid_request", "report_home works from a feature thread only");
+          const opener = from.summary.openerThreadId ? this.threads.get(from.summary.openerThreadId) : undefined;
+          const target = opener ?? this.threads.get(this.homeId)!;
+          await target.submit(`Report from ${workId}: ${text}`, "steer", []);
+          const noted = await this.noteOnFeature(workId, `Report home: ${text}`);
+          return { to: target.summary.id, noted };
+        },
       };
     }
     if (opts.askBridge) {
@@ -753,6 +771,23 @@ export class WolfServer {
     this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
     const summary = await this.withWorkspace(t.threadSummary());
     return h.firstPrompt ? { ...summary, handoff: { accepted: true } } : summary;
+  }
+
+  /** Append a progress note to a work item through the Work API; false when it could not be written. */
+  private async noteOnFeature(workId: string, note: string): Promise<boolean> {
+    const { endpoint, token } = this.opts.work ?? {};
+    if (!endpoint || !token) return false;
+    try {
+      const res = await fetch(`${endpoint.replace(/\/$/, "")}/work/${encodeURIComponent(workId)}`, {
+        method: "PATCH",
+        headers: { "X-API-Key": token, "content-type": "application/json" },
+        body: JSON.stringify({ note }),
+        signal: AbortSignal.timeout(3000),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
   }
 
   /** The `branch-base:` ref a feature thread was cut from, when it was. */

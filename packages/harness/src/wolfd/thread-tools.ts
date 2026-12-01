@@ -19,6 +19,10 @@ export interface ThreadHost {
   open(workId: string, firstPrompt: string, openerThreadId: string): Promise<ThreadSummary & { created: boolean }>;
   /** Every feature thread of this wolf. */
   featureThreads(): (ThreadSummary & { baseRef?: string })[];
+  /** Send text into the feature's thread: an idle thread starts a turn, a busy one is steered. Throws when it has no thread or is closed (thread_closed). */
+  message(workId: string, text: string): Promise<"started" | "steered" | "queued">;
+  /** From a feature thread's conversation: steer text into its opener's home thread (else the home thread) and note it on the feature. */
+  reportHome(fromConversationId: string, text: string): Promise<{ to: string; noted: boolean }>;
 }
 
 export class ThreadBridge {
@@ -91,6 +95,49 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         } catch (e) {
           // The yes stays unspent (no "Handed off" result), so the same call can be retried.
           return refuse(`Not handed off: ${e instanceof Error ? e.message : String(e)}. The owner's yes still stands; call thread_open again to retry.`);
+        }
+      },
+    }),
+    defineTool({
+      name: "thread_message",
+      description:
+        "Send a short message to a feature thread you handed off (home thread only), e.g. an owner decision or a correction. No card, no confirmation. An idle thread starts a turn; a busy one has it steered into its running turn without interrupting. " +
+        "A closed (graduated) thread refuses it. Plans and decisions still belong in notes on the work item; this only wakes the thread.",
+      parameters: Type.Object({
+        workId: Type.String({ description: "The full feature work id of an open feature thread." }),
+        text: Type.String({ description: "The message, a few sentences." }),
+      }),
+      execute: async (args, ctx: ToolContext) => {
+        const { workId, text: msg } = args as { workId: string; text: string };
+        const host = bridge.require();
+        const me = host.threadOf(String(ctx.conversationId));
+        if (me?.kind !== "home") return refuse("thread_message works from the home thread only.");
+        if (!msg.trim()) return refuse("thread_message needs a non-empty text.");
+        try {
+          const how = await host.message(workId.trim(), msg);
+          return text(`Message to ${workId.trim()}: ${how}. Do not wait for it or poll.`);
+        } catch (e) {
+          return refuse(`Not sent: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      },
+    }),
+    defineTool({
+      name: "report_home",
+      description:
+        "Report a milestone to home (feature threads only): a task shipped, the feature is ready for review, you are blocked. The report is steered into the home thread that handed you off, prefixed with your work id, and also written as a note on the feature. " +
+        "Keep it to a few lines. Notes alone never wake home; this does.",
+      parameters: Type.Object({ text: Type.String({ description: "The report, a few lines." }) }),
+      execute: async (args, ctx: ToolContext) => {
+        const msg = String((args as { text: string }).text);
+        const host = bridge.require();
+        const me = host.threadOf(String(ctx.conversationId));
+        if (me?.kind !== "feature") return refuse("report_home works from a feature thread only.");
+        if (!msg.trim()) return refuse("report_home needs a non-empty text.");
+        try {
+          const r = await host.reportHome(String(ctx.conversationId), msg);
+          return text(`Reported to ${r.to}${r.noted ? " and noted on the feature" : " (the note on the feature could not be saved)"}.`);
+        } catch (e) {
+          return refuse(`Not reported: ${e instanceof Error ? e.message : String(e)}`);
         }
       },
     }),

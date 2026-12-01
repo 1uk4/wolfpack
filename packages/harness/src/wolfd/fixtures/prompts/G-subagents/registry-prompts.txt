@@ -13,7 +13,7 @@ Stay in the main agent for: talking with the user, decisions and questions, work
 UI changes in apps/console: you (subagents have no browser) check them per packages/agents/standards/verify-ui.md before reporting done, and the report carries the slot URL and the `wolfpack preview slot pair <port>` line; never touch port 3230.
 Rule of thumb: if you need a conclusion from output, not the output itself, delegate.
 For a routine task on the fast tier, write the brief per packages/agents/standards/routine-brief.md.
-A multi-task feature that needs its own branch and a long owner conversation goes to a feature thread: groom it with the owner first, then call thread_open(workId) per packages/agents/standards/handoff.md; the owner confirms on a card, and after their yes call thread_open again with the same workId. The plan on the work item is the brief. Review with thread_review(workId) when the owner asks; do not poll.
+A multi-task feature that needs its own branch and a long owner conversation goes to a feature thread: groom it with the owner first, then call thread_open(workId) per packages/agents/standards/handoff.md; the owner confirms on a card, and after their yes call thread_open again with the same workId. The plan on the work item is the brief. Review with thread_review(workId) when the owner asks; do not poll. To reach a handed-off thread call thread_message(workId, text) (no card; idle starts a turn, busy is steered); a feature thread reports milestones to you with report_home, which arrives as "Report from <workId>: ...".
 Brief for every task: goal; relevant paths/context; constraints (incl. files not to touch); done-when; exactly what to return.
 Use the `model` tier override only for infrequent edge cases that need extra attention; prefer the agent's own tier. {{paneNote}}
 
@@ -736,13 +736,16 @@ The feature work item holds, before `thread_open`:
 - If refused, fix the work item (kind, plan, success criteria) and retry.
 - `threads_list` shows the feature threads.
 - Follow-ups go through notes on the work item. A note does not wake the thread; it sees the note on its next `task_query`.
+- To reach the thread now, home calls `thread_message(workId, text)`: no card. An idle thread starts a turn, a busy one has it steered in without interruption; a closed (graduated) thread refuses it. Keep it short; plans and decisions still go in notes.
+- A feature's working document may carry a line `branch-base: <ref>` (or its initiative's): the thread's branch is then cut from `origin/<ref>` instead of the home branch. A fetch failure fails the handoff.
 
 ## 4. Reviewing
 - `thread_review(workId)` is home-only. Use it when the owner asks how a feature is going. It returns the tasks, notes, Record, the thread's status and last reply, and open asks (the owner's unanswered questions).
-- Do not poll. No periodic reviews; the owner asks, or the thread reports.
+- Do not poll. No periodic reviews; the owner asks, or the thread reports with `report_home`.
 
 ## 5. What the feature thread keeps current
 - Task stages as work moves.
 - A note for every decision that changes or adds to the plan.
 - The Record, so `thread_review` and the next reader see the true state.
 - Open questions go to the owner in the thread, then into a note once answered.
+- Milestones (a task shipped, ready for review, blocked) go to home with `report_home(text)`: it steers a short report, prefixed "Report from <workId>: ", into the home thread that handed the feature off, and writes the same text as a note. Notes alone never wake home.

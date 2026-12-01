@@ -26,13 +26,16 @@ The feature work item holds, before `thread_open`:
 - If refused, fix the work item (kind, plan, success criteria) and retry.
 - `threads_list` shows the feature threads.
 - Follow-ups go through notes on the work item. A note does not wake the thread; it sees the note on its next `task_query`.
+- To reach the thread now, home calls `thread_message(workId, text)`: no card. An idle thread starts a turn, a busy one has it steered in without interruption; a closed (graduated) thread refuses it. Keep it short; plans and decisions still go in notes.
+- A feature's working document may carry a line `branch-base: <ref>` (or its initiative's): the thread's branch is then cut from `origin/<ref>` instead of the home branch. A fetch failure fails the handoff.
 
 ## 4. Reviewing
 - `thread_review(workId)` is home-only. Use it when the owner asks how a feature is going. It returns the tasks, notes, Record, the thread's status and last reply, and open asks (the owner's unanswered questions).
-- Do not poll. No periodic reviews; the owner asks, or the thread reports.
+- Do not poll. No periodic reviews; the owner asks, or the thread reports with `report_home`.
 
 ## 5. What the feature thread keeps current
 - Task stages as work moves.
 - A note for every decision that changes or adds to the plan.
 - The Record, so `thread_review` and the next reader see the true state.
 - Open questions go to the owner in the thread, then into a note once answered.
+- Milestones (a task shipped, ready for review, blocked) go to home with `report_home(text)`: it steers a short report, prefixed "Report from <workId>: ", into the home thread that handed the feature off, and writes the same text as a note. Notes alone never wake home.

@@ -26,6 +26,8 @@ function setup(opts: { kind?: string; card?: Lookup; cardLabel?: string; itemKin
       return { id: "w/feat-1", wolf: "w", kind: "feature", title: "Plan it", created: true, handoff: { accepted: true }, workspace: { branch: "feat/abc" } } as never;
     },
     featureThreads: () => threads,
+    message: async () => "started",
+    reportHome: async () => ({ to: "w/home", noted: true }),
   };
   const bridge = new ThreadBridge();
   bridge.host = host;

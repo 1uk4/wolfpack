@@ -27,7 +27,7 @@ The feature work item holds, before `thread_open`:
 - `threads_list` shows the feature threads.
 - Follow-ups go through notes on the work item. A note does not wake the thread; it sees the note on its next `task_query`.
 - To reach the thread now, home calls `thread_message(workId, text)`: no card. An idle thread starts a turn, a busy one has it steered in without interruption; a closed (graduated) thread refuses it. Keep it short; plans and decisions still go in notes.
-- A feature's working document may carry a line `branch-base: <ref>` (or its initiative's): the thread's branch is then cut from `origin/<ref>` instead of the home branch. A fetch failure fails the handoff.
+- A feature's working document may carry a line `branch-base: <ref>` (or its initiative's): the thread's branch is then cut from `origin/<ref>` instead of the home branch. A fetch failure fails the handoff. If the Work API cannot be read at handoff, the thread is cut from the home branch and the handoff result says so ("branch-base not read: <reason>; using home branch"). Reusing an existing worktree or branch keeps its original base; the line is not re-read.
 - A line `autoship: tasks` (the feature's own document, else its initiative's) turns on auto-ship for that feature thread when it is first handed off: `task_done` there ships without the owner card. No line = the card, as before. It affects that thread only; the owner can still flip it in the composer. `thread_review` and `threads_list` show `autoship tasks` when it is on.
 
 ## 4. Reviewing

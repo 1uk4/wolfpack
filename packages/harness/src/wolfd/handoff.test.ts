@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./scripted-model.js";
+import { join } from "node:path";
+import { loadThreads } from "./threads.js";
 import { startTestWolf, type TestWolf } from "./test-wolf.js";
 
 let tw: TestWolf | undefined;
@@ -110,6 +112,71 @@ describe("handoff to a feature thread", () => {
     } finally {
       await new Promise((r) => work.close(r));
     }
+  });
+
+  describe("branch-base", () => {
+    const INIT = "work-wolfpack-init0001";
+    let failing = false;
+    const serve = async () => {
+      const bodies: Record<string, { item: Record<string, unknown>; body: string }> = {
+        [FEATURE]: { item: { id: FEATURE, title: "F", kind: "feature", domain: "wolfpack", partOf: INIT }, body: "# Plan\nno directive" },
+        [INIT]: { item: { id: INIT, title: "I", kind: "initiative", domain: "wolfpack" }, body: "branch-base: rel" },
+      };
+      const work = createServer((req, res) => {
+        const id = decodeURIComponent((req.url ?? "").replace(/^\/work\//, ""));
+        if (failing) return void res.writeHead(500).end("boom");
+        const found = bodies[id];
+        if (!found) return void res.writeHead(404).end();
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(found));
+      });
+      await new Promise<void>((r) => work.listen(0, "127.0.0.1", r));
+      return work;
+    };
+    const bootWithOrigin = async (work: ReturnType<typeof createServer>) => {
+      repo = makeTempRepo("demo");
+      const origin = `${repo.base}/origin.git`;
+      repo.git(["clone", "-q", "--bare", repo.dir, origin]);
+      repo.git(["remote", "add", "origin", origin]);
+      const home = repo.git(["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+      repo.git(["checkout", "-q", "-b", "rel"]);
+      const ahead = repo.commitFile("rel.txt", "r", "on rel");
+      repo.git(["push", "-q", "origin", "rel"]);
+      repo.git(["checkout", "-q", home]);
+      repo.git(["branch", "-q", "-D", "rel"]);
+      const endpoint = `http://127.0.0.1:${(work.address() as AddressInfo).port}`;
+      const w = (tw = await startTestWolf({ script: [fauxAssistantMessage("ON")], workspace: repo.dir, yaml: yamlFor(repo), env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } }));
+      return { w, ahead };
+    };
+
+    it("reads the base from the initiative when the feature has none, cuts the worktree from origin/<ref>, and keeps the ref on the saved thread", async () => {
+      failing = false;
+      const work = await serve();
+      try {
+        const { w, ahead } = await bootWithOrigin(work);
+        const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home });
+        await drain(w, t.id);
+        expect(repo!.git(["rev-parse", "HEAD"], t.workspace?.path)).toBe(ahead);
+        expect(t.handoff?.notice).toBeUndefined();
+        expect(loadThreads(join(w.root, "den")).find((s) => s.id === t.id)?.baseRef).toBe("rel");
+      } finally {
+        await new Promise((r) => work.close(r));
+      }
+    });
+
+    it("a Work API failure at handoff cuts from the home branch and says so in the handoff result and onError", async () => {
+      failing = true;
+      const work = await serve();
+      try {
+        const { w, ahead } = await bootWithOrigin(work);
+        const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home });
+        await drain(w, t.id);
+        expect(t.handoff?.notice).toMatch(/^branch-base not read: .*HTTP 500.*; using home branch$/);
+        expect(repo!.git(["rev-parse", "HEAD"], t.workspace?.path)).not.toBe(ahead);
+        expect(repo!.git(["rev-parse", "HEAD"], t.workspace?.path)).toBe(repo!.git(["rev-parse", "HEAD"]));
+      } finally {
+        await new Promise((r) => work.close(r));
+      }
+    });
   });
 
   it("the last task shipping from the feature thread gives that thread the end-of-feature turn, with the home branch as PR base", async () => {

@@ -462,7 +462,7 @@ export const ThreadSummarySchema = z.object({
   /** Additive: the thread that handed this feature thread off (the home thread id), when it was opened with a brief. */
   openerThreadId: z.string().optional(),
   /** Additive, create-thread response only: present when `firstPrompt` was submitted. A client of an older wolfd never sees it, so its absence means the brief was not taken. */
-  handoff: z.object({ accepted: z.literal(true) }).optional(),
+  handoff: z.object({ accepted: z.literal(true), notice: z.string().optional() }).optional(),
   /** Additive: true when the thread is read-only history (its feature graduated). Sends answer `thread_closed`. */
   closed: z.boolean().optional(),
   closedReason: z.string().optional(),

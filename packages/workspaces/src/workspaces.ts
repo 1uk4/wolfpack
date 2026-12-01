@@ -170,7 +170,7 @@ export async function ensureFeatureWorkspace(opts: {
   if ((await worktreeOf(opts.repo.mainDir, branch)) || (await branchExists(opts.repo.mainDir, branch))) {
     return ensureWorktree(opts.repo, branch, path, "HEAD");
   }
-  const fetched = await git(opts.repo.mainDir, ["fetch", "origin", ref]);
+  const fetched = await git(opts.repo.mainDir, ["fetch", "--no-tags", "origin", `+refs/heads/${ref}:refs/remotes/origin/${ref}`]);
   if (fetched.code !== 0) throw new Error(`could not fetch base branch origin/${ref}: ${fetched.stderr.trim()}`);
   const start = await git(opts.repo.mainDir, ["rev-parse", "--verify", `refs/remotes/origin/${ref}^{commit}`]);
   if (start.code !== 0) throw new Error(`base branch origin/${ref} does not exist after fetching it`);

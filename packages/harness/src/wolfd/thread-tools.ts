@@ -90,7 +90,7 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         try {
           const r = await host.open(workId, handoffPointer(workId), me.id);
           return text(
-            `Handed off ${workId}: thread ${r.id}, branch ${r.workspace?.branch ?? "(none)"}, ${r.created ? "created" : "reused"}, pointer ${r.handoff?.accepted ? "accepted" : "not accepted"}. It works on its own; do not poll.`,
+            `Handed off ${workId}: thread ${r.id}, branch ${r.workspace?.branch ?? "(none)"}, ${r.created ? "created" : "reused"}, pointer ${r.handoff?.accepted ? "accepted" : "not accepted"}. It works on its own; do not poll.${r.handoff?.notice ? `\n${r.handoff.notice}` : ""}`,
           );
         } catch (e) {
           // The yes stays unspent (no "Handed off" result), so the same call can be retried.

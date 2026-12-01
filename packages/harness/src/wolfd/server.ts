@@ -92,7 +92,7 @@ import { readFeatureClosed, unbindOnGraduation, writeThreadAutoShip } from "@wol
 import type { ThreadReviewBridge } from "./thread-review-tool.js";
 import { endOfFeatureText } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
-import { bindFeature, featureInfo, featureThreadId, findBindingHolder, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unbindConversation } from "./threads.js";
+import { type SavedThread, bindFeature, featureInfo, featureThreadId, findBindingHolder, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unbindConversation } from "./threads.js";
 
 export interface WolfServerOptions {
   /** Wolf name: used as the protocol wolf id/name and in the thread id `<name>/home`. */
@@ -304,7 +304,10 @@ export class WolfServer {
           const r = await this.openFeatureThread(id);
           return { ...(await this.handoff(r, { firstPrompt, openerThreadId })), created: r.created };
         },
-        featureThreads: () => [...this.threads.values()].filter((t) => t.summary.kind === "feature").map((t) => ({ ...t.threadSummary(), ...this.baseRefOf(t.summary.id) })),
+        featureThreads: () => {
+          const saved = this.opts.den ? loadThreads(this.opts.den) : []; // once per call, not per row
+          return [...this.threads.values()].filter((t) => t.summary.kind === "feature").map((t) => ({ ...t.threadSummary(), ...this.baseRefOf(t.summary.id, saved) }));
+        },
         // "steer": an idle thread starts a turn, a busy one has the text steered into the running turn (never interrupted).
         message: async (workId, text) => {
           const t = this.threads.get(featureThreadId(this.name, workId));
@@ -751,8 +754,9 @@ export class WolfServer {
     const t = this.checkThread(id);
     await this.assertOpen(t);
     let moved: Workspace | undefined;
+    let notice: string | undefined;
     try {
-      moved = await this.prepareHandoff(t, h);
+      ({ moved, notice } = await this.prepareHandoff(t, h));
     } catch (e) {
       if (open.created) {
         this.threads.delete(id);
@@ -775,7 +779,7 @@ export class WolfServer {
     }
     this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
     const summary = await this.withWorkspace(t.threadSummary());
-    return h.firstPrompt ? { ...summary, handoff: { accepted: true } } : summary;
+    return h.firstPrompt ? { ...summary, handoff: { accepted: true, ...(notice ? { notice } : {}) } } : summary;
   }
 
   /** Append a progress note to a work item through the Work API; false when it could not be written. */
@@ -809,26 +813,33 @@ export class WolfServer {
   }
 
   /** The `branch-base:` ref a feature thread was cut from, when it was. */
-  private baseRefOf(threadId: string): { baseRef?: string } {
-    const ref = this.opts.den ? loadThreads(this.opts.den).find((s) => s.id === threadId)?.baseRef : undefined;
+  private baseRefOf(threadId: string, saved?: SavedThread[]): { baseRef?: string } {
+    const rows = saved ?? (this.opts.den ? loadThreads(this.opts.den) : []);
+    const ref = rows.find((s) => s.id === threadId)?.baseRef;
     return ref ? { baseRef: ref } : {};
   }
 
   /** The `branch-base:` ref of a feature (its own document, else its initiative's); undefined when absent or the Work API cannot be read (today's behaviour: cut from the home branch). */
-  private async branchBaseOf(workId: string | undefined): Promise<string | undefined> {
-    return this.directiveOf(workId, BRANCH_BASE_KEY);
+  private async branchBaseOf(workId: string | undefined): Promise<{ ref?: string; notice?: string }> {
+    const r = await this.directiveOf(workId, BRANCH_BASE_KEY);
+    if (r.problem === undefined) return r.value ? { ref: r.value } : {};
+    this.opts.onError?.(new Error(`branch-base of ${workId} not read: ${r.problem}`));
+    return { notice: `branch-base not read: ${r.problem}; using home branch` };
   }
 
-  /** A directive line of a feature (its own document, else its initiative's); undefined when absent or the Work API cannot be read. */
-  private async directiveOf(workId: string | undefined, key: string): Promise<string | undefined> {
-    if (!workId) return undefined;
+  /** A directive line of a feature (its own document, else its initiative's). `problem` is set when the Work API failed (an unconfigured API or a missing item is just "absent"). */
+  private async directiveOf(workId: string | undefined, key: string): Promise<{ value?: string; problem?: string }> {
+    if (!workId) return {};
     const work = this.opts.work ?? {};
     const own = await fetchWorkItem(workId, work);
-    if (own.kind !== "ok") return undefined;
+    if (own.kind === "error") return { problem: own.message };
+    if (own.kind !== "ok") return {};
     const direct = readDirective(own.body, key);
-    if (direct || !own.item.partOf) return direct;
+    if (direct || !own.item.partOf) return direct ? { value: direct } : {};
     const parent = await fetchWorkItem(own.item.partOf, work);
-    return parent.kind === "ok" ? readDirective(parent.body, key) : undefined;
+    if (parent.kind === "error") return { problem: parent.message };
+    const v = parent.kind === "ok" ? readDirective(parent.body, key) : undefined;
+    return v ? { value: v } : {};
   }
 
   /**
@@ -837,7 +848,7 @@ export class WolfServer {
    * can still flip it in the composer. No line = the setting stays as it is (confirm card).
    */
   private async applyAutoshipDirective(t: ThreadRuntime, workId: string | undefined): Promise<void> {
-    if (t.settings.autoShip || (await this.directiveOf(workId, AUTOSHIP_KEY))?.toLowerCase() !== "tasks") return;
+    if (t.settings.autoShip || (await this.directiveOf(workId, AUTOSHIP_KEY)).value?.toLowerCase() !== "tasks") return;
     const next: ThreadSettings = { ...t.settings, autoShip: true };
     this.persistSettings(t, next);
     await t.applySettings(next);
@@ -850,14 +861,14 @@ export class WolfServer {
    * just recorded. Returns the workspace when this call created it (the thread's cwd moved). If the opener cannot be recorded
    * after the worktree was made, the worktree, its branch and the saved workspace are removed again so a retry starts clean.
    */
-  private async prepareHandoff(t: ThreadRuntime, h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined }): Promise<Workspace | undefined> {
+  private async prepareHandoff(t: ThreadRuntime, h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined }): Promise<{ moved: Workspace | undefined; notice?: string }> {
     const den = this.opts.den;
     const onError = (e: unknown) => this.opts.onError?.(e);
     const id = t.summary.id;
     const lookup = () => (den ? loadThreads(den, onError).find((s) => s.id === id) : undefined);
     if (!lookup()) throw new HttpError("engine_error", `thread ${id} is not in the thread registry`); // nothing is created before this check
-    const baseRef = h.firstPrompt && !lookup()?.workspace ? await this.branchBaseOf(lookup()?.workItemId) : undefined;
-    const made = h.firstPrompt ? await this.subagents?.ensureFeatureThreadWorkspace(id, baseRef) : undefined;
+    const base = h.firstPrompt && !lookup()?.workspace ? await this.branchBaseOf(lookup()?.workItemId) : {};
+    const made = h.firstPrompt ? await this.subagents?.ensureFeatureThreadWorkspace(id, base.ref) : undefined;
     if (made?.created) await this.applyAutoshipDirective(t, lookup()?.workItemId).catch((e) => onError(e));
     try {
       if (h.openerThreadId && !t.summary.openerThreadId) {
@@ -871,7 +882,7 @@ export class WolfServer {
       if (made?.created) await this.subagents?.undoFeatureThreadWorkspace(id, made.ws);
       throw e;
     }
-    return made?.created ? made.ws : undefined;
+    return { moved: made?.created ? made.ws : undefined, ...(base.notice ? { notice: base.notice } : {}) };
   }
 
   // ---- header git tree ----

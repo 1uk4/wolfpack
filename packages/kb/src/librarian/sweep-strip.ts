@@ -29,17 +29,32 @@ export interface StripDeps {
   now?: () => string;
 }
 
-/** The text without its single frontmatter `section:` line, or null when there is not exactly one. */
-function withoutSectionLine(text: string): string | null {
-  if (!text.startsWith("---\n")) return null;
-  const end = text.indexOf("\n---", 4);
+/**
+ * The text without its single frontmatter `section:` line, or null when there is not exactly one plain single-line one (two lines,
+ * a multi-line value, no frontmatter). Accepts CRLF and a leading byte-order mark; both are kept as they were.
+ */
+function withoutSectionLine(input: string): string | null {
+  const bom = input.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const text = input.slice(bom.length);
+  if (!/^---\r?\n/.test(text)) return null;
+  const end = text.indexOf("\n---", 3);
   if (end < 0) return null;
   const lines = text.slice(0, end + 1).split("\n"); // frontmatter lines (+ trailing "")
   const at = lines.map((l, i) => (/^section:/.test(l) ? i : -1)).filter((i) => i >= 0);
   if (at.length !== 1) return null;
+  if (/^[ \t]/.test(lines[at[0]!+1] ?? "")) return null; // continuation line: a multi-line value
   lines.splice(at[0]!, 1);
-  return lines.join("\n") + text.slice(end + 1);
+  return bom + lines.join("\n") + text.slice(end + 1);
 }
+
+/** True when the frontmatter block has a line starting `section:`. */
+function hasSectionLine(raw: string): boolean {
+  const end = raw.indexOf("\n---", 3);
+  return end >= 0 && /^section:/m.test(raw.slice(0, end + 1));
+}
+
+/** Files that still carry a section: line the strip cannot remove safely (path → already warned). Per process. */
+const unstrippable = new Set<string>();
 
 function makeRunDir(roots: KbRoots, id: string): string {
   const parent = join(roots.denLocal, STRIP_BACKUP_DIR);
@@ -82,7 +97,18 @@ export async function stripSectionLines(deps: StripDeps): Promise<number> {
     if (files.some((f) => !listed.has(f.slice(0, -3)))) continue; // membership incomplete: the line may still be the only record
     for (const f of files) {
       if (todo.length >= limit) break;
-      try { if (readEntryCached(join(dir, f))?.fields.section) todo.push({ domain, id: f.slice(0, -3), path: join(dir, f) }); } catch { /* unreadable: skipped */ }
+      const path = join(dir, f);
+      if (unstrippable.has(path)) continue;
+      try {
+        const e = readEntryCached(path);
+        if (!e || !hasSectionLine(e.raw)) continue; // the raw text, not fields: the parser does not read CRLF or a BOM
+        if (withoutSectionLine(e.raw) === null) {
+          unstrippable.add(path);
+          console.warn(`sweep: strip skips ${domain}/${f.slice(0, -3)}: its section: line is not a single plain line (left as it is)`);
+          continue;
+        }
+        todo.push({ domain, id: f.slice(0, -3), path });
+      } catch { /* unreadable: skipped */ }
     }
   }
   if (!todo.length) return 0;

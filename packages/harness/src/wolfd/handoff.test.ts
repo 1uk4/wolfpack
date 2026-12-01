@@ -201,6 +201,10 @@ describe("handoff to a feature thread", () => {
     expect(turn).toContain("Never merge");
     expect(turn).toContain("never force-push");
     expect(turn).toContain("report_home with the error");
+    // The graduation ask is the last step: after report_home, once, and a cancel leaves the feature open.
+    expect(turn.indexOf(`task_graduate(${FEATURE}) once`)).toBeGreaterThan(turn.indexOf("Call report_home with the PR URL"));
+    expect(turn).toContain("graduate when the PR is merged");
+    expect(turn).toContain("the feature stays open and you keep working here");
   });
 
   it("a second ship of the same feature does not send a second end-of-feature turn", async () => {

@@ -56,7 +56,7 @@ import {
   quarantine,
 } from "./commit.js";
 import { renderDomainIndex, renderDomainDigest, readDeclaredDomains, describeGateSource, isDeclared } from "./domains.js";
-import { readSections, writeSections, ensureEntryIds, applyPlacedEvents, reconcileEntryIds, sectionIndexOf } from "./sections.js";
+import { readSections, writeSections, ensureEntryIds, applyPlacedEvents, reconcileEntryIds, sectionIndexOf, membershipOf } from "./sections.js";
 import { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.js";
 import { withBudget, BudgetExceeded, recordFailure, recordOverrun, clearAttempts, park } from "./park.js";
 import { classifyError, shouldParkNow, backoffRemainingMs, noteInfraFailure, noteSweepSuccess, type Alert } from "./backoff.js";
@@ -844,7 +844,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       // Updating a known entry → keep its existing section (identity stable).
       if (targetId) {
         const md = readEntryMarkdown(roots, domain, targetId);
-        const sec = md ? (sectionIndexOf(sections).get(targetId) ?? String(parseFrontmatter(md).fields.section ?? "")) : "";
+        const sec = md ? (sectionIndexOf(sections).get(targetId) ?? membershipOf(roots, domain).map.get(targetId) ?? "") : "";
         try {
           sectionId = SectionId.parse(sec);
           placement = { basis: "routed", fit: 1 };
@@ -859,7 +859,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         const hmd = holder ? readEntryMarkdown(roots, domain, holder) : null;
         try {
           if (hmd) {
-            sectionId = SectionId.parse(sectionIndexOf(sections).get(holder!) ?? String(parseFrontmatter(hmd).fields.section ?? ""));
+            sectionId = SectionId.parse(sectionIndexOf(sections).get(holder!) ?? membershipOf(roots, domain).map.get(holder!) ?? "");
             placement = { basis: "routed", fit: 1 };
           }
         } catch {
@@ -876,7 +876,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           if (!topic.aliases.some((a) => a.wolf === sc.from && a.denTopicId === base)) continue;
           for (const id of topic.entries) {
             const md = readEntryMarkdown(roots, domain, id);
-            const sec = md ? (sectionIndexOf(sections).get(id) ?? String(parseFrontmatter(md).fields.section ?? "")) : "";
+            const sec = md ? (sectionIndexOf(sections).get(id) ?? membershipOf(roots, domain).map.get(id) ?? "") : "";
             if (sec && sections.some((s) => String(s.id) === sec)) return SectionId.parse(sec);
           }
         }
@@ -889,12 +889,12 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         // holder and take no part in similarity placement)
         const sectionMembers = new Map<string, EWV[]>();
         const listedIn = sectionIndexOf(sections);
+        const onDisk = membershipOf(roots, domain).map; // listed, else a legacy section: line; one pass
         for (const ev of entryVectors) {
           if (ev.domain !== domain) continue;
           if (anchors.grouped.has(ev.entryId)) continue;
           // Find which section this entry is in by checking frontmatter
-          const entryMd = readEntryMarkdown(roots, domain, ev.entryId);
-          const entrySec = entryMd ? (listedIn.get(ev.entryId) ?? String(parseFrontmatter(entryMd).fields.section ?? "")) : "";
+          const entrySec = listedIn.get(ev.entryId) ?? onDisk.get(ev.entryId) ?? "";
           if (entrySec) {
             if (!sectionMembers.has(entrySec)) sectionMembers.set(entrySec, []);
             sectionMembers.get(entrySec)!.push({ entryId: ev.entryId, sectionId: entrySec as SectionId, vector: ev.vector });

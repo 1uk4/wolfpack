@@ -17,6 +17,8 @@ export interface ThreadReviewFacts {
   baseRef?: string;
   /** True when task_done in this thread ships without the owner card (`autoship: tasks` in the feature's document). */
   autoship?: boolean;
+  /** `git log -1 --format=%h %s` in the thread's worktree. */
+  lastCommit?: string;
   openerThreadId?: string;
   /** True when this thread was opened by the caller (home). */
   openedByCaller: boolean;
@@ -51,6 +53,15 @@ const tail = (s: string, n: number): string => {
   return c.length > n ? `…${c.slice(c.length - n + 1).join("").trimStart()}` : c.join("");
 };
 const lastLines = (lines: string[] | undefined, n: number): string[] => (lines ?? []).map((l) => l.trim()).filter(Boolean).slice(-n).map((l) => clip(l, LINE_MAX));
+
+/** The newest PR url in the feature's notes (the thread task_notes it at the end of the feature); no gh call. */
+const prUrlOf = (log: string[] | undefined): string | undefined => {
+  for (const l of [...(log ?? [])].reverse()) {
+    const m = /https:\/\/\S+\/pull\/\d+/.exec(l);
+    if (m) return m[0];
+  }
+  return undefined;
+};
 
 const STATE: Record<ThreadReviewFacts["status"], string> = { busy: "working", "needs-you": "waiting on you", idle: "idle" };
 
@@ -101,7 +112,10 @@ export async function reviewDigest(
   else if (!facts) head.push("", `Thread: none yet. ${workId} has no feature thread on this wolf; nothing was handed off, so there is no reply to read.`);
   else {
     const who = facts.openedByCaller ? "opened by this home" : facts.openerThreadId ? `opened by ${facts.openerThreadId}` : "no opener recorded";
+    const prUrl = prUrlOf(rec.kind === "ok" ? rec.value.log : undefined);
     head.push("", `Thread: ${facts.closed ? "closed (graduated)" : STATE[facts.status]}, branch ${facts.branch ?? "none yet"}${facts.baseRef ? `, base ${facts.baseRef}` : ""}${facts.autoship ? ", autoship tasks" : ""}, ${who}.`);
+    if (facts.lastCommit) head.push(`Last commit: ${clip(facts.lastCommit, LINE_MAX)}`);
+    if (prUrl) head.push(`PR: ${prUrl}`);
   }
 
   // The reply and the asks are the point of a review: build them first and keep them whole; the rest shrinks to fit.

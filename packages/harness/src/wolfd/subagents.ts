@@ -105,6 +105,8 @@ export interface SubagentPort {
   detachChild(id: string): Promise<void>;
   emitWolf(draft: WolfEventDraft): void;
   onError(error: unknown): void;
+  /** task_done in `thread` shipped the last open task of `featureId` (end-of-feature flow; the port decides whether this thread owns it). */
+  featureComplete?(thread: ThreadRuntime, featureId: string): Promise<void> | void;
   settleMs: number;
 }
 
@@ -824,8 +826,12 @@ export class SubagentManager {
     this.shipWatch.set(
       thread.summary.id,
       thread.observe((ev) => {
-        const shipped = ships.see(ev);
-        if (shipped && !this.closed) void this.mergeShipped(shipped).catch((e) => this.port.onError(e));
+        const shipped = ships.seeShip(ev);
+        if (!shipped || this.closed) return;
+        void this.mergeShipped(shipped.id)
+          .catch((e) => this.port.onError(e))
+          .then(() => (shipped.lastOf ? this.port.featureComplete?.(thread, shipped.lastOf) : undefined))
+          .catch((e) => this.port.onError(e));
       }),
     );
   }

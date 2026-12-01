@@ -4,7 +4,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
-import { fauxAssistantMessage, type FauxResponseStep } from "./scripted-model.js";
+import { defineExtension, defineTool } from "@earendil-works/pi-durable";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./scripted-model.js";
 import { startTestWolf, type TestWolf } from "./test-wolf.js";
 
 let tw: TestWolf | undefined;
@@ -20,6 +21,7 @@ afterEach(async () => {
 
 const FEATURE = "work-wolfpack-feat0001";
 const BRANCH = "feat/eat0001-work-wolfpack-feat0001";
+const toolUse = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(calls, { stopReason: "toolUse" });
 const drain = async (w: TestWolf, id: string) => {
   for await (const _ of w.client.watch(id));
 };
@@ -108,6 +110,28 @@ describe("handoff to a feature thread", () => {
     } finally {
       await new Promise((r) => work.close(r));
     }
+  });
+
+  it("the last task shipping from the feature thread gives that thread the end-of-feature turn, with the home branch as PR base", async () => {
+    repo = makeTempRepo("demo");
+    const stub = defineExtension({
+      name: "stub-task-done",
+      tools: [defineTool({ name: "task_done", description: "d", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nLast task of ${FEATURE} shipped.` }] }; } })],
+    });
+    const w = (tw = await startTestWolf({
+      script: [toolUse(fauxToolCall("task_done", {})), fauxAssistantMessage("SHIPPED"), fauxAssistantMessage("CLOSING")],
+      workspace: repo.dir,
+      yaml: yamlFor(repo),
+      hooks: { extensions: [stub] },
+    }));
+    const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home });
+    await vi.waitFor(async () => expect((await userTexts(w, t.id)).length).toBe(2));
+    await drain(w, t.id);
+    const base = repo.git(["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+    const [, turn] = await userTexts(w, t.id);
+    expect(turn).toContain(`Every task of ${FEATURE} has shipped.`);
+    expect(turn).toContain(`gh pr create --base ${base} --head ${BRANCH}`);
+    expect(turn).toContain("Never merge");
   });
 
   it("a worktree failure returns the error and leaves no thread or opener behind; a retry works", async () => {

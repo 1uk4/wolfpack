@@ -11,6 +11,10 @@ import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { fauxAssistantMessage, fauxToolCall } from "../../packages/harness/src/wolfd/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
 import createTasksExtension, { type TasksConfig } from "./unified-tasks.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { writeBindingFile } from "./conversation-binding.js";
 
 type Item = Record<string, any>;
 let items: Map<string, Item>;
@@ -489,6 +493,29 @@ describe("who can be asked (stubbed conversation)", () => {
     const r = await tool(mk({ askCards: true }, { autoShip: true })).execute({ id: t.id }, ctxOf("root") as never);
     expect(r.card).toBeUndefined();
     expect(items.get(t.id)!.stage).toBe("shipped");
+  });
+});
+
+describe("end-of-feature marker on task_done", () => {
+  const LAST = (f: string) => `Last task of ${f} shipped.`;
+  const shipBound = async (taskId: string, featureId: string) => {
+    const den = mkdtempSync(join(tmpdir(), "eof-"));
+    try {
+      writeBindingFile(den, 1, { workId: taskId, domain: "wolfpack", boundAt: "2026-10-27T00:00:00Z", featureId });
+      const ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
+      const done = ext.tools!.find((x) => x.name === "task_done")!;
+      return (await done.execute({ bindNext: false }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 })).content[0].text as string;
+    } finally {
+      rmSync(den, { recursive: true, force: true });
+    }
+  };
+
+  it("shipping the last open child of the feature says so; shipping an earlier one does not", async () => {
+    const f = add({ kind: "feature", title: "F" });
+    const a = add({ kind: "task", title: "A", partOf: f.id });
+    const b = add({ kind: "task", title: "B", partOf: f.id });
+    expect(await shipBound(a.id, f.id)).not.toContain("Last task of");
+    expect(await shipBound(b.id, f.id)).toContain(`Shipped: ${b.id}\n${LAST(f.id)}`);
   });
 });
 

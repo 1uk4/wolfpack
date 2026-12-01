@@ -950,6 +950,7 @@ export default function createTasksExtension(
             
             const found = await findItem(binding.taskId);
             const result: string[] = [shippedLine(binding.taskId)];
+            let lastOfFeature: string | undefined;
 
             // Find next sibling if requested; with none left, stay on the finished
             // feature (or on the finished loose task) until it is graduated.
@@ -968,6 +969,8 @@ export default function createTasksExtension(
               if (await clearBinding(ctx)) clearCache(binding.taskId);
               else result.push(STAYS_BOUND);
             } else {
+              // wolfd's end-of-feature flow keys on this exact line (subagent-merge.ts ShipEvents): every other child is done.
+              if (all.filter((i) => i.partOf === realFeature.id && i.id !== binding.taskId).every((i) => isComplete(i))) lastOfFeature = realFeature.id as string;
               const siblings = args.bindNext !== false ? await getChildren(binding.domain, realFeature.id as string) : [];
               const next = siblings.find(s => s.id !== binding.taskId && !isComplete(s));
               if (next) {
@@ -1005,6 +1008,8 @@ export default function createTasksExtension(
             // The shipped task is complete: say it plainly when this conversation is no longer bound to it.
             const after = await readConversationBinding(ctx);
             if (!after.readOnly && after.binding?.workId !== binding.taskId) result.splice(1, 0, completeLine(shippedItem.title, binding.taskId));
+
+            if (lastOfFeature) result.splice(1, 0, `Last task of ${lastOfFeature} shipped.`);
 
             return {
               content: [{ type: "text", text: result.join("\n") }],

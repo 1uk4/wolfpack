@@ -87,9 +87,10 @@ import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { ThreadHost } from "./thread-tools.js";
 import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.js";
-import type { Workspace } from "@wolfpack/workspaces";
+import { gitOk, type Workspace } from "@wolfpack/workspaces";
 import { readFeatureClosed, unbindOnGraduation, writeThreadAutoShip } from "@wolfpack/memory";
 import type { ThreadReviewBridge } from "./thread-review-tool.js";
+import { endOfFeatureText } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { bindFeature, featureInfo, featureThreadId, findBindingHolder, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unbindConversation } from "./threads.js";
 
@@ -271,6 +272,7 @@ export class WolfServer {
           },
           emitWolf: (d) => this.emitWolf(d),
           onError: (e) => this.opts.onError?.(e),
+          featureComplete: (t, featureId) => this.endOfFeature(t, featureId),
         },
         {
           ...sub,
@@ -340,8 +342,10 @@ export class WolfServer {
           if (!t) return undefined;
           const { lastReply, openAsks } = t.reviewView();
           const summary = await this.withWorkspace(t.threadSummary());
+          const lastCommit = summary.workspace?.isWorktree ? (await gitOk(summary.workspace.path, ["log", "-1", "--format=%h %s"]).catch(() => "")).trim() : "";
           return {
             status: summary.status ?? "idle",
+            ...(lastCommit ? { lastCommit } : {}),
             ...this.baseRefOf(t.summary.id),
             ...(t.settings.autoShip ? { autoship: true } : {}),
             ...(summary.workspace?.branch ? { branch: summary.workspace.branch } : {}),
@@ -789,6 +793,19 @@ export class WolfServer {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * The last task of a feature shipped from its own thread: a visible turn tells the thread to push, open the PR (never merge),
+   * get one review, note the PR and report home. Any other thread (home, another feature) is left alone.
+   */
+  private async endOfFeature(t: ThreadRuntime, featureId: string): Promise<void> {
+    if (t.summary.kind !== "feature" || t.summary.boundWorkItem !== featureId || t.summary.closed) return;
+    const where = await this.locate(t);
+    const base = this.baseRefOf(t.summary.id).baseRef ?? where?.base;
+    const branch = (await this.workspaceOf(t))?.branch;
+    if (!base || !branch) return; // no worktree of its own: nothing to push or open
+    await t.submit(endOfFeatureText(featureId, base, branch), "steer", []);
   }
 
   /** The `branch-base:` ref a feature thread was cut from, when it was. */

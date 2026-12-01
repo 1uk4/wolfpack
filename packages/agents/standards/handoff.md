@@ -40,3 +40,5 @@ The feature work item holds, before `thread_open`:
 - The Record, so `thread_review` and the next reader see the true state.
 - Open questions go to the owner in the thread, then into a note once answered.
 - Milestones (a task shipped, ready for review, blocked) go to home with `report_home(text)`: it steers a short report, prefixed "Report from <workId>: ", into the home thread that handed the feature off, and writes the same text as a note. Notes alone never wake home.
+- End of feature: when `task_done` ships the last open task of the feature, the thread gets a turn telling it to: push its branch; open a PR with `gh pr create --base <base>` (base = the feature's `branch-base`, else the home branch), never merging it; spawn one reviewer subagent on the PR; `task_note` the PR URL and branch on the feature; call `report_home` with the PR URL. `thread_review` then shows the branch, the last commit and the PR URL (read from the notes).
+- The owner merges the PR. The thread never merges, and never graduates the feature on its own.

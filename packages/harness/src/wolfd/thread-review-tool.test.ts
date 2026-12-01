@@ -17,12 +17,14 @@ const BODY = [
   "- **2026-11-29** — thread opened with a brief",
 ].join("\n");
 
+let body = BODY;
 let api: Server;
 let work: { endpoint: string; token: string };
 beforeEach(async () => {
+  body = BODY;
   api = createServer((req, res) => {
     res.setHeader("content-type", "application/json");
-    if (req.url?.startsWith(`/work/${FEATURE}`)) res.end(JSON.stringify({ item: { id: FEATURE, title: "Home opens feature threads", kind: "feature", stage: "doing", domain: "wolfpack" }, body: BODY }));
+    if (req.url?.startsWith(`/work/${FEATURE}`)) res.end(JSON.stringify({ item: { id: FEATURE, title: "Home opens feature threads", kind: "feature", stage: "doing", domain: "wolfpack" }, body }));
     else if (req.url?.startsWith("/work?partOf=")) {
       res.end(JSON.stringify({ items: [{ id: "work-wolfpack-UFxyjXL", title: "Home tools", kind: "task", stage: "review", dependsOn: [] }, { id: "work-wolfpack-llye73t", title: "thread_review", kind: "task", stage: "doing", dependsOn: [] }] }));
     } else { res.statusCode = 404; res.end("{}"); }
@@ -65,6 +67,17 @@ describe("thread_review digest", () => {
     expect(on.text).toContain("branch feat/x, autoship tasks, opened by this home.");
     const off = await reviewDigest(FEATURE, "1", bridgeWith({ branch: "feat/x" }), work);
     expect(off.text).not.toContain("autoship");
+  });
+
+  it("shows the thread's last commit and the PR url found in the feature's notes (newest wins); neither line when unknown", async () => {
+    body = `${BODY}\n- **2026-11-30** — PR https://github.com/example/repo/pull/41 opened\n- **2026-12-01** — PR moved: https://github.com/example/repo/pull/42 (branch feat/x)`;
+    const r = await reviewDigest(FEATURE, "1", bridgeWith({ branch: "feat/x", lastCommit: "a1b2c3d fix the thing" }), work);
+    expect(r.text).toContain("Last commit: a1b2c3d fix the thing");
+    expect(r.text).toContain("PR: https://github.com/example/repo/pull/42");
+    body = BODY;
+    const none = await reviewDigest(FEATURE, "1", bridgeWith({ branch: "feat/x" }), work);
+    expect(none.text).not.toContain("Last commit:");
+    expect(none.text).not.toContain("PR:");
   });
 
   it("says so when the feature has no thread yet", async () => {

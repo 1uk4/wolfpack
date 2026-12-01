@@ -51,6 +51,14 @@ describe("refreshStaleDigests", () => {
     expect(await refreshStaleDigests(s.roots, () => Promise.resolve(undefined))).toBe(0);
   });
 
+  it("re-renders a digest when an entry moved between two sections that both still exist", async () => {
+    const s = setup([digestSec("sec-alpha-real001", ["kb-alpha-aaaaaaa"]), digestSec("sec-alpha-real002", [])]);
+    writeSections(s.roots, [{ ...sec("sec-alpha-real001"), entryIds: [] }, { ...sec("sec-alpha-real002"), entryIds: ["kb-alpha-aaaaaaa"] }] as never);
+    expect(await refreshStaleDigests(s.roots, (fn) => Promise.resolve(fn()))).toBe(1);
+    const secs = JSON.parse(readFileSync(s.file, "utf-8")).sections as { sectionId: string; entryIds: string[] }[];
+    expect(secs.find((x) => x.entryIds.includes("kb-alpha-aaaaaaa"))?.sectionId).toBe("sec-alpha-real002");
+  });
+
   it("leaves a digest that matches the hub untouched", async () => {
     const s = setup([digestSec("sec-alpha-real001", ["kb-alpha-aaaaaaa"])]);
     const before = statSync(s.file).mtimeMs;

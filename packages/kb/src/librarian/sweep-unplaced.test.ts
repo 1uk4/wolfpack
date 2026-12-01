@@ -54,4 +54,13 @@ describe("idle tick places unplaced entries", () => {
     expect(listed()).toEqual(["e-00", "e-01", "u-00", "v-00", "v-01", "v-02", "v-03", "v-04", "v-05", "v-06"]);
     expect(membershipOf(roots, "wp").unplaced).toEqual(["novec"]);
   });
+
+  it("places a later entry on the first tick although 25 earlier unplaced entries have no vector", async () => {
+    for (let i = 0; i < 25; i++) writeFlatEntry(roots, "wp", `a-${String(i).padStart(2, "0")}`);
+    writeFlatEntry(roots, "wp", "z-ok");
+    vectors.push({ entryId: "z-ok", canonicalId: "z-ok", domain: "wp", vector: [1, 0.05, 0, 0] });
+    await tick();
+    expect(listed()).toContain("z-ok");
+    expect(membershipOf(roots, "wp").unplaced).toHaveLength(25);
+  });
 });

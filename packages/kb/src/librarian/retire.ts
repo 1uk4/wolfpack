@@ -21,8 +21,8 @@ import { readSections, writeSections, recordEntryMoves, readSectionIndex } from 
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 
 /** The section an entry file sits in ("" when none). */
-function sectionOfFile(roots: KbRoots, file: string): string {
-  try { return readSectionIndex(roots).get(basename(file, ".md")) || String(readEntryCached(file)?.fields.section ?? ""); } catch { return ""; }
+function sectionOfFile(listed: ReadonlyMap<string, string>, file: string): string {
+  try { return listed.get(basename(file, ".md")) || String(readEntryCached(file)?.fields.section ?? ""); } catch { return ""; }
 }
 
 /**
@@ -33,8 +33,9 @@ export function pruneEmptySections(roots: KbRoots, domain: string, candidates: S
   if (!candidates.size) return [];
   const dir = entriesDir(roots, domain);
   const used = new Set<string>();
+  const listed = readSectionIndex(roots); // one read for the whole scan
   // `ignoring`: entry ids about to be retired (a dry run plans the prune before the files are gone).
-  if (existsSync(dir)) for (const f of listEntryFiles(dir)) if (!ignoring?.has(f.replace(/\.md$/, ""))) used.add(sectionOfFile(roots, join(dir, f)));
+  if (existsSync(dir)) for (const f of listEntryFiles(dir)) if (!ignoring?.has(f.replace(/\.md$/, ""))) used.add(sectionOfFile(listed, join(dir, f)));
   const sections = readSections(roots);
   const removed: string[] = [];
   const queue = [...candidates];
@@ -68,7 +69,8 @@ export function removeEmptySection(roots: KbRoots, domain: string, sectionId: st
   const sections = readSections(roots);
   if (!sections.some((s) => String(s.id) === sectionId && String(s.domain) === domain)) return { status: "not_found" };
   const dir = entriesDir(roots, domain);
-  if (existsSync(dir) && listEntryFiles(dir).some((f) => sectionOfFile(roots, join(dir, f)) === sectionId)) return { status: "not_empty", reason: "the section still holds entries" };
+  const listed = readSectionIndex(roots);
+  if (existsSync(dir) && listEntryFiles(dir).some((f) => sectionOfFile(listed, join(dir, f)) === sectionId)) return { status: "not_empty", reason: "the section still holds entries" };
   if (sections.some((s) => String(s.parent) === sectionId)) return { status: "not_empty", reason: "the section still has child sections" };
   const removed = pruneEmptySections(roots, domain, new Set([sectionId]), opts.dryRun);
   return { status: opts.dryRun ? "would_remove" : "removed", removed };
@@ -135,9 +137,10 @@ export function retireEntries(
   const survivors = opts.survivors ?? (named ? [named] : []);
   appendLedger(roots, result.retired.map((r) => ev.entryRetired(r.entryId, opts.reason, survivors)));
   const emptied = new Map<string, Set<string>>();
+  const listed = readSectionIndex(roots);
   for (const r of result.retired) {
     if (!r.hadFile) continue;
-    const sec = sectionOfFile(roots, join(entriesDir(roots, r.domain), `${r.entryId}.md`));
+    const sec = sectionOfFile(listed, join(entriesDir(roots, r.domain), `${r.entryId}.md`));
     if (sec) emptied.set(r.domain, (emptied.get(r.domain) ?? new Set()).add(sec));
   }
   for (const r of result.retired) {

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdirSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { membershipOf, digestMembership, sectionsFile } from "./sections.js";
+import { membershipOf, digestMembership, sectionsFile, scanEntryIds, readSections, syncEntryIds } from "./sections.js";
 import { buildFlatKb } from "./flat-fixture.js";
 import { entriesDir, type KbRoots } from "../shared/index.js";
 
@@ -27,6 +27,24 @@ describe("membershipOf", () => {
     const m = membershipOf(roots, "fit");
     expect(Object.fromEntries(m.map)).toEqual({ a: "s1", b: "s2", legacy: "s2" });
     expect(m.unplaced).toEqual(["lost"]);
+  });
+
+  it("a stale section: line naming a section no longer in the tree resolves as unplaced, not a dangling id", () => {
+    buildFlatKb(roots, { domain: "fit", sections: [{ id: "s1", entries: ["a"] }], withLine: [{ id: "stale", line: "sec-gone" }] });
+    const m = membershipOf(roots, "fit");
+    expect(Object.fromEntries(m.map)).toEqual({ a: "s1" });
+    expect(m.unplaced).toEqual(["stale"]);
+  });
+
+  it("a rescan reports an entry whose only section is gone as unplaced instead of keying it under the missing section", () => {
+    buildFlatKb(roots, { domain: "fit", sections: [{ id: "s1", entries: ["a"] }], withLine: [{ id: "stale", line: "sec-gone" }] });
+    const tree = readSections(roots);
+    const unplaced = new Set<string>();
+    const scan = scanEntryIds(roots, "fit", tree, "listed", undefined, unplaced);
+    expect(Object.fromEntries(scan)).toEqual({ s1: ["a"] });
+    expect([...unplaced]).toEqual(["stale"]);
+    syncEntryIds(roots, tree, ["fit"]);
+    expect(tree[0]!.entryIds).toEqual(["a"]); // nothing is listed under a section that does not exist
   });
 
   it("entry files of a flat KB carry no section: line, and _sections.json stays a bare array", () => {

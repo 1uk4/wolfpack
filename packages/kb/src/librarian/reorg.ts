@@ -9,7 +9,7 @@ import { parseFrontmatter } from "@wolfpack/engine";
 import type { Engine } from "@wolfpack/engine";
 import type { KbRoots } from "../shared/index.js";
 import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
-import { readSections, writeSections, foldSections, syncEntryIds, readSectionIndex, recordEntryMoves } from "./sections.js";
+import { readSections, writeSections, foldSections, syncEntryIds, readSectionIndex, recordEntryMoves, writeDomainMerged } from "./sections.js";
 import { readLedger, appendLedger, foldRegistry } from "./ledger.js";
 import { renderDomainDigest, renderDomainIndex } from "./domains.js";
 import { renderRegistry } from "./registry.js";
@@ -96,13 +96,14 @@ export interface ReorgResult {
 }
 
 /**
- * Membership of entries whose file has no `section:` line (flat entries), as _sections.json lists it. A run moves entries by rewriting lines, so a
- * line always wins; this only answers for a line-less entry. Primed from the tree file at the start of a run (and of repinGroups).
+ * Where a run sees each entry: this run's own moves (movedNow) first, then what _sections.json lists (primed at the start of a run and of
+ * repinGroups), then a legacy `section:` line. Run state: reset when the run ends, however it ends.
  */
 let listedFallback: Map<string, string> = new Map();
 /** Moves made in this run, id to section: the in-memory tree is the working store, a move never rewrites an entry file. */
 let movedNow: Map<string, string> = new Map();
 function primeListed(roots: KbRoots): void { listedFallback = new Map(readSectionIndex(roots)); movedNow = new Map(); }
+function resetRunState(): void { listedFallback = new Map(); movedNow = new Map(); }
 const secOf = (id: string, fields: Record<string, unknown>): string => movedNow.get(id) || listedFallback.get(id) || String(fields.section ?? "");
 /** Write this run's moves to _sections.json (for callers outside a persistDomains run) and forget them. */
 export function flushEntryMoves(roots: KbRoots): void {
@@ -180,7 +181,11 @@ export function repinGroups(roots: KbRoots, domains: string[], dryRun?: boolean)
       moved.push(id);
     }
   }
-  flushEntryMoves(roots);
+  try {
+    flushEntryMoves(roots);
+  } finally {
+    resetRunState();
+  }
   return moved;
 }
 
@@ -291,11 +296,15 @@ export function persistDomains(
   // The snapshot holds every domain. Replace only the domains this run
   // worked on, so a stale in-memory copy of another domain never overwrites
   // that domain's current tree.
-  const own = new Set(domains);
-  const others = readSections(roots).filter((s) => !own.has(s.domain));
-  const mine = sections.filter((s) => own.has(s.domain));
-  syncEntryIds(roots, mine, domains, movedNow); // the run moved entries in memory (movedNow): they win over the listing and any stale line
-  writeSections(roots, [...others, ...mine]);
+  // The file as it is now is the base for membership (a commit that landed after this run read the tree is listed there); the run's own moves
+  // (movedNow) go on top. Merged write rather than a whole-tree overwrite: not every caller is proven to hold the writer lock for the whole run
+  // (a rebuild plans outside it), and the merge costs nothing when it does.
+  for (const domain of new Set(domains)) {
+    const mine = sections.filter((s) => String(s.domain) === domain);
+    const ids = new Set(mine.map((s) => String(s.id)));
+    const moves = [...movedNow].filter(([, to]) => ids.has(to)).map(([id, to]) => ({ id, to }));
+    writeDomainMerged(roots, domain, mine, { reconcile: true, moves, fallbackOthers: sections });
+  }
   movedNow = new Map(); // persisted
   for (const domain of domains) {
     renderDomainDigest(roots, domain);
@@ -492,6 +501,10 @@ function splitCacheFor(opts: ReorgOptions, roots: KbRoots): SplitCache {
 }
 
 async function reorgUnlocked(opts: ReorgOptions): Promise<ReorgResult> {
+  try { return await reorgRun(opts); } finally { resetRunState(); } // a run that throws leaves no moves behind for the next caller
+}
+
+async function reorgRun(opts: ReorgOptions): Promise<ReorgResult> {
   const { engine, roots, notify } = opts;
   const domainsRoot = join(roots.kbBase, "domains");
   if (!existsSync(domainsRoot)) {

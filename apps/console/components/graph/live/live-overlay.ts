@@ -267,7 +267,6 @@ export class LiveOverlay {
 	/** Pill text widths by label (at 11 px), measured once. */
 	private pillW = new Map<string, number>();
 	private pillTheme: { colors: unknown; light: boolean } | null = null;
-	private attached: AttachedRef | null = null;
 	private highlight: OverlayHighlight | null = null;
 	/** KB life (memory pipeline motion): its own pure state, fed by the same events; drawn by kb-life-draw. */
 	private kb = emptyKbLife(Date.now());
@@ -383,11 +382,6 @@ export class LiveOverlay {
 	/** Draw a soft ring on a node / target / wolf (the activity feed's hover). `null` clears it. */
 	setHighlight(h: OverlayHighlight | null): void {
 		this.highlight = h;
-		this.requestFrame();
-	}
-
-	setAttached(ref: AttachedRef | null): void {
-		this.attached = ref;
 		this.requestFrame();
 	}
 
@@ -1347,12 +1341,11 @@ export class LiveOverlay {
 		ctx.lineCap = "butt";
 	}
 
-	/** The name pills under wolf and feature badges: on hover, on the attached thread, and when zoomed in to the leaf label level. Screen-sized (11 px). */
+	/** The name pills under wolf badges: on hover and when zoomed in to the leaf label level. Screen-sized (11 px). */
 	private drawPills(ctx: CanvasRenderingContext2D, host: OverlayHost, items: OverlayItem[], k: number): void {
 		const close = (host.labelZoom?.() ?? 0) >= LABEL_LEVELS[3]!.minZoom;
 		const hk = this.hoverKey;
-		const att = this.attached;
-		if (!close && !hk && !att) return;
+		if (!close && !hk) return;
 		if (!this.pillTheme || this.pillTheme.colors !== host.colors) this.pillTheme = { colors: host.colors, light: !isLightHex(host.colors.hoverText) };
 		const lightSurface = this.pillTheme.light;
 		ctx.save();
@@ -1360,10 +1353,8 @@ export class LiveOverlay {
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
 		for (const it of items) {
-			if (it.kind !== "wolf" && it.kind !== "feature") continue;
-			const hot = hk === it.kind + ":" + it.key || (att !== null && it.kind === "feature" && it.key === threadKey(att.wolf, att.threadId));
-			if (!hot && !close) continue;
-			if (this.privateView && it.kind === "feature") continue; // a hidden label draws no pill at all
+			if (it.kind !== "wolf") continue;
+			if (hk !== "wolf:" + it.key && !close) continue;
 			const raw = this.privateView ? it.wolf : it.label;
 			const text = raw.length > 28 ? raw.slice(0, 27) + "…" : raw;
 			let w = this.pillW.get(text);

@@ -220,6 +220,22 @@ describe("live overlay fade clock", () => {
 		assert.equal(frame(0.1).dot, undefined, "thread dots hide once the wolf is a speck");
 	});
 
+	it("draws the name pill under a wolf badge but none under a feature hub, even zoomed in to the leaf label level", () => {
+		const texts: string[] = [];
+		const rec = new Proxy({}, {
+			get: (_t, p) => (p === "measureText" ? () => ({ width: 1 }) : p === "createRadialGradient" || p === "createLinearGradient" ? () => grad : p === "fillText" ? (t: string) => texts.push(t) : () => undefined),
+			set: () => true,
+		}) as unknown as CanvasRenderingContext2D;
+		const zoomed = { ...host, labelZoom: () => 100 };
+		const feature = { kind: "thread", wolf: "alpha", threadId: "feature-work-wolfpack-abc1234", title: "KB never needs a rebuild" };
+		o.dispatch({ type: "event", event: ev("thread-active", { actor: feature }), now: Date.now() });
+		o.step(1, 0.016, zoomed, 2);
+		assert.ok(o.items(zoomed, 2, 1).some((it) => it.kind === "feature"), "the feature hub is on the overlay");
+		o.draw(rec, zoomed, 2, 1);
+		assert.ok(texts.includes("alpha"), `wolf pill drawn: ${texts}`);
+		assert.deepEqual(texts.filter((t) => t.startsWith("KB never")), []);
+	});
+
 	it("a finished subagent is half faded 7.5 s after it finished when the renderer passes its monotonic clock to draw", () => {
 		const mono = 123_456;
 		o.dispatch({ type: "event", event: ev("thread-active", { actor: th("ts") }), now: Date.now() });

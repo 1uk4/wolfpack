@@ -31,6 +31,8 @@ One work item is one unit of work: initiative, feature, task, issue, spike or id
 **Add or fix:**
 - created and updated become full timestamps (day-only today).
 - updated also bumps on content writes (body and section edits).
+- Each item carries a `revision` (a counter bumped on every write, content and field alike, Record appends included). It is the `If-Match` value (`06-contract.md` §1). Today's ETag hashes the body only. New in F4/F7.
+- The `.md` frontmatter stays as a derived, read-only copy of the Record and ledger (owner decision). The ledger is the only source of truth.
 - area gets a PATCH op (it has an event but no op today).
 - The ID regex forbids hyphens in the workspace name, but the registry allows them. Fix this in workspace naming.
 
@@ -74,7 +76,8 @@ Rules:
 - A line whose ids are already present is skipped.
 - The Record closes when the item is archived.
 - `task_note` becomes a Record line of kind change.
-- Old notes are migrated into the Record.
+- Old notes are migrated into the Record. The fold ignores the old `task_note` events, and the next ledger compaction rewrites them as Record lines (owner decision).
+- The dedupe key for "ids already present" is the item's own Record: a line is skipped only when all its ids are already present in that Record (checked in F7).
 
 ## 4. Inbox and links
 
@@ -97,17 +100,17 @@ Two ideas, kept apart:
 
 Consequences:
 - The holder and `boundBy` are dropped. Nothing is folded into a third field.
-- **Start is assignee-only.** It moves approved to in_build. Anyone else files a request. Today's claim silently assigns the claimant and bypasses the reassign gate; that ends.
+- **Start is assignee-only.** It moves the item from a ready-phase stage to an active-phase stage (today approved to in_build; code reads phases, not names). Anyone else files a request. Today's claim silently assigns the claimant and bypasses the reassign gate; that ends.
 - **Focus (bind)** is thread state. It is not stored on the item and not a file. It is the source of the live wolf.
 - Binding to someone else's item is read-only. Appending to its Record needs the assignee.
 - The hub refuses writes from a non-assignee per the gates.
 - The old inheritance check is redundant: assigning an item cascades to its children.
 
-Migration: ignore old `work.bound` and `work.unbound` events and drop the field. `boundBy` is polluted: a bind from outside the hub can displace a claim today (last writer wins). It only gated claim, unclaim, retire and wolf deletion, so dropping it is safe.
+Migration: the fold ignores old `work.bound` and `work.unbound` events and drops the field; the next compaction rewrites the ledger without them (owner decision). Import (`work-import.ts`) keeps reading them until then. `boundBy` is polluted: a bind from outside the hub can displace a claim today (last writer wins). It only gated claim, unclaim, retire and wolf deletion, so dropping it is safe.
 
 ## 6. Mixed batch edits
 
-One batch may mix content ops (body, sections, Record) and field ops (stage, assignee, schedule, links). Today `recordAppend` cannot be mixed with ledger ops. The batch applies in one short write and is not copied to a scratch directory.
+One batch may mix content ops (body, sections, Record) and field ops (stage, assignee, schedule, links). Today `recordAppend` cannot be mixed with ledger ops. The batch applies in one short write and is not copied to a scratch directory. Today the scratch copy gives a batch of two or more ops its all-or-nothing behaviour (`applyOps`); F7 must replace it with an atomic ledger append of the whole batch, validated first.
 
 ## 7. Tools, routes and CLI
 
@@ -130,18 +133,19 @@ Notes:
 
 ## 8. Broken today
 
-- WORK_KINDS is defined twice. The protocol schema is loose and the kb one is strict.
-- LOG_FULL is documented as 409 but throws invalid_request.
+- WORK_KINDS is defined twice. The protocol copy (`protocol/src/work-writes.ts`) is a loose array on return and strict only on the create body; the strict `z.enum` copy is in `engine/src/config/vocab.ts` (kb imports it). F1 deletes both.
+- LOG_FULL throws `invalid_request` with `code: LOG_FULL` inside hubd. The proxy already maps it to 409, so only the internal error class is wrong. A second `LOG_FULL` lives in `memory/src/work-log.ts`.
+- The done-stage set is hardcoded in at least 13 places, and five of them disagree (some omit `live` or `archived`). F1 adds one phase-based "is done" helper that all adopt.
 - Body and section writes do not bump `updated` or emit an event.
-- A batch PATCH copies the whole ledger and the work directory to a scratch dir. This is costly on a 1 CPU host.
+- A batch PATCH of two or more ops (or one cascading assign) copies the whole ledger file and one workspace's `work/` directory to a scratch dir. This is costly on a 1 CPU host. Content-only batches and single ops skip the copy.
 - `mapWorkError` matches error messages by regex.
 - `recordAppend` cannot be mixed with ledger ops.
-- Claim and assign both set the assignee. The assign gate is enforced in three places.
+- Claim and assign both set the assignee. The assign gate is enforced in two places (`work-proxy.ts`), and claim bypasses it (`claimItem`).
 - The loose-item-for-self rule lives in `work-proxy.ts`.
 - The Inbox is a fake item.
-- Three state loaders: merged .md and ledger, cached ledger-only, and `loadWorkState` for writes. Reads use the cached state and writes the loaded one. The .md frontmatter is a second source of truth.
-- `etagOfItem` hashes the body only. It may miss stage changes (unverified).
-- Idempotency keys expire after 7 days and are not exported.
+- Two state loaders: `loadMergedWorkState` (hubd, merges `.md` and ledger, used by reads) and `loadWorkState` (kb, ledger only, used by writes). The .md frontmatter is a second source of truth; it becomes a derived read-only copy (section 1).
+- `etagOfItem` hashes the body only, so a stage-only change does not alter it (verified).
+- Idempotency keys expire after 7 days (a fixed constant) and are not exported.
 
 ## 9. Decisions
 
@@ -154,4 +158,21 @@ Settled by the owner on 2026-11-30:
 5. Gates for assign, archive and graduate are owner-only.
 6. Record caps are editable workspace settings with a per-kind override. Today's numbers are only defaults.
 
-Not read yet: `kb/schema/work.ts` in full, `protocol/work-writes.ts`, and the work reads, state, approvals and idempotency code. Verify them before building the contract.
+Code that deletes with this step: `@wolfpack/work-server` and `packages/agent` go in F18, after the extension test fixture moves (owner decision; `06-contract.md` §7).
+
+## Verified against code
+
+Date: 2026-12-01. Report: `verify/02.md`. Fold-in: work-wolfpack-RdH8wNG.
+
+What changed in this fold-in:
+- §8 corrected: strict kinds copy is in `engine/src/config/vocab.ts`; LOG_FULL is 409 at the proxy; two state loaders, not three; the assign gate is in two places; `etagOfItem` gap verified; batch scratch copy is conditional.
+- Added the per-item `revision` (the `If-Match` value) and the derived read-only frontmatter copy.
+- Old `work.bound`/`work.unbound`/note events: ignored by the fold, rewritten at the next compaction.
+- Start is phrased by phase, not stage names; the claim-bypasses-the-gate behaviour change is called out.
+- `work-server` and `packages/agent` deletion pinned to F18; done-stage helper added to F1.
+
+Open for the build:
+- What gives a mixed batch of two or more ops its all-or-nothing behaviour once the scratch copy goes (F7).
+- Whether a person (the owner) can be an assignee, for "retire a wolf reassigns to the owner" in 03 (F5, F7).
+- Whether a cancelled item's Record stays open, and the inbox rule for top-level initiatives (F7, F6).
+- Exact `task_*` schemas and `scheduledFor` callers, not traced (F14, F7).

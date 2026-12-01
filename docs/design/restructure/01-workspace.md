@@ -115,7 +115,7 @@ The summary runs on the hub. This moves the distiller: today the model call is o
 
 - Workspace (hub): name, title, adapter {kind, config}, standards, roles, gates, created.
 - WorkItem: `domain` becomes `workspace`. `boundBy` is dropped (owner decision, 02 §9.1), and there is no holder: the assignee is the intended wolf, and the live wolf is derived from focus (see `02-work-item.md`). `nodeType` leaves the API. The body (plan, notes, Record) becomes a sub-resource. The log is capped.
-- A new neutral `@wolfpack/work` package (the name used by F1 in `14-plan.md`) owns WorkItem, WorkEvent and Stage. kb, protocol and hubd import it. The wire uses the strict schema with no passthrough. Stage and kind values are strings, validated per workspace.
+- A new neutral `@wolfpack/work` package (the name used by F1a in `14-plan.md`) owns WorkItem, WorkEvent and Stage. kb, protocol and hubd import it. The wire uses the strict schema with no passthrough. Stage and kind values are strings, validated per workspace.
 
 ## Routes: old to new
 
@@ -218,10 +218,11 @@ What changed in this fold-in:
 - Workspace root, autosquash and merge style move into `adapter.config`, `wolf.yaml` read as fallback for one release; hub copy strips path keys.
 - Graduation: stated that the distiller moves from the wolf to the hub, the `graduation` tier and `assignee_busy` are new, wolf routes and their proxies are deleted in F18.
 - Marked workspace.yaml, adapters and capabilities as new in F6; noted the standards loader and git callers to adapt.
+- Builds-in lines updated to split features.
 
 Open for the build:
 - Landing route for workspace-level and pack-scope observations (F7).
 - Hub-to-machine link command for `flush: true` (F7).
 - Classifier: model call or heuristic, and the guard values (F13).
-- Package name `@wolfpack/work` (F1 plan wording) versus `@wolfpack/core` (a 14-plan fold-in row); to settle in 14-plan (F1).
+- Package name settled: `@wolfpack/work` (F1a in `14-plan.md`); `@wolfpack/core` only shrinks.
 - The role-to-permission table (F6).

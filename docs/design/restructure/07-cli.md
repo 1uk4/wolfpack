@@ -41,7 +41,7 @@ The CLI is a thin client of the `/v1` API (step 6). One tool, one grammar.
 | 8 | machine_offline |
 | 9 | upgrade_required |
 
-Code 9 is a 426 `version_mismatch` response to the `X-Protocol-Version` header (step 6). Code 5 covers the 412 `precondition_failed` on a stale `If-Match`. Code 8 has no matching error code in step 6 today: `machine_offline` is added in F1, and whether a CLI verb that reaches a machine waits, queues or fails fast with 8 is open (F2, F12). Only 0 and 1 exist today.
+Code 9 is a 426 `version_mismatch` response to the `X-Protocol-Version` header (step 6). Code 5 covers the 412 `precondition_failed` on a stale `If-Match`. Code 8 has no matching error code in step 6 today: `machine_offline` is added in F1b, and whether a CLI verb that reaches a machine waits, queues or fails fast with 8 is open (F2, F12). Only 0 and 1 exist today.
 
 - **Wolf tools:** the `task_*` tools become thin wrappers over the SDK. A wolf can do what the CLI can within the scope of its own per-wolf, per-machine token (step 6); wolf tokens do not gain owner-only actions such as approving a gate.
 
@@ -59,7 +59,7 @@ Code 9 is a 426 `version_mismatch` response to the `X-Protocol-Version` header (
 - **hub service:** `install`, `start`, `stop`, `status`, `logs`, `uninstall`. It must be cross-platform (launchd on a Mac, systemd on Linux) and must not depend on scripts from a checkout. Today `stack.mjs` is launchd-only, so the Linux side is new code in F3.
 - **Others:**
   - `presence show`
-  - `kb search|show|graph|commit|activity|rebuild`: ahead of the contract until F8 and F9 add the hub kb routes (today only `GET /v1/kb/activity` is known). Today `kb` is `status|reorg|rebuild|sweep|flatten` over SSH, and the `kb` CLI cannot be deleted until the hub kb route exists (F8).
+  - `kb search|show|graph|commit|activity|rebuild`: ahead of the contract until F8 and F9a add the hub kb routes (today only `GET /v1/kb/activity` is known). Today `kb` is `status|reorg|rebuild|sweep|flatten` over SSH, and the `kb` CLI cannot be deleted until the hub kb route exists (F8).
   - `memory status|tree|topic|observations|consolidate|promote|contribute`
   - `usage show|by|context`
   - `events tail`
@@ -87,7 +87,7 @@ Read since the first draft: `stack`, `dev-stack` and `preview` are thin wrappers
 
 **Per-host agent.** Today's per-host agent (`cli/src/agent-client.ts`, plain HTTP with `X-API-Key` for `list`, `status`, `logs` and `restart`) stays behind SDK methods until the machine channel carries logs, as described in `03-pack.md` (section 4, per-host agent). The CLI verbs `wolf ls`, `wolf restart`, `machine logs` call SDK methods, and the SDK picks the agent path or the machine command. It goes away when logs move to the channel (F12). The SDK gains `status` and `logs` (with follow) in F2.
 
-**The `hubd` and `wolfpack-kb` binaries.** Their verbs fold into `wolfpack`: `hubd serve` and `dev` become `hub service`, `pair` and `tokens` become `device`, and `export`, `import` and the work and kb maintenance verbs (`work-orphans`, `work-import`, `kb-backfill`, `kb-retire`, `rebuild`) become hub maintenance commands. The `wolfpack-kb` verbs fold into `wolfpack kb` once the hub kb routes exist (F8, F9); until then the binary stays. The exact verb names for the maintenance commands, and whether `work doctor` checks stay client-side, are open for F3.
+**The `hubd` and `wolfpack-kb` binaries.** Their verbs fold into `wolfpack`: `hubd serve` and `dev` become `hub service`, `pair` and `tokens` become `device`, and `export`, `import` and the work and kb maintenance verbs (`work-orphans`, `work-import`, `kb-backfill`, `kb-retire`, `rebuild`) become hub maintenance commands. The `wolfpack-kb` verbs fold into `wolfpack kb` once the hub kb routes exist (F8, F9b); until then the binary stays. The exact verb names for the maintenance commands, and whether `work doctor` checks stay client-side, are open for F3.
 
 ## 5. Workspace commands
 
@@ -153,12 +153,13 @@ What changed in this fold-in:
 - `--profile` (worker or assistant) is renamed `--kind`; the global `--profile` is the CLI profile; `--host` goes away for a positional machine. Parser, `process.exit` (19 files), `NO_COLOR` and exit-code claims are marked as today versus new in F3.
 - `mesh` removal is tied to the syncthing role, its test and the infra docs. The direct SSH sites are listed as F3 work. The `kb` CLI waits for the hub kb route (F8).
 - The `hubd` and `wolfpack-kb` binaries have a stated fate (fold into `wolfpack`). `X-Protocol-Version` and `version_mismatch` wording is kept in the exit codes.
+- Builds-in lines updated to split features.
 
 Open for the build:
 - Exact names of the hub maintenance verbs, and where `work doctor` checks live (F3).
 - Who runs the `machine add` bootstrap on the new machine, and how `wolf add` provisions a remote wolf without SSH or the agent (F3, F5, F12).
-- Whether machine-reaching verbs wait, queue or fail fast with code 8, and the `machine_offline` error code (F1, F12).
+- Whether machine-reaching verbs wait, queue or fail fast with code 8, and the `machine_offline` error code (F1b, F12).
 - Where the `run` trust hash lives, and the card that prompts a wolf-side run (F3).
 - Token order: `WOLFPACK_TOKEN` is above the systemd credential in section 6 while the cloud-wolf text prefers the credential (F3).
-- The `kb` and `memory` verbs need hub routes that 08 and 09 own (F8, F9).
+- The `kb` and `memory` verbs need hub routes that 08 and 09 own (F8, F9a).
 - Rewriting or deleting the 17 CLI test files that pin today's verbs (F3).

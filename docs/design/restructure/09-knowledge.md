@@ -65,7 +65,7 @@ Both are shipped (sweep placement and landing splits, `_sections.json` membershi
 
 ## 5. Write path from a Contribution
 
-1. The contribution must come from a wolf with a role in its workspace. Today the route checks the wolf against the token's host, not a role; where the role check runs (route or curator intake) is decided in F8 with F1's role table.
+1. The contribution must come from a wolf with a role in its workspace. Today the route checks the wolf against the token's host, not a role; where the role check runs (route or curator intake) is decided in F8 with F1b's role table.
 2. The curator processes it.
 3. The store commits it through the writer queue and emits `kb.changed`.
 
@@ -154,9 +154,10 @@ What changed in this fold-in:
 - The write hazard is restated: the hub path is already queued; the gap is the wolf-side tools and CLI. The four librarian write tools are removed in F8 (owner answer), and the queue's allowed paths widen (sections file, ledger, `versions/`) so decision 7 holds.
 - Entries carry no `section` (owner answer); `_sections.json` is the only source. Both fold-in items are marked shipped.
 - Marked new in F8: `POST /v1/kb/search` (`match` stays), the plan and settings routes, `knowledge.enabled`, owner management routes with actor and reason, the restore verb, retired-but-searchable storage. The curator is off by default today, so a deploy note is added. The crawl contributions path is added to section 5.
+- Builds-in lines updated to split features.
 
 Open for the build:
-- Where the role check of section 5 runs (route or curator intake), and what happens to a contribution from a wolf that lost its role before the sweep (F8, F1).
+- Where the role check of section 5 runs (route or curator intake), and what happens to a contribution from a wolf that lost its role before the sweep (F8, F1b).
 - What a receipt carries back (create, merge or reject), so "Memory retires the topic" does not close on a rejection (F8, F9b).
 - What graduation does when `knowledge.enabled` is off (F8, F9d).
 - How a store maps to workspaces, since the entry has `domain` today (F8, F6).

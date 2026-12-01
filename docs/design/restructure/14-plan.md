@@ -139,7 +139,7 @@ After the cutover (no features yet): usage views and the plugin system (section 
 - **Lane:** A. **Phase:** 0 Foundations.
 - **Tasks:**
   - body hash in the idempotency record (a format change), a 7-day editable setting, and `hubd export` carries the keys;
-  - SSE `types` and `workspace` filters, per-scope filtering and `reset`;
+  - SSE `types` and `workspace` filters, per-scope filtering and keep the SSE event name `resync` (settled 2026-12-01, doc 06);
   - per-item revision over more than the body (`work-reads.ts:183`);
   - widen the existing contributions outbox rather than adding a second queue: work, Record and activity types, one directory, one id scheme, enqueue-time order, a type field;
   - hub-raised conflict card on replay; `stale_revision` only if replay needs it;
@@ -172,7 +172,7 @@ After the cutover (no features yet): usage views and the plugin system (section 
   - the workspace shape on the hub; `workspace.yaml` takes root, autosquash and merge style, with `wolf.yaml` as a fallback for one release;
   - roles block in `workspace.yaml` is derived output of `pack.yaml`; role-to-permission table;
   - the stage-transition table (today `stageWork` is any to any);
-  - route `/hold` through the assign gate (replaces the `claimItem` bypass);
+  - `/hold` with assignee-only start and no `boundBy` (settled 2026-12-01, doc 02 §9); route it through the assign gate, replacing today's `claimItem` bypass;
   - rewrite `placementError`, `assertAdvanceable`, `readyToGraduate`, `canGraduate`, `syncFeatureStage` and `dependencyError` on roles and phases;
   - complete phase set and the ship roll-up for two nesting levels; initiative with only loose units;
   - archived stage→flag migration (`archived=true`, stage from the event log, `shipped` fallback);
@@ -192,7 +192,7 @@ After the cutover (no features yet): usage views and the plugin system (section 
   - per-item revision and the hub conflict card on replay;
   - migrate `boundBy`, `log` and `container` out of existing ledgers (`work-import.ts`); old `work.bound`, `work.unbound` and notes are ignored and rewritten at next compaction;
   - handle the second Work API in `work-server` and `agent`; fix console and desktop callers; widen done-when to memory, kb, cli, agent;
-  - one Record stream with editable caps; `/hold` (a behaviour change versus claim);
+  - one Record stream with editable caps; `/hold` with assignee-only start and no `boundBy` (settled 2026-12-01, doc 02 §9); `claimItem` is today's code and is replaced here;
   - requests, approve and reject (`hub-approvals.ts`); `archived` event or `work.changed` reason;
   - typed `work.*` events and the `work.graduation-requested` emitter;
   - the observation landing route plus `flush` (hub-to-machine link command);
@@ -337,7 +337,7 @@ After the cutover (no features yet): usage views and the plugin system (section 
 - **Tasks:**
   - `./browser` SDK entry, `pair(code)`, a token store, revoke handler;
   - prefs helpers and `/v1/prefs` with one key per concern and a device cache;
-  - one SSE hub with `Last-Event-ID` and reset; hash router;
+  - one SSE hub with `Last-Event-ID` and `resync`; hash router;
   - static export with an old-path redirect table;
   - the `src/systems/<name>` layout plus a lint rule;
   - a service worker, offline banner and "as of" snapshots;
@@ -436,7 +436,7 @@ Stages read from the Work API on 2026-12-01. "Not verifiable" means no report to
   - Archived items get `archived=true`, with the stage from the event log (`shipped` fallback).
   - Revisions are derived by replay.
 - **Dens:** topics move to `den/<workspace>/topics`, `den/pack` and `den/inbox`. Untagged topics go to the inbox. Nothing is deleted. Reuse the existing den migration tool.
-- **KB:** stays as it is. The mirror resyncs via reset.
+- **KB:** stays as it is. The mirror resyncs via `resync`.
 - **Config:** a one-time generator builds `pack.yaml` from `registry.json` and `domains.yaml`, a one-shot importer that keeps the originals until F18 deletes `registry.json`.
 - **Usage:** the new fields are optional, so old rows stay valid.
 - **Console `data/`:** exported once, then deleted.

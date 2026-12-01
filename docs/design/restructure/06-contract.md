@@ -2,7 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
-**Builds in:** F1, F2, F4, F5, F18. See [14-plan.md](14-plan.md).
+**Builds in:** F1b, F1c, F2, F4, F5, F18. See [14-plan.md](14-plan.md).
 
 See 13-console.md § Hub-optional: the outbox with `Idempotency-Key`, signed device tokens and a per-item revision.
 
@@ -15,7 +15,7 @@ The CLI, the console and the wolves all use this one API. The same routes run in
 **Versioning**
 - Everything is under `/v1`, except `/healthz`. The pairing route moves to `/v1/pair`.
 - Headers: `X-Protocol-Version` (kept: it is today's name, `routes.ts:74`) and a new `X-Wolfpack-Client`.
-- A client whose version does not match gets `426 version_mismatch` (today's code and status, kept). Today an absent header is accepted and there is no minimum-version rule; the minimum is a new hub setting in F1 (owner decision: keep the names).
+- A client whose version does not match gets `426 version_mismatch` (today's code and status, kept). Today an absent header is accepted and there is no minimum-version rule; the minimum is a new hub setting in F1b (owner decision: keep the names).
 - `LINK_PROTOCOL_VERSION` (`protocol/src/link.ts`) is a separate version for the machine link. It stays and is checked in the link hello.
 - Breaking changes go to `/v2`.
 
@@ -43,20 +43,20 @@ The CLI, the console and the wolves all use this one API. The same routes run in
 | 503 | machine_offline |
 | 504 | machine_timeout |
 
-`holder_busy` is dropped (it never existed in code; today's claim conflict is a plain 409). `assignee_busy` is new. `stale_revision` is dropped: a stale `If-Match` is 412, unless the outbox replay (13) shows it needs its own code. Today's `ERROR_HTTP_STATUS` has more 409 codes (`busy`, `thread_closed`, `preview_stale`) that stay. `/v1/workapi` uses a different `{error}` body until F18. The code and status changes go in the F1 compat table.
+`holder_busy` is dropped (it never existed in code; today's claim conflict is a plain 409). `assignee_busy` is new. `stale_revision` is dropped: a stale `If-Match` is 412, unless the outbox replay (13) shows it needs its own code. Today's `ERROR_HTTP_STATUS` has more 409 codes (`busy`, `thread_closed`, `preview_stale`) that stay. `/v1/workapi` uses a different `{error}` body until F18. The code and status changes go in the F1b compat table.
 
 **ETag**
 - The ETag is the revision, not a hash of the body. This fixes `etagOfItem`, which hashes the body only.
 - Writes need `If-Match`. A mismatch returns 412 `precondition_failed` at cutover. Today it is 409 `conflict` with `details.etag` (`work-reads.ts`); the 409 drops at cutover (owner decision; no alias window).
 - The per-item `revision` (02 §1) is the `If-Match` value.
-- Single resources support 304. A collection has no single revision, so a list ETag is a hash of its page (rule fixed in F1).
+- Single resources support 304. A collection has no single revision, so a list ETag is a hash of its page (rule fixed in F1b).
 
 **Idempotency**
 - An `Idempotency-Key` on every POST and on batch.
 - Keys are kept 7 days. The period is an editable setting.
 - The same key with a different body returns 422 `idempotency_mismatch`. New in F4: today the store (per token, 7 days, work-proxy writes only) returns the first answer with no body hash, and `hubd export` skips it. F4 generalises that store and adds the body hash, the editable period and export.
 
-**Pagination:** `limit` plus `cursor`, returning `{items, next}`. Default 100, maximum 500. New in F1: no hub list route paginates today.
+**Pagination:** `limit` plus `cursor`, returning `{items, next}`. Default 100, maximum 500. New in F1b: no hub list route paginates today.
 
 **SSE**
 - One stream: `GET /v1/events?types&workspace`, with `Last-Event-ID` resume. Resume and the 1000-event replay buffer exist today; the `types` and `workspace` filters are new in F4.
@@ -65,7 +65,7 @@ The CLI, the console and the wolves all use this one API. The same routes run in
 
 **Batch PATCH `/v1/work`**
 - At most 50 ops, all or nothing (the workspace decision).
-- Each op carries its own `if_match`. New shape in F1/F7: today it is `PATCH /v1/work/:id` with `{ops}` on one item and `If-Match` as a request header.
+- Each op carries its own `if_match`. New shape in F1b/F7: today it is `PATCH /v1/work/:id` with `{ops}` on one item and `If-Match` as a request header.
 - A batch may mix content and field ops (step 2).
 
 ## 2. Names, resolved
@@ -164,14 +164,15 @@ Date: 2026-12-01. Report: `verify/06.md`. Fold-in: work-wolfpack-RdH8wNG.
 What changed in this fold-in:
 - If-Match mismatch is 412 at cutover, with a note that 409 is today's code; `stale_revision` dropped; `holder_busy` note corrected.
 - Kept today's names: `X-Protocol-Version`, `version_mismatch` (426) and SSE `resync`. `X-Wolfpack-Client` marked new.
-- Marked as new (F1, F4, F5): pagination, SSE filters, per-wolf tokens, body-hash idempotency (`idempotency_mismatch`), cross-item batch PATCH, `/v1/pack`, `/v1/presence`.
+- Marked as new (F1b, F4, F5): pagination, SSE filters, per-wolf tokens, body-hash idempotency (`idempotency_mismatch`), cross-item batch PATCH, `/v1/pack`, `/v1/presence`.
 - `/hold` tied to 02's settled decision (no `boundBy`; `claimItem` replaced in F7).
 - `work-server` is live and deleted with `packages/agent` in F18; host-scoped worker tokens accepted until F18; token-signing key in `pack.yaml`; outbox referenced as workerd-owned.
+- Builds-in lines updated to split features.
 
 Open for the build:
 - Which scope the phone console carries (device or owner), so the owner can approve from a phone (F5).
-- Per-scope event filter rule and the list-ETag rule (F4, F1).
+- Per-scope event filter rule and the list-ETag rule (F4, F1b).
 - Link frame shape, `machine_timeout` and stream multiplexing over `/v1/link` (F12, F15).
 - Whether the outbox replay needs a code besides 412 (F4).
-- Minimum-version setting and `X-Wolfpack-Client` parse rule (F1).
+- Minimum-version setting and `X-Wolfpack-Client` parse rule (F1b).
 - `deploy-release.sh` probe of `/healthz` and the `work.bound` ledger compat (F18).

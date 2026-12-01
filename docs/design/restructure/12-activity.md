@@ -89,7 +89,7 @@ Settled by the owner on 2026-11-30:
 ## 4. Unread
 
 Check these at build time:
-- how a new persisted verb is versioned: older hubs drop unknown verbs per event (`ACTIVITY_VERBS`), so a bump rule is needed (F1, F11).
+- how a new persisted verb is versioned: older hubs drop unknown verbs per event (`ACTIVITY_VERBS`), so a bump rule is needed (F1b, F11).
 
 ## Verified against code
 
@@ -100,6 +100,7 @@ What changed in this fold-in:
 - Worker visibility is marked new (workers get 403 on all activity routes today); `curate-start`/`curate-done` persist in `activity.jsonl`.
 - `ingest()` is synchronous with no dedupe: the append-then-publish rework, client-generated ids and the dedupe key (record `id`) are marked new in F11/F12.
 - The outbox is stated as one widened workerd-owned queue; step 13 owns it, with no circular reference. The unread items are closed: memory frames in `protocol/src/schemas.ts` mapped by `activity-memory.ts`; `kb-revisions` is a file-sync log, not history.
+- Builds-in lines updated to split features.
 
 Open for the build:
 - Owner-event emitter: console post for "answered" (F13, F11).

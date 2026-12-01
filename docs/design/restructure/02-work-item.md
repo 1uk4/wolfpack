@@ -2,7 +2,7 @@
 
 **Status:** draft settled. Design only. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
-**Builds in:** F1, F4, F7, F14. See [14-plan.md](14-plan.md).
+**Builds in:** F1a, F4, F7, F14. See [14-plan.md](14-plan.md).
 
 See 13-console.md § Hub-optional: a per-item revision and a local work copy.
 
@@ -133,9 +133,9 @@ Notes:
 
 ## 8. Broken today
 
-- WORK_KINDS is defined twice. The protocol copy (`protocol/src/work-writes.ts`) is a loose array on return and strict only on the create body; the strict `z.enum` copy is in `engine/src/config/vocab.ts` (kb imports it). F1 deletes both.
+- WORK_KINDS is defined twice. The protocol copy (`protocol/src/work-writes.ts`) is a loose array on return and strict only on the create body; the strict `z.enum` copy is in `engine/src/config/vocab.ts` (kb imports it). F1a deletes both.
 - LOG_FULL throws `invalid_request` with `code: LOG_FULL` inside hubd. The proxy already maps it to 409, so only the internal error class is wrong. A second `LOG_FULL` lives in `memory/src/work-log.ts`.
-- The done-stage set is hardcoded in at least 13 places, and five of them disagree (some omit `live` or `archived`). F1 adds one phase-based "is done" helper that all adopt.
+- The done-stage set is hardcoded in at least 13 places, and five of them disagree (some omit `live` or `archived`). F1a adds one phase-based "is done" helper that all adopt.
 - Body and section writes do not bump `updated` or emit an event.
 - A batch PATCH of two or more ops (or one cascading assign) copies the whole ledger file and one workspace's `work/` directory to a scratch dir. This is costly on a 1 CPU host. Content-only batches and single ops skip the copy.
 - `mapWorkError` matches error messages by regex.
@@ -169,7 +169,8 @@ What changed in this fold-in:
 - Added the per-item `revision` (the `If-Match` value) and the derived read-only frontmatter copy.
 - Old `work.bound`/`work.unbound`/note events: ignored by the fold, rewritten at the next compaction.
 - Start is phrased by phase, not stage names; the claim-bypasses-the-gate behaviour change is called out.
-- `work-server` and `packages/agent` deletion pinned to F18; done-stage helper added to F1.
+- `work-server` and `packages/agent` deletion pinned to F18; done-stage helper added to F1a.
+- Builds-in lines updated to split features.
 
 Open for the build:
 - What gives a mixed batch of two or more ops its all-or-nothing behaviour once the scratch copy goes (F7).

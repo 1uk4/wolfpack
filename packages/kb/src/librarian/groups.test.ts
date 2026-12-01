@@ -11,7 +11,7 @@ import type { Engine } from "@wolfpack/engine";
 import { anchorIndex, groupDateOf, groupMembers, groupOf } from "./anchors.js";
 import { syncDelivered } from "./groups.js";
 import { buildEntryVectors } from "./embed.js";
-import { reorg, repinGroups, readSectionCounts } from "./reorg.js";
+import { reorg, repinGroups, readSectionCounts, writeEntrySection } from "./reorg.js";
 import { renderDomainDigest, renderDomainIndex, orderGroups } from "./domains.js";
 import { writeSections, readSectionIndex } from "./sections.js";
 import { drainInbox } from "./intake.js";
@@ -109,6 +109,17 @@ describe("entry groups", () => {
   });
 
   describe("syncDelivered: robustness", () => {
+    it("flushes only its own moves: a move left behind by an earlier run that threw is not written to the tree", () => {
+      write("kb-wp-AAAAAAA", { anchor: "fa", group: KEY, groupDate: "2026-10-14", section: "sec-wp-aaaaaa" });
+      write("kb-wp-STALE01", { section: "sec-wp-aaaaaa" });
+      write(HOLDER, { anchor: KEY, section: "sec-wp-hhhhhh" });
+      writeSections(roots, [sec("sec-wp-aaaaaa", 2, ["kb-wp-AAAAAAA", "kb-wp-STALE01"]), sec("sec-wp-hhhhhh", 1, [HOLDER])]);
+      writeEntrySection(dir(), "kb-wp-STALE01", "sec-wp-hhhhhh"); // what a run that died before persisting leaves in memory
+      syncDelivered(roots, "wp", KEY);
+      expect(readSectionIndex(roots).get("kb-wp-AAAAAAA")).toBe("sec-wp-hhhhhh");
+      expect(readSectionIndex(roots).get("kb-wp-STALE01")).toBe("sec-wp-aaaaaa");
+    });
+
     it("a holder body with $$ and $& survives the rewrite untouched", () => {
       write(HOLDER, { anchor: KEY, body: "## How\n\ncosts $$5 and $& more, $` and $'.\n\n## History\n\n- 2026-10-01: made." });
       write("kb-wp-AAAAAAA", { title: "Period A", anchor: "fa", group: KEY, groupDate: "2026-10-14" });

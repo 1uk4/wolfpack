@@ -41,6 +41,7 @@ import { engineNamer, type Namer } from "./rebuild.js";
 import { enginePartitioner, fileSplitCache, type Partitioner, type SplitCache } from "./llm-split.js";
 import { splitOneSection } from "./sweep-split.js";
 import { placeUnplaced } from "./sweep-unplaced.js";
+import { stripSectionLines } from "./sweep-strip.js";
 import { ancestorRepairEnabled, repairAncestorsAfterSweep } from "./sweep-ancestors.js";
 import { produceEntry, produceVerbatim, type ProduceEntryInput } from "./produce.js";
 import { type VerbatimResult } from "./produce-verbatim.js";
@@ -433,6 +434,12 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       }
     } catch (err) {
       ctx.notify?.(`sweep: placing unplaced entries failed (next tick retries): ${cleanError(err)}`);
+    }
+    // Strip the legacy section: line once every entry is listed (bounded chunk, backed up, verified).
+    try {
+      await stripSectionLines({ roots, writer: w, notify: ctx.notify });
+    } catch (err) {
+      ctx.notify?.(`sweep: section: line strip failed (next tick retries): ${cleanError(err)}`);
     }
     const r = await backlog();
     if (r.splitDomain) {

@@ -1,0 +1,109 @@
+/**
+ * sweep-strip — the idle tick removes the `section:` frontmatter line from entry files, once `_sections.json` lists every entry of the
+ * domain (membership is then the only record of the tree). Each file is copied into a per-run backup dir first, the write goes through
+ * the sweep writer (the hub's locked commit path), and the result is verified: exactly the original minus that one line, else the
+ * original is written back and the pass stops. A bounded chunk per tick; a domain with no line left, or with an unlisted entry, costs
+ * one cached scan and touches nothing.
+ *
+ * Backups: <denLocal>/section-line-backup/<run id>/<domain>__<entry id>.md (+ `-N` before .md on a name collision), with STRIP-BACKUP.json
+ * written first. The run id is the UTC timestamp (`-N` appended when the directory exists).
+ */
+import { copyFileSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { KbRoots } from "../shared/index.js";
+import { entriesDir } from "../shared/index.js";
+import { readSectionIndex } from "./sections.js";
+import { listEntryFiles, readEntryCached } from "./entry-cache.js";
+import type { SweepWriter } from "./sweep-writer.js";
+
+export const STRIP_BACKUP_DIR = "section-line-backup";
+export const STRIP_MARKER = "STRIP-BACKUP.json";
+export const STRIP_PER_TICK = 20;
+
+export interface StripDeps {
+  roots: KbRoots;
+  writer: Pick<SweepWriter, "patchEntry" | "gitCommit">;
+  notify?: (msg: string) => void;
+  limit?: number;
+  /** Run id (UTC timestamp, file-name safe); injectable for tests. */
+  now?: () => string;
+}
+
+/** The text without its single frontmatter `section:` line, or null when there is not exactly one. */
+function withoutSectionLine(text: string): string | null {
+  if (!text.startsWith("---\n")) return null;
+  const end = text.indexOf("\n---", 4);
+  if (end < 0) return null;
+  const lines = text.slice(0, end + 1).split("\n"); // frontmatter lines (+ trailing "")
+  const at = lines.map((l, i) => (/^section:/.test(l) ? i : -1)).filter((i) => i >= 0);
+  if (at.length !== 1) return null;
+  lines.splice(at[0]!, 1);
+  return lines.join("\n") + text.slice(end + 1);
+}
+
+function makeRunDir(roots: KbRoots, id: string): string {
+  const parent = join(roots.denLocal, STRIP_BACKUP_DIR);
+  mkdirSync(parent, { recursive: true });
+  for (let n = 0; ; n++) {
+    const dir = join(parent, n === 0 ? id : `${id}-${n}`);
+    try {
+      mkdirSync(dir);
+      writeFileSync(join(dir, STRIP_MARKER), JSON.stringify({ kind: "section-line-strip", createdAt: new Date().toISOString(), note: "originals of entry files before their section: line was removed (membership lives in _sections.json)" }, null, 2));
+      return dir;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    }
+  }
+}
+
+function backupFile(src: string, dir: string, domain: string, id: string): void {
+  for (let n = 0; ; n++) {
+    try {
+      copyFileSync(src, join(dir, `${domain}__${id}${n === 0 ? "" : `-${n}`}.md`), constants.COPYFILE_EXCL);
+      return;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    }
+  }
+}
+
+/** Returns how many entries lost their line this tick. */
+export async function stripSectionLines(deps: StripDeps): Promise<number> {
+  const { roots, writer } = deps;
+  const limit = deps.limit ?? STRIP_PER_TICK;
+  const domainsRoot = join(roots.kbBase, "domains");
+  if (!existsSync(domainsRoot)) return 0;
+  const listed = readSectionIndex(roots);
+  const todo: Array<{ domain: string; id: string; path: string }> = [];
+  for (const domain of readdirSync(domainsRoot).filter((d) => !d.startsWith(".")).sort()) {
+    const dir = entriesDir(roots, domain);
+    if (!existsSync(dir)) continue;
+    const files = listEntryFiles(dir).filter((f) => !f.startsWith("."));
+    if (files.some((f) => !listed.has(f.slice(0, -3)))) continue; // membership incomplete: the line may still be the only record
+    for (const f of files) {
+      if (todo.length >= limit) break;
+      try { if (readEntryCached(join(dir, f))?.fields.section) todo.push({ domain, id: f.slice(0, -3), path: join(dir, f) }); } catch { /* unreadable: skipped */ }
+    }
+  }
+  if (!todo.length) return 0;
+  const backupDir = makeRunDir(roots, (deps.now ?? (() => new Date().toISOString().replace(/[:.]/g, "-")))());
+  let done = 0;
+  for (const t of todo) {
+    const original = readFileSync(t.path, "utf8");
+    const expected = withoutSectionLine(original);
+    if (expected === null) continue;
+    backupFile(t.path, backupDir, t.domain, t.id);
+    await writer.patchEntry(roots, t.domain, t.id, expected);
+    if (readFileSync(t.path, "utf8") !== expected) {
+      await writer.patchEntry(roots, t.domain, t.id, original);
+      deps.notify?.(`sweep: strip stopped: ${t.domain}/${t.id} did not equal its original minus the section: line; ${readFileSync(t.path, "utf8") === original ? "restored" : "RESTORE FAILED, copy it back"} from ${backupDir}`);
+      break;
+    }
+    done++;
+  }
+  if (done) {
+    await writer.gitCommit(roots, `sweep: stripped the section: line from ${done} entr${done === 1 ? "y" : "ies"}`);
+    deps.notify?.(`sweep: stripped the section: line from ${done} ${done === 1 ? "entry" : "entries"} (backup: ${backupDir})`);
+  }
+  return done;
+}

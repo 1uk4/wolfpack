@@ -79,6 +79,8 @@ export interface Membership {
  */
 export function membershipOf(roots: KbRoots, domain: string): Membership {
   const listed = readSectionIndex(roots);
+  const tree = readParsed(roots);
+  const known = new Set(tree.map((s) => String(s.id))); // a line naming a section the tree no longer has is stale
   const map = new Map<string, string>();
   const unplaced: string[] = [];
   const dir = entriesDir(roots, domain);
@@ -94,7 +96,7 @@ export function membershipOf(roots: KbRoots, domain: string): Membership {
       if (!e) continue; // not parseable: not an entry
       line = String(e.fields.section ?? "");
     } catch { continue; }
-    if (line) map.set(id, line); else unplaced.push(id);
+    if (line && (known.size === 0 || known.has(line))) map.set(id, line); else unplaced.push(id);
   }
   unplaced.sort();
   return { map, unplaced };
@@ -171,13 +173,14 @@ export function applyPlacedEvents(sections: Section[], events: KbEvent[]): void 
 }
 
 /** Entry ids per section id of a domain, from the `section:` lines (grouped entries included). */
-export function scanEntryIds(roots: KbRoots, domain: string, current: Section[] = [], prefer: "line" | "listed" = "listed", overrides?: ReadonlyMap<string, string>): Map<string, string[]> {
+export function scanEntryIds(roots: KbRoots, domain: string, current: Section[] = [], prefer: "line" | "listed" = "listed", overrides?: ReadonlyMap<string, string>, unplaced?: Set<string>): Map<string, string[]> {
   const out = new Map<string, string[]>();
   const dir = entriesDir(roots, domain);
   if (!existsSync(dir)) return out;
   // what `current` (the in-memory tree) lists for this domain: the answer for an entry with no section line, or the winning one when prefer is "listed"
   const known = new Set<string>();
   const listed = new Map<string, string>();
+  const lost = new Set<string>();
   for (const s of current) if (String(s.domain) === domain) { known.add(String(s.id)); for (const id of s.entryIds ?? []) listed.set(id, String(s.id)); }
   for (const f of listEntryFiles(dir)) {
     if (f.startsWith(".")) continue;
@@ -188,8 +191,13 @@ export function scanEntryIds(roots: KbRoots, domain: string, current: Section[] 
       const line = String(e.fields.section ?? "");
       const list = listed.get(id) ?? "";
       const sec = overrides?.get(id) || (prefer === "listed" ? (list && known.has(list) ? list : line || list) : (line || list));
-      if (sec) out.set(sec, [...(out.get(sec) ?? []), id]);
+      if (sec && known.size > 0 && !known.has(sec)) lost.add(id); // its section is gone: never keyed under a section that does not exist
+      else if (sec) out.set(sec, [...(out.get(sec) ?? []), id]);
     } catch { /* unreadable: skipped */ }
+  }
+  if (lost.size) {
+    console.warn(`kb: ${lost.size} entr${lost.size === 1 ? "y" : "ies"} of ${domain} name a section the tree does not have and are left unplaced (${[...lost].slice(0, 5).join(", ")}${lost.size > 5 ? ", ..." : ""})`);
+    if (unplaced) for (const id of lost) unplaced.add(id);
   }
   return out;
 }

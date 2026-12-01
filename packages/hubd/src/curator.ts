@@ -41,6 +41,7 @@ import {
   snapshotIfChanged,
   syncDelivered,
   wolfLeaseDirs,
+  recordEntryMoves,
   writeSections,
   writeSectionsMerged,
   writeDomainMerged,
@@ -232,8 +233,14 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
         if (prev !== next) await excl(() => snapshotIfChanged(roots, entry.domain, entry.id, prev, next)); // keep what is overwritten (versions/)
       }
       if (await commitFiles(roots, [{ domain: entry.domain, path, content: next }], () => hooks.afterEntryRead?.(entry.id))) pending.set(entry.id, (pending.get(entry.id) ?? 0) + 1);
+      // the entry has no section: line: list it in _sections.json under the writer lock right after its commit (until then it shows as Unplaced)
+      if (entry.section) await excl(() => recordEntryMoves(roots, [{ id: entry.id, to: String(entry.section) }]));
     },
     async patchEntry(roots, domain, id, content) {
+      await commitFiles(roots, [{ domain, path: `entries/${id}.md`, content }]);
+    },
+    // The idle-tick section-line strip: the same write as patchEntry, but the closing gate does not count it as an item.
+    async patchMaintenance(roots, domain, id, content) {
       await commitFiles(roots, [{ domain, path: `entries/${id}.md`, content }]);
     },
     async appendLedger(roots, events) {
@@ -255,9 +262,9 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
     async writeSections(roots, sections) {
       await excl(() => writeSections(roots, sections));
     },
-    async writeSectionsMerged(roots, sections, touched) {
+    async writeSectionsMerged(roots, sections, touched, moves) {
       // reconcile + re-read of the untouched domains + write in ONE hold of the lock: a kb-commits write (same queue) cannot land between them
-      await excl(() => void writeSectionsMerged(roots, sections, touched));
+      await excl(() => void writeSectionsMerged(roots, sections, touched, moves));
     },
     async writeDomainSections(roots, domain, sections, opts) {
       await excl(() => writeDomainMerged(roots, domain, sections, opts)); // read of the other domains + write in one lock hold
@@ -296,7 +303,7 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
   // Its safety depends on sweep.ts handling exactly ONE item per tick (sweep.ts:412 `unseen.slice(0, 1)`) and on this writer being
   // created per tick (runTick): the flag is per item only because there is never a second item in the same writer's life.
   let committed = false;
-  const OPENS = new Set(["commitEntry", "patchEntry", "quarantine", "writeReceipt", "markProcessed"]);
+  const OPENS = new Set(["commitEntry", "patchEntry", "patchMaintenance", "quarantine", "writeReceipt", "markProcessed"]);
   const gated = Object.fromEntries(
     Object.entries(w).map(([k, fn]) => [k, async (...args: unknown[]) => {
       if (d.closing?.() && OPENS.has(k) && !(committed && k !== "quarantine")) throw new Error("the hub is shutting down");

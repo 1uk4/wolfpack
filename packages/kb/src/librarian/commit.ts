@@ -18,6 +18,7 @@ import {
 } from "../shared/index.js";
 import type { Entry } from "../schema/knowledge.js";
 import { snapshotIfChanged } from "./versions.js";
+import { recordEntryMoves } from "./sections.js";
 
 /** Read an existing entry's raw markdown for merge input. */
 export function readEntryMarkdown(
@@ -130,8 +131,7 @@ export function renderEntry(entry: Entry): string {
   if (entry.historyOf) lines.push(`historyOf: ${entry.historyOf}`);
   if (entry.historyChild) lines.push(`historyChild: ${entry.historyChild}`);
 
-  // Section placement
-  lines.push(`section: ${entry.section}`);
+  // Placement basis. The section itself is not written: _sections.json lists the entry (commitEntry records it).
   lines.push(`placement:`);
   lines.push(`  basis: ${entry.placement.basis}`);
   lines.push(`  fit: ${entry.placement.fit.toFixed(3)}`);
@@ -227,4 +227,6 @@ export function commitEntry(roots: KbRoots, entry: Entry): void {
   // Keep what is being overwritten (content changes only; see versions.ts).
   if (existsSync(file)) snapshotIfChanged(roots, entry.domain, entry.id, readFileSync(file, "utf-8"), next);
   atomicWrite(file, next);
+  // Membership lives in _sections.json only: list the entry in the same step as its file (no-op without a snapshot).
+  if (entry.section) recordEntryMoves(roots, [{ id: entry.id, to: String(entry.section) }]);
 }

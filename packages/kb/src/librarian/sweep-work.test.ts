@@ -16,7 +16,7 @@ import { hideSourceProperties } from "./source-props.js";
 import { Entry } from "../schema/knowledge.js";
 import { lintKnowledge } from "../shared/knowledgeLint.js";
 import { writeEntrySection } from "./reorg.js";
-import { readSections } from "./sections.js";
+import { readSections, writeSections, readSectionIndex } from "./sections.js";
 import { foldRegistry, readLedger } from "./ledger.js";
 import { flushWorkLinks, pendingWorkLinks, workIdOfTopic, parseKbNotes } from "./work-links.js";
 import type { KbRoots } from "../shared/index.js";
@@ -125,7 +125,7 @@ describe("sweep: graduated work", () => {
     expect(readSections(roots).map((s) => String(s.id))).toEqual(sectionsBefore);
     const written = readdirSync(entries()).filter((f) => !f.startsWith("kb-wp-AAAAAAA") && !f.startsWith("kb-wp-BBBBBBB"));
     expect(written).toHaveLength(2); // the trimmed parent and its split part
-    for (const f of written) expect(readFileSync(join(entries(), f), "utf8")).toContain(`section: ${sectionsBefore[0]}`);
+    for (const f of written) expect(readSectionIndex(roots).get(f.slice(0, -3))).toBe(sectionsBefore[0]);
   });
 
   describe("graduation provenance", () => {
@@ -161,11 +161,13 @@ describe("sweep: graduated work", () => {
       expect(files).toContain(childFile);
       const child = read(childFile);
       expect(child).toMatch(new RegExp(`^historyOf: ${parentFile.replace(/\.md$/, "")}$`, "m"));
-      const section = /^section: (\S+)/m.exec(parent)![1];
+      expect(parent).not.toMatch(/^section:/m);
+      expect(child).not.toMatch(/^section:/m);
+      const section = readSectionIndex(roots).get(parentFile.replace(/\.md$/, ""))!;
       expect(parent).toContain(`History: see [[${childId}]]`);
       expect(parent).toMatch(/^anchor: work-wp-FEAT001$/m);
       expect(parent.length).toBeLessThan(ANCHOR_BODY_CAP);
-      expect(child).toContain(`section: ${section}`);
+      expect(readSectionIndex(roots).get(childId)).toBe(section); // the child sits beside its parent
       expect(child).not.toMatch(/^anchor:/m);
       expect(child).not.toContain("source-feature");
       expect(child).toContain("work-wp-FEAT001"); // the History line moved with it
@@ -402,8 +404,9 @@ describe("sweep: graduated work", () => {
       dropV(holderKey, "The initiative", "body", { anchor: holderKey });
       await run({});
       const holder = byAnchor(holderKey);
-      const hs = file(holder).match(/^section: (\S+)$/m)![1];
-      expect(file(byAnchor("work-wp-FEATA01"))).toMatch(new RegExp(`^section: ${hs}$`, "m"));
+      const hs = readSectionIndex(roots).get(holder)!;
+      expect(hs).toBeTruthy();
+      expect(readSectionIndex(roots).get(byAnchor("work-wp-FEATA01"))).toBe(hs);
     });
 
     it("a verbatim entry is skipped by the size guard and left out of every other contribution's candidates", async () => {
@@ -426,11 +429,16 @@ describe("sweep: graduated work", () => {
       dropV(holderKey, "The initiative", "body", { anchor: holderKey });
       await run({});
       const holder = byAnchor(holderKey);
-      writeEntrySection(entries(), holder, "sec-wp-hhhhhh");
+      // move the holder into its own section, in the tree (a move never rewrites an entry file)
+      const tree = readSections(roots);
+      const first = tree.find((s) => (s.entryIds ?? []).includes(holder))!;
+      first.entryIds = first.entryIds!.filter((i) => i !== holder);
+      tree.push({ ...first, id: "sec-wp-hhhhhh", parent: null, depth: 0, childIds: [], entryIds: [holder] } as never);
+      writeSections(roots, tree);
       dropV("work-wp-FEATA01", "Period A", BODY_A, { anchor: "work-wp-FEATA01", verbatim: true, group: holderKey, groupDate: "2026-10-14" });
       await run({ [holder]: 0.3 });
       const md = file(byAnchor("work-wp-FEATA01"));
-      expect(md).toMatch(/^section: sec-wp-hhhhhh$/m);
+      expect(readSectionIndex(roots).get(byAnchor("work-wp-FEATA01"))).toBe("sec-wp-hhhhhh");
       expect(md).toMatch(/^placement:\n  basis: routed\n  fit: 1.000$/m);
     });
 

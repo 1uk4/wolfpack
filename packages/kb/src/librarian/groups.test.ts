@@ -11,15 +11,21 @@ import type { Engine } from "@wolfpack/engine";
 import { anchorIndex, groupDateOf, groupMembers, groupOf } from "./anchors.js";
 import { syncDelivered } from "./groups.js";
 import { buildEntryVectors } from "./embed.js";
-import { reorg, repinGroups, readSectionCounts } from "./reorg.js";
+import { reorg, repinGroups, readSectionCounts, writeEntrySection } from "./reorg.js";
 import { renderDomainDigest, renderDomainIndex, orderGroups } from "./domains.js";
-import { writeSections } from "./sections.js";
+import { writeSections, readSectionIndex } from "./sections.js";
 import { drainInbox } from "./intake.js";
 import { emitDelta } from "../client/emitDelta.js";
 import { assembleEntry, type Section } from "../schema/knowledge.js";
 import { commitEntry } from "./commit.js";
 import { entryHashOf } from "./entry-hash.js";
 import type { KbRoots } from "../shared/index.js";
+
+const sec = (id: string, memberCount: number, entryIds?: string[]): Section =>
+  ({
+    id, domain: "wp", ...(entryIds ? { entryIds } : {}), parent: null, depth: 0, label: id, title: `Root ${id}`, centroid: [0.5, 0.5, 0], memberCount, childIds: [],
+    summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: memberCount, created: "2026-10-01", updated: "2026-10-01",
+  }) as unknown as Section;
 
 describe("entry groups", () => {
   let base: string;
@@ -103,6 +109,17 @@ describe("entry groups", () => {
   });
 
   describe("syncDelivered: robustness", () => {
+    it("flushes only its own moves: a move left behind by an earlier run that threw is not written to the tree", () => {
+      write("kb-wp-AAAAAAA", { anchor: "fa", group: KEY, groupDate: "2026-10-14", section: "sec-wp-aaaaaa" });
+      write("kb-wp-STALE01", { section: "sec-wp-aaaaaa" });
+      write(HOLDER, { anchor: KEY, section: "sec-wp-hhhhhh" });
+      writeSections(roots, [sec("sec-wp-aaaaaa", 2, ["kb-wp-AAAAAAA", "kb-wp-STALE01"]), sec("sec-wp-hhhhhh", 1, [HOLDER])]);
+      writeEntrySection(dir(), "kb-wp-STALE01", "sec-wp-hhhhhh"); // what a run that died before persisting leaves in memory
+      syncDelivered(roots, "wp", KEY);
+      expect(readSectionIndex(roots).get("kb-wp-AAAAAAA")).toBe("sec-wp-hhhhhh");
+      expect(readSectionIndex(roots).get("kb-wp-STALE01")).toBe("sec-wp-aaaaaa");
+    });
+
     it("a holder body with $$ and $& survives the rewrite untouched", () => {
       write(HOLDER, { anchor: KEY, body: "## How\n\ncosts $$5 and $& more, $` and $'.\n\n## History\n\n- 2026-10-01: made." });
       write("kb-wp-AAAAAAA", { title: "Period A", anchor: "fa", group: KEY, groupDate: "2026-10-14" });
@@ -112,10 +129,11 @@ describe("entry groups", () => {
 
     it("a follower written before its holder joins the holder's section when the holder arrives", () => {
       write("kb-wp-AAAAAAA", { anchor: "fa", group: KEY, groupDate: "2026-10-14", section: "sec-wp-aaaaaa" });
+      writeSections(roots, [sec("sec-wp-aaaaaa", 1, ["kb-wp-AAAAAAA"]), sec("sec-wp-hhhhhh", 1, [HOLDER])]);
       expect(syncDelivered(roots, "wp", KEY)).toBe(false); // no holder yet
       write(HOLDER, { anchor: KEY, section: "sec-wp-hhhhhh" });
       syncDelivered(roots, "wp", KEY);
-      expect(read("kb-wp-AAAAAAA")).toMatch(/^section: sec-wp-hhhhhh$/m);
+      expect(readSectionIndex(roots).get("kb-wp-AAAAAAA")).toBe("sec-wp-hhhhhh");
     });
   });
 
@@ -159,18 +177,16 @@ describe("entry groups", () => {
   });
 
   describe("sections, vectors and counts", () => {
-    const sec = (id: string, memberCount: number): Section =>
-      ({
-        id, domain: "wp", parent: null, depth: 0, label: id, title: `Root ${id}`, centroid: [0.5, 0.5, 0], memberCount, childIds: [],
-        summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: memberCount, created: "2026-10-01", updated: "2026-10-01",
-      }) as unknown as Section;
 
     it("repinGroups writes the holder's section onto its followers", () => {
       write(HOLDER, { anchor: KEY, section: "sec-wp-bbbbbb" });
       write("kb-wp-AAAAAAA", { anchor: "fa", group: KEY, groupDate: "2026-10-14", section: "sec-wp-aaaaaa" });
       write("kb-wp-BBBBBBB", { anchor: "fb", group: KEY, groupDate: "2026-10-20", section: "sec-wp-bbbbbb" });
+      writeSections(roots, [sec("sec-wp-aaaaaa", 1, ["kb-wp-AAAAAAA"]), sec("sec-wp-bbbbbb", 2, [HOLDER, "kb-wp-BBBBBBB"])]);
+      const before = read("kb-wp-AAAAAAA");
       expect(repinGroups(roots, ["wp"])).toEqual(["kb-wp-AAAAAAA"]);
-      expect(read("kb-wp-AAAAAAA")).toMatch(/^section: sec-wp-bbbbbb$/m);
+      expect(readSectionIndex(roots).get("kb-wp-AAAAAAA")).toBe("sec-wp-bbbbbb");
+      expect(read("kb-wp-AAAAAAA")).toBe(before); // membership moved in _sections.json only
       expect(repinGroups(roots, ["wp"])).toEqual([]);
       expect(repinGroups(roots, ["wp"], true)).toEqual([]); // dry run writes nothing
     });
@@ -195,8 +211,8 @@ describe("entry groups", () => {
       write("kb-wp-BBBBBBB", { anchor: "fb", group: KEY, groupDate: "2026-10-20", section: "sec-wp-aaaaaa" });
       const engine = { call: vi.fn(), usage: { summarize: () => ({}) } } as unknown as Engine;
       await reorg({ engine, roots, domains: ["wp"], rebuild: false });
-      const holderSection = read(HOLDER).match(/^section: (\S+)$/m)![1];
-      for (const id of ["kb-wp-AAAAAAA", "kb-wp-BBBBBBB"]) expect(read(id)).toMatch(new RegExp(`^section: ${holderSection}$`, "m"));
+      const holderSection = readSectionIndex(roots).get(HOLDER)!;
+      for (const id of ["kb-wp-AAAAAAA", "kb-wp-BBBBBBB"]) expect(readSectionIndex(roots).get(id)).toBe(holderSection);
       // the two followers are not members of any section's count
       expect(readSectionCounts(dir()).get(holderSection)).toBe(1);
       expect([...readSectionCounts(dir()).values()].reduce((a, b) => a + b, 0)).toBe(2);

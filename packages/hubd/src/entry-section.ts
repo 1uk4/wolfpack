@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readSections } from "@wolfpack/kb/librarian";
+import { readSections, readSectionIndex } from "@wolfpack/kb/librarian";
 import type { KbRoots } from "@wolfpack/kb/shared";
 
 export interface EntrySection {
@@ -26,7 +26,8 @@ export function resolveEntrySection(roots: KbRoots, entryId: string): EntrySecti
       if (!existsSync(file)) continue;
       const raw = readFileSync(file, "utf8");
       const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw.replace(/^\uFEFF/, ""));
-      const section = fm ? (/^section:[ \t]*([^\r\n]*?)[ \t\r]*$/m.exec(fm[1]!)?.[1] ?? "").replace(/^(["'])(.*)\1$/, "$2") : "";
+      // _sections.json lists the entry; the `section:` line is the fallback for an entry no tree lists yet
+      const section = readSectionIndex(roots).get(entryId) ?? (fm ? (/^section:[ \t]*([^\r\n]*?)[ \t\r]*$/m.exec(fm[1]!)?.[1] ?? "").replace(/^(["'])(.*)\1$/, "$2") : "");
       if (!section) return { domain };
       let sectionTitle: string | undefined;
       let sectionPath: string[] | undefined;

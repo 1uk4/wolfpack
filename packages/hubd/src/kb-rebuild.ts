@@ -18,7 +18,7 @@ import { randomBytes } from "node:crypto";
 import type { Engine } from "@wolfpack/engine";
 import {
   PlanRefusedError, applyPlanFile, buildEntryVectors, engineNamer, enginePartitioner, fileSplitCache, foldRegistry, listRebuildBackups,
-  loadPlanFile, loadRebuildEntries, previewToFile, readLedger, restoreAndRender, renderDomainDigest, renderDomainIndex, renderRegistry,
+  loadPlanFile, loadRebuildEntries, readSectionIndex, previewToFile, readLedger, restoreAndRender, renderDomainDigest, renderDomainIndex, renderRegistry,
   type CachedEmbedder, type PlanFile, type PlanFlags,
 } from "@wolfpack/kb/librarian";
 import type { KbRoots } from "@wolfpack/kb/shared";
@@ -76,7 +76,7 @@ export function createRebuildService(d: RebuildDeps) {
     try {
       const engine = d.createEngine();
       const vectors = await buildEntryVectors(d.roots, foldRegistry(readLedger(d.roots)), d.getEmbedder());
-      const entries = loadRebuildEntries(join(d.roots.kbBase, "domains"), job.domain, vectors);
+      const entries = loadRebuildEntries(join(d.roots.kbBase, "domains"), job.domain, vectors, readSectionIndex(d.roots));
       if (entries.length === 0) throw new Error(`domain ${job.domain} has no entries`);
       const r = await previewToFile({
         roots: d.roots, domain: job.domain, entries, flags, namer: engineNamer(engine), partitioner: enginePartitioner(engine),

@@ -21,6 +21,16 @@ it("finds the domain and section of an entry from its frontmatter, and nothing f
   expect(resolveEntrySection(roots, "../etc")).toBeUndefined();
 });
 
+it("names the section a flat entry (no section: line) is listed in, and prefers the list over a conflicting line", async () => {
+  const { buildFlatKb } = await import("@wolfpack/kb/librarian");
+  dir = mkdtempSync(join(tmpdir(), "entry-section-"));
+  const roots = { kbBase: join(dir, "base"), opsRoot: join(dir, "ops"), denLocal: join(dir, "den") } as unknown as KbRoots;
+  buildFlatKb(roots, { domain: "wp", sections: [{ id: "sec-a", title: "Top", entries: ["kb-wp-aaaaaaa", "kb-wp-ccccccc"] }, { id: "sec-b", entries: [] }], unplaced: ["kb-wp-bbbbbbb"], withLine: [{ id: "kb-wp-ccccccc", line: "sec-b" }] });
+  expect(resolveEntrySection(roots, "kb-wp-aaaaaaa")).toMatchObject({ domain: "wp", section: "sec-a", sectionTitle: "Top" });
+  expect(resolveEntrySection(roots, "kb-wp-ccccccc")).toMatchObject({ section: "sec-a" });
+  expect(resolveEntrySection(roots, "kb-wp-bbbbbbb")).toEqual({ domain: "wp" });
+});
+
 it("gives the section chain from the top of the tree down to the entry's section", () => {
   dir = mkdtempSync(join(tmpdir(), "entry-section-"));
   const entries = join(dir, "base", "domains", "wp", "entries");

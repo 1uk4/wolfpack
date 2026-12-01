@@ -22,7 +22,7 @@ import { parseFrontmatter } from "@wolfpack/engine";
 import type { KbRoots, KbEvent } from "../shared/index.js";
 import { ev } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
-import { sectionsFile, foldSections, syncEntryIds } from "./sections.js";
+import { sectionsFile, foldSections, syncEntryIds, readSectionIndex } from "./sections.js";
 import { appendLedger, readLedger } from "./ledger.js";
 import { cosine } from "./tree-rules.js";
 import { groupOf } from "./anchors.js";
@@ -207,11 +207,12 @@ export function commitRebuild(roots: KbRoots, plan: RebuildPlan, hooks: CommitHo
   const oldValues: Record<string, string> = {};
   const orphansPlaced: string[] = [];
   const raws = new Map<string, string>();
+  const listedNow = readSectionIndex(roots);
   for (const f of files) {
     const id = f.slice(0, -3);
     const raw = readFileSync(join(eDir, f), "utf-8");
     raws.set(id, raw);
-    oldValues[id] = String(parseFrontmatter(raw).fields.section ?? "");
+    oldValues[id] = String(listedNow.get(id) || parseFrontmatter(raw).fields.section || ""); // listed wins; a stale or missing line only answers for an unlisted entry
     if (target.has(id)) continue;
     const vec = hooks.vectorOf?.(id);
     if (vec && pool.length) {
@@ -233,20 +234,14 @@ export function commitRebuild(roots: KbRoots, plan: RebuildPlan, hooks: CommitHo
   const stamp = backupStamp();
   const sf = sectionsFile(roots);
   if (existsSync(sf)) copyFileSync(sf, sectionsBackupFile(roots, stamp));
-  writeSynced(rebuildOldValuesFile(roots, stamp), JSON.stringify({ domain: plan.domain, at: new Date().toISOString(), entries: oldValues }, null, 1));
+  writeSynced(rebuildOldValuesFile(roots, stamp), JSON.stringify({ format: 2, domain: plan.domain, at: new Date().toISOString(), entries: {} }, null, 1)); // format 2: the restore point is the sections copy alone; entry files are never part of it
 
   // ── sections temp (fsynced), then the journal, then apply ──
-  const journalEntries: Journal["entries"] = [];
-  for (const [id, sec] of [...target].sort()) {
-    const raw = raws.get(id);
-    if (raw === undefined) continue; // planned but the file vanished
-    if (withSectionLine(raw, sec) === raw) continue;
-    journalEntries.push({ path: join(eDir, `${id}.md`), section: sec });
-  }
+  const journalEntries: Journal["entries"] = []; // a rebuild writes no entry file: membership is _sections.json alone
   const sectionsTmp = tmpPath(sf);
   // entryIds = the entries the target map puts in each section (the same map that sets the `section:` lines), in the same write
   const idsBySection = new Map<string, string[]>();
-  for (const [id, sec] of [...target].sort()) idsBySection.set(sec, [...(idsBySection.get(sec) ?? []), id]);
+  for (const [id, sec] of [...target].sort()) if (raws.has(id)) idsBySection.set(sec, [...(idsBySection.get(sec) ?? []), id]);
   const newSections = plan.state.sections.map((s) => ({ ...s, entryIds: idsBySection.get(String(s.id)) ?? [] }));
   try {
     writeSynced(sectionsTmp, JSON.stringify([...others, ...newSections], null, 2));
@@ -305,7 +300,7 @@ export function restoreRebuild(roots: KbRoots, stamp: string, hooks: Pick<Commit
   if (!existsSync(map)) throw new Error(`restore: no old-sections map for ${stamp}; known: ${listRebuildBackups(roots).join(", ") || "none"}`);
   if (!existsSync(backup)) throw new Error(`restore: no sections backup for ${stamp}; refusing to restore entries without the tree they point into`);
   if (recoverRebuild(roots).quarantined) throw new Error("restore: an unreadable rebuild journal was just quarantined (.rebuild-journal.bad); check the KB with `status`, then re-run the restore");
-  const { domain, entries } = JSON.parse(readFileSync(map, "utf-8")) as { domain: string; entries: Record<string, string> };
+  const { domain, entries, format } = JSON.parse(readFileSync(map, "utf-8")) as { domain: string; entries: Record<string, string>; format?: number };
   let backed: Section[];
   try { backed = JSON.parse(readFileSync(backup, "utf-8")) as Section[]; } catch { throw new Error(`restore: ${backup} is unparsable; nothing was changed`); }
   const restored = backed.filter((s) => String(s.domain) === domain);
@@ -319,6 +314,31 @@ export function restoreRebuild(roots: KbRoots, stamp: string, hooks: Pick<Commit
   const leaves = restored.filter((s) => !restored.some((c) => String(c.parent) === String(s.id)));
   const eDir = join(roots.kbBase, "domains", domain, "entries");
   const result: RestoreResult = { entriesRestored: 0, rehomed: [], unresolved: [], sections: restored.length };
+  if (format === 2) {
+    // New-format restore point: the sections copy is the whole point. Swap the domain's sections back; touch no entry file.
+    const onDisk = new Set(entryFiles(eDir).map((f) => f.slice(0, -3)));
+    const listed = new Set<string>();
+    for (const s of restored) {
+      const kept = ((s as unknown as { entryIds?: string[] }).entryIds ?? []).filter((id) => onDisk.has(id) && !listed.has(id));
+      (s as unknown as { entryIds: string[] }).entryIds = kept;
+      for (const id of kept) listed.add(id);
+    }
+    // entries created since the backup are not in it: a (stale) line naming a restored section, else the nearest leaf, else they stay in the digest's Unplaced bucket (never dropped)
+    const usable = leaves.filter((l) => l.centroid && l.centroid.length > 0);
+    for (const id of [...onDisk].sort()) {
+      if (listed.has(id)) continue;
+      const line = String(parseFrontmatter(readFileSync(join(eDir, `${id}.md`), "utf-8")).fields.section ?? "");
+      const vec = hooks.vectorOf?.(id);
+      let to = ids.has(line) ? line : "";
+      if (!to && vec && usable.length) { to = String(usable.reduce((b, l) => (cosine(vec, l.centroid) > cosine(vec, b.centroid) ? l : b)).id); result.rehomed.push(id); }
+      const sec = restored.find((s) => String(s.id) === to);
+      if (sec) (sec as unknown as { entryIds: string[] }).entryIds = [...(sec as unknown as { entryIds: string[] }).entryIds, id].sort();
+      else result.unresolved.push(id);
+    }
+    for (const s of restored) { s.memberCount = (s as unknown as { entryIds: string[] }).entryIds.length; s.dirty = true; }
+    writeRestored(roots, stamp, domain, restored, others, hooks);
+    return result;
+  }
   const wanted = new Map<string, string>();
   for (const f of entryFiles(eDir)) {
     const id = f.slice(0, -3);
@@ -355,9 +375,16 @@ export function restoreRebuild(roots: KbRoots, stamp: string, hooks: Pick<Commit
   }
   for (const s of restored) { s.memberCount = counts.get(String(s.id)) ?? 0; s.dirty = true; }
   syncEntryIds(roots, restored, [domain]); // membership as the entry lines are now, in the snapshot and the ledger event
-  // Ledger event FIRST, then the snapshot rename: if the process dies between them, the ledger already says "restored"
-  // and re-running the restore (idempotent: same entries, same snapshot) completes the snapshot. If the ledger append
-  // itself fails nothing else was written yet, apart from the entry lines, which a re-run puts back the same way.
+  writeRestored(roots, stamp, domain, restored, others, hooks);
+  return result;
+}
+
+/**
+ * Ledger event FIRST, then the snapshot rename: if the process dies between them, the ledger already says "restored"
+ * and re-running the restore (idempotent: same snapshot) completes it. If the ledger append itself fails nothing else was written yet.
+ */
+function writeRestored(roots: KbRoots, stamp: string, domain: string, restored: Section[], others: Section[], hooks: Pick<CommitHooks, "rename">): void {
+  const sf = sectionsFile(roots);
   const snapshot = restored.map(({ centroid: _c, ...rest }) => rest) as unknown as Array<Record<string, unknown>>;
   appendLedger(roots, [ev.sectionsReplaced(domain, snapshot)]);
   try {
@@ -367,5 +394,4 @@ export function restoreRebuild(roots: KbRoots, stamp: string, hooks: Pick<Commit
     rmSync(tmpPath(sf), { force: true });
     throw new Error(`restore: the ledger was updated but writing ${sf} failed (${err instanceof Error ? err.message : err}); re-run \`rebuild --restore ${stamp} --yes\` to finish`);
   }
-  return result;
 }

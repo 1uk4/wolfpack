@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { readSections, writeSections, recordEntryMoves, readSectionIndex, foldSections, sectionsFile } from "./sections.js";
+import { writeSectionsMerged, membershipOf, readSections, writeSections, recordEntryMoves, readSectionIndex, foldSections, sectionsFile } from "./sections.js";
 import { checkMembership } from "./membership-check.js";
 import { retireEntries } from "./retire.js";
 import { sweep } from "./sweep.js";
@@ -31,6 +31,31 @@ beforeEach(() => {
   mkdirSync(join(roots.denLocal, "sections"), { recursive: true });
 });
 afterEach(() => rmSync(testRoot, { recursive: true, force: true }));
+
+describe("readSectionIndex", () => {
+  it("repeated calls on an unchanged snapshot neither re-read nor clone the tree", () => {
+    writeSections(roots, [mk("s1", { entryIds: ["a", "b"] })]);
+    const first = readSectionIndex(roots);
+    const spy = vi.spyOn(globalThis, "structuredClone");
+    try {
+      for (let i = 0; i < 50; i++) expect(readSectionIndex(roots)).toBe(first);
+      expect(spy).not.toHaveBeenCalled();
+    } finally { spy.mockRestore(); }
+    expect(first.get("b")).toBe("s1");
+  });
+});
+
+describe("the tick's final tree write", () => {
+  it("keeps an entry a racing commit listed after the tick read the tree, and applies only the tick's own moves", () => {
+    entryFile("a", ""); entryFile("b", ""); entryFile("racer", "");
+    writeSections(roots, [mk("s1", { entryIds: ["a"] }), mk("s2", { entryIds: ["b"] })]);
+    const stale = readSections(roots); // what the tick holds in memory
+    recordEntryMoves(roots, [{ id: "racer", to: "s1" }, { id: "b", to: "s1" }]); // a commit lands during the tick
+    writeSectionsMerged(roots, stale, new Set(["fit"]), [{ id: "a", to: "s2" }]); // the tick's own move
+    const got = Object.fromEntries(readSections(roots).map((s) => [String(s.id), s.entryIds]));
+    expect(got).toEqual({ s1: ["b", "racer"], s2: ["a"] });
+  });
+});
 
 describe("checkMembership", () => {
   it("lists every kind of disagreement between section lines and entryIds", () => {
@@ -78,8 +103,15 @@ describe("tree writers keep entryIds equal to the section lines", () => {
   });
 });
 
+/** Every entry file is listed exactly once, under a section of the tree, and nothing listed lacks a file. The section line is not consulted: a repair never rewrites it. */
+const onceListed = (tree: ReturnType<typeof readSections>) => {
+  const at = new Map<string, string>();
+  for (const s of tree) for (const id of s.entryIds ?? []) if (!at.has(id)) at.set(id, String(s.id));
+  return checkMembership(diskEntries().map((e) => ({ ...e, section: at.get(e.id) ?? e.section })), tree);
+};
+
 describe("ancestor repair never lists an entry under a section its line does not name", () => {
-  it("every tree write of a repair agrees with the entries on disk at that moment", async () => {
+  it("every tree write of a repair lists every entry on disk exactly once (the repair moves entries in the tree only)", async () => {
     // 3 topics x 5 entries under s2 (depth 2), 3 in its leaf; the parent was judged at 12, now holds 18: a re-judgement splits it
     const vec = new Map<string, number[]>();
     const jitter = (i: number) => ((i * 7919) % 13) / 13 * 0.1;
@@ -101,13 +133,13 @@ describe("ancestor repair never lists an entry under a section its line does not
       return schema.parse({ categories: [0, 1, 2].map((c) => ({ name: `Topic ${c}`, ids: ids.filter((i) => i.startsWith(`e${c}-`)) })), doesntFit: [] });
     }, usage: { summarize: () => ({}) } } as never;
     const seen: Array<ReturnType<typeof checkMembership>> = [];
-    const writer = { ...defaultSweepWriter, writeDomainSections: async (r: KbRoots, d: string, s: never[], o: never) => { await defaultSweepWriter.writeDomainSections(r, d, s, o); seen.push(checkMembership(diskEntries(), readSections(r))); } };
+    const writer = { ...defaultSweepWriter, writeDomainSections: async (r: KbRoots, d: string, s: never[], o: never) => { await defaultSweepWriter.writeDomainSections(r, d, s, o); seen.push(onceListed(readSections(r))); } };
     const out = await repairAncestorsAfterSweep({ roots, engine, writer, sections: readSections(roots), placed: new Map([["fit", new Set(["leaf"])]]), grouped: new Set(),
       loadEntryVectors: async () => [...vec].map(([entryId, vector]) => ({ entryId, canonicalId: entryId, domain: "fit", vector })) } as never);
     expect(out.length).toBeGreaterThan(4); // the repair created sections
     expect(seen.length).toBeGreaterThanOrEqual(2); // the tree before the entries, the membership after them
     expect(seen).toEqual(seen.map(() => []));
-    expect(checkMembership(diskEntries(), readSections(roots))).toEqual([]);
+    expect(onceListed(readSections(roots))).toEqual([]);
   });
 });
 
@@ -128,20 +160,17 @@ describe("the sweep heals entryIds from the section lines", () => {
     writeFileSync(join(roots.opsRoot, "inbox", "w1", `${topic}-${hash.slice(0, 10)}.md`), `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: ${hash}\nprev_hash: null\ndomain_hint: sj\nsummary: "About ${topic}"\nsubmitted: 2026-10-01 12:00\n---\n\n${body}\n`);
   };
   const tick = (extra: object = {}) => sweep({ engine, roots, getEmbedder: () => ({ embed: async () => [1, 0, 0] }), loadEntryVectors: async () => [], ...extra } as never);
-  const sjEntries = () => {
-    const dir = entriesDir(roots, "sj");
-    return listEntryFiles(dir).map((f) => ({ id: f.slice(0, -3), section: String(readEntryCached(join(dir, f))!.fields.section ?? "") }));
-  };
+  const sjEntries = () => [...membershipOf(roots, "sj").map].map(([id, section]) => ({ id, section })); // no section: lines: _sections.json is the membership
 
-  it("a tick that dies after placing an entry (before the tree write) is healed by the next tick", async () => {
+  it("a tick that dies before its final tree write loses no membership: the entry was listed with its file", async () => {
     put("alpha");
     await tick();
     expect(checkMembership(sjEntries(), readSections(roots))).toEqual([]);
     put("beta");
-    // the entry and its section: line land, the tick's one tree write dies: entryIds miss the new entry
+    // the entry lands listed (commitEntry records it with the file); the tick's final tree write dies
     await tick({ writer: { ...defaultSweepWriter, writeSectionsMerged: () => { throw new Error("killed"); } } });
     expect(sjEntries()).toHaveLength(2);
-    expect(checkMembership(sjEntries(), readSections(roots)).map((d) => d.kind)).toEqual(["missing"]);
+    expect(checkMembership(sjEntries(), readSections(roots))).toEqual([]);
     put("gamma");
     await tick();
     expect(sjEntries()).toHaveLength(3);

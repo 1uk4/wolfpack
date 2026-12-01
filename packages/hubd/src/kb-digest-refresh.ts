@@ -1,28 +1,33 @@
 /**
  * Startup digest refresh (work-wolfpack-tykEfqy). A domain's `_digest.json` can outlive the section or entry it lists (a delete or a
  * section removal that did not re-render it); the console graph then shows a stray node. For each domain, when the digest names a
- * section the hub no longer has, or an entry whose file is gone, the digest is re-rendered. The check is a JSON read plus one
+ * section the hub no longer has, an entry whose file is gone, or an entry now listed (_sections.json) outside the node it sits in, the digest is re-rendered. The check is a JSON read plus one
  * directory listing per domain; the render runs on the KB writer queue. Domains are handled one at a time with a yield between them,
  * so a 1-CPU box keeps serving. The caller starts it after listen and does not await it.
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { renderDomainDigest, readSections, listDomains } from "@wolfpack/kb/librarian";
+import { renderDomainDigest, readSections, readSectionIndex, listDomains } from "@wolfpack/kb/librarian";
 import { domainDigest, entriesDir, type KbRoots } from "@wolfpack/kb/shared";
 
 type DigestNode = { sectionId?: unknown; entryIds?: unknown; children?: unknown };
 
-function isStale(roots: KbRoots, domain: string, sectionIds: Set<string>): boolean {
+function isStale(roots: KbRoots, domain: string, sectionIds: Set<string>, parentOf: Map<string, string>): boolean {
   const file = domainDigest(roots, domain);
   if (!existsSync(file)) return false; // nothing stale to clear; the sweep renders a first digest
   let doc: { sections?: unknown };
   try { doc = JSON.parse(readFileSync(file, "utf-8")); } catch { return false; } // unreadable: leave it to the sweep's hash-guarded render
   const dir = entriesDir(roots, domain);
   const files = new Set(existsSync(dir) ? readdirSync(dir).map((f) => f.replace(/\.md$/, "")) : []);
+  const listed = readSectionIndex(roots); // entry -> section from _sections.json: cached, no per-entry reads
+  // A digest node may hold entries of a pruned sub-section (they roll up), so the entry's real section must be the node or below it.
+  const under = (sec: string, top: string): boolean => { for (let s: string | undefined = sec, i = 0; s && i < 64; s = parentOf.get(s), i++) if (s === top) return true; return false; };
   const walk = (nodes: unknown): boolean => {
     if (!Array.isArray(nodes)) return false;
     for (const n of nodes as DigestNode[]) {
-      if (typeof n.sectionId === "string" && !sectionIds.has(n.sectionId)) return true;
+      if (typeof n.sectionId === "string" && !sectionIds.has(n.sectionId) && n.sectionId !== `sec-${domain}-unplaced`) return true; // the unplaced bucket is a digest-only node
       if (Array.isArray(n.entryIds) && n.entryIds.some((id) => typeof id === "string" && !files.has(id))) return true;
+      if (typeof n.sectionId === "string" && !n.sectionId.startsWith(`sec-${domain}-unplaced`) && n.sectionId !== `sec-${domain}-other` && Array.isArray(n.entryIds)
+        && n.entryIds.some((id) => { const now = typeof id === "string" ? listed.get(id) : undefined; return now !== undefined && !under(now, n.sectionId as string); })) return true; // moved between sections that both still exist
       if (walk(n.children)) return true;
     }
     return false;
@@ -38,8 +43,10 @@ export async function refreshStaleDigests(roots: KbRoots, exclusive: (fn: () => 
     try {
       // Sections are read per domain, outside the writer queue. A commit between this staleness check and the render only causes a
       // harmless redundant render: renderDomainDigest is hash-guarded and writes nothing when the digest is already current.
-      const sectionIds = new Set(readSections(roots).map((s) => s.id));
-      if (!isStale(roots, domain, sectionIds)) continue;
+      const all = readSections(roots);
+      const sectionIds = new Set<string>(all.map((s) => String(s.id)));
+      const parentOf = new Map<string, string>(all.filter((s) => s.parent).map((s) => [String(s.id), String(s.parent)]));
+      if (!isStale(roots, domain, sectionIds, parentOf)) continue;
       let ran = false;
       const t0 = Date.now();
       await exclusive(() => { ran = true; renderDomainDigest(roots, domain); }); // may resolve without running when the hub is closing

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import type { Engine } from "@wolfpack/engine";
 import { sweep } from "./sweep.js";
-import { readSections } from "./sections.js";
+import { readSections, membershipOf } from "./sections.js";
 import { checkMembership } from "./membership-check.js";
 import { contentHash, type KbRoots } from "../shared/index.js";
 
@@ -79,9 +79,10 @@ describe("sweep golden (pre-write-hook output)", () => {
       results.push({ processed: r.processed, created: r.created, merged: r.merged, rejected: r.rejected, errors: r.errors, remaining: r.remaining });
     }
     const eDir = join(roots.kbBase, "domains", "sj", "entries");
-    const onDisk = readdirSync(eDir).filter((f) => f.endsWith(".md")).map((f) => ({ id: f.slice(0, -3), section: /^section: (.+)$/m.exec(readFileSync(join(eDir, f), "utf-8"))?.[1] ?? "" }));
+    const onDisk = [...membershipOf(roots, "sj").map].map(([id, section]) => ({ id, section }));
+    expect(readdirSync(eDir).some((f) => /^section:/m.test(readFileSync(join(eDir, f), "utf-8")))).toBe(false); // the sweep writes no section: line
     expect(onDisk.length).toBe(3);
-    expect(checkMembership(onDisk, readSections(roots))).toEqual([]); // placement kept entryIds equal to the section lines
+    expect(checkMembership(onDisk, readSections(roots))).toEqual([]); // every entry is listed in its section
     const got = { results, tree: snapshot(roots) };
     if (process.env.GOLDEN_OUT) {
       writeFileSync(process.env.GOLDEN_OUT, JSON.stringify(got, null, 1));

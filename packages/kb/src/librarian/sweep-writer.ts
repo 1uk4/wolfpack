@@ -28,6 +28,8 @@ export interface SweepWriter {
   commitEntry(roots: KbRoots, entry: Entry): Maybe<void>;
   /** Replace an entry's text with `content` (only the code-set source properties moved). */
   patchEntry(roots: KbRoots, domain: string, id: string, content: string): Maybe<void>;
+  /** patchEntry for idle-tick maintenance (the section-line strip): a writer with a closing gate must not count it as an open item. Falls back to patchEntry. */
+  patchMaintenance?(roots: KbRoots, domain: string, id: string, content: string): Maybe<void>;
   /** Append events to the KB ledger. */
   appendLedger(roots: KbRoots, events: KbEvent[]): Maybe<void>;
   /** Re-sync a holder's Delivered list (rewrites entries). True when something changed. */
@@ -39,7 +41,7 @@ export interface SweepWriter {
    * domains' entryIds from the file as it is now (a concurrent single-entry commit may have changed them), write. A writer with a lock
    * (hubd's kb.exclusive) must run all of it inside one hold of that lock. Mutates `sections`.
    */
-  writeSectionsMerged(roots: KbRoots, sections: Section[], touchedDomains: ReadonlySet<string>): Maybe<void>;
+  writeSectionsMerged(roots: KbRoots, sections: Section[], touchedDomains: ReadonlySet<string>, moves?: Array<{ id: string; to: string | null }>): Maybe<void>;
   /**
    * One domain's tree as ONE locked step (ancestor repair, split): the other domains come from the file as it is now, this domain's sections
    * from `sections` (see writeDomainMerged in sections.ts for `reconcile` and `moves`). Mutates `sections`.
@@ -65,7 +67,7 @@ export const defaultSweepWriter: SweepWriter = {
   appendLedger: (roots, events) => appendLedger(roots, events),
   syncDelivered: (roots, domain, key) => syncDelivered(roots, domain, key),
   writeSections: (roots, sections) => writeSections(roots, sections),
-  writeSectionsMerged: (roots, sections, touched) => void writeSectionsMerged(roots, sections, touched),
+  writeSectionsMerged: (roots, sections, touched, moves) => void writeSectionsMerged(roots, sections, touched, moves),
   writeDomainSections: (roots, domain, sections, opts) => writeDomainMerged(roots, domain, sections, opts),
   renderDomain: (roots, domain) => {
     renderDomainIndex(roots, domain);

@@ -26,8 +26,8 @@ export const sectionsFile = (r: KbRoots) =>
 // Callers get their own structuredClone of the parsed value and may mutate it, as with an uncached read.
 const sectionsCache = new Map<string, { mtimeMs: number; size: number; ino: number; ctimeMs: number; parsed: Section[]; index?: Map<string, string> }>();
 
-/** Read the current section tree snapshot. */
-export function readSections(roots: KbRoots): Section[] {
+/** The parsed snapshot itself (cached, NOT cloned): read-only for the caller. */
+function readParsed(roots: KbRoots): Section[] {
   const file = sectionsFile(roots);
   let st;
   try {
@@ -38,20 +38,25 @@ export function readSections(roots: KbRoots): Section[] {
   }
   try {
     const hit = sectionsCache.get(file);
-    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino && hit.ctimeMs === st.ctimeMs) return structuredClone(hit.parsed);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino && hit.ctimeMs === st.ctimeMs) return hit.parsed;
     const parsed = JSON.parse(readFileSync(file, "utf-8")) as Section[];
     sectionsCache.set(file, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, ctimeMs: st.ctimeMs, parsed });
-    return structuredClone(parsed);
+    return parsed;
   } catch {
     sectionsCache.delete(file);
     return [];
   }
 }
 
+/** Read the current section tree snapshot (a private copy: the caller may mutate it). */
+export function readSections(roots: KbRoots): Section[] {
+  return structuredClone(readParsed(roots));
+}
+
 /** entryId → id of the section whose entryIds lists it. Cached on the same stat key as readSections; callers must not mutate it. */
 export function readSectionIndex(roots: KbRoots): Map<string, string> {
   const file = sectionsFile(roots);
-  const sections = readSections(roots); // refreshes the cache entry (or drops it when the file is gone)
+  const sections = readParsed(roots); // refreshes the cache entry (or drops it when the file is gone); read-only, no clone
   const hit = sectionsCache.get(file);
   if (hit?.index) return hit.index;
   const index = new Map<string, string>();
@@ -59,6 +64,69 @@ export function readSectionIndex(roots: KbRoots): Map<string, string> {
   if (hit) hit.index = index;
   return index;
 }
+
+export interface Membership {
+  /** entry id → section id, for every entry that has one (listed in `_sections.json`, else named by its `section:` line). */
+  map: Map<string, string>;
+  /** Entries on disk with neither: never dropped, readers show them in an "unplaced" bucket. */
+  unplaced: string[];
+}
+
+/**
+ * Where each entry file of `domain` lives in the tree. `_sections.json` entryIds win; an entry no section lists falls back to its `section:` line
+ * (a tree from before flat entries, or a write that died between the two); an entry with neither is `unplaced`. One cached read of the
+ * snapshot and one pass over the (cached) entry files; no other scan. A listed id with no file is ignored.
+ */
+export function membershipOf(roots: KbRoots, domain: string): Membership {
+  const listed = readSectionIndex(roots);
+  const tree = readParsed(roots);
+  const known = new Set(tree.map((s) => String(s.id))); // a line naming a section the tree no longer has is stale
+  const map = new Map<string, string>();
+  const unplaced: string[] = [];
+  const dir = entriesDir(roots, domain);
+  if (!existsSync(dir)) return { map, unplaced };
+  for (const f of listEntryFiles(dir)) {
+    if (f.startsWith(".")) continue;
+    const id = f.slice(0, -3);
+    const hit = listed.get(id);
+    if (hit) { map.set(id, hit); continue; }
+    let line = "";
+    try {
+      const e = readEntryCached(join(dir, f));
+      if (!e) continue; // not parseable: not an entry
+      line = String(e.fields.section ?? "");
+    } catch { continue; }
+    if (line && (known.size === 0 || known.has(line))) map.set(id, line); else unplaced.push(id);
+  }
+  unplaced.sort();
+  return { map, unplaced };
+}
+
+/** entry id → section id from an in-memory tree (a sweep's own array, which runs ahead of the file within a tick). */
+export function sectionIndexOf(sections: Section[]): Map<string, string> {
+  const index = new Map<string, string>();
+  for (const s of sections) for (const id of s.entryIds ?? []) index.set(id, String(s.id));
+  return index;
+}
+
+/** The same answer for one entry (a caller that already has the file's section line passes it). Listed wins. */
+export function sectionOfEntry(roots: KbRoots, entryId: string, sectionLine = ""): string {
+  return readSectionIndex(roots).get(entryId) ?? sectionLine;
+}
+
+/** Mirror consumers have only `domains/<d>/_digest.json`: entry id → section id from its (nested) sections, including the "Other topics" fold. */
+export function digestMembership(digest: { sections?: DigestNode[] } | null | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (nodes: DigestNode[] | undefined): void => {
+    for (const n of nodes ?? []) {
+      for (const id of n.entryIds ?? []) if (!out.has(id)) out.set(id, String(n.sectionId));
+      walk(n.children);
+    }
+  };
+  walk(digest?.sections);
+  return out;
+}
+export interface DigestNode { sectionId: string; entryIds?: string[]; children?: DigestNode[] }
 
 /** Write the section tree snapshot (atomic). */
 export function writeSections(roots: KbRoots, sections: Section[]): void {
@@ -105,24 +173,39 @@ export function applyPlacedEvents(sections: Section[], events: KbEvent[]): void 
 }
 
 /** Entry ids per section id of a domain, from the `section:` lines (grouped entries included). */
-export function scanEntryIds(roots: KbRoots, domain: string): Map<string, string[]> {
+export function scanEntryIds(roots: KbRoots, domain: string, current: Section[] = [], prefer: "line" | "listed" = "listed", overrides?: ReadonlyMap<string, string>, unplaced?: Set<string>): Map<string, string[]> {
   const out = new Map<string, string[]>();
   const dir = entriesDir(roots, domain);
   if (!existsSync(dir)) return out;
+  // what `current` (the in-memory tree) lists for this domain: the answer for an entry with no section line, or the winning one when prefer is "listed"
+  const known = new Set<string>();
+  const listed = new Map<string, string>();
+  const lost = new Set<string>();
+  for (const s of current) if (String(s.domain) === domain) { known.add(String(s.id)); for (const id of s.entryIds ?? []) listed.set(id, String(s.id)); }
   for (const f of listEntryFiles(dir)) {
     if (f.startsWith(".")) continue;
     try {
-      const sec = String(readEntryCached(join(dir, f))?.fields.section ?? "");
-      if (sec) out.set(sec, [...(out.get(sec) ?? []), f.slice(0, -3)]);
+      const e = readEntryCached(join(dir, f));
+      if (!e) continue;
+      const id = f.slice(0, -3);
+      const line = String(e.fields.section ?? "");
+      const list = listed.get(id) ?? "";
+      const sec = overrides?.get(id) || (prefer === "listed" ? (list && known.has(list) ? list : line || list) : (line || list));
+      if (sec && known.size > 0 && !known.has(sec)) lost.add(id); // its section is gone: never keyed under a section that does not exist
+      else if (sec) out.set(sec, [...(out.get(sec) ?? []), id]);
     } catch { /* unreadable: skipped */ }
+  }
+  if (lost.size) {
+    console.warn(`kb: ${lost.size} entr${lost.size === 1 ? "y" : "ies"} of ${domain} name a section the tree does not have and are left unplaced (${[...lost].slice(0, 5).join(", ")}${lost.size > 5 ? ", ..." : ""})`);
+    if (unplaced) for (const id of lost) unplaced.add(id);
   }
   return out;
 }
 
 /** Set entryIds on every section of `domains` from the `section:` lines on disk (a rebuild, a reorg and the backfill use it). Mutates. */
-export function syncEntryIds(roots: KbRoots, sections: Section[], domains: Iterable<string>): void {
+export function syncEntryIds(roots: KbRoots, sections: Section[], domains: Iterable<string>, overrides?: ReadonlyMap<string, string>): void {
   for (const d of new Set(domains)) {
-    const scan = scanEntryIds(roots, d);
+    const scan = scanEntryIds(roots, d, sections, "listed", overrides);
     for (const s of sections) if (String(s.domain) === d) s.entryIds = (scan.get(String(s.id)) ?? []).sort();
   }
 }
@@ -134,7 +217,7 @@ export function syncEntryIds(roots: KbRoots, sections: Section[], domains: Itera
 export function reconcileEntryIds(roots: KbRoots, sections: Section[], domains: Iterable<string>): number {
   let bad = 0;
   for (const d of new Set(domains)) {
-    const scan = scanEntryIds(roots, d);
+    const scan = scanEntryIds(roots, d, sections);
     for (const s of sections) {
       if (String(s.domain) !== d) continue;
       const want = (scan.get(String(s.id)) ?? []).sort();
@@ -152,10 +235,13 @@ export function reconcileEntryIds(roots: KbRoots, sections: Section[], domains: 
  * as it is now, write: read, merge and write with nothing awaited in between, so the caller's one lock hold covers all of it.
  * Mutates `sections`. Returns how many sections' entryIds the reconcile changed.
  */
-export function writeSectionsMerged(roots: KbRoots, sections: Section[], touchedDomains: ReadonlySet<string>): number {
-  const healed = reconcileEntryIds(roots, sections, touchedDomains);
+export function writeSectionsMerged(roots: KbRoots, sections: Section[], touchedDomains: ReadonlySet<string>, moves: Array<{ id: string; to: string | null }> = []): number {
+  // The file as it is now is the base for EVERY domain (a commit that landed since this caller read the tree is listed there); the caller's own
+  // recorded `moves` go on top. The caller's in-memory entryIds are never written back.
   const disk = new Map(readSections(roots).map((s) => [String(s.id), s]));
-  for (const s of sections) if (!touchedDomains.has(String(s.domain)) && disk.get(String(s.id))?.entryIds) s.entryIds = disk.get(String(s.id))!.entryIds;
+  for (const s of sections) if (disk.get(String(s.id))?.entryIds) s.entryIds = [...disk.get(String(s.id))!.entryIds!];
+  placeEntryIds(sections, moves);
+  const healed = reconcileEntryIds(roots, sections, touchedDomains);
   writeSections(roots, sections);
   return healed;
 }
@@ -176,12 +262,11 @@ export function writeDomainMerged(
 ): void {
   const disk = readSections(roots);
   const others = disk.length ? disk.filter((s) => String(s.domain) !== domain) : (opts.fallbackOthers ?? []).filter((s) => String(s.domain) !== domain);
+  // the file's membership is the base either way (new sections keep their own list); the caller's own moves go on top; reconcile also drops ids with no file
+  const onDisk = new Map(disk.filter((s) => String(s.domain) === domain).map((s) => [String(s.id), s]));
+  for (const s of sections) { const d = onDisk.get(String(s.id)); if (d?.entryIds) s.entryIds = [...d.entryIds]; }
+  placeEntryIds(sections, opts.moves ?? []);
   if (opts.reconcile) reconcileEntryIds(roots, sections, [domain]);
-  else {
-    const onDisk = new Map(disk.filter((s) => String(s.domain) === domain).map((s) => [String(s.id), s]));
-    for (const s of sections) { const d = onDisk.get(String(s.id)); if (d?.entryIds) s.entryIds = [...d.entryIds]; }
-    placeEntryIds(sections, opts.moves ?? []);
-  }
   writeSections(roots, [...others, ...sections]);
 }
 
@@ -190,7 +275,7 @@ export function membershipReport(roots: KbRoots): Array<{ domain: string; entrie
   const sections = readSections(roots);
   return [...new Set(sections.map((s) => String(s.domain)))].sort().map((domain) => {
     const entries: MembershipEntry[] = [];
-    for (const [section, ids] of scanEntryIds(roots, domain)) for (const id of ids) entries.push({ id, section });
+    for (const [section, ids] of scanEntryIds(roots, domain, sections)) for (const id of ids) entries.push({ id, section });
     const mine = sections.filter((s) => String(s.domain) === domain).map((s) => ({ id: String(s.id), entryIds: s.entryIds }));
     return { domain, entries: entries.length, disagreements: checkMembership(entries, mine).length };
   });

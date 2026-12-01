@@ -21,13 +21,13 @@ import { SECTION_TREE } from "@wolfpack/engine";
 import { entriesDir, ev, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import {
-  currentTreeStart, labelNewSections, loadGrouped, loadRebuildEntries, repairPath, withSectionLine,
+  currentTreeStart, labelNewSections, loadGrouped, loadRebuildEntries, repairPath,
   type Namer, type RebuildEntry,
 } from "./rebuild.js";
 import type { Partitioner, SplitCache } from "./llm-split.js";
 import type { EntryVector } from "./route.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
-import { placeEntryIds, syncEntryIds } from "./sections.js";
+import { placeEntryIds, syncEntryIds, readSectionIndex } from "./sections.js";
 import type { SweepWriter } from "./sweep-writer.js";
 import { DEFAULT_RULES, type TreeRules } from "./tree-rules.js";
 
@@ -74,6 +74,7 @@ export async function directCounts(roots: KbRoots, domain: string): Promise<Map<
   const hit = counts.get(key);
   if (hit && hit.mtime === m && Date.now() - hit.at < COUNT_TTL_MS) return hit.byId;
   const byId = new Map<string, number>();
+  const listedIdx = readSectionIndex(roots);
   if (existsSync(dir)) {
     let i = 0;
     for (const f of listEntryFiles(dir)) {
@@ -82,7 +83,7 @@ export async function directCounts(roots: KbRoots, domain: string): Promise<Map<
       try {
         const e = readEntryCached(join(dir, f));
         if (!e || e.group()) continue;
-        const sec = String(e.fields.section ?? "");
+        const sec = listedIdx.get(f.slice(0, -3)) || String(e.fields.section ?? "");
         if (sec) byId.set(sec, (byId.get(sec) ?? 0) + 1);
       } catch { continue; }
     }
@@ -93,7 +94,7 @@ export async function directCounts(roots: KbRoots, domain: string): Promise<Map<
 
 export interface SplitOneDeps {
   roots: KbRoots;
-  writer: Pick<SweepWriter, "appendLedger" | "writeDomainSections" | "patchEntry">;
+  writer: Pick<SweepWriter, "appendLedger" | "writeDomainSections">;
   /** The section tree of every domain; the result carries the new one. */
   sections: Section[];
   /** Vectors of the domain's entries, including any written this tick. */
@@ -122,7 +123,7 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
   const live = deps.sections.find((s) => String(s.id) === sectionId && String(s.domain) === domain);
   if (!live || !splitDue(live, (await directCounts(roots, domain)).get(sectionId) ?? 0, rules)) return skipped;
   const grouped = loadGrouped(domainsRoot, domain);
-  const all = loadRebuildEntries(domainsRoot, domain, deps.vectors);
+  const all = loadRebuildEntries(domainsRoot, domain, deps.vectors, readSectionIndex(roots));
   const entries = all.filter((e) => !grouped.has(e.id)); // grouped entries follow their holder and take no part in judging
   const start = currentTreeStart(deps.sections, entries, domain);
   const sec = start?.sections.find((s) => String(s.id) === sectionId);
@@ -188,11 +189,6 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
   const snapshot = start.sections.map(({ centroid: _c, ...rest }) => rest) as unknown as Array<Record<string, unknown>>;
   await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot)]);
   await writer.writeDomainSections(roots, domain, start.sections, { reconcile: false, moves, fallbackOthers: next }); // file's entryIds + the planned moves
-  for (const [id, section] of changed) {
-    const raw = readFileSync(join(entriesDir(roots, domain), `${id}.md`), "utf-8");
-    const text = withSectionLine(raw, section);
-    if (text !== raw) await writer.patchEntry(roots, domain, id, text);
-  }
   invalidateDirectCounts(roots, domain);
   notify?.(`sweep: split ${sectionId} (${direct}) into ${final.length} sections, ${changed.length} entries moved`);
   return { outcome, created: final, sections: next };

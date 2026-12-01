@@ -8,7 +8,7 @@ import {
   planRebuild, commitRebuild, recoverRebuild, rebuildJournalFile, renderProposal, withSectionLine,
   listRebuildTemps, listRebuildBackups, restoreRebuild, type RebuildEntry, type Namer,
 } from "./rebuild.js";
-import { readSections, foldSections } from "./sections.js";
+import { readSections, foldSections, readSectionIndex } from "./sections.js";
 import { readLedger } from "./ledger.js";
 import { rng } from "./tree-rules.js";
 import type { KbRoots } from "../shared/index.js";
@@ -150,13 +150,17 @@ describe("commitRebuild / dry-run on disk", () => {
 
   const entries = () => synth("e", [{ axis: 1, n: 9 }, { axis: 2, n: 9 }, { axis: 3, n: 6 }]);
 
-  it("commits entries then sections once, leaves no temp or journal, and a second commit is a no-op", async () => {
+  it("a rebuild swaps only _sections.json: no entry file is written, every entry is listed once, no temp or journal is left, and a second commit is a no-op", async () => {
     const es = entries();
     writeEntries(es);
+    const before = snapshot();
     const plan = await planRebuild({ domain: "wp", entries: es, namer: uniqueNamer });
     const { entriesWritten } = commitRebuild(roots, plan);
-    expect(entriesWritten).toBe(es.length);
-    for (const e of es) expect(readFileSync(join(eDir(), `${e.id}.md`), "utf-8")).toContain(`section: ${plan.state.assignment.get(e.id)}`);
+    expect(entriesWritten).toBe(0);
+    expect(snapshot()).toEqual(before);
+    const listed = readSectionIndex(roots);
+    expect(listed.size).toBe(es.length);
+    for (const e of es) expect(listed.get(e.id)).toBe(plan.state.assignment.get(e.id));
     expect(readSections(roots).map((s) => s.id).sort()).toEqual(plan.state.sections.map((s) => s.id).sort());
     expect(listRebuildTemps(roots, "wp")).toEqual([]);
     expect(existsSync(rebuildJournalFile(roots))).toBe(false);
@@ -241,7 +245,7 @@ describe("commit safety", () => {
     mkdirSync(eDir(), { recursive: true });
     writeFileSync(file(id), `---\nid: ${id}\ntitle: ${id}\ndomain: wp\nsummary: s\nsection: ${section}\n${extra}---\n\nbody\n`);
   };
-  const sectionOf = (id: string) => /^section: (.+)$/m.exec(readFileSync(file(id), "utf-8"))![1];
+  const sectionOf = (id: string) => readSectionIndex(roots).get(id)!; // membership is _sections.json; a rebuild never rewrites an entry file
   const all = () => synth("e", [{ axis: 1, n: 9 }, { axis: 2, n: 9 }, { axis: 3, n: 6 }]);
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), "kb-commit-"));
@@ -304,31 +308,19 @@ describe("commit safety", () => {
     expect(sectionOf("kid")).toBe(plan.state.assignment.get(es[3].id));
   });
 
-  it("crash injection: writes fail after N calls (and the sections rename can fail), the journal remains, recovery finishes it, and sections.json and the entries agree", async () => {
+  it("crash injection: the sections rename fails, the journal remains, recovery finishes it once, and _sections.json lists every entry in the plan's section", async () => {
     const es = all();
     for (const e of es) put(e.id, "sec-wp-old000");
     const plan = await planRebuild({ domain: "wp", entries: es, namer: uniqueNamer });
-    const cases: Array<{ failWriteAfter: number; failRename: boolean }> = [
-      { failWriteAfter: 0, failRename: false }, { failWriteAfter: 3, failRename: false }, { failWriteAfter: 10, failRename: false },
-      { failWriteAfter: 1e9, failRename: true },
-    ];
-    for (const c of cases) {
-      for (const e of es) put(e.id, "sec-wp-old000");
-      rmSync(rebuildJournalFile(roots), { force: true });
-      let calls = 0;
-      const writeFile = (p: string, t: string) => { if (calls++ >= c.failWriteAfter) throw new Error("disk gone"); writeFileSync(p, t); };
-      const rename = () => { throw new Error("disk gone"); };
-      expect(() => commitRebuild(roots, plan, { writeFile, ...(c.failRename ? { rename } : {}) })).toThrow(/disk gone/);
-      expect(existsSync(rebuildJournalFile(roots))).toBe(true);
-      const written = Math.min(c.failWriteAfter, es.length);
-      expect(recoverRebuild(roots).n).toBe(es.length - written + 1);
-      expect(recoverRebuild(roots)).toEqual({ n: 0, quarantined: false }); // idempotent
-      expect(existsSync(rebuildJournalFile(roots))).toBe(false);
-      expect(listRebuildTemps(roots, "wp")).toEqual([]);
-      const ids = new Set(readSections(roots).map((s) => String(s.id)));
-      expect(ids).toEqual(new Set(plan.state.sections.map((s) => String(s.id))));
-      for (const e of es) { expect(sectionOf(e.id)).toBe(plan.state.assignment.get(e.id)); expect(ids.has(sectionOf(e.id))).toBe(true); }
-    }
+    const rename = () => { throw new Error("disk gone"); };
+    expect(() => commitRebuild(roots, plan, { rename })).toThrow(/disk gone/);
+    expect(existsSync(rebuildJournalFile(roots))).toBe(true);
+    expect(recoverRebuild(roots).n).toBe(1);
+    expect(recoverRebuild(roots)).toEqual({ n: 0, quarantined: false }); // idempotent
+    expect(existsSync(rebuildJournalFile(roots))).toBe(false);
+    expect(listRebuildTemps(roots, "wp")).toEqual([]);
+    expect(new Set(readSections(roots).map((s) => String(s.id)))).toEqual(new Set(plan.state.sections.map((s) => String(s.id))));
+    for (const e of es) expect(sectionOf(e.id)).toBe(plan.state.assignment.get(e.id));
   });
 
   it("writes the pre-rebuild backups and the old-values map, and the ledger snapshot stops the old tree being resurrected", async () => {
@@ -346,7 +338,7 @@ describe("commit safety", () => {
     const stamp = listRebuildBackups(roots)[0];
     expect(JSON.parse(readFileSync(join(roots.denLocal, `sections.json.pre-rebuild-${stamp}`), "utf-8"))[0].id).toBe("sec-wp-old000");
     const oldVals = JSON.parse(readFileSync(join(roots.denLocal, `.rebuild-old-sections-${stamp}.json`), "utf-8"));
-    expect(oldVals.entries[es[0].id]).toBe("sec-wp-old000");
+    expect(oldVals).toMatchObject({ format: 2, domain: "wp", entries: {} }); // the restore point is the sections copy; no entry file in it
     const folded = foldSections(readLedger(roots));
     expect(folded.map((s) => String(s.id)).sort()).toEqual(plan.state.sections.map((s) => String(s.id)).sort());
     expect(folded.some((s) => String(s.id) === "sec-wp-old000")).toBe(false);
@@ -387,20 +379,34 @@ describe("commit safety", () => {
     expect(existsSync(join(roots.kbBase, "domains", "wp", "INDEX.md"))).toBe(true);
   });
 
-  it("rebuild apply and restore each leave every section's entryIds equal to the entries' section lines", async () => {
+  it("rebuild apply then restore round-trips only _sections.json: every entry stays listed once and no entry file changes", async () => {
     const { writeSections } = await import("./sections.js");
-    const { checkMembership } = await import("./membership-check.js");
     const es = all();
     for (const e of es) put(e.id, "sec-wp-old000");
-    writeSections(roots, [mkSec("sec-wp-old000", "wp", es[0].vector)]);
-    const disk = () => es.map((e) => ({ id: e.id, section: sectionOf(e.id) }));
+    writeSections(roots, [{ ...mkSec("sec-wp-old000", "wp", es[0].vector), entryIds: es.map((e) => e.id) }]);
+    const before = snapshot();
     const plan = await planRebuild({ domain: "wp", entries: es, namer: uniqueNamer });
     commitRebuild(roots, plan);
-    expect(readSections(roots).flatMap((s) => s.entryIds ?? []).length).toBe(es.length);
-    expect(checkMembership(disk(), readSections(roots))).toEqual([]);
+    expect(readSections(roots).flatMap((s) => s.entryIds ?? []).sort()).toEqual(es.map((e) => e.id).sort());
+    expect(snapshot()).toEqual(before);
     restoreRebuild(roots, listRebuildBackups(roots)[0]);
-    expect(readSections(roots).find((s) => s.id === "sec-wp-old000")!.entryIds!.length).toBe(es.length);
-    expect(checkMembership(disk(), readSections(roots))).toEqual([]);
+    expect(readSections(roots).find((s) => s.id === "sec-wp-old000")!.entryIds!.sort()).toEqual(es.map((e) => e.id).sort());
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("an old-format restore point (entry lines in its map, no format field) still restores the lines and the tree exactly as before", async () => {
+    const { writeSections } = await import("./sections.js");
+    const es = all();
+    for (const e of es) put(e.id, "sec-wp-new000");
+    writeSections(roots, [mkSec("sec-wp-new000", "wp", es[0].vector)]);
+    const stamp = "2026-01-01T00-00-00Z";
+    writeFileSync(join(roots.denLocal, `sections.json.pre-rebuild-${stamp}`), JSON.stringify([mkSec("sec-wp-old000", "wp", es[0].vector)]));
+    writeFileSync(join(roots.denLocal, `.rebuild-old-sections-${stamp}.json`), JSON.stringify({ domain: "wp", at: "x", entries: Object.fromEntries(es.map((e) => [e.id, "sec-wp-old000"])) }));
+    const r = restoreRebuild(roots, stamp);
+    expect(r.entriesRestored).toBe(es.length);
+    for (const e of es) expect(/^section: (.+)$/m.exec(readFileSync(file(e.id), "utf-8"))![1]).toBe("sec-wp-old000");
+    expect(readSections(roots).map((s) => String(s.id))).toEqual(["sec-wp-old000"]);
+    expect(readSectionIndex(roots).size).toBe(es.length);
   });
 
   it("restore recomputes memberCount from the entries as they are now and marks the restored sections dirty", async () => {

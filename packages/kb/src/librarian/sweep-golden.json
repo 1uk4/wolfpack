@@ -44,15 +44,15 @@
   ],
   [
    "base/domains/sj/entries/ID.md",
-   "---\nid: ID\ntitle: \"Topic\"\ndomain: sj\nsection: SEC\nplacement:\n  basis: crystallized\n  fit: 0.000\nkind: fact\nmaturity: stub\nauthority: curated\nconfidence: high\ncurrency: live\nfacets:\n  subsystem: core\n  surface: api\n  layer: service\n  lifecycle: stable\ncreated: DATE\nupdated: DATE\nfactsAsOf: DATE\ncontentHash: sha256:HEX\n---\n\n# Topic\n\ns\n\n## Detail\n\nd\n"
+   "---\nid: ID\ntitle: \"Topic\"\ndomain: sj\nplacement:\n  basis: crystallized\n  fit: 0.000\nkind: fact\nmaturity: stub\nauthority: curated\nconfidence: high\ncurrency: live\nfacets:\n  subsystem: core\n  surface: api\n  layer: service\n  lifecycle: stable\ncreated: DATE\nupdated: DATE\nfactsAsOf: DATE\ncontentHash: sha256:HEX\n---\n\n# Topic\n\ns\n\n## Detail\n\nd\n"
   ],
   [
    "base/domains/sj/entries/ID.md",
-   "---\nid: ID\ntitle: \"Topic\"\ndomain: sj\nsection: SEC\nplacement:\n  basis: routed\n  fit: 1.000\nkind: fact\nmaturity: stub\nauthority: curated\nconfidence: high\ncurrency: live\nfacets:\n  subsystem: core\n  surface: api\n  layer: service\n  lifecycle: stable\ncreated: DATE\nupdated: DATE\nfactsAsOf: DATE\ncontentHash: sha256:HEX\n---\n\n# Topic\n\ns\n\n## Detail\n\nd\n"
+   "---\nid: ID\ntitle: \"Topic\"\ndomain: sj\nplacement:\n  basis: routed\n  fit: 1.000\nkind: fact\nmaturity: stub\nauthority: curated\nconfidence: high\ncurrency: live\nfacets:\n  subsystem: core\n  surface: api\n  layer: service\n  lifecycle: stable\ncreated: DATE\nupdated: DATE\nfactsAsOf: DATE\ncontentHash: sha256:HEX\n---\n\n# Topic\n\ns\n\n## Detail\n\nd\n"
   ],
   [
    "base/domains/sj/entries/ID.md",
-   "---\nid: ID\ntitle: \"Topic\"\ndomain: sj\nsection: SEC\nplacement:\n  basis: routed\n  fit: 1.000\nkind: fact\nmaturity: stub\nauthority: curated\nconfidence: high\ncurrency: live\nfacets:\n  subsystem: core\n  surface: api\n  layer: service\n  lifecycle: stable\ncreated: DATE\nupdated: DATE\nfactsAsOf: DATE\ncontentHash: sha256:HEX\n---\n\n# Topic\n\ns\n\n## Detail\n\nd\n"
+   "---\nid: ID\ntitle: \"Topic\"\ndomain: sj\nplacement:\n  basis: routed\n  fit: 1.000\nkind: fact\nmaturity: stub\nauthority: curated\nconfidence: high\ncurrency: live\nfacets:\n  subsystem: core\n  surface: api\n  layer: service\n  lifecycle: stable\ncreated: DATE\nupdated: DATE\nfactsAsOf: DATE\ncontentHash: sha256:HEX\n---\n\n# Topic\n\ns\n\n## Detail\n\nd\n"
   ],
   [
    "base/domains/sj/INDEX.md",
@@ -64,7 +64,7 @@
   ],
   [
    "den/sections/_sections.json",
-   "[\n  {\n    \"id\": \"SEC\",\n    \"domain\": \"sj\",\n    \"parent\": null,\n    \"depth\": 0,\n    \"label\": \"about-alpha\",\n    \"title\": \"About alpha\",\n    \"centroid\": [\n      1,\n      0,\n      0\n    ],\n    \"memberCount\": 0,\n    \"childIds\": [],\n    \"summary\": \"About alpha\",\n    \"summaryHash\": \"\",\n    \"dirty\": true,\n    \"memberCountAtLastLabel\": 0,\n    \"created\": \"DATE\",\n    \"updated\": \"DATE\",\n    \"entryIds\": [\n      \"ID\",\n      \"ID\",\n      \"ID\"\n    ]\n  }\n]"
+   "[\n  {\n    \"id\": \"SEC\",\n    \"domain\": \"sj\",\n    \"parent\": null,\n    \"depth\": 0,\n    \"label\": \"about-alpha\",\n    \"title\": \"About alpha\",\n    \"centroid\": [\n      1,\n      0,\n      0\n    ],\n    \"memberCount\": 0,\n    \"childIds\": [],\n    \"entryIds\": [\n      \"ID\",\n      \"ID\",\n      \"ID\"\n    ],\n    \"summary\": \"About alpha\",\n    \"summaryHash\": \"\",\n    \"dirty\": true,\n    \"memberCountAtLastLabel\": 0,\n    \"created\": \"DATE\",\n    \"updated\": \"DATE\"\n  }\n]"
   ],
   [
    "ops/inbox/w1/_processed/alpha-sha256:776.md",

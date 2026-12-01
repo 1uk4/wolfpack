@@ -96,8 +96,8 @@ describe("entry versions", () => {
   it("placement-only changes (section, placement) are not versioned", () => {
     commitEntry(roots, entry());
     commitEntry(roots, entry({ section: SectionId.parse("sec-wolfpack-zzz999"), placement: { basis: "crystallized", fit: 0.5 } }));
-    writeEntrySection(entriesPath(), ID, "sec-wolfpack-qqq111");
-    expect(readFileSync(file(), "utf-8")).toContain("section: sec-wolfpack-qqq111");
+    expect(writeEntrySection(entriesPath(), ID, "sec-wolfpack-qqq111")).toBe(true);
+    expect(readFileSync(file(), "utf-8")).not.toContain("sec-wolfpack-qqq111"); // a move never rewrites the entry file
     expect(existsSync(join(tmp, "domains", "wolfpack", "versions"))).toBe(false);
   });
 

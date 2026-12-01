@@ -9,7 +9,7 @@ import { parseFrontmatter } from "@wolfpack/engine";
 import type { Engine } from "@wolfpack/engine";
 import type { KbRoots } from "../shared/index.js";
 import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
-import { readSections, writeSections, foldSections, syncEntryIds } from "./sections.js";
+import { readSections, writeSections, foldSections, syncEntryIds, readSectionIndex, recordEntryMoves, writeDomainMerged } from "./sections.js";
 import { readLedger, appendLedger, foldRegistry } from "./ledger.js";
 import { renderDomainDigest, renderDomainIndex } from "./domains.js";
 import { renderRegistry } from "./registry.js";
@@ -95,6 +95,22 @@ export interface ReorgResult {
   proposal?: string;
 }
 
+/**
+ * Where a run sees each entry: this run's own moves (movedNow) first, then what _sections.json lists (primed at the start of a run and of
+ * repinGroups), then a legacy `section:` line. Run state: reset when the run ends, however it ends.
+ */
+let listedFallback: Map<string, string> = new Map();
+/** Moves made in this run, id to section: the in-memory tree is the working store, a move never rewrites an entry file. */
+let movedNow: Map<string, string> = new Map();
+function primeListed(roots: KbRoots): void { listedFallback = new Map(readSectionIndex(roots)); movedNow = new Map(); }
+function resetRunState(): void { listedFallback = new Map(); movedNow = new Map(); }
+const secOf = (id: string, fields: Record<string, unknown>): string => movedNow.get(id) || listedFallback.get(id) || String(fields.section ?? "");
+/** Write this run's moves to _sections.json (for callers outside a persistDomains run) and forget them. */
+export function flushEntryMoves(roots: KbRoots): void {
+  recordEntryMoves(roots, [...movedNow].map(([id, to]) => ({ id, to })));
+  movedNow = new Map();
+}
+
 function mkSectionId(domain: string): SectionId {
   const chars = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
   let tail = "";
@@ -103,9 +119,8 @@ function mkSectionId(domain: string): SectionId {
 }
 
 /**
- * Rewrite an entry file's `section:` frontmatter field. No-op if the file is
- * missing or if `dryRun` is set. Single site for the pattern that was copy-
- * pasted ~15 times across the rebuild and incremental paths.
+ * Move an entry to a section IN MEMORY (movedNow). No entry file is written: membership lives in _sections.json, which persistDomains
+ * (or flushEntryMoves) writes from these moves. No-op if the file is missing or if `dryRun` is set.
  */
 export function writeEntrySection(
   eDir: string,
@@ -114,29 +129,8 @@ export function writeEntrySection(
   dryRun?: boolean,
 ): boolean {
   if (dryRun) return false;
-  const file = join(eDir, `${entryId}.md`);
-  if (!existsSync(file)) return false;
-  const original = readFileSync(file, "utf-8");
-  let content: string;
-  if (/^section: .+$/m.test(original)) {
-    // Replace existing section line.
-    content = original.replace(/^section: .+$/m, `section: ${sectionId}`);
-  } else if (/^domain: .+$/m.test(original)) {
-    // Insert immediately after the `domain:` line so section lands inside
-    // the frontmatter block. This handles entries whose frontmatter was
-    // created without a section field (e.g. by admin split operations).
-    content = original.replace(/^(domain: .+)$/m, `$1\nsection: ${sectionId}`);
-  } else {
-    // No place to insert — fail loudly rather than silently returning true.
-    throw new Error(
-      `writeEntrySection: ${entryId}.md has neither a 'section:' nor a 'domain:' line; cannot assign section ${sectionId}`,
-    );
-  }
-  if (content === original) {
-    // Should never happen now, but guard against a silent no-op.
-    throw new Error(`writeEntrySection: ${entryId}.md unchanged after assignment to ${sectionId}`);
-  }
-  writeFileSync(file, content);
+  if (!existsSync(join(eDir, `${entryId}.md`))) return false;
+  movedNow.set(entryId, String(sectionId));
   return true;
 }
 
@@ -152,7 +146,7 @@ function entriesPointingAt(eDir: string, sectionId: SectionId | string): string[
   const matches: string[] = [];
   for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
     const { fields } = parseFrontmatter(readFileSync(join(eDir, f), "utf-8"));
-    if (String(fields.section ?? "") === String(sectionId)) {
+    if (secOf(f.replace(/\.md$/, ""), fields) === String(sectionId)) {
       matches.push(f.replace(/\.md$/, ""));
     }
   }
@@ -167,6 +161,7 @@ function entriesPointingAt(eDir: string, sectionId: SectionId | string): string[
 export function repinGroups(roots: KbRoots, domains: string[], dryRun?: boolean): string[] {
   const moved: string[] = [];
   if (dryRun) return moved;
+  primeListed(roots);
   for (const domain of domains) {
     const eDir = join(roots.kbBase, "domains", domain, "entries");
     const { byKey, grouped } = anchorIndex(roots, domain);
@@ -178,13 +173,18 @@ export function repinGroups(roots: KbRoots, domains: string[], dryRun?: boolean)
       if (!holder || holder === id) continue;
       const holderFile = join(eDir, `${holder}.md`);
       if (!existsSync(holderFile)) continue;
-      const section = String(parseFrontmatter(readFileSync(holderFile, "utf-8")).fields.section ?? "");
+      const section = secOf(holder, parseFrontmatter(readFileSync(holderFile, "utf-8")).fields);
       if (!section) continue;
-      const have = String(parseFrontmatter(readFileSync(file, "utf-8")).fields.section ?? "");
+      const have = secOf(id, parseFrontmatter(readFileSync(file, "utf-8")).fields);
       if (have === section) continue;
       writeEntrySection(eDir, id, section);
       moved.push(id);
     }
+  }
+  try {
+    flushEntryMoves(roots);
+  } finally {
+    resetRunState();
   }
   return moved;
 }
@@ -202,7 +202,7 @@ export function readSectionCounts(eDir: string): Map<string, number> {
     // A grouped entry follows its holder; it is not a member of the section's tree.
     if (groupOf(raw)) continue;
     const { fields } = parseFrontmatter(raw);
-    const sec = String(fields.section ?? "");
+    const sec = secOf(f.replace(/\.md$/, ""), fields);
     if (sec) counts.set(sec, (counts.get(sec) ?? 0) + 1);
   }
   return counts;
@@ -232,7 +232,7 @@ function sectionHasEntriesOnDisk(eDir: string, sectionId: SectionId | string): b
   if (!existsSync(eDir)) return false;
   for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
     const raw = readFileSync(join(eDir, f), "utf-8");
-    if (raw.includes(`section: ${sectionId}`)) return true;
+    if (secOf(f.replace(/\.md$/, ""), parseFrontmatter(raw).fields) === String(sectionId)) return true;
   }
   return false;
 }
@@ -296,11 +296,16 @@ export function persistDomains(
   // The snapshot holds every domain. Replace only the domains this run
   // worked on, so a stale in-memory copy of another domain never overwrites
   // that domain's current tree.
-  const own = new Set(domains);
-  const others = readSections(roots).filter((s) => !own.has(s.domain));
-  const mine = sections.filter((s) => own.has(s.domain));
-  syncEntryIds(roots, mine, domains); // the run moved entries by rewriting `section:` lines: entryIds are re-read from them
-  writeSections(roots, [...others, ...mine]);
+  // The file as it is now is the base for membership (a commit that landed after this run read the tree is listed there); the run's own moves
+  // (movedNow) go on top. Merged write rather than a whole-tree overwrite: not every caller is proven to hold the writer lock for the whole run
+  // (a rebuild plans outside it), and the merge costs nothing when it does.
+  for (const domain of new Set(domains)) {
+    const mine = sections.filter((s) => String(s.domain) === domain);
+    const ids = new Set(mine.map((s) => String(s.id)));
+    const moves = [...movedNow].filter(([, to]) => ids.has(to)).map(([id, to]) => ({ id, to }));
+    writeDomainMerged(roots, domain, mine, { reconcile: true, moves, fallbackOthers: sections });
+  }
+  movedNow = new Map(); // persisted
   for (const domain of domains) {
     renderDomainDigest(roots, domain);
     renderDomainIndex(roots, domain);
@@ -387,7 +392,7 @@ function readDirectMembersFromDisk(
   for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
     const { fields } = parseFrontmatter(readFileSync(join(eDir, f), "utf-8"));
     if (fields.group) continue; // grouped entries do not describe their section
-    if (String(fields.section ?? "") === String(sectionId)) {
+    if (secOf(f.replace(/\.md$/, ""), fields) === String(sectionId)) {
       members.push({
         title: String(fields.title ?? f.replace(/\.md$/, "")),
         summary: fields.summary ? String(fields.summary) : undefined,
@@ -496,6 +501,10 @@ function splitCacheFor(opts: ReorgOptions, roots: KbRoots): SplitCache {
 }
 
 async function reorgUnlocked(opts: ReorgOptions): Promise<ReorgResult> {
+  try { return await reorgRun(opts); } finally { resetRunState(); } // a run that throws leaves no moves behind for the next caller
+}
+
+async function reorgRun(opts: ReorgOptions): Promise<ReorgResult> {
   const { engine, roots, notify } = opts;
   const domainsRoot = join(roots.kbBase, "domains");
   if (!existsSync(domainsRoot)) {
@@ -511,6 +520,7 @@ async function reorgUnlocked(opts: ReorgOptions): Promise<ReorgResult> {
 
   if (domains.length === 0) return { splits: 0, merges: 0, crystallized: 0, placements: 0, labelsUpdated: 0, domains: [] };
 
+  primeListed(roots);
   const log = readLedger(roots);
   const reg = foldRegistry(log);
   const embedder = opts.embedder ?? createEmbedder(roots);
@@ -532,7 +542,7 @@ async function reorgUnlocked(opts: ReorgOptions): Promise<ReorgResult> {
       const file = join(eDir, `${v.entryId}.md`);
       if (!existsSync(file)) continue;
       const { fields } = parseFrontmatter(readFileSync(file, "utf-8"));
-      const sec = String(fields.section ?? "");
+      const sec = secOf(v.entryId, fields);
       if (!sec) continue;
       if (!secMembers.has(sec)) secMembers.set(sec, []);
       secMembers.get(sec)!.push(v);
@@ -579,7 +589,7 @@ async function reorgUnlocked(opts: ReorgOptions): Promise<ReorgResult> {
     try {
       for (const domain of domains) {
         const fileIds = listEntryIds(domainsRoot, domain);
-        const entries = loadRebuildEntries(domainsRoot, domain, allVectors);
+        const entries = loadRebuildEntries(domainsRoot, domain, allVectors, readSectionIndex(roots));
         if (entries.length === 0) { notify?.(`rebuild: ${domain} — no entries, skipping`); continue; }
         const oldSections = sections.filter((s) => String(s.domain) === domain);
         const from = opts.rebuildFrom ?? "current";
@@ -867,7 +877,7 @@ if (existsSync(eDir)) {
   for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
     const { fields } = parseFrontmatter(readFileSync(join(eDir, f), "utf-8"));
     const eid = String(fields.id ?? f.replace(/\.md$/, ""));
-    const sec = String(fields.section ?? "");
+    const sec = secOf(eid, fields);
     if (sec) entrySectionMap.set(eid, sec);
   }
 }

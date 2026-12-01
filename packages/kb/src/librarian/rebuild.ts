@@ -25,6 +25,7 @@ import type { Engine } from "@wolfpack/engine";
 import type { KbRoots } from "../shared/index.js";
 import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
 import { placeEntry } from "./section-tree.js";
+import { readSectionIndex } from "./sections.js";
 import type { EntryVector } from "./embed.js";
 import type { EntryWithVector } from "./hierarchy.js";
 import { collapseGuardFires } from "./rebuild-commit.js";
@@ -726,7 +727,7 @@ export function renderProposal(plan: RebuildPlan): string {
 
 // ── loading entries ──────────────────────────────────────────────────────────
 
-export function loadRebuildEntries(domainsRoot: string, domain: string, vectors: EntryVector[]): RebuildEntry[] {
+export function loadRebuildEntries(domainsRoot: string, domain: string, vectors: EntryVector[], listed?: ReadonlyMap<string, string>): RebuildEntry[] {
   const eDir = join(domainsRoot, domain, "entries");
   const out: RebuildEntry[] = [];
   for (const v of vectors.filter((x) => x.domain === domain)) {
@@ -738,7 +739,7 @@ export function loadRebuildEntries(domainsRoot: string, domain: string, vectors:
       summary: fields.summary ? String(fields.summary) : undefined,
       kind: fields.kind ? String(fields.kind) : undefined,
       maturity: fields.maturity ? String(fields.maturity) : undefined,
-      vector: v.vector, section: fields.section ? String(fields.section) : undefined,
+      vector: v.vector, section: listed?.get(v.entryId) || (fields.section ? String(fields.section) : undefined),
     });
   }
   return out;
@@ -1021,7 +1022,7 @@ export function fillMissingCentroids(sections: Section[], domainsRoot: string, v
   for (const domain of new Set(sections.map((s) => String(s.domain)))) {
     const mine = sections.filter((s) => String(s.domain) === domain);
     if (!mine.some((s) => missing(s.centroid))) continue;
-    const entries = loadRebuildEntries(domainsRoot, domain, vectors);
+    const entries = loadRebuildEntries(domainsRoot, domain, vectors, new Map(mine.flatMap((s) => (s.entryIds ?? []).map((id): [string, string] => [id, String(s.id)]))));
     const vecs = new Map<string, number[][]>();
     for (const e of entries) if (e.section) vecs.set(e.section, [...(vecs.get(e.section) ?? []), e.vector]);
     const sub = (id: string): number[][] => [...(vecs.get(id) ?? []), ...mine.filter((c) => String(c.parent) === id).flatMap((c) => sub(String(c.id)))];

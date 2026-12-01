@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { commitEntry } from "./commit.js";
+import { readSectionIndex, writeSections } from "./sections.js";
 import type { KbRoots } from "../shared/index.js";
 import {
   type Entry as Entry,
@@ -25,7 +26,7 @@ describe("commitEntry (section-aware frontmatter)", () => {
     rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("writes frontmatter with section and placement", () => {
+  it("writes frontmatter with placement, no section line, and lists the entry in _sections.json", () => {
     const entry: Entry = {
       id: EntryId.parse("kb-wolfpack-abc1234"),
       domain: DomainId.parse("wolfpack"),
@@ -48,13 +49,15 @@ describe("commitEntry (section-aware frontmatter)", () => {
       contentHash: "abc123hash",
     };
 
+    writeSections(roots, [{ id: "sec-wolfpack-abc123", domain: "wolfpack", parent: null, depth: 0, label: "s", title: "s", centroid: [], memberCount: 0, childIds: [], entryIds: [], summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "2026-01-01", updated: "2026-01-01" }] as never);
     commitEntry(roots, entry);
 
     const filePath = join(tmpDir, "domains", "wolfpack", "entries", "kb-wolfpack-abc1234.md");
     const content = readFileSync(filePath, "utf-8");
 
     // Check for frontmatter fields
-    expect(content).toContain("section: sec-wolfpack-abc123");
+    expect(content).not.toMatch(/^section:/m);
+    expect(readSectionIndex(roots).get("kb-wolfpack-abc1234")).toBe("sec-wolfpack-abc123");
     expect(content).toContain("placement:");
     expect(content).toContain("  basis: routed");
     expect(content).toContain("  fit: 0.850");

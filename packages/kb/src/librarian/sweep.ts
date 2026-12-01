@@ -40,6 +40,8 @@ import type { TreeRules } from "./tree-rules.js";
 import { engineNamer, type Namer } from "./rebuild.js";
 import { enginePartitioner, fileSplitCache, type Partitioner, type SplitCache } from "./llm-split.js";
 import { splitOneSection } from "./sweep-split.js";
+import { placeUnplaced } from "./sweep-unplaced.js";
+import { stripSectionLines } from "./sweep-strip.js";
 import { ancestorRepairEnabled, repairAncestorsAfterSweep } from "./sweep-ancestors.js";
 import { produceEntry, produceVerbatim, type ProduceEntryInput } from "./produce.js";
 import { type VerbatimResult } from "./produce-verbatim.js";
@@ -56,7 +58,7 @@ import {
   quarantine,
 } from "./commit.js";
 import { renderDomainIndex, renderDomainDigest, readDeclaredDomains, describeGateSource, isDeclared } from "./domains.js";
-import { readSections, writeSections, ensureEntryIds, applyPlacedEvents, reconcileEntryIds } from "./sections.js";
+import { readSections, writeSections, ensureEntryIds, applyPlacedEvents, reconcileEntryIds, sectionIndexOf, membershipOf } from "./sections.js";
 import { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.js";
 import { withBudget, BudgetExceeded, recordFailure, recordOverrun, clearAttempts, park } from "./park.js";
 import { classifyError, shouldParkNow, backoffRemainingMs, noteInfraFailure, noteSweepSuccess, type Alert } from "./backoff.js";
@@ -422,6 +424,23 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       ctx.notify?.(`sweep: idle membership heal failed (next tick retries): ${cleanError(err)}`);
     }
     if (ctx.idleBacklog === false) return emptyResult();
+    // Place a few entries no section lists (bounded; cached vectors only), the same descent a new entry takes.
+    try {
+      const tree = readSections(roots);
+      if (tree.length) {
+        const moved = await placeUnplaced({ roots, sections: tree, loadEntryVectors: ctx.loadEntryVectors, writer: w, notify: ctx.notify });
+        const domains = new Set(moved.map((m) => String(tree.find((s) => String(s.id) === m.to)?.domain ?? "")).filter(Boolean));
+        for (const d of domains) await w.renderDomain(roots, d);
+      }
+    } catch (err) {
+      ctx.notify?.(`sweep: placing unplaced entries failed (next tick retries): ${cleanError(err)}`);
+    }
+    // Strip the legacy section: line once every entry is listed (bounded chunk, backed up, verified).
+    try {
+      await stripSectionLines({ roots, writer: { patchEntry: (r, d, id, c) => (w.patchMaintenance ?? w.patchEntry).call(w, r, d, id, c), gitCommit: w.gitCommit }, notify: ctx.notify });
+    } catch (err) {
+      ctx.notify?.(`sweep: section: line strip failed (next tick retries): ${cleanError(err)}`);
+    }
     const r = await backlog();
     if (r.splitDomain) {
       try {
@@ -443,6 +462,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   // until the ledger append works again, because routing on with an unrecorded live entry is what makes a twin entry.
   // Placements the tick records are applied to the in-memory tree as entryIds (flushPlaced), which the tick's one sections write persists.
   const placedPending: KbEvent[] = [];
+  const ownMoves = new Map<string, string>(); // re-placements of existing entries this tick made in memory only: applied on top of the file's membership at the final write (new entries are listed at their commit)
   const append = async (events: KbEvent[]) => {
     await w.appendLedger(roots, events);
     for (const e of events) if (e.t === "entry_placed") placedPending.push(e);
@@ -454,13 +474,14 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         await append(e);
         const placed = placedPending.splice(0);
         const tree = placed.length ? readSections(roots) : [];
+        const moves = placed.flatMap((e) => (e.t === "entry_placed" ? [{ id: e.entryId, to: e.sectionId }] : []));
         if (tree.length) {
           // the entry's section: line landed before this append, so the same self-heal as the tick start applies: re-derive from the lines for the domains placed into
           ensureEntryIds(roots, tree);
           const into = new Set(placed.flatMap((e) => (e.t === "entry_placed" ? [String(tree.find((s) => String(s.id) === e.sectionId)?.domain ?? "")] : [])).filter(Boolean));
           // merged locked write: reconciles the placed-into domains and takes every other domain's entryIds from the file as it is now,
           // so a commit landing since the read above survives
-          await w.writeSectionsMerged(roots, tree, into);
+          await w.writeSectionsMerged(roots, tree, into, moves);
         }
       },
       notify: ctx.notify,
@@ -842,12 +863,12 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       // Updating a known entry → keep its existing section (identity stable).
       if (targetId) {
         const md = readEntryMarkdown(roots, domain, targetId);
-        const sec = md ? String(parseFrontmatter(md).fields.section ?? "") : "";
+        const sec = md ? (sectionIndexOf(sections).get(targetId) ?? membershipOf(roots, domain).map.get(targetId) ?? "") : "";
         try {
           sectionId = SectionId.parse(sec);
           placement = { basis: "routed", fit: 1 };
         } catch {
-          targetId = undefined; // couldn't resolve its section → place fresh
+          // Unplaced (listed nowhere, no line): still the merge target, identity stays; the descent below gives it a section.
         }
       }
 
@@ -857,7 +878,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         const hmd = holder ? readEntryMarkdown(roots, domain, holder) : null;
         try {
           if (hmd) {
-            sectionId = SectionId.parse(String(parseFrontmatter(hmd).fields.section ?? ""));
+            sectionId = SectionId.parse(sectionIndexOf(sections).get(holder!) ?? membershipOf(roots, domain).map.get(holder!) ?? "");
             placement = { basis: "routed", fit: 1 };
           }
         } catch {
@@ -874,7 +895,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           if (!topic.aliases.some((a) => a.wolf === sc.from && a.denTopicId === base)) continue;
           for (const id of topic.entries) {
             const md = readEntryMarkdown(roots, domain, id);
-            const sec = md ? String(parseFrontmatter(md).fields.section ?? "") : "";
+            const sec = md ? (sectionIndexOf(sections).get(id) ?? membershipOf(roots, domain).map.get(id) ?? "") : "";
             if (sec && sections.some((s) => String(s.id) === sec)) return SectionId.parse(sec);
           }
         }
@@ -886,12 +907,13 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         // Build section members map for placeEntry (grouped entries follow their
         // holder and take no part in similarity placement)
         const sectionMembers = new Map<string, EWV[]>();
+        const listedIn = sectionIndexOf(sections);
+        const onDisk = membershipOf(roots, domain).map; // listed, else a legacy section: line; one pass
         for (const ev of entryVectors) {
           if (ev.domain !== domain) continue;
           if (anchors.grouped.has(ev.entryId)) continue;
           // Find which section this entry is in by checking frontmatter
-          const entryMd = readEntryMarkdown(roots, domain, ev.entryId);
-          const entrySec = entryMd ? String(parseFrontmatter(entryMd).fields.section ?? "") : "";
+          const entrySec = listedIn.get(ev.entryId) ?? onDisk.get(ev.entryId) ?? "";
           if (entrySec) {
             if (!sectionMembers.has(entrySec)) sectionMembers.set(entrySec, []);
             sectionMembers.get(entrySec)!.push({ entryId: ev.entryId, sectionId: entrySec as SectionId, vector: ev.vector });
@@ -944,6 +966,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
               centroid: vec,
               memberCount: 0,
               childIds: [],
+              entryIds: [], // a section with no list is skipped by placeEntryIds
               summary: (generic ? "" : c.summary) || "(pending summary)",
               summaryHash: "",
               dirty: true, memberCountAtLastLabel: 0,
@@ -1064,6 +1087,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       // The entry is live: record it in the ledger BEFORE anything else, so a
       // crash can't leave a live entry with no ledger record.
       await append(batch);
+      flushPlaced(); // later items of this tick see this entry listed in its section
       clearIntent(roots);
       intentOwn = undefined;
       decided = true;
@@ -1229,7 +1253,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   // ── RE-PLACEMENT (end of the placement phase): re-home misfit entries, bounded; never fails the sweep ──
   if (touchedDomains.size > 0 && !ctx.signal?.aborted) {
     try {
-      await replaceMisfits({ roots, sections, domains: [...touchedDomains], loadEntryVectors: ctx.loadEntryVectors, writer: w, notify: ctx.notify, dryRun: ctx.replaceDryRun !== false, ledger: log });
+      for (const m of await replaceMisfits({ roots, sections, domains: [...touchedDomains], loadEntryVectors: ctx.loadEntryVectors, writer: w, notify: ctx.notify, dryRun: ctx.replaceDryRun !== false, ledger: log })) if (ctx.replaceDryRun === false) ownMoves.set(m.entryId, m.to);
     } catch (err) {
       ctx.notify?.(`sweep: re-placement failed (skipped): ${cleanError(err)}`);
     }
@@ -1254,10 +1278,10 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     if (touchedDomains.size > 0 && sections.length > 0) {
       // Membership is re-derived from the section lines of the touched domains, untouched domains take what is on disk now (a concurrent
       // single-entry write by kb-commits is not overwritten), and the write follows: all in ONE locked step of the writer (no await between).
-      await w.writeSectionsMerged(roots, sections, touchedDomains);
+      await w.writeSectionsMerged(roots, sections, touchedDomains, [...ownMoves].map(([id, to]) => ({ id, to })));
     } else if (healed > 0 && sections.length > 0) {
       // Nothing touched, but the tick-start reconcile healed entryIds in memory: persist it once so it is not recomputed every tick.
-      await w.writeSectionsMerged(roots, sections, new Set(sections.map((s) => String(s.domain))));
+      await w.writeSectionsMerged(roots, sections, new Set(sections.map((s) => String(s.domain))), [...ownMoves].map(([id, to]) => ({ id, to })));
     }
     T?.add("writeSections", performance.now() - tw);
     const tr = performance.now();

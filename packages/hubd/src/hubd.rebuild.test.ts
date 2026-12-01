@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
-import { readLedger } from "@wolfpack/kb/librarian";
+import { readLedger, membershipOf } from "@wolfpack/kb/librarian";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 
@@ -60,7 +60,7 @@ async function start() {
   await post("/v1/registry/domains", { name: "wp" });
   const get = (path: string, headers: Record<string, string> = OP) => fetch(hub.url + path, { headers });
   const revision = async () => ((await (await get("/v1/kb/domains/wp/manifest")).json()) as { revision: number }).revision;
-  const sectionOf = (id: string) => /^section: (.+)$/m.exec(readFileSync(join(eDir, `${id}.md`), "utf-8"))![1];
+  const sectionOf = (id: string) => membershipOf(hub.roots, "wp").map.get(id)!; // _sections.json is the membership (a legacy line is the fallback)
   return { hub, dir, post, get, revision, sectionOf };
 }
 
@@ -144,7 +144,7 @@ describe("hub KB rebuild", () => {
     expect(readdirSync(s.dir)).not.toContain("rebuild-plans");
   }, 30_000);
 
-  it("restore via the route puts the entries' section lines back", async () => {
+  it("restore via the route puts every entry back in its old section", async () => {
     const s = await start();
     const planId = await previewed(s);
     const applied = (await (await s.post("/v1/admin/kb/rebuild/apply", { planId })).json()) as { stamp: string };

@@ -12,7 +12,8 @@ import { type KbRoots, deliveredBullets, entriesDir, setDelivered, type Delivere
 import { anchorIndex, groupMembers } from "./anchors.js";
 import { snapshotIfChanged } from "./versions.js";
 import { entryHashOf } from "./entry-hash.js";
-import { writeEntrySection } from "./reorg.js";
+
+import { readSectionIndex, recordEntryMoves } from "./sections.js";
 
 const normTitle = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -31,14 +32,17 @@ export function syncDelivered(roots: KbRoots, domain: string, holderKey: string)
   if (!existsSync(file)) return false;
   const md = readFileSync(file, "utf-8");
   // A member written before its holder sits elsewhere: it joins the holder's section.
-  const section = String(parseFrontmatter(md).fields.section ?? "");
+  const listedAt = readSectionIndex(roots);
+  const section = listedAt.get(holderId) || String(parseFrontmatter(md).fields.section ?? "");
   if (section) {
+    const moves: Array<{ id: string; to: string }> = []; // only this call's own moves: nothing a run left in memory is written
     for (const m of members) {
       const mf = join(entriesDir(roots, domain), `${m.id}.md`);
-      if (m.id !== holderId && existsSync(mf) && String(parseFrontmatter(readFileSync(mf, "utf-8")).fields.section ?? "") !== section) {
-        writeEntrySection(entriesDir(roots, domain), m.id, section);
+      if (m.id !== holderId && existsSync(mf) && (listedAt.get(m.id) || String(parseFrontmatter(readFileSync(mf, "utf-8")).fields.section ?? "")) !== section) {
+        moves.push({ id: m.id, to: section });
       }
     }
+    recordEntryMoves(roots, moves);
   }
   const { body } = parseFrontmatter(md);
 

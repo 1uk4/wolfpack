@@ -23,7 +23,7 @@ import {
 } from "../shared/index.js";
 import { resolveGateDomainsFile } from "../shared/domain-registry.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
-import { readSections, getRoots, buildParentIndex } from "./sections.js";
+import { readSections, getRoots, buildParentIndex, membershipOf } from "./sections.js";
 import type { Section, SectionId, Currency } from "../schema/knowledge.js";
 
 /**
@@ -167,6 +167,7 @@ export function renderDomainDigest(roots: KbRoots, domain: string, sink?: (file:
   // Read all entries for this domain to get their currency and section membership
   const entryMap = new Map<string, { currency: Currency; section: string }>();
   const groupInfo: GroupInfo[] = [];
+  const member = membershipOf(roots, domain);
   const dir = entriesDir(roots, domain);
   if (existsSync(dir)) {
     for (const f of listEntryFiles(dir)) {
@@ -177,8 +178,7 @@ export function renderDomainDigest(roots: KbRoots, domain: string, sink?: (file:
         const entryId = f.replace(/\.md$/, "");
         groupInfo.push({ id: entryId, anchor: e.anchor(), group: e.group(), groupDate: e.groupDate() ?? "" });
         const currency = (fields.currency as Currency) ?? "live";
-        const section = String(fields.section ?? "");
-        entryMap.set(entryId, { currency, section });
+        entryMap.set(entryId, { currency, section: member.map.get(entryId) ?? "" });
       } catch {
         /* skip unreadable entry */
       }
@@ -308,6 +308,22 @@ export function renderDomainDigest(roots: KbRoots, domain: string, sink?: (file:
       });
       digestSections = keep;
     }
+  }
+
+  // Never lose an entry: anything no section of this domain's tree shows (no list, no line, or a line naming a section that is gone) goes here.
+  const shown = new Set<string>();
+  const collectIds = (n: DigestSection): void => { n.entryIds.forEach((id) => shown.add(id)); n.children.forEach(collectIds); };
+  digestSections.forEach(collectIds);
+  const unplacedIds = orderGroups(groupInfo.filter((g) => !shown.has(g.id))).ordered.map((g) => g.id);
+  if (unplacedIds.length) {
+    digestSections = [...digestSections, {
+      sectionId: `sec-${domain}-unplaced` as any,
+      title: "Unplaced entries",
+      summary: "Entries no section lists yet; the next sweep places them.",
+      currency: maxCurrency(unplacedIds.map((id) => entryMap.get(id)?.currency ?? "live")),
+      entryIds: unplacedIds,
+      children: [],
+    }];
   }
 
   // Build the digest

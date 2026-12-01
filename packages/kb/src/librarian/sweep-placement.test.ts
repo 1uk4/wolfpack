@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { sweep } from "./sweep.js";
-import { readSections, writeSections } from "./sections.js";
+import { readSections, writeSections, readSectionIndex } from "./sections.js";
 import type { KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 
@@ -64,7 +64,9 @@ describe("sweep: a new entry is only placed in its own domain's sections", () =>
     expect(result.errors).toBe(0);
     const dir = join(roots.kbBase, "domains", "personal", "entries");
     const [file] = readdirSync(dir).filter((f) => f.endsWith(".md"));
-    const section = /^section: (\S+)/m.exec(readFileSync(join(dir, file), "utf8"))?.[1];
+    const text = readFileSync(join(dir, file), "utf8");
+    expect(text).not.toMatch(/^section:/m); // flat entry: membership is only in _sections.json
+    const section = readSectionIndex(roots).get(file.slice(0, -3));
     expect(section).toBe("sec-personal-bbbbbb");
   });
 });

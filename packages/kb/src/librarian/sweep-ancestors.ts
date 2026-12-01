@@ -37,9 +37,8 @@ import type { KbRoots } from "../shared/index.js";
 import { entriesDir } from "../shared/index.js";
 import { ev } from "../shared/ev.js";
 import type { Section } from "../schema/knowledge.js";
-import { sectionsFile } from "./sections.js";
+import { sectionsFile, readSectionIndex, placeEntryIds } from "./sections.js";
 import { repairAncestors, type RebuildState } from "./rebuild.js";
-import { withSectionLine } from "./rebuild-commit.js";
 import { enginePartitioner, fileSplitCache } from "./llm-split.js";
 import { DEFAULT_RULES } from "./tree-rules.js";
 import type { SweepWriter } from "./sweep-writer.js";
@@ -109,9 +108,9 @@ const sectionsHash = (roots: KbRoots): string => {
   const f = sectionsFile(roots);
   return createHash("sha1").update(existsSync(f) ? readFileSync(f) : "").digest("hex");
 };
-const sectionLineOf = (file: string): string | undefined => {
+const sectionLineOf = (listed: ReadonlyMap<string, string>, id: string, file: string): string | undefined => {
   if (!existsSync(file)) return undefined;
-  try { return String(parseFrontmatter(readFileSync(file, "utf-8")).fields.section ?? ""); } catch { return undefined; }
+  try { return listed.get(id) || String(parseFrontmatter(readFileSync(file, "utf-8")).fields.section ?? ""); } catch { return undefined; }
 };
 
 /** The `section:` of every entry of a domain (no vectors), and the titles for the proposer. Yields to the loop every 50 files. */
@@ -122,12 +121,13 @@ async function readAssignment(roots: KbRoots, domain: string, grouped: Set<strin
   let ids: string[] = [];
   try { ids = readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)); } catch { return { assignment, info }; }
   let n = 0;
+  const listed = readSectionIndex(roots); // one read per call
   for (const id of ids) {
     if (n++ % YIELD_EVERY === YIELD_EVERY - 1) await yieldLoop();
     if (grouped.has(id)) continue;
     try {
       const { fields } = parseFrontmatter(readFileSync(join(dir, `${id}.md`), "utf-8"));
-      const sec = String(fields.section ?? "");
+      const sec = listed.get(id) || String(fields.section ?? "");
       if (!sec) continue;
       assignment.set(id, sec);
       info.set(id, { title: String(fields.title ?? id), ...(fields.summary ? { summary: String(fields.summary) } : {}) });
@@ -252,7 +252,8 @@ async function pruneLeftovers(roots: KbRoots, sections: Section[], writer: Sweep
 async function applyResult(a: AncestorRepairInput & { domain: string; state: RebuildState; before: Map<string, string>; created: Set<string>; treeHash: string; out: { adopted: boolean } }): Promise<boolean> {
   const { roots, domain, state, before, created, writer } = a;
   const eDir = entriesDir(roots, domain);
-  const stillThere = (id: string) => sectionLineOf(join(eDir, `${id}.md`)) === before.get(id);
+  const listedAt = readSectionIndex(roots);
+  const stillThere = (id: string) => sectionLineOf(listedAt, id, join(eDir, `${id}.md`)) === before.get(id);
   // 1. compare-and-set
   const moves = [...state.assignment].filter(([id, sec]) => before.get(id) !== sec);
   let skipped = 0;
@@ -277,11 +278,12 @@ async function applyResult(a: AncestorRepairInput & { domain: string; state: Reb
   // 3. entries, each re-checked right before its write
   let late = 0;
   const moved = new Set<string>();
+  const ownMoves = () => [...moved].map((id) => ({ id, to: state.assignment.get(id)! }));
   try {
     for (const [id, sec] of moves) {
       if (state.assignment.get(id) !== sec) continue;
       if (!stillThere(id)) { state.assignment.set(id, before.get(id)!); late++; continue; }
-      await writer.patchEntry(roots, domain, id, withSectionLine(readFileSync(join(eDir, `${id}.md`), "utf-8"), sec));
+      placeEntryIds(state.sections, [{ id, to: sec }]); // membership is the tree: no entry file is written
       moved.add(id);
       await writer.appendLedger(roots, [ev.entryPlaced({ entryId: id, sectionId: sec, basis: "routed", fit: 1 })]);
     }
@@ -290,16 +292,18 @@ async function applyResult(a: AncestorRepairInput & { domain: string; state: Reb
     for (const [id] of moves) if (!moved.has(id)) state.assignment.set(id, before.get(id)!);
     pruneAndRecount(state, created);
     try { // best effort, after the entry_placed events: the ledger fold then takes the tree that is really on disk
-      await writer.writeDomainSections(roots, domain, state.sections, { reconcile: true, fallbackOthers: others() });
+      await writer.writeDomainSections(roots, domain, state.sections, { reconcile: true, moves: ownMoves(), fallbackOthers: others() });
       await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot())]);
     } catch (e2) { a.notify?.(`sweep: ancestor repair in ${domain}: sectionsReplaced not recorded (${e2 instanceof Error ? e2.message : String(e2)})`); }
     throw e;
   } // on a throw the trail stays: the next sweep prunes whatever is still empty
   try { writeCreated(roots, new Set([...readCreated(roots)].filter((id) => !created.has(id)))); } catch { /* the trail is advisory */ }
   if (late) pruneAndRecount(state, created);
-  await writer.writeDomainSections(roots, domain, state.sections, { reconcile: true, fallbackOthers: others() }); // the membership of the moves that landed
+  await writer.writeDomainSections(roots, domain, state.sections, { reconcile: true, moves: ownMoves(), fallbackOthers: others() }); // the file's membership plus the moves that landed
   // 4. the ledger event of the new tree
   await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot())]);
+  // no entry file was written: the digest is how mirrors learn the new membership (a commit only when it changed)
+  await writer.renderDomain(roots, domain);
   a.notify?.(`sweep: ancestor repair in ${domain}: ${created.size} new section(s), ${moves.length - skipped - late} entr${moves.length - skipped - late === 1 ? "y" : "ies"} moved`);
   return true;
 }

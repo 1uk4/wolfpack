@@ -7,7 +7,7 @@ import { entriesDir, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import { sweep } from "./sweep.js";
 import { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
-import { readSections, writeSections, foldSections, recordEntryMoves } from "./sections.js";
+import { readSections, writeSections, foldSections, recordEntryMoves, readSectionIndex } from "./sections.js";
 import { checkMembership } from "./membership-check.js";
 import { readLedger } from "./ledger.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
@@ -70,7 +70,7 @@ describe("sweep splits the landing section like a rebuild", () => {
     for (const f of readdirSync(entriesDir(roots, "personal"))) if (!known.has(f.slice(0, -3))) known.set(f.slice(0, -3), newVec);
     return r;
   };
-  const sectionLine = (id: string) => /^section: (.+)$/m.exec(readFileSync(join(entriesDir(roots, "personal"), `${id}.md`), "utf8"))?.[1];
+  const sectionLine = (id: string) => readSectionIndex(roots).get(id); // membership lives in _sections.json; a split rewrites no entry file
   const personal = () => readSections(roots).filter((s) => String(s.domain) === "personal");
 
   beforeEach(() => {
@@ -102,7 +102,7 @@ describe("sweep splits the landing section like a rebuild", () => {
     const swept = readdirSync(entriesDir(roots, "personal")).map((f) => f.slice(0, -3)).find((id) => !before.has(id))!;
     expect(sectionLine(swept)).toBe(String(alpha.id));
     // membership: the children list exactly the entries whose lines name them, in _sections.json and in the ledger snapshot the split journals
-    const onDisk = listEntryFiles(entriesDir(roots, "personal")).map((f) => ({ id: f.slice(0, -3), section: String(readEntryCached(join(entriesDir(roots, "personal"), f))!.fields.section ?? "") }));
+    const onDisk = listEntryFiles(entriesDir(roots, "personal")).map((f) => ({ id: f.slice(0, -3), section: readSectionIndex(roots).get(f.slice(0, -3)) ?? "" }));
     expect(checkMembership(onDisk, secs)).toEqual([]);
     const ids = (s: Section, prefix: string) => (s.entryIds ?? []).filter((i) => i.startsWith(prefix));
     expect(ids(alpha, "a-")).toEqual(["a-00", "a-01", "a-02", "a-03"]);
@@ -133,7 +133,7 @@ describe("sweep splits the landing section like a rebuild", () => {
     };
     await tick(byPrefix, namer, racing);
     expect(landed).toBe(true);
-    const onDisk = listEntryFiles(entriesDir(roots, "personal")).map((f) => ({ id: f.slice(0, -3), section: String(readEntryCached(join(entriesDir(roots, "personal"), f))!.fields.section ?? "") }));
+    const onDisk = listEntryFiles(entriesDir(roots, "personal")).map((f) => ({ id: f.slice(0, -3), section: readSectionIndex(roots).get(f.slice(0, -3)) ?? "" }));
     expect(onDisk.find((e) => e.id === "z-00")!.section).toBe(PARENT);
     expect(checkMembership(onDisk, readSections(roots))).toEqual([]);
     expect(afterSplit[0]).toContain("z-00"); // the split's own write kept it (the final heal would hide a loss)

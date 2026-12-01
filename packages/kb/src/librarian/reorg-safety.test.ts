@@ -9,6 +9,7 @@ import type { KbRoots } from "../shared/index.js";
 import { withKbLock, KbLockBusy, kbLockFile } from "./lock.js";
 import { persistDomains } from "./reorg.js";
 import { readSections, writeSections } from "./sections.js";
+import { buildFlatKb } from "./flat-fixture.js";
 import { sweep } from "./sweep.js";
 
 let base: string;
@@ -84,5 +85,13 @@ describe("persistDomains", () => {
     const inMemory = [sec("sec-x-bbbbbb", "x", null, 3, [1, 0]), sec("sec-y-old999", "y", null, 9, [0, 1])];
     persistDomains(roots, inMemory, ["x"]);
     expect(readSections(roots).map((s) => s.id).sort()).toEqual(["sec-x-bbbbbb", "sec-y-new111"]);
+  });
+
+  it("keeps an entry a commit listed after the run read the tree (the file is the base, not the run's copy)", () => {
+    buildFlatKb(roots, { domain: "x", sections: [{ id: "sx1", entries: ["a", "landed"] }] });
+    const stale = readSections(roots);
+    stale[0]!.entryIds = ["a"]; // the run read the tree before `landed` was committed
+    persistDomains(roots, stale, ["x"]);
+    expect(readSections(roots)[0]!.entryIds).toEqual(["a", "landed"]);
   });
 });

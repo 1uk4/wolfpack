@@ -9,7 +9,7 @@ import { parseFrontmatter } from "@wolfpack/engine";
 import type { Engine } from "@wolfpack/engine";
 import type { KbRoots } from "../shared/index.js";
 import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
-import { readSections, writeSections, foldSections, syncEntryIds, readSectionIndex, recordEntryMoves } from "./sections.js";
+import { readSections, writeSections, foldSections, syncEntryIds, readSectionIndex, recordEntryMoves, writeDomainMerged } from "./sections.js";
 import { readLedger, appendLedger, foldRegistry } from "./ledger.js";
 import { renderDomainDigest, renderDomainIndex } from "./domains.js";
 import { renderRegistry } from "./registry.js";
@@ -296,11 +296,15 @@ export function persistDomains(
   // The snapshot holds every domain. Replace only the domains this run
   // worked on, so a stale in-memory copy of another domain never overwrites
   // that domain's current tree.
-  const own = new Set(domains);
-  const others = readSections(roots).filter((s) => !own.has(s.domain));
-  const mine = sections.filter((s) => own.has(s.domain));
-  syncEntryIds(roots, mine, domains, movedNow); // the run moved entries in memory (movedNow): they win over the listing and any stale line
-  writeSections(roots, [...others, ...mine]);
+  // The file as it is now is the base for membership (a commit that landed after this run read the tree is listed there); the run's own moves
+  // (movedNow) go on top. Merged write rather than a whole-tree overwrite: not every caller is proven to hold the writer lock for the whole run
+  // (a rebuild plans outside it), and the merge costs nothing when it does.
+  for (const domain of new Set(domains)) {
+    const mine = sections.filter((s) => String(s.domain) === domain);
+    const ids = new Set(mine.map((s) => String(s.id)));
+    const moves = [...movedNow].filter(([, to]) => ids.has(to)).map(([id, to]) => ({ id, to }));
+    writeDomainMerged(roots, domain, mine, { reconcile: true, moves, fallbackOthers: sections });
+  }
   movedNow = new Map(); // persisted
   for (const domain of domains) {
     renderDomainDigest(roots, domain);

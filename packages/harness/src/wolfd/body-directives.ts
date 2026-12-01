@@ -6,6 +6,9 @@
 /** Key of the base-branch directive (`branch-base: <ref>`). */
 export const BRANCH_BASE_KEY = "branch-base";
 
+/** Key of the autoship directive (`autoship: tasks`): task_done from the feature's own thread ships without the owner card. */
+export const AUTOSHIP_KEY = "autoship";
+
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The value of the first `<key>: <value>` line outside fenced code (key case-insensitive); undefined when absent or empty. */

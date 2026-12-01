@@ -90,7 +90,7 @@ import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.
 import type { Workspace } from "@wolfpack/workspaces";
 import { readFeatureClosed, unbindOnGraduation, writeThreadAutoShip } from "@wolfpack/memory";
 import type { ThreadReviewBridge } from "./thread-review-tool.js";
-import { BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
+import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { bindFeature, featureInfo, featureThreadId, findBindingHolder, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unbindConversation } from "./threads.js";
 
 export interface WolfServerOptions {
@@ -343,6 +343,7 @@ export class WolfServer {
           return {
             status: summary.status ?? "idle",
             ...this.baseRefOf(t.summary.id),
+            ...(t.settings.autoShip ? { autoship: true } : {}),
             ...(summary.workspace?.branch ? { branch: summary.workspace.branch } : {}),
             ...(summary.openerThreadId ? { openerThreadId: summary.openerThreadId } : {}),
             openedByCaller: summary.openerThreadId === caller.summary.id,
@@ -798,14 +799,33 @@ export class WolfServer {
 
   /** The `branch-base:` ref of a feature (its own document, else its initiative's); undefined when absent or the Work API cannot be read (today's behaviour: cut from the home branch). */
   private async branchBaseOf(workId: string | undefined): Promise<string | undefined> {
+    return this.directiveOf(workId, BRANCH_BASE_KEY);
+  }
+
+  /** A directive line of a feature (its own document, else its initiative's); undefined when absent or the Work API cannot be read. */
+  private async directiveOf(workId: string | undefined, key: string): Promise<string | undefined> {
     if (!workId) return undefined;
     const work = this.opts.work ?? {};
     const own = await fetchWorkItem(workId, work);
     if (own.kind !== "ok") return undefined;
-    const direct = readDirective(own.body, BRANCH_BASE_KEY);
+    const direct = readDirective(own.body, key);
     if (direct || !own.item.partOf) return direct;
     const parent = await fetchWorkItem(own.item.partOf, work);
-    return parent.kind === "ok" ? readDirective(parent.body, BRANCH_BASE_KEY) : undefined;
+    return parent.kind === "ok" ? readDirective(parent.body, key) : undefined;
+  }
+
+  /**
+   * `autoship: tasks` in the feature's document turns the thread's own auto-ship setting on, once, when the thread is first
+   * handed off. The extension reads that setting per thread (mirrorAutoShip), so no other thread is affected and the owner
+   * can still flip it in the composer. No line = the setting stays as it is (confirm card).
+   */
+  private async applyAutoshipDirective(t: ThreadRuntime, workId: string | undefined): Promise<void> {
+    if (t.settings.autoShip || (await this.directiveOf(workId, AUTOSHIP_KEY))?.toLowerCase() !== "tasks") return;
+    const next: ThreadSettings = { ...t.settings, autoShip: true };
+    this.persistSettings(t, next);
+    await t.applySettings(next);
+    this.mirrorAutoShip(t);
+    this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
   }
 
   /**
@@ -821,6 +841,7 @@ export class WolfServer {
     if (!lookup()) throw new HttpError("engine_error", `thread ${id} is not in the thread registry`); // nothing is created before this check
     const baseRef = h.firstPrompt && !lookup()?.workspace ? await this.branchBaseOf(lookup()?.workItemId) : undefined;
     const made = h.firstPrompt ? await this.subagents?.ensureFeatureThreadWorkspace(id, baseRef) : undefined;
+    if (made?.created) await this.applyAutoshipDirective(t, lookup()?.workItemId).catch((e) => onError(e));
     try {
       if (h.openerThreadId && !t.summary.openerThreadId) {
         await this.opts.beforeOpenerSave?.(id);

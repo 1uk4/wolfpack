@@ -151,7 +151,7 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         if (me?.kind !== "home") return refuse("threads_list works from the home thread only.");
         const rows = host.featureThreads().map((s) => {
           const opener = s.openerThreadId ? (s.openerThreadId === me.id ? "handed off by this home" : `opened from ${s.openerThreadId}`) : "no opener";
-          return `- ${s.boundWorkItem ?? s.id} ${s.title} [${threadState(s)}] branch ${s.workspace?.branch ?? "(none)"}${s.baseRef ? ` base ${s.baseRef}` : ""}, ${opener}`;
+          return `- ${s.boundWorkItem ?? s.id} ${s.title} [${threadState(s)}] branch ${s.workspace?.branch ?? "(none)"}${s.baseRef ? ` base ${s.baseRef}` : ""}${s.settings?.autoShip ? " autoship tasks" : ""}, ${opener}`;
         });
         return text(rows.length ? rows.join("\n") : "No feature threads.");
       },

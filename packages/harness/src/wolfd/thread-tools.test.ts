@@ -139,14 +139,14 @@ describe("threads_list", () => {
     const mk = (n: string, extra: Partial<ThreadSummary> & { baseRef?: string }) => ({ id: `w/${n}`, wolf: "w", kind: "feature", title: `T-${n}`, boundWorkItem: `work-wolfpack-${n}`, workspace: { branch: `feat/${n}` }, ...extra }) as ThreadSummary;
     s.threads.push(
       mk("a", { status: "busy", openerThreadId: "w/home" }),
-      mk("b", { status: "needs-you", baseRef: "origin/rel" }),
+      mk("b", { status: "needs-you", baseRef: "origin/rel", settings: { tier: "main", autoShip: true } }),
       mk("c", { status: "idle", openerThreadId: "w/other" }),
       mk("d", { status: "idle", closed: true }),
     );
     expect(textOf(await s.run("threads_list", {}))).toBe(
       [
         "- work-wolfpack-a T-a [working] branch feat/a, handed off by this home",
-        "- work-wolfpack-b T-b [waiting on you] branch feat/b base origin/rel, no opener",
+        "- work-wolfpack-b T-b [waiting on you] branch feat/b base origin/rel autoship tasks, no opener",
         "- work-wolfpack-c T-c [idle] branch feat/c, opened from w/other",
         "- work-wolfpack-d T-d [done] branch feat/d, no opener",
       ].join("\n"),

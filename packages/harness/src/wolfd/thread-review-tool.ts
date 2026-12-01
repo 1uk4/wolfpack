@@ -15,6 +15,8 @@ export interface ThreadReviewFacts {
   branch?: string;
   /** The `branch-base:` ref the branch was cut from (origin/<ref>); absent when cut from the home branch. */
   baseRef?: string;
+  /** True when task_done in this thread ships without the owner card (`autoship: tasks` in the feature's document). */
+  autoship?: boolean;
   openerThreadId?: string;
   /** True when this thread was opened by the caller (home). */
   openedByCaller: boolean;
@@ -99,7 +101,7 @@ export async function reviewDigest(
   else if (!facts) head.push("", `Thread: none yet. ${workId} has no feature thread on this wolf; nothing was handed off, so there is no reply to read.`);
   else {
     const who = facts.openedByCaller ? "opened by this home" : facts.openerThreadId ? `opened by ${facts.openerThreadId}` : "no opener recorded";
-    head.push("", `Thread: ${facts.closed ? "closed (graduated)" : STATE[facts.status]}, branch ${facts.branch ?? "none yet"}${facts.baseRef ? `, base ${facts.baseRef}` : ""}, ${who}.`);
+    head.push("", `Thread: ${facts.closed ? "closed (graduated)" : STATE[facts.status]}, branch ${facts.branch ?? "none yet"}${facts.baseRef ? `, base ${facts.baseRef}` : ""}${facts.autoship ? ", autoship tasks" : ""}, ${who}.`);
   }
 
   // The reply and the asks are the point of a review: build them first and keep them whole; the rest shrinks to fit.

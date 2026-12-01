@@ -60,6 +60,13 @@ describe("thread_review digest", () => {
     expect(without.text).toContain("branch feat/x, opened by this home.");
   });
 
+  it("shows autoship only when the thread has it on", async () => {
+    const on = await reviewDigest(FEATURE, "1", bridgeWith({ branch: "feat/x", autoship: true }), work);
+    expect(on.text).toContain("branch feat/x, autoship tasks, opened by this home.");
+    const off = await reviewDigest(FEATURE, "1", bridgeWith({ branch: "feat/x" }), work);
+    expect(off.text).not.toContain("autoship");
+  });
+
   it("says so when the feature has no thread yet", async () => {
     const r = await reviewDigest(FEATURE, "1", bridgeWith(undefined), work);
     expect(r.text).toContain("Thread: none yet.");

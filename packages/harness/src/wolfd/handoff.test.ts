@@ -1,5 +1,7 @@
 /** Handoff: createThread with a first prompt opens (or reuses) a feature thread, records its opener, and gives it its own worktree. */
 import { rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
 import { fauxAssistantMessage, type FauxResponseStep } from "./scripted-model.js";
@@ -82,6 +84,30 @@ describe("handoff to a feature thread", () => {
     expect(brief).toContain(`This thread now works in ${t.workspace?.path}`);
     expect(brief).toContain("use paths there");
     expect(brief.endsWith("do the work")).toBe(true);
+  });
+
+  it("`autoship: tasks` in the feature's document turns that thread's auto-ship on at handoff; no line leaves it off", async () => {
+    let body = "# Plan\nautoship: tasks\n";
+    const work = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ item: { id: FEATURE, title: "F", kind: "feature", domain: "wolfpack" }, body }));
+    });
+    await new Promise<void>((r) => work.listen(0, "127.0.0.1", r));
+    try {
+      repo = makeTempRepo("demo");
+      const endpoint = `http://127.0.0.1:${(work.address() as AddressInfo).port}`;
+      const w = (tw = await startTestWolf({ script: [fauxAssistantMessage("ON"), fauxAssistantMessage("ON2")], workspace: repo.dir, yaml: yamlFor(repo), env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } }));
+      const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home });
+      await drain(w, t.id);
+      expect((await w.client.getThreadSettings!(t.id)).autoShip).toBe(true);
+      body = "# Plan\nno directive here";
+      const other = "work-wolfpack-feat0002";
+      const u = await w.client.createThread!("testwolf", { kind: "feature", workItemId: other, firstPrompt: "go", openerThreadId: w.home });
+      await drain(w, u.id);
+      expect((await w.client.getThreadSettings!(u.id)).autoShip).toBe(false);
+    } finally {
+      await new Promise((r) => work.close(r));
+    }
   });
 
   it("a worktree failure returns the error and leaves no thread or opener behind; a retry works", async () => {

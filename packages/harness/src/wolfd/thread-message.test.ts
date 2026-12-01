@@ -87,8 +87,8 @@ describe("thread_message", () => {
     const feat = [...engines.values()].find((e) => e.id !== "900")!;
     expect(textOf(await run("thread_message", { workId: LIVE, text: "use plan B" }, "900"))).toContain("started");
     expect(textOf(await run("thread_message", { workId: LIVE, text: "and keep it small" }, "900"))).toContain("steered");
-    expect(feat.got).toContain("use plan B");
-    expect(feat.got).toContain("and keep it small");
+    expect(feat.got).toContain(`use plan B\n\n[thread-message from=home to=${LIVE}]`);
+    expect(feat.got).toContain(`and keep it small\n\n[thread-message from=home to=${LIVE}]`);
     await fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: OLD }) });
     const closed = await run("thread_message", { workId: OLD, text: "hello" }, "900");
     expect(closed.isError).toBe(true);
@@ -112,7 +112,7 @@ describe("report_home", () => {
     const feat = [...engines.values()].find((e) => e.id !== "900")!;
     const r = await run("report_home", { text: "task one shipped" }, feat.id);
     expect(r.isError).toBeUndefined();
-    expect(home.got).toContain(`Report from ${LIVE}: task one shipped`);
+    expect(home.got).toContain(`Report from ${LIVE}: task one shipped\n\n[thread-message from=${LIVE} to=home]`);
     expect(notes).toEqual([{ id: LIVE, note: "Report home: task one shipped" }]);
   });
 
@@ -123,7 +123,7 @@ describe("report_home", () => {
     const r = await run("report_home", { text: "done" }, feat.id);
     expect(r.isError).toBeUndefined();
     expect(textOf(r)).toContain("delivered to home");
-    expect(home.got).toContain(`Report from ${LIVE}: done (opener thread gone, delivered to home)`);
+    expect(home.got).toContain(`Report from ${LIVE}: done (opener thread gone, delivered to home)\n\n[thread-message from=${LIVE} to=home fallback=opener-gone]`);
   });
 
   it("falls back to home with the same suffix when the opener thread is closed, never a raw error", async () => {
@@ -133,7 +133,7 @@ describe("report_home", () => {
     const feat = [...engines.values()].find((e) => e.id !== "900" && e.got.includes("pointer"))!;
     const r = await run("report_home", { text: "done" }, feat.id);
     expect(r.isError).toBeUndefined();
-    expect(home.got).toContain(`Report from ${LIVE}: done (opener thread gone, delivered to home)`);
+    expect(home.got).toContain(`Report from ${LIVE}: done (opener thread gone, delivered to home)\n\n[thread-message from=${LIVE} to=home fallback=opener-gone]`);
   });
 
   it("is refused from the home thread", async () => {

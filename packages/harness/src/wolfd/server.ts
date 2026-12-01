@@ -93,6 +93,7 @@ import type { ThreadReviewBridge } from "./thread-review-tool.js";
 import { endOfFeatureText } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { prUrlOf } from "./thread-review-tool.js";
+import { withThreadMessageMarker } from "./thread-message-marker.js";
 import { type SavedThread, bindFeature, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, findBindingHolder, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unbindConversation } from "./threads.js";
 
 export interface WolfServerOptions {
@@ -320,7 +321,7 @@ export class WolfServer {
           const t = this.threads.get(featureThreadId(this.name, workId));
           if (!t) throw new HttpError("not_found", `${workId} has no feature thread; open one with thread_open first`);
           await this.assertOpen(t);
-          return (await t.submit(text, "steer", [])).disposition;
+          return (await t.submit(withThreadMessageMarker(text, { from: "home", to: workId }), "steer", [])).disposition;
         },
         // To the opener's home thread (the home that handed the feature off), else the home thread; also a note on the feature.
         reportHome: async (fromConversationId, text) => {
@@ -337,7 +338,7 @@ export class WolfServer {
           if (!target) throw new HttpError("engine_error", "this wolf has no home thread to report to");
           await this.assertOpen(target);
           const suffix = fellBack ? " (opener thread gone, delivered to home)" : "";
-          await target.submit(`Report from ${workId}: ${text}${suffix}`, "steer", []);
+          await target.submit(withThreadMessageMarker(`Report from ${workId}: ${text}${suffix}`, { from: workId, to: "home", ...(fellBack ? { fallback: "opener-gone" as const } : {}) }), "steer", []);
           const noted = await this.noteOnFeature(workId, `Report home: ${text}`);
           return { to: target.summary.id, noted, fellBack };
         },

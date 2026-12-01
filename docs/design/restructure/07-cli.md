@@ -81,7 +81,7 @@ Every local command was classified. The owner accepted the table as written.
 
 Read since the first draft: `stack`, `dev-stack` and `preview` are thin wrappers over repo scripts; `stack.mjs` is launchd and `caffeinate` only. The wolf commands have no `ssh` call but go through the per-host agent, and `wolf-sync.ts` imports `provisionKbEngine` from `deployer.ts`, which uses SSH. `mesh` is named by the syncthing role and its test.
 
-**`mesh` removal.** `mesh` is removed together with the syncthing role (`infra/roles/syncthing`), its test (`infra/tests/syncthing-role-folder-match.sh`), the CLI `mesh` test, and the infra docs that mention it (`infra/release/README.md` and `infra/owner-config.md` mention `sync --release`, `deploy` and `kb`; check each for `mesh` and syncthing). One change, in F3.
+**`mesh` removal.** `mesh` is removed together with the syncthing role (the role in the private infra tree), its folder-match test there, the CLI `mesh` test, and the infra docs that mention it (the private infra release README and owner-config mention `sync --release`, `deploy` and `kb`; check each for `mesh` and syncthing). One change, in F3.
 
 **Direct SSH left in the CLI** (F3 work, each to be replaced as the table says): `deploy.ts`, `kb.ts`, `host-add.ts`, `host-redeploy.ts`, `sandbox.ts` and `deployer.ts` (which `wolf-sync.ts` also reaches through `provisionKbEngine`).
 

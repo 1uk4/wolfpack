@@ -139,6 +139,17 @@ describe("id consistency and edge cases", () => {
     expect(readKbEntry({ kbBase: kb }, "kb-alpha-BBB2222")!.frontmatter.section).toBe("sec-alpha-sub");
     expect(readKbEntry({ kbBase: kb }, "kb-alpha-CCC3333")!.frontmatter.section).toBe("sec-old");
   });
+  it("readKbEntry never reports the digest's unplaced or other-topics node as the entry's section", () => {
+    const kb = makeFixtureKb();
+    put(join(kb, "domains/alpha/entries/kb-alpha-BBB2222.md"), "---\nid: kb-alpha-BBB2222\ntitle: Second\n---\nx\n");
+    put(join(kb, "domains/alpha/entries/kb-alpha-CCC3333.md"), "---\nid: kb-alpha-CCC3333\ntitle: Third\nsection: sec-real\n---\nx\n");
+    put(join(kb, "domains/alpha/_digest.json"), JSON.stringify({ sections: [
+      { sectionId: "sec-alpha-unplaced", title: "Unplaced", entryIds: ["kb-alpha-BBB2222"], children: [] },
+      { sectionId: "sec-alpha-other", title: "Other topics", entryIds: ["kb-alpha-CCC3333"], children: [] },
+    ] }));
+    expect(readKbEntry({ kbBase: kb }, "kb-alpha-CCC3333")!.frontmatter.section).toBe("sec-real");
+    expect(readKbEntry({ kbBase: kb }, "kb-alpha-BBB2222")!.frontmatter.section).toBeUndefined();
+  });
   it("wikilinks to a non-work file in work/ do not exist, and backlinks are deduped", () => {
     const kb = makeFixtureKb();
     put(join(kb, "domains/alpha/entries/kb-alpha-AAA1111.md"), "---\nid: kb-alpha-AAA1111\ntitle: First\n---\n[[notes]] [[kb-alpha-BBB2222]]\n");

@@ -21,7 +21,9 @@ function withDigestSection(roots: Pick<KbRoots, "kbBase">, domain: string, id: s
     return undefined;
   };
   const sectionId = find(readDigestSections(join(roots.kbBase, "domains", domain)));
-  return sectionId ? { ...meta, section: sectionId } : meta;
+  // the digest's own unplaced / other-topics nodes are not sections: keep the file's line (or none), never a made-up id
+  if (!sectionId || sectionId === `sec-${domain}-unplaced` || sectionId === `sec-${domain}-other`) return meta;
+  return { ...meta, section: sectionId };
 }
 
 /**

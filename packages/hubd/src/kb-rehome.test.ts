@@ -2,11 +2,11 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { acquireLease, foldSections, readLedger, readSections, writeSections } from "@wolfpack/kb/librarian";
+import { acquireLease, foldSections, readLedger, readSections, readSectionIndex, writeSections } from "@wolfpack/kb/librarian";
 import { ledgerFile } from "@wolfpack/kb/shared";
 import { acquireKbWriterLock } from "./kb-commits.js";
 import { hubRoots, contributionsRoot } from "./layout.js";
-import { formatRehomeReport, kbRehome, sectionOf, setSection } from "./kb-rehome.js";
+import { formatRehomeReport, kbRehome } from "./kb-rehome.js";
 import { main, parseArgs } from "./cli.js";
 
 const tmp: string[] = [];
@@ -59,7 +59,8 @@ describe("kb-rehome", () => {
     const f = fixture();
     const opts = { dataDir: f.dataDir, moves: [{ entryId: A, sectionId: GOOD }], removeSections: [JUNK], apply: true };
     await kbRehome(opts);
-    expect(read(f.ep("wolfpack", A))).toContain(`section: ${GOOD}`);
+    expect(read(f.ep("wolfpack", A))).not.toContain(`section: ${GOOD}`); // membership lives in _sections.json; the file is not rewritten
+    expect(readSectionIndex(f.roots).get(A)).toBe(GOOD);
     const log = readLedger(f.roots);
     expect(log.find((e) => e.t === "entry_placed")).toMatchObject({ entryId: A, sectionId: GOOD, basis: "curator-pinned" });
     expect(log.filter((e) => e.t === "sections_replaced").length).toBe(1);
@@ -77,7 +78,6 @@ describe("kb-rehome", () => {
     const digest = read(join(dom, "_digest.json"));
     expect(digest).toContain(A);
     expect(digest).toContain(B);
-    expect(read(join(dom, "_registry.md"))).toContain(`## ${A}`);
     const r2 = await kbRehome({ ...opts, removeSections: [] });
     expect(r2.moves[0]!.changed).toBe(false);
     expect(readLedger(f.roots).filter((e) => e.t === "entry_placed").length).toBe(1);
@@ -133,7 +133,7 @@ describe("kb-rehome", () => {
     expect(read(f.ep("wolfpack", A))).toContain(JUNK);
     expect(readLedger(f.roots).length).toBe(0);
     await kbRehome(o); // the lease was released, so this works
-    expect(read(f.ep("wolfpack", A))).toContain(GOOD);
+    expect(readSectionIndex(f.roots).get(A)).toBe(GOOD);
   });
 
   it("partial failure then re-run: an entry already moved still gets entry_placed, a gone section is a no-op, renders are redone", async () => {
@@ -153,22 +153,6 @@ describe("kb-rehome", () => {
     expect(r2.errors).toEqual([]);
     expect(existsSync(join(f.roots.kbBase, "domains", "wolfpack", "INDEX.md"))).toBe(true);
     expect(readLedger(f.roots).filter((e) => e.t === "entry_placed").length).toBe(1);
-  });
-
-  it("section line helpers touch only the frontmatter and keep CRLF", () => {
-    const crlf = `---\r\nid: x\r\ndomain: wolfpack\r\nsection: ${JUNK}\r\n---\r\nbody\r\nsection: ${JUNK}\r\n`;
-    expect(sectionOf(crlf)).toBe(JUNK);
-    expect(sectionOf(`---\r\nsection: "${JUNK}"\r\n---\r\n`)).toBe(JUNK);
-    expect(sectionOf(`---\r\nsection:\r\n---\r\n`)).toBe("");
-    const out = setSection(crlf, GOOD);
-    expect(out).toBe(crlf.replace(`section: ${JUNK}\r\n---`, `section: ${GOOD}\r\n---`));
-    const none = `---\r\nid: x\r\ndomain: wolfpack\r\n---\r\nsection: body\r\n`;
-    expect(sectionOf(none)).toBe("");
-    const added = setSection(none, GOOD);
-    expect(added).toBe(`---\r\nid: x\r\ndomain: wolfpack\r\nsection: ${GOOD}\r\n---\r\nsection: body\r\n`);
-    const lf = `---\nid: x\ndomain: wolfpack\n---\nsection: body\n`;
-    expect(setSection(lf, GOOD)).toBe(`---\nid: x\ndomain: wolfpack\nsection: ${GOOD}\n---\nsection: body\n`);
-    expect(() => setSection("no frontmatter\nsection: a\n", GOOD)).toThrow(/frontmatter/);
   });
 
   it("parent/child sections: child and move-target refusals, childIds fixed, counts are direct", async () => {
@@ -249,17 +233,6 @@ describe("kb-rehome", () => {
     writeFileSync(f.ep("wolfpack", A), entry(A, "wolfpack", GOOD));
     const dry2 = await kbRehome({ dataDir: f.dataDir, moves: [{ entryId: A, sectionId: GOOD }] });
     expect(formatRehomeReport(dry2).join("\n")).toContain("already in sec-wolfpack-good (ledger entry_placed)");
-  });
-
-  it("sectionOf/setSection handle a bare `section:` and quoted values", () => {
-    const bare = `---\nid: x\ndomain: wolfpack\nsection:\ntitle: t\n---\nb\n`;
-    expect(sectionOf(bare)).toBe("");
-    const out = setSection(bare, GOOD);
-    expect(out).toBe(`---\nid: x\ndomain: wolfpack\nsection: ${GOOD}\ntitle: t\n---\nb\n`);
-    expect((out.match(/^section:/gm) ?? []).length).toBe(1);
-    expect(sectionOf(`---\nsection: "${JUNK}"\n---\n`)).toBe(JUNK);
-    expect(sectionOf(`---\nsection: '${JUNK}'\n---\n`)).toBe(JUNK);
-    expect(setSection(`---\nsection: "${JUNK}"\n---\n`, GOOD)).toBe(`---\nsection: ${GOOD}\n---\n`);
   });
 
   it("CLI parsing and run", async () => {

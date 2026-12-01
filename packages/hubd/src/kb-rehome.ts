@@ -8,12 +8,12 @@
  *
  * Checks (any failure refuses the whole run, nothing is written): every moved entry has a file; every target section exists in
  * `_sections.json` and is in the entry's domain; every section to remove exists and, AFTER the moves, has no entry (entry
- * frontmatter `section:` is the truth) and no remaining child section, and is not a move target.
+ * membership in `_sections.json` is the truth) and no remaining child section, and is not a move target.
  *
  * Apply, in order (all in the writer queue):
- *   1. each entry file: `section:` line rewritten via commitKb (update, prevHash compare-and-set; logs entry_written as every commit does);
+ *   1. membership: the moves are recorded in `_sections.json` entryIds (placeEntryIds, under the writer lock); entry files are NOT rewritten (no `section:` line);
  *   2. ledger: one `entry_placed` per move that changed the file or has no placement in the ledger yet (basis "curator-pinned": the
- *      placement enum has no "manual" and widening it would change the entry frontmatter schema; fit 1), then one `sections_replaced`
+ *      placement enum has no "manual"; fit 1), then one `sections_replaced`
  *      for EVERY touched domain (see below);
  *   3. `_sections.json`: removed sections dropped, parents' childIds fixed, memberCount of every section of the touched domains
  *      recounted from the entries with the curator's rule (centroids of the kept sections stay);
@@ -36,7 +36,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { acquireLease, foldRegistry, freshLeaseIn, groupOf, readLedger, readSections, readSectionIndex, scanEntryDomains, syncEntryIds } from "@wolfpack/kb/librarian";
+import { acquireLease, ensureEntryIds, foldRegistry, freshLeaseIn, groupOf, membershipOf, readLedger, readSections, scanEntryDomains, writeSections } from "@wolfpack/kb/librarian";
 import { ev, type KbEvent } from "@wolfpack/kb/shared";
 import { createHubSweepWriter } from "./curator.js";
 import { createKbWriter } from "./kb-commits.js";
@@ -62,37 +62,8 @@ export interface RehomeReport {
 
 type Section = ReturnType<typeof readSections>[number];
 
-/** The frontmatter block only (`---` .. `---`), with its EOL; null when the file has none. */
-function frontmatter(raw: string): { start: number; end: number; block: string; eol: string } | null {
-  const m = /^---(\r?\n)([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw.replace(/^\uFEFF/, ""));
-  if (!m) return null;
-  const off = raw.startsWith("\uFEFF") ? 1 : 0;
-  const start = off + 3 + m[1]!.length;
-  return { start, end: start + m[2]!.length, block: m[2]!, eol: m[1]! };
-}
-const unquote = (v: string): string => v.replace(/^(["'])(.*)\1$/, "$2");
-/** @internal exported for tests */
-export const sectionOf = (raw: string): string => {
-  const fm = frontmatter(raw);
-  return fm ? unquote(/^section:[ \t]*([^\r\n]*?)[ \t\r]*$/m.exec(fm.block)?.[1] ?? "") : "";
-};
-/** @internal exported for tests. A bare `section:` is replaced, never duplicated. */
-export const setSection = (raw: string, id: string): string => {
-  const fm = frontmatter(raw);
-  if (!fm) throw new Error("entry has no frontmatter block");
-  let block: string;
-  if (/^section:/m.test(fm.block)) block = fm.block.replace(/^section:.*$/m, `section: ${id}`);
-  else if (/^domain: .+$/m.test(fm.block)) {
-    const m = /^domain: [^\r\n]+/m.exec(fm.block)!;
-    const at = m.index + m[0].length;
-    block = fm.block.slice(0, at) + fm.eol + `section: ${id}` + fm.block.slice(at);
-  }
-  else throw new Error("entry has neither a 'section:' nor a 'domain:' line in its frontmatter");
-  return raw.slice(0, fm.start) + block + raw.slice(fm.end);
-};
-
 /** Validate and plan (pure reads). Fills rep.errors / moves / removed / domains. */
-function plan(opts: RehomeOptions, rep: RehomeReport): { sections: Section[]; after: Map<string, string>; counted: Map<string, string>; eFile: (d: string, id: string) => string } {
+function plan(opts: RehomeOptions, rep: RehomeReport): { sections: Section[]; after: Map<string, string>; counted: Map<string, string> } {
   const roots = hubRoots(opts.dataDir);
   const fail = (m: string) => rep.errors.push(m);
   const sections = readSections(roots);
@@ -121,13 +92,14 @@ function plan(opts: RehomeOptions, rep: RehomeReport): { sections: Section[]; af
     const d = /^sec-([a-z0-9-]+)-[A-Za-z0-9]+$/.exec(r)?.[1]; // the domain from the id, so the renders can be redone
     if (d && knownDomains.has(d)) touchedDomains.add(d);
   }
-  const listedNow = readSectionIndex(roots);
+  const member = new Map<string, string>(); // entryId -> section now, from _sections.json (line fallback for a legacy tree)
+  for (const d of touchedDomains) for (const [id, s] of membershipOf(roots, d).map) member.set(id, s);
   const after = new Map<string, string>(); // entryId -> section after the moves (touched domains only; every entry file)
   const counted = new Map<string, string>(); // the same without grouped entries: what the curator counts
   for (const [id, domain] of domainOf) {
     if (!touchedDomains.has(domain)) continue;
     const raw = readFileSync(eFile(domain, id), "utf-8");
-    const sec = target.get(id) || sectionOf(raw) || listedNow.get(id) || "";
+    const sec = target.get(id) || member.get(id) || "";
     after.set(id, sec);
     if (!groupOf(raw)) counted.set(id, sec);
   }
@@ -143,7 +115,7 @@ function plan(opts: RehomeOptions, rep: RehomeReport): { sections: Section[]; af
   for (const [entryId, to] of target) {
     const d = domainOf.get(entryId);
     if (!d) continue;
-    const cur = sectionOf(readFileSync(eFile(d, entryId), "utf-8")) || listedNow.get(entryId) || "";
+    const cur = member.get(entryId) || "";
     rep.moves.push({ entryId, domain: d, from: cur, to, changed: cur !== to, ledgerOnly: cur === to && !placed.has(`${entryId}\0${to}`) });
   }
   const direct = new Map<string, number>();
@@ -155,7 +127,7 @@ function plan(opts: RehomeOptions, rep: RehomeReport): { sections: Section[]; af
   }
   rep.removed = remove;
   rep.domains = [...touchedDomains].sort();
-  return { sections, after, counted, eFile };
+  return { sections, after, counted };
 }
 
 export async function kbRehome(opts: RehomeOptions): Promise<RehomeReport> {
@@ -178,13 +150,11 @@ export async function kbRehome(opts: RehomeOptions): Promise<RehomeReport> {
   try {
     const kb = createKbWriter({ dataDir: opts.dataDir, roots, onChanged: () => undefined }); // throws when a running hubd holds the writer lock
     try {
-      const { sections, counted, eFile } = plan(opts, rep);
+      const disk = readSections(roots); // a tree from before flat entries gets its entryIds first, so the moves below have a list to land in
+      if (ensureEntryIds(roots, disk)) writeSections(roots, disk);
+      const { sections, counted } = plan(opts, rep);
       if (rep.errors.length) throw new Error(`kb-rehome refuses:\n  ${rep.errors.join("\n  ")}`);
       const w = createHubSweepWriter({ commit: (a, r) => kb.commit(a, r), exclusive: (fn) => kb.exclusive(fn) });
-      for (const m of rep.moves) {
-        if (!m.changed) continue;
-        await w.patchEntry(roots, m.domain, m.entryId, setSection(readFileSync(eFile(m.domain, m.entryId), "utf-8"), m.to));
-      }
       // entry_placed for every move that changed the file or whose placement is not in the ledger yet (an entry moved by an earlier,
       // interrupted run).
       const events: KbEvent[] = rep.moves
@@ -202,7 +172,6 @@ export async function kbRehome(opts: RehomeOptions): Promise<RehomeReport> {
         const changed = count !== x.memberCount || kids.length !== x.childIds.length;
         return { ...x, childIds: kids, memberCount: count, ...(changed ? { dirty: true } : {}) };
       });
-      syncEntryIds(roots, next, rep.domains); // the `section:` lines were just rewritten: membership is re-read from them
       for (const d of rep.domains) {
         const snap = next.filter((x) => String(x.domain) === d).map(({ dirty: _d, ...rest }) => rest) as unknown as Array<Record<string, unknown>>;
         events.push(ev.sectionsReplaced(d, snap));

@@ -22,7 +22,7 @@ export interface ThreadHost {
   /** Send text into the feature's thread: an idle thread starts a turn, a busy one is steered. Throws when it has no thread or is closed (thread_closed). */
   message(workId: string, text: string): Promise<"started" | "steered" | "queued">;
   /** From a feature thread's conversation: steer text into its opener's home thread (else the home thread) and note it on the feature. */
-  reportHome(fromConversationId: string, text: string): Promise<{ to: string; noted: boolean }>;
+  reportHome(fromConversationId: string, text: string): Promise<{ to: string; noted: boolean; fellBack?: boolean }>;
 }
 
 export class ThreadBridge {
@@ -135,7 +135,7 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         if (!msg.trim()) return refuse("report_home needs a non-empty text.");
         try {
           const r = await host.reportHome(String(ctx.conversationId), msg);
-          return text(`Reported to ${r.to}${r.noted ? " and noted on the feature" : " (the note on the feature could not be saved)"}.`);
+          return text(`Reported to ${r.to}${r.fellBack ? " (the opener thread is gone or closed; delivered to home)" : ""}${r.noted ? " and noted on the feature" : " (the note on the feature could not be saved)"}.`);
         } catch (e) {
           return refuse(`Not reported: ${e instanceof Error ? e.message : String(e)}`);
         }

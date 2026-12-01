@@ -320,11 +320,19 @@ export class WolfServer {
           const from = [...this.threads.values()].find((x) => String(x.conv.id) === String(fromConversationId));
           const workId = from?.summary.kind === "feature" ? from.summary.boundWorkItem : undefined;
           if (!from || !workId) throw new HttpError("invalid_request", "report_home works from a feature thread only");
-          const opener = from.summary.openerThreadId ? this.threads.get(from.summary.openerThreadId) : undefined;
-          const target = opener ?? this.threads.get(this.homeId)!;
-          await target.submit(`Report from ${workId}: ${text}`, "steer", []);
+          const home = this.threads.get(this.homeId);
+          let target = from.summary.openerThreadId ? this.threads.get(from.summary.openerThreadId) : undefined;
+          let fellBack = false;
+          if (target) {
+            try { await this.assertOpen(target); } catch { target = undefined; } // a closed opener cannot take a report
+          }
+          if (!target) { target = home; fellBack = Boolean(from.summary.openerThreadId); }
+          if (!target) throw new HttpError("engine_error", "this wolf has no home thread to report to");
+          await this.assertOpen(target);
+          const suffix = fellBack ? " (opener thread gone, delivered to home)" : "";
+          await target.submit(`Report from ${workId}: ${text}${suffix}`, "steer", []);
           const noted = await this.noteOnFeature(workId, `Report home: ${text}`);
-          return { to: target.summary.id, noted };
+          return { to: target.summary.id, noted, fellBack };
         },
       };
     }

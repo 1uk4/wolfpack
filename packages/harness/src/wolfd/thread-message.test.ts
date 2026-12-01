@@ -116,6 +116,26 @@ describe("report_home", () => {
     expect(notes).toEqual([{ id: LIVE, note: "Report home: task one shipped" }]);
   });
 
+  it("says so when the opener thread is gone, and delivers to home", async () => {
+    const { bridge, run, home, engines } = await boot();
+    await bridge.host!.open(LIVE, "pointer", "w/ghost");
+    const feat = [...engines.values()].find((e) => e.id !== "900")!;
+    const r = await run("report_home", { text: "done" }, feat.id);
+    expect(r.isError).toBeUndefined();
+    expect(textOf(r)).toContain("delivered to home");
+    expect(home.got).toContain(`Report from ${LIVE}: done (opener thread gone, delivered to home)`);
+  });
+
+  it("falls back to home with the same suffix when the opener thread is closed, never a raw error", async () => {
+    const { bridge, run, home, engines, url } = await boot();
+    await fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: OLD }) });
+    await bridge.host!.open(LIVE, "pointer", `w/feature-${OLD}`);
+    const feat = [...engines.values()].find((e) => e.id !== "900" && e.got.includes("pointer"))!;
+    const r = await run("report_home", { text: "done" }, feat.id);
+    expect(r.isError).toBeUndefined();
+    expect(home.got).toContain(`Report from ${LIVE}: done (opener thread gone, delivered to home)`);
+  });
+
   it("is refused from the home thread", async () => {
     const { run } = await boot();
     const r = await run("report_home", { text: "hi" }, "900");

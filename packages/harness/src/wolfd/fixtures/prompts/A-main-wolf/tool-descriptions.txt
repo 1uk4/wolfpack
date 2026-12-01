@@ -28,6 +28,9 @@ Pin or unpin a checklist, decision or graph already shown in this thread, withou
 ===== tool.read (extension coding-tools) =====
 Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.
 
+===== tool.report_home (extension wolfd-threads) =====
+Report a milestone to home (feature threads only): a task shipped, the feature is ready for review, you are blocked. The report is steered into the home thread that handed you off, prefixed with your work id, and also written as a note on the feature. Keep it to a few lines. Notes alone never wake home; this does.
+
 ===== tool.show_checklist (extension wolfpack-objects) =====
 Show the user a live checklist of the steps of a multi-step task, each todo, doing, done or skipped. Call it when you start, then again with the same objectId as items change state; each call revises the card in place and must resend the full checklist (every item, unique ids), not a diff.
 
@@ -55,8 +58,11 @@ Cancel a running or waiting sub-agent by name. It stops (state stopped) and keep
 ===== tool.subagents_list (extension wolfd-subagents) =====
 List the subagent roster: each agent's tier and role (project-local agents override the wolf's, which override the package's), then your own sub-agents with their state.
 
+===== tool.thread_message (extension wolfd-threads) =====
+Send a short message to a feature thread you handed off (home thread only), e.g. an owner decision or a correction. No card, no confirmation. An idle thread starts a turn; a busy one has it steered into its running turn without interrupting. A closed (graduated) thread refuses it. Plans and decisions still belong in notes on the work item; this only wakes the thread.
+
 ===== tool.thread_open (extension wolfd-threads) =====
-Hand a groomed feature to its own thread (home thread only). The feature's plan on the work item is the brief: the thread's first message is only a short pointer to it, so groom the plan first. Asks the owner to confirm with a card (Hand off / Cancel); nothing opens without their yes. After a yes, call the same tool again with the same workId to open it. The thread gets its own worktree and branch; reusing an open one just sends the pointer again. Fire-and-forget: returns when the thread has taken the pointer; do not wait for it or poll.
+Hand a groomed feature to its own thread (home thread only). The feature's plan on the work item is the brief: the thread's first message is only a short pointer to it, so groom the plan first. Asks the owner to confirm with a card (Hand off / Cancel); nothing opens without their yes. After a yes, call the same tool again with the same workId to open it. The thread gets its own worktree and branch, cut from the home branch unless the feature's working document (or its initiative's) has a line `branch-base: <ref>`, then from origin/<ref>; reusing an open one just sends the pointer again. Fire-and-forget: returns when the thread has taken the pointer; do not wait for it or poll.
 
 ===== tool.thread_review (extension wolfd-thread-review) =====
 Home thread only. Review a feature you handed off: one compact digest of the work item (stage, child tasks with stages, recent notes and Record lines) and its feature thread (working, waiting on you or idle; branch; whether this home opened it; the thread's last reply; unanswered asks). Use it when the owner asks how a handed-off feature is going. Read-only. A feature with no thread says so; if the Work API is down you still get the thread part.

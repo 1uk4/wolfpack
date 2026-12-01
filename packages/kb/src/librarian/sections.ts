@@ -26,8 +26,8 @@ export const sectionsFile = (r: KbRoots) =>
 // Callers get their own structuredClone of the parsed value and may mutate it, as with an uncached read.
 const sectionsCache = new Map<string, { mtimeMs: number; size: number; ino: number; ctimeMs: number; parsed: Section[]; index?: Map<string, string> }>();
 
-/** Read the current section tree snapshot. */
-export function readSections(roots: KbRoots): Section[] {
+/** The parsed snapshot itself (cached, NOT cloned): read-only for the caller. */
+function readParsed(roots: KbRoots): Section[] {
   const file = sectionsFile(roots);
   let st;
   try {
@@ -38,20 +38,25 @@ export function readSections(roots: KbRoots): Section[] {
   }
   try {
     const hit = sectionsCache.get(file);
-    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino && hit.ctimeMs === st.ctimeMs) return structuredClone(hit.parsed);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino && hit.ctimeMs === st.ctimeMs) return hit.parsed;
     const parsed = JSON.parse(readFileSync(file, "utf-8")) as Section[];
     sectionsCache.set(file, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, ctimeMs: st.ctimeMs, parsed });
-    return structuredClone(parsed);
+    return parsed;
   } catch {
     sectionsCache.delete(file);
     return [];
   }
 }
 
+/** Read the current section tree snapshot (a private copy: the caller may mutate it). */
+export function readSections(roots: KbRoots): Section[] {
+  return structuredClone(readParsed(roots));
+}
+
 /** entryId → id of the section whose entryIds lists it. Cached on the same stat key as readSections; callers must not mutate it. */
 export function readSectionIndex(roots: KbRoots): Map<string, string> {
   const file = sectionsFile(roots);
-  const sections = readSections(roots); // refreshes the cache entry (or drops it when the file is gone)
+  const sections = readParsed(roots); // refreshes the cache entry (or drops it when the file is gone); read-only, no clone
   const hit = sectionsCache.get(file);
   if (hit?.index) return hit.index;
   const index = new Map<string, string>();

@@ -1,6 +1,6 @@
 # Restructure design
 
-**Status:** design only. Nothing here is built.
+**Status:** design, verified against the code and frozen as of 2026-12-01. Nothing here is built.
 **Tracking item:** `work-wolfpack-rlm4JsZ`
 
 This folder is the design for restructuring Wolfpack, plus one build plan. Read this page first. Then read the system docs you need.
@@ -70,19 +70,19 @@ A wolf is a persona with its own budget, memory and models. It can work in any w
 | 11 | [`11-graph.md`](11-graph.md) | The live pack graph: what is open or touched now. |
 | 12 | [`12-activity.md`](12-activity.md) | The history companion to the graph, with no content. |
 | 13 | [`13-console.md`](13-console.md) | The console split by system, static hosting, offline and hub-optional. |
-| 14 | [`14-plan.md`](14-plan.md) | The build plan (draft for owner review). |
+| 14 | [`14-plan.md`](14-plan.md) | The build plan, the source for the build. |
 
 `current-api.md` is a snapshot of today's API, for reference.
 
-Each doc is draft settled: the owner decided the points listed under its "Decisions". None is verified against the code, and each ends with the code it did not read.
+Each doc is settled and verified. The owner decided the points listed under its "Decisions", and each doc ends with a "Verified against code" section. The docs are frozen as of 2026-12-01: later deviations go to `docs/architecture/decisions/`. The verify reports are under [`verify/`](verify/), one per doc plus `verify/14-plan.md`, the plan review. Build from [`14-plan.md`](14-plan.md).
 
 ## The plan
 
-[`14-plan.md`](14-plan.md) is one plan for the full rewrite: 18 features (F1 to F18) in five phases, plus a table of how today's open features fold in, launch and version numbers, risks and migration, and open questions. Each design doc names its features on a "Builds in:" line.
+[`14-plan.md`](14-plan.md) is one plan for the full rewrite: 18 features (F1a to F18, with F1 and F9 split into parts) in five phases, plus a table of how today's open features fold in, launch and version numbers, risks and migration, and the answered questions. Each design doc names its features on a "Builds in:" line.
 
 | Phase | Features | Result |
 |---|---|---|
-| 0. Foundations | F1 to F4 | One contract, SDK, CLI core and the reliability primitives (revision, idempotency, outbox, signed tokens). |
+| 0. Foundations | F1a to F4 | One contract, SDK, CLI core and the reliability primitives (revision, idempotency, outbox, signed tokens). |
 | 1. Hub core and system libraries | F5 to F11 | Pack, workspaces, work, KB, memory, usage, graph and activity on `/v1`. |
 | 2. Machines on `/v1` | F12 to F15 | workerd and wolfd on the contract, wolf tools on the SDK, the hub thread relay. |
 | 3. Console | F16, F17 | The static, split console on the SDK. |

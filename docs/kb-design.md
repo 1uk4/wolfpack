@@ -42,7 +42,8 @@ knowledge/base/domains/<domain>/
   work/<work-id>.md     Factory work items
 <denLocal>/
   ledger/events.jsonl   KB event log (append-only source of truth)
-  sections/_sections.json   section tree snapshot
+  sections/_sections.json   section tree (bare array; each section's entryIds are the only
+                            record of entry membership; entries have no `section:` line)
   vectors/              embedding cache (never synced)
 ```
 
@@ -108,7 +109,7 @@ The vector cache (`cache.jsonl`) is compacted to the vectors of current entries
 after a reorg, or once it holds over twice as many vectors as there are entries.
 
 ## The section tree
-Every entry belongs to exactly one section; sections nest (single parent). Knobs
+Every entry belongs to exactly one section; sections nest (single parent). Membership lives only in `_sections.json` (`entryIds`); entries carry no `section:` frontmatter line (readers fall back to an old one). Mirrors read membership from `_digest.json`; entries listed nowhere show in the digest's Unplaced bucket (`sec-<domain>-unplaced`) until the sweep places them. See `deploy/hubd/RUNBOOK.md` section 8. Knobs
 live in `tuning.ts → HIERARCHY` (`fitThreshold`, `splitAt`, `mergeBelow`,
 `maxDepth`) and `SECTION_TREE`. **`wolfpack-kb reorg [domain]`**
 maintains it: fixes member counts, splits/merges/crystallizes, and re-summarizes

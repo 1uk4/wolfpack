@@ -94,7 +94,7 @@ export async function directCounts(roots: KbRoots, domain: string): Promise<Map<
 
 export interface SplitOneDeps {
   roots: KbRoots;
-  writer: Pick<SweepWriter, "appendLedger" | "writeDomainSections" | "patchEntry">;
+  writer: Pick<SweepWriter, "appendLedger" | "writeDomainSections">;
   /** The section tree of every domain; the result carries the new one. */
   sections: Section[];
   /** Vectors of the domain's entries, including any written this tick. */

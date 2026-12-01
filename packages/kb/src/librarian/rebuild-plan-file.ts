@@ -17,7 +17,7 @@ import type { KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import {
   planRebuild, renderProposal, loadGrouped, listEntryIds, currentTreeStart, commitRebuild, listRebuildBackups,
-  type Namer, type RebuildEntry, type RebuildMove, type RebuildPlan, type CommitHooks,
+  type Namer, type RebuildEntry, type RebuildFold, type RebuildMove, type RebuildPlan, type CommitHooks,
 } from "./rebuild.js";
 import { unit, meanVec } from "./tree-rules.js";
 import { sectionsFile, readSections } from "./sections.js";
@@ -55,6 +55,9 @@ export interface PlanFile {
   grouped: Array<[string, string]>;
   moves: RebuildMove[];
   crossMoves: RebuildMove[];
+  /** Shape rules: dissolved root ids, folded top-level sections, */
+  dissolved?: string[];
+  folds?: RebuildFold[];
   oldSectionCount: number;
   fileIds: string[];
   entrySetHash: string;
@@ -91,6 +94,7 @@ export function serializePlan(plan: RebuildPlan, meta: { partitionerUsed?: boole
     grouped: [...plan.grouped].sort(),
     moves: plan.moves,
     crossMoves: plan.crossMoves,
+    dissolved: plan.dissolved, folds: plan.folds,
     oldSectionCount: plan.oldSectionCount ?? 0,
     fileIds: plan.fileIds ?? [],
     entrySetHash: entrySetFingerprint(meta.roots, plan.domain),
@@ -120,6 +124,8 @@ const PlanSchema = z.object({
   grouped: z.array(z.tuple([z.string(), z.string()])),
   moves: z.array(MoveSchema),
   crossMoves: z.array(MoveSchema),
+  dissolved: z.array(z.string()).optional(),
+  folds: z.array(z.object({}).passthrough()).optional(),
   oldSectionCount: z.number(),
   fileIds: z.array(z.string()),
   entrySetHash: z.string(),
@@ -143,7 +149,7 @@ export function loadPlanFile(path: string): PlanFile {
 /** Rehydrate the maps and sets commitRebuild reads. Centroids are empty: derived data, recomputed by the next bootstrap/reorg. */
 function toRebuildPlan(p: PlanFile): RebuildPlan {
   return {
-    domain: p.domain, entries: [],
+    domain: p.domain, entries: [], dissolved: p.dissolved ?? [], folds: p.folds ?? [],
     state: { sections: p.tree.map((s) => ({ ...s, centroid: [] }) as Section), assignment: new Map(p.assignment) },
     moves: p.moves, crossMoves: p.crossMoves, unmatchedApprovals: [], blockedApprovals: [], rejected: [],
     leftovers: new Map(), splitChildren: new Map(), unnamed: [], grouped: new Map(p.grouped),

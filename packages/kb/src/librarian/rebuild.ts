@@ -33,7 +33,7 @@ import { judgeSplit, memorySplitCache, type Partitioner, type SplitCache, type S
 import { anchorOf, groupOf } from "./anchors.js";
 import { labelSection, sectionSummary, type SectionMember } from "./summarize.js";
 import {
-  DEFAULT_RULES, cosine, findMisplaced, rulesAtDepth, coverageAtDepth, clearlyIncoherent, splitCoverage, hashSectionId, restatesParent, unit, meanVec, splitThresholdFor,
+  DEFAULT_RULES, cosine, findMisplaced as findMisplacedAll, rulesAtDepth, coverageAtDepth, clearlyIncoherent, splitCoverage, hashSectionId, restatesParent, unit, meanVec, splitThresholdFor,
   type TreeRules,
 } from "./tree-rules.js";
 
@@ -81,8 +81,15 @@ export interface NamerContext {
 }
 export type Namer = (ctx: NamerContext) => Promise<{ title: string; summary: string }>;
 
+/** A small top-level section re-parented under the nearest big top-level section. */
+export interface RebuildFold { id: string; title: string; into: string; intoTitle: string; /** Titles root to target (empty in old plan files). */ intoPath?: string[]; cos: number }
+
 export interface RebuildPlan {
   domain: string;
+  /** Ids of lone domain roots removed because they held no entries directly (their children became roots). */
+  dissolved: string[];
+  /** Small top-level sections folded under a big one (see TreeRules minTopLevel / foldFloor). */
+  folds: RebuildFold[];
   entries: RebuildEntry[];
   state: RebuildState;
   moves: RebuildMove[];
@@ -277,8 +284,12 @@ function refine(plan: RebuildPlan, t: Tree, byEntry: Map<string, RebuildEntry>, 
   // Moves apply only inside the same top-level section (top sections hardly ever change). A better target under
   // another top-level section is listed for approval instead (unless applyCross).
   const sameRoot = (from: string, to: string) => applyCross || t.rootOf(from) === t.rootOf(to);
+  // A rebuild moves an entry only on a clear gap (moveMargin, wider than the sweep's misplacedMargin) and .
+  const marginRules = { ...rules, misplacedMargin: rules.moveMargin };
+  const findMisplaced = (its: typeof items, _r: TreeRules, canMove?: (from: string, to: string) => boolean) =>
+    findMisplacedAll(its, marginRules, canMove);
   // Individually approved ids (approvedCrossMoves) are applied; every other cross-section move stays listed.
-  const approvedMoves: Array<ReturnType<typeof findMisplaced>[number] & { crossApproved?: boolean }> = [];
+  const approvedMoves: Array<ReturnType<typeof findMisplacedAll>[number] & { crossApproved?: boolean }> = [];
   if (!applyCross) {
     const inside = new Set(findMisplaced(items, rules, sameRoot).map((m) => m.id));
     for (const m of findMisplaced(items, rules)) {
@@ -345,7 +356,7 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
   const rules = opts.rules ?? { ...DEFAULT_RULES, splitAbove: splitThresholdFor(entries.length) };
   const oldDomain = (opts.oldSections ?? []).filter((s) => String(s.domain) === domain);
   const plan: RebuildPlan = {
-    domain, entries, state: { sections: [], assignment: new Map() },
+    domain, entries, state: { sections: [], assignment: new Map() }, dissolved: [], folds: [],
     moves: [], crossMoves: [], unmatchedApprovals: [], blockedApprovals: [], rejected: [], leftovers: new Map(), splitChildren: new Map(), unnamed: [],
     grouped, reused: new Set(), labelKept: new Set(), noSubject: new Set(), judged: [], initialTitles: new Map(),
     from: opts.start ? "current" : "scratch",
@@ -470,7 +481,56 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
     if (sec) state.assignment.set(g, sec);
   }
   t.normalize();
+
+  // 7. top-level shape (a rebuild from the current tree only: a from-scratch build makes its own single root)
+  if (opts.start) shapeTopLevel(plan, t, rules);
   return plan;
+}
+
+/**
+ * Top-level shape. Rule 1: a lone root with no entries of its own and only section children is dissolved (children
+ * become roots). Rule 2: a top-level section under minTopLevel entries folds under the nearest top-level section that
+ * has at least that many, when the centroid cosine reaches foldFloor (largest first; one pass; a fold never pushes a
+ * subtree past the depth limit).
+ */
+function shapeTopLevel(plan: RebuildPlan, t: Tree, rules: TreeRules): void {
+  const st = plan.state;
+  const roots = () => st.sections.filter((s) => s.parent === null);
+  const holdsDirect = (id: string) => [...st.assignment.values()].some((s) => s === id); // grouped entries count too
+  if (rules.dissolveEmptyRoot && roots().length === 1) {
+    const r = roots()[0];
+    const kids = t.kids(String(r.id));
+    if (kids.length && !holdsDirect(String(r.id))) {
+      for (const k of kids) k.parent = null;
+      t.remove(String(r.id));
+      plan.dissolved.push(String(r.id));
+      plan.reused.delete(String(r.id));
+      plan.labelKept.delete(String(r.id));
+      t.normalize();
+    }
+  }
+  const size = (id: string) => t.subtree(id).length;
+  const height = (id: string): number => 1 + Math.max(0, ...t.kids(id).map((k) => height(String(k.id))));
+  // Candidates: every section at any depth whose subtree holds >= minTopLevel entries. Sizes and centroids are
+  // snapshotted before the pass (not recomputed after a fold); depth and path are read live from the parent pointers.
+  const bigAll = st.sections.filter((s) => size(String(s.id)) >= rules.minTopLevel);
+  const byId = new Map(st.sections.map((s) => [String(s.id), s] as const));
+  const depthOf = (s: Section): number => { let d = 0; for (let c = s; c.parent && d < 64; d++) c = byId.get(String(c.parent))!; return d; };
+  const pathOf = (s: Section): string[] => { const out: string[] = []; for (let c: Section | undefined = s; c && out.length < 64; c = c.parent ? byId.get(String(c.parent)) : undefined) out.unshift(c.title); return out; };
+  const small = roots().filter((r) => size(String(r.id)) < rules.minTopLevel)
+    .sort((a, b) => size(String(b.id)) - size(String(a.id)) || (String(a.id) < String(b.id) ? -1 : 1));
+  for (const sm of small) {
+    const own = new Set(t.descendantIds(String(sm.id)));
+    const ranked = bigAll.filter((b) => !own.has(String(b.id)))
+      .map((b) => ({ b, c: cosine(sm.centroid, b.centroid) }))
+      .sort((x, y) => y.c - x.c || (String(x.b.id) < String(y.b.id) ? -1 : 1));
+    const h = height(String(sm.id));
+    const pick = ranked.find((r) => r.c >= rules.foldFloor && depthOf(r.b) + 1 + h <= SECTION_TREE.maxDepth);
+    if (!pick) continue;
+    sm.parent = pick.b.id;
+    plan.folds.push({ id: String(sm.id), title: sm.title, into: String(pick.b.id), intoTitle: pick.b.title, intoPath: pathOf(pick.b), cos: pick.c });
+  }
+  if (plan.folds.length) t.normalize();
 }
 
 /** Members of a section removed from the tree go back to `parent` as direct entries. */
@@ -687,6 +747,12 @@ export function renderProposal(plan: RebuildPlan): string {
   for (const r of plan.state.sections.filter((s) => s.parent === null)) walk(r, "");
   const rootsTotal = plan.state.sections.filter((s) => s.parent === null).reduce((n, r) => n + t.subtree(String(r.id)).length, 0);
   lines.push("", `Totals: the top-level sections hold ${rootsTotal} of ${plan.entries.length} entries${rootsTotal === plan.entries.length ? "" : " — MISMATCH, do not commit"}.`);
+  lines.push("", "## Dissolved roots", "");
+  if (!plan.dissolved.length) lines.push("none");
+  for (const id of plan.dissolved) lines.push(`- \`${id}\`: no entries of its own and only section children; its children are now top-level sections`);
+  lines.push("", "## Folded (small top-level sections, under the nearest section)", "");
+  if (!plan.folds.length) lines.push("none");
+  for (const f of plan.folds) lines.push(`- ${f.title || f.id} \`${f.id}\` → ${f.intoPath?.length ? f.intoPath.join(" > ") : f.intoTitle || f.into} \`${f.into}\` (cosine ${f.cos.toFixed(2)})`);
   lines.push("", "## Leftovers (fit no group, stay direct entries of the parent)", "");
   if (!plan.leftovers.size) lines.push("none");
   for (const [sid, es] of plan.leftovers) {

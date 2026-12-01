@@ -14,6 +14,7 @@ import { contentHash } from "../shared/hash.js";
 import { splitHistory } from "../shared/knowledgeLint.js";
 import { entryHashText } from "./entry-hash.js";
 import { historyLines } from "./preserve.js";
+import { recordEntryMoves } from "./sections.js";
 import type { Entry } from "../schema/knowledge.js";
 
 const POINTER_LINE = /^History: see \[\[[^\]\n]*\]\][ \t]*\n?/gm;
@@ -87,7 +88,6 @@ export function renderHistoryChild(a: HistoryChildArgs & { created: string }): s
     `title: ${yamlStr(a.title)}`,
     `domain: ${a.domain}`,
     `historyOf: ${a.parentId}`,
-    `section: ${a.section}`,
     "placement:",
     `  basis: ${a.placement.basis}`,
     `  fit: ${a.placement.fit.toFixed(3)}`,
@@ -121,6 +121,7 @@ export function writeHistoryChild(roots: KbRoots, a: HistoryChildArgs): KbEvent[
   const exists = existsSync(file);
   const created = exists ? String(parseFrontmatter(readFileSync(file, "utf-8")).fields.created ?? a.date) : a.date;
   atomicWrite(file, renderHistoryChild({ ...a, created }));
+  if (!exists) recordEntryMoves(roots, [{ id: a.id, to: a.section }]); // the child is listed beside its parent, no section: line
   return [
     ev.entryWritten(a.id, a.id, exists ? "merge" : "create"),
     ...(exists ? [] : [ev.entryPlaced({ entryId: a.id, sectionId: a.section, basis: a.placement.basis as "routed", fit: a.placement.fit })]),

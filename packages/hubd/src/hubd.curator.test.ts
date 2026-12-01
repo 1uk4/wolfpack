@@ -7,7 +7,7 @@ import WebSocket from "ws";
 import type { Engine } from "@wolfpack/engine";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { contentHash } from "@wolfpack/kb/shared";
-import { readLedger, leaseFile, writeSections, readSections, foldSections, ancestorJudgedFile } from "@wolfpack/kb/librarian";
+import { readLedger, membershipOf, recordEntryMoves, leaseFile, writeSections, readSections, foldSections, ancestorJudgedFile } from "@wolfpack/kb/librarian";
 import { hostname } from "node:os";
 import { utimesSync } from "node:fs";
 import { createHubSweepWriter, SYSTEM_ACTOR } from "./curator.js";
@@ -722,16 +722,19 @@ describe("hub curator: ancestor repair", () => {
     writeSections(hubRoots(dir), [sec("sec-wp-aaaaaa", null, ["sec-wp-bbbbbb"], 0, 24), sec("sec-wp-bbbbbb", "sec-wp-aaaaaa", [], 1, 3)] as never);
     const eDir = join(dir, "kb", "base", "domains", "wp", "entries");
     mkdirSync(eDir, { recursive: true });
-    const put = (id: string, sec: string, word: string) => writeFileSync(join(eDir, `${id}.md`), `---\nid: ${id}\ndomain: wp\nsection: ${sec}\ntitle: ${id}\n---\n${word} ${id}\n`);
+    const listed = new Map<string, string[]>();
+    const put = (id: string, sec: string, word: string) => (listed.set(sec, [...(listed.get(sec) ?? []), id]), writeFileSync(join(eDir, `${id}.md`), `---\nid: ${id}\ndomain: wp\ntitle: ${id}\n---\n${word} ${id}\n`));
     for (const w of ["alpha", "beta", "gamma"]) for (let i = 0; i < 8; i++) put(seedId(w, i), "sec-wp-aaaaaa", w);
     for (let i = 0; i < 3; i++) put(`kb-wp-leaf00${i}`, "sec-wp-bbbbbb", "alpha");
+    const tree = readSections(hubRoots(dir)).map((s) => ({ ...s, entryIds: listed.get(String(s.id)) ?? [] }));
+    writeSections(hubRoots(dir), tree); // the membership lives in _sections.json: a racing commit moves entries there
   };
-  const dropAlpha = (dir: string) => {
-    const body = "# Alpha note\n\nalpha";
+  const dropAlpha = (dir: string, n = 9) => {
+    const body = n === 9 ? "# Alpha note\n\nalpha" : `# Alpha note ${n}\n\nalpha ${n}`;
     mkdirSync(lane(dir), { recursive: true });
-    writeFileSync(join(lane(dir), "topic-9-aaaaaaaaa9.md"), `---\nfrom: alpha\nden_topic_id: topic-9\ncontent_hash: ${contentHash(body)}\nprev_hash: null\ndomain_hint: wp\n---\n\n${body}\n`);
+    writeFileSync(join(lane(dir), `topic-${n}-aaaaaaaaa${n}.md`), `---\nfrom: alpha\nden_topic_id: topic-${n}\ncontent_hash: ${contentHash(body)}\nprev_hash: null\ndomain_hint: wp\n---\n\n${body}\n`);
   };
-  const sectionOf = (dir: string, id: string) => /^section: (.+)$/m.exec(readFileSync(join(dir, "kb", "base", "domains", "wp", "entries", `${id}.md`), "utf-8"))?.[1];
+  const sectionOf = (dir: string, id: string) => membershipOf(servers[servers.length - 1]!.roots, "wp").map.get(id);
 
   it("an insert that grows a parent past the threshold splits it into topic sections on disk, and the judged record is saved", async () => {
     const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40 }) });
@@ -749,7 +752,7 @@ describe("hub curator: ancestor repair", () => {
     expect(new Set(homes.flatMap((h) => [...h])).size).toBe(3);
     expect(homes[0].has("sec-wp-aaaaaa")).toBe(false);
     expect(JSON.parse(readFileSync(judgedFile, "utf-8"))["sec-wp-aaaaaa"]).toBe(28); // 24 + 3 + the inserted entry
-    await until(() => events.text().includes(seedId("alpha", 0)), "kb.changed names a moved entry"); // the ancestor split's own commit announces itself
+    expect(readFileSync(join(dir, "kb", "base", "domains", "wp", "_digest.json"), "utf8")).toContain(seedId("alpha", 0)); // mirrors learn the new membership from the digest
   }, 30_000);
 
   it("with no contributions at all, ticks still split an oversize section and the split is committed to the hub KB", async () => {
@@ -759,7 +762,6 @@ describe("hub curator: ancestor repair", () => {
     expect(await hub.runCuratorOnce()).toMatchObject({ outcome: "ran", processed: 0 });
     expect(readSections(hub.roots).filter((s) => s.parent === "sec-wp-aaaaaa" && s.id !== "sec-wp-bbbbbb")).toHaveLength(3);
     expect(sectionOf(dir, seedId("alpha", 0))).not.toBe("sec-wp-aaaaaa");
-    await until(() => events.text().includes(seedId("alpha", 0)), "kb.changed names a moved entry"); // the commit went through commitKb
     expect(readFileSync(join(dir, "kb", "base", "domains", "wp", "_digest.json"), "utf8")).toContain(seedId("alpha", 0));
     expect(await hub.runCuratorOnce()).toMatchObject({ outcome: "idle" }); // settled: nothing left to split
   }, 30_000);
@@ -784,11 +786,13 @@ describe("hub curator: ancestor repair", () => {
     const eDir = join(dir, "kb", "base", "domains", "wp", "entries");
     hooks.onSplit = () => { // what kb-retire and a racing commit would do during the LLM call
       rmSync(join(eDir, `${seedId("beta", 0)}.md`));
-      const f = join(eDir, `${seedId("gamma", 0)}.md`);
-      writeFileSync(f, readFileSync(f, "utf-8").replace("section: sec-wp-aaaaaa", "section: sec-wp-bbbbbb"));
+      recordEntryMoves(hub.roots, [{ id: seedId("gamma", 0), to: "sec-wp-bbbbbb" }]);
     };
     dropAlpha(dir);
-    await hub.runCuratorOnce();
+    await hub.runCuratorOnce(); // the racing move changed the tree under the judgement: this pass is abandoned
+    hooks.onSplit = undefined;
+    dropAlpha(dir, 8); // a tick that places an entry is what triggers the repair again
+    await hub.runCuratorOnce(); // the next tick lands the rest
     expect(existsSync(join(eDir, `${seedId("beta", 0)}.md`))).toBe(false); // not resurrected
     expect(sectionOf(dir, seedId("gamma", 0))).toBe("sec-wp-bbbbbb"); // not overwritten
     expect(readSections(hub.roots).filter((s) => s.parent === "sec-wp-aaaaaa" && s.id !== "sec-wp-bbbbbb")).toHaveLength(3); // the rest of the split landed
@@ -816,13 +820,13 @@ describe("hub curator: ancestor repair", () => {
   it("an entry re-sectioned after the first check but before its own write is not overwritten", async () => {
     let first = true;
     let eDir = "";
-    const wrapWriter = (w: any) => ({ ...w, patchEntry: async (...args: unknown[]) => {
+    const hubRoots = () => servers[servers.length - 1]!.roots;
+    const wrapWriter = (w: any) => ({ ...w, appendLedger: async (...args: unknown[]) => {
       if (first) { // the first move is being written: a racing commit re-sections a later entry now
         first = false;
-        const f = join(eDir, `${seedId("beta", 0)}.md`);
-        writeFileSync(f, readFileSync(f, "utf-8").replace("section: sec-wp-aaaaaa", "section: sec-wp-bbbbbb"));
+        recordEntryMoves(hubRoots(), [{ id: seedId("beta", 0), to: "sec-wp-bbbbbb" }]);
       }
-      return w.patchEntry(...args);
+      return w.appendLedger(...args);
     } });
     const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40, wrapWriter }) });
     eDir = join(dir, "kb", "base", "domains", "wp", "entries");
@@ -840,7 +844,7 @@ describe("hub curator: ancestor repair", () => {
     const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40 }) });
     seed(dir);
     const secs = readSections(hub.roots);
-    writeSections(hub.roots, [...secs.map((s) => (s.id === "sec-wp-aaaaaa" ? { ...s, childIds: [...s.childIds, "sec-wp-cccccc"] } : s)), { ...secs[1], id: "sec-wp-cccccc", label: "sec-wp-cccccc", title: "sec-wp-cccccc", parent: "sec-wp-aaaaaa", childIds: [], memberCount: 0 }] as never);
+    writeSections(hub.roots, [...secs.map((s) => (s.id === "sec-wp-aaaaaa" ? { ...s, childIds: [...s.childIds, "sec-wp-cccccc"] } : s)), { ...secs[1], id: "sec-wp-cccccc", label: "sec-wp-cccccc", title: "sec-wp-cccccc", parent: "sec-wp-aaaaaa", childIds: [], entryIds: [], memberCount: 0 }] as never);
     writeFileSync(join(dirname(ancestorJudgedFile(hub.roots)), "_ancestor-created.json"), JSON.stringify(["sec-wp-cccccc"]));
     dropAlpha(dir);
     await hub.runCuratorOnce();

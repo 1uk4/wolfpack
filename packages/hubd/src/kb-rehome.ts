@@ -208,7 +208,7 @@ export async function kbRehome(opts: RehomeOptions): Promise<RehomeReport> {
         events.push(ev.sectionsReplaced(d, snap));
       }
       await w.appendLedger(roots, events);
-      await w.writeSectionsMerged(roots, next, domains); // other domains' entryIds from the file as it is now
+      await w.writeSectionsMerged(roots, next, domains, rep.moves.map((m) => ({ id: m.entryId, to: m.to }))); // other domains' entryIds from the file as it is now
       for (const d of rep.domains) await w.renderDomain(roots, d);
       await w.renderRegistry(roots, foldRegistry(readLedger(roots)));
     } finally {

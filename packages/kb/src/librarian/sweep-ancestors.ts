@@ -276,6 +276,7 @@ async function applyResult(a: AncestorRepairInput & { domain: string; state: Reb
   // 3. entries, each re-checked right before its write
   let late = 0;
   const moved = new Set<string>();
+  const ownMoves = () => [...moved].map((id) => ({ id, to: state.assignment.get(id)! }));
   try {
     for (const [id, sec] of moves) {
       if (state.assignment.get(id) !== sec) continue;
@@ -289,16 +290,18 @@ async function applyResult(a: AncestorRepairInput & { domain: string; state: Reb
     for (const [id] of moves) if (!moved.has(id)) state.assignment.set(id, before.get(id)!);
     pruneAndRecount(state, created);
     try { // best effort, after the entry_placed events: the ledger fold then takes the tree that is really on disk
-      await writer.writeDomainSections(roots, domain, state.sections, { reconcile: true, fallbackOthers: others() });
+      await writer.writeDomainSections(roots, domain, state.sections, { reconcile: true, moves: ownMoves(), fallbackOthers: others() });
       await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot())]);
     } catch (e2) { a.notify?.(`sweep: ancestor repair in ${domain}: sectionsReplaced not recorded (${e2 instanceof Error ? e2.message : String(e2)})`); }
     throw e;
   } // on a throw the trail stays: the next sweep prunes whatever is still empty
   try { writeCreated(roots, new Set([...readCreated(roots)].filter((id) => !created.has(id)))); } catch { /* the trail is advisory */ }
   if (late) pruneAndRecount(state, created);
-  await writer.writeDomainSections(roots, domain, state.sections, { reconcile: true, fallbackOthers: others() }); // the membership of the moves that landed
+  await writer.writeDomainSections(roots, domain, state.sections, { reconcile: true, moves: ownMoves(), fallbackOthers: others() }); // the file's membership plus the moves that landed
   // 4. the ledger event of the new tree
   await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot())]);
+  // no entry file was written: the digest is how mirrors learn the new membership (a commit only when it changed)
+  await writer.renderDomain(roots, domain);
   a.notify?.(`sweep: ancestor repair in ${domain}: ${created.size} new section(s), ${moves.length - skipped - late} entr${moves.length - skipped - late === 1 ? "y" : "ies"} moved`);
   return true;
 }

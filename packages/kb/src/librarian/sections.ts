@@ -227,10 +227,13 @@ export function reconcileEntryIds(roots: KbRoots, sections: Section[], domains: 
  * as it is now, write: read, merge and write with nothing awaited in between, so the caller's one lock hold covers all of it.
  * Mutates `sections`. Returns how many sections' entryIds the reconcile changed.
  */
-export function writeSectionsMerged(roots: KbRoots, sections: Section[], touchedDomains: ReadonlySet<string>): number {
-  const healed = reconcileEntryIds(roots, sections, touchedDomains);
+export function writeSectionsMerged(roots: KbRoots, sections: Section[], touchedDomains: ReadonlySet<string>, moves: Array<{ id: string; to: string | null }> = []): number {
+  // The file as it is now is the base for EVERY domain (a commit that landed since this caller read the tree is listed there); the caller's own
+  // recorded `moves` go on top. The caller's in-memory entryIds are never written back.
   const disk = new Map(readSections(roots).map((s) => [String(s.id), s]));
-  for (const s of sections) if (!touchedDomains.has(String(s.domain)) && disk.get(String(s.id))?.entryIds) s.entryIds = disk.get(String(s.id))!.entryIds;
+  for (const s of sections) if (disk.get(String(s.id))?.entryIds) s.entryIds = [...disk.get(String(s.id))!.entryIds!];
+  placeEntryIds(sections, moves);
+  const healed = reconcileEntryIds(roots, sections, touchedDomains);
   writeSections(roots, sections);
   return healed;
 }
@@ -251,12 +254,11 @@ export function writeDomainMerged(
 ): void {
   const disk = readSections(roots);
   const others = disk.length ? disk.filter((s) => String(s.domain) !== domain) : (opts.fallbackOthers ?? []).filter((s) => String(s.domain) !== domain);
+  // the file's membership is the base either way (new sections keep their own list); the caller's own moves go on top; reconcile also drops ids with no file
+  const onDisk = new Map(disk.filter((s) => String(s.domain) === domain).map((s) => [String(s.id), s]));
+  for (const s of sections) { const d = onDisk.get(String(s.id)); if (d?.entryIds) s.entryIds = [...d.entryIds]; }
+  placeEntryIds(sections, opts.moves ?? []);
   if (opts.reconcile) reconcileEntryIds(roots, sections, [domain]);
-  else {
-    const onDisk = new Map(disk.filter((s) => String(s.domain) === domain).map((s) => [String(s.id), s]));
-    for (const s of sections) { const d = onDisk.get(String(s.id)); if (d?.entryIds) s.entryIds = [...d.entryIds]; }
-    placeEntryIds(sections, opts.moves ?? []);
-  }
   writeSections(roots, [...others, ...sections]);
 }
 

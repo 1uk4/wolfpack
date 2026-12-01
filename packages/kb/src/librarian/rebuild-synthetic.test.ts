@@ -5,7 +5,9 @@
  */
 import { describe, it, expect } from "vitest";
 import { planRebuild, insertEntry, repairPath, type RebuildEntry, type RebuildState, type Namer } from "./rebuild.js";
-import { rng, ari } from "./tree-rules.js";
+import { rng, ari, DEFAULT_RULES, splitThresholdFor } from "./tree-rules.js";
+/** These cases probe continuity and depth on hand-built trees (single-child chains, an empty root): the top-level shape rules would reshape them. */
+const noShape = (n: number) => ({ ...DEFAULT_RULES, splitAbove: splitThresholdFor(n), dissolveEmptyRoot: false, minTopLevel: 0 });
 
 const DIM = 32;
 export function clustersFixture(): RebuildEntry[] {
@@ -63,7 +65,7 @@ describe("synthetic 93-entry domain, 8 clusters", () => {
     const counting: Namer = async () => { asked++; return { title: "New Name", summary: "x" }; };
     const second = await planRebuild({
       domain: "wp", entries: onDisk, namer: counting,
-      start: { sections: first.state.sections, assignment: wrong },
+      start: { sections: first.state.sections, assignment: wrong }, rules: noShape(es.length),
       oldSections: first.state.sections,
     });
     expect(second.from).toBe("current");
@@ -154,7 +156,7 @@ describe("synthetic 93-entry domain, 8 clusters", () => {
     const es = clustersFixture();
     const base = (await planRebuild({ domain: "wp", entries: es, namer: unique })).state.sections[0];
     const chainTo = (last: number) => [...Array(last + 1).keys()].map((d) => ({ ...structuredClone(base), id: `sec-wp-chain${d}`, depth: d, parent: d ? `sec-wp-chain${d - 1}` : null, childIds: d < last ? [`sec-wp-chain${d + 1}`] : [] })) as any[];
-    const at2 = await planRebuild({ domain: "wp", entries: es, namer: unique, start: { sections: chainTo(2), assignment: new Map(es.map((e) => [e.id, "sec-wp-chain2"])) } });
+    const at2 = await planRebuild({ domain: "wp", entries: es, namer: unique, start: { sections: chainTo(2), assignment: new Map(es.map((e) => [e.id, "sec-wp-chain2"])) }, rules: noShape(es.length) });
     expect(at2.judged.find((j) => j.id === "sec-wp-chain2")!.outcome).toBe("split");
     expect(Math.max(...at2.state.sections.map((s) => s.depth))).toBe(3);
   }, 600_000);
@@ -166,7 +168,7 @@ describe("synthetic 93-entry domain, 8 clusters", () => {
     // a chain root -> a -> b -> c (depth 0..3) with every entry in c
     const chain = [0, 1, 2, 3].map((d) => ({ ...structuredClone(base), id: `sec-wp-chain${d}`, depth: d, parent: d ? `sec-wp-chain${d - 1}` : null, childIds: d < 3 ? [`sec-wp-chain${d + 1}`] : [] })) as any[];
     const start: RebuildState = { sections: chain, assignment: new Map(es.map((e) => [e.id, "sec-wp-chain3"])) };
-    const plan = await planRebuild({ domain: "wp", entries: es, namer: unique, start });
+    const plan = await planRebuild({ domain: "wp", entries: es, namer: unique, start, rules: noShape(es.length) });
     expect(plan.judged.find((j) => j.id === "sec-wp-chain3")!.outcome).toBe("max-depth");
     expect(Math.max(...plan.state.sections.map((s) => s.depth))).toBe(3);
   }, 600_000);

@@ -134,6 +134,26 @@ describe("rebuild plan file: preview writes it, apply commits exactly it", () =>
     expect(existsSync(join(base, "backups"))).toBe(false);
   });
 
+  it("refuses a plan whose fold record is malformed (cos is not a number)", async () => {
+    const { file: planFile } = await preview();
+    const good = JSON.parse(readFileSync(planFile, "utf-8"));
+    const f = join(base, "badfold.json");
+    writeFileSync(f, JSON.stringify({ ...good, folds: [{ id: "a", title: "A", into: "b", intoTitle: "B", cos: "x" }] }));
+    expect(() => loadPlanFile(f)).toThrow(/invalid rebuild plan/);
+  });
+
+  it("loads a plan written before dissolved/folds existed, with both empty", async () => {
+    const { file: planFile } = await preview();
+    const old = JSON.parse(readFileSync(planFile, "utf-8"));
+    delete old.dissolved;
+    delete old.folds;
+    const f = join(base, "old.json");
+    writeFileSync(f, JSON.stringify(old));
+    const plan = loadPlanFile(f);
+    expect(plan.dissolved).toEqual([]);
+    expect(plan.folds).toEqual([]);
+  });
+
   it("refuses when the domain's sections changed since the plan (a reorg), writing nothing", async () => {
     const { file: planFile } = await preview();
     const secs = readSections(roots);

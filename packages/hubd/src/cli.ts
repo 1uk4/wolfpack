@@ -7,7 +7,6 @@ import { cleanOrphans, overLimit } from "./work-orphans.js";
 import { formatReport, importWork } from "./work-import.js";
 import { formatBackfillReport, kbBackfill } from "./kb-backfill.js";
 import { formatAliasBackfillReport, kbBackfillAliases } from "./kb-backfill-aliases.js";
-import { formatRehomeReport, kbRehome } from "./kb-rehome.js";
 import { formatKbRetireReport, kbRetire, KbRetirePartialError } from "./kb-retire.js";
 import { exportHub, importHub } from "./export.js";
 import { normalizeConsoleUrl } from "./pair-page.js";
@@ -20,7 +19,7 @@ import { startSdNotify } from "./sd-notify.js";
 import { assertNotLiveMirror, assertSafeDevDataDir, defaultDevDataDir, snapshotState, takeSnapshot } from "./snapshot.js";
 
 export interface CliArgs {
-  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-rehome" | "kb-retire" | "rebuild";
+  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-retire" | "rebuild";
   /** rebuild: the parsed sub-command (see rebuild-cli.ts). */
   rebuild?: RebuildCliArgs;
   fromDomains?: string;
@@ -33,9 +32,6 @@ export interface CliArgs {
   aliases?: boolean;
   /** kb-retire: entry ids to retire. */
   retireIds?: string[];
-  /** kb-rehome: entryId=sectionId pairs and section ids to remove. */
-  moves?: Array<{ entryId: string; sectionId: string }>;
-  removeSections?: string[];
   tz?: string;
   dryRun?: boolean;
   domainList?: string[];
@@ -104,8 +100,6 @@ const USAGE = `usage:
                                                               copy the librarian's aliased + entry_retired events (bf- ids, idempotent) so the curator routes known den topics by alias. Skips keys the hub curator already aliased. hubd must be STOPPED (takes the KB writer lock). Safe on a ledger with curator events (no --force). Dry run lists skipped keys and unresolved targets.
   hubd kb-backfill --receipts <dir> --inbox <dir> --librarian-ledger <file> --data-dir <dir> [--tz <IANA, default UTC>] [--dry-run] [--force]
                                                               one-off, idempotent: append the librarian's past curation decisions (receipts + _processed, kb-repair via the librarian ledger's aliased events) to the hub KB ledger so /kb-activity shows history. Run as the hubd user (file ownership); stop hubd or rely on the KB writer lock. Events carry ids starting "bf-".
-  hubd kb-rehome --data-dir <dir> --move <entryId>=<sectionId> ... [--remove-section <sectionId> ...] [--apply | --dry-run]
-                                                              move entries between sections and remove emptied sections, through the hub write path (commitKb, ledger entry_placed / sections_replaced, _sections.json, digest/INDEX/registry re-rendered). Dry run unless --apply. hubd must be STOPPED (writer lock) and the curator sweep lease free.
   hubd kb-retire --data-dir <dir> --id <entryId> ... [--dry-run] [--force] [--port 3142] [--host 127.0.0.1]
                                                               retire KB entries and remove the sections that empties, with hubd running or stopped. Stopped: takes the KB writer lock and writes (entry_retired + section_removed). Running: goes through the hub's own operator routes (its lock and queue; kb.changed is emitted). --dry-run lists what would go and writes nothing. Anchored entries are refused unless --force. An unknown id is an error and nothing is written.
   hubd rebuild preview|apply|restore|list ... --data-dir <dir> [--port 3142] [--host 127.0.0.1]
@@ -122,7 +116,7 @@ env: HUBD_CURATOR=1 (run the KB sweep in the hub; default off) / HUBD_CURATOR_PO
 export function parseArgs(argv: string[]): CliArgs {
   const [command, ...rest0] = argv;
   if (command === "rebuild") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], rebuild: parseRebuildArgs(rest0) };
-  if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "work-import" && command !== "kb-backfill" && command !== "kb-rehome" && command !== "kb-retire") throw new Error(USAGE);
+  if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "work-import" && command !== "kb-backfill" && command !== "kb-retire") throw new Error(USAGE);
   let rest = rest0;
   let sub: CliArgs["sub"];
   let tokenId: string | undefined;
@@ -165,19 +159,6 @@ export function parseArgs(argv: string[]): CliArgs {
       if (flag === "--dry-run") { out.dryRun = true; continue; }
       if (flag === "--id") { (out.retireIds ??= []).push(val0()); continue; }
       if (flag === "--force") { out.force = true; continue; }
-    }
-    if (command === "kb-rehome") {
-      if (flag === "--apply") { out.apply = true; continue; }
-      if (flag === "--dry-run") { out.dryRun = true; continue; }
-      if (flag === "--move") {
-        const v = val0();
-        const i2 = v.indexOf("=");
-        if (i2 <= 0 || i2 === v.length - 1) throw new Error("--move needs <entryId>=<sectionId>");
-        (out.moves ??= []).push({ entryId: v.slice(0, i2), sectionId: v.slice(i2 + 1) });
-        continue;
-      }
-      if (flag === "--remove-section") { (out.removeSections ??= []).push(val0()); continue; }
-      if (flag !== "--data-dir") throw new Error(`kb-rehome does not take ${flag}\n${USAGE}`);
     }
     if (command === "work-orphans" && flag === "--apply") { out.apply = true; continue; }
     if (command === "work-orphans" && flag === "--force") { out.force = true; continue; }
@@ -237,10 +218,8 @@ export function parseArgs(argv: string[]): CliArgs {
     if (out.kind !== "worker" && out.hostId) throw new Error("--host-id is only for --kind worker");
     if (out.kind === "worker" && out.owner) throw new Error("--owner is not for --kind worker");
   }
-  if ((command === "pair" || command === "tokens" || command === "work-orphans" || command === "work-import" || command === "kb-backfill" || command === "kb-rehome" || command === "kb-retire") && !out.dataDir) throw new Error(`${command} requires --data-dir`);
+  if ((command === "pair" || command === "tokens" || command === "work-orphans" || command === "work-import" || command === "kb-backfill" || command === "kb-retire") && !out.dataDir) throw new Error(`${command} requires --data-dir`);
   if (command === "work-import" && (!out.fromDomains || !out.fromLedger)) throw new Error("work-import requires --from-domains and --from-ledger");
-  if (command === "kb-rehome" && out.apply && out.dryRun) throw new Error("kb-rehome: --apply and --dry-run exclude each other");
-  if (command === "kb-rehome" && !out.moves?.length && !out.removeSections?.length) throw new Error("kb-rehome needs at least one --move or --remove-section");
   if (command === "kb-retire" && !out.retireIds?.length) throw new Error("kb-retire needs at least one --id");
   if (command === "kb-backfill" && !out.aliases && (!out.receipts || !out.inbox)) throw new Error("kb-backfill requires --receipts and --inbox");
   if (command === "kb-backfill" && out.aliases && !out.librarianLedger) throw new Error("kb-backfill --aliases requires --librarian-ledger");
@@ -297,12 +276,6 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
       if (e instanceof KbRetirePartialError) for (const l of formatKbRetireReport(e.report)) log(l);
       throw e;
     }
-    return;
-  }
-  if (args.command === "kb-rehome") {
-    const r = await kbRehome({ dataDir: args.dataDir!, moves: args.moves ?? [], removeSections: args.removeSections ?? [], apply: !!args.apply });
-    for (const l of formatRehomeReport(r)) log(l);
-    if (r.errors.length) throw new Error(`kb-rehome: ${r.errors.length} problem(s), nothing written`);
     return;
   }
   if (args.command === "kb-backfill") {

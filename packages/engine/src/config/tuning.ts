@@ -334,6 +334,14 @@ export const SECTION_TREE = {
     leftoverSilhouette: 0,
     /** A move needs the best other section to beat the own (leave-one-out) one by this much. */
     misplacedMargin: 0.05,
+    /** Rebuild refinement proposes a move only when the best other section beats the own one by this much (the sweep keeps misplacedMargin). */
+    moveMargin: 0.10,
+    /** Rebuild shape: a lone domain root with no direct entries and only section children is dissolved; its children become roots. Applies only when the domain has exactly one root. */
+    dissolveEmptyRoot: true,
+    /** Rebuild shape: a top-level section with fewer entries than this (subtree) folds under the nearest big top-level section... */
+    minTopLevel: 12,
+    /** ...when its centroid cosine to that section is at least this. */
+    foldFloor: 0.6,
     /** LLM-proposed split: a category survives with at least this share of leave-one-out-coherent members (and >= minGroup of them). */
     llmMinCoherence: 0.7,
     /** At most this many categories are taken from one LLM answer (the prompt asks for 2-5); further ones are ignored and their members become leftovers. */

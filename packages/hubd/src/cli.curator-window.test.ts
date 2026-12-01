@@ -1,6 +1,6 @@
 /** Seam: the exported curator-window runner and its env parsing (cli.ts). The SIGUSR2 wiring itself is covered by the desktop live test. */
 import { describe, expect, it } from "vitest";
-import { curatorWindowMax, makeWindowHandler, runCuratorWindow } from "./cli.js";
+import { curatorWindowMax, makeWindowHandler, parseArgs, runCuratorWindow } from "./cli.js";
 
 type Tick = { outcome: string; processed: number; remaining: number } | undefined;
 
@@ -42,5 +42,9 @@ describe("curator window", () => {
     expect(curatorWindowMax({})).toBe(0);
     expect(curatorWindowMax({ HUBD_CURATOR_WINDOW_MAX: "5" })).toBe(5);
     expect(() => curatorWindowMax({ HUBD_CURATOR_WINDOW_MAX: "abc" })).toThrow(/HUBD_CURATOR_WINDOW_MAX/);
+  });
+
+  it("rejects kb-rehome as an unknown command (the KB tree comes from the rebuild only)", () => {
+    expect(() => parseArgs(["kb-rehome", "--data-dir", "/tmp/x", "--move", "a=b"])).toThrow(/Usage|hubd serve/i);
   });
 });

@@ -21,8 +21,8 @@
  *  - `entry_retired` is also skipped when the hub ledger already holds a NON-`bf-` entry_retired for that entry (survivorOf takes the LAST
  *    retire in file order, so a copied the librarian retire would override the curator's survivor).
  *  - Duplicate source events (same derived `bf-` id) are collapsed before appending.
- * ORDER: run this BEFORE `hubd kb-rehome`. rehome's commitKb writes non-`bf-` entry_written events, which the entry_retired skip rule
- * above treats as curator rewrites, so a backfill run after a rehome would skip retires for the rehomed entries.
+ * ORDER: run this BEFORE any hub write that commits KB entries (the curator, a rebuild apply). Those commits write non-`bf-` entry_written events, which the entry_retired skip rule
+ * above treats as curator rewrites, so a backfill run after them would skip retires for the rewritten entries.
  * Report: counts per type, skipped keys, and alias targets with no entry file in the hub KB and no `entry_retired` survivor (still emitted).
  */
 import { createHash } from "node:crypto";

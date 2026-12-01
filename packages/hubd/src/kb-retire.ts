@@ -5,7 +5,7 @@
  *  - Both modes refuse an anchored entry (a subject's pinned record) unless `--force`.
  *  - Dry run: reads only (no lock), prints the entries and the sections that would go.
  *  - Unknown ids: an error before anything is written.
- *  - Hub NOT running: takes the KB writer lock (`run/kb-writer.lock`, the one the curator, rehome and rebuild write under), then runs
+ *  - Hub NOT running: takes the KB writer lock (`run/kb-writer.lock`, the one the curator and rebuild write under), then runs
  *    the librarian's retire (entry file moved to versions/, `entry_retired` + `section_removed` in the ledger, _sections.json,
  *    registry/INDEX/digest re-rendered).
  *  - Hub running (it holds that lock for its whole life, so this process cannot): the write goes through the hub's EXISTING operator

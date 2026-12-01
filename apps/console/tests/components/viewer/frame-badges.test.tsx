@@ -46,14 +46,14 @@ const inertSource = () => ({ close() {}, onOpen() {}, onMessage() {}, onError() 
 const realFetch = globalThis.fetch;
 let root: Root | null = null;
 const TID = FIXTURE_THREAD.id;
-const VIZ = vizKey("1uk4", TID);
+const VIZ = vizKey("howler", TID);
 
 const framePart = (objectId: string, rev: number, path: string, title?: string) => ({
 	type: "object",
 	objectId,
 	objectType: "view",
 	rev,
-	data: { kind: "frame", path, wolf: "1uk4", ...(title ? { title } : {}) },
+	data: { kind: "frame", path, wolf: "howler", ...(title ? { title } : {}) },
 });
 const kbPart = { type: "object", objectId: "k1", objectType: "view", rev: 1, data: { kind: "kb", id: "e1", title: "An entry" } };
 
@@ -69,12 +69,12 @@ async function mount(parts: unknown[], opts: { chat?: boolean; start?: string } 
 	root = createRoot(host);
 	await act(async () => {
 		root!.render(
-			<FakeNav start={opts.start ?? "/wolf/1uk4/thread/home"}>
+			<FakeNav start={opts.start ?? "/wolf/howler/thread/home"}>
 				<ServerEventsProvider connect={() => ({ close() {}, onOpen() {}, onEvent() {} })}>
 					<AttachedThreadProvider>
 						<ChatBar />
 						<MemoryEventsProvider connect={inertSource}>
-							{opts.chat === false ? null : <ThreadChat wolf="1uk4" slug="home" threadId={TID} title="Home" initialMessages={initial} initialCards={cardsOfThread(detail)} />}
+							{opts.chat === false ? null : <ThreadChat wolf="howler" slug="home" threadId={TID} title="Home" initialMessages={initial} initialCards={cardsOfThread(detail)} />}
 						</MemoryEventsProvider>
 					</AttachedThreadProvider>
 				</ServerEventsProvider>
@@ -108,13 +108,13 @@ describe("frame badges hydration", () => {
 		store.set(`wolfpack:frames:${TID}`, JSON.stringify([{ objectId: "f1", path: "a.html", title: "A", rev: 1 }]));
 		const { renderToString } = await import("react-dom/server");
 		const { FrameBadges } = await import("../../../components/viewer/frame-badges.tsx");
-		assert.equal(renderToString(<FrameBadges wolf="1uk4" threadId={TID} vizOn={false} />), "");
+		assert.equal(renderToString(<FrameBadges wolf="howler" threadId={TID} vizOn={false} />), "");
 	});
 });
 
 describe("the bar's eye", () => {
 	it("starts closed (the bar lists no frame chips), counts the frames, opens them on a press, remembers the choice, and is disabled with none", async () => {
-		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "1uk4", slug: "home", threadId: TID }));
+		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "howler", slug: "home", threadId: TID }));
 		store.set(`wolfpack:frames:${TID}`, JSON.stringify([{ objectId: "f1", path: "a.html", title: "A", rev: 1 }, { objectId: "f2", path: "b.html", title: "B", rev: 1 }]));
 		await mount([], { chat: false, start: "/kb" });
 		const eye = () => q('[data-testid="bar-eye"]')!;
@@ -140,7 +140,7 @@ describe("the bar's eye", () => {
 
 describe("frame badges from a link", () => {
 	it("opening ?view=frame:<path> adds a badge titled with the path, and a dismissed one does not come back from the same link", async () => {
-		await mount([], { start: "/wolf/1uk4/thread/home?view=frame%3Aviz%2Fa.html" });
+		await mount([], { start: "/wolf/howler/thread/home?view=frame%3Aviz%2Fa.html" });
 		assert.deepEqual(labels(), ["viz/a.html"]);
 		assert.equal(JSON.parse(store.get(`wolfpack:frames:${TID}`)!)[0].path, "viz/a.html");
 		await click(q('[data-testid="frame-badge-dismiss"]')!);
@@ -150,7 +150,7 @@ describe("frame badges from a link", () => {
 		await act(async () => root?.unmount());
 		vs.resetViewerCache();
 		document.body.innerHTML = "";
-		await mount([], { start: "/wolf/1uk4/thread/home?view=frame%3Aviz%2Fa.html" });
+		await mount([], { start: "/wolf/howler/thread/home?view=frame%3Aviz%2Fa.html" });
 		assert.deepEqual(labels(), []);
 	});
 });
@@ -195,7 +195,7 @@ describe("frame badges", () => {
 		await settle(60);
 		assert.equal(store.get(VIZ), "1");
 		assert.equal(mainHidden(), true);
-		assert.deepEqual(vs.getViewerState("1uk4", TID).stack.map((d) => d.id), ["b.html"]);
+		assert.deepEqual(vs.getViewerState("howler", TID).stack.map((d) => d.id), ["b.html"]);
 		assert.deepEqual(qa('[data-testid="frame-badge-open"]').map((b) => b.getAttribute("aria-pressed")), ["false", "true"]);
 		assert.equal(q('[data-testid="viz-toggle"]'), null, "the header eye is hidden for a frame");
 		const bar = q('[data-testid="chat-bar"]')!;
@@ -228,20 +228,20 @@ describe("frame badges", () => {
 
 	it("a badge in the bar on another page navigates to the thread with that frame open", async () => {
 		store.set("wolfpack:bar-eye-open", "1");
-		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "1uk4", slug: "home", threadId: TID }));
+		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "howler", slug: "home", threadId: TID }));
 		store.set(`wolfpack:frames:${TID}`, JSON.stringify([{ objectId: "f1", path: "a.html", title: "A", rev: 1 }]));
 		await mount([], { chat: false, start: "/kb" });
 		await settle(60);
 		const badge = q('[data-testid="chat-bar"] [data-testid="frame-badge-open"]')!;
 		assert.ok(badge, "the bar lists the thread's frame");
 		await click(badge);
-		assert.equal(currentUrl(), "/wolf/1uk4/thread/home?view=frame%3Aa.html");
+		assert.equal(currentUrl(), "/wolf/howler/thread/home?view=frame%3Aa.html");
 		assert.equal(store.get(VIZ), undefined, "viz mode is left to the thread page on arrival, so a failed navigation hides nothing");
 	});
 
 	it("stored frames: malformed JSON gives no badges, hostile paths are dropped, and only the newest 50 are kept with older dismissals cleared", async () => {
 		store.set("wolfpack:bar-eye-open", "1");
-		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "1uk4", slug: "home", threadId: TID }));
+		store.set(ATTACHED_KEY, JSON.stringify({ wolf: "howler", slug: "home", threadId: TID }));
 		store.set(`wolfpack:frames:${TID}`, "{not json");
 		await mount([], { chat: false, start: "/kb" });
 		assert.deepEqual(labels(), []);
@@ -260,7 +260,7 @@ describe("frame badges", () => {
 		store.set(`wolfpack:frames:${TID}`, JSON.stringify(Array.from({ length: 50 }, (_, i) => ({ objectId: `old${i}`, path: `o${i}.html` }))));
 		await mount([], { chat: false, start: "/kb" });
 		const { recordFrames } = await import("../../../components/viewer/frame-store.ts");
-		await act(async () => recordFrames("1uk4", TID, [{ role: "assistant", parts: [framePart("new1", 1, "n.html", "Newest")] }]));
+		await act(async () => recordFrames("howler", TID, [{ role: "assistant", parts: [framePart("new1", 1, "n.html", "Newest")] }]));
 		const kept = JSON.parse(store.get(`wolfpack:frames:${TID}`)!) as Array<{ objectId: string }>;
 		assert.equal(kept.length, 50);
 		assert.equal(kept[0]!.objectId, "old1");

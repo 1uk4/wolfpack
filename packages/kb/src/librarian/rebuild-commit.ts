@@ -22,7 +22,7 @@ import { parseFrontmatter } from "@wolfpack/engine";
 import type { KbRoots, KbEvent } from "../shared/index.js";
 import { ev } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
-import { sectionsFile, foldSections } from "./sections.js";
+import { sectionsFile, foldSections, syncEntryIds } from "./sections.js";
 import { appendLedger, readLedger } from "./ledger.js";
 import { cosine } from "./tree-rules.js";
 import { groupOf } from "./anchors.js";
@@ -244,10 +244,14 @@ export function commitRebuild(roots: KbRoots, plan: RebuildPlan, hooks: CommitHo
     journalEntries.push({ path: join(eDir, `${id}.md`), section: sec });
   }
   const sectionsTmp = tmpPath(sf);
+  // entryIds = the entries the target map puts in each section (the same map that sets the `section:` lines), in the same write
+  const idsBySection = new Map<string, string[]>();
+  for (const [id, sec] of [...target].sort()) idsBySection.set(sec, [...(idsBySection.get(sec) ?? []), id]);
+  const newSections = plan.state.sections.map((s) => ({ ...s, entryIds: idsBySection.get(String(s.id)) ?? [] }));
   try {
-    writeSynced(sectionsTmp, JSON.stringify([...others, ...plan.state.sections], null, 2));
+    writeSynced(sectionsTmp, JSON.stringify([...others, ...newSections], null, 2));
     // The ledger snapshot carries no centroids (they are derived; foldSections leaves them empty and a bootstrap recomputes them).
-    const snapshot = plan.state.sections.map(({ centroid: _c, ...rest }) => rest) as unknown as Array<Record<string, unknown>>;
+    const snapshot = newSections.map(({ centroid: _c, ...rest }) => rest) as unknown as Array<Record<string, unknown>>;
     const journal: Journal = {
       version: 3, domain: plan.domain, at: new Date().toISOString(),
       entries: journalEntries, renames: [{ tmp: sectionsTmp, final: sf }],
@@ -350,6 +354,7 @@ export function restoreRebuild(roots: KbRoots, stamp: string, hooks: Pick<Commit
     if (sec) counts.set(sec, (counts.get(sec) ?? 0) + 1);
   }
   for (const s of restored) { s.memberCount = counts.get(String(s.id)) ?? 0; s.dirty = true; }
+  syncEntryIds(roots, restored, [domain]); // membership as the entry lines are now, in the snapshot and the ledger event
   // Ledger event FIRST, then the snapshot rename: if the process dies between them, the ledger already says "restored"
   // and re-running the restore (idempotent: same entries, same snapshot) completes the snapshot. If the ledger append
   // itself fails nothing else was written yet, apart from the entry lines, which a re-run puts back the same way.

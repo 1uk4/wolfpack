@@ -11,8 +11,8 @@ pipeline run across time**: a historical document is a conversation chunk, and i
 *recovered date* is the timestamp.
 
 ```
-LIVE :  conversation chunk  → observe → ledger → consolidate → topics + journey → den → emitDelta → Dewey
-CRAWL:  historical document → observe → ledger → consolidate → topics + journey → den → emitDelta → Dewey
+LIVE :  conversation chunk  → observe → ledger → consolidate → topics + journey → den → emitDelta → the librarian
+CRAWL:  historical document → observe → ledger → consolidate → topics + journey → den → emitDelta → the librarian
         [-- deterministic front-end: WHICH docs, WHAT order, dates/domain/currency --]
 ```
 
@@ -22,7 +22,7 @@ We change as little of the template as possible. The crawl adds only:
 2. a **scribe identity** so ingestion never touches a wolf's personal den.
 
 Everything else — observe, ledger, consolidate, journey, promote, emitDelta,
-Dewey — is the template, unchanged except doc-mode framing and date sourcing.
+The librarian — is the template, unchanged except doc-mode framing and date sourcing.
 
 ## 2. Two outputs, not one
 
@@ -44,8 +44,8 @@ bulk crawl through a personal den buries a wolf's lived memory; a dedicated
 identity makes accumulation the scribe's *job*, and needs **zero changes** to the
 promote/den/emit path. The scribe den doubles as a staging + audit layer.
 
-Scribe emits ordinary contributions, so it is Dewey-compatible: later it can move
-onto the VPS next to Dewey, or its loop can fold into Dewey's process.
+Scribe emits ordinary contributions, so it is the librarian-compatible: later it can move
+onto the VPS next to the librarian, or its loop can fold into the librarian's process.
 
 A headless `ScribeRuntime implements AgentRuntime` backs the orchestrator:
 `cwd` = scribe den, `sessionId` = `crawl-<ts>`, ledger mirrored to
@@ -173,7 +173,7 @@ Strategies generate the plan; no side effects:
 - **`by-manifest`** — hand-written plan (messy dens; prune + cherry-pick).
 - *(deferred)* **`auto`** — LLM proposes batches from the tree.
 
-Grouping need not be perfect — Dewey re-routes/merges/crystallizes. It only needs
+Grouping need not be perfect — the librarian re-routes/merges/crystallizes. It only needs
 coherent, topic-sized batches. **Batches and documents are ordered oldest→newest**
 by high-confidence date; undated ones are held for content placement (§8).
 
@@ -181,8 +181,8 @@ by high-confidence date; undated ones are held for content placement (§8).
 
 ```yaml
 # crawl-plan.yaml — deterministic, hand-editable
-domain: snapjack
-source: ~/wolves/_archive/old-kb-snapjack/snapjack
+domain: acme
+source: ~/wolves/_archive/old-kb-acme/acme
 currency: archived              # whole-crawl default; per-batch override
 status: draft                   # draft | ready  (run requires ready)
 exclude: ["**/.obsidian/**", "**/.stfolder/**"]
@@ -255,7 +255,7 @@ The result is the template's own rolling current-state document.
 - Compress oldest segments to budget, as in live memory.
 
 **Output (v1):** one per-domain **history entry** emitted as a contribution with
-`currency: archived`. Dewey treats history entries as **append-not-supersede** (a
+`currency: archived`. The librarian treats history entries as **append-not-supersede** (a
 small note in contradict/produce). Eventual home: a first-class per-domain
 `_history` surface alongside `INDEX.md`.
 
@@ -265,7 +265,7 @@ For each stamped topic (and the journey/history entry), `run.ts` writes to the
 `/tmp` sink's `contributions/`, and — once past dry-run — calls `emitDelta` under
 the scribe identity: `from: scribe`, `domainHint: <domain>`,
 `denTopicId: <batchId>` (stable → re-crawls route as merges), plus the temporal +
-currency block. Dewey receives real dates. Just topic/journey → validate → stamp →
+currency block. The librarian receives real dates. Just topic/journey → validate → stamp →
 inbox → sweep.
 
 ### Contribution schema additions
@@ -318,7 +318,7 @@ blocks ingestion bypass during plan mode. Headless CLI mirrors: `crawl plan` /
 | **consolidate** | **LLM + code** | per-batch rolling topic; code stamps dates; places undated by content |
 | **journey** | **LLM + code** | date-ordered arc; marks approximate; append+compress |
 | emit | deterministic | /tmp first; hash-dedup; `from: scribe`; temporal block |
-| Dewey sweep | deterministic + guarded LLM | dated contradict; history = append |
+| the librarian sweep | deterministic + guarded LLM | dated contradict; history = append |
 
 Two LLM touchpoints, identical to live memory (observe, consolidate) + the journey
 call. Everything else is code; the plan fully bounds what each LLM call sees.
@@ -337,12 +337,12 @@ All stages built, observable via `/tmp/wolfpack-crawl/<session>/`, unit-tested
   (list runs), `/wolf:crawl-cancel`. Plan tools: `crawl_plan`, `crawl_preview`,
   `crawl_validate`, `crawl_finalize`.
   The pipeline is **plan → run → release**; release is the single command that
-  previews exactly what hits the inbox, confirms, then emits to Dewey.
+  previews exactly what hits the inbox, confirms, then emits to the librarian.
   (The deterministic CLI keeps `emit` for headless/Linux wolves.)
 - **Scribe safety**: ingestion never writes the invoking wolf's den; observation
   paused in plan mode; nudge when not scribe; `WOLFPACK_CRAWL_REQUIRE_SCRIBE=1`
   hard-gates.
-- **Dewey (step 7)**: dated `contradict` + deterministic archive-safety (an
+- **the librarian (step 7)**: dated `contradict` + deterministic archive-safety (an
   archived contribution older than a live entry never supersedes it); entry
   frontmatter gains `asOf` + `historical`.
 - `run`/`emit`/`resume` are extension-safe (return results / throw, never
@@ -362,7 +362,7 @@ The wolf PLANS; the scribe EXECUTES; `emit` RELEASES — three reviewed steps.
 4. Per-batch consolidate (under the scribe identity); dump `topics/` to `/tmp`.
 5. Journey (date-ordered) → `/tmp/journey.md` + history contribution.
 6. `emit.ts` (still `/tmp` only) → `contributions/`; then enable inbox copy.
-7. Dewey: dated contradict + append-history + entry `as_of`/`historical`.
+7. The librarian: dated contradict + append-history + entry `as_of`/`historical`.
 8. Plan mode tools + `/wolf:crawl` / `/wolf:crawl-run`.
 9. Deferred: `auto` strategy; first-class `_history` surface.
 

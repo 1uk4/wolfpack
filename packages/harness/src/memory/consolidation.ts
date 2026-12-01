@@ -135,7 +135,7 @@ export interface ConsolidationConfig {
   table?: ModelTable;
   /** API key for the api transport (default: the SDK's ANTHROPIC_API_KEY lookup). */
   apiKey?: string;
-  /** KB roots for emitting deltas to Dewey (optional) */
+  /** KB roots for emitting deltas to the librarian (optional) */
   kbRoots?: KbRoots;
   /** Default domain hint for KB emissions (default: wolfpack) */
   defaultDomain?: string;
@@ -647,7 +647,7 @@ Domain tags [domain] appear on observations. When creating or merging topics, se
     change: "create" | "merge";
   }> = [];
 
-  // The LLM's domain is only a hint, and Dewey quarantines undeclared domains
+  // The LLM's domain is only a hint, and the librarian quarantines undeclared domains
   // as unclassified. Observers on single-domain wolves get no domain list and
   // invent tags ("fitness", "telegram"), so only a subscribed domain survives;
   // anything else falls back to the wolf's default domain, or, when the default is

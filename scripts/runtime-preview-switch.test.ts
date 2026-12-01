@@ -39,7 +39,7 @@ const sw = (o: { bootstrapResults?: number[]; healthy?: boolean; okPhase?: strin
 /** Outputs captured from the live console. */
 const realConsole = async (url: string): Promise<Json> =>
 	url.endsWith("/api/wolves")
-		? { wolves: [{ id: "ddkyhT", name: "1uk4", host: "local", status: "busy", librarian: false, kbReadable: true }] }
+		? { wolves: [{ id: "ddkyhT", name: "howler", host: "local", status: "busy", librarian: false, kbReadable: true }] }
 		: { chats: [{ id: "chat_1", title: "t", createdAt: "2026-11-06T00:00:00Z", updatedAt: "2026-11-06T00:00:00Z", version: 1, messageCount: 0, pendingQuestion: false, busy: false, compacting: false }] };
 const state = () => JSON.parse(fs.readFileSync(stateFile, "utf8"));
 const phase = () => JSON.parse(fs.readFileSync(stateFile, "utf8")).phase;
@@ -147,7 +147,7 @@ describe("runtime-preview-switch", () => {
 			fs.writeFileSync(path.join(tmp, "rt", "apps", "console", ".next", "static", "a.js"), "a");
 			fs.mkdirSync(path.join(tmp, "rt", "apps", "console", "public"), { recursive: true });
 			fs.mkdirSync(path.join(ud, "Wolfpack Console"), { recursive: true });
-			fs.writeFileSync(path.join(ud, "Wolfpack Console", "console.json"), JSON.stringify({ consoleUrl: "https://sfo-01.example", theme: "dark" }));
+			fs.writeFileSync(path.join(ud, "Wolfpack Console", "console.json"), JSON.stringify({ consoleUrl: "https://my-hub.example", theme: "dark" }));
 			local = { port: "3230", home: path.join(tmp, "home"), userDataRoot: ud, runtimeDir: path.join(tmp, "rt"), node: "/usr/bin/node" };
 		});
 
@@ -156,7 +156,7 @@ describe("runtime-preview-switch", () => {
 			const file = path.join(ud, "Wolfpack Console", "console.json");
 			fs.copyFileSync(file, `${file}.preview-backup`);
 			fs.writeFileSync(file, JSON.stringify({ consoleUrl: "http://127.0.0.1:3230", theme: "dark" }));
-			if (withRecord) fs.writeFileSync(stateFile, JSON.stringify({ ...state(), apps: [{ file, fileExisted: true, previous: "https://sfo-01.example" }] }));
+			if (withRecord) fs.writeFileSync(stateFile, JSON.stringify({ ...state(), apps: [{ file, fileExisted: true, previous: "https://my-hub.example" }] }));
 		};
 
 		it("a good switch serves the preview console under launchd and leaves the app's console.json alone", async () => {
@@ -168,7 +168,7 @@ describe("runtime-preview-switch", () => {
 			expect(text).toContain("apps/console/server.js");
 			expect(s.full).toContainEqual(["bootstrap", `gui/501`, plistPath]);
 			expect(fs.existsSync(path.join(tmp, "rt", "apps", "console", ".next", "standalone", "apps", "console", ".next", "static", "a.js"))).toBe(true);
-			expect(read("Wolfpack Console")).toEqual({ consoleUrl: "https://sfo-01.example", theme: "dark" });
+			expect(read("Wolfpack Console")).toEqual({ consoleUrl: "https://my-hub.example", theme: "dark" });
 			expect(s.logs.join("\n")).not.toContain("reopen");
 		});
 
@@ -176,7 +176,7 @@ describe("runtime-preview-switch", () => {
 			pointOld(true);
 			const off = sw({ clear: true, local });
 			expect(await off.run()).toBe(0);
-			expect(read("Wolfpack Console")).toEqual({ consoleUrl: "https://sfo-01.example", theme: "dark" });
+			expect(read("Wolfpack Console")).toEqual({ consoleUrl: "https://my-hub.example", theme: "dark" });
 			expect(off.full).toContainEqual(["bootout", "gui/501/com.wolfpack.preview-console"]);
 		});
 
@@ -184,13 +184,13 @@ describe("runtime-preview-switch", () => {
 			const s = sw({ deep: okDeep(), local: { ...local, keepConsole: true } });
 			expect(await s.run()).toBe(0);
 			expect(s.full.some((a) => String(a[1] ?? "").includes("preview-console") || String(a[2] ?? "").includes("preview-console"))).toBe(false);
-			expect(read("Wolfpack Console")).toEqual({ consoleUrl: "https://sfo-01.example", theme: "dark" });
+			expect(read("Wolfpack Console")).toEqual({ consoleUrl: "https://my-hub.example", theme: "dark" });
 		});
 
 		it("a failed deep check stops the console before rolling back and leaves console.json untouched", async () => {
 			const s = sw({ deep: { ...okDeep(), fetchJson: async () => ({ wolves: [] }) }, local });
 			expect(await s.run()).toBe(1);
-			expect(read("Wolfpack Console")).toEqual({ consoleUrl: "https://sfo-01.example", theme: "dark" });
+			expect(read("Wolfpack Console")).toEqual({ consoleUrl: "https://my-hub.example", theme: "dark" });
 			expect(s.full).toContainEqual(["bootout", "gui/501/com.wolfpack.preview-console"]);
 			expect(phase()).toBe("rolled-back");
 		});
@@ -198,7 +198,7 @@ describe("runtime-preview-switch", () => {
 		it("off after an old crash between pointing the files and writing state restores the original from the backup", async () => {
 			pointOld(false);
 			expect(await sw({ clear: true, local }).run()).toBe(0);
-			expect(read("Wolfpack Console")).toEqual({ consoleUrl: "https://sfo-01.example", theme: "dark" });
+			expect(read("Wolfpack Console")).toEqual({ consoleUrl: "https://my-hub.example", theme: "dark" });
 		});
 
 		it("a busy console port fails the preview with the reason, starts no console and rolls back", async () => {
@@ -206,14 +206,14 @@ describe("runtime-preview-switch", () => {
 			expect(await s.run()).toBe(1);
 			expect(state()).toMatchObject({ phase: "rolled-back", reason: expect.stringContaining("3230") });
 			expect(s.full.some((a) => a[0] === "bootstrap" && String(a[2]).includes("preview-console"))).toBe(false);
-			expect(read("Wolfpack Console").consoleUrl).toBe("https://sfo-01.example");
+			expect(read("Wolfpack Console").consoleUrl).toBe("https://my-hub.example");
 		});
 
 		it("healthz never answering on off still stops the console and restores an old pointing", async () => {
 			pointOld(true);
 			const off = sw({ clear: true, local, healthy: false });
 			expect(await off.run()).toBe(1);
-			expect(read("Wolfpack Console").consoleUrl).toBe("https://sfo-01.example");
+			expect(read("Wolfpack Console").consoleUrl).toBe("https://my-hub.example");
 			expect(off.full).toContainEqual(["bootout", "gui/501/com.wolfpack.preview-console"]);
 		});
 	});

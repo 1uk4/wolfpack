@@ -136,7 +136,7 @@ describe("the Pack page", () => {
 	});
 
 	it("the active section's tab goes back to the section list from a page below it, such as a wolf page", async () => {
-		await mount("wolves", null, "/pack/wolves/mac/hal");
+		await mount("wolves", null, "/pack/wolves/mac/alpha");
 		assert.equal(q('[data-testid="pack-tab-wolves"]')!.getAttribute("aria-current"), "page");
 		await click(q('[data-testid="pack-tab-wolves"]')!);
 		assert.equal(currentUrl(), "/pack/wolves");

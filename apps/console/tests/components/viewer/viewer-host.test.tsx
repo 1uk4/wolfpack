@@ -59,7 +59,7 @@ beforeEach(() => {
 	dataStore.clear();
 	(globalThis as Record<string, unknown>).fetch = async (url: string) =>
 		String(url) === "/api/wolves"
-			? Response.json({ wolves: [{ id: "1", name: "hal", host: "h", status: "online", librarian: true }] })
+			? Response.json({ wolves: [{ id: "1", name: "alpha", host: "h", status: "online", librarian: true }] })
 			: String(url).includes(`/work/${ID}/record`)
 				? Response.json({ id: ID, title: "T", kind: "task", stage: "building", domain: "wolfpack", plan: "", record: "" })
 				: Response.json({ error: "nope" }, { status: 404 });
@@ -74,9 +74,9 @@ afterEach(async () => {
 
 describe("host storage keys", () => {
 	it("the thread host keeps today's key; a page host lives under wolfpack:viewer:page:<scope>", () => {
-		assert.equal(hostStoreKey(threadHost("hal", "t1")), "wolfpack:viewer:hal:t1");
-		assert.equal(hostStoreKey(pageHost("settings:hal", "all")), "wolfpack:viewer:page:settings:hal");
-		const t = threadHost("hal", "t1");
+		assert.equal(hostStoreKey(threadHost("alpha", "t1")), "wolfpack:viewer:alpha:t1");
+		assert.equal(hostStoreKey(pageHost("settings:alpha", "all")), "wolfpack:viewer:page:settings:alpha");
+		const t = threadHost("alpha", "t1");
 		assert.deepEqual({ pins: t.pins, urlSync: t.urlSync, viewObjects: t.viewObjects }, { pins: true, urlSync: true, viewObjects: true });
 		const p = pageHost("work", ["kb"]);
 		assert.deepEqual({ id: p.id, pins: p.pins, urlSync: p.urlSync, viewObjects: p.viewObjects }, { id: "page:work", pins: false, urlSync: true, viewObjects: false });
@@ -89,20 +89,20 @@ describe("page host", () => {
 		await act(async () => void q("[data-work-id]")!.dispatchEvent(ev("click")));
 		await flush();
 		assert.deepEqual(vs.getViewerState("page", "work").stack.map((d) => d.id), [ID]);
-		assert.deepEqual(vs.getViewerState("hal", "work").stack, []);
+		assert.deepEqual(vs.getViewerState("alpha", "work").stack, []);
 		assert.notEqual(q('[data-testid="viewer-panel"]'), null);
 		assert.equal(q('[data-testid="viewer-pin"]'), null);
 		await act(async () => void window.dispatchEvent(ev("keydown", { key: "Escape" })));
 		assert.equal(q('[data-testid="viewer-panel"]'), null);
 		vs.flushViewer();
 		assert.equal(ls.has("wolfpack:viewer:page:work"), true);
-		assert.equal(ls.has("wolfpack:viewer:hal:work"), false);
+		assert.equal(ls.has("wolfpack:viewer:alpha:work"), false);
 	});
 
 	it("a thread host and a page host never share state, and only the thread host pins", async () => {
-		vs.setViewerState("hal", "t1", { stack: [{ kind: "kb", id: "a" }], open: true });
+		vs.setViewerState("alpha", "t1", { stack: [{ kind: "kb", id: "a" }], open: true });
 		vs.setViewerState("page", "t1", { stack: [{ kind: "kb", id: "b" }], open: true });
-		await mount("/t", <ViewerPanel wolf="hal" threadId="t1" />);
+		await mount("/t", <ViewerPanel wolf="alpha" threadId="t1" />);
 		assert.equal(q('[data-testid="viewer-title"]')!.textContent, "a");
 		assert.notEqual(q('[data-testid="viewer-pin"]'), null);
 	});
@@ -131,7 +131,7 @@ describe("page host", () => {
 		assert.equal(column.parentElement, row);
 		assert.equal(column.contains(panel), false);
 		assert.match(column.className, /overflow-y-auto/);
-		assert.match(row.className, /max-h-\[100dvh\]/);
+		assert.match(row.className, /max-h-app/);
 	});
 
 	it("reads ?view= on load and writes it back with replace", async () => {
@@ -150,8 +150,8 @@ describe("page host", () => {
 
 describe("thread host provider", () => {
 	it("still opens any kind (wolf/threadId props)", async () => {
-		await mount("/t", <ViewerProvider wolf="hal" threadId="t1"><WorkIdChip id={ID} /></ViewerProvider>);
+		await mount("/t", <ViewerProvider wolf="alpha" threadId="t1"><WorkIdChip id={ID} /></ViewerProvider>);
 		await act(async () => void q("[data-work-id]")!.dispatchEvent(ev("click")));
-		assert.deepEqual(vs.getViewerState("hal", "t1").stack.map((d) => d.id), [ID]);
+		assert.deepEqual(vs.getViewerState("alpha", "t1").stack.map((d) => d.id), [ID]);
 	});
 });

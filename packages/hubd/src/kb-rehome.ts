@@ -36,7 +36,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { acquireLease, foldRegistry, freshLeaseIn, groupOf, readLedger, readSections, scanEntryDomains } from "@wolfpack/kb/librarian";
+import { acquireLease, foldRegistry, freshLeaseIn, groupOf, readLedger, readSections, scanEntryDomains, syncEntryIds } from "@wolfpack/kb/librarian";
 import { ev, type KbEvent } from "@wolfpack/kb/shared";
 import { createHubSweepWriter } from "./curator.js";
 import { createKbWriter } from "./kb-commits.js";
@@ -201,12 +201,13 @@ export async function kbRehome(opts: RehomeOptions): Promise<RehomeReport> {
         const changed = count !== x.memberCount || kids.length !== x.childIds.length;
         return { ...x, childIds: kids, memberCount: count, ...(changed ? { dirty: true } : {}) };
       });
+      syncEntryIds(roots, next, rep.domains); // the `section:` lines were just rewritten: membership is re-read from them
       for (const d of rep.domains) {
         const snap = next.filter((x) => String(x.domain) === d).map(({ dirty: _d, ...rest }) => rest) as unknown as Array<Record<string, unknown>>;
         events.push(ev.sectionsReplaced(d, snap));
       }
       await w.appendLedger(roots, events);
-      await w.writeSections(roots, next);
+      await w.writeSectionsMerged(roots, next, domains); // other domains' entryIds from the file as it is now
       for (const d of rep.domains) await w.renderDomain(roots, d);
       await w.renderRegistry(roots, foldRegistry(readLedger(roots)));
     } finally {

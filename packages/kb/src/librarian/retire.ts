@@ -17,7 +17,7 @@ import { anchorOf } from "./anchors.js";
 import { renderRegistry } from "./registry.js";
 import { archiveRetiredEntry } from "./versions.js";
 import { renderDomainIndex, renderDomainDigest } from "./domains.js";
-import { readSections, writeSections } from "./sections.js";
+import { readSections, writeSections, recordEntryMoves } from "./sections.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 
 /** The section an entry file sits in ("" when none). */
@@ -29,11 +29,12 @@ function sectionOfFile(file: string): string {
  * Drop sections the retire just emptied: a section that held a retired entry, has no live entry left and no child section
  * (its parent is then checked the same way). Sections that were never populated are left alone. Returns the ids removed.
  */
-export function pruneEmptySections(roots: KbRoots, domain: string, candidates: Set<string>, dryRun = false): string[] {
+export function pruneEmptySections(roots: KbRoots, domain: string, candidates: Set<string>, dryRun = false, ignoring?: Set<string>): string[] {
   if (!candidates.size) return [];
   const dir = entriesDir(roots, domain);
   const used = new Set<string>();
-  if (existsSync(dir)) for (const f of listEntryFiles(dir)) used.add(sectionOfFile(join(dir, f)));
+  // `ignoring`: entry ids about to be retired (a dry run plans the prune before the files are gone).
+  if (existsSync(dir)) for (const f of listEntryFiles(dir)) if (!ignoring?.has(f.replace(/\.md$/, ""))) used.add(sectionOfFile(join(dir, f)));
   const sections = readSections(roots);
   const removed: string[] = [];
   const queue = [...candidates];
@@ -48,6 +49,8 @@ export function pruneEmptySections(roots: KbRoots, domain: string, candidates: S
   if (!removed.length || dryRun) return removed;
   // Events first: a crash between the two leaves an event the next fold replays, never a snapshot with no event behind it.
   appendLedger(roots, removed.map((id) => ev.sectionRemoved(id, domain)));
+  // `sections` was read above (before the ledger append): a commit landing into a pruned section meanwhile is NOT lost. Its entry file keeps
+  // the section: line, the section is gone from the tree, so the entry shows as unplaced on the next reconcile (never silently dropped).
   writeSections(roots, sections.filter((s) => !removed.includes(String(s.id))).map((s) => ({ ...s, childIds: s.childIds.filter((c) => !removed.includes(String(c))) })));
   return removed;
 }
@@ -141,6 +144,7 @@ export function retireEntries(
     if (r.hadFile) archiveRetiredEntry(roots, r.domain, r.entryId, join(entriesDir(roots, r.domain), `${r.entryId}.md`), opts.reason, survivors);
   }
 
+  recordEntryMoves(roots, result.retired.map((r) => ({ id: r.entryId, to: null })));
   for (const [domain, secs] of emptied) pruneEmptySections(roots, domain, secs);
   renderRegistry(roots, foldRegistry(readLedger(roots)), result.domains);
   for (const d of result.domains) {

@@ -31,6 +31,7 @@ import {
   defaultSweepWriter,
   resolveEmbedConfig,
   isNomicModel,
+  membershipReport,
   freshLeaseIn,
   renderDomainDigest,
   renderDomainIndex,
@@ -41,6 +42,8 @@ import {
   syncDelivered,
   wolfLeaseDirs,
   writeSections,
+  writeSectionsMerged,
+  writeDomainMerged,
   type CachedEmbedder,
   type LeaseHandle,
   type SweepEvent,
@@ -77,6 +80,8 @@ export interface CuratorOptions {
   onSplitDue?: (domain: string, sections: { id: string; count: number }[]) => void | Promise<void>;
   /** Opt-in (default false; env WOLFPACK_KB_AUTO_REBUILD_PREVIEW=1): the server previews a rebuild for a domain the sweep reports over the split threshold. Off: the sweep only logs "a rebuild is due" and the oversize sections are recorded. */
   autoRebuildPreview?: boolean;
+  /** Test seam: split threshold (direct entries) for the sweep's own splits (default: the tree rules'). */
+  splitAbove?: number;
   /** Re-placement of misfit entries: default TRUE = dry run (planned moves are logged, nothing is written). false (env WOLFPACK_KB_REPLACE_MISFITS=1) writes them. */
   replaceDryRun?: boolean;
   /** Test seam: run budget for the one item (see SweepTickOptions.budgetMs). */
@@ -250,6 +255,13 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
     async writeSections(roots, sections) {
       await excl(() => writeSections(roots, sections));
     },
+    async writeSectionsMerged(roots, sections, touched) {
+      // reconcile + re-read of the untouched domains + write in ONE hold of the lock: a kb-commits write (same queue) cannot land between them
+      await excl(() => void writeSectionsMerged(roots, sections, touched));
+    },
+    async writeDomainSections(roots, domain, sections, opts) {
+      await excl(() => writeDomainMerged(roots, domain, sections, opts)); // read of the other domains + write in one lock hold
+    },
     async renderDomain(roots, domain) {
       await commitFiles(roots, collect((sink) => {
         renderDomainIndex(roots, domain, sink);
@@ -404,6 +416,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         writer,
         createEngine: curatorEngineFactory(o),
         leaseOwner: "none", // the hub lease is held by this curator for its whole life
+        idleBacklog: true, // only the hub spends LLM calls on the split backlog with nothing queued; wolves never do
         ...(o.getEmbedder ? { getEmbedder: o.getEmbedder } : o.embedUrl || o.embedModel ? { getEmbedder: () => { const env = resolveEmbedConfig(); return createEmbedder(deps.roots, { ...env, baseUrl: o.embedUrl ?? env.baseUrl, model: o.embedModel ?? env.model }); } } : {}),
         budgetMs: o.budgetMs,
         outerBudgetMs: o.outerBudgetMs,
@@ -416,6 +429,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         alert: (m) => console.warn(`[curator] ${m}`),
         onEvent,
         replaceDryRun: o.replaceDryRun !== false,
+        ...(o.splitAbove !== undefined ? { splitAbove: o.splitAbove } : {}),
         ...(o.onSplitDue ? { onSplitDue: (domain: string, list: { id: string; count: number }[]) => void splitDue.push([domain, list]) } : {}),
       });
       const r = tick.sweep;
@@ -462,6 +476,11 @@ export function createCurator(deps: CuratorDeps): Curator {
       if (!enabled || pollMs <= 0 || timer) return;
       timer = setInterval(() => void runOnce().catch((e) => console.error("[curator] tick failed:", err1(e))), pollMs);
       timer.unref();
+      try { // read-only look at the dual-write state (section lines vs entryIds); the first tick heals any disagreement
+        const report = membershipReport(deps.roots);
+        const bad = report.filter((r) => r.disagreements > 0);
+        console.log(`[curator] membership: ${report.reduce((n, r) => n + r.entries, 0)} entries in ${report.length} domain(s), ${bad.length ? `disagreements: ${bad.map((r) => `${r.domain}=${r.disagreements}`).join(", ")} (the first tick heals them)` : "entryIds agree with the section lines"}`);
+      } catch (e) { console.warn(`[curator] membership check failed: ${err1(e)}`); }
       const warm = o.warmSdk ?? defaultWarmSdk(o);
       if (warm) {
         warmTimer = setTimeout(() => {

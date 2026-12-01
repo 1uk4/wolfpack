@@ -14,12 +14,14 @@ import { entriesDir } from "../shared/index.js";
 import type { Entry, Section } from "../schema/knowledge.js";
 import { appendLedger } from "./ledger.js";
 import { commitEntry, writeReceipt, markProcessed, quarantine, gitCommit } from "./commit.js";
-import { writeSections } from "./sections.js";
+import { writeSections, writeSectionsMerged, writeDomainMerged } from "./sections.js";
 import { renderDomainIndex, renderDomainDigest } from "./domains.js";
 import { renderRegistry } from "./registry.js";
 import { syncDelivered } from "./groups.js";
 
 type Maybe<T> = T | Promise<T>;
+
+export interface DomainWriteOpts { reconcile: boolean; moves?: Array<{ id: string; to: string | null }>; fallbackOthers?: Section[] }
 
 export interface SweepWriter {
   /** Write a produced entry (new or updated). */
@@ -32,6 +34,17 @@ export interface SweepWriter {
   syncDelivered(roots: KbRoots, domain: string, holderKey: string): Maybe<boolean>;
   /** The section tree snapshot. */
   writeSections(roots: KbRoots, sections: Section[]): Maybe<void>;
+  /**
+   * The sweep's final tree write, as ONE locked step: re-derive entryIds of `touchedDomains` from the section lines, take the other
+   * domains' entryIds from the file as it is now (a concurrent single-entry commit may have changed them), write. A writer with a lock
+   * (hubd's kb.exclusive) must run all of it inside one hold of that lock. Mutates `sections`.
+   */
+  writeSectionsMerged(roots: KbRoots, sections: Section[], touchedDomains: ReadonlySet<string>): Maybe<void>;
+  /**
+   * One domain's tree as ONE locked step (ancestor repair, split): the other domains come from the file as it is now, this domain's sections
+   * from `sections` (see writeDomainMerged in sections.ts for `reconcile` and `moves`). Mutates `sections`.
+   */
+  writeDomainSections(roots: KbRoots, domain: string, sections: Section[], opts: DomainWriteOpts): Maybe<void>;
   /** INDEX.md and _digest.json of one domain. */
   renderDomain(roots: KbRoots, domain: string): Maybe<void>;
   /** _registry.md of every domain, from the folded registry. */
@@ -52,6 +65,8 @@ export const defaultSweepWriter: SweepWriter = {
   appendLedger: (roots, events) => appendLedger(roots, events),
   syncDelivered: (roots, domain, key) => syncDelivered(roots, domain, key),
   writeSections: (roots, sections) => writeSections(roots, sections),
+  writeSectionsMerged: (roots, sections, touched) => void writeSectionsMerged(roots, sections, touched),
+  writeDomainSections: (roots, domain, sections, opts) => writeDomainMerged(roots, domain, sections, opts),
   renderDomain: (roots, domain) => {
     renderDomainIndex(roots, domain);
     renderDomainDigest(roots, domain);

@@ -13,7 +13,7 @@ let items: Map<string, Item>;
 let n: number;
 const add = (o: Item) => {
   const id = `work-wolfpack-T${String(++n).padStart(6, "0")}`;
-  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "1uk4", domain: "wolfpack", body: null, partOf: null, graduated: null, ...o });
+  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, graduated: null, ...o });
   return items.get(id)!;
 };
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
@@ -55,9 +55,9 @@ let kb: { kbBase: string; opsRoot: string; denLocal: string };
 let ext: ReturnType<typeof createTasksExtension>;
 const tool = (name: string) => ext.tools!.find((t) => t.name === name)!;
 const run = async (name: string, args: Record<string, unknown>) =>
-  (await tool(name).execute(args, { cwd: den, wolfDen: den, wolfName: "1uk4", conversationId: 1 } as never)) as any;
+  (await tool(name).execute(args, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 } as never)) as any;
 const inboxFiles = () => {
-  const dir = join(kb.opsRoot, "inbox", "1uk4");
+  const dir = join(kb.opsRoot, "inbox", "howler");
   return existsSync(dir) ? readdirSync(dir) : [];
 };
 const ready = () => {
@@ -85,7 +85,7 @@ beforeEach(() => {
       contributions: [{ slug: "main", title: "The change", summary: "How it works now.", body: "## How\n\nLike this.\n\n## History\n\n- 2026-10-22: changed (work-wolfpack-T000002)" }],
     }));
   const engine = { call, usage: { summarize: () => ({}) } } as unknown as Engine;
-  ext = createTasksExtension({ engine: () => engine, kbRoots: kb, workLog: "fold" }, { wolfDen: den, wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true } } as never);
+  ext = createTasksExtension({ engine: () => engine, kbRoots: kb, workLog: "fold" }, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true } } as never);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -101,7 +101,7 @@ describe("task_graduate files an owner-approval request and never graduates", ()
     expect(r.card).toBeUndefined();
     expect(r.content[0].text).toContain(`Queued for the owner's approval: request req-new for ${f.id}, 1 contributions. Nothing is sent until the owner approves it from the thread card, the Work page or Needs-you.`);
     expect(filed).toHaveLength(1);
-    expect(filed[0]).toMatchObject({ path: `/v1/work/${f.id}/requests`, auth: "Bearer hub-secret", body: { kind: "graduate", wolf: "1uk4" } });
+    expect(filed[0]).toMatchObject({ path: `/v1/work/${f.id}/requests`, auth: "Bearer hub-secret", body: { kind: "graduate", wolf: "howler" } });
     expect(filed[0].body.preview.contributions).toMatchObject([{ title: "The change" }]);
     expect(filed[0].body.preview.summary).toBe("The KB gains how the change works now.");
     expect(inboxFiles()).toEqual([]);
@@ -177,7 +177,7 @@ describe("task_stage to archived files an archive request instead of archiving",
     const r = await run("task_stage", { to: "archived", id: t.id });
     expect(r.isError).toBeUndefined();
     expect(r.content[0].text).toContain(`Queued for the owner's approval: request req-new for ${t.id}, archive.`);
-    expect(filed).toMatchObject([{ path: `/v1/work/${t.id}/requests`, body: { kind: "archive", wolf: "1uk4" } }]);
+    expect(filed).toMatchObject([{ path: `/v1/work/${t.id}/requests`, body: { kind: "archive", wolf: "howler" } }]);
     expect(items.get(t.id)!.stage).toBe("shipped");
   });
 
@@ -198,9 +198,9 @@ describe("task_stage to archived files an archive request instead of archiving",
 });
 
 describe("task_graduate ids: one multi-select card for several finished items", () => {
-  const cardCtx = { cwd: "", wolfDen: "", wolfName: "1uk4", conversationId: 1, conversation: { latestCard: () => undefined, classify: async () => ({ kind: "main" }) } };
+  const cardCtx = { cwd: "", wolfDen: "", wolfName: "howler", conversationId: 1, conversation: { latestCard: () => undefined, classify: async () => ({ kind: "main" }) } };
   const withCards = () => {
-    ext = createTasksExtension({ engine: () => ({ call: vi.fn(async (_s: string, schema: { parse: (v: unknown) => unknown }) => schema.parse({ summary: "The KB gains how the change works now.", contributions: [{ slug: "main", title: "The change", summary: "How it works now.", body: "## How\n\nLike this.\n\n## History\n\n- 2026-10-22: changed (work-wolfpack-T000002)" }] })), usage: { summarize: () => ({}) } }) as unknown as Engine, kbRoots: kb, workLog: "fold" }, { wolfDen: den, wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true } } as never);
+    ext = createTasksExtension({ engine: () => ({ call: vi.fn(async (_s: string, schema: { parse: (v: unknown) => unknown }) => schema.parse({ summary: "The KB gains how the change works now.", contributions: [{ slug: "main", title: "The change", summary: "How it works now.", body: "## How\n\nLike this.\n\n## History\n\n- 2026-10-22: changed (work-wolfpack-T000002)" }] })), usage: { summarize: () => ({}) } }) as unknown as Engine, kbRoots: kb, workLog: "fold" }, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true } } as never);
   };
   const runCard = async (args: Record<string, unknown>, conversation: unknown = cardCtx.conversation) => (await tool("task_graduate").execute(args, { ...cardCtx, conversation, cwd: den, wolfDen: den } as never)) as any;
   const shippedFeature = (title: string, updated: string) => {
@@ -219,14 +219,14 @@ describe("task_graduate ids: one multi-select card for several finished items", 
     const r = await runCard({ ids: [loose.id, old.id, open.id, fresh.id], named: [loose.id] });
     expect(r.isError).toBeUndefined();
     expect(r.card.tool).toBe("task_graduate");
-    expect(r.card.meta).toEqual({ wolf: "1uk4", via: "card" });
+    expect(r.card.meta).toEqual({ wolf: "howler", via: "card" });
     expect(r.card.fields).toHaveLength(1);
     expect(r.card.fields[0]).toMatchObject({ id: "picked", kind: "multi" });
     expect(r.card.fields[0].options.map((o: any) => o.value)).toEqual([fresh.id, old.id, loose.id]);
     expect(r.card.fields[0].options[0]).toMatchObject({
       label: "Fresh feature",
       description: "The KB gains how the change works now.",
-      href: `/work/${fresh.id}?view=graduation&wolf=1uk4`,
+      href: `/work/${fresh.id}?view=graduation&wolf=howler`,
     });
     expect(r.content[0].text).toContain(`${open.id}: not eligible (1 task open)`);
     expect(filed).toEqual([]);

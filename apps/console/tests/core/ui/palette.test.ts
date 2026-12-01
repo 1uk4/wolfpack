@@ -20,8 +20,8 @@ const node = (n: Partial<KbGraphNode> & Pick<KbGraphNode, "id" | "kind" | "label
 
 describe("currentWolfOf", () => {
 	it("derives the wolf from wolf routes", () => {
-		assert.equal(currentWolfOf("/wolf/1uk4"), "1uk4");
-		assert.equal(currentWolfOf("/wolf/1uk4/thread/home"), "1uk4");
+		assert.equal(currentWolfOf("/wolf/howler"), "howler");
+		assert.equal(currentWolfOf("/wolf/howler/thread/home"), "howler");
 		assert.equal(currentWolfOf("/wolf/a%20b/thread/x"), "a b");
 	});
 	it("is null off wolf routes", () => {
@@ -38,8 +38,8 @@ describe("buildCommandItems", () => {
 		assert.deepEqual(ids, ["cmd:graph", "cmd:model"]);
 	});
 	it("adds consolidate/promote for the current wolf", () => {
-		const items = buildCommandItems("1uk4");
-		assert.deepEqual(items.filter((i) => i.command === "consolidate" || i.command === "promote").map((i) => i.hint), ["1uk4", "1uk4"]);
+		const items = buildCommandItems("howler");
+		assert.deepEqual(items.filter((i) => i.command === "consolidate" || i.command === "promote").map((i) => i.hint), ["howler", "howler"]);
 		assert.equal(items.find((i) => i.id === "cmd:graph")?.href, "/graph");
 		assert.equal(items.find((i) => i.label === "Switch model")?.command, "switch-model");
 	});
@@ -47,18 +47,18 @@ describe("buildCommandItems", () => {
 
 describe("item building", () => {
 	it("wolves and threads link to their routes", () => {
-		assert.equal(wolfItems([{ name: "1uk4" }])[0]!.href, "/wolf/1uk4");
-		const t = threadItems("1uk4", [{ id: "1uk4/home", title: "Home" }])[0]!;
-		assert.equal(t.href, "/wolf/1uk4/thread/home");
-		assert.equal(t.hint, "1uk4");
+		assert.equal(wolfItems([{ name: "howler" }])[0]!.href, "/wolf/howler");
+		const t = threadItems("howler", [{ id: "howler/home", title: "Home" }])[0]!;
+		assert.equal(t.href, "/wolf/howler/thread/home");
+		assert.equal(t.hint, "howler");
 		assert.equal(t.label, "Home"); // no kind on the wire: the title stands
-		assert.equal(threadItems("1uk4", [{ id: "1uk4/home", title: "Home", kind: "home" }])[0]!.label, "1uk4");
+		assert.equal(threadItems("howler", [{ id: "howler/home", title: "Home", kind: "home" }])[0]!.label, "howler");
 	});
 	it("graph nodes: only entries and work, linked by focus param", () => {
 		const items = graphItems([
 			node({ id: "dom:wolfpack", kind: "domain", label: "wolfpack" }),
 			node({ id: "sec:s", kind: "section", label: "Sec" }),
-			node({ id: "den:1uk4:t", kind: "den-topic", label: "Den" }),
+			node({ id: "den:howler:t", kind: "den-topic", label: "Den" }),
 			node({ id: "ent:a b", kind: "entry", label: "Arch", domain: "wolfpack" }),
 			node({ id: "work:w1", kind: "work", label: "Do it", workKind: "task", stage: "in_build" }),
 		]);

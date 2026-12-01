@@ -24,7 +24,7 @@ for v in 0.9.1 0.9.2 0.9.3; do
   mkdir -p "$W/rel"; tar -czf "$W/rel/console-v$v-linux-x64.tar.gz" -C "$t" console; (cd "$W/rel" && sha256sum console-v$v-linux-x64.tar.gz > console-v$v-linux-x64.tar.gz.sha256); rm -rf "$t"
 done
 docker run -d --name c4-systemd-proof --privileged --cgroupns=host --tmpfs /run --tmpfs /run/lock -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
-  -v "$W/rel:/srv/rel:ro" -v "$ROOT/infra/release:/opt/release:ro" -v "$ROOT/deploy:/opt/deploy:ro" -v "$ROOT/infra/wolves:/opt/wolves-src:ro" wolfpack-deploy-systemd >/dev/null
+  -v "$W/rel:/srv/rel:ro" -v "$ROOT/infra/release:/opt/release:ro" -v "$ROOT/deploy/release:/opt/release-src:ro" -v "$ROOT/deploy:/opt/deploy:ro" -v "$ROOT/infra/wolves:/opt/wolves-src:ro" wolfpack-deploy-systemd >/dev/null
 for i in $(seq 1 30); do s=$(docker exec c4-systemd-proof systemctl is-system-running 2>/dev/null || true); case "$s" in running|degraded) break ;; esac; sleep 1; done
 echo "systemd in the container: $s ($(docker exec c4-systemd-proof systemctl --version | head -1))"
 docker exec c4-systemd-proof bash /opt/release/deploy-proof-systemd-inner.sh

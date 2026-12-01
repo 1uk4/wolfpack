@@ -31,7 +31,7 @@ import { closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, openS
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
-import { appendLedger, invalidateLedgerCache, pruneEmptySections, removeEmptySection } from "@wolfpack/kb/librarian";
+import { appendLedger, invalidateLedgerCache, pruneEmptySections, recordEntryMoves, removeEmptySection } from "@wolfpack/kb/librarian";
 import { KbEventSchema, contentHash, ev, ledgerFile, readDomainRegistry, type KbRoots } from "@wolfpack/kb/shared";
 import { KB_COMMIT_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
@@ -546,6 +546,21 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
   }
   // Sections the deletes left empty go in the same writer turn (never fails the commit: a leftover empty section is harmless and
   // the operator route removes it).
+  // Membership in _sections.json follows the `section:` lines this commit wrote (deletes drop the entry), in the same writer turn.
+  try {
+    const moves: Array<{ id: string; to: string | null }> = [];
+    for (const p of planned) {
+      if (!p.entryId) continue;
+      if (p.change.op === "delete") moves.push({ id: p.entryId, to: null });
+      else {
+        const sec = String((parseFrontmatter(p.change.content) as { fields: Record<string, unknown> }).fields.section ?? "");
+        moves.push({ id: p.entryId, to: sec || null });
+      }
+    }
+    recordEntryMoves(roots, moves);
+  } catch (e) {
+    console.error("hubd: recording section membership after a kb commit failed:", e);
+  }
   try {
     const emptied = new Map<string, Set<string>>();
     for (const p of planned) {

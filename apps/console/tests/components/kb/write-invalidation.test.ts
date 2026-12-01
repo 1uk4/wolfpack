@@ -27,30 +27,30 @@ afterEach(() => {
 const warm = async () => {
 	await fetchWolves(60_000);
 	await fetchKbGraph({}, 60_000);
-	await fetchWorkList("hal", "d", true, 60_000);
-	await fetchWolfThreads("hal", 60_000);
+	await fetchWorkList("alpha", "d", true, 60_000);
+	await fetchWolfThreads("alpha", 60_000);
 	calls = [];
 };
 const reread = async () => {
 	await fetchWolves(60_000);
 	await fetchKbGraph({}, 60_000);
-	await fetchWorkList("hal", "d", true, 60_000);
-	await fetchWolfThreads("hal", 60_000);
+	await fetchWorkList("alpha", "d", true, 60_000);
+	await fetchWolfThreads("alpha", 60_000);
 	return calls.filter((c) => c.startsWith("GET"));
 };
 
 describe("kb-client writes", () => {
 	it("a successful POST makes the roster, graph, work list and thread list read again", async () => {
 		await warm();
-		await postConsolidate("hal");
+		await postConsolidate("alpha");
 		calls = [];
-		assert.deepEqual((await reread()).sort(), ["GET /api/kb/graph", "GET /api/wolves", "GET /api/wolves/hal/threads", "GET /api/wolves/hal/work?domain=d&graduated=true"]);
+		assert.deepEqual((await reread()).sort(), ["GET /api/kb/graph", "GET /api/wolves", "GET /api/wolves/alpha/threads", "GET /api/wolves/alpha/work?domain=d&graduated=true"]);
 	});
 
 	it("a failed POST leaves the stored reads alone", async () => {
 		await warm();
 		writeStatus = 500;
-		await postConsolidate("hal");
+		await postConsolidate("alpha");
 		calls = [];
 		assert.deepEqual(await reread(), []);
 	});

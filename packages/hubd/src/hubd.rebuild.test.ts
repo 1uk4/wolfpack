@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { readLedger } from "@wolfpack/kb/librarian";
 import { createHubServer, type HubServer } from "./server.js";
@@ -11,6 +11,7 @@ import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 const tmp: string[] = [];
 const servers: HubServer[] = [];
 afterEach(async () => {
+  vi.useRealTimers();
   while (servers.length) await servers.pop()!.close();
   while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
 });
@@ -53,7 +54,7 @@ async function start() {
   ids.forEach((id, i) => writeFileSync(join(eDir, `${id}.md`), `---\nid: ${id}\ntitle: ${id}\ndomain: wp\nsummary: axis${axisOf(i)} entry ${i}\nsection: sec-wp-root00\n---\n\n# ${id}\n\naxis${axisOf(i)} entry ${i}\n\nbody ${i}\n`));
   mkdirSync(join(dir, "sections"), { recursive: true });
   writeFileSync(join(dir, "sections", "_sections.json"), JSON.stringify([{ id: "sec-wp-root00", domain: "wp", parent: null, depth: 0, label: "root", title: "Root", centroid: [], memberCount: 27, childIds: [], summary: "r", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "x", updated: "x" }]));
-  const hub = await createHubServer({ dataDir: dir, port: 0, curator: { enabled: true, pollMs: 20, createEngine: () => engine, getEmbedder: () => embedder } });
+  const hub = await createHubServer({ dataDir: dir, port: 0, curator: { enabled: true, pollMs: 20, splitAbove: 1000, createEngine: () => engine, getEmbedder: () => embedder } }); // splitAbove: idle ticks would otherwise split the 27-entry root under the rebuild
   servers.push(hub);
   const post = (path: string, body: unknown, headers: Record<string, string> = OP) => fetch(hub.url + path, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   await post("/v1/registry/domains", { name: "wp" });
@@ -153,4 +154,20 @@ describe("hub KB rebuild", () => {
     for (const id of ids) expect(s.sectionOf(id)).toBe("sec-wp-root00");
     expect((await s.post("/v1/admin/kb/rebuild/restore", { domain: "wp", stamp: "2020-01-01T00-00-00Z" })).status).toBe(404);
   }, 60_000);
+
+  it("after 7 applies the 5 newest extra backups remain, the oldest are gone, the newest is kept and restore from it still works", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-01T10:00:00Z") }); // distinct whole-minute stamps; timers stay real
+    const s = await start();
+    const stamps: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      vi.setSystemTime(new Date(Date.UTC(2026, 10, 1, 10, i)));
+      const r = await s.post("/v1/admin/kb/rebuild/apply", { planId: await previewed(s) });
+      expect(r.status).toBe(200);
+      stamps.push(((await r.json()) as { stamp: string }).stamp);
+    }
+    expect(stamps).toEqual([0, 1, 2, 3, 4, 5, 6].map((i) => `2026-11-01T10-0${i}-00Z`));
+    expect(readdirSync(join(s.dir, "rebuild-backups")).sort()).toEqual(stamps.slice(2)); // the 5 newest, incl. the one just made
+    expect(readdirSync(join(s.dir, "rebuild-backups", stamps[6]))).toContain("entries");
+    expect((await s.post("/v1/admin/kb/rebuild/restore", { domain: "wp", stamp: stamps[6] })).status).toBe(200);
+  }, 120_000);
 });

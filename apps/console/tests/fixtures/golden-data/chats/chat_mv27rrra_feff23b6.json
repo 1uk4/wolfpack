@@ -3072,7 +3072,7 @@
 					"id": "call_e07bebd6a6b242dab4ea928e9b883af3",
 					"name": "read",
 					"arguments": {
-						"path": "/Users/example/Downloads/sample_session/sample.txt"
+						"path": "/home/dev/Downloads/sample_session/sample.txt"
 					}
 				},
 				{
@@ -3080,7 +3080,7 @@
 					"id": "call_f387f63238c74c5bbae185a656e70cfe",
 					"name": "ls",
 					"arguments": {
-						"path": "/Users/example/Downloads/sample_session/sample.txt"
+						"path": "/home/dev/Downloads/sample_session/sample.txt"
 					}
 				},
 				{
@@ -3089,7 +3089,7 @@
 					"name": "grep",
 					"arguments": {
 						"pattern": "test",
-						"path": "/Users/example/Downloads/sample_session/sample.txt",
+						"path": "/home/dev/Downloads/sample_session/sample.txt",
 						"ignoreCase": true,
 						"literal": true
 					}
@@ -3100,7 +3100,7 @@
 					"name": "find",
 					"arguments": {
 						"pattern": "**/*",
-						"path": "/Users/example/Downloads/sample_session/sample.txt"
+						"path": "/home/dev/Downloads/sample_session/sample.txt"
 					}
 				}
 			],
@@ -3206,7 +3206,7 @@
 					"id": "call_63f708f61cec40a9b45c45dafb5af687",
 					"name": "pdf",
 					"arguments": {
-						"path": "/Users/example/Downloads/sample_session/sample.txt",
+						"path": "/home/dev/Downloads/sample_session/sample.txt",
 						"question": "Feed the starter equal weights of flour and water, then cover the jar loosely. The Pebblebrook app lists each recipe with a prep time and a shopping list. A good loaf needs a hot oven, steam for the first ten minutes, and patience. The example data here i"
 					}
 				}
@@ -3295,7 +3295,7 @@
 				"kind": "pdf",
 				"toolCallId": "call_63f708f61cec40a9b45c45dafb5af687",
 				"result": {
-					"path": "/Users/example/Downloads/sample_session/sample.txt",
+					"path": "/home/dev/Downloads/sample_session/sample.txt",
 					"question": "Feed the starter equal weights of flour and water, then cover the jar loosely. The Pebblebrook app lists each recipe with a prep time and a shopping list. A good loaf needs a hot oven, steam for the first ten minutes, and patience. The example data here i",
 					"brief": "Compost needs a balance of green s",
 					"pagesRead": [],

@@ -99,15 +99,15 @@ describe("graduateState", () => {
 });
 
 describe("graduationWolf", () => {
-	const wolves = [{ name: "hal", status: "online" }, { name: "lib", status: "online" }, { name: "forge", status: "offline" }];
+	const wolves = [{ name: "alpha", status: "online" }, { name: "lib", status: "online" }, { name: "forge", status: "offline" }];
 	it("the assignee runs it when it is an online wolf", () => {
-		assert.deepEqual(graduationWolf("hal", wolves), { kind: "assignee", wolf: "hal" });
+		assert.deepEqual(graduationWolf("alpha", wolves), { kind: "assignee", wolf: "alpha" });
 	});
 	it("an offline assignee, a person or nobody means the owner picks among the online wolves", () => {
-		for (const a of ["forge", "1uk4", undefined]) assert.deepEqual(graduationWolf(a, wolves), { kind: "pick", online: ["hal", "lib"] });
-		assert.deepEqual(graduationWolf("hal", []), { kind: "pick", online: [] });
+		for (const a of ["forge", "howler", undefined]) assert.deepEqual(graduationWolf(a, wolves), { kind: "pick", online: ["alpha", "lib"] });
+		assert.deepEqual(graduationWolf("alpha", []), { kind: "pick", online: [] });
 		// a busy wolf (mid-turn) still runs the graduation
-		assert.deepEqual(graduationWolf("1uk4", [{ name: "1uk4", status: "busy" }]), { kind: "assignee", wolf: "1uk4" });
+		assert.deepEqual(graduationWolf("howler", [{ name: "howler", status: "busy" }]), { kind: "assignee", wolf: "howler" });
 	});
 });
 
@@ -150,17 +150,17 @@ describe("work table rows", () => {
 const item = (id: string, kind: string, over: Partial<WorkListItem> = {}): WorkListItem => ({ id, title: id.toUpperCase(), kind, stage: "plan", domain: "wolfpack", dependsOn: [], ...over });
 // Loose features (the Inbox group): READY has all tasks shipped, BUSY has 2 open, OFF is ready but assigned to an offline wolf.
 const ITEMS: WorkListItem[] = [
-	item("ready", "feature", { stage: "shipped", assignee: "hal", title: "Ready feature" }),
+	item("ready", "feature", { stage: "shipped", assignee: "alpha", title: "Ready feature" }),
 	item("r1", "task", { partOf: "ready", stage: "shipped" }),
 	item("r2", "task", { partOf: "ready", stage: "shipped" }),
-	item("busy", "feature", { stage: "in_build", assignee: "hal", title: "Busy feature" }),
+	item("busy", "feature", { stage: "in_build", assignee: "alpha", title: "Busy feature" }),
 	item("b1", "task", { partOf: "busy", stage: "shipped" }),
 	item("b2", "task", { partOf: "busy", stage: "in_build" }),
 	item("b3", "task", { partOf: "busy", stage: "plan" }),
 	item("off", "feature", { stage: "shipped", assignee: "forge", title: "Offline owner" }),
 	item("o1", "task", { partOf: "off", stage: "shipped" }),
 ];
-const WOLVES = [{ name: "hal", status: "online" }, { name: "lib", status: "online" }, { name: "forge", status: "offline" }];
+const WOLVES = [{ name: "alpha", status: "online" }, { name: "lib", status: "online" }, { name: "forge", status: "offline" }];
 
 const PREVIEW: GraduationPreview = {
 	itemId: "ready",
@@ -324,7 +324,7 @@ describe("Work list: the Graduate button", () => {
 		const before = expanded();
 		await click(q("work-graduate-ready")!);
 		await until("the popover", () => q("graduate-popover") !== null);
-		assert.deepEqual(g.starts, [{ kind: "preview", wolf: "hal", id: "ready" }]);
+		assert.deepEqual(g.starts, [{ kind: "preview", wolf: "alpha", id: "ready" }]);
 		assert.equal(expanded(), before);
 		assert.equal(q("work-reader"), null);
 	});
@@ -333,7 +333,7 @@ describe("Work list: the Graduate button", () => {
 
 // ---- Graph pane -------------------------------------------------------------------------
 
-const w = (id: string, workKind: string, stage: string, label = id) => ({ id: `work:${id}`, kind: "work" as const, label, depth: 3, domain: "d", workKind, stage, assignee: "hal", updated: "2026-10-27" });
+const w = (id: string, workKind: string, stage: string, label = id) => ({ id: `work:${id}`, kind: "work" as const, label, depth: 3, domain: "d", workKind, stage, assignee: "alpha", updated: "2026-10-27" });
 const graph: KbGraph = {
 	nodes: [{ id: "dom:d", kind: "domain", label: "D", depth: 0, domain: "d" }, { id: "fac:d", kind: "factory", label: "Factory", depth: 1, domain: "d" }, w("RDY", "feature", "shipped", "Ready one"), w("OPN", "feature", "in_build", "Open one"), w("tk", "task", "shipped"), w("lt", "task", "shipped"), w("it", "task", "shipped")],
 	edges: [],
@@ -353,7 +353,7 @@ const records: Record<string, unknown> = {
 let recordReads = 0;
 const json = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body });
 globalThis.fetch = (async (url: string) => {
-	if (url === "/api/wolves") return json(200, { wolves: [{ id: "1", name: "lib", host: "h", status: "online", librarian: true }, { id: "2", name: "hal", host: "h", status: "online" }] });
+	if (url === "/api/wolves") return json(200, { wolves: [{ id: "1", name: "lib", host: "h", status: "online", librarian: true }, { id: "2", name: "alpha", host: "h", status: "online" }] });
 	const rec = /\/work\/([^/]+)\/record$/.exec(url);
 	if (rec) recordReads++;
 	if (rec) return records[rec[1]!] ? json(200, records[rec[1]!]) : json(404, { error: "nope" });
@@ -372,8 +372,8 @@ describe("graph pane: the Graduate button", () => {
 		await mountPane("RDY", g);
 		await click(q("pane-graduate")!);
 		await until("the popover", () => q("graduate-popover") !== null);
-		assert.deepEqual(g.starts, [{ kind: "preview", wolf: "hal", id: "RDY" }]);
-		assert.match(q("graduate-more")!.getAttribute("href") ?? "", /^\/work\/RDY\?view=graduation&wolf=hal$/);
+		assert.deepEqual(g.starts, [{ kind: "preview", wolf: "alpha", id: "RDY" }]);
+		assert.match(q("graduate-more")!.getAttribute("href") ?? "", /^\/work\/RDY\?view=graduation&wolf=alpha$/);
 		await click(q("graduate-cancel")!);
 		assert.equal(q("graduate-popover"), null);
 	});
@@ -397,7 +397,7 @@ describe("graph pane: the Graduate button", () => {
 // ---- the store under bad weather ---------------------------------------------------------
 
 describe("graduate store: jobs that cannot advance", () => {
-	const T = { id: "ready", title: "Ready feature", assignee: "hal" };
+	const T = { id: "ready", title: "Ready feature", assignee: "alpha" };
 	const runningStatus = (kind: "preview" | "confirm"): KbResult<GraduationStatus> => ({ ok: true, data: { state: "running", jobId: "j", kind, startedAt: "2026-10-28T12:00:00.000Z" } });
 	const wait = async (what: string, cond: () => boolean) => {
 		for (let i = 0; i < 400; i++) {
@@ -409,7 +409,7 @@ describe("graduate store: jobs that cannot advance", () => {
 	const phaseOf = () => graduateStore.get("ready")?.phase;
 	/** Drive the store to Review on a client that previews fine. */
 	const toReview = async (g: GraduateClient) => {
-		await graduateStore.startPreview(g, T, "hal");
+		await graduateStore.startPreview(g, T, "alpha");
 		await wait("Review", () => phaseOf() === "ready");
 	};
 	afterEach(() => {
@@ -437,7 +437,7 @@ describe("graduate store: jobs that cannot advance", () => {
 			startPreview: async () => ({ ok: false, reason: "unavailable", code: "busy", details: { kind: "confirm" }, message: "thread a confirm of this feature is busy" }),
 			status: async () => (++reads < 2 ? runningStatus("confirm") : { ok: true, data: { state: "graduated", jobId: "j", result: RESULT } }),
 		});
-		await graduateStore.startPreview(g, T, "hal");
+		await graduateStore.startPreview(g, T, "alpha");
 		assert.equal(phaseOf(), "graduating");
 		await wait("done", () => graduateStore.getDone().length === 1);
 		assert.equal(phaseOf(), undefined);
@@ -447,7 +447,7 @@ describe("graduate store: jobs that cannot advance", () => {
 			startPreview: async () => ({ ok: true, data: job("confirm") }),
 			status: async () => ({ ok: true, data: { state: "graduated", jobId: "j-confirm", result: RESULT } }),
 		});
-		await graduateStore.startPreview(g, T, "hal");
+		await graduateStore.startPreview(g, T, "alpha");
 		await wait("done", () => graduateStore.getDone().length === 1);
 	});
 	it("preview_ready while graduating (a failed confirm left its preview valid) goes back to Review", async () => {
@@ -463,7 +463,7 @@ describe("graduate store: jobs that cannot advance", () => {
 	it("stops polling after 5 failed status reads in a row, with the error", async () => {
 		let reads = 0;
 		const g = fakeGraduate({ status: async () => (reads++, { ok: false, reason: "error", message: "network down" }) });
-		await graduateStore.startPreview(g, T, "hal");
+		await graduateStore.startPreview(g, T, "alpha");
 		await wait("the error", () => phaseOf() === "error");
 		const calls = reads;
 		await new Promise((r) => setTimeout(r, 40));
@@ -474,7 +474,7 @@ describe("graduate store: jobs that cannot advance", () => {
 	it("a status refused because the thread is running ends at once with the calm hint, not after 5 failed reads", async () => {
 		let reads = 0;
 		const g = fakeGraduate({ status: async () => (reads++, { ok: false, reason: "error", code: "thread_running", message: "thread still running: a turn is in progress" }) });
-		await graduateStore.startPreview(g, T, "hal");
+		await graduateStore.startPreview(g, T, "alpha");
 		await wait("the error", () => phaseOf() === "error");
 		assert.equal(reads, 1);
 		assert.equal((graduateStore.get("ready") as { message: string }).message, "Thread still running: graduate once it is idle");
@@ -484,7 +484,7 @@ describe("graduate store: jobs that cannot advance", () => {
 		let reads = 0;
 		const g = fakeGraduate({ status: () => (reads++, new Promise(() => {})) });
 		try {
-			await graduateStore.startPreview(g, T, "hal");
+			await graduateStore.startPreview(g, T, "alpha");
 			await wait("the error", () => phaseOf() === "error");
 			assert.equal(reads, 5);
 			assert.match((graduateStore.get("ready") as { message: string }).message, /timed out/);
@@ -497,7 +497,7 @@ describe("graduate store: jobs that cannot advance", () => {
 			startPreview: async () => ({ ok: false, reason: "unavailable", code: "busy", message: "a preview mentioned in prose" }),
 			status: async () => runningStatus("confirm"),
 		});
-		await graduateStore.startPreview(g, T, "hal");
+		await graduateStore.startPreview(g, T, "alpha");
 		assert.equal(phaseOf(), "graduating");
 	});
 	it("a failed wolves() read is not cached for the next recover", async () => {
@@ -510,19 +510,19 @@ describe("graduate store: jobs that cannot advance", () => {
 	});
 	it("a status read that throws counts as a failed read, never as an unhandled rejection", async () => {
 		const g = fakeGraduate({ status: async () => { throw new Error("socket hang up"); } });
-		await graduateStore.startPreview(g, T, "hal");
+		await graduateStore.startPreview(g, T, "alpha");
 		await wait("the error", () => phaseOf() === "error");
 		assert.match((graduateStore.get("ready") as { message: string }).message, /socket hang up/);
 	});
 	it("a start that throws is an error on the button", async () => {
 		const g = fakeGraduate({ startPreview: async () => { throw new Error("fetch failed"); } });
-		await graduateStore.startPreview(g, T, "hal");
+		await graduateStore.startPreview(g, T, "alpha");
 		assert.equal(phaseOf(), "error");
 		assert.match((graduateStore.get("ready") as { message: string }).message, /fetch failed/);
 	});
 	it("a lost job (the wolf answers none) is an error with Retry, not an endless loader", async () => {
 		const g = fakeGraduate({ status: async () => ({ ok: true, data: { state: "none" } }) });
-		await graduateStore.startPreview(g, T, "hal");
+		await graduateStore.startPreview(g, T, "alpha");
 		await wait("the error", () => phaseOf() === "error");
 		assert.match((graduateStore.get("ready") as { message: string }).message, /lost the graduation job/);
 		assert.equal(graduateStore.retry("ready"), "graduate");
@@ -531,7 +531,7 @@ describe("graduate store: jobs that cannot advance", () => {
 		graduateStore.deadlineMs = 40;
 		let reads = 0;
 		const g = fakeGraduate({ status: async () => (reads++, runningStatus("preview")) });
-		await graduateStore.startPreview(g, T, "hal");
+		await graduateStore.startPreview(g, T, "alpha");
 		await wait("the deadline", () => phaseOf() === "error");
 		assert.match((graduateStore.get("ready") as { message: string }).message, /did not finish/);
 		const calls = reads;
@@ -541,7 +541,7 @@ describe("graduate store: jobs that cannot advance", () => {
 });
 
 describe("graduate store: an approval the hub finished after the console gave up", () => {
-	const T = { id: "ready", title: "Ready feature", assignee: "hal" };
+	const T = { id: "ready", title: "Ready feature", assignee: "alpha" };
 	const wait = async (what: string, cond: () => boolean) => {
 		for (let i = 0; i < 400; i++) {
 			if (cond()) return;
@@ -552,7 +552,7 @@ describe("graduate store: an approval the hub finished after the console gave up
 	/** Preview, then confirm, on `g`; resolves once the job left `graduating`. */
 	const runConfirm = async (g: GraduateClient) => {
 		graduateStore.reset();
-		await graduateStore.startPreview(g, T, "hal");
+		await graduateStore.startPreview(g, T, "alpha");
 		await wait("Review", () => graduateStore.get("ready")?.phase === "ready");
 		await graduateStore.confirm(g, "ready");
 		await wait("the outcome", () => graduateStore.get("ready")?.phase !== "graduating");
@@ -597,14 +597,14 @@ describe("graduate store: an approval the hub finished after the console gave up
 		await wait("done", () => graduateStore.getDone().length === 1);
 		assert.equal(graduateStore.get("ready"), undefined);
 		g.previewOutcome = { state: "preview_ready", jobId: "j", preview: PREVIEW };
-		await graduateStore.startPreview(g, T, "hal");
+		await graduateStore.startPreview(g, T, "alpha");
 		await wait("Review", () => graduateStore.get("ready")?.phase === "ready");
 		assert.equal((graduateStore.get("ready") as { lastError?: unknown }).lastError, undefined);
 	});
 });
 
 describe("graduate store: recover", () => {
-	const T = { id: "ready", title: "Ready feature", assignee: "hal" };
+	const T = { id: "ready", title: "Ready feature", assignee: "alpha" };
 	it("ignores a graduated or error status on purpose: nothing shows on page load", async () => {
 		for (const initial of [{ state: "graduated", jobId: "j", result: RESULT }, { state: "error", jobId: "j", kind: "preview", code: "engine_error", message: "x" }] as GraduationStatus[]) {
 			graduateStore.reset();

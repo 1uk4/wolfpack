@@ -38,7 +38,7 @@ const STATUS: WorkspaceStatus = {
 		{ sha: "a".repeat(40), subject: "add a", at: "2026-10-28T09:00:00.000Z" },
 		{ sha: "b".repeat(40), subject: "initial", at: "2026-10-27T09:00:00.000Z" },
 	],
-	children: [{ threadId: "1uk4/sub-1", name: "Task 1", branch: "feat/abc1234-console--task-1", path: "/w/console/feat-abc1234-console--task-1" }],
+	children: [{ threadId: "howler/sub-1", name: "Task 1", branch: "feat/abc1234-console--task-1", path: "/w/console/feat-abc1234-console--task-1" }],
 };
 
 const WS: ThreadWorkspace = { repo: "wolfpack", toplevel: "/w/console", base: "console", branch: "feat/abc1234-console", path: "/w/console/feat-abc1234-console", isWorktree: true };

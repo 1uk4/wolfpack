@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { acquireLock, createReleaseVerifier, exitCodeFor, holdUnits, readStatus, readSubscription, runAutoUpdate, sfoDeps, systemdTimerEnabled, versionAtLeast } from "./auto-update.mjs";
+import { acquireLock, createReleaseVerifier, exitCodeFor, holdUnits, readStatus, readSubscription, resolveUpdateRepo, runAutoUpdate, sfoDeps, systemdTimerEnabled, updateHost, versionAtLeast } from "./auto-update.mjs";
 
 type Entry = { version: string; tag: string };
 type Unit = { id: string; component: string };
@@ -27,7 +27,7 @@ function host(o: { running: Record<string, string | null>; versions: Record<stri
 	const units: Unit[] = Object.keys(o.running).map((id) => ({ id, component: id }));
 	const run = (extra: Record<string, unknown> = {}) =>
 		runAutoUpdate({
-			host: "sfo-01",
+			host: "my-hub",
 			units,
 			statusFile: path.join(dir, "status.json"),
 			lockFile: path.join(dir, "run.lock"),
@@ -207,6 +207,13 @@ describe("runAutoUpdate", () => {
 		expect((await newer.run()).result).toBe("updated");
 	});
 
+	it("the host name is WOLFPACK_AUTO_UPDATE_HOST, else the short OS hostname; a rollback hold records it", () => {
+		expect(updateHost({ WOLFPACK_AUTO_UPDATE_HOST: "box-7" })).toBe("box-7");
+		expect(updateHost({})).toBe(os.hostname().split(".")[0].toLowerCase());
+		holdUnits({ statusFile: path.join(dir, "status.json"), lockFile: path.join(dir, "run.lock"), units: [{ id: "hubd", component: "hubd" }], component: "hubd", currentVersion: () => "0.1.14", env: { WOLFPACK_AUTO_UPDATE_HOST: "box-7" } });
+		expect(readStatus(path.join(dir, "status.json"))?.host).toBe("box-7");
+	});
+
 	it("a workerd rollback holds both workerd units", async () => {
 		const units = ["workerd", "workerd-wolves", "hubd"].map((id) => ({ id, component: id === "hubd" ? "hubd" : "workerd" }));
 		const statusFile = path.join(dir, "status.json");
@@ -234,7 +241,7 @@ describe("runAutoUpdate", () => {
 	it("a unit left mid-update by a run that died is recorded as failed (interrupted) and not installed again", async () => {
 		const h = host({ running: { hubd: "0.1.13" }, versions: { hubd: "0.1.14" } });
 		const file = path.join(dir, "status.json");
-		const died = JSON.stringify({ schema: 1, host: "sfo-01", enabled: true, result: "ok", units: { hubd: { component: "hubd", current: "0.1.13", target: "0.1.14", state: "updating", startedAt: "2026-11-09T03:59:00Z" } } });
+		const died = JSON.stringify({ schema: 1, host: "my-hub", enabled: true, result: "ok", units: { hubd: { component: "hubd", current: "0.1.13", target: "0.1.14", state: "updating", startedAt: "2026-11-09T03:59:00Z" } } });
 		fs.writeFileSync(file, died);
 		expect((await h.run()).result).toBe("failed");
 		expect(h.calls).toEqual([]);
@@ -442,5 +449,19 @@ describe("timer state parsing", () => {
 		expect(systemdTimerEnabled({ status: 1, stdout: "" })).toBeNull();
 		expect(systemdTimerEnabled({ status: null, stdout: "" })).toBeNull();
 		expect(systemdTimerEnabled({ error: new Error("ENOENT"), status: null, stdout: "" })).toBeNull();
+	});
+});
+
+describe("resolveUpdateRepo", () => {
+	it("takes WOLFPACK_UPDATE_REPO when owner/name, else falls back and logs", () => {
+		const warned: string[] = [];
+		const warn = (m: string) => warned.push(m);
+		expect(resolveUpdateRepo({ WOLFPACK_UPDATE_REPO: "acme/wolfpack-fork" }, warn)).toBe("acme/wolfpack-fork");
+		expect(resolveUpdateRepo({}, warn)).toBe("1uk4/wolfpack");
+		expect(warned).toEqual([]);
+		expect(resolveUpdateRepo({ WOLFPACK_UPDATE_REPO: "evil/../x/y" }, warn)).toBe("1uk4/wolfpack");
+		expect(warned).toHaveLength(1);
+		for (const bad of ["../x", "x/..", "./x"]) expect(resolveUpdateRepo({ WOLFPACK_UPDATE_REPO: bad }, warn)).toBe("1uk4/wolfpack");
+		expect(warned).toHaveLength(4);
 	});
 });

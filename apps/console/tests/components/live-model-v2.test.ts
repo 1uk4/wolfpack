@@ -9,12 +9,12 @@ import { formatFeed } from "../../src/core/graph/live/feed.ts";
 /** Map model v2: features are hubs at their work node, subagents dart between targets and tether back, the wolf floats free. Real event shapes. */
 const g = globalThis as unknown as Record<string, unknown>;
 const T0 = 5_000_000_000_000;
-const FEATURE = "1uk4/feature-work-wolfpack-ELzLSkV";
-const feature = { kind: "thread", wolf: "1uk4", threadId: FEATURE, title: "Live pack map" };
-const home = { kind: "thread", wolf: "1uk4", threadId: "1uk4/home" };
+const FEATURE = "howler/feature-work-wolfpack-ELzLSkV";
+const feature = { kind: "thread", wolf: "howler", threadId: FEATURE, title: "Live pack map" };
+const home = { kind: "thread", wolf: "howler", threadId: "howler/home" };
 /** wolfd's own subagent event (title as name, parent known) and the hub-derived one (agent name, no parent). */
-const subTap = { kind: "subagent", wolf: "1uk4", threadId: "1uk4/sub-1", subagent: "scout", parentThreadId: FEATURE, title: "scout" };
-const subDerived = { kind: "subagent", wolf: "1uk4", threadId: "1uk4/sub-1", subagent: "explorer" };
+const subTap = { kind: "subagent", wolf: "howler", threadId: "howler/sub-1", subagent: "scout", parentThreadId: FEATURE, title: "scout" };
+const subDerived = { kind: "subagent", wolf: "howler", threadId: "howler/sub-1", subagent: "explorer" };
 const ENT = { kind: "kb-entry", id: "kb-wolfpack-KNMBskd", domain: "wolfpack", title: "Crawl Pipeline" };
 const WORK = { kind: "work-item", id: "work-wolfpack-ELzLSkV", domain: "wolfpack", title: "Live map" };
 let n = 0;
@@ -101,12 +101,12 @@ describe("live map model v2", () => {
 		const colorIn = (h: OverlayHost) => o.items(h, 1, Date.now()).find((i) => i.kind === "wolf")!.color;
 		send("thread-active", home);
 		run(0.1);
-		o.setWolfColors(new Map([["1uk4", "blue"]]));
+		o.setWolfColors(new Map([["howler", "blue"]]));
 		assert.equal(colorIn(dark), "#6cb2f2");
 		assert.equal(colorIn(light), "#1f6fc0");
 		o.setWolfColors(new Map());
-		assert.equal(colorIn(dark), wolfColorTokens(effectiveWolfColor({ name: "1uk4" })).dark.accent);
-		assert.equal(colorIn(light), wolfColorTokens(effectiveWolfColor({ name: "1uk4" })).light.accent);
+		assert.equal(colorIn(dark), wolfColorTokens(effectiveWolfColor({ name: "howler" })).dark.accent);
+		assert.equal(colorIn(light), wolfColorTokens(effectiveWolfColor({ name: "howler" })).light.accent);
 	});
 
 	it("a feature thread is a hub at its work-item node, not on its wolf", () => {
@@ -120,7 +120,7 @@ describe("live map model v2", () => {
 	});
 
 	it("a feature hub sits exactly on its work node, with no offset and no float, and replaces that node's dot only while the thread is open", () => {
-		const row = { wolf: "1uk4", id: FEATURE, title: "Live pack map" };
+		const row = { wolf: "howler", id: FEATURE, title: "Live pack map" };
 		o.dispatch({ type: "threads", threads: [row], now: Date.now() });
 		run(0.1);
 		for (const t of [0, 1700, 4100]) {
@@ -137,10 +137,11 @@ describe("live map model v2", () => {
 
 	it("the camera target of a feature thread is its hub's work node, and of a home thread the wolf's domain", () => {
 		send("thread-active", feature);
+		send("kb-read", home, ENT); // the wolf's home domain comes from its events
 		run(0.1);
 		const has = (n: string) => nodes.has(n);
-		assert.equal(o.threadFocusId({ wolf: "1uk4", threadId: FEATURE }, has), "work:ELzLSkV");
-		assert.equal(o.threadFocusId({ wolf: "1uk4", threadId: "1uk4/home" }, has), "dom:wolfpack");
+		assert.equal(o.threadFocusId({ wolf: "howler", threadId: FEATURE }, has), "work:ELzLSkV");
+		assert.equal(o.threadFocusId({ wolf: "howler", threadId: "howler/home" }, has), "dom:wolfpack");
 	});
 
 	it("a feature with no work node anchors beside its domain node", () => {
@@ -170,8 +171,8 @@ describe("live map model v2", () => {
 	});
 
 	it("several subagents of one feature sit evenly spaced on its ring", () => {
-		const subB = { ...subTap, threadId: "1uk4/sub-2", subagent: "scout2", title: "scout2" };
-		const subC = { ...subTap, threadId: "1uk4/sub-3", subagent: "scout3", title: "scout3" };
+		const subB = { ...subTap, threadId: "howler/sub-2", subagent: "scout2", title: "scout2" };
+		const subC = { ...subTap, threadId: "howler/sub-3", subagent: "scout3", title: "scout3" };
 		send("thread-active", feature);
 		send("subagent-spawned", subTap);
 		send("subagent-spawned", subB);
@@ -268,7 +269,7 @@ describe("live map model v2", () => {
 	});
 
 	it("an open feature thread in the thread roster is a dimmed hub with no presence; archiving or dropping it removes the hub", () => {
-		const row = { wolf: "1uk4", id: FEATURE, title: "Live pack map" };
+		const row = { wolf: "howler", id: FEATURE, title: "Live pack map" };
 		o.dispatch({ type: "threads", threads: [row], now: Date.now() });
 		run(0.1);
 		const hub = of("feature");
@@ -288,7 +289,7 @@ describe("live map model v2", () => {
 	});
 
 	it("an archived feature thread in the roster gets no hub", () => {
-		o.dispatch({ type: "threads", threads: [{ wolf: "1uk4", id: FEATURE, title: "Live pack map", closed: true }], now: Date.now() });
+		o.dispatch({ type: "threads", threads: [{ wolf: "howler", id: FEATURE, title: "Live pack map", closed: true }], now: Date.now() });
 		run(0.1);
 		assert.equal(items().some((i) => i.kind === "feature"), false);
 	});
@@ -315,7 +316,7 @@ describe("live map model v2", () => {
 	});
 
 	it("a wolf's own kb-read sends it to the entry; its thread dots, its subagents and its trail move with it every frame, with the layout frozen", () => {
-		const subHome = { ...subTap, parentThreadId: "1uk4/home" };
+		const subHome = { ...subTap, parentThreadId: "howler/home" };
 		send("thread-active", home);
 		send("subagent-spawned", subHome);
 		run(0.2);
@@ -441,7 +442,7 @@ describe("live map model v2", () => {
 		assert.ok(o.cardFor(hit(sub)).lines.includes("Target: Crawl Pipeline"));
 		const hubCard = o.cardFor(hit(hubItem));
 		assert.equal(hubCard.title, "Live pack map");
-		assert.deepEqual(hubCard.lines, ["Wolf: 1uk4", "Working", "Subagents: 1"]);
+		assert.deepEqual(hubCard.lines, ["Wolf: howler", "Working", "Subagents: 1"]);
 		o.setPrivate(true);
 		assert.ok(!JSON.stringify([o.cardFor(hit(sub)), o.cardFor(hit(hubItem))]).includes("Crawl Pipeline"));
 		assert.ok(!o.cardFor(hit(hubItem)).title.includes("Live pack map"));
@@ -450,28 +451,28 @@ describe("live map model v2", () => {
 	it("feed lines name the actor by feature title or subagent name, and private view hides the title", () => {
 		const fe = (verb: string, actor: Record<string, unknown>, target?: Record<string, unknown>) => ({ id: `f${++n}`, at: T0, ts: T0, verb, actor, target }) as never;
 		const lines = formatFeed([fe("kb-read", feature, { kind: "kb-entry", id: "kb-wolfpack-A", title: "Alpha" }), fe("kb-read", subTap, { kind: "kb-entry", id: "kb-wolfpack-B", title: "Beta" })], {});
-		assert.equal(lines[0]!.text, "1uk4 · Live pack map read Alpha");
-		assert.equal(lines[1]!.text, "1uk4 · scout read Beta");
-		assert.equal(formatFeed([fe("kb-read", feature, { kind: "kb-entry", id: "kb-wolfpack-A", title: "Alpha" })], { private: true })[0]!.text, "1uk4 · read");
+		assert.equal(lines[0]!.text, "howler · Live pack map read Alpha");
+		assert.equal(lines[1]!.text, "howler · scout read Beta");
+		assert.equal(formatFeed([fe("kb-read", feature, { kind: "kb-entry", id: "kb-wolfpack-A", title: "Alpha" })], { private: true })[0]!.text, "howler · read");
 	});
 });
 
 describe("clicking a wolf talks to it", () => {
 	beforeEach(() => mock.timers.enable({ apis: ["setTimeout"] }));
 	afterEach(() => mock.timers.reset());
-	const threads = { "1uk4": [{ id: "1uk4/feature-x", title: "x", kind: "feature" }, { id: "1uk4/home", title: "1uk4", kind: "home" }] };
+	const threads = { "howler": [{ id: "howler/feature-x", title: "x", kind: "feature" }, { id: "howler/home", title: "howler", kind: "home" }] };
 
 	it("points the floating chat at the wolf's home thread and focuses it", () => {
 		const calls: string[] = [];
-		const did = talkToWolf("1uk4", { threads, attach: (r) => calls.push(`attach ${r.wolf} ${r.threadId}`), focusComposer: () => calls.push("focus"), navigate: (h) => calls.push(`go ${h}`) });
+		const did = talkToWolf("howler", { threads, attach: (r) => calls.push(`attach ${r.wolf} ${r.threadId}`), focusComposer: () => calls.push("focus"), navigate: (h) => calls.push(`go ${h}`) });
 		assert.equal(did, "composer");
 		mock.timers.tick(1);
-		assert.deepEqual(calls, ["attach 1uk4 1uk4/home", "focus"]);
+		assert.deepEqual(calls, ["attach howler howler/home", "focus"]);
 	});
 
 	it("opens the home thread's page when there is no floating chat", () => {
 		const calls: string[] = [];
-		assert.equal(talkToWolf("1uk4", { threads, focusComposer: () => undefined, navigate: (h) => calls.push(h) }), "page");
+		assert.equal(talkToWolf("howler", { threads, focusComposer: () => undefined, navigate: (h) => calls.push(h) }), "page");
 		assert.equal(calls.length, 1);
 		assert.ok(calls[0]!.includes("home"));
 	});

@@ -3,7 +3,7 @@
  *
  * Deterministic to produce (NO LLM on the wolf side). Replaces the old
  * per-topic `claimCheck` scout: the wolf reports *what changed* about a den
- * topic; Dewey decides whether/where it lands in the KB.
+ * topic; the librarian decides whether/where it lands in the KB.
  */
 import { z } from "zod";
 
@@ -40,7 +40,7 @@ export const ContributionSchema = z.object({
 
   // ── Temporal provenance (crawl / historical ingestion) ──────────────────
   // All optional: live wolf promotions omit them and are unaffected. They let
-  // Dewey judge recency by fact and treat archived history as append-only.
+  // The librarian judge recency by fact and treat archived history as append-only.
   /** Earliest source date folded into this contribution (ISO). */
   sourceCreated: z.string().optional(),
   /** Latest source date folded into this contribution (ISO). */
@@ -59,7 +59,7 @@ export const ContributionSchema = z.object({
    * How this contribution was produced:
    *   "wolf"  — a wolf's lived/promoted memory (default).
    *   "crawl" — bulk-ingested from a document corpus (the wolf acted as a SCRIBE).
-   * Dewey uses this to distinguish curated lived knowledge from ingested history;
+   * The librarian uses this to distinguish curated lived knowledge from ingested history;
    * combined with `currency`, a crawl is historical reference, not lived truth.
    */
   origin: z.enum(["wolf", "crawl"]).optional(),

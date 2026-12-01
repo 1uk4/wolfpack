@@ -27,6 +27,7 @@ import { withKbLock } from "./lock.js";
 import { BODY_CAP } from "../shared/knowledgeLint.js";
 import { ANCHOR_BODY_CAP } from "./sweep-size.js";
 import { foldHistory, historyChildIdOf, mergeHistoryFrom, writeHistoryChild } from "./history-child.js";
+import { recordEntryMoves } from "./sections.js";
 
 // ── Tunables ──────────────────────────────────────────────────────────────
 export const SPLIT_FAT = {
@@ -340,6 +341,7 @@ async function foldAnchorHistory(opts: SplitFatOptions, raw: string, yaml: strin
     if (!existingId) parentYaml = parentYaml.replace(/^(id:.*)$/m, `$1\nhistoryChild: ${childId}`);
     atomicWrite(join(entriesDir(roots, domain), `${entryId}.md`), `---\n${parentYaml}\n---\n\n${folded.detail.replace(/\s+$/, "")}\n`);
     appendLedger(roots, [...events, ev.entryWritten(entryId, entryId, "merge")]);
+    recordEntryMoves(roots, [{ id: childId, to: parentSection }]); // the child sits in the parent's section
   }, { waitMs: 15 * 60_000 });
   notify?.(`[split-fat] ${entryId}: History folded into ${childId}`);
   return { entryId, parentSize: raw.length, shards, retired: false };

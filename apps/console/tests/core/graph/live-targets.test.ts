@@ -38,18 +38,18 @@ describe("where a thread hub and a sub-agent attach", () => {
 
 describe("owner thread and target matching", () => {
 	it("matches the owner's URL slug to a wolfd thread id", () => {
-		let s = reduceLive(emptyLiveState(), { type: "event", now: 0, event: ev("thread-active", { actor: { kind: "thread", wolf: "1uk4", threadId: "1uk4/feature-x" } }) });
+		let s = reduceLive(emptyLiveState(), { type: "event", now: 0, event: ev("thread-active", { actor: { kind: "thread", wolf: "howler", threadId: "howler/feature-x" } }) });
 		s = reduceLive(s, { type: "event", now: 1, event: ev("owner-viewing", { actor: { kind: "owner" }, target: { kind: "thread", id: "feature-x" } }) });
-		assert.equal(ownerThreadKey(s), "1uk4/feature-x");
+		assert.equal(ownerThreadKey(s), "howler/feature-x");
 	});
 
 	it("tells two wolves' same-slug threads apart by the wolf in the owner's target", () => {
-		let s = reduceLive(emptyLiveState(), { type: "event", now: 0, event: ev("thread-active", { actor: { kind: "thread", wolf: "hal", threadId: "hal/plan" } }) });
-		s = reduceLive(s, { type: "event", now: 1, event: ev("thread-active", { actor: { kind: "thread", wolf: "1uk4", threadId: "1uk4/plan" } }) });
-		s = reduceLive(s, { type: "event", now: 2, event: ev("owner-viewing", { actor: { kind: "owner" }, target: { kind: "thread", id: "1uk4/plan" } }) });
-		assert.equal(ownerThreadKey(s), "1uk4/plan");
-		s = reduceLive(s, { type: "event", now: 3, event: ev("owner-viewing", { actor: { kind: "owner" }, target: { kind: "thread", id: "hal/plan" } }) });
-		assert.equal(ownerThreadKey(s), "hal/plan");
+		let s = reduceLive(emptyLiveState(), { type: "event", now: 0, event: ev("thread-active", { actor: { kind: "thread", wolf: "alpha", threadId: "alpha/plan" } }) });
+		s = reduceLive(s, { type: "event", now: 1, event: ev("thread-active", { actor: { kind: "thread", wolf: "howler", threadId: "howler/plan" } }) });
+		s = reduceLive(s, { type: "event", now: 2, event: ev("owner-viewing", { actor: { kind: "owner" }, target: { kind: "thread", id: "howler/plan" } }) });
+		assert.equal(ownerThreadKey(s), "howler/plan");
+		s = reduceLive(s, { type: "event", now: 3, event: ev("owner-viewing", { actor: { kind: "owner" }, target: { kind: "thread", id: "alpha/plan" } }) });
+		assert.equal(ownerThreadKey(s), "alpha/plan");
 		// A bare slug (an older console) matching two wolves is ambiguous: no ring rather than the wrong one.
 		s = reduceLive(s, { type: "event", now: 4, event: ev("owner-viewing", { actor: { kind: "owner" }, target: { kind: "thread", id: "plan" } }) });
 		assert.equal(ownerThreadKey(s), null);

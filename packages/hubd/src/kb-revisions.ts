@@ -1,9 +1,9 @@
 /**
  * Per-domain KB revisions and change log (the hub side of KB distribution to workers).
  *
- * DETECTION (owner decision, option B): hubd polls the domain folders every few seconds (`start`) to see Dewey's direct writes, AND
+ * DETECTION (owner decision, option B): hubd polls the domain folders every few seconds (`start`) to see the librarian's direct writes, AND
  * `applyKbCommit` results are recorded inline (`record`). Both run on the KB writer's WriteQueue, so revisions are totally ordered.
- * No fs.watch; no change to Dewey.
+ * No fs.watch; no change to the librarian.
  *
  * ON DISK `<dataDir>/kb-rev/<domain>/`:
  *   changes.jsonl  one row per changed path, one revision per row: {rev, ts, path, op: create|update|delete, contentHash|null}
@@ -341,7 +341,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
       if (!DOMAIN.test(f.domain) || !KB_SYNC_PATH.test(f.path)) continue;
       let hash: string | null = null;
       if (f.op !== "delete") {
-        // Hash and stat come from ONE read of the file as it is now (not the committed hash): if Dewey overwrote it since the commit,
+        // Hash and stat come from ONE read of the file as it is now (not the committed hash): if the librarian overwrote it since the commit,
         // the manifest says what is really on disk, and the cached stat belongs to those bytes.
         const r = readSynced(f.domain, f.path);
         if (!r) continue; // gone or unreadable already: the scan decides

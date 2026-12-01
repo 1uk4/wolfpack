@@ -77,7 +77,7 @@ async function mount(messages: unknown[]) {
 					<ServerEventsProvider connect={eventsSource}>
 						<MemoryEventsProvider connect={inertSource}>
 							
-								<ThreadChat wolf="1uk4" slug="home" threadId="1uk4/home" title="Home" initialMessages={threadMessagesToNative(messages as never)} />
+								<ThreadChat wolf="howler" slug="home" threadId="howler/home" title="Home" initialMessages={threadMessagesToNative(messages as never)} />
 							
 						</MemoryEventsProvider>
 					</ServerEventsProvider>

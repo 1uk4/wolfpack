@@ -9,7 +9,7 @@ import { parseFrontmatter } from "@wolfpack/engine";
 import type { Engine } from "@wolfpack/engine";
 import type { KbRoots } from "../shared/index.js";
 import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
-import { readSections, writeSections, foldSections } from "./sections.js";
+import { readSections, writeSections, foldSections, syncEntryIds } from "./sections.js";
 import { readLedger, appendLedger, foldRegistry } from "./ledger.js";
 import { renderDomainDigest, renderDomainIndex } from "./domains.js";
 import { renderRegistry } from "./registry.js";
@@ -298,7 +298,9 @@ export function persistDomains(
   // that domain's current tree.
   const own = new Set(domains);
   const others = readSections(roots).filter((s) => !own.has(s.domain));
-  writeSections(roots, [...others, ...sections.filter((s) => own.has(s.domain))]);
+  const mine = sections.filter((s) => own.has(s.domain));
+  syncEntryIds(roots, mine, domains); // the run moved entries by rewriting `section:` lines: entryIds are re-read from them
+  writeSections(roots, [...others, ...mine]);
   for (const domain of domains) {
     renderDomainDigest(roots, domain);
     renderDomainIndex(roots, domain);
@@ -982,7 +984,7 @@ if (!opts.touchedSections && unplaced.length > 0) {
       meta = { kind: fields.kind ? String(fields.kind) : undefined, maturity: fields.maturity ? String(fields.maturity) : undefined };
     }
     // Live filter: splits above may have added sections to this domain's tree.
-    const decision = placeEntryFn(entry.vector, meta, sections.filter((s) => s.domain === domain), domainCentroid, sectionMembers);
+    const decision = placeEntryFn(entry.vector, meta, sections.filter((s) => s.domain === domain), domainCentroid, sectionMembers, undefined, { legacyStops: true });
     if (decision.sectionId !== "_unplaced") {
       const targetSec = sections.find((s) => s.id === decision.sectionId);
       if (targetSec) {

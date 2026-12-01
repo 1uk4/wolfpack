@@ -212,6 +212,7 @@ export function PlanGraphView({
 							);
 						})}
 					</svg>
+					{/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- role=list restores list semantics that Safari drops for list-style: none */}
 					<ul role="list" className="m-0 list-none p-0">
 						{graph.nodes.map((n) => {
 							const p = at.get(n.id);

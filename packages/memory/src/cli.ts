@@ -90,7 +90,7 @@ async function main(): Promise<void> {
       console.error("--emit-den requires KB_OPS (librarian-ops root)");
       process.exit(1);
     }
-    // Archived topics (absorbed by Dewey; latest version per id, rejects too)
+    // Archived topics (absorbed by the librarian; latest version per id, rejects too)
     // first, then pending ones. Forced: bodies emitted before are re-sent.
     const set = readResendSet(resolvedDen);
     const { archived, pending, topics } = set;

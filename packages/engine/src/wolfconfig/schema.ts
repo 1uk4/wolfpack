@@ -4,7 +4,7 @@
  * File shape (flat identity, so every existing wolf.yaml keeps parsing):
  *
  *   id: ddkyhT              # optional, defaults to name
- *   name: 1uk4              # required
+ *   name: howler              # required
  *   domains: [personal]     # default []
  *   tools: [coding]         # capability: built-in tool registry names (default ["coding"]); does NOT limit tools from `extensions`
  *   tiers:                  # capability: per-tier overrides on the models file
@@ -13,7 +13,7 @@
  *   plugins: [my-provider]  # provider plug-ins loaded from <WOLFPACK_HOME>/plugins/<id>/ (default none)
  *   extensions: [memory]    # extensions loaded from <den>/extensions/<name>/index.js (default none)
  *   serve:                  # all optional
- *     socket: ~/.wolfpack/run/1uk4.sock   # default shown
+ *     socket: ~/.wolfpack/run/howler.sock   # default shown
  *     port: 7421                          # optional TCP (127.0.0.1); unset = none
  *   subagents:              # optional
  *     maxRunning: 3         # subagents running at once for this wolf (default 3); the rest queue

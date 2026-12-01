@@ -1,7 +1,7 @@
 /**
  * GET/PUT /api/health/subscription: which release channel this host follows and how it updates (work-wolfpack-pr6t1Y9).
  * The file is `{schema:1, channel: stable|main, mode: off|button|auto}`; scripts/auto-update.mjs reads it. A missing or broken file
- * means stable + the host default mode (auto when WOLFPACK_AUTO_UPDATE=1 is in the console's env, else button, from readMachineMode, which owns the default). On sfo-01 it lives in its own root:console 0775 directory (deploy/auto-update/setup.sh), apart from the root-only updater state dir.
+ * means stable + the host default mode (auto when WOLFPACK_AUTO_UPDATE=1 is in the console's env, else button, from readMachineMode, which owns the default). On my-hub it lives in its own root:console 0775 directory (deploy/auto-update/setup.sh), apart from the root-only updater state dir.
  * Both verbs need the same verified-device bearer as the other pack actions (`gate`).
  */
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";

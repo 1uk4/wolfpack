@@ -50,8 +50,8 @@ describe("mergeOnLoad", () => {
 let root: Root | null = null;
 let ctl: ReturnType<typeof useViewer> | null = null;
 function Probe() {
-	ctl = useViewer("1uk4", "t1");
-	useViewerUrlSync("1uk4", "t1");
+	ctl = useViewer("howler", "t1");
+	useViewerUrlSync("howler", "t1");
 	return null;
 }
 const mount = (start: string) => {
@@ -77,7 +77,7 @@ describe("useViewerUrlSync", () => {
 		assert.equal(navLog.stack.length, 1);
 	});
 	it("a ?view= on load wins, pushed on the saved stack", () => {
-		ls.set("wolfpack:viewer:1uk4:t1", JSON.stringify({ stack: [w], open: false }));
+		ls.set("wolfpack:viewer:howler:t1", JSON.stringify({ stack: [w], open: false }));
 		mount("/t?view=kb%3Akb-wolfpack-b");
 		assert.deepEqual(ctl!.stack, [w, k]);
 		assert.equal(ctl!.open, true);

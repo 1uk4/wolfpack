@@ -1,5 +1,5 @@
 /**
- * Graph groups (work-wolfpack-FnzgC6g): a VISUAL bubble around several domains, e.g. "Threadstone" containing spot.
+ * Graph groups (work-wolfpack-FnzgC6g): a VISUAL bubble around several domains, e.g. "Initech" containing globex.
  * Pure state and rules: the domains themselves, their parents and permissions are never touched, and a domain is in at most one
  * group (adding it to a group moves it there). The server stores the list for the whole pack (see src/store/graph-groups.ts and
  * GET/PUT /api/graph/groups); the canvas draws them (components/graph/group-regions.ts) and the layout pulls them together.

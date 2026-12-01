@@ -18,7 +18,7 @@ export function fixtureDomainsFetch(fixture: DomainFixture): typeof fetch {
 	let rows: D[] = [
 		{ name: "personal", label: "Personal", description: "Life, health and money.", color: "#3b82f6", created: "2026-08-01" },
 		{ name: "wolfpack", label: "Wolfpack", description: "The pack itself: code, design, operations.", color: "#f59e0b", created: "2026-08-01" },
-		{ name: "snapjack", label: "Snapjack", description: "The group-first poker app.", color: "#10b981", created: "2026-09-12" },
+		{ name: "acme", label: "Acme", description: "The group-first poker app.", color: "#10b981", created: "2026-09-12" },
 	];
 	const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 	return (async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -38,7 +38,7 @@ export function fixtureDomainsFetch(fixture: DomainFixture): typeof fetch {
 			return reply(200, { domain: rows.find((r) => r.name === name) });
 		}
 		if (fixture === "domains-delete-subscribed") {
-			return reply(409, { error: `Can't delete ${name}: these wolves are still subscribed to it: hal, 1uk4. Unsubscribe them in each wolf's settings first.`, code: "subscribed", wolves: ["hal", "1uk4"] });
+			return reply(409, { error: `Can't delete ${name}: these wolves are still subscribed to it: alpha, howler. Unsubscribe them in each wolf's settings first.`, code: "subscribed", wolves: ["alpha", "howler"] });
 		}
 		rows = rows.filter((r) => r.name !== name);
 		return reply(200, { deleted: name });

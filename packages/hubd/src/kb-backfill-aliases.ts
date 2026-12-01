@@ -1,8 +1,8 @@
 /**
- * `hubd kb-backfill --aliases --dewey-ledger <file> --data-dir <dir> [--dry-run]`
+ * `hubd kb-backfill --aliases --librarian-ledger <file> --data-dir <dir> [--dry-run]`
  *
- * Copies Dewey's `aliased` and `entry_retired` events into the hub KB ledger, so the curator's exact-alias routing
- * (sweep.ts: foldRegistry -> topic.aliases -> resolveAliasedEntry, which follows entry_retired to a survivor) works for topics Dewey
+ * Copies the librarian's `aliased` and `entry_retired` events into the hub KB ledger, so the curator's exact-alias routing
+ * (sweep.ts: foldRegistry -> topic.aliases -> resolveAliasedEntry, which follows entry_retired to a survivor) works for topics the librarian
  * already knew, instead of falling back to similarity and creating duplicates. Also fills `_registry.md` aliases.
  *
  * Why a separate mode (and why --force is not needed): the normal backfill refuses a ledger with curator (non-`bf-`) events, because it
@@ -12,14 +12,14 @@
  *    therefore beat a curator alias written earlier in the file. So an `aliased` event is NEVER copied for a key that already has a
  *    non-`bf-` alias in the hub ledger (reported as skipped); the curator's alias stays the latest. Keys with only `bf-` aliases are
  *    re-run safe by id.
- *  - `entry_retired` is skipped when the hub ledger holds a non-`bf-` entry_written for that entry (the curator rewrote it after Dewey
+ *  - `entry_retired` is skipped when the hub ledger holds a non-`bf-` entry_written for that entry (the curator rewrote it after the librarian
  *    retired it; a copied retire would drop it again).
- *  - Copied events keep Dewey's relative order (alias vs retire matter for the fold) and keep his `at`.
+ *  - Copied events keep the librarian's relative order (alias vs retire matter for the fold) and keep his `at`.
  * Ids: `bf-` + sha256(kind, source event id (or its fields)), so re-runs append nothing. Everything runs under the KB writer lock.
  * HUBD MUST BE STOPPED for a real run: it takes the KB writer lock (`run/kb-writer.lock`, the one hubd holds) and fails cleanly with a lock
  * error while a live hubd has it. The dry run only reads and takes no lock.
  *  - `entry_retired` is also skipped when the hub ledger already holds a NON-`bf-` entry_retired for that entry (survivorOf takes the LAST
- *    retire in file order, so a copied Dewey retire would override the curator's survivor).
+ *    retire in file order, so a copied the librarian retire would override the curator's survivor).
  *  - Duplicate source events (same derived `bf-` id) are collapsed before appending.
  * ORDER: run this BEFORE `hubd kb-rehome`. rehome's commitKb writes non-`bf-` entry_written events, which the entry_retired skip rule
  * above treats as curator rewrites, so a backfill run after a rehome would skip retires for the rehomed entries.
@@ -34,7 +34,7 @@ import { hubRoots } from "./layout.js";
 import { acquireKbWriterLock, recoverKbCommit } from "./kb-commits.js";
 
 export interface AliasBackfillOptions {
-  deweyLedger: string;
+  librarianLedger: string;
   dataDir: string;
   dryRun?: boolean;
   tz?: string;
@@ -62,7 +62,7 @@ export async function kbBackfillAliases(opts: AliasBackfillOptions): Promise<Ali
   const tz = opts.tz ?? DEFAULT_BACKFILL_TZ;
   const rep: AliasBackfillReport = { dryRun: !!opts.dryRun, aliasedBuilt: 0, retiredBuilt: 0, appended: 0, alreadyPresent: 0, perType: {}, skippedKeys: [], skippedRetired: [], unresolvedTargets: [], invalid: 0, samples: [] };
   const src: Array<Record<string, unknown>> = [];
-  for (const line of readFileSync(opts.deweyLedger, "utf-8").split("\n")) {
+  for (const line of readFileSync(opts.librarianLedger, "utf-8").split("\n")) {
     if (!line.trim()) continue;
     try {
       const o = JSON.parse(line) as unknown;
@@ -108,7 +108,7 @@ export async function kbBackfillAliases(opts: AliasBackfillOptions): Promise<Ali
       seenIds.add(ev.id);
       events.push(ev);
     }
-    // Survivor lookup sees Dewey's retire events too (they are about to be in the ledger).
+    // Survivor lookup sees the librarian's retire events too (they are about to be in the ledger).
     const view: KbEvent[] = [...hub, ...events];
     const unresolved = new Set<string>();
     for (const e of events) {

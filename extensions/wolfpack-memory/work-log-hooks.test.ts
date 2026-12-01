@@ -50,9 +50,9 @@ const engine = {
 } as unknown as Engine;
 
 const make = (workLog: "fold" | "append" = "fold") =>
-  createTasksExtension({ engine: () => engine, workLog }, { wolfDen: den, wolfName: "1uk4", domains: ["wolfpack"], wolfConfig: {}, capabilities: {} } as never);
+  createTasksExtension({ engine: () => engine, workLog }, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: {} } as never);
 const stage = (ext: ReturnType<typeof make>, id: string, to: string) =>
-  ext.tools!.find((t) => t.name === "task_stage")!.execute({ id, to }, { cwd: den, wolfDen: den, wolfName: "1uk4", conversationId: 1 } as never);
+  ext.tools!.find((t) => t.name === "task_stage")!.execute({ id, to }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 } as never);
 
 beforeEach(() => {
   den = mkdtempSync(join(tmpdir(), "wlh-"));
@@ -81,7 +81,7 @@ describe("bound-task context (task_query current)", () => {
     items.get("work-w-F")!.body = "## Record\n\n### Changes\n\n- 09:00 [x\u00b7change] feature line";
     items.set("work-w-S", { id: "work-w-S", kind: "task", title: "Sibling", stage: "in_build", domain: "w", container: false, log: [], body: "## Record\n\n- 09:30 [x\u00b7change] sibling line", partOf: "work-w-F" });
     urls.length = 0;
-    const r = (await ext.tools!.find((t) => t.name === "task_query")!.execute({ current: true }, { cwd: den, wolfDen: den, wolfName: "1uk4", conversationId: 1 } as never)) as { content: Array<{ text: string }> };
+    const r = (await ext.tools!.find((t) => t.name === "task_query")!.execute({ current: true }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 } as never)) as { content: Array<{ text: string }> };
     return r.content[0]!.text;
   };
 

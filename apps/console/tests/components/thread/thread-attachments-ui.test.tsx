@@ -223,7 +223,7 @@ describe("ThreadChat", () => {
 describe("optimistic bubble and steer", () => {
 	const upload = async (client: InstanceType<typeof MockConsoleClient>) => {
 		const f = threadFetch(client);
-		return A.uploadFile(threadTransport("1uk4", "home").uploadUrl!, png("shot.png"), f);
+		return A.uploadFile(threadTransport("howler", "home").uploadUrl!, png("shot.png"), f);
 	};
 
 	it("an image-only send shows the thumbnail at once (empty text, attachment part)", async () => {
@@ -234,7 +234,7 @@ describe("optimistic bubble and steer", () => {
 		const model = new SessionModel({
 			chatId: FIXTURE_THREAD.id,
 			initialMessages: [],
-			transport: threadTransport("1uk4", "home"),
+			transport: threadTransport("howler", "home"),
 			fetch: (async (url: RequestInfo | URL, init?: RequestInit) => {
 				optimistic ??= model.getState().messages;
 				return fetchFn(url, init);
@@ -266,11 +266,11 @@ describe("optimistic bubble and steer", () => {
 });
 
 describe("attachment GET relay", () => {
-	const ref = { wolf: "1uk4", slug: "home" };
+	const ref = { wolf: "howler", slug: "home" };
 	it("serves the stored bytes as an image with nosniff and a sandbox CSP", async () => {
 		const client = new MockConsoleClient({ delayMs: 0 });
 		const att = await client.uploadAttachment(FIXTURE_THREAD.id, PNG, { mimeType: "image/png" });
-		const res = await threadFetch(client)(`/api/wolves/1uk4/threads/home/attachments/${att.id}`);
+		const res = await threadFetch(client)(`/api/wolves/howler/threads/home/attachments/${att.id}`);
 		assert.equal(res.status, 200);
 		assert.equal(res.headers.get("content-type"), "image/png");
 		assert.equal(res.headers.get("x-content-type-options"), "nosniff");
@@ -283,7 +283,7 @@ describe("attachment GET relay", () => {
 		for (const id of ["../etc/passwd", "..", "a/b", "a.b", "a%2Fb", "", "x".repeat(65), "att-99"]) {
 			assert.equal((await api.attachment(ref, id)).status, 404, JSON.stringify(id));
 		}
-		assert.equal((await api.attachment({ wolf: "1uk4", slug: "nope" }, "att-1")).status, 404);
+		assert.equal((await api.attachment({ wolf: "howler", slug: "nope" }, "att-1")).status, 404);
 	});
 
 	it("never serves a non-image mime from the console origin", async () => {

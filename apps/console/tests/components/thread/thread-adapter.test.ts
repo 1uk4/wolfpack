@@ -163,7 +163,7 @@ describe("session model over the thread transport (mock client end to end)", () 
 		const model = new SessionModel({
 			chatId: THREAD,
 			initialMessages: [],
-			transport: threadTransport("1uk4", "home"),
+			transport: threadTransport("howler", "home"),
 			fetch: threadFetch(client),
 		});
 		await model.send({ type: "text", text: "read the readme" });
@@ -196,7 +196,7 @@ describe("session model over the thread transport (mock client end to end)", () 
 		const model = new SessionModel({
 			chatId: THREAD,
 			initialMessages: [],
-			transport: threadTransport("1uk4", "home"),
+			transport: threadTransport("howler", "home"),
 			fetch: (async () => new Response(body)) as typeof fetch,
 		});
 		const done = model.resumeStream(false);
@@ -245,7 +245,7 @@ describe("session model over the thread transport (mock client end to end)", () 
 		const model = new SessionModel({
 			chatId: THREAD,
 			initialMessages: threadMessagesToNative((await client.getThread(THREAD)).messages),
-			transport: threadTransport("1uk4", "home"),
+			transport: threadTransport("howler", "home"),
 			fetch: threadFetch(client),
 		});
 		await model.resumeStream(false);
@@ -260,7 +260,7 @@ describe("session model over the thread transport (mock client end to end)", () 
 		const model = new SessionModel({
 			chatId: THREAD,
 			initialMessages: [],
-			transport: threadTransport("1uk4", "home"),
+			transport: threadTransport("howler", "home"),
 			fetch: threadFetch(client),
 		});
 		await model.send({ type: "text", text: "second" });
@@ -282,12 +282,12 @@ describe("history + routing helpers", () => {
 	});
 
 	it("slugs strip the wolf prefix and resolve back to the client id", () => {
-		assert.equal(threadSlug("1uk4", "1uk4/home"), "home");
-		assert.equal(threadSlug("1uk4", "other"), "other");
-		assert.equal(threadHref("1uk4", "1uk4/home"), "/wolf/1uk4/thread/home");
-		assert.equal(resolveThreadId("1uk4", "home", [{ id: "1uk4/home" }]), "1uk4/home");
-		assert.equal(resolveThreadId("1uk4", "nope", [{ id: "1uk4/home" }]), null);
-		assert.equal(threadListItem("1uk4", { id: "1uk4/home", title: "Home" }).href, "/wolf/1uk4/thread/home");
+		assert.equal(threadSlug("howler", "howler/home"), "home");
+		assert.equal(threadSlug("howler", "other"), "other");
+		assert.equal(threadHref("howler", "howler/home"), "/wolf/howler/thread/home");
+		assert.equal(resolveThreadId("howler", "home", [{ id: "howler/home" }]), "howler/home");
+		assert.equal(resolveThreadId("howler", "nope", [{ id: "howler/home" }]), null);
+		assert.equal(threadListItem("howler", { id: "howler/home", title: "Home" }).href, "/wolf/howler/thread/home");
 	});
 });
 

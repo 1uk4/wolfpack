@@ -168,7 +168,7 @@ class CardClient extends MockConsoleClient {
 /** The console's server layer over the mock client, standing in for the Next routes. */
 function routeFetch(client: CardClient): typeof fetch {
 	const api = createThreadApi(() => client);
-	const ref = { wolf: "1uk4", slug: "home" };
+	const ref = { wolf: "howler", slug: "home" };
 	return (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = new URL(String(input), "http://t");
 		const req = new Request(url, init);
@@ -208,7 +208,7 @@ async function mount(client: CardClient) {
 					<ServerEventsProvider connect={eventsSource}>
 					<MemoryEventsProvider connect={inertSource}>
 						<ThreadChat
-							wolf="1uk4"
+							wolf="howler"
 							slug="home"
 							threadId={FIXTURE_THREAD.id}
 							title="Home"
@@ -279,7 +279,7 @@ describe("ThreadChat answers a card (real mount, server layer over a mock client
 		await mount(client);
 		assert.equal(q('[data-testid="card-held"]'), null);
 		client.held = { answer: { value: "from the sidebar" } };
-		await act(async () => frames.get("needs-you-changed")!(JSON.stringify({ wolf: "1uk4" })));
+		await act(async () => frames.get("needs-you-changed")!(JSON.stringify({ wolf: "howler" })));
 		await settle();
 		assert.ok(q('[data-testid="card-held"]'), "the held answer shows without a settle");
 	});
@@ -326,7 +326,7 @@ describe("ThreadChat answers a card (real mount, server layer over a mock client
 		aborts = 0;
 		await client.submit(FIXTURE_THREAD.id, "go", { whenBusy: "reject" });
 		await mount(client);
-		await act(async () => frames.get("needs-you-changed")!(JSON.stringify({ wolf: "1uk4", threadId: FIXTURE_THREAD.id, kind: "status", status: "busy" })));
+		await act(async () => frames.get("needs-you-changed")!(JSON.stringify({ wolf: "howler", threadId: FIXTURE_THREAD.id, kind: "status", status: "busy" })));
 		await settle(30);
 		assert.ok(streamHits > 0, "attached to the running turn");
 	}
@@ -818,7 +818,7 @@ describe("ThreadChat on the thread's own page shows a pending paged ask as a she
 
 	it("a subagent's queued questionnaire: the strip counts both, and the replace-hint shows for the thread's own card but not the child's", async () => {
 		const client = new CardClient(PAGED);
-		client.extraPending = [{ callId: "kid-1", threadId: "1uk4/kid", card: { ...PAGED, fields: [{ id: "q1", kind: "free-text", label: "Theirs", optional: true }] }, raisedAt: new Date().toISOString(), source: { kind: "subagent", label: "worker: sheet" } }];
+		client.extraPending = [{ callId: "kid-1", threadId: "howler/kid", card: { ...PAGED, fields: [{ id: "q1", kind: "free-text", label: "Theirs", optional: true }] }, raisedAt: new Date().toISOString(), source: { kind: "subagent", label: "worker: sheet" } }];
 		await mount(client);
 		await settle();
 		await click(q('[data-testid="ask-collapse"]')!);
@@ -842,7 +842,7 @@ describe("ThreadChat on the thread's own page shows a pending paged ask as a she
 			const layer = q('[data-testid="ask-sheet-host"]')!;
 			assert.equal(layer.getAttribute("data-layout"), "fullscreen");
 			// sized to its content, capped below the safe-area top; sits on the composer card instead of being pinned to the screen
-			assert.doesNotMatch(layer.getAttribute("class") ?? "", /\b(fixed|top-0|h-full|h-dvh)\b/);
+			assert.doesNotMatch(layer.getAttribute("class") ?? "", /\b(fixed|top-0|h-full|h-app)\b/);
 			// bounded by layout, not viewport arithmetic: no inline cap; the sheet shrinks (min-h-0) inside a dock that is at most as tall as
 			// the area below the header (max-h-full), so its top can never slide under the header or git row
 			assert.equal(layer.style.maxHeight, "");

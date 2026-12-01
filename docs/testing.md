@@ -56,6 +56,7 @@ Measured 2026-11-20 over 23 `ci.yml` runs since the verify split (created after 
 | checks | 11 | 1.1 | 1.8 | 1.8 | 5 (measured 4; +1 for the console lint step, not in the samples) |
 | release-smoke | 11 | 2.5 | 3.5 | 3.5 | 7 |
 | console-tests | 9 | 3.7 | 4.7 | 4.7 | 10 |
+| console-smoke | 1 | 2.6 | 2.6 | 2.6 | 6 (fewer than 5 samples: 2 x max) |
 | tracer | 15 | 3.5 | 4.0 | 4.0 | 8 |
 | vitest | 23 | 3.0 | 4.4 | 4.6 | 9 |
 | eval | 6 | 1.6 | 2.0 | 2.0 | 4 |

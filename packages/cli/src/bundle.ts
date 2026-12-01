@@ -141,7 +141,7 @@ function renderPersona(cfg: BundleWolfConfig): string {
     "Separate from your private den, the pack shares a librarian-curated knowledge",
     "base — the source of truth for shared knowledge. It lives at",
     "`knowledge/base/domains/<domain>/` as a read-only mirror kept current by the",
-    "librarian (Dewey). Your den is private; the KB is shared truth.",
+    "librarian (the librarian). Your den is private; the KB is shared truth.",
     "",
     "Before answering a question about a domain — or contributing knowledge to it —",
     "consult the KB and READ IT FRESH (it syncs continuously and may have changed",
@@ -385,7 +385,7 @@ export function piDurableVersion(repoRoot: string): string {
  * `memory: { live: true }`. memoryGate (extensions/wolfpack-memory/unified.ts) is deliberately fail-closed and
  * stays so; the opt-in belongs to the deployer, not to the harness (which also runs unsandboxed in dev).
  * An explicit `memory.live` or `memory.enabled: false` in the wolf's config is respected.
- * Librarians get `live: true` too: the Oct 24 Dewey bundle had no memory gate, so its memory extension was active,
+ * Librarians get `live: true` too: the Oct 24 the librarian bundle had no memory gate, so its memory extension was active,
  * and live: true keeps that behaviour under the gate.
  */
 export function withLiveMemory(extra: Record<string, unknown> | undefined, extensions: readonly string[]): Record<string, unknown> | undefined {

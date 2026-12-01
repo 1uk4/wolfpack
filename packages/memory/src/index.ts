@@ -193,7 +193,7 @@ export {
 export { appendWorkLog, LOG_FULL, type AppendWorkLogOptions, type WorkLogObservation, type WorkLogOutcome } from "./work-log.js";
 export { scanSecrets, scanSecretsForCrawl, looksSecretForCrawl, type SecretScan } from "./work/secrets.js";
 
-// Resend (Dewey rebuild from scratch)
+// Resend (the librarian rebuild from scratch)
 export { readResendSet, resendDenTopics, type ResendSet } from "./resend.js";
 
 // Per-conversation binding files (memory extension + wolfd)

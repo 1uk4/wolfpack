@@ -5,16 +5,16 @@ import { turboCacheDir, runTurbo } from "./turbo.mjs";
 
 describe("turboCacheDir: one local build cache shared by every worktree on this machine", () => {
 	it("defaults to ~/.cache/wolfpack/turbo under the real home", () => {
-		expect(turboCacheDir({}, "/Users/me")).toBe("/Users/me/.cache/wolfpack/turbo");
+		expect(turboCacheDir({}, "/home/dev")).toBe("/home/dev/.cache/wolfpack/turbo");
 	});
 	it("honours XDG_CACHE_HOME", () => {
-		expect(turboCacheDir({ XDG_CACHE_HOME: "/x" }, "/Users/me")).toBe("/x/wolfpack/turbo");
+		expect(turboCacheDir({ XDG_CACHE_HOME: "/x" }, "/home/dev")).toBe("/x/wolfpack/turbo");
 	});
 	it("respects an explicit TURBO_CACHE_DIR", () => {
-		expect(turboCacheDir({ TURBO_CACHE_DIR: "/tmp/c" }, "/Users/me")).toBe("/tmp/c");
+		expect(turboCacheDir({ TURBO_CACHE_DIR: "/tmp/c" }, "/home/dev")).toBe("/tmp/c");
 	});
 	it("returns undefined in CI, which restores no turbo cache", () => {
-		expect(turboCacheDir({ CI: "true" }, "/Users/me")).toBeUndefined();
+		expect(turboCacheDir({ CI: "true" }, "/home/dev")).toBeUndefined();
 	});
 });
 
@@ -30,7 +30,7 @@ const fake = (...answers: Array<Record<string, unknown>>) => {
 };
 const run = (args: string[], f: ReturnType<typeof fake>, extra: Record<string, unknown> = {}) => {
 	const errors: string[] = [];
-	const code = runTurbo(args, { spawnSync: f.spawnSync, env: { PATH: "/bin" }, home: "/Users/me", platform: "darwin", log: (m: string) => errors.push(m), ...extra });
+	const code = runTurbo(args, { spawnSync: f.spawnSync, env: { PATH: "/bin" }, home: "/home/dev", platform: "darwin", log: (m: string) => errors.push(m), ...extra });
 	return { code, errors };
 };
 
@@ -47,7 +47,7 @@ describe("runTurbo: runs turbo through pnpm with the shared cache", () => {
 	it("sets TURBO_CACHE_DIR locally, keeping the rest of the environment", () => {
 		const f = fake({ status: 0 });
 		run(["run", "build"], f);
-		expect(f.calls[0]!.opts.env).toMatchObject({ PATH: "/bin", TURBO_CACHE_DIR: "/Users/me/.cache/wolfpack/turbo" });
+		expect(f.calls[0]!.opts.env).toMatchObject({ PATH: "/bin", TURBO_CACHE_DIR: "/home/dev/.cache/wolfpack/turbo" });
 	});
 	it("sets nothing in CI, which restores no turbo cache", () => {
 		const f = fake({ status: 0 });

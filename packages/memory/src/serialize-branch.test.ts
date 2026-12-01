@@ -42,7 +42,7 @@ describe("pi-durable message shapes (opt-in tools)", () => {
 });
 
 describe("excludeSubagentTraffic", () => {
-  // Shapes captured from wolf 1uk4's durable session store (shortened): a delivered subagent result lands as a
+  // Shapes captured from wolf howler's durable session store (shortened): a delivered subagent result lands as a
   // plain `user` message; no customType or details survive, only its text identifies it.
   const result = msg("r", "user", 'Sub-agent "task-log-plan" completed (48s).\n\nI\'ll find the classify step first.\n\n# Addendum\n\nFollow up with subagent_message({ name: "task-log-plan", message: "…" })\n\n[delivery sub-a858a5ef.228c6390]');
   const merge = msg("m", "user", 'Sub-agent "work-reads-scoped" merge: Not merged: conflicts\n\n[delivery sub-0e5b1c22.9a3f4d10]');

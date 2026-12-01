@@ -15,7 +15,7 @@ import { applyKbCommit, acquireKbWriterLock, kbJournalFile, recoverKbCommit } fr
 
 /** createHubServer on a data dir that already holds the test operator token and a worker token for host h1. */
 const createHubServer = (o: Parameters<typeof createRawHubServer>[0]) => (seedTokens(o.dataDir, ["h1"]), createRawHubServer(o));
-const OP = { id: "1uk4", kind: "operator" } as const;
+const OP = { id: "howler", kind: "operator" } as const;
 const SYS = { id: "system", kind: "system" } as const;
 const WOLF = { id: "w1", kind: "wolf" } as const;
 const tmp: string[] = [];
@@ -130,6 +130,29 @@ describe("KB sections on a running hub (work-wolfpack-YFm2DWx)", () => {
 });
 
 describe("POST /v1/kb/commits", () => {
+  it("create, section move, delete and a commit into an unknown section keep _sections.json entryIds equal to the section lines", async () => {
+    const s = await setup();
+    const sec = (id: string) => ({ id, domain: "alpha", parent: null, depth: 0, label: id, title: id, centroid: [], memberCount: 0, childIds: [], summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "2026-11-01", updated: "2026-11-01" });
+    const inSection = (id: string, section: string) => entry("alpha", id).replace("domain: alpha\n", `domain: alpha\nsection: ${section}\n`);
+    const ID3 = "kb-alpha-ccccccc";
+    writeSections(s.hub.roots, [{ ...sec("sec-alpha-one0001"), entryIds: [] }, { ...sec("sec-alpha-two0002"), entryIds: [] }] as never);
+    const ids = () => Object.fromEntries(readSections(s.hub.roots).map((x) => [String(x.id), x.entryIds]));
+    const a = inSection(ID1, "sec-alpha-one0001");
+    const b = inSection(ID2, "sec-alpha-two0002");
+    await s.post({ changes: [create("alpha", ID1, a), create("alpha", ID2, b)] }, OP);
+    expect(ids()).toEqual({ "sec-alpha-one0001": [ID1], "sec-alpha-two0002": [ID2] });
+    // move ID1 to section two and delete ID2 in one batch
+    const a2 = inSection(ID1, "sec-alpha-two0002");
+    await s.post({ changes: [update("alpha", ID1, a, a2), { op: "delete", domain: "alpha", path: `entries/${ID2}.md`, contentHash: null, prevHash: contentHash(b) }] }, OP);
+    expect(ids()).toEqual({ "sec-alpha-one0001": [], "sec-alpha-two0002": [ID1] });
+    // an entry whose section the tree does not list: membership stays as it was (nothing dropped, nothing invented)
+    await s.post({ changes: [create("alpha", ID3, inSection(ID3, "sec-alpha-nope000"))] }, OP);
+    expect(ids()).toEqual({ "sec-alpha-one0001": [], "sec-alpha-two0002": [ID1] });
+    // moving ID1 into the unknown section must not lose it from its old section either
+    await s.post({ changes: [update("alpha", ID1, a2, inSection(ID1, "sec-alpha-nope000"))] }, OP);
+    expect(ids()).toEqual({ "sec-alpha-one0001": [], "sec-alpha-two0002": [ID1] });
+  });
+
   it("commits a batch (create, update, delete, registry/digest/INDEX), appends the ledger, emits kb.changed per domain", async () => {
     const s = await setup();
     const events: unknown[] = [];

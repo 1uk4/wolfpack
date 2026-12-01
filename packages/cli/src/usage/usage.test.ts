@@ -150,11 +150,11 @@ describe("durable store reader", () => {
       { kind: "pi.assistant", model: [{ ...apiMsg, responseModel: "claude-opus-4-8-x" }] },
       { kind: "pi.tool-result", model: [{ role: "toolResult", content: [] }] },
     ]);
-    const events = readDurableStore(file, "vps1", "hal");
+    const events = readDurableStore(file, "vps1", "alpha");
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
-      id: "durable:vps1/hal:2:0",
-      wolf: "hal",
+      id: "durable:vps1/alpha:2:0",
+      wolf: "alpha",
       source: "durable",
       session: "conv-1",
       costUsd: 0.42,
@@ -165,7 +165,7 @@ describe("durable store reader", () => {
 
 const engineEvent: UsageEvent = { ts: new Date(T2).toISOString(), wolf: "me", source: "engine", use: "step:consolidate", provider: "anthropic", billing: "api", model: "claude-haiku-4-5", input: 5, output: 5, cacheRead: 0, cacheWrite: 0, costUsd: 0.01, costSource: "reported" };
 
-/** <tmp>/wolves: local wolf `me` (one pi session, one engine log), VPS wolf vps1/hal (a store). */
+/** <tmp>/wolves: local wolf `me` (one pi session, one engine log), VPS wolf vps1/alpha (a store). */
 function wolvesTree(): string {
   const root = path.join(tmp, "wolves");
   const local = path.join(root, "local", "me");
@@ -174,7 +174,7 @@ function wolvesTree(): string {
   fs.writeFileSync(path.join(local, "agent", "sessions", "--cwd--", "a.jsonl"), piSession("s", [bridgeMsg]));
   fs.mkdirSync(path.join(local, "den", "usage"), { recursive: true });
   fs.writeFileSync(path.join(local, "den", "usage", "2026-10.jsonl"), JSON.stringify(engineEvent) + "\n");
-  const den = path.join(root, "vps1", "hal", "den");
+  const den = path.join(root, "vps1", "alpha", "den");
   fs.mkdirSync(den, { recursive: true });
   durableStore(path.join(den, "session.sqlite"), [{ kind: "pi.assistant", model: [apiMsg] }]);
   return root;
@@ -230,7 +230,7 @@ describe("ingest", () => {
     const opts = { wolvesRoot: root, hosts: ["vps1"], ledgerDir };
     await ingestUsage(opts);
     fs.rmSync(path.join(root, "local", "me", "agent", "sessions"), { recursive: true });
-    fs.rmSync(path.join(root, "vps1", "hal", "den", "session.sqlite"));
+    fs.rmSync(path.join(root, "vps1", "alpha", "den", "session.sqlite"));
     const r = await ingestUsage(opts);
     expect(r.added).toEqual({ pi: 0, durable: 0, engine: 0 });
     expect(readLedger(ledgerDir).map((e) => e.source).sort()).toEqual(["durable", "engine", "pi"]);
@@ -243,14 +243,14 @@ describe("collectUsage", () => {
     const root = wolvesTree();
 
     const { events, sources } = await collectUsage({ wolvesRoot: root, hosts: ["vps1", "vps2"] });
-    expect(events.map((e) => `${e.wolf}:${e.source}`).sort()).toEqual(["hal:durable", "me:engine", "me:pi"]);
-    expect(sources).toEqual({ pi: { me: 1 }, durable: ["hal"], engineDens: ["local/me"], skipped: ["no mirror for host vps2"] });
+    expect(events.map((e) => `${e.wolf}:${e.source}`).sort()).toEqual(["alpha:durable", "me:engine", "me:pi"]);
+    expect(sources).toEqual({ pi: { me: 1 }, durable: ["alpha"], engineDens: ["local/me"], skipped: ["no mirror for host vps2"] });
     expect(events.find((e) => e.source === "engine")!.id).toBe(
       engineEventId("me", JSON.stringify(engineEvent)),
     );
 
-    const only = await collectUsage({ wolvesRoot: root, hosts: ["vps1"], wolf: "hal" });
-    expect(only.events.map((e) => e.wolf)).toEqual(["hal"]);
+    const only = await collectUsage({ wolvesRoot: root, hosts: ["vps1"], wolf: "alpha" });
+    expect(only.events.map((e) => e.wolf)).toEqual(["alpha"]);
   });
 });
 

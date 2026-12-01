@@ -38,14 +38,14 @@ const handlers = new Map<string, (d: string) => void>();
 const fakeSource = () => ({ close() {}, onOpen() {}, onEvent: (n: string, cb: (d: string) => void) => void handlers.set(n, cb) });
 const realFetch = globalThis.fetch;
 const th = (id: string, extra: object = {}) => ({ id, title: id, kind: "feature", status: "idle", ...extra });
-const ITEM = { wolf: "hal", threadId: "hal/b", threadTitle: "Sync worker", slug: "b", href: "/wolf/hal/thread/b", callId: "c1", card: { tool: "ask", title: "Restart the sync worker?", fields: [] }, raisedAt: "2026-11-09T00:00:00Z" };
+const ITEM = { wolf: "alpha", threadId: "alpha/b", threadTitle: "Sync worker", slug: "b", href: "/wolf/alpha/thread/b", callId: "c1", card: { tool: "ask", title: "Restart the sync worker?", fields: [] }, raisedAt: "2026-11-09T00:00:00Z" };
 globalThis.fetch = (async (input: RequestInfo | URL) => {
 	const url = String(input);
 	if (url === "/api/needs-you") return Response.json({ items: [ITEM] });
-	if (url === "/api/wolves") return Response.json({ wolves: [{ name: "w" }, { name: "hal" }, { name: "solo" }] });
+	if (url === "/api/wolves") return Response.json({ wolves: [{ name: "w" }, { name: "alpha" }, { name: "solo" }] });
 	if (url === "/api/wolves/w/threads") return Response.json({ threads: [th("w/home", { kind: "home", status: "busy" }), th("w/a")] });
 	if (url === "/api/wolves/solo/threads") return Response.json({ threads: [th("solo/x")] });
-	if (url === "/api/wolves/hal/threads") return Response.json({ threads: [th("hal/home", { kind: "home" }), th("hal/b", { status: "needs-you" })] });
+	if (url === "/api/wolves/alpha/threads") return Response.json({ threads: [th("alpha/home", { kind: "home" }), th("alpha/b", { status: "needs-you" })] });
 	return new Response("{}", { status: 404 });
 }) as typeof fetch;
 
@@ -80,7 +80,7 @@ async function mount(path = "/kb") {
 		);
 	});
 	await until(() => q('[data-testid="den-strip"]'), "the strip");
-	await until(() => wolf("hal").querySelector('[data-testid="den-badge"]'), "the badge");
+	await until(() => wolf("alpha").querySelector('[data-testid="den-badge"]'), "the badge");
 }
 
 afterEach(async () => {
@@ -98,58 +98,58 @@ describe("den strip", () => {
 		await mount();
 		assert.equal(wolf("w").getAttribute("aria-label"), "w, working");
 		assert.ok(wolf("w").querySelector('[data-testid="den-working"]'));
-		assert.equal(wolf("hal").getAttribute("aria-label"), "hal, 1 needs you");
-		assert.equal(wolf("hal").querySelector('[data-testid="den-badge"]')?.textContent, "1");
-		assert.equal(wolf("hal").querySelector('[data-testid="den-working"]'), null);
+		assert.equal(wolf("alpha").getAttribute("aria-label"), "alpha, 1 needs you");
+		assert.equal(wolf("alpha").querySelector('[data-testid="den-badge"]')?.textContent, "1");
+		assert.equal(wolf("alpha").querySelector('[data-testid="den-working"]'), null);
 	});
 
 	it("colours each wolf button with its wolf colour key and the theme-aware accent", async () => {
 		await mount();
 		assert.equal(wolf("w").getAttribute("data-wolf-color"), "red");
-		assert.equal(wolf("hal").getAttribute("data-wolf-color"), "teal");
+		assert.equal(wolf("alpha").getAttribute("data-wolf-color"), "green");
 		assert.match(wolf("w").getAttribute("style") ?? "", /--wolf-accent:\s*light-dark\(#c93a45, #f07178\)/);
 	});
 
 	it("a click opens the wolf's sheet, Esc closes it, and a second click closes it too", async () => {
 		await mount();
 		assert.equal(q('[data-testid="den-sheet"]'), null);
-		await click(wolf("hal"));
+		await click(wolf("alpha"));
 		await until(() => q('[data-testid="den-row"]'), "the row");
-		assert.equal(q('[data-testid="den-sheet"]')?.getAttribute("aria-label"), "hal: switch thread");
+		assert.equal(q('[data-testid="den-sheet"]')?.getAttribute("aria-label"), "alpha: switch thread");
 		assert.match(q('[data-testid="den-row"]')!.textContent ?? "", /Restart the sync worker\?/);
 		await act(async () => void document.dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "Escape" })));
 		assert.equal(q('[data-testid="den-sheet"]'), null, "Esc closes");
-		await click(wolf("hal"));
+		await click(wolf("alpha"));
 		assert.ok(q('[data-testid="den-sheet"]'));
-		await click(wolf("hal"));
+		await click(wolf("alpha"));
 		assert.equal(q('[data-testid="den-sheet"]'), null, "a second click closes");
 	});
 
 	it("a needs-you row opens its thread, attaches the chat to the thread that raised it, and closes the sheet", async () => {
 		await mount();
-		await click(wolf("hal"));
+		await click(wolf("alpha"));
 		await until(() => q('[data-testid="den-row"] a'), "the row");
 		await click(q('[data-testid="den-row"] a')!);
-		assert.equal(navLog.stack[navLog.index], "/wolf/hal/thread/b");
-		assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "hal/b");
+		assert.equal(navLog.stack[navLog.index], "/wolf/alpha/thread/b");
+		assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "alpha/b");
 		assert.equal(q('[data-testid="den-sheet"]'), null);
 	});
 
 	it("the sheet lists the wolf's threads, marks the attached one, and a thread row attaches the chat to it and closes the sheet, even with nothing waiting", async () => {
 		await mount();
-		await click(wolf("hal"));
+		await click(wolf("alpha"));
 		const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="den-thread"]'));
-		assert.equal(rows[0]!.getAttribute("data-thread"), "hal/home", "home leads");
+		assert.equal(rows[0]!.getAttribute("data-thread"), "alpha/home", "home leads");
 		assert.equal(q('[data-testid="den-thread"][aria-current="true"]'), null, "the chat is attached to another wolf");
 		await click(rows[0]!);
 		await flush();
-		assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "hal/home");
+		assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "alpha/home");
 		assert.equal(q('[data-testid="den-sheet"]'), null);
 	});
 
 	it("the tree opens inside the bar's own card (no popover), with the home thread as a House and feature threads as the Work icon, cards nested under their thread", async () => {
 		await mount();
-		await click(wolf("hal"));
+		await click(wolf("alpha"));
 		await until(() => q('[data-testid="den-row"]'), "the card row");
 		const tree = q('[data-testid="den-sheet"]')!;
 		assert.equal(tree.getAttribute("data-layout"), "inline");
@@ -157,19 +157,19 @@ describe("den strip", () => {
 		assert.equal(tree.className.includes("absolute") || tree.className.includes("fixed"), false, "nothing floats");
 		const kinds = Array.from(tree.querySelectorAll('[data-testid="den-thread-icon"]')).map((i) => i.getAttribute("data-kind"));
 		assert.deepEqual(kinds, ["home", "feature"]);
-		const group = q('[data-thread="hal/b"]')!.closest('[data-testid="den-thread-group"]')!;
+		const group = q('[data-thread="alpha/b"]')!.closest('[data-testid="den-thread-group"]')!;
 		assert.equal(group.querySelectorAll('[data-testid="den-row"]').length, 1, "the card sits under its thread");
-		assert.equal(q('[data-thread="hal/b"]')!.querySelector('[data-testid="den-thread-count"]')?.textContent, "1");
+		assert.equal(q('[data-thread="alpha/b"]')!.querySelector('[data-testid="den-thread-count"]')?.textContent, "1");
 	});
 
 	it("a thread row's icon buttons: the eye is disabled with no visualizations, open-page goes to the thread page", async () => {
 		await mount();
-		await click(wolf("hal"));
-		const b = q('[data-thread="hal/b"]')!.closest('[data-testid="den-thread-group"]')!;
+		await click(wolf("alpha"));
+		const b = q('[data-thread="alpha/b"]')!.closest('[data-testid="den-thread-group"]')!;
 		assert.equal(b.querySelector('[data-testid="den-thread-viz"]')?.hasAttribute("disabled"), true);
 		await click(b.querySelector<HTMLElement>('[data-testid="den-thread-open"]')!);
 		await flush();
-		assert.equal(navLog.stack[navLog.index], "/wolf/hal/thread/b");
+		assert.equal(navLog.stack[navLog.index], "/wolf/alpha/thread/b");
 		assert.equal(q('[data-testid="den-sheet"]'), null, "the tree collapses");
 	});
 
@@ -181,40 +181,40 @@ describe("den strip", () => {
 	});
 
 	it("over another thread's page the attached wolf's button is the swap control: a click docks the page's thread without opening the sheet, and no Swap pill is drawn", async () => {
-		await mount("/wolf/hal/thread/b");
+		await mount("/wolf/alpha/thread/b");
 		assert.equal(q('[data-testid="chat-bar-swap-wrap"]'), null);
 		const sw = q('[data-testid="chat-bar-swap"]')!;
 		assert.equal(sw.getAttribute("data-wolf"), "w");
-		assert.equal(sw.getAttribute("aria-label"), "Answer hal/b", "hal/b waits on the owner, so the control says Answer");
-		assert.equal(wolf("hal").getAttribute("data-swap"), null, "only the attached wolf swaps");
+		assert.equal(sw.getAttribute("aria-label"), "Answer alpha/b", "alpha/b waits on the owner, so the control says Answer");
+		assert.equal(wolf("alpha").getAttribute("data-swap"), null, "only the attached wolf swaps");
 		await click(sw);
 		await flush();
-		assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "hal/b");
+		assert.equal(JSON.parse(mem.get(ATTACHED_KEY)!).threadId, "alpha/b");
 		assert.equal(q('[data-testid="den-sheet"]'), null, "the sheet never opened");
 	});
 
 	it("hovering another wolf puts the swap icon on that wolf's button, not the attached wolf's, and leaving restores it", async () => {
-		await mount("/wolf/hal/thread/b");
+		await mount("/wolf/alpha/thread/b");
 		const fire = (el: HTMLElement, name: string) => act(async () => void props(el, name)({ currentTarget: el, target: el }));
 		const icon = '[data-testid="den-swap-icon"]';
 		assert.ok(q(`[data-testid="chat-bar-swap"][data-wolf="w"] ${icon}`), "the attached wolf wears it at rest");
-		await fire(wolf("hal"), "onMouseEnter");
-		assert.ok(q(`[data-testid="den-wolf"][data-wolf="hal"] ${icon}`), "the hovered wolf wears it");
+		await fire(wolf("alpha"), "onMouseEnter");
+		assert.ok(q(`[data-testid="den-wolf"][data-wolf="alpha"] ${icon}`), "the hovered wolf wears it");
 		assert.equal(q(`[data-testid="chat-bar-swap"][data-wolf="w"] ${icon}`), null, "the attached wolf does not");
 		assert.equal(document.querySelectorAll(icon).length, 1);
-		await fire(wolf("hal"), "onMouseLeave");
+		await fire(wolf("alpha"), "onMouseLeave");
 		assert.ok(q(`[data-testid="chat-bar-swap"][data-wolf="w"] ${icon}`), "back on the attached wolf");
-		assert.equal(q(`[data-testid="den-wolf"][data-wolf="hal"] ${icon}`), null);
+		assert.equal(q(`[data-testid="den-wolf"][data-wolf="alpha"] ${icon}`), null);
 	});
 
 	it("clicking the swap icon on a hovered wolf attaches the chat to that wolf's home thread and opens no tree", async () => {
-		await mount("/wolf/hal/thread/b");
+		await mount("/wolf/alpha/thread/b");
 		const fire = (el: HTMLElement, name: string) => act(async () => void props(el, name)({ currentTarget: el, target: el }));
-		await fire(wolf("hal"), "onMouseEnter");
-		await click(wolf("hal"));
+		await fire(wolf("alpha"), "onMouseEnter");
+		await click(wolf("alpha"));
 		await flush();
 		const a = JSON.parse(mem.get(ATTACHED_KEY)!);
-		assert.deepEqual([a.wolf, a.threadId], ["hal", "hal/home"]);
+		assert.deepEqual([a.wolf, a.threadId], ["alpha", "alpha/home"]);
 		assert.equal(q('[data-testid="den-sheet"]'), null, "no tree opened");
 	});
 });

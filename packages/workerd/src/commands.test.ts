@@ -47,23 +47,23 @@ describe("logs.fetch", () => {
   it("on Mac returns the tail of the service's log file", async () => {
     const f = join(tmp(), "wolf.log");
     writeFileSync(f, Array.from({ length: 10 }, (_, i) => `line ${i}`).join("\n") + "\n");
-    const r = createCommandRunner({ platform: "darwin", logSources: () => ({ hal: { file: f } }) });
-    const res = await r.handle(logs("hal", 3));
+    const r = createCommandRunner({ platform: "darwin", logSources: () => ({ alpha: { file: f } }) });
+    const res = await r.handle(logs("alpha", 3));
     expect(res).toMatchObject({ ok: true, data: { lines: ["line 7", "line 8", "line 9"], truncated: false } });
   });
 
   it("marks a file tail truncated when the file was cut, and starts at a whole line", async () => {
     const f = join(tmp(), "big.log");
     writeFileSync(f, Array.from({ length: 1000 }, (_, i) => `${String(i).padStart(4, "0")} ${"x".repeat(595)}`).join("\n") + "\n"); // 600 KB > the read window
-    const r = createCommandRunner({ platform: "darwin", logSources: () => ({ hal: { file: f } }) });
-    const data = ((await r.handle(logs("hal", 3))) as { data: { lines: string[]; truncated: boolean } }).data;
+    const r = createCommandRunner({ platform: "darwin", logSources: () => ({ alpha: { file: f } }) });
+    const data = ((await r.handle(logs("alpha", 3))) as { data: { lines: string[]; truncated: boolean } }).data;
     expect(data.lines.map((l) => l.slice(0, 4))).toEqual(["0997", "0998", "0999"]);
     expect(data.truncated).toBe(true);
   });
 
   it("answers a fixed message, with no path or errno text, when a log file cannot be read", async () => {
-    const r = createCommandRunner({ platform: "darwin", logSources: () => ({ hal: { file: "/nonexistent-dir/secret-name.log" } }) });
-    const res = await r.handle(logs("hal", 3));
+    const r = createCommandRunner({ platform: "darwin", logSources: () => ({ alpha: { file: "/nonexistent-dir/secret-name.log" } }) });
+    const res = await r.handle(logs("alpha", 3));
     expect(res).toEqual({ t: "cmd.result", id: "c-1", ok: false, code: "internal", message: "log file not readable" });
   });
 
@@ -179,10 +179,10 @@ describe("update.run", () => {
   });
 });
 
-/** A fake supervisor: three wolves, hal is mid-reply, bob is stopped, cy fails to restart. */
+/** A fake supervisor: three wolves, alpha is mid-reply, bob is stopped, cy fails to restart. */
 function fakeWolves(): WolfControl & { restarted: string[] } {
   const restarted: string[] = [];
-  const st: Record<string, { wasActive: boolean; midReply: boolean }> = { hal: { wasActive: true, midReply: true }, bob: { wasActive: false, midReply: false }, cy: { wasActive: true, midReply: false } };
+  const st: Record<string, { wasActive: boolean; midReply: boolean }> = { alpha: { wasActive: true, midReply: true }, bob: { wasActive: false, midReply: false }, cy: { wasActive: true, midReply: false } };
   return {
     restarted,
     names: () => Object.keys(st),
@@ -197,24 +197,24 @@ function fakeWolves(): WolfControl & { restarted: string[] } {
 describe("wolves.restart", () => {
   it("reads each wolf's status before restarting and names the wolves, reporting midReply", async () => {
     const w = fakeWolves();
-    const res = await restartWolves(w, ["hal", "bob"]);
-    expect(res).toEqual({ ok: true, data: { restarted: [{ wolf: "hal", wasActive: true, midReply: true }, { wolf: "bob", wasActive: false, midReply: false }] } });
-    expect(w.restarted).toEqual(["hal", "bob"]);
+    const res = await restartWolves(w, ["alpha", "bob"]);
+    expect(res).toEqual({ ok: true, data: { restarted: [{ wolf: "alpha", wasActive: true, midReply: true }, { wolf: "bob", wasActive: false, midReply: false }] } });
+    expect(w.restarted).toEqual(["alpha", "bob"]);
   });
 
   it("with no wolf named restarts all of them; the status read alone restarts nothing", async () => {
     const w = fakeWolves();
-    expect(await readWolfStatus(w)).toEqual([{ wolf: "hal", wasActive: true, midReply: true }, { wolf: "bob", wasActive: false, midReply: false }, { wolf: "cy", wasActive: true, midReply: false }]);
+    expect(await readWolfStatus(w)).toEqual([{ wolf: "alpha", wasActive: true, midReply: true }, { wolf: "bob", wasActive: false, midReply: false }, { wolf: "cy", wasActive: true, midReply: false }]);
     expect(w.restarted).toEqual([]);
     const res = await restartWolves(w);
-    expect(w.restarted).toEqual(["hal", "bob"]);
+    expect(w.restarted).toEqual(["alpha", "bob"]);
     expect(res).toMatchObject({ ok: false, code: "restart_failed" });
   });
 
   it("an unconfirmed restart is reported as ok with the message 'restarted, but could not confirm'", async () => {
-    const w: WolfControl = { names: () => ["hal"], status: async () => ({ wasActive: true, midReply: false }), restart: async () => ({ unconfirmed: true }) };
+    const w: WolfControl = { names: () => ["alpha"], status: async () => ({ wasActive: true, midReply: false }), restart: async () => ({ unconfirmed: true }) };
     const res = await createCommandRunner({ wolves: w }).handle({ t: "cmd", id: "c-8", kind: "wolves.restart", args: {} });
-    expect(res).toEqual({ t: "cmd.result", id: "c-8", ok: true, message: "restarted, but could not confirm", data: { restarted: [{ wolf: "hal", wasActive: true, midReply: false }] } });
+    expect(res).toEqual({ t: "cmd.result", id: "c-8", ok: true, message: "restarted, but could not confirm", data: { restarted: [{ wolf: "alpha", wasActive: true, midReply: false }] } });
   });
 
   it("an unknown wolf name restarts nothing and says not_found", async () => {

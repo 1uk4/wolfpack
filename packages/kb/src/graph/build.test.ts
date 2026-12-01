@@ -74,11 +74,11 @@ describe("buildKbGraph: toggles and filter", () => {
     expect(ids(buildKbGraph(roots), "work")).not.toContain("work:work-alpha-OLD1111");
   });
   it("denTopics adds only the supplied wolf's topics, with no relation edges", () => {
-    const den = { wolf: "dewey", topics: [{ id: "caching", title: "Caching", summary: "s", updated: "2026-01-01", related: ["kb-alpha-AAA1111", "gone"], promotable: true }, { id: "work-alpha-ROOT111~notes", title: "Notes", summary: "", updated: "", related: ["caching"], promotable: false }] };
+    const den = { wolf: "librarian", topics: [{ id: "caching", title: "Caching", summary: "s", updated: "2026-01-01", related: ["kb-alpha-AAA1111", "gone"], promotable: true }, { id: "work-alpha-ROOT111~notes", title: "Notes", summary: "", updated: "", related: ["caching"], promotable: false }] };
     expect(ids(buildKbGraph(roots, { den }), "den-topic")).toEqual([]);
     const g = buildKbGraph(roots, { den, denTopics: true });
-    expect(ids(g, "den-topic")).toEqual(["den:dewey:caching", "den:dewey:work-alpha-ROOT111~notes"]);
-    expect(g.nodes.find((n) => n.id === "den:dewey:caching")).toMatchObject({ kind: "den-topic", depth: 4, wolf: "dewey", promotable: true });
+    expect(ids(g, "den-topic")).toEqual(["den:librarian:caching", "den:librarian:work-alpha-ROOT111~notes"]);
+    expect(g.nodes.find((n) => n.id === "den:librarian:caching")).toMatchObject({ kind: "den-topic", depth: 4, wolf: "librarian", promotable: true });
     expect(g.edges.some((e) => e.source.startsWith("den:") || e.target.startsWith("den:"))).toBe(false);
   });
   it("domain filter keeps one domain, drops cross-domain edges, and lists all domains", () => {
@@ -174,7 +174,7 @@ describe("id consistency and edge cases", () => {
     const kb = makeFixtureKb();
     const work = [
       { id: "w-feat", domain: "alpha", title: "Feature", kind: "feature", stage: "in_build" },
-      { id: "w-task", domain: "alpha", title: "Task", kind: "task", stage: "plan", partOf: "w-feat", dependsOn: ["w-feat"], assignee: "1uk4" },
+      { id: "w-task", domain: "alpha", title: "Task", kind: "task", stage: "plan", partOf: "w-feat", dependsOn: ["w-feat"], assignee: "howler" },
       { id: "w-old", domain: "alpha", title: "Old", stage: "archived" },
       { id: "w-beta", domain: "beta", title: "Beta thing", stage: "idea" },
       { id: "w-gone", domain: "nowhere", title: "Unknown domain" },
@@ -188,7 +188,7 @@ describe("id consistency and edge cases", () => {
     expect(g.edges).toContainEqual({ source: "fac:beta", target: "work:w-beta", kind: "hierarchy" });
     expect(g.edges).toContainEqual({ source: "work:w-feat", target: "work:w-task", kind: "hierarchy" });
     expect(g.edges).toContainEqual({ source: "work:w-task", target: "work:w-feat", kind: "partOf" });
-    expect(g.nodes.find((n) => n.id === "work:w-task")).toMatchObject({ workKind: "task", stage: "plan", assignee: "1uk4", domain: "alpha" });
+    expect(g.nodes.find((n) => n.id === "work:w-task")).toMatchObject({ workKind: "task", stage: "plan", assignee: "howler", domain: "alpha" });
     // none of the file items leak in
     expect(ids(g, "work")).not.toContain("work:work-alpha-ROOT111");
     // archived hidden by default, shown with the layer

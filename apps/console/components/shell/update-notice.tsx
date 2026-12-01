@@ -2,8 +2,8 @@
 
 /**
  * Update notice in the sidebar footer (above Settings) (work-wolfpack-vkAgw7I). Reads GET /api/updates once on load and then hourly and
- * shows a small card per machine that is behind or has a failed update: "sfo-01: hubd 0.1.23 is available" (several on one machine:
- * "sfo-01: 2 updates available" with their names), a failed one reads "Update failed on sfo-01". The raw updateStatus state, repo paths and
+ * shows a small card per machine that is behind or has a failed update: "my-hub: hubd 0.1.23 is available" (several on one machine:
+ * "my-hub: 2 updates available" with their names), a failed one reads "Update failed on my-hub". The raw updateStatus state, repo paths and
  * the server's manual/stale/step text are never shown here. "Update now" opens Pack > Machines with `?update=<machine>:<components>`; the
  * machine card starts the update on arrival (components/pack/pack-machines.tsx). The × hides the notice for the versions shown; a newer
  * version brings it back (dismissed keys `<component>@<latest>` in localStorage).

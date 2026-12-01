@@ -158,7 +158,7 @@ export function FeatureProgressPanel({ model }: FeatureProgressPanelProps) {
 					bound to the feature
 				</span>
 			)}
-			<div role="region" aria-label={`${model.title} graph`} data-testid="feature-progress-panel" className="max-h-[40dvh] min-h-0 overflow-hidden">
+			<div role="region" aria-label={`${model.title} graph`} data-testid="feature-progress-panel" className="max-h-vp-40 min-h-0 overflow-hidden">
 				{model.graph.nodes.length > 0 ? (
 					<PlanGraphView
 						draggable
@@ -175,7 +175,7 @@ export function FeatureProgressPanel({ model }: FeatureProgressPanelProps) {
 								aria-label="Full screen"
 								title="Full screen"
 								onClick={() => setFull(true)}
-								className="inline-flex size-6 items-center justify-center rounded-md border bg-card/90 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+								className="hit-area inline-flex size-6 items-center justify-center rounded-md border bg-card/90 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 							>
 								<Maximize2Icon className="size-3.5" aria-hidden />
 							</button>

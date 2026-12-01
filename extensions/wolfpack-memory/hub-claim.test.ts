@@ -52,7 +52,7 @@ beforeEach(async () => {
   seedFixture(dir);
   const roots = hubRoots(dir);
   const mk = (kind: string, extra: Record<string, unknown> = {}) =>
-    createWork(roots, { kind, domain: FIXTURE_DOMAIN, title: `${kind} x`, assignee: "1uk4", successCriteria: "ok", ...extra } as never).id as string;
+    createWork(roots, { kind, domain: FIXTURE_DOMAIN, title: `${kind} x`, assignee: "howler", successCriteria: "ok", ...extra } as never).id as string;
   featureId = mk("feature", { stage: "approved" });
   taskId = mk("task", { partOf: featureId });
   seedTokens(dir, ["h-wolf-a", "h-wolf-b"]);

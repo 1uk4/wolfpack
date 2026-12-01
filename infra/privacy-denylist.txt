@@ -1,0 +1,27 @@
+# Private terms that must not appear in the public export (work-wolfpack-8sYhoas).
+# Read by scripts/check-private-terms.mjs; this file is under infra/, so it is never exported.
+# Format: label<TAB>regex[<TAB>allow-glob,allow-glob]   ((?i) prefix = case-insensitive)
+# Allowed literals are listed per rule on purpose; do not loosen a pattern to hide a hit.
+
+host-sfo	sfo-01
+host-hal2	\bhal2\b
+# Two-label *.ts.net names; the documented placeholders (example.ts.net, tailnet-name.ts.net, tail1.ts.net, tail1234.ts.net) are allowed.
+host-tailnet	\b[a-z0-9-]+\.(?!example\.ts|tailnet-name\.ts|tail\d*\.ts)[a-z0-9-]+\.ts\.net\b
+# 100.64.0.0/10 minus the documented 100.64.0.x example addresses and the range's top edge 100.127.255.255 (extensions/wolfpack-browser tests).
+ip-tailnet	\b100\.(?!64\.0\.\d+\b|127\.255\.255\b)(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.\d{1,3}\.\d{1,3}\b	apps/console/tests/desktop-remote.test.ts
+owner-path	/Users/luka[f]lores
+owner-name	luka[f]lores
+owner-realname	Luka Flores	NOTICE,package.json,apps/console/tests/desktop-platform.test.ts
+owner-email	audemea[r]s
+wolf-hal	\bhal\b
+wolf-hal-unit	wolfd@hal|wolf-hal\b
+wolf-jack	\bjack\b
+wolf-dewey	(?i)\bdewey\b
+# Allowed: github.com/1uk4/ (also regex-escaped), github.com:1uk4/, wolf/1uk4, 1uk4/wolfpack*, the upstream 1uk4/pi-claude-bridge, the GitHub noreply email.
+wolf-1uk4	(?<!github\\?\.com\\?/)(?<!github\.com:)(?<!wolf/)(?<!\+)1uk4(?!/wolfpack|/pi-claude-bridge|@users\.noreply)
+wolf-unit-id	wolf-(W1hOrJ|ETAy7b|nfzUZt)
+product-snapjack	(?i)snapjack
+product-pure-poker	Pure Poker
+product-spot	SPOT Dispatch|spot-dispatch
+product-threadstone	Threadstone
+work-ids	\b(work|kb)-(snapjack|spot)-

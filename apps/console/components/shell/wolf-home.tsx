@@ -9,7 +9,7 @@ import { WolfpackMark } from "@/components/shell/wolfpack-mark";
 
 export function WolfHomeView({ wolves }: { wolves: readonly { name: string }[] }) {
 	return (
-		<main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col items-center justify-center gap-8 px-6 py-10">
+		<main className="mx-auto flex min-h-app w-full max-w-sm flex-col items-center justify-center gap-8 px-6 py-10">
 			<WolfpackMark className="size-24" />
 			<nav aria-label="Wolves" className="flex w-full flex-col gap-3">
 				{wolves.map((w) => (

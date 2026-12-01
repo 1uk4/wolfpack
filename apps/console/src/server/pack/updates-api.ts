@@ -10,7 +10,7 @@
  *
  * Env: WOLFPACK_UPDATE_MANIFEST_URL overrides the manifest URL (a local file server for testing); "off" disables the check.
  * Applying updates is the host's own job (work-wolfpack-qrU6cCO, scripts/auto-update.mjs on a timer). Its status file
- * (WOLFPACK_AUTO_UPDATE_STATUS, default /var/lib/wolfpack-auto-update/status.json, the sfo-01 path) is read on every request and shown
+ * (WOLFPACK_AUTO_UPDATE_STATUS, default /var/lib/wolfpack-auto-update/status.json, the default path) is read on every request and shown
  * per component as `updateStatus`; with no file (e.g. a Mac console) the field is absent and `updateStep` names the manual step.
  * The Mac's own updater status is shown by `pnpm stack status` (scripts/stack.mjs), not here: the console cannot read the Mac's files.
  * Auth: not gated (proxy.ts only maps the cookie to a bearer; the route checks none); fine, it returns version info and public release URLs only.
@@ -181,7 +181,7 @@ export function createUpdatesHandler(o: UpdatesOptions = {}): (q?: { refresh?: b
 	const manifest = (q?: { refresh?: boolean }) => (o.manifest ?? (readSubscription(subFile).channel === "main" ? mainManifest : stableManifest))({ force: q?.refresh === true });
 	const timeoutMs = o.probeTimeoutMs ?? 3_000;
 	const own = consoleVersion(o.consoleDir);
-	// On a Mac the updater (scripts/auto-update-mac.mjs) writes ~/.wolfpack/auto-update/status.json; elsewhere the sfo-01 path.
+	// On a Mac the updater (scripts/auto-update-mac.mjs) writes ~/.wolfpack/auto-update/status.json; elsewhere the default path.
 	const statusFile = env.WOLFPACK_AUTO_UPDATE_STATUS?.trim() || ((o.platform ?? process.platform) === "darwin" ? path.join(macAutoUpdateDir(undefined, env), "status.json") : DEFAULT_AUTO_UPDATE_STATUS);
 	return async (q) => {
 		const hostStatus = readStatusFile(statusFile);

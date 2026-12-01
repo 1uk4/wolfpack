@@ -25,15 +25,15 @@ vi.hoisted(() => {
   const path = require("node:path") as typeof import("node:path");
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "host-sync-"));
   fs.mkdirSync(path.join(home, ".wolfpack"));
-  fs.writeFileSync(path.join(home, ".wolfpack", "devices.yaml"), "devices:\n  W1hOrJ:\n    role: wolf\n    host: sfo-01\n    deviceId: WOLFINSTANCE\n");
+  fs.writeFileSync(path.join(home, ".wolfpack", "devices.yaml"), "devices:\n  W1hOrJ:\n    role: wolf\n    host: my-hub\n    deviceId: WOLFINSTANCE\n");
   process.env.HOME = home;
 });
 
 import { ensureDenMirror } from "./host-sync.js";
 
 const live = (): Folder => ({
-  id: "den-sfo-01-W1hOrJ",
-  path: "/Users/me/wolves/sfo-01/hal/den",
+  id: "den-my-hub-W1hOrJ",
+  path: "/home/dev/wolves/my-hub/alpha/den",
   type: "receiveonly",
   devices: [{ deviceID: "MACID" }, { deviceID: "WOLFINSTANCE" }],
 });
@@ -44,21 +44,21 @@ describe("ensureDenMirror (read-only)", () => {
   it("leaves an existing den folder untouched: path, type and devices unchanged, no writes, no VPS root syncthing", async () => {
     hub.folders = [live()];
     const before = JSON.stringify(hub.folders);
-    const r = await ensureDenMirror("sfo-01", { id: "W1hOrJ", name: "hal" });
-    expect(r.folderId).toBe("den-sfo-01-W1hOrJ");
-    expect(r.macDen).toBe("/Users/me/wolves/sfo-01/hal/den");
+    const r = await ensureDenMirror("my-hub", { id: "W1hOrJ", name: "alpha" });
+    expect(r.folderId).toBe("den-my-hub-W1hOrJ");
+    expect(r.macDen).toBe("/home/dev/wolves/my-hub/alpha/den");
     expect(r.warnings).toEqual([]);
     expect(writes).toEqual([]);
     expect(ssh).toEqual([]);
     expect(JSON.stringify(hub.folders)).toBe(before);
     const f = hub.folders[0]!;
-    expect(f.path).toBe("/Users/me/wolves/sfo-01/hal/den");
+    expect(f.path).toBe("/home/dev/wolves/my-hub/alpha/den");
     expect(f.type).toBe("receiveonly");
     expect(f.devices.map((d) => d.deviceID)).toEqual(["MACID", "WOLFINSTANCE"]);
   });
 
   it("refuses (pointing at `wolfpack mesh`) when the folder is missing, and creates nothing, incl. no <host>-<wolf>-den", async () => {
-    await expect(ensureDenMirror("sfo-01", { id: "W1hOrJ", name: "hal" })).rejects.toThrow(/wolfpack mesh/);
+    await expect(ensureDenMirror("my-hub", { id: "W1hOrJ", name: "alpha" })).rejects.toThrow(/wolfpack mesh/);
     expect(writes).toEqual([]);
     expect(ssh).toEqual([]);
     expect(hub.folders).toEqual([]);
@@ -67,7 +67,7 @@ describe("ensureDenMirror (read-only)", () => {
   it("warns (does not fail or write) on a non-receiveonly folder missing the wolf's device", async () => {
     hub.folders = [{ ...live(), type: "sendonly", devices: [{ deviceID: "MACID" }, { deviceID: "ROOTVPS" }] }];
     const before = JSON.stringify(hub.folders);
-    const r = await ensureDenMirror("sfo-01", { id: "W1hOrJ", name: "hal" });
+    const r = await ensureDenMirror("my-hub", { id: "W1hOrJ", name: "alpha" });
     expect(r.warnings).toHaveLength(2);
     expect(r.warnings[0]).toMatch(/sendonly.*receiveonly/);
     expect(r.warnings[1]).toContain("WOLFINSTANCE");

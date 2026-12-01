@@ -259,7 +259,7 @@ describe("directTarget", () => {
 	it("accepts http on loopback only: https and non-loopback hosts turn the direct path off", () => {
 		const t = (url: string) => directTarget({ WOLFPACK_WORKERD_DIRECT_URL: url, WOLFPACK_WORKERD_DIRECT_TOKEN_FILE: "/tmp/t" })?.url;
 		assert.deepEqual(
-			["http://127.0.0.1:7141", "http://[::1]:7141", "https://127.0.0.1:7141", "http://192.168.1.5:7141", "http://mac.tail.ts.net:7141"].map(t),
+			["http://127.0.0.1:7141", "http://[::1]:7141", "https://127.0.0.1:7141", "http://192.168.1.5:7141", "http://mac.example.ts.net:7141"].map(t),
 			["http://127.0.0.1:7141", "http://[::1]:7141", undefined, undefined, undefined],
 		);
 	});

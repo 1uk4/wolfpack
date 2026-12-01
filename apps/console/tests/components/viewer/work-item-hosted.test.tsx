@@ -35,7 +35,7 @@ async function mount(el: React.ReactElement) {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => root!.render(<FakeNav start="/wolf/hal/thread/t1">{el}</FakeNav>));
+	await act(async () => root!.render(<FakeNav start="/wolf/alpha/thread/t1">{el}</FakeNav>));
 }
 
 describe("WorkItemView hosted with chrome none", () => {
@@ -51,7 +51,7 @@ describe("WorkItemView hosted with chrome none", () => {
 		const titles: string[] = [];
 		const view = (title: string) => <WorkItemView id="t1" chrome="none" onTitle={(t) => titles.push(t)} state={{ kind: "ready", item: { ...(item as object), title } as never, parent: null }} />;
 		await mount(view("Real title"));
-		await act(async () => root!.render(<FakeNav start="/wolf/hal/thread/t1">{view("Renamed")}</FakeNav>));
+		await act(async () => root!.render(<FakeNav start="/wolf/alpha/thread/t1">{view("Renamed")}</FakeNav>));
 		assert.deepEqual(titles, ["Real title", "Renamed"]);
 	});
 });

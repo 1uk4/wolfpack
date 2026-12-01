@@ -48,7 +48,7 @@ export function BarOverflow({ children }: { children: ReactNode }) {
 					aria-haspopup="menu"
 					aria-expanded={open}
 					onClick={() => (open ? close() : setOpen(true))}
-					className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+					className="hit-area flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
 				>
 					<EllipsisIcon aria-hidden className="size-4" />
 				</button>

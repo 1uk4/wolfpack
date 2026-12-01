@@ -100,11 +100,11 @@ function compareStints(a: ArchivedDenTopic, b: ArchivedDenTopic): number {
 }
 
 /**
- * The wolf's whole contribution set, for a rebuild of Dewey from scratch
+ * The wolf's whole contribution set, for a rebuild of the librarian from scratch
  * (/wolf:resend-all, --emit-den): one topic per id, the latest version only.
  * A pending topic is newer than any archived stint of the same id; otherwise
  * the newest stint wins (compareStints). Rejected stints are included: a
- * rebuild lets Dewey decide again. Archived topics come first, oldest
+ * rebuild lets the librarian decide again. Archived topics come first, oldest
  * absorbed first, then the pending ones.
  */
 export function readResendTopics(denRoot: string): { archived: ArchivedDenTopic[]; pending: DenTopic[] } {

@@ -15,7 +15,7 @@ import type { HostCard } from "../../../src/core/pack/pack-hosts.ts";
 const link = (id: string, kind: HealthLink["kind"], over: Partial<HealthLink> = {}): HealthLink => ({
 	id, kind, status: "ok", responseMs: 5, lagMs: 1, lastOkAt: null, lastCheckedAt: null, error: null, version: "0.1.20", uptimeS: 60, history: [], lastRestart: null, restartable: true, ...over,
 });
-const host = (over: Partial<HostCard> = {}): HostCard => ({ id: "sfo-01", label: "sfo-01", hubId: "sfo-01", checked: true, console: false, facts: null, hub: null, workerds: [], wolves: [], inventory: [], ...over });
+const host = (over: Partial<HostCard> = {}): HostCard => ({ id: "my-hub", label: "my-hub", hubId: "my-hub", checked: true, console: false, facts: null, hub: null, workerds: [], wolves: [], inventory: [], ...over });
 const html = (c: HostCard, own: "stable" | "main" | null, logs = {}) => renderToStaticMarkup(<MachineCard view={machineCard(c, own)} logs={logs} />);
 
 describe("Pack > Machines card, single-Mac", () => {
@@ -74,7 +74,7 @@ describe("Mac app quiet failure on the machine card", () => {
 
 describe("Pack > Machines card", () => {
 	it("an online server shows its services with versions and a read-only channel, and no Restart while all run", () => {
-		const out = html(host({ commands: ["wolves.restart", "workerd.restart"], hub: link("hubd", "hubd"), workerds: [{ link: link("workerd", "workerd"), wolves: [link("wolfd@ada", "wolfd")] }], inventory: [{ machine: "sfo-01", kind: "workerd", id: "workerd", version: "0.1.20", channel: "main", ageS: 2, latest: null }] }), null);
+		const out = html(host({ commands: ["wolves.restart", "workerd.restart"], hub: link("hubd", "hubd"), workerds: [{ link: link("workerd", "workerd"), wolves: [link("wolfd@ada", "wolfd")] }], inventory: [{ machine: "my-hub", kind: "workerd", id: "workerd", version: "0.1.20", channel: "main", ageS: 2, latest: null }] }), null);
 		assert.match(out, /data-testid="machine-online"[^>]*>Online/);
 		for (const s of ["hubd", "wolfd", "workerd"]) assert.match(out, new RegExp(`data-service="${s}"`));
 		assert.match(out, /v0\.1\.20/);

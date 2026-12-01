@@ -55,9 +55,9 @@ function world(dir: string) {
   const f = seedFixture(dir);
   const roots = hubRoots(dir);
   const inbox = [...loadWorkState(roots).values()].find((w) => w.container)!.id as string;
-  const init = createWork(roots, { kind: "initiative", domain: FIXTURE_DOMAIN, title: "Init", assignee: "1uk4" }).id as string;
-  const feat2 = createWork(roots, { kind: "feature", domain: FIXTURE_DOMAIN, title: "Feat under init", assignee: "1uk4", partOf: init }).id as string;
-  const bare = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "No criteria", assignee: "1uk4", partOf: f.feature.id }).id as string;
+  const init = createWork(roots, { kind: "initiative", domain: FIXTURE_DOMAIN, title: "Init", assignee: "howler" }).id as string;
+  const feat2 = createWork(roots, { kind: "feature", domain: FIXTURE_DOMAIN, title: "Feat under init", assignee: "howler", partOf: init }).id as string;
+  const bare = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "No criteria", assignee: "howler", partOf: f.feature.id }).id as string;
   return { roots, ...f, inbox, init, feat2, bare, t1: f.tasks[0]!, t2: f.tasks[1]! };
 }
 

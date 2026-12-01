@@ -85,7 +85,7 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
 | Stage | What runs | Who runs it |
 |---|---|---|
 | Task branch | `wolfpack test related <changed files>` plus typecheck | the worker |
-| Merge into `wolf/1uk4` | full default suite of every affected package; red blocks the merge (planned) | the auto-merge |
+| Merge into `wolf/<wolf>` | full default suite of every affected package; red blocks the merge (planned) | the auto-merge |
 | PR into `stable` | what `wolfpack pr prepare` runs (build, typecheck and the affected packages' tests; everything with `--full`) plus CI (the `ci` check); prepare also runs `pnpm test:live` (unless `--skip-live`) and CI runs `pnpm test:eval` | the agent (prepare) and CI |
 
 ## How to verify your work
@@ -94,7 +94,7 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
    it queues behind other runs on this host, caps CPU, and reuses a pass for unchanged files (`--no-cache` to force a rerun).
    Console tests (`apps/console`, `tsx --test`) run only through `wolfpack test run apps/console/tests/<file>`: named files only, one command per file group, 120 s per file, sharing the same queue slots. Never loop over test files, never call `tsx --test` or `npx tsx --test` directly, and never run the whole console suite (CI does; `wolfpack test run apps/console` is refused for agents).
    Exit 75 means the queue wait timed out: run it again later. Exit 124 means the run took too long and was stopped.
-   The full suite of each affected package runs at merge into `wolf/1uk4` (see Suite stages).
+   The full suite of each affected package runs at merge into `wolf/<wolf>` (see Suite stages).
 2. Red evidence: for each new test, show the failing run (test name and failure
    message) before the fix, then the green run. A test never seen red is a
    tautology candidate.

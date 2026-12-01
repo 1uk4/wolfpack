@@ -45,7 +45,7 @@ describe("local work server", () => {
   it("creates, stages and notes an item into the given ledger dir only", async () => {
     const created = await call("POST", "", {
       kind: "task",
-      domain: "snapjack",
+      domain: "acme",
       title: "sandbox task",
       assignee: "owner",
       successCriteria: "works",
@@ -64,7 +64,7 @@ describe("local work server", () => {
     const mine = events.filter((e) => e.id === id);
     expect(mine.map((e) => e.type)).toEqual(expect.arrayContaining(["work.created", "work.staged", "work.noted"]));
     // Materialized file lives inside ledgerDir; env-default roots stay untouched.
-    expect(existsSync(join(dir, "base", "domains", "snapjack", "work", `${id}.md`))).toBe(true);
+    expect(existsSync(join(dir, "base", "domains", "acme", "work", `${id}.md`))).toBe(true);
     expect(readdirSync(sentinel)).toEqual([]);
 
     const got = (await (await call("GET", `/${id}`)).json()) as { item: { stage: string } };
@@ -72,7 +72,7 @@ describe("local work server", () => {
   });
 
   it("replaces only the Record section, and refuses Record text with a heading", async () => {
-    const created = await call("POST", "", { kind: "task", domain: "snapjack", title: "record task", assignee: "owner", successCriteria: "works" });
+    const created = await call("POST", "", { kind: "task", domain: "acme", title: "record task", assignee: "owner", successCriteria: "works" });
     const { id } = (await created.json()) as { id: string };
     const bodyOf = async () => ((await (await call("GET", `/${id}`)).json()) as { body: string }).body;
     expect((await call("PATCH", `/${id}`, { body: "## Plan\n\nDo the thing.\n\n## Record\n\nold\n\n## Notes\n\nkeep\n" })).status).toBe(200);
@@ -90,7 +90,7 @@ describe("local work server", () => {
   it("rejects an invalid event without writing it", async () => {
     const file = join(dir, "ledger", "work-events.jsonl");
     const before = readFileSync(file, "utf-8");
-    const res = await call("POST", "", { kind: "bogus", domain: "snapjack", title: "x", assignee: "owner" });
+    const res = await call("POST", "", { kind: "bogus", domain: "acme", title: "x", assignee: "owner" });
     expect(res.status).toBe(400);
     expect(readFileSync(file, "utf-8")).toBe(before);
   });

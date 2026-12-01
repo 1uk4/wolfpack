@@ -180,13 +180,13 @@ describe("memory panel model", () => {
 	});
 	it("a group counts every blocked observation and says who blocks it", () => {
 		const o = (id: string, extra: object) => ({ id, timestamp: "t", recordedAt: `2026-11-0${id}`, content: "c", tokenCount: 1, work: "w1", feature: "f1", ...extra });
-		const blocked = { blocked: "forbidden" as const, blockedKey: "f1", assignee: "hal" };
+		const blocked = { blocked: "forbidden" as const, blockedKey: "f1", assignee: "alpha" };
 		const g = groupObservations([o("1", blocked), o("2", blocked), o("3", {})])[0]!;
 		assert.equal(g.blockedCount, 2);
-		assert.equal(g.assignee, "hal");
+		assert.equal(g.assignee, "alpha");
 		const info = { f1: { title: "Polish (November)" } };
-		assert.equal(blockedLabel(g, info), "refused by the hub: assigned to hal · waiting on Polish (November)'s Record");
-		assert.equal(blockedLabel({ ...g, blockedMessage: "assigned to hal; only hal or the owner can change it" }, info), "refused by the hub: assigned to hal; only hal or the owner can change it · waiting on Polish (November)'s Record");
+		assert.equal(blockedLabel(g, info), "refused by the hub: assigned to alpha · waiting on Polish (November)'s Record");
+		assert.equal(blockedLabel({ ...g, blockedMessage: "assigned to alpha; only alpha or the owner can change it" }, info), "refused by the hub: assigned to alpha; only alpha or the owner can change it · waiting on Polish (November)'s Record");
 		assert.equal(blockedLabel({ ...g, assignee: undefined, blockedKey: g.key }, {}), "refused by the hub");
 		assert.equal(blockedLabel({ ...g, blocked: "work-api-unavailable", blockedKey: g.key }, {}), "waiting for Work API");
 	});

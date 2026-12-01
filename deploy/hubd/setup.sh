@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Idempotent hubd setup/install for sfo-01. Run as root ON the host, after the owner confirms.
+# Idempotent hubd setup/install for my-hub. Run as root ON the host, after the owner confirms.
 #   setup.sh [--dry-run] setup    [--bind IP] [--port N]
 #   setup.sh [--dry-run] install  --bundle <dir with hubd.mjs, RUNBOOK.md, VERSION [, hubd.service]>
 #   setup.sh [--dry-run] rollback
 #   setup.sh [--dry-run] uninstall [--purge]
 # --dry-run prints every state-changing action ("DRY-RUN: ...") and changes nothing; read-only probes still run.
 # hubd owns everything under /var/lib/hubd (ledger, KB, curator lanes, receipts). No wolf's home dir is read, bound or changed
-# (the Dewey wolf and his home were removed 2026-11-06; KB curation runs inside hubd, HUBD_CURATOR=1).
+# (the librarian wolf and his home were removed 2026-11-06; KB curation runs inside hubd, HUBD_CURATOR=1).
 # The unit is written by `setup` and ALSO refreshed by `install` when the installed unit still binds a /home path, so a release
 # deploy (which only runs `install`) migrates an old unit and drops the stale drop-ins by itself.
 set -euo pipefail
@@ -48,7 +48,7 @@ while (($#)); do
     --bundle) BUNDLE="${2:?--bundle needs a dir}"; shift ;;
     --bind) BIND="${2:?--bind needs an IP}"; shift ;;
     --port) PORT="${2:?--port needs a number}"; shift ;;
-    # Removed with the Dewey retirement (per-wolf lane dirs in a wolf's home, work dirs shared with a wolf user): accepted and ignored.
+    # Removed with the librarian retirement (per-wolf lane dirs in a wolf's home, work dirs shared with a wolf user): accepted and ignored.
     --wolf | --work-user) warn "$1 is obsolete (no wolf dirs are managed any more); ignoring"; [[ -z ${2:-} ]] || shift ;;
     --hub-writes) warn "--hub-writes is obsolete (the KB and work dirs are under $DATA_DIR and writable by hubd); ignoring" ;;
     --purge) PURGE=1 ;;
@@ -87,7 +87,7 @@ resolve_node() {
   return 1
 }
 
-# Install the unit from <template> (substituting @NODE@), then remove the drop-ins that only existed to patch Dewey's paths.
+# Install the unit from <template> (substituting @NODE@), then remove the drop-ins that only existed to patch the librarian's paths.
 # Every step of the unit write is fatal, and the drop-ins are deleted only after the new unit is confirmed in place (no /home path in it).
 # Idempotent. Does NOT daemon-reload or restart (callers do).
 write_unit() { # write_unit <template> <node>
@@ -100,7 +100,7 @@ write_unit() { # write_unit <template> <node>
     grep -q '^ExecStart=' "$UNIT" || die "$UNIT has no ExecStart= after the write; drop-ins NOT removed"
   fi
   [[ -d $DROPIN_DIR ]] || return 0
-  # work-writes.conf (--hub-writes, bound domains/*/work under Dewey's home) and its disabled/renamed copies: obsolete, nothing to keep.
+  # work-writes.conf (--hub-writes, bound domains/*/work under the librarian's home) and its disabled/renamed copies: obsolete, nothing to keep.
   for f in "$DROPIN_DIR"/work-writes.conf "$DROPIN_DIR"/work-writes.conf.disabled-* "$DROPIN_DIR"/work-writes.conf.off-*; do
     [[ -e $f ]] || continue
     warn "removing obsolete drop-in $f"

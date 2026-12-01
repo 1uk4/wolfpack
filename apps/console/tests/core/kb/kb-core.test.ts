@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { KB_MIRROR_LABEL, entryHref, findKbSource, findLibrarian, parseMemoryEventFrame, workHref } from "../../../src/core/kb/kb.ts";
 
-const base = { wolf: "1uk4", timestamp: "2026-10-26T00:00:00.000Z", domain: "d" };
+const base = { wolf: "howler", timestamp: "2026-10-26T00:00:00.000Z", domain: "d" };
 
 describe("findLibrarian", () => {
 	it("returns the flagged wolf, else null", () => {
@@ -15,15 +15,15 @@ describe("findLibrarian", () => {
 });
 
 describe("findKbSource", () => {
-	const lib = { name: "dewey", status: "online", librarian: true, kbReadable: true };
-	const mirror = { name: "1uk4", status: "online", librarian: false, kbReadable: true };
+	const lib = { name: "librarian", status: "online", librarian: true, kbReadable: true };
+	const mirror = { name: "howler", status: "online", librarian: false, kbReadable: true };
 	const blind = { name: "x", status: "online" };
 	it("prefers the online librarian", () => {
-		assert.deepEqual(findKbSource([mirror, lib]), { name: "dewey", mirror: false });
+		assert.deepEqual(findKbSource([mirror, lib]), { name: "librarian", mirror: false });
 	});
 	it("falls back to the first online wolf with kbReadable, as a mirror", () => {
-		assert.deepEqual(findKbSource([blind, mirror, { ...mirror, name: "other" }]), { name: "1uk4", mirror: true });
-		assert.deepEqual(findKbSource([{ ...lib, status: "offline" }, mirror]), { name: "1uk4", mirror: true });
+		assert.deepEqual(findKbSource([blind, mirror, { ...mirror, name: "other" }]), { name: "howler", mirror: true });
+		assert.deepEqual(findKbSource([{ ...lib, status: "offline" }, mirror]), { name: "howler", mirror: true });
 	});
 	it("is null only when no online wolf can read the KB", () => {
 		assert.equal(findKbSource([]), null);

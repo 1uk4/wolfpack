@@ -42,13 +42,13 @@ const graduate = {
 	id: "rq1",
 	workId: "f1",
 	kind: "graduate",
-	requestedBy: { wolf: "hal", thread: "hal/t1" },
+	requestedBy: { wolf: "alpha", thread: "alpha/t1" },
 	requestedAt: "2026-11-20T10:00:00.000Z",
 	preview: { contributions: [contrib("c1", "Alpha entry", "First alpha line\nsecond line"), contrib("c2", "Beta entry", "Beta summary"), contrib("c3", "Gamma entry", "", "\nGamma body line\nmore")] },
 	target: null,
 	status: "pending",
 };
-const reassign = { id: "rq2", workId: "f1", kind: "reassign", requestedBy: { wolf: "hal" }, requestedAt: "2026-11-20T11:00:00.000Z", preview: null, target: "luka", status: "pending" };
+const reassign = { id: "rq2", workId: "f1", kind: "reassign", requestedBy: { wolf: "alpha" }, requestedAt: "2026-11-20T11:00:00.000Z", preview: null, target: "luka", status: "pending" };
 
 let pending: object[] = [];
 let posts: string[] = [];
@@ -97,7 +97,7 @@ describe("PendingApprovalBlock", () => {
 		await mount(<PendingApprovalBlock workId="f1" />);
 		const text = q("approval-summary")!.textContent!;
 		assert.equal(q("approval-summary")!.getAttribute("data-kind"), "graduate");
-		assert.match(text, /requested by hal/);
+		assert.match(text, /requested by alpha/);
 		for (const t of ["Alpha entry", "Beta entry", "Gamma entry"]) assert.match(text, new RegExp(t));
 		assert.match(text, /First alpha line/);
 		assert.doesNotMatch(text, /second line/);
@@ -132,8 +132,8 @@ describe("PendingApprovalBlock", () => {
 
 describe("ApprovalThreadCard", () => {
 	it("renders only this thread's and wolf's request, then leaves the decision mark after approve", async () => {
-		pending = [graduate, { ...reassign, requestedBy: { wolf: "hal", thread: "hal/other" } }, { ...reassign, id: "rq3", requestedBy: { wolf: "someone", thread: "hal/t1" } }];
-		await mount(<ApprovalThreadCard wolf="hal" threadId="hal/t1" />);
+		pending = [graduate, { ...reassign, requestedBy: { wolf: "alpha", thread: "alpha/other" } }, { ...reassign, id: "rq3", requestedBy: { wolf: "someone", thread: "alpha/t1" } }];
+		await mount(<ApprovalThreadCard wolf="alpha" threadId="alpha/t1" />);
 		assert.deepEqual(qa('[data-testid="approval-card"]').map((c) => c.getAttribute("data-request")), ["rq1"]);
 		await click(button("Approve"));
 		pending = [];
@@ -145,7 +145,7 @@ describe("ApprovalThreadCard", () => {
 
 	it("marks a request rejected on another surface as Rejected", async () => {
 		pending = [graduate];
-		await mount(<ApprovalThreadCard wolf="hal" threadId="hal/t1" />);
+		await mount(<ApprovalThreadCard wolf="alpha" threadId="alpha/t1" />);
 		pending = [];
 		await emit("work-request-changed", { requestId: "rq1", itemId: "f1", kind: "graduate", status: "rejected" });
 		await flush();
@@ -154,7 +154,7 @@ describe("ApprovalThreadCard", () => {
 });
 
 describe("NeedsYouBadge", () => {
-	const thread = { id: "hal/a", title: "A thread", status: "needs-you", wolf: "hal" } as any;
+	const thread = { id: "alpha/a", title: "A thread", status: "needs-you", wolf: "alpha" } as any;
 	const approvals = [
 		{ requestId: "rq1", workId: "f1", label: "graduate approval: Feature one", href: "/kb/work/f1" },
 		{ requestId: "rq2", workId: "f2", label: "reassign approval: Feature two", href: "/kb/work/f2" },
@@ -177,8 +177,8 @@ describe("NeedsYouBadge", () => {
 
 describe("the Work list with a pending request", () => {
 	const items = [
-		{ id: "f1", title: "F1", kind: "feature", stage: "shipped", domain: "wolfpack", dependsOn: [], assignee: "hal", created: "2026-10-05" },
-		{ id: "f9", title: "F9", kind: "feature", stage: "shipped", domain: "wolfpack", dependsOn: [], assignee: "hal", created: "2026-10-06" },
+		{ id: "f1", title: "F1", kind: "feature", stage: "shipped", domain: "wolfpack", dependsOn: [], assignee: "alpha", created: "2026-10-05" },
+		{ id: "f9", title: "F9", kind: "feature", stage: "shipped", domain: "wolfpack", dependsOn: [], assignee: "alpha", created: "2026-10-06" },
 		// a feature is ready to graduate only when it has tasks and all are done
 		{ id: "t1", title: "T1", kind: "task", stage: "shipped", domain: "wolfpack", dependsOn: [], partOf: "f1", created: "2026-10-05" },
 		{ id: "t9", title: "T9", kind: "task", stage: "shipped", domain: "wolfpack", dependsOn: [], partOf: "f9", created: "2026-10-06" },
@@ -186,7 +186,7 @@ describe("the Work list with a pending request", () => {
 	const client = {
 		domains: async () => [{ name: "wolfpack", label: "Wolfpack" }],
 		list: async () => ({ ok: true, data: { items } }),
-		assignees: async () => ({ ok: true, data: ["hal", "luka"] }),
+		assignees: async () => ({ ok: true, data: ["alpha", "luka"] }),
 		assign: async () => ({ ok: true as const, data: {} }),
 	} as unknown as WorkClient;
 	it("hides the direct Graduate button and assignee menu only on the item with a pending request", async () => {

@@ -4,13 +4,13 @@ import { describe, it, mock } from "node:test";
 import { INITIAL_REPLY_STATE, coalesced, dropReply, notifyOnce, planReply, replyBody, syncBusy, trackThreadStatus, type ReplyNotifyState } from "../../../src/core/index.ts";
 
 type Msg = { id: string; role: "user" | "assistant"; text: string };
-const T = (messages: Msg[]) => ({ wolf: "1uk4", id: "1uk4/home", title: "Home", messages });
-const away = { focused: true, visible: true, pathname: "/wolf/1uk4/thread/other" };
-const HOME = { wolf: "1uk4", threadId: "1uk4/home" };
+const T = (messages: Msg[]) => ({ wolf: "howler", id: "howler/home", title: "Home", messages });
+const away = { focused: true, visible: true, pathname: "/wolf/howler/thread/other" };
+const HOME = { wolf: "howler", threadId: "howler/home" };
 const BUSY = { ...HOME, status: "busy" };
 const ask: Msg = { id: "u1", role: "user", text: "do it" };
 const as = (ids: string[]): Msg[] => ids.map((id) => ({ id, role: "assistant", text: `text ${id}` }));
-const ev = (status: "idle" | "busy" | "needs-you", threadId = HOME.threadId) => ({ wolf: "1uk4", threadId, status });
+const ev = (status: "idle" | "busy" | "needs-you", threadId = HOME.threadId) => ({ wolf: "howler", threadId, status });
 
 /** busy then idle: a turn just ended. Nothing is fetched in between (the reply may land before anything could be). */
 function ended(from: ReplyNotifyState = INITIAL_REPLY_STATE): { state: ReplyNotifyState; turn: number } {
@@ -32,7 +32,7 @@ describe("reply notifications", () => {
 		const t = T([ask, { id: "m1", role: "assistant", text: "\n  Shipped it.  \nMore detail" }]);
 		const first = ended();
 		const plan = planReply(first.state, t, away, first.turn);
-		assert.deepEqual(plan.notification, { key: "1uk4\n1uk4/home\nm1", title: "1uk4 · Home", body: "Shipped it.", href: "/wolf/1uk4/thread/home" });
+		assert.deepEqual(plan.notification, { key: "howler\nhowler/home\nm1", title: "howler · Home", body: "Shipped it.", href: "/wolf/howler/thread/home" });
 		// another busy/idle with the same final message (a refetch): not announced twice
 		const again = ended(plan.state);
 		assert.equal(planReply(again.state, t, away, again.turn).notification, undefined);
@@ -45,7 +45,7 @@ describe("reply notifications", () => {
 
 	it("a turn already running on load (primed mid-stream) is announced at its end, not taken as its baseline", () => {
 		// the lists said busy; whatever partial message existed then is irrelevant: only the final page is judged
-		const primed = syncBusy(INITIAL_REPLY_STATE, 0, ["1uk4"], [BUSY]);
+		const primed = syncBusy(INITIAL_REPLY_STATE, 0, ["howler"], [BUSY]);
 		const done = trackThreadStatus(primed, ev("idle"));
 		assert.equal(done.finished, true);
 		assert.equal(planReply(done.state, T([ask, ...as(["m1", "m2"])]), away, done.turn!).notification?.body, "text m2");
@@ -53,13 +53,13 @@ describe("reply notifications", () => {
 
 	it("stays quiet while the owner is looking at that thread, but notifies when the window is hidden or unfocused", () => {
 		const t = T([ask, ...as(["m1"])]);
-		const here = { focused: true, visible: true, pathname: "/wolf/1uk4/thread/home" };
+		const here = { focused: true, visible: true, pathname: "/wolf/howler/thread/home" };
 		const { state, turn } = ended();
 		assert.equal(planReply(state, t, here, turn).notification, undefined);
 		assert.equal(planReply(state, t, { ...here, focused: false }, turn).notification?.body, "text m1");
 		assert.equal(planReply(state, t, { ...here, visible: false }, turn).notification?.body, "text m1");
 		// a trailing slash is still this thread
-		assert.equal(planReply(state, t, { ...here, pathname: "/wolf/1uk4/thread/home/" }, turn).notification, undefined);
+		assert.equal(planReply(state, t, { ...here, pathname: "/wolf/howler/thread/home/" }, turn).notification, undefined);
 	});
 
 	it("treats an encoded path as the same thread", () => {
@@ -126,24 +126,24 @@ describe("reply notifications", () => {
 		const second = ended(first.state);
 		assert.notEqual(second.turn, first.turn);
 		// turn 1's retries run out after turn 2 ended
-		const dropped = dropReply(second.state, "1uk4", HOME.threadId, first.turn);
+		const dropped = dropReply(second.state, "howler", HOME.threadId, first.turn);
 		assert.equal(planReply(dropped, T([ask, ...as(["m1"])]), away, second.turn).notification?.body, "text m1");
 	});
 
 	it("dropReply after the retries are exhausted ends the wait: a late reply is not announced", () => {
 		const { state, turn } = ended();
-		const dropped = dropReply(state, "1uk4", HOME.threadId, turn);
+		const dropped = dropReply(state, "howler", HOME.threadId, turn);
 		assert.equal(planReply(dropped, T([ask, ...as(["m1"])]), away, turn).notification, undefined);
 	});
 
 	it("two interleaved threads: idle on A does not clear B", () => {
-		let s = trackThreadStatus(INITIAL_REPLY_STATE, ev("busy", "1uk4/a")).state;
-		s = trackThreadStatus(s, ev("busy", "1uk4/b")).state;
-		const a = trackThreadStatus(s, ev("idle", "1uk4/a"));
+		let s = trackThreadStatus(INITIAL_REPLY_STATE, ev("busy", "howler/a")).state;
+		s = trackThreadStatus(s, ev("busy", "howler/b")).state;
+		const a = trackThreadStatus(s, ev("idle", "howler/a"));
 		assert.equal(a.finished, true);
-		const b = trackThreadStatus(a.state, ev("idle", "1uk4/b"));
+		const b = trackThreadStatus(a.state, ev("idle", "howler/b"));
 		assert.equal(b.finished, true);
-		const tb = { wolf: "1uk4", id: "1uk4/b", title: "B", messages: [ask, ...as(["b1"])] };
+		const tb = { wolf: "howler", id: "howler/b", title: "B", messages: [ask, ...as(["b1"])] };
 		assert.equal(planReply(b.state, tb, away, b.turn!).notification?.body, "text b1");
 	});
 
@@ -166,45 +166,45 @@ describe("syncBusy (priming from the thread lists)", () => {
 	const finished = (s: ReplyNotifyState) => trackThreadStatus(s, ev("idle")).finished;
 
 	it("marks a listed busy thread, so its end is seen", () => {
-		assert.equal(finished(syncBusy(INITIAL_REPLY_STATE, 0, ["1uk4"], [BUSY])), true);
+		assert.equal(finished(syncBusy(INITIAL_REPLY_STATE, 0, ["howler"], [BUSY])), true);
 	});
 
 	it("clears a mark the lists no longer show (an idle lost across a reconnect)", () => {
-		const marked = syncBusy(INITIAL_REPLY_STATE, 0, ["1uk4"], [BUSY]);
-		assert.equal(finished(syncBusy(marked, 0, ["1uk4"], [])), false);
+		const marked = syncBusy(INITIAL_REPLY_STATE, 0, ["howler"], [BUSY]);
+		assert.equal(finished(syncBusy(marked, 0, ["howler"], [])), false);
 	});
 
 	it("leaves the marks of wolves the snapshot does not cover", () => {
-		const marked = syncBusy(INITIAL_REPLY_STATE, 0, ["1uk4"], [BUSY]);
+		const marked = syncBusy(INITIAL_REPLY_STATE, 0, ["howler"], [BUSY]);
 		assert.equal(finished(syncBusy(marked, 0, ["other"], [])), true);
 	});
 
 	it("keeps a mark a busy event set while the lists were being fetched", () => {
 		const since = INITIAL_REPLY_STATE.seq;
 		const evented = trackThreadStatus(INITIAL_REPLY_STATE, ev("busy")).state; // arrives mid-fetch
-		assert.equal(finished(syncBusy(evented, since, ["1uk4"], [])), true); // the stale list says idle
+		assert.equal(finished(syncBusy(evented, since, ["howler"], [])), true); // the stale list says idle
 	});
 
 	it("does not re-add busy for a thread an idle event ended while the lists were being fetched", () => {
-		const marked = syncBusy(INITIAL_REPLY_STATE, 0, ["1uk4"], [BUSY]);
+		const marked = syncBusy(INITIAL_REPLY_STATE, 0, ["howler"], [BUSY]);
 		const since = marked.seq;
 		const idled = trackThreadStatus(marked, ev("idle")).state; // arrives mid-fetch
-		assert.equal(finished(syncBusy(idled, since, ["1uk4"], [BUSY])), false); // the stale list still says busy
+		assert.equal(finished(syncBusy(idled, since, ["howler"], [BUSY])), false); // the stale list still says busy
 	});
 
 	it("keeps the mark of a thread the snapshot shows as needs-you (busy → needs-you → idle still ends a turn)", () => {
-		const marked = syncBusy(INITIAL_REPLY_STATE, 0, ["1uk4"], [BUSY]);
-		assert.equal(finished(syncBusy(marked, 0, ["1uk4"], [{ ...HOME, status: "needs-you" }])), true);
+		const marked = syncBusy(INITIAL_REPLY_STATE, 0, ["howler"], [BUSY]);
+		assert.equal(finished(syncBusy(marked, 0, ["howler"], [{ ...HOME, status: "needs-you" }])), true);
 	});
 
 	it("queues a thread whose lost-idle mark it clears for one judgment", () => {
-		const marked = syncBusy(INITIAL_REPLY_STATE, 0, ["1uk4"], [BUSY]);
-		assert.equal(syncBusy(marked, 0, ["1uk4"], [{ ...HOME, status: "idle" }]).pending.get("1uk4\n1uk4/home"), 1);
+		const marked = syncBusy(INITIAL_REPLY_STATE, 0, ["howler"], [BUSY]);
+		assert.equal(syncBusy(marked, 0, ["howler"], [{ ...HOME, status: "idle" }]).pending.get("howler\nhowler/home"), 1);
 	});
 
 	it("does not start a new turn for a thread already marked busy", () => {
-		const marked = syncBusy(INITIAL_REPLY_STATE, 0, ["1uk4"], [BUSY]);
-		assert.equal(syncBusy(marked, 0, ["1uk4"], [BUSY]).turn.get("1uk4\n1uk4/home"), 1);
+		const marked = syncBusy(INITIAL_REPLY_STATE, 0, ["howler"], [BUSY]);
+		assert.equal(syncBusy(marked, 0, ["howler"], [BUSY]).turn.get("howler\nhowler/home"), 1);
 	});
 });
 
@@ -241,7 +241,7 @@ describe("notifyOnce (cross-tab dedupe)", () => {
 			},
 		};
 	};
-	const n = { key: "1uk4\nhome\nm1", title: "t", body: "b", href: "/x" };
+	const n = { key: "howler\nhome\nm1", title: "t", body: "b", href: "/x" };
 	const never = () => new Promise<void>(() => {});
 
 	it("two tabs given the same reply: exactly one delivers", async () => {

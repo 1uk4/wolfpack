@@ -19,13 +19,13 @@ describe("ActivityTap", () => {
   it("announces the wolf at start and every 60 s, idle or busy, on an unref'd timer; stop sends wolf-offline", () => {
     const { tap, emitted } = setup();
     const spy = vi.spyOn(globalThis, "setInterval");
-    tap.startWolfBeat("hal");
-    expect(emitted).toMatchObject([{ verb: "wolf-online", actor: { kind: "wolf", wolf: "hal" } }]);
+    tap.startWolfBeat("alpha");
+    expect(emitted).toMatchObject([{ verb: "wolf-online", actor: { kind: "wolf", wolf: "alpha" } }]);
     vi.advanceTimersByTime(125_000);
     expect(emitted.map((e) => e.verb)).toEqual(["wolf-online", "wolf-online", "wolf-online"]);
     expect((spy.mock.results.at(-1)!.value as { hasRef(): boolean }).hasRef()).toBe(false);
     tap.stop();
-    expect(emitted.at(-1)).toMatchObject({ verb: "wolf-offline", actor: { kind: "wolf", wolf: "hal" } });
+    expect(emitted.at(-1)).toMatchObject({ verb: "wolf-offline", actor: { kind: "wolf", wolf: "alpha" } });
     const n = emitted.length;
     vi.advanceTimersByTime(300_000);
     expect(emitted.length).toBe(n);
@@ -124,14 +124,14 @@ describe("ActivityTap", () => {
     tap.onToolStart("t1", "bash", { command: `grep -ril "graph" ${kb}/entries/ | head` }); // domain again: deduped
     tap.onToolStart("t1", "kb_access", { entryId: "E9", domain: "personal" });
     tap.onToolStart("t1", "kb_access", { sectionId: "S1", domain: "personal" });
-    tap.onToolStart("t1", "kb_access", { domain: "spot" });
+    tap.onToolStart("t1", "kb_access", { domain: "globex" });
     expect(emitted.map((e) => [e.verb, e.target!.kind, e.target!.id, e.target!.domain])).toEqual([
       ["kb-read", "kb-entry", "Ab12", "wolfpack"],
       ["kb-read", "domain", "wolfpack", "wolfpack"],
       ["kb-read", "kb-entry", "Zz", "wolfpack"],
       ["kb-read", "kb-entry", "E9", "personal"],
       ["kb-read", "kb-section", "S1", "personal"],
-      ["kb-read", "domain", "spot", "spot"],
+      ["kb-read", "domain", "globex", "globex"],
     ]);
   });
 
@@ -153,14 +153,14 @@ describe("ActivityTap", () => {
     const { tap, emitted } = setup();
     const kb = "/h/kb-mirror/domains/wolfpack";
     tap.onToolStart("c1", "guarded_bash", { command: `cat ${kb}/entries/X.md` });
-    tap.onToolStart("c1", "grep", { pattern: "graph", path: "/h/kb-mirror/domains/spot/entries" });
+    tap.onToolStart("c1", "grep", { pattern: "graph", path: "/h/kb-mirror/domains/globex/entries" });
     tap.onToolStart("c1", "find", { pattern: "*.md", path: "/h/kb-mirror/domains/personal" });
     tap.onToolStart("c1", "ls", { path: `${kb}/entries` });
     tap.onToolStart("c1", "grep", { pattern: "x", path: "/h/src" });
     tap.onToolStart("c1", "ls", {});
     expect(emitted.map((e) => [e.verb, e.actor.kind, e.target!.kind, e.target!.id, e.target!.domain])).toEqual([
       ["kb-read", "subagent", "kb-entry", "X", "wolfpack"],
-      ["kb-read", "subagent", "domain", "spot", "spot"],
+      ["kb-read", "subagent", "domain", "globex", "globex"],
       ["kb-read", "subagent", "domain", "personal", "personal"],
       ["kb-read", "subagent", "domain", "wolfpack", "wolfpack"],
     ]);
@@ -170,7 +170,7 @@ describe("ActivityTap", () => {
     const { tap, emitted } = setup();
     tap.onToolStart("t1", "task_note", { id: "work-wolfpack-AAA", note: "secret text" });
     tap.onToolStart("t1", "task_stage", { stage: "in_build" }); // defaults to the bound item
-    tap.onToolStart("t1", "task_done", { ids: ["work-wolfpack-B1", "work-spot-B2"] });
+    tap.onToolStart("t1", "task_done", { ids: ["work-wolfpack-B1", "work-globex-B2"] });
     tap.onToolStart("c1", "task_update", { id: "work-wolfpack-CCC" });
     tap.onToolStart("t1", "task_create", { title: "x" });
     tap.onToolStart("t1", "task_query", { current: true });
@@ -180,7 +180,7 @@ describe("ActivityTap", () => {
       ["work-touch", "thread", { kind: "work-item", id: "work-wolfpack-AAA", domain: "wolfpack" }],
       ["work-touch", "thread", { kind: "work-item", id: "work-wolfpack-abc", domain: "wolfpack" }],
       ["work-touch", "thread", { kind: "work-item", id: "work-wolfpack-B1", domain: "wolfpack" }],
-      ["work-touch", "thread", { kind: "work-item", id: "work-spot-B2", domain: "spot" }],
+      ["work-touch", "thread", { kind: "work-item", id: "work-globex-B2", domain: "globex" }],
       ["work-touch", "subagent", { kind: "work-item", id: "work-wolfpack-CCC", domain: "wolfpack" }],
     ]);
     expect(JSON.stringify(emitted)).not.toContain("secret text");

@@ -54,11 +54,6 @@ viz/
 .next/
 dist-release/
 
-# tracer --console output (screenshots)
-infra/tracer/out/
-
 # Desktop app runtime bundles (apps/desktop/scripts/build-runtime.mjs)
 /apps/desktop/runtime/
 
-# Real Ansible inventory (copy infra/inventory/hosts.example.yml to this path)
-infra/inventory/hosts.yml

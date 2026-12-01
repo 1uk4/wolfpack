@@ -3,7 +3,7 @@
  * Automatic updates after a stable release (work-wolfpack-qrU6cCO). Pull, not push: each host polls the stable manifest
  * (scripts/stable-manifest.mjs, published by release-stable.yml) on its own timer and updates itself.
  *
- * This file is the shared core (`runAutoUpdate`) plus the sfo-01 host CLI. The Mac side is scripts/auto-update-mac.mjs.
+ * This file is the shared core (`runAutoUpdate`) plus the my-hub host CLI. The Mac side is scripts/auto-update-mac.mjs.
  * It imports node builtins only, so setup copies it to the host as one file (deploy/auto-update/setup.sh).
  *
  * Rules (owner, binding):
@@ -24,20 +24,30 @@
  *   { schema, host, enabled, disabledReason?, lastCheck, result: ok|updated|failed|disabled|manifest-error, error?,
  *     units: { <id>: { component, current, target, state: idle|updating|updated|failed|disabled, code?, message?, startedAt?, finishedAt? } } }
  *
- * sfo-01 CLI (root; installed by deploy/auto-update/setup.sh, run by wolfpack-auto-update.timer):
+ * my-hub CLI (root; installed by deploy/auto-update/setup.sh, run by wolfpack-auto-update.timer):
  *   node auto-update.mjs run [--now] [--clear-failed]     --now: manual run (works without WOLFPACK_AUTO_UPDATE=1)
  *   node auto-update.mjs status                            print the status file
- * Env (/etc/wolfpack/auto-update.env): WOLFPACK_AUTO_UPDATE=1, WOLFPACK_AUTO_UPDATE_WOLVES="hal2 ...",
+ * Env (/etc/wolfpack/auto-update.env): WOLFPACK_AUTO_UPDATE=1, WOLFPACK_AUTO_UPDATE_WOLVES="<wolf-a> <wolf-b>",
  *   WOLFPACK_AUTO_UPDATE_UNITS (default "hubd workerd workerd-wolves wolfd console"), WOLFPACK_AUTO_UPDATE_STATE (/var/lib/wolfpack-auto-update),
- *   WOLFPACK_UPDATE_MANIFEST_URL (default: the GitHub stable manifest).
+ *   WOLFPACK_UPDATE_MANIFEST_URL (default: the GitHub stable manifest of WOLFPACK_UPDATE_REPO, owner/name, default 1uk4/wolfpack).
  */
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPO = "1uk4/wolfpack";
+/** The GitHub repo releases are read from: WOLFPACK_UPDATE_REPO (owner/name), else the default. A malformed value falls back and is logged. */
+export function resolveUpdateRepo(env = process.env, warn = (m) => console.error(m)) {
+	const v = env.WOLFPACK_UPDATE_REPO?.trim();
+	if (!v) return "1uk4/wolfpack";
+	if (/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(v) && !v.split("/").some((s) => s === "." || s === "..")) return v;
+	warn(`WOLFPACK_UPDATE_REPO="${v}" is not owner/name; using 1uk4/wolfpack`);
+	return "1uk4/wolfpack";
+}
+
+const REPO = resolveUpdateRepo();
 export const MANIFEST_URL = `https://github.com/${REPO}/releases/download/stable-manifest/stable.json`;
 export const MAIN_MANIFEST_URL = `https://github.com/${REPO}/releases/download/main-manifest/main.json`;
 
@@ -408,7 +418,7 @@ async function locked(o, now, log, base) {
  * reinstalls it; only a newer release (or --clear-failed) lifts the hold. `currentVersion(unit)` reads that version (after the swap it is
  * the `previous` release). Takes the run lock; returns false when another run holds it or the unit/version is unknown.
  */
-export function holdUnits({ statusFile, lockFile, units, component, currentVersion, host = "sfo-01", now = () => new Date() }) {
+export function holdUnits({ statusFile, lockFile, units, component, currentVersion, env = process.env, host = updateHost(env), now = () => new Date() }) {
 	const release = acquireLock(lockFile);
 	if (!release) return false;
 	try {
@@ -483,9 +493,9 @@ export function createReleaseVerifier({ assets, fetch: f = fetch, repo = REPO, t
 	};
 }
 
-// ---- sfo-01 wiring (UNVERIFIED until run on the host; see deploy/auto-update/RUNBOOK.md) ----
+// ---- my-hub wiring (UNVERIFIED until run on the host; see deploy/auto-update/RUNBOOK.md) ----
 
-/** Units on sfo-01, in update order. wolfd is one unit per wolf (`wolfd@<name>`). */
+/** Units on my-hub, in update order. wolfd is one unit per wolf (`wolfd@<name>`). */
 function sfoUnits(env) {
 	const names = (env.WOLFPACK_AUTO_UPDATE_UNITS || "hubd workerd workerd-wolves wolfd console").split(/[\s,]+/).filter(Boolean);
 	const wolves = (env.WOLFPACK_AUTO_UPDATE_WOLVES || "").split(/[\s,]+/).filter((w) => /^[a-z0-9][a-z0-9-]{0,26}$/.test(w));
@@ -522,7 +532,7 @@ const sameRelease = (a, b) => {
 	return !!x && !!y && cmp(x, y) === 0;
 };
 
-/** Real deps on sfo-01: deploy-release.sh does download + sha256 + install (+ its existing swap-back); the probe reads /healthz. */
+/** Real deps on my-hub: deploy-release.sh does download + sha256 + install (+ its existing swap-back); the probe reads /healthz. */
 export function sfoDeps(env, { dir = path.dirname(fileURLToPath(import.meta.url)), log = console.log, channel = "stable" } = {}) {
 	const assets = JSON.parse(fs.readFileSync(fs.existsSync(path.join(dir, "release-components.json")) ? path.join(dir, "release-components.json") : path.join(dir, "../scripts/release-components.json"), "utf8"));
 	const manifestUrl = env.WOLFPACK_UPDATE_MANIFEST_URL?.trim() || (channel === "main" ? MAIN_MANIFEST_URL : MANIFEST_URL);
@@ -588,6 +598,11 @@ export function systemdTimerEnabled(r) {
 	return null;
 }
 
+/** The name this host goes by in the status file: WOLFPACK_AUTO_UPDATE_HOST, else the short OS hostname. */
+export function updateHost(env = process.env) {
+	return env.WOLFPACK_AUTO_UPDATE_HOST?.trim() || os.hostname().split(".")[0].toLowerCase();
+}
+
 export function exitCodeFor(result, manual) {
 	if (result === "failed" || result === "manifest-error") return 1;
 	if (manual && result === "disabled") return 3;
@@ -611,7 +626,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
 		const sub = readSubscription(paths.subscriptionFile) ?? { channel: "stable", mode: undefined };
 		const oi = flags.indexOf("--only");
 		const { result } = await runAutoUpdate({
-			host: env.WOLFPACK_AUTO_UPDATE_HOST || "sfo-01",
+			host: updateHost(env),
 			units: sfoUnits(env),
 			...paths,
 			enabled: env.WOLFPACK_AUTO_UPDATE === "1",

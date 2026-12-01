@@ -69,6 +69,11 @@ export interface CliConfig {
   tests?: { slots?: number; workersPerRun?: number };
   /** Extra directories searched for helper binaries (tailscale, …) and put on launchd PATH. */
   binDirs?: string[];
+  /** `wolfpack release` settings. */
+  release?: {
+    /** Default --ref for `release publish` (default "wolf/1uk4"). */
+    publishRef?: string;
+  };
 }
 
 export interface OwnerConfig {
@@ -112,6 +117,7 @@ export function loadConfig(): CliConfig {
       owner: parsed.owner,
       remote: parsed.remote,
       binDirs: parsed.binDirs,
+      release: parsed.release,
       kbBase: parsed.kbBase,
       tests: parsed.tests,
     };

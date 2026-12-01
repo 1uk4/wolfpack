@@ -163,8 +163,31 @@ function buildStatus({ home, dir, git }) {
 const isWorkerCopy = (dir) => /--[A-Za-z0-9_-]+-[0-9a-f]{8}$/.test(path.basename(dir));
 const workerName = (dir) => /--(.+)-[0-9a-f]{8}$/.exec(path.basename(dir))?.[1];
 
+/**
+ * Refs a worktree counts as merged into: origin's default branch (else `stable`), every local `wolf/*` branch (wolfpack's
+ * home-branch convention), plus the comma list in WOLFPACK_PREVIEW_MERGED_INTO. Pure: the git-derived lists come in as
+ * `{originBranch, wolfBranches}`. Env, not config: this script is standalone and does not read ~/.wolfpack/config.yaml.
+ */
+export function mergedIntoRefs(env = process.env, { originBranch, wolfBranches = [] } = {}) {
+	const extra = (env.WOLFPACK_PREVIEW_MERGED_INTO ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+	return [...new Set([originBranch || "stable", ...wolfBranches, ...extra])];
+}
+
+/** The git-derived inputs of mergedIntoRefs, read from the repo at `cwd`. */
+function integrationBranches(cwd, git) {
+	let originBranch;
+	try {
+		originBranch = git(cwd, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").replace(/^origin\//, "") || undefined;
+	} catch {} // no origin, or origin/HEAD not set
+	let wolfBranches = [];
+	try {
+		wolfBranches = git(cwd, "for-each-ref", "--format=%(refname:short)", "refs/heads/wolf/").split("\n").map((s) => s.trim()).filter(Boolean);
+	} catch {}
+	return { originBranch, wolfBranches };
+}
+
 /** Raw facts per worktree, newest information first is not assumed: [{dir, branch, status, dirty, commitTime, merged, main, worker}]. */
-export function collectWorktrees({ home, cwd, git, mergedInto = ["wolf/1uk4", "stable"] }) {
+export function collectWorktrees({ home, cwd, git, mergedInto = mergedIntoRefs(process.env, integrationBranches(cwd, git)) }) {
 	return listWorktrees(cwd, git).map((w, i) => {
 		const has = (ref) => {
 			try {

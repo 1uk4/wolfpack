@@ -1,9 +1,9 @@
 /**
  * Path resolution — the three storage tiers.
  *
- *   kbBase   — Dewey writes; read-only mirror to wolves via `workerd` kb-sync (from hubd)
+ *   kbBase   — the librarian writes; read-only mirror to wolves via `workerd` kb-sync (from hubd)
  *   opsRoot  — per-wolf lanes (inbox/receipts/rejected), carried by the hub link, not Syncthing
- *   denLocal — Dewey-local, never synced (ledger/vectors/clusters) — Dewey's brain
+ *   denLocal — the librarian-local, never synced (ledger/vectors/clusters) — the librarian's brain
  */
 import { join } from "node:path";
 import { safeSegment } from "./safe-path.js";
@@ -13,7 +13,7 @@ export interface KbRoots {
   kbBase: string;
   /** librarian-ops — message channels. */
   opsRoot: string;
-  /** Dewey-local working state (under $WOLF_DEN/kb). Librarian only. */
+  /** The librarian-local working state (under $WOLF_DEN/kb). Librarian only. */
   denLocal: string;
 }
 
@@ -32,7 +32,7 @@ export const domainIndex = (r: KbRoots, domain: string) =>
   join(r.kbBase, "domains", domain, "INDEX.md");
 export const domainDigest = (r: KbRoots, domain: string) =>
   join(r.kbBase, "domains", domain, "_digest.json");
-/** Quarantine for contributions that fit no declared domain. Dewey-only; never
+/** Quarantine for contributions that fit no declared domain. The librarian-only; never
  *  inside a domain folder, so it is never mirrored to any wolf. */
 export const unclassifiedDir = (r: KbRoots) => join(r.kbBase, "_unclassified");
 /** Per-domain topic registry. Lives INSIDE the domain folder so it is distributed
@@ -50,7 +50,7 @@ export const receiptsDir = (r: KbRoots, wolf: string) =>
 export const parkedDir = (r: KbRoots, wolf: string) =>
   join(r.opsRoot, "parked", safeSegment(wolf, "wolf name"));
 
-// ── den-local (Dewey's brain, never synced) ─────────────────────────────────
+// ── den-local (The librarian's brain, never synced) ─────────────────────────────────
 export const ledgerFile = (r: KbRoots) =>
   join(r.denLocal, "ledger", "events.jsonl");
 export const workLedgerFile = (r: KbRoots) =>

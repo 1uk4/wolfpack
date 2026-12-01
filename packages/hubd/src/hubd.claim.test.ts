@@ -28,7 +28,7 @@ async function setup() {
   const seeded = seedFixture(dir);
   const roots = hubRoots(dir);
   const mk = (kind: "task" | "feature" | "idea", extra: Record<string, unknown> = {}) =>
-    createWork(roots, { kind, domain: FIXTURE_DOMAIN, title: `${kind} x`, assignee: "1uk4", successCriteria: "ok", ...extra } as never).id as string;
+    createWork(roots, { kind, domain: FIXTURE_DOMAIN, title: `${kind} x`, assignee: "howler", successCriteria: "ok", ...extra } as never).id as string;
   const hub = await createHubServer({ dataDir: dir });
   servers.push(hub);
   const cast = await wolfCast(hub, ["w1", "w2", "wolf-a", "wolf-b"], FIXTURE_DOMAIN);
@@ -89,7 +89,7 @@ describe("hub claim", () => {
     const planned = s.mk("task");
     expect((await s.claim(planned, as("w1"))).status).toBe(400);
     const init = s.mk("task");
-    const loose = createWork(s.roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "loose", assignee: "1uk4", successCriteria: "ok" }).id as string;
+    const loose = createWork(s.roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "loose", assignee: "howler", successCriteria: "ok" }).id as string;
     stageWork(s.roots, loose, "approved");
     expect(loadWorkState(s.roots).get(loose as never)!.partOf).toBeTruthy();
     expect((await s.claim(loose, as("w1"))).status).toBe(200);
@@ -108,7 +108,7 @@ describe("hub claim", () => {
     expect(item.boundBy).toBeNull();
     expect(item.stage).toBe("in_build");
     expect((await s.claim(id, as("w2"))).status).toBe(200);
-    expect((await s.unclaim(id, as("1uk4", "operator"))).status).toBe(200);
+    expect((await s.unclaim(id, as("howler", "operator"))).status).toBe(200);
     expect(loadWorkState(s.roots).get(id as never)!.boundBy).toBeNull();
   });
 
@@ -123,7 +123,7 @@ describe("hub claim", () => {
       expect((await post(`/v1/work/${id}/unclaim`, as("w1"), wolf)).status).toBe(403);
     }
     expect(loadWorkState(s.roots).get(id as never)!.boundBy ?? null).toBeNull();
-    expect((await s.claim(id, as("1uk4", "operator"))).status).toBe(200);
+    expect((await s.claim(id, as("howler", "operator"))).status).toBe(200);
     expect(loadWorkState(s.roots).get(id as never)!.boundBy).toBe("owner");
   });
 
@@ -234,7 +234,7 @@ describe("hub claim", () => {
     const r = await s.claim(id, as("wolf-b"));
     expect(r.status).toBe(409);
     expect(((await r.json()) as { details: { holder: string } }).details.holder).toBe("wolf-a");
-    expect((await s.unclaim(id, as("1uk4", "operator"))).status).toBe(200);
+    expect((await s.unclaim(id, as("howler", "operator"))).status).toBe(200);
     expect(loadWorkState(s.roots).get(id as never)!.boundBy).toBeNull();
     expect((await s.claim(id, as("wolf-b"))).status).toBe(200);
   });

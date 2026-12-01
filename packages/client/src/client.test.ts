@@ -18,7 +18,7 @@ describe("MockConsoleClient ↔ @wolfpack/protocol", () => {
     for (const e of events) {
       const parsed = parseThreadEvent(e);
       expect(parsed.kind).toBe("event");
-      expect(e.actor).toEqual({ id: "1uk4", kind: "wolf" });
+      expect(e.actor).toEqual({ id: "howler", kind: "wolf" });
     }
   });
 });
@@ -26,15 +26,15 @@ describe("MockConsoleClient ↔ @wolfpack/protocol", () => {
 describe("MockConsoleClient work fixtures ↔ protocol schemas", () => {
   it("listWork and getWorkRecord answer schema-valid fixtures", async () => {
     const c = new MockConsoleClient({ delayMs: 1 });
-    const list = await c.listWork!("1uk4", { domain: "wolfpack" });
+    const list = await c.listWork!("howler", { domain: "wolfpack" });
     expect(ROUTES.listWork.response.schema.parse(list)).toEqual(list);
     expect(list.items.map((i) => i.id)).not.toContain("work-wolfpack-old0001"); // graduated: hidden by default
-    expect((await c.listWork!("1uk4", { domain: "wolfpack", graduated: true })).items.map((i) => i.id)).toContain("work-wolfpack-old0001");
-    expect((await c.listWork!("1uk4", { domain: "nope" })).items).toEqual([]);
-    const rec = await c.getWorkRecord!("1uk4", "work-wolfpack-feat001");
+    expect((await c.listWork!("howler", { domain: "wolfpack", graduated: true })).items.map((i) => i.id)).toContain("work-wolfpack-old0001");
+    expect((await c.listWork!("howler", { domain: "nope" })).items).toEqual([]);
+    const rec = await c.getWorkRecord!("howler", "work-wolfpack-feat001");
     expect(ROUTES.getWorkRecord.response.schema.parse(rec)).toEqual(rec);
     expect(rec.children).toHaveLength(2);
-    await expect(c.getWorkRecord!("1uk4", "work-wolfpack-zzzzzzz")).rejects.toThrow();
+    await expect(c.getWorkRecord!("howler", "work-wolfpack-zzzzzzz")).rejects.toThrow();
   });
 });
 

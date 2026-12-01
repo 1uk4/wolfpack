@@ -8,7 +8,7 @@ import { LIVE_TUNING } from "../../components/graph/live/live-tuning.ts";
 describe("memory items orbit Home on the inner ring", () => {
 	it("a flight's slot lies between the Home disc and the wolves' rest orbit", () => {
 		const home = { x: 100, y: 50 };
-		const f = { id: "f", wolf: "hal", stage: "hold", slot: 2, at: 0, endAt: 1 } as never;
+		const f = { id: "f", wolf: "alpha", stage: "hold", slot: 2, at: 0, endAt: 1 } as never;
 		const p = flightPos(f, home, home, null, 0, 1, true, 1);
 		const r = Math.hypot(p.x - home.x, p.y - home.y);
 		assert.ok(Math.abs(r - 40) < 1e-6, `radius ${r}`);
@@ -17,7 +17,7 @@ describe("memory items orbit Home on the inner ring", () => {
 });
 
 describe("a promoted item keeps its place on the ring", () => {
-	const ev = (verb: string, detail: object): ActivityEvent => ({ v: 1, id: `e-${verb}-${Math.random()}`, pack: "p", ts: 0, ttlMs: 60_000, actor: { kind: "wolf", wolf: "hal" }, verb, target: verb === "memory-promote" ? { kind: "domain", id: "d" } : undefined, detail }) as unknown as ActivityEvent;
+	const ev = (verb: string, detail: object): ActivityEvent => ({ v: 1, id: `e-${verb}-${Math.random()}`, pack: "p", ts: 0, ttlMs: 60_000, actor: { kind: "wolf", wolf: "alpha" }, verb, target: verb === "memory-promote" ? { kind: "domain", id: "d" } : undefined, detail }) as unknown as ActivityEvent;
 	const home = { x: 0, y: 0 };
 	const wolf = { x: 200, y: 0 };
 	it("the flight is where its topic dot was at the promote, not back at the wolf", () => {
@@ -54,7 +54,7 @@ describe("a memory item travels from its wolf to the ring", () => {
 });
 
 describe("the filing flight leaves Home, or the screen edge nearest it when Home is off screen", () => {
-	const flight = { id: "f", wolf: "hal", stage: "place", slot: 2, at: 0, endAt: 1000 } as never;
+	const flight = { id: "f", wolf: "alpha", stage: "place", slot: 2, at: 0, endAt: 1000 } as never;
 	it("starts the place leg at the nearest edge of the view, and at Home's ring when Home is in view", () => {
 		const home = { x: -500, y: 0 };
 		const target = { x: 200, y: 0 };

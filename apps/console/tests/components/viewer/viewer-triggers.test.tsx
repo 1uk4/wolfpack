@@ -31,7 +31,7 @@ const { dataStore } = await import("../../../src/core/data-store.ts");
 const { FakeNav, navLog } = await import("../../helpers/fake-nav.tsx");
 
 const ID = "work-wolfpack-cEg92qS";
-const stack = () => getViewerState("hal", "t1").stack.map((d) => `${d.kind}:${d.id}`);
+const stack = () => getViewerState("alpha", "t1").stack.map((d) => `${d.kind}:${d.id}`);
 let root: Root | null = null;
 const q = (s: string) => document.querySelector(s) as HTMLElement | null;
 const ev = (type: string, init: Record<string, unknown> = {}) => Object.assign(new dom.window.Event(type, { bubbles: true, cancelable: true }), { button: 0, ...init });
@@ -41,7 +41,7 @@ async function mount(node: React.ReactNode) {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => root!.render(<FakeNav start="/wolf/hal/thread/t1">{node}</FakeNav>));
+	await act(async () => root!.render(<FakeNav start="/wolf/alpha/thread/t1">{node}</FakeNav>));
 }
 beforeEach(() => {
 	mem.clear();
@@ -50,7 +50,7 @@ beforeEach(() => {
 	dataStore.clear();
 	(globalThis as Record<string, unknown>).fetch = async (url: string) =>
 		String(url) === "/api/wolves"
-			? Response.json({ wolves: [{ id: "1", name: "hal", host: "h", status: "online", librarian: true }] })
+			? Response.json({ wolves: [{ id: "1", name: "alpha", host: "h", status: "online", librarian: true }] })
 			: String(url).includes(`/work/${ID}/record`)
 				? Response.json({ id: ID, title: "T", kind: "task", stage: "building", domain: "wolfpack", plan: "", record: "" })
 				: Response.json({ error: "nope" }, { status: 404 });
@@ -63,7 +63,7 @@ afterEach(async () => {
 
 describe("viewer triggers on the thread page", () => {
 	it("clicking a work chip opens the viewer on the item and leaves the hover card closed", async () => {
-		await mount(<ViewerProvider wolf="hal" threadId="t1"><WorkIdChip id={ID} /></ViewerProvider>);
+		await mount(<ViewerProvider wolf="alpha" threadId="t1"><WorkIdChip id={ID} /></ViewerProvider>);
 		await act(async () => void q("[data-work-id]")!.dispatchEvent(ev("click")));
 		await flush();
 		assert.deepEqual(stack(), [`work:${ID}`]);
@@ -71,7 +71,7 @@ describe("viewer triggers on the thread page", () => {
 	});
 
 	it("the hover card's Open opens the viewer instead of navigating", async () => {
-		await mount(<ViewerProvider wolf="hal" threadId="t1"><WorkIdChip id={ID} /></ViewerProvider>);
+		await mount(<ViewerProvider wolf="alpha" threadId="t1"><WorkIdChip id={ID} /></ViewerProvider>);
 		await act(async () => void q("[data-work-id]")!.dispatchEvent(ev("keydown", { key: "Enter" })));
 		await flush();
 		await act(async () => void q('[data-testid="work-card-work"]')!.dispatchEvent(ev("click")));
@@ -81,7 +81,7 @@ describe("viewer triggers on the thread page", () => {
 
 	it("a KB entry link in a message opens the viewer and does not navigate; modified clicks are left alone", async () => {
 		await mount(
-			<ViewerProvider wolf="hal" threadId="t1">
+			<ViewerProvider wolf="alpha" threadId="t1">
 				<MessageResponse mode="static">{"See [the entry](/kb/entry/e9) and [other](/kb/entry/e8)."}</MessageResponse>
 			</ViewerProvider>,
 		);

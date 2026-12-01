@@ -120,7 +120,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
           body: body === undefined ? undefined : JSON.stringify(body),
         });
       const create = async (extra: Record<string, unknown> = {}) => {
-        const res = await send("POST", buildPath("hubCreateWork"), { kind: "task", domain: options.domain, title: "Suite task", assignee: "1uk4", ...extra });
+        const res = await send("POST", buildPath("hubCreateWork"), { kind: "task", domain: options.domain, title: "Suite task", assignee: "howler", ...extra });
         expect(res.status).toBe(201);
         return ROUTES.hubCreateWork.response.schema.parse(await res.json()) as { id: string; item: { title: string } };
       };
@@ -167,7 +167,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       });
 
       it("a placement violation is rejected (invalid_request) and an unadvanceable stage is not_ready", async () => {
-        await expectError(await send("POST", buildPath("hubCreateWork"), { kind: "initiative", domain: options.domain, title: "x", assignee: "1uk4", partOf: options.record().id }), "invalid_request");
+        await expectError(await send("POST", buildPath("hubCreateWork"), { kind: "initiative", domain: options.domain, title: "x", assignee: "howler", partOf: options.record().id }), "invalid_request");
         const c = await create(); // no success criteria
         await expectError(await send("PATCH", buildPath("hubPatchWork", { id: c.id }), { stage: "in_build" }), "not_ready");
         await expectError(await send("PATCH", buildPath("hubPatchWork", { id: "work-nope-zzzzzzz" }), { note: "x" }), "not_found");
@@ -305,7 +305,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         const res = await fetch(baseUrl() + buildPath("hubCreateWork"), {
           method: "POST",
           headers: { "Content-Type": "application/json", ...op },
-          body: JSON.stringify({ kind: "task", domain: options.domain, title: "Events task", assignee: "1uk4" }),
+          body: JSON.stringify({ kind: "task", domain: options.domain, title: "Events task", assignee: "howler" }),
         });
         expect(res.status).toBe(201);
         return ((await res.json()) as { id: string }).id;
@@ -398,7 +398,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       });
 
       it("a forged X-Wolfpack-Actor with a valid token is ignored: the token's identity wins", async () => {
-        const forged = { "X-Wolfpack-Actor": JSON.stringify({ id: "1uk4", kind: "operator" }) };
+        const forged = { "X-Wolfpack-Actor": JSON.stringify({ id: "howler", kind: "operator" }) };
         const body = { changes: [{ op: "create", domain: options.domain, path: "INDEX.md", content: "x", contentHash: "sha256:" + createHash("sha256").update("x").digest("hex"), prevHash: null }] };
         const res = await fetch(baseUrl() + buildPath("hubKbCommit"), { method: "POST", headers: { "Content-Type": "application/json", ...options.wolf, ...forged }, body: JSON.stringify(body) });
         await expectError(res, "forbidden"); // still the wolf, not the operator it claims to be

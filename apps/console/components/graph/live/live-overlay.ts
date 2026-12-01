@@ -571,7 +571,7 @@ export class LiveOverlay {
 			const w = s.wolves[name]!;
 			let meta = this.wolfMeta.get(w.name);
 			if (!meta || meta.w !== w) {
-				meta = { w, dom: homeDomainOf(w, w.name), ang: (this.hashOf(w.name) % 360) * (Math.PI / 180) };
+				meta = { w, dom: homeDomainOf(w), ang: (this.hashOf(w.name) % 360) * (Math.PI / 180) };
 				this.wolfMeta.set(w.name, meta);
 			}
 			let b = this.bodies.get(w.name);

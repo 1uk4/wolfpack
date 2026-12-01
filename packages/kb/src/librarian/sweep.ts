@@ -34,8 +34,13 @@ import { createOracles } from "./oracles.js";
 import { survivorOf } from "./alias.js";
 import { lookupAlias, applyAliasRoute, aliasClaim, claimHashes } from "./sweep-alias.js";
 import { maxMergeTargetCharsFor, mergeSizeLimit, exemptFromSizeGuard, notifyKeptOversize, shouldRoutePlacement } from "./sweep-size.js";
-import { exceedsSplitAbove, notifySplitDue, replaceMisfits, type OversizeSection, type SplitDueHook } from "./sweep-replace.js";
-import { splitThresholdFor } from "./tree-rules.js";
+import { replaceMisfits, type SplitDueHook } from "./sweep-replace.js";
+import { settleBacklog } from "./sweep-backlog.js";
+import type { TreeRules } from "./tree-rules.js";
+import { engineNamer, type Namer } from "./rebuild.js";
+import { enginePartitioner, fileSplitCache, type Partitioner, type SplitCache } from "./llm-split.js";
+import { splitOneSection } from "./sweep-split.js";
+import { ancestorRepairEnabled, repairAncestorsAfterSweep } from "./sweep-ancestors.js";
 import { produceEntry, produceVerbatim, type ProduceEntryInput } from "./produce.js";
 import { type VerbatimResult } from "./produce-verbatim.js";
 import { historyChildIdOf, withDetail, writeHistoryChild } from "./history-child.js";
@@ -51,7 +56,7 @@ import {
   quarantine,
 } from "./commit.js";
 import { renderDomainIndex, renderDomainDigest, readDeclaredDomains, describeGateSource, isDeclared } from "./domains.js";
-import { readSections, writeSections } from "./sections.js";
+import { readSections, writeSections, ensureEntryIds, applyPlacedEvents, reconcileEntryIds } from "./sections.js";
 import { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.js";
 import { withBudget, BudgetExceeded, recordFailure, recordOverrun, clearAttempts, park } from "./park.js";
 import { classifyError, shouldParkNow, backoffRemainingMs, noteInfraFailure, noteSweepSuccess, type Alert } from "./backoff.js";
@@ -69,7 +74,6 @@ import {
 } from "../schema/knowledge.js";
 import type { Engine } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
-import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 import type { Timings } from "./timings.js";
 
 /** Sections of a domain, closest centroid first. */
@@ -109,6 +113,8 @@ export interface SweepContext {
   lane?: string;
   /** Where the sweep's writes go (default: straight to disk; see sweep-writer.ts). */
   writer?: SweepWriter;
+  /** An empty or all-duplicate inbox still advances the split backlog (default true; the tick passes false for wolf-side sweeps). */
+  idleBacklog?: boolean;
   /** The tick's once-per-tick ledger read (memoized by the caller, so vectors and sweep parse the file once). Default: read it. */
   readLog?: () => KbEvent[] | Promise<KbEvent[]>;
   /** Step timings for the tick's one log line (see timings.ts). */
@@ -117,6 +123,13 @@ export interface SweepContext {
   onSplitDue?: SplitDueHook;
   /** Re-placement of misfit entries (replaceMisfits): default TRUE = only log the planned moves; false writes them. */
   replaceDryRun?: boolean;
+  /** Split rule inputs (default: the rebuild's). The partitioner proposes groups, the namer names the new sections (default: the engine). Test seams. */
+  partitioner?: Partitioner;
+  namer?: Namer;
+  splitCache?: SplitCache;
+  splitRules?: TreeRules;
+  /** Clock (ms) for the split-failure expiry; tests inject it. */
+  now?: () => number;
 }
 
 /** One contribution the sweep could not commit, with a human-readable reason. */
@@ -359,38 +372,6 @@ export function emptyResult(): SweepResult {
   };
 }
 
-/**
- * Parents (sections with children) whose DIRECT entries outgrew the split threshold, across ALL domains with a tree. The
- * stay-in-parent rule keeps leftovers there and the sweep never reorganises, so this is the signal a rebuild is due.
- * Called once per sweep. Grouped entries follow their holder and are not counted.
- */
-export async function oversizedParents(roots: KbRoots, sections: Section[], timings?: Timings): Promise<OversizeSection[]> {
-  let seen = 0;
-  const out: OversizeSection[] = [];
-  for (const domain of new Set(sections.map((s) => String(s.domain)))) {
-    const withKids = new Set(sections.filter((s) => String(s.domain) === domain && s.parent).map((s) => String(s.parent)));
-    if (!withKids.size) continue;
-    const counts = new Map<string, number>();
-    let domainSize = 0; // ungrouped entries: the split threshold scales with the domain (splitThresholdFor)
-    const dir = join(roots.kbBase, "domains", domain, "entries");
-    if (!existsSync(dir)) continue;
-    for (const f of listEntryFiles(dir)) {
-      if (f.startsWith(".")) continue;
-      if (seen++ % 25 === 24) await new Promise<void>((r) => setImmediate(r)); // read-only: let the hub's loop run
-      let e;
-      const t0 = performance.now();
-      try { e = readEntryCached(join(dir, f)); } catch { continue; } finally { timings?.add("oversized", performance.now() - t0); }
-      if (!e || e.group()) continue;
-      domainSize++;
-      const sec = String(e.fields.section ?? "");
-      if (sec && withKids.has(sec)) counts.set(sec, (counts.get(sec) ?? 0) + 1);
-    }
-    const threshold = splitThresholdFor(domainSize);
-    for (const [id, n] of [...counts].sort()) if (exceedsSplitAbove(n, threshold)) out.push({ id, domain, count: n, threshold });
-  }
-  return out;
-}
-
 async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   const { engine, roots } = ctx;
   const lane = ctx.lane ?? DEFAULT_LANE;
@@ -403,14 +384,87 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   }
   const budgetMs = ctx.budgetMs ?? SWEEP.runBudgetMs;
 
+  // Backlog step (sweep-backlog.ts): split ONE oversized section per tick. A settled KB costs a few stat() calls.
+  // `own` = the caller's in-memory tree and extra vectors (the placement path); the idle path reads them itself.
+  const backlog = async (own?: { sections: Section[]; vectors: EntryVector[]; extra: EntryVector[]; landings: Array<{ domain: string; sectionId: string }> }): Promise<{ sections?: Section[]; splitDomain?: string }> => {
+    if (ctx.signal?.aborted) return {};
+    try {
+      return await settleBacklog({
+        roots, sections: own?.sections, rules: ctx.splitRules, notify: ctx.notify, onSplitDue: ctx.onSplitDue, now: ctx.now,
+        landings: own?.landings, extraVectors: own?.extra,
+        readSections: () => readSections(roots),
+        makeDeps: async () => ({
+          roots, writer: w, vectors: own?.vectors ?? await ctx.loadEntryVectors(), rules: ctx.splitRules,
+          namer: ctx.namer ?? engineNamer(ctx.engine), partitioner: ctx.partitioner ?? enginePartitioner(ctx.engine),
+          cache: ctx.splitCache ?? fileSplitCache(join(roots.denLocal, "split-cache.json")), notify: ctx.notify,
+        }),
+      });
+    } catch (err) {
+      // An idle tick (nothing placed) has nothing to lose: an infra error goes to the tick, which backs off. After a placement it is
+      // skipped, so the committed item is still reported.
+      if (!own && classifyError(err) === "infra") throw err;
+      ctx.notify?.(`sweep: backlog step failed (skipped): ${cleanError(err)}`);
+      return {};
+    }
+  };
+  // An empty (or all-duplicate) inbox still advances the backlog; a split is rendered and committed here.
+  const idleBacklog = async (): Promise<SweepResult> => {
+    // Heal first: an idle hub never reaches the tick-start reconcile below, so entryIds would stay unwritten on a quiet KB.
+    // Writes only when something disagreed (the ~1 MB snapshot is not rewritten on a healthy tree), through the writer's merged (locked) write.
+    try {
+      const tree = readSections(roots);
+      const domains = new Set(tree.map((s) => String(s.domain)));
+      if (tree.length && reconcileEntryIds(roots, tree, domains) > 0) {
+        await w.writeSectionsMerged(roots, tree, domains);
+        ctx.notify?.("sweep: idle tick re-derived entryIds from the section lines");
+      }
+    } catch (err) {
+      ctx.notify?.(`sweep: idle membership heal failed (next tick retries): ${cleanError(err)}`);
+    }
+    if (ctx.idleBacklog === false) return emptyResult();
+    const r = await backlog();
+    if (r.splitDomain) {
+      try {
+        await w.renderDomain(roots, r.splitDomain);
+        await w.gitCommit(roots, `sweep: split ${r.splitDomain}`);
+      } catch (err) {
+        ctx.notify?.(`sweep: backlog render/commit failed (next tick or reorg re-renders): ${cleanError(err)}`);
+      }
+      return { ...emptyResult(), touchedDomains: [r.splitDomain] };
+    }
+    return emptyResult();
+  };
+
   // One contribution per run, oldest first. The timer fires every minute, so the
   // next one is picked up within a minute. An empty inbox returns here: no
   // embedder, no ledger read, no LLM call, no writes, no log line.
   // A commit intent left by a crash between "entry live" and "ledger appended" is finished (or dropped) first.
   // If this replay's append throws, the intent is kept and the error propagates: the tick is BLOCKED (nothing is drained or routed)
   // until the ledger append works again, because routing on with an unrecorded live entry is what makes a twin entry.
+  // Placements the tick records are applied to the in-memory tree as entryIds (flushPlaced), which the tick's one sections write persists.
+  const placedPending: KbEvent[] = [];
+  const append = async (events: KbEvent[]) => {
+    await w.appendLedger(roots, events);
+    for (const e of events) if (e.t === "entry_placed") placedPending.push(e);
+  };
   try {
-    await replayIntent(roots, { append: (e) => w.appendLedger(roots, e), notify: ctx.notify });
+    // The first replay runs before the tree is loaded and may end the tick early: its placements are written to _sections.json now.
+    await replayIntent(roots, {
+      append: async (e) => {
+        await append(e);
+        const placed = placedPending.splice(0);
+        const tree = placed.length ? readSections(roots) : [];
+        if (tree.length) {
+          // the entry's section: line landed before this append, so the same self-heal as the tick start applies: re-derive from the lines for the domains placed into
+          ensureEntryIds(roots, tree);
+          const into = new Set(placed.flatMap((e) => (e.t === "entry_placed" ? [String(tree.find((s) => String(s.id) === e.sectionId)?.domain ?? "")] : [])).filter(Boolean));
+          // merged locked write: reconciles the placed-into domains and takes every other domain's entryIds from the file as it is now,
+          // so a commit landing since the read above survives
+          await w.writeSectionsMerged(roots, tree, into);
+        }
+      },
+      notify: ctx.notify,
+    });
   } catch (err) {
     ctx.notify?.(`sweep: BLOCKED: could not replay the pending commit intent (pending-commit.json is kept; the next tick retries): ${cleanError(err)}`);
     throw err;
@@ -418,7 +472,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   const pending = drainInbox(roots, { lane }).sort((a, b) =>
     (a.submitted || "").localeCompare(b.submitted || "")
   );
-  if (pending.length === 0) return emptyResult();
+  if (pending.length === 0) return idleBacklog();
 
   // An outage backoff is in force: skip the tick (the CLI path is a new process
   // each minute, so the state lives in KB_OPS).
@@ -440,7 +494,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   const seen = seenHashes(log);
   for (const dup of pending.filter((c) => seen.has(c.contentHash))) await w.markProcessed(dup);
   const unseen = pending.filter((c) => !seen.has(c.contentHash));
-  if (unseen.length === 0) return emptyResult();
+  if (unseen.length === 0) return idleBacklog();
 
   const embedder = ctx.getEmbedder?.() ?? createEmbedder(roots);
   let reg = foldRegistry(log); // deterministic identity: (wolf, den topic) -> entry
@@ -456,10 +510,11 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   }
   // Section tree, folded from the ledger / _sections.json.
   let sections: Section[] = timed("sections", () => readSections(roots));
-  {
-    const big = await oversizedParents(roots, sections, T);
-    void notifySplitDue(ctx.notify, big, ctx.onSplitDue);
-  }
+  // Self-heal at tick start: a previous tick that died after placing (before its tree write), a rollback to a writer that ignored entryIds
+  // and a file from before flat entries all leave entryIds off the section lines. One stat-cached scan of every domain in the tree.
+  const healed = timed("membership", () => reconcileEntryIds(roots, sections, sections.map((s) => String(s.domain))));
+  if (healed > 0) ctx.notify?.(`sweep: entryIds disagreed with the section lines in ${healed} section(s); re-derived from the entries`);
+  const flushPlaced = () => { applyPlacedEvents(sections, placedPending.splice(0)); };
 
   const batch: KbEvent[] = [];
   const result = emptyResult();
@@ -467,6 +522,8 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   const declared = readDeclaredDomains(roots);
   ctx.notify?.(`sweep: domain gate source: ${describeGateSource(roots)}`);
   const touchedDomains = new Set<string>();
+  const landings: Array<{ domain: string; sectionId: string; vector: EntryVector }> = []; // where this tick's entries landed
+  const placedLeaves = new Map<string, Set<string>>(); // domain → sections entries were committed into this run (ancestor repair)
 
   // ── RELATION RESOLVER (first-cut) ──────────────────────────────────────────
   // Drops all proposed relation hints (returns null) → relations[] starts empty.
@@ -941,7 +998,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       // Anchor History fold: the child is written first; if that fails the parent keeps its History (no dangling pointer).
       if (historyChild) {
         try {
-          await w.appendLedger(roots, writeHistoryChild(roots, { parentId: entry.id, domain, section: entry.section, placement: entry.placement, date: entry.updated, ...historyChild }));
+          await append(writeHistoryChild(roots, { parentId: entry.id, domain, section: entry.section, placement: entry.placement, date: entry.updated, ...historyChild }));
         } catch (err) {
           entry = withDetail(entry, fullDetail ?? entry.detail, !existingMarkdown || !historyChildIdOf(existingMarkdown));
           ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → History fold of ${entry.id} not written, kept in place: ${cleanError(err)}`);
@@ -1006,7 +1063,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
 
       // The entry is live: record it in the ledger BEFORE anything else, so a
       // crash can't leave a live entry with no ledger record.
-      await w.appendLedger(roots, batch);
+      await append(batch);
       clearIntent(roots);
       intentOwn = undefined;
       decided = true;
@@ -1014,6 +1071,8 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       log.push(...batch);
       batch.length = 0;
       touchedDomains.add(domain);
+      landings.push({ domain, sectionId: String(sectionId), vector: { entryId: entry.id, canonicalId: entry.id, domain, vector: vec } as EntryVector });
+      if (!unchanged) { const set = placedLeaves.get(domain) ?? new Set<string>(); set.add(String(entry.section)); placedLeaves.set(domain, set); }
 
       // The holder's Delivered list follows its group, whichever side was written last.
       if (!unchanged && (c.anchor || c.group)) {
@@ -1068,7 +1127,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           let recorded = false;
           let replayFailed = false;
           try {
-            recorded = (await replayIntent(roots, { append: (e) => w.appendLedger(roots, e), notify: ctx.notify })) === "recorded";
+            recorded = (await replayIntent(roots, { append: (e) => append(e), notify: ctx.notify })) === "recorded";
           } catch {
             replayFailed = true; // the intent stays; the next tick replays it
           }
@@ -1155,6 +1214,18 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     }
   }
 
+  // ── SPLIT: ONE judgement per tick, landing sections first, then the backlog (sweep-backlog.ts); never fails the sweep ──
+  let splitDone = false;
+  flushPlaced();
+  if (!ctx.signal?.aborted) {
+    const r = await backlog({
+      sections, vectors: entryVectors, extra: landings.map((l) => l.vector),
+      landings: landings.map((l) => ({ domain: l.domain, sectionId: l.sectionId })),
+    });
+    if (r.sections) sections = r.sections;
+    if (r.splitDomain) { splitDone = true; touchedDomains.add(r.splitDomain); }
+  }
+
   // ── RE-PLACEMENT (end of the placement phase): re-home misfit entries, bounded; never fails the sweep ──
   if (touchedDomains.size > 0 && !ctx.signal?.aborted) {
     try {
@@ -1164,6 +1235,14 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     }
   }
 
+  // ── ANCESTOR REPAIR: re-judge ancestors of the leaves that grew (LLM calls here, outside any writer queue; writes via the writer) ──
+  // A tick whose landing/backlog split already changed the tree skips it: the judged baseline is not advanced, so the next tick that places entries judges against the new tree.
+  if (placedLeaves.size > 0 && !splitDone && !ctx.signal?.aborted && ancestorRepairEnabled()) {
+    const grouped = new Set<string>();
+    for (const d of placedLeaves.keys()) for (const g of anchorIndex(roots, d).grouped) grouped.add(g);
+    sections = await repairAncestorsAfterSweep({ roots, engine: ctx.engine, writer: w, sections, placed: placedLeaves, grouped, loadEntryVectors: ctx.loadEntryVectors, signal: ctx.signal, notify: ctx.notify });
+  }
+
   result.touchedDomains = [...touchedDomains];
 
   // ── INDEX + DIGEST per touched domain ─────────────────────────────────────
@@ -1171,7 +1250,15 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   // or a reorg re-renders, so log it and carry on to the registry and commit.
   try {
     const tw = performance.now();
-    if (touchedDomains.size > 0 && sections.length > 0) await w.writeSections(roots, sections);
+    flushPlaced();
+    if (touchedDomains.size > 0 && sections.length > 0) {
+      // Membership is re-derived from the section lines of the touched domains, untouched domains take what is on disk now (a concurrent
+      // single-entry write by kb-commits is not overwritten), and the write follows: all in ONE locked step of the writer (no await between).
+      await w.writeSectionsMerged(roots, sections, touchedDomains);
+    } else if (healed > 0 && sections.length > 0) {
+      // Nothing touched, but the tick-start reconcile healed entryIds in memory: persist it once so it is not recomputed every tick.
+      await w.writeSectionsMerged(roots, sections, new Set(sections.map((s) => String(s.domain))));
+    }
     T?.add("writeSections", performance.now() - tw);
     const tr = performance.now();
     for (const domain of touchedDomains) await w.renderDomain(roots, domain);
@@ -1182,9 +1269,9 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
 
   // ── PERSIST ────────────────────────────────────────────────────────────────
   try {
-    if (batch.length > 0 || committed) {
+    if (batch.length > 0 || committed || splitDone) {
       const tc = performance.now();
-      if (batch.length > 0) await w.appendLedger(roots, batch);
+      if (batch.length > 0) await append(batch);
       await w.renderRegistry(roots, foldRegistry([...log, ...batch]));
       await w.gitCommit(roots, `sweep: ${result.created}c ${result.merged}m ${result.rejected}r`);
       T?.add("commit", performance.now() - tc);

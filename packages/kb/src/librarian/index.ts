@@ -1,6 +1,6 @@
 /**
- * @wolfpack/kb/librarian — Dewey's side. The heavy pipeline, oracles, ledger,
- * registry, embeddings. Runs ONLY where Dewey runs (the harness sweep timer or
+ * @wolfpack/kb/librarian — the librarian's side. The heavy pipeline, oracles, ledger,
+ * registry, embeddings. Runs ONLY where the librarian runs (the harness sweep timer or
  * the kb CLI, both through runSweepTick). Imports @wolfpack/engine. Never imported by the wolf client.
  */
 export { sweep, type SweepContext, type SweepResult, type SweepEvent } from "./sweep.js";
@@ -10,8 +10,9 @@ export { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 export { renderEntry, markProcessed } from "./commit.js";
 export { renderDomainDigest } from "./domains.js";
 export { syncDelivered } from "./groups.js";
-export { writeSections, readSections, foldSections } from "./sections.js";
-export { groupOf } from "./anchors.js";
+export { writeSections, readSections, readSectionIndex, membershipReport, foldSections, sectionsFile, placeEntryIds, recordEntryMoves, syncEntryIds, ensureEntryIds, reconcileEntryIds, writeSectionsMerged, writeDomainMerged } from "./sections.js";
+export { checkMembership, type Disagreement } from "./membership-check.js";
+export { groupOf, anchorOf } from "./anchors.js";
 export { entryDomain, survivorOf, survivorsOf, resolveAliasedEntry } from "./alias.js";
 export { acquireLease, freshLease, freshLeaseIn, readLease, wolfLeaseDirs, assertNoLiveHub, leaseFile, LEASE_FILE, LEASE_STALE_MS, type Lease, type LeaseHandle, type LeaseOwner } from "./curator-lease.js";
 export {
@@ -80,7 +81,7 @@ export { quarantine } from "./commit.js";
 export { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.js";
 export { reorg, type ReorgOptions, type ReorgResult } from "./reorg.js";
 export { retireEntries, pruneEmptySections, removeEmptySection, type RetireResult, type RemoveSectionResult } from "./retire.js";
-export { snapshotEntry, snapshotIfChanged, archiveRetiredEntry, listVersions, readVersion, type EntryVersion } from "./versions.js";
+export { snapshotEntry, snapshotIfChanged, archiveRetiredEntry, copyRetiredEntry, listVersions, readVersion, type EntryVersion } from "./versions.js";
 export { withKbLock, KbLockBusy, kbLockFile, releaseOwnedLock } from "./lock.js";
 export {
   scanFat,
@@ -134,3 +135,4 @@ export { commitRebuild, restoreRebuild, loadRebuildEntries, listRebuildBackups, 
 export { splitThresholdFor } from "./tree-rules.js";
 export { restoreAndRender } from "./rebuild-recover.js";
 export { enginePartitioner, fileSplitCache } from "./llm-split.js";
+export { ancestorJudgedFile, ancestorRepairEnabled } from "./sweep-ancestors.js";

@@ -1,5 +1,5 @@
 /**
- * Tree-rules eval: frozen real entries (Dewey's mirrored nomic vectors, 2026-10-29)
+ * Tree-rules eval: frozen real entries (The librarian's mirrored nomic vectors, 2026-10-29)
  * from packages/kb/test/fixtures/tree-eval/sections.json — the sections the
  * split experiment studied (wolfpack Console Chat 30, Work Item Tracking 14,
  * Graduation 9, orchard Game Tracking 9) plus a grab-bag negative control

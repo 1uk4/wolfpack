@@ -5,7 +5,8 @@
  * (no raw HTML: escapeRawHtml, links open in a new tab) plus a "View on GitHub" link. `ReleaseNotesView` is the body; `ReleaseNotesDialog`
  * wraps it in a small modal and fetches /api/release-notes?tag=. The update notice uses it, and What's New on open can reuse the dialog.
  */
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { Loading } from "@/components/states/states";
 import { XIcon } from "lucide-react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { InertImage, mdComponents } from "@/components/shell/md-blocks";
@@ -41,7 +42,7 @@ export function useReleaseNotes(tag: string | null): NotesState {
 }
 
 export function ReleaseNotesView({ state, fallbackUrl }: { state: NotesState; fallbackUrl?: string | null }) {
-	if (state === "loading") return <p data-testid="release-notes-loading" className="text-xs text-muted-foreground">Loading release notes…</p>;
+	if (state === "loading") return <Loading data-testid="release-notes-loading">Loading release notes…</Loading>;
 	const url = state === "missing" ? fallbackUrl : state.url || fallbackUrl;
 	return (
 		<div data-testid="release-notes" className="text-sm">
@@ -57,9 +58,26 @@ export function ReleaseNotesView({ state, fallbackUrl }: { state: NotesState; fa
 
 /** The modal shell around already-known notes state (the update notice owns the fetch; tests render this directly). */
 export function ReleaseNotesModal({ state, title, fallbackUrl, onClose }: { state: NotesState; title: string; fallbackUrl?: string | null; onClose: () => void }) {
+	const dialogRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		dialogRef.current?.focus();
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape") onClose();
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [onClose]);
 	return (
-		<div role="dialog" aria-modal="true" aria-label={title} className={`fixed inset-0 ${ZC.modal} flex items-center justify-center bg-black/50 p-4`} onClick={onClose}>
-			<div className="relative max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-lg border bg-background p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
+		// The backdrop is a presentation layer: a click on it (not on the dialog inside) closes, and Escape closes from a document listener.
+		<div role="presentation" className={`fixed inset-0 ${ZC.modal} flex items-center justify-center bg-black/50 p-4`} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+			<div
+				ref={dialogRef}
+				role="dialog"
+				aria-modal="true"
+				aria-label={title}
+				tabIndex={-1}
+				className="relative max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-lg border bg-background p-4 shadow-lg outline-none"
+			>
 				<button type="button" aria-label="Close" onClick={onClose} className="absolute right-2 top-2 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
 					<XIcon className="size-4" />
 				</button>

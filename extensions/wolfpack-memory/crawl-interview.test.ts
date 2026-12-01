@@ -58,15 +58,15 @@ describe("crawl_start by capability", () => {
 });
 
 describe("crawl directive", () => {
-  const base = { cwd: "/cwd", domains: ["wolfpack", "snapjack"], defaultDomain: "wolfpack", hints: [] as string[] };
+  const base = { cwd: "/cwd", domains: ["wolfpack", "acme"], defaultDomain: "wolfpack", hints: [] as string[] };
 
   it("the directive raises one two-page ask and a confirm", () => {
-    const d = buildCrawlDirective({ ...base, src: "/src", hints: ["domain=snapjack"] });
+    const d = buildCrawlDirective({ ...base, src: "/src", hints: ["domain=acme"] });
     expect(d).toContain("ONE ask call");
     expect(d).not.toContain("ask_user_question");
     expect(d).toContain('kind "confirm"');
     expect(d).toContain("include / exclude");
-    expect(d).toContain("domain=snapjack");
+    expect(d).toContain("domain=acme");
     expect(d).not.toContain('id "source"');
     expect(d).not.toContain("/wolf:crawl-run"); // no dead end: the durable host has no run command
     expect(d).toContain("crawl_run"); // points at the durable run tool

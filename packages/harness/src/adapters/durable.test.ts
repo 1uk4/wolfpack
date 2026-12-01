@@ -104,9 +104,9 @@ describe("frozen sections", () => {
     const text = { kb: "", task: bound("work-wolfpack-AAA1111", "One") };
     const { task, den } = setup(text);
     const first = await task.render({ conversationId: "21", shown: {} }, ctx);
-    text.task = bound("work-snapjack-BBB2222", "Two");
+    text.task = bound("work-acme-BBB2222", "Two");
     expect(await task.render({ conversationId: "21", shown: { active_task: tagged("active_task", first!) } }, ctx)).toBe(first);
-    expect((await pendingContextNotice(den, "21")).text).toBe('Context update: active_task changed (now work-snapjack-BBB2222 "Two"); call task_query {current: true}');
+    expect((await pendingContextNotice(den, "21")).text).toBe('Context update: active_task changed (now work-acme-BBB2222 "Two"); call task_query {current: true}');
   });
 
   it("shows the fresh text after a compaction (no shown entry) and announces nothing", async () => {

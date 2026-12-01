@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build a single-file workerd bundle for sfo-01 (no node_modules or npm on the VPS, same idea as the harness bundle).
+ * Build a single-file workerd bundle for my-hub (no node_modules or npm on the VPS, same idea as the harness bundle).
  *   node deploy/workerd/build-bundle.mjs [out-dir]     (run after `npx tsc --build`; default out-dir: deploy/workerd/out)
  * Writes <out>/workerd.mjs, <out>/RUNBOOK.md, <out>/VERSION (the release version from the workerd/vX.Y.Z tag, scripts/release-version.mjs; <package version>-dev+<sha> when untagged) and prints the sha256 of workerd.mjs.
  */

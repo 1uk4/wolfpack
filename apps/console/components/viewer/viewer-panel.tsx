@@ -30,7 +30,7 @@ export function PinViewButton({ threadId, descriptor, title }: { threadId: strin
 			aria-label={pinned ? "Unpin view" : "Pin view"}
 			aria-pressed={pinned}
 			data-testid="viewer-pin"
-			onClick={() => (pinned ? unpinView(threadId, descriptor) : pinView(threadId, { kind: descriptor.kind, id: descriptor.id, title }))}
+			onClick={() => (pinned ? unpinView(threadId, descriptor) : pinView(threadId, { kind: descriptor.kind, id: descriptor.id, title }))} className="hit-area-row"
 		>
 			<PinIcon className={pinned ? "fill-current" : undefined} />
 		</Button>
@@ -116,7 +116,7 @@ export function ViewerPanel(props: ({ wolf: string; threadId: string } | { host:
 	return (
 		<aside
 			ref={props.panelRef}
-			className={`relative flex ${props.fill ? "min-w-0 flex-1" : "w-[480px] shrink-0"} flex-col border-l border-border bg-background text-sm max-md:fixed max-md:inset-0 ${ZC.viewerPhone} max-md:w-full max-md:border-l-0 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]`}
+			className={`relative flex ${props.fill ? "min-w-0 flex-1" : "w-[480px] shrink-0"} flex-col border-l border-border bg-background text-sm max-md:fixed max-md:inset-0 ${ZC.viewerPhone} max-md:w-full max-md:border-l-0 max-md:pt-safe max-md:pb-safe`}
 			data-testid="viewer-panel"
 			data-kind={top.kind}
 			data-fill={props.fill ? "true" : undefined}
@@ -161,19 +161,19 @@ export function ViewerPanel(props: ({ wolf: string; threadId: string } | { host:
 				}}
 			>
 				{v.stack.length > 1 && (
-					<Button variant="ghost" size="icon" aria-label="Back" data-testid="viewer-back" onClick={v.backView}>
+					<Button variant="ghost" size="icon" aria-label="Back" data-testid="viewer-back" onClick={v.backView} className="hit-area-row">
 						<ArrowLeftIcon />
 					</Button>
 				)}
 				<span className="min-w-0 flex-1 truncate font-medium" data-testid="viewer-title">{title}</span>
 				{props.headerExtra}
 				{reload && (
-					<Button variant="ghost" size="icon" aria-label="Reload" data-testid="viewer-reload" onClick={reload}>
+					<Button variant="ghost" size="icon" aria-label="Reload" data-testid="viewer-reload" onClick={reload} className="hit-area-row">
 						<RotateCwIcon />
 					</Button>
 				)}
 				{viewerHost.pins && <PinViewButton threadId={threadId} descriptor={top} title={title} />}
-				<Button variant="ghost" size="icon" aria-label="Close viewer" data-testid="viewer-close" onClick={closeViewer}>
+				<Button variant="ghost" size="icon" aria-label="Close viewer" data-testid="viewer-close" onClick={closeViewer} className="hit-area-row">
 					<XIcon />
 				</Button>
 			</div>

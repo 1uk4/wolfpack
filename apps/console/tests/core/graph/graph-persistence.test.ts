@@ -60,10 +60,10 @@ describe("sanitizePositions", () => {
 describe("mergePositions", () => {
 	it("incoming wins per id; ids it doesn't mention are kept (hidden layers)", () => {
 		const merged = mergePositions(
-			{ "ent:a": { x: 1, y: 1 }, "den:hal:t": { x: 9, y: 9 } },
+			{ "ent:a": { x: 1, y: 1 }, "den:alpha:t": { x: 9, y: 9 } },
 			{ "ent:a": { x: 2, y: 2 }, "ent:b": { x: 3, y: 3 } },
 		);
-		assert.deepEqual(merged, { "ent:a": { x: 2, y: 2 }, "den:hal:t": { x: 9, y: 9 }, "ent:b": { x: 3, y: 3 } });
+		assert.deepEqual(merged, { "ent:a": { x: 2, y: 2 }, "den:alpha:t": { x: 9, y: 9 }, "ent:b": { x: 3, y: 3 } });
 	});
 
 	it("over the cap, the oldest-stored ids go first and fresh commits survive", () => {
@@ -219,10 +219,10 @@ describe("the positions store (console data dir)", () => {
 
 	it("commit sanitizes, merges over what is stored, and persists a plain id → {x,y} map", () => {
 		assert.deepEqual(commitGraphPositions({ "ent:a": { x: 1, y: 2 }, bad: { x: 1, y: 1 }, "ent:n": { x: Number.NaN, y: 0 } }), { "ent:a": { x: 1, y: 2 } });
-		commitGraphPositions({ "den:hal:t": { x: 5, y: 6 } });
+		commitGraphPositions({ "den:alpha:t": { x: 5, y: 6 } });
 		commitGraphPositions({ "ent:a": { x: 10, y: 20 } });
-		assert.deepEqual(graphPositions(), { "ent:a": { x: 10, y: 20 }, "den:hal:t": { x: 5, y: 6 } });
-		assert.deepEqual(JSON.parse(fs.readFileSync(POSITIONS_FILE, "utf8")), { "den:hal:t": { x: 5, y: 6 }, "ent:a": { x: 10, y: 20 } });
+		assert.deepEqual(graphPositions(), { "ent:a": { x: 10, y: 20 }, "den:alpha:t": { x: 5, y: 6 } });
+		assert.deepEqual(JSON.parse(fs.readFileSync(POSITIONS_FILE, "utf8")), { "den:alpha:t": { x: 5, y: 6 }, "ent:a": { x: 10, y: 20 } });
 	});
 
 	it("an empty or invalid commit writes nothing", () => {
@@ -245,7 +245,7 @@ process.on("exit", () => fs.rmSync(TMP, { recursive: true, force: true }));
 
 describe("sanitizePositions id namespace", () => {
 	it("only dom|sec|ent|work|den prefixes are storable", () => {
-		const out = sanitizePositions({ "foo:bar": { x: 1, y: 1 }, "ent:ok": { x: 1, y: 1 }, "den:hal:t": { x: 2, y: 2 }, "node:1": { x: 1, y: 1 } });
-		assert.deepEqual(Object.keys(out).sort(), ["den:hal:t", "ent:ok"]);
+		const out = sanitizePositions({ "foo:bar": { x: 1, y: 1 }, "ent:ok": { x: 1, y: 1 }, "den:alpha:t": { x: 2, y: 2 }, "node:1": { x: 1, y: 1 } });
+		assert.deepEqual(Object.keys(out).sort(), ["den:alpha:t", "ent:ok"]);
 	});
 });

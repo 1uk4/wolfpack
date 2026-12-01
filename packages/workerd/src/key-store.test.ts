@@ -31,7 +31,7 @@ async function setup(o: { mode?: number; check?: CheckResult; now?: () => number
       privateKeyPkcs8: mk.privateKeyPkcs8,
       checker: { check: async (_slot: string, v: string) => (checked.push(v), o.check ?? { ok: true }) },
       restartWolvesUsing: async (slot) => {
-        const names = slot === "anthropic" ? ["hal", "dewey"] : [];
+        const names = slot === "anthropic" ? ["alpha", "librarian"] : [];
         restarted.push(...names);
         return names.map((wolf) => ({ wolf, wasActive: true, midReply: false }));
       },
@@ -46,7 +46,7 @@ describe("key store: set", () => {
   it("writes the key atomically with the configured mode and names the restarted wolves", async () => {
     const t = await setup({ mode: 0o640 });
     const r = await t.store.set({ slot: "anthropic", sealed: await t.sealFor("anthropic", ANT, "c-1"), hostId: "box", cmdId: "c-1" });
-    expect(r).toEqual({ ok: true, data: { restarted: [{ wolf: "hal", wasActive: true, midReply: false }, { wolf: "dewey", wasActive: true, midReply: false }] } });
+    expect(r).toEqual({ ok: true, data: { restarted: [{ wolf: "alpha", wasActive: true, midReply: false }, { wolf: "librarian", wasActive: true, midReply: false }] } });
     expect(readFileSync(t.file, "utf8")).toBe(`ANTHROPIC_API_KEY=${ANT}\n`);
     expect(statSync(t.file).mode & 0o777).toBe(0o640);
     expect(readdirSync(t.dir).filter((n) => n.includes("tmp"))).toEqual([]);

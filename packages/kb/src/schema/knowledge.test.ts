@@ -20,7 +20,7 @@ import {
 describe("SectionId branded primitive", () => {
   it("accepts valid section ids", () => {
     expect(() => SectionId.parse("sec-wolfpack-abc123")).not.toThrow();
-    expect(() => SectionId.parse("sec-snapjack-XYZ789")).not.toThrow();
+    expect(() => SectionId.parse("sec-acme-XYZ789")).not.toThrow();
     expect(() => SectionId.parse("sec-test-1a2B3c")).not.toThrow();
   });
 
@@ -182,11 +182,11 @@ describe("LlmOpinion.facets leniency (drop-don't-fail)", () => {
   };
 
   it("strips unknown facet keys and non-slug values instead of throwing", () => {
-    // The exact payload that hard-failed the sweep (sfo01 deploy + kb-package).
+    // The exact payload that hard-failed the sweep (my-hub deploy + kb-package).
     const r = LlmOpinion.safeParse({
       ...base,
       facets: {
-        host: "sfo01", provider: "DigitalOcean", region: "SFO1",
+        host: "my-hub", provider: "DigitalOcean", region: "SFO1",
         testCount: 42, routeThresholds: { a: 1 }, exportSurfaces: ["cli"],
         subsystem: "auth",       // valid key + slug  -> keep
         lifecycle: "Archived",   // valid key, bad slug -> drop
@@ -225,16 +225,16 @@ describe("LlmOpinion.properties (open attribute bag)", () => {
   it("captures structured attributes facets reject, normalizing keys/values", () => {
     const r = LlmOpinion.parse({
       ...base,
-      facets: { subsystem: "infra", host: "sfo01" }, // host dropped from facets
+      facets: { subsystem: "infra", host: "my-hub" }, // host dropped from facets
       properties: {
-        host: "sfo01", provider: "DigitalOcean", public_ip: "1.2.3.4",
+        host: "my-hub", provider: "DigitalOcean", public_ip: "1.2.3.4",
         testCount: 42, exportSurfaces: ["cli", "mcp"],
         routeThresholds: { a: 1 }, // nested object -> dropped
       },
     });
     expect(r.facets).toEqual({ subsystem: "infra" });
     expect(r.properties).toEqual({
-      host: "sfo01",
+      host: "my-hub",
       provider: "DigitalOcean",
       "public-ip": "1.2.3.4",
       "test-count": "42",

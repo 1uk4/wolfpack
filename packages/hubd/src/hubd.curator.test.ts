@@ -642,6 +642,16 @@ describe("hub curator: entry_written dedupe is per commit", () => {
     await expect(w.writeReceipt(r, "alpha", {} as any, "reject", "x")).rejects.toThrow(/shutting down/);
   });
 
+  it("a maintenance patch (the section-line strip) does not open the close gate for the rest of the tick", async () => {
+    const r = roots();
+    let closing = false;
+    const w = createHubSweepWriter({ commit: async () => ({}) as any, exclusive: async (fn: any) => fn(), closing: () => closing });
+    await (w.patchMaintenance ?? w.patchEntry)(r, "wp", "e-1", "text"); // what sweep.ts hands the strip
+    closing = true;
+    await expect(w.patchEntry(r, "wp", "e-2", "text")).rejects.toThrow(/shutting down/);
+    await expect(w.writeReceipt(r, "alpha", {} as any, "reject", "x")).rejects.toThrow(/shutting down/);
+  });
+
   it("a failed ledger append consumes nothing (the owed drops survive a retry)", async () => {
     const r = roots();
     const w = createHubSweepWriter({ commit: async () => ({}) as any, exclusive: async () => { throw new Error("append failed"); } });

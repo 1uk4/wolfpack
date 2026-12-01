@@ -239,6 +239,10 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
     async patchEntry(roots, domain, id, content) {
       await commitFiles(roots, [{ domain, path: `entries/${id}.md`, content }]);
     },
+    // The idle-tick section-line strip: the same write as patchEntry, but the closing gate does not count it as an item.
+    async patchMaintenance(roots, domain, id, content) {
+      await commitFiles(roots, [{ domain, path: `entries/${id}.md`, content }]);
+    },
     async appendLedger(roots, events) {
       // commitKb already wrote the entry_written of every entry committed above; a second one would double-count it.
       const left = new Map(pending);
@@ -299,7 +303,7 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
   // Its safety depends on sweep.ts handling exactly ONE item per tick (sweep.ts:412 `unseen.slice(0, 1)`) and on this writer being
   // created per tick (runTick): the flag is per item only because there is never a second item in the same writer's life.
   let committed = false;
-  const OPENS = new Set(["commitEntry", "patchEntry", "quarantine", "writeReceipt", "markProcessed"]);
+  const OPENS = new Set(["commitEntry", "patchEntry", "patchMaintenance", "quarantine", "writeReceipt", "markProcessed"]);
   const gated = Object.fromEntries(
     Object.entries(w).map(([k, fn]) => [k, async (...args: unknown[]) => {
       if (d.closing?.() && OPENS.has(k) && !(committed && k !== "quarantine")) throw new Error("the hub is shutting down");

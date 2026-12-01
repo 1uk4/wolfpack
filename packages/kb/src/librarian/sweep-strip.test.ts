@@ -1,9 +1,16 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { entriesDir, type KbRoots } from "../shared/index.js";
 import { buildFlatKb, writeFlatEntry } from "./flat-fixture.js";
+import { sectionsFile } from "./sections.js";
+import { readEntryCached } from "./entry-cache.js";
+
+vi.mock("./entry-cache.js", async (orig) => {
+  const m = await orig<typeof import("./entry-cache.js")>();
+  return { ...m, readEntryCached: vi.fn(m.readEntryCached) };
+});
 import { stripSectionLines, STRIP_BACKUP_DIR, STRIP_MARKER } from "./sweep-strip.js";
 import { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 
@@ -76,5 +83,64 @@ describe("strip the section: line", () => {
     expect(backups()).toEqual(["2026-12-01T00-00-00Z", "2026-12-01T00-00-00Z-1"]);
     expect(existsSync(join(roots.denLocal, STRIP_BACKUP_DIR, "2026-12-01T00-00-00Z-1", STRIP_MARKER))).toBe(true);
     expect(readdirSync(join(roots.denLocal, STRIP_BACKUP_DIR, "2026-12-01T00-00-00Z"))).toEqual(["keep"]);
+  });
+
+  // Files the strip cannot rewrite safely must not fill the per-tick chunk and starve the strippable ones.
+  const rawEntry = (id: string, fm: string) => writeFileSync(file(id), `---\nid: ${id}\ntitle: ${id}\ndomain: wp\nsummary: s\n${fm}---\nbody\n`);
+  const addListed = (ids: string[]) => {
+    const f = sectionsFile(roots);
+    const secs = JSON.parse(readFileSync(f, "utf8"));
+    secs[0].entryIds = [...secs[0].entryIds, ...ids].sort();
+    writeFileSync(f, JSON.stringify(secs));
+  };
+
+  it("20 unstrippable files (2 section lines, multi-line value) do not block a strippable one, and each is warned about once", async () => {
+    const bad = Array.from({ length: 20 }, (_, i) => `a-bad-${String(i).padStart(2, "0")}`);
+    for (const [i, id] of bad.entries()) rawEntry(id, i % 2 ? "section: a\nsection: b\n" : "section: >\n  sec-wp-aaaaaa\n");
+    addListed(bad);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      expect(await run()).toBe(2); // e-00, e-01 stripped although 20 earlier ids cannot be
+      expect(text("a-bad-00")).toContain("section: >");
+      await run(defaultSweepWriter, () => "2026-12-01T00-00-01Z");
+      const lines = warn.mock.calls.map((c) => String(c[0]));
+      expect(lines.filter((l) => l.includes("a-bad-00"))).toHaveLength(1);
+      expect(lines).toHaveLength(20);
+    } finally { warn.mockRestore(); }
+  });
+
+  it("strips a CRLF file and a file with a byte-order mark", async () => {
+    rawEntry("crlf", "section: sec-wp-aaaaaa\n");
+    writeFileSync(file("crlf"), readFileSync(file("crlf"), "utf8").replace(/\n/g, "\r\n"));
+    rawEntry("bom", "section: sec-wp-aaaaaa\n");
+    writeFileSync(file("bom"), "\uFEFF" + readFileSync(file("bom"), "utf8"));
+    addListed(["crlf", "bom"]);
+    await run();
+    expect(text("crlf")).toBe("---\r\nid: crlf\r\ntitle: crlf\r\ndomain: wp\r\nsummary: s\r\n---\r\nbody\r\n");
+    expect(text("bom")).not.toMatch(/section:/);
+  });
+
+  it("a settled domain costs no entry read on later ticks, and is looked at again when an entry file is added", async () => {
+    await run(); // strips e-00, e-01
+    await run(defaultSweepWriter, () => "2026-12-01T00-00-01Z"); // finds nothing left: settled
+    vi.mocked(readEntryCached).mockClear();
+    expect(await run(defaultSweepWriter, () => "2026-12-01T00-00-02Z")).toBe(0);
+    expect(readEntryCached).not.toHaveBeenCalled();
+    writeFlatEntry(roots, "wp", { id: "e-03" }, "sec-wp-aaaaaa");
+    addListed(["e-03"]);
+    expect(await run(defaultSweepWriter, () => "2026-12-01T00-00-03Z")).toBe(1);
+  });
+
+  it("a patch that throws is reported with the entry id and the backup dir, and the entries already stripped are kept", async () => {
+    let n = 0;
+    const flaky: Pick<SweepWriter, "patchEntry" | "gitCommit"> = {
+      gitCommit: defaultSweepWriter.gitCommit,
+      patchEntry: (r, d, id, c) => { if (++n === 2) throw new Error("stale write: changed"); return defaultSweepWriter.patchEntry(r, d, id, c); },
+    };
+    expect(await run(flaky)).toBe(1);
+    const bdir = join(roots.denLocal, STRIP_BACKUP_DIR, "2026-12-01T00-00-00Z");
+    expect(notes).toContain(`sweep: strip stopped: wp/e-01 could not be written (stale write: changed); its original is in ${bdir}`);
+    expect(text("e-01")).toMatch(/^section:/m);
+    expect(readFileSync(join(bdir, "wp__e-01.md"), "utf8")).toBe(text("e-01"));
   });
 });

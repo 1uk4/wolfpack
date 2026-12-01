@@ -8,7 +8,7 @@
  * Backups: <denLocal>/section-line-backup/<run id>/<domain>__<entry id>.md (+ `-N` before .md on a name collision), with STRIP-BACKUP.json
  * written first. The run id is the UTC timestamp (`-N` appended when the directory exists).
  */
-import { copyFileSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import type { KbRoots } from "../shared/index.js";
@@ -76,10 +76,11 @@ function makeRunDir(roots: KbRoots, id: string): string {
   }
 }
 
-function backupFile(src: string, dir: string, domain: string, id: string): void {
+/** Writes the original text as read (not a copy of the live file) so the backup is exactly what the strip compared against. */
+function backupFile(original: string, dir: string, domain: string, id: string): void {
   for (let n = 0; ; n++) {
     try {
-      copyFileSync(src, join(dir, `${domain}__${id}${n === 0 ? "" : `-${n}`}.md`), constants.COPYFILE_EXCL);
+      writeFileSync(join(dir, `${domain}__${id}${n === 0 ? "" : `-${n}`}.md`), original, { flag: "wx" });
       return;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
@@ -129,8 +130,13 @@ export async function stripSectionLines(deps: StripDeps): Promise<number> {
     const original = readFileSync(t.path, "utf8");
     const expected = withoutSectionLine(original);
     if (expected === null) continue;
-    backupFile(t.path, backupDir, t.domain, t.id);
-    await writer.patchEntry(roots, t.domain, t.id, expected);
+    backupFile(original, backupDir, t.domain, t.id);
+    try {
+      await writer.patchEntry(roots, t.domain, t.id, expected);
+    } catch (e) {
+      deps.notify?.(`sweep: strip stopped: ${t.domain}/${t.id} could not be written (${e instanceof Error ? e.message : String(e)}); its original is in ${backupDir}`);
+      break;
+    }
     if (readFileSync(t.path, "utf8") !== expected) {
       await writer.patchEntry(roots, t.domain, t.id, original);
       deps.notify?.(`sweep: strip stopped: ${t.domain}/${t.id} did not equal its original minus the section: line; ${readFileSync(t.path, "utf8") === original ? "restored" : "RESTORE FAILED, copy it back"} from ${backupDir}`);

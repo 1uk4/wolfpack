@@ -130,4 +130,17 @@ describe("strip the section: line", () => {
     addListed(["e-03"]);
     expect(await run(defaultSweepWriter, () => "2026-12-01T00-00-03Z")).toBe(1);
   });
+
+  it("a patch that throws is reported with the entry id and the backup dir, and the entries already stripped are kept", async () => {
+    let n = 0;
+    const flaky: Pick<SweepWriter, "patchEntry" | "gitCommit"> = {
+      gitCommit: defaultSweepWriter.gitCommit,
+      patchEntry: (r, d, id, c) => { if (++n === 2) throw new Error("stale write: changed"); return defaultSweepWriter.patchEntry(r, d, id, c); },
+    };
+    expect(await run(flaky)).toBe(1);
+    const bdir = join(roots.denLocal, STRIP_BACKUP_DIR, "2026-12-01T00-00-00Z");
+    expect(notes).toContain(`sweep: strip stopped: wp/e-01 could not be written (stale write: changed); its original is in ${bdir}`);
+    expect(text("e-01")).toMatch(/^section:/m);
+    expect(readFileSync(join(bdir, "wp__e-01.md"), "utf8")).toBe(text("e-01"));
+  });
 });

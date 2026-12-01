@@ -450,6 +450,14 @@ describe("conflict card", () => {
     expect(repo!.git(["rev-parse", "main"])).toBe(main);
   });
 
+  it("a conflicting ship of the feature's last task keeps the card and starts no end-of-feature turn", async () => {
+    const t = await conflicted();
+    await new Promise((r) => setTimeout(r, 500)); // room for a (wrong) end-of-feature turn to arrive
+    const th = await t.w.client.getThread(t.feature);
+    expect(th.pendingCards).toHaveLength(1);
+    expect(th.messages.filter((m) => m.role === "user").map((m) => m.text).filter((x) => x.includes("has shipped"))).toEqual([]);
+  });
+
   it("I'll do it: worktree and branch stay, the owner gets the path and commands", async () => {
     const t = await conflicted();
     await t.answer("manual");

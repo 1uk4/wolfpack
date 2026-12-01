@@ -225,6 +225,8 @@ export class SubagentManager {
   private readonly unobserve = new Map<string, () => void>();
   private readonly parentWatch = new Map<string, () => void>();
   private readonly shipWatch = new Map<string, () => void>();
+  /** Feature-complete turns waiting for the ship's merge: featureId -> the thread and the child ids whose branch is not merged yet. */
+  private readonly featureWait = new Map<string, { thread: ThreadRuntime; recs: Set<string> }>();
   private readonly chains = new Map<string, Promise<void>>();
   private readonly lastError = new Map<string, string>();
   /** Children whose current turn was already resumed once after a bridge idle-timeout kill. */
@@ -830,7 +832,18 @@ export class SubagentManager {
         if (!shipped || this.closed) return;
         void this.mergeShipped(shipped.id)
           .catch((e) => this.port.onError(e))
-          .then(() => (shipped.lastOf ? this.port.featureComplete?.(thread, shipped.lastOf) : undefined))
+          .then(() => {
+            const lastOf = shipped.lastOf;
+            if (!lastOf) return;
+            // The end-of-feature turn never runs while the ship's merge is unresolved (a conflict card or a conflict worker is
+            // pending in the thread): it waits for the merge, or is dropped when the branch is abandoned.
+            const open = this.records.filter((r) => r.taskId === shipped.id && r.workspace && this.featureWsOf(r));
+            if (open.length > 0) {
+              this.featureWait.set(lastOf, { thread, recs: new Set(open.map((r) => r.id)) });
+              return;
+            }
+            return this.port.featureComplete?.(thread, lastOf);
+          })
           .catch((e) => this.port.onError(e));
       }),
     );
@@ -1178,6 +1191,16 @@ ${text}`;
 
   private readonly merging = new Set<string>();
 
+  /** A child's branch is merged (or abandoned): when it was the last one holding back an end-of-feature turn, run it (merged) or drop it with a visible line (abandoned). */
+  private childResolved(rec: ChildRecord, merged: boolean): void {
+    for (const [featureId, w] of [...this.featureWait]) {
+      if (!w.recs.delete(rec.id) || w.recs.size > 0) continue;
+      this.featureWait.delete(featureId);
+      if (merged) void Promise.resolve(this.port.featureComplete?.(w.thread, featureId)).catch((e) => this.port.onError(e));
+      else this.port.onError(new Error(`end-of-feature turn for ${featureId} dropped: the branch of "${rec.name}" was abandoned, not merged`));
+    }
+  }
+
   /** Merge a child's branch into its feature branch and clean up; conflicts, a dirty tree and home children are reported to the parent. */
   private async mergeRec(rec: ChildRecord, notify = true): Promise<string> {
     const ws = rec.workspace;
@@ -1221,7 +1244,9 @@ ${text}`;
       this.guard.releaseAll(rec.id);
       this.persist();
       this.ledger(rec, "system", "parent", "result", `merged ${ws.branch} into ${feature.branch}`);
-      return say(mergedText(ws, feature, n, notes));
+      const text = say(mergedText(ws, feature, n, notes));
+      this.childResolved(rec, true);
+      return text;
     } finally {
       this.merging.delete(rec.id);
     }
@@ -1286,6 +1311,7 @@ ${text}`;
     this.guard.releaseAll(rec.id);
     this.persist();
     this.ledger(rec, "parent", "child", "stop", `abandoned ${ws.branch}`);
+    this.childResolved(rec, false);
     // (line one is what the gate's spent-yes check reads back)
     return { text: `Abandoned ${ws.branch}: its worktree and branch are removed.${extra ? `\n${extra}` : ""}` };
   }

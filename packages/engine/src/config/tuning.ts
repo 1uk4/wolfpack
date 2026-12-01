@@ -336,7 +336,7 @@ export const SECTION_TREE = {
     misplacedMargin: 0.05,
     /** Rebuild refinement proposes a move only when the best other section beats the own one by this much (the sweep keeps misplacedMargin). */
     moveMargin: 0.10,
-    /** Rebuild shape: a lone domain root with no direct entries and only section children is dissolved; its children become roots. */
+    /** Rebuild shape: a lone domain root with no direct entries and only section children is dissolved; its children become roots. Applies only when the domain has exactly one root. */
     dissolveEmptyRoot: true,
     /** Rebuild shape: a top-level section with fewer entries than this (subtree) folds under the nearest big top-level section... */
     minTopLevel: 12,

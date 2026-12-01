@@ -124,8 +124,11 @@ const PlanSchema = z.object({
   grouped: z.array(z.tuple([z.string(), z.string()])),
   moves: z.array(MoveSchema),
   crossMoves: z.array(MoveSchema),
-  dissolved: z.array(z.string()).optional(),
-  folds: z.array(z.object({}).passthrough()).optional(),
+  dissolved: z.array(z.string()).default([]),
+  folds: z.array(z.object({
+    id: z.string(), title: z.string(), into: z.string(), intoTitle: z.string(),
+    intoPath: z.array(z.string()).optional(), cos: z.number(),
+  })).default([]),
   oldSectionCount: z.number(),
   fileIds: z.array(z.string()),
   entrySetHash: z.string(),

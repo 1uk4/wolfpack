@@ -286,19 +286,19 @@ function refine(plan: RebuildPlan, t: Tree, byEntry: Map<string, RebuildEntry>, 
   const sameRoot = (from: string, to: string) => applyCross || t.rootOf(from) === t.rootOf(to);
   // A rebuild moves an entry only on a clear gap (moveMargin, wider than the sweep's misplacedMargin) and .
   const marginRules = { ...rules, misplacedMargin: rules.moveMargin };
-  const findMisplaced = (its: typeof items, _r: TreeRules, canMove?: (from: string, to: string) => boolean) =>
+  const findMisplacedWithMargin = (its: typeof items, canMove?: (from: string, to: string) => boolean) =>
     findMisplacedAll(its, marginRules, canMove);
   // Individually approved ids (approvedCrossMoves) are applied; every other cross-section move stays listed.
   const approvedMoves: Array<ReturnType<typeof findMisplacedAll>[number] & { crossApproved?: boolean }> = [];
   if (!applyCross) {
-    const inside = new Set(findMisplaced(items, rules, sameRoot).map((m) => m.id));
-    for (const m of findMisplaced(items, rules)) {
+    const inside = new Set(findMisplacedWithMargin(items, sameRoot).map((m) => m.id));
+    for (const m of findMisplacedWithMargin(items)) {
       if (exempt.has(m.id) || inside.has(m.id) || t.rootOf(m.from) === t.rootOf(m.to)) continue;
       if (approved.has(m.id)) { approvedMoves.push({ ...m, crossApproved: true }); continue; }
       if (!plan.crossMoves.some((c) => c.id === m.id)) plan.crossMoves.push({ ...m, title: byEntry.get(m.id)!.title });
     }
   }
-  for (const m of [...findMisplaced(items, rules, sameRoot), ...approvedMoves]) {
+  for (const m of [...findMisplacedWithMargin(items, sameRoot), ...approvedMoves]) {
     if (exempt.has(m.id)) continue;
     const isLeaf = !t.kids(m.from).length;
     if (isLeaf && (size.get(m.from) ?? 0) - 1 < rules.minGroup) {
@@ -525,6 +525,8 @@ function shapeTopLevel(plan: RebuildPlan, t: Tree, rules: TreeRules): void {
       .map((b) => ({ b, c: cosine(sm.centroid, b.centroid) }))
       .sort((x, y) => y.c - x.c || (String(x.b.id) < String(y.b.id) ? -1 : 1));
     const h = height(String(sm.id));
+    // Depth is 1-based here: target at depth dt, folded subtree of height h, deepest node at dt+h, so the limit reads dt+1+h <= maxDepth.
+    // Several small sections folding into one target can push it past splitAbove; accepted, the target was already judged.
     const pick = ranked.find((r) => r.c >= rules.foldFloor && depthOf(r.b) + 1 + h <= SECTION_TREE.maxDepth);
     if (!pick) continue;
     sm.parent = pick.b.id;

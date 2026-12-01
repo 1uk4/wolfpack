@@ -437,7 +437,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     }
     // Strip the legacy section: line once every entry is listed (bounded chunk, backed up, verified).
     try {
-      await stripSectionLines({ roots, writer: w, notify: ctx.notify });
+      await stripSectionLines({ roots, writer: { patchEntry: (r, d, id, c) => (w.patchMaintenance ?? w.patchEntry).call(w, r, d, id, c), gitCommit: w.gitCommit }, notify: ctx.notify });
     } catch (err) {
       ctx.notify?.(`sweep: section: line strip failed (next tick retries): ${cleanError(err)}`);
     }

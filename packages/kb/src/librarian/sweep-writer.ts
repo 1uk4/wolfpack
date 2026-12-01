@@ -28,6 +28,8 @@ export interface SweepWriter {
   commitEntry(roots: KbRoots, entry: Entry): Maybe<void>;
   /** Replace an entry's text with `content` (only the code-set source properties moved). */
   patchEntry(roots: KbRoots, domain: string, id: string, content: string): Maybe<void>;
+  /** patchEntry for idle-tick maintenance (the section-line strip): a writer with a closing gate must not count it as an open item. Falls back to patchEntry. */
+  patchMaintenance?(roots: KbRoots, domain: string, id: string, content: string): Maybe<void>;
   /** Append events to the KB ledger. */
   appendLedger(roots: KbRoots, events: KbEvent[]): Maybe<void>;
   /** Re-sync a holder's Delivered list (rewrites entries). True when something changed. */

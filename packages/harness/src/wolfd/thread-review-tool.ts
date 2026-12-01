@@ -54,11 +54,14 @@ const tail = (s: string, n: number): string => {
 };
 const lastLines = (lines: string[] | undefined, n: number): string[] => (lines ?? []).map((l) => l.trim()).filter(Boolean).slice(-n).map((l) => clip(l, LINE_MAX));
 
-/** The newest PR url in the feature's notes (the thread task_notes it at the end of the feature); no gh call. */
-const prUrlOf = (log: string[] | undefined): string | undefined => {
+/**
+ * The newest PR url in the feature's notes (the thread task_notes it at the end of the feature); no gh call. Host-agnostic
+ * (any forge's `/pull/<n>`); within a note the LAST match wins, and it stops at the number so trailing `)`, `.`, `,` are dropped.
+ */
+export const prUrlOf = (log: string[] | undefined): string | undefined => {
   for (const l of [...(log ?? [])].reverse()) {
-    const m = /https:\/\/\S+\/pull\/\d+/.exec(l);
-    if (m) return m[0];
+    const all = [...l.matchAll(/https:\/\/[^\s<>()]+\/pull\/\d+/g)];
+    if (all.length) return all[all.length - 1]![0];
   }
   return undefined;
 };

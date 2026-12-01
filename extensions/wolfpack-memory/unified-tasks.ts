@@ -367,6 +367,13 @@ export default function createTasksExtension(
 
   /** First line of a successful ship result; the spent-yes check reads it back. */
   const shippedLine = (id: string) => `Shipped: ${id}`;
+  /**
+   * wolfd's end-of-feature flow (wolfd/end-of-feature.ts, parsed in subagent-merge.ts ShipEvents) keys on this exact line, directly
+   * after `Shipped: <id>`: `Feature-complete: <featureId>`. It is written when every other child of the real feature is done
+   * (shipped, live or archived; a feature with no other child counts). Keep the format in step with FEATURE_COMPLETE_LINE.
+   */
+  const featureCompleteLine = (featureId: string) => `Feature-complete: ${featureId}`;
+  const othersDone = (all: WorkItem[], featureId: string, id: string) => all.filter((i) => i.partOf === featureId && i.id !== id).every((i) => isComplete(i));
 
   /** Single-id card: its one field label is the exact key; it carries the id and the title at ask time. */
   const shipLabel = (title: string, id: string) => `Ship "${title}" (${id})?`;
@@ -936,8 +943,16 @@ export default function createTasksExtension(
             try {
               const shippedOther = await ship(id);
               const unbindNote = await unbindOthersOf(ctx, id, shippedOther.title);
+              // Shipped in order, so the last id of a batch sees every earlier one complete and carries the marker.
+              const parentId = shippedOther.partOf as string | undefined;
+              let marker = "";
+              if (parentId) {
+                const all = await client.query({ domain: shippedOther.domain as string });
+                const parent = all.find((i) => i.id === parentId);
+                if (parent && parent.kind === "feature" && !parent.container && othersDone(all, parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
+              }
               return {
-                content: [{ type: "text", text: heads(shippedLine(id), { id: id, title: shippedOther.title }, boundRef(binding)) + unbindNote }],
+                content: [{ type: "text", text: heads(shippedLine(id) + marker, { id: id, title: shippedOther.title }, boundRef(binding)) + unbindNote }],
               };
             } catch (err) {
               return failed(err);
@@ -969,8 +984,7 @@ export default function createTasksExtension(
               if (await clearBinding(ctx)) clearCache(binding.taskId);
               else result.push(STAYS_BOUND);
             } else {
-              // wolfd's end-of-feature flow keys on this exact line (subagent-merge.ts ShipEvents): every other child is done.
-              if (all.filter((i) => i.partOf === realFeature.id && i.id !== binding.taskId).every((i) => isComplete(i))) lastOfFeature = realFeature.id as string;
+              if (othersDone(all, realFeature.id as string, binding.taskId)) lastOfFeature = realFeature.id as string;
               const siblings = args.bindNext !== false ? await getChildren(binding.domain, realFeature.id as string) : [];
               const next = siblings.find(s => s.id !== binding.taskId && !isComplete(s));
               if (next) {
@@ -1009,7 +1023,7 @@ export default function createTasksExtension(
             const after = await readConversationBinding(ctx);
             if (!after.readOnly && after.binding?.workId !== binding.taskId) result.splice(1, 0, completeLine(shippedItem.title, binding.taskId));
 
-            if (lastOfFeature) result.splice(1, 0, `Last task of ${lastOfFeature} shipped.`);
+            if (lastOfFeature) result.splice(1, 0, featureCompleteLine(lastOfFeature));
 
             return {
               content: [{ type: "text", text: result.join("\n") }],

@@ -92,7 +92,8 @@ import { readFeatureClosed, unbindOnGraduation, writeThreadAutoShip } from "@wol
 import type { ThreadReviewBridge } from "./thread-review-tool.js";
 import { endOfFeatureText } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
-import { type SavedThread, bindFeature, featureInfo, featureThreadId, findBindingHolder, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unbindConversation } from "./threads.js";
+import { prUrlOf } from "./thread-review-tool.js";
+import { type SavedThread, bindFeature, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, findBindingHolder, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unbindConversation } from "./threads.js";
 
 export interface WolfServerOptions {
   /** Wolf name: used as the protocol wolf id/name and in the thread id `<name>/home`. */
@@ -353,7 +354,7 @@ export class WolfServer {
           if (!t) return undefined;
           const { lastReply, openAsks } = t.reviewView();
           const summary = await this.withWorkspace(t.threadSummary());
-          const lastCommit = summary.workspace?.isWorktree ? (await gitOk(summary.workspace.path, ["log", "-1", "--format=%h %s"]).catch(() => "")).trim() : "";
+          const lastCommit = summary.workspace?.isWorktree ? (await gitOk(summary.workspace.path, ["log", "-1", "--format=%h %s"]).catch((e) => { this.opts.onError?.(e); return ""; })).trim() : "";
           return {
             status: summary.status ?? "idle",
             ...(lastCommit ? { lastCommit } : {}),
@@ -813,11 +814,28 @@ export class WolfServer {
    */
   private async endOfFeature(t: ThreadRuntime, featureId: string): Promise<void> {
     if (t.summary.kind !== "feature" || t.summary.boundWorkItem !== featureId || t.summary.closed) return;
+    const den = this.opts.den;
+    const onError = (e: unknown) => this.opts.onError?.(e);
+    // Once per feature: a second ship, a retry or a restart finds the flag (or a PR url already in the notes) and stops.
+    const rec = await readWorkRecord(featureId, this.opts.work ?? {});
+    if (rec.kind === "ok" && prUrlOf(rec.value.log)) return;
+    if (den && !claimEndOfFeature(den, t.summary.id, onError)) return;
     const where = await this.locate(t);
     const base = this.baseRefOf(t.summary.id).baseRef ?? where?.base;
     const branch = (await this.workspaceOf(t))?.branch;
-    if (!base || !branch) return; // no worktree of its own: nothing to push or open
-    await t.submit(endOfFeatureText(featureId, base, branch), "steer", []);
+    if (!base || !branch) {
+      const what = !branch ? "its own branch" : "the base branch";
+      onError(new Error(`end of feature ${featureId}: ${what} of thread ${t.summary.id} could not be found; no pull request was started`));
+      if (den) releaseEndOfFeature(den, t.summary.id, onError);
+      await t.submit(`Every task of ${featureId} has shipped, but wolfd could not find ${what} for this thread, so it did not start the pull request. Call report_home to say so; the owner will open it.`, "steer", []);
+      return;
+    }
+    try {
+      await t.submit(endOfFeatureText(featureId, base, branch), "steer", []);
+    } catch (e) {
+      if (den) releaseEndOfFeature(den, t.summary.id, onError);
+      throw e;
+    }
   }
 
   /** The `branch-base:` ref a feature thread was cut from, when it was. */

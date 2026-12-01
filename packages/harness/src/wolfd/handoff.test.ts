@@ -183,7 +183,7 @@ describe("handoff to a feature thread", () => {
     repo = makeTempRepo("demo");
     const stub = defineExtension({
       name: "stub-task-done",
-      tools: [defineTool({ name: "task_done", description: "d", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nLast task of ${FEATURE} shipped.` }] }; } })],
+      tools: [defineTool({ name: "task_done", description: "d", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] }; } })],
     });
     const w = (tw = await startTestWolf({
       script: [toolUse(fauxToolCall("task_done", {})), fauxAssistantMessage("SHIPPED"), fauxAssistantMessage("CLOSING")],
@@ -199,6 +199,52 @@ describe("handoff to a feature thread", () => {
     expect(turn).toContain(`Every task of ${FEATURE} has shipped.`);
     expect(turn).toContain(`gh pr create --base ${base} --head ${BRANCH}`);
     expect(turn).toContain("Never merge");
+    expect(turn).toContain("never force-push");
+    expect(turn).toContain("report_home with the error");
+  });
+
+  it("a second ship of the same feature does not send a second end-of-feature turn", async () => {
+    repo = makeTempRepo("demo");
+    const stub = defineExtension({
+      name: "stub-task-done",
+      tools: [defineTool({ name: "task_done", description: "d", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] }; } })],
+    });
+    const w = (tw = await startTestWolf({
+      script: [toolUse(fauxToolCall("task_done", {})), fauxAssistantMessage("SHIPPED"), fauxAssistantMessage("CLOSING"), toolUse(fauxToolCall("task_done", {})), fauxAssistantMessage("SHIPPED2")],
+      workspace: repo.dir,
+      yaml: yamlFor(repo),
+      hooks: { extensions: [stub] },
+    }));
+    const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home });
+    await vi.waitFor(async () => expect((await userTexts(w, t.id)).length).toBe(2));
+    await drain(w, t.id);
+    await w.client.submit(t.id, "ship again", { whenBusy: "reject" });
+    await vi.waitFor(async () => expect((await w.client.getThread(t.id)).messages.map((m) => m.text)).toContain("SHIPPED2"));
+    await drain(w, t.id);
+    await new Promise((r) => setTimeout(r, 300)); // room for a (wrong) second turn to arrive
+    const users = await userTexts(w, t.id);
+    expect(users).toHaveLength(3);
+    expect(users.filter((x) => x.startsWith(`Every task of ${FEATURE} has shipped.`))).toHaveLength(1);
+  });
+
+  it("a thread closed before the last ship lands gets no end-of-feature turn", async () => {
+    repo = makeTempRepo("demo");
+    let threadId = "";
+    const stub = defineExtension({
+      name: "stub-task-done",
+      tools: [defineTool({ name: "task_done", description: "d", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { await tw!.client.closeThread!(threadId); return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] }; } })],
+    });
+    const w = (tw = await startTestWolf({
+      script: [toolUse(fauxToolCall("task_done", {})), fauxAssistantMessage("SHIPPED"), fauxAssistantMessage("UNEXPECTED")],
+      workspace: repo.dir,
+      yaml: yamlFor(repo),
+      hooks: { extensions: [stub] },
+    }));
+    const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home });
+    threadId = t.id;
+    await vi.waitFor(async () => expect((await w.client.getThread(t.id)).messages.map((m) => m.text)).toContain("SHIPPED"));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await userTexts(w, t.id)).toEqual(["go"]);
   });
 
   it("a worktree failure returns the error and leaves no thread or opener behind; a retry works", async () => {

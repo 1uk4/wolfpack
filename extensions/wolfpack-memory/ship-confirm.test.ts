@@ -5,15 +5,15 @@
 import { answerPaged } from "../../packages/harness/src/wolfd/test-ask-call.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { CardAnswers } from "@wolfpack/protocol";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { fauxAssistantMessage, fauxToolCall } from "../../packages/harness/src/wolfd/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
 import createTasksExtension, { type TasksConfig } from "./unified-tasks.js";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { writeBindingFile } from "./conversation-binding.js";
 
 type Item = Record<string, any>;
@@ -497,7 +497,7 @@ describe("who can be asked (stubbed conversation)", () => {
 });
 
 describe("end-of-feature marker on task_done", () => {
-  const LAST = (f: string) => `Last task of ${f} shipped.`;
+  const DONE = (f: string) => `Feature-complete: ${f}`;
   const shipBound = async (taskId: string, featureId: string) => {
     const den = mkdtempSync(join(tmpdir(), "eof-"));
     try {
@@ -514,8 +514,36 @@ describe("end-of-feature marker on task_done", () => {
     const f = add({ kind: "feature", title: "F" });
     const a = add({ kind: "task", title: "A", partOf: f.id });
     const b = add({ kind: "task", title: "B", partOf: f.id });
-    expect(await shipBound(a.id, f.id)).not.toContain("Last task of");
-    expect(await shipBound(b.id, f.id)).toContain(`Shipped: ${b.id}\n${LAST(f.id)}`);
+    expect(await shipBound(a.id, f.id)).not.toContain("Feature-complete:");
+    expect(await shipBound(b.id, f.id)).toContain(`Shipped: ${b.id}\n${DONE(f.id)}`);
+  });
+
+  it("a feature with no other child, or only cancelled/archived siblings, is complete on this ship", async () => {
+    const solo = add({ kind: "feature", title: "Solo" });
+    const only = add({ kind: "task", title: "Only", partOf: solo.id });
+    expect(await shipBound(only.id, solo.id)).toContain(`Shipped: ${only.id}\n${DONE(solo.id)}`);
+    const f = add({ kind: "feature", title: "F2" });
+    add({ kind: "task", title: "Dropped", partOf: f.id, stage: "archived" });
+    const t = add({ kind: "task", title: "T", partOf: f.id });
+    expect(await shipBound(t.id, f.id)).toContain(`Shipped: ${t.id}\n${DONE(f.id)}`);
+  });
+
+  it("a task whose title says Feature-complete does not add the line", async () => {
+    const f = add({ kind: "feature", title: "F3" });
+    add({ kind: "task", title: "Open", partOf: f.id });
+    const t = add({ kind: "task", title: "Feature-complete: x", partOf: f.id });
+    expect(await shipBound(t.id, f.id)).not.toMatch(/^Feature-complete: work-/m);
+  });
+
+  it("shipping several ids puts the line on the last shipped one, once the others are done", async () => {
+    const f = add({ kind: "feature", title: "F4" });
+    const a = add({ kind: "task", title: "A", partOf: f.id });
+    const b = add({ kind: "task", title: "B", partOf: f.id });
+    const ext = createTasksExtension({}, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
+    const done = ext.tools!.find((x) => x.name === "task_done")!;
+    const text = (await done.execute({ ids: [a.id, b.id] }, { cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "howler", conversationId: 1 })).content[0].text as string;
+    expect(text).toContain(`Shipped: ${b.id}\n${DONE(f.id)}`);
+    expect(text).not.toContain(`Shipped: ${a.id}\n${DONE(f.id)}`);
   });
 });
 

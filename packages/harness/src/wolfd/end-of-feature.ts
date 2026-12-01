@@ -3,14 +3,20 @@
  * visible turn so the thread closes the feature out without the owner asking. The thread never merges; the owner does.
  */
 
-/** The line task_done adds to its result (extensions/wolfpack-memory/unified-tasks.ts); ShipEvents parses it. */
-export const LAST_TASK_MARKER = /^Last task of (\S+) shipped\.$/m;
+/**
+ * The structured line task_done (extensions/wolfpack-memory/unified-tasks.ts) writes directly after `Shipped: <id>` when
+ * every other child of the shipped task's feature is done: `Feature-complete: <featureId>`. Only that position counts, so a
+ * title or note that contains similar words never triggers it. ShipEvents (subagent-merge.ts) parses it.
+ */
+export const FEATURE_COMPLETE_LINE = (featureId: string): string => `Feature-complete: ${featureId}`;
+export const FEATURE_COMPLETE_AFTER_SHIPPED = /^Shipped: \S+\nFeature-complete: (\S+)$/m;
 
 /** The turn text. `base` is the PR base (the thread's `branch-base` ref, else the home branch); `branch` its own branch. */
 export const endOfFeatureText = (featureId: string, base: string, branch: string): string =>
   `Every task of ${featureId} has shipped. Close the feature out now:\n` +
   `1. Push this branch: git push -u origin ${branch}.\n` +
-  `2. Open a pull request: gh pr create --base ${base} --head ${branch} (title and body from the feature's Record). Never merge it; the owner merges.\n` +
+  `2. Open a pull request: gh pr create --base ${base} --head ${branch} (title and body from the feature's Record). If a PR is already open for ${branch}, reuse it (gh pr view ${branch}) instead of opening another.\n` +
   `3. Spawn ONE reviewer subagent on the PR diff and act on what it finds.\n` +
   `4. task_note on ${featureId} the PR URL and the branch ${branch}.\n` +
-  `5. Call report_home with the PR URL and a one-line summary.`;
+  `5. Call report_home with the PR URL and a one-line summary.\n` +
+  `If any step fails (gh missing, not signed in, push rejected, PR already exists in a way you cannot reuse), call report_home with the error and stop. Never merge the PR and never force-push.`;

@@ -5,7 +5,7 @@
 import type { ThreadEvent } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
 import type { ChildRecord } from "./subagent-store.js";
-import { LAST_TASK_MARKER } from "./end-of-feature.js";
+import { FEATURE_COMPLETE_AFTER_SHIPPED } from "./end-of-feature.js";
 
 /**
  * Watches one thread's events for a successful task_done and returns the shipped work id. The memory extension's
@@ -18,7 +18,7 @@ export class ShipEvents {
     return this.seeShip(ev)?.id;
   }
 
-  /** The shipped id, plus the feature id when the result also says the last task of that feature shipped (`Last task of <id> shipped.`). */
+  /** The shipped id, plus the feature id when the result also says the last task of that feature shipped (`Feature-complete: <id>` directly after a `Shipped:` line). */
   seeShip(ev: ThreadEvent): { id: string; lastOf?: string } | undefined {
     if (ev.type === "tool-start") {
       this.names.set(ev.callId, ev.name);
@@ -30,7 +30,7 @@ export class ShipEvents {
     if (name !== "task_done" || ev.isError) return undefined;
     const id = /^Shipped: (\S+)/.exec(ev.result)?.[1];
     if (!id) return undefined;
-    const lastOf = LAST_TASK_MARKER.exec(ev.result)?.[1];
+    const lastOf = FEATURE_COMPLETE_AFTER_SHIPPED.exec(ev.result)?.[1];
     return { id, ...(lastOf ? { lastOf } : {}) };
   }
 }

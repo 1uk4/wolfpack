@@ -74,6 +74,10 @@ describe("thread_review digest", () => {
     const r = await reviewDigest(FEATURE, "1", bridgeWith({ branch: "feat/x", lastCommit: "a1b2c3d fix the thing" }), work);
     expect(r.text).toContain("Last commit: a1b2c3d fix the thing");
     expect(r.text).toContain("PR: https://github.com/example/repo/pull/42");
+    // Within one note the last url wins, and trailing punctuation is not part of it.
+    body = `${BODY}\n- **2026-12-02** — replaces https://github.com/example/repo/pull/42, see (https://github.com/example/repo/pull/43).`;
+    const punct = await reviewDigest(FEATURE, "1", bridgeWith({ branch: "feat/x" }), work);
+    expect(punct.text).toContain("PR: https://github.com/example/repo/pull/43\n");
     body = BODY;
     const none = await reviewDigest(FEATURE, "1", bridgeWith({ branch: "feat/x" }), work);
     expect(none.text).not.toContain("Last commit:");

@@ -28,6 +28,8 @@ export interface SavedThread {
   workspaceBase?: string;
   /** The `branch-base:` ref the feature branch was cut from (origin/<ref>); absent when it was cut from the home branch. */
   baseRef?: string;
+  /** Set once the end-of-feature turn was sent (ISO time): a second ship, a retry or a restart does not send another. */
+  endOfFeatureAt?: string;
   /** Composer settings (model tier, auto-ship). Absent = the defaults (main, off). */
   tier?: ThreadSettings["tier"];
   autoShip?: boolean;
@@ -133,6 +135,24 @@ export function setThreadWorkspace(den: string, id: string, workspace: Workspace
     if (t.id !== id) return t;
     const { workspace: _drop, workspaceBase: _dropBase, baseRef: _dropRef, ...rest } = t;
     return workspace ? { ...rest, workspace, ...(base ? { workspaceBase: base } : {}), ...(baseRef ? { baseRef } : {}) } : rest;
+  }));
+}
+
+/** Mark the end-of-feature turn as sent. Returns false when it already was (or the thread is not saved): the caller skips. */
+export function claimEndOfFeature(den: string, id: string, onError?: (e: unknown) => void): boolean {
+  const threads = loadThreads(den, onError);
+  const cur = threads.find((t) => t.id === id);
+  if (!cur || cur.endOfFeatureAt) return false;
+  writeThreads(den, threads.map((t) => (t.id === id ? { ...t, endOfFeatureAt: new Date().toISOString() } : t)));
+  return true;
+}
+
+/** Undo claimEndOfFeature (the turn could not be sent). */
+export function releaseEndOfFeature(den: string, id: string, onError?: (e: unknown) => void): void {
+  writeThreads(den, loadThreads(den, onError).map((t) => {
+    if (t.id !== id) return t;
+    const { endOfFeatureAt: _drop, ...rest } = t;
+    return rest;
   }));
 }
 

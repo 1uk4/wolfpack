@@ -5,6 +5,12 @@ import { tmpdir } from "node:os";
 import { entriesDir, type KbRoots } from "../shared/index.js";
 import { buildFlatKb, writeFlatEntry } from "./flat-fixture.js";
 import { sectionsFile } from "./sections.js";
+import { readEntryCached } from "./entry-cache.js";
+
+vi.mock("./entry-cache.js", async (orig) => {
+  const m = await orig<typeof import("./entry-cache.js")>();
+  return { ...m, readEntryCached: vi.fn(m.readEntryCached) };
+});
 import { stripSectionLines, STRIP_BACKUP_DIR, STRIP_MARKER } from "./sweep-strip.js";
 import { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 
@@ -112,5 +118,16 @@ describe("strip the section: line", () => {
     await run();
     expect(text("crlf")).toBe("---\r\nid: crlf\r\ntitle: crlf\r\ndomain: wp\r\nsummary: s\r\n---\r\nbody\r\n");
     expect(text("bom")).not.toMatch(/section:/);
+  });
+
+  it("a settled domain costs no entry read on later ticks, and is looked at again when an entry file is added", async () => {
+    await run(); // strips e-00, e-01
+    await run(defaultSweepWriter, () => "2026-12-01T00-00-01Z"); // finds nothing left: settled
+    vi.mocked(readEntryCached).mockClear();
+    expect(await run(defaultSweepWriter, () => "2026-12-01T00-00-02Z")).toBe(0);
+    expect(readEntryCached).not.toHaveBeenCalled();
+    writeFlatEntry(roots, "wp", { id: "e-03" }, "sec-wp-aaaaaa");
+    addListed(["e-03"]);
+    expect(await run(defaultSweepWriter, () => "2026-12-01T00-00-03Z")).toBe(1);
   });
 });

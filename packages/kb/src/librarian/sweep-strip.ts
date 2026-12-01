@@ -9,10 +9,11 @@
  * written first. The run id is the UTC timestamp (`-N` appended when the directory exists).
  */
 import { copyFileSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import type { KbRoots } from "../shared/index.js";
 import { entriesDir } from "../shared/index.js";
-import { readSectionIndex } from "./sections.js";
+import { readSectionIndex, sectionsFile } from "./sections.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
 import type { SweepWriter } from "./sweep-writer.js";
 
@@ -53,6 +54,10 @@ function hasSectionLine(raw: string): boolean {
   return end >= 0 && /^section:/m.test(raw.slice(0, end + 1));
 }
 
+/** Domains scanned with no strippable line left: entries dir → its mtime + the sections file stat when that was found. A settled domain costs two stats. Per process. */
+const settled = new Map<string, string>();
+const statKey = (path: string): string => { try { const st = statSync(path); return `${st.mtimeMs}:${st.size}:${st.ino}`; } catch { return "none"; } };
+
 /** Files that still carry a section: line the strip cannot remove safely (path → already warned). Per process. */
 const unstrippable = new Set<string>();
 
@@ -88,15 +93,20 @@ export async function stripSectionLines(deps: StripDeps): Promise<number> {
   const limit = deps.limit ?? STRIP_PER_TICK;
   const domainsRoot = join(roots.kbBase, "domains");
   if (!existsSync(domainsRoot)) return 0;
-  const listed = readSectionIndex(roots);
+  let listedIdx: Map<string, string> | undefined; // read on first use: a settled KB never needs it
+  const listed = { has: (id: string) => (listedIdx ??= readSectionIndex(roots)).has(id) };
   const todo: Array<{ domain: string; id: string; path: string }> = [];
   for (const domain of readdirSync(domainsRoot).filter((d) => !d.startsWith(".")).sort()) {
     const dir = entriesDir(roots, domain);
     if (!existsSync(dir)) continue;
+    const key = `${statKey(dir)}|${statKey(sectionsFile(roots))}`;
+    if (settled.get(dir) === key) continue;
     const files = listEntryFiles(dir).filter((f) => !f.startsWith("."));
     if (files.some((f) => !listed.has(f.slice(0, -3)))) continue; // membership incomplete: the line may still be the only record
+    const before = todo.length;
+    let cut = false;
     for (const f of files) {
-      if (todo.length >= limit) break;
+      if (todo.length >= limit) { cut = true; break; }
       const path = join(dir, f);
       if (unstrippable.has(path)) continue;
       try {
@@ -110,6 +120,7 @@ export async function stripSectionLines(deps: StripDeps): Promise<number> {
         todo.push({ domain, id: f.slice(0, -3), path });
       } catch { /* unreadable: skipped */ }
     }
+    if (!cut && todo.length === before) settled.set(dir, key); // nothing left to strip here (the rest are warned about)
   }
   if (!todo.length) return 0;
   const backupDir = makeRunDir(roots, (deps.now ?? (() => new Date().toISOString().replace(/[:.]/g, "-")))());

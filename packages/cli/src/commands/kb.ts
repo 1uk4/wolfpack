@@ -20,7 +20,7 @@ export function asLibrarianUser(config: Pick<CliConfig, "remote">, libId: string
   return `sudo -u ${remotePathsFrom(config).user(libId)} bash -c '${remoteCmd.replace(/'/g, `'\\''`)}'`;
 }
 
-/** The process exit code for a finished ssh: the remote command's own code (flatten uses 1 and 2), and a signal-killed ssh is a failure. */
+/** The process exit code for a finished ssh: the remote command's own code, and a signal-killed ssh is a failure. */
 export function remoteExitCode(code: number | null, signal: NodeJS.Signals | null): number {
   return code ?? (signal ? 1 : 0);
 }
@@ -40,10 +40,10 @@ export async function kbCmd(argv: string[]): Promise<void> {
   }
 
   const cmd = argv[0];
-  const domain = cmd === "flatten" ? undefined : argv[1];
+  const domain = argv[1];
   // Any remaining args (--dry-run, --resummarize-all, etc.) pass through to
   // the remote CLI so flags actually reach the KB engine.
-  const extraFlags = argv.slice(cmd === "flatten" ? 1 : 2).join(" ");
+  const extraFlags = argv.slice(2).join(" ");
 
   const rp = remotePaths();
   const libId = lib.id ?? "";
@@ -77,17 +77,12 @@ export async function kbCmd(argv: string[]): Promise<void> {
       if (!domain) { console.error("Usage: wolfpack kb rebuild <domain>"); process.exit(1); }
       remoteCmd = `${envSetup} && node ${kbCli} rebuild ${domain} ${extraFlags}`.trim();
       break;
-    case "flatten": // dry run unless --apply; --kb/--sections default to the librarian's own paths
-      // The kb CLI takes the FIRST --kb it finds, so the librarian's own path goes after the user's flags: a user-given --kb wins.
-      // --apply needs hubd stopped / the curator paused first (the kb CLI refuses while a lease is live).
-      remoteCmd = `${envSetup} && node ${kbCli} flatten ${extraFlags} --kb ${rp.sharedKbBase}`.trim();
-      break;
     case "sweep":
       if (!domain) { console.error("Usage: wolfpack kb sweep <domain>"); process.exit(1); }
       remoteCmd = `${envSetup} && node ${kbCli} sweep ${domain} ${extraFlags}`.trim();
       break;
     default:
-      console.error("Usage: wolfpack kb <status|reorg|rebuild|sweep|flatten> [domain]");
+      console.error("Usage: wolfpack kb <status|reorg|rebuild|sweep> [domain]");
       process.exit(1);
   }
 

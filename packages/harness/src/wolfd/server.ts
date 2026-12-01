@@ -301,6 +301,12 @@ export class WolfServer {
           if (r.kind === "error") return { ok: false, message: r.message };
           return { ok: true, title: id, domain: domainOf(id) };
         },
+        handoffPreview: async (id) => {
+          const base = await this.branchBaseOf(id);
+          const auto = await this.autoshipOf(id);
+          const notice = base.notice ?? (auto.problem ? `auto-ship not read: ${auto.problem}; card per task` : undefined);
+          return { ...(base.ref ? { baseRef: base.ref } : {}), autoship: auto.on, ...(notice ? { notice } : {}) };
+        },
         open: async (id, firstPrompt, openerThreadId) => {
           const r = await this.openFeatureThread(id);
           return { ...(await this.handoff(r, { firstPrompt, openerThreadId })), created: r.created };
@@ -873,8 +879,13 @@ export class WolfServer {
    * handed off. The extension reads that setting per thread (mirrorAutoShip), so no other thread is affected and the owner
    * can still flip it in the composer. No line = the setting stays as it is (confirm card).
    */
+  private async autoshipOf(workId: string | undefined): Promise<{ on: boolean; problem?: string }> {
+    const r = await this.directiveOf(workId, AUTOSHIP_KEY);
+    return { on: r.value?.toLowerCase() === "tasks", ...(r.problem ? { problem: r.problem } : {}) };
+  }
+
   private async applyAutoshipDirective(t: ThreadRuntime, workId: string | undefined): Promise<void> {
-    if (t.settings.autoShip || (await this.directiveOf(workId, AUTOSHIP_KEY)).value?.toLowerCase() !== "tasks") return;
+    if (t.settings.autoShip || !(await this.autoshipOf(workId)).on) return;
     const next: ThreadSettings = { ...t.settings, autoShip: true };
     this.persistSettings(t, next);
     await t.applySettings(next);

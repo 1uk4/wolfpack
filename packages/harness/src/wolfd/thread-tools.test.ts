@@ -14,12 +14,13 @@ const LABEL = `Hand off ${ID} Plan it to its thread?`;
 type Lookup = { status: string; answers?: Record<string, unknown>; laterResults: Array<{ message: { content: string } }> } | undefined;
 const yes: Lookup = { status: "answered", answers: { confirm: { value: true } }, laterResults: [] };
 
-function setup(opts: { kind?: string; card?: Lookup; cardLabel?: string; itemKind?: string | null; domain?: string; item?: Awaited<ReturnType<ThreadHost["item"]>>; openError?: string } = {}) {
+function setup(opts: { kind?: string; card?: Lookup; cardLabel?: string; itemKind?: string | null; preview?: { baseRef?: string; autoship: boolean }; domain?: string; item?: Awaited<ReturnType<ThreadHost["item"]>>; openError?: string } = {}) {
   const opened: Array<{ id: string; prompt: string; opener: string }> = [];
   const threads: (ThreadSummary & { baseRef?: string })[] = [];
   const host: ThreadHost = {
     threadOf: () => ({ id: "w/home", kind: opts.kind ?? "home" }),
     item: async () => opts.item ?? { ok: true, title: "Plan it", ...(opts.itemKind === null ? {} : { kind: opts.itemKind ?? "feature" }), domain: opts.domain ?? "wolfpack" },
+    handoffPreview: async () => opts.preview ?? { autoship: false },
     open: async (id, prompt, opener) => {
       if (opts.openError) throw new Error(opts.openError);
       opened.push({ id, prompt, opener });
@@ -57,6 +58,20 @@ describe("thread_open", () => {
     expect(s.opened).toEqual([]);
   });
 
+  it("the card and the pointer state the resolved base branch and auto-ship setting", async () => {
+    const on = setup({ preview: { baseRef: "rel", autoship: true } });
+    const description = (await on.run("thread_open", { workId: ID })).card?.fields[0].description as string;
+    expect(description).toContain("Branch from origin/rel");
+    expect(description).toContain("Auto-ship tasks: ON (from the feature body)");
+    const off = setup();
+    const offDescription = (await off.run("thread_open", { workId: ID })).card?.fields[0].description as string;
+    expect(offDescription).toContain("Branch from the home branch");
+    expect(offDescription).toContain("Auto-ship tasks: off (card per task)");
+    const yesOn = setup({ card: yes, preview: { baseRef: "rel", autoship: true } });
+    await yesOn.run("thread_open", { workId: ID });
+    expect(yesOn.opened[0].prompt).toContain("Branch from origin/rel. Auto-ship tasks: ON (from the feature body).");
+  });
+
   it("does nothing when the owner cancels", async () => {
     const s = setup({ card: { status: "answered", answers: { confirm: { value: false } }, laterResults: [] } });
     const r = await s.run("thread_open", { workId: ID });
@@ -69,7 +84,7 @@ describe("thread_open", () => {
     const s = setup({ card: yes });
     const r = await s.run("thread_open", { workId: ID });
     expect(s.opened).toEqual([
-      { id: ID, opener: "w/home", prompt: `You've been handed off ${ID} from home. Read the plan with task_query {id: "${ID}"} and start working; keep the tasks, notes, stages and the Record current.` },
+      { id: ID, opener: "w/home", prompt: `You've been handed off ${ID} from home. Read the plan with task_query {id: "${ID}"} and start working; keep the tasks, notes, stages and the Record current. Branch from the home branch. Auto-ship tasks: off (card per task).` },
     ]);
     expect(textOf(r)).toBe(`Handed off ${ID}: thread w/feat-1, branch feat/abc, created, pointer accepted. It works on its own; do not poll.`);
   });
@@ -201,7 +216,7 @@ describe("thread_open on a real wolf", () => {
     expect(feature).toMatchObject({ boundWorkItem: FEATURE, openerThreadId: tw.home });
     await drain(tw, feature.id);
     const first = (await tw.client.getThread(feature.id)).messages.find((m) => m.role === "user");
-    expect(first?.text).toBe(`You've been handed off ${FEATURE} from home. Read the plan with task_query {id: "${FEATURE}"} and start working; keep the tasks, notes, stages and the Record current.`);
+    expect(first?.text).toBe(`You've been handed off ${FEATURE} from home. Read the plan with task_query {id: "${FEATURE}"} and start working; keep the tasks, notes, stages and the Record current. Branch from the home branch. Auto-ship tasks: off (card per task).`);
   });
 });
 

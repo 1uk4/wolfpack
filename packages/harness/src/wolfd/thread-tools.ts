@@ -10,11 +10,28 @@ import { Type, defineExtension, defineTool, type Tool, type ToolContext, type To
 import type { Extension } from "@earendil-works/pi-durable";
 
 /** What the server offers the tools; set late (the tools are installed before the server exists). */
+export interface HandoffPreview {
+  /** `branch-base:` ref; absent: the thread is cut from the home branch. */
+  baseRef?: string;
+  /** `autoship: tasks` is set: task_done ships without the owner card. */
+  autoship: boolean;
+  /** Why a directive could not be read (the hand-off then uses today's defaults). */
+  notice?: string;
+}
+
+/** The two facts the owner confirms: where the branch is cut from and whether tasks ship on their own. */
+export const handoffFacts = (p: HandoffPreview): string[] => [
+  p.baseRef ? `Branch from origin/${p.baseRef}` : "Branch from the home branch",
+  p.autoship ? "Auto-ship tasks: ON (from the feature body)" : "Auto-ship tasks: off (card per task)",
+];
+
 export interface ThreadHost {
   /** The thread a conversation belongs to (id and kind), if it is one. */
   threadOf(conversationId: string): { id: string; kind: string } | undefined;
   /** The work item behind an id, or why it cannot be read. `unconfigured`: no Work API, so only the id is known. */
   item(workId: string): Promise<{ ok: true; title: string; kind?: string; domain: string } | { ok: false; message: string }>;
+  /** What a hand-off would do, read from the feature's body (or its initiative's) by the same code the real hand-off uses. */
+  handoffPreview(workId: string): Promise<HandoffPreview>;
   /** Open or reuse the feature thread and submit the pointer into it (createThread with a brief). */
   open(workId: string, firstPrompt: string, openerThreadId: string): Promise<ThreadSummary & { created: boolean }>;
   /** Every feature thread of this wolf. */
@@ -42,8 +59,9 @@ const firstLine = (m: { message: { content?: unknown } }): string => {
 };
 
 /** The first message of a handed-off thread: a pointer, the brief is the plan on the work item. */
-export const handoffPointer = (workId: string): string =>
-  `You've been handed off ${workId} from home. Read the plan with task_query {id: "${workId}"} and start working; keep the tasks, notes, stages and the Record current.`;
+export const handoffPointer = (workId: string, preview?: HandoffPreview): string =>
+  `You've been handed off ${workId} from home. Read the plan with task_query {id: "${workId}"} and start working; keep the tasks, notes, stages and the Record current.` +
+  (preview ? ` ${handoffFacts(preview).join(". ")}.` : "");
 
 /** working | waiting on you | idle | done, from the thread's closed flag and status. */
 export function threadState(s: Pick<ThreadSummary, "closed" | "status">): "working" | "waiting on you" | "idle" | "done" {
@@ -75,6 +93,7 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         if (config.domains.length > 0 && !config.domains.includes(info.domain)) return refuse(`Cannot hand off ${workId}: domain ${info.domain || "(unknown)"} is not one of this wolf's domains (${config.domains.join(", ")}).`);
         if (!ctx.conversation?.latestCard) return refuse(`Not handed off: nobody can confirm here.`);
         const label = `Hand off ${workId} ${info.title} to its thread?`;
+        const preview = await host.handoffPreview(workId);
         const found = await ctx.conversation.latestCard("thread_open", (c) => c.fields.length === 1 && c.fields[0].label === label);
         if (found?.status === "pending") return text(`The user was already asked to hand off ${workId}; their answer is pending. Do not ask again: your turn ends here.`, { endTurn: true });
         const yes = found?.status === "answered" && (found.answers?.confirm as { value?: unknown } | undefined)?.value === true;
@@ -82,13 +101,13 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         // The cases: no card yet, or a spent yes (the hand-off already happened): ask. A no or a skip: stop, don't ask again. An unspent yes: go.
         const ask = () =>
           text(`Asked the user to hand off ${workId}. Your turn ends here. If they answer yes, call thread_open again with the same workId; if no, do not.`, {
-            card: pagedCard(confirmCard({ tool: "thread_open", question: label, title: "Hand off", description: "Opens its own thread and worktree and sends it a short pointer to the plan.", confirmLabel: "Hand off", rejectLabel: "Cancel" })),
+            card: pagedCard(confirmCard({ tool: "thread_open", question: label, title: "Hand off", description: `Opens its own thread and worktree and sends it a short pointer to the plan.\n${handoffFacts(preview).map((f) => `- ${f}`).join("\n")}${preview.notice ? `\n- ${preview.notice}` : ""}`, confirmLabel: "Hand off", rejectLabel: "Cancel" })),
           });
         if (!found) return ask();
         if (found.status === "answered" && yes && spent) return ask();
         if (!yes) return text(`Not handed off: the user said no. Do not ask again unless they bring it up.`);
         try {
-          const r = await host.open(workId, handoffPointer(workId), me.id);
+          const r = await host.open(workId, handoffPointer(workId, preview), me.id);
           return text(
             `Handed off ${workId}: thread ${r.id}, branch ${r.workspace?.branch ?? "(none)"}, ${r.created ? "created" : "reused"}, pointer ${r.handoff?.accepted ? "accepted" : "not accepted"}. It works on its own; do not poll.${r.handoff?.notice ? `\n${r.handoff.notice}` : ""}`,
           );

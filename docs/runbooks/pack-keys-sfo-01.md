@@ -184,3 +184,7 @@ The key file and group can stay (unused) or be removed later: `rm /var/lib/wolfp
 - That `ReadWritePaths=` in the drop-in is enough under `ProtectSystem=strict` for the atomic temp-file + rename in `/var/lib/wolfpack-keys` (look for EACCES/EROFS in `journalctl -u workerd-wolves`).
 - The real unit/user names on the box (listing commands above), and that no extra wolves or consoles exist beyond `infra/`.
 - Whether sfo-01's console holds keys in `auth.json`: see step 0.
+
+## Retired entries migration (F8-9)
+
+Before the first deploy that carries `retired/`, entries retired earlier are only in `versions/`. Run the migration by hand on the hub host (hub stopped, or under the KB writer lock): dry run first with `migrateRetiredFromVersions(roots, domain, { dryRun: true })` from `@wolfpack/kb/librarian`, check the list, then run it for real per domain and restart the hub. Safe to repeat. Details: `docs/architecture/knowledge.md`, ADR 0006.

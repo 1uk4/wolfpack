@@ -49,3 +49,9 @@ Task `work-wolfpack-SwN5EGJ`. `packages/kb/src` has three parts: **store** (`src
 ## Entry schema (F8-5)
 
 An entry carries `workspace` (the store's domain name; `domain:` is mirrored for older readers) and `status: live|retired` (default `live`). It has no `section` field: `_sections.json` is the only membership source, and a legacy `section:` line is used only for unlisted entries. Old files parse as workspace + live. There is no `merge.withinBatch`; the sweep takes one contribution per tick. Details: `decisions/0005-entry-schema-compat.md`.
+
+## Retired entries (F8-9)
+
+A retired entry is hidden and kept forever (design 09 section 11). `retireEntries` (and `hubd kb-retire`) move `entries/<id>.md` to `retired/<id>.md` with `status: retired`, `retiredAt` and `reason`, keep the `versions/` snapshot and the `entry_retired` ledger event, and list the entry in the domain index `RETIRED.md` (same row format as `INDEX.md`). `INDEX.md`, the digest, the registry, `_sections.json`, the graph and `kb_access` never see it. Both paths sync to wolves. `POST /v1/kb/search` with `includeRetired: true` and the mirror fallback (which reads `RETIRED.md`) return retired hits marked `status: "retired"`; by default they are left out. The store offers `retireEntryFile`, `readRetired`, `listRetired`, `restoreRetired` (for F8-8) and `migrateRetiredFromVersions`. There is no purge; it will be a separate owner action with a preview. Layout and sync choice: ADR 0006.
+
+**Migrating entries retired before this.** They sit in `versions/<id>/<ts>-retired.md`. The owner runs `migrateRetiredFromVersions(roots, domain, { dryRun: true })` first (it lists what would be indexed and writes nothing), then without `dryRun`, with the hub stopped or under the KB writer lock, then restarts so the revision scanner publishes `retired/` and `RETIRED.md`. It is idempotent and the hub never runs it at startup. A `hubd` command wrapping it is a follow-up.

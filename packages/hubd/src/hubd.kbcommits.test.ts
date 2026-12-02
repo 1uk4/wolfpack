@@ -205,6 +205,34 @@ describe("POST /v1/kb/commits", () => {
     expect((await s.post({ changes: [create("alpha", ID1)] }, OP)).status).toBe(409);
   });
 
+  it("admits entry versions, the sections file and the ledger; versions get a revision, den files land in dataDir", async () => {
+    const s = await setup();
+    const ver = "snapshot\n";
+    const sections = "[]";
+    const led = '{"t":"x"}\n';
+    const c = (domain: string, path: string, content: string): KbChange => ({ op: "create", domain, path, content, contentHash: contentHash(content), prevHash: null });
+    const res = await s.post({ changes: [c("alpha", `versions/${ID1}/2026-12-01T00-00-00Z.md`, ver), c("_den", "sections/_sections.json", sections), c("_den", "ledger/events.jsonl", led)] }, OP);
+    expect(res.status).toBe(200);
+    expect(readFileSync(s.file("alpha", `versions/${ID1}/2026-12-01T00-00-00Z.md`), "utf8")).toBe(ver);
+    expect(readFileSync(join(s.dir, "sections", "_sections.json"), "utf8")).toBe(sections);
+    expect(readFileSync(join(s.dir, "ledger", "events.jsonl"), "utf8")).toBe(led);
+    const r = await fetch(`${s.hub.url}/v1/kb/domains/alpha/changes?since=0`, { headers: OP_HEADERS });
+    const body = (await r.json()) as { revision: number; files: { path: string }[] };
+    expect(body.revision).toBeGreaterThan(0);
+    expect(body.files.map((f) => f.path)).toContain(`versions/${ID1}/2026-12-01T00-00-00Z.md`);
+  });
+
+  it("rejects traversal and misplaced den paths in the widened allowlist", async () => {
+    const s = await setup();
+    const before = s.snapshot();
+    const c = (domain: string, path: string): KbChange => ({ op: "create", domain, path, content: "x", contentHash: contentHash("x"), prevHash: null });
+    for (const bad of [c("alpha", "versions/../../x.md"), c("alpha", "versions/../x/y.md"), c("alpha", "versions//y.md"), c("alpha", "/versions/a/b.md"), c("alpha", "sections/_sections.json"), c("alpha", "ledger/events.jsonl"), c("_den", "entries/kb-alpha-aaaaaaa.md"), c("_den", "ledger/../x"), c("_den", "/etc/passwd"), c("_den", "ledger/work-events.jsonl")]) {
+      expect((await s.post({ changes: [bad] }, OP)).status, bad.path).toBe(400);
+    }
+    expect(s.snapshot()).toEqual(before);
+    expect(existsSync(join(s.dir, "x.md"))).toBe(false);
+  });
+
   it("rejects an invalid entry, an undeclared domain, a bad contentHash and escaping paths, leaving everything untouched", async () => {
     const s = await setup();
     const before = { snap: s.snapshot(), led: s.ledger() };

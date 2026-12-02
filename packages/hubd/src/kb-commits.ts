@@ -33,7 +33,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import { appendLedger, invalidateLedgerCache, pruneEmptySections, readSectionIndex, recordEntryMoves, removeEmptySection } from "@wolfpack/kb/librarian";
 import { KbEventSchema, contentHash, ev, ledgerFile, readDomainRegistry, type KbRoots } from "@wolfpack/kb/shared";
-import { KB_COMMIT_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
+import { KB_COMMIT_PATH, KB_DEN_DOMAIN, KB_DEN_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 import { WriteQueue } from "./work-writes.js";
 
@@ -252,6 +252,7 @@ interface Journal {
 /** `<dataDir>/kb/base` must be the KB base: journal paths are relative to dataDir and anchored there. */
 function assertKbLayout(roots: KbRoots, dataDir: string): void {
   if (resolve(roots.kbBase) !== resolve(dataDir, "kb", "base")) throw new Error("kb commits require roots.kbBase to be <dataDir>/kb/base");
+  if (resolve(roots.denLocal) !== resolve(dataDir)) throw new Error("kb commits require roots.denLocal to be <dataDir>");
 }
 
 /**
@@ -260,6 +261,15 @@ function assertKbLayout(roots: KbRoots, dataDir: string): void {
  */
 function resolveRel(roots: KbRoots, dataDir: string, rel: string): string {
   const parts = rel.split("/");
+  if (KB_DEN_PATH.test(rel)) {
+    try {
+      const abs = confinePath(roots, KB_DEN_DOMAIN, rel);
+      if (resolve(abs) !== resolve(dataDir, ...parts)) throw new Error("path mismatch");
+      return abs;
+    } catch (e) {
+      throw new Error(`journal path rejected (${JSON.stringify(rel)}): ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   if (parts.length < 5 || parts.slice(0, 3).join("/") !== "kb/base/domains") throw new Error(`journal path outside the KB: ${JSON.stringify(rel.slice(0, 80))}`);
   const domain = parts[3];
   const path = parts.slice(4).join("/");
@@ -397,10 +407,11 @@ function confine(roots: KbRoots, c: KbChange): string {
 
 function confinePath(roots: KbRoots, domain: string, path: string): string {
   const c = { domain, path };
-  if (!DOMAIN.test(c.domain)) bad(`bad domain name ${JSON.stringify(c.domain.slice(0, 60))}`);
-  if (!KB_COMMIT_PATH.test(c.path)) bad(`path not allowed: ${JSON.stringify(c.path.slice(0, 80))}`);
-  const parts = ["domains", c.domain, ...c.path.split("/")];
-  let cur = roots.kbBase;
+  const den = c.domain === KB_DEN_DOMAIN; // den-local files sit under roots.denLocal (= dataDir), outside kb/base
+  if (!den && !DOMAIN.test(c.domain)) bad(`bad domain name ${JSON.stringify(c.domain.slice(0, 60))}`);
+  if (!(den ? KB_DEN_PATH : KB_COMMIT_PATH).test(c.path)) bad(`path not allowed: ${JSON.stringify(c.path.slice(0, 80))}`);
+  const parts = den ? c.path.split("/") : ["domains", c.domain, ...c.path.split("/")];
+  let cur = den ? roots.denLocal : roots.kbBase;
   for (let i = 0; i < parts.length; i++) {
     cur = join(cur, parts[i]);
     const st = lstatSync(cur, { throwIfNoEntry: false });
@@ -409,7 +420,7 @@ function confinePath(roots: KbRoots, domain: string, path: string): string {
     if (i < parts.length - 1 && !st.isDirectory()) bad(`not a directory on the way to ${c.domain}/${c.path}`);
     if (i === parts.length - 1 && !st.isFile()) bad(`not a regular file: ${c.domain}/${c.path}`);
   }
-  return join(roots.kbBase, ...parts);
+  return join(den ? roots.denLocal : roots.kbBase, ...parts);
 }
 
 /** The entry schema: frontmatter with id (kb-<domain>-<7>, = file name), title, domain (= declared domain), a body. Returns the id. */
@@ -436,13 +447,22 @@ function plan(roots: KbRoots, req: KbCommitRequest): Planned[] {
   const out: Planned[] = [];
   for (const c of req.changes) {
     const abs = confine(roots, c);
-    if (!Object.hasOwn(declared, c.domain)) bad(`domain ${c.domain} is not declared (domains.yaml)`);
+    if (c.domain !== KB_DEN_DOMAIN && !Object.hasOwn(declared, c.domain)) bad(`domain ${c.domain} is not declared (domains.yaml)`);
     const key = `${c.domain}/${c.path}`;
     if (seen.has(key.toLowerCase())) bad(`${key} appears twice in the batch (paths compare case-insensitively)`);
     seen.add(key.toLowerCase());
     let entryId: string | undefined;
     if (c.op !== "delete") {
       if (contentHash(c.content) !== c.contentHash) bad(`${key}: contentHash does not match the content`);
+      if (c.path === "sections/_sections.json") {
+        let v: unknown;
+        try {
+          v = JSON.parse(c.content);
+        } catch {
+          bad(`${key}: _sections.json must be a JSON array`);
+        }
+        if (!Array.isArray(v)) bad(`${key}: _sections.json must be a JSON array`);
+      }
       if (c.path === "_digest.json") {
         let v: unknown;
         try {

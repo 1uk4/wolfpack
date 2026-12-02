@@ -2,13 +2,21 @@
 import { z } from "zod";
 
 /** Path of a committable file, relative to `kb/base/domains/<domain>/`. Nothing else is accepted. */
-export const KB_COMMIT_PATH = /^(entries\/[A-Za-z0-9._~-]+\.md|_registry\.md|_digest\.json|INDEX\.md)$/;
+export const KB_COMMIT_PATH = /^(entries\/[A-Za-z0-9._~-]+\.md|versions\/(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/[A-Za-z0-9._~-]+\.md|_registry\.md|_digest\.json|INDEX\.md)$/;
+/** Reserved pseudo-domain for the hub's den-local KB files (they live in `<dataDir>`, not in a domain folder). Never synced to wolves. */
+export const KB_DEN_DOMAIN = "_den";
+/** Den-local committable files, relative to `<dataDir>`: the sections snapshot and the KB ledger. Only with domain `_den`. */
+export const KB_DEN_PATH = /^(sections\/_sections\.json|ledger\/events\.jsonl)$/;
 /** `sha256:<64 hex>` (contentHash of the file's UTF-8 text). */
 export const KB_HASH = /^sha256:[0-9a-f]{64}$/;
 /** Request body cap of the route, bytes (a batch carries whole files). */
 export const KB_COMMIT_BODY_LIMIT = 8 * 1024 * 1024;
 
-const common = { domain: z.string().min(1), path: z.string().regex(KB_COMMIT_PATH, "path must be entries/<id>.md, _registry.md, _digest.json or INDEX.md") };
+const pathOk = (domain: string, path: string) => (domain === KB_DEN_DOMAIN ? KB_DEN_PATH.test(path) : KB_COMMIT_PATH.test(path));
+const common = {
+  domain: z.string().min(1),
+  path: z.string().refine((p) => KB_COMMIT_PATH.test(p) || KB_DEN_PATH.test(p), "path must be entries/<id>.md, versions/<id>/<ts>.md, _registry.md, _digest.json, INDEX.md, or (domain _den) sections/_sections.json or ledger/events.jsonl"),
+};
 const hash = z.string().regex(KB_HASH);
 
 /**
@@ -22,7 +30,7 @@ export const KbChangeSchema = z.discriminatedUnion("op", [
 ]);
 export type KbChange = z.infer<typeof KbChangeSchema>;
 
-export const KbCommitRequestSchema = z.object({ changes: z.array(KbChangeSchema).min(1).max(500) }).strict();
+export const KbCommitRequestSchema = z.object({ changes: z.array(KbChangeSchema.refine((c) => pathOk(c.domain, c.path), "path does not belong to this domain (den files only with domain _den)")).min(1).max(500) }).strict();
 export type KbCommitRequest = z.infer<typeof KbCommitRequestSchema>;
 
 export const KbCommitResponseSchema = z.object({

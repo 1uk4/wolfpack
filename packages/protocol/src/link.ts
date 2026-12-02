@@ -159,7 +159,7 @@ export const LinkContributeSchema = z.object({
   wolf: z.string().min(1).max(64),
   contribution: z.record(z.string(), z.unknown()),
 });
-export const LinkContributeAckCodeSchema = z.enum(["foreign_wolf", "too_large", "invalid", "internal"]);
+export const LinkContributeAckCodeSchema = z.enum(["foreign_wolf", "too_large", "invalid", "internal", "knowledge_off"]);
 export type LinkContributeAckCode = z.infer<typeof LinkContributeAckCodeSchema>;
 export const LinkContributeAckSchema = z.object({
   t: z.literal("contribute.ack"),

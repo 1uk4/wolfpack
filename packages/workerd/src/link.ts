@@ -83,6 +83,8 @@ export interface HubLinkOptions {
   replacedRetryMs?: number;
   /** A parked item is not retried again sooner than this after the welcome that unparks it, ms. Default 60 s. */
   parkedRetryMs?: number;
+  /** The hub has knowledge.enabled off (`knowledge_off` ack): the item waits this long before the next try, ms. Default 10 min. */
+  knowledgeOffRetryMs?: number;
 }
 
 /** Automatic retries of an item the hub answers `internal` (or an unknown code) before it is parked in the outbox. */
@@ -93,6 +95,8 @@ export const INCOMPATIBLE_RETRY_MS = 15 * 60_000;
 export const REPLACED_RETRY_MS = 30 * 60_000;
 /** Floor between welcomes and the one extra try of a parked item, so a hub that reconnects every few seconds cannot make a poison item retry on every connect. */
 export const PARKED_RETRY_MS = 60_000;
+/** Wait before retrying an item the hub refused because knowledge is off (a fixed long interval, never dead-lettered). */
+export const KNOWLEDGE_OFF_RETRY_MS = 600_000;
 
 export interface LinkStatus {
   state: LinkState;
@@ -131,6 +135,8 @@ export class HubLink {
   private retry = new Map<string, { tries: number; foreign: number; notBefore: number }>();
   /** Items that used up their retries: kept in the outbox, not sent again until a reconnect gives them one more try. */
   private parked = new Set<string>();
+  /** Logged the knowledge-off hold once for this outbox; reset when the hub accepts an item again. */
+  private knowledgeOffLogged = false;
   private resendTimer: NodeJS.Timeout | null = null;
   private readonly laptop: boolean;
   private readonly rand: () => number;
@@ -413,6 +419,14 @@ export class HubLink {
           this.retry.delete(f.id);
           this.parked.delete(f.id);
           this.o.outbox?.remove(f.id);
+          this.knowledgeOffLogged = false;
+        } else if (f.code === "knowledge_off") {
+          // Parked, not terminal: the item stays in the outbox, no try counted, retried on a long fixed interval.
+          this.retry.set(f.id, { tries: 0, foreign: 0, notBefore: Date.now() + (this.o.knowledgeOffRetryMs ?? KNOWLEDGE_OFF_RETRY_MS) });
+          if (!this.knowledgeOffLogged) {
+            this.knowledgeOffLogged = true;
+            this.log(`hub has knowledge off (knowledge.enabled); contributions stay in the outbox and are retried every ${Math.round((this.o.knowledgeOffRetryMs ?? KNOWLEDGE_OFF_RETRY_MS) / 60_000)} min`);
+          }
         } else if (f.code === "invalid" || f.code === "too_large") {
           this.terminal(f.id, f.code, f.message);
         } else if (f.code === "foreign_wolf") {

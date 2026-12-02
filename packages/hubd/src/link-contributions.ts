@@ -202,9 +202,10 @@ export function createLinkContributions(o: LinkContributionsOptions): LinkContri
       log(`hubd: link ${hostId}: contribution ${q(f.id)} for wolf ${q(f.wolf)} refused (not owned by this host)`);
       return reject(f.id, "foreign_wolf", `wolf ${q(f.wolf)} is not owned by host ${hostId}`);
     }
-    if (o.knowledgeEnabled && !o.knowledgeEnabled()) return reject(f.id, "internal", "knowledge is off on this hub (knowledge.enabled); the contribution stays on the machine");
     const key = `${hostId}\t${f.id}`;
     if (seen.has(key)) return { t: "contribute.ack", id: f.id, status: "duplicate" };
+    // After the duplicate check: an item the hub already took is still acked, so the worker can drop it.
+    if (o.knowledgeEnabled && !o.knowledgeEnabled()) return reject(f.id, "knowledge_off", "knowledge is off on this hub (knowledge.enabled); the contribution stays on the machine");
     const text = JSON.stringify(f.contribution);
     const bytes = Buffer.byteLength(text);
     if (bytes > maxItem) return reject(f.id, "too_large", `contribution is ${bytes} bytes; the limit is ${maxItem}`);

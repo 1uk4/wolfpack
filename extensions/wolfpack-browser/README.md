@@ -20,7 +20,7 @@ browser:
 ```
 
 ## Install into a den
-`wolfpack run sandbox -- install-extensions <dev-root> --extensions browser` (dev sandbox), or `wolfpack sync` for a wolf whose
+`wolfpack run sandbox -- install-extensions <dev-root> --extensions browser` (dev sandbox), or `wolfpack pack apply` for a wolf whose
 `extensions:` lists `browser`. Both use `buildDurableExtension`, which bundles playwright-core into
 `<den>/extensions/wolfpack-browser/index.js` (+ package.json, browsers.json). No browser is downloaded: install one with
 `npx playwright-core install chromium` or Google Chrome. Restart the wolf to pick it up.

@@ -394,7 +394,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   });
   const domainCache = new Map<string, string>(); // work item id -> domain
   // Live pack map. One pack per hub today: `packOf` is the single place that maps a caller to its pack (multi-pack = change it here).
-  const packId = opts.packId ?? "default";
+  const packId = opts.packId || "default"; // empty counts as unset: an empty `iss` fails the claims schema and would 500 every signed pairing
   const packOf = (_identity: AuthIdentity): string => packId;
   const activityBus = guardBus(opts.activityBus ?? createMemoryBus()); // every user of the bus (ingest, SSE attach) goes through the guard
   const presence = createPresenceStore({ now: opts.now });
@@ -503,7 +503,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       for (const addr of [...pairFailures.keys()]) pairFailureCount(addr, t);
     }, 60_000);
     sweeper.unref();
-    const tokens = createTokenStore(opts.dataDir, opts.now, { waitMs: opts.authLockWaitMs ?? 0, staleMs: opts.authLockStaleMs });
+    const tokens = createTokenStore(opts.dataDir, opts.now, { waitMs: opts.authLockWaitMs ?? 0, staleMs: opts.authLockStaleMs }, packId);
     /** Open SSE responses per token id, so a revoke can close them. */
     const streams = new Map<string, Set<ServerResponse>>();
     const revokeListeners = new Set<(tokenId: string) => void>();

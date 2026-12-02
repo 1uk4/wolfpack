@@ -14,7 +14,7 @@ import type { Actor, TokenKind } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 import { tokensFile } from "./layout.js";
 import { loadOrCreateSigningKey, publicHalf, readSigningKey } from "./signing-key.js";
-import { looksSigned, signToken, verifyToken } from "./signed-token.js";
+import { looksSigned, scopeOfKind, signToken, verifyToken } from "./signed-token.js";
 
 /** Who a request is (always a verified device token). */
 export interface AuthIdentity {
@@ -193,7 +193,8 @@ export function actorOf(t: Pick<TokenRecord, "kind" | "hostId" | "owner">): Acto
 
 export const HOST_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export function createTokenStore(dataDir: string, now: () => number = Date.now, lockOpts: LockOptions = {}) {
+export function createTokenStore(dataDir: string, now: () => number = Date.now, lockOpts: LockOptions = {}, packId = "default") {
+  const issuer = packId || "default"; // the `iss` of every signed token; an empty one would fail the claims schema
   const file = tokensFile(dataDir);
   const lastUsedFile = join(dirname(file), "last-used.json");
   const mutate = <T>(fn: (s: StoreFile) => T): T =>
@@ -326,7 +327,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
         return {
           token, tokenId, kind: hit.kind, label: hit.label ?? label, ...(hit.hostId ? { hostId: hit.hostId } : {}),
           // opt-in: a 72h hub-signed token for the same device, alongside the opaque one
-          ...(hit.signed ? { signedToken: signToken(hubKey(), { sub: tokenId, scope: hit.kind, jti: randomBytes(8).toString("hex"), now: now(), ...(hit.hostId ? { hostId: hit.hostId } : {}), ...(hit.mintedBy ? { mintedBy: hit.mintedBy } : {}) }).token } : {}),
+          ...(hit.signed ? { signedToken: signToken(hubKey(), { iss: issuer, sub: tokenId, scope: scopeOfKind(hit.kind, hit.hostId), jti: randomBytes(8).toString("hex"), now: now() }).token } : {}),
         };
       });
     },
@@ -338,7 +339,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
       try {
         const k = peekKey();
         if (!k) return undefined; // no key yet: no signed token can be ours; never create one here
-        const r = verifyToken(publicHalf(k), token, now());
+        const r = verifyToken({ ...publicHalf(k), iss: issuer }, token, now());
         if (!r.ok) return undefined;
         return readTokens().find((t) => t.id === r.claims.sub);
       } catch {

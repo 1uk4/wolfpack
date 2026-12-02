@@ -16,7 +16,7 @@ export const ApprovalPreviewSchema = z.object({
 
 /**
  * A `conflict` request: a machine's replayed write carried a stale If-Match. The hub applied nothing and holds both versions for the owner.
- * PLACEHOLDER until F1c's conflict-card contract (TODO work-wolfpack-9sgAYMI): the shape below is what F4-6 needs, F1c may rename it.
+ * F1c's `ConflictCardSchema` differs (revisions, no bookkeeping); see docs/architecture/reliability.md, Divergence, for why this shape stays.
  * Only the hub files it (a worker cannot POST kind "conflict"). approve = keep mine (apply on the current revision), reject = keep theirs.
  */
 export const ConflictPayloadSchema = z.object({

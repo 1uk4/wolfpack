@@ -26,8 +26,8 @@ function patchFieldCount(op: Record<string, unknown>): number {
  */
 export const BatchPatchOpSchema = PatchWorkOpSchema.extend({
   id: z.string().min(1),
-  /** An ETag such as `"3"`, or `*`: the same grammar as the `If-Match` header (`parseIfMatch`). */
-  if_match: z.string().refine((v) => parseIfMatch(v) !== undefined, 'must be an ETag such as "3", or *'),
+  /** An ETag such as `3fa9c01b.3`, or `*`: the same grammar as the `If-Match` header (`parseIfMatch`). */
+  if_match: z.string().refine((v) => parseIfMatch(v) !== undefined, 'must be an ETag such as 3fa9c01b.3, or *'),
 }).refine((op) => patchFieldCount(op) === 1, { message: "an op must carry exactly one field to change" });
 export type BatchPatchOp = z.infer<typeof BatchPatchOpSchema>;
 
@@ -64,7 +64,7 @@ export type BatchPreconditionResult =
     };
 
 /**
- * Check every op's `if_match` against `current` (item id to its current ETag `"<revision>"`, absent = no such item).
+ * Check every op's `if_match` against `current` (item id to its current ETag `<epoch>.<revision>`, absent = no such item).
  * `*` matches any existing item, as for the `If-Match` header.
  * Returns the first failing op in request order. Call it inside the write lock, before applying anything.
  */

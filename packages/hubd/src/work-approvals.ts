@@ -21,7 +21,7 @@ import { capSummary, type ConflictPayload, type ApprovalAuditLine, type Approval
 import { ContributionError, storeContribution } from "./contributions.js";
 import { HubError } from "./errors.js";
 import { applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
-import type { WorkIdempotency } from "./work-idempotency.js";
+import { legacyScopeOf, type WorkIdempotency } from "./work-idempotency.js";
 
 export const approvalsFile = (dataDir: string): string => join(dataDir, "link", "work-approvals.json");
 
@@ -189,7 +189,8 @@ export function createApprovalStore(d: ApprovalDeps) {
      */
     fileConflict(workId: string, conflict: ConflictPayload, requestedBy: { wolf: string }): ApprovalRequest {
       const all = load();
-      const same = all.find((r) => r.kind === "conflict" && r.status === "pending" && r.conflict?.scope === conflict.scope);
+      const legacy = legacyScopeOf(conflict.scope); // a card filed before the scope became [kind, id, key] is the same card
+      const same = all.find((r) => r.kind === "conflict" && r.status === "pending" && (r.conflict?.scope === conflict.scope || r.conflict?.scope === legacy));
       if (same) return same;
       probeWorkStore(d.roots, String(itemOf(workId).domain));
       const req: ApprovalRequest = { id: `req-${randomBytes(4).toString("hex")}`, workId, kind: "conflict", requestedBy: { wolf: requestedBy.wolf }, requestedAt: now().toISOString(), preview: null, target: null, status: "pending", conflict };

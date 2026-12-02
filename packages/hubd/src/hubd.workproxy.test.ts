@@ -136,6 +136,8 @@ describe("hub work proxy", () => {
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ code: "conflict", details: { etag: current } });
     expect((await patch({ section: { name: "Record", text: "- two" } }, current)).status).toBe(200);
+    expect((await patch({ section: { name: "Record", text: "- any" } }, "*")).status).toBe(200); // If-Match: * matches any existing item (F1c grammar)
+    expect((await patch({ section: { name: "Record", text: "- quoted" } }, `"${(await etag())!}"`)).status).toBe(200);
   });
 
   it("the etag is <epoch>.<revision>: +1 for every write kind (note, field, stage, section, Record append, batch), a failed write leaves it, a stale If-Match is 409 conflict, and it survives a hub restart", async () => {
@@ -402,9 +404,9 @@ describe("hub work proxy", () => {
     const { hub, A } = await rig();
     const dataDir = hub.dataDir;
     await servers.pop()!.close();
-    // seed the legacy line before the hub starts: the key is scoped by the acting wolf ("wa")
+    // seed the legacy line before the hub starts: the key is scoped by the acting wolf kind and name
     mkdirSync(join(dataDir, "link"), { recursive: true });
-    writeFileSync(join(dataDir, "link", "work-idempotency.jsonl"), JSON.stringify({ k: JSON.stringify(["wa", "k-legacy"]), s: 201, b: { id: "legacy-answer" }, t: Date.now() }) + "\n");
+    writeFileSync(join(dataDir, "link", "work-idempotency.jsonl"), JSON.stringify({ k: JSON.stringify(["wolf", "wa", "k-legacy"]), s: 201, b: { id: "legacy-answer" }, t: Date.now() }) + "\n");
     const hub2 = await createRaw({ dataDir });
     servers.push(hub2);
     const legacy = await keyedPost(hub2.url, A, "k-legacy", { ...feature, title: "Whatever" });

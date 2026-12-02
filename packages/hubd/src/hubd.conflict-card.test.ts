@@ -1,9 +1,11 @@
 /** A replayed write with a stale If-Match never overwrites: the hub files a needs-you card holding both versions (work-wolfpack-QH2OaKS). */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer as createRaw, type HubServer } from "./server.js";
+import { loadOrCreateSigningKey } from "./signing-key.js";
+import { signToken } from "./signed-token.js";
 import { OP, OP_TOKEN, seedTokens, workerTokenFor } from "./testing/tokens.js";
 
 const tmp: string[] = [];
@@ -15,10 +17,11 @@ afterEach(async () => {
 
 type Card = { id: string; kind: string; workId: string; status: string; conflict?: { theirs: { etag: string }; mine: { body: unknown; ifMatch: string } } };
 
-async function rig() {
+async function rig(before?: (dataDir: string) => void) {
   const dataDir = mkdtempSync(join(tmpdir(), "hubd-conflict-"));
   tmp.push(dataDir);
   seedTokens(dataDir, ["hA"]);
+  before?.(dataDir);
   const hub = await createRaw({ dataDir });
   servers.push(hub);
   const reg = (p: string, b: unknown) => fetch(hub.url + p, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify(b) });
@@ -40,7 +43,7 @@ async function rig() {
   /** How many times the queued note is on the item. */
   const mine = async () => ((await read()).item.log as Array<{ text?: string }>).filter((l) => l.text === "mine-note").length;
   const filed = async (key: string) => ((await (await send(key)).json()) as { details: { requestId: string } }).details.requestId;
-  return { W, id, api, work, send, cards, mine, staleEtag, filed };
+  return { dataDir, W, id, api, work, send, cards, mine, staleEtag, filed };
 }
 
 describe("replay conflict card", () => {
@@ -116,6 +119,40 @@ describe("replay conflict card", () => {
     expect(app.status).toBe(200);
     expect(((await app.json()) as { request: { status: string } }).request.status).toBe("rejected"); // cannot be applied: closed with a terminal 404 for the key
     expect(await r.cards()).toHaveLength(0);
+  });
+
+  it("a reused key with a different body while its card is pending is 422 idempotency_mismatch, not the first card", async () => {
+    const r = await rig();
+    await r.filed("k11");
+    const other = await r.work(r.W, "PATCH", `/${r.id}`, { note: "other-note" }, { "Idempotency-Key": "k11", "If-Match": `"${r.staleEtag}"`, "Wolfpack-Replay": "1" });
+    expect(other.status).toBe(422);
+    expect(((await other.json()) as { code: string }).code).toBe("idempotency_mismatch");
+    expect(await r.cards()).toHaveLength(1);
+  });
+
+  it("a write with a key via the opaque token and its resend via the signed token of the same device are one scope: replayed, applied once", async () => {
+    const r = await rig();
+    const signed = signToken(loadOrCreateSigningKey(r.dataDir), { iss: "default", sub: "tok-test-hA", scope: "machine:hA", jti: "j-same-device" }).token;
+    const write = (token: string) => r.work(token, "PATCH", `/${r.id}`, { note: "device-note" }, { "Idempotency-Key": "k12" });
+    const logged = async () => ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).json()) as { item: { log: Array<{ text?: string }> } }).item.log.filter((l) => l.text === "device-note").length;
+    expect((await write(r.W)).status).toBe(200);
+    expect((await write(signed)).status).toBe(200);
+    expect(await logged()).toBe(1);
+  });
+
+  it("a key stored under the pre-upgrade [id, key] scope still replays after the upgrade: answered from the record, applied zero times; a legacy record with another hash is 422", async () => {
+    const legacy = (key: string, extra: object) => JSON.stringify({ k: JSON.stringify(["wa", key]), s: 200, b: { stored: key }, t: Date.now(), ...extra }) + "\n";
+    const r = await rig((dir) => {
+      mkdirSync(join(dir, "link"), { recursive: true });
+      writeFileSync(join(dir, "link", "work-idempotency.jsonl"), legacy("old1", {}) + legacy("old2", { bodyHash: "0".repeat(64) }));
+    });
+    const replay = await r.work(r.W, "PATCH", `/${r.id}`, { note: "legacy-note" }, { "Idempotency-Key": "old1" });
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({ stored: "old1" });
+    const logged = ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).json()) as { item: { log: Array<{ text?: string }> } }).item.log.filter((l) => l.text === "legacy-note").length;
+    expect(logged).toBe(0);
+    const clash = await r.work(r.W, "PATCH", `/${r.id}`, { note: "legacy-note" }, { "Idempotency-Key": "old2" });
+    expect(clash.status).toBe(422);
   });
 
   it("a second key gets its own card, and an archive request is not blocked by pending cards", async () => {

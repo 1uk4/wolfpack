@@ -1,8 +1,8 @@
 /**
  * The machine outbox item shape.
  *
- * F1c has landed in packages/protocol, but this local type still stands in for its outbox item schema. The swap (re-export, keep `order`
- * as the ordering field) is work-wolfpack-4RWnLKp; the validation below mirrors what the hub accepts today.
+ * F1c's `OutboxItemSchema` is in packages/protocol, but this local type is kept: the on-disk files (order from the file name, legacy paths) differ, so the swap needs a migration (docs/architecture/reliability.md, Divergence). Until then `order`
+ * is the ordering field; the validation below mirrors what the hub accepts today.
  */
 export const OUTBOX_ITEM_TYPES = ["contribution", "work", "record", "activity"] as const;
 export type OutboxItemType = (typeof OUTBOX_ITEM_TYPES)[number];

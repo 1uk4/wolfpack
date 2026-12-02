@@ -1,10 +1,8 @@
-// boundary-allow: curator progress and inbox-age state under the ops root, not knowledge storage.
 /**
  * progress — what the sweep is working on right now, for `wolfpack-kb status`.
  * A den-local file written when an item starts and removed when it ends.
  */
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { writeStateExclusive, removeState } from "./curator-state.js";
+import { writeStateExclusive, removeState, readState, listState, statState } from "./curator-state.js";
 import { join } from "node:path";
 import type { KbRoots } from "../shared/index.js";
 
@@ -38,7 +36,7 @@ export function clearCurrent(roots: KbRoots): void {
 
 export function readCurrent(roots: KbRoots): CurrentItem | null {
   try {
-    return JSON.parse(readFileSync(currentFile(roots), "utf-8"));
+    return JSON.parse(readState(currentFile(roots)) ?? "");
   } catch {
     return null;
   }
@@ -47,13 +45,13 @@ export function readCurrent(roots: KbRoots): CurrentItem | null {
 /** The longest-waiting inbox contribution (by arrival time on this host). */
 export function oldestInbox(roots: KbRoots): { wolf: string; file: string; ageMs: number } | null {
   const inbox = join(roots.opsRoot, "inbox");
-  if (!existsSync(inbox)) return null;
   let oldest: { wolf: string; file: string; ageMs: number } | null = null;
-  for (const d of readdirSync(inbox, { withFileTypes: true })) {
-    if (!d.isDirectory()) continue;
-    for (const file of readdirSync(join(inbox, d.name)).filter((f) => f.endsWith(".md"))) {
-      const ageMs = Date.now() - statSync(join(inbox, d.name, file)).mtimeMs;
-      if (!oldest || ageMs > oldest.ageMs) oldest = { wolf: d.name, file, ageMs };
+  for (const wolf of listState(inbox, { dirsOnly: true })) {
+    for (const file of listState(join(inbox, wolf)).filter((f) => f.endsWith(".md"))) {
+      const st = statState(join(inbox, wolf, file));
+      if (!st) continue; // gone since the listing
+      const ageMs = Date.now() - st.mtimeMs;
+      if (!oldest || ageMs > oldest.ageMs) oldest = { wolf, file, ageMs };
     }
   }
   return oldest;

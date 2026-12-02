@@ -19,13 +19,18 @@ function tsFiles(dir: string): string[] {
   });
 }
 
-const SHIM = /^(export \* from "\.\.\/store\/[\w-]+\.js";\s*)+$/;
+/** A re-export shim: only `export * from` or `export { names } from` lines pointing into store (comments aside). */
+const SHIM_LINE = /^export (?:\*|\{[^}]*\}|type \{[^}]*\}) from "\.\.\/store\/[\w-]+\.js";$/;
+const isShim = (text: string): boolean => {
+  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//"));
+  return lines.length > 0 && lines.every((l) => SHIM_LINE.test(l));
+};
 
 const all = ["librarian", "graph", "sync"].flatMap((d) => tsFiles(join(SRC, d))).map((p) => ({ abs: p, rel: relative(SRC, p), text: readFileSync(p, "utf-8") }));
 /** Re-export shims kept for importers outside curate and read; nothing inside may import them. */
-const shims = new Set(all.filter((f) => SHIM.test(f.text)).map((f) => f.abs.replace(/\.ts$/, "")));
+const shims = new Set(all.filter((f) => isShim(f.text)).map((f) => f.abs.replace(/\.ts$/, "")));
 /** Non-test sources of curate and read, shims excluded. */
-const files = all.filter((f) => !SHIM.test(f.text));
+const files = all.filter((f) => !isShim(f.text));
 
 const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
@@ -44,8 +49,11 @@ const NON_LITERAL = /\b(?:import|require)\s*\(\s*(?!["'`])/;
 
 const FS = /^(node:)?(fs|fs\/promises)$/;
 const GIT = /^(node:)?child_process$/;
-/** Writing through the engine's atomic writer is a filesystem write like any other. */
-const ENGINE_WRITE = /\batomicWrite\s*\(/;
+/** Every write helper the engine exports (atomicWrite, writeModelTable, the usage and ingest appenders, the writer lock) is a filesystem write like any other. */
+const ENGINE_WRITE = new RegExp(String.raw`\b(?:atomicWrite|writeModelTable|appendUsageEvent|appendIngestLog|acquireWorkWriterLock)\s*\(|import\s*\{[^}]*\bappendLedger\b[^}]*\}\s*from\s*["']@wolfpack/engine`);
+// (appendLedger is also the name of store's own ledger append, so only the engine import of it counts.)
+/** Ways to reach fs without a visible specifier. */
+const EVASION = /\b(?:createRequire|mainModule)\b|\bprocess\s*\.\s*binding\b/;
 
 /** Markers count only as `//` lines at the very top of the file. */
 function header(text: string): string[] {
@@ -77,6 +85,10 @@ describe("store boundary", () => {
     expect(files.filter((f) => NON_LITERAL.test(code(f.text)) && !marker(f.text, "allow")).map((f) => f.rel)).toEqual([]);
   });
 
+  it("nothing reaches fs through createRequire, process.binding or mainModule", () => {
+    expect(files.filter((f) => EVASION.test(code(f.text))).map((f) => f.rel)).toEqual([]);
+  });
+
   it("only files that say why touch the filesystem or run git", () => {
     const bad = files.filter(touchesDisk).filter((f) => !marker(f.text, "allow") && !marker(f.text, "debt")).map((f) => f.rel);
     expect(bad).toEqual([]);
@@ -94,19 +106,12 @@ describe("store boundary", () => {
   it("files allowed to touch the disk are exactly the known list (adding one needs an edit here)", () => {
     expect(files.filter((f) => marker(f.text, "allow")).map((f) => f.rel).sort()).toEqual([
       "graph/fixture.ts",
-      "librarian/activity.ts",
-      "librarian/backoff.ts",
       "librarian/commit.ts",
       "librarian/curator-state.ts",
-      "librarian/drain.ts",
       "librarian/embed-onnx.ts",
-      "librarian/embed.ts",
       "librarian/flat-fixture.ts",
       "librarian/intake.ts",
-      "librarian/llm-split.ts",
       "librarian/park.ts",
-      "librarian/progress.ts",
-      "librarian/work-links.ts",
       "sync/kb-sync.ts",
     ]);
   });

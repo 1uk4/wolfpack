@@ -21,6 +21,9 @@ const tryRead = (path: string): string | null => {
   }
 };
 
+/** stat that gives undefined for a missing path and throws on anything else, a permission error included. */
+const tryStat = (path: string) => statSync(path, { throwIfNoEntry: false });
+
 const tryList = (dir: string): string[] | null => {
   try {
     return readdirSync(dir);
@@ -80,35 +83,27 @@ export function listEntries(roots: KbRoots, domain: string, opts: { skipDotFiles
 
 /** True when the entry file exists. */
 export function hasEntryFile(roots: KbRoots, domain: string, id: string): boolean {
-  return statSync(join(entriesDir(roots, domain), `${id}.md`), { throwIfNoEntry: false }) !== undefined;
+  return tryStat(join(entriesDir(roots, domain), `${id}.md`)) !== undefined;
 }
 
 /** True when the KB has a domains directory. */
 export function hasDomainsDir(roots: KbRoots): boolean {
-  return tryList(join(roots.kbBase, "domains")) !== null;
+  return tryStat(join(roots.kbBase, "domains"))?.isDirectory() === true;
 }
 
 /** True when the domain has an entries directory. */
 export function hasEntriesDir(roots: KbRoots, domain: string): boolean {
-  return tryList(entriesDir(roots, domain)) !== null;
+  return tryStat(entriesDir(roots, domain))?.isDirectory() === true;
 }
 
-/** Size in bytes of an entry file, or null when it is absent. */
+/** Size in bytes of an entry file, or null when it is absent (any other error throws). */
 export function entryFileSize(roots: KbRoots, domain: string, id: string): number | null {
-  try {
-    return statSync(join(entriesDir(roots, domain), `${id}.md`)).size;
-  } catch {
-    return null;
-  }
+  return tryStat(join(entriesDir(roots, domain), `${id}.md`))?.size ?? null;
 }
 
 const stamp = (path: string): string => {
-  try {
-    const st = statSync(path);
-    return `${st.mtimeMs}:${st.size}:${st.ino}`;
-  } catch {
-    return "none";
-  }
+  const st = tryStat(path);
+  return st ? `${st.mtimeMs}:${st.size}:${st.ino}` : "none";
 };
 
 /** Change stamp of a domain's entries dir (mtime, size, inode; "none" when absent): equal stamps mean no entry was added or removed. */
@@ -118,12 +113,12 @@ export function entriesDirStamp(roots: KbRoots, domain: string): string {
 
 /** mtime in ms of a domain's entries dir; 0 when absent. */
 export function entriesDirMtimeMs(roots: KbRoots, domain: string): number {
-  return statSync(entriesDir(roots, domain), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  return tryStat(entriesDir(roots, domain))?.mtimeMs ?? 0;
 }
 
 /** mtime in ms of the sections file; 0 when absent. */
 export function sectionsFileMtimeMs(roots: KbRoots): number {
-  return statSync(sectionsFile(roots), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  return tryStat(sectionsFile(roots))?.mtimeMs ?? 0;
 }
 
 /** Change stamp of the sections file ("none" when absent). */
@@ -142,10 +137,17 @@ export function sectionsFileSha1(roots: KbRoots): string {
   return createHash("sha1").update(bytes).digest("hex");
 }
 
-/** `*.md` files of a directory (an entries or work dir) as raw text, sorted by file name; a missing dir gives [] and an unreadable file is skipped. */
+/**
+ * `*.md` files of a directory (an entries or work dir) as raw text, sorted by file name. Tolerant on purpose, as the graph
+ * reader always was: an unlistable dir gives [] and an unreadable file is skipped, whatever the error.
+ */
 export function readMarkdownFilesIn(dir: string): Array<{ file: string; text: string }> {
-  const names = tryList(dir);
-  if (!names) return [];
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
   const out: Array<{ file: string; text: string }> = [];
   for (const file of names.filter((f) => f.endsWith(".md")).sort()) {
     try {
@@ -162,21 +164,17 @@ export function readDigestFile(domainDir: string): string | null {
   return tryRead(join(domainDir, "_digest.json"));
 }
 
-/** Names of the sub-directories of `<kbBase>/domains`, unsorted and unfiltered; [] when there is none. */
+/** Names of the sub-directories of `<kbBase>/domains`, sorted and unfiltered; [] when there is no domains dir (any other error throws). */
 export function listDomainDirNames(kbBase: string): string[] {
   try {
-    return readdirSync(join(kbBase, "domains"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-  } catch {
-    return [];
+    return readdirSync(join(kbBase, "domains"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw e;
   }
 }
 
 /** Domain names that have a domains/<d> directory, sorted; [] when there is no domains dir. */
 export function listDomainDirs(roots: KbRoots): string[] {
-  try {
-    return readdirSync(join(roots.kbBase, "domains"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw e;
-  }
+  return listDomainDirNames(roots.kbBase);
 }

@@ -1,4 +1,3 @@
-// boundary-allow: the split-proposal cache file is curate ops-state, not knowledge storage.
 /**
  * llm-split — the split rule used by the rebuild and the insert path: an LLM PROPOSES how an oversized
  * section divides (2-5 categories plus "doesn't fit"), the section's vectors VALIDATE it
@@ -10,10 +9,9 @@
  * is pure and re-run each time.)
  */
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { SECTION_TREE } from "@wolfpack/engine";
-import { writeStateAtomic } from "./curator-state.js";
+import { writeStateAtomic, readState } from "./curator-state.js";
 import type { Engine } from "@wolfpack/engine";
 import { proposeSplit, type SplitMember, type SplitProposal } from "./summarize.js";
 import {
@@ -35,7 +33,7 @@ export function memorySplitCache(): SplitCache {
 /** A cache that survives processes (for the sweep's insert path): one JSON file, rewritten atomically on set. */
 export function fileSplitCache(path: string): SplitCache {
   let data: Record<string, SplitProposal> = {};
-  if (existsSync(path)) { try { data = JSON.parse(readFileSync(path, "utf-8")); } catch { data = {}; } }
+  { try { data = JSON.parse(readState(path) ?? "{}"); } catch { data = {}; } }
   return {
     get: (k) => data[k],
     set: (k, v) => { data[k] = v; writeStateAtomic(path, JSON.stringify(data)); },

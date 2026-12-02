@@ -17,7 +17,7 @@ curate (`src/librarian`) wrote entry files, sections, versions and the ledger fr
    the llm-split cache, ancestor judged/created files, the work-links queue and rebuild plan files are curator state: nobody but
    the curator and its status pages reads them, and losing them loses nothing. One module, `librarian/curator-state.ts`, writes
    them. Intake `_bad`/`_processed`/receipts and park moves are lane state under the ops root and stay in curate
-   (`intake.ts`, `park.ts`, `commit.ts`), each marked `// boundary-allow: <why>`.
+   (`intake.ts`, `park.ts`, `commit.ts`), each marked `// boundary-allow: paths: <what it may touch>`.
 3. **Physical move with shims.** Moved modules leave one-line `export *` shims at their old `librarian/` paths so
    `@wolfpack/kb/librarian` importers (hubd, workerd, harness, memory) keep working. Inside curate and read nothing imports a
    shim: every internal import goes to `../store/index.js`. The shims are retargeted away in a later task. `./store` is a new
@@ -38,11 +38,11 @@ curate (`src/librarian`) wrote entry files, sections, versions and the ledger fr
    - any file that imports `fs`, `fs/promises` or `child_process` (with or without `node:`, any form, aliased or `import * as`) or
      calls `atomicWrite` must carry a `// boundary-allow:` or `// boundary-debt:` line comment in the file header (the leading `//`
      lines), and a marked file must still touch the disk;
+   - ban `createRequire`, `process.binding` and `mainModule`; every engine write helper (`atomicWrite`, `writeModelTable`, the usage and ingest appenders, the writer lock) counts as a disk write; a named re-export shim (`export { x } from "../store/…"`) is a shim like `export *`;
    - the debt list and the allow list are asserted literally, so adding either needs a test edit.
 
 ## Known debt
 
 One file: `librarian/domains.ts` (renders `INDEX.md` and `_digest.json` itself; moves behind store once F5 is done). The allow
-list is curate lane and ops-state files (activity, backoff, commit, curator-state, drain, embed, embed-onnx, intake, llm-split, park,
-progress, work-links), the mirror writer `sync/kb-sync.ts`, and two fixture builders. The `_ancestor-judged.json` and
+list is for ops, lane, mirror and model state only, and each marker names the paths the file may touch: `curator-state` (the one writer and reader of ops-state: backoff, drain, progress, embed cache, work-link queue, plans, lane heads and listings), `intake`, `park` and `commit` (inbox lanes and receipts), `embed-onnx` (local model load), `sync/kb-sync` (mirror dir) and two fixture builders. It grows only with a visible edit of the pinned list in `boundary.test.ts`. The `_ancestor-judged.json` and
 `_ancestor-created.json` files still sit next to `_sections.json` (read and written through curator-state).

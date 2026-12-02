@@ -1,4 +1,3 @@
-// boundary-allow: the work-link queue file is curate ops-state, not knowledge storage.
 /**
  * work-links — the link-back from graduated work to the KB entries it touched.
  *
@@ -19,9 +18,8 @@
  * The format is machine-readable: `parseKbNotes` reads every `KB:` note of an
  * item back into the entries it created and updated.
  */
-import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendState, writeStateAtomic } from "./curator-state.js";
+import { appendState, writeStateAtomic, readState } from "./curator-state.js";
 import type { KbRoots } from "../shared/index.js";
 
 import { type WorkLink, linkNote } from "../shared/index.js";
@@ -38,9 +36,10 @@ export function queueWorkLink(roots: KbRoots, link: WorkLink): void {
 /** Notes waiting to be posted. */
 export function pendingWorkLinks(roots: KbRoots): WorkLink[] {
   const file = queueFile(roots);
-  if (!existsSync(file)) return [];
+  const text = readState(file);
+  if (text === null) return [];
   const out: WorkLink[] = [];
-  for (const line of readFileSync(file, "utf-8").split("\n")) {
+  for (const line of text.split("\n")) {
     if (!line.trim()) continue;
     try {
       const l = JSON.parse(line) as WorkLink;

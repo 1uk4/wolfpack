@@ -1,4 +1,3 @@
-// boundary-allow: reads the curate lane files (receipts, inbox, _bad) under the ops root; entry titles and domains come from store.
 /**
  * KB activity: the pure read model behind the hub's `GET /v1/kb/activity`.
  *
@@ -10,13 +9,13 @@
  * The result shape is `KbActivityResponse` (@wolfpack/protocol) minus the fields only the caller knows (generatedAt, source, sweep).
  * Types are declared structurally here: kb does not depend on protocol.
  */
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import { parseLedgerTime } from "@wolfpack/protocol/ledger-time";
 import type { KbEvent } from "../shared/index.js";
 import { oneLine } from "./redact.js";
 import { listDomainDirNames, listEntryIdsAt, readEntryFileAt } from "../store/index.js";
+import { isRealDirState, readStateDirents, readStateHead, readStateNames, regularFileStat } from "./curator-state.js";
 
 export type ActivityOutcome = "create" | "merge" | "unchanged" | "reject" | "parked" | "unclassified";
 export const ACTIVITY_OUTCOMES: ActivityOutcome[] = ["create", "merge", "unchanged", "reject", "parked", "unclassified"];
@@ -436,31 +435,10 @@ const HEAD_BYTES = 4096;
 /** The hub's domain-name shape: a hint or directory that fails it is never a domain. */
 export const DOMAIN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
-/**
- * The first `bytes` of a REGULAR file, or undefined. The inbox is wolf-writable, so a symlink (could point at any hub-readable file),
- * a FIFO or a device (could block the event loop) is refused: lstat first, then open with O_NOFOLLOW | O_NONBLOCK and fstat the descriptor.
- */
-function readHeadSafe(file: string, bytes: number): string | undefined {
-  try {
-    const l = lstatSync(file);
-    if (!l.isFile() || l.isSymbolicLink()) return undefined;
-    const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    try {
-      if (!fstatSync(fd).isFile()) return undefined;
-      const buf = Buffer.alloc(bytes);
-      const n = readSync(fd, buf, 0, bytes, 0);
-      return buf.subarray(0, n).toString("utf-8");
-    } finally {
-      closeSync(fd);
-    }
-  } catch {
-    return undefined;
-  }
-}
 /** The item the sweep is working on right now (`<denLocal>/sweep-current.json`), read as a regular non-symlink file; absent on any problem. */
 export interface SweepCurrent { from: string; denTopicId: string; startedAt: number; route?: string }
 export function readSweepCurrent(denLocal: string): SweepCurrent | undefined {
-  const raw = readHeadSafe(join(denLocal, "sweep-current.json"), 4096);
+  const raw = readStateHead(join(denLocal, "sweep-current.json"), 4096);
   if (raw === undefined) return undefined;
   try {
     const j = JSON.parse(raw) as Record<string, unknown>;
@@ -472,24 +450,6 @@ export function readSweepCurrent(denLocal: string): SweepCurrent | undefined {
     const out: SweepCurrent = { from: j.from, denTopicId: j.denTopicId, startedAt: j.startedAt };
     if (typeof j.route === "string" && j.route) out.route = oneLine(j.route, 200);
     return out;
-  } catch {
-    return undefined;
-  }
-}
-/** True for a real directory (not a symlink to one). The inbox is wolf-writable: never list through a symlinked directory. */
-function realDir(path: string): boolean {
-  try {
-    const l = lstatSync(path);
-    return l.isDirectory() && !l.isSymbolicLink();
-  } catch {
-    return false;
-  }
-}
-/** lstat of a regular, non-symlink file, or undefined. */
-function regularStat(file: string): { mtimeMs: number } | undefined {
-  try {
-    const l = lstatSync(file);
-    return l.isFile() && !l.isSymbolicLink() ? { mtimeMs: l.mtimeMs } : undefined;
   } catch {
     return undefined;
   }
@@ -517,20 +477,20 @@ function prune(cache: Map<string, unknown>, dir: string, keep: Set<string>): voi
 function inboxHint(file: string, mtime: number): string {
   const hit = hintCache.get(file);
   if (hit && hit.mtime === mtime) return hit.hint;
-  const head = readHeadSafe(file, HEAD_BYTES);
+  const head = readStateHead(file, HEAD_BYTES);
   const hint = head === undefined ? "" : frontmatterHint(head);
   hintCache.set(file, { mtime, hint });
   return hint;
 }
 
 function readBadInfo(file: string, name: string, mtime: number): Omit<BadContribution, "wolf" | "at" | "id"> {
-  const sidecarMtime = regularStat(`${file}.reason.txt`)?.mtimeMs ?? 0; // 0: no sidecar (yet); a later one changes the key
+  const sidecarMtime = regularFileStat(`${file}.reason.txt`)?.mtimeMs ?? 0; // 0: no sidecar (yet); a later one changes the key
   const hit = badCache.get(file);
   let info = hit && hit.mtime === mtime && hit.sidecarMtime === sidecarMtime ? hit.info : undefined;
   if (!info) {
     let denTopicId: string | undefined;
     let domainHint: string | undefined;
-    const head = readHeadSafe(file, HEAD_BYTES);
+    const head = readStateHead(file, HEAD_BYTES);
     if (head !== undefined) {
       if (name.endsWith(".md")) {
         const m = FILE_RE.exec(name);
@@ -548,7 +508,7 @@ function readBadInfo(file: string, name: string, mtime: number): Omit<BadContrib
         domainHint = pick("domainHint");
       }
     }
-    const sidecar = readHeadSafe(`${file}.reason.txt`, 1024) ?? "";
+    const sidecar = readStateHead(`${file}.reason.txt`, 1024) ?? "";
     const reason = oneLine(sidecar.split("\n").find((l) => l.trim() !== "") ?? "", BAD_REASON_MAX) || "quarantined";
     info = { ...(denTopicId ? { denTopicId: oneLine(denTopicId, ID_MAX) } : {}), ...(domainHint ? { domainHint: oneLine(domainHint, 64) } : {}), reason };
     badCache.set(file, { mtime, sidecarMtime, info });
@@ -581,7 +541,7 @@ export interface Incoming {
  * of the file name (a prefix of the ledger hash). `known`: the real domains; a hint outside it is ignored (no item domain, not counted
  * in `waitingByDomain`); without it any well-formed domain name counts.
  *
- * Files are only ever read as regular, non-symlink files, head only (see readHeadSafe). `bad`: the quarantined files of all wolves, newest
+ * Files are only ever read as regular, non-symlink files, head only (see readStateHead). `bad`: the quarantined files of all wolves, newest
  * first across ALL of them, capped at BAD_MAX; only those are read.
  *
  * APPROXIMATION: ages come from mtimes, and only the first INCOMING_STAT_CAP (2000) files (by name) of a wolf are stat'ed; above that `pending` is still the exact listing count. `items` (at most 20,
@@ -594,23 +554,23 @@ export function readIncoming(inboxRoot: string, now: number = Date.now(), known?
   let total = 0;
   const keptHint = new Set<string>();
   const keptBad = new Set<string>();
-  const names = safeDir(() => readdirSync(inboxRoot, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("_") && !d.name.startsWith(".")).map((d) => d.name).sort(), [] as string[]);
+  const names = safeDir(() => readStateDirents(inboxRoot).filter((d) => d.isDirectory() && !d.name.startsWith("_") && !d.name.startsWith(".")).map((d) => d.name).sort(), [] as string[]);
   const okHint = (h: string): boolean => h !== "" && DOMAIN_RE.test(h) && (known ? known.has(h) : true);
   for (const wolf of names) {
     const dir = join(inboxRoot, wolf);
-    if (!realDir(dir)) continue;
-    const listed = safeDir(() => readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith(".") && e.name.endsWith(".md")).map((e) => e.name).sort(), [] as string[]);
+    if (!isRealDirState(dir)) continue;
+    const listed = safeDir(() => readStateDirents(dir).filter((e) => e.isFile() && !e.name.startsWith(".") && e.name.endsWith(".md")).map((e) => e.name).sort(), [] as string[]);
     const sampled: Array<{ f: string; mtime: number }> = [];
     for (const f of listed.slice(0, INCOMING_STAT_CAP)) {
-      const st = regularStat(join(dir, f));
+      const st = regularFileStat(join(dir, f));
       if (st) sampled.push({ f, mtime: st.mtimeMs });
     }
     sampled.sort((a, b) => a.mtime - b.mtime || a.f.localeCompare(b.f));
     const badDir = join(dir, "_bad");
-    const badFiles = !realDir(badDir) ? undefined : safeDir(() => readdirSync(badDir).filter((f) => !f.startsWith(".") && !f.endsWith(".reason.txt")).sort(), undefined as string[] | undefined);
+    const badFiles = !isRealDirState(badDir) ? undefined : safeDir(() => readStateNames(badDir).filter((f) => !f.startsWith(".") && !f.endsWith(".reason.txt")).sort(), undefined as string[] | undefined);
     if (badFiles) {
       for (const name of badFiles.slice(0, INCOMING_STAT_CAP)) {
-        const st = regularStat(join(badDir, name));
+        const st = regularFileStat(join(badDir, name));
         if (st) badCandidates.push({ wolf, dir: badDir, name, mtime: st.mtimeMs });
       }
     }

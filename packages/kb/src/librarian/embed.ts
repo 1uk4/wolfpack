@@ -1,4 +1,3 @@
-// boundary-allow: the vector cache under the den is curate ops-state; entries are read through store.
 /**
  * embed — the dedicated relevance model. A LOCAL embedding model served by
  * Ollama on the VPS where the librarian runs (NOT a chat LLM, NOT OpenRouter).
@@ -9,17 +8,12 @@
  *
  * Provisioned as part of adding the librarian wolf.
  */
-import {
-  existsSync,
-  readFileSync,
-  statSync,
-} from "node:fs";
 import { join } from "node:path";
 import { EMBED, SWEEP } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
 import type { Timings } from "./timings.js";
 import { listEntryFiles, readEntryCached, listDomainDirs, hasEntriesDir } from "../store/index.js";
-import { ensureDir, removeState, appendState, writeStateAtomic } from "./curator-state.js";
+import { ensureDir, removeState, appendState, writeStateAtomic, readState, statState } from "./curator-state.js";
 import { InfraError } from "./backoff.js";
 import { createOnnxEmbedFn } from "./embed-onnx.js";
 import { entrySummary } from "../store/index.js";
@@ -156,14 +150,7 @@ interface LoadedCache {
 }
 const loadedCaches = new Map<string, LoadedCache>();
 
-function statCache(path: string): { mtimeMs: number; size: number } | null {
-  try {
-    const st = statSync(path);
-    return { mtimeMs: st.mtimeMs, size: st.size };
-  } catch {
-    return null;
-  }
-}
+const statCache = statState;
 
 export function createEmbedder(
   roots: KbRoots,
@@ -180,12 +167,11 @@ export function createEmbedder(
   // Load cache — but only if it was built with the SAME model and embedded-text
   // scheme. Mixing vectors across either makes cosine meaningless, so a change
   // of model or EMBED_INPUT_VERSION = full rebuild.
-  let meta: CacheMeta | null = existsSync(metaPath)
-    ? (JSON.parse(readFileSync(metaPath, "utf-8")) as CacheMeta)
-    : null;
+  const metaText = readState(metaPath);
+  let meta: CacheMeta | null = metaText !== null ? (JSON.parse(metaText) as CacheMeta) : null;
 
   if (meta && (meta.model !== cacheModel || meta.inputVersion !== EMBED_INPUT_VERSION)) {
-    if (existsSync(cachePath)) removeState(cachePath);
+    removeState(cachePath);
     loadedCaches.delete(cachePath);
     meta = null;
   }
@@ -197,7 +183,7 @@ export function createEmbedder(
   } else if (!loaded || loaded.model !== cacheModel || loaded.mtimeMs !== st.mtimeMs || loaded.size !== st.size) {
     const vectors = new Map<string, Vector>();
     let lines = 0;
-    for (const line of readFileSync(cachePath, "utf-8").split("\n")) {
+    for (const line of (readState(cachePath) ?? "").split("\n")) {
       if (!line.trim()) continue;
       const { hash, vec } = JSON.parse(line) as { hash: string; vec: Vector };
       vectors.set(hash, vec);

@@ -1,4 +1,3 @@
-// boundary-allow: curator ops-state file (drain), not knowledge storage.
 /**
  * drain — one Telegram message when a backlog of contributions has been worked
  * off. The sweep handles one item per tick, so counts accumulate in a small
@@ -8,8 +7,7 @@
  * tally, the message goes out through the `alert` callback and the file is
  * removed. An idle tick with nothing accumulated does nothing at all.
  */
-import { readFileSync } from "node:fs";
-import { writeJsonState, removeState } from "./curator-state.js";
+import { writeJsonState, removeState, readState } from "./curator-state.js";
 import { join } from "node:path";
 import type { KbRoots } from "../shared/index.js";
 import type { SweepResult } from "./sweep.js";
@@ -36,7 +34,7 @@ const COUNTS = ["merged", "created", "parked", "failed", "unclassified", "reject
 
 export function readDrain(roots: KbRoots): DrainState | null {
   try {
-    const s = JSON.parse(readFileSync(drainFile(roots), "utf-8")) as DrainState;
+    const s = JSON.parse(readState(drainFile(roots)) ?? "") as DrainState;
     if (typeof s.since !== "string") return null;
     for (const k of COUNTS) if (typeof s[k] !== "number") s[k] = 0;
     return s;

@@ -1,4 +1,4 @@
-// boundary-allow: park moves are lane moves under the ops root (not storage).
+// boundary-allow: paths: <opsRoot>/inbox/<wolf>/ to <opsRoot>/parked/<wolf>/ (lane moves, receipts); never <kbBase>/domains.
 /**
  * park — keep one bad contribution from blocking the sweep.
  *

@@ -1,4 +1,4 @@
-// boundary-allow: reads the local ONNX model directory and loads the optional runtime by name; not knowledge storage.
+// boundary-allow: paths: the local ONNX model directory (read-only) and the optional runtime loaded by name; never <kbBase>.
 /**
  * embed-onnx — nomic-embed-text v1.5 (768 dims) run in-process through onnxruntime-node, so a Mac with no Ollama
  * (the friend install) can embed. Selected with WOLFPACK_EMBED_PROVIDER=onnx + WOLFPACK_EMBED_MODEL_DIR; Ollama stays the default.

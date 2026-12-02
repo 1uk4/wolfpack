@@ -1,4 +1,3 @@
-// boundary-allow: curator ops-state file (backoff), not knowledge storage.
 /**
  * backoff — keep a sweep outage from spamming alerts or parking healthy items.
  *
@@ -13,8 +12,7 @@
  * honour it. Alerts fire on the transitions only: one when the sweep starts
  * failing, one when it recovers.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { writeJsonState, removeState } from "./curator-state.js";
+import { writeJsonState, removeState, readState, stateExists } from "./curator-state.js";
 import { join } from "node:path";
 import { SWEEP, OutputTruncatedError } from "@wolfpack/engine";
 import type { KbRoots } from "../shared/index.js";
@@ -89,7 +87,7 @@ export const backoffFile = (roots: KbRoots) => join(roots.opsRoot, "sweep-backof
 
 export function readBackoff(roots: KbRoots): BackoffState | null {
   try {
-    const s = JSON.parse(readFileSync(backoffFile(roots), "utf-8")) as BackoffState;
+    const s = JSON.parse(readState(backoffFile(roots)) ?? "") as BackoffState;
     return typeof s.nextAttemptAt === "number" && typeof s.consecutive === "number" ? s : null;
   } catch {
     return null;
@@ -144,7 +142,7 @@ export async function noteInfraFailure(
 
 /** Record a successful tick: clear the backoff; alert once on recovery. */
 export async function noteSweepSuccess(roots: KbRoots, alert?: Alert): Promise<boolean> {
-  if (!existsSync(backoffFile(roots))) return false;
+  if (!stateExists(backoffFile(roots))) return false;
   removeState(backoffFile(roots));
   await send(alert, "sweep recovered: resuming normal operation");
   return true;

@@ -1,4 +1,4 @@
-// boundary-allow: the single writer of curator ops-state (not knowledge storage).
+// boundary-allow: paths: <opsRoot> and <denLocal> ops-state files (sweep state, backoff, drain, progress, embed cache, work-link queue, plans, proposals, failure counters, lane heads and listings); never <kbBase>/domains entries or sections.
 /**
  * curator-state — the shared helpers for the curator's own operational state
  * (progress, drain, backoff, observability, park attempts, embed and split
@@ -8,7 +8,10 @@
  * ops-state or lane files with raw fs say so in a `boundary-allow` header; the
  * boundary test pins that list.
  */
-import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, statSync, rmSync, unlinkSync, writeFileSync,
+  type Dirent,
+} from "node:fs";
 import { dirname } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 
@@ -107,6 +110,85 @@ export function readState(file: string): string | null {
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw e;
+  }
+}
+
+/** True when a state file or directory exists. */
+export function stateExists(path: string): boolean {
+  return existsSync(path);
+}
+
+/** mtime and size of a state file; null when it cannot be statted (absent or unreadable). */
+export function statState(file: string): { mtimeMs: number; size: number } | null {
+  try {
+    const st = statSync(file);
+    return { mtimeMs: st.mtimeMs, size: st.size };
+  } catch {
+    return null;
+  }
+}
+
+/** Names in a state directory; [] when it is absent (any other error throws). `dirsOnly` keeps sub-directories only. */
+export function listState(dir: string, opts: { dirsOnly?: boolean } = {}): string[] {
+  try {
+    const names = readdirSync(dir, { withFileTypes: true });
+    return names.filter((d) => !opts.dirsOnly || d.isDirectory()).map((d) => d.name);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw e;
+  }
+}
+
+/** Directory entries of a state directory, with types. Throws on any error (callers that tolerate a missing dir wrap it). */
+export function readStateDirents(dir: string): Dirent[] {
+  return readdirSync(dir, { withFileTypes: true });
+}
+
+/** File names in a state directory. Throws on any error (callers that tolerate a missing dir wrap it). */
+export function readStateNames(dir: string): string[] {
+  return readdirSync(dir);
+}
+
+/**
+ * The first `bytes` of a REGULAR file, or undefined. Lane directories are wolf-writable, so a symlink (could point at any
+ * hub-readable file), a FIFO or a device (could block the event loop) is refused: lstat first, then open with
+ * O_NOFOLLOW | O_NONBLOCK and fstat the descriptor.
+ */
+export function readStateHead(file: string, bytes: number): string | undefined {
+  try {
+    const l = lstatSync(file);
+    if (!l.isFile() || l.isSymbolicLink()) return undefined;
+    const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      if (!fstatSync(fd).isFile()) return undefined;
+      const buf = Buffer.alloc(bytes);
+      const n = readSync(fd, buf, 0, bytes, 0);
+      return buf.subarray(0, n).toString("utf-8");
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+/** True for a real directory (not a symlink to one). Lane directories are wolf-writable: never list through a symlinked directory. */
+export function isRealDirState(path: string): boolean {
+  try {
+    const l = lstatSync(path);
+    return l.isDirectory() && !l.isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/** lstat of a regular, non-symlink file, or undefined. */
+export function regularFileStat(file: string): { mtimeMs: number } | undefined {
+  try {
+    const l = lstatSync(file);
+    return l.isFile() && !l.isSymbolicLink() ? { mtimeMs: l.mtimeMs } : undefined;
+  } catch {
+    return undefined;
   }
 }
 

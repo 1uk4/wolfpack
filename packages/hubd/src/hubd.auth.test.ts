@@ -7,6 +7,8 @@ import { seedFixture, FIXTURE_DOMAIN } from "./testing/fixture.js";
 import { main, parseArgs } from "./cli.js";
 import { createTokenStore, PAIRING_TTL_MS, tryBreakStaleLock } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
+import { loadOrCreateSigningKey, signingKeyFile } from "./signing-key.js";
+import { signToken } from "./signed-token.js";
 
 let dir = "";
 let clock = Date.now();
@@ -405,5 +407,53 @@ describe("hubd token auth", () => {
     await expect(lines(["tokens", "owner", "--token-file", file(mine.token), "--unset"])).rejects.toThrow(/only promotes/);
     await expect(lines(["tokens", "owner", twin.tokenId, "--token-file", file(mine.token)])).rejects.toThrow(/not both/);
     expect(await row(twin.tokenId)).not.toContain("isOwner");
+  });
+});
+
+describe("hub-signed device tokens (work-wolfpack-ZDgJeBQ)", () => {
+  const list = (t: string) => fetch(`${hub.url}/v1/tokens`, { headers: bearer(t) });
+  const pairSigned = async () => {
+    const { code } = store.mintPairingCode({ kind: "console", signed: true });
+    return (await (await pairVia({ label: "signed-dev", kind: "console" }, code)).json()) as { token: string; tokenId: string; signedToken: string; publicKey: { kid: string; publicKeyPem: string } };
+  };
+
+  it("a signed pairing returns a signed token next to the opaque one; both authenticate; revoking the device kills both; an unflagged pairing stays opaque-only", async () => {
+    const plain = await mint("console");
+    expect(plain).not.toHaveProperty("signedToken");
+    const paired = await pairSigned();
+    expect(paired.signedToken.startsWith("wpt1.")).toBe(true);
+    expect((await list(paired.token)).status).toBe(200);
+    expect((await list(paired.signedToken)).status).toBe(200);
+    expect(paired.publicKey.kid).toMatch(/^[0-9a-f]{16}$/); // the pairing hands the device the public key to cache
+    expect(paired.publicKey.publicKeyPem).toContain("BEGIN PUBLIC KEY");
+    store.revoke(paired.tokenId);
+    expect((await list(paired.signedToken)).status).toBe(401);
+    expect((await list(paired.token)).status).toBe(401);
+    expect((await list(plain.token)).status).toBe(200);
+  });
+
+  it("refuses a signed token past its 72 hours while the opaque token keeps working", async () => {
+    const paired = await pairSigned();
+    clock += 73 * 3_600_000;
+    expect((await list(paired.signedToken)).status).toBe(401);
+    expect((await list(paired.token)).status).toBe(200);
+  });
+
+  it("never creates the key for a signed-looking bearer: 401 and no key file; a validly signed token for an unknown device is 401", async () => {
+    expect((await list("wpt1.e30.AAAA")).status).toBe(401);
+    expect(existsSync(signingKeyFile(dir))).toBe(false);
+    const key = loadOrCreateSigningKey(dir);
+    const ghost = signToken(key, { sub: "tok-nobody", scope: "console", jti: "j", now: clock }).token;
+    expect((await list(ghost)).status).toBe(401);
+  });
+
+  it("a corrupt key file is 401 on a signed bearer, and a failed signed pairing does not consume the code", async () => {
+    mkdirSync(join(dir, "auth"), { recursive: true });
+    writeFileSync(signingKeyFile(dir), "not json");
+    expect((await list("wpt1.e30.AAAA")).status).toBe(401);
+    const { code } = store.mintPairingCode({ kind: "console", signed: true });
+    expect((await pairVia({ label: "d", kind: "console" }, code)).status).not.toBe(200);
+    rmSync(signingKeyFile(dir));
+    expect((await pairVia({ label: "d", kind: "console" }, code)).status).toBe(200);
   });
 });

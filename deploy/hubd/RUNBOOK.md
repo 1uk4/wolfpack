@@ -363,3 +363,7 @@ Env (`hubd.env.example`): `HUBD_CURATOR` (default on; 0 = off), `HUBD_CURATOR_PO
 ## Retire KB entries (hubd running or stopped)
 
 `hubd kb-retire --data-dir <dir> --id <entryId> [--id ...] [--dry-run] [--port 3142] [--host 127.0.0.1]`. Dry run lists the entries and the sections that would go and writes nothing. With hubd stopped it takes the KB writer lock and retires directly; with hubd running it goes through the hub's existing operator routes (`/v1/kb/commits` delete; the hub prunes emptied sections in the same turn) with a temporary owner token, so the hub writes under its own lock and emits `kb.changed`. Each file is first copied to `versions/<ts>-retired.md`; the ledger reason on this path is "kb commit", not "kb-retire". Sections still present afterwards are reported as kept. Anchored entries are refused unless `--force`. A failed or retried commit can leave an extra `-retired.md` copy in `versions/` (the copy is written before the delete). Unknown ids are an error and nothing is written.
+
+## Retired entries migration (F8-9, work-wolfpack-U94V704)
+
+Before the first deploy that carries `retired/`, entries retired earlier exist only in `versions/`. Run the migration by hand on the hub host (hub stopped, or under the KB writer lock): dry run first with `migrateRetiredFromVersions(roots, domain, { dryRun: true })` from `@wolfpack/kb/librarian`, check the list, then run it for real per domain and restart the hub. It is safe to repeat. An operator command for it lands with F8-8. Details: `docs/architecture/knowledge.md`, ADR 0006.

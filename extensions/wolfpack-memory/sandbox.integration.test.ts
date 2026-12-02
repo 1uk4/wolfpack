@@ -263,6 +263,11 @@ describe("sandbox: KB_BASE and task tools", () => {
     const ctx = (env: Record<string, string | undefined>, den = join(dev, "den")) => ({ wolfDen: den, wolfName: "librarian-dev", domains: ["wolfpack"], wolfConfig: { sandbox: { root: dev } }, env });
     const good = { KB_BASE: join(dev, "kb-base"), KB_OPS: join(dev, "ops"), WORK_ENDPOINT: "http://127.0.0.1:1" };
     expect(() => createMemoryExtension({ librarian: true }, ctx(good))).not.toThrow();
+    // a librarian wolf offers the KB read tools and none of the removed direct-write tools
+    const names = ((createMemoryExtension({ librarian: true }, ctx(good)) as { tools?: Array<{ name: string }> }).tools ?? []).map((t) => t.name);
+    expect(names).toContain("kb_inbox");
+    expect(names).toContain("kb_status");
+    for (const removed of ["kb_sweep_start", "kb_reorg", "kb_retire", "kb_split_fat"]) expect(names).not.toContain(removed);
     // the live KB next to a copy is refused, by the base gate and by the librarian gate
     expect(() => createMemoryExtension({ librarian: true }, ctx({ ...good, KB_BASE: kbLive }))).toThrow(/KB_BASE/);
     expect(() => createMemoryExtension({ librarian: true }, ctx({ ...good, KB_BASE: undefined }))).toThrow(/KB_BASE/);

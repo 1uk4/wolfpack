@@ -113,7 +113,7 @@ export function memoryGate(config: MemoryConfig, context: ExtensionContext): Mem
       workEndpoint: env.WORK_ENDPOINT,
     });
     // KB_BASE is the sandbox's KB copy when the snapshot has one (asserted above), else the ambient live KB, read-only
-    // here. The librarian tools (reorg, retire, split-fat, the sweep) are the only writers, so librarian mode is
+    // here. The librarian sweep is the only writer here (the reorg, retire and split-fat tools are removed), so librarian mode is
     // allowed ONLY on a KB copy with every path the librarian writes (sweep lock, vectors, ledgers) inside the root.
     if (config.librarian) {
       const denLocal = env.KB_DEN_LOCAL ?? join(context.wolfDen, "kb");
@@ -345,23 +345,6 @@ async function writeToPool(
   // The lock exists for subagents writing the parent's pool (memory.subagentMemory: on); off, a plain append as at the base.
   if (poolLock) await withPoolLock(wolfDen, () => appendFile(poolFile, lines.join("")));
   else await appendFile(poolFile, lines.join(""));
-}
-
-function renderSplitResult(
-  r: { entryId: string; parentSize: number; shards: Array<{ entryId: string; title: string; size: number }>; retired: boolean },
-  dryRun: boolean
-): string {
-  const lines = [`### ${r.entryId} (${r.parentSize} chars)`];
-  if (r.shards.length === 0) {
-    lines.push("  (below threshold — skipped)");
-    return lines.join("\n");
-  }
-  const status = dryRun ? "would write" : r.retired ? "wrote + retired" : "wrote (retire failed)";
-  lines.push(`  ${status}: ${r.shards.length} shards`);
-  for (const s of r.shards) {
-    lines.push(`    - ${s.entryId} (${s.size} chars) — ${s.title}`);
-  }
-  return lines.join("\n");
 }
 
 /** The pool's raw lines (append order); [] when absent or unreadable. */
@@ -1100,45 +1083,6 @@ export default function createMemoryExtension(
         }),
         
         defineTool({
-          name: "kb_sweep_start",
-          description: "Start a KB sweep in the background to process pending contributions. Returns immediately - use kb_sweep_status to monitor progress.",
-          parameters: Type.Object({}),
-          async execute(_args: unknown, ctx: ToolContext): Promise<ToolResult> {
-            // Check if sweep manager is available
-            if (!context.sweep) {
-              return {
-                content: [{ type: "text", text: "Sweep manager not initialized. Check librarian configuration." }],
-                isError: true,
-              };
-            }
-            
-            // Check inbox first
-            const inbox = drainInbox(kbRoots);
-            if (inbox.length === 0) {
-              return {
-                content: [{ type: "text", text: "Nothing to sweep — inbox is empty." }],
-              };
-            }
-            
-            // Start sweep in background
-            const result = await context.sweep.start();
-            
-            if (!result.started) {
-              return {
-                content: [{ type: "text", text: result.reason ?? "Sweep could not start." }],
-              };
-            }
-            
-            return {
-              content: [{
-                type: "text",
-                text: `Sweep started in background (${inbox.length} items in inbox).\nUse kb_sweep_status to monitor progress.`,
-              }],
-            };
-          },
-        }),
-        
-        defineTool({
           name: "kb_sweep_status",
           description: "Check the status of the KB sweep. Shows progress if running, or last result if completed.",
           parameters: Type.Object({}),
@@ -1183,207 +1127,6 @@ export default function createMemoryExtension(
             }
             
             return { content: [{ type: "text", text: lines.join("\n") }] };
-          },
-        }),
-        
-        defineTool({
-          name: "kb_reorg",
-          description: "Reorganize KB sections. Use rebuild=true for full bottom-up reconstruction of the section tree (agglomerative clustering). Without rebuild, does incremental maintenance (split/merge/prune).",
-          parameters: Type.Object({
-            domain: Type.Optional(Type.String({ description: "Only reorg this domain (default: all)" })),
-            rebuild: Type.Optional(Type.Boolean({ description: "Full bottom-up rebuild of section tree (default: false)" })),
-          }),
-          async execute(args: { domain?: string; rebuild?: boolean }, ctx: ToolContext): Promise<ToolResult> {
-            try {
-              const { reorg } = await import("@wolfpack/kb/librarian");
-              // Every step on its tier (section summaries/labels on fast).
-              const engine = makeEngine();
-              
-              const roots = {
-                kbBase: kbRoots.kbBase,
-                opsRoot: kbRoots.opsRoot,
-                denLocal: join(wolfDen, "kb"),
-              };
-              
-              const result = await reorg({
-                engine,
-                roots,
-                domains: args.domain ? [args.domain] : undefined,
-                rebuild: args.rebuild,
-                notify: (msg: string) => console.log(`[librarian] ${msg}`),
-              });
-              
-              const lines = [
-                `## Reorg Complete${result.rebuilt ? " (Full Rebuild)" : ""}`,
-                "",
-                `- Splits: ${result.splits}`,
-                `- Merges: ${result.merges}`,
-                `- Crystallized: ${result.crystallized}`,
-                `- Entries moved: ${result.placements}`,
-                `- Labels updated: ${result.labelsUpdated}`,
-                `- Domains: ${result.domains.join(", ")}`,
-              ];
-              
-              return { content: [{ type: "text", text: lines.join("\n") }] };
-            } catch (err) {
-              return {
-                content: [{ type: "text", text: `Reorg failed: ${err instanceof Error ? err.message : String(err)}` }],
-                isError: true,
-              };
-            }
-          },
-        }),
-        
-        defineTool({
-          name: "kb_retire",
-          description: "Remove KB entries by ID. Deletes the entry file, updates registry, digest, and index.",
-          parameters: Type.Object({
-            entryIds: Type.Array(Type.String({ description: "Entry IDs to retire (e.g., kb-wolfpack-abc1234)" })),
-            reason: Type.Optional(Type.String({ description: "Reason for retirement" })),
-          }),
-          async execute(args: { entryIds: string[]; reason?: string }, ctx: ToolContext): Promise<ToolResult> {
-            try {
-              const { retireEntries } = await import("@wolfpack/kb/librarian");
-              
-              const roots = {
-                kbBase: kbRoots.kbBase,
-                opsRoot: kbRoots.opsRoot,
-                denLocal: join(wolfDen, "kb"),
-              };
-              
-              const result = retireEntries(roots, args.entryIds, { reason: args.reason });
-              
-              const lines = [`## Retired ${result.retired.length} entries`];
-              for (const e of result.retired) {
-                lines.push(`- ${e.entryId}`);
-              }
-              if (result.notFound.length > 0) {
-                lines.push("", `Not found: ${result.notFound.join(", ")}`);
-              }
-              
-              return { content: [{ type: "text", text: lines.join("\n") }] };
-            } catch (err) {
-              return {
-                content: [{ type: "text", text: `Retire failed: ${err instanceof Error ? err.message : String(err)}` }],
-                isError: true,
-              };
-            }
-          },
-        }),
-
-        defineTool({
-          name: "kb_split_fat",
-          description:
-            "Scan and split oversized KB entries into cohesive shards. " +
-            "With no action args, reports what would be split (dry report). " +
-            "With entryId, splits that one entry. With auto=true, splits up to " +
-            "`max` oversized entries in order of size. Runs the LLM to propose " +
-            "shards along ## boundaries. Follow with kb_reorg to re-cluster.",
-          parameters: Type.Object({
-            domain: Type.Optional(Type.String({ description: "Scope to one domain (default: all)" })),
-            entryId: Type.Optional(Type.String({ description: "Split exactly this entry" })),
-            auto: Type.Optional(Type.Boolean({ description: "Process every oversized entry in scope" })),
-            max: Type.Optional(Type.Number({ description: "Cap on entries processed when auto=true (default: 20)" })),
-            threshold: Type.Optional(Type.Number({ description: `Oversized threshold in chars (default: 10000)` })),
-            dryRun: Type.Optional(Type.Boolean({ description: "Propose shards without writing or retiring" })),
-          }),
-          async execute(
-            args: {
-              domain?: string;
-              entryId?: string;
-              auto?: boolean;
-              max?: number;
-              threshold?: number;
-              dryRun?: boolean;
-            },
-            ctx: ToolContext
-          ): Promise<ToolResult> {
-            try {
-              const { scanFat, splitFatEntry, splitFatAuto, SPLIT_FAT } = await import(
-                "@wolfpack/kb/librarian"
-              );
-
-              const roots = {
-                kbBase: kbRoots.kbBase,
-                opsRoot: kbRoots.opsRoot,
-                denLocal: join(wolfDen, "kb"),
-              };
-
-              // Scan-only (no action args)
-              if (!args.entryId && !args.auto) {
-                const candidates = scanFat(roots, {
-                  domain: args.domain,
-                  threshold: args.threshold,
-                });
-                if (candidates.length === 0) {
-                  return {
-                    content: [{
-                      type: "text",
-                      text: `No oversized entries${args.domain ? ` in ${args.domain}` : ""} (threshold ${args.threshold ?? SPLIT_FAT.oversizedThreshold} chars).`,
-                    }],
-                  };
-                }
-                const lines: string[] = [
-                  `## Oversized Entries (${candidates.length})`,
-                  "",
-                  `Threshold: ${args.threshold ?? SPLIT_FAT.oversizedThreshold} chars · target shard max: ${SPLIT_FAT.targetShardMax}`,
-                  "",
-                ];
-                for (const c of candidates) {
-                  lines.push(
-                    `- **${c.entryId}** (${c.domain}, ${c.size} chars, ${c.nH2Sections} H2 sections) → ${c.suggestedShards} shards`,
-                  );
-                  lines.push(`  ${c.title}`);
-                }
-                return { content: [{ type: "text", text: lines.join("\n") }] };
-              }
-
-              // Lazy engine
-              const splitEngine = makeEngine();
-              const notify = (m: string) => console.log(`[librarian] ${m}`);
-
-              // Single-entry split
-              if (args.entryId) {
-                const r = await splitFatEntry({
-                  engine: splitEngine,
-                  roots,
-                  entryId: args.entryId,
-                  threshold: args.threshold,
-                  notify,
-                  dryRun: args.dryRun,
-                });
-                return { content: [{ type: "text", text: renderSplitResult(r, !!args.dryRun) }] };
-              }
-
-              // Auto-split
-              const { scanned, processed } = await splitFatAuto({
-                engine: splitEngine,
-                roots,
-                domain: args.domain,
-                threshold: args.threshold,
-                max: args.max ?? 20,
-                notify,
-                dryRun: args.dryRun,
-              });
-
-              const lines: string[] = [
-                `## Split Fat ${args.dryRun ? "(DRY RUN) " : ""}— ${processed.length} / ${scanned.length} oversized`,
-                "",
-              ];
-              for (const r of processed) {
-                lines.push(renderSplitResult(r, !!args.dryRun));
-                lines.push("");
-              }
-              if (!args.dryRun && processed.length > 0) {
-                lines.push("Follow up with `kb_reorg` to re-cluster the new shards into the section tree.");
-              }
-              return { content: [{ type: "text", text: lines.join("\n") }] };
-            } catch (err) {
-              return {
-                content: [{ type: "text", text: `Split failed: ${err instanceof Error ? err.message : String(err)}` }],
-                isError: true,
-              };
-            }
           },
         }),
       ] : []),

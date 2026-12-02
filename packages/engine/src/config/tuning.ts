@@ -95,7 +95,7 @@ export const HIERARCHY = {
  * The algorithm has two modes:
  *
  * 1. FULL REBUILD (agglomerative bottom-up)
- *    Triggered manually via `kb_reorg --rebuild` or when drift exceeds threshold.
+ *    Triggered by a rebuild or when drift exceeds threshold.
  *    Starts with each entry as its own cluster, merges the most similar pair
  *    repeatedly until target root count is reached. The merge history becomes
  *    the tree hierarchy — early merges are leaf sections, late merges are roots.

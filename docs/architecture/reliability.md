@@ -36,7 +36,7 @@ Rules the shapes fix:
 
 F4 was built in parallel with F1c, before its shapes landed, so the hub and workerd do not import them yet. Where they differ:
 
-- **ETag.** F1c: `"<revision>"`, derived from nothing else. Hub: `<epoch>.<revision>`, so a restored export never matches a pre-restore `If-Match`. Reconcile in one direction.
+- **ETag.** F1c: `"<revision>"`, derived from nothing else. Hub: `<epoch>.<revision>`, so a restored export never matches a pre-restore `If-Match`. work-wolfpack-4RWnLKp adopts the F1c shapes and reconciles the ETag grammar (the epoch moves into a separate guard, or the F1c grammar gains it).
 - **Stale `If-Match`.** F1c: 412 `precondition_failed` with `{expected, current, etag}`. Hub: 409 `conflict` with `details.etag` until F18, because the memory package's Record compaction retries on 409 today.
 - **Revision start.** F1c: a non-negative integer. Hub: items without the frontmatter key read as 1.
 - **Outbox item.** F1c: `OutboxItemSchema` union with a per-machine `seq`, the id as the `Idempotency-Key`, and route-table checks. workerd: the local `outbox-item.ts` placeholder, ordered by file name (`<ms>-<seq>-<id>`).
@@ -47,10 +47,10 @@ F4 was built in parallel with F1c, before its shapes landed, so the hub and work
 
 `packages/hubd/src/work-idempotency.ts`. Every work write (create, single PATCH, batch PATCH, request create) that carries `Idempotency-Key` goes through the same `once()`, so a resend gets the first answer instead of applying twice.
 
-- Scope is `JSON.stringify([actor, key])` (wolf name or owner), so two actors may reuse a key and keys survive an export.
+- Scope is `JSON.stringify([actor kind, actor id, key])` (wolf name or owner), so two actors may reuse a key and keys survive an export. Records written before the kind was added keep the old two-part scope; they no longer match and age out.
 - Request hash: sha-256 hex over `METHOD \n route pathname \n canonical JSON of the parsed body` (keys sorted at every depth, no body = `null`). The query string and `If-Match` are not part of it. The same key with another hash is 422 `idempotency_mismatch` and applies nothing.
 - Legacy records (written before the hash existed) have no `h`: they replay silently whatever the new body, until they age out.
-- Retention is 7 days from the first answer, by age only (no count cap). `HUBD_IDEMPOTENCY_KEEP_DAYS` (a number > 0) changes it; a resend after expiry applies again.
+- Retention is 7 days from the first answer, by age only (no count cap). `HUBD_IDEMPOTENCY_KEEP_DAYS` (a number > 0) changes it; a resend after expiry applies again. A decided conflict answer lives in this store too, so it is kept only for this retention: a machine offline longer re-sends and files a second card.
 - Storage: `<dataDir>/link/work-idempotency.jsonl`, append-only, fsynced per add, mode 0600, a torn last line is skipped. `hubd export` carries it and `import` restores it at 0600.
 
 ## Revision and If-Match
@@ -59,7 +59,8 @@ F4 was built in parallel with F1c, before its shapes landed, so the hub and work
 - The ETag is `<epoch>.<revision>`. The epoch is 8 hex chars in `<dataDir>/work-epoch`, outside the exported KB, created when missing, so an `import` starts a new epoch and every older `If-Match` fails. Clients echo the ETag; the `revision` field in a read is informational.
 - A GET with a matching `If-None-Match` answers 304.
 - `assertIfMatch` runs inside the write queue. A mismatch is 409 `conflict` with `details.etag` (the current one). It becomes 412 `precondition_failed` at F18.
-- Legacy fallback: a 16-hex body-hash ETag from a client that read before the upgrade still matches the body hash (logged). It cannot see stage or field-only changes. Removed at F18.
+- Legacy fallback: a 16-hex body-hash ETag from a client that read before the upgrade still matches the body hash (logged). It matches on the body only, so stage or field-only changes pass for pre-upgrade clients until F18, when it is removed.
+- `import` starts a new epoch (see above), so every queued or held outbox write becomes a stale replay and files a conflict card. Pending cards (`link/work-approvals.json`) are not exported, so held items file again on the new hub. Drain the machine outboxes before export and import.
 
 ## Event stream filters
 
@@ -119,7 +120,7 @@ F4 was built in parallel with F1c, before its shapes landed, so the hub and work
 
 ## Open
 
-- F1c placeholders to swap for protocol schemas: the outbox item (`packages/workerd/src/outbox-item.ts`), the signed-token claims (`signed-token.ts`), the conflict payload (`ConflictPayloadSchema` in `packages/protocol/src/work-approvals.ts`) and the `REPLAY_HEADER` value.
+- F1c has landed; placeholders to swap for protocol schemas (work-wolfpack-4RWnLKp): the outbox item (`packages/workerd/src/outbox-item.ts`), the signed-token claims (`signed-token.ts`), the conflict payload (`ConflictPayloadSchema` in `packages/protocol/src/work-approvals.ts`) and the `REPLAY_HEADER` value.
 - No standalone public-key route: the key is only delivered by `/v1/pair`; a machine that lost it re-pairs.
 - Token lifetime: the 24 h direct-path token versus the 72 h signed token (13-console.md ~190) is not reconciled.
 - `EVENT_SCOPE_ALLOW` wolf and machine rows await owner review.
@@ -128,6 +129,6 @@ F4 was built in parallel with F1c, before its shapes landed, so the hub and work
 - 412 `precondition_failed` and the removal of the body-hash If-Match fallback land at F18.
 - wolfd has no disk outbox for work writes: the wolf side (`packages/memory/src/work-record.ts`, `appendRecord` with a keyed PATCH, and `work-pending.ts`) keeps observations pending and retries, separate from the workerd outbox. Note for F12/F15.
 - `maxItemBytes` uses the contribution limit for all item types.
-- Adopt the F1c shapes in hubd and workerd (see Divergence). `V1_ERROR_STATUS` (`errors.ts`) supplies the 412 and 422 statuses.
+- Adopt the F1c shapes in hubd and workerd and reconcile the ETag grammar: work-wolfpack-4RWnLKp (see Divergence). Until then: an import turns every held or queued write into a new card (drain machine outboxes first), a decided conflict answer expires with the 7 day idempotency retention, and the legacy body-hash If-Match misses stage and field-only changes. `V1_ERROR_STATUS` (`errors.ts`) supplies the 412 and 422 statuses.
 - The hold routes (`PUT`/`DELETE /v1/work/:id/hold`) require `ifMatch` in the F1c outbox shape; the hub's handling is unconfirmed.
 - Event payloads (`data`) are a separate F1c item.

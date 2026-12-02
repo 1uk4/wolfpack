@@ -17,7 +17,7 @@ import type {
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event,
   AbortResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
-import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackPatchBody, PackPutBody, UpdatesView, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody, WorkspaceShapeBody, WorkspaceUpdateBody } from "./wire.js";
+import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackList, PackPatchBody, PackPutBody, PackRev, UpdatesView, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody, WorkspaceShapeBody, WorkspaceUpdateBody } from "./wire.js";
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
 export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> { readonly method: string; readonly path: string; readonly kind: K; readonly _a?: A; readonly _r?: R }
@@ -43,10 +43,10 @@ export const ops = {
     mintPairingCode: op<{ body: I<typeof MintPairingCodeRequestSchema> }, I<typeof MintPairingCodeResponseSchema>>("POST", "/v1/tokens/pairing-codes"),
   },
   machines: {
-    list: op<{ query?: PQ } | void, Page<NameRef>>("GET", "/v1/machines"),
+    list: op<void, PackList<"machines">>("GET", "/v1/machines"),
     create: op<{ body: MachineCreateBody }, NameRef>("POST", "/v1/machines"),
     get: op<{ path: Id }, NameRef>("GET", "/v1/machines/:id"),
-    update: op<{ path: Id; body: MachineUpdateBody }, NameRef>("PATCH", "/v1/machines/:id"),
+    update: op<{ path: Id; body: MachineUpdateBody }, PackEntry<"machine">>("PATCH", "/v1/machines/:id"),
     delete: op<{ path: Id }, Ok>("DELETE", "/v1/machines/:id"),
     command: op<{ path: Id; body: MachineCommandBody }, { commandId: string }>("POST", "/v1/machines/:id/commands"),
     keys: op<{ path: Id }, MachineKeys>("GET", "/v1/machines/:id/keys"),
@@ -54,10 +54,12 @@ export const ops = {
   },
   wolves: {
     list: op<{ query?: PQ } | void, Page<NameRef>>("GET", "/v1/wolves"),
-    create: op<{ body: WolfCreateBody }, NameRef>("POST", "/v1/wolves"),
-    get: op<{ path: { name: string } }, I<typeof WolfSettingsViewSchema>>("GET", "/v1/wolves/:name"),
-    update: op<{ path: { name: string }; body: I<typeof PutWolfSettingsBodySchema> }, I<typeof WolfSettingsViewSchema>>("PATCH", "/v1/wolves/:name"),
-    retire: op<{ path: { name: string } }, I<typeof RetireWolfResponseSchema>>("POST", "/v1/wolves/:name/retire"),
+    create: op<{ body: WolfCreateBody }, PackEntry<"wolf">>("POST", "/v1/wolves"),
+    delete: op<{ path: { name: string } }, PackRev & { deleted: string }>("DELETE", "/v1/wolves/:name"),
+    /** Returns the PACK entry of the wolf (F5-4), not the wolf-host settings view (that is still GET /v1/wolves/:name/settings on the wolf host). */
+    get: op<{ path: { name: string } }, PackEntry<"wolf">>("GET", "/v1/wolves/:name"),
+    update: op<{ path: { name: string }; body: Record<string, unknown> }, PackEntry<"wolf">>("PATCH", "/v1/wolves/:name"),
+    retire: op<{ path: { name: string }; body?: { reassignTo?: string } }, PackEntry<"wolf"> & { reassigned: string[]; released: string[] }>("POST", "/v1/wolves/:name/retire"),
     restart: op<{ path: { name: string } }, I<typeof RestartResponseSchema>>("POST", "/v1/wolves/:name/restart"),
     listPrompts: op<{ path: { name: string } }, I<typeof ListPromptsResponseSchema>>("GET", "/v1/wolves/:name/prompts"),
     putPrompts: op<{ path: { name: string }; body: I<typeof PutPromptBodySchema> }, I<typeof PromptViewSchema>>("PUT", "/v1/wolves/:name/prompts"),
@@ -105,8 +107,8 @@ export const ops = {
   },
   pack: {
     get: op<void, PackDoc>("GET", "/v1/pack"),
-    put: op<{ body: PackPutBody }, Rev>("PUT", "/v1/pack"),
-    patch: op<{ body: PackPatchBody }, Rev>("PATCH", "/v1/pack"),
+    put: op<{ body: PackPutBody }, PackDoc>("PUT", "/v1/pack"),
+    patch: op<{ body: PackPatchBody }, PackDoc>("PATCH", "/v1/pack"),
   },
   presence: {
     get: op<void, I<typeof PresenceSnapshotSchema>>("GET", "/v1/presence"),

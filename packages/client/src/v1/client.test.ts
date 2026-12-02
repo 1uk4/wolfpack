@@ -91,8 +91,8 @@ describe("v1 request core", () => {
 
   it("shim (c): a v1 route with a direct legacy equivalent is sent to the legacy path and shape", async () => {
     const get = stub(500, {});
-    await make(get).wolves.get({ path: { name: "ranger" } }).catch(() => undefined);
-    expect(get.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/wolves/ranger/settings" });
+    await make(get).wolves.restart({ path: { name: "ranger" } }).catch(() => undefined);
+    expect(get.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/wolves/ranger/settings/restart" });
     const list = stub(200, { threads: [] });
     expect(await make(list).threads.list({ query: { wolf: "ranger" } })).toEqual({ items: [], next: null });
     expect(list.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/threads");
@@ -162,9 +162,11 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     await expect(make(stub(200, {})).work.list()).rejects.toMatchObject({ code: "invalid_local" });
   });
 
-  it("machines.list: the machines named in the inventory, once each", async () => {
-    const s = stub(200, { entries: [{ machine: "m1" }, { machine: "m1" }, { machine: "m2" }], hubMachine: "m1" });
-    expect(await make(s).machines.list()).toEqual({ items: [{ id: "m1", name: "m1" }, { id: "m2", name: "m2" }], next: null });
+  it("pack writes send If-Match; a stale pack etag surfaces as a PreconditionFailedError carrying the current etag", async () => {
+    const s = stub(409, { code: "conflict", message: "stale", details: { etag: "\"e.4\"" } });
+    const err = await make(s).wolves.update({ path: { name: "alpha" }, body: { reads: [] } }, { ifMatch: "\"e.3\"" }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "precondition_failed", details: { etag: "\"e.4\"" } });
+    expect(s.sent[0]).toMatchObject({ method: "PATCH", url: "http://hub/v1/wolves/alpha", headers: { "If-Match": "\"e.3\"" } });
   });
 
   it("machines.keys: picks the machine's key from the legacy record; an unknown machine is not_found", async () => {
@@ -251,7 +253,7 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const s = stub(200, {});
     const c = make(s);
     const owners: [() => Promise<unknown>, string][] = [
-      [() => c.pack.get(), "F5"], [() => c.usage.list(), "F10"], [() => c.usage.stats(), "F10"], [() => c.kb.listCommits(), "F8"],
+      [() => c.usage.list(), "F10"], [() => c.usage.stats(), "F10"], [() => c.kb.listCommits(), "F8"],
       [() => c.contributions.list(), "F9"], [() => c.updates.get(), "F12"],
     ];
     for (const [call, owner] of owners) await expect(call()).rejects.toMatchObject({ code: "unavailable", details: { owner } });

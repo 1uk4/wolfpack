@@ -31,8 +31,7 @@ import { HubSettingsSchema } from "../hub-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
 import { PresenceSnapshotSchema } from "../activity.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
-import { PutWolfSettingsBodySchema, RestartResponseSchema, WolfSettingsViewSchema } from "../wolf-settings.js";
-import { RetireWolfResponseSchema } from "../registry.js";
+import { RestartResponseSchema } from "../wolf-settings.js";
 import { MachineKeyAckBodySchema } from "../inventory.js";
 import { RebuildPreviewRequestSchema, RebuildPreviewResponseSchema } from "../kb-rebuild.js";
 import {
@@ -83,7 +82,9 @@ const Ok = obj({ ok: z.literal(true) });
 /** A bag whose content another feature owns (pack file, shape, settings value). Strict at the top, open inside by necessity. */
 const Bag = z.record(z.string(), z.unknown());
 const Rev = obj({ revision: Id });
-const PackRev = obj({ revision: z.number().int().nonnegative(), pack: Bag });
+const PackNum = z.number().int().nonnegative();
+const PackRev = obj({ revision: PackNum, etag: Id, pack: Bag });
+const PackWolfRes = obj({ revision: PackNum, etag: Id, wolf: Bag });
 const ListQ = PageQuerySchema;
 const Items = <T extends z.ZodTypeAny>(item: T) => pageSchema(item);
 const NameRef = obj({ id: Id, name: z.string().optional() });
@@ -142,10 +143,10 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PATCH", "/v1/pack", { body: obj({ patch: Bag }), response: PackRev, minimal: true, extra: ["precondition_failed", "precondition_required", ...idem] }),
 
   // Machines
-  r("GET", "/v1/machines", { query: ListQ, response: Items(NameRef), minimal: true, note: "F5 owns the machine view." }),
+  r("GET", "/v1/machines", { response: obj({ revision: PackNum, etag: Id, machines: z.array(Bag) }), minimal: true, note: "F5-4: the declared machines plus link (online/offline/unknown)." }),
   r("POST", "/v1/machines", { body: obj({ name: Id }), response: NameRef, minimal: true, extra: WRITE_EXTRA }),
-  r("GET", "/v1/machines/:id", { response: NameRef, minimal: true }),
-  r("PATCH", "/v1/machines/:id", { body: obj({ name: Id.optional(), roles: z.array(z.string()).optional(), channel: z.string().optional() }), response: NameRef, minimal: true, extra: ["precondition_failed"] }),
+  r("GET", "/v1/machines/:id", { response: obj({ revision: PackNum, etag: Id, machine: Bag }), minimal: true, note: "F5-4: the pack machine plus link." }),
+  r("PATCH", "/v1/machines/:id", { body: Bag, response: obj({ revision: PackNum, etag: Id, machine: Bag }), minimal: true, extra: ["precondition_failed", "precondition_required"] }),
   r("DELETE", "/v1/machines/:id", { response: Ok, minimal: true }),
   r("POST", "/v1/machines/:id/commands", { body: obj({ command: Id, args: Bag.optional() }), response: obj({ commandId: Id }), minimal: true, extra: [...machineErrs, ...idem] }),
   r("GET", "/v1/machines/:id/keys", { response: obj({ keys: z.array(obj({ name: Id, set: z.boolean() })) }), minimal: true }),
@@ -153,10 +154,11 @@ export const V1_ROUTES: readonly V1Route[] = [
 
   // Wolves
   r("GET", "/v1/wolves", { query: ListQ, response: Items(NameRef), minimal: true }),
-  r("POST", "/v1/wolves", { body: obj({ name: Id, machine: Id }), response: NameRef, minimal: true, extra: WRITE_EXTRA }),
-  r("GET", "/v1/wolves/:name", { response: WolfSettingsViewSchema }),
-  r("PATCH", "/v1/wolves/:name", { body: PutWolfSettingsBodySchema, response: WolfSettingsViewSchema, extra: ["precondition_failed"] }),
-  r("POST", "/v1/wolves/:name/retire", { response: RetireWolfResponseSchema }),
+  r("POST", "/v1/wolves", { body: Bag, response: PackWolfRes, minimal: true, extra: WRITE_EXTRA }),
+  r("GET", "/v1/wolves/:name", { response: PackWolfRes, minimal: true, note: "F5-4: the pack entry of the wolf plus state; the wolf-host settings view is GET /v1/wolves/:name/settings." }),
+  r("PATCH", "/v1/wolves/:name", { body: Bag, response: PackWolfRes, minimal: true, extra: ["precondition_failed", "precondition_required"] }),
+  r("DELETE", "/v1/wolves/:name", { response: obj({ revision: PackNum, etag: Id, deleted: Id }), minimal: true, extra: ["conflict", "precondition_failed", "precondition_required"] }),
+  r("POST", "/v1/wolves/:name/retire", { body: obj({ reassignTo: Id.optional() }), response: obj({ revision: PackNum, etag: Id, wolf: Bag, reassigned: z.array(Id), released: z.array(Id) }), minimal: true, extra: ["precondition_failed", "precondition_required"] }),
   r("POST", "/v1/wolves/:name/restart", { response: RestartResponseSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/prompts", { response: ListPromptsResponseSchema, extra: machineErrs }),
   r("PUT", "/v1/wolves/:name/prompts", { body: PutPromptBodySchema, response: PromptViewSchema, extra: machineErrs }),

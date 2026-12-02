@@ -5,13 +5,16 @@
  */
 export type NameRef = { id: string; name?: string };
 export type Rev = { revision: string };
+export type PackRev = { revision: number; etag: string };
 export type Focus = { workspace: string | null; itemId: string | null };
 export type Health = { ok: true; version?: string; service?: string; host?: string; machine?: string; uptimeS?: number; lag?: Record<string, unknown>; hosts?: Record<string, unknown>[] };
 export type MachineCreateBody = { name: string };
-export type MachineUpdateBody = { name?: string; roles?: string[]; channel?: string };
+export type MachineUpdateBody = { roles?: string[]; channel?: string; address?: string | null; notes?: string | null };
+export type PackList<K extends string> = PackRev & { [P in K]: Record<string, unknown>[] };
+export type PackEntry<K extends string> = PackRev & { [P in K]: Record<string, unknown> };
 export type MachineCommandBody = { command: string; args?: Record<string, unknown> };
 export type MachineKeys = { keys: { name: string; set: boolean }[] };
-export type WolfCreateBody = { name: string; machine: string };
+export type WolfCreateBody = { name: string; machine: string; [field: string]: unknown };
 export type WorkspaceUpdateBody = { settings: Record<string, unknown> };
 export type WorkspaceShapeBody = { shape: Record<string, unknown> };
 export type RecordLine = { kind: "decision" | "change" | "finding" | "problem"; text: string };
@@ -19,7 +22,7 @@ export type AppendRecordBody = { lines: RecordLine[] };
 export type RejectRequestBody = { reason?: string };
 export type UploadBody = { name: string; mime: string; dataBase64: string };
 export type SetFocusBody = { workspace: string; itemId: string };
-export type PackDoc = { revision: string; pack: Record<string, unknown> };
+export type PackDoc = { revision: number; etag: string; pack: Record<string, unknown> };
 export type PackPutBody = { pack: Record<string, unknown> };
 export type PackPatchBody = { patch: Record<string, unknown> };
 export type ConsolePresenceBody = { focus?: { threadId: string | null } };

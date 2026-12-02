@@ -1,0 +1,36 @@
+/**
+ * Wire types for routes whose protocol schema is an inline `shape: "minimal"` object that protocol does not export (F1c placeholder).
+ * V1_ROUTES is typed `readonly V1Route[]`, so a type-level lookup by route key cannot infer them; instead `contract.test.ts` checks a
+ * sample of every type here against the route's own schema, so drift fails a test. Everything else in ops.ts uses protocol's exports.
+ */
+export type NameRef = { id: string; name?: string };
+export type Rev = { revision: string };
+export type Focus = { workspace: string | null; itemId: string | null };
+export type Health = { ok: true; version?: string; service?: string; host?: string; machine?: string; uptimeS?: number; lag?: Record<string, unknown>; hosts?: Record<string, unknown>[] };
+export type MachineCreateBody = { name: string };
+export type MachineUpdateBody = { name?: string; roles?: string[]; channel?: string };
+export type MachineCommandBody = { command: string; args?: Record<string, unknown> };
+export type MachineKeys = { keys: { name: string; set: boolean }[] };
+export type WolfCreateBody = { name: string; machine: string };
+export type WorkspaceUpdateBody = { settings: Record<string, unknown> };
+export type WorkspaceShapeBody = { shape: Record<string, unknown> };
+export type RecordLine = { kind: "decision" | "change" | "finding" | "problem"; text: string };
+export type AppendRecordBody = { lines: RecordLine[] };
+export type RejectRequestBody = { reason?: string };
+export type UploadBody = { name: string; mime: string; dataBase64: string };
+export type SetFocusBody = { workspace: string; itemId: string };
+export type PackDoc = { revision: string; pack: Record<string, unknown> };
+export type PackPutBody = { pack: Record<string, unknown> };
+export type PackPatchBody = { patch: Record<string, unknown> };
+export type ConsolePresenceBody = { focus?: { threadId: string | null } };
+export type KbCommitRef = { commit: string; at: string; message: string };
+export type KbMatchBody = { text: string; domain?: string };
+export type KbMatchResult = { matches: { id: string; score: number }[] };
+export type ContributionBody = { workspace: string; kind: string; text: string };
+export type ContributionRef = { id: string; workspace: string };
+export type UsageRow = { at: string; wolf: string; model: string; tokens: number };
+export type UsageStats = { totals: Record<string, unknown> };
+export type UsageRecordBody = { wolf: string; model: string; tokens: number };
+export type UpdatesView = { channel: string; components: { name: string; current: string; available: string | null }[] };
+/** `GET /v1/events` query as the caller writes it: `types` is a comma list of exact types or `group.*` wildcards. */
+export type EventsQueryIn = { types?: string; workspace?: string };

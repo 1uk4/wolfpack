@@ -20,6 +20,49 @@ async function hubSending(frames: unknown[]) {
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: "tok" };
 }
 
+/** A hub that answers the n-th connection with the n-th script (the last repeats): an error status, or one frame then a clean close. */
+async function hubScripted(...conns: ({ status: number } | { frame: unknown })[]) {
+  const times: number[] = [];
+  server = createServer((_req, res) => {
+    const c = conns[Math.min(times.length, conns.length - 1)]!;
+    times.push(Date.now());
+    if ("status" in c) { res.writeHead(c.status, { "Content-Type": "application/json" }); res.end(JSON.stringify({ code: "x", message: "no" })); return; }
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.end(`data: ${JSON.stringify(c.frame)}\n\n`);
+  });
+  await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+  return { target: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: "tok" }, times };
+}
+
+describe("watchApprovals reconnect loop", () => {
+  it("waits twice, then four times, then eight times the base between failed connections", async () => {
+    const { target, times } = await hubScripted({ status: 400 });
+    stop = watchApprovals(target, () => {}, () => {}, { retryMs: 30 });
+    await vi.waitFor(() => expect(times.length).toBeGreaterThanOrEqual(4), { timeout: 3000 });
+    const gaps = times.slice(1, 4).map((t, i) => t - times[i]!);
+    expect(gaps[0]).toBeGreaterThanOrEqual(55);
+    expect(gaps[1]).toBeGreaterThanOrEqual(115);
+    expect(gaps[2]).toBeGreaterThanOrEqual(235);
+  });
+
+  it("starts counting failures afresh after a frame arrives, so the next failure is logged again", async () => {
+    const { target, times } = await hubScripted({ status: 400 }, { status: 400 }, { frame: { type: "noop" } }, { status: 400 });
+    const logs: string[] = [];
+    stop = watchApprovals(target, () => {}, (l) => logs.push(l), { retryMs: 10 });
+    await vi.waitFor(() => expect(times.length).toBeGreaterThanOrEqual(6), { timeout: 3000 });
+    expect(logs).toHaveLength(2);
+  });
+
+  it("a rejected token (401) is logged once and not retried every few seconds", async () => {
+    const { target, times } = await hubScripted({ status: 401 });
+    const logs: string[] = [];
+    stop = watchApprovals(target, () => {}, (l) => logs.push(l), { retryMs: 10 });
+    await vi.waitFor(() => expect(logs.length).toBe(1), { timeout: 3000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(times).toHaveLength(1);
+  });
+});
+
 describe("watchApprovals", () => {
   it("hands over an approved graduate request and a direct work-graduated event alike, and ignores pending and non-graduate ones", async () => {
     const target = await hubSending([

@@ -97,40 +97,4 @@ export class AgentClient {
   async health(): Promise<unknown> {
     return this.request("GET", "/health");
   }
-
-  /** Get wolf logs */
-  async logs(nameOrId: string, lines = 100): Promise<unknown> {
-    return this.request("GET", `/logs/${encodeURIComponent(nameOrId)}?lines=${lines}`);
-  }
-
-  /** Stream wolf logs (SSE) — returns a ReadableStream */
-  async streamLogs(
-    nameOrId: string,
-    onLine: (line: string) => void,
-    lines = 100,
-  ): Promise<void> {
-    const url = `${this.baseUrl}/logs/${encodeURIComponent(nameOrId)}?follow=true&lines=${lines}`;
-    const res = await fetch(url, {
-      headers: { "X-API-Key": this.apiKey },
-    });
-
-    if (!res.ok || !res.body) {
-      throw new Error(`Failed to stream logs: ${res.statusText}`);
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const text = decoder.decode(value);
-      for (const chunk of text.split("\n\n")) {
-        if (chunk.startsWith("data: ")) {
-          onLine(chunk.substring(6));
-        }
-      }
-    }
-  }
 }

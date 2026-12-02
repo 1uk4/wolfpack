@@ -1,0 +1,271 @@
+/**
+ * TRANSITION SHIM. Delete this whole module at F18 (hub and wolfd serve the strict /v1 table; see
+ * docs/architecture/decisions/0001-sdk-transition-shim.md). It is the ONLY place the SDK knows today's hub/wolfd differ from /v1:
+ *
+ *  (a) a legacy list answer (bare array, `{items}` without `next`, or `{wolves|threads|devices}`) becomes `{items, next: null}`;
+ *  (b) a legacy error body (`{code, message, retryable, details}`) becomes the v1 error body;
+ *  (c) `LEGACY` maps a v1 route to its legacy equivalent (other path, query, body or answer shape; a few routes take several calls);
+ *  (d) a v1 route with no equivalent today is "unavailable": the call throws a typed `unavailable` error naming the owner feature.
+ *
+ * Every v1 response is strict (unknown keys fail), so each mapped entry reshapes the legacy answer until it passes the route schema.
+ * Verified against packages/protocol/src/routes.ts (legacy ROUTES) and the hubd handlers; see the ADR for what is lossy.
+ */
+import { EventsQuerySchema, ThreadSummarySchema, V1_COMPAT, matchesEventFilter, type V1Route } from "@wolfpack/protocol";
+import { V1ClientError, type ErrorBody } from "./errors.js";
+
+export interface LegacyArgs { path?: Record<string, string>; query?: Record<string, unknown>; body?: unknown }
+export interface LegacyCall {
+  method: string;
+  path: string;
+  query?: Record<string, unknown>;
+  body?: unknown;
+  /** Adapt the legacy JSON answer to the v1 response shape (before the generic list fix and validation). */
+  response?: (data: unknown, args: LegacyArgs) => unknown;
+  /** Streams only: adapt or drop (return undefined) each parsed frame before it reaches the caller. */
+  frame?: (event: unknown, args: LegacyArgs) => unknown;
+}
+/** Sends one legacy call and returns its parsed JSON answer (used by routes that take several legacy calls). */
+export type Exec = (call: LegacyCall) => Promise<unknown>;
+export type Outcome =
+  | { call: LegacyCall }
+  | { multi: (exec: Exec) => Promise<unknown> }
+  | { unavailable: string; why?: string }
+  | { invalid: string };
+export type LegacyEntry = "direct" | Outcome | ((args: LegacyArgs) => Outcome);
+
+const name = (s: string): { id: string; name: string } => ({ id: s, name: s });
+const pick = (o: unknown, key: string): unknown[] => ((o as Record<string, unknown>)?.[key] as unknown[]) ?? [];
+const rec = (o: unknown): Record<string, unknown> => (o && typeof o === "object" ? (o as Record<string, unknown>) : {});
+const page = (items: unknown[]) => ({ items, next: null });
+const ok = () => ({ ok: true });
+const unavailable = (owner: string, why?: string): Outcome => ({ unavailable: owner, ...(why ? { why } : {}) });
+
+/** Legacy packages/agent auth; deleted at F18 with the shim. The ONLY place the SDK builds an X-API-Key header (the agent accepts nothing else). */
+export function legacyAgentHeaders(apiKey: string): Record<string, string> {
+  return { "X-API-Key": apiKey };
+}
+
+export function fill(path: string, params: Record<string, string> = {}): string {
+  return path.replace(/:([A-Za-z]+)/g, (_, k: string) => encodeURIComponent(params[k] ?? ""));
+}
+
+interface SameOpts {
+  /** Forward the v1 query (default: no, legacy routes do not take v1's limit/cursor). */
+  query?: boolean;
+  /** Forward the body (default yes); false drops it; a function reshapes it. */
+  body?: false | ((b: unknown) => unknown);
+  response?: LegacyCall["response"];
+}
+/** The legacy call at `method path` (params filled from the v1 path params). */
+const same = (method: string, path: string, o: SameOpts = {}) => (a: LegacyArgs): Outcome => {
+  const body = o.body === false || a.body === undefined ? undefined : o.body ? o.body(a.body) : a.body;
+  return { call: { method, path: fill(path, a.path), ...(o.query && a.query ? { query: a.query } : {}), ...(body !== undefined ? { body } : {}), ...(o.response ? { response: o.response } : {}) } };
+};
+
+/** A legacy thread detail (or summary) as the v1 summary: protocol's own parse drops the transcript fields. */
+const summary = (d: unknown): unknown => {
+  const r = ThreadSummarySchema.safeParse(d);
+  return r.success ? r.data : d;
+};
+
+/** Health: the v1 body is strict; services add fields of their own (workerd: wolves, kb, hub). */
+const HEALTH_KEYS = ["ok", "version", "service", "host", "machine", "uptimeS", "lag", "hosts"];
+const healthBody = (d: unknown): unknown => Object.fromEntries(Object.entries(rec(d)).filter(([k]) => HEALTH_KEYS.includes(k)));
+
+/** Only the named query keys, when present (legacy routes take a few of v1's list/filter params and no cursor). */
+const only = (a: LegacyArgs, ...keys: string[]): Record<string, unknown> | undefined => {
+  const out = Object.fromEntries(keys.filter((k) => a.query?.[k] !== undefined).map((k) => [k, a.query![k]]));
+  return Object.keys(out).length ? out : undefined;
+};
+
+/** Legacy events carry `domain` where v1 events carry `workspace`; `resync` always passes (the caller must refetch). */
+export const eventFilter = (ev: unknown, a: LegacyArgs): unknown => {
+  const e = rec(ev);
+  if (e.type === "resync") return ev;
+  const q = EventsQuerySchema.safeParse(a.query ?? {});
+  if (!q.success) return ev;
+  const workspace = typeof e.workspace === "string" ? e.workspace : typeof e.domain === "string" ? e.domain : undefined;
+  return matchesEventFilter(q.data, { type: String(e.type), ...(workspace !== undefined ? { workspace } : {}) }) ? ev : undefined;
+};
+
+/** Per v1 route key (`METHOD /path`): how it reaches today's hub/wolfd. Every route in V1_ROUTES needs an entry. */
+export const LEGACY: Record<string, LegacyEntry> = {
+  "GET /healthz": same("GET", "/healthz", { response: healthBody }),
+  // identity
+  "POST /v1/pair": "direct",
+  "GET /v1/tokens": same("GET", "/v1/tokens", { response: (d) => page(pick(d, "devices")) }),
+  "DELETE /v1/tokens/:id": "direct",
+  "POST /v1/tokens/pairing-codes": "direct",
+  // machines. The list is LOSSY: today's hub has no machine registry, so it is the distinct `machine` names in the pack inventory.
+  "GET /v1/machines": same("GET", "/v1/inventory", { response: (d) => page([...new Set(pick(d, "entries").map((e) => String(rec(e).machine)))].map(name)) }),
+  "POST /v1/machines": unavailable("F5"),
+  "GET /v1/machines/:id": unavailable("F5"),
+  "PATCH /v1/machines/:id": unavailable("F5"),
+  "DELETE /v1/machines/:id": unavailable("F5"),
+  "POST /v1/machines/:id/commands": unavailable("F5"),
+  // LOSSY: the legacy route lists the machines' hello public keys, not named key slots; a machine with a key answers one `pubkey` entry.
+  "GET /v1/machines/:id/keys": same("GET", "/v1/machines/keys", {
+    response: (d, a) => {
+      const id = a.path?.id ?? "";
+      if (!Object.hasOwn(rec(rec(d).keys), id)) throw new V1ClientError("not_found", `no key for machine ${id}`, undefined, undefined, 404);
+      return { keys: [{ name: "pubkey", set: true }] };
+    },
+  }),
+  "POST /v1/machines/:id/key/ack": "direct",
+  // wolves
+  "GET /v1/wolves": same("GET", "/v1/wolves", { response: (d) => page(pick(d, "wolves").map((w) => name(String(rec(w).name)))) }),
+  "POST /v1/wolves": unavailable("F5"),
+  "GET /v1/wolves/:name": same("GET", "/v1/wolves/:name/settings"),
+  "PATCH /v1/wolves/:name": same("PUT", "/v1/wolves/:name/settings"),
+  "POST /v1/wolves/:name/retire": same("POST", "/v1/registry/wolves/:name/retire"),
+  "POST /v1/wolves/:name/restart": same("POST", "/v1/wolves/:name/settings/restart"),
+  "GET /v1/wolves/:name/prompts": "direct",
+  "PUT /v1/wolves/:name/prompts": unavailable("F5"),
+  // workspaces
+  "GET /v1/workspaces": unavailable("F6"),
+  "GET /v1/workspaces/:id": unavailable("F6"),
+  "PATCH /v1/workspaces/:id": unavailable("F6"),
+  "PUT /v1/workspaces/:id/shape": unavailable("F6"),
+  // work. Legacy GET /v1/work needs `domain` (v1 `workspace`) and has no stage/assignee/partOf filter or paging: those apply to the answer.
+  "GET /v1/work": (a) => {
+    const q = a.query ?? {};
+    if (typeof q.workspace !== "string") return { invalid: "work.list needs `workspace` against today's hub (it lists one domain at a time)" };
+    const keep = (i: unknown): boolean => (["stage", "assignee", "partOf"] as const).every((k) => q[k] === undefined || rec(i)[k] === q[k]);
+    return { call: { method: "GET", path: "/v1/work", query: { domain: q.workspace }, response: (d) => page(pick(d, "items").filter(keep)) } };
+  },
+  // Legacy answers 201 `{id, item}`, takes one item per call (no array form).
+  "POST /v1/work": (a) => Array.isArray(a.body)
+    ? { invalid: "work.create takes one item against today's hub (no array form)" }
+    : same("POST", "/v1/work", { response: (d) => ({ item: rec(d).item }) })(a),
+  "PATCH /v1/work": unavailable("F7"),
+  "GET /v1/work/:id": unavailable("F7"),
+  "PATCH /v1/work/:id": "direct",
+  "DELETE /v1/work/:id": "direct",
+  "GET /v1/work/:id/record": same("GET", "/v1/work/:id/record"),
+  "POST /v1/work/:id/record": unavailable("F7"),
+  "PUT /v1/work/:id/hold": unavailable("F7"),
+  "DELETE /v1/work/:id/hold": unavailable("F7"),
+  "POST /v1/work/:id/graduation": unavailable("F7"),
+  "GET /v1/work/:id/graduation": unavailable("F7"),
+  "POST /v1/work/:id/graduation/confirm": unavailable("F7"),
+  "GET /v1/work/requests": same("GET", "/v1/work/requests"),
+  "POST /v1/work/requests/:rid/approve": "direct",
+  "POST /v1/work/requests/:rid/reject": same("POST", "/v1/work/requests/:rid/reject", { body: false }),
+  // threads
+  "GET /v1/threads": (a) => {
+    const wolf = a.query?.wolf;
+    if (typeof wolf !== "string") return unavailable("F13", "listing every wolf's threads needs the hub to relay to all machines (F15)");
+    return { call: { method: "GET", path: `/v1/wolves/${encodeURIComponent(wolf)}/threads`, response: (d) => page(pick(d, "threads")) } };
+  },
+  "POST /v1/threads": (a) => {
+    const { wolf, ...rest } = rec(a.body);
+    return { call: { method: "POST", path: `/v1/wolves/${encodeURIComponent(String(wolf))}/threads`, body: rest } };
+  },
+  // The legacy detail carries the transcript: ask for one message and keep the summary.
+  "GET /v1/threads/:id": (a) => ({ call: { method: "GET", path: fill("/v1/threads/:id", a.path), query: { limit: 1 }, response: summary } }),
+  // Several legacy calls, not atomic: settings, then close/reopen, then a read-back.
+  "PATCH /v1/threads/:id": (a) => ({
+    multi: async (exec) => {
+      const { closed, ...settings } = rec(a.body);
+      if (Object.keys(settings).length) await exec({ method: "PUT", path: fill("/v1/threads/:id/settings", a.path), body: settings });
+      if (typeof closed === "boolean") await exec({ method: "POST", path: fill(closed ? "/v1/threads/:id/close" : "/v1/threads/:id/reopen", a.path) });
+      return summary(await exec({ method: "GET", path: fill("/v1/threads/:id", a.path), query: { limit: 1 } }));
+    },
+  }),
+  "DELETE /v1/threads/:id": "direct",
+  "GET /v1/threads/:id/focus": unavailable("F13"),
+  "PUT /v1/threads/:id/focus": unavailable("F13"),
+  "DELETE /v1/threads/:id/focus": unavailable("F13"),
+  "POST /v1/threads/:id/compact": "direct",
+  "POST /v1/threads/:id/abort": same("POST", "/v1/threads/:id/abort", { body: false, response: ok }),
+  // v1's submit body repeats the path's thread id; the legacy body does not have it.
+  "POST /v1/threads/:id/submit": same("POST", "/v1/threads/:id/submit", { body: (b) => { const { threadId: _t, ...rest } = rec(b); return rest; } }),
+  // LOSSY: the legacy ack (`started|steered|queued`) is dropped for v1's `{ok: true}`.
+  "POST /v1/threads/:id/cards/:callId/answer": same("POST", "/v1/threads/:id/cards/:callId/answer", { response: ok }),
+  "POST /v1/threads/:id/cards/:callId/skip": same("POST", "/v1/threads/:id/cards/:callId/skip", { body: false, response: ok }),
+  "GET /v1/threads/:id/stream": "direct",
+  "GET /v1/threads/:id/children": same("GET", "/v1/threads/:id/children", { response: (d) => page(pick(d, "threads")) }),
+  // attachments (legacy uploads raw bytes per thread; no hub-level route)
+  "POST /v1/attachments": unavailable("F15"),
+  "GET /v1/attachments/:id": unavailable("F15"),
+  // pack and presence (F5). Legacy presence is the activity snapshot; there is no pack file or console-presence write.
+  "GET /v1/pack": unavailable("F5"),
+  "PUT /v1/pack": unavailable("F5"),
+  "PATCH /v1/pack": unavailable("F5"),
+  "GET /v1/presence": same("GET", "/v1/activity/presence"),
+  "PUT /v1/presence/consoles/:id": unavailable("F5", "console presence is derived from activity batches today (POST /v1/activity)"),
+  // kb
+  "GET /v1/kb/entries/:id": "direct",
+  "GET /v1/kb/graph": same("GET", "/v1/kb/graph", { query: true }),
+  "GET /v1/kb/commits": unavailable("F8", "the hub only accepts commits (POST /v1/kb/commits), it does not list them"),
+  // LOSSY: legacy match takes candidates {title, body}; one v1 text is both, and only the top matches' id and score are kept.
+  "POST /v1/kb/match": (a) => {
+    const b = rec(a.body);
+    const text = String(b.text ?? "");
+    return {
+      call: {
+        method: "POST", path: "/v1/kb/match",
+        body: { candidates: [{ title: text.slice(0, 80), body: text, ...(typeof b.domain === "string" ? { domain: b.domain } : {}) }] },
+        response: (d) => ({ matches: pick(pick(d, "results")[0], "matches").map((m) => ({ id: String(rec(m).id), score: Number(rec(m).score) })) }),
+      },
+    };
+  },
+  // LOSSY: legacy pages decisions by its own `before` cursor; only `domain` and `limit` are forwarded, `cursor` is dropped.
+  "GET /v1/kb/activity": (a) => ({ call: { method: "GET", path: "/v1/kb/activity", ...(only(a, "domain", "limit") ? { query: only(a, "domain", "limit") } : {}) } }),
+  "GET /v1/kb/domains": same("GET", "/v1/registry/domains", { response: (d) => page(pick(d, "domains").map((x) => name(String(rec(x).name)))) }),
+  "GET /v1/kb/domains/:d": (a) => ({ call: { method: "GET", path: fill("/v1/registry/domains/:name", { name: a.path?.d ?? "" }), response: (d) => name(String(rec(rec(d).domain).name)) } }),
+  "POST /v1/kb/admin/rebuild": same("POST", "/v1/admin/kb/rebuild/preview"),
+  // memory and contributions. Legacy contributions take the full kb Contribution (denTopicId, change, contentHash), not text.
+  "POST /v1/contributions": unavailable("F9", "the hub takes a full kb Contribution today, not {workspace, kind, text}"),
+  "GET /v1/contributions": unavailable("F9"),
+  "GET /v1/wolves/:name/memory/status": same("GET", "/v1/wolves/:name/memory"),
+  // The v1 schema is not a page (protocol's MemoryTopicsSchema): the answer keeps its legacy shape, `cursor` has no effect.
+  "GET /v1/wolves/:name/memory/topics": same("GET", "/v1/wolves/:name/memory/session-topics"),
+  "GET /v1/wolves/:name/memory/observations": (a) => ({ call: { method: "GET", path: fill("/v1/wolves/:name/memory/observations", a.path), ...(only(a, "limit") ? { query: only(a, "limit") } : {}) } }),
+  "POST /v1/wolves/:name/memory/consolidate": "direct",
+  "POST /v1/wolves/:name/memory/promote": "direct",
+  // usage (F10)
+  "GET /v1/usage": unavailable("F10"),
+  "GET /v1/usage/stats": unavailable("F10"),
+  "POST /v1/usage": unavailable("F10"),
+  // events: today's hub ignores `types` and `workspace` (F4 adds them), so the shim filters each frame itself. Frames are the hub's legacy HubEvents.
+  "GET /v1/events": { call: { method: "GET", path: "/v1/events", frame: eventFilter } },
+  // settings, prefs, updates
+  "GET /v1/settings": "direct",
+  "PATCH /v1/settings": unavailable("F5", "today's settings are read-only; the plan names no owner, pack-wide settings live in pack.yaml (F5)"),
+  "GET /v1/prefs/:key": "direct",
+  "PUT /v1/prefs/:key": "direct",
+  "GET /v1/updates": unavailable("F12", "no hub route reports update state; the route note says F12 picks the wire view"),
+};
+
+/** Resolve a route to what to send. A route with no LEGACY entry is a bug in this table, not "unavailable". */
+export function resolve(route: V1Route, args: LegacyArgs): Outcome {
+  const key = `${route.method} ${route.path}`;
+  const entry = LEGACY[key];
+  if (entry === undefined) throw new Error(`transition table has no entry for ${key}`);
+  if (entry === "direct") return { call: { method: route.method, path: fill(route.path, args.path), ...(args.body !== undefined ? { body: args.body } : {}) } };
+  return typeof entry === "function" ? entry(args) : entry;
+}
+
+/** (a): a bare array or an `{items}` object without `next` is a one-page list. Anything else passes through. */
+export function fixList(data: unknown): unknown {
+  if (Array.isArray(data)) return page(data);
+  if (data && typeof data === "object" && Array.isArray((data as { items?: unknown }).items) && !("next" in data)) return { ...(data as object), next: null };
+  return data;
+}
+
+/** (b): turn whatever the server sent into a v1 error body. A v1 envelope passes; a legacy `{code,message,details}` is mapped. */
+export function normaliseError(status: number, data: unknown, requestId: string | null, headers: Record<string, string> = {}): ErrorBody {
+  const o = (data && typeof data === "object" ? (data as Record<string, unknown>) : {}) as Record<string, unknown>;
+  const env = (o.error && typeof o.error === "object" ? o.error : null) as Record<string, unknown> | null;
+  if (env && typeof env.code === "string") {
+    return { code: env.code, message: String(env.message ?? ""), ...(env.details ? { details: env.details as Record<string, unknown> } : {}), requestId: String(env.requestId ?? requestId ?? ""), ...(Object.keys(headers).length ? { headers } : {}) };
+  }
+  const legacyCode = typeof o.code === "string" ? o.code : "";
+  const renamed = V1_COMPAT.find((c) => c.old === legacyCode)?.now;
+  const byStatus: Record<number, string> = { 400: "invalid_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 409: "conflict", 412: "precondition_failed", 426: "version_mismatch", 429: "rate_limited", 503: "machine_offline", 504: "machine_timeout" };
+  const known = ["invalid_request", "forbidden", "gate_required", "not_found", "assignee_busy", "conflict", "busy", "thread_closed", "not_ready", "rate_limited", "machine_offline", "machine_timeout", "version_mismatch"];
+  const code = renamed ?? (known.includes(legacyCode) ? legacyCode : byStatus[status] ?? "server_error");
+  const message = typeof o.message === "string" ? o.message : `HTTP ${status}`;
+  return { code, message, ...(o.details && typeof o.details === "object" ? { details: o.details as Record<string, unknown> } : {}), ...(requestId ? { requestId } : {}), ...(Object.keys(headers).length ? { headers } : {}) };
+}

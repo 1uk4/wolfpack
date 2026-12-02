@@ -36,7 +36,7 @@ Rules the shapes fix:
 
 F4 was built in parallel with F1c, before its shapes landed, so the hub and workerd do not import them yet. Where they differ:
 
-- **ETag.** F1c: `"<revision>"`, derived from nothing else. Hub: `<epoch>.<revision>`, so a restored export never matches a pre-restore `If-Match`. work-wolfpack-4RWnLKp adopts the F1c shapes and reconciles the ETag grammar (the epoch moves into a separate guard, or the F1c grammar gains it).
+- **ETag.** F1c: `"<revision>"`, derived from nothing else. Hub: `<epoch>.<revision>`, so a restored export never matches a pre-restore `If-Match`. Decided: the ETag is `<epoch>.<revision>`; work-wolfpack-4RWnLKp updates the F1c protocol shapes to match.
 - **Stale `If-Match`.** F1c: 412 `precondition_failed` with `{expected, current, etag}`. Hub: 409 `conflict` with `details.etag` until F18, because the memory package's Record compaction retries on 409 today.
 - **Revision start.** F1c: a non-negative integer. Hub: items without the frontmatter key read as 1.
 - **Outbox item.** F1c: `OutboxItemSchema` union with a per-machine `seq`, the id as the `Idempotency-Key`, and route-table checks. workerd: the local `outbox-item.ts` placeholder, ordered by file name (`<ms>-<seq>-<id>`).
@@ -129,6 +129,6 @@ F4 was built in parallel with F1c, before its shapes landed, so the hub and work
 - 412 `precondition_failed` and the removal of the body-hash If-Match fallback land at F18.
 - wolfd has no disk outbox for work writes: the wolf side (`packages/memory/src/work-record.ts`, `appendRecord` with a keyed PATCH, and `work-pending.ts`) keeps observations pending and retries, separate from the workerd outbox. Note for F12/F15.
 - `maxItemBytes` uses the contribution limit for all item types.
-- Adopt the F1c shapes in hubd and workerd and reconcile the ETag grammar: work-wolfpack-4RWnLKp (see Divergence). Until then: an import turns every held or queued write into a new card (drain machine outboxes first), a decided conflict answer expires with the 7 day idempotency retention, and the legacy body-hash If-Match misses stage and field-only changes. `V1_ERROR_STATUS` (`errors.ts`) supplies the 412 and 422 statuses.
+- Adopt the F1c shapes in hubd and workerd: work-wolfpack-4RWnLKp (see Divergence; the ETag grammar is decided there). Until then: an import turns every held or queued write into a new card (drain machine outboxes first), a decided conflict answer expires with the 7 day idempotency retention, and the legacy body-hash If-Match misses stage and field-only changes. `V1_ERROR_STATUS` (`errors.ts`) supplies the 412 and 422 statuses.
 - The hold routes (`PUT`/`DELETE /v1/work/:id/hold`) require `ifMatch` in the F1c outbox shape; the hub's handling is unconfirmed.
 - Event payloads (`data`) are a separate F1c item.

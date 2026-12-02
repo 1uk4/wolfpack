@@ -18,6 +18,7 @@ export const V1_ERROR_STATUS = {
   thread_closed: 409,
   preview_stale: 409,
   precondition_failed: 412,
+  precondition_required: 428,
   not_ready: 422,
   idempotency_mismatch: 422,
   version_mismatch: 426,

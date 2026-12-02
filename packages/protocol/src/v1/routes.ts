@@ -83,6 +83,7 @@ const Ok = obj({ ok: z.literal(true) });
 /** A bag whose content another feature owns (pack file, shape, settings value). Strict at the top, open inside by necessity. */
 const Bag = z.record(z.string(), z.unknown());
 const Rev = obj({ revision: Id });
+const PackRev = obj({ revision: z.number().int().nonnegative(), pack: Bag });
 const ListQ = PageQuerySchema;
 const Items = <T extends z.ZodTypeAny>(item: T) => pageSchema(item);
 const NameRef = obj({ id: Id, name: z.string().optional() });
@@ -136,9 +137,9 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/healthz", { response: obj({ ok: z.literal(true), version: z.string().optional(), service: z.string().optional(), host: z.string().optional(), machine: z.string().optional(), uptimeS: z.number().optional(), lag: Bag.optional(), hosts: z.array(Bag).optional() }), minimal: true, note: "Public liveness body as hubd and workerd serve it today (health.ts)." }),
 
   // Pack (F5)
-  r("GET", "/v1/pack", { response: obj({ revision: Id, pack: Bag }), minimal: true, note: "F5 owns the pack.yaml shape." }),
-  r("PUT", "/v1/pack", { body: obj({ pack: Bag }), response: Rev, minimal: true, extra: ["precondition_failed", ...idem] }),
-  r("PATCH", "/v1/pack", { body: obj({ patch: Bag }), response: Rev, minimal: true, extra: ["precondition_failed", ...idem] }),
+  r("GET", "/v1/pack", { response: PackRev, minimal: true, note: "F5-4: the pack plus ETag <epoch>.<revision>; revision is the pack.yaml counter, a number." }),
+  r("PUT", "/v1/pack", { body: obj({ pack: Bag }), response: PackRev, minimal: true, extra: ["precondition_failed", "precondition_required", ...idem] }),
+  r("PATCH", "/v1/pack", { body: obj({ patch: Bag }), response: PackRev, minimal: true, extra: ["precondition_failed", "precondition_required", ...idem] }),
 
   // Machines
   r("GET", "/v1/machines", { query: ListQ, response: Items(NameRef), minimal: true, note: "F5 owns the machine view." }),

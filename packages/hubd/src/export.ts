@@ -40,6 +40,7 @@ import { acquireWorkWriterLock } from "@wolfpack/engine";
 import { parseWorkEvent } from "@wolfpack/kb/client";
 import { KbEventSchema } from "@wolfpack/kb/shared";
 import { acquireKbWriterLock, kbJournalFile } from "./kb-commits.js";
+import { forgetPackEpoch } from "./pack-routes.js";
 import { readTar, writeTar, type TarEntry } from "./tar.js";
 
 export const EXPORT_FORMAT_VERSION = 1;
@@ -283,6 +284,8 @@ export function importHub(opts: { dataDir: string; in: string }): ExportManifest
       chmodSync(abs, mode);
     }
     chmodSync(tmp, DIR_MODE);
+    // A new pack lineage: ETags from before the import must not match. Done BEFORE the tree is swapped in, so a failure here leaves the target untouched.
+    forgetPackEpoch(opts.dataDir);
     if (existing) {
       const now = readdirSync(target);
       if (now.length !== 1 || now[0] !== basename(tmp)) throw new ExportError(`${target} changed during import; refusing`);

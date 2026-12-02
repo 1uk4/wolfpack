@@ -28,7 +28,7 @@ Where the code deviates from those docs, the reason is recorded in `docs/archite
 
 ## Error envelope and code table
 
-Body: `{ "error": { "code", "message", "details"?, "requestId" } }`, strict. 17 codes:
+Body: `{ "error": { "code", "message", "details"?, "requestId" } }`, strict. 18 codes:
 
 | Status | Codes |
 |---|---|
@@ -38,6 +38,7 @@ Body: `{ "error": { "code", "message", "details"?, "requestId" } }`, strict. 17 
 | 404 | `not_found` |
 | 409 | `assignee_busy`, `conflict`, `busy`, `thread_closed`, `preview_stale` |
 | 412 | `precondition_failed` |
+| 428 | `precondition_required` (a pack write without `If-Match`; F5-4) |
 | 422 | `not_ready`, `idempotency_mismatch` |
 | 426 | `version_mismatch` |
 | 429 | `rate_limited` |

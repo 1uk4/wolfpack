@@ -78,6 +78,7 @@ import { createKbRevisions, type KbRetention } from "./kb-revisions.js";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
 import { createRegistry, releaseWolfClaims, type Collection, type RegistrySeed } from "./registry.js";
+import { createPackRoutes, type PackReply } from "./pack-routes.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
@@ -451,6 +452,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     writerLock.release();
     throw e;
   }
+  const packRoutes = createPackRoutes(registry, opts.dataDir);
   await registry.idle(); // the one-shot registry.json import / seed into pack.yaml, and the generated domains.yaml, are done before serving
   let server!: Server;
   let port = 0;
@@ -742,6 +744,23 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (!callerIsOwner(tokens.list(), caller.tokenId)) throw new HubError("forbidden", "only an owner device can do this");
       return caller;
     }
+    /** Pack writes (pack, machine and wolf routes): a console token acting as the operator. Worker and browser tokens are 403. */
+    function packWriter(req: IncomingMessage, identity: AuthIdentity | undefined): Actor {
+      if (!identity || identity.kind !== "console") throw new HubError("forbidden", "only a console token can change the pack");
+      const actor = writeActor(req);
+      if (actor.kind !== "operator") throw new HubError("forbidden", "pack writes need an operator actor");
+      return actor;
+    }
+    /** A pack reply: the body plus `ETag`; a GET with a matching `If-None-Match` is 304. */
+    function sendPack(req: IncomingMessage, res: ServerResponse, r: PackReply): void {
+      res.setHeader("ETag", `"${r.etag}"`);
+      const none = req.headers["if-none-match"];
+      if (req.method === "GET" && typeof none === "string" && none.split(",").some((t) => t.trim().replace(/^W\//, "").replace(/^"|"$/g, "") === r.etag)) {
+        res.writeHead(304);
+        return void res.end();
+      }
+      return send(res, r.status, r.body);
+    }
     /** A label for a log line: bounded, JSON-escaped (no control characters or line breaks reach the log). */
     const auditLabel = (l: string) => JSON.stringify(l.slice(0, 40));
     /** Mints and revokes: at most DEVICE_MUTATIONS_PER_MIN a minute per calling token (409 busy, retryable). */
@@ -882,6 +901,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const out = tokens.mintPairingCode({ kind: "browser", mintedBy: caller.tokenId, ...(body.label ? { label: body.label } : {}) });
           console.log(`hubd: token ${caller.tokenId} minted a browser pairing code label=${auditLabel(body.label ?? "")} expires ${out.expiresAt}`);
           return send(res, 200, out);
+        }
+        case "hubGetPack": {
+          deviceCaller(identity);
+          return sendPack(req, res, await packRoutes.get());
+        }
+        case "hubPutPack":
+        case "hubPatchPack": {
+          packWriter(req, identity);
+          const body = (await readBody(req)) as Record<string, unknown> | null;
+          const ifMatch = ifMatchOf(req.headers["if-match"]);
+          if (m.name === "hubPutPack") return sendPack(req, res, await packRoutes.put(body?.pack, ifMatch));
+          return sendPack(req, res, await packRoutes.patch(body?.patch, ifMatch));
         }
         case "listWolves":
           // The pack's wolf list from the registry: online when the owning host's link is online (asleep/offline hosts show offline; the relay names the state).

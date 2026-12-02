@@ -14,7 +14,7 @@
  * - Subscriptions mirror each wolf's `domains`; writing either side keeps the other in step.
  * - "Create wolf" writes only the entry. "Retire wolf" marks it retired and releases its claims through `releaseClaims`.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse as yamlParse, stringify as yamlStringify } from "yaml";
 import { WolfFileSchema } from "@wolfpack/engine";
@@ -217,6 +217,14 @@ export interface Registry {
   onChange(l: () => void): () => void;
   /** Resolves when queued writes are done. */
   idle(): Promise<void>;
+  /**
+   * THE one pack write path (pack routes and registry writes share its queue): under the queue, read pack.yaml, run `check` (the If-Match
+   * precondition), run `fn` on a copy, validate and write it with exactly one revision bump, regenerate domains.yaml, notify listeners.
+   * `fn` returns the whole next pack and the caller's result. Throws not_found when there is no pack yet.
+   */
+  mutatePack<T>(fn: (cur: PackFile) => { next: PackFile; out: T }, o?: { check?: (cur: PackFile) => void }): Promise<{ pack: PackFile; out: T }>;
+  /** The pack as it is on disk now (queued behind pending writes), or undefined when there is none. */
+  readPack(): Promise<PackFile | undefined>;
 }
 
 export function createRegistry(opts: RegistryOptions): Registry {
@@ -296,6 +304,41 @@ export function createRegistry(opts: RegistryOptions): Registry {
   }
 
   const changeListeners = new Set<() => void>();
+  const notify = () => {
+    for (const l of [...changeListeners]) {
+      try {
+        l();
+      } catch {
+        /* a listener never breaks a registry write */
+      }
+    }
+  };
+  // list/get follow a pack.yaml that changed on disk behind our back (a hand edit, another process): a cheap stat check, then a re-read.
+  let seenStat = "";
+  const statKey = (): string => {
+    try {
+      const s = statSync(packFile(opts.dataDir));
+      return `${s.mtimeMs}:${s.size}`;
+    } catch {
+      return "";
+    }
+  };
+  seenStat = statKey();
+  const syncFromDisk = (): void => {
+    if (packError) return;
+    const k = statKey();
+    if (k === seenStat || k === "") return;
+    seenStat = k;
+    try {
+      const disk = parsePack(yamlParse(readFileSync(packFile(opts.dataDir), "utf8")));
+      if (disk.revision === curPack?.revision && JSON.stringify(disk) === JSON.stringify(curPack)) return;
+      curPack = disk;
+      reg = packToRegistry(disk, cwd);
+      notify();
+    } catch (e) {
+      log(`hubd: pack.yaml changed on disk but is not usable (${(e as Error).message.split("\n")[0]}); serving the last good state`);
+    }
+  };
   // One queue for every registry write; a failed write does not poison the next. The first queue entry is the startup import / seed.
   let tail: Promise<unknown> = (async () => {
     if (startup === "none") return;
@@ -362,14 +405,9 @@ export function createRegistry(opts: RegistryOptions): Registry {
           log(`hubd: wolf-cwd.json write failed (will retry on the next registry write): ${(e as Error).message}`);
         }
         reg = packToRegistry(written, nextCwd); // disk now has the new state: memory must follow it immediately
+        seenStat = statKey();
         regenNow(written);
-        for (const l of [...changeListeners]) {
-          try {
-            l();
-          } catch {
-            /* a listener never breaks a registry write */
-          }
-        }
+        notify();
         return out;
       }
     });
@@ -454,8 +492,9 @@ export function createRegistry(opts: RegistryOptions): Registry {
         if (w && w.host === hostId) { delete w.host; reportedFlags.delete(name); }
       }, true),
     kbFlags: (name) => reportedFlags.get(name) ?? { librarian: false, kbReadable: false },
-    list: (c) => items(c).map((x) => strip2(c, x)),
+    list: (c) => (syncFromDisk(), items(c).map((x) => strip2(c, x))),
     get(c, name) {
+      syncFromDisk();
       const x = find(c, name);
       if (!x) throw notFound(c, name);
       return strip2(c, x);
@@ -555,7 +594,26 @@ export function createRegistry(opts: RegistryOptions): Registry {
       }
       return { wolf, released };
     },
-    isRetired: (name) => reg.wolves.find((w) => w.name === name)?.status === "retired",
+    isRetired: (name) => (syncFromDisk(), reg.wolves.find((w) => w.name === name)?.status === "retired"),
+    mutatePack(fn, o = {}) {
+      const run = tail.then(async () => {
+        if (packError) throw new HubError("engine_error", `pack.yaml is not usable (${packError}); fix pack.yaml by hand and restart hubd`);
+        const disk = await readDisk();
+        if (!disk) throw new HubError("not_found", "this hub has no pack yet");
+        o.check?.(disk);
+        const { next, out } = fn(structuredClone(disk));
+        const written = await writePack(opts.dataDir, next, { expectRevision: disk.revision });
+        curPack = written;
+        reg = packToRegistry(written, cwd);
+        seenStat = statKey();
+        regenNow(written);
+        notify();
+        return { pack: written, out };
+      });
+      tail = run.catch(() => {});
+      return run;
+    },
+    readPack: () => tail.then(() => readDisk()),
     onChange(l) {
       changeListeners.add(l);
       return () => void changeListeners.delete(l);

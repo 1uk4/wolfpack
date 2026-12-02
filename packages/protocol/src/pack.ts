@@ -16,6 +16,8 @@ export const GENERATED_DOMAINS_HEADER = "# generated from pack.yaml";
 /** The same shape the KB's wolf id uses (lower-case letters, digits, hyphens). */
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 const Name = z.string().min(1).max(64);
+/** The reserved assignee for work the owner holds (a retired wolf's open items go here). No wolf may be named it; the work store accepts it as an assignee. */
+export const OWNER_ASSIGNEE = "owner";
 const WolfName = z.string().regex(NAME_RE, "must be a wolf id (lower-alnum, hyphens)");
 
 export const PACK_WOLF_ROLES = ["reader", "contributor", "owner-assistant", "librarian"] as const;
@@ -136,6 +138,7 @@ export const PackFileSchema = z
     if (secret) ctx.addIssue({ code: "custom", path: secret, message: `"${secret[secret.length - 1]}" looks like a secret; pack.yaml holds no secrets (use a key reference)` });
     for (const [name, w] of Object.entries(p.wolves)) {
       if (!NAME_RE.test(name)) ctx.addIssue({ code: "custom", path: ["wolves", name], message: "wolf name must be lower-alnum with hyphens" });
+      if (name === OWNER_ASSIGNEE) ctx.addIssue({ code: "custom", path: ["wolves", name], message: `"${OWNER_ASSIGNEE}" is reserved (the owner's assignee); no wolf may use it` });
       if (w.machine !== undefined && !(w.machine in p.machines)) {
         ctx.addIssue({ code: "custom", path: ["wolves", name, "machine"], message: `unknown machine "${w.machine}"` });
       }

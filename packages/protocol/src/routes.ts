@@ -613,6 +613,15 @@ export const ROUTES = {
    * The hub's settings (read-only): `prompts` (every engine prompt hubd's KB sweep uses, `{id, group, label, text}`, raw text), `config`
    * (hubd's effective config; credentials come back as `{set: true}`, never the value) and `version`. Console/browser tokens only (a worker token gets 403).
    */
+  /**
+   * The pack (work-wolfpack-x05JWsM, F5-4; decisions/0004-pack-etag-and-cwd.md). GET answers `{revision, pack}` with `ETag: <epoch>.<revision>` (If-None-Match gives 304).
+   * PUT replaces the pack (`{pack}`), PATCH applies an RFC 7396 merge patch (`{patch}`; `revision` is not patchable). Both need `If-Match` (428
+   * `precondition_required` without it, 409 `conflict` with `details.etag` when stale) and bump the revision exactly once. The body is validated
+   * as a whole (strict schema, no secret-looking keys) before anything is written. Console tokens write; worker and browser tokens get 403.
+   */
+  hubGetPack: { scope: "hub", method: "GET", path: "/v1/pack", response: { kind: "json", schema: z.object({ revision: z.number(), pack: z.record(z.string(), z.unknown()) }) }, status: [200, 304], error: err },
+  hubPutPack: { scope: "hub", method: "PUT", path: "/v1/pack", body: z.object({ pack: z.record(z.string(), z.unknown()) }), response: { kind: "json", schema: z.object({ revision: z.number(), pack: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
+  hubPatchPack: { scope: "hub", method: "PATCH", path: "/v1/pack", body: z.object({ patch: z.record(z.string(), z.unknown()) }), response: { kind: "json", schema: z.object({ revision: z.number(), pack: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
   /** The pack inventory (work-wolfpack-ZproKxi): every reporting service with its version, channel and age. Console/browser tokens only. */
   hubInventory: { scope: "hub", method: "GET", path: "/v1/inventory", response: { kind: "json", schema: z.object({ entries: z.array(InventoryEntrySchema.extend({ ageS: z.number() })), hubMachine: z.string() }) }, status: [200], error: err },
   /** A console's heartbeat `{entry}` (kind console only, body <= 4 KB). The row is bound to the token that wrote it (403 for another token). */

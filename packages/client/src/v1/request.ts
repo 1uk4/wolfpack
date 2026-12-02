@@ -13,9 +13,11 @@ export interface V1ClientOptions {
   fetch?: typeof fetch;
   /** Ms a non-stream request may wait for the response headers. Default 20000. */
   requestTimeoutMs?: number;
+  /** First wait (ms) before a stream reconnects; doubles per failed attempt up to 10 s. Default 500. */
+  streamRetryBaseMs?: number;
 }
 
-export interface CallArgs extends LegacyArgs { signal?: AbortSignal }
+export interface CallArgs extends LegacyArgs { signal?: AbortSignal; /** Stream resume point, sent as `Last-Event-ID`. */ lastEventId?: string }
 
 /** Headers a write adds, decided from the call actually sent. F2-6 seam: Idempotency-Key and If-Match land here. */
 export function writeHeaders(_route: V1Route, call: { body?: unknown }): Record<string, string> {
@@ -76,7 +78,7 @@ export class V1Core {
     try {
       res = await this.fetchFn(url, {
         method: call.method,
-        headers: buildHeaders(this.opts.token, this.clientId, { ...(stream ? { Accept: "text/event-stream" } : {}), ...writeHeaders(route, call) }),
+        headers: buildHeaders(this.opts.token, this.clientId, { ...(stream ? { Accept: "text/event-stream" } : {}), ...(args.lastEventId !== undefined ? { "Last-Event-ID": args.lastEventId } : {}), ...writeHeaders(route, call) }),
         ...(call.body !== undefined ? { body: JSON.stringify(call.body) } : {}),
         signal: ctl.signal,
       });
@@ -120,6 +122,45 @@ export class V1Core {
     const parsed = route.response?.safeParse(fixList(shaped));
     if (!parsed?.success) throw new V1ClientError("bad_response", `response does not match the ${method} ${path} schema: ${parsed?.error.message ?? "no schema"}`.slice(0, 500), undefined, undefined, status);
     return parsed.data;
+  }
+
+  /**
+   * One SSE route as parsed events that survive a dropped connection: remembers the last frame id and reconnects with `Last-Event-ID`
+   * (backoff, at most 8 failed attempts in a row), applies the route's frame filter, stops at `[DONE]`, a clean close with nothing
+   * received, or the caller's abort. A 4xx or any non-transient typed error is thrown. A `resync` event is yielded like any other.
+   */
+  async *stream(method: string, path: string, args0: CallArgs = {}): AsyncGenerator<unknown> {
+    const { target, args } = this.plan(method, path, args0);
+    const frame = "call" in target ? target.call.frame : undefined;
+    const base = this.opts.streamRetryBaseMs ?? 500;
+    let lastId = args0.lastEventId;
+    let failures = 0;
+    for (;;) {
+      if (args.signal?.aborted) return;
+      let got = 0;
+      try {
+        for await (const f of this.frames(method, path, { ...args0, ...(lastId !== undefined ? { lastEventId: lastId } : {}) })) {
+          got++;
+          failures = 0;
+          if (f.id !== undefined) lastId = f.id;
+          if (f.data === "[DONE]") return;
+          let ev: unknown;
+          try { ev = JSON.parse(f.data); } catch { continue; }
+          const out = frame ? frame(ev, args) : ev;
+          if (out !== undefined) yield out;
+        }
+        if (got === 0) return;
+      } catch (e) {
+        if (args.signal?.aborted) return;
+        const transient = !(e instanceof V1ClientError) || (e.status ?? 0) >= 500 || e.code === "timeout" || e.code === "rate_limited";
+        if (!transient || ++failures > 8) throw e;
+      }
+      if (args.signal?.aborted) return;
+      await new Promise<void>((done) => {
+        const t = setTimeout(done, Math.min(10_000, base * 2 ** Math.max(0, failures - 1)));
+        args.signal?.addEventListener("abort", () => { clearTimeout(t); done(); }, { once: true });
+      });
+    }
   }
 
   /** One SSE route: the raw frames (`data` is the frame payload). */

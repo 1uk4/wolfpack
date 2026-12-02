@@ -12,9 +12,12 @@ import type {
   PairResponseSchema, PatchWorkOpSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
   RestartResponseSchema, RetireWolfResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
+  ConsolidateResponseSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema,
+  MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PrefResponseSchema, PresenceSnapshotSchema, PromoteBodySchema, PromoteResponseSchema,
+  RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event,
   AbortResponseSchema, PageQuerySchema, ApprovalListResponseSchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
-import type { AppendRecordBody, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody, WorkspaceShapeBody, WorkspaceUpdateBody } from "./wire.js";
+import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackPatchBody, PackPutBody, UpdatesView, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody, WorkspaceShapeBody, WorkspaceUpdateBody } from "./wire.js";
 
 export interface Op<A, R> { readonly method: string; readonly path: string; readonly kind: "json" | "sse"; readonly _a?: A; readonly _r?: R }
 const op = <A, R>(method: string, path: string): Op<A, R> => ({ method, path, kind: "json" });
@@ -97,6 +100,56 @@ export const ops = {
     skipCard: op<{ path: { id: string; callId: string }; body?: Omit<I<typeof SkipCardRequestSchema>, "threadId" | "callId"> }, Ok>("POST", "/v1/threads/:id/cards/:callId/skip"),
     stream: sse<{ path: Id }, I<typeof ThreadEventSchema>>("GET", "/v1/threads/:id/stream"),
     children: op<{ path: Id; query?: PQ }, Page<I<typeof ThreadSummarySchema>>>("GET", "/v1/threads/:id/children"),
+  },
+  pack: {
+    get: op<void, PackDoc>("GET", "/v1/pack"),
+    put: op<{ body: PackPutBody }, Rev>("PUT", "/v1/pack"),
+    patch: op<{ body: PackPatchBody }, Rev>("PATCH", "/v1/pack"),
+  },
+  presence: {
+    get: op<void, I<typeof PresenceSnapshotSchema>>("GET", "/v1/presence"),
+    setConsole: op<{ path: Id; body?: ConsolePresenceBody }, Ok>("PUT", "/v1/presence/consoles/:id"),
+  },
+  kb: {
+    getEntry: op<{ path: Id }, I<typeof KbEntryDetailSchema>>("GET", "/v1/kb/entries/:id"),
+    graph: op<{ query?: { domain?: string } } | void, I<typeof KbGraphSchema>>("GET", "/v1/kb/graph"),
+    listCommits: op<{ query?: PQ & { domain?: string } } | void, Page<KbCommitRef>>("GET", "/v1/kb/commits"),
+    match: op<{ body: KbMatchBody }, KbMatchResult>("POST", "/v1/kb/match"),
+    activity: op<{ query?: PQ & { domain?: string } } | void, I<typeof KbActivityResponseSchema>>("GET", "/v1/kb/activity"),
+    listDomains: op<{ query?: PQ } | void, Page<NameRef>>("GET", "/v1/kb/domains"),
+    getDomain: op<{ path: { d: string } }, NameRef>("GET", "/v1/kb/domains/:d"),
+    rebuild: op<{ body: I<typeof RebuildPreviewRequestSchema> }, I<typeof RebuildPreviewResponseSchema>>("POST", "/v1/kb/admin/rebuild"),
+  },
+  contributions: {
+    create: op<{ body: ContributionBody }, { id: string }>("POST", "/v1/contributions"),
+    list: op<{ query?: PQ & { workspace?: string } } | void, Page<ContributionRef>>("GET", "/v1/contributions"),
+  },
+  memory: {
+    status: op<{ path: { name: string } }, I<typeof MemoryStatusSchema>>("GET", "/v1/wolves/:name/memory/status"),
+    topics: op<{ path: { name: string }; query?: PQ }, I<typeof MemoryTopicsSchema>>("GET", "/v1/wolves/:name/memory/topics"),
+    observations: op<{ path: { name: string }; query?: PQ }, I<typeof MemoryObservationsSchema>>("GET", "/v1/wolves/:name/memory/observations"),
+    consolidate: op<{ path: { name: string } }, I<typeof ConsolidateResponseSchema>>("POST", "/v1/wolves/:name/memory/consolidate"),
+    promote: op<{ path: { name: string }; body: I<typeof PromoteBodySchema> }, I<typeof PromoteResponseSchema>>("POST", "/v1/wolves/:name/memory/promote"),
+  },
+  usage: {
+    list: op<{ query?: PQ & { from?: string; to?: string; wolf?: string } } | void, Page<UsageRow>>("GET", "/v1/usage"),
+    stats: op<{ query?: { from?: string; to?: string } } | void, UsageStats>("GET", "/v1/usage/stats"),
+    record: op<{ body: UsageRecordBody }, Ok>("POST", "/v1/usage"),
+  },
+  events: {
+    /** Typed events, resuming after a drop; today's hub emits its legacy event shapes (HubEvent), so both are in the type. */
+    stream: sse<{ query?: EventsQueryIn } | void, V1Event | HubEvent>("GET", "/v1/events"),
+  },
+  settings: {
+    get: op<void, I<typeof HubSettingsSchema>>("GET", "/v1/settings"),
+    update: op<{ body: Partial<I<typeof HubSettingsSchema>> }, I<typeof HubSettingsSchema>>("PATCH", "/v1/settings"),
+  },
+  prefs: {
+    get: op<{ path: { key: string } }, I<typeof PrefResponseSchema>>("GET", "/v1/prefs/:key"),
+    put: op<{ path: { key: string }; body: I<typeof PrefBodySchema> }, I<typeof PrefResponseSchema>>("PUT", "/v1/prefs/:key"),
+  },
+  updates: {
+    get: op<void, UpdatesView>("GET", "/v1/updates"),
   },
   attachments: {
     upload: op<{ body: UploadBody }, I<typeof AttachmentSchema>>("POST", "/v1/attachments"),

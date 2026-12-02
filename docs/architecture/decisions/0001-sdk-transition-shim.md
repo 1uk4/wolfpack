@@ -42,4 +42,15 @@ contract, and still work against today's servers.
 - `work.list` needs `workspace` (legacy `domain`); `stage`, `assignee`, `partOf` filter the answer client-side and `limit`/`cursor`
   are ignored (one page). `work.create` takes one item (no array form); the legacy `{id, item}` answer becomes `{item}`.
 - Work graduation stays unavailable (F7). Legacy routes with no v1 route yet are not in the SDK.
+- Rest of the routes (F2-5). Direct: `kb.getEntry`, `settings.get`, `prefs.get/put`, `memory.consolidate/promote`. Mapped: `presence.get`
+  (`/v1/activity/presence`), `kb.graph`, `kb.activity` (only `domain` and `limit` go through, `cursor` is dropped), `kb.listDomains` and
+  `kb.getDomain` (from `/v1/registry/domains`), `kb.rebuild` (`/v1/admin/kb/rebuild/preview`), `memory.status` (`/memory`), `memory.topics`
+  (`/memory/session-topics`), `memory.observations` (only `limit`). `kb.match` is LOSSY: one text becomes one `{title, body}` candidate and
+  only each match's `id` and `score` survive. Unavailable: `pack.*`, `presence.setConsole`, `settings.update` (no owner named in the plan: F5
+  is a guess, confirm) -> F5; `kb.listCommits` -> F8; `contributions.*` -> F9; `usage.*` -> F10; `updates.get` -> F12.
+- `memory.topics` and `memory.observations` are not pages: protocol's route schemas are `{topics,...}` and `{observations,total,...}`, so the
+  SDK returns them as is (F9a should page them). There is no `doctor` route in V1_ROUTES, so there is no doctor method.
+- `events.stream` filters `types` / `workspace` client-side until F4 (the hub ignores both). Frames are today's legacy `HubEvent`s
+  (`work.changed`, `kb.changed`, `resync`, ...), not the v1 envelope: legacy `domain` stands in for `workspace`, and a type group such as
+  `work.*` matches `work.changed`. `resync` is always yielded. Streams reconnect with `Last-Event-ID` (also `threads.stream`).
 - Error responses carry `retry-after` in `V1ClientError.headers` (F2-6).

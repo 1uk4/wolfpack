@@ -10,7 +10,7 @@
  * Every v1 response is strict (unknown keys fail), so each mapped entry reshapes the legacy answer until it passes the route schema.
  * Verified against packages/protocol/src/routes.ts (legacy ROUTES) and the hubd handlers; see the ADR for what is lossy.
  */
-import { ThreadSummarySchema, V1_COMPAT, type V1Route } from "@wolfpack/protocol";
+import { EventsQuerySchema, ThreadSummarySchema, V1_COMPAT, matchesEventFilter, type V1Route } from "@wolfpack/protocol";
 import { V1ClientError, type ErrorBody } from "./errors.js";
 
 export interface LegacyArgs { path?: Record<string, string>; query?: Record<string, unknown>; body?: unknown }
@@ -21,6 +21,8 @@ export interface LegacyCall {
   body?: unknown;
   /** Adapt the legacy JSON answer to the v1 response shape (before the generic list fix and validation). */
   response?: (data: unknown, args: LegacyArgs) => unknown;
+  /** Streams only: adapt or drop (return undefined) each parsed frame before it reaches the caller. */
+  frame?: (event: unknown, args: LegacyArgs) => unknown;
 }
 /** Sends one legacy call and returns its parsed JSON answer (used by routes that take several legacy calls). */
 export type Exec = (call: LegacyCall) => Promise<unknown>;
@@ -65,7 +67,23 @@ const summary = (d: unknown): unknown => {
 const HEALTH_KEYS = ["ok", "version", "service", "host", "machine", "uptimeS", "lag", "hosts"];
 const healthBody = (d: unknown): unknown => Object.fromEntries(Object.entries(rec(d)).filter(([k]) => HEALTH_KEYS.includes(k)));
 
-/** Per v1 route key (`METHOD /path`): how it reaches today's hub/wolfd. Core systems only; F2-5 adds the rest. Every core route needs an entry. */
+/** Only the named query keys, when present (legacy routes take a few of v1's list/filter params and no cursor). */
+const only = (a: LegacyArgs, ...keys: string[]): Record<string, unknown> | undefined => {
+  const out = Object.fromEntries(keys.filter((k) => a.query?.[k] !== undefined).map((k) => [k, a.query![k]]));
+  return Object.keys(out).length ? out : undefined;
+};
+
+/** Legacy events carry `domain` where v1 events carry `workspace`; `resync` always passes (the caller must refetch). */
+const eventFilter = (ev: unknown, a: LegacyArgs): unknown => {
+  const e = rec(ev);
+  if (e.type === "resync") return ev;
+  const q = EventsQuerySchema.safeParse(a.query ?? {});
+  if (!q.success) return ev;
+  const workspace = typeof e.workspace === "string" ? e.workspace : typeof e.domain === "string" ? e.domain : undefined;
+  return matchesEventFilter(q.data, { type: String(e.type), ...(workspace !== undefined ? { workspace } : {}) }) ? ev : undefined;
+};
+
+/** Per v1 route key (`METHOD /path`): how it reaches today's hub/wolfd. Every route in V1_ROUTES needs an entry. */
 export const LEGACY: Record<string, LegacyEntry> = {
   "GET /healthz": same("GET", "/healthz", { response: healthBody }),
   // identity
@@ -165,6 +183,54 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // attachments (legacy uploads raw bytes per thread; no hub-level route)
   "POST /v1/attachments": unavailable("F15"),
   "GET /v1/attachments/:id": unavailable("F15"),
+  // pack and presence (F5). Legacy presence is the activity snapshot; there is no pack file or console-presence write.
+  "GET /v1/pack": unavailable("F5"),
+  "PUT /v1/pack": unavailable("F5"),
+  "PATCH /v1/pack": unavailable("F5"),
+  "GET /v1/presence": same("GET", "/v1/activity/presence"),
+  "PUT /v1/presence/consoles/:id": unavailable("F5", "console presence is derived from activity batches today (POST /v1/activity)"),
+  // kb
+  "GET /v1/kb/entries/:id": "direct",
+  "GET /v1/kb/graph": same("GET", "/v1/kb/graph", { query: true }),
+  "GET /v1/kb/commits": unavailable("F8", "the hub only accepts commits (POST /v1/kb/commits), it does not list them"),
+  // LOSSY: legacy match takes candidates {title, body}; one v1 text is both, and only the top matches' id and score are kept.
+  "POST /v1/kb/match": (a) => {
+    const b = rec(a.body);
+    const text = String(b.text ?? "");
+    return {
+      call: {
+        method: "POST", path: "/v1/kb/match",
+        body: { candidates: [{ title: text.slice(0, 80), body: text, ...(typeof b.domain === "string" ? { domain: b.domain } : {}) }] },
+        response: (d) => ({ matches: pick(pick(d, "results")[0], "matches").map((m) => ({ id: String(rec(m).id), score: Number(rec(m).score) })) }),
+      },
+    };
+  },
+  // LOSSY: legacy pages decisions by its own `before` cursor; only `domain` and `limit` are forwarded, `cursor` is dropped.
+  "GET /v1/kb/activity": (a) => ({ call: { method: "GET", path: "/v1/kb/activity", ...(only(a, "domain", "limit") ? { query: only(a, "domain", "limit") } : {}) } }),
+  "GET /v1/kb/domains": same("GET", "/v1/registry/domains", { response: (d) => page(pick(d, "domains").map((x) => name(String(rec(x).name)))) }),
+  "GET /v1/kb/domains/:d": (a) => ({ call: { method: "GET", path: fill("/v1/registry/domains/:name", { name: a.path?.d ?? "" }), response: (d) => name(String(rec(rec(d).domain).name)) } }),
+  "POST /v1/kb/admin/rebuild": same("POST", "/v1/admin/kb/rebuild/preview"),
+  // memory and contributions. Legacy contributions take the full kb Contribution (denTopicId, change, contentHash), not text.
+  "POST /v1/contributions": unavailable("F9", "the hub takes a full kb Contribution today, not {workspace, kind, text}"),
+  "GET /v1/contributions": unavailable("F9"),
+  "GET /v1/wolves/:name/memory/status": same("GET", "/v1/wolves/:name/memory"),
+  // The v1 schema is not a page (protocol's MemoryTopicsSchema): the answer keeps its legacy shape, `cursor` has no effect.
+  "GET /v1/wolves/:name/memory/topics": same("GET", "/v1/wolves/:name/memory/session-topics"),
+  "GET /v1/wolves/:name/memory/observations": (a) => ({ call: { method: "GET", path: fill("/v1/wolves/:name/memory/observations", a.path), ...(only(a, "limit") ? { query: only(a, "limit") } : {}) } }),
+  "POST /v1/wolves/:name/memory/consolidate": "direct",
+  "POST /v1/wolves/:name/memory/promote": "direct",
+  // usage (F10)
+  "GET /v1/usage": unavailable("F10"),
+  "GET /v1/usage/stats": unavailable("F10"),
+  "POST /v1/usage": unavailable("F10"),
+  // events: today's hub ignores `types` and `workspace` (F4 adds them), so the shim filters each frame itself. Frames are the hub's legacy HubEvents.
+  "GET /v1/events": { call: { method: "GET", path: "/v1/events", frame: eventFilter } },
+  // settings, prefs, updates
+  "GET /v1/settings": "direct",
+  "PATCH /v1/settings": unavailable("F5", "today's settings are read-only; the plan names no owner, pack-wide settings live in pack.yaml (F5)"),
+  "GET /v1/prefs/:key": "direct",
+  "PUT /v1/prefs/:key": "direct",
+  "GET /v1/updates": unavailable("F12", "no hub route reports update state; the route note says F12 picks the wire view"),
 };
 
 /** Resolve a route to what to send. A route with no LEGACY entry is a bug in this table, not "unavailable". */

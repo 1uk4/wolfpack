@@ -26,24 +26,20 @@ function seq(...answers: [number, unknown][]): { fetch: typeof fetch; sent: Sent
 }
 const make = (s: ReturnType<typeof stub>) => createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: s.fetch });
 
-const CORE = (p: string) => p === "/healthz" || p === "/v1/pair" || /^\/v1\/(machines|wolves|workspaces|work|threads|attachments|tokens)(\/|$)/.test(p) && !p.includes("/memory/");
+const KEY = (r: { method: string; path: string }) => `${r.method} ${r.path}`;
 
-describe("route -> method registry (core systems)", () => {
-  it("every core V1 route has exactly one SDK method and every method names a real route", () => {
-    const keys = Object.values(V1_OPS).flatMap((g) => Object.values(g).map((o) => `${o.method} ${o.path}`));
-    const routes = V1_ROUTES.filter((r) => CORE(r.path)).map((r) => `${r.method} ${r.path}`);
-    expect(routes.length).toBeGreaterThan(0);
-    expect([...keys].sort()).toEqual([...routes].sort());
+describe("route -> method registry", () => {
+  it("every V1 route has exactly one SDK method and every method names a real route", () => {
+    const keys = Object.values(V1_OPS).flatMap((g) => Object.values(g).map(KEY));
+    expect(V1_ROUTES.length).toBeGreaterThan(0);
+    expect([...keys].sort()).toEqual(V1_ROUTES.map(KEY).sort());
     expect(new Set(keys).size).toBe(keys.length);
   });
 });
 
 describe("transition table", () => {
-  it("has an entry for every core route and no entry for a route that does not exist", () => {
-    const core = V1_ROUTES.filter((r) => CORE(r.path)).map((r) => `${r.method} ${r.path}`);
-    const all = V1_ROUTES.map((r) => `${r.method} ${r.path}`);
-    expect(Object.keys(LEGACY).sort()).toEqual([...core].sort());
-    for (const k of Object.keys(LEGACY)) expect(all).toContain(k);
+  it("has an entry for every V1 route and no entry for a route that does not exist", () => {
+    expect(Object.keys(LEGACY).sort()).toEqual(V1_ROUTES.map(KEY).sort());
   });
 });
 
@@ -203,5 +199,140 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     const ack = { disposition: "queued", messageId: "m" };
     expect(await make(stub(200, ack)).threads.answerCard({ path: { id: "t1", callId: "c" }, body: { answers: {} } })).toEqual({ ok: true });
     expect(await make(stub(200, ack)).threads.skipCard({ path: { id: "t1", callId: "c" } })).toEqual({ ok: true });
+  });
+});
+
+describe("transition shim: the remaining systems (literal legacy payloads)", () => {
+  it("presence.get reads the legacy activity presence snapshot", async () => {
+    const snap = { v: 1, pack: "p", at: 5, wolves: [], threads: [], subagents: [], owner: [] };
+    const s = stub(200, snap);
+    expect(await make(s).presence.get()).toEqual(snap);
+    expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/activity/presence" });
+  });
+
+  it("memory routes map to the legacy wolf paths; observations forward only limit", async () => {
+    const status = { state: "off", reason: "x", pool: null, sessionTopics: [], denTopics: [], lastPromote: null };
+    const s = stub(200, status);
+    await make(s).memory.status({ path: { name: "hal" } });
+    expect(s.sent[0]!.url).toBe("http://hub/v1/wolves/hal/memory");
+    const t = stub(200, { topics: [], totalBytes: 0, capBytes: 1, retired: [] });
+    await make(t).memory.topics({ path: { name: "hal" } });
+    expect(t.sent[0]!.url).toBe("http://hub/v1/wolves/hal/memory/session-topics");
+    const o = stub(200, { observations: [], total: 0 });
+    await make(o).memory.observations({ path: { name: "hal" }, query: { limit: 7, cursor: "c" } });
+    expect(o.sent[0]!.url).toBe("http://hub/v1/wolves/hal/memory/observations?limit=7");
+  });
+
+  it("kb.match turns one text into a candidate and answers the best matches as {id, score}", async () => {
+    const legacy = { method: "text", results: [{ title: "t", label: "update", matches: [{ domain: "d", id: "e1", title: "T", score: 0.9, bodySimilarity: 0.5 }] }] };
+    const s = stub(200, legacy);
+    expect(await make(s).kb.match({ body: { text: "hello world", domain: "d" } })).toEqual({ matches: [{ id: "e1", score: 0.9 }] });
+    expect(JSON.parse(s.sent[0]!.body!)).toEqual({ candidates: [{ title: "hello world", body: "hello world", domain: "d" }] });
+  });
+
+  it("kb domains come from the registry; one domain is looked up by its name", async () => {
+    const list = stub(200, { domains: [{ name: "wolfpack", label: "W" }, { name: "personal" }] });
+    expect(await make(list).kb.listDomains()).toEqual({ items: [{ id: "wolfpack", name: "wolfpack" }, { id: "personal", name: "personal" }], next: null });
+    expect(list.sent[0]!.url).toBe("http://hub/v1/registry/domains");
+    const one = stub(200, { domain: { name: "wolfpack" } });
+    expect(await make(one).kb.getDomain({ path: { d: "wolfpack" } })).toEqual({ id: "wolfpack", name: "wolfpack" });
+    expect(one.sent[0]!.url).toBe("http://hub/v1/registry/domains/wolfpack");
+  });
+
+  it("prefs read and write the legacy routes unchanged", async () => {
+    const put = stub(200, { value: { a: 1 } });
+    expect(await make(put).prefs.put({ path: { key: "k" }, body: { value: { a: 1 } } })).toEqual({ value: { a: 1 } });
+    expect(put.sent[0]).toMatchObject({ method: "PUT", url: "http://hub/v1/prefs/k" });
+    expect(await make(stub(200, { value: null })).prefs.get({ path: { key: "k" } })).toEqual({ value: null });
+  });
+
+  it("routes the hub does not serve yet throw unavailable naming their owner feature, without sending", async () => {
+    const s = stub(200, {});
+    const c = make(s);
+    const owners: [() => Promise<unknown>, string][] = [
+      [() => c.pack.get(), "F5"], [() => c.usage.list(), "F10"], [() => c.usage.stats(), "F10"], [() => c.kb.listCommits(), "F8"],
+      [() => c.contributions.list(), "F9"], [() => c.updates.get(), "F12"],
+    ];
+    for (const [call, owner] of owners) await expect(call()).rejects.toMatchObject({ code: "unavailable", details: { owner } });
+    expect(s.sent).toHaveLength(0);
+  });
+});
+
+/** A fetch whose n-th connection delivers the n-th script: SSE text chunks, then either a clean end or a dropped connection. */
+function sseFetch(...conns: ({ chunks: string[]; drop?: boolean } | { status: number })[]): { fetch: typeof fetch; sent: Sent[] } {
+  const sent: Sent[] = [];
+  const f = (async (input: unknown, init?: RequestInit) => {
+    const c = conns[Math.min(sent.length, conns.length - 1)]!;
+    sent.push({ url: String(input), method: init?.method ?? "GET", headers: init?.headers as Record<string, string> });
+    if ("status" in c) return { ok: false, status: c.status, headers: { get: () => null }, json: async () => ({}) } as unknown as Response;
+    const queue = [...c.chunks];
+    const body = {
+      getReader: () => ({
+        read: async () => {
+          if (init?.signal?.aborted) throw new Error("aborted");
+          const next = queue.shift();
+          if (next !== undefined) return { done: false, value: new TextEncoder().encode(next) };
+          if (c.drop) throw new Error("connection reset");
+          return { done: true, value: undefined };
+        },
+      }),
+    };
+    return { ok: true, status: 200, headers: { get: () => null }, body } as unknown as Response;
+  }) as unknown as typeof fetch;
+  return { fetch: f, sent };
+}
+const mkStream = (s: { fetch: typeof fetch }) => createV1Client({ baseUrl: "http://hub", fetch: s.fetch, streamRetryBaseMs: 1 });
+
+describe("events stream", () => {
+  const wc = (id: number, domain?: string) => `id: b:${id}\ndata: ${JSON.stringify({ type: "work.changed", id, at: "t", itemId: "i", event: "e", ...(domain ? { domain } : {}) })}\n\n`;
+
+  it("resumes with Last-Event-ID after a dropped connection and yields every event once", async () => {
+    const s = sseFetch({ chunks: [wc(1), wc(2)], drop: true }, { chunks: [wc(3)] });
+    const ctl = new AbortController();
+    const got: { id: number }[] = [];
+    for await (const e of mkStream(s).events.stream(undefined, { signal: ctl.signal })) {
+      got.push(e as unknown as { id: number });
+      if (got.length === 3) ctl.abort();
+    }
+    expect(got.map((e) => e.id)).toEqual([1, 2, 3]);
+    expect(s.sent[0]!.headers["Last-Event-ID"]).toBeUndefined();
+    expect(s.sent[1]!.headers["Last-Event-ID"]).toBe("b:2");
+  });
+
+  it("applies the types and workspace filters client-side but always surfaces resync", async () => {
+    const kb = `id: b:2\ndata: ${JSON.stringify({ type: "kb.changed", id: 2, at: "t", domain: "a" })}\n\n`;
+    const rs = `id: b:9\ndata: ${JSON.stringify({ type: "resync", id: 9, at: "t" })}\n\n`;
+    const s = sseFetch({ chunks: [wc(1, "a"), wc(3, "b"), kb, rs] });
+    const types: string[] = [];
+    const ctl = new AbortController();
+    for await (const e of mkStream(s).events.stream({ query: { types: "work.*", workspace: "a" } }, { signal: ctl.signal })) {
+      types.push((e as { type: string }).type);
+      if (types.length === 2) ctl.abort();
+    }
+    expect(types).toEqual(["work.changed", "resync"]);
+  });
+
+  it("a stream error that is not transient (401) is thrown, not retried", async () => {
+    const s = sseFetch({ status: 401 });
+    await expect((async () => { for await (const _ of mkStream(s).events.stream()) { /* none */ } })()).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(s.sent).toHaveLength(1);
+  });
+
+  it("an aborted signal ends the stream quietly", async () => {
+    const s = sseFetch({ chunks: [wc(1)], drop: true });
+    const ctl = new AbortController();
+    ctl.abort();
+    const got: unknown[] = [];
+    for await (const e of mkStream(s).events.stream(undefined, { signal: ctl.signal })) got.push(e);
+    expect(got).toEqual([]);
+  });
+
+  it("the thread stream resumes after a drop but stops at [DONE] without reconnecting", async () => {
+    const s = sseFetch({ chunks: ['id: 1\ndata: {"n":1}\n\n'], drop: true }, { chunks: ['id: 2\ndata: {"n":2}\n\ndata: [DONE]\n\n'] });
+    const got: unknown[] = [];
+    for await (const e of mkStream(s).threads.stream({ path: { id: "t" } })) got.push(e);
+    expect(got).toEqual([{ n: 1 }, { n: 2 }]);
+    expect(s.sent).toHaveLength(2);
+    expect(s.sent[1]!.headers["Last-Event-ID"]).toBe("1");
   });
 });

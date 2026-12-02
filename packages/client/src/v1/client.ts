@@ -16,11 +16,7 @@ export function createV1Client(opts: V1ClientOptions): V1Api {
     api[ns] = {};
     for (const [name, o] of Object.entries(group as Record<string, Op<unknown, unknown>>)) {
       api[ns]![name] = o.kind === "sse"
-        ? async function* (args?: CallArgs, extra?: { signal?: AbortSignal }) {
-            for await (const f of core.frames(o.method, o.path, { ...args, ...extra })) {
-              if (f.data !== "[DONE]") yield JSON.parse(f.data);
-            }
-          }
+        ? (args?: CallArgs, extra?: { signal?: AbortSignal }) => core.stream(o.method, o.path, { ...args, ...extra })
         : (args?: CallArgs, extra?: { signal?: AbortSignal }) => core.call(o.method, o.path, { ...args, ...extra });
     }
   }

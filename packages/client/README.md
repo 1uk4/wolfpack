@@ -1,40 +1,22 @@
 # @wolfpack/client
 
-`ConsoleClient` is the console's only view of a wolf. Two interchangeable implementations:
+The SDK: one typed method per `/v1` route, the `/v1` headers, typed errors, and a mock with the same interface.
 
 ```ts
-import { HttpConsoleClient, MockConsoleClient, type ConsoleClient } from "@wolfpack/client";
+import { createV1Client, isV1Error } from "@wolfpack/client";
 
-const mock: ConsoleClient = new MockConsoleClient();                       // in-process, scripted
-const http: ConsoleClient = new HttpConsoleClient({ baseUrl: "http://127.0.0.1:4100" }); // any /v1 server
-
-const [wolf] = await http.listWolves();
-const [thread] = await http.listThreads(wolf.id);
-await http.submit(thread.id, "hello");            // whenBusy defaults to "reject" (always sent explicitly)
-for await (const ev of http.watch(thread.id)) {   // ends after turn-end
-  if (ev.type === "text-delta") process.stdout.write(ev.text);
+const client = createV1Client({ baseUrl: "https://hub.example", token, client: "my-tool/1.0.0" });
+const { items, next } = await client.wolves.list({ query: { limit: 20 } });
+for await (const ev of client.events.stream({ query: { types: "work.*" } })) { /* resumes with Last-Event-ID */ }
+try {
+  await client.work.update({ path: { id }, body: { title: "x" } }, { ifMatch: etag });
+} catch (e) {
+  if (isV1Error(e, "precondition_failed")) { /* reload and redo */ }
 }
 ```
 
-`HttpConsoleClient` options: `baseUrl`, `actor?` (reserved, not sent in v1), `fetch?` (injectable),
-`maxStreamRetries?` (default 5), `retryDelayMs?` (default 50, doubles, capped 2s).
-Every request carries `X-Protocol-Version`. Errors map by envelope **code**: `busy` → `BusyError`,
-`not_found` → `NotFoundError`, anything else → `ProtocolError(code, message, retryable)`.
+- `createMachineOps` gives `status` and `logs` (with follow) for machines and wolves.
+- `@wolfpack/client/mock` gives `createMockV1Client()` for tests.
+- `HttpConsoleClient` and `MockConsoleClient` are the legacy console client, still used by the console.
 
-## Stream guarantees
-
-- **Auto-resume.** If the connection drops mid-stream (fetch/body error, or EOF without `[DONE]`),
-  `watch()` reconnects with `Last-Event-ID` = last yielded id, with bounded retries and backoff
-  (the retry budget resets on progress). Ids `<=` the last yielded id are dropped, so consumers
-  see no gaps and no duplicates. Exhausting retries throws `ProtocolError("engine_error", …, retryable: true)`.
-- **Snapshot fold.** On a stale cursor the server sends a `snapshot` baseline instead of a replay.
-  `watch()` never yields it: pass `onSnapshot(snapshot)` to replace local state with
-  `snapshot.thread` / `snapshot.inFlight`; the cursor becomes `snapshot.upToId` and the following events continue from there.
-- **Tolerance.** Unknown event types are skipped; a malformed known event throws `ProtocolError("invalid_request")`.
-- **Termination.** The stream ends at the first `turn-end` (`[DONE]`).
-
-## Testing
-
-`src/behaviours.ts` exports `runBehaviours(label, make)`, the shared behaviour suite; it runs against
-the mock (`client.test.ts`) and against `HttpConsoleClient` ↔ `StubServer` (`http.test.ts`).
-Use it for any new `ConsoleClient` implementation.
+As built (request core, errors, the transition shim, the unavailable-until list): [docs/architecture/sdk.md](../../docs/architecture/sdk.md).

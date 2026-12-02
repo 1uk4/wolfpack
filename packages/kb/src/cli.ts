@@ -67,6 +67,9 @@ import {
   buildEntryVectors,
 } from "./librarian/index.js";
 import { retireEntries } from "./librarian/retire.js";
+import { renderDomainDigest } from "./librarian/index.js";
+import { HubCallError, hubPost, resolveHubCreds } from "./hub-client.js";
+import { contentHash } from "./shared/index.js";
 import { listVersions, readVersion } from "./librarian/versions.js";
 import { EntryId } from "./schema/knowledge.js";
 import { ledgeredByDomain, driftOf } from "./librarian/drift.js";
@@ -369,6 +372,52 @@ async function cmdStatus(): Promise<void> {
     console.log(`\n  ✓ files and ledger agree across all domains.`);
 }
 
+/** Print a hub refusal plainly and exit 1 (nothing was written by this process). */
+function hubFail(verb: string, e: unknown): never {
+  console.error(`${verb}: ${e instanceof Error ? e.message : e}. Nothing written here.`);
+  process.exit(1);
+}
+
+/** retire on a hub-owned store: the hub's owner route applies it as one atomic batch with actor and reason. */
+async function retireThroughHub(ids: string[], reason: string | undefined, force: boolean): Promise<void> {
+  try {
+    const out = await hubPost<{ entries: Array<{ id: string; restoreFrom?: string }> }>(resolveHubCreds(), "/v1/kb/entries/retire", { ids, reason: reason ?? "kb retire (cli)", confirm: true, ...(force ? { force: true } : {}) });
+    for (const e of out.entries) console.log(`retired ${e.id} through the hub (restore from ${e.restoreFrom ?? "retired/"})`);
+  } catch (e) {
+    hubFail("retire", e instanceof HubCallError ? e : e);
+  }
+}
+
+/** reindex on a hub-owned store: render the projections locally (read-only), post them to the hub's commit route with prevHash. */
+async function reindexThroughHub(roots: KbRoots): Promise<void> {
+  const rendered = new Map<string, string>();
+  const sink = (file: string, content: string) => void rendered.set(file, content);
+  const reg = foldRegistry(readLedger(roots));
+  const domainsRoot = join(roots.kbBase, "domains");
+  const domains = existsSync(domainsRoot) ? readdirSync(domainsRoot, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : [];
+  renderRegistry(roots, reg, domains, sink);
+  for (const d of domains) { renderDomainIndex(roots, d, sink); renderDomainDigest(roots, d, sink); }
+  const changes: Array<Record<string, unknown>> = [];
+  for (const [file, content] of rendered) {
+    const rel = file.slice(domainsRoot.length + 1).split("/");
+    const domain = rel.shift()!;
+    const path = rel.join("/");
+    if (!/^(_registry\.md|INDEX\.md|_digest\.json)$/.test(path)) continue;
+    const prev = existsSync(file) ? readFileSync(file, "utf-8") : null;
+    if (prev === content) continue;
+    changes.push(prev === null
+      ? { op: "create", domain, path, content, contentHash: contentHash(content), prevHash: null }
+      : { op: "update", domain, path, content, contentHash: contentHash(content), prevHash: contentHash(prev) });
+  }
+  if (!changes.length) return void console.log("reindex: the projections are already current");
+  try {
+    await hubPost(resolveHubCreds(), "/v1/kb/commits", { changes });
+  } catch (e) {
+    hubFail("reindex", e);
+  }
+  console.log(`reindex: posted ${changes.length} projection file(s) to the hub in one batch`);
+}
+
 /**
  * `reindex` — re-render the read-only projections (per-domain `_registry.md` and
  * `INDEX.md`) from the current ledger, without running a sweep or any LLM. Pure
@@ -377,7 +426,7 @@ async function cmdStatus(): Promise<void> {
  */
 async function cmdReindex(): Promise<void> {
   const roots = resolveRoots();
-  refuseIfHubOwned(roots, "reindex", "The hub re-renders the registry, INDEX and digest after each of its own writes; reindex has no hub route yet");
+  if (hubOwnership(roots).owned) return reindexThroughHub(roots);
   const reg = foldRegistry(readLedger(roots));
   const regDomains = renderRegistry(roots, reg);
   const domainsRoot = join(roots.kbBase, "domains");
@@ -563,7 +612,7 @@ async function cmdRetire(): Promise<void> {
     console.error("usage: retire <entryId...> [--reason=<text>] [--dry-run] [--force]");
     process.exit(1);
   }
-  if (!dryRun) refuseIfHubOwned(roots, "retire", "Use `hubd kb-retire --data-dir <dir> --id <entryId>...` for now");
+  if (!dryRun && hubOwnership(roots).owned) return retireThroughHub(ids, reason, force);
   const release = dryRun ? () => {} : acquireKbLock(roots);
   if (!release) {
     console.error("a sweep is running (sweep.lock held); retry when it finishes");

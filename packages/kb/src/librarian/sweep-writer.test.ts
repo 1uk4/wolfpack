@@ -8,7 +8,7 @@ import { readSections, writeSections, sectionsFile } from "../store/index.js";
 import { checkMembership } from "../store/index.js";
 import { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 import { readLedger } from "../store/index.js";
-import { acquireLease, assertNoLiveHub, freshLease, freshLeaseIn, leaseFile, LEASE_STALE_MS, MUTEX_STALE_MS } from "../store/index.js";
+import { acquireLease, assertNoLiveHub, hubOwnership, freshLease, freshLeaseIn, leaseFile, LEASE_STALE_MS, MUTEX_STALE_MS } from "../store/index.js";
 import { runSweepTick } from "./tick.js";
 import { countPending } from "./intake.js";
 import type { KbRoots } from "../shared/index.js";
@@ -118,6 +118,21 @@ describe("curator lease", () => {
     expect(() => assertNoLiveHub(r)).toThrow(/use `hubd rebuild`/);
     writeFileSync(lock, JSON.stringify({ pid: 2147483000, startedAt: "x" }));
     expect(() => assertNoLiveHub(r)).not.toThrow();
+  });
+
+  it("hubOwnership reports who holds the store instead of throwing: nobody, a curator lease, a live kb-writer lock; a dead pid is nobody", () => {
+    const r = setup("inbox");
+    expect(hubOwnership(r)).toEqual({ owned: false });
+    const hub = acquireLease([join(r.opsRoot, "contributions")], "hub")!;
+    const viaLease = hubOwnership(r);
+    expect(viaLease.owned && viaLease.by).toMatch(/^curator lease, pid \d+/);
+    hub.release();
+    mkdirSync(join(r.denLocal, "run"), { recursive: true });
+    const lock = join(r.denLocal, "run", "kb-writer.lock");
+    writeFileSync(lock, JSON.stringify({ pid: process.pid }));
+    expect(hubOwnership(r)).toEqual({ owned: true, by: `kb-writer.lock, pid ${process.pid}` });
+    writeFileSync(lock, JSON.stringify({ pid: 2147483000 }));
+    expect(hubOwnership(r)).toEqual({ owned: false });
   });
 
   it("a wolf-side tick skips while a fresh hub lease exists, and holds a wolf lease while it runs", async () => {

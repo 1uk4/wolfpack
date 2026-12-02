@@ -9,7 +9,7 @@
  *
  * Operates on ANY domain (unlike the one-off scripts): the caller passes a
  * domain name and the id prefix is derived from it. The shards are placed as
- * siblings in the parent's section; a follow-up `kb_reorg` re-routes them
+ * siblings in the parent's section; a follow-up `wolfpack-kb reorg` (or the hub curator) re-routes them
  * into the right branch of the tree.
  */
 

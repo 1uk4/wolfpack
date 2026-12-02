@@ -15,7 +15,8 @@
  *
  * LIMITS. Advisory: it excludes the two kinds of SWEEP (runSweepTick with leaseOwner "wolf", and the hub curator). It does NOT
  * cover reorg, rebuild, retire, split-fat or tryRecoverAndRender: those take only the den-local KB lock (lock.ts) and write the
- * KB directly, bypassing hubd's commitKb. Do not run them against a hub-owned KB while the hub is live. Staleness assumes ONE
+ * KB directly, bypassing hubd's commitKb. The wolfpack-kb CLI checks hubOwnership before each write verb and refuses on a
+ * hub-owned store; any other caller must do the same. Staleness assumes ONE
  * host and ONE clock (mtime vs. Date.now(), and a pid check only on the same hostname); the file must never be synced
  * (Syncthing `.stignore`: `.sweep-lease*`), or a second machine would read a copy of it. A lease left by a crashed hub with a
  * different live pid or another hostname blocks the next start until it is stale (2x the tick budget) or removed by hand.
@@ -318,22 +319,31 @@ export function wolfLeaseDirs(roots: KbRoots): string[] {
   return [join(roots.opsRoot, "inbox"), join(roots.opsRoot, "contributions")];
 }
 
+/** Whether a running hub holds these roots, and by which marker. */
+export type HubOwnership = { owned: false } | { owned: true; by: string };
+
 /**
- * Refuse a standalone KB write command (offline rebuild/restore) while a hub holds these roots: the hub's own command does that job under
- * its KB lock. Two markers: the curator lease (only while the curator is enabled) and `<denLocal>/run/kb-writer.lock` (hubd's KB writer
- * lock, held whenever hubd runs; its pid must be alive).
+ * Is this store owned by a running hub? Two markers: the curator lease (only while the curator is enabled) and
+ * `<denLocal>/run/kb-writer.lock` (hubd's KB writer lock, held whenever hubd runs; its pid must be alive). Returns the answer;
+ * `assertNoLiveHub` throws on it. A store with no hub (legacy VPS librarian, Mac launchd sweep) is never owned.
  */
-export function assertNoLiveHub(roots: KbRoots, use = "use `hubd rebuild` (preview, apply, restore), which needs no stop"): void {
+export function hubOwnership(roots: KbRoots): HubOwnership {
   const l = freshLeaseIn(wolfLeaseDirs(roots), "hub");
-  if (l) throw new Error(`a running hubd holds the KB (curator lease, pid ${l.pid} on ${l.host})${use ? `; ${use}` : ""}`);
+  if (l) return { owned: true, by: `curator lease, pid ${l.pid} on ${l.host}` };
   try {
     const pid = (JSON.parse(readFileSync(join(roots.denLocal, "run", "kb-writer.lock"), "utf8")) as { pid?: number }).pid;
     if (typeof pid === "number") {
-      try { process.kill(pid, 0); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ESRCH") return; }
-      throw new Error(`a running hubd holds the KB (kb-writer.lock, pid ${pid})${use ? `; ${use}` : ""}`);
+      try { process.kill(pid, 0); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ESRCH") return { owned: false }; }
+      return { owned: true, by: `kb-writer.lock, pid ${pid}` };
     }
-  } catch (e) {
-    if (e instanceof Error && e.message.startsWith("a running hubd")) throw e;
+  } catch {
     /* no lock file, or unreadable: nothing holds it */
   }
+  return { owned: false };
+}
+
+/** Refuse a standalone KB write command while a hub holds these roots (see hubOwnership): the hub's own command does that job under its KB lock. */
+export function assertNoLiveHub(roots: KbRoots, use = "use `hubd rebuild` (preview, apply, restore), which needs no stop"): void {
+  const o = hubOwnership(roots);
+  if (o.owned) throw new Error(`a running hubd holds the KB (${o.by})${use ? `; ${use}` : ""}`);
 }

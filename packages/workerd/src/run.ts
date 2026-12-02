@@ -12,7 +12,8 @@ import { migrateKeys, type MigrateOptions } from "./key-migrate.js";
 import { KeyChecker, type FetchLike } from "@wolfpack/protocol";
 import { insecureHubWarning, loadHubConfig, workerdConfigDir, type HubConfig } from "./hub-config.js";
 import { feedContributions, feedDisabledReason } from "./feed.js";
-import { Outbox, writeReceiptFile } from "./outbox.js";
+import { Outbox, httpOutboxSender, writeReceiptFile } from "./outbox.js";
+import { createOutboxFlusher, type OutboxFlusher } from "./outbox-flusher.js";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve, isAbsolute, sep } from "node:path";
 import { startWakeMonitor, type WakeOptions } from "./wake.js";
@@ -58,6 +59,8 @@ export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   kbOps?: string;
   /** Contribution outbox directory. Default `<configDir>/outbox`. */
   outboxDir?: string;
+  /** How often the work/record/activity outbox is replayed to the hub, ms (default 5000). */
+  outboxFlushMs?: number;
   /** Test seam: resend overdue contribution acks after this long, ms. */
   ackTimeoutMs?: number;
   /** Where the hub-synced KB mirror lives (Syncthing no longer carries the KB, only den backups). Default env WORKERD_KB_MIRROR_DIR, else `<configDir>/kb-mirror`. */
@@ -205,12 +208,15 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   let serverUrl = "";
   const relay = new WorkerRelay({ baseUrl: () => serverUrl, send: (f, written) => link?.sendFrame(f, written) ?? false });
   let feed: ReturnType<typeof setInterval> | undefined;
+  let outboxFlusher: OutboxFlusher | undefined;
   if (hubCfg) {
     const warning = insecureHubWarning(hubCfg.hubUrl);
     if (warning) log(`[workerd] ${warning}`);
     const kbOps = resolveKbOps(opts);
     const outboxPath = opts.outboxDir ?? join(opts.configDir ?? workerdConfigDir(), "outbox");
     const outbox = new Outbox(outboxPath);
+    // Work, record and activity items replay over HTTP (contributions stay on the worker link). Started with the link below.
+    outboxFlusher = createOutboxFlusher({ outbox, send: httpOutboxSender({ hubUrl: hubCfg.hubUrl, token: hubCfg.token }), log, intervalMs: opts.outboxFlushMs });
     // The subscribed set is ONLY what the hub registry grants this host (welcome.grantedDomains / grants frames); wolf.yaml domains are
     // never consulted, and nothing syncs before the first welcome.
     const rawLayout = opts.kbMirrorLayout ?? process.env.WORKERD_KB_LAYOUT ?? "flat";
@@ -386,6 +392,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   serverUrl = url;
   if (!linkOnly) supervisor.start(); // link-only: never spawn
   link?.start();
+  outboxFlusher?.start();
   /** The normal stop sequence; also what workerd.restart runs before it exits 75. */
   let stopping: Promise<void> | undefined;
   /** Memoized: close(), a SIGTERM and workerd.restart may all ask for it; the sequence runs once and every caller awaits the same run. */
@@ -395,6 +402,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     inventory?.stop();
     kbSync?.stop();
     if (feed) clearInterval(feed);
+    await outboxFlusher?.stop();
     await link?.stop();
     await server.close();
     await supervisor.stop();

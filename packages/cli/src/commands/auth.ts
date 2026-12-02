@@ -51,8 +51,11 @@ export function profileUse(d: AuthDeps, name: string, json = false): void {
 
 export function profileRm(d: AuthDeps, name: string, json = false): void {
   removeProfile(d.home, name);
-  removeToken(d.tokens, name);
-  emit({ json }, d.out, { data: { removed: name }, human: `removed profile ${name} and its stored token` });
+  const { warning } = removeToken(d.tokens, name);
+  emit({ json }, d.out, {
+    data: { removed: name, ...(warning ? { warning } : {}) },
+    human: `removed profile ${name} and its stored token${warning ? `\nwarning: ${warning}` : ""}`,
+  });
 }
 
 /**

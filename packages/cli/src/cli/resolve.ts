@@ -5,7 +5,7 @@ import type { Ctx } from "./table.js";
 import { resolveProfile, defaultHome, type ResolvedProfile } from "./profiles.js";
 import { lookupToken, realExec, type TokenDeps, type TokenSource } from "./tokens.js";
 
-export interface ResolveDeps { home: string; tokens: TokenDeps; fetch?: typeof fetch }
+export interface ResolveDeps { home: string; tokens: TokenDeps; fetch?: typeof fetch; /** Warnings go to stderr by default. */ warn?: (message: string) => void }
 
 export const realDeps = (): ResolveDeps => ({
   home: defaultHome(),
@@ -26,7 +26,19 @@ export function resolveAuth(ctx: Pick<Ctx, "hub" | "profile" | "token">, deps: R
   return { profile, hub: profile.hub, token: found?.token, tokenSource: found?.source };
 }
 
+function plainHttpRemote(hub: string): boolean {
+  try {
+    const u = new URL(hub);
+    return u.protocol === "http:" && !(["localhost", "127.0.0.1", "[::1]", "::1"].includes(u.hostname));
+  } catch {
+    return false;
+  }
+}
+
 export function resolveClient(ctx: Pick<Ctx, "hub" | "profile" | "token">, deps: ResolveDeps = realDeps()): { client: V1Api } & Resolved {
   const r = resolveAuth(ctx, deps);
+  if (r.token && plainHttpRemote(r.hub)) {
+    (deps.warn ?? ((m) => console.error(m)))(`warning: sending a token to ${r.hub} over plain http; use https unless this is a trusted network`);
+  }
   return { ...r, client: createV1Client({ baseUrl: r.hub, token: r.token, fetch: deps.fetch }) };
 }

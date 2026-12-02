@@ -15,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CliError } from "./errors.js";
+import { ensurePrivateDir, readOwnedPrivateFile, writeFileAtomic } from "./fs-safe.js";
 
 /** The systemd credential name: `LoadCredential=wolfpack-token:<file>` makes `$CREDENTIALS_DIRECTORY/wolfpack-token`. */
 export const CREDENTIAL_NAME = "wolfpack-token";
@@ -28,6 +29,8 @@ export interface TokenDeps {
   home: string;
   platform: NodeJS.Platform;
   exec: Exec;
+  /** Expected owner of token files; defaults to the current uid. Injected in tests. */
+  uid?: number;
 }
 
 export const realExec: Exec = (cmd, args, input) => {
@@ -37,19 +40,23 @@ export const realExec: Exec = (cmd, args, input) => {
 
 const stateFile = (d: TokenDeps): string => path.join(d.env.XDG_STATE_HOME || path.join(d.home, ".local", "state"), "wolfpack", "tokens.json");
 
-function readSecretFile(file: string): string | undefined {
-  let st: fs.Stats;
-  try { st = fs.statSync(file); } catch { return undefined; }
-  if (st.mode & 0o077) throw new CliError("unauthenticated", `token file ${file} has permissions ${(st.mode & 0o777).toString(8)}; run chmod 600 on it`);
-  return fs.readFileSync(file, "utf8").trim() || undefined;
+function readPrivate(d: TokenDeps, file: string): string | undefined {
+  try {
+    return readOwnedPrivateFile(file, d.uid ?? process.getuid?.());
+  } catch (e) {
+    throw new CliError("unauthenticated", (e as Error).message);
+  }
 }
 
-function readStore(file: string): Record<string, string> {
-  let st: fs.Stats;
-  try { st = fs.statSync(file); } catch { return {}; }
-  if (st.mode & 0o077) throw new CliError("unauthenticated", `token file ${file} has permissions ${(st.mode & 0o777).toString(8)}; run chmod 600 on it`);
+function readSecretFile(d: TokenDeps, file: string): string | undefined {
+  return readPrivate(d, file)?.trim() || undefined;
+}
+
+function readStore(d: TokenDeps, file: string): Record<string, string> {
+  const text = readPrivate(d, file);
+  if (text === undefined) return {};
   try {
-    const v = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
+    const v = JSON.parse(text) as Record<string, unknown>;
     return Object.fromEntries(Object.entries(v).filter(([, t]) => typeof t === "string")) as Record<string, string>;
   } catch {
     throw new CliError("failed", `${file} is not valid JSON`);
@@ -69,7 +76,7 @@ export function lookupToken(d: TokenDeps, opts: { flag?: string; key: string }):
     } catch { /* no such credential */ }
   }
   if (d.env.WOLFPACK_TOKEN_FILE) {
-    const t = readSecretFile(d.env.WOLFPACK_TOKEN_FILE);
+    const t = readSecretFile(d, d.env.WOLFPACK_TOKEN_FILE);
     if (t) return { token: t, source: "token-file" };
   }
   if (d.env.WOLFPACK_TOKEN) return { token: d.env.WOLFPACK_TOKEN, source: "env" };
@@ -83,40 +90,54 @@ export function lookupToken(d: TokenDeps, opts: { flag?: string; key: string }):
     if (r.status === 0 && t) return { token: t, source: "keychain" };
   }
 
-  const t = readStore(stateFile(d))[opts.key];
+  const t = readStore(d, stateFile(d))[opts.key];
   return t ? { token: t, source: "file" } : undefined;
 }
 
-/** Store in the keychain when there is one and it accepts the write, else the 0600 file. Returns where it went. */
+/** `security -i` takes one command per line, so any control character (or quote/backslash) could change the command. */
+// eslint-disable-next-line no-control-regex
+const SAFE_FOR_SECURITY = (v: string): boolean => !/["\\\u0000-\u001f\u007f]/.test(v);
+
+function keychainRead(d: TokenDeps, kind: "security" | "secret-tool", key: string): string {
+  const r = kind === "security"
+    ? d.exec("security", ["find-generic-password", "-s", SERVICE, "-a", key, "-w"])
+    : d.exec("secret-tool", ["lookup", "service", SERVICE, "account", key]);
+  return r.status === 0 ? r.stdout.replace(/\r?\n$/, "") : "";
+}
+
+/** Store in the keychain when there is one and it accepts (and returns) the write, else the 0600 file. Returns where it went. */
 export function storeToken(d: TokenDeps, key: string, token: string): "keychain" | "file" {
   const kind = keychainKind(d);
-  if (kind === "security" && !/["\\\n\r]/.test(key + token)) {
+  if (kind === "security" && SAFE_FOR_SECURITY(key) && SAFE_FOR_SECURITY(token)) {
     // `-i` reads the command from stdin, so the token is not in argv (visible to `ps`).
     const r = d.exec("security", ["-i"], `add-generic-password -U -s "${SERVICE}" -a "${key}" -w "${token}"\n`);
-    if (r.status === 0) return "keychain";
-  } else if (kind === "secret-tool") {
+    if (r.status === 0 && keychainRead(d, kind, key) === token) return "keychain";
+  } else if (kind === "secret-tool" && !token.includes("\0")) {
     const r = d.exec("secret-tool", ["store", "--label", SERVICE, "service", SERVICE, "account", key], token);
-    if (r.status === 0) return "keychain";
+    if (r.status === 0 && keychainRead(d, kind, key) === token) return "keychain";
   }
   const file = stateFile(d);
-  const all = readStore(file);
+  ensurePrivateDir(path.dirname(file));
+  const all = readStore(d, file);
   all[key] = token;
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(all, null, 2) + "\n", { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  writeFileAtomic(file, JSON.stringify(all, null, 2) + "\n");
   return "file";
 }
 
-/** Best effort: drop a profile's stored token from the file and the keychain. */
-export function removeToken(d: TokenDeps, key: string): void {
+/** Best effort: drop a profile's stored token from the keychain and the file. A bad store is reported, not thrown. */
+export function removeToken(d: TokenDeps, key: string): { warning?: string } {
   const kind = keychainKind(d);
   if (kind === "security") d.exec("security", ["delete-generic-password", "-s", SERVICE, "-a", key]);
   else if (kind === "secret-tool") d.exec("secret-tool", ["clear", "service", SERVICE, "account", key]);
   const file = stateFile(d);
-  const all = readStore(file);
-  if (key in all) {
-    delete all[key];
-    fs.writeFileSync(file, JSON.stringify(all, null, 2) + "\n", { mode: 0o600 });
+  try {
+    const all = readStore(d, file);
+    if (key in all) {
+      delete all[key];
+      writeFileAtomic(file, JSON.stringify(all, null, 2) + "\n");
+    }
+  } catch (e) {
+    return { warning: `the keychain entry was removed, but ${(e as Error).message}` };
   }
+  return {};
 }

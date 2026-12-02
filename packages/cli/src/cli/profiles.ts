@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { parse as yamlParse, stringify as yamlStringify } from "yaml";
 import { CliError } from "./errors.js";
+import { writeFileAtomic } from "./fs-safe.js";
 
 export const LOCAL_PROFILE = "local";
 export const LOCAL_HUB = "http://127.0.0.1:3142";
@@ -44,7 +45,7 @@ export function loadProfiles(home: string): CliFile {
 function write(home: string, file: CliFile): void {
   const out: CliFile = { ...(file.default ? { default: file.default } : {}), profiles: file.profiles };
   fs.mkdirSync(path.dirname(fileOf(home)), { recursive: true });
-  fs.writeFileSync(fileOf(home), yamlStringify(out));
+  writeFileAtomic(fileOf(home), yamlStringify(out), 0o644);
 }
 
 export function saveProfile(home: string, name: string, p: Profile): void {

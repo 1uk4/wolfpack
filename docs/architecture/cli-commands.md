@@ -171,6 +171,126 @@ Change workspace settings (workspaces.update)
 
 Read-only hygiene check, run by the hub (GET /v1/workspaces/:id/doctor)
 
+## hub
+
+### `hub serve`
+
+Run the hub in this process (--snapshot <host> serves a read-only copy of a host)
+
+- `--data-dir <value>`: Hub data dir (default $WOLFPACK_HUB_DATA_DIR or ~/.wolfpack/hub)
+- `--port <n>`: Default 3142
+- `--host <value>`
+- `--socket <value>`
+- `--socket-mode <value>`
+- `--console-url <value>`
+- `--seed-domains <value>`
+- `--seed-wolf <k=v>...`
+- `--snapshot <value>`: Pull a read-only copy of <host> and serve it (dev mode)
+- `--allow-network`
+
+### `hub service <action>`
+
+Hub as a per-user service: install|start|stop|status|logs|uninstall (launchd on macOS, systemd on Linux)
+
+- `--data-dir <value>`
+- `--port <n>`
+- `-f, --follow`
+- `-n, --lines <n>`
+
+### `hub export`
+
+Local, hub stopped: write the hub state to a tar
+
+- `--data-dir <value>`
+- `--out <value>`
+
+### `hub import`
+
+Local: restore a tar into a missing or empty data dir (needs --yes)
+
+- `--data-dir <value>`
+- `--in <value>`
+
+### `hub work-orphans`
+
+Local, hub stopped: list (default) or delete (--apply --yes) lone work.created items with no file
+
+- `--data-dir <value>`
+- `--apply`
+- `--force`
+
+### `hub work-import`
+
+Local, hub stopped: merge a legacy work store into this hub (needs --yes unless --dry-run)
+
+- `--data-dir <value>`
+- `--from-domains <value>`
+- `--from-ledger <value>`
+- `--domains <value>`: Comma separated
+- `--dry-run`
+
+### `hub kb-backfill`
+
+Local, hub stopped: append past curation decisions to the KB ledger (needs --yes unless --dry-run)
+
+- `--data-dir <value>`
+- `--aliases`
+- `--receipts <value>`
+- `--inbox <value>`
+- `--librarian-ledger <value>`
+- `--tz <value>`
+- `--dry-run`
+- `--force`
+
+### `hub kb-retire`
+
+Retire KB entries through the running hub (owner only)
+
+- `--id <k=v>...`: Entry id, repeatable
+- `--dry-run`
+- `--force`
+
+### `hub rebuild <sub> [a] [b]`
+
+KB section rebuild through the running hub: preview <domain> | apply <planId> | restore <domain> <stamp> | ls
+
+- `--wait`
+- `--from-scratch`
+- `--allow-collapse`
+- `--allow-kmeans-fallback`
+- `--apply-cross-moves`
+- `--approve-move <k=v>...`
+
+## device
+
+### `device pair`
+
+Local: print a single-use pairing code (valid 10 minutes) for a device
+
+- `--data-dir <value>`
+- `--kind <value>`: worker | console | browser (default browser)
+- `--host-id <value>`
+- `--url <value>`
+- `--label <value>`
+- `--signed`
+- `--owner`
+
+### `device ls`
+
+List paired devices (never the secrets)
+
+### `device revoke <id>`
+
+Revoke a device (needs --yes)
+
+### `device owner [id]`
+
+Local, host only: mark a device (or the token in --token-file) as the hub owner
+
+- `--data-dir <value>`
+- `--unset`
+- `--token-file <value>`
+
 ## kb
 
 ### `kb search <query>`

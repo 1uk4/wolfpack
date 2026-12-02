@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { EventsQuerySchema, V1EventSchema, V1_EVENT_SCHEMAS, V1_EVENT_TYPES, eventVisibleToScope, matchesEventFilter } from "./events.js";
+
+// One hand-written sample per wire type (06 §4), independent of the schemas.
+const DATA: Record<string, unknown> = {
+  "work.created": { itemId: "a", revision: "r1" },
+  "work.updated": { itemId: "a", revision: "r2" },
+  "work.stage-changed": { itemId: "a", from: "ready", to: "doing" },
+  "work.assigned": { itemId: "a", assignee: "wolf-a" },
+  "work.record-appended": { itemId: "a", entryId: "e1" },
+  "work.graduation-requested": { itemId: "a" },
+  "work.graduated": { itemId: "a" },
+  "work.archived": { itemId: "a" },
+  "work.deleted": { itemId: "a" },
+  "request.created": { requestId: "q" },
+  "request.decided": { requestId: "q", decision: "approved" },
+  "thread.opened": { threadId: "t", wolf: "wolf-a" },
+  "thread.focus-changed": { threadId: "t", workspace: "wolfpack", itemId: "a" },
+  "thread.closed": { threadId: "t" },
+  "thread.card-raised": { threadId: "t", cardId: "c" },
+  "thread.card-answered": { threadId: "t", cardId: "c" },
+  "presence.changed": { subject: "console-1", online: true },
+  "pack.revision": { revision: "p1" },
+  "machine.online": { machineId: "m" },
+  "machine.offline": { machineId: "m" },
+  "wolf.state-changed": { wolf: "wolf-a", state: "idle" },
+  "workspace.shape-changed": { workspace: "wolfpack" },
+  "kb.committed": { domain: "wolfpack", commit: "abc" },
+  "kb.curated": { domain: "wolfpack" },
+  "update.state-changed": { state: "ready" },
+  "usage.budget-warning": { subject: "wolf-a", percent: 90 },
+  "stream.resync": {},
+};
+const ev = (type: string) => ({ id: "1", type, at: "2026-12-01T10:00:00Z", actor: { kind: "owner", id: "o" }, data: DATA[type] });
+
+describe("v1 event envelope", () => {
+  it("covers every 06 §4 type and none of the removed ones", () => {
+    expect([...V1_EVENT_TYPES].sort()).toEqual(Object.keys(DATA).sort());
+    expect(V1_EVENT_TYPES as string[]).not.toContain("work.bound");
+    expect(V1_EVENT_TYPES as string[]).not.toContain("work.unbound");
+  });
+
+  it("parses every wire event against exactly one schema", () => {
+    for (const type of Object.keys(DATA)) {
+      const hits = V1_EVENT_TYPES.filter((t) => V1_EVENT_SCHEMAS[t].safeParse(ev(type)).success);
+      expect(hits).toEqual([type]);
+      expect(V1EventSchema.safeParse(ev(type)).success).toBe(true);
+    }
+  });
+
+  it("rejects bound events and unknown fields", () => {
+    expect(V1EventSchema.safeParse({ ...ev("work.created"), type: "work.bound" }).success).toBe(false);
+    expect(V1EventSchema.safeParse({ ...ev("work.created"), extra: 1 }).success).toBe(false);
+    expect(V1EventSchema.safeParse({ ...ev("work.created"), data: { itemId: "a", revision: "r", x: 1 } }).success).toBe(false);
+  });
+});
+
+describe("event filters", () => {
+  it("parses types as a comma list with group wildcards and rejects unknown names", () => {
+    expect(EventsQuerySchema.parse({ types: "work.created,thread.*", workspace: "w" })).toEqual({ types: ["work.created", "thread.*"], workspace: "w" });
+    expect(EventsQuerySchema.safeParse({ types: "work.bound" }).success).toBe(false);
+    expect(EventsQuerySchema.safeParse({ bogus: 1 }).success).toBe(false);
+  });
+
+  it("matches by type, wildcard and workspace", () => {
+    const f = EventsQuerySchema.parse({ types: "work.*", workspace: "w" });
+    expect(matchesEventFilter(f, { type: "work.created", workspace: "w" })).toBe(true);
+    expect(matchesEventFilter(f, { type: "work.created", workspace: "x" })).toBe(false);
+    expect(matchesEventFilter(f, { type: "thread.closed", workspace: "w" })).toBe(false);
+  });
+});
+
+describe("per-scope event rule", () => {
+  it("denies by default and bounds wolves to their workspaces", () => {
+    expect(eventVisibleToScope({ kind: "owner" }, { type: "usage.budget-warning" })).toBe(true);
+    expect(eventVisibleToScope({ kind: "wolf" }, { type: "usage.budget-warning" })).toBe(false);
+    expect(eventVisibleToScope({ kind: "wolf", workspaces: ["w"] }, { type: "work.created", workspace: "w" })).toBe(true);
+    expect(eventVisibleToScope({ kind: "wolf", workspaces: ["w"] }, { type: "work.created", workspace: "x" })).toBe(false);
+    expect(eventVisibleToScope({ kind: "wolf", workspaces: ["w"] }, { type: "machine.offline" })).toBe(true);
+    expect(eventVisibleToScope({ kind: "machine" }, { type: "work.created" })).toBe(false);
+  });
+});

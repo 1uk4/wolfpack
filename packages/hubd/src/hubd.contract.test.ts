@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll } from "vitest";
-import { runContractSuite, runHubSuite } from "@wolfpack/protocol/contract";
+import { runConformanceSuite, runContractSuite, runHubSuite } from "@wolfpack/protocol/contract";
 import { createHubServer, type HubServer } from "./server.js";
 import { standardCast } from "./testing/tokens.js";
 import { seedFixture, FIXTURE_DOMAIN } from "./testing/fixture.js";
@@ -33,4 +33,6 @@ afterAll(async () => {
 
 // hubd is not a wolf host: the wolf-runtime groups are skipped, the transport checks (unknown routes, protocol version) run.
 runContractSuite(() => url, { wolfRuntime: false, headers: operator });
+// Conformance: today's hub is mostly not on /v1, so `transition` reports unserved or differing routes as pending. Switch to "strict" at F18.
+runConformanceSuite(() => url, { headers: operator, mode: "transition" });
 runHubSuite(() => url, { operator, wolf, wolf2, domain: FIXTURE_DOMAIN, record: () => feature });

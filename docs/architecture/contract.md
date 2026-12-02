@@ -1,0 +1,122 @@
+# Contract
+
+Status: as built after F1b (`work-wolfpack-0eXKunq`). F1c (events payloads), F3, F5, F7 and F18 (hub cutover) update it.
+
+This page describes how the `/v1` wire contract is defined in code. It is additive: the hub, SDK and CLI still use the old `ROUTES` table (`packages/protocol/src/routes.ts`) and `ERROR_HTTP_STATUS` (`schemas.ts`) until F18 moves them onto `v1/`. The design is frozen:
+
+- [06. Contract](../design/restructure/06-contract.md): conventions, resource map, events, decisions.
+- [07. CLI](../design/restructure/07-cli.md): the CLI surface, including exit codes (section 2).
+
+Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md` (none yet).
+
+## Module map
+
+`packages/protocol/src/v1/` (all re-exported from `v1/index.ts`; pure, no node imports):
+
+| File | Holds |
+|---|---|
+| `errors.ts` | `V1_ERROR_STATUS`, `V1ErrorEnvelopeSchema`, `V1_COMPAT`, `CLI_EXIT`, `cliExitCode` |
+| `headers.ts` | `checkVersionGate`, `parseClientHeader`, `parseBearer`, `isAuthExempt`, semver helpers |
+| `pagination.ts` | `PageQuerySchema`, `pageSchema`, `collectionEtag`, `ifNoneMatchHits` |
+| `batch.ts` | batch PATCH shapes and `checkBatchPreconditions` |
+| `events.ts` | `V1EventSchema`, `EventsQuerySchema`, `matchesEventFilter`, `EVENT_SCOPE_ALLOW`, `eventVisibleToScope` |
+| `permissions.ts` | `WORK_PERMISSIONS`, `WORK_ROUTE_PERMISSIONS`, `mayPerform`, `PHONE_CONSOLE_SCOPE` |
+| `routes.ts` | `V1_ROUTES`, `findV1Route`, `routeErrorStatuses` |
+
+`contract/conformance.ts` is the harness (below). Hub, SDK and CLI must import these; a second copy of a status table or route list is a bug.
+
+## Error envelope and code table
+
+Body: `{ "error": { "code", "message", "details"?, "requestId" } }`, strict. 17 codes:
+
+| Status | Codes |
+|---|---|
+| 400 | `invalid_request` |
+| 401 | `unauthenticated` |
+| 403 | `forbidden`, `gate_required` |
+| 404 | `not_found` |
+| 409 | `assignee_busy`, `conflict`, `busy`, `thread_closed`, `preview_stale` |
+| 412 | `precondition_failed` |
+| 422 | `not_ready`, `idempotency_mismatch` |
+| 426 | `version_mismatch` |
+| 429 | `rate_limited` |
+| 503 / 504 | `machine_offline` / `machine_timeout` |
+
+Compat table `V1_COMPAT` (today's hub to v1; everything lands at the F18 cutover, no alias window):
+
+| Old | New | Note |
+|---|---|---|
+| `unauthorized` 401 | `unauthenticated` | renamed |
+| `not_ready` 409 | `not_ready` 422 | status change |
+| `conflict` on If-Match mismatch (`details.etag`) | `precondition_failed` 412 | a claim conflict stays 409 `conflict` |
+| `stale_revision` | dropped | a stale If-Match is 412 |
+| `X-API-Key` header | removed | Bearer only; `/v1/workapi` accepts X-API-Key until F18 |
+| `holder_busy` | `assignee_busy` | never existed in code |
+
+## CLI exit mapping
+
+`cliExitCode(code)`: ok 0, other 1, usage 2, `not_found` 3, `unauthenticated`/`forbidden` 4, `conflict`/`precondition_failed`/`assignee_busy` 5, `not_ready` 6, `gate_required` 7, `machine_offline` 8, `version_mismatch` 9. Every other code is 1.
+
+## Headers and version gate
+
+`checkVersionGate({ protocolVersion, client, minClientVersion })`, in this order:
+
+1. `X-Protocol-Version`: a single integer. Absent is accepted. Not an integer is 400; a different integer is 426 `version_mismatch`.
+2. `X-Wolfpack-Client`: `name/semver`, optional. Absent is accepted. Malformed is 400 `invalid_request` (06 sets no other code).
+3. A client semver below the hub's `minClientVersion` setting is 426 `version_mismatch` with `details.minClientVersion`. Unset means no floor.
+
+Auth is `Authorization: Bearer` only (`parseBearer`). `/healthz` and `/v1/pair` are auth-exempt (`isAuthExempt`).
+
+## Pagination and list ETag
+
+List routes take `PageQuerySchema` (`limit` default 100, max 500, `cursor`) and return `{ items, next }`. `collectionEtag(page)` is an FNV-1a 64-bit hash of the stable-stringified page. It is a change detector, not a security hash. `ifNoneMatchHits(header, etag)` handles `*`, comma lists and the weak `W/` prefix; a hit is a 304.
+
+## Batch PATCH
+
+`PATCH /v1/work`: 1 to 50 ops, each a `PatchWorkOp` plus its item `id` and `if_match`. All or nothing: `checkBatchPreconditions` returns the first failing op in request order, and the batch fails with 412 `precondition_failed` (`details`: `index`, `id`, current `etag`) or 404 `not_found` for a missing item. Nothing is applied on failure. The hub applies it in F7.
+
+## Events
+
+`V1EventSchema` is a discriminated union on `type` (envelope: id, type, ts, actor, workspace, data). `EventsQuerySchema` filters by type or group and workspace (`matchesEventFilter`). Per-scope rule: `EVENT_SCOPE_ALLOW` lists which type groups each scope (`owner`, `device`, `wolf`, `machine`) may see; `eventVisibleToScope` applies it.
+
+## Permissions
+
+`WORK_PERMISSIONS` names each permission and its grant; `WORK_ROUTE_PERMISSIONS` maps `METHOD /path` to one (copied onto `V1Route.permission`). `mayPerform(permission, { isOwner, isAssignee, scoped })` decides: owner gates, and hold is assignee-only.
+
+## Route table
+
+`V1_ROUTES`: 89 entries, one per method and path, following the 06 resource map. Each has `params`, optional `query`, `body`, `response` (null for SSE), `errors` (derived from the shape: auth, version gate, body, `:id`, extras), `permission`, and `shape`:
+
+- `existing`: built from a schema already in protocol, made strict at the top level only. Nested objects keep their own strictness.
+- `minimal`: no schema existed; a minimal strict one is defined in `routes.ts`, with the owner of the real shape named in `note`.
+
+No route accepts unknown fields. F3 maintenance routes go in at the marked extension point at the end of the table.
+
+## Conformance harness
+
+`contract/conformance.ts`, exported from `@wolfpack/protocol/contract`:
+
+- `runConformance({ baseUrl, fetch?, headers?, mode?, routes?, probeMutating?, undeclaredProbes? })` returns one verdict per route (`ok`, `pending`, `skipped`, `fail`).
+- `runConformanceSuite(baseUrl, { headers, mode })` registers it as a vitest test. The hub runs it in `packages/hubd/src/hubd.contract.test.ts`:
+  `wolfpack test run packages/hubd/src/hubd.contract.test.ts`.
+- Unit tests against a fake fetch: `wolfpack test run packages/protocol/src/contract/conformance.test.ts`.
+
+It probes without changing data: GET routes with a placeholder id; write routes with a body get one unknown field (must be 400); write routes without a body are skipped unless `probeMutating`; SSE routes are skipped. Checks: served status, error envelope strict with a declared code and the code's status, 2xx body strict-parsed with the route's response schema, unknown request fields rejected. A hub cannot list its routes, so "no undeclared route" is a probe of `undeclaredProbes` (default `GET /v1/__conformance_undeclared`, must be 404).
+
+Modes: `strict` fails every deviation, an unserved route included. `transition` (today) reports as `pending` only a route that is not served (404) or that answers in the legacy shape (an error body that is not a v1 envelope, a 2xx body missing the response schema's keys). A route that answers in the v1 shape but wrongly (a valid v1 envelope with the wrong status or an undeclared code, a body with an unknown field or a wrong type, an unknown request field accepted) fails in both modes, as does a served undeclared route. The hub test uses `transition`; change it to `strict` at F18.
+
+Fixtures: a 404 for the placeholder id on a `:param` route cannot tell a missing route from a missing item. Pass `fixtures` (`{ "GET /v1/threads/:id": "<real id>" }`, the id replaces every param of that route). Without one, that 404 is `pending` in transition and `fail` ("add a fixture id") in strict; with one, a v1 `not_found` fails because the fixture id does not exist.
+
+Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` and `group` of a `recordAppend` count together as one) and rejects two ops on the same `id`.
+
+## Open
+
+- `PHONE_CONSOLE_SCOPE` is `undefined` until F5 decides the phone console's scope.
+- F3 maintenance routes (export, import, rebuild status, health, ledger) are not in the table yet.
+- `if_match`: revision or body-hash ETag, decided in F7.
+- `Idempotency-Key` on batch PATCH: F1c / F4.
+- `PatchWorkOpSchema` documents exactly one field per op but does not enforce it (an empty or multi-field op parses). The v1 batch op enforces it; the single-item PATCH should in F7.
+- Nested-schema strictness is tightened route by route in F18.
+- Event payloads (`data`) are owned by F1c.
+- `EVENT_SCOPE_ALLOW` rows for `wolf` and `machine` need owner review.
+- Duplicate status tables remain until F18: `packages/hubd/src/work-proxy.ts`, `apps/console/src/server/pack/devices-api.ts`, `apps/console/src/server/settings/prompts-api.ts`, plus `ERROR_HTTP_STATUS` in `schemas.ts`.

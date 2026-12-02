@@ -131,7 +131,7 @@ describe("replay conflict card", () => {
 
   it("a write with a key via the opaque token and its resend via the signed token of the same device are one scope: replayed, applied once", async () => {
     const r = await rig();
-    const signed = signToken(loadOrCreateSigningKey(r.dataDir), { sub: "tok-test-hA", scope: "worker", hostId: "hA", jti: "j-same-device" }).token;
+    const signed = signToken(loadOrCreateSigningKey(r.dataDir), { iss: "default", sub: "tok-test-hA", scope: "machine:hA", jti: "j-same-device" }).token;
     const write = (token: string) => r.work(token, "PATCH", `/${r.id}`, { note: "device-note" }, { "Idempotency-Key": "k12" });
     const logged = async () => ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).json()) as { item: { log: Array<{ text?: string }> } }).item.log.filter((l) => l.text === "device-note").length;
     expect((await write(r.W)).status).toBe(200);

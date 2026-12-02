@@ -443,7 +443,7 @@ describe("hub-signed device tokens (work-wolfpack-ZDgJeBQ)", () => {
     expect((await list("wpt1.e30.AAAA")).status).toBe(401);
     expect(existsSync(signingKeyFile(dir))).toBe(false);
     const key = loadOrCreateSigningKey(dir);
-    const ghost = signToken(key, { sub: "tok-nobody", scope: "console", jti: "j", now: clock }).token;
+    const ghost = signToken(key, { iss: "default", sub: "tok-nobody", scope: "device", jti: "j", now: clock }).token;
     expect((await list(ghost)).status).toBe(401);
   });
 

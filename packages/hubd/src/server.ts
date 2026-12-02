@@ -503,7 +503,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       for (const addr of [...pairFailures.keys()]) pairFailureCount(addr, t);
     }, 60_000);
     sweeper.unref();
-    const tokens = createTokenStore(opts.dataDir, opts.now, { waitMs: opts.authLockWaitMs ?? 0, staleMs: opts.authLockStaleMs });
+    const tokens = createTokenStore(opts.dataDir, opts.now, { waitMs: opts.authLockWaitMs ?? 0, staleMs: opts.authLockStaleMs }, packId);
     /** Open SSE responses per token id, so a revoke can close them. */
     const streams = new Map<string, Set<ServerResponse>>();
     const revokeListeners = new Set<(tokenId: string) => void>();

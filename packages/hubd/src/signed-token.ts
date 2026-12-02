@@ -6,43 +6,21 @@
  * Revocation lags until `exp` offline (docs/design/restructure/13-console.md); the hub itself also checks a revocation list.
  * The `wpt1.` prefix tells a signed token from an opaque one: opaque tokens are 43 base64url chars with no dots, so they never collide.
  */
+import { MAX_TOKEN_LIFETIME_SECONDS, TokenClaimsSchema, type TokenClaims, type TokenScope } from "@wolfpack/protocol";
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto";
 
 /** The 72-hour lifetime from docs/design/restructure/13-console.md. */
-export const SIGNED_TOKEN_TTL_MS = 72 * 60 * 60 * 1000;
+export const SIGNED_TOKEN_TTL_MS = MAX_TOKEN_LIFETIME_SECONDS * 1000;
 /** Clock skew a verifier tolerates on `exp` / `iat`. */
 export const SIGNED_TOKEN_SKEW_MS = 60 * 1000;
 const PREFIX = "wpt1";
 
-// F1c has landed, but these local claims still stand in for its signed-token claims schema. The swap of this type and parseClaims
-// for the protocol schema is work-wolfpack-4RWnLKp.
+/** The claims are F1c's `TokenClaimsSchema` (`@wolfpack/protocol`): `iss` (the pack id), `jti`, `sub` (the paired token id), `scope`, `kid`, `iat`, `exp`. */
+export type SignedTokenClaims = TokenClaims;
 
-// (hubd has no zod dependency and this task adds none, so the shape is checked by hand.)
-export interface SignedTokenClaims {
-  /** Device / machine id the token was issued to (the paired opaque token's id). */
-  sub: string;
-  scope: "console" | "browser" | "worker";
-  hostId?: string;
-  /** Seconds since epoch. */
-  iat: number;
-  exp: number;
-  /** Id of the hub signing key. */
-  kid: string;
-  /** Pairing provenance: the device token that minted the pairing code. */
-  mintedBy?: string;
-  /** Unique token id, used by the hub revocation list. */
-  jti: string;
-}
-const str = (v: unknown): v is string => typeof v === "string" && v.length > 0;
-function parseClaims(v: unknown): SignedTokenClaims | undefined {
-  const c = v as Record<string, unknown> | null;
-  if (!c || typeof c !== "object") return undefined;
-  if (!str(c.sub) || !str(c.kid) || !str(c.jti)) return undefined;
-  if (c.scope !== "console" && c.scope !== "browser" && c.scope !== "worker") return undefined;
-  if (!Number.isInteger(c.iat) || !Number.isInteger(c.exp)) return undefined;
-  if (c.hostId !== undefined && !str(c.hostId)) return undefined;
-  if (c.mintedBy !== undefined && !str(c.mintedBy)) return undefined;
-  return c as unknown as SignedTokenClaims;
+/** The scope a paired token kind signs for: a worker token is bound to its machine, every other kind is a device. */
+export function scopeOfKind(kind: "console" | "browser" | "worker", hostId?: string): TokenScope {
+  return kind === "worker" && hostId ? `machine:${hostId}` : "device";
 }
 
 export interface HubKeyPair {
@@ -82,7 +60,8 @@ function decodeCanonical(seg: string): Buffer | undefined {
 
 export function signToken(key: Pick<HubKeyPair, "kid" | "privateKeyPem">, c: Omit<SignedTokenClaims, "kid" | "iat" | "exp"> & { now?: number; ttlMs?: number }): { token: string; claims: SignedTokenClaims } {
   const { now = Date.now(), ttlMs = SIGNED_TOKEN_TTL_MS, ...rest } = c;
-  const claims: SignedTokenClaims = { ...rest, kid: key.kid, iat: Math.floor(now / 1000), exp: Math.floor((now + ttlMs) / 1000) };
+  // Parsed here too: a scope that would not verify (a host id outside the scope charset) is a bug at issue time, not a silent 401 later.
+  const claims = TokenClaimsSchema.parse({ ...rest, kid: key.kid, iat: Math.floor(now / 1000), exp: Math.floor((now + ttlMs) / 1000) });
   const head = `${PREFIX}.${b64(JSON.stringify(claims))}`;
   const sig = sign(null, Buffer.from(head), cachedKey(privateKeys, key.privateKeyPem, createPrivateKey));
   return { token: `${head}.${b64(sig)}`, claims };
@@ -99,13 +78,12 @@ export function verifyToken(pub: { kid: string; publicKeyPem: string }, token: s
   if (!payload || !sigBytes || sigBytes.length !== 64) return { ok: false, reason: "malformed" };
   let claims: SignedTokenClaims;
   try {
-    const parsed = parseClaims(JSON.parse(payload.toString("utf8")));
-    if (!parsed) return { ok: false, reason: "malformed" };
-    claims = parsed;
+    const parsed = TokenClaimsSchema.safeParse(JSON.parse(payload.toString("utf8")));
+    if (!parsed.success) return { ok: false, reason: "malformed" };
+    claims = parsed.data;
   } catch {
     return { ok: false, reason: "malformed" };
   }
-  if (claims.exp - claims.iat > (SIGNED_TOKEN_TTL_MS + skewMs) / 1000) return { ok: false, reason: "malformed" };
   if (claims.kid !== pub.kid) return { ok: false, reason: "wrong_kid" };
   let good = false;
   try {

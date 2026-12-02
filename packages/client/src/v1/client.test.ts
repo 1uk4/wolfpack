@@ -357,3 +357,28 @@ describe("events stream", () => {
     expect(s.sent[1]!.headers["Last-Event-ID"]).toBe("1");
   });
 });
+
+describe("stream cleanup and write headers of a fan-out", () => {
+  it("a consumer that stops early cancels the body reader and aborts the request", async () => {
+    let cancelled = 0;
+    let signal: AbortSignal | undefined;
+    const f = (async (_u: unknown, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      const frame = `id: b:1\ndata: ${JSON.stringify({ type: "work.changed", id: 1, at: "t", itemId: "i", event: "e" })}\n\n`;
+      const body = { getReader: () => ({ read: async () => ({ done: false, value: new TextEncoder().encode(frame) }), cancel: async () => { cancelled++; } }) };
+      return { ok: true, status: 200, headers: { get: () => null }, body } as unknown as Response;
+    }) as unknown as typeof fetch;
+    for await (const _ of mkStream({ fetch: f }).events.stream()) break;
+    expect(cancelled).toBe(1);
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("threads.update sends If-Match only on the first write of its fan-out, and no write headers on the read-back GET", async () => {
+    const sum = { id: "t1", wolf: "hal", kind: "home", title: "Home", closed: true };
+    const s = seq([200, { tier: "smart", autoShip: false }], [200, { closed: true }], [200, { ...sum, messages: [], busy: false, lastEventId: 0 }]);
+    await make(s).threads.update({ path: { id: "t1" }, body: { tier: "smart", closed: true } }, { ifMatch: '"e1"', idempotencyKey: "k1" });
+    expect(s.sent.map((x) => [x.method, x.headers["If-Match"], x.headers["Idempotency-Key"]])).toEqual([
+      ["PUT", '"e1"', undefined], ["POST", undefined, "k1"], ["GET", undefined, undefined],
+    ]);
+  });
+});

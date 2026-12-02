@@ -33,14 +33,15 @@ function newKey(): string {
 }
 
 /**
- * Headers a write adds, decided from the call actually sent: Content-Type for a body, Idempotency-Key on every POST and on the
+ * Headers a write adds, decided from the call actually sent: Content-Type for a body, Idempotency-Key on every legacy POST sent and on the
  * batch PATCH /v1/work (06 §1; a retry with the same key is safe), If-Match when the caller gave an etag on a non-GET.
+ * A fan-out sends If-Match on its first write only, and never on a GET.
  * Batch PATCH ops keep their own per-op `if_match` in the body.
  */
-export function writeHeaders(route: V1Route, call: { body?: unknown }, opts: { ifMatch?: string; idempotencyKey?: string } = {}): Record<string, string> {
+export function writeHeaders(route: V1Route, call: { method: string; body?: unknown }, opts: { ifMatch?: string; idempotencyKey?: string } = {}): Record<string, string> {
   const h: Record<string, string> = call.body !== undefined ? { "Content-Type": "application/json" } : {};
-  if (route.method === "POST" || (route.method === "PATCH" && route.path === "/v1/work")) h["Idempotency-Key"] = opts.idempotencyKey ?? newKey();
-  if (opts.ifMatch !== undefined && route.method !== "GET") h["If-Match"] = opts.ifMatch;
+  if (call.method === "POST" || (call.method === "PATCH" && route.path === "/v1/work")) h["Idempotency-Key"] = opts.idempotencyKey ?? newKey();
+  if (opts.ifMatch !== undefined && call.method !== "GET") h["If-Match"] = opts.ifMatch;
   return h;
 }
 
@@ -86,9 +87,14 @@ export class V1Core {
   }
 
   /** Send one legacy call; a failure becomes a typed error. Returns the live response. */
-  private async fetchLegacy(route: V1Route, call: LegacyCall, args: CallArgs, stream: boolean, idem?: { key: string; n: number }): Promise<Response> {
-    // Several legacy calls for one v1 call (multi) share the logical key, suffixed so their different bodies never collide.
-    const key = idem ? (idem.n++ === 0 ? idem.key : `${idem.key}-${idem.n - 1}`) : undefined;
+  private async fetchLegacy(route: V1Route, call: LegacyCall, args: CallArgs, stream: boolean, idem?: { key: string; n: number; ifMatchSent: boolean }, hook?: { close?: () => void }): Promise<Response> {
+    // Several keyed legacy calls for one v1 call (multi) share the logical key, suffixed so their different bodies never collide.
+    // Only calls that carry a key take a number; a GET or PUT in the fan-out does not.
+    const keyed = call.method === "POST" || (call.method === "PATCH" && route.path === "/v1/work");
+    const key = idem && keyed ? (idem.n++ === 0 ? idem.key : `${idem.key}-${idem.n - 1}`) : undefined;
+    // If-Match goes on the first write only: later calls of a fan-out act on state the first one already changed.
+    let ifMatch: string | undefined;
+    if (args.ifMatch !== undefined && call.method !== "GET" && !idem?.ifMatchSent) { ifMatch = args.ifMatch; if (idem) idem.ifMatchSent = true; }
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(call.query ?? {})) if (v !== undefined) qs.append(k, String(v));
     const q = qs.toString();
@@ -105,18 +111,22 @@ export class V1Core {
     try {
       res = await this.fetchFn(url, {
         method: call.method,
-        headers: buildHeaders(this.opts.token, this.clientId, { ...(stream ? { Accept: "text/event-stream" } : {}), ...(args.lastEventId !== undefined ? { "Last-Event-ID": args.lastEventId } : {}), ...writeHeaders(route, call, { ...(args.ifMatch !== undefined ? { ifMatch: args.ifMatch } : {}), ...(key !== undefined ? { idempotencyKey: key } : {}) }) }),
+        headers: buildHeaders(this.opts.token, this.clientId, { ...(stream ? { Accept: "text/event-stream" } : {}), ...(args.lastEventId !== undefined ? { "Last-Event-ID": args.lastEventId } : {}), ...writeHeaders(route, call, { ...(ifMatch !== undefined ? { ifMatch } : {}), ...(key !== undefined ? { idempotencyKey: key } : {}) }) }),
         ...(call.body !== undefined ? { body: JSON.stringify(call.body) } : {}),
         signal: ctl.signal,
       });
     } catch (e) {
+      if (stream) args.signal?.removeEventListener("abort", onAbort);
       if (timedOut) throw this.keyed(new V1ClientError("timeout", `${call.method} ${call.path} got no response within ${ms} ms`), key);
       throw e;
     } finally {
       if (handle) clearTimeout(handle);
       if (!stream) args.signal?.removeEventListener("abort", onAbort);
     }
+    const close = () => { args.signal?.removeEventListener("abort", onAbort); ctl.abort(); };
+    if (hook) hook.close = close;
     if (!res.ok) {
+      if (stream) close();
       let data: unknown;
       try { data = await res.json(); } catch { data = undefined; }
       const retryAfter = res.headers.get("retry-after");
@@ -139,7 +149,7 @@ export class V1Core {
     const { route, target, args } = this.plan(method, path, args0);
     let shaped: unknown;
     let status = 200;
-    const idem = { key: args.idempotencyKey ?? newKey(), n: 0 };
+    const idem = { key: args.idempotencyKey ?? newKey(), n: 0, ifMatchSent: false };
     if ("multi" in target) {
       shaped = await target.multi(async (c) => {
         const res = await this.fetchLegacy(route, c, args, false, idem);
@@ -200,11 +210,13 @@ export class V1Core {
   async *frames(method: string, path: string, args0: CallArgs = {}): AsyncGenerator<{ id?: string; data: string }> {
     const { route, target, args } = this.plan(method, path, args0);
     if (!("call" in target)) throw new Error(`${method} ${path} is not a single-call stream route`);
-    const res = await this.fetchLegacy(route, target.call, args, true);
-    if (!res.body) return;
+    const hook: { close?: () => void } = {};
+    const res = await this.fetchLegacy(route, target.call, args, true, undefined, hook);
+    if (!res.body) { hook.close?.(); return; }
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = "";
+    try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -223,6 +235,11 @@ export class V1Core {
         if (data.length) yield { ...(id !== undefined ? { id } : {}), data: data.join("\n") };
         else if (id !== undefined) yield { id, data: "" };
       }
+    }
+    } finally {
+      // A consumer that stops early (break, return, throw) must not leave the body open or the abort listener attached.
+      try { await reader.cancel?.(); } catch { /* already closed */ }
+      hook.close?.();
     }
   }
 }

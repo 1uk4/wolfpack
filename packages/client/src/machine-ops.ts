@@ -16,7 +16,7 @@
 import { COMMAND_LOGS_DEFAULT_LINES, COMMAND_LOGS_MAX_LINES, type CommandResponse } from "@wolfpack/protocol";
 import { buildHeaders, resolveClientId } from "./headers.js";
 import { V1ClientError, errorFromBody } from "./v1/errors.js";
-import { legacyAgentHeaders } from "./v1/transition.js";
+import { legacyAgentHeaders, normaliseError } from "./v1/transition.js";
 
 export interface AgentTarget { baseUrl: string; apiKey: string }
 export interface MachineOpsOptions {
@@ -67,7 +67,6 @@ const CODE_BY_RESULT: Record<string, string> = {
   unknown_service: "not_found",
   not_found: "not_found",
 };
-const CODE_BY_STATUS: Record<number, string> = { 400: "invalid_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 429: "rate_limited", 503: "machine_offline", 504: "machine_timeout" };
 const rec = (o: unknown): Record<string, unknown> => (o && typeof o === "object" ? (o as Record<string, unknown>) : {});
 
 export function createMachineOps(opts: MachineOpsOptions) {
@@ -80,11 +79,10 @@ export function createMachineOps(opts: MachineOpsOptions) {
     let body: unknown;
     try { body = await res.json(); } catch { body = undefined; }
     if (!res.ok && !passStatus.includes(res.status)) {
+      // Same normaliser and legacy rename table as the rest of the SDK (401 -> unauthenticated, ...).
       const b = rec(body);
-      const e = rec(b.error);
-      const code = typeof e.code === "string" ? e.code : typeof b.code === "string" ? b.code : (CODE_BY_STATUS[res.status] ?? "server_error");
-      const message = typeof e.message === "string" ? e.message : typeof b.message === "string" ? b.message : typeof b.error === "string" ? b.error : `HTTP ${res.status}`;
-      throw errorFromBody(res.status, { code, message: message.slice(0, 500) });
+      const n = normaliseError(res.status, typeof b.error === "string" ? { ...b, message: b.message ?? b.error } : body, res.headers?.get?.("x-request-id") ?? null);
+      throw errorFromBody(res.status, { ...n, message: n.message.slice(0, 500) });
     }
     return { status: res.status, body };
   }
@@ -117,8 +115,10 @@ export function createMachineOps(opts: MachineOpsOptions) {
   }
 
   const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((done) => {
-    const t = setTimeout(done, ms);
-    signal?.addEventListener("abort", () => { clearTimeout(t); done(); }, { once: true });
+    if (signal?.aborted) return done();
+    const onAbort = () => { clearTimeout(t); done(); };
+    const t = setTimeout(() => { signal?.removeEventListener("abort", onAbort); done(); }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 
   return {

@@ -71,6 +71,38 @@ describe("logs (work-wolfpack-dTOU1ga)", () => {
     expect(e).toMatchObject({ code: "machine_offline", retryable: true });
   });
 
+  it("a 401 is `unauthenticated` on both transports, and a legacy `unauthorized` body is renamed like everywhere else in the SDK", async () => {
+    const s = routes({
+      "http://agent.test:4200/logs/x": [401, { error: "bad key" }],
+      "http://hub.test/v1/machines/far/commands": [401, { code: "unauthorized", message: "no" }],
+    });
+    const ops = make(s.fetch);
+    for (const machine of ["direct", "far"]) {
+      const e = await collect(ops.logs({ machine, service: "x" })).catch((err: unknown) => err);
+      expect(e).toMatchObject({ code: "unauthenticated" });
+    }
+  });
+
+  it("follow leaves no abort listeners behind and a pre-aborted signal returns without polling", async () => {
+    let added = 0;
+    let removed = 0;
+    const ctl = new AbortController();
+    const sig = ctl.signal;
+    const add = sig.addEventListener.bind(sig);
+    const rem = sig.removeEventListener.bind(sig);
+    sig.addEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: unknown) => { if (t === "abort") added++; add(t, l, o as AddEventListenerOptions); }) as typeof sig.addEventListener;
+    sig.removeEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: unknown) => { if (t === "abort") removed++; rem(t, l, o as EventListenerOptions); }) as typeof sig.removeEventListener;
+    let polls = 0;
+    const s = routes({ "http://agent.test:4200/logs/hal": () => { polls++; return [200, { lines: [`l${polls}`] }]; } });
+    for await (const _ of make(s.fetch).logs({ machine: "direct", service: "hal", follow: true }, { signal: sig })) if (polls >= 6) ctl.abort();
+    expect(added - removed).toBeLessThanOrEqual(1);
+    const done = new AbortController();
+    done.abort();
+    const before = Date.now();
+    await collect(make(s.fetch).logs({ machine: "direct", service: "hal", follow: true }, { signal: done.signal })).catch(() => {});
+    expect(Date.now() - before).toBeLessThan(500);
+  });
+
   it("follow yields the tail, then only lines that are new at each poll, until aborted", async () => {
     const polls = [["a", "b"], ["a", "b"], ["b", "c", "d"], ["e"]];
     let n = 0;

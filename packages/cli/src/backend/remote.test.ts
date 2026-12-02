@@ -1,5 +1,6 @@
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import type { HostEntry } from "../config.js";
 import { RemoteBackend } from "./remote.js";
@@ -31,7 +32,7 @@ describe("RemoteBackend logs (through the SDK)", () => {
     expect(lines).toEqual(["a", "b"]);
     expect(seen[0]!.url).toBe("/logs/hal?lines=50");
     expect(seen[0]!.headers["x-api-key"]).toBe("agent-key");
-    expect(seen[0]!.headers["x-wolfpack-client"]).toMatch(/^wolfpack-cli\/\d+\.\d+\.\d+/);
+    expect(seen[0]!.headers["x-wolfpack-client"]).toBe(`wolfpack-cli/${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version}`);
   });
 
   it("follow prints the tail, then only lines that are new", async () => {

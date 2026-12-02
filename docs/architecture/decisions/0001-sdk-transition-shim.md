@@ -54,6 +54,10 @@ contract, and still work against today's servers.
   (`work.changed`, `kb.changed`, `resync`, ...), not the v1 envelope: legacy `domain` stands in for `workspace`, and a type group such as
   `work.*` matches `work.changed`. `resync` is always yielded. Streams reconnect with `Last-Event-ID` (also `threads.stream`).
 - Error responses carry `retry-after` in `V1ClientError.headers` (F2-6).
+- `wolfpack logs -f` on remote hosts (packages/cli/src/backend/remote.ts) now polls once a second over a 200-line window instead of
+  streaming SSE: up to 1 s latency, and lines are dropped when more than the window arrive between two polls. Until F12 (logs on the channel).
+- A fan-out (one v1 call made of several legacy calls, e.g. `threads.update`) sends `If-Match` on its first write only, never on its
+  read-back GET; `Idempotency-Key` goes on the legacy POSTs actually sent.
 
 ## status and logs (F2-7)
 

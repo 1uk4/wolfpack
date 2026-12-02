@@ -3,6 +3,7 @@
  * Thin adapter over AgentClient into the WolfBackend contract.
  */
 
+import { createRequire } from "node:module";
 import { createMachineOps } from "@wolfpack/client";
 import { AgentClient } from "../agent-client.js";
 import type { HostEntry } from "../config.js";
@@ -12,6 +13,11 @@ import type {
   WolfStatusInfo,
   LogOptions,
 } from "./types.js";
+
+/** This CLI's own version (src/backend and dist/backend both sit two levels under the package root). */
+const CLI_VERSION = ((): string => {
+  try { return (createRequire(import.meta.url)("../../package.json") as { version?: string }).version ?? "0.0.0"; } catch { return "0.0.0"; }
+})();
 
 export class RemoteBackend implements WolfBackend {
   private client: AgentClient;
@@ -87,7 +93,7 @@ export class RemoteBackend implements WolfBackend {
   /** Logs go through the SDK, which talks to this host's agent (work-wolfpack-pIPcly2). */
   private ops(pollMs?: number) {
     const baseUrl = `http://${this.hostEntry.address}:${this.hostEntry.port}`;
-    return createMachineOps({ agents: { [this.host]: { baseUrl, apiKey: this.hostEntry.apiKey } }, client: "wolfpack-cli/0.1.0", ...(pollMs !== undefined ? { pollMs } : {}) });
+    return createMachineOps({ agents: { [this.host]: { baseUrl, apiKey: this.hostEntry.apiKey } }, client: `wolfpack-cli/${CLI_VERSION}`, ...(pollMs !== undefined ? { pollMs } : {}) });
   }
 
   async logs(nameOrId: string, opts: LogOptions): Promise<string[]> {

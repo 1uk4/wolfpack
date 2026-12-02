@@ -7,10 +7,9 @@
  * last scanned (skip when unchanged and nothing is pending). A domain is scanned
  * in one go per call; there is no chunked pass.
  */
-import { readFileSync, mkdirSync } from "node:fs";
-import { join, dirname } from "node:path";
-import { atomicWrite } from "@wolfpack/engine";
+import { join } from "node:path";
 import type { KbRoots } from "../shared/index.js";
+import { readState, writeStateAtomic } from "./curator-state.js";
 import type { OverlapPair, Stray } from "./overlap.js";
 
 export const PUBLISH_AFTER = 2;
@@ -40,7 +39,9 @@ export function emptyDomainReport(): DomainOverlapReport {
 
 export function readOverlapReport(roots: KbRoots): OverlapReport {
   try {
-    const raw = JSON.parse(readFileSync(overlapReportFile(roots), "utf-8")) as {
+    const text = readState(overlapReportFile(roots));
+    if (text === null) return { generatedAt: "", domains: {} };
+    const raw = JSON.parse(text) as {
       generatedAt?: string;
       domains?: Record<string, Partial<DomainOverlapReport>>;
     };
@@ -53,9 +54,7 @@ export function readOverlapReport(roots: KbRoots): OverlapReport {
 }
 
 export function writeOverlapReport(roots: KbRoots, report: OverlapReport): void {
-  const file = overlapReportFile(roots);
-  mkdirSync(dirname(file), { recursive: true });
-  atomicWrite(file, JSON.stringify({ ...report, generatedAt: new Date().toISOString() }, null, 2));
+  writeStateAtomic(overlapReportFile(roots), JSON.stringify({ ...report, generatedAt: new Date().toISOString() }, null, 2));
 }
 
 /**

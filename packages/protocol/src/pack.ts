@@ -121,7 +121,7 @@ export const PackFileSchema = z
     pack: z.object({ id: Name, name: z.string().min(1), owner: z.string().min(1) }).strict(),
     hub: z.object({ url: z.string().min(1) }).strict().optional(),
     /** PUBLIC key only. The private key lives in hub key storage, never here. */
-    signing: z.object({ alg: z.literal("ed25519"), publicKey: z.string().min(1) }).strict().optional(),
+    signing: z.object({ alg: z.literal("ed25519"), publicKey: z.string().min(1), kid: z.string().min(1).optional() }).strict().optional(),
     devices: z.array(PackDeviceSchema).default([]),
     machines: z.record(Name, PackMachineSchema).default({}),
     models: z.record(z.string(), z.unknown()).optional(),

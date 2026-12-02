@@ -411,6 +411,7 @@ export function createLink(opts: LinkOptions): Link {
       const id = opts.authenticate(req);
       if (!id) return reject(socket, "401 Unauthorized");
       if (id.kind !== "worker" || !id.hostId || !id.tokenId) return reject(socket, "403 Forbidden");
+      if (id.scope?.kind === "wolf") return reject(socket, "403 Forbidden"); // the machine link speaks for the machine: only a machine or legacy host token opens it
       const ident = id as AuthIdentity & { tokenId: string; hostId: string };
       wss.handleUpgrade(req, socket, head, (ws) => connect(ws, ident));
     },

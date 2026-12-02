@@ -48,6 +48,8 @@ export interface RegistryOptions {
   heldBy?: (wolf: string) => string[];
   /** Identity of a pack this hub creates (import, seed, first write). Default: id and name "default", owner "owner" (the hub's single owner identity). An existing pack.yaml always wins. */
   pack?: { id: string; name: string; owner: string };
+  /** The hub's published token-signing key (public half). Every pack write keeps it: a write that drops it gets it back, one that names another key is 400 (decision 0005). Undefined: no key yet, nothing pinned. */
+  signing?: () => { alg: "ed25519"; publicKey: string; kid: string } | undefined;
   /** Log sink (seed applied, domains.yaml regeneration failures). Default console. */
   log?: (m: string) => void;
   /** @internal TEST-ONLY seam: replaces the atomic domains.yaml write (failure injection). */
@@ -234,6 +236,18 @@ export interface Registry {
 }
 
 export function createRegistry(opts: RegistryOptions): Registry {
+  /** Keep the hub's published signing block on every pack write: restore it when dropped, 400 when another key is named. */
+  const pinSigning = (p: PackFile): PackFile => {
+    let pin: ReturnType<NonNullable<RegistryOptions["signing"]>>;
+    try {
+      pin = opts.signing?.();
+    } catch {
+      pin = undefined;
+    }
+    if (!pin) return p;
+    if (p.signing && (p.signing.publicKey !== pin.publicKey || p.signing.kid !== pin.kid)) throw new HubError("invalid_request", "signing is the hub key and cannot be changed through the pack");
+    return { ...p, signing: pin };
+  };
   const file = registryFile(opts.dataDir);
   const log = opts.log ?? ((m: string) => console.log(m));
   const writeYaml = opts.writeDomainsYaml ?? atomicWrite;
@@ -332,7 +346,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
           for (const [w, h] of Object.entries(r.danglingHosts)) log(`hubd: import: wolf ${JSON.stringify(w)} named host ${JSON.stringify(h)}, which is not a registered host; imported with a bare machine entry for it`);
         }
       } else {
-        const written = await writePack(opts.dataDir, applyToPack(undefined, reg, identity), { expectRevision: 0 });
+        const written = await writePack(opts.dataDir, pinSigning(applyToPack(undefined, reg, identity)), { expectRevision: 0 });
         log(`hubd: registry seeded (${reg.domains.length} domains, ${reg.wolves.length} wolves) into ${packFile(opts.dataDir)} (revision ${written.revision})`);
       }
       writeCwd(cwd);
@@ -371,7 +385,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
         if (skipIfUnchanged && JSON.stringify(draft) === JSON.stringify(reg)) return out; // nothing changed: no write
         let written: PackFile;
         try {
-          written = await writePack(opts.dataDir, applyToPack(curPack, draft, identity), { expectRevision: curPack?.revision ?? 0 }); // if this throws, memory is untouched and still equals disk
+          written = await writePack(opts.dataDir, pinSigning(applyToPack(curPack, draft, identity)), { expectRevision: curPack?.revision ?? 0 }); // if this throws, memory is untouched and still equals disk
         } catch (e) {
           if (e instanceof HubError && e.code === "conflict" && attempt === 0) continue; // a write landed between our read and write: re-read and retry once
           if (e instanceof HubError && e.code === "invalid_request" && /pack\.yaml (is not valid YAML|invalid)/.test(e.message)) throw new HubError("engine_error", `pack.yaml is not usable (${e.message}); fix pack.yaml by hand and restart hubd`);
@@ -453,7 +467,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
       o.check?.(disk);
       const { next, out } = await fn(structuredClone(disk));
       if (!next) return { pack: disk, out, changed: false }; // nothing to change: no write, no revision
-      const written = await writePack(opts.dataDir, next, { expectRevision: disk.revision });
+      const written = await writePack(opts.dataDir, pinSigning(next), { expectRevision: disk.revision });
       curPack = written;
       reg = packToRegistry(written, cwd);
       regenNow(written);

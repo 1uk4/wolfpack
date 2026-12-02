@@ -18,7 +18,16 @@ export const PairRequestSchema = z
   .strict();
 export type PairRequest = z.infer<typeof PairRequestSchema>;
 
-export const PairResponseSchema = z.object({ token: z.string().min(1), tokenId: z.string().min(1), hostId: z.string().optional() });
+export const PairResponseSchema = z.object({
+  token: z.string().min(1),
+  tokenId: z.string().min(1),
+  hostId: z.string().optional(),
+  /** Present for a signed code (a scope-bound code is always signed): the hub-signed token, its key id and the public key that verifies it. */
+  signedToken: z.string().optional(),
+  kid: z.string().optional(),
+  publicKey: z.string().optional(),
+  scope: z.string().optional(),
+});
 export type PairResponse = z.infer<typeof PairResponseSchema>;
 
 /**
@@ -28,7 +37,9 @@ export type PairResponse = z.infer<typeof PairResponseSchema>;
 export const DeviceSchema = z.object({
   id: z.string().min(1),
   label: z.string(),
-  kind: z.enum(["console", "browser"]),
+  kind: z.enum(["console", "browser", "worker"]),
+  /** The token scope: owner, device, wolf:<name>@<machine> or machine:<id>. */
+  scope: z.string().optional(),
   createdAt: z.string(),
   lastUsedAt: z.string().nullable(),
   /** True for the device whose token made this request. */
@@ -46,5 +57,11 @@ export type DeviceList = z.infer<typeof DeviceListSchema>;
 /** `revoked`: the id asked for; `cascaded`: the other devices revoked with it (`?cascade=1`); `self`: the caller's own token was among them. */
 export const RevokeDeviceResponseSchema = z.object({ revoked: z.string(), self: z.boolean(), cascaded: z.array(z.string()).default([]) });
 export const MintPairingCodeRequestSchema = z.object({ label: z.string().max(64).optional() }).strict();
+/** POST /v1/tokens (owner only): issue a scoped token directly. The reply carries the opaque token (for revoke bookkeeping) and the signed one. */
+export const IssueTokenRequestSchema = z.object({ scope: z.string().min(1), label: z.string().max(64).optional() }).strict();
+export const IssueTokenResponseSchema = z.object({ token: z.string().min(1), tokenId: z.string().min(1), scope: z.string(), signedToken: z.string().min(1), kid: z.string(), publicKey: z.string(), expiresAt: z.string() });
+export type IssueTokenResponse = z.infer<typeof IssueTokenResponseSchema>;
+/** POST /v1/tokens/:id/gate (owner only): a short-lived signed device token carrying the gate marker. */
+export const GateTokenResponseSchema = z.object({ signedToken: z.string().min(1), expiresAt: z.string() });
 export const MintPairingCodeResponseSchema = z.object({ code: z.string().min(1), expiresAt: z.string() });
 export type MintPairingCodeResponse = z.infer<typeof MintPairingCodeResponseSchema>;

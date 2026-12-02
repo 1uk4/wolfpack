@@ -11,6 +11,7 @@ import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 import { appendWorkLedger, createWork, ensureInbox, loadWorkState } from "@wolfpack/kb/client";
 import { hubRoots, tokensFile } from "./layout.js";
 import { writePack } from "./pack-file.js";
+import { loadOrCreateSigningKey } from "./signing-key.js";
 import { exportHub, importHub } from "./export.js";
 
 const tmp: string[] = [];
@@ -45,7 +46,8 @@ function seedAllTokens(dir: string): void {
 async function start(seed: PackFile | null = basePack(), existingDir?: string) {
   const dir = existingDir ?? mkdtempSync(join(tmpdir(), "hubd-pack-routes-"));
   if (!existingDir) tmp.push(dir);
-  if (seed) await writePack(dir, seed, { expectRevision: 0 });
+  // test-change: hubd publishes its signing key into pack.yaml at startup (one revision); seed it already published so these revision-counting tests stay about the routes.
+  if (seed) { const k = loadOrCreateSigningKey(dir); await writePack(dir, { ...seed, signing: { alg: "ed25519", publicKey: k.publicKeyPem, kid: k.kid } }, { expectRevision: 0 }); }
   seedAllTokens(dir);
   const hub = await createRawHubServer({ dataDir: dir });
   servers.push(hub);
@@ -257,7 +259,7 @@ describe("retire", () => {
   const withItems = async (writeGate?: () => void) => {
     const dir = mkdtempSync(join(tmpdir(), "hubd-pack-routes-"));
     tmp.push(dir);
-    await writePack(dir, basePack(), { expectRevision: 0 });
+    { const k = loadOrCreateSigningKey(dir); await writePack(dir, { ...basePack(), signing: { alg: "ed25519", publicKey: k.publicKeyPem, kid: k.kid } }, { expectRevision: 0 }); } // published already: see start()
     const roots = hubRoots(dir);
     ensureInbox(roots, "demo", "owner");
     const a = createWork(roots, { kind: "feature", domain: "demo", title: "First", assignee: "alpha" });

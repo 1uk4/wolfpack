@@ -4,10 +4,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createEventBus } from "./events.js";
+import { createEventBus, type EventView } from "./events.js";
 import { createHubServer, type HubOptions, type HubServer } from "./server.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
-import { OP, seedTokens } from "./testing/tokens.js";
+import { OP, bearer, mintWorkerToken, seedTokens } from "./testing/tokens.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -260,6 +260,152 @@ describe("hubd /v1/events", () => {
     expect(Date.now() - t0).toBeLessThan(2000);
     await expect(s.next(1)).rejects.toThrow(); // stream ended
   });
+});
+
+/** Frames a bus wrote to a fake response: [id, parsed data]. */
+const framesOf = (res: { written: string[] }) =>
+  res.written.flatMap((w) => {
+    const d = /^data: (.*)$/m.exec(w);
+    return d ? [[/^id: (.*)$/m.exec(w)?.[1], JSON.parse(d[1]!)] as [string | undefined, any]] : [];
+  });
+
+describe("event bus filters", () => {
+  const attach = (bus: ReturnType<typeof createEventBus>, query: { types?: string[]; workspace?: string }, cursor?: string, scope: EventView["scope"] = { kind: "device" }, over = {}) => {
+    const res = fakeRes(over);
+    bus.attach(res, cursor, undefined, { filter: query, scope });
+    return res;
+  };
+  const types = (res: { written: string[] }) => framesOf(res).map(([, d]) => d.type);
+  const sweep = { type: "sweep_finished", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, durationMs: 0 } as const;
+
+  it("types filters by exact type and by group wildcard", () => {
+    const bus = createEventBus();
+    const exact = attach(bus, { types: ["presence.changed"] });
+    const group = attach(bus, { types: ["kb.*"] });
+    bus.emitKbChanged(["a"], "d1");
+    bus.emitWolfPresence("w", "online");
+    expect(framesOf(exact).map(([, d]) => d.type)).toEqual(["wolf.presence"]);
+    expect(framesOf(group).map(([, d]) => d.type)).toEqual(["kb.changed"]);
+  });
+
+  it("workspace keeps that workspace and pack-wide events, drops other workspaces", () => {
+    const bus = createEventBus();
+    const s = attach(bus, { workspace: "d1" });
+    bus.emitKbChanged(["other"], "d2");
+    bus.emitKbChanged(["mine"], "d1");
+    bus.emitWolfPresence("w", "online"); // pack-wide
+    bus.emit({ ...sweep }); // pack-wide
+    bus.emit({ type: "work.changed", itemId: "work-a-1", event: "work.updated" }); // a work event without a domain is not pack-wide
+    bus.emitKbChanged(["nodomain"]); // neither is a kb event without one
+    expect(framesOf(s).map(([, d]) => d.entryIds ?? d.type)).toEqual([["mine"], "wolf.presence", "sweep_finished"]);
+  });
+
+  it("replay by Last-Event-ID honours the filter and sends no resync, also from a seq the client never saw", () => {
+    const bus = createEventBus();
+    bus.emitWolfPresence("w", "online"); // 1
+    bus.emitKbChanged(["a"], "d"); // 2
+    bus.emitWolfPresence("w", "offline"); // 3
+    bus.emitKbChanged(["b"], "d"); // 4
+    const s = attach(bus, { types: ["kb.*"] }, `${bus.boot}:0`);
+    expect(framesOf(s).map(([id, d]) => [id, d.type])).toEqual([[`${bus.boot}:2`, "kb.changed"], [`${bus.boot}:4`, "kb.changed"]]);
+    const t = attach(bus, { types: ["kb.*"] }, `${bus.boot}:3`); // 3 was filtered out for this client
+    bus.emitWolfPresence("w", "online"); // 5, filtered
+    bus.emitKbChanged(["c"], "d"); // 6
+    expect(framesOf(t).map(([id]) => id)).toEqual([`${bus.boot}:4`, `${bus.boot}:6`]);
+  });
+
+  it("classifies legacy events: request.*, work.stage-changed, kb.curated", () => {
+    const bus = createEventBus();
+    const req = attach(bus, { types: ["request.*"] });
+    const stage = attach(bus, { types: ["work.stage-changed"] });
+    const cur = attach(bus, { types: ["kb.curated"] });
+    bus.emit({ type: "work-request-changed", requestId: "r", itemId: "i", kind: "archive", status: "pending" });
+    bus.emit({ type: "work-request-changed", requestId: "r", itemId: "i", kind: "archive", status: "approved" });
+    bus.emit({ type: "work.changed", itemId: "i", event: "work.staged", domain: "d" });
+    bus.emit({ type: "work.changed", itemId: "i", event: "work.created", domain: "d" });
+    bus.emit({ ...sweep });
+    expect(framesOf(req).map(([, d]) => d.status)).toEqual(["pending", "approved"]);
+    expect(framesOf(stage).map(([, d]) => d.event)).toEqual(["work.staged"]);
+    expect(types(cur)).toEqual(["sweep_finished"]);
+  });
+
+  it("scope denies: machine scope gets no work event, an unmapped event reaches no one, a null scope only resync", () => {
+    const bus = createEventBus();
+    const machine = attach(bus, {}, undefined, { kind: "machine" });
+    const nobody = attach(bus, {}, undefined, null);
+    const owner = attach(bus, {});
+    bus.emit({ type: "work.changed", itemId: "i", event: "work.created", domain: "d" });
+    bus.emit({ type: "brand-new" } as never);
+    bus.broadcastResync();
+    expect(types(machine)).toEqual(["resync"]);
+    expect(types(nobody)).toEqual(["resync"]);
+    expect(types(owner)).toEqual(["work.changed", "resync"]); // not even the owner row allows an unmapped event
+    const wolf = attach(bus, {}, undefined, { kind: "wolf" });
+    bus.emit({ type: "brand-new" } as never);
+    expect(types(wolf)).toEqual([]);
+  });
+
+  it("a workspace-bound scope drops other workspaces and domainless work events", () => {
+    const bus = createEventBus();
+    const w = attach(bus, {}, undefined, { kind: "wolf", workspaces: ["d1"] });
+    bus.emitKbChanged(["x"], "d2");
+    bus.emitKbChanged(["y"], "d1");
+    bus.emit({ type: "work.changed", itemId: "i", event: "work.updated" });
+    bus.emitWolfPresence("w", "online");
+    expect(framesOf(w).map(([, d]) => d.entryIds ?? d.type)).toEqual([["y"], "wolf.presence"]);
+  });
+
+  it("a filtered slow client is only destroyed by frames it would receive", () => {
+    const bus = createEventBus();
+    const slow = attach(bus, { types: ["kb.*"] }, undefined, { kind: "device" }, { writableLength: 2_000_000 });
+    bus.emitWolfPresence("w", "online"); // skipped: never reaches the back-pressure check
+    expect(slow.destroyed).toBe(false);
+    bus.emitKbChanged(["a"], "d");
+    expect(slow.destroyed).toBe(true);
+  });
+
+  it("an activity frame still reaches a type-filtered stream", () => {
+    const bus = createEventBus();
+    let push: (ev: unknown) => void = () => {};
+    const res = fakeRes();
+    bus.attach(res, undefined, { pack: "p", bus: { subscribe: (_p: string, fn: (ev: unknown) => void) => ((push = fn), () => {}) } as never }, { filter: { types: ["usage.*"] }, scope: { kind: "device" } });
+    push({ kind: "thread" });
+    expect(types(res)).toEqual(["pack.activity"]);
+  });
+
+  it("the keepalive advances a filtered client's cursor, so a reconnect after the buffer rolled does not resync", () => {
+    vi.useFakeTimers();
+    const bus = createEventBus({ bufferSize: 2 });
+    const res = attach(bus, { types: ["kb.*"] });
+    for (let i = 0; i < 5; i++) bus.emitWolfPresence("w", "online"); // all skipped; the buffer now holds only 4 and 5
+    expect(res.written.join("")).not.toContain("id:");
+    vi.advanceTimersByTime(20_000);
+    const last = [...res.written.join("").matchAll(/^id: (.*)$/gm)].map((m) => m[1]).pop();
+    expect(last).toBe(`${bus.boot}:5`);
+    expect(res.written.join("")).not.toContain("data:");
+    expect(types(attach(bus, { types: ["kb.*"] }, last))).toEqual([]); // no resync
+    expect(types(attach(bus, { types: ["kb.*"] }, `${bus.boot}:0`))).toEqual(["resync"]); // the old cursor would have resynced
+  });
+});
+
+describe("hubd /v1/events filters and scope", () => {
+  it("resync is delivered whatever the filters", async () => {
+    const h = await start();
+    const s = await open(h, { "Last-Event-ID": "zz:0" }, "?types=usage.*&workspace=none");
+    expect((await s.next(1))[0].data.type).toBe("resync");
+    s.close();
+  });
+
+  it("a worker token streams (wolf scope) and a bad query is a 400", async () => {
+    const dir = mk();
+    const h = await start({}, dir);
+    const w = await open(h, bearer(mintWorkerToken(dir, "h1")));
+    h.emitKbChanged(["a"], "d");
+    expect((await w.next(1))[0].data.type).toBe("kb.changed");
+    w.close();
+    expect((await fetch(h.url + "/v1/events?types=nope.*", { headers: OP })).status).toBe(400);
+  });
+
 });
 
 /** A ServerResponse stand-in for bus-level tests. */

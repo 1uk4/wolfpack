@@ -81,7 +81,7 @@ import { createRegistry, releaseWolfClaims, type Collection, type RegistrySeed }
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
-import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema } from "@wolfpack/protocol";
+import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, INVENTORY_MAX_ENTRIES, INVENTORY_REPORT_MAX_BYTES, InventoryReportBodySchema, LINK_PATH, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
 import { createInventory, type Inventory } from "./inventory.js";
 import { createCommandHub, type CommandHub } from "./commands.js";
@@ -1129,7 +1129,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // TODO(multi-person): devices belong to the owner, who sees every domain; when a device can belong to another person,
           // filter frames per domain with domainsOf(identity).
           const wantsActivity = url.searchParams.get("activity") === "1" && !!identity && (identity.kind === "console" || identity.kind === "browser");
-          bus.attach(res, cursor, wantsActivity ? { pack: packOf(identity!), bus: activityBus } : undefined);
+          // Query filters (400 before the stream opens) and the token's event scope: worker = wolf; console/browser = device (its row
+          // equals owner's); no identity (auth off) = owner; any other kind = deny (null scope: only `resync`). The identity carries no
+          // machine kind yet, and the machine scope has no presence row (awaiting owner review). A repeated ?types= uses the first value.
+          const filter = parseBody(EventsQuerySchema, Object.fromEntries(["types", "workspace"].filter((k) => url.searchParams.has(k)).map((k) => [k, url.searchParams.get(k)!])));
+          const scope: EventScope | null = !identity ? { kind: "owner" } : identity.kind === "worker" ? { kind: "wolf" } : identity.kind === "console" || identity.kind === "browser" ? { kind: "device" } : null;
+          bus.attach(res, cursor, wantsActivity ? { pack: packOf(identity!), bus: activityBus } : undefined, { filter, scope });
           if (tokenId) {
             // Revoked between auth and attach, or later (the watcher): close this stream.
             if (!tokens.ids().includes(tokenId)) return void res.destroy();

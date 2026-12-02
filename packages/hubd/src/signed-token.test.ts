@@ -8,7 +8,7 @@ const base = { iss: "alpha", sub: "tok-abc", scope: "device" as const, jti: "j1"
 describe("signed device tokens, offline", () => {
   const hub = generateHubKeyPair();
   // The verifier is handed ONLY the public half: it has no way to reach the hub or its private key.
-  const cached = { kid: hub.kid, publicKeyPem: hub.publicKeyPem };
+  const cached = { kid: hub.kid, publicKeyPem: hub.publicKeyPem, iss: "alpha" };
   const { token } = signToken(hub, { ...base, now: T0 });
 
   it("accepts a valid token with only the cached public key", () => {
@@ -23,6 +23,11 @@ describe("signed device tokens, offline", () => {
     const other = generateHubKeyPair();
     const impostor = signToken({ kid: hub.kid, privateKeyPem: other.privateKeyPem }, { ...base, now: T0 }).token;
     expect(verifyToken(cached, impostor, T0)).toEqual({ ok: false, reason: "bad_signature" });
+  });
+
+  it("rejects a validly signed token whose iss is another pack", () => {
+    const foreign = signToken(hub, { ...base, iss: "beta", now: T0 }).token;
+    expect(verifyToken(cached, foreign, T0 + HOUR)).toEqual({ ok: false, reason: "bad_issuer" });
   });
 
   it("rejects a token naming a different kid, and garbage", () => {

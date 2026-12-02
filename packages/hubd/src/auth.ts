@@ -193,7 +193,8 @@ export function actorOf(t: Pick<TokenRecord, "kind" | "hostId" | "owner">): Acto
 
 export const HOST_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export function createTokenStore(dataDir: string, now: () => number = Date.now, lockOpts: LockOptions = {}, issuer = "default") {
+export function createTokenStore(dataDir: string, now: () => number = Date.now, lockOpts: LockOptions = {}, packId = "default") {
+  const issuer = packId || "default"; // the `iss` of every signed token; an empty one would fail the claims schema
   const file = tokensFile(dataDir);
   const lastUsedFile = join(dirname(file), "last-used.json");
   const mutate = <T>(fn: (s: StoreFile) => T): T =>
@@ -338,7 +339,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
       try {
         const k = peekKey();
         if (!k) return undefined; // no key yet: no signed token can be ours; never create one here
-        const r = verifyToken(publicHalf(k), token, now());
+        const r = verifyToken({ ...publicHalf(k), iss: issuer }, token, now());
         if (!r.ok) return undefined;
         return readTokens().find((t) => t.id === r.claims.sub);
       } catch {

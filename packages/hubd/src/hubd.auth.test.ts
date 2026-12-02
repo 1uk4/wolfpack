@@ -447,6 +447,21 @@ describe("hub-signed device tokens (work-wolfpack-ZDgJeBQ)", () => {
     expect((await list(ghost)).status).toBe(401);
   });
 
+  it("an empty pack id falls back to \"default\": a signed pairing still succeeds and its token authenticates", async () => {
+    const dir2 = mkdtempSync(join(tmpdir(), "hubd-auth-emptypack-"));
+    const hub2 = await createHubServer({ dataDir: dir2, port: 0, authPollMs: 50, now: () => clock, packId: "" });
+    try {
+      const { code } = createTokenStore(dir2, () => clock).mintPairingCode({ kind: "console", signed: true });
+      const r = await fetch(`${hub2.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "d", kind: "console" }) });
+      expect(r.status).toBe(200);
+      const { signedToken } = (await r.json()) as { signedToken: string };
+      expect((await fetch(`${hub2.url}/v1/tokens`, { headers: bearer(signedToken) })).status).toBe(200);
+    } finally {
+      await hub2.close();
+      rmSync(dir2, { recursive: true, force: true });
+    }
+  });
+
   it("a corrupt key file is 401 on a signed bearer, and a failed signed pairing does not consume the code", async () => {
     mkdirSync(join(dir, "auth"), { recursive: true });
     writeFileSync(signingKeyFile(dir), "not json");

@@ -2,7 +2,7 @@
  * Hub-signed device tokens (F4-7, work-wolfpack-ZDgJeBQ). Ed25519 via node:crypto, no dependencies.
  *
  * Format: `wpt1.<base64url(JSON claims)>.<base64url(signature)>`; the signature covers the ASCII string `wpt1.<payload>`.
- * A verifier needs only the hub's PUBLIC key (cached on the machine), so it can check a token while the hub is down.
+ * A verifier needs only the hub's PUBLIC key (cached on the machine) and its pack id (`iss`, enforced), so it can check a token while the hub is down.
  * Revocation lags until `exp` offline (docs/design/restructure/13-console.md); the hub itself also checks a revocation list.
  * The `wpt1.` prefix tells a signed token from an opaque one: opaque tokens are 43 base64url chars with no dots, so they never collide.
  */
@@ -67,10 +67,10 @@ export function signToken(key: Pick<HubKeyPair, "kid" | "privateKeyPem">, c: Omi
   return { token: `${head}.${b64(sig)}`, claims };
 }
 
-export type VerifyResult = { ok: true; claims: SignedTokenClaims } | { ok: false; reason: "malformed" | "wrong_kid" | "bad_signature" | "expired" | "not_yet_valid" };
+export type VerifyResult = { ok: true; claims: SignedTokenClaims } | { ok: false; reason: "malformed" | "wrong_kid" | "bad_signature" | "expired" | "not_yet_valid" | "bad_issuer" };
 
-/** Verify with the public key alone. Pure: no hub, no files, no network. */
-export function verifyToken(pub: { kid: string; publicKeyPem: string }, token: string, now: number = Date.now(), skewMs: number = SIGNED_TOKEN_SKEW_MS): VerifyResult {
+/** Verify with the public key alone. Pure: no hub, no files, no network. `pub.iss` is the pack id this verifier belongs to: a token another pack signed is refused. */
+export function verifyToken(pub: { kid: string; publicKeyPem: string; iss: string }, token: string, now: number = Date.now(), skewMs: number = SIGNED_TOKEN_SKEW_MS): VerifyResult {
   const parts = token.split(".");
   if (parts.length !== 3 || parts[0] !== PREFIX) return { ok: false, reason: "malformed" };
   const payload = decodeCanonical(parts[1]!);
@@ -92,6 +92,7 @@ export function verifyToken(pub: { kid: string; publicKeyPem: string }, token: s
     good = false;
   }
   if (!good) return { ok: false, reason: "bad_signature" };
+  if (claims.iss !== pub.iss) return { ok: false, reason: "bad_issuer" };
   if (now > claims.exp * 1000 + skewMs) return { ok: false, reason: "expired" };
   if (claims.iat * 1000 > now + skewMs) return { ok: false, reason: "not_yet_valid" };
   return { ok: true, claims };

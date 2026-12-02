@@ -286,6 +286,18 @@ const mkStream = (s: { fetch: typeof fetch }) => createV1Client({ baseUrl: "http
 describe("events stream", () => {
   const wc = (id: number, domain?: string) => `id: b:${id}\ndata: ${JSON.stringify({ type: "work.changed", id, at: "t", itemId: "i", event: "e", ...(domain ? { domain } : {}) })}\n\n`;
 
+  it("advances Last-Event-ID on id-only keepalive frames without yielding them, and ignores comment keepalives", async () => {
+    const s = sseFetch({ chunks: [wc(1), ": ping\n\n", "id: b:7\n\n"], drop: true }, { chunks: [wc(8)] });
+    const ctl = new AbortController();
+    const got: { id: number }[] = [];
+    for await (const e of mkStream(s).events.stream(undefined, { signal: ctl.signal })) {
+      got.push(e as unknown as { id: number });
+      if (got.length === 2) ctl.abort();
+    }
+    expect(got.map((e) => e.id)).toEqual([1, 8]);
+    expect(s.sent[1]!.headers["Last-Event-ID"]).toBe("b:7");
+  });
+
   it("resumes with Last-Event-ID after a dropped connection and yields every event once", async () => {
     const s = sseFetch({ chunks: [wc(1), wc(2)], drop: true }, { chunks: [wc(3)] });
     const ctl = new AbortController();

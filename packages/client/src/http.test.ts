@@ -347,6 +347,24 @@ describe("HttpConsoleClient watchHubEvents", () => {
     expect(seen[0]).toEqual({ url: "http://hub.invalid/v1/events", cursor: null, key: "Bearer sekret" });
     expect(seen[1].cursor).toBe("b:1");
   });
+  it("advances the cursor on id-only keepalive frames without yielding them, and ignores comment keepalives", async () => {
+    const cursors: (string | null)[] = [];
+    const ctl = new AbortController();
+    const f: typeof fetch = async (input, init) => {
+      const req = new Request(input as string, init);
+      cursors.push(req.headers.get("last-event-id"));
+      if (cursors.length === 1) return sse(`id: b:1\ndata: {"type":"kb.changed","id":1,"at":"2026-10-29T00:00:00.000Z","entryIds":["e"]}\n\n: ping\n\nid: b:7\n\n`);
+      return sse(`id: b:8\ndata: {"type":"kb.changed","id":8,"at":"2026-10-29T00:00:00.000Z","entryIds":["f"]}\n\n`);
+    };
+    const c = new HttpConsoleClient({ baseUrl: "http://wolf.invalid", hub: { baseUrl: "http://hub.invalid", token: "t" }, fetch: f, retryDelayMs: 1 });
+    const got: number[] = [];
+    for await (const ev of c.watchHubEvents({ signal: ctl.signal })) {
+      got.push(ev.id as number);
+      if (got.length === 2) ctl.abort();
+    }
+    expect(got).toEqual([1, 8]);
+    expect(cursors[1]).toBe("b:7");
+  });
   it("hub requests send the bearer token and never X-API-Key", async () => {
     const seen: { auth: string | null; key: string | null }[] = [];
     const ctl = new AbortController();

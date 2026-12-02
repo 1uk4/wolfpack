@@ -214,7 +214,9 @@ export class V1Core {
           if (line.startsWith("id:")) id = line.slice(3).trim();
           else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
         }
+        // An id-only frame (no data) is a keepalive carrying the cursor: yielded as data "" so `stream` can advance past it.
         if (data.length) yield { ...(id !== undefined ? { id } : {}), data: data.join("\n") };
+        else if (id !== undefined) yield { id, data: "" };
       }
     }
   }

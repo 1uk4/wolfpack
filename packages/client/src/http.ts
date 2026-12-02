@@ -455,7 +455,11 @@ export class HttpConsoleClient implements ConsoleClient {
         };
         arm();
         try {
-          for await (const frame of sseFrames(res.body, arm)) {
+          for await (const frame of sseFrames(res.body, arm, true)) {
+            if (frame.data === "") {
+              if (frame.id) cursor = frame.id;
+              continue;
+            }
             frames++;
             if (frames >= STABLE_FRAMES || Date.now() - startedAt >= STABLE_MS) failures = 0;
             let json: unknown;
@@ -802,7 +806,7 @@ const abortableSleep = (ms: number, signal?: AbortSignal) =>
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Minimal SSE parser: frames separated by blank lines; `id:`/`data:` fields, comments ignored. */
-async function* sseFrames(body: ReadableStream<Uint8Array>, onChunk?: () => void): AsyncGenerator<Frame> {
+async function* sseFrames(body: ReadableStream<Uint8Array>, onChunk?: () => void, idOnly = false): AsyncGenerator<Frame> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
@@ -817,7 +821,7 @@ async function* sseFrames(body: ReadableStream<Uint8Array>, onChunk?: () => void
         const raw = buf.slice(0, i);
         buf = buf.slice(i + 2);
         const frame = parseFrame(raw);
-        if (frame) yield frame;
+        if (frame && (idOnly || frame.data !== "")) yield frame; // id-only frames only for readers that track the cursor
       }
     }
   } finally {
@@ -837,5 +841,7 @@ function parseFrame(raw: string): Frame | undefined {
     if (field === "id") id = value;
     else if (field === "data") data.push(value);
   }
-  return data.length ? { id, data: data.join("\n") } : undefined;
+  // An id-only frame is a keepalive that carries the cursor: callers advance from it and never yield it.
+  if (data.length) return { id, data: data.join("\n") };
+  return id !== undefined ? { id, data: "" } : undefined;
 }

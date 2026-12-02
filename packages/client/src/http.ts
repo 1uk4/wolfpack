@@ -1,11 +1,7 @@
 import {
   ATTACHMENT_NAME_HEADER,
-  CLIENT_HEADER,
-  parseClientHeader,
   ErrorEnvelopeSchema,
   LAST_EVENT_ID_HEADER,
-  PROTOCOL_VERSION,
-  PROTOCOL_VERSION_HEADER,
   ROUTES,
   type RouteDef,
   SSE_DONE,
@@ -74,6 +70,7 @@ import {
   type WolfSummary,
   type WorkspaceStatus,
 } from "./types.js";
+import { buildHeaders, resolveClientId } from "./headers.js";
 
 export interface HttpClientOptions {
   /** Server origin (optionally with a path prefix), e.g. `http://127.0.0.1:4100`. */
@@ -108,9 +105,6 @@ interface Frame {
   data: string;
 }
 
-/** Version of this SDK, sent in the default `X-Wolfpack-Client`. Kept as a literal: the SDK reads no package.json (browser-safe). */
-const SDK_VERSION = "0.1.0";
-
 /** ConsoleClient over the /v1 HTTP+SSE protocol. Interchangeable with MockConsoleClient. */
 export class HttpConsoleClient implements ConsoleClient {
   private readonly base: string;
@@ -125,8 +119,7 @@ export class HttpConsoleClient implements ConsoleClient {
   constructor(opts: HttpClientOptions) {
     this.base = opts.baseUrl.replace(/\/+$/, "");
     this.token = opts.token;
-    this.clientId = opts.client ?? `wolfpack-client/${SDK_VERSION}`;
-    if (!parseClientHeader(this.clientId)) throw new Error(`client must be name/semver, got "${this.clientId}"`);
+    this.clientId = resolveClientId(opts.client);
     if (opts.hub) this.hub = { base: opts.hub.baseUrl.replace(/\/+$/, ""), token: opts.hub.token, relay: opts.hub.relay };
     this.fetchFn = opts.fetch ?? ((...a) => fetch(...a));
     this.maxRetries = opts.maxStreamRetries ?? 5;
@@ -709,7 +702,7 @@ export class HttpConsoleClient implements ConsoleClient {
    */
   private headersFor(viaHub: boolean, own: Record<string, string> = {}): Record<string, string> {
     const token = viaHub ? this.hub?.token : this.token;
-    return { ...own, ...(token ? { Authorization: `Bearer ${token}` } : {}), [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION), [CLIENT_HEADER]: this.clientId };
+    return buildHeaders(token, this.clientId, own);
   }
 
   private async request(name: RouteName, params: Record<string, string>, init: RequestInit & { headers?: Record<string, string> } = {}, threadId?: string, query = "", accept: number[] = [], timeoutMs: number = this.requestTimeoutMs): Promise<Response> {

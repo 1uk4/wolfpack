@@ -10,4 +10,14 @@ This page will describe, as built, how the pack is written down and served: `pac
 
 Related as-built pages: [contract.md](contract.md) (routes, errors, events), [reliability.md](reliability.md) (revisions, ETags, idempotency), [sdk.md](sdk.md).
 
+## As built: pack.yaml as the registry store (F5-3)
+
+- `<dataDir>/pack/pack.yaml` is the only store for hosts (`machines`), wolves and domains (`workspaces`). Files: `packages/hubd/src/pack-file.ts` (read, write with revision bump), `pack-import.ts` (one-shot importer), `registry.ts` (the `/v1/registry/*` adapter over the pack).
+- First start with no `pack.yaml` and an old `registry/registry.json`: `importRegistryToPack` builds the pack once (id and name are the hub's pack id, owner is `owner`). A rerun never overwrites. `registry.json` is left on disk and never written again (F18 deletes it).
+- Every registry write re-reads the pack, merges the change (pack-only fields such as machine roles, budgets and roles of kept domains are kept), writes it with revision + 1, then regenerates the domains file.
+- `<kbBase>/domains.yaml` is generated from `pack.workspaces` at start and after every write, with a "generated from pack.yaml" header. Readers parse it unchanged. See [decision 0003](decisions/0003-generated-domains-yaml.md).
+- An invalid `pack.yaml` at start is logged, hubd keeps serving, and registry writes are refused until it is fixed.
+- A wolf's `workspace` path lives in `pack/wolf-cwd.json` until `local.yaml` readers land.
+- Known gap (F5-4): registry list and get answer from memory and reload the pack only on the next registry write or restart, so a pack route write is not visible to them until then.
+
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.

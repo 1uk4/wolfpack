@@ -3,6 +3,7 @@
  * Thin adapter over AgentClient into the WolfBackend contract.
  */
 
+import { createMachineOps } from "@wolfpack/client";
 import { AgentClient } from "../agent-client.js";
 import type { HostEntry } from "../config.js";
 import type {
@@ -14,12 +15,14 @@ import type {
 
 export class RemoteBackend implements WolfBackend {
   private client: AgentClient;
+  private hostEntry: HostEntry;
 
   constructor(
     readonly host: string,
     hostEntry: HostEntry,
   ) {
     this.client = new AgentClient(hostEntry);
+    this.hostEntry = hostEntry;
   }
 
   async list(): Promise<WolfSummary[]> {
@@ -81,19 +84,25 @@ export class RemoteBackend implements WolfBackend {
     };
   }
 
+  /** Logs go through the SDK, which talks to this host's agent (work-wolfpack-pIPcly2). */
+  private ops(pollMs?: number) {
+    const baseUrl = `http://${this.hostEntry.address}:${this.hostEntry.port}`;
+    return createMachineOps({ agents: { [this.host]: { baseUrl, apiKey: this.hostEntry.apiKey } }, client: "wolfpack-cli/0.1.0", ...(pollMs !== undefined ? { pollMs } : {}) });
+  }
+
   async logs(nameOrId: string, opts: LogOptions): Promise<string[]> {
-    const result = (await this.client.logs(nameOrId, opts.lines ?? 100)) as {
-      lines: string[];
-    };
-    return result.lines ?? [];
+    const out: string[] = [];
+    for await (const l of this.ops().logs({ machine: this.host, wolf: nameOrId, lines: opts.lines ?? 100 })) out.push(l);
+    return out;
   }
 
   async follow(
     nameOrId: string,
     onLine: (line: string) => void,
     lines: number,
+    opts: { signal?: AbortSignal; pollMs?: number } = {},
   ): Promise<void> {
-    await this.client.streamLogs(nameOrId, onLine, lines);
+    for await (const l of this.ops(opts.pollMs).logs({ machine: this.host, wolf: nameOrId, lines, follow: true }, { ...(opts.signal ? { signal: opts.signal } : {}) })) onLine(l);
   }
 
   async restart(nameOrId: string): Promise<void> {

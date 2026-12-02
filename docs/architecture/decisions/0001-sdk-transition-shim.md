@@ -68,3 +68,26 @@ contract, and still work against today's servers.
   and verbatim repeated lines across a poll boundary can be dropped. The agent's SSE `follow=true` is not used so both paths behave alike.
 - The agent path is the single X-API-Key exception until F18 (F2-3: the SDK otherwise never sends it): the legacy packages/agent accepts only that header. It is built in ONE function, `legacyAgentHeaders` in v1/transition.ts, and a test scans the SDK sources so no other file can name it.
 - `machines.commands` in the v1 table stays unavailable (F5); the legacy route is used directly here, not through the shim.
+
+## Callers left on /v1/workapi or direct HTTP until F18 (F2-9)
+
+Moved onto the SDK: `packages/harness/src/wolfd/hub-approvals.ts` (`events.stream`) and the CLI's remote wolf logs (`cli/src/backend/remote.ts` -> `createMachineOps().logs`, agent transport).
+
+Left, with the reason. "workapi" callers send the wolf token as `X-API-Key` to `<hub>/v1/workapi/work...`. The v1 route is either unavailable today or loses what the caller needs (`fields=summary`, `ids`, `archived`, `partOf` without a workspace, one-page lists, actor headers).
+
+| Caller | Endpoint | v1 method that replaces it | Why left, owner |
+|---|---|---|---|
+| cli/src/commands/pr.ts:40 | GET /work/:id | `work.get` | unavailable, F7 |
+| cli/src/commands/work-doctor.ts:146 | GET /work[?domain] | `work.list` | list needs `workspace`; doctor reads every domain; one page only. F7 |
+| cli/src/commands/work-backfill.ts:46 | PATCH /work/:id | `work.update` | the endpoint is the Work endpoint, not a hub origin; it moves with its reads (work-doctor). F7 |
+| harness/wolfd/memory-read.ts:233 | GET /work/:id | `work.get` | unavailable, F7 |
+| harness/wolfd/memory-read.ts:254, 312, 390 | GET /work?domain&fields=summary[&archived=0][&ids=] | `work.list` | the SDK drops `fields`, `archived`, `ids` and paging. F7 |
+| harness/wolfd/memory-read.ts:288 | GET /work?partOf= | `work.list` | needs `workspace`. F7 |
+| harness/wolfd/task-notice.ts:50 | GET /work?domain&partOf&fields=summary | `work.list` | `fields=summary` dropped (heavy log/criteria payload); a wolf token on /v1/work is unverified. F7 |
+| harness/wolfd/server.ts:805 (noteOnFeature) | PATCH /work/:id {note} | `work.update` | wolf-scoped write with actor identity. F5 wolf tokens |
+| memory/src/work-record.ts:455, 463 | WorkClient (all task_* tools) | `work.*`, `work.appendRecord` | carries X-Wolf and turn actor headers, which the SDK does not send; appendRecord is unavailable. F5, F7 |
+| harness/telegram/index.ts:636 | POST <endpoint>/transcribe | none | no v1 route for transcription; needs an owner (F15 attachments is the closest) |
+| harness/wolfd/activity-publisher.ts:129 | POST /v1/activity | `presence.setConsole` | unavailable, F5 (guess) |
+| memory/src/crawl/hub.ts:119, 273, 293, 315 | /v1/contributions, receipts, check, registry/domains | `contributions.*`, `kb.listDomains` | `contributions.*` unavailable. F9 |
+| cli/src/hub-registry.ts:58, 69, 91 | /v1/registry/domains POST, DELETE, GET | `kb.*` | no create/delete method; get is lossy (name only). F6 |
+| cli/src/agent-client.ts (list, status, restart, host-status, sync, config, domain) | legacy agent routes | `createMachineOps.status`, `wolves.restart` | `status` returns only name and state (list/status need bundle, runtime, models); v1 restart goes to the hub and hosts have no hub config. Host, ssh and mesh work is F3 |

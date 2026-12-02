@@ -467,6 +467,9 @@ importers:
       '@wolfpack/agents':
         specifier: '*'
         version: link:../agents
+      '@wolfpack/client':
+        specifier: '*'
+        version: link:../client
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine

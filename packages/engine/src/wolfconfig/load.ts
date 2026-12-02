@@ -99,7 +99,22 @@ export function loadWolfConfig(file: string, opts: { home?: string } = {}): Load
     }
   }
 
-  const v = parsed.data;
+  const v = { ...parsed.data, domains: parsed.data.workspaces ?? parsed.data.domains ?? [], cwd: parsed.data.cwd ?? parsed.data.workspace };
+  const { domains: oldList, workspaces: newList, workspace: oldCwd, cwd: newCwd } = parsed.data;
+  if (oldList !== undefined) {
+    warnings.push(
+      newList !== undefined && JSON.stringify(oldList) !== JSON.stringify(newList)
+        ? `${abs}: "domains:" and "workspaces:" conflict; "workspaces:" wins (remove the legacy "domains:")`
+        : `${abs}: "domains:" is a legacy name; use "workspaces:"`,
+    );
+  }
+  if (oldCwd !== undefined) {
+    warnings.push(
+      newCwd !== undefined && newCwd !== oldCwd
+        ? `${abs}: "workspace:" and "cwd:" conflict; "cwd:" wins (remove the legacy "workspace:")`
+        : `${abs}: "workspace:" (a directory) is a legacy name; use "cwd:"`,
+    );
+  }
   const badDefault = defaultDomainProblem(v.memory.defaultDomain, v.domains);
   if (badDefault) throw new WolfConfigError(`invalid wolf.yaml: ${badDefault}`, abs);
   const dir = path.dirname(abs);
@@ -116,7 +131,7 @@ export function loadWolfConfig(file: string, opts: { home?: string } = {}): Load
       ...(v.tiers ? { tiers: v.tiers as WolfConfig["capability"]["tiers"] } : {}),
       ...(v.models ? { models: definedModels(v.models) } : {}),
       ...(v.models?.deny?.length ? { modelDeny: v.models.deny } : {}),
-      workspace: v.workspace ? expand(v.workspace, dir, home) : dir,
+      workspace: v.cwd ? expand(v.cwd, dir, home) : dir,
     },
     serve: {
       socket: v.serve.socket ? expand(v.serve.socket, dir, home) : defaultSocketPath(v.name, opts.home),

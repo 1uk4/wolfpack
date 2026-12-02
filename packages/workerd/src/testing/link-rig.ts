@@ -134,7 +134,7 @@ export async function startLinkRig(o: LinkRigOptions = {}): Promise<LinkRig> {
   const kbMirrorDir = o.kbMirrorDir ?? mkdtempSync(join(tmpdir(), "link-rig-mirror-"));
   for (const n of wolfNames) {
     const ds = o.wolfDomains?.[n] ?? o.grants?.[n] ?? [];
-    if (ds.length) writeFileSync(join(root, n, "wolf.yaml"), `name: ${n}\ndomains: [${ds.join(", ")}]\nserve:\n  socket: ${join(root, `${n}.sock`)}\n`);
+    if (ds.length) writeFileSync(join(root, n, "wolf.yaml"), `name: ${n}\nworkspaces: [${ds.join(", ")}]\nserve:\n  socket: ${join(root, `${n}.sock`)}\n`);
   }
   // The operator pre-registers wolves; a worker cannot create them.
   const registerWolf = async (name: string) => {

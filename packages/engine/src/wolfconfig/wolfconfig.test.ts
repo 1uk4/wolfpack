@@ -92,11 +92,11 @@ describe("loadWolfConfig", () => {
       "b",
       `id: xyz
 name: b
-domains: [personal, wolfpack]
+workspaces: [personal, wolfpack]
 tools: [coding]
 tiers:
   fast: { model: claude-sonnet-5-5, thinking: low }
-workspace: ~/Code/proj
+cwd: ~/Code/proj
 serve:
   socket: run/b.sock
   port: 7421
@@ -118,7 +118,7 @@ name: c
 runtime: pi-durable
 profile: worker
 role: c
-domains: [personal]
+workspaces: [personal]
 extensions: [memory, ask]
 `,
     );
@@ -130,6 +130,25 @@ extensions: [memory, ask]
     expect(warnings.join("\n")).toMatch(/"runtime" is ignored/);
     expect(warnings.join("\n")).toMatch(/"profile"/);
     expect(warnings.join("\n")).not.toMatch(/"extensions"/);
+  });
+
+  it("legacy `domains:` and `workspace:` still load, with a warning naming the new keys", () => {
+    const file = wolf("old", "name: old\ndomains: [personal]\nworkspace: ~/Code/proj\n");
+    const { config, warnings } = loadWolfConfig(file, { home: "/h" });
+    expect(config.identity.domains).toEqual(["personal"]);
+    expect(config.capability.workspace).toBe("/h/Code/proj");
+    expect(warnings.join("\n")).toMatch(/"domains:" is a legacy name; use "workspaces:"/);
+    expect(warnings.join("\n")).toMatch(/"workspace:" \(a directory\) is a legacy name; use "cwd:"/);
+    expect(warnings.filter((w) => /unknown field/.test(w))).toEqual([]);
+  });
+
+  it("warns of a conflict when a legacy key and its new name differ, and the new key wins", () => {
+    const file = wolf("both", "name: both\ndomains: [a]\nworkspaces: [b]\nworkspace: /old\ncwd: /new\n");
+    const { config, warnings } = loadWolfConfig(file, { home: "/h" });
+    expect(config.identity.domains).toEqual(["b"]);
+    expect(config.capability.workspace).toBe("/new");
+    expect(warnings.join("\n")).toMatch(/"domains:" and "workspaces:" conflict/);
+    expect(warnings.join("\n")).toMatch(/"workspace:" and "cwd:" conflict/);
   });
 
   it("runtime: pi is rejected with a pointer to pi-durable", () => {

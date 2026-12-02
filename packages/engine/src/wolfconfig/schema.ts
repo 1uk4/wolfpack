@@ -5,11 +5,11 @@
  *
  *   id: ddkyhT              # optional, defaults to name
  *   name: howler              # required
- *   domains: [personal]     # default []
+ *   workspaces: [personal]  # workspaces this wolf reads (default []). Legacy alias: `domains:`
  *   tools: [coding]         # capability: built-in tool registry names (default ["coding"]); does NOT limit tools from `extensions`
  *   tiers:                  # capability: per-tier overrides on the models file
  *     fast: { model: claude-sonnet-5-5, thinking: low }
- *   workspace: ~/Code/x     # capability: home-thread cwd (default: the wolf's dir)
+ *   cwd: ~/Code/x           # capability: home-thread cwd (default: the wolf's dir). Legacy alias: `workspace:`
  *   plugins: [my-provider]  # provider plug-ins loaded from <WOLFPACK_HOME>/plugins/<id>/ (default none)
  *   extensions: [memory]    # extensions loaded from <den>/extensions/<name>/index.js (default none)
  *   serve:                  # all optional
@@ -78,7 +78,10 @@ const ModelTierSetting = z
 export const WolfFileSchema = z.object({
   id: z.string().min(1).optional(),
   name: z.string().min(1),
-  domains: z.array(z.string().min(1)).default([]),
+  /** Workspaces the wolf reads. */
+  workspaces: z.array(z.string().min(1)).optional(),
+  /** @deprecated legacy alias of `workspaces` (read with a warning). */
+  domains: z.array(z.string().min(1)).optional(),
   tools: z.array(z.string().min(1)).default([...DEFAULT_TOOLS]),
   tiers: z
     .object({ main: TierOverride.optional(), smart: TierOverride.optional(), fast: TierOverride.optional() })
@@ -96,6 +99,9 @@ export const WolfFileSchema = z.object({
     .optional(),
   /** The wolf's one main color: a THREAD_COLOR_KEYS key (validated by the settings store on write). Unset = automatic. */
   color: z.string().min(1).optional(),
+  /** Home-thread cwd. */
+  cwd: z.string().min(1).optional(),
+  /** @deprecated legacy alias of `cwd` (read with a warning). */
   workspace: z.string().min(1).optional(),
   extensions: z.array(z.string().min(1)).default([]),
   /** Provider plug-ins to load from the plugins folder, by folder name. A folder alone never runs. */
@@ -156,6 +162,7 @@ export const KNOWN_TOP_LEVEL_KEYS: readonly string[] = [
   "tiers",
   "models",
   "color",
+  "cwd",
   "workspace",
   "extensions",
   "plugins",

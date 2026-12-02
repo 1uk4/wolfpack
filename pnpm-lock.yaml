@@ -269,6 +269,9 @@ importers:
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../../packages/protocol
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../../packages/work
       '@xyflow/react':
         specifier: ^12.11.3
         version: 12.12.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

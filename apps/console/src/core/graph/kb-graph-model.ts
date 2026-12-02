@@ -19,6 +19,7 @@
 import { entryHref, workHref } from "../kb/kb.ts";
 import type { KbGraph, KbGraphNode, KbNodeKind } from "../kb/kb.ts";
 import { subtreeLinkLength } from "./layout.ts";
+import { isCompleteStage, isDoneStage } from "../work/stage-phase.ts";
 import { NODE_ID_PATTERN } from "./graph-persistence.ts";
 import type { GraphLayerToggles, GroupBy } from "./render-settings.ts";
 import type { GraphGroups } from "./groups.ts";
@@ -170,11 +171,6 @@ export function stageLabel(stage: string, workKind?: string): string {
 	return stage.replace(/_/g, " ");
 }
 
-/** Stages whose work no longer holds anything up. */
-const DONE_STAGES: ReadonlySet<string> = new Set(["shipped", "live", "archived"]);
-/** Past shipped: drawn as a dim filled disc. */
-const SHIPPED_STAGES: ReadonlySet<string> = new Set(["shipped", "live"]);
-
 /** The work nodes with a dependsOn prerequisite (task or feature) that is
  *  not shipped or archived. A prerequisite missing from the payload (e.g.
  *  archived work left out of the view) does not block. */
@@ -185,7 +181,7 @@ export function blockedWorkIds(graph: Pick<KbGraph, "nodes" | "edges">): Set<str
 	for (const e of graph.edges) {
 		if (e.kind !== "dependsOn") continue;
 		const dep = stageOf.get(e.target);
-		if (stageOf.has(e.source) && dep !== undefined && !DONE_STAGES.has(dep)) out.add(e.source);
+		if (stageOf.has(e.source) && dep !== undefined && !isCompleteStage(dep)) out.add(e.source);
 	}
 	return out;
 }
@@ -206,7 +202,7 @@ export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind">
 			const base = { radius: 1.15, labelGate: 1, blocked };
 			// A shipped feature is ready to graduate: a bright, larger, heavy ring (not the dim disc of a shipped task).
 			if (stage === "shipped" && node.workKind === "feature") return { ...base, radius: 1.4, shape: "ring", ring: READY_RING_WEIGHT, dim: false };
-			if (SHIPPED_STAGES.has(stage)) return { ...base, shape: "disc", ring: 0, dim: true };
+			if (isDoneStage(stage)) return { ...base, shape: "disc", ring: 0, dim: true };
 			if (stage === "in_build") return { ...base, shape: "disc", ring: 0, dim: false };
 			return { ...base, shape: "ring", ring: WORK_RING_WEIGHT[stage] ?? DEFAULT_RING_WEIGHT, dim: stage === "archived" };
 		}

@@ -31,6 +31,7 @@
 		"@streamdown/mermaid": "^1.0.2",
 		"@wolfpack/client": "*",
 		"@wolfpack/protocol": "*",
+		"@wolfpack/work": "*",
 		"@xyflow/react": "^12.11.3",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",

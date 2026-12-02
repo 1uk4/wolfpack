@@ -72,6 +72,10 @@ describe("work node style", () => {
 		const g = graph({ t1: "plan", t2: "shipped", t3: "archived", t4: "in_build", t5: "plan", f: "plan" }, [["t1", "t2"], ["t1", "t4"], ["t5", "t2"], ["t5", "t3"], ["f", "t1"]]);
 		assert.deepEqual([...blockedWorkIds(g)].sort(), ["f", "t1"]);
 	});
+	it("a live or cancelled prerequisite no longer blocks (phase-based, not stage names)", () => {
+		const g = graph({ a: "plan", b: "plan", live: "live", gone: "cancelled" }, [["a", "live"], ["b", "gone"]]);
+		assert.deepEqual([...blockedWorkIds(g)], []);
+	});
 	it("toCanvasData carries blocked on nodes and depEdges prerequisite -> dependent", () => {
 		const g = graph({ a: "plan", b: "plan" }, [["b", "a"]]);
 		const data = toCanvasData(g, { groupBy: "domain" });

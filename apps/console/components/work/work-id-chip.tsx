@@ -18,6 +18,7 @@ import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { cn } from "@/lib/utils";
+import { isDoneStage } from "@/src/core";
 import { fetchWolfThreads, fetchWolves, fetchWorkRecord, openFeatureThread, type KbResult } from "@/components/kb/kb-client";
 import { openWorkItem } from "@/components/work/work-reader-nav";
 import { useOpenView } from "@/components/viewer/viewer-context";
@@ -146,7 +147,7 @@ function shippedProgress(item: WorkRecordResponse): string | null {
 	if (item.kind !== "feature" || !item.children) return null;
 	const kids = item.stage === "archived" ? item.children : item.children.filter((c) => c.stage !== "archived");
 	if (kids.length === 0) return null;
-	return `${kids.filter((c) => c.stage === "shipped" || c.stage === "live").length}/${kids.length} shipped`;
+	return `${kids.filter((c) => isDoneStage(c.stage)).length}/${kids.length} shipped`;
 }
 
 export function WorkItemCard({

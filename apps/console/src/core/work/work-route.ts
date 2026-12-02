@@ -6,6 +6,8 @@
  * `RouteCursor` walks those steps.
  */
 
+import { isCompleteStage as isDoneStage } from "./stage-phase.ts";
+
 export interface WorkNode {
   id: string;
   kind: string;
@@ -80,7 +82,6 @@ export interface WorkRoute {
   collapsed: Record<string, string[]>;
 }
 
-const isDoneStage = (stage: string) => stage === "shipped" || stage === "live" || stage === "archived";
 
 export function computeWorkRoute(
   nodes: readonly WorkNode[], targetId: string, opts: RouteOptions = {},

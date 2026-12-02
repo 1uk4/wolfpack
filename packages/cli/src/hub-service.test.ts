@@ -5,12 +5,13 @@ import { hubServiceBackend, type ServiceDeps } from "./hub-service.js";
 function fake(platform: NodeJS.Platform, execStatus = 0, execStdout = "") {
   const files = new Map<string, string>();
   const calls: string[][] = [];
+  const dirs = new Set<string>();
   const deps: ServiceDeps = {
     platform, home: "/home/u", uid: 501, nodePath: "/opt/node/bin/node", binPath: "/opt/wolfpack/dist/bin/wolfpack.js",
     exec: (cmd, args) => { calls.push([cmd, ...args]); return { status: execStatus, stdout: execStdout }; },
-    fs: { write: (p, c) => void files.set(p, c), remove: (p) => void files.delete(p), exists: (p) => files.has(p) },
+    fs: { mkdirp: (p) => void dirs.add(p), write: (p, c) => void files.set(p, c), remove: (p) => void files.delete(p), exists: (p) => files.has(p) },
   };
-  return { deps, files, calls };
+  return { deps, files, calls, dirs };
 }
 const spec = { dataDir: "/data/hub", port: 3142 };
 
@@ -32,11 +33,27 @@ describe("hub service", () => {
     const b = hubServiceBackend(f.deps);
     b.install(spec);
     const unit = f.files.get("/home/u/.config/systemd/user/wolfpack-hub.service")!;
-    expect(unit).toContain("ExecStart=/opt/node/bin/node /opt/wolfpack/dist/bin/wolfpack.js hub serve --data-dir /data/hub --port 3142");
+    expect(unit).toContain('ExecStart="/opt/node/bin/node" "/opt/wolfpack/dist/bin/wolfpack.js" "hub" "serve" "--data-dir" "/data/hub" "--port" "3142"');
     expect(f.calls).toContainEqual(["systemctl", "--user", "enable", "wolfpack-hub.service"]);
     b.uninstall();
     expect(f.files.size).toBe(0);
     expect(f.calls).toContainEqual(["systemctl", "--user", "disable", "--now", "wolfpack-hub.service"]);
+  });
+
+  it("quotes spaces, %, $ and & in the unit and plist, and creates the launchd log dir", () => {
+    const odd = { dataDir: "/data/my hub/50%/$HOME/a&b\"q", port: 3142 };
+    const l = fake("linux");
+    l.deps.binPath = "/opt/wolf pack/bin.js";
+    hubServiceBackend(l.deps).install(odd);
+    const unit = l.files.get("/home/u/.config/systemd/user/wolfpack-hub.service")!;
+    expect(unit).toContain('"/opt/wolf pack/bin.js" "hub" "serve" "--data-dir" "/data/my hub/50%%/$$HOME/a&b\\"q" "--port" "3142"');
+    const m = fake("darwin");
+    m.deps.binPath = "/opt/wolf pack/bin.js";
+    hubServiceBackend(m.deps).install(odd);
+    const plist = [...m.files.values()][0]!;
+    expect(plist).toContain("<string>/opt/wolf pack/bin.js</string>");
+    expect(plist).toContain("<string>/data/my hub/50%/$HOME/a&amp;b\"q</string>");
+    expect(m.dirs.has("/home/u/Library/Logs/wolfpack")).toBe(true);
   });
 
   it("status maps the tool's exit to running or stopped", () => {

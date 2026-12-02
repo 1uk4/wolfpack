@@ -3,6 +3,8 @@
  * macOS: a launchd agent. Linux: a systemd user unit. Both run `<node> <installed wolfpack bin> hub serve ...`;
  * nothing points into a repo checkout. Every side effect goes through ServiceDeps so tests use fakes.
  */
+import path from "node:path";
+
 export interface ServiceDeps {
   platform: NodeJS.Platform;
   home: string;
@@ -12,7 +14,7 @@ export interface ServiceDeps {
   /** Absolute path of the installed wolfpack entry script. */
   binPath: string;
   exec: (cmd: string, args: string[]) => { status: number; stdout: string };
-  fs: { write: (path: string, content: string) => void; remove: (path: string) => void; exists: (path: string) => boolean };
+  fs: { mkdirp: (path: string) => void; write: (path: string, content: string) => void; remove: (path: string) => void; exists: (path: string) => boolean };
 }
 
 export interface ServiceSpec { dataDir: string; port: number }
@@ -34,6 +36,8 @@ export const LAUNCHD_LABEL = "com.wolfpack.hub";
 export const SYSTEMD_UNIT = "wolfpack-hub.service";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** One systemd ExecStart word: double-quoted, `\` and `"` escaped, and `%`/`$` doubled (specifier and variable expansion). */
+const systemdWord = (s: string): string => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
 const serveArgs = (d: ServiceDeps, spec: ServiceSpec): string[] => [d.nodePath, d.binPath, "hub", "serve", "--data-dir", spec.dataDir, "--port", String(spec.port)];
 
 function launchd(d: ServiceDeps): ServiceBackend {
@@ -45,6 +49,7 @@ function launchd(d: ServiceDeps): ServiceBackend {
   return {
     name: "launchd",
     install(spec) {
+      d.fs.mkdirp(path.posix.dirname(log)); // launchd does not create the log directory
       const items = serveArgs(d, spec).map((s) => `\t\t<string>${esc(s)}</string>\n`).join("");
       d.fs.write(plist, `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -107,7 +112,7 @@ Description=Wolfpack hub
 After=network-online.target
 
 [Service]
-ExecStart=${serveArgs(d, spec).join(" ")}
+ExecStart=${serveArgs(d, spec).map(systemdWord).join(" ")}
 Restart=always
 RestartSec=15
 

@@ -82,7 +82,8 @@ export function realServiceBackend(): ServiceBackend {
     nodePath: process.execPath, binPath: fileURLToPath(new URL("../bin/wolfpack.js", import.meta.url)),
     exec: (cmd, args) => { const r = spawnSync(cmd, args, { encoding: "utf8" }); return { status: r.status ?? 1, stdout: r.stdout ?? "" }; },
     fs: {
-      write: (p, c) => { mkdirSync(path.dirname(p), { recursive: true }); writeFileSync(p, c); if (process.platform === "darwin") mkdirSync(path.join(os.homedir(), "Library/Logs/wolfpack"), { recursive: true }); },
+      mkdirp: (p) => void mkdirSync(p, { recursive: true }),
+      write: (p, c) => { mkdirSync(path.dirname(p), { recursive: true }); writeFileSync(p, c); },
       remove: (p) => rmSync(p, { force: true }),
       exists: (p) => existsSync(p),
     },

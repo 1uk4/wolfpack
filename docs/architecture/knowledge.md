@@ -10,6 +10,38 @@ This page will describe the knowledge system as built: the `@wolfpack/kb` store,
 
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.
 
+## Settings
+
+Task `work-wolfpack-s6JUi4E`. The hub keeps the KB settings in `<dataDir>/kb-settings.json`: hubd's own state, next to `prefs/`, written atomically, never inside the KB store. The file holds only what the owner changed; every other value is today's tuning (`SWEEP` in `packages/engine/src/config/tuning.ts`, `SPLIT_FAT` in the kb split rules). A hand-edited file that breaks the invariants below falls back to the defaults.
+
+| Setting | Default | Notes |
+|---|---|---|
+| `curator.enabled` | on | Also `HUBD_CURATOR` (unset = on). |
+| `merge.low` | 0.69 | Top score below this: create, no model call. |
+| `merge.high` | 0.90 | At or above this with a lead of `margin`: merge, no model call. |
+| `merge.margin` | 0.03 | Lead over the runner-up that `high` needs. |
+| `merge.nearMiss` | 0.80 | A create whose nearest entry scored this or more gets a second look. |
+| `merge.candidates` | 3 | Candidates shown to the subject check. |
+| `merge.sizeLimit` | 12000 | Merge-target size guard in characters (2 x the 6000 body cap). |
+| `rebuild.auto` | off | Queue a rebuild preview when a section outgrows the split threshold. |
+| `knowledge.enabled` | on | See below. |
+
+Read-only beside them (`rules` in the view): the split rules (oversized 6000 characters, shard divisor 7500, at most 8 shards, plus the section rules) and the curator's model per tier from the model table. There is no `merge.withinBatch`: the sweep takes one contribution per tick.
+
+Routes (`packages/protocol/src/kb-settings.ts`):
+
+- `GET /v1/kb/settings`: `{settings, defaults, rules}`. Console and browser tokens.
+- `PATCH /v1/kb/settings`: a partial of the groups. Owner device only (403 `forbidden` otherwise). 400 `invalid_request` when the merged values break `low < nearMiss < high` or `margin < high`, or a number is out of range.
+- `GET /v1/kb/curation/plan`: `{curatorRuns, knowledgeEnabled, queued, next, estimate}`. `next` is the one item the next tick takes (the oldest in the lane); `estimate` is `{embeddings, modelCallsMin, modelCallsMax}`: one embedding and one produce call when the merge band decides, up to three model calls in the ask band. It lists the lane and calls no model.
+
+The curator reads the effective values at the start of every tick (`SweepTuning` on `runSweepTick`), so a PATCH applies to the next tick without a restart.
+
+**`knowledge.enabled`.** Off: `POST /v1/contributions`, work graduation and the link's `contribute` frames are refused with the typed error `knowledge_disabled` (409; over the link the ack is `internal`, which the worker keeps and retries, so topics stay on the machine). The curator does not run (`runOnce` answers `skipped`). Reads, the graph, the mirror and search keep working.
+
+**Curator on by default (deploy note).** Before F8 the hub curator ran only when `HUBD_CURATOR` was set. It is now on unless set to `0`, `off`, `false` or `no`. Hubs that never set `curator.enabled` will start curating after the update; set it explicitly (`HUBD_CURATOR=0`, or `curator.enabled` off in the KB settings) to keep it off. A hub created in code without the option stays off when it has a custom inbox or receipts lane or a wolf-side sweep lease is fresh; an explicit `enabled: true` still refuses to start then. `hubd dev` never curates.
+
+**All-local.** The curator embeds with `resolveEmbedConfig()`, which honours `WOLFPACK_EMBED_PROVIDER=onnx` and `WOLFPACK_EMBED_MODEL_DIR` (in-process ONNX, no network). An all-local machine runs the curator with local ONNX embeddings by setting those two variables; nothing switches to ONNX automatically yet.
+
 ## Library split
 
 Task `work-wolfpack-SwN5EGJ`. `packages/kb/src` has three parts: **store** (`src/store`, surface `@wolfpack/kb/store`) owns the on-disk KB: entries, sections, ledger, versions, locks, lease and the git commit. **Curate** (`src/librarian`) is the sweep pipeline; it reaches storage only through `store/index.ts` and keeps its own ops-state in `librarian/curator-state.ts`. **Read** (`src/graph`, `src/sync`, `librarian/activity.ts`) never writes storage. Old `librarian/` paths for moved modules are re-export shims. `src/store/boundary.test.ts` enforces it, with a shrinking debt list (only `librarian/domains.ts` remains) and a pinned allow list of ops-state and lane files; curate and read read entries, the domain list and the rebuild journal through store, and nothing inside imports an old-path shim. See [0004](decisions/0004-kb-store-boundary.md).

@@ -17,7 +17,7 @@ import { rebuildJournalPresent } from "../store/index.js";
 import { tryRecoverAndRender, badJournalNote } from "./rebuild-recover.js";
 import type { KbRoots, KbEvent } from "../shared/index.js";
 import type { SweepWriter } from "./sweep-writer.js";
-import { sweep, emptyResult, type SweepContext, type SweepEvent, type SweepResult } from "./sweep.js";
+import { sweep, emptyResult, type SweepContext, type SweepEvent, type SweepResult, type SweepTuning } from "./sweep.js";
 import { reorg, type ReorgResult } from "./reorg.js";
 import { countPending } from "./intake.js";
 import { readLedgerAsync, foldRegistry } from "../store/index.js";
@@ -86,6 +86,8 @@ export interface SweepTickOptions {
    * tokens every minute and diverge from a hub-mirrored KB. Default false: an empty inbox is a stat-only idle tick.
    */
   idleBacklog?: boolean;
+  /** Effective merge tuning for this tick (the hub KB settings); each absent value falls back to SWEEP. */
+  tuning?: Partial<SweepTuning>;
 }
 
 function postSweepReorgEnabled(opts: SweepTickOptions): boolean {
@@ -319,7 +321,7 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
 
   // Past the run budget plus slack the sweep is aborted (it stops at the next item boundary) and the tick waits for it to end.
   const swept = await sweepWithin(opts.outerBudgetMs ?? SWEEP.runBudgetMs + SWEEP.embedTimeoutMs * 4, { graceMs: opts.abortGraceMs ?? ABORT_GRACE_MS, repeatMs: opts.abortRepeatMs ?? ABORT_REPEAT_MS, capMs: opts.abortCapMs ?? ABORT_CAP_MS, warn: (m) => void opts.alert?.(m), onStuck: opts.onSweepStuck }, (signal) =>
-    sweep({ engine, roots, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
+    sweep({ engine, roots, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.tuning ? { tuning: opts.tuning } : {}), ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
   );
 
   // Idle (empty inbox): "ran" only when the backlog split something, so the host persists it; no reorg, compaction or timing line.

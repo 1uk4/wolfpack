@@ -13,6 +13,13 @@ const at = (score: number): number[] => [score, Math.sqrt(1 - score * score), 0]
 
 describe("mergeBand", () => {
   const r = (...scores: number[]) => scores.map((score, i) => ({ id: `e${i}`, score }));
+  it("honours thresholds passed in (the hub KB settings) and defaults to the tuning", () => {
+    const t = { mergeLow: 0.3, mergeHigh: 0.5, mergeMargin: 0.01 };
+    expect(mergeBand([{ id: "a", score: 0.6 }, { id: "b", score: 0.4 }], t)).toEqual({ kind: "merge", id: "a" });
+    expect(mergeBand([{ id: "a", score: 0.6 }, { id: "b", score: 0.4 }])).toEqual({ kind: "create" }); // below the default low .69
+    expect(mergeBand([{ id: "a", score: 0.35 }], t)).toEqual({ kind: "ask" });
+  });
+
   it("creates below LOW, merges above HIGH with a margin, asks otherwise", () => {
     expect(mergeBand([])).toEqual({ kind: "create" });
     expect(mergeBand(r(0.5, 0.4))).toEqual({ kind: "create" });

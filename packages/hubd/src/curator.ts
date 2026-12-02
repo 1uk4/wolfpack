@@ -53,6 +53,13 @@ import {
 import { contentHash, entriesDir, type KbEvent, type KbRoots } from "@wolfpack/kb/shared";
 import type { Actor, KbChange, KbCommitRequest, KbCommitResponse } from "@wolfpack/protocol";
 import type { HubEventDraft } from "./events.js";
+import type { KbSettingsValues } from "@wolfpack/protocol";
+
+/** The sweep's merge tuning from the KB settings. */
+function tuningOf(s: KbSettingsValues) {
+  const m = s.merge;
+  return { mergeLow: m.low, mergeHigh: m.high, mergeMargin: m.margin, nearMissScore: m.nearMiss, mergeCandidates: m.candidates, mergeSizeLimit: m.sizeLimit };
+}
 import { watchSweepProgress } from "./sweep-progress.js";
 import { resolveEntrySection } from "./entry-section.js";
 import { CONTRIBUTIONS_LANE } from "./layout.js";
@@ -62,8 +69,10 @@ export const DEFAULT_CURATOR_POLL_MS = 60_000;
 const DEFAULT_CLOSE_WAIT_MS = 15_000;
 
 export interface CuratorOptions {
-  /** Switch (default false = off: no lease, no timer, `runCuratorOnce` does nothing). Env HUBD_CURATOR in the hubd CLI. */
+  /** Switch (default ON since F8; `false` = off: no lease, no timer, `runCuratorOnce` does nothing). Env HUBD_CURATOR in the hubd CLI: unset = on, 0/off/false = off. */
   enabled?: boolean;
+  /** The effective KB settings, read at the start of every tick (the hub's kb-settings.json). Absent: tuning defaults, knowledge on. */
+  getSettings?: () => KbSettingsValues;
   /** Tick timer, ms (default 60000; 0 = no timer, tests call runCuratorOnce). */
   pollMs?: number;
   /** Path of a models.json (the resolved model table) for the engine. Env HUBD_CURATOR_MODELS. Default: loadModelTable()'s own lookup. */
@@ -321,7 +330,7 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
 
 export function createCurator(deps: CuratorDeps): Curator {
   const o = deps.options ?? {};
-  const enabled = o.enabled === true;
+  const enabled = o.enabled !== false;
   const pollMs = o.pollMs ?? DEFAULT_CURATOR_POLL_MS;
   let lease: LeaseHandle | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -436,6 +445,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         alert: (m) => console.warn(`[curator] ${m}`),
         onEvent,
         replaceDryRun: o.replaceDryRun !== false,
+        ...(o.getSettings ? { tuning: tuningOf(o.getSettings()) } : {}),
         ...(o.splitAbove !== undefined ? { splitAbove: o.splitAbove } : {}),
         ...(o.onSplitDue ? { onSplitDue: (domain: string, list: { id: string; count: number }[]) => void splitDue.push([domain, list]) } : {}),
       });
@@ -460,6 +470,10 @@ export function createCurator(deps: CuratorDeps): Curator {
 
   const runOnce = (): Promise<CuratorRun | undefined> => {
     if (!enabled || closing) return Promise.resolve(undefined);
+    const settings = o.getSettings?.();
+    if (settings && (!settings.knowledge.enabled || !settings.curator.enabled)) {
+      return Promise.resolve({ outcome: "skipped", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, error: settings.knowledge.enabled ? "curator.enabled is off in the KB settings" : "knowledge.enabled is off" });
+    }
     // A sweep the cap gave up on still holds the KB lock: a new tick would hit KbLockBusy, which sweep.ts turns into an empty "ran". Say so instead.
     if (stuckSince !== undefined) return Promise.resolve({ outcome: "busy", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, error: `the previous sweep is still running (stuck since ${new Date(stuckSince).toISOString()})` });
     if (inflight) return Promise.resolve({ outcome: "busy", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, error: "a tick is already running" });

@@ -213,6 +213,10 @@ export const LEGACY: Record<string, LegacyEntry> = {
   },
   // LOSSY: legacy pages decisions by its own `before` cursor; only `domain` and `limit` are forwarded, `cursor` is dropped.
   "GET /v1/kb/activity": (a) => ({ call: { method: "GET", path: "/v1/kb/activity", ...(only(a, "domain", "limit") ? { query: only(a, "domain", "limit") } : {}) } }),
+  // F8-7: the hub serves these routes itself, so the SDK talks to them directly.
+  "GET /v1/kb/settings": "direct",
+  "PATCH /v1/kb/settings": "direct",
+  "GET /v1/kb/curation/plan": "direct",
   "GET /v1/kb/domains": same("GET", "/v1/registry/domains", { response: (d) => page(pick(d, "domains").map((x) => name(String(rec(x).name)))) }),
   "GET /v1/kb/domains/:d": (a) => ({ call: { method: "GET", path: fill("/v1/registry/domains/:name", { name: a.path?.d ?? "" }), response: (d) => name(String(rec(rec(d).domain).name)) } }),
   "POST /v1/kb/admin/rebuild": same("POST", "/v1/admin/kb/rebuild/preview"),

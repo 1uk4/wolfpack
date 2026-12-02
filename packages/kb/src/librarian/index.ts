@@ -3,7 +3,7 @@
  * registry, embeddings. Runs ONLY where the librarian runs (the harness sweep timer or
  * the kb CLI, both through runSweepTick). Imports @wolfpack/engine. Never imported by the wolf client.
  */
-export { sweep, type SweepContext, type SweepResult, type SweepEvent } from "./sweep.js";
+export { sweep, type SweepContext, type SweepResult, type SweepEvent, type SweepTuning } from "./sweep.js";
 export { readLastSweep, writeLastSweep, lastSweepFile, type LastSweep } from "../shared/last-sweep.js";
 export { runSweepTick, type SweepTickOptions, type SweepTickResult } from "./tick.js";
 export { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";

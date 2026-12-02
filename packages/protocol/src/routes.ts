@@ -59,6 +59,7 @@ import { KbChangesResponseSchema, KbManifestResponseSchema, KbManifestDiffReques
 
 import * as R from "./registry.js";
 import { HubSettingsSchema } from "./hub-settings.js";
+import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "./kb-settings.js";
 import { CommandRequestSchema, CommandResponseSchema } from "./command.js";
 import { InventoryEntrySchema, InventoryReportBodySchema, MachineKeyAckBodySchema } from "./inventory.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "./wolf-settings.js";
@@ -630,6 +631,12 @@ export const ROUTES = {
   /** Accept a machine's changed key (clears the key-change flag). The body names the fingerprint being accepted: 409 when it is not the current one, 404 when the host never sent a key. */
   hubMachineKeyAck: { scope: "hub", method: "POST", path: "/v1/machines/:id/key/ack", body: MachineKeyAckBodySchema, response: { kind: "json", schema: z.object({ ok: z.literal(true) }) }, status: [200, 404, 409], error: err },
   hubSettings: { scope: "hub", method: "GET", path: "/v1/settings", response: { kind: "json", schema: HubSettingsSchema }, status: [200], error: err },
+  /** KB settings with live values and their defaults (design 09 §6). Console/browser tokens. */
+  hubKbSettings: { scope: "hub", method: "GET", path: "/v1/kb/settings", response: { kind: "json", schema: KbSettingsViewSchema }, status: [200], error: err },
+  /** Change KB settings (a partial). Owner device only (403 otherwise); 400 `invalid_request` when the result breaks low < nearMiss < high. */
+  hubKbSettingsPatch: { scope: "hub", method: "PATCH", path: "/v1/kb/settings", body: KbSettingsPatchSchema, response: { kind: "json", schema: KbSettingsViewSchema }, status: [200], error: err },
+  /** The next curator sweep: what is queued, what the next tick takes (one item) and its expected cost. Read-only, no model call. */
+  hubKbCurationPlan: { scope: "hub", method: "GET", path: "/v1/kb/curation/plan", response: { kind: "json", schema: KbCurationPlanSchema }, status: [200], error: err },
   /**
    * The KB graph built from the hub's own read-only KB copy, limited to the domains the caller may read (console/browser tokens: all; a worker
    * token: the domains its host's wolves subscribe to). Query `domain` (one domain; 403 when the token may not read it, 404 when unknown),

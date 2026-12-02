@@ -45,7 +45,7 @@ import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity 
 import { contributionsRoot, hubRoots } from "./layout.js";
 import { createRebuildService, type RebuildService } from "./kb-rebuild.js";
 import { createRebuildRequester, PreviewBusyError } from "./rebuild-requests.js";
-import { loadPlanFile } from "@wolfpack/kb/librarian";
+import { freshLeaseIn, loadPlanFile, wolfLeaseDirs } from "@wolfpack/kb/librarian";
 import { createHubHealth, createPackSummary, type HubHealth, type PackSummary } from "./health.js";
 import { createCurator, curatorEmbedderFactory, curatorEngineFactory, DEFAULT_CURATOR_POLL_MS, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
 import { createEmbeddingCache, curatedTopics, matchKb, ollamaFromEnv, unchangedItems, type OllamaConfig } from "./crawl-endpoints.js";
@@ -89,6 +89,8 @@ import { createInventory, type Inventory } from "./inventory.js";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
+import { createKbSettingsStore } from "./kb-settings.js";
+import { KbSettingsPatchSchema } from "@wolfpack/protocol";
 import { createRelay, type Relay } from "./relay.js";
 import { assertIfMatch, DOMAIN_RE, ifMatchOf, listWorkItems, readWorkRecordFor } from "./work-reads.js";
 import { handleWorkProxy, isWorkProxyPath } from "./work-proxy.js";
@@ -349,6 +351,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const inventory: Inventory = createInventory(opts.now);
   const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
   const prefs = createPrefsStore(opts.dataDir);
+  const kbSettings = createKbSettingsStore(opts.dataDir, { modelsFile: opts.curator?.modelsFile });
+  await kbSettings.load();
+  /** knowledge.enabled off: contributions and graduation are refused (design 09 §11). Reads keep working. */
+  const requireKnowledge = (what: string) => {
+    if (!kbSettings.effective().knowledge.enabled) throw new HubError("knowledge_disabled", `knowledge is off on this hub (knowledge.enabled): ${what} refused`);
+  };
   let health: HubHealth | undefined; // started inside the start try below, stopped there if startup fails
   let rebuild: RebuildService | undefined; // set with the curator below
   // Sweep autonomy: a from=current preview through the rebuild service (same path as the admin route), then a request for the owner. Never applies.
@@ -589,6 +597,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     });
     activityIngestFn = activityIngest.ingest;
     linkContrib = createLinkContributions({
+      knowledgeEnabled: () => kbSettings.effective().knowledge.enabled,
       domainsOf,
       dataDir: opts.dataDir,
       inboxRoot,
@@ -905,8 +914,22 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (!rec) throw new HubError("not_found", `work item ${params.id}`);
           return send(res, 200, rec);
         }
+        case "hubKbSettings": {
+          deviceCaller(identity);
+          return send(res, 200, kbSettings.view());
+        }
+        case "hubKbSettingsPatch": {
+          ownerCaller(identity);
+          const body = parseBody(KbSettingsPatchSchema, await readBody(req));
+          return send(res, 200, await kbSettings.patch(body));
+        }
+        case "hubKbCurationPlan": {
+          deviceCaller(identity);
+          return send(res, 200, await kbSettings.plan(inboxRoot, { curatorOn: curator?.status().enabled === true }));
+        }
         case "submitContribution": {
           const tokenActor = writeActor(req);
+          requireKnowledge("contribution");
           try {
             const submitted = await readJsonObject(req, res);
             const named = typeof submitted.json.from === "string" ? submitted.json.from : undefined;
@@ -1066,7 +1089,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             dataDir: opts.dataDir, host, port: opts.socketPath === undefined ? port : undefined, socketPath: opts.socketPath, socketMode: opts.socketMode,
             consoleUrl, inboxRoot, receiptsRoot, kbPollMs: opts.kbPollMs, kbSettleMs: opts.kbSettleMs, receiptPollMs: opts.receiptPollMs,
             eventBufferSize: opts.eventBufferSize, maxEventStreams: opts.maxEventStreams, linkContributionMaxBytes: opts.linkContributionMaxBytes,
-            curator: { enabled: false, pollMs: DEFAULT_CURATOR_POLL_MS, ...opts.curator },
+            curator: { enabled: true, pollMs: DEFAULT_CURATOR_POLL_MS, ...opts.curator },
             ollama: opts.ollama ?? ollamaFromEnv(),
           }));
         }
@@ -1176,6 +1199,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubGraduateWork": {
           const actor = writeActor(req);
+          requireKnowledge("graduation");
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
           const item = await writeWork(actor, () => graduateItem(roots, params.id));
           return send(res, 200, { item });
@@ -1202,6 +1226,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (identity?.kind === "worker") throw new HubError("request_forbidden", "only the owner can graduate a work item directly");
           ownerCaller(identity);
           const actor = writeActor(req);
+          requireKnowledge("graduation");
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
           const body = parseBody(DirectGraduateBodySchema, await readBody(req));
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
@@ -1277,7 +1302,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     }, DIGEST_REFRESH_DELAY_MS);
     digestRefreshTimer.unref();
     // After the KB writer, the bus and the link exist: a refused start (wolf lease, foreign lane) throws here and releases everything.
-    curator = createCurator({ dataDir: opts.dataDir, roots, inboxRoot, receiptsRoot, commit: (a, r) => kbWriter!.commit(a, r), exclusive: (fn) => kbWriter!.exclusive(fn), emit: (d) => { bus.emit(d); derive.onSweep(d); }, options: { now: opts.now, ...opts.curator, ...(opts.curator?.autoRebuildPreview === true ? { onSplitDue: (domain: string, list: { id: string; count: number }[]) => rebuildRequester.onSplitDue(domain, list).then(() => undefined) } : {}) } });
+    // Default ON (F8). An implicit default never throws: with a custom lane or a fresh wolf-side sweep lease it stays off (an explicit
+    // enabled:true still refuses to start, as before).
+    const ownLanes = inboxRoot === join(roots.opsRoot, "contributions") && receiptsRoot === join(roots.opsRoot, "receipts");
+    const curatorOn = opts.curator?.enabled ?? (ownLanes && !freshLeaseIn(wolfLeaseDirs(roots), "wolf"));
+    curator = createCurator({ dataDir: opts.dataDir, roots, inboxRoot, receiptsRoot, commit: (a, r) => kbWriter!.commit(a, r), exclusive: (fn) => kbWriter!.exclusive(fn), emit: (d) => { bus.emit(d); derive.onSweep(d); }, options: { now: opts.now, ...opts.curator, enabled: curatorOn, getSettings: () => kbSettings.effective(), ...(opts.curator?.onSplitDue ? {} : { onSplitDue: (domain: string, list: { id: string; count: number }[]) => (opts.curator?.autoRebuildPreview === true || kbSettings.effective().rebuild.auto ? rebuildRequester.onSplitDue(domain, list).then(() => undefined) : undefined) }) } });
     curator.start();
     kbActivity = createKbActivity({ roots, inboxRoot, receiptsRoot, curator, now: opts.now });
     rebuild = createRebuildService({

@@ -43,6 +43,8 @@ export interface LinkContributionsOptions {
   hostOf: (wolf: string) => string | undefined;
   /** The wolf's subscribed domains, if the hub knows them (undefined = no check). */
   domainsOf?: (wolf: string) => string[] | undefined;
+  /** knowledge.enabled: false = contributions are not taken (answered `internal`, which the worker keeps and retries, so topics stay on the machine). */
+  knowledgeEnabled?: () => boolean;
   /** Send a frame to a host's live link; false when it has none. */
   send: (hostId: string, frame: LinkFrame) => boolean;
   log?: (m: string) => void;
@@ -200,6 +202,7 @@ export function createLinkContributions(o: LinkContributionsOptions): LinkContri
       log(`hubd: link ${hostId}: contribution ${q(f.id)} for wolf ${q(f.wolf)} refused (not owned by this host)`);
       return reject(f.id, "foreign_wolf", `wolf ${q(f.wolf)} is not owned by host ${hostId}`);
     }
+    if (o.knowledgeEnabled && !o.knowledgeEnabled()) return reject(f.id, "internal", "knowledge is off on this hub (knowledge.enabled); the contribution stays on the machine");
     const key = `${hostId}\t${f.id}`;
     if (seen.has(key)) return { t: "contribute.ack", id: f.id, status: "duplicate" };
     const text = JSON.stringify(f.contribution);

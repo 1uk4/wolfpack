@@ -17,7 +17,7 @@ const dataDir = mkdtempSync(join(tmpdir(), "hubd-contrib-"));
 const extra: string[] = [];
 let hub: HubServer;
 beforeAll(async () => {
-  hub = await createHubServer({ dataDir });
+  hub = await createHubServer({ dataDir, curator: { enabled: false } }); // the default-on curator would add its lease file to the lane root
   const cast = await wolfCast(hub, ["fenrir", "inj", "big", "capped", "huge", "loki", "freki"]);
   creds = { operator: cast.operator, ...cast.wolves };
 });

@@ -28,7 +28,7 @@ Port 3141 is reserved by the local agent and must not be used for any of these. 
 
 - A Linux host with systemd, root access, `bash`, `curl`, `sha256sum`, GNU `tar`, Node.js 22 (the bundles run on the system `node`).
 - Optional: Tailscale, to reach the hub and console from your devices without opening ports. Without it, bind hubd to `127.0.0.1` and put your own reverse proxy with TLS in front.
-- Optional, for the hub's knowledge-base curator: an Ollama instance for embeddings and a model credential. Leave the curator off (`HUBD_CURATOR=0`) until you have both.
+- Optional, for the hub's knowledge-base curator: an Ollama instance for embeddings and a model credential. The curator is on unless you set `HUBD_CURATOR=0`: leave it off until you have both.
 
 ## 2. Get a release
 

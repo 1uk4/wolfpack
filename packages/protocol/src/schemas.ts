@@ -69,7 +69,8 @@ export const ErrorCodeSchema = z.enum([
   "too_large",
   /** Too soon to repeat this (e.g. a restart within a minute of the last start). `details.retryAfterSeconds` (a number) says when; the error is retryable. */
   "rate_limited",
-  /** The actor is authenticated but not allowed this operation (e.g. a wolf committing to the KB). */
+  /** knowledge.enabled is off on the hub: contributions and graduation are refused; reads keep working. */
+  "knowledge_disabled",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
@@ -113,6 +114,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   request_forbidden: 403,
   too_large: 413,
   rate_limited: 429,
+  knowledge_disabled: 409,
 };
 
 // ---------------------------------------------------------------- cards

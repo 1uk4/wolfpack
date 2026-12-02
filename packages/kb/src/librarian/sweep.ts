@@ -80,7 +80,20 @@ export type SweepEvent =
   | { type: "started"; pending: number }
   | { type: "item"; from: string; denTopicId: string; outcome: "create" | "merge" | "reject" | "parked"; entryId?: string; decision?: DecisionSummary };
 
+/** The merge tuning a host may override per tick (the hub's KB settings); each absent value falls back to SWEEP. */
+export interface SweepTuning {
+  mergeLow: number;
+  mergeHigh: number;
+  mergeMargin: number;
+  nearMissScore: number;
+  mergeCandidates: number;
+  /** Merge-target size limit in chars (default: the sweep's own guard, 2x BODY_CAP or KB_MAX_MERGE_TARGET_CHARS). */
+  mergeSizeLimit?: number;
+}
+
 export interface SweepContext {
+  /** Effective merge tuning (default: SWEEP). */
+  tuning?: Partial<SweepTuning>;
   engine: Engine;
   roots: KbRoots;
   /** Load current entry vectors (from cache). Injected for testability. */
@@ -207,11 +220,11 @@ export type MergeBand =
  * create; clearly the same with a clear lead over the runner-up → merge; else
  * ask the LLM. `ranked` is best first.
  */
-export function mergeBand(ranked: Array<{ id: string; score: number }>): MergeBand {
+export function mergeBand(ranked: Array<{ id: string; score: number }>, t: Pick<SweepTuning, "mergeLow" | "mergeHigh" | "mergeMargin"> = SWEEP): MergeBand {
   const top = ranked[0];
-  if (!top || top.score < SWEEP.mergeLow) return { kind: "create" };
+  if (!top || top.score < t.mergeLow) return { kind: "create" };
   const lead = top.score - (ranked[1]?.score ?? 0);
-  if (top.score >= SWEEP.mergeHigh && lead >= SWEEP.mergeMargin) return { kind: "merge", id: top.id };
+  if (top.score >= t.mergeHigh && lead >= t.mergeMargin) return { kind: "merge", id: top.id };
   return { kind: "ask" };
 }
 
@@ -532,6 +545,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   // The contribution gets the whole run budget. The merge target limit is a fixed 2x BODY_CAP (sweep-size.ts).
   const itemBudgetMs = budgetMs;
   const maxMergeTargetChars = maxMergeTargetCharsFor();
+  const tune = { ...SWEEP, ...ctx.tuning } as SweepTuning;
 
   for (const c of contributions) {
     if (ctx.signal?.aborted) {
@@ -705,7 +719,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       }
       // The size limit also keeps an oversized entry out of the candidates:
       // the merge rewrites the whole entry.
-      const sizeLimit = mergeSizeLimit(maxMergeTargetChars);
+      const sizeLimit = tune.mergeSizeLimit ?? mergeSizeLimit(maxMergeTargetChars);
       if (!targetId && !c.anchor) {
         const ranked: Array<{ id: string; score: number; title: string; summary: string }> = [];
         for (const e of entryVectors) {
@@ -724,7 +738,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           });
         }
         ranked.sort((x, y) => y.score - x.score);
-        let top = ranked.slice(0, SWEEP.mergeCandidates);
+        let top = ranked.slice(0, tune.mergeCandidates);
         routing.candidates = top.slice(0, 3).map((r) => ({ id: r.id, score: Number(r.score.toFixed(3)) }));
         // Distill's target hint is a strong prior: it leads the candidate list.
         // The subject check still decides (a hint is never a bypass).
@@ -735,7 +749,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
             const f = parseFrontmatter(tmd).fields;
             const tv = entryVectors.find((e) => e.domain === domain && e.entryId === c.target);
             const lead = { id: c.target, score: tv ? cosine(vec, tv.vector) : 0, title: String(f.title ?? c.target), summary: entrySummary(tmd) };
-            top = [lead, ...top.filter((r) => r.id !== c.target)].slice(0, SWEEP.mergeCandidates);
+            top = [lead, ...top.filter((r) => r.id !== c.target)].slice(0, tune.mergeCandidates);
             routing.candidates = top.slice(0, 3).map((r) => ({ id: r.id, score: Number(r.score.toFixed(3)) }));
             routing.targetHint = c.target;
             hinted = true;
@@ -743,7 +757,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
             routing.targetHint = `${c.target} (not found)`;
           }
         }
-        const band = hinted ? ({ kind: "ask" } as const) : mergeBand(top);
+        const band = hinted ? ({ kind: "ask" } as const) : mergeBand(top, tune);
         routing.band = hinted ? "ask (target hint)" : band.kind;
         const scores = top.map((r) => r.score.toFixed(3)).join("/");
         if (band.kind === "merge") {
@@ -763,7 +777,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           // scored high (or distill named it). One more look with both FULL
           // texts; only "different" creates.
           const near = top[0];
-          if (!targetId && near && (hinted || near.score >= SWEEP.nearMissScore)) {
+          if (!targetId && near && (hinted || near.score >= tune.nearMissScore)) {
             const nmd = readEntryMarkdown(roots, domain, near.id);
             if (nmd) {
               const second = await oracles.confirmSubject({ title, summary: c.summary, body: c.body }, { id: near.id, markdown: nmd });

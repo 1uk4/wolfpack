@@ -358,7 +358,7 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   if (socketMode !== undefined && socket === undefined) throw new Error("HUBD_SOCKET_MODE / --socket-mode needs a unix socket (HUBD_SOCKET or --socket)");
   if (socket !== undefined) assertSocketPath(socket);
   const listen = socket !== undefined ? { socketPath: socket, ...(socketMode !== undefined ? { socketMode } : {}) } : { port: args.port, host: args.host };
-  const curator = curatorFromEnv(env);
+  const curator = args.command === "dev" && !env.HUBD_CURATOR?.trim() ? { enabled: false } : curatorFromEnv(env); // dev: a snapshot never sweeps unless asked (and asking is refused below)
   const windowMax = curatorWindowMax(env); // parsed before the port is bound: a bad value must fail the start
   if (curator.enabled && args.command === "dev") throw new Error("HUBD_CURATOR is not allowed in dev mode (a snapshot must never run the sweep)");
   const hub = await createHubServer({ dataDir, ...listen, curator, consoleUrl: args.consoleUrl ?? (env.HUBD_CONSOLE_URL?.trim() ? normalizeConsoleUrl(env.HUBD_CONSOLE_URL) : undefined), inboxRoot: env.HUBD_INBOX_ROOT?.trim() || undefined, receiptsRoot: env.HUBD_RECEIPTS_ROOT?.trim() || undefined, idempotencyKeepMs: idempotencyKeepMs(env), registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves } });
@@ -433,12 +433,13 @@ export async function runCuratorWindow(tick: () => Promise<WindowTick>, max: num
 }
 
 /**
- * The hub curator's options from env (see curator.ts): HUBD_CURATOR (1/true/on; default OFF), HUBD_CURATOR_POLL_MS (default 60000,
+ * The hub curator's options from env (see curator.ts): HUBD_CURATOR (unset = ON since F8; 0/false/off/no = off), HUBD_CURATOR_POLL_MS (default 60000,
  * 0 = no timer), HUBD_CURATOR_MODELS (path of a models.json), HUBD_EMBED_URL / HUBD_EMBED_MODEL (the embedding service, passed as options; the
  * process environment is never changed).
  */
 export function curatorFromEnv(env: NodeJS.ProcessEnv): CuratorOptions {
-  const enabled = /^(1|true|on|yes)$/i.test(env.HUBD_CURATOR?.trim() ?? "");
+  const raw = env.HUBD_CURATOR?.trim() ?? "";
+  const enabled = raw === "" || /^(1|true|on|yes)$/i.test(raw); // unset = ON (F8); anything else (0, off, false, no) = off
   if (!enabled) return { enabled: false };
   const pollRaw = env.HUBD_CURATOR_POLL_MS?.trim();
   const pollMs = pollRaw ? Number(pollRaw) : DEFAULT_CURATOR_POLL_MS;

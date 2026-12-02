@@ -170,14 +170,15 @@ describe("hub curator", () => {
     expect(entryFiles(dir)).toEqual([]);
   });
 
-  it("is off by default: no lease, no tick", async () => {
-    const { hub, dir } = await start();
-    mkdirSync(lane(dir), { recursive: true });
-    writeFileSync(join(lane(dir), "t-aaaaaaaaaa.md"), "---\nfrom: alpha\nden_topic_id: t\ncontent_hash: c0de\nprev_hash: null\ndomain_hint: wp\n---\n\n# T\n\nbody\n");
-    expect(await hub.runCuratorOnce()).toBeUndefined();
-    expect(readdirSync(lane(dir)).filter((f) => f.endsWith(".md"))).toHaveLength(1);
-    expect(existsSync(leaseFile(contributionsRoot(dir)))).toBe(false);
-    expect(curatorFromEnv({})).toEqual({ enabled: false });
+  it("is on by default, off when set to false; HUBD_CURATOR unset means on", async () => {
+    const { hub, dir } = await start({ curator: { pollMs: 0, createEngine: () => engine, getEmbedder: () => embedder } });
+    expect(JSON.parse(readFileSync(leaseFile(contributionsRoot(dir)), "utf8")).owner).toBe("hub");
+    expect(await hub.runCuratorOnce()).toMatchObject({ outcome: "idle" });
+    const off = await start({ curator: { enabled: false } });
+    expect(await off.hub.runCuratorOnce()).toBeUndefined();
+    expect(existsSync(leaseFile(contributionsRoot(off.dir)))).toBe(false);
+    expect(curatorFromEnv({})).toMatchObject({ enabled: true });
+    for (const v of ["0", "off", "false"]) expect(curatorFromEnv({ HUBD_CURATOR: v })).toEqual({ enabled: false });
     expect(curatorFromEnv({ HUBD_CURATOR: "1", HUBD_CURATOR_POLL_MS: "0" })).toMatchObject({ enabled: true, pollMs: 0 });
     expect(curatorFromEnv({ HUBD_CURATOR: "1" })).toMatchObject({ pollMs: 60000 });
   });

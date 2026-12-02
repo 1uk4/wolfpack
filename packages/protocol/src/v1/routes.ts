@@ -29,6 +29,7 @@ import {
 import { ApprovalListResponseSchema, ApprovalResponseSchema } from "../work-approvals.js";
 import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../pairing.js";
 import { HubSettingsSchema } from "../hub-settings.js";
+import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "../kb-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
 import { PresenceSnapshotSchema } from "../activity.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
@@ -214,6 +215,9 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/kb/commits", { query: PageQuerySchema.extend({ domain: z.string().optional() }), response: Items(obj({ commit: Id, at: z.string(), message: z.string() })), minimal: true }),
   r("POST", "/v1/kb/match", { body: obj({ text: Id, domain: z.string().optional() }), response: obj({ matches: z.array(obj({ id: Id, score: z.number() })) }), minimal: true }),
   r("POST", "/v1/kb/search", { body: KbSearchBodySchema, response: KbSearchResponseSchema }),
+  r("GET", "/v1/kb/settings", { response: KbSettingsViewSchema }),
+  r("PATCH", "/v1/kb/settings", { body: KbSettingsPatchSchema, response: KbSettingsViewSchema, note: "Owner only (403 for any other token). 400 when the merged values break an invariant (low < nearMiss < high)." }),
+  r("GET", "/v1/kb/curation/plan", { response: KbCurationPlanSchema, note: "Read-only; no model call is made to compute it." }),
   r("GET", "/v1/kb/activity", { query: PageQuerySchema.extend({ domain: z.string().optional() }), response: KbActivityResponseSchema }),
   r("GET", "/v1/kb/domains", { query: ListQ, response: Items(NameRef), minimal: true }),
   r("GET", "/v1/kb/domains/:d", { response: NameRef, minimal: true, note: "'domains/*' in 06 §3 is the KB store only; F8 lists the sub-routes." }),

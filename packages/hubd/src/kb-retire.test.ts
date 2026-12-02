@@ -9,6 +9,7 @@ import { acquireKbWriterLock, kbLockFile } from "./kb-commits.js";
 import { kbRetire, KbRetirePartialError } from "./kb-retire.js";
 import { hubRoots } from "./layout.js";
 import { createHubServer, type HubServer } from "./server.js";
+import { kbMigrateRetired } from "./kb-migrate-retired.js";
 import { seedTokens } from "./testing/tokens.js";
 
 const tmp: string[] = [];
@@ -170,6 +171,23 @@ describe("hubd kb-retire", () => {
     } finally {
       lock.release();
     }
+  });
+
+  it("kb-migrate-retired: a dry run writes nothing, a real run indexes the old retired snapshot, and a running hub is refused", () => {
+    const f = fixture();
+    const snap = join(f.roots.kbBase, "domains", "wolfpack", "versions", "kb-wolfpack-OOOOOOO");
+    put(join(snap, "2026-10-01T10-00-00.000Z-retired.md"), entry("kb-wolfpack-OOOOOOO", "sec-wolfpack-solo"));
+    const retiredFile = join(f.roots.kbBase, "domains", "wolfpack", "retired", "kb-wolfpack-OOOOOOO.md");
+    expect(kbMigrateRetired({ dataDir: f.dataDir, dryRun: true }).map((r) => r.entryId)).toEqual(["kb-wolfpack-OOOOOOO"]);
+    expect(existsSync(retiredFile)).toBe(false);
+    const lock = acquireKbWriterLock(f.dataDir);
+    try {
+      expect(() => kbMigrateRetired({ dataDir: f.dataDir })).toThrow(/already has a writer/);
+    } finally {
+      lock.release();
+    }
+    expect(kbMigrateRetired({ dataDir: f.dataDir }).map((r) => r.written)).toEqual([true]);
+    expect(readFileSync(retiredFile, "utf-8")).toMatch(/^status: retired$/m);
   });
 
   it("parses --id (repeatable), --dry-run and --force", () => {

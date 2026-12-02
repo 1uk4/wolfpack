@@ -16,6 +16,7 @@ export const KB_COMMIT_BODY_LIMIT = 8 * 1024 * 1024;
 /** Domain and path belong together: den files only under `_den`, domain files never under it. Enforced here so every parser of a change gets it. */
 const pathOk = (c: { domain: string; path: string }) => (c.domain === KB_DEN_DOMAIN ? KB_DEN_PATH.test(c.path) : KB_COMMIT_PATH.test(c.path));
 const PATH_MSG = "path not allowed for this domain (entries/<id>.md, versions/<id>/<name>.md, _registry.md, _digest.json, INDEX.md; only domain _den takes sections/_sections.json and ledger/events.jsonl)";
+const utf8 = new TextEncoder();
 const common = { domain: z.string().min(1), path: z.string() };
 const hash = z.string().regex(KB_HASH);
 /** Caps of one append op: lines, and total bytes (each line plus its newline). */
@@ -34,7 +35,7 @@ export const KbChangeSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("delete"), ...common, contentHash: z.null(), prevHash: hash }).strict(),
   z.object({ op: z.literal("append"), domain: z.literal(KB_DEN_DOMAIN), path: z.literal(KB_LEDGER_PATH), lines: z.array(z.string().min(1).regex(/^[^\r\n]*$/, "a line has no newline")).min(1).max(KB_APPEND_MAX_LINES) })
     .strict()
-    .refine((c) => c.lines.reduce((n, l) => n + Buffer.byteLength(l) + 1, 0) <= KB_APPEND_MAX_BYTES, "append is over the size cap"),
+    .refine((c) => c.lines.reduce((n, l) => n + utf8.encode(l).length + 1, 0) <= KB_APPEND_MAX_BYTES, "append is over the size cap"),
 ]).superRefine((c, ctx) => {
   if (c.op === "append") return;
   if (!pathOk(c)) ctx.addIssue({ code: "custom", path: ["path"], message: PATH_MSG });

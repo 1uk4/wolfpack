@@ -375,7 +375,7 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   // SIGUSR2 is POSIX-only (macOS, Linux). A loopback route could replace the signal later.
   // A SIGUSR2 with no handler kills the process, so the handler must exist whenever the sender may signal: the desktop
   // supervisor's `curatorOn` (model.onnx present) and this registration (windowMax > 0 && curator.enabled) use the same inputs.
-  if (windowMax > 0 && curator.enabled) process.on("SIGUSR2", makeWindowHandler(() => hub.runCuratorOnce(), windowMax, log));
+  if (windowMax > 0 && curator.enabled !== false) process.on("SIGUSR2", makeWindowHandler(() => hub.runCuratorOnce(), windowMax, log));
   return hub;
 }
 
@@ -439,13 +439,14 @@ export async function runCuratorWindow(tick: () => Promise<WindowTick>, max: num
  */
 export function curatorFromEnv(env: NodeJS.ProcessEnv): CuratorOptions {
   const raw = env.HUBD_CURATOR?.trim() ?? "";
-  const enabled = raw === "" || /^(1|true|on|yes)$/i.test(raw); // unset = ON (F8); anything else (0, off, false, no) = off
-  if (!enabled) return { enabled: false };
+  // Unset leaves `enabled` undefined: the hub then defaults to ON, except on a library hub (custom lanes) or while a wolf sweep lease is fresh.
+  const enabled: boolean | undefined = raw === "" ? undefined : /^(1|true|on|yes)$/i.test(raw) ? true : false;
+  if (enabled === false) return { enabled: false };
   const pollRaw = env.HUBD_CURATOR_POLL_MS?.trim();
   const pollMs = pollRaw ? Number(pollRaw) : DEFAULT_CURATOR_POLL_MS;
   if (!Number.isFinite(pollMs) || pollMs < 0) throw new Error(`HUBD_CURATOR_POLL_MS must be a number of milliseconds >= 0 (got ${JSON.stringify(pollRaw)})`);
   return {
-    enabled,
+    ...(enabled === undefined ? {} : { enabled }),
     pollMs,
     ...(env.HUBD_CURATOR_MODELS?.trim() ? { modelsFile: env.HUBD_CURATOR_MODELS.trim() } : {}),
     ...(env.HUBD_EMBED_URL?.trim() ? { embedUrl: env.HUBD_EMBED_URL.trim() } : {}),

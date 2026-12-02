@@ -15,18 +15,20 @@ import type {
   ConsolidateResponseSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema,
   MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PrefResponseSchema, PresenceSnapshotSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event,
-  AbortResponseSchema, PageQuerySchema, ApprovalListResponseSchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
+  AbortResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
 import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackPatchBody, PackPutBody, UpdatesView, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody, WorkspaceShapeBody, WorkspaceUpdateBody } from "./wire.js";
 
-export interface Op<A, R> { readonly method: string; readonly path: string; readonly kind: "json" | "sse"; readonly _a?: A; readonly _r?: R }
-const op = <A, R>(method: string, path: string): Op<A, R> => ({ method, path, kind: "json" });
-const sse = <A, R>(method: string, path: string): Op<A, R> => ({ method, path, kind: "sse" });
+/** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
+export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> { readonly method: string; readonly path: string; readonly kind: K; readonly _a?: A; readonly _r?: R }
+const op = <A, R>(method: string, path: string): Op<A, R, "json"> => ({ method, path, kind: "json" });
+const sse = <A, R>(method: string, path: string): Op<A, R, "sse"> => ({ method, path, kind: "sse" });
 
 /** Output type of a zod schema (zod is not a direct dependency of the SDK, so no `z.infer`). */
 type I<S extends { _output: unknown }> = S["_output"];
 type Page<T> = PageOf<T>;
-type PQ = I<typeof PageQuerySchema>;
+/** The list query as a caller writes it: `limit` defaults to 100 on the wire, so it is optional here (the schema's output type would require it). */
+type PQ = { limit?: number; cursor?: string };
 type Id = { id: string };
 type Ok = I<typeof AbortResponseSchema>;
 
@@ -36,7 +38,7 @@ export const ops = {
   },
   identity: {
     pair: op<{ body: I<typeof PairRequestSchema> }, I<typeof PairResponseSchema>>("POST", "/v1/pair"),
-    listTokens: op<{ query?: PQ }, Page<I<typeof DeviceSchema>>>("GET", "/v1/tokens"),
+    listTokens: op<{ query?: PQ } | void, Page<I<typeof DeviceSchema>>>("GET", "/v1/tokens"),
     revokeToken: op<{ path: Id }, I<typeof RevokeDeviceResponseSchema>>("DELETE", "/v1/tokens/:id"),
     mintPairingCode: op<{ body: I<typeof MintPairingCodeRequestSchema> }, I<typeof MintPairingCodeResponseSchema>>("POST", "/v1/tokens/pairing-codes"),
   },

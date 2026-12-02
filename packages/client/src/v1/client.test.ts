@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { V1_ROUTES } from "@wolfpack/protocol";
 import { V1ClientError, createV1Client } from "../index.js";
 import { ops as V1_OPS } from "./ops.js";
@@ -27,6 +27,15 @@ function seq(...answers: [number, unknown][]): { fetch: typeof fetch; sent: Sent
 const make = (s: ReturnType<typeof stub>) => createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: s.fetch });
 
 const KEY = (r: { method: string; path: string }) => `${r.method} ${r.path}`;
+
+describe("SSE methods are typed as async generators", () => {
+  it("events.stream and threads.stream return an AsyncGenerator; JSON routes return a Promise", () => {
+    const c = createV1Client({ baseUrl: "http://hub", fetch: (async () => { throw new Error("unused"); }) as unknown as typeof fetch });
+    expectTypeOf(c.events.stream).returns.toExtend<AsyncGenerator<unknown>>();
+    expectTypeOf(c.threads.stream).returns.toExtend<AsyncGenerator<unknown>>();
+    expectTypeOf(c.wolves.list).returns.toExtend<Promise<unknown>>();
+  });
+});
 
 describe("route -> method registry", () => {
   it("every V1 route has exactly one SDK method and every method names a real route", () => {

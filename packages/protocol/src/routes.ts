@@ -59,7 +59,8 @@ import { KbChangesResponseSchema, KbManifestResponseSchema, KbManifestDiffReques
 import * as R from "./registry.js";
 import { HubSettingsSchema } from "./hub-settings.js";
 import { CommandRequestSchema, CommandResponseSchema } from "./command.js";
-import { InventoryEntrySchema, InventoryReportBodySchema, MachineKeyAckBodySchema } from "./inventory.js";
+import { MachineKeyAckBodySchema } from "./inventory.js";
+import { ConsolePresenceBodySchema, PresenceResponseSchema } from "./presence.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "./wolf-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "./prefs.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "./prompts.js";
@@ -633,10 +634,10 @@ export const ROUTES = {
   hubPatchWolf: { scope: "hub", method: "PATCH", path: "/v1/wolves/:name", body: z.record(z.string(), z.unknown()), response: { kind: "json", schema: z.object({ revision: z.number(), wolf: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
   hubDeleteWolf: { scope: "hub", method: "DELETE", path: "/v1/wolves/:name", response: { kind: "json", schema: z.object({ revision: z.number(), deleted: z.string() }) }, status: [200], error: err },
   hubRetireWolf: { scope: "hub", method: "POST", path: "/v1/wolves/:name/retire", body: z.object({ reassignTo: z.string().optional() }), response: { kind: "json", schema: z.object({ revision: z.number(), wolf: z.record(z.string(), z.unknown()), reassigned: z.array(z.string()), released: z.array(z.string()) }) }, status: [200], error: err },
-  /** The pack inventory (work-wolfpack-ZproKxi): every reporting service with its version, channel and age. Console/browser tokens only. */
-  hubInventory: { scope: "hub", method: "GET", path: "/v1/inventory", response: { kind: "json", schema: z.object({ entries: z.array(InventoryEntrySchema.extend({ ageS: z.number() })), hubMachine: z.string() }) }, status: [200], error: err },
-  /** A console's heartbeat `{entry}` (kind console only, body <= 4 KB). The row is bound to the token that wrote it (403 for another token). */
-  hubInventoryReport: { scope: "hub", method: "POST", path: "/v1/inventory/report", body: InventoryReportBodySchema, response: { kind: "json", schema: z.object({ ok: z.literal(true) }) }, status: [200], error: err },
+  /** Presence (work-wolfpack-DIN2Jsr): machines (link, last report, versions, services), wolves (state, threads with focus), consoles and hubd, from the one TTL store. Console/browser tokens only. Replaces GET /v1/inventory. */
+  hubPresence: { scope: "hub", method: "GET", path: "/v1/presence", response: { kind: "json", schema: PresenceResponseSchema }, status: [200], error: err },
+  /** A console's heartbeat `{machine, version?, channel?, uptimeS?, lagMs?}` (body <= 4 KB). The row is bound to the token that wrote it (403 for another token, 409 busy when the store is full). Replaces POST /v1/inventory/report. */
+  hubPutConsolePresence: { scope: "hub", method: "PUT", path: "/v1/presence/consoles/:id", body: ConsolePresenceBodySchema, response: { kind: "json", schema: z.object({ ok: z.literal(true) }) }, status: [200], error: err },
   /** Command channel (work-wolfpack-8jLJ4on): run one command on a connected machine and wait for its result. Console/browser tokens only. 200 = the machine answered (ok true/false), 409 = not sent (not_sent_offline / not_sent_unsupported), 504 = timeout (outcome unknown; never retry automatically). Nothing is stored; the body (key bytes) is never logged. */
   hubMachineCommand: { scope: "hub", method: "POST", path: "/v1/machines/:id/commands", body: CommandRequestSchema, response: { kind: "json", schema: CommandResponseSchema }, status: [200, 409, 504], error: err },
   /** Machine public keys (work-wolfpack-6EmU8pu): per host the hello pubkey, its fingerprint and the key-change flag. Console/browser tokens only. */

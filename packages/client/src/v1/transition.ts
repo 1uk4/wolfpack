@@ -189,12 +189,12 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // attachments (legacy uploads raw bytes per thread; no hub-level route)
   "POST /v1/attachments": unavailable("F15"),
   "GET /v1/attachments/:id": unavailable("F15"),
-  // pack and presence (F5). Legacy presence is the activity snapshot; there is no pack file or console-presence write.
+  // pack and presence (F5): served natively by hubd (presence: F5-5; the activity snapshot is GET /v1/activity/presence).
   "GET /v1/pack": unavailable("F5"),
   "PUT /v1/pack": unavailable("F5"),
   "PATCH /v1/pack": unavailable("F5"),
-  "GET /v1/presence": same("GET", "/v1/activity/presence"),
-  "PUT /v1/presence/consoles/:id": unavailable("F5", "console presence is derived from activity batches today (POST /v1/activity)"),
+  "GET /v1/presence": "direct",
+  "PUT /v1/presence/consoles/:id": "direct",
   // kb
   "GET /v1/kb/entries/:id": "direct",
   "GET /v1/kb/graph": same("GET", "/v1/kb/graph", { query: true }),

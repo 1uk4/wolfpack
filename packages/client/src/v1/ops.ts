@@ -13,7 +13,7 @@ import type {
   RestartResponseSchema, RetireWolfResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
   ConsolidateResponseSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema,
-  MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PrefResponseSchema, PresenceSnapshotSchema, PromoteBodySchema, PromoteResponseSchema,
+  MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event,
   AbortResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
@@ -111,7 +111,7 @@ export const ops = {
     patch: op<{ body: PackPatchBody }, PackDoc>("PATCH", "/v1/pack"),
   },
   presence: {
-    get: op<void, I<typeof PresenceSnapshotSchema>>("GET", "/v1/presence"),
+    get: op<void, I<typeof PresenceResponseSchema>>("GET", "/v1/presence"),
     setConsole: op<{ path: Id; body?: ConsolePresenceBody }, Ok>("PUT", "/v1/presence/consoles/:id"),
   },
   kb: {

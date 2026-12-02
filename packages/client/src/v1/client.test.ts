@@ -206,11 +206,15 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
 });
 
 describe("transition shim: the remaining systems (literal legacy payloads)", () => {
-  it("presence.get reads the legacy activity presence snapshot", async () => {
-    const snap = { v: 1, pack: "p", at: 5, wolves: [], threads: [], subagents: [], owner: [] };
+  it("presence.get and presence.setConsole call the native presence routes", async () => {
+    const snap = { machines: [], wolves: [], consoles: [], hub: { machine: "alpha", entry: { machine: "alpha", kind: "hubd", id: "hubd" } } };
     const s = stub(200, snap);
     expect(await make(s).presence.get()).toEqual(snap);
-    expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/activity/presence" });
+    expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/presence" });
+    const p = stub(200, { ok: true });
+    expect(await make(p).presence.setConsole({ path: { id: "console" }, body: { machine: "alpha", version: "0.1.2" } })).toEqual({ ok: true });
+    expect(p.sent[0]).toMatchObject({ method: "PUT", url: "http://hub/v1/presence/consoles/console" });
+    expect(JSON.parse(p.sent[0]!.body!)).toEqual({ machine: "alpha", version: "0.1.2" });
   });
 
   it("memory routes map to the legacy wolf paths; observations forward only limit", async () => {

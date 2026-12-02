@@ -88,8 +88,8 @@ import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE } from "@wolfpack/protocol";
 import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, type EventScope } from "@wolfpack/protocol";
-import { CommandRequestSchema, THREAD_COLOR_KEYS, INVENTORY_MAX_ENTRIES, INVENTORY_REPORT_MAX_BYTES, InventoryReportBodySchema, LINK_PATH, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
-import { createInventory, type Inventory } from "./inventory.js";
+import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
+import { createPresence, type Presence } from "./presence.js";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
@@ -166,6 +166,8 @@ export interface HubOptions {
   commandTimeoutMs?: number;
   /** @internal TEST-ONLY: shrink the worker-link heartbeat / dead / hello timers. */
   linkTimers?: Partial<LinkTimers>;
+  /** @internal TEST-ONLY: how often the presence store expires stale rows and fires presence.changed (ms). Default 5000. */
+  presenceSweepMs?: number;
   /** Librarian inbox root the hub delivers contributions into (`<root>/<wolf>/`). Default `<dataDir>/kb/ops/contributions`; an older deployment pointed it at a librarian's `.../librarian/inbox`. Set by the `hubd` CLI from env HUBD_INBOX_ROOT (no flag). */
   inboxRoot?: string;
   /** Librarian receipts root the hub watches (`<root>/<wolf>/*.md`). Default `<dataDir>/kb/ops/receipts`. Set by the `hubd` CLI from env HUBD_RECEIPTS_ROOT (no flag). */
@@ -350,7 +352,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   let curator: Curator | undefined;
   const DIGEST_REFRESH_DELAY_MS = 5000;
   let digestRefreshTimer: ReturnType<typeof setTimeout> | undefined;
-  const inventory: Inventory = createInventory(opts.now);
+  // The one presence store (F5-5): link reports, console PUTs and the machine/wolf liveness all read it. `bus` is created below; onChange only runs after startup.
+  const presenceStore: Presence = createPresence(opts.now, (machine) => bus.emitPresenceChanged(machine));
+  const presenceTimer = setInterval(() => presenceStore.sweep(), opts.presenceSweepMs ?? 5000);
+  presenceTimer.unref();
   const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
   const prefs = createPrefsStore(opts.dataDir);
   let health: HubHealth | undefined; // started inside the start try below, stopped there if startup fails
@@ -461,7 +466,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     writerLock.release();
     throw e;
   }
-  const liveState = createLiveState({ presence: (host) => link.presence(host) }); // the only liveness the machine and wolf routes read (F5-5 replaces its body)
+  const liveState = createLiveState(presenceStore); // the only liveness the machine and wolf routes read
   const packRoutes = createPackRoutes(registry, opts.dataDir, liveState);
   await registry.idle(); // the one-shot registry.json import / seed into pack.yaml, and the generated domains.yaml, are done before serving
   let server!: Server;
@@ -615,8 +620,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       seenMax: opts.linkSeenMax,
       faults: opts.linkFaults,
     });
-    link = createLink({ authenticate, registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries) => inventory.setHost(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES)), onHostGone: (h) => inventory.clearHost(h), onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e) => { relay.onDown(h, e); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
+    link = createLink({ authenticate, registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves), onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e) => { relay.onDown(h, e); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
     linkRef = link;
+    link.onPresence((h, p) => presenceStore.setLink(h, p === "online"));
     link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
     packSummary = createPackSummary({
       hosts: () => registry.list("hosts") as { name: string }[],
@@ -1125,9 +1131,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (mb !== null && !/^[1-9]\d{0,12}$/.test(mb)) throw new HubError("invalid_request", "maxBytes must be a positive integer");
           return send(res, 200, revisions.changesSince(params.domain, sinceRaw === null ? 0 : Number(sinceRaw), q.get("epoch") ?? undefined, mb === null ? undefined : Math.min(Number(mb), KB_COMMIT_BODY_LIMIT)));
         }
-        case "hubInventory": {
-          deviceCaller(identity);
-          return send(res, 200, { entries: inventory.list(health!.self()), hubMachine: health!.self().machine });
+        case "hubPresence": {
+          // Scope is checked once in dispatch (scope-policy ROUTE_SCOPES): presence is pack-wide for every paired scope.
+          return send(res, 200, presenceStore.snapshot(health!.self()));
         }
         case "hubGetPref": {
           const who = deviceCaller(identity);
@@ -1162,13 +1168,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const out = await commandHub.run(params.id!, body);
           return send(res, out.status, out.body);
         }
-        case "hubInventoryReport": {
+        case "hubPutConsolePresence": {
           // A heartbeat, not a ledger event: no actor, no ledger. Console/browser tokens only; the row is bound to the token.
           const caller = deviceCaller(identity);
-          const body = parseBody(InventoryReportBodySchema, await readJson(req, { maxBytes: INVENTORY_REPORT_MAX_BYTES, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          if (body.entry.kind !== "console") throw new HubError("invalid_request", "only console entries can be reported over HTTP");
-          const r = inventory.setConsole(caller.tokenId, body.entry);
-          if (r === "invalid") throw new HubError("invalid_request", "entry.machine is not a valid machine name");
+          if (!/^[A-Za-z0-9._-]{1,64}$/.test(params.id ?? "")) throw new HubError("invalid_request", "console id must be 1-64 characters of letters, digits, dot, underscore or dash");
+          const body = parseBody(ConsolePresenceBodySchema, await readJson(req, { maxBytes: PRESENCE_CONSOLE_BODY_MAX_BYTES, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          const r = presenceStore.setConsole(caller.tokenId, params.id!, body);
+          if (r === "invalid") throw new HubError("invalid_request", "machine is not a valid machine name");
           if (r === "forbidden") throw new HubError("forbidden", "this console entry belongs to another token");
           if (r === "full") throw new HubError("busy", "too many console entries");
           return send(res, 200, { ok: true });
@@ -1432,6 +1438,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       new Promise<void>((resolve) => {
         hubClosing = true;
         if (digestRefreshTimer) clearTimeout(digestRefreshTimer);
+        clearInterval(presenceTimer);
         health?.stop();
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
         revisions.stop(); // before the KB writer closes

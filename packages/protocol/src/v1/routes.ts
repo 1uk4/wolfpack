@@ -29,7 +29,7 @@ import { ApprovalListResponseSchema, ApprovalResponseSchema } from "../work-appr
 import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../pairing.js";
 import { HubSettingsSchema } from "../hub-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
-import { PresenceSnapshotSchema } from "../activity.js";
+import { ConsolePresenceBodySchema, PresenceResponseSchema } from "../presence.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
 import { RestartResponseSchema } from "../wolf-settings.js";
 import { MachineKeyAckBodySchema } from "../inventory.js";
@@ -207,8 +207,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/attachments/:id", { response: AttachmentSchema, minimal: true, note: "Bytes route; the response schema is the metadata, bytes are served as the body." }),
 
   // Presence
-  r("GET", "/v1/presence", { response: PresenceSnapshotSchema }),
-  r("PUT", "/v1/presence/consoles/:id", { body: obj({ focus: obj({ threadId: Id.nullable() }).optional() }), response: Ok, minimal: true }),
+  r("GET", "/v1/presence", { response: PresenceResponseSchema, minimal: true, note: "F5-5: machines, wolves (with thread focus), consoles and hub from the one TTL store. The activity snapshot stays at GET /v1/activity/presence until F18." }),
+  r("PUT", "/v1/presence/consoles/:id", { body: ConsolePresenceBodySchema, response: Ok, minimal: true, extra: ["busy"], note: "F5-5: not in 06 section 3, added by decision 0006. Token-bound row; busy when the store is full." }),
 
   // KB
   r("GET", "/v1/kb/entries/:id", { response: KbEntryDetailSchema }),

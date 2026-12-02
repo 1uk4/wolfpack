@@ -75,6 +75,7 @@ export function legacyEventView(ev: HubEvent): { type: string; workspace?: strin
       return { type: "kb.curated" };
     case "sweep_item":
       return { type: "kb.curated", ...ws };
+    case "presence.changed":
     case "wolf.presence":
       return { type: "presence.changed" };
     default: {
@@ -176,6 +177,10 @@ export function createEventBus(opts: EventBusOptions = {}) {
     /** Called by the KB commit path (later ticket). */
     emitKbChanged(entryIds: string[], domain?: string): void {
       emit({ type: "kb.changed", entryIds, ...(domain ? { domain } : {}) });
+    },
+    /** The presence store changed for `machine` (link up/down, wolf state or focus change, TTL expiry). Payload is minimal until F5-8. */
+    emitPresenceChanged(machine: string): void {
+      emit({ type: "presence.changed", machine });
     },
     emitWolfPresence(wolf: string, state: "online" | "offline", host?: string): void {
       emit({ type: "wolf.presence", wolf, state, ...(host ? { host } : {}) });

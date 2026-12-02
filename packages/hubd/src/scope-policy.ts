@@ -20,6 +20,8 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubListMachines: READERS,
   hubGetMachine: READERS,
   hubGetWolf: READERS,
+  hubPresence: READERS, // pack-wide for every paired scope, by design
+  hubPutConsolePresence: ["owner", "device"], // the handler keeps the tokenId binding
   hubPutPack: OWNER,
   hubPatchPack: OWNER,
   hubPatchMachine: OWNER,
@@ -36,7 +38,7 @@ export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "listWolves", "hubListWork", "hubGetWorkRecord", "submitContribution", "hubContributionReceipts", "hubContributionCheck", "hubKbMatch",
   "hubCreateWork", "hubPatchWork", "hubDeleteWork", "hubClaimWork", "hubUnclaimWork", "hubGraduateWork", "hubCreateApproval", "hubGraduateDirect",
   "hubListApprovals", "hubGetApproval", "hubApproveApproval", "hubRejectApproval", "hubKbCommit", "hubKbRemoveSection", "hubKbActivity",
-  "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList", "hubKbChanges", "hubInventory", "hubInventoryReport",
+  "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList", "hubKbChanges",
   "hubMachineCommand", "hubMachineKeys", "hubMachineKeyAck", "hubSettings", "hubKbGraph", "hubKbEntry", "hubKbManifest", "hubKbManifestDiff",
   "hubListDevices", "hubRevokeDevice", "hubGetPref", "hubPutPref", "hubMintPairingCode", "hubEvents", "hubActivityIngest", "hubActivityPresence",
   "hubActivityStats",

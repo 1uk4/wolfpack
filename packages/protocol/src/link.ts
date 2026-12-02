@@ -11,6 +11,8 @@
 import { z } from "zod";
 import { CommandKindSchema, LinkCmdResultSchema, LinkCmdSchema } from "./command.js";
 import { INVENTORY_MAX_ENTRIES, InventoryEntrySchema } from "./inventory.js";
+import { PRESENCE_MAX_WOLVES } from "./presence-limits.js";
+import { PresenceWolfReportSchema } from "./presence.js";
 
 export const LINK_PROTOCOL_VERSION = 1;
 export const LINK_PATH = "/v1/link";
@@ -103,9 +105,16 @@ export const LinkWelcomeSchema = z.object({
   grantedDomains: z.array(z.string().min(1).max(64)).max(1024).optional(),
   /** Additive: this hub accepts `report` frames. The worker sends them only when it is set, so an old hub never sees an unknown frame. */
   inventory: z.boolean().optional(),
+  /** Additive (F5-5): this hub reads `report.wolves` into its presence store. Sent together with `inventory`. */
+  presence: z.boolean().optional(),
 });
 /** Additive, worker -> hub: the services this worker's machine runs (itself and its wolfds). Replaces the host's previous report. */
-export const LinkReportSchema = z.object({ t: z.literal("report"), entries: z.array(InventoryEntrySchema).max(INVENTORY_MAX_ENTRIES) });
+export const LinkReportSchema = z.object({
+  t: z.literal("report"),
+  entries: z.array(InventoryEntrySchema).max(INVENTORY_MAX_ENTRIES),
+  /** Additive (F5-5): each wolf of this machine with its wolfd probe result and thread focus. Absent = an older worker (the hub then counts its pack wolves online by the link alone; TODO(F18) drop that). F12 owns the final frame. */
+  wolves: z.array(PresenceWolfReportSchema).max(PRESENCE_MAX_WOLVES).optional(),
+});
 /** Additive, hub -> worker: the host's granted KB domain union changed (registry edit, wolf.add accepted, retire). Replaces the previous set. */
 export const LinkGrantsSchema = z.object({ t: z.literal("grants"), domains: z.array(z.string().min(1).max(64)).max(1024) });
 export const LinkWolfAddSchema = z.object({ t: z.literal("wolf.add"), wolf: LinkWolfSchema });

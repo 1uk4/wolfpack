@@ -33,7 +33,7 @@ import {
   today,
   type DomainEntry,
 } from "../domains.js";
-import { assertNotHubMirror } from "@wolfpack/kb/shared";
+import { assertNotGeneratedDomainsYaml, assertNotHubMirror } from "@wolfpack/kb/shared";
 import { hubFromEnv, redactUrl, getDomainOnHub, scrubHub, registerDomainOnHub, removeDomainOnHub } from "../hub-registry.js";
 import { deployDomainsRegistry } from "../librarian-registry.js";
 import { c } from "../render.js";
@@ -388,7 +388,14 @@ function scaffoldDomainFolder(name: string, entry: DomainEntry): void {
   // it to validate classification). Not inside any domain folder → never
   // mirrored to wolves.
   const reg = loadRegistry();
-  fs.writeFileSync(path.join(base, "domains.yaml"), yamlStringify(reg));
+  const deployed = path.join(base, "domains.yaml");
+  try {
+    assertNotGeneratedDomainsYaml(deployed);
+  } catch (err) {
+    console.log(c.dim(`  ${err instanceof Error ? err.message : String(err)}`));
+    return;
+  }
+  fs.writeFileSync(deployed, yamlStringify(reg));
 }
 
 function domainShow(name: string | undefined): void {
@@ -467,6 +474,7 @@ async function domainRm(name: string | undefined, opts: DomainOpts): Promise<voi
   try {
     const base = kbWriteBaseDir(loadConfig());
     assertNotHubMirror(path.join(base, "domains.yaml"));
+    assertNotGeneratedDomainsYaml(path.join(base, "domains.yaml"));
     if (fs.existsSync(base)) fs.writeFileSync(path.join(base, "domains.yaml"), yamlStringify(reg));
   } catch {
     /* hub not present */

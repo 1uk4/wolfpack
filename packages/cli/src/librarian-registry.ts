@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { assertNotHubMirror } from "@wolfpack/kb/shared";
+import { assertNotGeneratedDomainsYaml, assertNotHubMirror } from "@wolfpack/kb/shared";
 import { loadConfig, getHost, kbWriteBaseDir, type CliConfig } from "./config.js";
 import { registryPath } from "./domains.js";
 import { AgentClient } from "./agent-client.js";
@@ -44,6 +44,7 @@ export async function deployDomainsRegistry(
     const dest = path.join(kbWriteBaseDir(config), "domains.yaml");
     try {
       assertNotHubMirror(dest);
+      assertNotGeneratedDomainsYaml(dest);
     } catch (err) {
       return { ok: false, note: err instanceof Error ? err.message : String(err) };
     }

@@ -1,12 +1,11 @@
 /**
  * Declared-domain registry resolution and reading: each domain's label and
- * description, as written by `wolfpack domain`. The file comes from
- * `WOLFPACK_DOMAINS_FILE`, `<kbBase>/domains.yaml`, or (label readers only) the
- * CLI's own registry; see resolveDomainsFile / resolveGateDomainsFile.
+ * description. The file comes from `WOLFPACK_DOMAINS_FILE` or `<kbBase>/domains.yaml`,
+ * which hubd generates from pack.yaml (docs/architecture/decisions/0003-generated-domains-yaml.md);
+ * see resolveDomainsFile / resolveGateDomainsFile.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { cliDomainsFile } from "@wolfpack/engine";
 import { parse as yamlParse } from "yaml";
 
 export interface DomainRegistryEntry {
@@ -37,8 +36,7 @@ export function domainsFileOverride(env: NodeJS.ProcessEnv = process.env): strin
  * Resolver for LABEL / SUBSCRIPTION readers (readDomainRegistry, listSubscribedDomains, dashboard). Order:
  *   1. `WOLFPACK_DOMAINS_FILE` (absolute; if missing: warn and return null, no fall-through)
  *   2. `<kbBase>/domains.yaml` when it exists
- *   3. `<registry dir>/domains.yaml` (the CLI's own registry, same format; see wolfpackRegistryDir) when it exists
- * Returns null when none applies. A hub mirror carries no top-level domains.yaml, hence the fallback.
+ * Returns null when none applies. There is no `~/.wolfpack` fallback: the pack is the registry.
  * The sweep gate must NOT use this: see resolveGateDomainsFile.
  */
 export function resolveDomainsFile(kbBase?: string, env: NodeJS.ProcessEnv = process.env): string | null {
@@ -52,8 +50,7 @@ export function resolveDomainsFile(kbBase?: string, env: NodeJS.ProcessEnv = pro
     const inBase = join(kbBase, "domains.yaml");
     if (existsSync(inBase)) return inBase;
   }
-  const cli = cliDomainsFile(env);
-  return existsSync(cli) ? cli : null;
+  return null;
 }
 
 /**

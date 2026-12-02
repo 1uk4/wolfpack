@@ -53,11 +53,11 @@ describe("resolveDomainsFile / fallback", () => {
     expect(resolveDomainsFile(base, { WOLFPACK_REGISTRY_DIR: home() })).toBe(join(base, "domains.yaml"));
     expect(readDomainRegistry(base, { WOLFPACK_REGISTRY_DIR: home() }).alpha?.label).toBe("Alpha");
   });
-  it("falls back to ~/.wolfpack/domains.yaml when the mirror has none", () => {
+  it("ignores ~/.wolfpack/domains.yaml: the pack is the registry", () => {
     const base = mkdtempSync(join(tmpdir(), "kb-mirror-"));
-    const h = home();
-    expect(resolveDomainsFile(base, { WOLFPACK_REGISTRY_DIR: h })).toBe(join(h, "domains.yaml"));
-    expect(readDomainRegistry(base, { WOLFPACK_REGISTRY_DIR: h }).gamma?.label).toBe("Gamma");
+    const env = { WOLFPACK_REGISTRY_DIR: home() };
+    expect(resolveDomainsFile(base, env)).toBeNull();
+    expect(readDomainRegistry(base, env)).toEqual({});
   });
   it("WOLFPACK_DOMAINS_FILE wins over both", () => {
     const f = join(mkdtempSync(join(tmpdir(), "kb-ovr-")), "d.yaml");
@@ -84,7 +84,7 @@ describe("sweep gate (readDeclaredDomains)", () => {
     const base = mkdtempSync(join(tmpdir(), "kb-mirror-"));
     const env = { WOLFPACK_REGISTRY_DIR: regDir("domains:\n  gamma: {}\n") };
     expect(readDeclaredDomains(roots(base), env)).toBeNull();
-    expect(readDomainRegistry(base, env).gamma).toBeDefined(); // label readers still fall back
+    expect(readDomainRegistry(base, env).gamma).toBeUndefined(); // label readers do not fall back either
   });
   it("reads <kbBase>/domains.yaml", () => {
     expect([...readDeclaredDomains(roots(kb()), {})!]).toEqual(["alpha"]);

@@ -12,6 +12,7 @@
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { GENERATED_DOMAINS_HEADER } from "@wolfpack/protocol";
 import { workerdConfigDir } from "@wolfpack/protocol/runtime-home";
 
 const expandHome = (p: string): string => (p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p);
@@ -99,6 +100,20 @@ export function findHubMirror(target: string, env: NodeJS.ProcessEnv = process.e
     if (up === dir) return undefined;
     dir = up;
   }
+}
+
+/**
+ * Throws if `file` is a domains.yaml hubd generated from pack.yaml (it starts with GENERATED_DOMAINS_HEADER). A missing file or a
+ * hand-written one is fine. Writers other than hubd's generator must call this before overwriting a domains.yaml.
+ */
+export function assertNotGeneratedDomainsYaml(file: string): void {
+  let head: string;
+  try {
+    head = readFileSync(file, "utf8").slice(0, GENERATED_DOMAINS_HEADER.length);
+  } catch {
+    return;
+  }
+  if (head === GENERATED_DOMAINS_HEADER) throw new Error(`refusing to overwrite ${file}: domains.yaml is generated from the hub's pack.yaml; change domains through the hub.`);
 }
 
 /** Throws if `target` is under a hub KB mirror. */

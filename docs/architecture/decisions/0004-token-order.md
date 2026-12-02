@@ -16,7 +16,7 @@ Lookup order, first hit wins:
 4. The OS keychain: `security` on macOS; `secret-tool` on Linux only when a session bus is present.
 5. A 0600 file at `$XDG_STATE_HOME/wolfpack/tokens.json`; refused if its permissions are looser.
 
-The token never goes in `wolf.yaml` or on a command line. No native module: the keychain tools are shelled out to.
+A cloud wolf's token never goes in `wolf.yaml` or on its command line (`--token` is for interactive use). No native module: the keychain tools are shelled out to.
 
 ## Consequences
 

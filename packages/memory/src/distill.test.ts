@@ -410,7 +410,7 @@ describe("distill sees the nearest existing entries", () => {
     }) as unknown as typeof fetch;
     const input = { title: "Sweep resilience", summary: "The KB sweep recovers from outages and budgets each item." };
     expect(await existingFor(roots, "wolfpack", input, { baseUrl: "http://hub", fetch: up })).toEqual([{ id: "kb-wolfpack-Hub0001", title: "Hub ranked", summary: "By vectors." }]);
-    expect(sent[0]).toMatchObject({ workspace: "wolfpack", limit: 6 });
+    expect(sent[0]).toMatchObject({ workspace: "wolfpack", limit: 6, excludeAnchored: true });
     const down = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
     const viaMirror = await existingFor(roots, "wolfpack", input, { baseUrl: "http://hub", fetch: down });
     expect(viaMirror[0].id).toBe("kb-wolfpack-AbC1234");

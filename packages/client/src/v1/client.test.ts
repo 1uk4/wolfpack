@@ -238,7 +238,7 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const c = createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: s.fetch, mirror });
     expect(await c.kb.nearest({ body: { query: "q", workspace: "w" } })).toEqual({ hits: [hit], source: "hub" });
     expect(s.sent[0]!.url).toBe("http://hub/v1/kb/search");
-    expect(JSON.parse(s.sent[0]!.body!)).toEqual({ query: "q", workspace: "w" });
+    expect(JSON.parse(s.sent[0]!.body!)).toEqual({ query: "q", workspace: "w", excludeAnchored: true });
   });
 
   it("kb.nearest falls back to the mirror when the hub is unreachable or 5xx, but not on 403 or 400", async () => {

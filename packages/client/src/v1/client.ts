@@ -15,10 +15,11 @@ export type V1Api = Api<typeof ops> & KbNearest;
  * caller injected (`V1ClientOptions.mirror`, normally `@wolfpack/kb/client`'s `mirrorSearch`), same hit shape with `source: "mirror"`.
  * Without a `mirror` there is no fallback and the hub's failure is thrown. The rule itself is `kbSearchHubFirst` in @wolfpack/protocol.
  */
+const withAnchorless = (a: { body: KbSearchBody }) => ({ body: { ...a.body, excludeAnchored: true } });
 export function withNearest<T extends { kb: { search(args: { body: KbSearchBody }, opts?: CallOptions): Promise<{ hits: KbSearchResult["hits"] }> } }>(api: T, mirror?: V1ClientOptions["mirror"]): T & KbNearest {
   const nearest = (args: { body: KbSearchBody }, o?: CallOptions): Promise<KbSearchResult> =>
     mirror
-      ? kbSearchHubFirst(() => api.kb.search(args, o) as never, () => mirror(args.body))
+      ? kbSearchHubFirst(() => api.kb.search(withAnchorless(args), o) as never, () => mirror(withAnchorless(args).body))
       : api.kb.search(args, o).then((r) => ({ hits: r.hits, source: "hub" as const }));
   Object.assign(api.kb, { nearest });
   return api as T & KbNearest;

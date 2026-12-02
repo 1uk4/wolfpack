@@ -55,7 +55,7 @@ const isAnchored = (roots: KbRoots, domain: string, id: string): boolean => {
   }
 };
 
-export function nearestEntries(roots: KbRoots, domain: string, text: string, limit = 6): NearestEntry[] {
+export function nearestEntries(roots: KbRoots, domain: string, text: string, limit = 6, includeAnchored = false): NearestEntry[] {
   const rows = readIndexRows(roots, domain);
   if (!rows.length) return [];
   const docs = rows.map((r) => [...tokens(r.title), ...tokens(r.title), ...tokens(r.summary)]);
@@ -83,7 +83,7 @@ export function nearestEntries(roots: KbRoots, domain: string, text: string, lim
   const out: NearestEntry[] = [];
   for (const r of scored) {
     if (out.length >= limit) break;
-    if (isAnchored(roots, domain, r.id)) continue;
+    if (!includeAnchored && isAnchored(roots, domain, r.id)) continue;
     out.push({ ...r, score: Number(r.score.toFixed(3)) });
   }
   return out;

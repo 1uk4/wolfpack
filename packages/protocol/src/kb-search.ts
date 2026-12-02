@@ -16,6 +16,8 @@ export const KbSearchBodySchema = z.object({
   limit: z.number().int().min(1).max(KB_SEARCH_MAX_LIMIT).default(KB_SEARCH_DEFAULT_LIMIT),
   /** Also search retired entries. Accepted and a NO-OP until F8-9 adds retired-but-searchable storage. */
   includeRetired: z.boolean().optional(),
+  /** Leave out anchored (initiative) pages. Default false: plain search returns them; `nearest` sets it. */
+  excludeAnchored: z.boolean().optional(),
 });
 export type KbSearchBody = z.input<typeof KbSearchBodySchema>;
 

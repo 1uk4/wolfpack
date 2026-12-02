@@ -24,6 +24,8 @@ export interface KbSearchRequest {
   /** One KB store; absent = every store in the mirror (the hub applies the caller's reach). */
   workspace?: string;
   limit?: number;
+  /** Leave out anchored (initiative) pages, hub or mirror. Default false. */
+  excludeAnchored?: boolean;
 }
 
 /** An answer the hub gave and the caller must see (4xx): carries the HTTP status. */
@@ -47,7 +49,7 @@ export function mirrorSearch(roots: KbRoots, req: KbSearchRequest): KbSearchHit[
     }
   }
   return workspaces
-    .flatMap((w) => nearestEntries(roots, w, req.query, limit).map((e) => ({ id: e.id, workspace: w, title: e.title, summary: e.summary, score: e.score })))
+    .flatMap((w) => nearestEntries(roots, w, req.query, limit, !req.excludeAnchored).map((e) => ({ id: e.id, workspace: w, title: e.title, summary: e.summary, score: e.score })))
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
     .slice(0, limit);
 }
@@ -57,7 +59,7 @@ async function hubSearch(hub: KbHubTarget, req: KbSearchRequest) {
   const res = await f(`${hub.baseUrl.replace(/\/+$/, "")}${KB_SEARCH_PATH}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(hub.token ? { Authorization: `Bearer ${hub.token}` } : {}) },
-    body: JSON.stringify({ query: req.query, ...(req.workspace ? { workspace: req.workspace } : {}), ...(req.limit ? { limit: req.limit } : {}) }),
+    body: JSON.stringify({ query: req.query, ...(req.workspace ? { workspace: req.workspace } : {}), ...(req.limit ? { limit: req.limit } : {}), ...(req.excludeAnchored ? { excludeAnchored: true } : {}) }),
     signal: AbortSignal.timeout(hub.timeoutMs ?? 5000),
   });
   const data: unknown = await res.json().catch(() => undefined);

@@ -1,5 +1,5 @@
 /** POST /v1/kb/search: vector ranked, scoped to what the caller may read, limit capped. Embeddings are faked at the Ollama boundary. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -28,6 +28,9 @@ beforeAll(async () => {
   seed("wolfpack", "kb-wolfpack-aaaaaaa", "Dough rest", "Resting dough overnight", "Dough needs a long rest.");
   seed("wolfpack", "kb-wolfpack-bbbbbbb", "Noodle water", "Salting noodle water", "Noodle water should be salty.");
   for (let i = 0; i < 8; i++) seed("wolfpack", `kb-wolfpack-ccccc0${i}`, `Pasta shape ${i}`, `Shape ${i}`, `A pasta shape ${i}.`);
+  seed("wolfpack", "kb-wolfpack-anchor1", "Dough initiative", "Initiative page", "Dough work.");
+  const af = join(hubRoots(dataDir).kbBase, "domains", "wolfpack", "entries", "kb-wolfpack-anchor1.md");
+  writeFileSync(af, readFileSync(af, "utf8").replace("domain: wolfpack", "domain: wolfpack\nanchor: work-wolfpack-AbC1234"));
   seed("other", "kb-other-ddddddd", "Other pizza", "Not for this wolf", "Pizza dough elsewhere.");
   hub = await createHubServer({ dataDir, ollama: { url: "http://ollama.invalid", fetch: fakeFetch, model: "m" } });
   const operator = bearer(mintOperatorToken(hub.dataDir));
@@ -49,7 +52,7 @@ describe("POST /v1/kb/search", () => {
     const out = (await res.json()) as { hits: Record<string, unknown>[]; source: string };
     expect(out.source).toBe("hub");
     expect(out.hits[0]).toEqual({ id: "kb-wolfpack-aaaaaaa", workspace: "wolfpack", title: "Dough rest", summary: "Resting dough overnight", score: expect.any(Number) });
-    expect(out.hits[0]!.score as number).toBeGreaterThan(out.hits[1]!.score as number);
+    expect(out.hits[0]!.score as number).toBeGreaterThan(out.hits[out.hits.length - 1]!.score as number);
   });
 
   it("defaults the limit to 5, honours a smaller one and refuses one above 50", async () => {
@@ -68,6 +71,13 @@ describe("POST /v1/kb/search", () => {
     expect((await search({ query: "pizza", workspace: "other" }, cast.wolves.w1)).status).toBe(403);
     const op = (await (await search({ query: "pizza dough", workspace: "other" }, cast.operator)).json()) as { hits: { workspace: string }[] };
     expect(op.hits.map((h) => h.workspace)).toEqual(["other"]);
+  });
+
+  it("returns anchored (initiative) pages unless excludeAnchored is set", async () => {
+    const ids = async (extra: object) => ((await (await search({ query: "pizza dough", workspace: "wolfpack", limit: 50, ...extra }, cast.operator)).json()) as { hits: { id: string }[] }).hits.map((h) => h.id);
+    expect(await ids({})).toContain("kb-wolfpack-anchor1");
+    expect(await ids({ excludeAnchored: true })).not.toContain("kb-wolfpack-anchor1");
+    expect(await ids({ excludeAnchored: true })).toContain("kb-wolfpack-aaaaaaa");
   });
 
   it("needs a token and accepts includeRetired as a no-op", async () => {

@@ -365,7 +365,7 @@ function citeWork(body: string, workId: string): string {
  */
 export async function existingFor(roots: KbRoots, domain: string, input: { title: string; summary: string }, hub?: KbHubTarget) {
   try {
-    const r = await kbSearch(roots, hub, { query: `${input.title}\n${input.summary}`, workspace: domain, limit: 6 });
+    const r = await kbSearch(roots, hub, { query: `${input.title}\n${input.summary}`, workspace: domain, limit: 6, excludeAnchored: true });
     return r.hits.map(({ id, title, summary }) => ({ id, title, summary }));
   } catch {
     return [];

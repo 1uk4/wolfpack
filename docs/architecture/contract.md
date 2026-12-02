@@ -22,6 +22,7 @@ Where the code deviates from those docs, the reason is recorded in `docs/archite
 | `events.ts` | `V1EventSchema`, `EventsQuerySchema`, `matchesEventFilter`, `EVENT_SCOPE_ALLOW`, `eventVisibleToScope` |
 | `permissions.ts` | `WORK_PERMISSIONS`, `WORK_ROUTE_PERMISSIONS`, `mayPerform`, `PHONE_CONSOLE_SCOPE` |
 | `routes.ts` | `V1_ROUTES`, `findV1Route`, `routeErrorStatuses` |
+| `idempotency.ts`, `revision.ts`, `outbox.ts`, `token-claims.ts` | reliability shapes (F1c); see [reliability.md](reliability.md) |
 
 `contract/conformance.ts` is the harness (below). Hub, SDK and CLI must import these; a second copy of a status table or route list is a bug.
 
@@ -114,9 +115,9 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 - `PHONE_CONSOLE_SCOPE` is `undefined` until F5 decides the phone console's scope.
 - F3 maintenance routes (export, import, rebuild status, health, ledger) are not in the table yet.
 - `if_match`: revision or body-hash ETag, decided in F7.
-- `Idempotency-Key` on batch PATCH: F1c / F4.
+- Settled in F1c: `Idempotency-Key` on batch PATCH is the same header as on POST (`IDEMPOTENCY_HEADER`, `idempotency.ts`).
 - `PatchWorkOpSchema` documents exactly one field per op but does not enforce it (an empty or multi-field op parses). The v1 batch op enforces it; the single-item PATCH should in F7.
 - Nested-schema strictness is tightened route by route in F18.
-- Event payloads (`data`) are owned by F1c.
+- Event payloads (`data`) are owned by F1c (not done in the reliability-shapes task; still open).
 - `EVENT_SCOPE_ALLOW` rows for `wolf` and `machine` need owner review.
 - Duplicate status tables remain until F18: `packages/hubd/src/work-proxy.ts`, `apps/console/src/server/pack/devices-api.ts`, `apps/console/src/server/settings/prompts-api.ts`, plus `ERROR_HTTP_STATUS` in `schemas.ts`.

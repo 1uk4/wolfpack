@@ -1,6 +1,24 @@
 /** Hub-scoped work WRITE bodies and responses (hubd). Ported from the agent Work API; see ROUTES.hubCreateWork etc. */
 import { z } from "zod";
 
+/** Record caps, in visible characters (HTML comments such as `<!-- src:… -->` id lists do not count). Hub and client share these. */
+export const RECORD_CAP_TASK = 6000;
+export const RECORD_CAP_FEATURE = 4000;
+/** Safety bound on the id comments: total comment characters may not pass this many times the text cap. */
+export const RECORD_ID_BOUND_FACTOR = 10;
+
+/** Visible length of a Record section: its text without HTML comments. */
+export function recordVisibleLength(rec: string): number {
+  return rec.replace(/<!--[\s\S]*?-->/g, "").length;
+}
+
+/** True when the Record section is over the cap for `kind`: visible text past the text cap, or id comments past the id bound. */
+export function recordOverCap(rec: string, kind: string): boolean {
+  const cap = kind === "feature" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK;
+  const visible = recordVisibleLength(rec);
+  return visible > cap || rec.length - visible > cap * RECORD_ID_BOUND_FACTOR;
+}
+
 export const WORK_KINDS = ["initiative", "feature", "task", "issue", "spike", "idea"] as const;
 
 /** The item as the write routes return it: the folded ledger state (extra fields pass through). */

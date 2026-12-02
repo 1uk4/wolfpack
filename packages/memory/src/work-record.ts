@@ -26,6 +26,7 @@
  * observations pending for the next run; an item that is archived, deleted or
  * unreachable-by-config falls back to den consolidation.
  */
+import { RECORD_CAP_FEATURE, RECORD_CAP_TASK, recordOverCap } from "@wolfpack/protocol";
 import { createHash } from "node:crypto";
 import { turnActorHeaders } from "./turn-context.js";
 import { z } from "zod";
@@ -411,8 +412,8 @@ export type AppendRecordResult =
   | { ok: false; code: "archived" | "forbidden" | "error"; message: string };
 
 /** Hub Record caps (hubd RECORD_CAP_TASK / RECORD_CAP_FEATURE). */
-export const APPEND_CAP_TASK = 6000;
-export const APPEND_CAP_FEATURE = 4000;
+export const APPEND_CAP_TASK = RECORD_CAP_TASK;
+export const APPEND_CAP_FEATURE = RECORD_CAP_FEATURE;
 
 /** Deterministic key for a batch: the item plus its sorted line ids (line text when a line has none), so a retry of the same lines replays. */
 export function appendKey(id: string, lines: RecordAppendLine[]): string {
@@ -580,7 +581,7 @@ export class InMemoryWorkRecordStore implements WorkRecordStore {
       }
       next = rl.join("\n");
     } else next = rec ? `${rec}\n${fresh.join("\n")}` : fresh.join("\n");
-    if (next.length > (it.kind === "feature" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK)) return { ok: false, code: "log_full" };
+    if (recordOverCap(next, it.kind)) return { ok: false, code: "log_full" };
     it.body = replaceRecordSection(it.body, `${RECORD_HEADING}\n\n${next}`);
     return { ok: true };
   }

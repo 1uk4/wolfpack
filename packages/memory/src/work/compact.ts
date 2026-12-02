@@ -18,6 +18,7 @@
  *
  * Never throws.
  */
+import { recordVisibleLength } from "@wolfpack/protocol";
 import { z } from "zod";
 import { WORK_COMPACT_SYSTEM, buildWorkCompactPrompt, parseWorkCompactOutput, type Engine } from "@wolfpack/engine";
 import { APPEND_CAP_FEATURE, APPEND_CAP_TASK, RECORD_HEADING, WorkApiError, extractRecord, type AppendRecordResult, type RecordAppendLine, type WorkRecordStore } from "../work-record.js";
@@ -115,7 +116,7 @@ function trim(lines: Line[], cap: number): Line[] {
     return at < 0 ? [...kept, mark] : [...kept.slice(0, at), mark, ...kept.slice(at)];
   };
   for (const { l } of order) {
-    if (render(build()).length <= limit) break;
+    if (recordVisibleLength(render(build())) <= limit) break;
     dropped.add(l);
   }
   return build();
@@ -166,7 +167,7 @@ async function compactOnce(opts: {
       next = null;
     }
     let mode: "model" | "trim" = "model";
-    if (!next || render(next).length > target) {
+    if (!next || recordVisibleLength(render(next)) > target) {
       next = trim(lines, cap);
       mode = "trim";
     }

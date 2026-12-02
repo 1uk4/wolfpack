@@ -391,7 +391,7 @@ describe("distill sees the nearest existing entries", () => {
         { slug: "other", title: "Another subject", summary: "x.", body: "## Design\nY.", target: "kb-wolfpack-NotOffered" },
       ],
     });
-    const existing = existingFor(roots, "wolfpack", { title: "Sweep resilience", summary: "The KB sweep recovers from outages and budgets each item." });
+    const existing = await existingFor(roots, "wolfpack", { title: "Sweep resilience", summary: "The KB sweep recovers from outages and budgets each item." });
     expect(existing[0].id).toBe("kb-wolfpack-AbC1234");
     const r = await distillTopic(engine, { id: "t", title: "T", summary: "s", body: "raw", domain: "wolfpack", date: "2026-10-22", existing });
     const prompt = (call.mock.calls[0] as any)[2].prompt as string;
@@ -400,10 +400,26 @@ describe("distill sees the nearest existing entries", () => {
     expect(r.outputs.map((o) => o.target)).toEqual(["kb-wolfpack-AbC1234", undefined]);
   });
 
+  it("asks the hub first and offers its hits; with the hub unreachable it offers the mirror's", async () => {
+    index([SWEEP, OTHER]);
+    const sent: unknown[] = [];
+    const hubHit = { id: "kb-wolfpack-Hub0001", workspace: "wolfpack", title: "Hub ranked", summary: "By vectors.", score: 0.9 };
+    const up = (async (_u: unknown, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return Response.json({ hits: [hubHit], source: "hub" });
+    }) as unknown as typeof fetch;
+    const input = { title: "Sweep resilience", summary: "The KB sweep recovers from outages and budgets each item." };
+    expect(await existingFor(roots, "wolfpack", input, { baseUrl: "http://hub", fetch: up })).toEqual([{ id: "kb-wolfpack-Hub0001", title: "Hub ranked", summary: "By vectors." }]);
+    expect(sent[0]).toMatchObject({ workspace: "wolfpack", limit: 6 });
+    const down = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
+    const viaMirror = await existingFor(roots, "wolfpack", input, { baseUrl: "http://hub", fetch: down });
+    expect(viaMirror[0].id).toBe("kb-wolfpack-AbC1234");
+  });
+
   it("an anchored (initiative) entry is never offered", async () => {
     index([SWEEP]);
     writeFileSync(join(roots.kbBase, "domains", "wolfpack", "entries", "kb-wolfpack-AbC1234.md"), "---\nid: kb-wolfpack-AbC1234\nanchor: work-wolfpack-AbC1234\n---\n\nbody\n");
-    expect(existingFor(roots, "wolfpack", { title: "KB sweep", summary: "sweep" })).toEqual([]);
+    expect(await existingFor(roots, "wolfpack", { title: "KB sweep", summary: "sweep" })).toEqual([]);
   });
 
   it("promote emits the target hint into the inbox contribution; no mirror means none offered", async () => {
@@ -413,7 +429,7 @@ describe("distill sees the nearest existing entries", () => {
     const f = inbox()[0];
     expect(readFileSync(join(roots.opsRoot, "inbox", WOLF, f), "utf-8")).toContain("target: kb-wolfpack-AbC1234");
     rmSync(join(roots.kbBase), { recursive: true, force: true });
-    expect(existingFor(roots, "wolfpack", { title: "x", summary: "y" })).toEqual([]);
+    expect(await existingFor(roots, "wolfpack", { title: "x", summary: "y" })).toEqual([]);
   });
 });
 

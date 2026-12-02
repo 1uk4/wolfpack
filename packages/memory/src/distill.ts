@@ -24,7 +24,8 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { atomicWrite, DISTILL_SYSTEM, DISTILL_GRADUATION, DISTILL_GRADUATION_STANDING, LlmInfraError, type Engine } from "@wolfpack/engine";
-import { isTrivialChange, isTrivialRepromote, nearestEntries, tryEmitDelta } from "@wolfpack/kb/client";
+import { isTrivialChange, isTrivialRepromote, kbSearch, tryEmitDelta, type KbHubTarget } from "@wolfpack/kb/client";
+import { hubTargetFromEnv } from "./crawl/hub.js";
 import {
   contentHash,
   deployStatusLines,
@@ -359,12 +360,13 @@ function citeWork(body: string, workId: string): string {
 }
 
 /**
- * The domain's entries nearest to the input (lexical, over INDEX.md; no
- * embedder needed on a wolf). Never throws: without a mirror there are none.
+ * The domain's entries nearest to the input: the hub's KB search first (`hub`), the mirror's lexical search (over INDEX.md; no
+ * embedder needed on a wolf) when the hub cannot be reached or none is set. Never throws: without a mirror there are none.
  */
-export function existingFor(roots: KbRoots, domain: string, input: { title: string; summary: string }) {
+export async function existingFor(roots: KbRoots, domain: string, input: { title: string; summary: string }, hub?: KbHubTarget) {
   try {
-    return nearestEntries(roots, domain, `${input.title}\n${input.summary}`, 6).map(({ id, title, summary }) => ({ id, title, summary }));
+    const r = await kbSearch(roots, hub, { query: `${input.title}\n${input.summary}`, workspace: domain, limit: 6 });
+    return r.hits.map(({ id, title, summary }) => ({ id, title, summary }));
   } catch {
     return [];
   }
@@ -508,7 +510,7 @@ export async function promoteTopics(allTopics: PromoteTopic[], opts: PromoteOpti
           domain,
           previous: rec?.slugs,
           date: today,
-          existing: existingFor(roots, domain, topic),
+          existing: await existingFor(roots, domain, topic, hubTargetFromEnv(opts.env ?? process.env)),
         });
         stats.distilled++;
         outputs = r.outputs;

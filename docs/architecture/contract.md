@@ -113,7 +113,7 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 ## Open
 
 - `PHONE_CONSOLE_SCOPE` is `undefined` until F5 decides the phone console's scope.
-- F3 maintenance routes (export, import, rebuild status, health, ledger) are not in the table yet.
+- F3 maintenance routes (export, import, rebuild status, health, ledger) are not in the table yet. Names and scope are decided in [0003](decisions/0003-hub-maintenance-routes.md); they join the table in F3-10.
 - Settled in F1c: `if_match` is the revision ETag only (`"<n>"` or `*`, parsed by `parseIfMatch`); no body-hash form.
 - `POST /v1/activity` joins the route table in F11 (14-plan); until then the outbox activity item pins that literal path (`ACTIVITY_OUTBOX_PATH`).
 - Settled in F1c: `Idempotency-Key` on batch PATCH is the same header as on POST (`IDEMPOTENCY_HEADER`, `idempotency.ts`). In the hub (F4) it goes through the same `once()` as every other work write.

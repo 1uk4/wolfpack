@@ -22,7 +22,7 @@ Task `work-wolfpack-s6JUi4E`. The hub keeps the KB settings in `<dataDir>/kb-set
 | `merge.margin` | 0.03 | Lead over the runner-up that `high` needs. |
 | `merge.nearMiss` | 0.80 | A create whose nearest entry scored this or more gets a second look. |
 | `merge.candidates` | 3 | Candidates shown to the subject check. |
-| `merge.sizeLimit` | 12000 | Merge-target size guard in characters (2 x the 6000 body cap). |
+| `merge.sizeLimit` | 12000 | Merge-target size guard in characters (2 x the 6000 body cap). A value below 6000 is accepted but makes almost nothing mergeable. |
 | `rebuild.auto` | off | Queue a rebuild preview when a section outgrows the split threshold. |
 | `knowledge.enabled` | on | See below. |
 
@@ -38,7 +38,7 @@ The curator reads the effective values at the start of every tick (`SweepTuning`
 
 **`knowledge.enabled`.** Off: `POST /v1/contributions`, work graduation and the link's `contribute` frames are refused with the typed error `knowledge_disabled` (409; over the link the ack is `internal`, which the worker keeps and retries, so topics stay on the machine). The curator does not run (`runOnce` answers `skipped`). Reads, the graph, the mirror and search keep working.
 
-**Curator on by default (deploy note).** Before F8 the hub curator ran only when `HUBD_CURATOR` was set. It is now on unless set to `0`, `off`, `false` or `no`. Hubs that never set `curator.enabled` will start curating after the update; set it explicitly (`HUBD_CURATOR=0`, or `curator.enabled` off in the KB settings) to keep it off. A hub created in code without the option stays off when it has a custom inbox or receipts lane or a wolf-side sweep lease is fresh; an explicit `enabled: true` still refuses to start then. `hubd dev` never curates.
+**Curator on by default (deploy note).** Before F8 the hub curator ran only when `HUBD_CURATOR` was set. It is now on unless set to `0`, `off`, `false` or `no`. Hubs that never set `curator.enabled` will start curating after the update; set it explicitly (`HUBD_CURATOR=0`, or `curator.enabled` off in the KB settings) to keep it off. A hub with a custom inbox or receipts lane (`HUBD_INBOX_ROOT`, `HUBD_RECEIPTS_ROOT`) stays off when the option is unset; an explicit `enabled: true` still refuses to start there. A fresh wolf-side sweep lease does not stop the start: each tick skips while it lasts (logged once). Before each tick the curator checks that the engine and the ONNX model dir are usable; if not, it skips with one warning. Timer ticks that fail with nothing processed back off (the wait doubles per failure, up to 30 minutes). `hubd dev` never curates.
 
 **All-local.** The curator embeds with `resolveEmbedConfig()`, which honours `WOLFPACK_EMBED_PROVIDER=onnx` and `WOLFPACK_EMBED_MODEL_DIR` (in-process ONNX, no network). An all-local machine runs the curator with local ONNX embeddings by setting those two variables; nothing switches to ONNX automatically yet.
 

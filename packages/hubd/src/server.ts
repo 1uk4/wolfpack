@@ -45,7 +45,7 @@ import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity 
 import { contributionsRoot, hubRoots } from "./layout.js";
 import { createRebuildService, type RebuildService } from "./kb-rebuild.js";
 import { createRebuildRequester, PreviewBusyError } from "./rebuild-requests.js";
-import { freshLeaseIn, loadPlanFile, wolfLeaseDirs } from "@wolfpack/kb/librarian";
+import { loadPlanFile } from "@wolfpack/kb/librarian";
 import { createHubHealth, createPackSummary, type HubHealth, type PackSummary } from "./health.js";
 import { createCurator, curatorEmbedderFactory, curatorEngineFactory, DEFAULT_CURATOR_POLL_MS, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
 import { createEmbeddingCache, curatedTopics, matchKb, ollamaFromEnv, unchangedItems, type OllamaConfig } from "./crawl-endpoints.js";
@@ -1304,9 +1304,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     // After the KB writer, the bus and the link exist: a refused start (wolf lease, foreign lane) throws here and releases everything.
     // Default ON (F8). An implicit default never throws: with a custom lane or a fresh wolf-side sweep lease it stays off (an explicit
     // enabled:true still refuses to start, as before).
-    const ownLanes = inboxRoot === join(roots.opsRoot, "contributions") && receiptsRoot === join(roots.opsRoot, "receipts");
-    const curatorOn = opts.curator?.enabled ?? (ownLanes && !freshLeaseIn(wolfLeaseDirs(roots), "wolf"));
-    curator = createCurator({ dataDir: opts.dataDir, roots, inboxRoot, receiptsRoot, commit: (a, r) => kbWriter!.commit(a, r), exclusive: (fn) => kbWriter!.exclusive(fn), emit: (d) => { bus.emit(d); derive.onSweep(d); }, options: { now: opts.now, ...opts.curator, enabled: curatorOn, getSettings: () => kbSettings.effective(), ...(opts.curator?.onSplitDue ? {} : { onSplitDue: (domain: string, list: { id: string; count: number }[]) => (opts.curator?.autoRebuildPreview === true || kbSettings.effective().rebuild.auto ? rebuildRequester.onSplitDue(domain, list).then(() => undefined) : undefined) }) } });
+    const ownLanes = inboxRoot === contributionsRoot(opts.dataDir) && opts.receiptsRoot === undefined;
+    const curatorOn = opts.curator?.enabled ?? ownLanes; // a fresh wolf lease does not decide it: each tick skips while the lease lasts
+    curator = createCurator({ dataDir: opts.dataDir, roots, inboxRoot, receiptsRoot, commit: (a, r) => kbWriter!.commit(a, r), exclusive: (fn) => kbWriter!.exclusive(fn), emit: (d) => { bus.emit(d); derive.onSweep(d); }, options: { now: opts.now, ...opts.curator, enabled: curatorOn, ...(opts.curator?.enabled === undefined ? { implicitStart: true } : {}), getSettings: () => kbSettings.effective(), ...(opts.curator?.onSplitDue ? {} : { onSplitDue: (domain: string, list: { id: string; count: number }[]) => (opts.curator?.autoRebuildPreview === true || kbSettings.effective().rebuild.auto ? rebuildRequester.onSplitDue(domain, list).then(() => undefined) : undefined) }) } });
     curator.start();
     kbActivity = createKbActivity({ roots, inboxRoot, receiptsRoot, curator, now: opts.now });
     rebuild = createRebuildService({

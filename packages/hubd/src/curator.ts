@@ -71,6 +71,8 @@ const DEFAULT_CLOSE_WAIT_MS = 15_000;
 export interface CuratorOptions {
   /** Switch (default ON since F8; `false` = off: no lease, no timer, `runCuratorOnce` does nothing). Env HUBD_CURATOR in the hubd CLI: unset = on, 0/off/false = off. */
   enabled?: boolean;
+  /** Set by the hub when `enabled` was not chosen (the default-on path): a fresh wolf-side lease at startup is then logged, not fatal; every tick skips while it lasts. */
+  implicitStart?: boolean;
   /** The effective KB settings, read at the start of every tick (the hub's kb-settings.json). Absent: tuning defaults, knowledge on. */
   getSettings?: () => KbSettingsValues;
   /** Tick timer, ms (default 60000; 0 = no timer, tests call runCuratorOnce). */
@@ -187,6 +189,7 @@ function defaultWarmSdk(o: CuratorOptions): (() => Promise<void>) | undefined {
 }
 
 const SDK_WARM_DELAY_MS = 2000;
+const MAX_BACKOFF_MS = 30 * 60_000;
 
 const err1 = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 300);
 
@@ -339,6 +342,9 @@ export function createCurator(deps: CuratorDeps): Curator {
   let closing = false;
   let pausedBy = 0;
   let warnedWolf = false;
+  let warnedPreflight = false;
+  let failStreak = 0; // consecutive timer ticks that failed with nothing processed
+  let backoffUntil = 0;
   let running = false;
   let last: CuratorStatus["last"];
   let stuckSince: number | undefined; // set while a sweep the outer budget aborted has not ended
@@ -356,13 +362,31 @@ export function createCurator(deps: CuratorDeps): Curator {
     const wantReceipts = join(deps.roots.opsRoot, "receipts");
     if (deps.receiptsRoot !== wantReceipts) throw new Error(`HUBD_CURATOR needs the hub's own receipts lane (${wantReceipts}); HUBD_RECEIPTS_ROOT is ${deps.receiptsRoot}`);
     const wolf = freshLeaseIn(wolfLeaseDirs(deps.roots), "wolf");
-    if (wolf) throw new Error(`HUBD_CURATOR: a wolf-side sweep holds the sweep lease (pid ${wolf.pid} on ${wolf.host}); stop it (the librarian's sweep timer / kb sweep) before turning the hub curator on`);
+    if (wolf && o.implicitStart) console.warn(`[curator] a wolf-side sweep holds the sweep lease (pid ${wolf.pid} on ${wolf.host}); ticks are skipped while it does`);
+    else if (wolf) throw new Error(`HUBD_CURATOR: a wolf-side sweep holds the sweep lease (pid ${wolf.pid} on ${wolf.host}); stop it (the librarian's sweep timer / kb sweep) before turning the hub curator on`);
     const got = acquireLease([deps.inboxRoot], "hub");
     if (!got) throw new Error("HUBD_CURATOR: could not take the sweep lease (another sweeper holds it)");
     lease = got;
   }
 
-  const runTick = async (): Promise<CuratorRun> => {
+  /**
+   * Before a tick: the engine and (for the in-process ONNX embedder) the model dir must be usable. Returns the reason when not.
+   * Injected test seams skip the check. A network embedder (ollama) is not probed: a down service shows as failed ticks, which back off.
+   */
+  const preflight = (): string | undefined => {
+    try {
+      if (!o.createEngine) curatorEngineFactory(o)();
+      if (!o.getEmbedder) {
+        const env = resolveEmbedConfig();
+        if (env.provider === "onnx" && (!env.modelDir || !existsSync(env.modelDir))) throw new Error("WOLFPACK_EMBED_PROVIDER=onnx needs WOLFPACK_EMBED_MODEL_DIR to point at the model");
+      }
+      return undefined;
+    } catch (e) {
+      return err1(e);
+    }
+  };
+
+  const runTick = async (settings: KbSettingsValues | undefined): Promise<CuratorRun> => {
     const t0 = Date.now();
     const tally = { processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0 };
     let started = false;
@@ -445,7 +469,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         alert: (m) => console.warn(`[curator] ${m}`),
         onEvent,
         replaceDryRun: o.replaceDryRun !== false,
-        ...(o.getSettings ? { tuning: tuningOf(o.getSettings()) } : {}),
+        ...(settings ? { tuning: tuningOf(settings) } : {}),
         ...(o.splitAbove !== undefined ? { splitAbove: o.splitAbove } : {}),
         ...(o.onSplitDue ? { onSplitDue: (domain: string, list: { id: string; count: number }[]) => void splitDue.push([domain, list]) } : {}),
       });
@@ -470,7 +494,7 @@ export function createCurator(deps: CuratorDeps): Curator {
 
   const runOnce = (): Promise<CuratorRun | undefined> => {
     if (!enabled || closing) return Promise.resolve(undefined);
-    const settings = o.getSettings?.();
+    const settings = o.getSettings?.(); // read once per tick and passed down
     if (settings && (!settings.knowledge.enabled || !settings.curator.enabled)) {
       return Promise.resolve({ outcome: "skipped", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, error: settings.knowledge.enabled ? "curator.enabled is off in the KB settings" : "knowledge.enabled is off" });
     }
@@ -484,7 +508,14 @@ export function createCurator(deps: CuratorDeps): Curator {
       return Promise.resolve({ outcome: "skipped", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, error: "a wolf-side sweep holds the sweep lease" });
     }
     warnedWolf = false;
-    const p = runTick().finally(() => {
+    const unavailable = preflight();
+    if (unavailable) {
+      if (!warnedPreflight) console.warn(`[curator] skipped: ${unavailable}`);
+      warnedPreflight = true;
+      return Promise.resolve({ outcome: "skipped", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, error: `model or embedder unavailable: ${unavailable}` });
+    }
+    warnedPreflight = false;
+    const p = runTick(settings).finally(() => {
       inflight = undefined;
     });
     inflight = p;
@@ -495,7 +526,17 @@ export function createCurator(deps: CuratorDeps): Curator {
     status: () => ({ enabled, running, ...(stuckSince !== undefined ? { stuckSince: new Date(stuckSince).toISOString() } : {}), ...(last ? { last } : {}) }),
     start() {
       if (!enabled || pollMs <= 0 || timer) return;
-      timer = setInterval(() => void runOnce().catch((e) => console.error("[curator] tick failed:", err1(e))), pollMs);
+      // Timer ticks back off after consecutive failures (nothing processed and an error): the wait doubles per failure, up to 30 min.
+      // A manual runOnce is never delayed.
+      timer = setInterval(() => {
+        if (Date.now() < backoffUntil) return;
+        void runOnce().then((r) => {
+          const failed = r !== undefined && r.outcome === "ran" && r.processed === 0 && r.error !== undefined;
+          if (!failed) { failStreak = 0; backoffUntil = 0; return; }
+          failStreak++;
+          backoffUntil = Date.now() + Math.min(pollMs * 2 ** failStreak, MAX_BACKOFF_MS);
+        }, (e) => console.error("[curator] tick failed:", err1(e)));
+      }, pollMs);
       timer.unref();
       try { // read-only look at the dual-write state (section lines vs entryIds); the first tick heals any disagreement
         const report = membershipReport(deps.roots);

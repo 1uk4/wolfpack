@@ -28,7 +28,7 @@ Port 3141 is reserved by the local agent and must not be used for any of these. 
 
 - A Linux host with systemd, root access, `bash`, `curl`, `sha256sum`, GNU `tar`, Node.js 22 (the bundles run on the system `node`).
 - Optional: Tailscale, to reach the hub and console from your devices without opening ports. Without it, bind hubd to `127.0.0.1` and put your own reverse proxy with TLS in front.
-- Optional, for the hub's knowledge-base curator: an Ollama instance for embeddings and a model credential. The curator is on unless you set `HUBD_CURATOR=0`: leave it off until you have both.
+- Optional, for the hub's knowledge-base curator: an Ollama instance for embeddings and a model credential. The curator is on unless you set `HUBD_CURATOR=0`. Without them it skips its ticks with one warning and keeps backing off, so the hub still runs.
 
 ## 2. Get a release
 
@@ -62,7 +62,7 @@ HUBD_DATA_DIR=/var/lib/hubd
 WOLFPACK_MACHINE=my-hub         # the card name in the console; default: the OS hostname
 HUBD_PUBLIC_URL=https://my-hub.example.ts.net/hub   # base URL phones and browsers use (pairing links)
 WOLFPACK_KB_WRITER=1            # the hub writes the knowledge base; never set this on workers
-HUBD_CURATOR=0                  # 1 turns on the KB curator (needs Ollama and a model credential)
+#HUBD_CURATOR=0                 # unset = on (needs Ollama and a model credential); 0 turns the KB curator off
 #HUBD_EMBED_URL=http://127.0.0.1:11434
 #HUBD_EMBED_MODEL=nomic-embed-text
 ```

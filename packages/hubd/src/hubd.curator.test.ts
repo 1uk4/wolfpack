@@ -177,7 +177,7 @@ describe("hub curator", () => {
     const off = await start({ curator: { enabled: false } });
     expect(await off.hub.runCuratorOnce()).toBeUndefined();
     expect(existsSync(leaseFile(contributionsRoot(off.dir)))).toBe(false);
-    expect(curatorFromEnv({})).toMatchObject({ enabled: true });
+    expect(curatorFromEnv({}).enabled).toBeUndefined(); // unset: the hub decides (on, except library hubs)
     for (const v of ["0", "off", "false"]) expect(curatorFromEnv({ HUBD_CURATOR: v })).toEqual({ enabled: false });
     expect(curatorFromEnv({ HUBD_CURATOR: "1", HUBD_CURATOR_POLL_MS: "0" })).toMatchObject({ enabled: true, pollMs: 0 });
     expect(curatorFromEnv({ HUBD_CURATOR: "1" })).toMatchObject({ pollMs: 60000 });
@@ -256,6 +256,78 @@ const wolfLease = (dir: string, o: object = {}) => {
   writeFileSync(join(dir, "kb", "ops", "inbox", ".sweep-lease"), JSON.stringify({ owner: "wolf", pid: process.pid, host: hostname(), at: new Date().toISOString(), ...o }));
 };
 const freshDir = () => { const d = mkdtempSync(join(tmpdir(), "hubd-curator-")); tmp.push(d); seedTokens(d); return d; };
+
+describe("hub curator: default-on exceptions, preflight and the settings", () => {
+  it("an implicit default stays off on a library hub (custom lanes) and never refuses to start; an explicit true still refuses", async () => {
+    const dir = freshDir();
+    const a = await createHubServer({ dataDir: dir, port: 0, inboxRoot: join(dir, "elsewhere"), curator: { pollMs: 0 } });
+    servers.push(a);
+    expect(await a.runCuratorOnce()).toBeUndefined();
+    const dir2 = freshDir();
+    const b = await createHubServer({ dataDir: dir2, port: 0, receiptsRoot: join(dir2, "elsewhere"), curator: { pollMs: 0 } });
+    servers.push(b);
+    expect(await b.runCuratorOnce()).toBeUndefined();
+    const dir3 = freshDir();
+    await expect(createHubServer({ dataDir: dir3, port: 0, inboxRoot: join(dir3, "elsewhere"), curator: curatorOpts() })).rejects.toThrow(/own contributions lane/);
+  });
+
+  it("an implicit default starts on a fresh wolf lease and skips ticks while it lasts; the choice is not frozen at startup", async () => {
+    const dir = freshDir();
+    wolfLease(dir);
+    const hub = await createHubServer({ dataDir: dir, port: 0, curator: { pollMs: 0, createEngine: () => engine, getEmbedder: () => embedder } });
+    servers.push(hub);
+    expect(await hub.runCuratorOnce()).toMatchObject({ outcome: "skipped", error: "a wolf-side sweep holds the sweep lease" });
+    rmSync(join(dir, "kb", "ops", "inbox", ".sweep-lease"));
+    expect(await hub.runCuratorOnce()).toMatchObject({ outcome: "idle" });
+  });
+
+  it("preflight: an unusable embedder skips the tick with one warning, however often it ticks", async () => {
+    const prevProvider = process.env.WOLFPACK_EMBED_PROVIDER;
+    const prevDir = process.env.WOLFPACK_EMBED_MODEL_DIR;
+    process.env.WOLFPACK_EMBED_PROVIDER = "onnx";
+    delete process.env.WOLFPACK_EMBED_MODEL_DIR;
+    const warns: string[] = [];
+    const warn = console.warn;
+    console.warn = (...a: unknown[]) => void warns.push(a.join(" "));
+    try {
+      const { hub } = await start({ curator: { pollMs: 0, createEngine: () => engine } });
+      const first = await hub.runCuratorOnce();
+      expect(first).toMatchObject({ outcome: "skipped" });
+      expect(first!.error).toContain("WOLFPACK_EMBED_MODEL_DIR");
+      await hub.runCuratorOnce();
+      expect(warns.filter((w) => w.includes("[curator] skipped"))).toHaveLength(1);
+    } finally {
+      console.warn = warn;
+      if (prevProvider === undefined) delete process.env.WOLFPACK_EMBED_PROVIDER; else process.env.WOLFPACK_EMBED_PROVIDER = prevProvider;
+      if (prevDir !== undefined) process.env.WOLFPACK_EMBED_MODEL_DIR = prevDir;
+    }
+  });
+
+  it("the running curator picks up a changed merge.high: a 0.95 match merges with no subject check at the default 0.90, and asks the model once high is 0.99", async () => {
+    const run = async (high?: number) => {
+      const calls: string[] = [];
+      const counting = { call: (step: string, ...rest: unknown[]) => { calls.push(step); return (engine as any).call(step, ...rest); }, usage: (engine as any).usage } as unknown as Engine;
+      // the first entry embeds to [1,0,0]; contribution 2 scores 0.95 against it
+      const emb = { embed: async (t: string) => (t.includes("Title 2") ? [0.95, Math.sqrt(1 - 0.95 * 0.95), 0] : [1, 0, 0]), shouldCompact: () => false, compact: () => 0 } as any;
+      const { hub, dir } = await start({ curator: { pollMs: 0, createEngine: () => counting, getEmbedder: () => emb } });
+      drop(dir, 1);
+      await hub.runCuratorOnce();
+      if (high !== undefined) {
+        const s = createTokenStore(dir);
+        const r = s.redeem(s.mintPairingCode({ kind: "console" }).code, "boss", "console");
+        s.setOwner(r.tokenId, true);
+        const p = await fetch(hub.url + "/v1/kb/settings", { method: "PATCH", headers: { Authorization: `Bearer ${r.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ merge: { high } }) });
+        expect(p.status).toBe(200);
+      }
+      calls.length = 0;
+      drop(dir, 2);
+      await hub.runCuratorOnce();
+      return calls.filter((c) => c === "matchSubject").length;
+    };
+    expect(await run()).toBe(0);
+    expect(await run(0.99)).toBeGreaterThan(0);
+  });
+});
 
 describe("hub curator: wolf lease refusals", () => {
   it("refuses a live-pid wolf lease (own pid and another live pid), accepts a stale one and a dead-pid one", async () => {

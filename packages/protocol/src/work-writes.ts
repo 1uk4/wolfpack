@@ -1,7 +1,6 @@
 /** Hub-scoped work WRITE bodies and responses (hubd). Ported from the agent Work API; see ROUTES.hubCreateWork etc. */
 import { z } from "zod";
-
-export const WORK_KINDS = ["initiative", "feature", "task", "issue", "spike", "idea"] as const;
+import { WORK_KINDS } from "@wolfpack/work";
 
 /** The item as the write routes return it: the folded ledger state (extra fields pass through). */
 export const WorkWriteItemSchema = z

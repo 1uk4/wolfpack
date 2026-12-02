@@ -21,7 +21,8 @@
  * Both live inside one `domain` (the hard boundary + the KB propagation unit).
  */
 import { z } from "zod";
-import { Stage, WorkKind } from "@wolfpack/engine";
+import { Stage } from "@wolfpack/engine";
+import { WORK_KINDS } from "@wolfpack/work";
 import { DomainId, EntryId, IsoDate, Slug } from "./knowledge.js";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -58,7 +59,7 @@ export type WorkLogEntry = z.infer<typeof WorkLogEntry>;
 export const WorkItem = z.object({
   id: WorkId,
   nodeType: z.literal("work"),
-  kind: WorkKind, // idea | initiative | feature | task | issue | spike
+  kind: z.enum(WORK_KINDS), // idea | initiative | feature | task | issue | spike
   domain: DomainId, // one of the declared domains …   (hard boundary)
   /** Horizontal grouping within the domain (marketing, analysis…). Inherits from
    *  the partOf parent at creation time; null for light work. Becomes the
@@ -125,7 +126,7 @@ export const WorkEvent = z.discriminatedUnion("type", [
     id: WorkId,
     at: z.string(),
     ...ATTR,
-    kind: WorkKind,
+    kind: z.enum(WORK_KINDS),
     domain: DomainId,
     title: z.string().min(1).max(200),
     assignee: WolfId,

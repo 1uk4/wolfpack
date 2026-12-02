@@ -32,21 +32,6 @@ export const ENTRY_KINDS = [
 ] as const;
 
 // ════════════════════════════════════════════════════════════════════════════
-// WORK KIND — the shape of a FACTORY (work) node
-// Flexible on purpose: add kinds as the factory's needs become clear.
-// ════════════════════════════════════════════════════════════════════════════
-export const WORK_KINDS = [
-  "idea", // raw proposal
-  "initiative", // a larger body of work / epic
-  "feature", // a shippable capability
-  "task", // a unit of execution
-  "issue", // a defect / problem to resolve
-  "spike", // time-boxed investigation
-] as const;
-export const WorkKind = z.enum(WORK_KINDS);
-export type WorkKind = z.infer<typeof WorkKind>;
-
-// ════════════════════════════════════════════════════════════════════════════
 // STAGE — the business pipeline for FACTORY nodes (IDEAS → … → LIVE)
 // The ORDERED list is the default pipeline; legal transitions live in
 // factory config (so different projects can diverge). Editable here.

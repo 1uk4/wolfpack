@@ -645,6 +645,9 @@ importers:
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
       yaml:
         specifier: ^2.6.0
         version: 2.9.1
@@ -696,6 +699,9 @@ importers:
 
   packages/protocol:
     dependencies:
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
       zod:
         specifier: ^4.6.7
         version: 4.6.7

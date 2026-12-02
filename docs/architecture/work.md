@@ -20,7 +20,9 @@ To be written as built (F1a-2, F1a-3, F1a-4): the exported types, the default st
 
 Each stage maps to one of six fixed phases: `open`, `ready`, `active`, `waiting`, `done`, `closed`. Code reads roles and phases, never stage names.
 
-To be written as built (F1a-2): the default stage-to-phase map, including `blocked` (waiting) and `cancelled` (closed), and how archived and graduated are flags rather than stages.
+Archived is a flag, not a stage: `Stage` in `@wolfpack/work` has no `archived` member, and `WorkItem.archived?: boolean` (absent = not archived) hides an item from boards without completing it. The kb item schema has the same optional `archived` field, and kb's `isHidden(item)` is true for the flag or the legacy `archived` stage. `isComplete` ignores the flag. Graduated is already a field (`graduated`), not a stage.
+
+To be written as built (F1a-2): the default stage-to-phase map, including `blocked` (waiting) and `cancelled` (closed).
 
 ## Done helper
 
@@ -39,5 +41,5 @@ To be written as built (F1a-3, F1a-5, F1a-6): every package that imports the voc
 
 To be written as built. Expected at least:
 
-- Archived is a stage in the stored data today; the kb schema keeps accepting it until F6 migrates the data.
-- Graduation archives through a stage operation today.
+- Archived is a stage in the stored data today; the kb schema keeps accepting it (and `STAGE_ORDER`/`COMPLETE_STAGES` still list it) until F6 migrates the data.
+- Graduation archives through a stage operation today: `packages/hubd/src/work-approvals.ts:80` (direct path) and `:183` (queued path) apply `{ op: "stage", to: "archived" }`, and the guards at `:109-110`, `:128-131`, `:162-167`, `:220` read `item.stage === "archived"` rather than the flag.

@@ -20,6 +20,8 @@ export interface WorkItem {
   blocks: string[];
   container: boolean;
   standing: boolean;
+  /** Hidden from boards. A flag, not a stage; absent = not archived. */
+  archived?: boolean;
   created: string;
   updated: string;
 }

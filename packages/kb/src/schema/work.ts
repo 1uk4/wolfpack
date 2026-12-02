@@ -80,6 +80,9 @@ export const WorkItem = z.object({
   /** Date it graduated into the KB, or null. Work never stores a KB entry id:
    *  the Factory publishes into the KB but nothing links the two. */
   graduated: IsoDate.nullable().default(null),
+  /** Hidden from boards. A flag, not a stage; absent = not archived. The legacy
+   *  `archived` stage still parses until F6 migrates stored data. */
+  archived: z.boolean().optional(),
   /** A holding container (the per-domain Inbox): never ships or graduates. */
   container: z.boolean().default(false),
   /** Initiative that never completes (e.g. Releases, which gains a new sprint
@@ -339,6 +342,11 @@ export const COMPLETE_STAGES: readonly Stage[] = ["shipped", "live", "archived"]
 /** True once a work item has shipped (or gone further). */
 export function isComplete(item: Pick<WorkItem, "stage">): boolean {
   return COMPLETE_STAGES.includes(item.stage);
+}
+
+/** Hidden from boards: the archived flag, or the legacy `archived` stage. Not the same as complete. */
+export function isHidden(item: Pick<WorkItem, "stage" | "archived">): boolean {
+  return item.archived === true || item.stage === "archived";
 }
 
 /**

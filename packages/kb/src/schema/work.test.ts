@@ -7,6 +7,8 @@ import {
   parseWorkEvent,
   assertAdvanceable,
   isComplete,
+  isHidden,
+  WorkItem as WorkItemSchema,
   placementError,
   isBindable,
   type WorkEvent,
@@ -173,6 +175,24 @@ describe("isComplete", () => {
     const at = (stage: string) => isComplete({ stage } as Pick<WorkItem, "stage">);
     expect(["shipped", "live", "archived"].map(at)).toEqual([true, true, true]);
     expect(["idea", "plan", "feasibility", "approved", "in_build"].map(at)).toEqual([false, false, false, false, false]);
+  });
+});
+
+describe("archived flag", () => {
+  const base = {
+    id: "work-wp-aaaaaaa", nodeType: "work", kind: "task", domain: "wp", title: "T", stage: "in_build",
+    assignee: "wolf-a", created: "2026-01-01", updated: "2026-01-01",
+  };
+  it("is hidden but not complete, and the legacy archived stage still parses and stays hidden", () => {
+    const flagged = WorkItemSchema.parse({ ...base, archived: true });
+    expect(flagged.archived).toBe(true);
+    expect(isHidden(flagged)).toBe(true);
+    expect(isComplete(flagged)).toBe(false);
+    const plain = WorkItemSchema.parse(base);
+    expect(plain.archived).toBeUndefined();
+    expect(isHidden(plain)).toBe(false);
+    const legacy = WorkItemSchema.parse({ ...base, stage: "archived" });
+    expect(isHidden(legacy)).toBe(true);
   });
 });
 

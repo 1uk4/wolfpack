@@ -12,7 +12,7 @@ describe("phases", () => {
     expect(isDone("cancelled")).toBe(false);
   });
   it("has no archived default stage and a phase for every stage", () => {
-    expect(STAGES as readonly string[]).not.toContain("archived");
+    expect(STAGES.filter((s) => s.startsWith("archiv"))).toEqual([]);
     for (const s of STAGES) expect(DEFAULT_STAGE_PHASES[s]).toBeDefined();
   });
   it("counts a custom stage in the closed phase as complete", () => {

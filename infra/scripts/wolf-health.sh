@@ -104,7 +104,7 @@ discover_wolves() {   # -> "unit<TAB>name" per line
 discover_support() {  # infra that competes with the wolves for the same 2 vCPU
   systemctl list-units --type=service --state=active --no-legend --plain 2>/dev/null \
   | awk '{print $1}' \
-  | grep -E '^(wolfpack-cc|syncthing@|tailscaled)' | sort -u
+  | grep -E '^(wolfpack-cc|tailscaled)' | sort -u
 }
 
 # ---- per-unit sampling -----------------------------------------------------

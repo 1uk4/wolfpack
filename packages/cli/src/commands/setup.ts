@@ -22,14 +22,54 @@ import {
   kbWriteBaseDir,
   librarianDir,
   localWolfDir,
+  localHostDir,
+  type HostEntry,
   type CliConfig,
 } from "../config.js";
-import { gatherWolves } from "../mesh-reconcile.js";
+import { parse as yamlParse } from "yaml";
+import { AgentClient } from "../agent-client.js";
 import { provisionKbEngine } from "../deployer.js";
 import { installLocalLibrarian } from "../local-librarian.js";
 import { wolfAdd } from "./wolf-add.js";
 import { c } from "../render.js";
 import { prompt, select, confirm } from "../prompts.js";
+
+interface PackWolf { id: string; name: string; host: string; role: "librarian" | "wolf" }
+
+const roleOf = (exts: string[] | undefined): PackWolf["role"] => (exts?.includes("kb") ? "librarian" : "wolf");
+
+/** Wolves on this machine (from each wolf.yaml) and on every registered host (via the agent). */
+async function gatherWolves(config: CliConfig): Promise<PackWolf[]> {
+  const out: PackWolf[] = [];
+  const root = localHostDir(config);
+  if (fs.existsSync(root)) {
+    for (const d of fs.readdirSync(root, { withFileTypes: true })) {
+      const p = path.join(root, d.name, "wolf.yaml");
+      if (!d.isDirectory() || !fs.existsSync(p)) continue;
+      try {
+        const w = yamlParse(fs.readFileSync(p, "utf8")) as { id: string; name: string; extensions?: string[] };
+        out.push({ id: w.id, name: w.name, host: "local", role: roleOf(w.extensions) });
+      } catch { /* skip */ }
+    }
+  }
+  for (const [name, host] of Object.entries(config.hosts) as [string, HostEntry][]) {
+    try {
+      const client = new AgentClient(host);
+      const { wolves } = (await client.listWolves()) as { wolves: Array<{ id: string; name: string }> };
+      for (const w of wolves) {
+        try {
+          const s = (await client.wolfStatus(w.id)) as { bundle?: { extensions?: Array<{ key: string }> } };
+          out.push({ id: w.id, name: w.name, host: name, role: roleOf(s.bundle?.extensions?.map((e) => e.key)) });
+        } catch {
+          out.push({ id: w.id, name: w.name, host: name, role: "wolf" });
+        }
+      }
+    } catch (err) {
+      console.error(c.yellow(`  ! Could not reach ${name}: ${err instanceof Error ? err.message : err}`));
+    }
+  }
+  return out;
+}
 
 export async function setupCmd(opts: { yes?: boolean }): Promise<void> {
   console.log(c.bold("\n🐺 Wolfpack setup — hub + librarian\n"));

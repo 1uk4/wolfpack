@@ -2,7 +2,7 @@
 # add-wolf.sh [name] — build a new wolf on the host it runs on.
 #
 # Ansible's bootstrap.yml builds the FIRST wolf on a fresh droplet: it makes
-# the host (users, firewall, node, tailscale, syncthing) and then the wolf.
+# the host (users, firewall, node, tailscale) and then the wolf.
 # This script does only the second half, for a host that is already a wolf
 # host, so you can add a second, third, fourth wolf without a full run.
 #
@@ -11,19 +11,18 @@
 # token lives in the config dir, which is per-USER, so two wolves sharing a
 # user would share a bot. Wolves added by this script therefore get their own:
 #
-#   /home/<user>/wolves/<name>/den      the Obsidian vault, synced to the Mac
+#   /home/<user>/wolves/<name>/den      the Obsidian vault, den (backup: a `backup` machine command comes later)
 #   /home/<user>/wolves/<name>/claude   CLAUDE_CONFIG_DIR — token, plugins, creds
 #   /home/<user>/wolves/<name>/shared   symlink to the shared pack library
 #
 # Same user, so one tmux server (sessions stay addressable as `tmux attach -t
-# <name>`) and one Syncthing instance. The unit file gets CLAUDE_CONFIG_DIR so
+# <name>`) . The unit file gets CLAUDE_CONFIG_DIR so
 # each wolf reads its own token.
 #
 # Everything it writes is rendered from the same roles/ templates Ansible uses.
 # There is no second copy of the den definition to drift.
 #
 # NOT done here (deliberate — these reach beyond this host):
-#   - the den backup Syncthing folder (den-<host>-<wolf>), and accepting it on the Mac
 #   - Tailscale
 #   - inventory/hosts.yml (copy inventory/hosts.example.yml first) and .env on the Mac
 # The script prints exactly what to add for each.
@@ -180,7 +179,7 @@ ${B}Plan for '${NAME}' on ${HOST_SHORT}${R}
   telegram       $( [ "$TELEGRAM" = yes ] && printf 'yes — token ...%s, owner %s' "${BOT_TOKEN: -6}" "$OWNER_ID" || printf 'no' )
   start now      ${START}
 
-  ${DIM}Nothing existing is modified. Syncthing, Tailscale and the Mac-side
+  ${DIM}Nothing existing is modified. Tailscale and the Mac-side
   inventory are left alone — the steps for those print at the end.${R}
 
 PLAN
@@ -277,7 +276,7 @@ for sub in ("", "memory", "memory/daily", "memory/checkpoints",
     mkdir(den / sub if sub else den)
 
 # mkdir(parents=True) made wolves/ and wolves/<name>/ as root; the wolf has to
-# own its whole tree or Syncthing and the agent itself cannot write in it.
+# own its whole tree or the agent itself cannot write in it.
 for d in (den.parent.parent, den.parent):
     own(d)
 
@@ -520,20 +519,14 @@ ${B}${NAME} is built.${R}  ${DIM}wolfpack status${R}
 
 ${B}Still to do — these reach past this host:${R}
 
-  ${CYA}1. Den backup${R}  the den is not backed up to your Mac yet (Syncthing,
-     den backups only; the KB reaches the wolf through the hub link).
-       wolfpack sync ${NAME}
-     That creates den-<host>-${NAME} here and prints exactly what to accept
-     on the Mac.
-
-  ${CYA}2. The Mac's repo${R}  so a future ansible run knows about this wolf.
+  ${CYA}1. The Mac's repo${R}  so a future ansible run knows about this wolf.
      inventory/hosts.yml (copy inventory/hosts.example.yml to it first if missing), under the same host as its packmates:
        wolf_name: ${NAME}
        telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN_${UPPER}') }}"
      .env:
        TELEGRAM_BOT_TOKEN_${UPPER}=<the token you just pasted>
 
-  ${CYA}3. Tailscale${R}  not touched — this wolf shares the host's tailnet identity.
+  ${CYA}2. Tailscale${R}  not touched — this wolf shares the host's tailnet identity.
 
 $( [ "$TELEGRAM" = yes ] && printf '  %s4. DM the bot%s to check it answers. Only %s can talk to it.\n' "$CYA" "$R" "$OWNER_ID" )
 DONE

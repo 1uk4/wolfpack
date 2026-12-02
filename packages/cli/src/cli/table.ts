@@ -159,7 +159,6 @@ export const COMMANDS: Command[] = [
   { group: "machine", verb: "add", summary: "Interactive VPS setup + agent deploy", args: [{ name: "name", required: true }], flags: [{ name: "ip", type: "string" }, { name: "port", type: "number" }], run: async ({ args, flags }) => { await (await import("../commands/host-add.js")).hostAdd(args[0]!, { ip: s(flags.ip), port: n(flags.port) }); } },
   { group: "machine", verb: "ls", summary: "Show registered machines", args: [], flags: [], run: async () => { (await import("../commands/host-list.js")).hostList(); } },
   { group: "machine", verb: "status", summary: "Machine health + wolf overview", args: [{ name: "name" }], flags: [], run: async ({ args }) => { await (await import("../commands/host-status.js")).hostStatus(args[0]); } },
-  { group: "machine", verb: "sync", summary: "Check den backup folders (read-only)", args: [{ name: "name" }], flags: [], run: async ({ args }) => { await (await import("../commands/host-sync.js")).hostSync(args[0]); } },
   { group: "machine", verb: "redeploy", summary: "Re-provision + redeploy (preserves the API key)", args: [{ name: "name" }], flags: [], run: async ({ args }) => { await (await import("../commands/host-redeploy.js")).hostRedeploy(args[0]); } },
   {
     group: "login", summary: "Pair this CLI with a hub and save a profile (default name: remote); the token goes to the keychain or a 0600 file",
@@ -183,7 +182,6 @@ export const COMMANDS: Command[] = [
     flags: verb === "new" ? [{ name: "label", type: "string" }, { name: "description", type: "string" }] : [],
     run: async ({ args: a, flags }) => { await (await import("../commands/domain.js")).domainCmd([handlerVerb, ...a], { label: s(flags.label), description: s(flags.description), yes: b(flags.yes) }); },
   })),
-  { group: "mesh", summary: "Reconcile den-backup Syncthing folders (--check reports drift only)", args: [], flags: [{ name: "check", type: "boolean" }], run: async ({ flags }) => { await (await import("../commands/mesh.js")).meshCmd({ check: b(flags.check), yes: b(flags.yes) }); } },
 
   // Legacy passthrough entries: these handlers still parse their own argv (allow-list parsers or
   // node:util). Later F3 tasks rewrite or delete them. Keep this list minimal.

@@ -4,9 +4,9 @@
 # wolf that declares `wolf_repos` in inventory. No-ops when unset.
 #
 # These clones are the wolf's WORKSPACE, not its memory: they live under
-# {{ wolf_repos_dir }}/ (outside the Syncthing-managed den) and are pushed to
+# {{ wolf_repos_dir }}/ (outside the den) and are pushed to
 # GitHub by the wolf, then pulled to your Mac. Keeps framework (git) and
-# memory (den/Syncthing) cleanly separated.
+# memory (den) cleanly separated.
 #
 # Cloning private repos needs the wolf's SSH key on GitHub — that's the
 # one-time manual step the bootstrap play prints. Clone failures are non-fatal

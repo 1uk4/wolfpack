@@ -84,5 +84,4 @@ export async function hostRedeploy(name?: string, opts: { rotateKey?: boolean } 
   console.log();
   console.log(c.bold("Next:"));
   console.log(`  ${c.cyan(`wolfpack machine status ${hostName}`)}   Verify the host is healthy`);
-  console.log(`  ${c.cyan("wolfpack mesh --check")}   Check den backup folders (then \`wolfpack mesh\` to wire)`);
 }

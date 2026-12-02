@@ -116,7 +116,6 @@ usage() {
 
   printf '  %sCONTROL%s\n' "$B" "$R"
   cmd_row add     "[name]"           "build a new wolf on this host — asks first"
-  cmd_row sync    "[wolf|--kb topic]" "wire a den or knowledge folder to the Mac hub"
   cmd_row restart "[wolf]"           "restart a wolf — asks you to confirm first"
   cmd_row runtime "[wolf] [pi|claude]" "show or switch a wolf's interaction layer"
   cmd_row rename  "<old> <new>"      "rename a wolf everywhere on this host"
@@ -373,19 +372,6 @@ cmd_add() {
   exec "$script" "$@"
 }
 
-cmd_sync() {
-  # Bare `wolfpack sync` is a read-only status view, so it does not need root
-  # until it actually touches a folder — but the config lives under the wolf
-  # user either way, so hop once and keep it simple.
-  local script="$REPO/scripts/sync-wolf.sh"
-  [ -x "$script" ] || die "sync script not found at $script"
-  need_root sync "$@"
-  # Single source for the host part of den-<host>-<wolf-id>: the short hostname,
-  # the same value the syncthing Ansible role uses (override via WOLF_HOST).
-  export WOLF_HOST="${WOLF_HOST:-$(hostname -s)}"
-  exec "$script" "$@"
-}
-
 cmd_rename() {
   local script="$REPO/scripts/rename-wolf.sh"
   [ -x "$script" ] || die "rename script not found at $script"
@@ -403,7 +389,6 @@ case "${1:-help}" in
   launch|pick)      cmd_launch ;;
   den)              shift; cmd_den "$@" ;;
   add|new)          shift; cmd_add "$@" ;;
-  sync)             shift; cmd_sync "$@" ;;
   restart)          shift; cmd_restart "$@" ;;
   runtime|rt)       shift; cmd_runtime "$@" ;;
   rename)           shift; cmd_rename "$@" ;;

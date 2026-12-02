@@ -5,7 +5,7 @@ keys/
 *.env
 .vault_pass
 
-# Wolf dens — living workspaces synced via Syncthing, not source
+# Wolf dens — living workspaces, not source
 dens/
 
 # Live knowledge bases — synced, not committed

@@ -203,6 +203,11 @@ describe("archived flag", () => {
     const legacy = WorkItemSchema.parse({ ...base, stage: "archived" });
     expect(isHidden(legacy)).toBe(true);
   });
+
+  it("does not accept the new blocked and cancelled stages until F6 opens them", () => {
+    expect(WorkItemSchema.safeParse({ ...base, stage: "blocked" }).success).toBe(false);
+    expect(WorkItemSchema.safeParse({ ...base, stage: "cancelled" }).success).toBe(false);
+  });
 });
 
 describe("placementError / isBindable", () => {

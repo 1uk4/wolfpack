@@ -21,9 +21,17 @@
  * Both live inside one `domain` (the hard boundary + the KB propagation unit).
  */
 import { z } from "zod";
-import { Stage } from "@wolfpack/engine";
 import { WORK_KINDS, LEGACY_STAGE_PHASES, isDone, isComplete as isCompletePhase, type StagePhases } from "@wolfpack/work";
 import { DomainId, EntryId, IsoDate, Slug } from "./knowledge.js";
+
+/**
+ * The stages kb accepts on parse and write today, in pipeline order. The one place kb lists them.
+ * Same names as `LEGACY_STAGE_PHASES` in @wolfpack/work minus `blocked` and `cancelled`, which F6's
+ * per-workspace validation opens. `archived` stays until F6 migrates it to the flag.
+ */
+export const KB_STAGES = ["idea", "plan", "feasibility", "approved", "in_build", "shipped", "live", "archived"] as const;
+export const Stage = z.enum(KB_STAGES);
+export type Stage = z.infer<typeof Stage>;
 
 // ════════════════════════════════════════════════════════════════════════════
 // 1 · BRANDED PRIMITIVES
@@ -325,16 +333,7 @@ export function projectWork(events: WorkEvent[], id: WorkId): WorkItem | null {
 
 /** Stage order for linear advancement (dev path). Personal/light items simply
  *  use a subset; the machine is a superset. */
-export const STAGE_ORDER = [
-  "idea",
-  "plan",
-  "feasibility",
-  "approved",
-  "in_build",
-  "shipped",
-  "live",
-  "archived",
-] as const;
+export const STAGE_ORDER = KB_STAGES;
 
 /** The live stage → phase map. Stored data still carries the legacy `archived` stage until F6 migrates it to a flag. */
 export const STAGE_PHASES: StagePhases = LEGACY_STAGE_PHASES;

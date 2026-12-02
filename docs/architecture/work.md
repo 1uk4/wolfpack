@@ -35,7 +35,17 @@ Signatures in `packages/work/src/phase.ts`: `isDone(stage, phaseOf = DEFAULT_STA
 
 ## Consumers
 
-To be written as built (F1a-3, F1a-5, F1a-6): every package that imports the vocabulary or the helpers, including `memory/src/work-log.ts` and the duplicate log-size constants F7 will merge.
+Direct importers of `@wolfpack/work`:
+
+- `packages/protocol/src/work-writes.ts`: `WORK_KINDS`.
+- `packages/kb/src/schema/work.ts`: `WORK_KINDS`, `LEGACY_STAGE_PHASES`, `isDone`, `isComplete`.
+- `apps/console/src/core/work/stage-phase.ts`: `LEGACY_STAGE_PHASES`, `isComplete`, `isDone`.
+
+Everyone else reaches the helpers through kb (`isDoneStage`, `isCompleteStage`, `STAGE_PHASES`): memory (`work-record.ts`, `work/ship-distill.ts`), hubd (`work-writes.ts`, `activity/derive.ts`), cli (`work-doctor`, `work-backfill`), harness (`wolfd/subagents.ts`, `wolfd/task-notice.ts`) and the console work and graph code.
+
+The engine no longer defines or exports kinds or stages. kb lists the stages it accepts today in one place, `KB_STAGES` in `packages/kb/src/schema/work.ts` (the legacy map minus `blocked` and `cancelled`, which F6 opens).
+
+`packages/memory/src/work-log.ts` (the task log writer) reads no kinds or stages; it uses the Record helpers and the hub's append outcome. It and hubd each define `LOG_FULL = "log_full"`: `packages/memory/src/work-log.ts:39` and `packages/hubd/src/work-writes.ts:81`. Merging the two copies is F7 work.
 
 ## Known mismatches with the design
 

@@ -10,8 +10,6 @@
  * Principle (typesafe.ai): these are the *contract*. The LLM may only ever emit
  * values from these sets; code validates on the way in. Grow them deliberately.
  */
-import { z } from "zod";
-
 // ════════════════════════════════════════════════════════════════════════════
 // ENTRY KIND — document kind for LIBRARY (reference) nodes
 // `other` is handled by a discriminated union (requires a staging `tag`), so it
@@ -30,24 +28,6 @@ export const ENTRY_KINDS = [
   "product",
   "incident",
 ] as const;
-
-// ════════════════════════════════════════════════════════════════════════════
-// STAGE — the business pipeline for FACTORY nodes (IDEAS → … → LIVE)
-// The ORDERED list is the default pipeline; legal transitions live in
-// factory config (so different projects can diverge). Editable here.
-// ════════════════════════════════════════════════════════════════════════════
-export const STAGES = [
-  "idea",
-  "plan",
-  "feasibility",
-  "approved",
-  "in_build",
-  "shipped",
-  "live",
-  "archived",
-] as const;
-export const Stage = z.enum(STAGES);
-export type Stage = z.infer<typeof Stage>;
 
 // ════════════════════════════════════════════════════════════════════════════
 // RELATION KIND — typed edges (the two-layer link model)

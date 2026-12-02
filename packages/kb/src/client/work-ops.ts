@@ -24,7 +24,6 @@ import {
   WORK_LINK_RELS,
 } from "../schema/work.js";
 import { type DomainId, type Slug, type IsoDate } from "../schema/knowledge.js";
-import { Stage } from "@wolfpack/engine";
 import {
   appendWorkLedger,
   commitWorkItem,

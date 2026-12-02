@@ -151,7 +151,7 @@ export async function main({ argv = process.argv.slice(2), env = process.env, re
 	const engine = await load("packages/engine/dist/index.js");
 	const { AVAILABLE_EXTENSIONS } = await load("packages/cli/dist/extensions.js");
 	const plans = planExtensionInstalls({ wolvesDir, repo, engine, extensions: AVAILABLE_EXTENSIONS });
-	const cli = path.join(repo, "packages/cli/dist/bin/wolfpack.js");
+	const cli = path.join(repo, "packages/devtools/dist/bin.js");
 	runPlans(plans, { cli, exec: exec ?? ((file, args) => execFileSync(file, args, { stdio: ["ignore", "ignore", "inherit"] })), log, warn });
 }
 

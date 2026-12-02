@@ -34,4 +34,11 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 - `reads` is the interim allow-list for the Work proxy and KB sync (it replaces the old `domains` subscription, same effect) until F6 roles. A `PATCH /v1/pack` that changes it applies at once, without a restart.
 - Reporting a key-location mismatch is F12.
 
+## As built: presence (F5-5)
+
+- `packages/hubd/src/presence.ts` is the one store: link state, each machine's last link report (`entries`, `wolves[]` with thread focus) and console heartbeats. `live-state.ts` (`machineLink`, `wolfState`) is a view over it, so `/v1/machines`, `/v1/wolves` and `/v1/presence` agree.
+- `GET /v1/presence` returns `{machines, wolves, consoles, hub}`. `PUT /v1/presence/consoles/:id` is a console heartbeat. `presence.changed {machine}` goes out on SSE when a row changes.
+- TTL: machines 90 s, consoles 45 s; workerd reports every 30 s, on welcome, on wolf add/remove and about 1 s after a wolfd changes state (it probes each wolfd's `/healthz`). An expired machine stays listed `offline` with its last wolves and focus for 7 days.
+- No inventory route exists. See [decision 0006](decisions/0006-presence-routes.md).
+
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.

@@ -24,10 +24,18 @@ function setup(routes: Record<string, { status: number; body: unknown }>) {
 const req = (method: string, body?: unknown, token: string | null = "owner") =>
 	new Request("http://c/x", { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
 
+/** The hub's GET /v1/presence answer for a flat list of services (what the old inventory listed). A workerd older than its TTL is an offline machine. */
+const presenceOf = (entries: Record<string, any>[]) => ({
+	machines: entries.filter((e) => e.kind === "workerd").map((w) => ({ id: w.id, machine: w.machine, link: w.ageS > 90 ? "offline" : "online", at: 0, ageS: w.ageS, versions: {}, entries: entries.filter((e) => e.machine === w.machine && (e.kind === "workerd" || e.kind === "wolfd")).map(({ ageS: _a, ...e }) => e) })),
+	wolves: [],
+	consoles: entries.filter((e) => e.kind === "console").map(({ ageS: _a, ...e }) => ({ machine: e.machine, id: e.id, ageS: 2, versions: {}, entry: e })),
+	hub: { machine: "my-hub", entry: entries.find((e) => e.kind === "hubd") ?? { machine: "my-hub", kind: "hubd", id: "hubd" } },
+});
+
 describe("Pack keys API", () => {
 	it("merges inventory key presence with the hub's machine public keys; never carries a value", async () => {
 		const { api } = setup({
-			"/v1/inventory": { status: 200, body: { hubMachine: "my-hub", entries: [{ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", ageS: 1, keys: [{ slot: "anthropic", present: true, masked: "••••abcd", source: "pack", shadowsEnv: true }] }] } },
+			"/v1/presence": { status: 200, body: presenceOf([{ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", ageS: 1, keys: [{ slot: "anthropic", present: true, masked: "••••abcd", source: "pack", shadowsEnv: true }] }]) },
 			"/v1/machines/keys": { status: 200, body: { keys: { "my-hub-wolves": { pubkey: "PK", fingerprint: "fp1", changed: true } } } },
 		});
 		const res = await api.machines(req("GET"));
@@ -38,19 +46,16 @@ describe("Pack keys API", () => {
 
 	it("takes midReply from busy wolfds, servesConsole from a console entry on the same machine, and online from the report age", async () => {
 		const { api } = setup({
-			"/v1/inventory": {
+			"/v1/presence": {
 				status: 200,
-				body: {
-					hubMachine: "my-hub",
-					entries: [
-						{ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", ageS: 1, keys: [] },
-						{ machine: "my-hub", kind: "wolfd", id: "alpha", parent: "my-hub-wolves", ageS: 1, busy: true, transport: "subscription" },
-						{ machine: "my-hub", kind: "wolfd", id: "idle", parent: "my-hub-wolves", ageS: 1, transport: "api" },
-						{ machine: "my-hub", kind: "wolfd", id: "old", parent: "my-hub-wolves", ageS: 1 },
-						{ machine: "my-hub", kind: "console", id: "c1", ageS: 2 },
-						{ machine: "gone", kind: "workerd", id: "gone-wolves", ageS: 500, keys: [] },
-					],
-				},
+				body: presenceOf([
+					{ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", ageS: 1, keys: [] },
+					{ machine: "my-hub", kind: "wolfd", id: "alpha", parent: "my-hub-wolves", ageS: 1, busy: true, transport: "subscription" },
+					{ machine: "my-hub", kind: "wolfd", id: "idle", parent: "my-hub-wolves", ageS: 1, transport: "api" },
+					{ machine: "my-hub", kind: "wolfd", id: "old", parent: "my-hub-wolves", ageS: 1 },
+					{ machine: "my-hub", kind: "console", id: "c1", ageS: 2 },
+					{ machine: "gone", kind: "workerd", id: "gone-wolves", ageS: 500, keys: [] },
+				]),
 			},
 			"/v1/machines/keys": { status: 200, body: { keys: {} } },
 		});
@@ -61,22 +66,19 @@ describe("Pack keys API", () => {
 		assert.deepEqual((sfo as { wolves?: unknown }).wolves, [{ name: "alpha", transport: "subscription" }, { name: "idle", transport: "api" }, { name: "old", transport: "subscription" }]);
 		assert.equal(sfo.servesConsole, true);
 		assert.equal(sfo.online, true);
-		const gone = body.machines.find((m) => m.hostId === "gone-wolves")!;
-		assert.equal(gone.servesConsole, false);
-		assert.equal(gone.online, false);
+		// A machine whose link is down (the hub lists it offline) is not in the list the panel gets, as before.
+		assert.equal(body.machines.some((m) => m.hostId === "gone-wolves"), false);
 	});
 
 	it("puts the hub's memory transport on the machine that hosts hubd, and leaves other machines without it", async () => {
 		const { api } = setup({
-			"/v1/inventory": {
+			"/v1/presence": {
 				status: 200,
-				body: {
-					entries: [
-						{ machine: "my-hub", kind: "hubd", id: "hubd", memoryTransport: "subscription" },
-						{ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", ageS: 1, keys: [] },
-						{ machine: "mac", kind: "workerd", id: "mac-wolves", ageS: 1, keys: [] },
-					],
-				},
+				body: presenceOf([
+					{ machine: "my-hub", kind: "hubd", id: "hubd", memoryTransport: "subscription" },
+					{ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", ageS: 1, keys: [] },
+					{ machine: "mac", kind: "workerd", id: "mac-wolves", ageS: 1, keys: [] },
+				]),
 			},
 			"/v1/machines/keys": { status: 200, body: { keys: {} } },
 		});
@@ -86,7 +88,7 @@ describe("Pack keys API", () => {
 	});
 
 	it("says whether this console relays through the hub and which machine it runs on, so the Wolves section knows which wolves it can reach", async () => {
-		const routes = { "/v1/inventory": { status: 200, body: { entries: [] } }, "/v1/machines/keys": { status: 200, body: { keys: {} } } };
+		const routes = { "/v1/presence": { status: 200, body: presenceOf([]) }, "/v1/machines/keys": { status: 200, body: { keys: {} } } };
 		const mk = (env: Record<string, string>) => {
 			const witness = createSessionWitness({ file: undefined });
 			const gateApi = createHealthApi({ checkToken: async () => "accepted", witness } as unknown as Parameters<typeof createHealthApi>[0]);
@@ -102,7 +104,7 @@ describe("Pack keys API", () => {
 		const seen: (string | null)[] = [];
 		const hubFetch = (async (url: string, init?: RequestInit) => {
 			seen.push(new Headers(init?.headers).get("authorization"));
-			return Response.json(new URL(url).pathname === "/v1/inventory" ? { entries: [] } : { keys: {} });
+			return Response.json(new URL(url).pathname === "/v1/presence" ? presenceOf([]) : { keys: {} });
 		}) as unknown as typeof fetch;
 		const gateApi = createHealthApi({ checkToken: async (t: string) => (t === "browser-fake" ? "accepted" : "rejected"), witness: createSessionWitness({ file: undefined }) } as unknown as Parameters<typeof createHealthApi>[0]);
 		const api = createKeysApi({ gate: (r) => gateApi.gate(r, "key change"), env: { WOLFPACK_HUB_URL: "http://hub.test:3150" }, fetch: hubFetch });

@@ -11,7 +11,7 @@ default Q6: retired entries live in an indexed `retired/` folder.
 ## Decision
 
 1. **Layout** (per domain, under `kb/base/domains/<d>/`): `retired/<id>.md` is the retired entry with frontmatter `status: retired`,
-   `retiredAt: <ISO>`, `reason: "<text>"` and, when a survivor is known, `retiredInto: <id>`. `RETIRED.md` is its index, rows in the
+   `retiredAt: <ISO>`, `retiredReason: "<text>"` (namespaced so an entry's own `reason:` survives; the old name `reason:` is still read) and, when a survivor is known, `retiredInto: <id>`. `RETIRED.md` is its index, rows in the
    `INDEX.md` format (`- [[id|title]] — summary`) so the mirror search reads both with one parser. `INDEX.md`, `entries/`, the digest, the
    registry and `_sections.json` never list a retired entry; graph, `kb_access` and listings are unchanged.
 2. **The `versions/` snapshot stays.** Retire still writes `versions/<id>/<ts>-retired.md` (its `retiredInto` readers are unchanged) and the
@@ -27,6 +27,8 @@ default Q6: retired entries live in an indexed `retired/` folder.
 7. **Purge** is not built. It will be a separate owner action with a preview.
 8. **Migration of already-retired entries** is explicit and owner-run: `migrateRetiredFromVersions(roots, domain, { dryRun })` indexes each
    `versions/<id>/<ts>-retired.md` with no `retired/<id>.md` and no live entry. Idempotent. The hub does not run it at startup.
+9. **Recovery rule.** `retired/` is the truth and `RETIRED.md` a projection. A retire writes `retired/<id>.md` first (kept if already there, so `retiredAt` stays the first), then removes the live file, then rebuilds `RETIRED.md`; `retireEntries` rebuilds it for every domain named in a run, `notFound` ids included, so re-running the same retire heals any crash. `rebuildRetiredIndex(roots, domain)` is the manual repair. A live file with the same id beats the retired copy in search (hub and mirror). A restore that crashed after writing the live file finishes on the next call.
+10. **Anchors.** A retired file keeps its `anchor:` for history. `restoreRetired` throws when another live entry holds the anchor; the migration skips and reports such a snapshot (`skipped`). `excludeAnchored` also drops retired anchored entries, as it does live ones.
 
 ## Consequences
 

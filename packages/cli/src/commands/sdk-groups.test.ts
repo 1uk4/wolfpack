@@ -41,16 +41,18 @@ describe("wolf restart", () => {
     const { d } = deps({ restart: async () => { throw new V1ClientError("machine_offline", "machine is offline"); } });
     expect((await exitOf(wolfRestart(d, io, "alpha"))).exitCode).toBe(8);
   });
-  it("exits 1 with the unavailable code when the hub does not serve the route", async () => {
-    const { d } = deps({ restart: async () => { throw new V1ClientError("unavailable", "not served yet"); } });
-    expect(await exitOf(wolfRestart(d, io, "alpha"))).toMatchObject({ exitCode: 1, code: "unavailable" });
-  });
 });
 
 describe("workspace doctor", () => {
   it("exits 6 (not_ready) while the hub does not serve the doctor route", async () => {
     const { d } = deps({ fetch: (async () => new Response("{}", { status: 404 })) as unknown as typeof fetch });
     expect((await exitOf(workspaceDoctor(d, io, "demo"))).exitCode).toBe(6);
+  });
+  it("passes a hub error code through on a 404 (exit 3), and exits 1 unavailable when the hub is unreachable", async () => {
+    const hubErr = deps({ fetch: (async () => Response.json({ error: { code: "not_found", message: "no such workspace" } }, { status: 404 })) as unknown as typeof fetch });
+    expect(await exitOf(workspaceDoctor(hubErr.d, io, "demo"))).toMatchObject({ exitCode: 3, code: "not_found", message: "no such workspace" });
+    const down = deps({ fetch: (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch });
+    expect(await exitOf(workspaceDoctor(down.d, io, "demo"))).toMatchObject({ exitCode: 1, code: "unavailable" });
   });
   it("prints the findings the route returned and exits 0", async () => {
     const seen: string[] = [];

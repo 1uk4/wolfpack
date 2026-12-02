@@ -14,6 +14,7 @@ import { UsageError } from "../cli/parse.js";
 import { resolveClient } from "../cli/resolve.js";
 import type { Ctx } from "../cli/table.js";
 import { loadConfig } from "../config.js";
+import { hubRequest } from "../hub-request.js";
 import { c, table } from "../render.js";
 
 export interface SdkDeps {
@@ -211,18 +212,15 @@ export async function workspaceSet(d: SdkDeps, io: Io, id: string, sets: string[
 
 /**
  * Read-only hygiene check, run by the hub (decision 0003): GET /v1/workspaces/:id/doctor. The SDK has no method for it yet,
- * so this is a plain request with the same hub and token. A hub that does not serve the route answers 404/405/501: not_ready.
+ * so this is a plain request with the same hub and token. A hub that does not serve the route answers 405/501, or 404 without a hub error code: not_ready.
  */
 export async function workspaceDoctor(d: SdkDeps, io: Io, id: string): Promise<void> {
-  const res = await (d.fetch ?? fetch)(`${d.hub.baseUrl.replace(/\/+$/, "")}/v1/workspaces/${encodeURIComponent(id)}/doctor`, {
-    headers: d.hub.token ? { Authorization: `Bearer ${d.hub.token}` } : {},
-  });
-  if ([404, 405, 501].includes(res.status)) throw new CliError("not_ready", "workspace doctor needs the hub doctor route (GET /v1/workspaces/:id/doctor), which this hub does not serve yet");
-  if (!res.ok) {
-    let code = "failed"; let message = `HTTP ${res.status}`;
-    try { const b = (await res.json()) as { code?: string; message?: string }; code = b.code ?? code; message = b.message ?? message; } catch { /* no body */ }
-    throw new CliError(code, message);
-  }
-  const data = (await res.json()) as { findings?: { text?: string }[] };
+  const data = ((await hubRequest(
+    d.fetch ?? fetch,
+    d.hub.baseUrl,
+    `/v1/workspaces/${encodeURIComponent(id)}/doctor`,
+    { headers: d.hub.token ? { Authorization: `Bearer ${d.hub.token}` } : {} },
+    "workspace doctor needs the hub doctor route (GET /v1/workspaces/:id/doctor), which this hub does not serve yet",
+  )) ?? {}) as { findings?: { text?: string }[] };
   show(d, io, { data, human: data.findings?.length ? data.findings.map((f, i) => `${i + 1}. ${f.text ?? JSON.stringify(f)}`).join("\n") : "No findings." });
 }

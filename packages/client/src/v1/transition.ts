@@ -40,6 +40,11 @@ const page = (items: unknown[]) => ({ items, next: null });
 const ok = () => ({ ok: true });
 const unavailable = (owner: string, why?: string): Outcome => ({ unavailable: owner, ...(why ? { why } : {}) });
 
+/** Legacy packages/agent auth; deleted at F18 with the shim. The ONLY place the SDK builds an X-API-Key header (the agent accepts nothing else). */
+export function legacyAgentHeaders(apiKey: string): Record<string, string> {
+  return { "X-API-Key": apiKey };
+}
+
 export function fill(path: string, params: Record<string, string> = {}): string {
   return path.replace(/:([A-Za-z]+)/g, (_, k: string) => encodeURIComponent(params[k] ?? ""));
 }

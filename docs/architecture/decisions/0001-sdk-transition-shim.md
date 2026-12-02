@@ -54,3 +54,17 @@ contract, and still work against today's servers.
   (`work.changed`, `kb.changed`, `resync`, ...), not the v1 envelope: legacy `domain` stands in for `workspace`, and a type group such as
   `work.*` matches `work.changed`. `resync` is always yielded. Streams reconnect with `Last-Event-ID` (also `threads.stream`).
 - Error responses carry `retry-after` in `V1ClientError.headers` (F2-6).
+
+## status and logs (F2-7)
+
+- `createMachineOps` (packages/client/src/machine-ops.ts) is outside the /v1 route table: neither `status` nor `logs` has a v1 route. It is
+  transition code and goes away at F12 with the rest of the shim (logs move to the channel).
+- The SDK picks the transport, never the caller: a machine listed in `agents` uses its direct agent (`GET /logs/:target?lines=N`,
+  `GET /wolves`, `X-API-Key`); every other machine goes through the hub (`logs.fetch` via the legacy `POST /v1/machines/:id/commands`,
+  which answers synchronously with a CommandResponse, and `GET /v1/wolves`). Both return the same values and the same V1ClientError codes
+  (unknown log -> `not_found`, `not_sent_offline` -> `machine_offline`, timeout -> `machine_timeout`, unsupported -> `unavailable`).
+- `follow` is polling, on both transports: the only primitive is a tail of N lines. Each poll yields the lines after the longest overlap
+  with the previous tail. Limits: no timestamp cursor (bare lines), a burst larger than the window (200..1000) loses its oldest lines,
+  and verbatim repeated lines across a poll boundary can be dropped. The agent's SSE `follow=true` is not used so both paths behave alike.
+- The agent path is the single X-API-Key exception until F18 (F2-3: the SDK otherwise never sends it): the legacy packages/agent accepts only that header. It is built in ONE function, `legacyAgentHeaders` in v1/transition.ts, and a test scans the SDK sources so no other file can name it.
+- `machines.commands` in the v1 table stays unavailable (F5); the legacy route is used directly here, not through the shim.

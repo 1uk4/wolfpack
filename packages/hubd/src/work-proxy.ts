@@ -29,13 +29,13 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { filterWork, loadWorkState, resolveWorkItem, type CreateWorkInput, type WorkId, type WorkQuery } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
-import { CreateWorkRequestSchema, ifNoneMatchHits, PatchWorkBatchSchema, PatchWorkOpSchema, type Actor } from "@wolfpack/protocol";
+import { REPLAY_HEADER, type ConflictPayload, CreateWorkRequestSchema, ifNoneMatchHits, PatchWorkBatchSchema, PatchWorkOpSchema, type Actor } from "@wolfpack/protocol";
 import type { AuthIdentity } from "./auth.js";
 import { HubError } from "./errors.js";
 import { cachedWorkState } from "./work-state.js";
 import { assertIfMatch, etagOfItem, ifMatchOf } from "./work-reads.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, idempotencyKeyOf, requestHash, type WorkIdempotency } from "./work-idempotency.js";
-import { createItem, graduateItem, mapWorkError, normalisePatch, applyOps, type WorkOp, WORK_STORE_PERMISSION_DENIED, PARENT_CLOSED, WORK_STORE_READ_ONLY, RECORD_CLOSED, LOG_FULL } from "./work-writes.js";
+import { createItem, graduateItem, mapWorkError, applyPatchOps, normalisePatch, applyOps, type WorkOp, WORK_STORE_PERMISSION_DENIED, PARENT_CLOSED, WORK_STORE_READ_ONLY, RECORD_CLOSED, LOG_FULL } from "./work-writes.js";
 
 export const WORK_PROXY_PREFIX = "/v1/workapi";
 /** The refusal for a worker's loose create for another wolf: names who can do it. */
@@ -62,7 +62,11 @@ export interface WorkProxyDeps {
   idempotency?: WorkIdempotency;
   /** A recordAppend was applied to this item (it appends no ledger event, so the console is told here: work.changed). */
   recordAppended?: (id: string) => void;
+  /** Files (or finds) the needs-you card for a replayed write with a stale If-Match (work-wolfpack-QH2OaKS). Absent: a stale replay is a plain 409. */
+  fileConflict?: (workId: string, conflict: ConflictPayload, wolf: string) => { id: string };
 }
+
+
 
 const respond = (res: ServerResponse, status: number, body: unknown): void => {
   const text = JSON.stringify(body);
@@ -117,7 +121,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
     const rawKey = ["POST", "PATCH", "PUT", "DELETE"].includes(method) ? idempotencyKeyOf(req.headers["idempotency-key"]) : undefined;
     // NOTE: the gate checks that run before `once` (needsApproval, forbid, knownWolf, the fast 400/404 lookups) run BEFORE the replay
     // lookup, so a replay can be refused (403/404) after state changed since the first answer; only a request that passes them replays.
-    const once = async (actor: Actor, status: number, rawBody: unknown, fn: () => unknown): Promise<void> => {
+    const once = async (actor: Actor, status: number, rawBody: unknown, fn: (ctx: { scope?: string; hash?: string; unstored?: { status: number; body: unknown } }) => unknown): Promise<void> => {
       // Scoped by the ACTING identity (wolf name for a worker token, the owner id for owner/console), not the token: tokens are not
       // exported, so a token-scoped key could never match after a hub move or a re-pair and the replay would apply twice.
       const key = rawKey && d.idempotency ? JSON.stringify([actor.id, rawKey]) : undefined;
@@ -128,7 +132,11 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
         // `idempotency_mismatch` is a v1 protocol code (422) outside the HubError enum, so it is returned as an answer, not thrown.
         if (seen && seen.hash && seen.hash !== hash) return { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } }; // answered, never stored
         if (seen) return { status: seen.status, body: seen.body };
-        const answer = { status, body: fn(), hash };
+        // `ctx.unstored`: an answer that is not final (a pending conflict card) is returned but not stored, so the same key can get its later final answer.
+        const ctx: { scope?: string; hash?: string; unstored?: { status: number; body: unknown } } = { scope: key, hash };
+        const result = fn(ctx);
+        if (ctx.unstored) return ctx.unstored;
+        const answer = { status, body: result, hash };
         if (key) d.idempotency!.add(key, answer);
         return answer;
       });
@@ -208,8 +216,25 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       if (worker && ops.some((o) => o.op === "assign" || (o.op === "stage" && o.to === "archived"))) needsApproval();
       const actor = actorOf();
       // The item, the gate and the handoff lookup run INSIDE the write queue: a reassignment that lands between check and write is seen.
-      return await once(actor, 200, raw, () => {
-        assertIfMatch(d.roots, id, ifMatch);
+      return await once(actor, 200, raw, (ctx) => {
+        const { scope, hash } = ctx;
+        try {
+          assertIfMatch(d.roots, id, ifMatch);
+        } catch (e) {
+          // A REPLAYED write (an outbox resend: key + Wolfpack-Replay) with a stale If-Match never overwrites and is not dropped: the owner decides.
+          // A live write keeps the plain 409. TODO(F18): the stale If-Match becomes 412 then; the card flow is unchanged.
+          // Only a worker token's outbox replays: a console/owner live write that sets the header gets the plain 409.
+          const replay = worker && req.headers[REPLAY_HEADER.toLowerCase()] === "1";
+          if (!(e instanceof HubError) || e.code !== "conflict" || !replay || !scope || !hash || !ifMatch || !d.fileConflict) throw e;
+          const cur = loadWorkState(d.roots).get(id as never);
+          if (!cur) throw e;
+          const { etag, revision } = etagOfItem(d.roots, cur as never);
+          const { log: _log, ...slim } = cur as unknown as Record<string, unknown>;
+          const card = d.fileConflict(id, { theirs: { etag, revision, item: slim, body: resolveWorkItem(d.roots, String(cur.domain), id)?.body ?? null }, mine: { method, path: url.pathname, body: raw, ifMatch }, idempotencyKey: rawKey!, scope, hash }, actor.id);
+          // The key's answer is the owner's decision. NOTE: keys expire after 7 days (KEEP_MS); a replay after that is a fresh request and files a fresh card.
+          ctx.unstored = { status: 409, body: { error: `work item ${id} changed since this write was queued; the owner has been asked which version to keep`, code: "conflict", details: { etag, requestId: card.id, status: "pending" } } };
+          return null;
+        }
         const state = loadWorkState(d.roots);
         const item = state.get(id as never);
         if (!item) throw new HubError("not_found", `Work item not found: ${id}`);
@@ -219,33 +244,8 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
         if (worker && !ops.every((o) => o.op === "note" || isRecordWrite(o))) gate(item, actor.id);
         // The Record of an archived item is closed to workers, held or not (the owner is unaffected).
         if (worker && item.stage === "archived" && ops.some(isRecordWrite)) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
-        const finalOps: WorkOp[] = [];
-        const reassigned: { id: string; from: string | null; to: string }[] = [];
-        let current = item.assignee ? String(item.assignee) : null;
-        for (const o of ops) {
-          finalOps.push(o);
-          if (o.op === "assign") {
-            knownWolf(o.to);
-            current = o.to;
-          } else if (o.op === "moveTo" && item.kind === "task" && o.partOf) {
-            // A move under a feature held by another wolf is a handoff: the task goes to that wolf in the same write.
-            const target = state.get(o.partOf.trim() as never);
-            if (target && target.kind === "feature" && !target.container && target.assignee && String(target.assignee) !== current) {
-              const to = String(target.assignee);
-              knownWolf(to);
-              finalOps.push({ op: "assign", to });
-              reassigned.push({ id, from: current, to });
-              current = to;
-            }
-          }
-        }
         // A worker's feature cascade is limited to the children it holds; the owner's reaches every open child.
-        const holder = worker ? actor.id : undefined;
-        const recordAdded = { count: 0 };
-        const applied = applyOps(d.roots, id, finalOps, {}, { holder, recordAdded });
-        // A replay that deduped to nothing changed no file: no work.changed.
-        if (recordAdded.count > 0) d.recordAppended?.(id);
-        return { item: applied, ...(reassigned.length ? { reassigned } : {}) };
+        return applyPatchOps(d.roots, id, ops, { holder: worker ? actor.id : undefined, knownWolf, onRecordAppended: d.recordAppended });
       });
     }
     if (rest.length === 2 && rest[1] === "graduate" && method === "POST") {

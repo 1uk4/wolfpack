@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { GraduationContributionSchema } from "./schemas.js";
 
-export const APPROVAL_KINDS = ["graduate", "archive", "reassign"] as const;
+export const APPROVAL_KINDS = ["graduate", "archive", "reassign", "conflict"] as const;
 export const ApprovalKindSchema = z.enum(APPROVAL_KINDS);
 export type ApprovalKind = z.infer<typeof ApprovalKindSchema>;
 export const ApprovalStatusSchema = z.enum(["pending", "approved", "rejected"]);
@@ -13,6 +13,23 @@ export const ApprovalPreviewSchema = z.object({
   /** 1-2 line summary of what the set puts in the KB (absent on older requests). */
   summary: z.string().optional(),
 }).passthrough();
+
+/**
+ * A `conflict` request: a machine's replayed write carried a stale If-Match. The hub applied nothing and holds both versions for the owner.
+ * PLACEHOLDER until F1c's conflict-card contract (TODO work-wolfpack-9sgAYMI): the shape below is what F4-6 needs, F1c may rename it.
+ * Only the hub files it (a worker cannot POST kind "conflict"). approve = keep mine (apply on the current revision), reject = keep theirs.
+ */
+export const ConflictPayloadSchema = z.object({
+  /** The item as it is now. */
+  theirs: z.object({ etag: z.string(), revision: z.number().int(), item: z.record(z.string(), z.unknown()), body: z.string().nullable() }),
+  /** The queued write that was not applied. */
+  mine: z.object({ method: z.string(), path: z.string(), body: z.unknown(), ifMatch: z.string() }),
+  idempotencyKey: z.string(),
+  /** Hub bookkeeping: the idempotency scope (JSON [actor, key]) and request hash the final answer is stored under. */
+  scope: z.string(),
+  hash: z.string(),
+});
+export type ConflictPayload = z.infer<typeof ConflictPayloadSchema>;
 
 export const ApprovalRequestSchema = z.object({
   id: z.string(),
@@ -29,6 +46,10 @@ export const ApprovalRequestSchema = z.object({
   decidedBy: z.object({ device: z.string(), actor: z.string() }).optional(),
   /** Why the hub closed it itself (rejected, superseded: the item was graduated another way). Absent on an owner's decision. */
   reason: z.string().optional(),
+  /** kind "conflict" only. */
+  conflict: ConflictPayloadSchema.optional(),
+  /** kind "conflict": set while an approve writes (crash guard); an approve on a card still marked is refused, the owner rejects it. */
+  applying: z.boolean().optional(),
 });
 export type ApprovalRequest = z.infer<typeof ApprovalRequestSchema>;
 

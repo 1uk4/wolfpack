@@ -12,6 +12,11 @@ import type { V1ErrorCode } from "./errors.js";
 
 export const CLIENT_HEADER = "X-Wolfpack-Client";
 export const PROTOCOL_HEADER = "X-Protocol-Version";
+/**
+ * `Wolfpack-Replay: 1`: the machine outbox sets it on every queued write it sends. With an Idempotency-Key, a stale If-Match is then not a
+ * plain 409 but a held needs-you card (work-wolfpack-QH2OaKS). PLACEHOLDER until F1c's header contract (TODO work-wolfpack-9sgAYMI).
+ */
+export const REPLAY_HEADER = "Wolfpack-Replay";
 
 /** Paths that skip the auth check. Everything else under `/v1` runs it. */
 export const AUTH_EXEMPT_PATHS = ["/healthz", "/v1/pair"] as const;

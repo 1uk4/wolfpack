@@ -1,5 +1,7 @@
 import {
   ATTACHMENT_NAME_HEADER,
+  CLIENT_HEADER,
+  parseClientHeader,
   ErrorEnvelopeSchema,
   LAST_EVENT_ID_HEADER,
   PROTOCOL_VERSION,
@@ -76,6 +78,10 @@ import {
 export interface HttpClientOptions {
   /** Server origin (optionally with a path prefix), e.g. `http://127.0.0.1:4100`. */
   baseUrl: string;
+  /** Bearer token for requests that go to `baseUrl` (a wolf or machine directly). Hub requests use `hub.token`. Without one no credentials are sent. */
+  token?: string;
+  /** Who is calling, `name/semver` (e.g. `wolfpack-console/0.1.30`), sent as `X-Wolfpack-Client`. Default `wolfpack-client/<SDK version>`. A malformed value throws at construction. */
+  client?: string;
   /**
    * A hub (hubd) to read work from. When set, `listWork` / `getWorkRecord` go to the hub's hub-scoped routes
    * (`/v1/work`, `/v1/work/:id/record`; the `wolf` argument is ignored) with `Authorization: Bearer token` (no token = no credentials, so the hub answers 401); everything else still goes to `baseUrl`.
@@ -102,9 +108,14 @@ interface Frame {
   data: string;
 }
 
+/** Version of this SDK, sent in the default `X-Wolfpack-Client`. Kept as a literal: the SDK reads no package.json (browser-safe). */
+const SDK_VERSION = "0.1.0";
+
 /** ConsoleClient over the /v1 HTTP+SSE protocol. Interchangeable with MockConsoleClient. */
 export class HttpConsoleClient implements ConsoleClient {
   private readonly base: string;
+  private readonly token?: string;
+  private readonly clientId: string;
   private readonly hub?: { base: string; token?: string; relay?: boolean };
   private readonly fetchFn: typeof fetch;
   private readonly maxRetries: number;
@@ -113,6 +124,9 @@ export class HttpConsoleClient implements ConsoleClient {
 
   constructor(opts: HttpClientOptions) {
     this.base = opts.baseUrl.replace(/\/+$/, "");
+    this.token = opts.token;
+    this.clientId = opts.client ?? `wolfpack-client/${SDK_VERSION}`;
+    if (!parseClientHeader(this.clientId)) throw new Error(`client must be name/semver, got "${this.clientId}"`);
     if (opts.hub) this.hub = { base: opts.hub.baseUrl.replace(/\/+$/, ""), token: opts.hub.token, relay: opts.hub.relay };
     this.fetchFn = opts.fetch ?? ((...a) => fetch(...a));
     this.maxRetries = opts.maxStreamRetries ?? 5;
@@ -689,10 +703,13 @@ export class HttpConsoleClient implements ConsoleClient {
 
   // ------------------------------------------------------------ plumbing
 
-  /** Credentials for a request that goes to the hub: the bearer token only. Without one nothing is sent and the hub's 401 becomes a ProtocolError. */
-  private hubHeaders(viaHub: boolean): Record<string, string> {
-    if (!viaHub || !this.hub?.token) return {};
-    return { Authorization: `Bearer ${this.hub.token}` };
+  /**
+   * The ONE place request headers are built (design 06 §1): the caller's own headers, then `Authorization: Bearer` when there is a token
+   * for the target (hub or direct), `X-Protocol-Version` and `X-Wolfpack-Client`. Never `X-API-Key`. Every route method goes through `request`, so it inherits these.
+   */
+  private headersFor(viaHub: boolean, own: Record<string, string> = {}): Record<string, string> {
+    const token = viaHub ? this.hub?.token : this.token;
+    return { ...own, ...(token ? { Authorization: `Bearer ${token}` } : {}), [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION), [CLIENT_HEADER]: this.clientId };
   }
 
   private async request(name: RouteName, params: Record<string, string>, init: RequestInit & { headers?: Record<string, string> } = {}, threadId?: string, query = "", accept: number[] = [], timeoutMs: number = this.requestTimeoutMs): Promise<Response> {
@@ -713,7 +730,7 @@ export class HttpConsoleClient implements ConsoleClient {
         ...init,
         ...(signal ? { signal } : {}),
         method: route.method,
-        headers: { ...init.headers, ...this.hubHeaders(viaHub), [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION) },
+        headers: this.headersFor(viaHub, init.headers),
       });
     } catch (e) {
       if (timedOut) throw Object.assign(new ProtocolError("engine_error", `wolf did not answer in time (${timeoutMs} ms)`, true), { timedOut: true });

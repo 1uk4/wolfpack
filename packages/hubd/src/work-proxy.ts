@@ -34,7 +34,7 @@ import type { AuthIdentity } from "./auth.js";
 import { HubError } from "./errors.js";
 import { cachedWorkState } from "./work-state.js";
 import { assertIfMatch, etagOfItem, ifMatchOf } from "./work-reads.js";
-import { IDEMPOTENCY_MISMATCH_MESSAGE, idempotencyKeyOf, requestHash, type WorkIdempotency } from "./work-idempotency.js";
+import { IDEMPOTENCY_MISMATCH_MESSAGE, idempotencyKeyOf, legacyScopeOf, requestHash, type WorkIdempotency } from "./work-idempotency.js";
 import { createItem, graduateItem, mapWorkError, applyPatchOps, normalisePatch, applyOps, type WorkOp, WORK_STORE_PERMISSION_DENIED, PARENT_CLOSED, WORK_STORE_READ_ONLY, RECORD_CLOSED, LOG_FULL } from "./work-writes.js";
 
 export const WORK_PROXY_PREFIX = "/v1/workapi";
@@ -126,7 +126,9 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       const key = rawKey && d.idempotency ? JSON.stringify([actor.kind, actor.id, rawKey]) : undefined;
       const hash = key ? requestHash(method, url.pathname, rawBody) : undefined;
       const out = await d.writeWork(actor, () => {
-        const seen = key ? d.idempotency!.get(key) : undefined;
+        // A key stored before the scope became [kind, id, key] sits under the legacy [id, key] scope: a miss falls back to it (same rules).
+        const legacy = key ? legacyScopeOf(key) : undefined;
+        const seen = key ? d.idempotency!.get(key) ?? (legacy ? d.idempotency!.get(legacy) : undefined) : undefined;
         // A legacy record has no hash: replay only. Otherwise the same key must come with the same request.
         // `idempotency_mismatch` is a v1 protocol code (422) outside the HubError enum, so it is returned as an answer, not thrown.
         if (seen && seen.hash && seen.hash !== hash) return { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } }; // answered, never stored

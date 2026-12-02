@@ -1,5 +1,5 @@
 /** A replayed write with a stale If-Match never overwrites: the hub files a needs-you card holding both versions (work-wolfpack-QH2OaKS). */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,10 +17,11 @@ afterEach(async () => {
 
 type Card = { id: string; kind: string; workId: string; status: string; conflict?: { theirs: { etag: string }; mine: { body: unknown; ifMatch: string } } };
 
-async function rig() {
+async function rig(before?: (dataDir: string) => void) {
   const dataDir = mkdtempSync(join(tmpdir(), "hubd-conflict-"));
   tmp.push(dataDir);
   seedTokens(dataDir, ["hA"]);
+  before?.(dataDir);
   const hub = await createRaw({ dataDir });
   servers.push(hub);
   const reg = (p: string, b: unknown) => fetch(hub.url + p, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify(b) });
@@ -137,6 +138,21 @@ describe("replay conflict card", () => {
     expect((await write(r.W)).status).toBe(200);
     expect((await write(signed)).status).toBe(200);
     expect(await logged()).toBe(1);
+  });
+
+  it("a key stored under the pre-upgrade [id, key] scope still replays after the upgrade: answered from the record, applied zero times; a legacy record with another hash is 422", async () => {
+    const legacy = (key: string, extra: object) => JSON.stringify({ k: JSON.stringify(["wa", key]), s: 200, b: { stored: key }, t: Date.now(), ...extra }) + "\n";
+    const r = await rig((dir) => {
+      mkdirSync(join(dir, "link"), { recursive: true });
+      writeFileSync(join(dir, "link", "work-idempotency.jsonl"), legacy("old1", {}) + legacy("old2", { bodyHash: "0".repeat(64) }));
+    });
+    const replay = await r.work(r.W, "PATCH", `/${r.id}`, { note: "legacy-note" }, { "Idempotency-Key": "old1" });
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({ stored: "old1" });
+    const logged = ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).json()) as { item: { log: Array<{ text?: string }> } }).item.log.filter((l) => l.text === "legacy-note").length;
+    expect(logged).toBe(0);
+    const clash = await r.work(r.W, "PATCH", `/${r.id}`, { note: "legacy-note" }, { "Idempotency-Key": "old2" });
+    expect(clash.status).toBe(422);
   });
 
   it("a second key gets its own card, and an archive request is not blocked by pending cards", async () => {

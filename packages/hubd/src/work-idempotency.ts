@@ -14,7 +14,9 @@
  * A reused key against a legacy record replays silently (whatever the new body) until that record ages out.
  * The hash covers method + route pathname + canonical body. NOT the query string and NOT If-Match: If-Match is checked against current
  * state when the write executes, so a resend with another If-Match is still the same request.
- * KEY SCOPE: callers pass JSON.stringify([actingIdentity, Idempotency-Key]) (wolf name or owner), so keys survive an export/import.
+ * KEY SCOPE: callers pass JSON.stringify([actor kind, actor id, Idempotency-Key]) (`[kind, id, key]`), so keys survive an export/import.
+ * LEGACY SCOPE: before F4 the scope was JSON.stringify([id, key]). A record stored (or exported) under it is still honoured: callers look the
+ * new scope up first, then `legacyScopeOf(scope)`, and treat a hit as a replay (same hash rules). Those records age out after KEEP_MS.
  * EXPORT: `hubd export` carries this file (link/work-idempotency.jsonl) so keys survive a move to a new data dir.
  *
  * Append-only JSONL, fsynced per add, compacted when expired lines dominate. Survives a torn last line (skipped on load; the
@@ -54,6 +56,16 @@ function canonical(v: unknown): string {
 /** sha-256 hex over `METHOD \n route path \n canonical JSON of the parsed body` (no body = `null`). The query string is not part of it. */
 export function requestHash(method: string, route: string, body: unknown): string {
   return createHash("sha256").update(`${method}\n${route}\n${canonical(body)}`).digest("hex");
+}
+
+/** The pre-F4 `[id, key]` scope of a `[kind, id, key]` scope, or undefined when `scope` is not in the new shape. */
+export function legacyScopeOf(scope: string): string | undefined {
+  try {
+    const a: unknown = JSON.parse(scope);
+    return Array.isArray(a) && a.length === 3 && typeof a[1] === "string" && typeof a[2] === "string" ? JSON.stringify([a[1], a[2]]) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export class WorkIdempotency {

@@ -34,7 +34,7 @@ import type { AuthIdentity } from "./auth.js";
 import { HubError } from "./errors.js";
 import { cachedWorkState } from "./work-state.js";
 import { assertIfMatch, etagOfItem, ifMatchOf } from "./work-reads.js";
-import { IDEMPOTENCY_MISMATCH_MESSAGE, idempotencyKeyOf, requestHash, type WorkIdempotency } from "./work-idempotency.js";
+import { IDEMPOTENCY_MISMATCH_MESSAGE, idempotencyKeyOf, legacyScopeOf, requestHash, type WorkIdempotency } from "./work-idempotency.js";
 import { createItem, graduateItem, mapWorkError, applyPatchOps, normalisePatch, applyOps, type WorkOp, WORK_STORE_PERMISSION_DENIED, PARENT_CLOSED, WORK_STORE_READ_ONLY, RECORD_CLOSED, LOG_FULL } from "./work-writes.js";
 
 export const WORK_PROXY_PREFIX = "/v1/workapi";
@@ -63,9 +63,8 @@ export interface WorkProxyDeps {
   /** A recordAppend was applied to this item (it appends no ledger event, so the console is told here: work.changed). */
   recordAppended?: (id: string) => void;
   /** Files (or finds) the needs-you card for a replayed write with a stale If-Match (work-wolfpack-QH2OaKS). Absent: a stale replay is a plain 409. */
-  fileConflict?: (workId: string, conflict: ConflictPayload, wolf: string) => { id: string };
+  fileConflict?: (workId: string, conflict: ConflictPayload, wolf: string) => { id: string; conflict?: { hash?: string } };
 }
-
 
 
 const respond = (res: ServerResponse, status: number, body: unknown): void => {
@@ -122,12 +121,14 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
     // NOTE: the gate checks that run before `once` (needsApproval, forbid, knownWolf, the fast 400/404 lookups) run BEFORE the replay
     // lookup, so a replay can be refused (403/404) after state changed since the first answer; only a request that passes them replays.
     const once = async (actor: Actor, status: number, rawBody: unknown, fn: (ctx: { scope?: string; hash?: string; unstored?: { status: number; body: unknown } }) => unknown): Promise<void> => {
-      // Scoped by the ACTING identity (wolf name for a worker token, the owner id for owner/console), not the token: tokens are not
+      // Scoped by the ACTING identity (actor kind + wolf name for a worker token, the owner id for owner/console), not the token: tokens are not
       // exported, so a token-scoped key could never match after a hub move or a re-pair and the replay would apply twice.
-      const key = rawKey && d.idempotency ? JSON.stringify([actor.id, rawKey]) : undefined;
+      const key = rawKey && d.idempotency ? JSON.stringify([actor.kind, actor.id, rawKey]) : undefined;
       const hash = key ? requestHash(method, url.pathname, rawBody) : undefined;
       const out = await d.writeWork(actor, () => {
-        const seen = key ? d.idempotency!.get(key) : undefined;
+        // A key stored before the scope became [kind, id, key] sits under the legacy [id, key] scope: a miss falls back to it (same rules).
+        const legacy = key ? legacyScopeOf(key) : undefined;
+        const seen = key ? d.idempotency!.get(key) ?? (legacy ? d.idempotency!.get(legacy) : undefined) : undefined;
         // A legacy record has no hash: replay only. Otherwise the same key must come with the same request.
         // `idempotency_mismatch` is a v1 protocol code (422) outside the HubError enum, so it is returned as an answer, not thrown.
         if (seen && seen.hash && seen.hash !== hash) return { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } }; // answered, never stored
@@ -231,6 +232,11 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
           const { etag, revision } = etagOfItem(d.roots, cur as never);
           const { log: _log, ...slim } = cur as unknown as Record<string, unknown>;
           const card = d.fileConflict(id, { theirs: { etag, revision, item: slim, body: resolveWorkItem(d.roots, String(cur.domain), id)?.body ?? null }, mine: { method, path: url.pathname, body: raw, ifMatch }, idempotencyKey: rawKey!, scope, hash }, actor.id);
+          // A pending card found by scope belongs to the FIRST body: the same key with another body is the same 422 as the stored path.
+          if (card.conflict?.hash && card.conflict.hash !== hash) {
+            ctx.unstored = { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
+            return null;
+          }
           // The key's answer is the owner's decision. NOTE: keys expire after 7 days (KEEP_MS); a replay after that is a fresh request and files a fresh card.
           ctx.unstored = { status: 409, body: { error: `work item ${id} changed since this write was queued; the owner has been asked which version to keep`, code: "conflict", details: { etag, requestId: card.id, status: "pending" } } };
           return null;

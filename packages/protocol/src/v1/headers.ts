@@ -14,7 +14,7 @@ export const CLIENT_HEADER = "X-Wolfpack-Client";
 export const PROTOCOL_HEADER = "X-Protocol-Version";
 /**
  * `Wolfpack-Replay: 1`: the machine outbox sets it on every queued write it sends. With an Idempotency-Key, a stale If-Match is then not a
- * plain 409 but a held needs-you card (work-wolfpack-QH2OaKS). PLACEHOLDER until F1c's header contract (TODO work-wolfpack-9sgAYMI).
+ * plain 409 but a held needs-you card (work-wolfpack-QH2OaKS).
  */
 export const REPLAY_HEADER = "Wolfpack-Replay";
 

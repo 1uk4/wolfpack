@@ -3,8 +3,8 @@ import { ConflictCardSchema, OutboxItemSchema, compareOutbox, idempotencyKeyOf }
 
 const base = { id: "ob-1", enqueuedAt: "2026-12-01T10:00:00.000Z", seq: 1 };
 const items = [
-  { ...base, type: "work", method: "PATCH", path: "/v1/work/w1", ifMatch: '"3"', body: { note: "n" } },
-  { ...base, type: "record", method: "POST", path: "/v1/work/w1/record", ifMatch: '"3"', body: { lines: [] } },
+  { ...base, type: "work", method: "PATCH", path: "/v1/work/w1", ifMatch: 'aaaaaaaa.3', body: { note: "n" } },
+  { ...base, type: "record", method: "POST", path: "/v1/work/w1/record", ifMatch: 'aaaaaaaa.3', body: { lines: [] } },
   { ...base, type: "activity", method: "POST", path: "/v1/activity", body: {} },
   { ...base, type: "contribution", method: "POST", path: "/v1/contributions", body: { text: "t" } },
 ];

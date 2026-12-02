@@ -3,12 +3,12 @@ import { generateHubKeyPair, signToken, verifyToken } from "./signed-token.js";
 
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 11, 1);
-const base = { sub: "tok-abc", scope: "console" as const, jti: "j1" };
+const base = { iss: "alpha", sub: "tok-abc", scope: "device" as const, jti: "j1" };
 
 describe("signed device tokens, offline", () => {
   const hub = generateHubKeyPair();
   // The verifier is handed ONLY the public half: it has no way to reach the hub or its private key.
-  const cached = { kid: hub.kid, publicKeyPem: hub.publicKeyPem };
+  const cached = { kid: hub.kid, publicKeyPem: hub.publicKeyPem, iss: "alpha" };
   const { token } = signToken(hub, { ...base, now: T0 });
 
   it("accepts a valid token with only the cached public key", () => {
@@ -18,11 +18,16 @@ describe("signed device tokens, offline", () => {
 
   it("rejects a tampered payload and a token signed by another key", () => {
     const [h, p, s] = token.split(".");
-    const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(p!, "base64url").toString()), scope: "worker" })).toString("base64url");
+    const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(p!, "base64url").toString()), scope: "owner" })).toString("base64url");
     expect(verifyToken(cached, `${h}.${forged}.${s}`, T0)).toEqual({ ok: false, reason: "bad_signature" });
     const other = generateHubKeyPair();
     const impostor = signToken({ kid: hub.kid, privateKeyPem: other.privateKeyPem }, { ...base, now: T0 }).token;
     expect(verifyToken(cached, impostor, T0)).toEqual({ ok: false, reason: "bad_signature" });
+  });
+
+  it("rejects a validly signed token whose iss is another pack", () => {
+    const foreign = signToken(hub, { ...base, iss: "beta", now: T0 }).token;
+    expect(verifyToken(cached, foreign, T0 + HOUR)).toEqual({ ok: false, reason: "bad_issuer" });
   });
 
   it("rejects a token naming a different kid, and garbage", () => {
@@ -42,7 +47,7 @@ describe("signed device tokens, offline", () => {
     expect(verifyToken(cached, token, T0 - 10 * 60_000)).toEqual({ ok: false, reason: "not_yet_valid" });
   });
 
-  it("rejects a token with the wrong shape: segment count, prefix, non-canonical base64, truncated or padded signature, over-long lifetime", () => {
+  it("rejects a token with the wrong shape: segment count, prefix, non-canonical base64, truncated or padded signature, over-long lifetime is refused at issue", () => {
     const [h, p, s] = token.split(".");
     const bad = (t: string) => verifyToken(cached, t, T0 + HOUR);
     expect(bad(`${h}.${p}`)).toEqual({ ok: false, reason: "malformed" });
@@ -51,8 +56,8 @@ describe("signed device tokens, offline", () => {
     expect(bad(`${h}.${p}.${s!.slice(0, -4)}`)).toEqual({ ok: false, reason: "malformed" }); // truncated: not 64 bytes
     expect(bad(`${h}.${p}.${s}=`)).toEqual({ ok: false, reason: "malformed" }); // padding is not base64url
     expect(bad(`${h}.${p}.${s!.slice(0, 10)}+${s!.slice(11)}`)).toEqual({ ok: false, reason: "malformed" });
-    const long = signToken(hub, { ...base, now: T0, ttlMs: 100 * 24 * HOUR }).token;
-    expect(verifyToken(cached, long, T0 + HOUR)).toEqual({ ok: false, reason: "malformed" }); // exp - iat beyond TTL + skew
+    expect(() => signToken(hub, { ...base, now: T0, ttlMs: 72 * HOUR + 1000 })).toThrow(); // a lifetime over 72h is never issued, skew or not
+    expect(signToken(hub, { ...base, now: T0, ttlMs: 72 * HOUR }).claims.exp - Math.floor(T0 / 1000)).toBe(72 * 3600);
   });
 
   it("uses a 16 hex char key id", () => {

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -109,5 +109,37 @@ describe("wolfpack run", () => {
 
   it("reports an unknown name as not found", async () => {
     await expect(runCmd(deps(), { ...opts, name: "nope" })).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("ignores a commands file planted above the repo, above HOME, or in a parent when not in a repo", async () => {
+    rmSync(join(repo, ".wolfpack"), { recursive: true });
+    mkdirSync(join(repo, "home", "proj", "sub"), { recursive: true });
+    mkdirSync(join(repo, ".wolfpack"));
+    writeFileSync(join(repo, ".wolfpack", "commands.yaml"), YAML); // above HOME
+    mkdirSync(join(repo, "home", "proj", ".wolfpack"));
+    writeFileSync(join(repo, "home", "proj", ".wolfpack", "commands.yaml"), YAML); // parent, but cwd is not in a repo
+    const d = { ...deps(), home: join(repo, "home"), cwd: join(repo, "home", "proj", "sub") };
+    await expect(runCmd(d, { ...opts, list: true })).rejects.toMatchObject({ code: "not_found" });
+    // in the cwd itself it counts
+    mkdirSync(join(d.cwd, ".wolfpack"));
+    writeFileSync(join(d.cwd, ".wolfpack", "commands.yaml"), YAML);
+    await runCmd(d, { ...opts, list: true });
+    expect(out.join("\n")).toContain("hello");
+  });
+
+  it("refuses a commands file owned by another user", async () => {
+    const d = { ...deps(), uid: (process.getuid?.() ?? 0) + 1 };
+    await expect(runCmd(d, { ...opts, list: true })).rejects.toThrow(/not owned/);
+  });
+
+  it("errors on a corrupt trust file instead of resetting it, and shows an entry's cwd in the prompt", async () => {
+    writeFileSync(join(repo, ".wolfpack", "commands.yaml"), "commands:\n  build:\n    run: [make]\n    cwd: sub\n");
+    mkdirSync(join(state, "wolfpack"), { recursive: true });
+    writeFileSync(join(state, "wolfpack", "trust.json"), "{nope");
+    await expect(runCmd(deps(), { ...opts, name: "build" })).rejects.toThrow(/trust\.json/);
+    rmSync(join(state, "wolfpack", "trust.json"));
+    await runCmd(deps(), { ...opts, name: "build" });
+    expect(asked[0]).toContain("build: make (cwd: sub)");
+    expect(statSync(join(state, "wolfpack")).mode & 0o777).toBe(0o700);
   });
 });

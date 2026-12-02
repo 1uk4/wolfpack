@@ -7,15 +7,18 @@
  * and exits 7 (`gate_required`). Entries run as an argv, never through a shell.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { CliError } from "../cli/errors.js";
+import { ensurePrivateDir, writeFileAtomic } from "../cli/fs-safe.js";
 
 export interface RunDeps {
   cwd: string;
   env: NodeJS.ProcessEnv;
   home: string;
+  /** Expected owner of the commands file; defaults to the current uid. Injected in tests. */
+  uid?: number;
   tty: boolean;
   out: (line: string) => void;
   confirm: (question: string) => Promise<boolean>;
@@ -47,36 +50,53 @@ function parseCommands(text: string): Record<string, Entry> {
 
 export const COMMANDS_FILE = path.join(".wolfpack", "commands.yaml");
 
-/** Walk up from `cwd` to the first directory holding `.wolfpack/commands.yaml`; stop at the repo root (`.git`). */
-export function findCommandsFile(cwd: string): string | undefined {
-  let dir = path.resolve(cwd);
-  for (;;) {
+/**
+ * The commands file for `cwd`: inside a git repo, the first `.wolfpack/commands.yaml` from cwd up to the repo root;
+ * outside a repo, only cwd itself. The search never goes above `home`. The file must be owned by `uid`.
+ */
+export function findCommandsFile(cwd: string, home: string, uid: number | undefined = process.getuid?.()): string | undefined {
+  const start = path.resolve(cwd);
+  const stop = path.resolve(home);
+  const inside = (dir: string): boolean => dir === stop || dir.startsWith(stop + path.sep);
+  let root: string | undefined;
+  for (let dir = start; inside(dir); dir = path.dirname(dir)) {
+    if (existsSync(path.join(dir, ".git"))) { root = dir; break; }
+    if (dir === path.dirname(dir)) break;
+  }
+  const top = root ?? start;
+  for (let dir = start; ; dir = path.dirname(dir)) {
     const f = path.join(dir, COMMANDS_FILE);
-    if (existsSync(f)) return f;
-    if (existsSync(path.join(dir, ".git"))) return undefined;
-    const up = path.dirname(dir);
-    if (up === dir) return undefined;
-    dir = up;
+    const st = statSync(f, { throwIfNoEntry: false });
+    if (st) {
+      if (uid !== undefined && process.platform !== "win32" && st.uid !== uid) throw new CliError("failed", `${f} is not owned by the current user; refusing to use it`);
+      return f;
+    }
+    if (dir === top || dir === path.dirname(dir)) return undefined;
   }
 }
 
 const trustFile = (d: RunDeps): string => path.join(d.env.XDG_STATE_HOME || path.join(d.home, ".local", "state"), "wolfpack", "trust.json");
 
 function readTrust(file: string): Record<string, string> {
+  let text: string;
   try {
-    const v = JSON.parse(readFileSync(file, "utf8")) as { approved?: Record<string, string> };
+    text = readFileSync(file, "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw new CliError("failed", `cannot read ${file}: ${(e as Error).message}`);
+  }
+  try {
+    const v = JSON.parse(text) as { approved?: Record<string, string> };
     return v.approved ?? {};
   } catch {
-    return {};
+    throw new CliError("failed", `${file} is not valid JSON; fix or delete it (approvals will be asked again)`);
   }
 }
 
 function storeTrust(file: string, key: string, hash: string): void {
   const approved = { ...readTrust(file), [key]: hash };
-  mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ approved }, null, 2) + "\n", { mode: 0o600 });
-  renameSync(tmp, file);
+  ensurePrivateDir(path.dirname(file));
+  writeFileAtomic(file, JSON.stringify({ approved }, null, 2) + "\n");
 }
 
 export async function realRunDeps(): Promise<RunDeps> {
@@ -108,8 +128,8 @@ export async function realRunDeps(): Promise<RunDeps> {
 const argvOf = (e: Entry): string[] => (typeof e.run === "string" ? e.run.trim().split(/\s+/) : [...e.run]);
 
 export async function runCmd(d: RunDeps, o: { name?: string; list?: boolean; args: string[]; json: boolean; yes: boolean }): Promise<number> {
-  const file = findCommandsFile(d.cwd);
-  if (!file) throw new CliError("not_found", `no ${COMMANDS_FILE} found from ${d.cwd} up to the repo root`);
+  const file = findCommandsFile(d.cwd, d.home, d.uid);
+  if (!file) throw new CliError("not_found", `no ${COMMANDS_FILE} found from ${d.cwd} up to the repo root (or HOME)`);
   const text = readFileSync(file, "utf8");
   let entries: Record<string, Entry>;
   try {
@@ -140,7 +160,7 @@ export async function runCmd(d: RunDeps, o: { name?: string; list?: boolean; arg
     }
     if (!o.yes) {
       if (o.json || !d.tty) throw new CliError("usage", `${file} is not approved on this device; pass -y to approve it`);
-      const shown = names.map((n) => `  ${n}: ${argvOf(entries[n]!).join(" ")}`).join("\n");
+      const shown = names.map((n) => `  ${n}: ${argvOf(entries[n]!).join(" ")}${entries[n]!.cwd ? ` (cwd: ${entries[n]!.cwd})` : ""}`).join("\n");
       if (!(await d.confirm(`Approve ${file}? It can run these commands:\n${shown}\n`))) throw new CliError("failed", "not approved");
     }
     storeTrust(tf, file, hash);

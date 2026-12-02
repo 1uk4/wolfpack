@@ -20,4 +20,11 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 - A wolf's `workspace` path lives in `pack/wolf-cwd.json` until `local.yaml` readers land.
 - Registry list and get reload the pack when it changed on disk (F5-4), so a pack route write is visible to them at once. Decision 0004 covers the ETag, If-Match and the retire hand-over.
 
+## As built: identity and token scopes (F5-6)
+
+- Tokens carry a scope: `owner`, `device`, `wolf:<name>@<machine>`, `machine:<id>`. Issue with `POST /v1/tokens` (owner) or a scope-bound pairing code; the reply has the opaque token and a signed one. `GET /v1/tokens` shows each device's scope; `DELETE /v1/tokens/:id` revokes it.
+- `pack.yaml` `signing` holds the public key and kid only; hubd publishes it at start. The private key stays in `auth/signing-key.json`.
+- `scope-policy.ts` is the one scope check. Retiring a wolf or removing a machine revokes the matching scoped tokens. Legacy host worker tokens stay valid until F18. Gate-marked device tokens (5 min) are issued by `POST /v1/tokens/:id/gate`.
+- Decision [0005](decisions/0005-token-signing-key.md) has the full rules and the route table.
+
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.

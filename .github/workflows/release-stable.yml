@@ -1,5 +1,5 @@
 # Auto-release: every push to stable tags each component changed since its last <component>/vX.Y.Z tag at +1 patch
-# (scripts/auto-tag.mjs, same planner as `wolfpack release`), pushing each tag separately, then builds each tag by
+# (scripts/auto-tag.mjs, same planner as `wolfpack run release`), pushing each tag separately, then builds each tag by
 # calling release.yml directly (tags pushed with GITHUB_TOKEN trigger no workflows), then rewrites the stable.json update manifest.
 # No PAT, no new secrets.
 # Deploying stays manual.

@@ -35,7 +35,7 @@ export interface BrowserConfig {
 /** Asks the preview CLI for a slot's one-time sign-in URL (`/pair#token=…`). The URL is a secret: it goes only to page.goto. */
 export type PairRunner = (port: number) => Promise<{ ok: true; url: string } | { ok: false; error: string }>;
 
-/** Preview agent slots (`wolfpack preview slot`): the consoles on these loopback ports keep a hub token per origin. */
+/** Preview agent slots (`wolfpack run preview -- slot`): the consoles on these loopback ports keep a hub token per origin. */
 export const SLOT_PORTS: [number, number] = [3231, 3234];
 const TOKEN_KEY = "wolfpack.hub.token";
 const MIN_SECRET = 16;
@@ -52,11 +52,11 @@ export function isSlotUrl(raw: string, ports: [number, number] = SLOT_PORTS): bo
 /** The node that runs the preview script: this process's own binary when it is node (not bun/electron), else `node` from PATH. */
 const nodeBin = () => (/^node(\.exe)?$/i.test(basename(process.execPath)) ? process.execPath : "node");
 
-/** Runs the deployed preview script, the same one `wolfpack preview` runs. Stdout's last line is the URL; stderr's first line is the reason. */
+/** Runs the deployed preview script, the same one `wolfpack run preview` runs. Stdout's last line is the URL; stderr's first line is the reason. */
 export const defaultPairRunner: PairRunner = (port) =>
   new Promise((resolve) => {
     const script = join(process.env.HOME || homedir(), ".wolfpack", "preview", "bin", "runtime-preview.mjs");
-    if (!existsSync(script)) return resolve({ ok: false, error: "preview script not found: run `wolfpack preview` once to install it" });
+    if (!existsSync(script)) return resolve({ ok: false, error: "preview script not found: run `wolfpack run preview` once to install it" });
     execFile(nodeBin(), [script, "slot", "pair", String(port), "--print-url"], { timeout: 20_000, maxBuffer: 64 * 1024, env: process.env }, (err, stdout, stderr) => {
       const url = String(stdout).split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
       if (!err && url) return resolve({ ok: true, url });

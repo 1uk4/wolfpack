@@ -20,7 +20,7 @@ import { parseEnv } from "node:util";
 import { liveWolvesDir, packHome } from "./live-paths.mjs";
 
 export const APPS = ["console", "none"];
-/** Live ports: workerd 7141, the standalone console build 3210, the `wolfpack preview` console 3230 and the agent preview slots 3231-3234. */
+/** Live ports: workerd 7141, the standalone console build 3210, the `wolfpack run preview` console 3230 and the agent preview slots 3231-3234. */
 export const LIVE_PORTS = [7141, 3210, 3230, 3231, 3232, 3233, 3234];
 
 export const ACTIONS = ["start", "stop", "status"];

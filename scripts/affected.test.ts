@@ -16,9 +16,9 @@ describe("affected", () => {
     const leaf = computeAffected(["packages/cli/src/x.ts"], ws, ["packages/engine"]) as { tsProjects: string[] };
     expect(leaf.tsProjects).not.toContain("packages/engine");
   });
-  it("leaf change: only that package (and dependents, none for cli)", () => {
-    const r = run(["packages/cli/src/x.ts"]);
-    expect(r.packages).toEqual(["@wolfpack/cli"]);
+  it("leaf change: only that package (and dependents, none for devtools)", () => {
+    const r = run(["packages/devtools/src/x.ts"]);
+    expect(r.packages).toEqual(["@wolfpack/devtools"]);
     expect(r.components).toEqual([]);
     expect(r.tracer).toBe(false);
     expect(r.release).toBe(false);
@@ -96,6 +96,6 @@ describe("affected", () => {
     for (const f of ["package-lock.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "tsconfig.base.json", "vitest.config.ts", "turbo.json", ".github/workflows/ci.yml", "scripts/affected.mjs"]) expect(run([f]).all, f).toBe(true);
   });
   it("no console tests, no extra build projects", () => {
-    expect(run(["packages/cli/src/x.ts"]).tsProjects).toEqual(["packages/cli"]);
+    expect(run(["packages/devtools/src/x.ts"]).tsProjects).toEqual(["packages/devtools"]);
   });
 });

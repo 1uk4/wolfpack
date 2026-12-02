@@ -81,21 +81,21 @@ describe("console tests only through the queue", () => {
     "./scripts/test.sh tests/a.test.ts",
     "ls tests/*.test.ts | xargs -n1 npx tsx --test",
     "find tests -name '*.test.ts' -exec npx tsx --test {} ;",
-    "for f in tests/*.test.ts; do wolfpack test run $f; done",
-    "ls apps/console/tests/*.test.ts | while read f; do wolfpack test run $f; done",
-    "until false; do wolfpack test run a.test.ts; done",
+    "for f in tests/*.test.ts; do wolfpack run test -- run $f; done",
+    "ls apps/console/tests/*.test.ts | while read f; do wolfpack run test -- run $f; done",
+    "until false; do wolfpack run test -- run a.test.ts; done",
   ];
   // (the guard is a nudge for a cooperative worker, not a sandbox: an interpreter or a script can still start tsx)
-  it.each(BLOCKED)("refuses %s and names wolfpack test run", (c) => {
+  it.each(BLOCKED)("refuses %s and names wolfpack run test -- run", (c) => {
     const r = checkWorkerCommand(c);
     expect(r).toMatch(/^Blocked by bash/);
-    expect(r).toContain("wolfpack test run");
+    expect(r).toContain("wolfpack run test -- run");
   });
-  it("words a loop refusal as running named files through wolfpack test run", () => {
-    expect(checkWorkerCommand("for f in a.test.ts b.test.ts; do echo $f; done")).toContain("run named files through `wolfpack test run`");
+  it("words a loop refusal as running named files through wolfpack run test -- run", () => {
+    expect(checkWorkerCommand("for f in a.test.ts b.test.ts; do echo $f; done")).toContain("run named files through `wolfpack run test -- run`");
   });
   it.each([
-    "wolfpack test run apps/console/tests/a.test.ts",
+    "wolfpack run test -- run apps/console/tests/a.test.ts",
     "npx tsx scripts/x.ts",
     "for f in a b; do echo $f; done",
     "ls tests/*.test.ts",

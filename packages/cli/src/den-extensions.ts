@@ -3,7 +3,7 @@
  * `<den>/extensions/<name>/` rather than in the repo.
  *
  * A source dir holds either `index.ts` (built here with esbuild on sync) or a
- * prebuilt `index.js` (shipped as is). `wolfpack sync` ships the result to the
+ * prebuilt `index.js` (shipped as is). `wolfpack pack apply` ships the result to the
  * host, where the harness loads `<den>/extensions/<name>/index.js`.
  */
 import fs from "node:fs";

@@ -917,7 +917,7 @@ console.log("note: minted"); console.log("http://127.0.0.1:" + a[2] + "/pair#tok
 
     it("fails with an install hint when the deployed script is missing", async () => {
       rmSync(join(bin, "runtime-preview.mjs"), { force: true });
-      expect(await defaultPairRunner(3231)).toEqual({ ok: false, error: "preview script not found: run `wolfpack preview` once to install it" });
+      expect(await defaultPairRunner(3231)).toEqual({ ok: false, error: "preview script not found: run `wolfpack run preview` once to install it" });
     });
   });
 });

@@ -6,7 +6,7 @@
  *   1. the pack's `models:` block in ~/.wolfpack/config.yaml
  *   2. the wolf's wolf.yaml (`transport:` and a `models:` block)
  * There are no env-var overrides and no defaults in code: a pack config
- * without `models:` is an error (`wolfpack setup` / `wolfpack config` write it).
+ * without `models:` is an error (`wolfpack pack init` / `wolfpack pack edit` write it).
  *
  * `resolveModelTable` is pure. `loadModelTable` is the one loader every
  * runtime calls: it reads a table handed over by `wolfpack launch` / shipped
@@ -115,7 +115,7 @@ export const KNOWN_MODELS: readonly string[] = [
 ];
 
 /**
- * The `models:` block `wolfpack setup` writes into a new pack config. Not a
+ * The `models:` block `wolfpack pack init` writes into a new pack config. Not a
  * runtime fallback — the resolver never reads this; it only seeds config.
  */
 export const STARTER_PACK_MODELS = {
@@ -141,7 +141,7 @@ let legacyAliasLogged = false;
 function logLegacyAlias(): void {
   if (legacyAliasLogged) return;
   legacyAliasLogged = true;
-  console.warn(`[models] provider "${LEGACY_BRIDGE}" is retired; using "${STATELESS}" (run \`wolfpack sync\` or edit wolf.yaml (provider: ${STATELESS}) to drop this notice)`);
+  console.warn(`[models] provider "${LEGACY_BRIDGE}" is retired; using "${STATELESS}" (run \`wolfpack pack apply\` or edit wolf.yaml (provider: ${STATELESS}) to drop this notice)`);
 }
 /** Is this provider id (or the provider part of a `<provider>/<model>` ref) the retired bridge? Logs the notice once when it is. */
 const isLegacyBridge = (idOrRef: unknown): boolean => {
@@ -231,7 +231,7 @@ export interface ResolveInput {
   location: WolfLocation;
 }
 
-const FIX_HINT = "run `wolfpack config` → Models (or `wolfpack setup`) to write the pack's models: block";
+const FIX_HINT = "run `wolfpack pack edit` (or `wolfpack pack init`) to write the pack's models: block";
 
 export class ModelConfigError extends Error {
   constructor(message: string) {

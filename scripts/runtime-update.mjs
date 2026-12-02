@@ -4,7 +4,7 @@
  *
  * origin/stable -> runtime (stable worktree) -> build -> refresh den extensions. Fetches, fast-forwards only (refuses if the
  * runtime cannot fast-forward), never merges a branch, never rebases, never pushes. Merging into stable is the owner's job on
- * GitHub (`wolfpack pr prepare` opens the PR). A branch argument is refused. All branches are worktrees of one repo; located
+ * GitHub (`wolfpack run pr -- prepare` opens the PR). A branch argument is refused. All branches are worktrees of one repo; located
  * with `git worktree list`. Env: RUNTIME_BRANCH (stable), WOLVES_DIR (~/wolves/local).
  * Build and extension refresh are injectable (`steps`) so tests can stub them.
  * Package manager: when the commit being deployed has pnpm-lock.yaml AND pnpm is on the PATH, it installs with
@@ -191,7 +191,7 @@ export async function runUpdate({ argv = [], env = {}, cwd = process.cwd(), step
 	if (branch) {
 		return fail(
 			`this command no longer merges a branch (got "${branch}"): it only updates the ${runtime} runtime from origin/${runtime}. ` +
-				"Release work with `wolfpack pr prepare`; the owner merges the PR, then run `pnpm runtime:update` (`npm run runtime:update` on a checkout that is still on npm; or `wolfpack pr post-merge --apply`).",
+				"Release work with `wolfpack run pr -- prepare`; the owner merges the PR, then run `pnpm runtime:update` (`npm run runtime:update` on a checkout that is still on npm; or `wolfpack run pr -- post-merge --apply`).",
 		);
 	}
 

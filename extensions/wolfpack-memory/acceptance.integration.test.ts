@@ -3,7 +3,7 @@
  *
  * One scenario, driven through the public surfaces (/v1 HTTP, the client SDK, task tools called by the scripted
  * model) against a sandboxed durable wolf named howler. A fake "live" tree (ledger with a feature + task, ops inbox,
- * KB_BASE with 2 domains, den) is hashed, snapshotted with takeSnapshot (what `wolfpack sandbox snapshot` calls) into
+ * KB_BASE with 2 domains, den) is hashed, snapshotted with takeSnapshot (what `wolfpack run sandbox -- snapshot` calls) into
  * a dev root, and the wolf is booted on that root.
  *
  * Done-when -> assertion (search the marker in the scenario below):

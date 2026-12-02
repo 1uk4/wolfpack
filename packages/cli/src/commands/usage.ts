@@ -155,11 +155,12 @@ export async function usageCmd(arg: string | undefined, opts: UsageOptions): Pro
     case "context":
       return contextCmd(opts);
     case "install-schedule":
-      for (const note of installUsageSchedule()) console.log(`  ${note}`);
+    case "uninstall-schedule": {
+      const notes = arg === "install-schedule" ? installUsageSchedule() : uninstallUsageSchedule();
+      if (opts.json) process.stdout.write(JSON.stringify({ notes }, null, 2) + "\n");
+      else for (const note of notes) console.log(`  ${note}`);
       return;
-    case "uninstall-schedule":
-      for (const note of uninstallUsageSchedule()) console.log(`  ${note}`);
-      return;
+    }
   }
   const wolf = arg;
   const by = opts.by ?? "wolf";

@@ -10,14 +10,6 @@
 #   - Tailscale hostname
 #   - the cc-bot sudoers drop-in, which names each wolf's unit explicitly
 #
-#   - the Syncthing folder *label*, which is what you read in the UI and in
-#     `wolfpack sync`
-#
-# NOT touched: the Syncthing folder id (`den-<host>-<wolf-id>`). It holds the wolf
-# ID, which a rename does not change, so the id stays correct.
-# (Legacy folders named after the old wolf name keep that id: Syncthing folder
-# ids are immutable, so changing one means removing and re-sharing the folder and
-# re-accepting on the Mac, never done silently as part of a rename.)
 #
 # This restarts the wolf, which ends its current session. Have the wolf write a
 # checkpoint first (see "How /restart interacts with wolves" in cc-bot/README).
@@ -162,44 +154,6 @@ sudo -iu "$WOLF_USER" tmux $(tmux_sock "$NEW") has-session -t "$NEW" 2>/dev/null
 
 LEFT=$(grep -rlI "\b${OLD}\b" "$DEN/memory" "$DEN/knowledge" 2>/dev/null | wc -l)
 
-# The folder id is immutable but the label is not, and the label is what a human
-# actually reads. Match on the den path, not the id — the id may still carry a
-# name from an earlier rename.
-echo "==> updating Syncthing folder label"
-ST_CONFIG="/home/${WOLF_USER}/.local/state/syncthing/config.xml"
-if [ -r "$ST_CONFIG" ]; then
-  python3 - "$ST_CONFIG" "$DEN" "$NEW" <<'STPY'
-import json, os, re, sys, urllib.request, urllib.error
-cfg, den, new = sys.argv[1], sys.argv[2], sys.argv[3]
-m = re.search(r"<apikey>([^<]+)</apikey>", open(cfg).read())
-if not m:
-    print("  ! could not read the API key - label left alone"); raise SystemExit(0)
-API, KEY = "http://127.0.0.1:8384/rest", m.group(1)
-def api(method, path, body=None):
-    req = urllib.request.Request(API + path, method=method,
-        headers={"X-API-Key": KEY, "Content-Type": "application/json"},
-        data=json.dumps(body).encode() if body is not None else None)
-    with urllib.request.urlopen(req, timeout=15) as r:
-        raw = r.read(); return json.loads(raw) if raw else None
-try:
-    folders = api("GET", "/config/folders") or []
-except (urllib.error.URLError, OSError) as e:
-    print(f"  ! Syncthing API unreachable ({e}) - label left alone"); raise SystemExit(0)
-hit = next((f for f in folders if os.path.realpath(f["path"]) == os.path.realpath(den)), None)
-if not hit:
-    print("  ! no Syncthing folder for this den - nothing to relabel"); raise SystemExit(0)
-want = f"{new}-den"
-if hit["label"] == want:
-    print(f"  label already {want}")
-else:
-    was = hit["label"]; hit["label"] = want
-    api("PUT", f"/config/folders/{hit['id']}", hit)
-    print(f"  label {was} -> {want} (folder id stays '{hit['id']}')")
-STPY
-else
-  echo "  ! no Syncthing config for ${WOLF_USER} - skipped"
-fi
-
 cat <<MSG
 
 Done on this host.
@@ -210,9 +164,4 @@ ${LEFT} file(s). That is history, not identity, so it was left as written.
 Still manual:
   - .env on your Mac: TELEGRAM_BOT_TOKEN_${OLD^^} -> TELEGRAM_BOT_TOKEN_${NEW^^}
   - @BotFather: rename the bot's display name (the token itself is unchanged)
-  - Syncthing folder id (den-<host>-<wolf-id>) is unchanged by a rename; a legacy
-    id built from '${OLD}' stays (immutable). The label now reads
-    '${NEW}-den'; changing the id needs a remove/re-add on both ends.
-  - Mac den folder: mv ~/Code/wolfpack/dens/${OLD} ~/Code/wolfpack/dens/${NEW}
-    (do this with Syncthing paused, then repoint the folder path)
 MSG

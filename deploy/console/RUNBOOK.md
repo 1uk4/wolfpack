@@ -46,7 +46,7 @@ hubd's own `/etc/wolfpack/hubd.env` gets the same two public values: `HUBD_PUBLI
 - Rollback: `tailscale serve` off for those two paths (removes only these two routes; never `serve reset`); revert the two `hubd.env` lines and restart hubd. The tailnet-IP hubd keeps working throughout.
 
 **(c) Pair the owner's phone over HTTPS**
-1. On my-hub: `hubd pair --kind browser` (prints a QR/link built from `HUBD_PUBLIC_URL`), or Settings → Devices → "Add device" in an already-paired console (its link comes from `HUBD_PUBLIC_URL` at runtime).
+1. On my-hub: `hubd pair --kind browser` (CLI equivalent: `wolfpack device pair --kind browser`; prints a QR/link built from `HUBD_PUBLIC_URL`), or Settings → Devices → "Add device" in an already-paired console (its link comes from `HUBD_PUBLIC_URL` at runtime).
 2. Phone on the tailnet opens the link, pairs, lands on `https://<host>.ts.net/pair#token=…` → stored → home. Check Settings → Devices shows the phone.
 - Rollback: revoke the device (Settings → Devices, or `hubd devices revoke`). No infrastructure change.
 

@@ -151,7 +151,7 @@ Read-only agents (scout, investigator, reviewer, researcher). Blocked, with the 
 
 Workers (plain bash):
 - Heredocs are blocked here too.
-- Run tests only with `wolfpack test run <file>`.
+- Run tests only with `wolfpack run test -- run <file>`.
 - No `git worktree`, `git stash`, `git cherry-pick`, `git -C`, `git -c`, `git fetch`. Run `git` in the worktree you were given.
 - Edit with the edit/write tools, not `sed -i`.
 

@@ -31,6 +31,8 @@ export interface OutboxItem {
   lastError?: string;
   /** ISO time before which the flusher will not try this item again (capped exponential backoff). */
   nextAttemptAt?: string;
+  /** Set only on a conflicts/ file the hub answered with a pending needs-you card (code "conflict", details.status "pending"): only these are re-sent. */
+  held?: { requestId: string };
 }
 
 export interface OutboxEnqueue {

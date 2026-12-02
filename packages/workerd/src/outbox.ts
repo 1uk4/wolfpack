@@ -3,7 +3,8 @@
  *
  * The single machine outbox: contribution, work, record and activity items share one directory, one id scheme and enqueue order.
  * One file per item: `<dir>/<ms15>-<seq6>-<id>.json` = OutboxItem (outbox-item.ts). Legacy files {id, wolf, contribution, queuedAt} are migrated in place on load.
- * A 409/412 conflict moves the item to `<dir>/conflicts/` with the hub's answer. Written with write-to-temp, fsync, rename,
+ * A 409/412 conflict moves the item to `<dir>/conflicts/` with the hub's answer; it is HELD there (re-sent later, see resendHeld) until the owner decides.
+ * Written with write-to-temp, fsync, rename,
  * fsync of the directory, so a crash leaves either the whole item or nothing. An item leaves the outbox only when the hub
  * acknowledges it (accepted or duplicate); a terminal rejection moves it to `<dir>/rejected/` (kept for the operator, never retried).
  * The `id` is the idempotency id: it is generated once at enqueue and survives restarts, so a replay is recognised by the hub.
@@ -11,7 +12,7 @@
 import { randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { LINK_CONTRIBUTION_MAX_BYTES } from "@wolfpack/protocol";
+import { LINK_CONTRIBUTION_MAX_BYTES, REPLAY_HEADER } from "@wolfpack/protocol";
 import { isOutboxItem, type OutboxEnqueue, type OutboxItem } from "./outbox-item.js";
 
 export * from "./outbox-item.js";
@@ -174,15 +175,61 @@ export class Outbox {
   }
 
   /** 409/412 from the hub: keep the item with the hub's answer under conflicts/ and carry on. The original goes only once the copy is durable. */
-  conflict(id: string, response: { status: number; body: unknown }): void {
+  conflict(id: string, response: { status: number; body: unknown }, nowMs: number = Date.now()): void {
     const e = this.index.get(id);
     if (!e) return;
     const dest = join(this.dir, "conflicts");
     mkdirSync(dest, { recursive: true });
-    writeFileDurable(join(dest, e.file), JSON.stringify({ ...e.item, conflictedAt: new Date().toISOString(), response }));
+    // HELD only when the hub says it raised a needs-you card (code "conflict", details.status "pending"): flushOutbox re-sends it later
+    // (nextAttemptAt, capped backoff) until the owner decides. Any other 409/412 is parked here for the operator and never re-sent.
+    const d = (response.body as { code?: unknown; details?: { status?: unknown; requestId?: unknown } } | null) ?? {};
+    const hold = d.code === "conflict" && d.details?.status === "pending" ? { held: { requestId: String(d.details.requestId ?? "") }, attempts: 0, nextAttemptAt: new Date(nowMs + BACKOFF_BASE_MS).toISOString() } : {};
+    writeFileDurable(join(dest, e.file), JSON.stringify({ ...e.item, ...hold, conflictedAt: new Date(nowMs).toISOString(), response }));
     rmSync(join(this.dir, e.file), { force: true });
     fsyncDir(this.dir);
     this.index.delete(id);
+  }
+
+  /** Items held under conflicts/ (oldest first), with their bookkeeping. Read from disk: the directory is small and only touched on a flush. */
+  held(): Array<{ item: OutboxItem; file: string }> {
+    const dir = join(this.dir, "conflicts");
+    let names: string[] = [];
+    try {
+      names = readdirSync(dir).filter((x) => FILE_RE.test(x)).sort();
+    } catch {
+      return [];
+    }
+    const out: Array<{ item: OutboxItem; file: string }> = [];
+    for (const f of names) {
+      try {
+        const raw = JSON.parse(readFileSync(join(dir, f), "utf8")) as Record<string, unknown>;
+        if (isOutboxItem(raw) && raw.held) out.push({ item: raw, file: f }); // a legacy or non-card file has no `held`: never re-sent
+      } catch {
+        /* torn or foreign file */
+      }
+    }
+    return out;
+  }
+
+  /** The card is still pending (or another transient answer): note the attempt on the held file, with capped backoff. */
+  noteHeldAttempt(file: string, error: string, nowMs: number = Date.now()): void {
+    const path = join(this.dir, "conflicts", file);
+    const cur = JSON.parse(readFileSync(path, "utf8")) as OutboxItem;
+    const attempts = (cur.attempts ?? 0) + 1;
+    const delay = Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** Math.min(attempts, 20));
+    writeFileDurable(path, JSON.stringify({ ...cur, attempts, lastError: error.slice(0, 500), nextAttemptAt: new Date(nowMs + delay).toISOString() }));
+  }
+
+  /** The held item is decided: `accepted` removes it (keep mine applied), `rejected` moves it to rejected/ (keep theirs, terminal). */
+  settleHeld(file: string, outcome: "accepted" | "rejected", reason = "", nowMs: number = Date.now()): void {
+    const path = join(this.dir, "conflicts", file);
+    if (outcome === "rejected") {
+      const dest = join(this.dir, "rejected");
+      mkdirSync(dest, { recursive: true });
+      writeFileDurable(join(dest, file), JSON.stringify({ ...(JSON.parse(readFileSync(path, "utf8")) as object), rejectedAt: new Date(nowMs).toISOString(), reason }));
+    }
+    rmSync(path, { force: true });
+    fsyncDir(join(this.dir, "conflicts"));
   }
 
   get size(): number {
@@ -216,6 +263,8 @@ export interface OutboxBlocked {
 export interface FlushResult {
   /** Items that left the queue (acked, set aside or rejected) in this pass. */
   done: number;
+  /** Held conflict items settled in this pass (kept mine or kept theirs). Absent when none. */
+  heldResolved?: number;
   /** Set when the pass stopped before the end of the queue. */
   blocked?: OutboxBlocked;
 }
@@ -235,6 +284,9 @@ export async function flushOutbox(outbox: Outbox, send: (item: OutboxItem) => Pr
   const types = hooks.types ?? ["work", "record", "activity"];
   const now = hooks.now ?? Date.now;
   let done = 0;
+  const heldResolved = await resendHeld(outbox, send, now);
+  // A queued write whose target still has a held conflict waits (its order is kept): it must not overtake the held write. Other targets go on.
+  const heldPaths = new Set(outbox.held().map((h) => h.item.path));
   const block = (item: OutboxItem, error: string, backoff: boolean): FlushResult => {
     let cur = item;
     if (backoff) {
@@ -248,6 +300,7 @@ export async function flushOutbox(outbox: Outbox, send: (item: OutboxItem) => Pr
   };
   for (const item of outbox.list()) {
     if (!types.includes(item.type)) continue;
+    if (heldPaths.has(item.path)) continue;
     if (item.nextAttemptAt && Date.parse(item.nextAttemptAt) > now()) return { done, blocked: { id: item.id, type: item.type, attempts: item.attempts ?? 0, lastError: item.lastError ?? "", nextAttemptAt: item.nextAttemptAt } };
     let r: OutboxSendResult;
     try {
@@ -260,7 +313,7 @@ export async function flushOutbox(outbox: Outbox, send: (item: OutboxItem) => Pr
     const reject = isTerminal4xx(r.status);
     if (!(r.status >= 200 && r.status < 300) && !conflict && !reject) return block(item, `http ${r.status}`, true);
     try {
-      if (conflict) outbox.conflict(item.id, response);
+      if (conflict) outbox.conflict(item.id, response, now());
       else if (reject) outbox.reject(item.id, `http ${r.status}`);
       else outbox.remove(item.id);
     } catch (e) {
@@ -270,7 +323,69 @@ export async function flushOutbox(outbox: Outbox, send: (item: OutboxItem) => Pr
     if (conflict) hooks.onConflict?.(item, response);
     else if (reject) hooks.onRejected?.(item, response);
   }
-  return { done };
+  return heldResolved ? { done, heldResolved } : { done };
+}
+
+/**
+ * Held conflict items (conflicts/): re-sent with the same key, body and If-Match when their backoff is due. They are not part of the ordered
+ * queue, so a held item never blocks the head. The hub answers: 2xx = the owner kept mine (removed); 409 `details.status: "rejected"` = kept
+ * theirs (terminal, rejected/); another terminal 4xx = rejected/; 409/412 otherwise (card still pending), 5xx, 408, 429 or a thrown error = stays held.
+ */
+async function resendHeld(outbox: Outbox, send: (item: OutboxItem) => Promise<OutboxSendResult>, now: () => number): Promise<number> {
+  let resolved = 0;
+  for (const { item, file } of outbox.held()) {
+    if (item.nextAttemptAt && Date.parse(item.nextAttemptAt) > now()) continue;
+    try {
+      let r: OutboxSendResult;
+      try {
+        r = await send(item);
+      } catch (e) {
+        outbox.noteHeldAttempt(file, (e as Error).message || "send failed", now());
+        continue;
+      }
+      const answer = (r.body as { details?: { status?: unknown } } | null | undefined)?.details?.status;
+      if (r.status >= 200 && r.status < 300) outbox.settleHeld(file, "accepted", "", now());
+      else if ((r.status === 409 || r.status === 412) && answer === "rejected") outbox.settleHeld(file, "rejected", "the owner kept the other version", now());
+      else if (isTerminal4xx(r.status)) outbox.settleHeld(file, "rejected", `http ${r.status}`, now());
+      else {
+        outbox.noteHeldAttempt(file, `http ${r.status}`, now());
+        continue;
+      }
+      resolved++;
+    } catch {
+      /* disk refused the bookkeeping: the item stays held, a later pass tries again */
+    }
+  }
+  return resolved;
+}
+
+export interface HttpSenderOptions {
+  hubUrl: string;
+  token: string;
+  fetch?: typeof fetch;
+}
+
+/**
+ * The HTTP sender for flushOutbox: item.path under the hub URL, bearer token, the item's Idempotency-Key and If-Match, and
+ * `Wolfpack-Replay: 1` (every outbox send is a replay, so a stale If-Match raises a conflict card on the hub instead of a bare 409).
+ * A network failure throws (transient). The header is a placeholder until F1c (TODO work-wolfpack-9sgAYMI).
+ */
+export function httpOutboxSender(o: HttpSenderOptions): (item: OutboxItem) => Promise<OutboxSendResult> {
+  const f = o.fetch ?? fetch;
+  return async (item) => {
+    const res = await f(o.hubUrl.replace(/\/+$/, "") + item.path, {
+      method: item.method,
+      headers: { Authorization: `Bearer ${o.token}`, "Content-Type": "application/json", "Idempotency-Key": item.idempotencyKey, [REPLAY_HEADER]: "1", ...(item.ifMatch ? { "If-Match": item.ifMatch } : {}) },
+      body: JSON.stringify(item.body),
+    });
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      /* no JSON body */
+    }
+    return { status: res.status, body };
+  };
 }
 
 const WOLF_RE = /^[a-z0-9][a-z0-9._-]*$/;

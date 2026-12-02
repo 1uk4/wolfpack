@@ -223,3 +223,70 @@ describe("machine outbox", () => {
     expect(ob.list().map((i) => [i.id, i.idempotencyKey])).toEqual([["w1", "w1"], ["r1", "r1"]]);
   });
 });
+
+describe("held conflict items (work-wolfpack-QH2OaKS)", () => {
+  const pending = { status: 409, body: { code: "conflict", details: { requestId: "req-1", status: "pending" } } };
+  /** A write the hub answered 409 pending: set aside under conflicts/ at clock `t`. */
+  const held = async (ob: Outbox, t: number) => {
+    put(ob, "work", "w1", { ifMatch: "1.1" });
+    await flushOutbox(ob, async () => pending, { now: () => t });
+  };
+
+  it("re-sends a held item with the same key and body on a later pass, not before its backoff, and keeps it while the card is pending", async () => {
+    const ob = new Outbox(tmp());
+    let t = 1_700_000_000_000;
+    await held(ob, t);
+    const seen: Array<[string, string | undefined, unknown]> = [];
+    const send = async (i: OutboxItem) => {
+      seen.push([i.idempotencyKey, i.ifMatch, i.body]);
+      return pending;
+    };
+    await flushOutbox(ob, send, { now: () => t }); // too early: nothing is sent
+    expect(seen).toEqual([]);
+    t += 2_000;
+    await flushOutbox(ob, send, { now: () => t });
+    expect(seen).toEqual([["w1", "1.1", { id: "w1" }]]);
+    await flushOutbox(ob, send, { now: () => t }); // backed off again
+    expect(seen).toHaveLength(1);
+    expect(readdirSync(join(ob.dir, "conflicts"))).toHaveLength(1);
+  });
+
+  // test-change: the accepted/rejected settle tests moved to outbox.conflict.test.ts (real hub); only backoff and transient stay here.
+  it("a transient failure keeps a held item held, with a longer backoff", async () => {
+    const ob = new Outbox(tmp());
+    let t = 1_700_000_000_000;
+    await held(ob, t);
+    t += 2_000;
+    await flushOutbox(ob, async () => ({ status: 503 }), { now: () => t });
+    expect(readdirSync(join(ob.dir, "conflicts"))).toHaveLength(1);
+    expect(ob.held()[0]!.item.nextAttemptAt).toBe(new Date(t + 2_000).toISOString());
+  });
+
+  it("a 409 that is not a pending card is parked once and never re-sent (also a legacy file without `held`)", async () => {
+    const ob = new Outbox(tmp());
+    let t = 1_700_000_000_000;
+    put(ob, "work", "w1");
+    await flushOutbox(ob, async () => ({ status: 409, body: { code: "conflict", details: { etag: "1.2" } } }), { now: () => t });
+    expect(readdirSync(join(ob.dir, "conflicts"))).toHaveLength(1);
+    const sent: string[] = [];
+    t += 600_000;
+    await flushOutbox(ob, async (i) => (sent.push(i.id), { status: 200 }), { now: () => t });
+    expect(sent).toEqual([]);
+    expect(readdirSync(join(ob.dir, "conflicts"))).toHaveLength(1);
+  });
+
+  it("a later write to the same item waits behind its held conflict; writes to other items go on", async () => {
+    const ob = new Outbox(tmp());
+    const t = 1_700_000_000_000;
+    const at = (id: string, path: string) => ob.enqueue({ type: "work", wolf: "alpha", method: "PATCH", path, body: { id } }, id);
+    at("a1", "/work/A");
+    await flushOutbox(ob, async () => pending, { now: () => t });
+    at("a2", "/work/A");
+    at("b1", "/work/B");
+    const sent: string[] = [];
+    const r = await flushOutbox(ob, async (i) => (sent.push(i.id), { status: 200 }), { now: () => t }); // a1 not yet due
+    expect(sent).toEqual(["b1"]);
+    expect(ob.list().map((i) => i.id)).toEqual(["a2"]);
+    expect(r.blocked).toBeUndefined();
+  });
+});

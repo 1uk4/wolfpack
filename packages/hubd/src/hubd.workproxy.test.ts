@@ -402,9 +402,9 @@ describe("hub work proxy", () => {
     const { hub, A } = await rig();
     const dataDir = hub.dataDir;
     await servers.pop()!.close();
-    // seed the legacy line before the hub starts: the key is scoped by the acting wolf ("wa")
+    // seed the legacy line before the hub starts: the key is scoped by the acting wolf kind and name
     mkdirSync(join(dataDir, "link"), { recursive: true });
-    writeFileSync(join(dataDir, "link", "work-idempotency.jsonl"), JSON.stringify({ k: JSON.stringify(["wa", "k-legacy"]), s: 201, b: { id: "legacy-answer" }, t: Date.now() }) + "\n");
+    writeFileSync(join(dataDir, "link", "work-idempotency.jsonl"), JSON.stringify({ k: JSON.stringify(["wolf", "wa", "k-legacy"]), s: 201, b: { id: "legacy-answer" }, t: Date.now() }) + "\n");
     const hub2 = await createRaw({ dataDir });
     servers.push(hub2);
     const legacy = await keyedPost(hub2.url, A, "k-legacy", { ...feature, title: "Whatever" });

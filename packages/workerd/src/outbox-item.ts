@@ -1,9 +1,8 @@
 /**
  * The machine outbox item shape.
  *
- * PLACEHOLDER until F1c lands in packages/protocol: this local type stands in for the protocol's outbox item schema.
- * When F1c arrives, replace this file with a re-export and keep `order` as the ordering field.
- * TODO(work-wolfpack-9sgAYMI, F1c): swap for the protocol schema; the validation below mirrors what the hub accepts today.
+ * F1c has landed in packages/protocol, but this local type still stands in for its outbox item schema. The swap (re-export, keep `order`
+ * as the ordering field) is work-wolfpack-4RWnLKp; the validation below mirrors what the hub accepts today.
  */
 export const OUTBOX_ITEM_TYPES = ["contribution", "work", "record", "activity"] as const;
 export type OutboxItemType = (typeof OUTBOX_ITEM_TYPES)[number];

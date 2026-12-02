@@ -14,8 +14,8 @@ export const SIGNED_TOKEN_TTL_MS = 72 * 60 * 60 * 1000;
 export const SIGNED_TOKEN_SKEW_MS = 60 * 1000;
 const PREFIX = "wpt1";
 
-// PLACEHOLDER until F1c lands in packages/protocol: the real signed-token claims schema replaces this one.
-// TODO(work-wolfpack-9sgAYMI, F1c): swap this type and parseClaims for the protocol schema once it is on this branch.
+// F1c has landed, but these local claims still stand in for its signed-token claims schema. The swap of this type and parseClaims
+// for the protocol schema is work-wolfpack-4RWnLKp.
 
 // (hubd has no zod dependency and this task adds none, so the shape is checked by hand.)
 export interface SignedTokenClaims {

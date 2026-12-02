@@ -598,7 +598,6 @@ export const GUARD_MESSAGES: readonly { name: string; re: RegExp; code: ErrorCod
   { name: "never ships", re: /^[\s\S]+ is a holding container and never ships$/, code: "not_ready" },
 ];
 
-/** Typed codes the work proxy puts in its `{error, code}` body for a failed WRITE (reads never get them). */
 /**
  * The write half of a work PATCH, shared by the live proxy PATCH and the approval of a held conflict card (work-wolfpack-QH2OaKS), so both
  * give the same answer shape: `{ item, reassigned? }`. Inside the write queue. `holder` limits a feature cascade to the children that wolf holds.
@@ -635,6 +634,7 @@ export function applyPatchOps(roots: KbRoots, id: string, ops: WorkOp[], o: { ho
   return { item: applied, ...(reassigned.length ? { reassigned } : {}) };
 }
 
+/** Typed codes the work proxy puts in its `{error, code}` body for a failed WRITE (reads never get them). */
 export const WORK_STORE_READ_ONLY = "work_store_read_only";
 export const WORK_STORE_PERMISSION_DENIED = "work_store_permission_denied";
 /** The target parent graduated or is archived (thrown by kb createWork/moveWork as ParentClosedError). */

@@ -27,6 +27,7 @@ import { noteDrainProgress, flushDrain } from "./drain.js";
 import { flushWorkLinks, hasPendingWorkLinks, httpNotePoster, type NotePoster } from "./work-links.js";
 import { withKbLock, KbLockBusy } from "../store/index.js";
 import { createTimings, TICK_STEPS } from "./timings.js";
+import { runOverlapStep } from "./overlap-pass.js";
 import { DEFAULT_RULES } from "./tree-rules.js";
 import { acquireLease, freshLeaseIn, wolfLeaseDirs } from "../store/index.js";
 
@@ -283,6 +284,7 @@ function lazyEngine(create: () => Engine): Engine {
 
 async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResult> {
   const { roots, notify } = opts;
+  const tickStartedAt = Date.now();
   const engine = idle ? lazyEngine(opts.createEngine) : opts.createEngine();
 
   // Built on first use: a duplicate-only inbox never reads the vector cache.
@@ -300,13 +302,27 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
     return vectors;
   };
 
+  // Overlap report: after the tick's main work, one domain at most, only when its inputs changed or its counters are open, and only
+  // while the tick's run budget lasts. Report only (no merge or move); a failure never fails the tick.
+  const overlapStep = async () => {
+    try {
+      await runOverlapStep({ roots, loadVectors: loadEntryVectors, deadlineAt: tickStartedAt + (opts.budgetMs ?? SWEEP.runBudgetMs), notify });
+    } catch (err) {
+      notify?.(`overlap: ${err instanceof Error ? err.message : err}`);
+    }
+  };
+
   // Past the run budget plus slack the sweep is aborted (it stops at the next item boundary) and the tick waits for it to end.
   const swept = await sweepWithin(opts.outerBudgetMs ?? SWEEP.runBudgetMs + SWEEP.embedTimeoutMs * 4, { graceMs: opts.abortGraceMs ?? ABORT_GRACE_MS, repeatMs: opts.abortRepeatMs ?? ABORT_REPEAT_MS, capMs: opts.abortCapMs ?? ABORT_CAP_MS, warn: (m) => void opts.alert?.(m), onStuck: opts.onSweepStuck }, (signal) =>
     sweep({ engine, roots, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
   );
 
   // Idle (empty inbox): "ran" only when the backlog split something, so the host persists it; no reorg, compaction or timing line.
-  if (idle) return { outcome: swept.touchedDomains.length > 0 ? "ran" : "idle", sweep: swept };
+  // The overlap report step still runs (report only, one domain, no model call) so a quiet KB settles its hysteresis counters.
+  if (idle) {
+    await overlapStep();
+    return { outcome: swept.touchedDomains.length > 0 ? "ran" : "idle", sweep: swept };
+  }
 
   let reorged: ReorgResult | undefined;
   if (postSweepReorgEnabled(opts) && swept.created + swept.merged > 0) {
@@ -333,6 +349,7 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
     }
   }
 
+  await overlapStep();
   notify?.(timings.line(TICK_STEPS));
   return { outcome: "ran", sweep: swept, reorg: reorged };
 }

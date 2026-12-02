@@ -150,6 +150,21 @@ describe("runSweepTick", () => {
     expect(getEmbedder).not.toHaveBeenCalled();
   });
 
+  it("a host-opted idle tick reports overlap for one domain only; a wolf-side idle tick writes no report", async () => {
+    for (const d of ["wp", "wq"]) {
+      mkdirSync(join(roots.kbBase, "domains", d, "entries"), { recursive: true });
+      for (let i = 0; i < 3; i++) writeFileSync(join(roots.kbBase, "domains", d, "entries", `${d}${i}.md`), `---\nid: ${d}${i}\ndomain: ${d}\ntitle: ${d}${i}\n---\nbody\n`);
+    }
+    const sec = (id: string, domain: string) => ({ id, domain, parent: null, depth: 0, label: id, title: id, centroid: [], memberCount: 3, childIds: [], entryIds: [0, 1, 2].map((i) => `${domain}${i}`), summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 3, created: "2026-10-01", updated: "2026-10-01" }) as unknown as Section;
+    writeSections(roots, [sec("sec-wp-aaaaaa", "wp"), sec("sec-wq-bbbbbb", "wq")]);
+    const getEmbedder = () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as never;
+    const report = join(roots.denLocal, "sections", "_overlap-report.json");
+    await runSweepTick({ roots, createEngine, getEmbedder, notify: () => {}, budgetMs: 1000 });
+    expect(existsSync(report)).toBe(false);
+    await runSweepTick({ roots, idleBacklog: true, createEngine, getEmbedder, notify: () => {}, budgetMs: 1000 });
+    expect(Object.keys(JSON.parse(readFileSync(report, "utf-8")).domains)).toEqual(["wp"]);
+  });
+
   /** Four idle backlog ticks on the oversized KB whose writer throws `err` when the new tree is written; the backoff is cleared between ticks so each one really runs. */
   const failingIdleTicks = async (err: Error) => {
     const { splitEngine, getEmbedder } = oversizedKb();

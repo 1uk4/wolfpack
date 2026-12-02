@@ -1,3 +1,4 @@
+// boundary-debt: backs up and strips entry files directly.
 /**
  * sweep-strip — the idle tick removes the `section:` frontmatter line from entry files, once `_sections.json` lists every entry of the
  * domain (membership is then the only record of the tree). Each file is copied into a per-run backup dir first, the write goes through

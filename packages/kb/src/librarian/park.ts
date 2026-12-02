@@ -1,3 +1,4 @@
+// boundary-allow: park moves are lane moves under the ops root (not storage).
 /**
  * park — keep one bad contribution from blocking the sweep.
  *

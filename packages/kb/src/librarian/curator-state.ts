@@ -1,3 +1,4 @@
+// boundary-allow: the single writer of curator ops-state (not knowledge storage).
 /**
  * curator-state — the one place curate writes its own operational state
  * (progress, drain, backoff, observability, park attempts, embed and split

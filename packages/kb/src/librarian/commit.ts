@@ -1,3 +1,4 @@
+// boundary-allow: receipts, _processed and _bad are curate lane state under the ops root (not storage); the entry write itself lives in store/commit.
 /**
  * commit — all file I/O for a sweep. Pure code. Entries are written FLAT;
  * classification lives in frontmatter so crystallization never moves files.
@@ -19,7 +20,7 @@ import {
 import type { Entry } from "../schema/knowledge.js";
 import { snapshotIfChanged } from "./versions.js";
 import { recordEntryMoves } from "./sections.js";
-import { readEntryMarkdown } from "../store/entry-read.js";
+import { readEntryMarkdown } from "../store/index.js";
 
 export { readEntryMarkdown };
 
@@ -86,4 +87,4 @@ export function quarantine(
   atomicWrite(join(dir, `${safeSegment(c.denTopicId, "den topic id")}-${hashTag(c.contentHash)}.md`), body);
 }
 
-export { gitCommit, renderEntry, commitEntry } from "../store/commit.js";
+export { gitCommit, renderEntry, commitEntry } from "../store/index.js";

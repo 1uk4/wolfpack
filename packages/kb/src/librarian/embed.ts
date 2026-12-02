@@ -23,7 +23,7 @@ import { ensureDir, removeState, appendState, writeStateAtomic } from "./curator
 import { InfraError } from "./backoff.js";
 import { createOnnxEmbedFn } from "./embed-onnx.js";
 import { groupOf } from "./anchors.js";
-import { entrySummary } from "../store/entry-summary.js";
+import { entrySummary } from "../store/index.js";
 export { entrySummary };
 import {
   type KbRoots,

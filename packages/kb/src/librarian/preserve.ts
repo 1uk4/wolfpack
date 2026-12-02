@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { parse as yamlParse } from "yaml";
 import { type KbRoots, entriesDir } from "../shared/index.js";
 import { Relation } from "../schema/knowledge.js";
-import { HISTORY_HEADING, bodyHistory, historyLines } from "../store/history-lines.js";
+import { HISTORY_HEADING, bodyHistory, historyLines } from "../store/index.js";
 export { historyLines };
 
 /** Past this many History lines the model may fold the oldest ones, so the guard stands down. */

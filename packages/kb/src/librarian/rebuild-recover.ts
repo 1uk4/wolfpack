@@ -1,3 +1,4 @@
+// boundary-debt: crash recovery quarantines and clears the rebuild journal directly.
 /**
  * rebuild-recover — finish an interrupted rebuild commit (under the KB lock) and
  * re-render the registry, digest and INDEX the commit would have rendered.

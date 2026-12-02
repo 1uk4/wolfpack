@@ -1,3 +1,4 @@
+// boundary-allow: test fixture builder over a temp KB.
 /**
  * flat-fixture.ts — test helper: a KB whose membership lives only in _sections.json and whose entry files carry NO `section:` line
  * (the flat-entries format). Not used by production code.

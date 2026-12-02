@@ -1,3 +1,4 @@
+// boundary-debt: the rebuild commit and journal write sections, entries and journal directly.
 /**
  * rebuild-commit — the one write of a rebuild, and its crash recovery.
  *

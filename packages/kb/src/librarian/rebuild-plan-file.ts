@@ -1,3 +1,4 @@
+// boundary-debt: apply copies the entries dir and sections file as a backup before committing.
 /**
  * rebuild-plan-file — a rebuild as a file: preview writes the exact plan, apply commits exactly that plan.
  *

@@ -1,3 +1,4 @@
+// boundary-allow: writes only the local mirror dir of a hub-pulled KB, never the store.
 /**
  * KbSync: pulls each subscribed KB domain from the hub into a MIRROR directory (Syncthing no longer carries the KB, only den backups).
  *

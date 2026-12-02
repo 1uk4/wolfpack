@@ -1,3 +1,4 @@
+// boundary-debt: rewrites entry files for group holders directly.
 /**
  * Entry groups. An entry may sit under another anchored entry (`group: <key>`,
  * ordered by `groupDate:`), as a standing feature's entry sits under its

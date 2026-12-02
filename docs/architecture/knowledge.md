@@ -9,3 +9,7 @@ This page will describe the knowledge system as built: the `@wolfpack/kb` store,
 - [08. Memory](../design/restructure/08-memory.md): the boundary with Memory (`KbPort`, contributions, receipts).
 
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.
+
+## Library split
+
+Task `work-wolfpack-SwN5EGJ`. `packages/kb/src` has three parts: **store** (`src/store`, surface `@wolfpack/kb/store`) owns the on-disk KB: entries, sections, ledger, versions, locks, lease and the git commit. **Curate** (`src/librarian`) is the sweep pipeline; it reaches storage only through `store/index.ts` and keeps its own ops-state in `librarian/curator-state.ts`. **Read** (`src/graph`, `src/sync`, `librarian/activity.ts`) never writes storage. Old `librarian/` paths for moved modules are re-export shims. `src/store/boundary.test.ts` enforces it, with a shrinking debt list. See [0004](decisions/0004-kb-store-boundary.md).

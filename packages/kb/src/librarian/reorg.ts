@@ -1,3 +1,4 @@
+// boundary-debt: writes the proposal file (ops) and reads entries/ directly.
 /**
  * reorg — section maintenance: split overflows, merge underfull, crystallize unplaced.
  * 

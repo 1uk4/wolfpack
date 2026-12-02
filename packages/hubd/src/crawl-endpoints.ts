@@ -125,6 +125,7 @@ export function loadKbDocs(roots: Pick<KbRoots, "kbBase">, domains?: Iterable<st
     }
     for (const n of names) {
       try {
+        if (folder === "retired" && existsSync(join(base, d, "entries", n))) continue; // the live entry wins over a retired copy with the same id
         const p = join(dir, n);
         if (!statSync(p).isFile()) continue;
         const raw = readFileSync(p, "utf8");

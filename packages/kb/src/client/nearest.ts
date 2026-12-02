@@ -7,7 +7,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { entriesDir, type KbRoots } from "../shared/index.js";
+import { entriesDir, retiredDir, type KbRoots } from "../shared/index.js";
 
 export interface NearestEntry {
   id: string;
@@ -46,9 +46,9 @@ export function readIndexRows(roots: KbRoots, domain: string, indexFile = "INDEX
   return rows;
 }
 
-const isAnchored = (roots: KbRoots, domain: string, id: string): boolean => {
+const isAnchored = (roots: KbRoots, domain: string, id: string, dir = entriesDir(roots, domain)): boolean => {
   try {
-    const md = readFileSync(join(entriesDir(roots, domain), `${id}.md`), "utf-8");
+    const md = readFileSync(join(dir, `${id}.md`), "utf-8");
     return /^---\n[\s\S]*?^anchor:/m.test(md.slice(0, md.indexOf("\n---", 4) + 4));
   } catch {
     return false;
@@ -83,7 +83,7 @@ export function nearestEntries(roots: KbRoots, domain: string, text: string, lim
   const out: NearestEntry[] = [];
   for (const r of scored) {
     if (out.length >= limit) break;
-    if (!includeAnchored && isAnchored(roots, domain, r.id)) continue;
+    if (!includeAnchored && isAnchored(roots, domain, r.id, indexFile === "RETIRED.md" ? retiredDir(roots, domain) : undefined)) continue;
     out.push({ ...r, score: Number(r.score.toFixed(3)) });
   }
   return out;

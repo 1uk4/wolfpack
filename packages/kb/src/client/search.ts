@@ -38,6 +38,12 @@ class KbSearchHttpError extends Error {
   }
 }
 
+/** One hit per id: a live hit beats a retired one with the same id (a crash can leave both files). */
+function liveWins(hits: KbSearchHit[]): KbSearchHit[] {
+  const live = new Set(hits.filter((h) => h.status !== "retired").map((h) => h.id));
+  return hits.filter((h) => h.status !== "retired" || !live.has(h.id));
+}
+
 /** The mirror's lexical search (TF-IDF over INDEX.md; anchored entries are left out), in the hub's hit shape. */
 export function mirrorSearch(roots: KbRoots, req: KbSearchRequest): KbSearchHit[] {
   const limit = req.limit ?? KB_SEARCH_DEFAULT_LIMIT;
@@ -51,10 +57,10 @@ export function mirrorSearch(roots: KbRoots, req: KbSearchRequest): KbSearchHit[
     }
   }
   return workspaces
-    .flatMap((w) => [
+    .flatMap((w) => liveWins([
       ...nearestEntries(roots, w, req.query, limit, !req.excludeAnchored).map((e): KbSearchHit => ({ id: e.id, workspace: w, title: e.title, summary: e.summary, score: e.score })),
-      ...(req.includeRetired ? nearestEntries(roots, w, req.query, limit, true, "RETIRED.md").map((e): KbSearchHit => ({ id: e.id, workspace: w, title: e.title, summary: e.summary, score: e.score, status: "retired" })) : []),
-    ])
+      ...(req.includeRetired ? nearestEntries(roots, w, req.query, limit, !req.excludeAnchored, "RETIRED.md").map((e): KbSearchHit => ({ id: e.id, workspace: w, title: e.title, summary: e.summary, score: e.score, status: "retired" })) : []),
+    ]))
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
     .slice(0, limit);
 }

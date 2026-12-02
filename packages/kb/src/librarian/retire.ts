@@ -14,7 +14,7 @@ import { EntryId } from "../schema/knowledge.js";
 import { readLedger, appendLedger, foldRegistry } from "../store/index.js";
 import { anchorOf, hasEntriesDir, hasEntryFile, readEntryFile } from "../store/index.js";
 import { renderRegistry } from "../store/index.js";
-import { retireEntryFile } from "../store/index.js";
+import { retireEntryFile, rebuildRetiredIndex } from "../store/index.js";
 import { renderDomainIndex, renderDomainDigest } from "./domains.js";
 import { readSections, writeSections, recordEntryMoves, readSectionIndex } from "../store/index.js";
 import { listEntryFiles, readEntryCached } from "../store/index.js";
@@ -126,7 +126,11 @@ export function retireEntries(
     result.retired.push({ entryId, domain, hadFile });
   }
   result.domains = [...new Set(result.retired.map((r) => r.domain))].sort();
-  if (opts.dryRun || result.retired.length === 0) return result;
+  // RETIRED.md is a projection of retired/: rebuild it for every domain named here, notFound ids included, so a crash that removed the
+  // entry file but not its index row (or left a stale row) heals on the next run.
+  const touched = [...new Set(entryIds.map(domainOf))];
+  if (opts.dryRun) return result;
+  if (result.retired.length === 0) { for (const d of touched) rebuildRetiredIndex(roots, d); return result; }
 
   // Ledger first: if the file move then fails, a re-run still sees the entry
   // on disk and retires it again (the fold tolerates duplicate retirements).
@@ -146,6 +150,7 @@ export function retireEntries(
   }
 
   recordEntryMoves(roots, result.retired.map((r) => ({ id: r.entryId, to: null })));
+  for (const d of touched) rebuildRetiredIndex(roots, d);
   for (const [domain, secs] of emptied) pruneEmptySections(roots, domain, secs);
   renderRegistry(roots, foldRegistry(readLedger(roots)), result.domains);
   for (const d of result.domains) {

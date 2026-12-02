@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from "node
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { KbRoots } from "../shared/index.js";
-import { listRetired, migrateRetiredFromVersions, readRetired, restoreRetired, retireEntryFile } from "./index.js";
+import { listRetired, migrateRetiredFromVersions, planRetiredFiles, readRetired, rebuildRetiredIndex, restoreRetired, retireEntryFile } from "./index.js";
 
 describe("retired entries store", () => {
   let root: string;
@@ -48,5 +48,70 @@ describe("retired entries store", () => {
 
     expect(migrateRetiredFromVersions(roots, "fit")).toEqual([]);
     expect(readFileSync(d("retired", "kb-fit-aaaaaaa.md"), "utf-8")).toBe(first);
+  });
+
+  it("retire then restore keeps the entry's own keys, including its own reason: line", () => {
+    const text = "---\ntitle: Pizza\nreason: because dough\nanchor: work-fit-AbC1234\nstatus: live\n---\nbody";
+    writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), text);
+    retireEntryFile(roots, "fit", "kb-fit-aaaaaaa", { reason: "user deleted" });
+    const retired = readRetired(roots, "fit", "kb-fit-aaaaaaa")!;
+    expect(retired).toContain("reason: because dough");
+    expect(retired).toContain("anchor: work-fit-AbC1234");
+    expect(listRetired(roots, "fit")[0]!.reason).toBe("user deleted");
+    restoreRetired(roots, "fit", "kb-fit-aaaaaaa");
+    expect(readFileSync(d("entries", "kb-fit-aaaaaaa.md"), "utf-8")).toBe(text);
+  });
+
+  it("rebuildRetiredIndex repairs a RETIRED.md left stale by a crash after the entry file was removed", () => {
+    writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: Pizza\nsummary: dough\n---\nbody");
+    retireEntryFile(roots, "fit", "kb-fit-aaaaaaa", { reason: "x" });
+    writeFileSync(d("RETIRED.md"), "# fit - retired entries\n\n0 retired entries.\n");
+    rebuildRetiredIndex(roots, "fit");
+    expect(readFileSync(d("RETIRED.md"), "utf-8")).toContain("[[kb-fit-aaaaaaa|Pizza]]");
+  });
+
+  it("a retire re-run with both files present finishes the move and keeps the first retiredAt", () => {
+    writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: Pizza\n---\nbody");
+    retireEntryFile(roots, "fit", "kb-fit-aaaaaaa", { reason: "x", at: "2026-12-01T10:00:00.000Z" });
+    writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: Pizza\n---\nbody"); // a crash left the live file behind
+    retireEntryFile(roots, "fit", "kb-fit-aaaaaaa", { reason: "x", at: "2026-12-02T10:00:00.000Z" });
+    expect(existsSync(d("entries", "kb-fit-aaaaaaa.md"))).toBe(false);
+    expect(listRetired(roots, "fit")[0]!.retiredAt).toBe("2026-12-01T10:00:00.000Z");
+  });
+
+  it("restore refuses when a live entry has the id or holds the same anchor", () => {
+    writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: A\nanchor: work-fit-AbC1234\n---\nbody");
+    retireEntryFile(roots, "fit", "kb-fit-aaaaaaa", { reason: "x" });
+    writeFileSync(d("entries", "kb-fit-bbbbbbb.md"), "---\ntitle: B\nanchor: work-fit-AbC1234\n---\nbody");
+    expect(() => restoreRetired(roots, "fit", "kb-fit-aaaaaaa")).toThrow(/anchor work-fit-AbC1234.*kb-fit-bbbbbbb/);
+    expect(readRetired(roots, "fit", "kb-fit-aaaaaaa")).not.toBeNull();
+    writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: other\n---\nbody");
+    expect(() => restoreRetired(roots, "fit", "kb-fit-aaaaaaa")).toThrow(/a live entry has that id/);
+  });
+
+  it("a restore that crashed after writing the live file finishes on the next call", () => {
+    writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: A\nsummary: s\n---\nbody");
+    retireEntryFile(roots, "fit", "kb-fit-aaaaaaa", { reason: "x" });
+    writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: A\nsummary: s\nstatus: live\n---\nbody"); // the live write landed, the cleanup did not
+    expect(restoreRetired(roots, "fit", "kb-fit-aaaaaaa")).toBe(true);
+    expect(readRetired(roots, "fit", "kb-fit-aaaaaaa")).toBeNull();
+    expect(existsSync(d("RETIRED.md"))).toBe(false);
+  });
+
+  it("planRetiredFiles merges the new entries into the domain's existing RETIRED.md rows", () => {
+    writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: First\nsummary: one\n---\nbody");
+    retireEntryFile(roots, "fit", "kb-fit-aaaaaaa", { reason: "x" });
+    const plan = planRetiredFiles(roots, "fit", [{ entryId: "kb-fit-bbbbbbb", text: "---\ntitle: Second\nsummary: two\n---\nbody" }], { reason: "y" });
+    expect(plan.files.map((f) => f.path)).toEqual(["retired/kb-fit-bbbbbbb.md"]);
+    expect(plan.indexText).toContain("[[kb-fit-aaaaaaa|First]] \u2014 one");
+    expect(plan.indexText).toContain("[[kb-fit-bbbbbbb|Second]] \u2014 two");
+  });
+
+  it("migration skips, and reports, a snapshot whose anchor a live entry holds", () => {
+    mkdirSync(d("versions", "kb-fit-aaaaaaa"), { recursive: true });
+    writeFileSync(d("versions", "kb-fit-aaaaaaa", "2026-10-22T17-01-31.042Z-retired.md"), "---\ntitle: Old\nanchor: work-fit-AbC1234\n---\nbody");
+    writeFileSync(d("entries", "kb-fit-bbbbbbb.md"), "---\ntitle: New\nanchor: work-fit-AbC1234\n---\nbody");
+    expect(migrateRetiredFromVersions(roots, "fit")).toEqual([{ domain: "fit", entryId: "kb-fit-aaaaaaa", from: "versions/kb-fit-aaaaaaa/2026-10-22T17-01-31.042Z-retired.md", written: false, skipped: "anchor work-fit-AbC1234 is held by kb-fit-bbbbbbb" }]);
+    expect(existsSync(d("retired"))).toBe(false);
   });
 });

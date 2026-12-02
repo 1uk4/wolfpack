@@ -91,6 +91,17 @@ describe("kbSearch", () => {
     expect(lastBody).toMatchObject({ includeRetired: true });
   });
 
+  it("mirror: a live entry wins over a retired row with the same id, and excludeAnchored drops retired anchored pages", async () => {
+    mkdirSync(join(roots.kbBase, "domains", "wolfpack", "retired"), { recursive: true });
+    writeFileSync(join(roots.kbBase, "domains", "wolfpack", "retired", "kb-wolfpack-Rrr0002.md"), "---\ntitle: Old sweep initiative\nanchor: work-wolfpack-OlD1234\n---\nx");
+    writeFileSync(join(roots.kbBase, "domains", "wolfpack", "RETIRED.md"), "# r\n\n- [[kb-wolfpack-AbC1234|KB sweep resilience copy]] — sweep outages stale copy.\n- [[kb-wolfpack-Rrr0002|Old sweep initiative]] — sweep outages initiative.\n");
+    const hub = { baseUrl: "http://127.0.0.1:1" };
+    const all = await kbSearch(roots, hub, { ...req, includeRetired: true });
+    expect(all.hits.filter((h) => h.id === "kb-wolfpack-AbC1234")).toEqual([expect.objectContaining({ title: "KB sweep resilience" })]);
+    expect(all.hits.map((h) => h.id)).toContain("kb-wolfpack-Rrr0002");
+    expect((await kbSearch(roots, hub, { ...req, includeRetired: true, excludeAnchored: true })).hits.map((h) => h.id)).not.toContain("kb-wolfpack-Rrr0002");
+  });
+
   it("searches the mirror alone when no hub is configured, across every workspace when none is named", async () => {
     mkdirSync(join(roots.kbBase, "domains", "personal"), { recursive: true });
     writeFileSync(join(roots.kbBase, "domains", "personal", "INDEX.md"), "# personal\n\n- [[kb-personal-Qqq1111|Sweep of the garage]] — Cleaning out the garage.\n");

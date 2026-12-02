@@ -94,4 +94,16 @@ describe("POST /v1/kb/search", () => {
     expect(all.find((h) => h.id === "kb-wolfpack-rrrrrrr")).toMatchObject({ status: "retired", summary: "Retired dough notes" });
     expect(all.find((h) => h.id === "kb-wolfpack-aaaaaaa")!.status).toBeUndefined();
   });
+
+  it("with includeRetired a live entry wins over a retired copy of the same id, and excludeAnchored also drops retired anchored pages", async () => {
+    const dir = join(hubRoots(dataDir).kbBase, "domains", "wolfpack", "retired");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "kb-wolfpack-aaaaaaa.md"), '---\ntitle: "Dough rest OLD"\nsummary: "stale copy"\nstatus: retired\n---\n\nDough.\n');
+    writeFileSync(join(dir, "kb-wolfpack-rranch1.md"), '---\ntitle: "Old dough initiative"\nsummary: "retired anchored"\nanchor: work-wolfpack-OlD1234\nstatus: retired\n---\n\nDough.\n');
+    const hits = async (extra: object) => ((await (await search({ query: "pizza dough", workspace: "wolfpack", limit: 50, includeRetired: true, ...extra }, cast.operator)).json()) as { hits: { id: string; title: string; status?: string }[] }).hits;
+    const all = await hits({});
+    expect(all.filter((h) => h.id === "kb-wolfpack-aaaaaaa")).toEqual([expect.objectContaining({ title: "Dough rest" })]);
+    expect(all.map((h) => h.id)).toContain("kb-wolfpack-rranch1");
+    expect((await hits({ excludeAnchored: true })).map((h) => h.id)).not.toContain("kb-wolfpack-rranch1");
+  });
 });

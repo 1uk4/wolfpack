@@ -11,9 +11,11 @@ import { join } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 import { type KbRoots, entriesDir, retiredDir, retiredIndexFile, entryVersionsDir, versionsDir } from "../shared/index.js";
 import { archiveRetiredEntry } from "./versions.js";
+import { anchorOf } from "./anchors.js";
 
 const FM = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
-const STRIP = /^(status|retiredAt|reason|retiredInto|retired):.*\n/gm;
+/** The keys retire adds. `retiredReason` is namespaced so an entry's own `reason:` survives a retire and a restore; the old `reason:` name is still READ. */
+const STRIP = /^(status|retiredAt|retiredReason|retiredInto|retired):.*\n/gm;
 
 export interface RetiredInfo { id: string; title: string; summary: string; retiredAt: string; reason: string; retiredInto?: string }
 
@@ -26,7 +28,7 @@ function field(fm: string, key: string): string {
 
 /** The retired file's text for an entry file's text: `status: retired`, `retiredAt`, `reason` (and `retiredInto`) added, old retire keys dropped. */
 export function retiredText(text: string, o: { at: string; reason?: string; into?: string }): string {
-  const extra = `status: retired\nretiredAt: ${o.at}\nreason: ${JSON.stringify(o.reason ?? "")}\n${o.into ? `retiredInto: ${o.into}\n` : ""}`;
+  const extra = `status: retired\nretiredAt: ${o.at}\nretiredReason: ${JSON.stringify(o.reason ?? "")}\n${o.into ? `retiredInto: ${o.into}\n` : ""}`;
   const m = FM.exec(text);
   if (!m) return `---\n${extra}---\n${text}`;
   const head = m[1].replace(/\r?\n?$/, "\n").replace(STRIP, "");
@@ -46,7 +48,7 @@ function info(id: string, text: string): RetiredInfo {
   const body = text.slice(FM.exec(text)?.[0].length ?? 0);
   const summary = field(fm, "summary") || body.trim().replace(/\s+/g, " ").slice(0, 200);
   const into = field(fm, "retiredInto");
-  return { id, title: field(fm, "title") || id, summary, retiredAt: field(fm, "retiredAt"), reason: field(fm, "reason"), ...(into ? { retiredInto: into } : {}) };
+  return { id, title: field(fm, "title") || id, summary, retiredAt: field(fm, "retiredAt"), reason: field(fm, "retiredReason") || field(fm, "reason"), ...(into ? { retiredInto: into } : {}) };
 }
 
 /** Ids of the domain's retired entries, sorted. */
@@ -69,8 +71,11 @@ export function renderRetiredIndexText(domain: string, rows: RetiredInfo[]): str
     ...rows.map((r) => `- [[${r.id}|${one(r.title).replace(/[\]|]/g, " ")}]]${r.summary ? ` — ${one(r.summary)}` : ""}`), ""].join("\n");
 }
 
-/** Re-render `RETIRED.md` from retired/ (removed when nothing is retired). */
-export function renderRetiredIndex(roots: KbRoots, domain: string): void {
+/**
+ * Rebuild `RETIRED.md` from retired/ (removed when nothing is retired). retired/ is the truth and RETIRED.md a projection, so this is also the
+ * repair for a crash that left the index stale: retire runs it for every domain it touches, and the owner can run it by hand.
+ */
+export function rebuildRetiredIndex(roots: KbRoots, domain: string): void {
   const file = retiredIndexFile(roots, domain);
   const rows = listRetired(roots, domain);
   if (!rows.length) { try { unlinkSync(file); } catch { /* none */ } return; }
@@ -87,24 +92,46 @@ export function retireEntryFile(roots: KbRoots, domain: string, entryId: string,
   const text = readFileSync(file, "utf-8");
   const into = o.survivors?.[0] ?? (o.reason ? /\b(?:merged into|moved to)\s+(kb-[A-Za-z0-9-]+)/i.exec(o.reason)?.[1] : undefined);
   mkdirSync(retiredDir(roots, domain), { recursive: true });
-  atomicWrite(join(retiredDir(roots, domain), `${entryId}.md`), retiredText(text, { at: o.at ?? new Date().toISOString(), reason: o.reason, into }));
+  // A retired file already there (an earlier run crashed before removing the live file) is kept: the move finishes, retiredAt stays the first.
+  if (!existsSync(join(retiredDir(roots, domain), `${entryId}.md`))) atomicWrite(join(retiredDir(roots, domain), `${entryId}.md`), retiredText(text, { at: o.at ?? new Date().toISOString(), reason: o.reason, into }));
   archiveRetiredEntry(roots, domain, entryId, file, o.reason, o.survivors);
-  renderRetiredIndex(roots, domain);
+  rebuildRetiredIndex(roots, domain);
+}
+
+/** The live entry (not `exceptId`) of the domain that holds this anchor, if any. */
+function liveAnchorHolder(roots: KbRoots, domain: string, key: string, exceptId: string): string | undefined {
+  let names: string[];
+  try { names = readdirSync(entriesDir(roots, domain)); } catch { return undefined; }
+  for (const n of names.sort()) {
+    if (!n.endsWith(".md") || n.startsWith(".") || n === `${exceptId}.md`) continue;
+    try { if (anchorOf(readFileSync(join(entriesDir(roots, domain), n), "utf-8")) === key) return n.slice(0, -3); } catch { /* vanished */ }
+  }
+  return undefined;
 }
 
 /**
  * Unretire (for F8-8): move retired/<id>.md back to entries/<id>.md as a live entry. Returns false when it is not retired; throws when a
- * live entry already has the id. Ledger and section membership are the caller's.
+ * live entry already has the id (unless it is already the restored text: a crashed restore finishes) or another live entry holds its anchor. Ledger and section membership are the caller's.
  */
 export function restoreRetired(roots: KbRoots, domain: string, entryId: string): boolean {
   const text = readRetired(roots, domain, entryId);
   if (text === null) return false;
   const live = join(entriesDir(roots, domain), `${entryId}.md`);
-  if (existsSync(live)) throw new Error(`cannot restore ${entryId}: a live entry has that id`);
+  const want = liveText(text);
+  if (existsSync(live)) {
+    // A crash after the live write left both files: when the live file is exactly the restored text, the restore is done.
+    if (readFileSync(live, "utf-8") !== want) throw new Error(`cannot restore ${entryId}: a live entry has that id`);
+    unlinkSync(join(retiredDir(roots, domain), `${entryId}.md`));
+    rebuildRetiredIndex(roots, domain);
+    return true;
+  }
+  const key = anchorOf(text);
+  const holder = key ? liveAnchorHolder(roots, domain, key, entryId) : undefined;
+  if (key && holder) throw new Error(`cannot restore ${entryId}: anchor ${key} is held by ${holder}`);
   mkdirSync(entriesDir(roots, domain), { recursive: true });
-  atomicWrite(live, liveText(text));
+  atomicWrite(live, want);
   unlinkSync(join(retiredDir(roots, domain), `${entryId}.md`));
-  renderRetiredIndex(roots, domain);
+  rebuildRetiredIndex(roots, domain);
   return true;
 }
 
@@ -122,11 +149,11 @@ export function planRetiredFiles(roots: KbRoots, domain: string, items: Array<{ 
   return { files, indexText: renderRetiredIndexText(domain, [...rows.values()].sort((a, b) => a.id.localeCompare(b.id))) };
 }
 
-export interface RetiredMigration { domain: string; entryId: string; from: string; written: boolean }
+export interface RetiredMigration { domain: string; entryId: string; from: string; written: boolean; /** Why it was left out (an anchor a live entry holds). */ skipped?: string }
 
 /**
  * Index the entries retired before retired/ existed: each `versions/<id>/<ts>-retired.md` (latest) with no retired/<id>.md and no live
- * entry becomes retired/<id>.md. Idempotent; `dryRun` writes nothing and reports what would be indexed. Run by the owner, never at startup.
+ * entry becomes retired/<id>.md. Idempotent; a snapshot whose anchor a live entry holds is skipped and reported (`skipped`). `dryRun` writes nothing and reports what would be indexed. Run by the owner, never at startup.
  */
 export function migrateRetiredFromVersions(roots: KbRoots, domain: string, o: { dryRun?: boolean } = {}): RetiredMigration[] {
   const out: RetiredMigration[] = [];
@@ -140,12 +167,18 @@ export function migrateRetiredFromVersions(roots: KbRoots, domain: string, o: { 
     const text = readFileSync(join(vdir, name), "utf-8");
     const fm = fmOf(text);
     const at = name.slice(0, -"-retired.md".length).replace(/T(\d\d)-(\d\d)-(\d\d)/, "T$1:$2:$3");
+    const key = anchorOf(text);
+    const holder = key ? liveAnchorHolder(roots, domain, key, id) : undefined;
+    if (key && holder) { out.push({ domain, entryId: id, from: `versions/${id}/${name}`, written: false, skipped: `anchor ${key} is held by ${holder}` }); continue; }
     if (!o.dryRun) {
       mkdirSync(retiredDir(roots, domain), { recursive: true });
       atomicWrite(join(retiredDir(roots, domain), `${id}.md`), retiredText(text, { at, reason: field(fm, "retired") || undefined, into: field(fm, "retiredInto") || undefined }));
     }
     out.push({ domain, entryId: id, from: `versions/${id}/${name}`, written: !o.dryRun });
   }
-  if (out.length && !o.dryRun) renderRetiredIndex(roots, domain);
+  if (out.some((m) => m.written) && !o.dryRun) rebuildRetiredIndex(roots, domain);
   return out;
 }
+
+/** Kept name for callers of the first cut. */
+export const renderRetiredIndex = rebuildRetiredIndex;

@@ -12,7 +12,7 @@ import { matchKb, type EmbeddingCache, type OllamaConfig } from "./crawl-endpoin
 /** An entry whose frontmatter has `anchor:` is an initiative page. */
 function isAnchored(roots: Pick<KbRoots, "kbBase">, workspace: string, id: string): boolean {
   try {
-    const md = readFileSync(join(roots.kbBase, "domains", workspace, "entries", `${id}.md`), "utf8");
+    const md = readFileSync(join(roots.kbBase, "domains", workspace, isRetired(roots, workspace, id) ? "retired" : "entries", `${id}.md`), "utf8");
     return /^---\n[\s\S]*?^anchor:/m.test(md.slice(0, md.indexOf("\n---", 4) + 4));
   } catch {
     return false;

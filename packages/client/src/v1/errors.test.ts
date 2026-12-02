@@ -82,15 +82,6 @@ describe("writes: Idempotency-Key and If-Match", () => {
     expect(s.sent[2]!.headers["Idempotency-Key"]).toBe("mine-1");
   });
 
-  it("a failed write exposes its key; passing it back retries with the same key", async () => {
-    const s = answers([503, env("machine_offline")], ok);
-    const c = mk(s);
-    const e = await fail(c.threads.abort({ path: { id: "t1" } }));
-    expect(e.idempotencyKey).toBe(s.sent[0]!.headers["Idempotency-Key"]);
-    await c.threads.abort({ path: { id: "t1" } }, { idempotencyKey: e.idempotencyKey! });
-    expect(s.sent[1]!.headers["Idempotency-Key"]).toBe(e.idempotencyKey);
-  });
-
   it("ifMatch is sent as If-Match on a write", async () => {
     const s = answers([200, {}]);
     await mk(s).work.update({ path: { id: "w1" }, body: { note: "x" } }, { ifMatch: "W/5" }).catch(() => undefined);

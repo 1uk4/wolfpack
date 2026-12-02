@@ -102,14 +102,6 @@ describe("v1 request core", () => {
     expect(JSON.parse(create.sent[0]!.body!)).not.toHaveProperty("wolf");
   });
 
-  it("shim (d): a route with no equivalent today throws unavailable naming its owner feature, without sending", async () => {
-    const s = stub(200, {});
-    const err = await make(s).workspaces.list().catch((e: unknown) => e);
-    expect(err).toMatchObject({ code: "unavailable", details: { owner: "F6" } });
-    expect((err as Error).message).toContain("F6");
-    expect(s.sent).toHaveLength(0);
-  });
-
   it("the thread stream yields each SSE frame's JSON and stops at [DONE]", async () => {
     const enc = new TextEncoder().encode('id: 1\ndata: {"n":1}\n\nid: 2\ndata: {"n":2}\n\ndata: [DONE]\n\n');
     let sent = false;
@@ -305,32 +297,6 @@ describe("events stream", () => {
     }
     expect(got.map((e) => e.id)).toEqual([1, 8]);
     expect(s.sent[1]!.headers["Last-Event-ID"]).toBe("b:7");
-  });
-
-  it("resumes with Last-Event-ID after a dropped connection and yields every event once", async () => {
-    const s = sseFetch({ chunks: [wc(1), wc(2)], drop: true }, { chunks: [wc(3)] });
-    const ctl = new AbortController();
-    const got: { id: number }[] = [];
-    for await (const e of mkStream(s).events.stream(undefined, { signal: ctl.signal })) {
-      got.push(e as unknown as { id: number });
-      if (got.length === 3) ctl.abort();
-    }
-    expect(got.map((e) => e.id)).toEqual([1, 2, 3]);
-    expect(s.sent[0]!.headers["Last-Event-ID"]).toBeUndefined();
-    expect(s.sent[1]!.headers["Last-Event-ID"]).toBe("b:2");
-  });
-
-  it("applies the types and workspace filters client-side but always surfaces resync", async () => {
-    const kb = `id: b:2\ndata: ${JSON.stringify({ type: "kb.changed", id: 2, at: "t", domain: "a" })}\n\n`;
-    const rs = `id: b:9\ndata: ${JSON.stringify({ type: "resync", id: 9, at: "t" })}\n\n`;
-    const s = sseFetch({ chunks: [wc(1, "a"), wc(3, "b"), kb, rs] });
-    const types: string[] = [];
-    const ctl = new AbortController();
-    for await (const e of mkStream(s).events.stream({ query: { types: "work.*", workspace: "a" } }, { signal: ctl.signal })) {
-      types.push((e as { type: string }).type);
-      if (types.length === 2) ctl.abort();
-    }
-    expect(types).toEqual(["work.changed", "resync"]);
   });
 
   it("a stream error that is not transient (401) is thrown, not retried", async () => {

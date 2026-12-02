@@ -123,7 +123,7 @@ export function createMockV1Client(): MockV1Client {
     api[ns] = {};
     for (const [name, o] of Object.entries(group as Record<string, Op<unknown, unknown>>)) {
       const handler = (impl as Record<string, Record<string, ((a: unknown, e: unknown) => unknown) | undefined>>)[ns]?.[name];
-      const run = (args: CallArgs, extra: CallArgs): { handler: (a: unknown, e: unknown) => unknown } => {
+      const run = (args: CallArgs): { handler: (a: unknown, e: unknown) => unknown } => {
         const route = findV1Route(o.method, o.path);
         if (!route) throw new Error(`no /v1 route ${o.method} ${o.path}`);
         const body = args.body !== undefined ? args.body : route.body?.safeParse({}).success ? {} : undefined;
@@ -132,7 +132,6 @@ export function createMockV1Client(): MockV1Client {
         if (route.body) check(route.body, body, "body");
         rejectOutcome(o.method, o.path, resolve(route, { ...args, ...(body !== undefined ? { body } : {}) }));
         if (!handler) throw new V1ClientError("unavailable", `${o.method} ${o.path} has no handler in the mock client`, { owner: "mock", route: `${o.method} ${o.path}` });
-        void extra;
         return { handler };
       };
       const isWrite = o.method === "POST" || (o.method === "PATCH" && o.path === "/v1/work");
@@ -140,7 +139,7 @@ export function createMockV1Client(): MockV1Client {
         api[ns]![name] = (args?: CallArgs, extra?: CallArgs) => {
           const merged = { ...args, ...extra };
           return (async function* () {
-            const { handler: h } = run(merged, merged);
+            const { handler: h } = run(merged);
             calls++;
             const f = failures.shift();
             if (f) throw fail(f.code, `scripted ${f.code}`);
@@ -150,7 +149,7 @@ export function createMockV1Client(): MockV1Client {
       } else {
         api[ns]![name] = async (args?: CallArgs, extra?: CallArgs) => {
           const merged = { ...args, ...extra };
-          const { handler: h } = run(merged, merged);
+          const { handler: h } = run(merged);
           calls++;
           const key = isWrite ? (merged.idempotencyKey ?? `mock-key-${++keys}`) : undefined;
           try {

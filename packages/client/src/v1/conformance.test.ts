@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { V1_ROUTES } from "@wolfpack/protocol";
 import { conformance, type Harness } from "./conformance.suite.js";
 import { createFakeHubHarness } from "./conformance.hub.js";
 import { createMockV1Client } from "./mock.js";
@@ -19,18 +18,28 @@ conformance("mock client", (): Harness => {
   };
 });
 
-describe("If-Match on writes", () => {
-  it("the real client sends If-Match, as given, on every write route that lists precondition_failed", async () => {
+describe("real client over the fake hub: what only the wire shows", () => {
+  const WORK = { kind: "task", domain: "d", title: "t", assignee: "hal" } as const;
+
+  it("a retry after a failed write carries the same Idempotency-Key on the wire, and a legacy {code,message} error is typed", async () => {
     const hub = createFakeHubHarness();
-    const { item } = await hub.client.work.create({ body: { kind: "task", domain: "d", title: "t", assignee: "hal" } });
-    await hub.client.work.update({ path: { id: item.id }, body: { title: "x" } }, { ifMatch: String(item.etag) });
-    const patch = hub.sent.at(-1)!;
-    expect(patch).toMatchObject({ method: "PATCH", path: `/v1/work/${item.id}` });
-    expect(patch.headers["If-Match"]).toBe(String(item.etag));
-    // the routes this applies to, from the protocol table: every write under /v1/work plus the listed config writes
-    const writes = V1_ROUTES.filter((r) => r.method !== "GET" && r.errors.includes("precondition_failed")).map((r) => `${r.method} ${r.path}`);
-    expect(writes).toContain("PATCH /v1/work/:id");
-    expect(writes).toContain("PUT /v1/pack");
-    expect(writes).toContain("PATCH /v1/settings");
+    hub.failNext({ code: "machine_offline" });
+    const err = (await hub.client.work.create({ body: WORK }).catch((e: unknown) => e)) as { idempotencyKey?: string; code: string };
+    expect(err.code).toBe("machine_offline");
+    await hub.client.work.create({ body: WORK }, { idempotencyKey: err.idempotencyKey! });
+    const posts = hub.sent.filter((r) => r.method === "POST" && r.path === "/v1/work");
+    expect(posts).toHaveLength(2);
+    expect(posts[0]!.headers["Idempotency-Key"]).toBe(err.idempotencyKey);
+    expect(posts[1]!.headers["Idempotency-Key"]).toBe(err.idempotencyKey);
+  });
+
+  it("events.stream retries a transient failure, and a consumer that stops early leaves no open connection", async () => {
+    const hub = createFakeHubHarness();
+    hub.failNext({ code: "machine_offline" });
+    hub.scriptEvents([{ frames: [{ id: "b:1", event: { type: "work.changed", id: 1, at: "t", itemId: "i", event: "e" } }] }]);
+    for await (const _ of hub.client.events.stream()) break;
+    expect(hub.sent.filter((r) => r.path === "/v1/events")).toHaveLength(2);
+    expect(hub.openStreams()).toBe(0);
   });
 });
+

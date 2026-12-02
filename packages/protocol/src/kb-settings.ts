@@ -23,7 +23,7 @@ export const KbSettingsValuesSchema = z.strictObject({
     nearMiss: Score,
     /** Candidates (best first) shown to the model subject check. */
     candidates: z.number().int().min(1).max(10),
-    /** Entries longer than this many characters are never merge targets. */
+    /** Entries longer than this many characters are never merge targets. A value below the oversized threshold (6000) makes nearly nothing mergeable: it is allowed, but turns merging off in practice. */
     sizeLimit: z.number().int().min(1000).max(200_000),
   }),
   rebuild: z.strictObject({ auto: z.boolean() }),
@@ -51,8 +51,6 @@ export const KbSettingsViewSchema = z.strictObject({
     /** The curator's model per tier (from the model table); empty when the table cannot be read. */
     models: z.record(z.string(), z.string()),
   }),
-  /** Share of labelled decisions the merge band decides with no model call (calibration, not live). */
-  note: z.string().optional(),
 });
 export type KbSettingsView = z.infer<typeof KbSettingsViewSchema>;
 
@@ -69,7 +67,7 @@ export const KbCurationPlanSchema = z.strictObject({
   /** Whether the curator would run a tick now (curator on, knowledge on). */
   curatorRuns: z.boolean(),
   knowledgeEnabled: z.boolean(),
-  /** Items waiting in the contributions lane, oldest first (at most 50 listed). */
+  /** Items waiting in the contributions lane (all of them; `next` lists only the one the next tick takes). */
   queued: z.number().int(),
   /** What the next tick takes: one item per tick. */
   next: z.array(z.strictObject({ wolf: z.string(), file: z.string(), bytes: z.number().int() })),

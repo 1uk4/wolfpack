@@ -15,6 +15,7 @@ import { loadModelTable, SWEEP } from "@wolfpack/engine";
 import { SPLIT_FAT } from "@wolfpack/kb/librarian";
 import { writeFileAtomic } from "@wolfpack/memory";
 import {
+  KbSettingsPatchSchema,
   validateKbSettings,
   type KbCurationPlan,
   type KbSettingsPatch,
@@ -64,6 +65,7 @@ export function createKbSettingsStore(dataDir: string, o: { modelsFile?: string 
   const file = join(dataDir, "kb-settings.json");
   let stored: KbSettingsPatch = {};
   let cache: KbSettingsValues = kbSettingsDefaults();
+  let chain: Promise<void> = Promise.resolve();
 
   const recompute = () => {
     const next = merged(kbSettingsDefaults(), stored);
@@ -92,23 +94,47 @@ export function createKbSettingsStore(dataDir: string, o: { modelsFile?: string 
     effective: () => cache,
     view,
     async load() {
+      let text: string | undefined;
       try {
-        const raw = JSON.parse(await readFile(file, "utf8")) as KbSettingsPatch;
-        stored = raw && typeof raw === "object" ? raw : {};
+        text = await readFile(file, "utf8");
       } catch {
-        stored = {};
+        text = undefined; // no file: all defaults
+      }
+      stored = {};
+      if (text !== undefined) {
+        let parsed: ReturnType<typeof KbSettingsPatchSchema.safeParse> | undefined;
+        try {
+          parsed = KbSettingsPatchSchema.safeParse(JSON.parse(text));
+        } catch {
+          parsed = undefined;
+        }
+        if (parsed?.success) stored = parsed.data;
+        else console.warn(`hubd: ${file} is not valid KB settings; using the defaults`);
       }
       recompute();
     },
-    async patch(p) {
-      const next = merged(cache, p);
-      const bad = validateKbSettings(next);
-      if (bad) throw new HubError("invalid_request", bad);
-      stored = merged(kbSettingsDefaults(), { ...stored, ...p, curator: { ...stored.curator, ...p.curator }, merge: { ...stored.merge, ...p.merge }, rebuild: { ...stored.rebuild, ...p.rebuild }, knowledge: { ...stored.knowledge, ...p.knowledge } }) as KbSettingsPatch;
-      await mkdir(dataDir, { recursive: true });
-      await writeFileAtomic(file, JSON.stringify(stored));
-      cache = next;
-      return view();
+    // PATCHes run one at a time: each computes from the stored partial, validates, writes, and only then publishes.
+    // A failed validation or write changes nothing.
+    patch(p) {
+      const run = chain.then(async () => {
+        const nextStored: KbSettingsPatch = {
+          ...stored,
+          ...(p.curator ? { curator: { ...stored.curator, ...p.curator } } : {}),
+          ...(p.merge ? { merge: { ...stored.merge, ...p.merge } } : {}),
+          ...(p.rebuild ? { rebuild: { ...stored.rebuild, ...p.rebuild } } : {}),
+          ...(p.knowledge ? { knowledge: { ...stored.knowledge, ...p.knowledge } } : {}),
+        };
+        const next = merged(kbSettingsDefaults(), nextStored);
+        const bad = validateKbSettings(next);
+        if (bad) throw new HubError("invalid_request", bad);
+        await mkdir(dataDir, { recursive: true });
+        await writeFileAtomic(file, JSON.stringify(nextStored));
+        stored = nextStored;
+        cache = next;
+        return view();
+      });
+      chain = run.then(() => undefined, () => undefined);
+      return run;
     },
     async plan(laneRoot, { curatorOn }) {
       const items: Array<{ wolf: string; file: string; bytes: number; mtimeMs: number }> = [];

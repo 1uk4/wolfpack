@@ -224,6 +224,11 @@ async function mount(client: CardClient) {
 }
 
 const settle = (ms = 60) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+// Poll until the condition holds (or the deadline passes) instead of sleeping a fixed time past a turn boundary.
+const settleUntil = async (cond: () => boolean, timeoutMs = 5000) => {
+	const deadline = Date.now() + timeoutMs;
+	while (!cond() && Date.now() < deadline) await settle(20);
+};
 const click = (el: Element) =>
 	act(async () => {
 		el.dispatchEvent(Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { detail: 1 }));
@@ -382,7 +387,7 @@ describe("ThreadChat answers a card (real mount, server layer over a mock client
 		await answerSingle();
 		assert.ok(pendingLine());
 		const before = streamHits;
-		await settle(700);
+		await settleUntil(() => pendingLine() === null && streamHits > before);
 		assert.equal(pendingLine(), null, "cleared at the turn end");
 		assert.ok(streamHits > before, "attached to the follow-on turn");
 	});

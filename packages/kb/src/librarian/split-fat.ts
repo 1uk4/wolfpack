@@ -17,11 +17,12 @@ import { join } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Engine } from "@wolfpack/engine";
-import { atomicWrite, parseFrontmatter } from "@wolfpack/engine";
+import { parseFrontmatter } from "@wolfpack/engine";
 import { entriesDir, ev, type KbRoots } from "../shared/index.js";
 import { SectionId } from "../schema/knowledge.js";
 import { retireEntries } from "./retire.js";
 import { anchorOf } from "./anchors.js";
+import { writeEntryFile } from "../store/index.js";
 import { appendLedger } from "./ledger.js";
 import { withKbLock } from "./lock.js";
 import { BODY_CAP } from "../shared/knowledgeLint.js";
@@ -339,7 +340,7 @@ async function foldAnchorHistory(opts: SplitFatOptions, raw: string, yaml: strin
     const hash = createHash("sha256").update(folded.detail).digest("hex");
     let parentYaml = yaml.replace(/^updated:.*$/m, `updated: ${todayISO()}`).replace(/^contentHash:.*$/m, `contentHash: sha256:${hash}`);
     if (!existingId) parentYaml = parentYaml.replace(/^(id:.*)$/m, `$1\nhistoryChild: ${childId}`);
-    atomicWrite(join(entriesDir(roots, domain), `${entryId}.md`), `---\n${parentYaml}\n---\n\n${folded.detail.replace(/\s+$/, "")}\n`);
+    writeEntryFile(roots, domain, entryId, `---\n${parentYaml}\n---\n\n${folded.detail.replace(/\s+$/, "")}\n`);
     appendLedger(roots, [...events, ev.entryWritten(entryId, entryId, "merge")]);
     recordEntryMoves(roots, [{ id: childId, to: parentSection }]); // the child sits in the parent's section
   }, { waitMs: 15 * 60_000 });
@@ -403,7 +404,7 @@ export async function splitFatEntry(opts: SplitFatOptions): Promise<SplitFatResu
         siblings
       );
       const content = `---\n${newYaml}\n---\n\n${shard.body.replace(/\s+$/, "")}\n`;
-      atomicWrite(join(entriesDir(roots, domain), `${shardId}.md`), content);
+      writeEntryFile(roots, domain, shardId, content);
       appendLedger(roots, [
         ev.entryWritten(shardId, shardId, "create"),
         ...(SectionId.safeParse(parentSection).success

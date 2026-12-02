@@ -30,9 +30,10 @@
  * missing or corrupt file is read as empty: every ancestor is then just recorded, nothing is judged on that run.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { atomicWrite, parseFrontmatter, SECTION_TREE } from "@wolfpack/engine";
+import { parseFrontmatter, SECTION_TREE } from "@wolfpack/engine";
+import { writeStateAtomic } from "./curator-state.js";
 import type { KbRoots } from "../shared/index.js";
 import { entriesDir } from "../shared/index.js";
 import { ev } from "../shared/ev.js";
@@ -74,8 +75,7 @@ export function writeJudged(roots: KbRoots, judged: Map<string, number>, liveIds
   try { current = readFileSync(file, "utf-8"); } catch { /* missing */ }
   // Write only on change: a sweep with nothing to record leaves the KB exactly as before.
   if (current === text || (current === null && text === "{}")) return;
-  mkdirSync(dirname(file), { recursive: true });
-  atomicWrite(file, text);
+  writeStateAtomic(file, text);
 }
 
 const createdFile = (r: KbRoots) => join(dirname(sectionsFile(r)), "_ancestor-created.json");
@@ -83,8 +83,7 @@ function readCreated(roots: KbRoots): Set<string> {
   try { const raw = JSON.parse(readFileSync(createdFile(roots), "utf-8")) as unknown; return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []); } catch { return new Set(); }
 }
 function writeCreated(roots: KbRoots, ids: Set<string>): void {
-  mkdirSync(dirname(createdFile(roots)), { recursive: true });
-  atomicWrite(createdFile(roots), JSON.stringify([...ids]));
+  writeStateAtomic(createdFile(roots), JSON.stringify([...ids]));
 }
 
 export interface AncestorRepairInput {

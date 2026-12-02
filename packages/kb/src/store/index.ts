@@ -15,3 +15,5 @@ export * from "./entry-read.js";
 export * from "./entry-summary.js";
 export * from "./history-lines.js";
 export { readDeclaredDomains, describeGateSource, isDeclared, renderDomainIndex, renderDomainDigest } from "../librarian/domains.js";
+export * from "./commit.js";
+export * from "./entries.js";

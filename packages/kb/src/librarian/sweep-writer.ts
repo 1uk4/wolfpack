@@ -7,10 +7,8 @@
  * A thrown error from a method is an item error like any other: the contribution stays in its lane (no receipt, no move) and
  * the sweep's normal attempt counting applies.
  */
-import { atomicWrite } from "@wolfpack/engine";
-import { join } from "node:path";
+import { writeEntryFile } from "../store/index.js";
 import type { KbEvent, KbRoots, ParsedContribution, Registry } from "../shared/index.js";
-import { entriesDir } from "../shared/index.js";
 import type { Entry, Section } from "../schema/knowledge.js";
 import { appendLedger } from "./ledger.js";
 import { commitEntry, writeReceipt, markProcessed, quarantine, gitCommit } from "./commit.js";
@@ -63,7 +61,7 @@ export interface SweepWriter {
 /** Today's behaviour: every write straight to disk. */
 export const defaultSweepWriter: SweepWriter = {
   commitEntry: (roots, entry) => commitEntry(roots, entry),
-  patchEntry: (roots, domain, id, content) => atomicWrite(join(entriesDir(roots, domain), `${id}.md`), content),
+  patchEntry: (roots, domain, id, content) => writeEntryFile(roots, domain, id, content),
   appendLedger: (roots, events) => appendLedger(roots, events),
   syncDelivered: (roots, domain, key) => syncDelivered(roots, domain, key),
   writeSections: (roots, sections) => writeSections(roots, sections),

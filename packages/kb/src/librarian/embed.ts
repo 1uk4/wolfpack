@@ -12,16 +12,14 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
-  appendFileSync,
-  mkdirSync,
-  rmSync,
   statSync,
 } from "node:fs";
 import { join } from "node:path";
-import { atomicWrite, parseFrontmatter, EMBED, SWEEP } from "@wolfpack/engine";
+import { parseFrontmatter, EMBED, SWEEP } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
 import type { Timings } from "./timings.js";
 import { listEntryFiles, readEntryCached } from "./entry-cache.js";
+import { ensureDir, removeState, appendState, writeStateAtomic } from "./curator-state.js";
 import { InfraError } from "./backoff.js";
 import { createOnnxEmbedFn } from "./embed-onnx.js";
 import { groupOf } from "./anchors.js";
@@ -178,7 +176,7 @@ export function createEmbedder(
   const dir = vectorsDir(roots);
   const metaPath = join(dir, "meta.json");
   const cachePath = join(dir, "cache.jsonl");
-  mkdirSync(dir, { recursive: true });
+  ensureDir(dir);
 
   // Load cache — but only if it was built with the SAME model and embedded-text
   // scheme. Mixing vectors across either makes cosine meaningless, so a change
@@ -188,7 +186,7 @@ export function createEmbedder(
     : null;
 
   if (meta && (meta.model !== cacheModel || meta.inputVersion !== EMBED_INPUT_VERSION)) {
-    if (existsSync(cachePath)) rmSync(cachePath);
+    if (existsSync(cachePath)) removeState(cachePath);
     loadedCaches.delete(cachePath);
     meta = null;
   }
@@ -269,11 +267,11 @@ export function createEmbedder(
       cache.set(hash, vec);
 
       // Persist incrementally (append the vector) + keep meta current.
-      appendFileSync(cachePath, JSON.stringify({ hash, vec }) + "\n");
+      appendState(cachePath, JSON.stringify({ hash, vec }) + "\n");
       state.lines++;
       refreshStamp();
       meta = { model: cacheModel, inputVersion: EMBED_INPUT_VERSION, dim: vec.length, updated: now() };
-      atomicWrite(metaPath, JSON.stringify(meta, null, 2));
+      writeStateAtomic(metaPath, JSON.stringify(meta, null, 2));
       return vec;
     },
 
@@ -281,7 +279,7 @@ export function createEmbedder(
       const kept = [...cache].filter(([hash]) => keep.has(hash));
       const dropped = cache.size - kept.length;
       if (dropped === 0 && state.lines === cache.size) return 0;
-      atomicWrite(cachePath, kept.map(([hash, vec]) => JSON.stringify({ hash, vec }) + "\n").join(""));
+      writeStateAtomic(cachePath, kept.map(([hash, vec]) => JSON.stringify({ hash, vec }) + "\n").join(""));
       cache.clear();
       for (const [hash, vec] of kept) cache.set(hash, vec);
       state.lines = kept.length;

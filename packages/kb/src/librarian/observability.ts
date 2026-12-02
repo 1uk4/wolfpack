@@ -4,7 +4,7 @@
  * Phase 2 requirement: provide a way to inspect the tree structure and routing
  * behavior without touching production data.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { ensureDir, writeState, appendState } from "./curator-state.js";
 import { join } from "node:path";
 import type { Section } from "../schema/knowledge.js";
 import type { TreeRouteDecision } from "./route.js";
@@ -21,7 +21,7 @@ export function mkRunId(): string {
 /** Ensure the tmp directory exists. */
 function ensureTmpDir(runId: string): string {
   const dir = join(KB_TMP_DIR, runId);
-  mkdirSync(dir, { recursive: true });
+  ensureDir(dir);
   return dir;
 }
 
@@ -46,7 +46,7 @@ export function dumpSectionTree(
   const filename = `sections-${label}.json`;
   const path = join(dir, filename);
 
-  writeFileSync(path, JSON.stringify(sections, null, 2));
+  writeState(path, JSON.stringify(sections, null, 2));
   console.log(`[observability] Section tree dumped to ${path}`);
 }
 
@@ -82,7 +82,7 @@ export function dumpTreeVisualization(
     lines.push("");
   }
 
-  writeFileSync(path, lines.join("\n"));
+  writeState(path, lines.join("\n"));
   console.log(`[observability] Tree visualization dumped to ${path}`);
 }
 
@@ -133,8 +133,8 @@ export function logRoutingDecision(
   const line = JSON.stringify(log) + "\n";
   
   try {
-    const fs = require("node:fs");
-    fs.appendFileSync(path, line);
+
+    appendState(path, line);
   } catch (err) {
     console.error(`[observability] Failed to log routing decision: ${err}`);
   }
@@ -165,7 +165,7 @@ export function dumpRoutingStats(
     }
   }
 
-  writeFileSync(path, JSON.stringify(stats, null, 2));
+  writeState(path, JSON.stringify(stats, null, 2));
   console.log(`[observability] Routing stats dumped to ${path}`);
 }
 
@@ -233,6 +233,6 @@ export function dumpTreeHealth(
   health.avgMemberCount = sections.length > 0 ? totalMembers / sections.length : 0;
   health.avgChildrenPerParent = parentsCount > 0 ? totalChildren / parentsCount : 0;
 
-  writeFileSync(path, JSON.stringify(health, null, 2));
+  writeState(path, JSON.stringify(health, null, 2));
   console.log(`[observability] Tree health dumped to ${path}`);
 }

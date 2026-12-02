@@ -18,9 +18,9 @@
  * The format is machine-readable: `parseKbNotes` reads every `KB:` note of an
  * item back into the entries it created and updated.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { atomicWrite } from "@wolfpack/engine";
+import { appendState, writeStateAtomic } from "./curator-state.js";
 import type { KbRoots } from "../shared/index.js";
 
 import { type WorkLink, linkNote } from "../shared/index.js";
@@ -31,8 +31,7 @@ const queueFile = (roots: KbRoots) => join(roots.denLocal, "work-links.jsonl");
 /** Queue a note (durable, synchronous, cheap). Called under the KB lock. */
 export function queueWorkLink(roots: KbRoots, link: WorkLink): void {
   const file = queueFile(roots);
-  mkdirSync(dirname(file), { recursive: true });
-  appendFileSync(file, JSON.stringify(link) + "\n");
+  appendState(file, JSON.stringify(link) + "\n");
 }
 
 /** Notes waiting to be posted. */
@@ -101,7 +100,7 @@ export async function flushWorkLinks(
     }
   }
   const rest = queued.slice(i);
-  atomicWrite(queueFile(roots), rest.map((l) => JSON.stringify(l)).join("\n") + (rest.length ? "\n" : ""));
+  writeStateAtomic(queueFile(roots), rest.map((l) => JSON.stringify(l)).join("\n") + (rest.length ? "\n" : ""));
   return { sent, pending: rest.length };
 }
 

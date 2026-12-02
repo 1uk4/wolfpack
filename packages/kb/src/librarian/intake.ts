@@ -9,6 +9,7 @@ import {
   ANCHOR_RE,
   contentHash,
   hashHex,
+  now,
   safeSegment,
   type KbRoots,
 } from "../shared/index.js";
@@ -160,4 +161,27 @@ export function parseContribution(filePath: string, from: string): ParsedContrib
     body: content,
     filePath,
   };
+}
+
+// boundary-allow: lane state — the overflow part goes back into the sender inbox, which is curate-owned, not storage.
+/** Put the overflow contribution in the sender's inbox so the next tick routes it as its own item. */
+export function requeueOverflow(roots: KbRoots, o: ParsedContribution, lane: string = DEFAULT_LANE): void {
+  const dir = join(roots.opsRoot, lane, o.from);
+  mkdirSync(dir, { recursive: true });
+  const fm = [
+    "---",
+    `from: ${o.from}`,
+    `den_topic_id: ${o.denTopicId}`,
+    `content_hash: ${o.contentHash}`,
+    "prev_hash: null",
+    `domain_hint: ${o.domainHint}`,
+    ...(o.sourceUpdated ? [`source_updated: ${o.sourceUpdated}`] : []),
+    `summary: ${JSON.stringify(o.summary)}`,
+    `submitted: ${now()}`,
+    "---",
+    "",
+    o.body,
+    "",
+  ].join("\n");
+  writeFileSync(join(dir, basename(o.filePath)), fm);
 }

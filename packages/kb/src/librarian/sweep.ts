@@ -14,14 +14,15 @@
  */
 import { patchSourceProperties, sourceDiffers, withSourceProperties } from "./source-props.js";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { atomicWrite } from "@wolfpack/engine";
+import { listDomainDirs, listEntryIds } from "../store/index.js";
 import { basename, dirname, join } from "node:path";
 import { parseFrontmatter, SWEEP } from "@wolfpack/engine";
 import { type KbEvent, type ParsedContribution, ev, now, contentHash } from "../shared/index.js";
 import { writeIntent, clearIntent, replayIntent, intentDigest, intentWrittenCount } from "./intent.js";
 import { renderEntry } from "./commit.js";
 import { readLedger, readLedgerAsync, appendLedger, seenHashes, foldRegistry } from "./ledger.js";
-import { drainInbox, countPending, DEFAULT_LANE } from "./intake.js";
+import { drainInbox, countPending, DEFAULT_LANE, requeueOverflow } from "./intake.js";
+export { requeueOverflow };
 import { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 import { createEmbedder, embedInput, entrySummary, cosine, type Embedder } from "./embed.js";
 import { renderRegistry } from "./registry.js";
@@ -275,14 +276,7 @@ export function routingSummary(r: RoutingRecord, target?: string): DecisionRouti
 /** Ids of every live entry in every domain (a directory listing). */
 export function liveEntryIds(roots: KbRoots): Set<string> {
   const ids = new Set<string>();
-  const domains = join(roots.kbBase, "domains");
-  if (!existsSync(domains)) return ids;
-  for (const d of readdirSync(domains, { withFileTypes: true })) {
-    if (!d.isDirectory()) continue;
-    const dir = entriesDir(roots, d.name);
-    if (!existsSync(dir)) continue;
-    for (const f of readdirSync(dir)) if (f.endsWith(".md")) ids.add(f.slice(0, -3));
-  }
+  for (const d of listDomainDirs(roots)) for (const id of listEntryIds(roots, d)) ids.add(id);
   return ids;
 }
 
@@ -319,27 +313,6 @@ export function overflowContribution(
   };
 }
 
-/** Put the overflow contribution in the sender's inbox so the next tick routes it as its own item. */
-export function requeueOverflow(roots: KbRoots, o: ParsedContribution, lane: string = DEFAULT_LANE): void {
-  const dir = join(roots.opsRoot, lane, o.from);
-  mkdirSync(dir, { recursive: true });
-  const fm = [
-    "---",
-    `from: ${o.from}`,
-    `den_topic_id: ${o.denTopicId}`,
-    `content_hash: ${o.contentHash}`,
-    "prev_hash: null",
-    `domain_hint: ${o.domainHint}`,
-    ...(o.sourceUpdated ? [`source_updated: ${o.sourceUpdated}`] : []),
-    `summary: ${JSON.stringify(o.summary)}`,
-    `submitted: ${now()}`,
-    "---",
-    "",
-    o.body,
-    "",
-  ].join("\n");
-  writeFileSync(join(dir, basename(o.filePath)), fm);
-}
 
 /** Clamp a routing score into the Placement.fit [0,1] range. Guards against a
  *  cosine FP overshoot (>1) or a reused _unplaced score (<0) hard-failing the

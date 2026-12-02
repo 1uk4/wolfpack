@@ -1,6 +1,6 @@
 # Work vocabulary
 
-Status: stub (F1a, `work-wolfpack-ILn3G2a`). Filled in as-built as the F1a tasks land.
+Status: as built after F1a (`work-wolfpack-ILn3G2a`). Later features (F6, F7) update it.
 
 This page describes how work vocabulary is defined in code: kinds, stages, roles, phases, and the one helper that decides whether an item is done. It is the as-built view. The design lives in the restructure docs, which are frozen:
 
@@ -12,9 +12,18 @@ Where the code deviates from those docs, the reason is recorded in `docs/archite
 
 ## Vocabulary
 
-The `@wolfpack/work` package is the single source of the work types: `WorkItem`, `WorkEvent`, `Stage`, kinds, roles and phases. kb, protocol and hubd import it; it imports none of them.
+`@wolfpack/work` (`packages/work`) is the single source of the work vocabulary. It has no workspace dependencies and no zod, so the browser console can import it.
 
-To be written as built (F1a-2, F1a-3, F1a-4): the exported types, the default stages and kinds, and where the old kinds lists went.
+Exports (`src/phase.ts`, `src/types.ts`):
+
+- `PHASES` / `Phase`: `open`, `ready`, `active`, `waiting`, `done`, `closed` (fixed).
+- `ROLES` / `Role`: `container`, `deliverable`, `unit`, `note` (fixed).
+- `WORK_KINDS` / `WorkKind`: `idea`, `initiative`, `feature`, `task`, `issue`, `spike`, with `DEFAULT_KIND_ROLES` (idea note, initiative container, feature deliverable, task/issue/spike unit).
+- `STAGES` / `Stage`: `idea`, `plan`, `feasibility`, `approved`, `in_build`, `blocked`, `shipped`, `live`, `cancelled`. No `archived`.
+- `DEFAULT_STAGE_PHASES`, `LEGACY_STAGE_PHASES`, `StagePhases`, `isDone`, `isComplete` (below).
+- `WorkItem`, `WorkEvent`: plain structural interfaces (stage and kind are strings).
+
+The two old kinds lists (`protocol/src/work-writes.ts` and `engine/src/config/vocab.ts`) are gone: protocol and kb build their `z.enum` from `WORK_KINDS`. The engine keeps only knowledge vocabulary (entry kinds, relation kinds, facet keys).
 
 ## Phases
 
@@ -29,7 +38,7 @@ Archived is a flag, not a stage: `Stage` in `@wolfpack/work` has no `archived` m
 Two helpers, both taking the workspace's stage-to-phase map:
 
 - **is done**: the stage is in the done phase.
-- **is complete**: done phase plus `cancelled`. This gates ship roll-up, graduation and "a container cannot complete".
+- **is complete**: done or closed phase (by default `cancelled`). This gates ship roll-up, graduation and "a container cannot complete".
 
 Signatures in `packages/work/src/phase.ts`: `isDone(stage, phaseOf = DEFAULT_STAGE_PHASES): boolean` and `isComplete(stage, phaseOf = DEFAULT_STAGE_PHASES): boolean`. An unknown stage is false. kb wraps them for stored data as `isDoneStage(stage)` and `isCompleteStage(stage)` (`@wolfpack/kb/client`, backed by `STAGE_PHASES`, an alias of `LEGACY_STAGE_PHASES`). The console calls the work helpers directly with `LEGACY_STAGE_PHASES`. Behaviour changes: the task-notice roll-up now counts live as shipped; cancelled counts as complete (it is not stored yet).
 
@@ -49,8 +58,9 @@ The engine no longer defines or exports kinds or stages. kb lists the stages it 
 
 ## Known mismatches with the design
 
-To be written as built. Expected at least:
-
 - `packages/work/src` mentions `archived` once, in `LEGACY_STAGE_PHASES`; F6 deletes it.
-- Archived is a stage in the stored data today; the kb schema keeps accepting it (and `STAGE_ORDER`/`COMPLETE_STAGES` still list it) until F6 migrates the data.
+- Archived is a stage in the stored data today; the kb schema keeps accepting it (`KB_STAGES`, `STAGE_ORDER`) until F6 migrates the data. kb does not yet accept `blocked` or `cancelled`.
+- `KB_STAGES` is a second stage list beside `STAGES`, because kb must accept exactly today's stored set until F6.
+- `WorkItem` and `WorkEvent` exist twice: kb's zod schemas (with kb's branded ids) are the validating source, and `@wolfpack/work` has plain interfaces. Moving the schemas would pull kb types into `@wolfpack/work`; F7 settles one definition.
+- Kind roles (`DEFAULT_KIND_ROLES`) are exported but not yet read: `BINDABLE_KINDS` in kb is still a kind list. F6 replaces kind checks with role checks.
 - Graduation archives through a stage operation today: `packages/hubd/src/work-approvals.ts:80` (direct path) and `:183` (queued path) apply `{ op: "stage", to: "archived" }`, and the guards at `:109-110`, `:128-131`, `:162-167`, `:220` read `item.stage === "archived"` rather than the flag.

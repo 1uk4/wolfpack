@@ -1,0 +1,102 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CliError } from "../cli/errors.js";
+import { runCmd, type RunDeps } from "./run.js";
+
+let repo: string;
+let state: string;
+let out: string[];
+let spawned: { argv: string[]; cwd: string }[];
+let asked: string[];
+let gated: string[];
+let answer: boolean;
+
+const YAML = `commands:
+  hello:
+    description: say hello
+    run: [node, -e, "1"]
+  other:
+    description: second one
+    run: echo two words
+`;
+
+beforeEach(() => {
+  repo = mkdtempSync(join(tmpdir(), "wp-run-"));
+  state = join(repo, "state");
+  mkdirSync(join(repo, ".git"));
+  mkdirSync(join(repo, ".wolfpack"));
+  writeFileSync(join(repo, ".wolfpack", "commands.yaml"), YAML);
+  mkdirSync(join(repo, "sub"));
+  out = []; spawned = []; asked = []; gated = []; answer = true;
+});
+afterEach(() => rmSync(repo, { recursive: true, force: true }));
+
+const deps = (env: Record<string, string> = {}, tty = true): RunDeps => ({
+  cwd: join(repo, "sub"),
+  env: { XDG_STATE_HOME: state, ...env },
+  home: repo,
+  tty,
+  out: (s) => out.push(s),
+  confirm: async (q) => { asked.push(q); return answer; },
+  spawn: async (argv, o) => { spawned.push({ argv, cwd: o.cwd }); return 0; },
+  gate: async (info) => { gated.push(info.file); },
+});
+const opts = { args: [] as string[], json: false, yes: false };
+
+describe("wolfpack run", () => {
+  it("asks the owner once, stores the file hash, runs without a shell, and asks again when the file changes", async () => {
+    await runCmd(deps(), { ...opts, name: "hello", args: ["--flag"] });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("hello");
+    expect(asked[0]).toContain("other");
+    expect(spawned).toEqual([{ argv: ["node", "-e", "1", "--flag"], cwd: repo }]);
+    const trust = JSON.parse(readFileSync(join(state, "wolfpack", "trust.json"), "utf8"));
+    expect(Object.keys(trust.approved)).toEqual([join(repo, ".wolfpack", "commands.yaml")]);
+
+    await runCmd(deps(), { ...opts, name: "other" });
+    expect(asked).toHaveLength(1); // approved: no second prompt
+    expect(spawned[1]!.argv).toEqual(["echo", "two", "words"]);
+
+    writeFileSync(join(repo, ".wolfpack", "commands.yaml"), YAML + "  third:\n    run: [echo]\n");
+    await runCmd(deps(), { ...opts, name: "third" });
+    expect(asked).toHaveLength(2);
+  });
+
+  it("does not run when the owner declines, and refuses a prompt under --json without -y", async () => {
+    answer = false;
+    await expect(runCmd(deps(), { ...opts, name: "hello" })).rejects.toMatchObject({ code: "failed" });
+    expect(spawned).toEqual([]);
+    await expect(runCmd(deps(), { ...opts, name: "hello", json: true })).rejects.toMatchObject({ code: "usage" });
+    await runCmd(deps(), { ...opts, name: "hello", json: true, yes: true });
+    expect(spawned).toHaveLength(1);
+  });
+
+  it("--list shows names and descriptions without approval", async () => {
+    await runCmd(deps(), { ...opts, list: true });
+    expect(out.join("\n")).toContain("hello");
+    expect(out.join("\n")).toContain("say hello");
+    expect(asked).toEqual([]);
+    expect(spawned).toEqual([]);
+  });
+
+  it("in a wolf, an unapproved file raises the gate and exits 7 without spawning; an approved one runs", async () => {
+    const wolf = { WOLFPACK_AGENT_RUN: "1" };
+    const err = await runCmd(deps(wolf), { ...opts, name: "hello" }).catch((e) => e);
+    expect(err).toBeInstanceOf(CliError);
+    expect(err.exitCode).toBe(7);
+    expect(gated).toEqual([join(repo, ".wolfpack", "commands.yaml")]);
+    expect(asked).toEqual([]);
+    expect(spawned).toEqual([]);
+
+    await runCmd(deps(), { ...opts, name: "hello" }); // the owner approves
+    spawned = [];
+    await runCmd(deps(wolf), { ...opts, name: "hello" });
+    expect(spawned).toHaveLength(1);
+  });
+
+  it("reports an unknown name as not found", async () => {
+    await expect(runCmd(deps(), { ...opts, name: "nope" })).rejects.toMatchObject({ code: "not_found" });
+  });
+});

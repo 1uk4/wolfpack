@@ -169,6 +169,14 @@ export const COMMANDS: Command[] = [
     flags: [{ name: "code", type: "string", summary: "Pairing code (prompted if absent)" }, { name: "name", type: "string", summary: "Profile name (default remote)" }, { name: "label", type: "string", summary: "Device label (default the host name)" }],
     run: async ({ args, flags }) => { const a = await import("../commands/auth.js"); await a.loginCmd(await a.realAuthDeps(), { hub: args[0]!, code: s(flags.code), name: s(flags.name), label: s(flags.label) }); },
   },
+  {
+    group: "run", summary: "Run a workspace command from .wolfpack/commands.yaml (put the command's own flags after --); approved once per device",
+    args: [{ name: "name" }, { name: "args", variadic: true }], flags: [{ name: "list", type: "boolean", summary: "List the entries; needs no approval" }],
+    run: async ({ ctx, args, flags }) => {
+      const r = await import("../commands/run.js");
+      return code(await r.runCmd(await r.realRunDeps(), { name: args[0], list: b(flags.list), args: args.slice(1), json: ctx.json, yes: ctx.yes }));
+    },
+  },
   { group: "whoami", summary: "Show the resolved profile, hub and token source (never the token)", args: [], flags: [], run: async ({ ctx }) => { const a = await import("../commands/auth.js"); await a.whoamiCmd(await a.realAuthDeps(), ctx, ctx.json); } },
   { group: "profile", verb: "ls", summary: "List profiles (* marks the default)", args: [], flags: [], run: async ({ ctx }) => { const a = await import("../commands/auth.js"); a.profileLs(await a.realAuthDeps(), ctx.json); } },
   { group: "profile", verb: "use", summary: "Set the default profile", args: [{ name: "name", required: true }], flags: [], run: async ({ args }) => { const a = await import("../commands/auth.js"); a.profileUse(await a.realAuthDeps(), args[0]!); } },

@@ -14,14 +14,14 @@ export const KbSearchBodySchema = z.object({
   /** One KB store (workspace); absent = every store the caller may read. */
   workspace: z.string().min(1).max(200).optional(),
   limit: z.number().int().min(1).max(KB_SEARCH_MAX_LIMIT).default(KB_SEARCH_DEFAULT_LIMIT),
-  /** Also search retired entries. Accepted and a NO-OP until F8-9 adds retired-but-searchable storage. */
+  /** Also search retired entries (retired/ folder); their hits carry `status: "retired"`. Default false. */
   includeRetired: z.boolean().optional(),
   /** Leave out anchored (initiative) pages. Default false: plain search returns them; `nearest` sets it. */
   excludeAnchored: z.boolean().optional(),
 });
 export type KbSearchBody = z.input<typeof KbSearchBodySchema>;
 
-export const KbSearchHitSchema = z.object({ id: z.string(), workspace: z.string(), title: z.string(), summary: z.string(), score: z.number() });
+export const KbSearchHitSchema = z.object({ id: z.string(), workspace: z.string(), title: z.string(), summary: z.string(), score: z.number(), /** Only present (as "retired") on a retired entry's hit; a live hit has no status. */ status: z.literal("retired").optional() });
 export type KbSearchHit = z.infer<typeof KbSearchHitSchema>;
 export const KbSearchResponseSchema = z.object({ hits: z.array(KbSearchHitSchema), source: z.literal("hub") });
 export type KbSearchResponse = z.infer<typeof KbSearchResponseSchema>;

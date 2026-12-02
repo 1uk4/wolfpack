@@ -3,8 +3,8 @@
  *
  * The KB is mirrored to wolves as receive-only folders, so deleting an entry
  * file on a wolf's machine never reaches the librarian. Retirement happens
- * here, on the librarian: move the entry file into versions/ (kept, not
- * deleted), record `entry_retired` in the
+ * here, on the librarian: move the entry file to retired/ (indexed in RETIRED.md, kept
+ * forever, snapshot also in versions/), record `entry_retired` in the
  * ledger (so the registry stops listing it), and re-render the domain's
  * registry, INDEX, and digest. Section member counts are left for `reorg`.
  */
@@ -14,7 +14,7 @@ import { EntryId } from "../schema/knowledge.js";
 import { readLedger, appendLedger, foldRegistry } from "../store/index.js";
 import { anchorOf, hasEntriesDir, hasEntryFile, readEntryFile } from "../store/index.js";
 import { renderRegistry } from "../store/index.js";
-import { archiveRetiredEntry } from "../store/index.js";
+import { retireEntryFile } from "../store/index.js";
 import { renderDomainIndex, renderDomainDigest } from "./domains.js";
 import { readSections, writeSections, recordEntryMoves, readSectionIndex } from "../store/index.js";
 import { listEntryFiles, readEntryCached } from "../store/index.js";
@@ -142,7 +142,7 @@ export function retireEntries(
     if (sec) emptied.set(r.domain, (emptied.get(r.domain) ?? new Set()).add(sec));
   }
   for (const r of result.retired) {
-    if (r.hadFile) archiveRetiredEntry(roots, r.domain, r.entryId, join(entriesDir(roots, r.domain), `${r.entryId}.md`), opts.reason, survivors);
+    if (r.hadFile) retireEntryFile(roots, r.domain, r.entryId, { reason: opts.reason, survivors });
   }
 
   recordEntryMoves(roots, result.retired.map((r) => ({ id: r.entryId, to: null })));

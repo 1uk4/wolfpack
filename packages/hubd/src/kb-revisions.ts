@@ -120,12 +120,12 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     };
     for (const e of list(base)) {
       if (e.isFile() && ok(e.name, e.name)) out.push(e.name);
-      else if (e.isDirectory() && (e.name === "entries" || e.name === "versions")) {
+      else if (e.isDirectory() && (e.name === "entries" || e.name === "retired" || e.name === "versions")) {
         const d1 = join(base, e.name);
         if (!isRealDir(d1)) continue;
         for (const f of list(d1)) {
-          if (e.name === "entries") {
-            if (f.isFile() && ok(`entries/${f.name}`, f.name)) out.push(`entries/${f.name}`);
+          if (e.name === "entries" || e.name === "retired") {
+            if (f.isFile() && ok(`${e.name}/${f.name}`, f.name)) out.push(`${e.name}/${f.name}`);
           } else if (f.isDirectory() && !f.name.startsWith(".")) {
             const d2 = join(d1, f.name);
             if (!isRealDir(d2)) continue;

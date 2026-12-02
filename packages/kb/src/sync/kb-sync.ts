@@ -300,9 +300,9 @@ export class KbSync {
       tryShare(root, () => this.shareDir(root, gid));
       for (const n of names(root)) {
         const p = join(root, n);
-        if (n === "entries") {
+        if (n === "entries" || n === "retired") {
           tryShare(p, () => this.shareDir(p, gid));
-          for (const f of names(p)) if (KB_SYNC_PATH.test(`entries/${f}`)) tryShare(join(p, f), () => this.shareFileAt(join(p, f), gid));
+          for (const f of names(p)) if (KB_SYNC_PATH.test(`${n}/${f}`)) tryShare(join(p, f), () => this.shareFileAt(join(p, f), gid));
         } else if (n === "versions") {
           tryShare(p, () => this.shareDir(p, gid));
           for (const v of names(p)) {
@@ -593,7 +593,7 @@ export class KbSync {
     };
     for (const e of list(root)) {
       if (e.isFile()) add(e.name);
-      else if (e.isDirectory() && e.name === "entries") for (const f of list(join(root, "entries"))) add(`entries/${f.name}`);
+      else if (e.isDirectory() && (e.name === "entries" || e.name === "retired")) for (const f of list(join(root, e.name))) add(`${e.name}/${f.name}`);
       else if (e.isDirectory() && e.name === "versions") {
         for (const v of list(join(root, "versions"))) if (v.isDirectory()) for (const f of list(join(root, "versions", v.name))) add(`versions/${v.name}/${f.name}`);
       }

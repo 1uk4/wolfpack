@@ -1,5 +1,6 @@
 export * from "./ledger.js";
 export * from "./versions.js";
+export * from "./retired-entries.js";
 export * from "./lock.js";
 export * from "./curator-lease.js";
 export * from "./registry.js";

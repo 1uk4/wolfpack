@@ -17,7 +17,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { anchorOf, copyRetiredEntry, pruneEmptySections, readSectionIndex, retireEntries, sectionsFile } from "@wolfpack/kb/librarian";
+import { anchorOf, copyRetiredEntry, planRetiredFiles, pruneEmptySections, readSectionIndex, retireEntries, sectionsFile } from "@wolfpack/kb/librarian";
 import { contentHash, entriesDir, readDomainRegistry } from "@wolfpack/kb/shared";
 import { createTokenStore } from "./auth.js";
 import { acquireKbWriterLock, recoverKbCommit } from "./kb-commits.js";
@@ -112,10 +112,12 @@ export async function kbRetire(opts: KbRetireOptions): Promise<KbRetireReport> {
   }
 
   // Copy first (nothing is deleted yet): a failed copy aborts before the hub is asked to delete anything.
-  const changes = rep.retired.map((r) => {
+  const texts = new Map<string, string>();
+  const deletes = rep.retired.map((r) => {
     // Read once: the copy and the delete's prevHash come from the same text, so an edit made after this read makes the hub answer a
     // conflict instead of deleting text the copy does not hold.
     const text = readFileSync(join(entriesDir(roots, r.domain), `${r.entryId}.md`), "utf-8");
+    texts.set(r.entryId, text);
     try {
       copyRetiredEntry(roots, r.domain, r.entryId, text);
     } catch (e) {
@@ -124,6 +126,17 @@ export async function kbRetire(opts: KbRetireOptions): Promise<KbRetireReport> {
     return { op: "delete" as const, domain: r.domain, path: `entries/${r.entryId}.md`, contentHash: null, prevHash: contentHash(text) };
   });
 
+  // The same batch also writes retired/<id>.md and the domain's RETIRED.md (the hub's queue is the only writer while it runs).
+  const writes = [...new Set(rep.retired.map((r) => r.domain))].flatMap((domain) => {
+    const plan = planRetiredFiles(roots, domain, rep.retired.filter((r) => r.domain === domain).map((r) => ({ entryId: r.entryId, text: texts.get(r.entryId)! })), { reason: REASON });
+    const put = (path: string, text: string) => {
+      const abs = join(roots.kbBase, "domains", domain, ...path.split("/"));
+      const prev = existsSync(abs) ? readFileSync(abs, "utf-8") : null;
+      return prev === null ? { op: "create" as const, domain, path, content: text, contentHash: contentHash(text), prevHash: null } : { op: "update" as const, domain, path, content: text, contentHash: contentHash(text), prevHash: contentHash(prev) };
+    };
+    return [...plan.files.map((f) => put(f.path, f.text)), put("RETIRED.md", plan.indexText)];
+  });
+  const changes = [...writes, ...deletes];
   const store = createTokenStore(opts.dataDir);
   const { token, tokenId } = store.redeem(store.mintPairingCode({ kind: "console", isOwner: true }).code, "hubd kb-retire (temporary)", "console");
   const revoke = () => { try { store.revoke(tokenId); } catch { /* best effort */ } };

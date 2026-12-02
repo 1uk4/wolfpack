@@ -35,8 +35,8 @@ interface Row {
 }
 
 /** The rows of `domains/<domain>/INDEX.md`: `- [[id|title]] _(sub)_ — summary`. */
-export function readIndexRows(roots: KbRoots, domain: string): Row[] {
-  const file = join(roots.kbBase, "domains", domain, "INDEX.md");
+export function readIndexRows(roots: KbRoots, domain: string, indexFile = "INDEX.md"): Row[] {
+  const file = join(roots.kbBase, "domains", domain, indexFile);
   if (!existsSync(file)) return [];
   const rows: Row[] = [];
   for (const line of readFileSync(file, "utf-8").split("\n")) {
@@ -55,8 +55,8 @@ const isAnchored = (roots: KbRoots, domain: string, id: string): boolean => {
   }
 };
 
-export function nearestEntries(roots: KbRoots, domain: string, text: string, limit = 6, includeAnchored = false): NearestEntry[] {
-  const rows = readIndexRows(roots, domain);
+export function nearestEntries(roots: KbRoots, domain: string, text: string, limit = 6, includeAnchored = false, indexFile = "INDEX.md"): NearestEntry[] {
+  const rows = readIndexRows(roots, domain, indexFile);
   if (!rows.length) return [];
   const docs = rows.map((r) => [...tokens(r.title), ...tokens(r.title), ...tokens(r.summary)]);
   const df = new Map<string, number>();

@@ -80,6 +80,17 @@ describe("kbSearch", () => {
     await expect(kbSearch(roots, { baseUrl: url }, req)).rejects.toMatchObject({ status: 400 });
   });
 
+  it("mirror fallback leaves retired entries out by default and returns them marked retired with includeRetired, which the hub also receives", async () => {
+    writeFileSync(join(roots.kbBase, "domains", "wolfpack", "RETIRED.md"), "# wolfpack — retired entries\n\n- [[kb-wolfpack-Rrr0001|Old sweep notes]] — Sweep notes from before the rewrite.\n");
+    const plain = await kbSearch(roots, { baseUrl: "http://127.0.0.1:1" }, req);
+    expect(plain.hits.map((h) => h.id)).toEqual(["kb-wolfpack-AbC1234"]);
+    const withRetired = await kbSearch(roots, { baseUrl: "http://127.0.0.1:1" }, { ...req, includeRetired: true });
+    expect(withRetired.hits.map((h) => [h.id, h.status])).toEqual(expect.arrayContaining([["kb-wolfpack-Rrr0001", "retired"], ["kb-wolfpack-AbC1234", undefined]]));
+    status = 200;
+    await kbSearch(roots, { baseUrl: url }, { ...req, includeRetired: true });
+    expect(lastBody).toMatchObject({ includeRetired: true });
+  });
+
   it("searches the mirror alone when no hub is configured, across every workspace when none is named", async () => {
     mkdirSync(join(roots.kbBase, "domains", "personal"), { recursive: true });
     writeFileSync(join(roots.kbBase, "domains", "personal", "INDEX.md"), "# personal\n\n- [[kb-personal-Qqq1111|Sweep of the garage]] — Cleaning out the garage.\n");

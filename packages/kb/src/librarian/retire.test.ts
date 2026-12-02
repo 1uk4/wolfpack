@@ -86,6 +86,25 @@ describe("retireEntries", () => {
     expect(readFileSync(d("INDEX.md"), "utf-8")).toContain("0 entries");
   });
 
+  it("moves the entry to retired/ as status retired, indexes it in RETIRED.md, and keeps it out of INDEX.md and sections", () => {
+    seed({ "kb-fit-aaaaaaa": ["kb-fit-aaaaaaa"], "kb-fit-bbbbbbb": ["kb-fit-bbbbbbb"] });
+    writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: Pizza dough\nsummary: hydration of dough\nsection: sec-fit-aaaaaa\n---\nbody");
+    writeSections(roots, [{ id: "sec-fit-aaaaaa", domain: "fit", parent: null, depth: 0, label: "x", title: "x", centroid: [], memberCount: 1, childIds: [], summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 1, created: "2026-11-01", updated: "2026-11-01" } as never]);
+
+    retireEntries(roots, ["kb-fit-aaaaaaa"], { reason: "user deleted" });
+
+    const file = readFileSync(d("retired", "kb-fit-aaaaaaa.md"), "utf-8");
+    expect(file).toMatch(/^status: retired$/m);
+    expect(file).toMatch(/^retiredAt: \d{4}-\d\d-\d\dT/m);
+    expect(file).toContain('reason: "user deleted"');
+    expect(file).toContain("hydration of dough");
+    expect(readFileSync(d("RETIRED.md"), "utf-8")).toContain("- [[kb-fit-aaaaaaa|Pizza dough]] — hydration of dough");
+    expect(readFileSync(d("INDEX.md"), "utf-8")).not.toContain("kb-fit-aaaaaaa");
+    expect(readFileSync(d("INDEX.md"), "utf-8")).toContain("kb-fit-bbbbbbb");
+    expect(readSections(roots)).toEqual([]);
+    expect(readdirSync(d("versions", "kb-fit-aaaaaaa")).some((n) => n.endsWith("-retired.md"))).toBe(true);
+  });
+
   it("removes a section left empty by the retire, and keeps the ones that still hold entries", () => {
     seed({ "kb-fit-aaaaaaa": ["kb-fit-aaaaaaa"], "kb-fit-bbbbbbb": ["kb-fit-bbbbbbb"] });
     writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: a\nsummary: s\nsection: sec-fit-aaaaaa\n---\nbody");

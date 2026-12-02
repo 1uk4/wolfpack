@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 /** Path of a committable file, relative to `kb/base/domains/<domain>/`. Nothing else is accepted. */
-export const KB_COMMIT_PATH = /^(entries\/[A-Za-z0-9._~-]+\.md|versions\/(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/[A-Za-z0-9._~-]+\.md|_registry\.md|_digest\.json|INDEX\.md)$/;
+export const KB_COMMIT_PATH = /^(entries\/[A-Za-z0-9._~-]+\.md|versions\/(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/[A-Za-z0-9._~-]+\.md|retired\/[A-Za-z0-9._~-]+\.md|_registry\.md|_digest\.json|INDEX\.md|RETIRED\.md)$/;
 /** Reserved pseudo-domain for the hub's den-local KB files (they live in `<dataDir>`, not in a domain folder). Never synced to wolves. */
 export const KB_DEN_DOMAIN = "_den";
 /** Den-local committable files, relative to `<dataDir>`: the sections snapshot and the KB ledger. Only with domain `_den`. */
@@ -15,7 +15,7 @@ export const KB_COMMIT_BODY_LIMIT = 8 * 1024 * 1024;
 
 /** Domain and path belong together: den files only under `_den`, domain files never under it. Enforced here so every parser of a change gets it. */
 const pathOk = (c: { domain: string; path: string }) => (c.domain === KB_DEN_DOMAIN ? KB_DEN_PATH.test(c.path) : KB_COMMIT_PATH.test(c.path));
-const PATH_MSG = "path not allowed for this domain (entries/<id>.md, versions/<id>/<name>.md, _registry.md, _digest.json, INDEX.md; only domain _den takes sections/_sections.json and ledger/events.jsonl)";
+const PATH_MSG = "path not allowed for this domain (entries/<id>.md, versions/<id>/<name>.md, retired/<id>.md, _registry.md, _digest.json, INDEX.md, RETIRED.md; only domain _den takes sections/_sections.json and ledger/events.jsonl)";
 const utf8 = new TextEncoder();
 const common = { domain: z.string().min(1), path: z.string() };
 const hash = z.string().regex(KB_HASH);

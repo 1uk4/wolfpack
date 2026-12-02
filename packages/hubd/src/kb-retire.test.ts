@@ -125,7 +125,8 @@ describe("hubd kb-retire", () => {
       expect(tokenCount(f.dataDir)).toBe(before);
       expect(calls.map((c) => c.url)).toEqual(["/v1/kb/commits"]); // no sections/remove call
       expect(calls[0]!.copies).toBe(1); // the copy existed when the delete went out
-      expect(calls[0]!.body.changes).toEqual([{ op: "delete", domain: "wolfpack", path: `entries/${A}.md`, contentHash: null, prevHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/) }]);
+      expect(calls[0]!.body.changes.map((c: { op: string; path: string }) => `${c.op} ${c.path}`)).toEqual([`create retired/${A}.md`, "create RETIRED.md", `delete entries/${A}.md`]);
+      expect(calls[0]!.body.changes[2]).toEqual({ op: "delete", domain: "wolfpack", path: `entries/${A}.md`, contentHash: null, prevHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/) });
       expect(f.versions(A)[0]).toMatch(/-retired\.md$/);
       expect(readFileSync(join(f.roots.kbBase, "domains", "wolfpack", "versions", A, f.versions(A)[0]!), "utf-8")).toBe(entry(A, "sec-wolfpack-solo"));
       expect(existsSync(f.ep(A))).toBe(true); // copy, not move: the hub does the delete
@@ -149,6 +150,8 @@ describe("hubd kb-retire", () => {
     expect(r.sectionsKept).toEqual([]);
     expect(existsSync(f.ep(A))).toBe(false);
     expect(f.versions(A).length).toBe(1);
+    expect(readFileSync(join(f.roots.kbBase, "domains", "wolfpack", "retired", `${A}.md`), "utf-8")).toMatch(/^status: retired$/m);
+    expect(readFileSync(join(f.roots.kbBase, "domains", "wolfpack", "RETIRED.md"), "utf-8")).toContain(`[[${A}|`);
     expect(readSections(f.roots).map((s) => s.id)).toEqual(["sec-wolfpack-shared"]);
     const ev = readLedger(f.roots).map((e) => `${e.t}:${"entryId" in e ? e.entryId : "sectionId" in e ? e.sectionId : ""}`);
     expect(ev).toContain(`entry_retired:${A}`);

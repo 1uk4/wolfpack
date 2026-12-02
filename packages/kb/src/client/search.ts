@@ -26,6 +26,8 @@ export interface KbSearchRequest {
   limit?: number;
   /** Leave out anchored (initiative) pages, hub or mirror. Default false. */
   excludeAnchored?: boolean;
+  /** Also search retired entries (the mirror's RETIRED.md); their hits carry `status: "retired"`. Default false. */
+  includeRetired?: boolean;
 }
 
 /** An answer the hub gave and the caller must see (4xx): carries the HTTP status. */
@@ -49,7 +51,10 @@ export function mirrorSearch(roots: KbRoots, req: KbSearchRequest): KbSearchHit[
     }
   }
   return workspaces
-    .flatMap((w) => nearestEntries(roots, w, req.query, limit, !req.excludeAnchored).map((e) => ({ id: e.id, workspace: w, title: e.title, summary: e.summary, score: e.score })))
+    .flatMap((w) => [
+      ...nearestEntries(roots, w, req.query, limit, !req.excludeAnchored).map((e): KbSearchHit => ({ id: e.id, workspace: w, title: e.title, summary: e.summary, score: e.score })),
+      ...(req.includeRetired ? nearestEntries(roots, w, req.query, limit, true, "RETIRED.md").map((e): KbSearchHit => ({ id: e.id, workspace: w, title: e.title, summary: e.summary, score: e.score, status: "retired" })) : []),
+    ])
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
     .slice(0, limit);
 }
@@ -59,7 +64,7 @@ async function hubSearch(hub: KbHubTarget, req: KbSearchRequest) {
   const res = await f(`${hub.baseUrl.replace(/\/+$/, "")}${KB_SEARCH_PATH}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(hub.token ? { Authorization: `Bearer ${hub.token}` } : {}) },
-    body: JSON.stringify({ query: req.query, ...(req.workspace ? { workspace: req.workspace } : {}), ...(req.limit ? { limit: req.limit } : {}), ...(req.excludeAnchored ? { excludeAnchored: true } : {}) }),
+    body: JSON.stringify({ query: req.query, ...(req.workspace ? { workspace: req.workspace } : {}), ...(req.limit ? { limit: req.limit } : {}), ...(req.excludeAnchored ? { excludeAnchored: true } : {}), ...(req.includeRetired ? { includeRetired: true } : {}) }),
     signal: AbortSignal.timeout(hub.timeoutMs ?? 5000),
   });
   const data: unknown = await res.json().catch(() => undefined);

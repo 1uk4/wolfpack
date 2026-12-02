@@ -80,8 +80,18 @@ describe("POST /v1/kb/search", () => {
     expect(await ids({ excludeAnchored: true })).toContain("kb-wolfpack-aaaaaaa");
   });
 
-  it("needs a token and accepts includeRetired as a no-op", async () => {
+  it("needs a token", async () => {
     expect((await search({ query: "pizza" }, {})).status).toBe(401);
-    expect((await search({ query: "pizza", includeRetired: true }, cast.operator)).status).toBe(200);
+  });
+
+  it("leaves retired entries out by default and returns them marked retired with includeRetired", async () => {
+    const dir = join(hubRoots(dataDir).kbBase, "domains", "wolfpack", "retired");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "kb-wolfpack-rrrrrrr.md"), '---\nid: kb-wolfpack-rrrrrrr\ntitle: "Old dough notes"\nsummary: "Retired dough notes"\nstatus: retired\nretiredAt: 2026-12-01T00:00:00.000Z\nreason: "user deleted"\n---\n\nDough, long retired.\n');
+    const hits = async (extra: object) => ((await (await search({ query: "pizza dough", workspace: "wolfpack", limit: 50, ...extra }, cast.operator)).json()) as { hits: { id: string; status?: string; summary: string }[] }).hits;
+    expect((await hits({})).map((h) => h.id)).not.toContain("kb-wolfpack-rrrrrrr");
+    const all = await hits({ includeRetired: true });
+    expect(all.find((h) => h.id === "kb-wolfpack-rrrrrrr")).toMatchObject({ status: "retired", summary: "Retired dough notes" });
+    expect(all.find((h) => h.id === "kb-wolfpack-aaaaaaa")!.status).toBeUndefined();
   });
 });

@@ -82,6 +82,7 @@ export { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.j
 export { reorg, type ReorgOptions, type ReorgResult } from "./reorg.js";
 export { retireEntries, pruneEmptySections, removeEmptySection, type RetireResult, type RemoveSectionResult } from "./retire.js";
 export { snapshotEntry, snapshotIfChanged, archiveRetiredEntry, copyRetiredEntry, listVersions, readVersion, type EntryVersion } from "../store/index.js";
+export { retireEntryFile, readRetired, listRetired, restoreRetired, renderRetiredIndex, planRetiredFiles, migrateRetiredFromVersions, type RetiredInfo, type RetiredMigration } from "../store/index.js";
 export { withKbLock, KbLockBusy, kbLockFile, releaseOwnedLock } from "../store/index.js";
 export {
   scanFat,

@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { PATCH_BATCH_MAX, PatchWorkOpSchema } from "../work-writes.js";
 import { V1ErrorEnvelopeSchema, v1ErrorStatus } from "./errors.js";
+import { ifMatchHolds, parseEtag, parseIfMatch, type PreconditionFailedDetails } from "./revision.js";
 
 export const BATCH_MAX_OPS = PATCH_BATCH_MAX;
 
@@ -25,7 +26,8 @@ function patchFieldCount(op: Record<string, unknown>): number {
  */
 export const BatchPatchOpSchema = PatchWorkOpSchema.extend({
   id: z.string().min(1),
-  if_match: z.string().min(1),
+  /** An ETag such as `"3"`, or `*`: the same grammar as the `If-Match` header (`parseIfMatch`). */
+  if_match: z.string().refine((v) => parseIfMatch(v) !== undefined, 'must be an ETag such as "3", or *'),
 }).refine((op) => patchFieldCount(op) === 1, { message: "an op must carry exactly one field to change" });
 export type BatchPatchOp = z.infer<typeof BatchPatchOpSchema>;
 
@@ -58,11 +60,12 @@ export type BatchPreconditionResult =
       status: 412 | 404;
       code: "precondition_failed" | "not_found";
       message: string;
-      details: { index: number; id: string; etag?: string };
+      details: Required<Pick<PreconditionFailedDetails, "index" | "id">> & Pick<PreconditionFailedDetails, "etag">;
     };
 
 /**
- * Check every op's `if_match` against `current` (item id to its current revision, absent = no such item).
+ * Check every op's `if_match` against `current` (item id to its current ETag `"<revision>"`, absent = no such item).
+ * `*` matches any existing item, as for the `If-Match` header.
  * Returns the first failing op in request order. Call it inside the write lock, before applying anything.
  */
 export function checkBatchPreconditions(ops: readonly Pick<BatchPatchOp, "id" | "if_match">[], current: Readonly<Record<string, string | undefined>>): BatchPreconditionResult {
@@ -72,7 +75,9 @@ export function checkBatchPreconditions(ops: readonly Pick<BatchPatchOp, "id" | 
     if (etag === undefined) {
       return { ok: false, status: v1ErrorStatus("not_found") as 404, code: "not_found", message: `work item ${id} does not exist (op ${index})`, details: { index, id } };
     }
-    if (etag !== if_match) {
+    const wanted = parseIfMatch(if_match);
+    const revision = parseEtag(etag);
+    if (wanted === undefined || revision === undefined || !ifMatchHolds(wanted, revision)) {
       return { ok: false, status: v1ErrorStatus("precondition_failed") as 412, code: "precondition_failed", message: `work item ${id} changed since it was read (op ${index}); no op was applied`, details: { index, id, etag } };
     }
   }

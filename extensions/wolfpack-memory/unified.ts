@@ -71,8 +71,12 @@ export interface MemoryConfig {
     poolTarget?: number;
     /** Session topics sent to the model per consolidation (default 40); older ones move to evicted/. */
     maxTopics?: number;
+    /** Longest a consolidation work drain may run (default 360000 ms). */
+    timeoutMs?: number;
     interval?: string;
   };
+  /** @internal test seam: wait before the one automatic retry of a failed auto-consolidation (default 30000 ms). */
+  retryDelayMs?: number;
   /** `memory.defaultDomain` in wolf.yaml: domain for observations the observer leaves untagged (default: first of `domains`). */
   defaultDomain?: string;
   /** `memory.subagentMemory: "on"` in wolf.yaml: subagents record their own observations, so the orchestrator's observer skips subagent traffic (default "off"). */
@@ -762,7 +766,7 @@ export default function createMemoryExtension(
     if (consolidating) return consolidating;
     return getPoolStats(ctx.wolfDen).then((stats) => {
       if (stats.tokens < consolidationThreshold) return;
-      console.log(`[memory] Threshold reached (${stats.tokens} >= ${consolidationThreshold}), consolidating...`);
+      console.log(`[memory] Threshold reached (${stats.tokens} >= ${consolidationThreshold} tokens), consolidating...`);
       return runConsolidation();
     });
   }
@@ -835,7 +839,19 @@ export default function createMemoryExtension(
     consolidating = (async () => {
       try {
         // minObservations 1: the trigger already decided; the manual-use size floor doesn't apply
-        const consResult = await consolidateToSessions({ ...(opts.drain ? {} : { poolTarget }), minObservations: 1 });
+        const attempt = () => consolidateToSessions({ ...(opts.drain ? {} : { poolTarget }), minObservations: 1 });
+        let consResult: ConsolidationResult;
+        try {
+          consResult = await attempt();
+        } catch (first) {
+          // One automatic retry for a timeout or an extraction failure (the model's output was unusable); the manual path never retries.
+          const msg = first instanceof Error ? first.message : String(first);
+          if (!/timed out|Failed to extract valid output/i.test(msg)) throw first;
+          const delay = config.retryDelayMs ?? 30_000;
+          console.error(`[memory] Auto-consolidation failed (attempt 1 of 2): ${msg}; retrying in ${Math.round(delay / 1000)}s`);
+          await new Promise((r) => setTimeout(r, delay));
+          consResult = await attempt();
+        }
         console.log(`[memory] Auto-consolidated into session topics: ${consResult.topicsCreated} created, ${consResult.topicsMerged} updated`);
         // Promotion is its own pass: at most once per active day, topics whose threads were quiet 8 active hours.
         if (kbRoots && dailyPassDue(wolfDen)) {

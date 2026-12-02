@@ -1,10 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync, appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
-import { recordRouting, replaceRecordSection, writeDenTopic, observationIds, findArchived, findRecordLine, parseRecordLines, extractRecord, readArchive, withPoolLock } from "@wolfpack/memory";
+import { recordRouting, replaceRecordSection, writeDenTopic, observationIds, findArchived, findRecordLine, parseRecordLines, extractRecord, readArchive, withPoolLock, ConsolidationResultSchema } from "@wolfpack/memory";
 import { consolidatePool as consolidatePoolDefault, drainWorkObservations as drainWorkObservationsDefault, durableSessionTopics, promoteSessionTopics } from "./consolidation.js";
 // `memory.workLog` now defaults to append; the pre-existing tests below exercise the fold path, so they set it explicitly.
 const consolidatePool = (c: Parameters<typeof consolidatePoolDefault>[0]) => consolidatePoolDefault({ workLog: "fold", ...c });
@@ -563,6 +563,28 @@ describe("drainWorkObservations (graduation)", () => {
       new Promise((_, rej) => setTimeout(() => rej(new Error("lock stuck")), 2000)),
     ]);
     expect((r as { folded: number }).folded).toBe(3);
+  });
+
+  it("without a configured timeout a drain gives up after 6 minutes, not before", async () => {
+    const m = setup();
+    const hang = { call: () => new Promise(() => {}) } as unknown as Engine;
+    vi.useFakeTimers();
+    try {
+      let state = "pending";
+      const p = drainWorkObservations({ wolfDen: den, engine: hang, workStore: m.workStore, workIds: ["f1"] }).then(() => "ok", (e: Error) => { state = e.message; });
+      await vi.advanceTimersByTimeAsync(359_000);
+      expect(state).toBe("pending");
+      await vi.advanceTimersByTimeAsync(2_000);
+      await p;
+      expect(state).toBe("timed out after 360s");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a consolidation action without reasoning still parses", () => {
+    const r = ConsolidationResultSchema.parse({ actions: [{ sessionTopicId: "x", action: "skip" }] });
+    expect(r.actions[0].reasoning).toBe("");
   });
 
   it("partial failure: one group written, one pending; the pending one stays and a retry finishes it", async () => {

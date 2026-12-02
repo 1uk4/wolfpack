@@ -26,8 +26,9 @@ export interface WolfConfig {
     consolidation?: {
       trigger?: "timer" | "threshold" | "hybrid" | "manual";  // default: hybrid
       interval?: string;         // e.g. "24h" - pi-durable only
-      threshold?: number;        // pool tokens that trigger consolidation (default: 20000)
+      threshold?: number;        // pool tokens that trigger consolidation (default: DEFAULT_CONSOLIDATION.threshold in @wolfpack/engine)
       poolTarget?: number;       // pool tokens left after a consolidation (default: 10000)
+      timeoutMs?: number;        // longest one consolidation drain may run (default: DEFAULT_CONSOLIDATION.timeoutMs, 360000)
       maxTopics?: number;        // session topics sent to the model; older move to evicted/ (default: 40)
     };
     /** Librarian mode - enables KB inbox tools and sweep */

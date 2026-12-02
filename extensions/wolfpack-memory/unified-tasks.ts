@@ -108,6 +108,8 @@ export interface TasksConfig {
   workLog?: "fold" | "append";
   /** `memory.subagentMemory` (durable.ts copies it): `on` takes the pool lock for the graduation drain. Default off: no lock. */
   subagentMemory?: "on" | "off";
+  /** `memory.consolidation.timeoutMs` (durable.ts copies it): longest a graduation drain may run. Default DEFAULT_CONSOLIDATION.timeoutMs. */
+  drainTimeoutMs?: number;
 }
 
 interface ActiveBinding {
@@ -850,6 +852,7 @@ export default function createTasksExtension(
       workLog: config.workLog,
       wolfName,
       ...(config.subagentMemory === "on" ? { poolLock: true } : {}),
+      ...(config.drainTimeoutMs ? { timeoutMs: config.drainTimeoutMs } : {}),
     });
 
   // ── memory.workLog: append — the task's log is flushed, then distilled into its feature (never fails the caller) ──

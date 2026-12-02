@@ -220,7 +220,7 @@ async function bootOnly(consolidation: Record<string, unknown>, seed: ((den: str
   const sm = createScriptedModel([fauxAssistantMessage("REPLY we decided to cache the session lookups for five minutes because of the hot path.")]);
   const registry = createRegistry();
   for (let i = 0; i < (opts.instances ?? 1); i++) {
-    const ext = createMemoryExtension({ live: true, engine, consolidation, intervalMs: 50 } as never, { wolfDen: den, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: opts.env ?? {} });
+    const ext = createMemoryExtension({ live: true, engine, consolidation, intervalMs: 50, retryDelayMs: 20 } as never, { wolfDen: den, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: opts.env ?? {} });
     if (i === 0 && opts.stopFirstBeforeAttach) ext.lifecycle?.stop?.();
     registry.install(adaptToDurable(ext, { wolfDen: den, wolfName: "w" }));
   }
@@ -309,6 +309,25 @@ describe("boot-time consolidation timer", () => {
         release();
       }
     }, { logs, gate });
+  });
+
+  it("an auto consolidation that times out is retried once and succeeds", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await bootOnly({ trigger: "threshold", threshold: 1, poolTarget: 0 }, seedPool, async ({ den, consolidateCalls, harnessRoot }) => {
+      await harnessRoot();
+      await eventually(() => expect(existsSync(join(den, ".memory/sessions/durable/caching.md"))).toBe(true));
+      expect(consolidateCalls()).toBe(2);
+      expect(errors.mock.calls.some((c) => /attempt 1 of 2.*timed out after 360s/.test(String(c[0])))).toBe(true);
+    }, { onConsolidate: (_den, call) => { if (call === 1) throw new Error("timed out after 360s"); } });
+  });
+
+  it("an auto consolidation that keeps failing is retried only once", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await bootOnly({ trigger: "threshold", threshold: 1, poolTarget: 0 }, seedPool, async ({ consolidateCalls, harnessRoot }) => {
+      await harnessRoot();
+      await eventually(() => expect(consolidateCalls()).toBe(2));
+      await staysTrue(() => expect(consolidateCalls()).toBe(2), 400);
+    }, { onConsolidate: () => { throw new Error("Failed to extract valid output after 4 attempts."); } });
   });
 
   it("a Promote started while a consolidation runs waits for it instead of overlapping", async () => {

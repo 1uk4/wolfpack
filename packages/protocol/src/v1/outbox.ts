@@ -31,8 +31,8 @@ const OutboxBase = {
   seq: z.number().int().nonnegative(),
 };
 
-/** An ETag such as `"3"`: the same grammar as `parseEtag`. */
-const IfMatchEtag = z.string().refine((v) => parseEtag(v) !== undefined, 'must be an ETag such as "3"');
+/** An ETag such as `3fa9c01b.3`: the same grammar as `parseEtag`. */
+const IfMatchEtag = z.string().refine((v) => parseEtag(v) !== undefined, 'must be an ETag such as 3fa9c01b.3');
 
 const ID_SEGMENT = /^[A-Za-z0-9_-]+$/;
 

@@ -672,6 +672,7 @@ export function createPackHealth(o: PackHealthOptions): PackHealth {
 		if (!token) return { ob: { answered: false, graded: "down", responseMs: null, lagMs: null, error: "no_token", version: null, uptimeS: null, rawError: `no direct token in ${d.tokenFile}` }, wolves: [] };
 		// The SDK lists the wolves; the wrapper only adds workerd's own token header and keeps the HTTP status the SDK's error codes drop.
 		let status: number | undefined;
+		let raw: unknown;
 		const fetchFn = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
 		const client = new HttpConsoleClient({
 			baseUrl: `${d.url}/direct`,
@@ -682,6 +683,8 @@ export function createPackHealth(o: PackHealthOptions): PackHealth {
 				headers.set(DIRECT_TOKEN_HEADER, token);
 				const res = await fetchFn(input, { ...init, headers });
 				status = res.status;
+				// Kept for a 2xx the SDK's schema rejects: the probe only needs to know the worker answered and which wolves it names.
+				if (res.ok) raw = await res.clone().json().catch(() => undefined);
 				return res;
 			},
 		});
@@ -692,9 +695,13 @@ export function createPackHealth(o: PackHealthOptions): PackHealth {
 			const list = await client.listWolves();
 			r = done({ status: Date.now() - start > DEGRADED_RESPONSE_MS ? "degraded" : "ok", body: { wolves: list } as unknown as ProbeResult["body"] });
 		} catch (e) {
+			const lenient = status !== undefined && status < 300 && Array.isArray((raw as { wolves?: unknown } | undefined)?.wolves);
+			if (lenient) r = done({ status: Date.now() - start > DEGRADED_RESPONSE_MS ? "degraded" : "ok", body: { wolves: (raw as { wolves: unknown[] }).wolves } as unknown as ProbeResult["body"] });
+			else {
 			const cause = (e as { cause?: { code?: string } }).cause?.code;
 			const msg = (e as { timedOut?: boolean }).timedOut ? `no answer within ${timeoutMs}ms` : status !== undefined && status >= 400 ? `HTTP ${status}` : status !== undefined ? "unparseable health body" : (cause ?? (e instanceof Error ? e.message : String(e)));
 			r = done({ status: "down", error: msg });
+			}
 		}
 		const listed = r.status !== "down" && Array.isArray(r.body?.wolves) ? (r.body.wolves as unknown[]) : [];
 		const wolves = listed.map((w) => (w as { name?: unknown })?.name).filter((n): n is string => typeof n === "string" && WOLF_RE.test(n)).slice(0, MAX_WOLVES_PER_WORKERD);

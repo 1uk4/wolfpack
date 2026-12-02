@@ -71,6 +71,7 @@ describe("hubd work-import", () => {
 
   it("imports: dedupes as a multiset, keeps hubd events, orders by time, newer file wins, hubd-only kept, backup made", () => {
     const r = rig();
+    writeFileSync(r.H(`${B}.md`), readFileSync(r.H(`${B}.md`), "utf8").replace("\n---\n\n#", "\nrevision: 5\n---\n\n#")); // hubd copy already at revision 5
     const rep = importWork({ ...r.opts, ...quiet });
     // C: hubd's kept file (in_build) is ahead of the legacy ledger (plan): the check reports it, nothing else
     expect(rep.mismatches).toEqual([`${C}: stage ledger "plan" vs file "in_build"`]);
@@ -84,6 +85,7 @@ describe("hubd work-import", () => {
     expect(lines.filter((l) => l.by === SEED_BY).map((l) => l.id)).toEqual([E, E]);
     expect(lines.some((l) => l.by === "my-host-2")).toBe(true);
     expect(readFileSync(r.H(`${B}.md`), "utf8")).toContain("stage: shipped");
+    expect(readFileSync(r.H(`${B}.md`), "utf8")).toContain("\nrevision: 6\n"); // the legacy file replaced it: the revision moves on, never back
     expect(readFileSync(r.H(`${C}.md`), "utf8")).toContain("stage: in_build");
     expect(existsSync(r.H(`${E}.md`))).toBe(true);
     expect(existsSync(r.H(`${A}.md`))).toBe(true);

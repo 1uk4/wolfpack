@@ -29,7 +29,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { filterWork, loadWorkState, resolveWorkItem, type CreateWorkInput, type WorkId, type WorkQuery } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
-import { CreateWorkRequestSchema, PatchWorkBatchSchema, PatchWorkOpSchema, type Actor } from "@wolfpack/protocol";
+import { CreateWorkRequestSchema, ifNoneMatchHits, PatchWorkBatchSchema, PatchWorkOpSchema, type Actor } from "@wolfpack/protocol";
 import type { AuthIdentity } from "./auth.js";
 import { HubError } from "./errors.js";
 import { cachedWorkState } from "./work-state.js";
@@ -183,7 +183,18 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
     if (rest.length === 1 && method === "GET") {
       const item = itemOf(rest[0]!);
       const resolved = resolveWorkItem(d.roots, item.domain as string, item.id as string);
-      return respond(res, 200, { item, body: resolved?.body ?? null, etag: etagOfItem(d.roots, item as never) });
+      const tag = etagOfItem(d.roots, item as never);
+      const quoted = `"${tag.etag}"`;
+      const inm = req.headers["if-none-match"];
+      if (ifNoneMatchHits(typeof inm === "string" ? inm : undefined, quoted) || ifNoneMatchHits(typeof inm === "string" ? inm.replace(/"/g, "") : undefined, tag.etag)) {
+        res.writeHead(304, { ETag: quoted });
+        res.end();
+        return;
+      }
+      const text = JSON.stringify({ item, body: resolved?.body ?? null, ...tag });
+      res.writeHead(200, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text), ETag: quoted });
+      res.end(text);
+      return;
     }
     if (rest.length === 1 && method === "PATCH") {
       const id = rest[0]!;

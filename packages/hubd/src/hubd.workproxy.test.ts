@@ -2,7 +2,7 @@
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { workLedgerFile } from "@wolfpack/kb/shared";
@@ -11,6 +11,8 @@ import { hubRoots } from "./layout.js";
 import { applyOps } from "./work-writes.js";
 import { createHash } from "node:crypto";
 import { tokensFile } from "./layout.js";
+import { etagOfBody } from "./work-reads.js";
+import { exportHub, importHub } from "./export.js";
 import { OP, OP_TOKEN, seedTokens, workerTokenFor } from "./testing/tokens.js";
 
 const tmp: string[] = [];
@@ -36,7 +38,7 @@ async function rig() {
     fetch(`${hub.url}/v1/workapi/work${path}`, { method, headers: { "X-API-Key": key, ...(wolf ? { "X-Wolf": wolf } : {}), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const A = workerTokenFor("hA");
   const B = workerTokenFor("hB");
-  return { hub, call, A, B, reg };
+  return { hub, call, A, B, reg, dataDir };
 }
 const feature = { kind: "feature", domain: "personal", title: "Proxy me", assignee: "wa", body: "x" };
 
@@ -134,6 +136,99 @@ describe("hub work proxy", () => {
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ code: "conflict", details: { etag: current } });
     expect((await patch({ section: { name: "Record", text: "- two" } }, current)).status).toBe(200);
+  });
+
+  it("the etag is <epoch>.<revision>: +1 for every write kind (note, field, stage, section, Record append, batch), a failed write leaves it, a stale If-Match is 409 conflict, and it survives a hub restart", async () => {
+    const { call, hub, A, dataDir } = await rig();
+    const id = ((await (await call(A, "POST", "", feature)).json()) as { id: string }).id;
+    const read = async (c = call, key = A) => (await (await c(key, "GET", `/${id}`)).json()) as { etag: string; item: { id: string } };
+    const first = (await read()).etag;
+    const epoch = first.split(".")[0]!;
+    expect(first).toBe(`${epoch}.1`); // a new item is written once, at revision 1
+    const rev = async () => (await read()).etag;
+    const writes: unknown[] = [
+      { note: "n" },
+      { title: "Renamed" },
+      { stage: "approved" },
+      { section: { name: "Record", text: "- one" } },
+      { op: "recordAppend", lines: [{ at: "2026-11-09T14:05:00.000Z", src: "wa", kind: "decision", text: "d", ids: ["r1"] }] },
+      { ops: [{ note: "a" }, { title: "Again" }] },
+    ];
+    let want = 1;
+    for (const w of writes) {
+      expect((await call(A, "PATCH", `/${id}`, w)).status).toBe(200);
+      want += 1;
+      expect(await rev()).toBe(`${epoch}.${want}`);
+    }
+    expect(want).toBe(7);
+    expect((await call(A, "PATCH", `/${id}`, { stage: "not-a-stage" })).status).toBeGreaterThanOrEqual(400);
+    expect(await rev()).toBe(`${epoch}.7`);
+    const ifMatchPatch = (url: string, etag: string) => fetch(`${url}/v1/workapi/work/${id}`, { method: "PATCH", headers: { "X-API-Key": A, "Content-Type": "application/json", "If-Match": etag }, body: JSON.stringify({ note: "x" }) });
+    const stale = await ifMatchPatch(hub.url, `${epoch}.6`);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ code: "conflict", details: { etag: `${epoch}.7` } });
+    expect((await ifMatchPatch(hub.url, `${epoch}.7`)).status).toBe(200);
+    // reload: a fresh hub on the same data dir serves the same epoch and revision (8 after the write above)
+    await servers.pop()!.close();
+    const hub2 = await createRaw({ dataDir });
+    servers.push(hub2);
+    const again = (await (await fetch(`${hub2.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { etag: string };
+    expect(again.etag).toBe(`${epoch}.8`);
+    // an unchanged item answers 304 to its own ETag (no body); a changed one answers 200
+    const cond = (inm: string) => fetch(`${hub2.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A, "If-None-Match": inm } });
+    const hit = await cond(`"${epoch}.8"`);
+    expect(hit.status).toBe(304);
+    expect(await hit.text()).toBe("");
+    expect((await cond(`"${epoch}.7"`)).status).toBe(200);
+    // a pre-change file (no revision key) reads as revision 1
+    await servers.pop()!.close();
+    const file = join(hubRoots(dataDir).kbBase, "domains", "personal", "work", `${id}.md`);
+    writeFileSync(file, readFileSync(file, "utf-8").replace(/^revision: .*\n/m, ""));
+    const hub3 = await createRaw({ dataDir });
+    servers.push(hub3);
+    const old = (await (await fetch(`${hub3.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { etag: string; revision: number };
+    expect(old.etag).toBe(`${epoch}.1`);
+    expect(old.revision).toBe(1);
+  });
+
+  it("a write that rewrites several items bumps each: shipping the last task auto-ships its parent feature", async () => {
+    const { call, A } = await rig();
+    const fid = ((await (await call(A, "POST", "", feature)).json()) as { id: string }).id;
+    const tid = ((await (await call(A, "POST", "", { kind: "task", domain: "personal", title: "T", assignee: "wa", partOf: fid, successCriteria: "ok" })).json()) as { id: string }).id;
+    const rev = async (i: string) => ((await (await call(A, "GET", `/${i}`)).json()) as { revision: number }).revision;
+    const before = [await rev(fid), await rev(tid)];
+    expect((await call(A, "PATCH", `/${tid}`, { stage: "shipped" })).status).toBe(200);
+    const f = (await (await call(A, "GET", `/${fid}`)).json()) as { item: { stage: string } };
+    expect(f.item.stage).toBe("shipped");
+    expect([await rev(fid), await rev(tid)]).toEqual([before[0]! + 1, before[1]! + 1]);
+  });
+
+  it("If-Match still accepts a pre-upgrade body-hash etag while the body is unchanged, and an import starts a new epoch so an old etag never matches", async () => {
+    const { call, hub, A, dataDir } = await rig();
+    const id = ((await (await call(A, "POST", "", feature)).json()) as { id: string }).id;
+    const etag = ((await (await call(A, "GET", `/${id}`)).json()) as { etag: string }).etag;
+    const body = ((await (await call(A, "GET", `/${id}`)).json()) as { body: string }).body;
+    const hash = etagOfBody(readFileSync(join(hubRoots(dataDir).kbBase, "domains", "personal", "work", `${id}.md`), "utf-8").split(/^---\n[\s\S]*?\n---\n/)[1]!.trim());
+    expect(body).toContain("x");
+    const patch = (url: string, im: string) => fetch(`${url}/v1/workapi/work/${id}`, { method: "PATCH", headers: { "X-API-Key": A, "Content-Type": "application/json", "If-Match": im }, body: JSON.stringify({ note: "n" }) });
+    expect((await patch(hub.url, hash)).status).toBe(200);
+    // restore: export, import into a fresh dir, serve it. Same revision count, new epoch.
+    await servers.pop()!.close();
+    const out = join(mkdtempSync(join(tmpdir(), "hubd-wproxy-out-")), "a.tar");
+    tmp.push(dirname(out));
+    exportHub({ dataDir, out });
+    const target = join(mkdtempSync(join(tmpdir(), "hubd-wproxy-in-")), "data");
+    tmp.push(dirname(target));
+    importHub({ dataDir: target, in: out });
+    seedTokens(target, ["hA", "hB"]); // tokens are not part of an export
+    const restored = await createRaw({ dataDir: target });
+    servers.push(restored);
+    const got = (await (await fetch(`${restored.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { etag: string };
+    expect(got.etag.split(".")[1]).toBe(etag.split(".")[1] && String(Number(etag.split(".")[1]) + 1));
+    expect(got.etag.split(".")[0]).not.toBe(etag.split(".")[0]);
+    const res = await patch(restored.url, `${etag.split(".")[0]}.${got.etag.split(".")[1]}`);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "conflict", details: { etag: got.etag } });
   });
 
   it("answers 409 parent_closed (create and move) for a graduated parent, with the message", async () => {

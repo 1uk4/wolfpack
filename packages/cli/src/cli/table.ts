@@ -161,6 +161,16 @@ export const COMMANDS: Command[] = [
   { group: "machine", verb: "status", summary: "Machine health + wolf overview", args: [{ name: "name" }], flags: [], run: async ({ args }) => { await (await import("../commands/host-status.js")).hostStatus(args[0]); } },
   { group: "machine", verb: "sync", summary: "Check den backup folders (read-only)", args: [{ name: "name" }], flags: [], run: async ({ args }) => { await (await import("../commands/host-sync.js")).hostSync(args[0]); } },
   { group: "machine", verb: "redeploy", summary: "Re-provision + redeploy (preserves the API key)", args: [{ name: "name" }], flags: [], run: async ({ args }) => { await (await import("../commands/host-redeploy.js")).hostRedeploy(args[0]); } },
+  {
+    group: "login", summary: "Pair this CLI with a hub and save a profile (default name: remote); the token goes to the keychain or a 0600 file",
+    args: [{ name: "hub", required: true }],
+    flags: [{ name: "code", type: "string", summary: "Pairing code (prompted if absent)" }, { name: "name", type: "string", summary: "Profile name (default remote)" }, { name: "label", type: "string", summary: "Device label (default the host name)" }],
+    run: async ({ args, flags }) => { const a = await import("../commands/auth.js"); await a.loginCmd(await a.realAuthDeps(), { hub: args[0]!, code: s(flags.code), name: s(flags.name), label: s(flags.label) }); },
+  },
+  { group: "whoami", summary: "Show the resolved profile, hub and token source (never the token)", args: [], flags: [], run: async ({ ctx }) => { const a = await import("../commands/auth.js"); await a.whoamiCmd(await a.realAuthDeps(), ctx, ctx.json); } },
+  { group: "profile", verb: "ls", summary: "List profiles (* marks the default)", args: [], flags: [], run: async ({ ctx }) => { const a = await import("../commands/auth.js"); a.profileLs(await a.realAuthDeps(), ctx.json); } },
+  { group: "profile", verb: "use", summary: "Set the default profile", args: [{ name: "name", required: true }], flags: [], run: async ({ args }) => { const a = await import("../commands/auth.js"); a.profileUse(await a.realAuthDeps(), args[0]!); } },
+  { group: "profile", verb: "rm", summary: "Remove a profile and its stored token", args: [{ name: "name", required: true }], flags: [], run: async ({ args }) => { const a = await import("../commands/auth.js"); a.profileRm(await a.realAuthDeps(), args[0]!); } },
   ...(
     [
       ["ls", "list", "Declared workspaces + entry counts", []],

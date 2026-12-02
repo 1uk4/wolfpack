@@ -12,5 +12,6 @@ The CLI is a thin client of the `/v1` API through the SDK ([sdk.md](sdk.md)). Un
 
 - [0003](decisions/0003-hub-maintenance-routes.md): names of the folded `hubd` verbs, the hub maintenance routes and the workspace doctor route.
 - [0004](decisions/0004-token-order.md): token lookup order (a deviation from 07 section 6).
+- [0005](decisions/0005-local-hub-port.md): the implicit `local` profile is loopback port 3142, not 7420.
 
 Numbering: 0001 is the SDK shim; 0002 is reserved by an open F4 PR.

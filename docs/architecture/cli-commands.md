@@ -124,6 +124,36 @@ Check den backup folders (read-only)
 
 Re-provision + redeploy (preserves the API key)
 
+## login
+
+### `login <hub>`
+
+Pair this CLI with a hub and save a profile (default name: remote); the token goes to the keychain or a 0600 file
+
+- `--code <value>`: Pairing code (prompted if absent)
+- `--name <value>`: Profile name (default remote)
+- `--label <value>`: Device label (default the host name)
+
+## whoami
+
+### `whoami`
+
+Show the resolved profile, hub and token source (never the token)
+
+## profile
+
+### `profile ls`
+
+List profiles (* marks the default)
+
+### `profile use <name>`
+
+Set the default profile
+
+### `profile rm <name>`
+
+Remove a profile and its stored token
+
 ## workspace
 
 ### `workspace ls`

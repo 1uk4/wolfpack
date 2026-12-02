@@ -18,6 +18,6 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 - `<kbBase>/domains.yaml` is generated from `pack.workspaces` at start and after every write, with a "generated from pack.yaml" header. Readers parse it unchanged. See [decision 0003](decisions/0003-generated-domains-yaml.md).
 - An invalid `pack.yaml` at start is logged, hubd keeps serving, and registry writes are refused until it is fixed.
 - A wolf's `workspace` path lives in `pack/wolf-cwd.json` until `local.yaml` readers land.
-- Known gap (F5-4): registry list and get answer from memory and reload the pack only on the next registry write or restart, so a pack route write is not visible to them until then.
+- Registry list and get reload the pack when it changed on disk (F5-4), so a pack route write is visible to them at once. Decision 0004 covers the ETag, If-Match and the retire hand-over.
 
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.

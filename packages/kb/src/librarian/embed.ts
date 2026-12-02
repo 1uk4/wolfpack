@@ -131,6 +131,8 @@ export interface CachedEmbedder extends Embedder {
   compact(keep: Set<string>): number;
   /** True when the cache file holds far more lines than `live` entries need. */
   shouldCompact(live: number): boolean;
+  /** The cached vector for `hash`, or undefined. Never embeds and never touches the network. */
+  peek?(hash: string): Vector | undefined;
 }
 
 /** Compact once the file holds this many times the live entries, plus slack. */
@@ -272,6 +274,10 @@ export function createEmbedder(
       return dropped;
     },
 
+    peek(hash: string): Vector | undefined {
+      return cache.get(hash);
+    },
+
     shouldCompact(live: number): boolean {
       return state.lines > live * COMPACT_RATIO + COMPACT_SLACK;
     },
@@ -345,7 +351,9 @@ export async function buildEntryVectors(
   reg: Registry,
   embedder: Embedder,
   model: string = resolveEmbedConfig().model,
-  timings?: Timings
+  timings?: Timings,
+  /** Use only vectors already in the cache (`embedder.peek`); an entry with none is skipped, never embedded. */
+  cacheOnly = false,
 ): Promise<EntryVector[]> {
   // entryId → canonicalId lookup from the registry.
   const canonicalOf = new Map<string, string>();
@@ -369,6 +377,11 @@ export async function buildEntryVectors(
     // A grouped entry follows its holder's section: it takes no part in
     // similarity placement, so it is neither embedded nor vectored.
     if (e.grouped) continue;
+    if (cacheOnly) {
+      const cached = (embedder as Partial<CachedEmbedder>).peek?.(e.hash);
+      if (cached) out.push({ entryId: e.id, canonicalId: canonicalOf.get(e.id) ?? "", domain: e.domain, vector: cached });
+      continue;
+    }
     out.push({
       entryId: e.id,
       canonicalId: canonicalOf.get(e.id) ?? "",

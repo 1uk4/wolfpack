@@ -126,6 +126,46 @@ export function sectionsFileStamp(roots: KbRoots): string {
   return stamp(sectionsFile(roots));
 }
 
+const fullStamp = (st: { mtimeMs: number; size: number; ino: number; ctimeMs: number }) => `${st.mtimeMs}:${st.size}:${st.ino}:${st.ctimeMs}`;
+
+/** Entry files of a domain with their stat stamps (mtime, size, inode, ctime: the tuple the entry cache keys on), sorted by id. Stat calls only. */
+function entryStamps(roots: KbRoots, domain: string): Array<{ id: string; path: string; stamp: string }> {
+  const dir = entriesDir(roots, domain);
+  const names = tryList(dir) ?? [];
+  const out: Array<{ id: string; path: string; stamp: string }> = [];
+  for (const n of names.sort()) {
+    if (!n.endsWith(".md") || n.startsWith(".")) continue;
+    const path = join(dir, n);
+    const st = tryStat(path);
+    if (st) out.push({ id: n.slice(0, -3), path, stamp: fullStamp(st) });
+  }
+  return out;
+}
+
+/** One digest of every entry file's stat stamp in a domain: equal digests mean no entry changed. Stat calls only, no reads. */
+export function entryStampDigest(roots: KbRoots, domain: string): string {
+  const h = createHash("sha1");
+  for (const e of entryStamps(roots, domain)) h.update(`${e.id}\0${e.stamp}\n`);
+  return h.digest("hex");
+}
+
+const contentHashMemo = new Map<string, { stamp: string; hash: string }>();
+
+/** entry id -> SHA-1 of its bytes, for a domain. A file is read and hashed only when its stat stamp changed since the last call. */
+export function entryContentHashes(roots: KbRoots, domain: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const e of entryStamps(roots, domain)) {
+    const hit = contentHashMemo.get(e.path);
+    if (hit && hit.stamp === e.stamp) { out.set(e.id, hit.hash); continue; }
+    const text = tryRead(e.path);
+    if (text === null) continue;
+    const hash = createHash("sha1").update(text).digest("hex");
+    contentHashMemo.set(e.path, { stamp: e.stamp, hash });
+    out.set(e.id, hash);
+  }
+  return out;
+}
+
 /** SHA-1 (hex) of the sections file's bytes; of the empty string when the file is absent. Equal hashes mean the tree did not change. */
 export function sectionsFileSha1(roots: KbRoots): string {
   let bytes: Buffer | string = "";

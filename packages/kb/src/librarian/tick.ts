@@ -9,6 +9,7 @@
  * for the domains the item touched, then vector-cache upkeep. One engine and one embedder serve the
  * whole tick.
  */
+import { performance } from "node:perf_hooks";
 import { SWEEP, type Engine } from "@wolfpack/engine";
 import { DomainsFileError } from "../shared/domain-registry.js";
 import { readDeclaredDomains } from "./domains.js";
@@ -303,12 +304,16 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
   };
 
   // Overlap report: after the tick's main work, one domain at most, only when its inputs changed or its counters are open, and only
-  // while the tick's run budget lasts. Report only (no merge or move); a failure never fails the tick.
+  // while the tick's run budget lasts. Report only (no merge or move), no model call (cached vectors only); a failure never fails the tick.
   const overlapStep = async () => {
+    const t0 = performance.now();
     try {
-      await runOverlapStep({ roots, loadVectors: loadEntryVectors, deadlineAt: tickStartedAt + (opts.budgetMs ?? SWEEP.runBudgetMs), notify });
+      const loadVectors = async () => buildEntryVectors(roots, foldRegistry(await readLog()), getEmbedder(), undefined, undefined, true);
+      await runOverlapStep({ roots, loadVectors, deadlineAt: tickStartedAt + (opts.budgetMs ?? SWEEP.runBudgetMs), notify });
     } catch (err) {
       notify?.(`overlap: ${err instanceof Error ? err.message : err}`);
+    } finally {
+      timings.add("overlap", performance.now() - t0);
     }
   };
 

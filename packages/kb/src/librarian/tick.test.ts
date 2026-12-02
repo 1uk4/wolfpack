@@ -271,6 +271,24 @@ describe("runSweepTick", () => {
     expect(t.reorg).toBeDefined();
   });
 
+  it("a working tick runs the overlap step after the item: the swept domain lands in the den-local report", async () => {
+    drop("only");
+    const t = await tick();
+    expect(t.outcome).toBe("ran");
+    const report = join(roots.denLocal, "sections", "_overlap-report.json");
+    expect(Object.keys(JSON.parse(readFileSync(report, "utf-8")).domains)).toEqual(["wp"]);
+  });
+
+  it("an overlap step that fails leaves the tick outcome unchanged and only logs", async () => {
+    drop("only");
+    mkdirSync(join(roots.denLocal, "sections", "_overlap-report.json"), { recursive: true }); // the report path is a directory: the write fails
+    const lines: string[] = [];
+    const t = await runSweepTick({ roots, createEngine, notify: (m) => void lines.push(m), alert: () => {}, budgetMs: 1000 });
+    expect(t.outcome).toBe("ran");
+    expect(t.sweep).toMatchObject({ processed: 1, created: 1 });
+    expect(lines.some((l) => l.startsWith("overlap:"))).toBe(true);
+  });
+
   it("logs exactly one timings line per working tick", async () => {
     drop("a");
     const msgs: string[] = [];

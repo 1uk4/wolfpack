@@ -98,7 +98,34 @@ interface Member { id: string; v: number[]; norm: number }
 interface Live { sec: OverlapSection; ms: Member[]; sum: number[]; sumNorm: number; sumSq: number }
 interface Scored { m: Member; own: number; to: number[] }
 
+/** Run the scan to the end without yielding. */
 export function findOverlaps(input: OverlapInput): OverlapResult {
+  const it = overlapSteps(input);
+  for (;;) {
+    const n = it.next();
+    if (n.done) return n.value;
+  }
+}
+
+const YIELD_EVERY = 25;
+const yieldToLoop = () => new Promise<void>((r) => setImmediate(r));
+
+/**
+ * The same scan, yielding to the event loop about every 25 sections or members. `stop` is checked at each yield: when it
+ * returns true the scan is dropped and null comes back (the caller writes nothing).
+ */
+export async function findOverlapsAsync(input: OverlapInput, stop: () => boolean = () => false): Promise<OverlapResult | null> {
+  const it = overlapSteps(input);
+  for (;;) {
+    const n = it.next();
+    if (n.done) return n.value;
+    await yieldToLoop();
+    if (stop()) return null;
+  }
+}
+
+function* overlapSteps(input: OverlapInput): Generator<void, OverlapResult, void> {
+  let work = 0;
   const t = { ...OVERLAP_THRESHOLDS, ...input.thresholds };
   const skipped: OverlapSkipped = { noVector: 0, anchors: 0, grouped: 0, tinySections: 0 };
   const secById = new Map(input.sections.map((s) => [s.id as string, s]));
@@ -107,6 +134,7 @@ export function findOverlaps(input: OverlapInput): OverlapResult {
   // eligible members per section (usable = non-empty, finite, non-zero vector)
   const members = new Map<string, Member[]>();
   for (const entryId of [...input.membership.keys()].sort(byId)) {
+    if (++work % YIELD_EVERY === 0) yield;
     const sid = input.membership.get(entryId)!;
     const sec = secById.get(sid);
     if (!sec) continue;
@@ -123,6 +151,7 @@ export function findOverlaps(input: OverlapInput): OverlapResult {
   // live sections: enough members of one dimension; precompute the sum vector once
   const live: Live[] = [];
   for (const sec of [...input.sections].sort((a, b) => byId(a.id, b.id))) {
+    if (++work % YIELD_EVERY === 0) yield;
     const all = members.get(sec.id) ?? [];
     const dim = all[0]?.v.length ?? 0;
     const ms = all.filter((m) => m.v.length === dim); // a stray-dimension vector cannot be summed
@@ -154,6 +183,7 @@ export function findOverlaps(input: OverlapInput): OverlapResult {
     if (!inScopeDomain(own.sec.domain)) continue;
     const rows: Scored[] = [];
     for (const m of own.ms) {
+      if (++work % YIELD_EVERY === 0) yield;
       const sq = m.norm * m.norm;
       const dOwn = dot(m.v, own.sum);
       const looSq = own.sumSq - 2 * dOwn + sq;
@@ -169,6 +199,7 @@ export function findOverlaps(input: OverlapInput): OverlapResult {
   for (let oi = 0; oi < live.length; oi++) {
     const own = live[oi];
     for (const row of scored.get(own) ?? []) {
+      if (++work % YIELD_EVERY === 0) yield;
       let best = -1;
       for (let j = 0; j < live.length; j++) {
         if (j === oi || related(own.sec.id, live[j].sec.id)) continue;
@@ -203,6 +234,7 @@ export function findOverlaps(input: OverlapInput): OverlapResult {
   for (let i = 0; i < live.length; i++) {
     const a = live[i];
     if (!inScopeDomain(a.sec.domain)) continue;
+    if (++work % YIELD_EVERY === 0) yield;
     for (let j = i + 1; j < live.length; j++) {
       const b = live[j]; // live is sorted by id, so a < b
       if (a.sec.domain !== b.sec.domain || related(a.sec.id, b.sec.id)) continue;

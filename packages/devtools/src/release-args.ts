@@ -17,9 +17,9 @@ export interface ReleaseCliDeps {
 export const DEFAULT_PUBLISH_REF = "wolf/1uk4";
 
 const publishUsage = (ref: string) =>
-  `Usage: wolfpack release publish [--ref <branch>]   (dispatches release-main.yml; default ref ${ref})`;
+  `Usage: wolfpack run release -- publish [--ref <branch>]   (dispatches release-main.yml; default ref ${ref})`;
 const releaseUsage = (ref: string) =>
-  "Usage: wolfpack release [component...] [--dry-run] [--minor|--major] [--version X.Y.Z] [--yes]\n       " + publishUsage(ref).slice("Usage: ".length);
+  "Usage: wolfpack run release -- [component...] [--dry-run] [--minor|--major] [--version X.Y.Z] [--yes]\n       " + publishUsage(ref).slice("Usage: ".length);
 
 const isHelp = (a: string) => a === "--help" || a === "-h";
 

@@ -26,7 +26,7 @@ export interface PostMergeOptions {
   dryRun?: boolean;
 }
 
-const USAGE = "Usage: wolfpack pr post-merge [--dry-run] [--apply]";
+const USAGE = "Usage: wolfpack run pr -- post-merge [--dry-run] [--apply]";
 
 /** The arguments of `wolfpack pr post-merge`, from the raw argv: only --dry-run and --apply are accepted. */
 export function parsePostMergeArgs(argv: string[]): { apply: boolean; dryRun: boolean } {
@@ -124,7 +124,7 @@ export async function prPostMerge(opts: PostMergeOptions, deps: PostMergeDeps): 
       log(`${b} is ahead of origin/stable; nothing to do`);
       if (b === "stable") stablePath = w.path;
     } else if (!isAncestor(head, tip)) {
-      log(`skipped ${b} (${w.path}): it has diverged from origin/stable (cannot fast-forward); run \`wolfpack pr prepare\` to merge stable into it`);
+      log(`skipped ${b} (${w.path}): it has diverged from origin/stable (cannot fast-forward); run \`wolfpack run pr -- prepare\` to merge stable into it`);
     } else if (!apply) {
       log(`would fast-forward ${b} (${w.path})`);
       moved.push(w.path);

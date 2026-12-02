@@ -91,7 +91,7 @@ function planComments(existing: MarkedComment[], count: number): CommentPlan {
   return plan;
 }
 
-const USAGE = "Usage: wolfpack pr prepare [--full] [--skip-live] [--dry-run] [--base stable]";
+const USAGE = "Usage: wolfpack run pr -- prepare [--full] [--skip-live] [--dry-run] [--base stable]";
 
 /**
  * The arguments of `wolfpack pr prepare`, from the raw argv after the node and script names. The global flag layer in the

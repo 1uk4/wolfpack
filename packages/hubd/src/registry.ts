@@ -43,7 +43,7 @@ export interface RegistryOptions {
   writeDomainsYaml?: (file: string, text: string) => void;
 }
 
-/** Mirrors the CLI's `assertValidDomainName` (packages/cli/src/domains.ts): hubd does not depend on the cli package. */
+/** Mirrors the CLI's `assertValidDomainName` (the CLI's domain-name rule): hubd does not depend on the cli package. */
 const RESERVED_DOMAINS = new Set(["_unclassified", "entries", "registry", "domains"]);
 export function assertValidDomainName(name: string): void {
   if (!DOMAIN_NAME.test(name)) throw bad(`invalid domain name "${name}" (lower-case letters, digits, hyphens, 2-40 chars, no leading/trailing hyphen)`);

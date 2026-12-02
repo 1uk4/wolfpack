@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { takeSnapshot } from "@wolfpack/engine";
 import { installDevExtensions } from "@wolfpack/cli/bundle";
-import { localSnapshotSource, mixedSnapshotSource, protectedRoots, resolveExtensionKeys, sandboxCmd, syncthingFolderPaths } from "./commands/sandbox.js";
+import { localSnapshotSource, mixedSnapshotSource, protectedRoots, resolveExtensionKeys, sandboxCmd } from "./commands/sandbox.js";
 
 let tmp: string;
 beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cli-sandbox-")); });
@@ -135,21 +135,11 @@ describe("mixed sources (production-like dev sandbox)", () => {
     fs.writeFileSync(f, body);
   };
 
-  it("syncthingFolderPaths reads only <folder path=...> and protectedRoots adds the live KB, lanes, local and host mirrors", () => {
-    const xml = '<configuration><folder id="a" label="x" path="/home/dev/wolves/knowledge/base/domains/wolfpack" type="sendreceive"><device id="SECRET-DEVICE-ID"/></folder><folder id="b" path="~/wolves/librarian/inbox/howler"></folder><folder id="default" label="Default Folder" path=""></folder><device id="D" name="n"><address>dynamic</address></device></configuration>';
-    expect(syncthingFolderPaths(xml)).toEqual(["/home/dev/wolves/knowledge/base/domains/wolfpack", path.join(os.homedir(), "wolves/librarian/inbox/howler")]);
-    const cfg = path.join(tmp, "config.xml");
-    fs.writeFileSync(cfg, xml);
-    const roots = protectedRoots({ wolvesRoot: "/w" }, cfg);
-    expect(roots).toEqual(expect.arrayContaining(["/w/knowledge", "/w/librarian", "/w/local", "/home/dev/wolves/knowledge/base/domains/wolfpack"]));
-    expect(protectedRoots({ wolvesRoot: "/w" }, path.join(tmp, "missing.xml"))).toHaveLength(3);
-  });
-
   it("protectedRoots protects every existing non-sandbox dir under the wolves root without any env, and skips sandbox dirs", () => {
     const wr = path.join(tmp, "wolves");
     fs.mkdirSync(path.join(wr, "some-host"), { recursive: true });
     put(path.join(wr, "a-sandbox", "snapshot.json"), "{}");
-    const roots = protectedRoots({ wolvesRoot: wr }, path.join(tmp, "missing.xml"));
+    const roots = protectedRoots({ wolvesRoot: wr });
     expect(roots).toContain(path.join(wr, "some-host"));
     expect(roots).not.toContain(path.join(wr, "a-sandbox"));
   });
@@ -158,7 +148,7 @@ describe("mixed sources (production-like dev sandbox)", () => {
     const prev = process.env.WOLFPACK_PROTECTED_HOST_DIRS;
     process.env.WOLFPACK_PROTECTED_HOST_DIRS = " extra-host , ../escape, /abs, a/b, .., ";
     try {
-      const roots = protectedRoots({ wolvesRoot: "/w" }, path.join(tmp, "missing.xml"));
+      const roots = protectedRoots({ wolvesRoot: "/w" });
       expect(roots).toEqual(["/w/knowledge", "/w/librarian", "/w/local", "/w/extra-host"]);
     } finally {
       if (prev === undefined) delete process.env.WOLFPACK_PROTECTED_HOST_DIRS; else process.env.WOLFPACK_PROTECTED_HOST_DIRS = prev;

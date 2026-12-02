@@ -10,7 +10,7 @@ describe("wolfpack release argument handling", () => {
     const m = mocks();
     await runReleaseCli(["publish", flag], m);
     expect(m.dispatch).not.toHaveBeenCalled();
-    expect(m.print.mock.calls.join("\n")).toContain("release publish");
+    expect(m.print.mock.calls.join("\n")).toContain("release -- publish");
   });
 
   it("publish refuses an unknown flag before dispatching", async () => {

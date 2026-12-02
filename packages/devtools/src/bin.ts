@@ -7,7 +7,7 @@
 import { CliError } from "./errors.js";
 import { c } from "./style.js";
 
-const USAGE = "Usage: wolfpack-dev <test|pr|release|preview|stack|sandbox> [args…]";
+const USAGE = "Usage: wolfpack run <test|pr|release|preview|stack|sandbox> -- [args…]";
 
 async function dispatch(name: string | undefined, rest: string[]): Promise<number> {
   switch (name) {

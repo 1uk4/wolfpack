@@ -42,7 +42,6 @@
  */
 import { parseArgs } from "node:util";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { assertNotProtected, crossCheckWork, dryRunRemote, loadWolfConfig, remotePlan, seedLibrarianState, takeSnapshot, wolfDenDir, type SnapshotSource } from "@wolfpack/engine";
 import { installDevExtensions } from "@wolfpack/cli/bundle";
@@ -53,9 +52,9 @@ import { c } from "../style.js";
 import { CliError } from "../errors.js";
 
 const USAGE =
-  "Usage: wolfpack sandbox snapshot <wolf> --dev-root <dir> (--from <dir> | --host <h> --wolf-id <id> --yes | --den <dir> [--kb-base <dir>] [--ops <dir> [--ops-lane a,b]] (--ledger-from-host <h> --yes [--work-md-from <dir>] | --work-from <dir>) [--shared] [--refresh-work] [--recover] [--dry-run] [--print-plan]) [--force] [--include-sessions] [--no-install-extensions] [--extensions k1,k2] [--wolf-yaml <file>]\n" +
-  "       wolfpack sandbox install-extensions <dev-root> [--extensions k1,k2] [--den-extensions <dir>] [--wolf <name>]\n" +
-  "       wolfpack sandbox add-wolf <dev-root> <wolf> [--extensions k1,k2] [--den-extensions <dir>] [--librarian-state <den>]";
+  "Usage: wolfpack run sandbox -- snapshot <wolf> --dev-root <dir> (--from <dir> | --host <h> --wolf-id <id> --yes | --den <dir> [--kb-base <dir>] [--ops <dir> [--ops-lane a,b]] (--ledger-from-host <h> --yes [--work-md-from <dir>] | --work-from <dir>) [--shared] [--refresh-work] [--recover] [--dry-run] [--print-plan]) [--force] [--include-sessions] [--no-install-extensions] [--extensions k1,k2] [--wolf-yaml <file>]\n" +
+  "       wolfpack run sandbox -- install-extensions <dev-root> [--extensions k1,k2] [--den-extensions <dir>] [--wolf <name>]\n" +
+  "       wolfpack run sandbox -- add-wolf <dev-root> <wolf> [--extensions k1,k2] [--den-extensions <dir>] [--librarian-state <den>]";
 
 const DEFAULT_EXTENSION_KEYS = ["memory"];
 
@@ -94,18 +93,11 @@ export function resolveExtensionKeys(explicit: string | undefined, wolfYaml: str
   return { keys: DEFAULT_EXTENSION_KEYS, from: "default" };
 }
 
-/** Folder paths Syncthing syncs, from its config.xml. ONLY the `path` attributes of <folder> elements are read. */
-export function syncthingFolderPaths(configXml: string): string[] {
-  const out: string[] = [];
-  for (const m of configXml.matchAll(/<folder\b[^>]*?\spath="([^"]*)"/g)) if (m[1]) out.push(m[1].replace(/^~(?=\/|$)/, os.homedir()));
-  return out;
-}
-
 /**
  * Where a sandbox must never live (or contain): the live KB, the librarian lanes, local wolf homes, host mirrors
- * (under the wolves root) and every Syncthing-synced folder.
+ * (under the wolves root).
  */
-export function protectedRoots(config: Pick<CliConfig, "wolvesRoot">, syncthingConfig = path.join(os.homedir(), "Library", "Application Support", "Syncthing", "config.xml")): string[] {
+export function protectedRoots(config: Pick<CliConfig, "wolvesRoot">): string[] {
   // Host mirror dirs under the wolves root: every existing directory there that is not a sandbox (a sandbox has a
   // snapshot.json), plus the optional WOLFPACK_PROTECTED_HOST_DIRS comma list (plain directory names only).
   const hostDirs = new Set<string>();
@@ -119,13 +111,7 @@ export function protectedRoots(config: Pick<CliConfig, "wolvesRoot">, syncthingC
   for (const d of (process.env.WOLFPACK_PROTECTED_HOST_DIRS ?? "").split(",").map((x) => x.trim())) {
     if (d && d !== ".." && d !== "." && !d.includes("/") && !d.includes("\\") && !path.isAbsolute(d)) hostDirs.add(d);
   }
-  const roots = [...new Set(["knowledge", "librarian", "local", ...hostDirs])].map((d) => path.join(config.wolvesRoot, d));
-  try {
-    roots.push(...syncthingFolderPaths(fs.readFileSync(syncthingConfig, "utf8")));
-  } catch {
-    /* no Syncthing config here */
-  }
-  return roots;
+  return [...new Set(["knowledge", "librarian", "local", ...hostDirs])].map((d) => path.join(config.wolvesRoot, d));
 }
 
 /**
@@ -323,7 +309,7 @@ export async function sandboxCmd(argv: string[]): Promise<void> {
       const dropped = srcExt && fs.existsSync(srcExt) ? fs.readdirSync(srcExt).filter((d) => !dirs.includes(d)) : [];
       if (dropped.length) console.warn(c.yellow(`warning: den extension(s) in the source were not copied and not reinstalled: ${dropped.join(", ")} (add them to --extensions to install)`));
     } catch (err) {
-      return fail(`snapshot OK; extension install failed: ${err instanceof Error ? err.message : String(err)}\nrun \`wolfpack sandbox install-extensions ${devRoot}\``);
+      return fail(`snapshot OK; extension install failed: ${err instanceof Error ? err.message : String(err)}\nrun \`wolfpack run sandbox -- install-extensions ${devRoot}\``);
     }
   }
   console.log(`Use it: add to ${wolf}'s wolf.yaml\n  sandbox:\n    root: ${devRoot}`);

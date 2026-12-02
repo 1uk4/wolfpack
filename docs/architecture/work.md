@@ -1,0 +1,43 @@
+# Work vocabulary
+
+Status: stub (F1a, `work-wolfpack-ILn3G2a`). Filled in as-built as the F1a tasks land.
+
+This page describes how work vocabulary is defined in code: kinds, stages, roles, phases, and the one helper that decides whether an item is done. It is the as-built view. The design lives in the restructure docs, which are frozen:
+
+- [01. Workspace](../design/restructure/01-workspace.md): the `@wolfpack/work` package and its place in the workspace model ("Data model changes", "One-release cutover").
+- [02. Work item](../design/restructure/02-work-item.md): the item schema and what is broken today (section 8: two kinds lists, the scattered done set).
+- [05. Kinds and stages](../design/restructure/05-kinds-and-stages.md): roles, phases, default stages, archived and graduated as flags.
+
+Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md` (none yet).
+
+## Vocabulary
+
+The `@wolfpack/work` package is the single source of the work types: `WorkItem`, `WorkEvent`, `Stage`, kinds, roles and phases. kb, protocol and hubd import it; it imports none of them.
+
+To be written as built (F1a-2, F1a-3, F1a-4): the exported types, the default stages and kinds, and where the old kinds lists went.
+
+## Phases
+
+Each stage maps to one of six fixed phases: `open`, `ready`, `active`, `waiting`, `done`, `closed`. Code reads roles and phases, never stage names.
+
+To be written as built (F1a-2): the default stage-to-phase map, including `blocked` (waiting) and `cancelled` (closed), and how archived and graduated are flags rather than stages.
+
+## Done helper
+
+Two helpers, both taking the workspace's stage-to-phase map:
+
+- **is done**: the stage is in the done phase.
+- **is complete**: done phase plus `cancelled`. This gates ship roll-up, graduation and "a container cannot complete".
+
+To be written as built (F1a-2, F1a-5): signatures, and the list of sites that adopted them with any behaviour change.
+
+## Consumers
+
+To be written as built (F1a-3, F1a-5, F1a-6): every package that imports the vocabulary or the helpers, including `memory/src/work-log.ts` and the duplicate log-size constants F7 will merge.
+
+## Known mismatches with the design
+
+To be written as built. Expected at least:
+
+- Archived is a stage in the stored data today; the kb schema keeps accepting it until F6 migrates the data.
+- Graduation archives through a stage operation today.

@@ -599,6 +599,42 @@ export const GUARD_MESSAGES: readonly { name: string; re: RegExp; code: ErrorCod
 ];
 
 /** Typed codes the work proxy puts in its `{error, code}` body for a failed WRITE (reads never get them). */
+/**
+ * The write half of a work PATCH, shared by the live proxy PATCH and the approval of a held conflict card (work-wolfpack-QH2OaKS), so both
+ * give the same answer shape: `{ item, reassigned? }`. Inside the write queue. `holder` limits a feature cascade to the children that wolf holds.
+ * `onRecordAppended` fires when a Record line was really added (the caller tells the console).
+ */
+export function applyPatchOps(roots: KbRoots, id: string, ops: WorkOp[], o: { holder?: string; knownWolf: (name: string) => void; onRecordAppended?: (id: string) => void }): { item: Item; reassigned?: { id: string; from: string | null; to: string }[] } {
+  const state = loadWorkState(roots);
+  const item = state.get(id as never);
+  if (!item) throw new HubError("not_found", `Work item not found: ${id}`);
+  const finalOps: WorkOp[] = [];
+  const reassigned: { id: string; from: string | null; to: string }[] = [];
+  let current = item.assignee ? String(item.assignee) : null;
+  for (const op of ops) {
+    finalOps.push(op);
+    if (op.op === "assign") {
+      o.knownWolf(op.to);
+      current = op.to;
+    } else if (op.op === "moveTo" && item.kind === "task" && op.partOf) {
+      // A move under a feature held by another wolf is a handoff: the task goes to that wolf in the same write.
+      const target = state.get(op.partOf.trim() as never);
+      if (target && target.kind === "feature" && !target.container && target.assignee && String(target.assignee) !== current) {
+        const to = String(target.assignee);
+        o.knownWolf(to);
+        finalOps.push({ op: "assign", to });
+        reassigned.push({ id, from: current, to });
+        current = to;
+      }
+    }
+  }
+  const recordAdded = { count: 0 };
+  const applied = applyOps(roots, id, finalOps, {}, { holder: o.holder, recordAdded });
+  // A replay that deduped to nothing changed no file: no work.changed.
+  if (recordAdded.count > 0) o.onRecordAppended?.(id);
+  return { item: applied, ...(reassigned.length ? { reassigned } : {}) };
+}
+
 export const WORK_STORE_READ_ONLY = "work_store_read_only";
 export const WORK_STORE_PERMISSION_DENIED = "work_store_permission_denied";
 /** The target parent graduated or is archived (thrown by kb createWork/moveWork as ParentClosedError). */

@@ -17,10 +17,11 @@ import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { loadWorkState, type WorkItem } from "@wolfpack/kb/client";
 import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
-import { capSummary, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
+import { capSummary, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
 import { ContributionError, storeContribution } from "./contributions.js";
 import { HubError } from "./errors.js";
-import { applyOps, graduateItem, probeWorkStore } from "./work-writes.js";
+import { applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
+import type { WorkIdempotency } from "./work-idempotency.js";
 
 export const approvalsFile = (dataDir: string): string => join(dataDir, "link", "work-approvals.json");
 
@@ -30,6 +31,10 @@ export interface ApprovalDeps {
   /** Librarian inbox root the stored graduation set is delivered into (as for POST /v1/contributions). */
   inboxRoot?: string;
   now?: () => Date;
+  /** Where a conflict card stores the final answer of the held write (approve: the applied result, reject: a terminal 409). */
+  idempotency?: WorkIdempotency;
+  /** A Record line was added to this item by an approved conflict card (the console is told, as for a live PATCH). */
+  onRecordAppended?: (id: string) => void;
   /** Is this an active wolf the hub knows (reassign target)? */
   knownWolf: (name: string) => boolean;
   /** A graduation set was delivered to the curator inbox (the live map flies it from the feature to Home). Best effort. */
@@ -86,6 +91,59 @@ export function createApprovalStore(d: ApprovalDeps) {
     }
   };
 
+  const CODE_STATUS: Record<string, number> = { not_found: 404, invalid_request: 400, request_forbidden: 403, forbidden: 403, conflict: 409 };
+  /**
+   * Keep mine, inside the write queue. EXACTLY ONCE: (1) an answer already stored for this actor+key means it was applied (or decided): never
+   * apply again; (2) the card is saved `applying` BEFORE the write, so a crash between the write and the stored answer cannot apply it twice:
+   * a re-approve of an `applying` card with no stored answer is refused (409 invalid_request) and the owner rejects it after checking the item.
+   * RESIDUAL WINDOW: that crash leaves the card pending+applying until the owner rejects it (the write may or may not have landed).
+   * A gone item, or a write that fails for good, stores a terminal answer for the key and closes the card (rejected, with the reason),
+   * so the machine's held item always ends up in rejected/. A store that is read-only or unwritable is transient: nothing is stored, the card stays pending.
+   * The assignee gate is NOT re-run: the owner's approval is the authority. The write is attributed to the requesting wolf (feature cascades
+   * limited to what it holds), tells the console like the live PATCH, and leaves a Record audit line like the other kinds.
+   */
+  const approveConflict = (all: ApprovalRequest[], req: ApprovalRequest, by: Decider): ApprovalRequest => {
+    const c = req.conflict!;
+    const at = now().toISOString();
+    const decided = (status: "approved" | "rejected", reason?: string): ApprovalRequest => {
+      const done: ApprovalRequest = { ...req, status, decidedAt: at, decidedBy: { device: by.device, actor: by.actor }, ...(reason ? { reason } : {}) };
+      delete done.applying;
+      save(all.map((r) => (r.id === req.id ? done : r)));
+      return done;
+    };
+    const stored = d.idempotency?.get(c.scope);
+    if (stored) return decided(stored.status >= 200 && stored.status < 300 ? "approved" : "rejected", stored.status >= 300 ? "the key was already answered" : undefined);
+    if (req.applying) throw new HubError("invalid_request", `request ${req.id}: an earlier approve may have been applied before the hub stopped; check the item, then reject this card to close it`);
+    const terminal = (status: number, error: string, code: string): ApprovalRequest => {
+      d.idempotency?.add(c.scope, { status, body: { error, code, ...(status === 409 ? { details: { requestId: req.id, status: "rejected" } } : {}) }, hash: c.hash });
+      return decided("rejected", error);
+    };
+    const item = loadWorkState(d.roots).get(req.workId as never);
+    if (!item) return terminal(404, `Work item not found: ${req.workId}`, "not_found");
+    probeWorkStore(d.roots, String(item.domain)); // transient: throws, nothing stored, the card stays pending
+    save(all.map((r) => (r.id === req.id ? { ...req, applying: true } : r)));
+    try {
+      const ops = normalisePatch(c.mine.body as never);
+      // The Record audit line first (an archive would close the Record); an archived item has no open Record, so it is skipped there.
+      if (item.stage !== "archived") {
+        const text = `Approved by ${by.actor} on device ${by.device} at ${at}: conflict (${req.id}), kept the queued write of ${req.requestedBy.wolf}`;
+        applyOps(d.roots, req.workId, [{ op: "recordAppend", lines: [{ at, src: "approval", kind: "decision", text, ids: [req.id] }] }]);
+      }
+      const answer = applyPatchOps(d.roots, req.workId, ops, { holder: req.requestedBy.wolf, knownWolf: (n) => { if (!d.knownWolf(n)) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`); }, onRecordAppended: d.onRecordAppended });
+      d.onRecordAppended?.(req.workId); // the audit line
+      d.idempotency?.add(c.scope, { status: 200, body: answer, hash: c.hash });
+      return decided("approved");
+    } catch (e) {
+      const err = e instanceof HubError ? e : mapWorkError(e, { write: true });
+      const typed = err.details?.code;
+      if (typed === WORK_STORE_READ_ONLY || typed === WORK_STORE_PERMISSION_DENIED) {
+        save(all); // nothing was written: back to plain pending
+        throw err;
+      }
+      return terminal(CODE_STATUS[err.code] ?? 400, err.message, err.code);
+    }
+  };
+
   const store = {
     list(q: { status?: string; workId?: string } = {}): ApprovalRequest[] {
       return load().filter((r) => (q.status === undefined || r.status === q.status) && (q.workId === undefined || r.workId === q.workId));
@@ -97,9 +155,11 @@ export function createApprovalStore(d: ApprovalDeps) {
     },
     /** Inside the write queue. */
     create(workId: string, body: CreateApprovalRequestBody, requestedBy: { wolf: string; thread?: string }): ApprovalRequest {
+      if ((body.kind as string) === "conflict") throw new HubError("invalid_request", "a conflict card is filed by the hub, not by a request");
       const item = itemOf(workId);
       const all = load();
-      const pending = all.find((r) => r.workId === workId && r.status === "pending");
+      // Conflict cards do not take the item's one-pending-request slot (several can be pending per item, one per actor+key).
+      const pending = all.find((r) => r.workId === workId && r.status === "pending" && r.kind !== "conflict");
       if (pending) throw new HubError("request_pending", `work item ${workId} already has a pending approval request (${pending.id})`, { requestId: pending.id });
       if (body.kind === "graduate" && !body.preview) throw new HubError("invalid_request", "a graduate request needs the preview (the distilled contribution set)");
       if (body.kind === "reassign") {
@@ -119,6 +179,20 @@ export function createApprovalStore(d: ApprovalDeps) {
         target: body.kind === "reassign" ? (body.target ?? null) : null,
         status: "pending",
       };
+      save([...all, req]);
+      return req;
+    },
+    /**
+     * Inside the write queue. The hub files a conflict card for a replayed write with a stale If-Match (work-wolfpack-QH2OaKS).
+     * The same scope (actor + key) with a pending card returns that card: no second card. A card takes no one-pending-request slot: another
+     * key gets its own card, and graduate/archive/reassign requests are not blocked by it.
+     */
+    fileConflict(workId: string, conflict: ConflictPayload, requestedBy: { wolf: string }): ApprovalRequest {
+      const all = load();
+      const same = all.find((r) => r.kind === "conflict" && r.status === "pending" && r.conflict?.scope === conflict.scope);
+      if (same) return same;
+      probeWorkStore(d.roots, String(itemOf(workId).domain));
+      const req: ApprovalRequest = { id: `req-${randomBytes(4).toString("hex")}`, workId, kind: "conflict", requestedBy: { wolf: requestedBy.wolf }, requestedAt: now().toISOString(), preview: null, target: null, status: "pending", conflict };
       save([...all, req]);
       return req;
     },
@@ -156,6 +230,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       const req = all.find((r) => r.id === rid);
       if (!req) throw new HubError("not_found", `approval request not found: ${rid}`);
       if (req.status !== "pending") throw new HubError("invalid_request", `request ${rid} is already ${req.status}`);
+      if (req.kind === "conflict") return approveConflict(all, req, by);
       const item = itemOf(req.workId);
       probeWorkStore(d.roots, String(item.domain));
       const at = now().toISOString();
@@ -196,8 +271,11 @@ export function createApprovalStore(d: ApprovalDeps) {
       const req = all.find((r) => r.id === rid);
       if (!req) throw new HubError("not_found", `approval request not found: ${rid}`);
       if (req.status !== "pending") throw new HubError("invalid_request", `request ${rid} is already ${req.status}`);
-      probeWorkStore(d.roots, String(itemOf(req.workId).domain));
+      // A conflict card stays decidable even when its item is gone, so the store probe is for the other kinds only.
+      if (req.kind !== "conflict") probeWorkStore(d.roots, String(itemOf(req.workId).domain));
       const done: ApprovalRequest = { ...req, status: "rejected", decidedAt: now().toISOString(), decidedBy: { device: by.device, actor: by.actor } };
+      // Keep theirs: the key's final answer is a terminal 409, so the machine moves the held item to rejected/ and never re-applies it.
+      if (req.kind === "conflict") d.idempotency?.add(req.conflict!.scope, { status: 409, body: { error: "the owner kept the other version; this write was not applied", code: "conflict", details: { requestId: rid, status: "rejected" } }, hash: req.conflict!.hash });
       save(all.map((r) => (r.id === rid ? done : r)));
       return done;
     },

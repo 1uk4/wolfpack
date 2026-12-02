@@ -81,7 +81,7 @@ import { createRegistry, releaseWolfClaims, type Collection, type RegistrySeed }
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
-import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema } from "@wolfpack/protocol";
+import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, INVENTORY_MAX_ENTRIES, INVENTORY_REPORT_MAX_BYTES, InventoryReportBodySchema, LINK_PATH, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
 import { createInventory, type Inventory } from "./inventory.js";
 import { createCommandHub, type CommandHub } from "./commands.js";
@@ -180,6 +180,8 @@ export interface HubOptions {
   linkContributionMaxBytes?: number;
   /** Bound on the persisted idempotency / delivered id sets (default 100000). */
   linkSeenMax?: number;
+  /** How long an Idempotency-Key is remembered, ms (default 7 days). cli: env HUBD_IDEMPOTENCY_KEEP_DAYS. */
+  idempotencyKeepMs?: number;
 }
 
 /** Fired after a write appended to the work ledger (inside the write queue, in ledger order). The events ticket subscribes here. */
@@ -434,9 +436,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   writer.onAppendFailed(() => bus.broadcastResync());
   const readBody = (req: IncomingMessage) => readJson(req, { maxBytes: WORK_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
   const writeWork = writer.write;
-  const workIdempotency = new WorkIdempotency(join(opts.dataDir, "link", "work-idempotency.jsonl"), { now: opts.now });
+  const workIdempotency = new WorkIdempotency(join(opts.dataDir, "link", "work-idempotency.jsonl"), { now: opts.now, keepMs: opts.idempotencyKeepMs });
   let registry: ReturnType<typeof createRegistry>;
-  const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
+  const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, onRecordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
   try {
     registry = createRegistry({
       dataDir: opts.dataDir,
@@ -765,7 +767,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         const id = authenticate(req);
         if (!id) throw new HubError("unauthorized", "missing or invalid token");
         return handleWorkProxy(
-          { roots, wolves: () => registry.list("wolves") as never, readBody, writeWork, wolfActor: (a, n) => wolfActorFor(a, n), idempotency: workIdempotency, recordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]) },
+          { roots, wolves: () => registry.list("wolves") as never, readBody, writeWork, wolfActor: (a, n) => wolfActorFor(a, n), idempotency: workIdempotency, recordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), fileConflict: (wid, c, wolf) => { const had = approvals.list({ status: "pending" }).some((r) => r.conflict?.scope === c.scope); const r = approvals.fileConflict(wid, c, { wolf }); if (!had) bus.emit({ type: "work-request-changed", requestId: r.id, itemId: r.workId, kind: r.kind, status: "pending" }); return r; } },
           req, res, url, id, writeActor(req),
         );
       }
@@ -827,7 +829,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           try {
             const out = tokens.redeem(body.code, body.label, body.kind, body.hostId);
             console.log(`hubd: paired token ${out.tokenId} kind=${out.kind} label=${JSON.stringify(out.label)}${out.hostId ? ` hostId=${out.hostId}` : ""}`);
-            return send(res, 200, { token: out.token, tokenId: out.tokenId, ...(out.hostId ? { hostId: out.hostId } : {}) });
+            return send(res, 200, { token: out.token, tokenId: out.tokenId, ...(out.hostId ? { hostId: out.hostId } : {}), ...(out.signedToken ? { signedToken: out.signedToken, publicKey: tokens.publicKey() } : {}) });
           } catch (e) {
             if (e instanceof HubError && e.code === "unauthorized") recordPairFailure(addr, t);
             if (e instanceof HubError) console.log(`hubd: pairing redeem refused reason=${e.message} kind=${body.kind ?? "console"} remote=${addr}`); // never the code
@@ -1127,7 +1129,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // TODO(multi-person): devices belong to the owner, who sees every domain; when a device can belong to another person,
           // filter frames per domain with domainsOf(identity).
           const wantsActivity = url.searchParams.get("activity") === "1" && !!identity && (identity.kind === "console" || identity.kind === "browser");
-          bus.attach(res, cursor, wantsActivity ? { pack: packOf(identity!), bus: activityBus } : undefined);
+          // Query filters (400 before the stream opens) and the token's event scope: worker = wolf; console/browser = device (its row
+          // equals owner's); no identity (auth off) = owner; any other kind = deny (null scope: only `resync`). The identity carries no
+          // machine kind yet, and the machine scope has no presence row (awaiting owner review). A repeated ?types= uses the first value.
+          const filter = parseBody(EventsQuerySchema, Object.fromEntries(["types", "workspace"].filter((k) => url.searchParams.has(k)).map((k) => [k, url.searchParams.get(k)!])));
+          const scope: EventScope | null = !identity ? { kind: "owner" } : identity.kind === "worker" ? { kind: "wolf" } : identity.kind === "console" || identity.kind === "browser" ? { kind: "device" } : null;
+          bus.attach(res, cursor, wantsActivity ? { pack: packOf(identity!), bus: activityBus } : undefined, { filter, scope });
           if (tokenId) {
             // Revoked between auth and attach, or later (the watcher): close this stream.
             if (!tokens.ids().includes(tokenId)) return void res.destroy();

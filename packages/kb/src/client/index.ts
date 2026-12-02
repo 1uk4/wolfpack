@@ -13,6 +13,7 @@ export {
   setWorkLedgerCache,
   listWorkItems,
   commitWorkItem,
+  parseWorkRevision,
   deleteWorkItemFile,
   readWorkLedger,
   appendWorkLedger,

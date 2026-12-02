@@ -7,7 +7,7 @@
  */
 import { randomBytes } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import { PACK_ACTIVITY_EVENT_TYPE, type ActivityEvent, type HubEvent } from "@wolfpack/protocol";
+import { EVENT_SCOPE_ALLOW, PACK_ACTIVITY_EVENT_TYPE, matchesEventFilter, type ActivityEvent, type EventScope, type EventsQuery, type HubEvent } from "@wolfpack/protocol";
 import type { ActivityBus } from "./activity/bus.js";
 import { HubError } from "./errors.js";
 import type { LedgerEvent } from "./work-writes.js";
@@ -27,6 +27,83 @@ export interface ActivityFeed {
 
 /** An event before the bus mints its id and timestamp. */
 export type HubEventDraft = { [K in HubEvent["type"]]: Omit<Extract<HubEvent, { type: K }>, "id" | "at"> }[Exclude<HubEvent["type"], "resync">];
+
+/** A subscriber's server-side view of the stream: the `types` / `workspace` query and the token's scope. */
+export interface EventView {
+  filter: EventsQuery;
+  /** null = a token that may see nothing but `resync`. */
+  scope: EventScope | null;
+}
+
+/** The type of a legacy event with no v1 counterpart: no scope row allows its group, so no filtered view ever receives it. */
+export const UNKNOWN_EVENT_TYPE = "unknown.event";
+/** Genuinely pack-wide v1 types: no workspace, they pass every workspace filter and bound. Any other event without a workspace is dropped by one. */
+const PACK_WIDE_TYPES: ReadonlySet<string> = new Set(["presence.changed", "kb.curated"]);
+
+/**
+ * The v1 type + workspace a legacy hub event is filtered as (F1c/F7 own real v1 payloads; emitted payloads are NOT changed).
+ * Workspace = the event's `domain` when it has one.
+ *  - work.changed         -> work.created / work.deleted / work.archived / work.assigned / work.stage-changed (ledger work.staged), else work.updated
+ *  - work-request-changed -> request.created (pending) | request.decided (approved/rejected)
+ *  - work-graduated       -> work.graduated
+ *  - kb.changed           -> kb.committed
+ *  - sweep_started / sweep_item / sweep_progress / sweep_finished -> kb.curated
+ *  - wolf.presence        -> presence.changed
+ *  - anything new         -> unknown.event (reaches no filtered view until mapped)
+ * Pack-wide (pass any workspace filter or bound): presence.changed and kb.curated without a domain. A work, request or kb event
+ * WITHOUT a domain is not pack-wide: workspace-filtered and workspace-bound subscribers do not get it.
+ */
+export function legacyEventView(ev: HubEvent): { type: string; workspace?: string } | undefined {
+  const domain = (ev as { domain?: string }).domain;
+  const ws = domain ? { workspace: domain } : {};
+  switch (ev.type) {
+    case "resync":
+      return undefined;
+    case "work.changed": {
+      const map: Record<string, string> = { "work.created": "work.created", "work.deleted": "work.deleted", "work.archived": "work.archived", "work.assigned": "work.assigned", "work.staged": "work.stage-changed" };
+      return { type: map[ev.event] ?? "work.updated", ...ws };
+    }
+    case "work-request-changed":
+      return { type: ev.status === "pending" ? "request.created" : "request.decided", ...ws };
+    case "work-graduated":
+      return { type: "work.graduated", ...ws };
+    case "kb.changed":
+      return { type: "kb.committed", ...ws };
+    case "sweep_started":
+    case "sweep_progress":
+    case "sweep_finished":
+      return { type: "kb.curated" };
+    case "sweep_item":
+      return { type: "kb.curated", ...ws };
+    case "wolf.presence":
+      return { type: "presence.changed" };
+    default: {
+      const unmapped: never = ev;
+      void unmapped;
+      return { type: UNKNOWN_EVENT_TYPE };
+    }
+  }
+}
+
+/**
+ * Per-scope rule as one pure function: may `scope` see an event of `type` (group = text before the first dot)? Rows come from the
+ * protocol's EVENT_SCOPE_ALLOW. NOTE: the wolf and machine rows still await owner review (docs/architecture/contract.md Open);
+ * the machine row has no `presence` group. Default deny for a null scope, an unknown kind or an unknown group.
+ */
+export function scopeAllows(scope: EventScope | null, type: string): boolean {
+  return scope ? (EVENT_SCOPE_ALLOW[scope.kind]?.includes(type.split(".")[0]!) ?? false) : false;
+}
+
+/** Does this subscriber's view let `ev` through? `resync` always does. Pack-wide events pass workspace bounds and filters. */
+export function eventPasses(view: EventView, ev: HubEvent): boolean {
+  const v = legacyEventView(ev);
+  if (!v) return true;
+  if (!scopeAllows(view.scope, v.type)) return false;
+  const packWide = v.workspace === undefined && PACK_WIDE_TYPES.has(v.type);
+  const bound = view.scope?.workspaces;
+  if (bound && !packWide && (v.workspace === undefined || !bound.includes(v.workspace))) return false;
+  return matchesEventFilter(packWide ? { ...view.filter, workspace: undefined } : view.filter, v);
+}
 
 interface Sub {
   res: ServerResponse;
@@ -107,7 +184,7 @@ export function createEventBus(opts: EventBusOptions = {}) {
      * Attach an SSE response. `cursor`: raw Last-Event-ID / ?from= value (undefined = live only). Throws `busy` (409, retryable;
      * the protocol has no 429) before writing anything when the stream cap is reached.
      */
-    attach(res: ServerResponse, cursor: string | undefined, activity?: ActivityFeed): void {
+    attach(res: ServerResponse, cursor: string | undefined, activity?: ActivityFeed, view?: EventView): void {
       if (closed) throw new HubError("busy", "hub is shutting down; retry against the restarted hub");
       if (subs.size >= maxStreams) throw new HubError("busy", `too many open event streams (limit ${maxStreams}); retry later`);
       let from: number | "stale" | undefined;
@@ -116,7 +193,13 @@ export function createEventBus(opts: EventBusOptions = {}) {
         from = m && m[1] === boot ? Number(m[2]) : "stale";
       }
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" });
+      /** Highest seq this filtered stream skipped since its last written frame (0 = none); the keepalive tick turns it into an id-only frame. */
+      let skipped = 0;
       const send = (ev: HubEvent) => {
+        if (view && !eventPasses(view, ev)) {
+          skipped = Math.max(skipped, ev.id); // filtered out: nothing written; cursor continuity is the global seq
+          return;
+        }
         if (res.destroyed || res.writableEnded) return;
         if (res.writableLength > MAX_WRITABLE) return void res.destroy(); // a client that stopped reading
         let frame = hubFrames.get(ev);
@@ -124,6 +207,7 @@ export function createEventBus(opts: EventBusOptions = {}) {
           frame = `id: ${boot}:${ev.id}\ndata: ${JSON.stringify(ev)}\n\n`;
           hubFrames.set(ev, frame);
         }
+        skipped = 0; // this frame's id supersedes every earlier skip
         res.write(frame);
       };
       if (from !== undefined) {
@@ -161,7 +245,16 @@ export function createEventBus(opts: EventBusOptions = {}) {
           res.write(frame);
         });
       }
-      const ka = setInterval(() => (res.destroyed || res.writableEnded ? gone() : res.write(": ka\n\n")), KEEPALIVE_MS);
+      const ka = setInterval(() => {
+        if (res.destroyed || res.writableEnded) return gone();
+        // Id-only frame (no data; the SSE spec still sets the last event ID): a client quiet for its filter keeps an advancing cursor,
+        // so reconnecting after the buffer rolled past its last delivered frame does not resync.
+        if (skipped > 0) {
+          res.write(`id: ${boot}:${skipped}\n\n`);
+          skipped = 0;
+        }
+        res.write(": ka\n\n");
+      }, KEEPALIVE_MS);
       ka.unref();
       function gone() {
         clearInterval(ka);

@@ -158,14 +158,16 @@ describe("generated log section", () => {
     expect(stripGeneratedLog("## Plan\n\n## Logistics\n\ntext")).toBe("## Plan\n\n## Logistics\n\ntext");
   });
 
-  it("re-rendering a file is idempotent", () => {
+  it("re-rendering a file is idempotent apart from the revision, which moves by one per write", () => {
     const roots = makeRoots();
     const item = { ...testItem, log: [{ at: "2026-10-10 10:00", text: "a note" }] } as any;
     commitWorkItem(roots, item, "## Plan\n\nbody");
     const once = readFileSync(resolveWorkItem(roots, item.domain, item.id)!.filePath, "utf8");
     commitWorkItem(roots, item, resolveWorkItem(roots, item.domain, item.id)!.body);
     const twice = readFileSync(resolveWorkItem(roots, item.domain, item.id)!.filePath, "utf8");
-    expect(twice).toBe(once);
+    expect(once).toContain("\nrevision: 1\n");
+    expect(twice).toContain("\nrevision: 2\n");
+    expect(twice.replace("revision: 2", "revision: 1")).toBe(once);
     expect(once.match(/^## Log$/gm)).toHaveLength(1);
   });
 });

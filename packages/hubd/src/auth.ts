@@ -13,6 +13,8 @@ import { dirname, join } from "node:path";
 import type { Actor, TokenKind } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 import { tokensFile } from "./layout.js";
+import { loadOrCreateSigningKey, publicHalf, readSigningKey } from "./signing-key.js";
+import { looksSigned, signToken, verifyToken } from "./signed-token.js";
 
 /** Who a request is (always a verified device token). */
 export interface AuthIdentity {
@@ -57,6 +59,8 @@ interface PairingRecord {
   mintedBy?: string;
   /** `hubd pair --owner`: the redeemed token is an owner. */
   isOwner?: boolean;
+  /** `hubd pair --signed`: redeeming also returns a hub-signed token (opt-in; absent = opaque token only). */
+  signed?: boolean;
   createdAt: string;
   expiresAt: string;
 }
@@ -264,15 +268,29 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
     }
   };
 
+  let key: ReturnType<typeof loadOrCreateSigningKey> | undefined;
+  /** Creates the key: only redeem (signed code) and publicKey() call this. */
+  const hubKey = () => (key ??= loadOrCreateSigningKey(dataDir));
+  /** Never creates: the verify path. Undefined while no valid key file exists (not cached, so a later creation is seen). */
+  const peekKey = () => (key ??= readSigningKey(dataDir));
+  const verifyOpaque = (token: string): TokenRecord | undefined => {
+    const h = sha256(token);
+    let found: TokenRecord | undefined;
+    for (const t of readTokens()) if (eq(t.hash, h) && !found) found = t;
+    return found;
+  };
+
   return {
     file,
     lastUsedFile,
+    /** The public half of the hub signing key (what a machine caches to verify signed tokens offline). Creates the key on first use. */
+    publicKey: () => publicHalf(hubKey()),
     /** @internal TEST-ONLY: run `fn` under the store lock. */
     withLockForTest<T>(fn: () => T): T {
       return withLock(file, fn, lockOpts);
     },
     /** Mint a single-use pairing code (valid PAIRING_TTL_MS). Expired codes are pruned. */
-    mintPairingCode(bind: { kind: TokenKind; hostId?: string; label?: string; mintedBy?: string; isOwner?: boolean }): { code: string; expiresAt: string } {
+    mintPairingCode(bind: { kind: TokenKind; hostId?: string; label?: string; mintedBy?: string; isOwner?: boolean; signed?: boolean }): { code: string; expiresAt: string } {
       if (bind.kind === "worker" && !bind.hostId) throw new HubError("invalid_request", "a worker pairing code needs a hostId");
       if (bind.kind !== "worker" && bind.hostId) throw new HubError("invalid_request", "only a worker pairing code takes a hostId");
       if (bind.hostId && !HOST_ID.test(bind.hostId)) throw new HubError("invalid_request", "hostId must be lower-case letters, digits and hyphens");
@@ -281,7 +299,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
       const expiresAt = new Date(now() + PAIRING_TTL_MS).toISOString();
       mutate((s) => {
         s.pairings = s.pairings.filter((p) => Date.parse(p.expiresAt) > now());
-        s.pairings.push({ hash: sha256(code), kind: bind.kind, ...(bind.hostId ? { hostId: bind.hostId } : {}), ...(label ? { label } : {}), ...(bind.mintedBy ? { mintedBy: bind.mintedBy } : {}), ...(bind.isOwner && bind.kind !== "worker" ? { isOwner: true } : {}), createdAt: new Date(now()).toISOString(), expiresAt });
+        s.pairings.push({ hash: sha256(code), kind: bind.kind, ...(bind.hostId ? { hostId: bind.hostId } : {}), ...(label ? { label } : {}), ...(bind.mintedBy ? { mintedBy: bind.mintedBy } : {}), ...(bind.isOwner && bind.kind !== "worker" ? { isOwner: true } : {}), ...(bind.signed ? { signed: true } : {}), createdAt: new Date(now()).toISOString(), expiresAt });
       });
       return { code, expiresAt };
     },
@@ -290,10 +308,12 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
      * CODE; `kind` / `hostId` in the request are optional and must match it. 401 for unknown/used/expired/mismatched (a mismatch
      * does not consume the code).
      */
-    redeem(code: string, label: string, kind?: TokenKind, hostId?: string): { token: string; tokenId: string; kind: TokenKind; label: string; hostId?: string } {
+    redeem(code: string, label: string, kind?: TokenKind, hostId?: string): { token: string; tokenId: string; kind: TokenKind; label: string; hostId?: string; signedToken?: string } {
       const token = randomBytes(32).toString("base64url");
       const tokenId = `tok-${randomBytes(5).toString("hex")}`;
       const h = sha256(code);
+      // Load or create the signing key BEFORE the mutation when this code is signed: a key failure must not 500 mid-mutate or consume the code.
+      if (load(file).pairings.some((p) => p.signed && eq(p.hash, h))) hubKey();
       return mutate((s) => {
         const live = s.pairings.filter((p) => Date.parse(p.expiresAt) > now());
         const hit = live.find((p) => eq(p.hash, h));
@@ -303,15 +323,27 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
           throw new HubError("unauthorized", "this pairing code was issued for a different kind or host");
         s.pairings = live.filter((p) => p !== hit);
         s.tokens.push({ id: tokenId, hash: sha256(token), label: hit.label ?? label, kind: hit.kind, ...(hit.hostId ? { hostId: hit.hostId } : {}), owner: OWNER, createdAt: new Date(now()).toISOString(), ...(hit.mintedBy ? { mintedBy: hit.mintedBy } : {}), ...(hit.isOwner ? { isOwner: true } : {}) });
-        return { token, tokenId, kind: hit.kind, label: hit.label ?? label, ...(hit.hostId ? { hostId: hit.hostId } : {}) };
+        return {
+          token, tokenId, kind: hit.kind, label: hit.label ?? label, ...(hit.hostId ? { hostId: hit.hostId } : {}),
+          // opt-in: a 72h hub-signed token for the same device, alongside the opaque one
+          ...(hit.signed ? { signedToken: signToken(hubKey(), { sub: tokenId, scope: hit.kind, jti: randomBytes(8).toString("hex"), now: now(), ...(hit.hostId ? { hostId: hit.hostId } : {}), ...(hit.mintedBy ? { mintedBy: hit.mintedBy } : {}) }).token } : {}),
+        };
       });
     },
     /** Resolve a bearer token (cached by file stamp, so a revoke is seen on the next request). Corrupt file = undefined (401). */
     verify(token: string): TokenRecord | undefined {
-      const h = sha256(token);
-      let found: TokenRecord | undefined;
-      for (const t of readTokens()) if (eq(t.hash, h) && !found) found = t;
-      return found;
+      if (!looksSigned(token)) return verifyOpaque(token);
+      // Signed token: signature + expiry offline-checkable; then the ONLINE revocation check. The revocation list is the token store
+      // itself: a signed token is bound to the device (`sub` = its opaque token id) and dies the moment that device is revoked.
+      try {
+        const k = peekKey();
+        if (!k) return undefined; // no key yet: no signed token can be ours; never create one here
+        const r = verifyToken(publicHalf(k), token, now());
+        if (!r.ok) return undefined;
+        return readTokens().find((t) => t.id === r.claims.sub);
+      } catch {
+        return undefined; // an unreadable key or token file is a 401, not a 500
+      }
     },
     /** Record use: memory now, last-used.json shortly (debounced). Never touches tokens.json. */
     touch(id: string): void {

@@ -1,14 +1,18 @@
 /** The hub-proxied Work API (work-proxy.ts): shapes of the agent's /work routes, whitelist, and worker-token scoping. */
-import { appendFileSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { workLedgerFile } from "@wolfpack/kb/shared";
 import { createHubServer as createRaw, type HubServer } from "./server.js";
 import { hubRoots } from "./layout.js";
 import { applyOps } from "./work-writes.js";
+import { createHash } from "node:crypto";
+import { tokensFile } from "./layout.js";
+import { etagOfBody } from "./work-reads.js";
+import { exportHub, importHub } from "./export.js";
 import { OP, OP_TOKEN, seedTokens, workerTokenFor } from "./testing/tokens.js";
 
 const tmp: string[] = [];
@@ -34,7 +38,7 @@ async function rig() {
     fetch(`${hub.url}/v1/workapi/work${path}`, { method, headers: { "X-API-Key": key, ...(wolf ? { "X-Wolf": wolf } : {}), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const A = workerTokenFor("hA");
   const B = workerTokenFor("hB");
-  return { hub, call, A, B, reg };
+  return { hub, call, A, B, reg, dataDir };
 }
 const feature = { kind: "feature", domain: "personal", title: "Proxy me", assignee: "wa", body: "x" };
 
@@ -132,6 +136,99 @@ describe("hub work proxy", () => {
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ code: "conflict", details: { etag: current } });
     expect((await patch({ section: { name: "Record", text: "- two" } }, current)).status).toBe(200);
+  });
+
+  it("the etag is <epoch>.<revision>: +1 for every write kind (note, field, stage, section, Record append, batch), a failed write leaves it, a stale If-Match is 409 conflict, and it survives a hub restart", async () => {
+    const { call, hub, A, dataDir } = await rig();
+    const id = ((await (await call(A, "POST", "", feature)).json()) as { id: string }).id;
+    const read = async (c = call, key = A) => (await (await c(key, "GET", `/${id}`)).json()) as { etag: string; item: { id: string } };
+    const first = (await read()).etag;
+    const epoch = first.split(".")[0]!;
+    expect(first).toBe(`${epoch}.1`); // a new item is written once, at revision 1
+    const rev = async () => (await read()).etag;
+    const writes: unknown[] = [
+      { note: "n" },
+      { title: "Renamed" },
+      { stage: "approved" },
+      { section: { name: "Record", text: "- one" } },
+      { op: "recordAppend", lines: [{ at: "2026-11-09T14:05:00.000Z", src: "wa", kind: "decision", text: "d", ids: ["r1"] }] },
+      { ops: [{ note: "a" }, { title: "Again" }] },
+    ];
+    let want = 1;
+    for (const w of writes) {
+      expect((await call(A, "PATCH", `/${id}`, w)).status).toBe(200);
+      want += 1;
+      expect(await rev()).toBe(`${epoch}.${want}`);
+    }
+    expect(want).toBe(7);
+    expect((await call(A, "PATCH", `/${id}`, { stage: "not-a-stage" })).status).toBeGreaterThanOrEqual(400);
+    expect(await rev()).toBe(`${epoch}.7`);
+    const ifMatchPatch = (url: string, etag: string) => fetch(`${url}/v1/workapi/work/${id}`, { method: "PATCH", headers: { "X-API-Key": A, "Content-Type": "application/json", "If-Match": etag }, body: JSON.stringify({ note: "x" }) });
+    const stale = await ifMatchPatch(hub.url, `${epoch}.6`);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ code: "conflict", details: { etag: `${epoch}.7` } });
+    expect((await ifMatchPatch(hub.url, `${epoch}.7`)).status).toBe(200);
+    // reload: a fresh hub on the same data dir serves the same epoch and revision (8 after the write above)
+    await servers.pop()!.close();
+    const hub2 = await createRaw({ dataDir });
+    servers.push(hub2);
+    const again = (await (await fetch(`${hub2.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { etag: string };
+    expect(again.etag).toBe(`${epoch}.8`);
+    // an unchanged item answers 304 to its own ETag (no body); a changed one answers 200
+    const cond = (inm: string) => fetch(`${hub2.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A, "If-None-Match": inm } });
+    const hit = await cond(`"${epoch}.8"`);
+    expect(hit.status).toBe(304);
+    expect(await hit.text()).toBe("");
+    expect((await cond(`"${epoch}.7"`)).status).toBe(200);
+    // a pre-change file (no revision key) reads as revision 1
+    await servers.pop()!.close();
+    const file = join(hubRoots(dataDir).kbBase, "domains", "personal", "work", `${id}.md`);
+    writeFileSync(file, readFileSync(file, "utf-8").replace(/^revision: .*\n/m, ""));
+    const hub3 = await createRaw({ dataDir });
+    servers.push(hub3);
+    const old = (await (await fetch(`${hub3.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { etag: string; revision: number };
+    expect(old.etag).toBe(`${epoch}.1`);
+    expect(old.revision).toBe(1);
+  });
+
+  it("a write that rewrites several items bumps each: shipping the last task auto-ships its parent feature", async () => {
+    const { call, A } = await rig();
+    const fid = ((await (await call(A, "POST", "", feature)).json()) as { id: string }).id;
+    const tid = ((await (await call(A, "POST", "", { kind: "task", domain: "personal", title: "T", assignee: "wa", partOf: fid, successCriteria: "ok" })).json()) as { id: string }).id;
+    const rev = async (i: string) => ((await (await call(A, "GET", `/${i}`)).json()) as { revision: number }).revision;
+    const before = [await rev(fid), await rev(tid)];
+    expect((await call(A, "PATCH", `/${tid}`, { stage: "shipped" })).status).toBe(200);
+    const f = (await (await call(A, "GET", `/${fid}`)).json()) as { item: { stage: string } };
+    expect(f.item.stage).toBe("shipped");
+    expect([await rev(fid), await rev(tid)]).toEqual([before[0]! + 1, before[1]! + 1]);
+  });
+
+  it("If-Match still accepts a pre-upgrade body-hash etag while the body is unchanged, and an import starts a new epoch so an old etag never matches", async () => {
+    const { call, hub, A, dataDir } = await rig();
+    const id = ((await (await call(A, "POST", "", feature)).json()) as { id: string }).id;
+    const etag = ((await (await call(A, "GET", `/${id}`)).json()) as { etag: string }).etag;
+    const body = ((await (await call(A, "GET", `/${id}`)).json()) as { body: string }).body;
+    const hash = etagOfBody(readFileSync(join(hubRoots(dataDir).kbBase, "domains", "personal", "work", `${id}.md`), "utf-8").split(/^---\n[\s\S]*?\n---\n/)[1]!.trim());
+    expect(body).toContain("x");
+    const patch = (url: string, im: string) => fetch(`${url}/v1/workapi/work/${id}`, { method: "PATCH", headers: { "X-API-Key": A, "Content-Type": "application/json", "If-Match": im }, body: JSON.stringify({ note: "n" }) });
+    expect((await patch(hub.url, hash)).status).toBe(200);
+    // restore: export, import into a fresh dir, serve it. Same revision count, new epoch.
+    await servers.pop()!.close();
+    const out = join(mkdtempSync(join(tmpdir(), "hubd-wproxy-out-")), "a.tar");
+    tmp.push(dirname(out));
+    exportHub({ dataDir, out });
+    const target = join(mkdtempSync(join(tmpdir(), "hubd-wproxy-in-")), "data");
+    tmp.push(dirname(target));
+    importHub({ dataDir: target, in: out });
+    seedTokens(target, ["hA", "hB"]); // tokens are not part of an export
+    const restored = await createRaw({ dataDir: target });
+    servers.push(restored);
+    const got = (await (await fetch(`${restored.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { etag: string };
+    expect(got.etag.split(".")[1]).toBe(etag.split(".")[1] && String(Number(etag.split(".")[1]) + 1));
+    expect(got.etag.split(".")[0]).not.toBe(etag.split(".")[0]);
+    const res = await patch(restored.url, `${etag.split(".")[0]}.${got.etag.split(".")[1]}`);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "conflict", details: { etag: got.etag } });
   });
 
   it("answers 409 parent_closed (create and move) for a graduated parent, with the message", async () => {
@@ -243,6 +340,127 @@ describe("hub work proxy", () => {
     expect(((await (await keyed("k-old")).json()) as { id: string }).id).toBe(id);
     t += 2 * day;
     expect(((await (await keyed("k-old")).json()) as { id: string }).id).not.toBe(id);
+  });
+
+  const keyedPost = (url: string, token: string, key: string, body: unknown, path = "", method = "POST", extra: Record<string, string> = {}) =>
+    fetch(`${url}/v1/workapi/work${path}`, { method, headers: { "X-API-Key": token, "Idempotency-Key": key, "Content-Type": "application/json", ...extra }, body: JSON.stringify(body) });
+  const listIds = async (url: string, token: string) =>
+    ((await (await fetch(`${url}/v1/workapi/work?domain=personal`, { headers: { "X-API-Key": token } })).json()) as { items: { id: string }[] }).items.map((i) => i.id);
+
+  it("the same key and the same body replays the first answer whatever the key order of the body", async () => {
+    const { hub, A } = await rig();
+    const id = ((await (await keyedPost(hub.url, A, "k-r", feature)).json()) as { id: string }).id;
+    const reordered = Object.fromEntries(Object.entries(feature).reverse());
+    const again = await keyedPost(hub.url, A, "k-r", reordered);
+    expect(again.status).toBe(201);
+    expect(((await again.json()) as { id: string }).id).toBe(id);
+    expect(await listIds(hub.url, A)).toEqual([id]);
+  });
+
+  it("the same key with a different body is 422 idempotency_mismatch and applies nothing", async () => {
+    const { hub, A } = await rig();
+    const id = ((await (await keyedPost(hub.url, A, "k-m", feature)).json()) as { id: string }).id;
+    const clash = await keyedPost(hub.url, A, "k-m", { ...feature, title: "Another" });
+    expect(clash.status).toBe(422);
+    expect(((await clash.json()) as { code: string }).code).toBe("idempotency_mismatch");
+    expect(await listIds(hub.url, A)).toEqual([id]); // no second item
+    // the first answer is still what the key replays
+    expect(((await (await keyedPost(hub.url, A, "k-m", feature)).json()) as { id: string }).id).toBe(id);
+  });
+
+  it("the same key and body on a different path is 422 idempotency_mismatch", async () => {
+    const { hub, A } = await rig();
+    const id = ((await (await keyedPost(hub.url, A, "k-p", feature)).json()) as { id: string }).id;
+    const id2 = ((await (await keyedPost(hub.url, A, "k-p2", { ...feature, title: "Two" })).json()) as { id: string }).id;
+    expect((await keyedPost(hub.url, A, "k-pp", { note: "n" }, `/${id}`, "PATCH")).status).toBe(200);
+    const other = await keyedPost(hub.url, A, "k-pp", { note: "n" }, `/${id2}`, "PATCH");
+    expect(other.status).toBe(422);
+    expect(((await other.json()) as { code: string }).code).toBe("idempotency_mismatch");
+  });
+
+  it("a single-op PATCH and a batch PATCH (ops) each replay once and refuse a changed body with 422", async () => {
+    const { hub, A } = await rig();
+    const id = ((await (await keyedPost(hub.url, A, "k-c", feature)).json()) as { id: string }).id;
+    const noteCount = async (text: string) => {
+      const got = (await (await fetch(`${hub.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { item: { log: { text: string }[] } };
+      return got.item.log.filter((l) => l.text === text).length;
+    };
+    for (const [key, body, other, text] of [
+      ["k-single", { note: "single-once" }, { note: "single-changed" }, "single-once"],
+      ["k-batch", { ops: [{ note: "batch-once" }, { title: "T2" }] }, { ops: [{ note: "batch-changed" }] }, "batch-once"],
+    ] as const) {
+      expect((await keyedPost(hub.url, A, key, body, `/${id}`, "PATCH")).status).toBe(200);
+      expect((await keyedPost(hub.url, A, key, body, `/${id}`, "PATCH")).status).toBe(200);
+      expect(await noteCount(text)).toBe(1);
+      const clash = await keyedPost(hub.url, A, key, other, `/${id}`, "PATCH");
+      expect(clash.status).toBe(422);
+      expect(await noteCount("note" in other ? other.note : other.ops[0]!.note)).toBe(0);
+    }
+  });
+
+  it("a record without a hash (written by an older hubd) replays and never mismatches", async () => {
+    const { hub, A } = await rig();
+    const dataDir = hub.dataDir;
+    await servers.pop()!.close();
+    // seed the legacy line before the hub starts: the key is scoped by the acting wolf ("wa")
+    mkdirSync(join(dataDir, "link"), { recursive: true });
+    writeFileSync(join(dataDir, "link", "work-idempotency.jsonl"), JSON.stringify({ k: JSON.stringify(["wa", "k-legacy"]), s: 201, b: { id: "legacy-answer" }, t: Date.now() }) + "\n");
+    const hub2 = await createRaw({ dataDir });
+    servers.push(hub2);
+    const legacy = await keyedPost(hub2.url, A, "k-legacy", { ...feature, title: "Whatever" });
+    expect(legacy.status).toBe(201);
+    expect(await legacy.json()).toEqual({ id: "legacy-answer" });
+  });
+
+  it("a key is scoped by the acting wolf, not the token: a re-paired token replays, another wolf does not", async () => {
+    const { hub, A, reg } = await rig();
+    const id = ((await (await keyedPost(hub.url, A, "k-s", feature)).json()) as { id: string }).id;
+    // a second token for the same host (a re-pair, or the hub moved: tokens are not exported)
+    const A2 = "second-token-for-hA";
+    const dataDir = hub.dataDir;
+    const tokFile = tokensFile(dataDir);
+    const store = JSON.parse(readFileSync(tokFile, "utf8")) as { tokens: Record<string, unknown>[] };
+    store.tokens.push({ id: "tok-second-hA", hash: createHash("sha256").update(A2).digest("hex"), label: "second", kind: "worker", hostId: "hA", owner: store.tokens[0]!.owner, createdAt: new Date().toISOString() });
+    await servers.pop()!.close();
+    writeFileSync(tokFile, JSON.stringify(store));
+    const hub2 = await createRaw({ dataDir });
+    servers.push(hub2);
+    expect(((await (await keyedPost(hub2.url, A2, "k-s", feature)).json()) as { id: string }).id).toBe(id);
+    // another wolf (host hB) with the same key and body gets its own answer, not wa's
+    await fetch(`${hub2.url}/v1/registry/domains`, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify({ name: "other" }) }).catch(() => {});
+    const B = workerTokenFor("hB");
+    const own = await keyedPost(hub2.url, B, "k-s", { ...feature, domain: "other", assignee: "wb" });
+    expect(own.status).toBe(201);
+    expect(((await own.json()) as { id: string }).id).not.toBe(id);
+    void reg;
+  });
+
+  it("the key file is 0600 and an existing wider file is tightened on start", async () => {
+    const { hub, A } = await rig();
+    await keyedPost(hub.url, A, "k-mode", feature);
+    const file = join(hub.dataDir, "link", "work-idempotency.jsonl");
+    chmodSync(file, 0o644);
+    const dataDir = hub.dataDir;
+    await servers.pop()!.close();
+    const hub2 = await createRaw({ dataDir });
+    servers.push(hub2);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it("the retention period is a hub setting", async () => {
+    const { hub, A } = await rig();
+    const dataDir = hub.dataDir;
+    await servers.pop()!.close();
+    let t = Date.parse("2026-11-01T00:00:00Z");
+    const day = 24 * 60 * 60 * 1000;
+    const hubT = await createRaw({ dataDir, now: () => t, idempotencyKeepMs: 2 * day });
+    servers.push(hubT);
+    const keyed = () => fetch(`${hubT.url}/v1/workapi/work`, { method: "POST", headers: { "X-API-Key": A, "Idempotency-Key": "k-short", "Content-Type": "application/json" }, body: JSON.stringify(feature) });
+    const id = ((await (await keyed()).json()) as { id: string }).id;
+    t += 1 * day;
+    expect(((await (await keyed()).json()) as { id: string }).id).toBe(id);
+    t += 2 * day;
+    expect(((await (await keyed()).json()) as { id: string }).id).not.toBe(id);
   });
 
   // ── the per-wolf assignee gate: wa and wa2 share host hA; the owner is OP_TOKEN ──

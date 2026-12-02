@@ -4,11 +4,11 @@
  * of the ledger and folded by the one kb fold (`foldWork`), so ledger precedence (stage, unlink, unschedule, delete ...) is the fold's.
  * The shaping is the one in @wolfpack/memory (`work-shape.ts`), shared with the wolf-side reader in @wolfpack/harness.
  */
-import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
-import { foldWork, loadWorkState, readWorkLedger, resolveWorkItem, parseWorkEvent, type WorkEvent, type WorkItem } from "@wolfpack/kb/client";
+import { foldWork, loadWorkState, readWorkLedger, resolveWorkItem, parseWorkEvent, parseWorkRevision, type WorkEvent, type WorkItem } from "@wolfpack/kb/client";
 import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import { shapeWorkList, shapeWorkRecord, toWorkChild } from "@wolfpack/memory";
 import type { WorkListResponse, WorkRecordResponse } from "@wolfpack/protocol";
@@ -164,35 +164,83 @@ export function listWorkItems(roots: KbRoots, domain: string, includeGraduated: 
   return { items: shapeWorkList([...loadMergedWorkState(roots, domain).values()], domain, includeGraduated) };
 }
 
-/** The file's body with its generated `## Log` section kept (resolveWorkItem strips it), so the record's log tail has entries. */
-function recordBody(roots: KbRoots, item: Item): string {
+/**
+ * One read of the item's file: the body with its generated `## Log` section kept (resolveWorkItem strips it, and the record's log
+ * tail needs it) and the `revision` frontmatter counter (1 when the file has none). Both come from the same bytes.
+ */
+function readItemFile(roots: KbRoots, item: Item): { body: string; revision: number } {
   try {
-    return parseFrontmatter(readFileSync(join(workDir(roots, item.domain as string), `${item.id}.md`), "utf-8")).body.trim();
+    const raw = readFileSync(join(workDir(roots, item.domain as string), `${item.id}.md`), "utf-8");
+    return { body: parseFrontmatter(raw).body.trim(), revision: parseWorkRevision(raw) };
   } catch {
-    return resolveWorkItem(roots, item.domain as string, item.id as string)?.body ?? "";
+    return { body: resolveWorkItem(roots, item.domain as string, item.id as string)?.body ?? "", revision: 1 };
   }
 }
 
-/** The item's etag: the first 16 hex chars of the sha-256 of its file body (Record, ledger tail and all), so any write to the item moves it. */
+/**
+ * The hub's epoch: a short random id in `<dataDir>/work-epoch`, OUTSIDE kb/base (so export does not carry it), created when missing.
+ * `hubd import` restores into a data dir with no such file, so every import starts a new epoch. It prefixes the ETag, so an If-Match
+ * read before a restore from an older archive can never match the restored store.
+ */
+const epochs = new Map<string, string>();
+export function workEpoch(roots: KbRoots): string {
+  const file = join(roots.denLocal, "work-epoch");
+  const known = epochs.get(file);
+  if (known) return known;
+  let epoch: string;
+  try {
+    epoch = readFileSync(file, "utf-8").trim();
+    if (!/^[0-9a-f]{8}$/.test(epoch)) throw new Error("bad epoch");
+  } catch {
+    epoch = randomBytes(4).toString("hex");
+    mkdirSync(roots.denLocal, { recursive: true });
+    writeFileSync(file, epoch + "\n");
+  }
+  epochs.set(file, epoch);
+  return epoch;
+}
+
+/**
+ * The ETag is `<epoch>.<revision>`: THE value for If-Match. The `revision` integer in the read shape is informational; clients echo the etag.
+ * Legacy: before revisions the etag was a body hash; assertIfMatch still accepts one from a client that read it before the upgrade.
+ */
+function etagOf(roots: KbRoots, revision: number): string {
+  return `${workEpoch(roots)}.${revision}`;
+}
+
+/** The legacy etag: the first 16 hex chars of the sha-256 of the item's file body. It cannot see a stage or field-only change. */
 export function etagOfBody(body: string): string {
   return createHash("sha256").update(body).digest("hex").slice(0, 16);
 }
 
-/** The current etag of an already-loaded work item. */
-export function etagOfItem(roots: KbRoots, item: WorkItem): string {
-  return etagOfBody(recordBody(roots, item as Item));
+/** The current etag (and plain revision) of an already-loaded work item, from one file read. */
+export function etagOfItem(roots: KbRoots, item: WorkItem): { etag: string; revision: number } {
+  const { revision } = readItemFile(roots, item as Item);
+  return { etag: etagOf(roots, revision), revision };
 }
 
 export function workEtag(roots: KbRoots, id: string): string | undefined {
   const item = loadWorkState(roots).get(id as never);
-  return item ? etagOfBody(recordBody(roots, item as Item)) : undefined;
+  return item ? etagOf(roots, readItemFile(roots, item as Item).revision) : undefined;
 }
 
-/** Throws 409 conflict (details.etag = the current etag) when `ifMatch` is given and is not the item's current etag. Call inside the write queue. */
+/**
+ * Throws 409 conflict (details.etag = the current etag) when `ifMatch` is given and is not the item's current etag. Call inside the write queue.
+ * TODO(F18): a stale If-Match becomes 412 precondition_failed at cutover (06-contract.md); it is 409 conflict until then.
+ * TODO(F18): remove the body-hash fallback below.
+ */
 export function assertIfMatch(roots: KbRoots, id: string, ifMatch: string | undefined): void {
   if (ifMatch === undefined) return;
-  const current = workEtag(roots, id);
-  if (current !== undefined && current !== ifMatch) throw new HubError("conflict", `work item ${id} changed since it was read (etag ${current})`, { etag: current });
+  const item = loadWorkState(roots).get(id as never);
+  if (!item) return;
+  const { body, revision } = readItemFile(roots, item as Item);
+  const current = etagOf(roots, revision);
+  if (current === ifMatch) return;
+  if (/^[0-9a-f]{16}$/.test(ifMatch) && etagOfBody(body) === ifMatch) {
+    console.warn(`hubd: ${id}: If-Match matched by the legacy body-hash etag (pre-upgrade client); it gives no protection against stage or field-only changes`);
+    return;
+  }
+  throw new HubError("conflict", `work item ${id} changed since it was read (etag ${current})`, { etag: current });
 }
 
 /** Parses an If-Match header value (quotes and a weak prefix stripped); undefined when absent. */
@@ -209,6 +257,6 @@ export function readWorkRecordFor(roots: KbRoots, id: string): WorkRecordRespons
   const item = all.get(id);
   if (!item) return undefined;
   const listed = item.kind === "feature" || item.container ? [...all.values()].filter((c) => c.partOf === item.id).map(toWorkChild) : undefined;
-  const body = recordBody(roots, item);
-  return { ...shapeWorkRecord(item, body, listed), etag: etagOfBody(body) };
+  const { body, revision } = readItemFile(roots, item);
+  return { ...shapeWorkRecord(item, body, listed), etag: etagOf(roots, revision), revision };
 }

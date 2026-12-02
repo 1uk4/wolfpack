@@ -1,16 +1,20 @@
-# Reliability
+# Reliability primitives
 
-Status: wire shapes only (F1c, `work-wolfpack-23D3NgE`). **Nothing here is implemented yet.** The shapes are Zod schemas and pure helpers in `@wolfpack/protocol`; no hub, workerd, wolfd or client code uses them. F4 (reliability implementation) owns the as-built content of this page and replaces the "Shapes" section with what it builds.
+Status: as built after F4 (`work-wolfpack-9sgAYMI`). The wire shapes are F1c's (`work-wolfpack-23D3NgE`); F4 still uses local placeholders where it predates them (see Divergence).
 
-The design is frozen:
+This page describes how the hub and machines keep writes safe across disconnects: idempotency keys, per-item revisions and `If-Match`, the event stream and its filters, the machine outbox and replay, hub-raised conflict cards, and hub-signed device tokens. It is the as-built view. The design lives in the restructure docs, which are frozen:
 
-- [02. Work item](../design/restructure/02-work-item.md): the per-item `revision`.
-- [06. Contract](../design/restructure/06-contract.md): `Idempotency-Key`, ETag and `If-Match`, errors, signed tokens.
-- [13. Console](../design/restructure/13-console.md): hub-optional mode, the outbox, conflicts, offline auth.
+- [02. Work item](../design/restructure/02-work-item.md): the per-item `revision` counter, bumped on every write including Record appends, used as the `If-Match` value.
+- [06. Contract](../design/restructure/06-contract.md): ETag and `If-Match`, `Idempotency-Key` (body hash, 7-day editable period, 422 `idempotency_mismatch`, carried by `hubd export`), `GET /v1/events` with `types` and `workspace` filters, the `resync` event, scope filtering, and the outbox boundary.
+- [13. Console](../design/restructure/13-console.md): one widened outbox (work, Record, activity, contribution), the hub-raised conflict card on replay, and hub-signed device tokens verified offline with a cached public key for up to 72 hours.
 
-## The five shapes
+Plan: [14. Plan](../design/restructure/14-plan.md), F1c and F4.
 
-All live in `packages/protocol/src/v1/` and are re-exported from `v1/index.ts`.
+Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.
+
+## Wire shapes (F1c)
+
+F1c (`work-wolfpack-23D3NgE`) defined these shapes. All live in `packages/protocol/src/v1/` and are re-exported from `v1/index.ts`.
 
 | Shape | File | Exports |
 |---|---|---|
@@ -28,8 +32,102 @@ Rules the shapes fix:
 - **Conflict card.** Raised by the hub on a replay 412. Carries the queued write and the current item, both revisions and the item id. Resolutions are `reapply` and `discard`; there is no last-write-wins. A batch `PATCH /v1/work` that 412s maps to one card for the first failing op, taken from `details.index` and `details.id` (F4 raises it). The hold routes (`PUT`/`DELETE /v1/work/:id/hold`) require `ifMatch` in the outbox shape; F4 confirms the hub honours `If-Match` there, or relaxes it to optional.
 - **Token claims.** `iss`, `jti`, `sub`, `scope`, `kid`, `iat`, `exp`; `exp - iat` is at most 72 hours. Scopes: `owner`, `device`, `wolf:<name>@<machine>`, `machine:<id>` (names: letters, digits, `.`, `_`, `-`; not only dots). `sub` is the holder id; the schema does not tie it to the scope text (F5 decides). The signing key lives in `pack.yaml`; machines cache the public key. No crypto here.
 
+## Divergence from the F1c shapes
+
+F4 was built in parallel with F1c, before its shapes landed, so the hub and workerd do not import them yet. Where they differ:
+
+- **ETag.** F1c: `"<revision>"`, derived from nothing else. Hub: `<epoch>.<revision>`, so a restored export never matches a pre-restore `If-Match`. Reconcile in one direction.
+- **Stale `If-Match`.** F1c: 412 `precondition_failed` with `{expected, current, etag}`. Hub: 409 `conflict` with `details.etag` until F18, because the memory package's Record compaction retries on 409 today.
+- **Revision start.** F1c: a non-negative integer. Hub: items without the frontmatter key read as 1.
+- **Outbox item.** F1c: `OutboxItemSchema` union with a per-machine `seq`, the id as the `Idempotency-Key`, and route-table checks. workerd: the local `outbox-item.ts` placeholder, ordered by file name (`<ms>-<seq>-<id>`).
+- **Conflict card.** F1c: `ConflictCardSchema`, resolutions `reapply` and `discard`. Hub: approval kind `conflict` with `ConflictPayloadSchema` (`packages/protocol/src/work-approvals.ts`); approve is reapply, reject is discard.
+- **Token claims.** F1c: `iss`, `jti`, `sub`, `scope` as `owner | device | wolf:<name>@<machine> | machine:<id>`. Hub: placeholder claims in `signed-token.ts` (`sub` is the paired token id, scope is the token kind).
+
+## Idempotency store
+
+`packages/hubd/src/work-idempotency.ts`. Every work write (create, single PATCH, batch PATCH, request create) that carries `Idempotency-Key` goes through the same `once()`, so a resend gets the first answer instead of applying twice.
+
+- Scope is `JSON.stringify([actor, key])` (wolf name or owner), so two actors may reuse a key and keys survive an export.
+- Request hash: sha-256 hex over `METHOD \n route pathname \n canonical JSON of the parsed body` (keys sorted at every depth, no body = `null`). The query string and `If-Match` are not part of it. The same key with another hash is 422 `idempotency_mismatch` and applies nothing.
+- Legacy records (written before the hash existed) have no `h`: they replay silently whatever the new body, until they age out.
+- Retention is 7 days from the first answer, by age only (no count cap). `HUBD_IDEMPOTENCY_KEEP_DAYS` (a number > 0) changes it; a resend after expiry applies again.
+- Storage: `<dataDir>/link/work-idempotency.jsonl`, append-only, fsynced per add, mode 0600, a torn last line is skipped. `hubd export` carries it and `import` restores it at 0600.
+
+## Revision and If-Match
+
+- Each work item file has a `revision` integer in its frontmatter, bumped on every write including Record appends.
+- The ETag is `<epoch>.<revision>`. The epoch is 8 hex chars in `<dataDir>/work-epoch`, outside the exported KB, created when missing, so an `import` starts a new epoch and every older `If-Match` fails. Clients echo the ETag; the `revision` field in a read is informational.
+- A GET with a matching `If-None-Match` answers 304.
+- `assertIfMatch` runs inside the write queue. A mismatch is 409 `conflict` with `details.etag` (the current one). It becomes 412 `precondition_failed` at F18.
+- Legacy fallback: a 16-hex body-hash ETag from a client that read before the upgrade still matches the body hash (logged). It cannot see stage or field-only changes. Removed at F18.
+
+## Event stream filters
+
+`GET /v1/events`, `packages/hubd/src/events.ts` and `packages/protocol/src/v1/events.ts`.
+
+- `types` (comma list) and `workspace` filters narrow a stream. The token's own scope applies on top.
+- Scope table (`EVENT_SCOPE_ALLOW`; a group is the text before the first dot of the v1 type):
+
+| Scope | Groups |
+|---|---|
+| owner, device | all v1 groups |
+| wolf (awaits owner review) | work, request, thread, presence, pack, machine, wolf, workspace, kb, stream |
+| machine (awaits owner review; no `presence`) | pack, machine, wolf, workspace, update, thread, stream |
+
+  A null scope, unknown kind or unknown group is denied. A wolf or machine token bound to workspaces also sees only events of those workspaces.
+- Legacy hub events are mapped to v1 types for filtering only (payloads are not changed): `work.changed` becomes `work.created|deleted|archived|assigned|stage-changed` or else `work.updated`; `work-request-changed` becomes `request.created` (pending) or `request.decided`; `work-graduated` becomes `work.graduated`; `kb.changed` becomes `kb.committed`; `sweep_*` become `kb.curated`; `wolf.presence` becomes `presence.changed`; anything new is `unknown.event`. The workspace is the event's `domain`.
+- Pack-wide events: `presence.changed` and `kb.curated` without a domain pass every workspace filter and bound. Any other event without a domain is dropped by a workspace filter or bound.
+- Wire: `id: <boot>:<seq>` plus `data:`. When a filtered stream skips events, the keepalive tick writes an id-only frame (`id: <boot>:<seq>`, no data) so a reconnect with `Last-Event-ID` does not trigger a needless resync; `: ka` comment frames otherwise.
+- `resync` is always delivered, past every filter and scope. A cursor older than the buffer, from another boot, or at or below a lost-diff marker gets `resync`; a slow stream is sent `resync` and closed.
+
+## Outbox and replay
+
+`packages/workerd/src/outbox.ts`, `outbox-item.ts`, `outbox-flusher.ts`.
+
+- Layout: `<configDir>/outbox/<ms15>-<seq6>-<id>.json`, one file per item, written temp, fsync, rename, fsync dir (0700 dir). The file name carries the order and is strictly increasing across restarts and clock steps back. Held items live in `conflicts/`, terminal rejects in `rejected/`.
+- Id scheme: `id` is unique per machine and is the default `Idempotency-Key`; callers may pass a deterministic key. Ids use `[A-Za-z0-9._-]{1,128}`; reusing an id is `id_reused`.
+- Item: `{id, type, order, wolf, method, path, body, idempotencyKey, ifMatch?, queuedAt, attempts?, lastError?, nextAttemptAt?, held?}`. Types: `contribution`, `work`, `record`, `activity`. Legacy contribution-only files are migrated in place on load.
+- Transport: `flushOutbox` replays `work`, `record` and `activity` over HTTP (`httpOutboxSender`: item path on the hub URL, bearer token, `Idempotency-Key`, `If-Match`, `Wolfpack-Replay: 1`). Contributions stay on the worker link (`link.ts`) with its own ack window. Order is total per transport only; one total order arrives when F15 moves every lane to link frames.
+- Strict order: nothing overtakes a failed item. 2xx removes. A thrown error, 5xx, 408 or 429 is transient: attempts, error and `nextAttemptAt` (1 s doubling to 5 min) are written on the item and the pass stops with `blocked`. Another 4xx moves the item to `rejected/` and the pass goes on. A disk error also ends the pass with `blocked` (`lastError` starts `disk:`); the key stays, so replay is safe.
+- Conflicts: 409/412 sets the item aside in `conflicts/`. When the answer is a pending card (`code: conflict`, `details.status: pending`) the item is held; otherwise it is parked (kept, never re-sent). Held items are re-sent with the same key, body and If-Match when their backoff is due and are not part of the ordered queue. Later queued writes to the same item path wait behind a held item; other items go on.
+- Flush loop: `createOutboxFlusher` runs in `run.ts` when the machine is paired. One pass at a time, the next scheduled after the previous ended (`outboxFlushMs`, default 5 s), stopped and awaited on shutdown. `blocked` and the held-card count are logged when they change (`[workerd] outbox: ...`); there is no UI.
+- Limits: 10 000 items; `maxItemBytes` defaults to the contribution limit for every type.
+- End to end test: `packages/workerd/src/outbox.e2e.test.ts` (hub down, order, lost ack, hub restart, stale If-Match approve and reject).
+
+## Conflict cards
+
+`packages/hubd/src/work-proxy.ts`, `work-approvals.ts`.
+
+- Trigger: a write from a worker token with `Wolfpack-Replay: 1` (`REPLAY_HEADER`), an `Idempotency-Key` and an If-Match that no longer matches. The header is honoured for worker tokens only. Without it a stale If-Match stays a bare 409.
+- The hub applies nothing, files one request of kind `conflict` and answers 409 `conflict` with `details: {etag, requestId, status: "pending"}`. A repeat with the same scope finds the pending card, so there is one card per queued write.
+- Payload: `theirs {etag, revision, item, body}` (the item now), `mine {method, path, body, ifMatch}` (the queued write), `idempotencyKey`, and the hub bookkeeping `scope` and `hash`.
+- Approve = keep mine: the write is applied on the current revision (no If-Match, the owner's approval is the authority; the assignee gate is not re-run), attributed to the requesting wolf, with a Record audit line and a console update. The applied answer is stored under the idempotency scope, so the machine's next re-send gets 2xx and clears its held item. Reject = keep theirs: a terminal 409 (`details.status: "rejected"`) is stored; the machine moves the held item to `rejected/`.
+- A write that fails for good on approve, or whose item is gone, stores a terminal answer and closes the card as rejected with the reason. A conflict card stays decidable even when its item is gone.
+- Coexistence: other request kinds keep one pending card per item; a conflict card does not count towards that.
+- Crash safety: the card is saved `applying` before the write. A crash after the write but before the stored answer leaves it pending and applying; a re-approve is refused with 409 and the owner rejects it after checking the item. That residual window is accepted.
+
+## Signed device tokens
+
+`packages/hubd/src/signed-token.ts`, `signing-key.ts`.
+
+- Format `wpt1.<base64url claims JSON>.<base64url Ed25519 signature>`, the signature over the ASCII string `wpt1.<payload>`. Opaque tokens have no dots, so the two never collide.
+- Claims: `sub` (the paired opaque token id), `scope`, `hostId?`, `iat`, `exp` (seconds), `kid`, `mintedBy?`, `jti`. Lifetime 72 h; a verifier allows 60 s skew on `exp` and `iat`.
+- Opt-in per pairing code (`hubd pair --signed`): redeem then returns `signedToken` and `publicKey` beside the opaque token. Without it nothing changes.
+- Key: `<dataDir>/auth/signing-key.json` (0600 in a 0700 dir), created on first use, and not part of `hubd export` or `import`: a moved hub re-pairs and mints a new key. F5 moves the key to `pack.yaml`.
+- Public key: returned by `/v1/pair` with a signed redeem; a machine caches it and verifies offline.
+- Revocation: a signed token is bound to its device by `sub`; the hub refuses it as soon as that device is revoked. Offline verifiers only see `exp`, so revocation lags up to 72 h.
+
 ## Open
 
-`V1_ERROR_STATUS` (`errors.ts`) is a dependency: the 412 and 422 statuses come from it.
-
-Behaviour, storage, replay, card raising, signing and verification are F4 (hub), F5 (tokens) and F12 (workerd) work. Event payloads (`data`) are a separate F1c item, not covered here.
+- F1c placeholders to swap for protocol schemas: the outbox item (`packages/workerd/src/outbox-item.ts`), the signed-token claims (`signed-token.ts`), the conflict payload (`ConflictPayloadSchema` in `packages/protocol/src/work-approvals.ts`) and the `REPLAY_HEADER` value.
+- No standalone public-key route: the key is only delivered by `/v1/pair`; a machine that lost it re-pairs.
+- Token lifetime: the 24 h direct-path token versus the 72 h signed token (13-console.md ~190) is not reconciled.
+- `EVENT_SCOPE_ALLOW` wolf and machine rows await owner review.
+- `packages/client` `parseFrame` ignores id-only keepalive frames, so a client does not advance its cursor on them (F2).
+- The console renders conflict cards generically; `apps/console/components/work/approval-request.tsx` needs a conflict branch showing both versions.
+- 412 `precondition_failed` and the removal of the body-hash If-Match fallback land at F18.
+- wolfd has no disk outbox for work writes: the wolf side (`packages/memory/src/work-record.ts`, `appendRecord` with a keyed PATCH, and `work-pending.ts`) keeps observations pending and retries, separate from the workerd outbox. Note for F12/F15.
+- `maxItemBytes` uses the contribution limit for all item types.
+- Adopt the F1c shapes in hubd and workerd (see Divergence). `V1_ERROR_STATUS` (`errors.ts`) supplies the 412 and 422 statuses.
+- The hold routes (`PUT`/`DELETE /v1/work/:id/hold`) require `ifMatch` in the F1c outbox shape; the hub's handling is unconfirmed.
+- Event payloads (`data`) are a separate F1c item.

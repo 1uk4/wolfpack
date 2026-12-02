@@ -42,6 +42,8 @@ export interface CliArgs {
   /** pair: what the code is for. */
   kind?: "worker" | "console" | "browser";
   hostId?: string;
+  /** pair --signed: the redeemed pairing also returns a hub-signed token. */
+  signed?: boolean;
   /** pair: device label recorded on the token (default for browser: `Browser <date>`). */
   label?: string;
   /** pair: base URL the phone/browser reaches (the hub, or the console when --console-url is set on serve) for the QR code. Env HUBD_PUBLIC_URL when unset. */
@@ -89,7 +91,7 @@ const USAGE = `usage:
   hubd dev --data-dir <dir> [--port N]                        re-serve an earlier snapshot (no pull)
   hubd export --data-dir <dir> --out <file.tar>               write the hub state + manifest (hub must be stopped; creates run/ in <dir> to take the locks, so <dir> must be writable)
   hubd import --data-dir <dir> --in <file.tar>                restore into a missing or empty dir
-  hubd pair --kind worker|console|browser [--host-id <id>] [--url <base>] [--label <device>] --data-dir <dir>
+  hubd pair --kind worker|console|browser [--host-id <id>] [--url <base>] [--label <device>] [--signed] --data-dir <dir>
                                                               print a single-use pairing code (valid 10 minutes) for that kind of device (--host-id: required for worker, forbidden otherwise); the device trades it at POST /v1/pair for a token.
                                                               browser: also prints a QR code for <url>/pair?code=<code> (--url, else env HUBD_PUBLIC_URL, e.g. https://my-hub.example.ts.net/hub; no QR when neither is set). --label names the device in "tokens list"
   hubd work-orphans --data-dir <dir> [--apply] [--force]      list (dry run, the default) or delete, via appended work.deleted events, work items that are in the ledger as a lone work.created but have no .md.
@@ -108,7 +110,8 @@ const USAGE = `usage:
   hubd tokens owner <id> [--unset] --data-dir <dir>           mark a console/browser token as the hub owner (may revoke any device); --unset clears it (allowed even for the last owner, from the host CLI). 'hubd pair --owner' mints one directly. Host CLI only
   hubd tokens owner --token-file <file> --data-dir <dir>      make the token whose secret is in <file> (JSON {"token":...}) an owner; found by hash, never by label. Prints promoted or already
   hubd tokens revoke <id> --data-dir <dir>                    revoke a token; a running hubd honours it at once and closes its event streams
-env: HUBD_CURATOR=1 (run the KB sweep in the hub; default off) / HUBD_CURATOR_POLL_MS (default 60000) / HUBD_CURATOR_MODELS (models.json path) / HUBD_EMBED_URL / HUBD_EMBED_MODEL
+env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; default 7)
+     HUBD_CURATOR=1 (run the KB sweep in the hub; default off) / HUBD_CURATOR_POLL_MS (default 60000) / HUBD_CURATOR_MODELS (models.json path) / HUBD_EMBED_URL / HUBD_EMBED_MODEL
      HUBD_SOCKET / HUBD_SOCKET_MODE (serve over a unix socket instead of TCP; not together with --port/--host)
      HUBD_INBOX_ROOT / HUBD_RECEIPTS_ROOT (librarian inbox + receipts roots, e.g. /home/wolf/librarian/inbox; default <data-dir>/kb/ops/contributions and /receipts)
 --host other than loopback needs "dev --allow-network" (dev serves production data copies)`;
@@ -163,6 +166,7 @@ export function parseArgs(argv: string[]): CliArgs {
     if (command === "work-orphans" && flag === "--apply") { out.apply = true; continue; }
     if (command === "work-orphans" && flag === "--force") { out.force = true; continue; }
     if (command === "pair" && flag === "--owner") { out.owner = true; continue; }
+    if (command === "pair" && flag === "--signed") { out.signed = true; continue; }
     if (command === "tokens" && out.sub === "owner" && flag === "--unset") { out.unset = true; continue; }
     if (command === "tokens" && out.sub === "owner" && flag === "--token-file") { out.tokenFile = val0(); continue; }
     if (command === "pair" && flag === "--label") {
@@ -250,7 +254,7 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   }
   if (args.command === "pair") {
     const label = args.label ?? (args.kind === "browser" ? `Browser ${new Date().toISOString().slice(0, 10)}` : undefined);
-    const { code, expiresAt } = createTokenStore(args.dataDir!).mintPairingCode({ kind: args.kind!, ...(args.hostId ? { hostId: args.hostId } : {}), ...(label ? { label } : {}), ...(args.owner ? { isOwner: true } : {}) });
+    const { code, expiresAt } = createTokenStore(args.dataDir!).mintPairingCode({ kind: args.kind!, ...(args.hostId ? { hostId: args.hostId } : {}), ...(label ? { label } : {}), ...(args.owner ? { isOwner: true } : {}), ...(args.signed ? { signed: true } : {}) });
     log(`pairing code: ${code}\nfor a ${args.kind}${args.hostId ? ` token for host ${args.hostId}` : " token"}; single-use, expires ${expiresAt} (${PAIRING_TTL_MS / 60000} minutes)`);
     if (args.kind === "browser") {
       const base = (args.url ?? env.HUBD_PUBLIC_URL)?.trim().replace(/\/+$/, "");
@@ -357,7 +361,7 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   const curator = curatorFromEnv(env);
   const windowMax = curatorWindowMax(env); // parsed before the port is bound: a bad value must fail the start
   if (curator.enabled && args.command === "dev") throw new Error("HUBD_CURATOR is not allowed in dev mode (a snapshot must never run the sweep)");
-  const hub = await createHubServer({ dataDir, ...listen, curator, consoleUrl: args.consoleUrl ?? (env.HUBD_CONSOLE_URL?.trim() ? normalizeConsoleUrl(env.HUBD_CONSOLE_URL) : undefined), inboxRoot: env.HUBD_INBOX_ROOT?.trim() || undefined, receiptsRoot: env.HUBD_RECEIPTS_ROOT?.trim() || undefined, registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves } });
+  const hub = await createHubServer({ dataDir, ...listen, curator, consoleUrl: args.consoleUrl ?? (env.HUBD_CONSOLE_URL?.trim() ? normalizeConsoleUrl(env.HUBD_CONSOLE_URL) : undefined), inboxRoot: env.HUBD_INBOX_ROOT?.trim() || undefined, receiptsRoot: env.HUBD_RECEIPTS_ROOT?.trim() || undefined, idempotencyKeepMs: idempotencyKeepMs(env), registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves } });
   if (args.command === "dev") log("hubd dev: DEV MODE. Writes are local-only to this snapshot and are NEVER pushed back to the source host.");
   log(`hubd listening on ${hub.url} (data dir ${dataDir})`);
   const notifier = startSdNotify({ env }); // systemd READY=1 + watchdog pings (work-wolfpack-94pN3co); no-op without NOTIFY_SOCKET
@@ -386,6 +390,15 @@ export function makeWindowHandler(runOnce: () => Promise<WindowTick>, max: numbe
     inWindow = true;
     void runCuratorWindow(runOnce, max, log).finally(() => { inWindow = false; });
   };
+}
+
+/** HUBD_IDEMPOTENCY_KEEP_DAYS: how long Idempotency-Keys are remembered, in days (a number > 0; unset = 7). */
+export function idempotencyKeepMs(env: NodeJS.ProcessEnv): number | undefined {
+  const raw = env.HUBD_IDEMPOTENCY_KEEP_DAYS?.trim();
+  if (!raw) return undefined;
+  const days = Number(raw);
+  if (!Number.isFinite(days) || days <= 0) throw new Error(`HUBD_IDEMPOTENCY_KEEP_DAYS must be a number of days > 0 (got ${JSON.stringify(raw)})`);
+  return days * 24 * 60 * 60 * 1000;
 }
 
 /** HUBD_CURATOR_WINDOW_MAX: the most curator ticks (one contribution each) one SIGUSR2 window runs. 0 / unset = no signal handler. */

@@ -983,7 +983,7 @@ const hubBase = z.object({ id: EventIdSchema, at: IsoSchema });
 /** `domain`: the item's domain when the hub could fold it (absent for a deleted item). */
 export const HubWorkChangedEventSchema = hubBase.extend({ type: z.literal("work.changed"), itemId: z.string(), event: z.string(), domain: z.string().optional() });
 /** An approval request was filed, approved or rejected (`status` is the new state). */
-export const HubWorkRequestChangedEventSchema = hubBase.extend({ type: z.literal("work-request-changed"), requestId: z.string(), itemId: z.string(), kind: z.enum(["graduate", "archive", "reassign"]), status: z.enum(["pending", "approved", "rejected"]), domain: z.string().optional() });
+export const HubWorkRequestChangedEventSchema = hubBase.extend({ type: z.literal("work-request-changed"), requestId: z.string(), itemId: z.string(), kind: z.enum(["graduate", "archive", "reassign", "conflict"]), status: z.enum(["pending", "approved", "rejected"]), domain: z.string().optional() });
 /**
  * An item was graduated straight by the owner (`POST /v1/work/:id/graduate-direct`: a card pick, the Graduate button). There is no
  * approval request, so this is NOT a `work-request-changed`. wolfd follows it to close the feature threads and unbind the item;
@@ -1567,8 +1567,10 @@ export const WorkRecordResponseSchema = z.object({
   successCriteria: z.string().optional(),
   plan: z.string(),
   record: z.string(),
-  /** Opaque version of the item's body; send it back as `If-Match` on a PATCH to refuse the write when the item changed since. */
+  /** The item's revision as a string; send it back as `If-Match` on a PATCH to refuse the write when the item changed since. */
   etag: z.string().optional(),
+  /** Per-item revision counter, bumped on every write to the item (Record appends included). `etag` is this value as a string. */
+  revision: z.number().int().optional(),
   /** The newest ledger entries ("**when** — what", oldest first, at most 10). Omitted when the item has none. */
   log: z.array(z.string()).optional(),
   /** The item's `updated` date as the Work API reports it (YYYY-MM-DD). */

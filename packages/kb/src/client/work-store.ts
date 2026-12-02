@@ -111,7 +111,7 @@ function yamlStr(s: string): string {
   return `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
-function renderWorkItem(item: WorkItem, body: string): string {
+function renderWorkItem(item: WorkItem, body: string, revision: number): string {
   const lines: string[] = ["---"];
 
   lines.push(`id: ${item.id}`);
@@ -143,6 +143,7 @@ function renderWorkItem(item: WorkItem, body: string): string {
 
   lines.push(`created: ${item.created}`);
   lines.push(`updated: ${item.updated}`);
+  lines.push(`revision: ${revision}`);
 
   lines.push("---");
   lines.push("");
@@ -172,6 +173,22 @@ function renderWorkItem(item: WorkItem, body: string): string {
   return lines.join("\n") + "\n";
 }
 
+/**
+ * The per-item `revision` counter of a work file's text: the integer in its frontmatter, 1 when the key is absent or not a
+ * positive integer (a file written before revisions existed). Reads only the frontmatter block.
+ */
+export function parseWorkRevision(raw: string): number {
+  const fm = /^---\n([\s\S]*?)\n---/.exec(raw)?.[1] ?? "";
+  const m = /^revision:\s*(\d+)\s*$/m.exec(fm);
+  const n = m ? Number(m[1]) : 1;
+  return n >= 1 ? n : 1;
+}
+
+/**
+ * Writes the item's .md atomically. The `revision` frontmatter key is bumped IN THIS SAME write: a new file starts at 1, an
+ * existing one gets its current revision + 1 (a file with no key counts as 1, so its first write makes it 2). Every hub write
+ * path that changes an item ends in a call here, so the bump and the content land together or not at all.
+ */
 export function commitWorkItem(
   roots: KbRoots,
   item: WorkItem,
@@ -180,7 +197,9 @@ export function commitWorkItem(
   const dir = workDir(roots, item.domain as string);
   assertNotHubMirror(dir);
   mkdirSync(dir, { recursive: true });
-  atomicWrite(join(dir, `${item.id}.md`), renderWorkItem(item, body));
+  const path = join(dir, `${item.id}.md`);
+  const revision = existsSync(path) ? parseWorkRevision(readFileSync(path, "utf-8")) + 1 : 1;
+  atomicWrite(path, renderWorkItem(item, body, revision));
 }
 
 export function deleteWorkItemFile(roots: KbRoots, item: WorkItem): void {

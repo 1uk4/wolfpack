@@ -1,4 +1,8 @@
 /**
+ * REVISIONS: this import (and any other .md writer outside the hub write queue) does NOT bump the per-item `revision` frontmatter
+ * counter; frontmatter copied as-is keeps whatever revision the source file had (none = 1). Only commitWorkItem calls in the queue bump.
+ * One exception: a legacy file that REPLACES an existing hubd file takes that file revision + 1, so a revision never goes backwards.
+ *
  * `hubd work-import --from-domains <dir> --from-ledger <file> --data-dir <hubd data dir> [--dry-run] [--domains personal,wolfpack]`
  *
  * One-off (re-runnable) merge of the LEGACY work store (wolfpack-agent: `<from-domains>/<d>/work/*.md` + its ledger) into hubd's
@@ -32,7 +36,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, chownSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { acquireWorkWriterLock } from "@wolfpack/engine";
-import { foldWork, parseWorkEvent, parseWorkFile, type WorkEvent } from "@wolfpack/kb/client";
+import { foldWork, parseWorkEvent, parseWorkFile, parseWorkRevision, type WorkEvent } from "@wolfpack/kb/client";
 import { workDir, workLedgerFile } from "@wolfpack/kb/shared";
 import { hubRoots } from "./layout.js";
 import { DOMAIN_RE, loadMergedWorkState, seedEvents } from "./work-reads.js";
@@ -404,7 +408,7 @@ export function importWork(opts: ImportOptions): ImportReport {
     }
     for (const w of writes) {
       mkdirSync(dirname(w.target), { recursive: true });
-      atomicPut(w.target, w.data, w.mode, w.like, report.ownershipNotes);
+      atomicPut(w.target, w.like ? withRevisionAfter(w.data, parseWorkRevision(readFileSync(w.target, "utf-8"))) : w.data, w.mode, w.like, report.ownershipNotes);
     }
     if (ledgerChanges) {
       mkdirSync(dirname(hubdFile), { recursive: true });
@@ -487,4 +491,12 @@ export function formatReport(r: ImportReport): string[] {
     for (const m of r.mismatches) out.push(`  MISMATCH ${m}`);
   }
   return out;
+}
+
+/** The legacy file text with its `revision` frontmatter set to `prev + 1` (inserted before the closing fence when absent). */
+function withRevisionAfter(data: Buffer, prev: number): Buffer {
+  const text = data.toString("utf-8");
+  const line = `revision: ${prev + 1}`;
+  if (/^revision:.*$/m.test(text.split("\n---")[0] ?? "")) return Buffer.from(text.replace(/^revision:.*$/m, line));
+  return Buffer.from(text.replace(/\n---/, `\n${line}\n---`));
 }

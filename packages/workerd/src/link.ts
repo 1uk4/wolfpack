@@ -207,7 +207,7 @@ export class HubLink {
   /** Queue a contribution durably (idempotency id generated unless given) and send it now if the link is up. Throws OutboxError when too large/full. */
   contribute(wolf: string, contribution: Record<string, unknown>, id?: string): string {
     if (!this.o.outbox) throw new Error("no outbox configured");
-    const item = this.o.outbox.enqueue(wolf, contribution, id);
+    const item = this.o.outbox.enqueueContribution(wolf, contribution, id);
     this.flushOutbox();
     return item.id;
   }
@@ -224,11 +224,12 @@ export class HubLink {
       else awaiting++;
     }
     for (const it of this.o.outbox.list()) {
+      if (it.type !== "contribution") continue; // other lanes are replayed over HTTP by flushOutbox
       if (awaiting >= window) break;
       if (this.inflight.has(it.id)) continue;
       if (this.parked.has(it.id)) continue;
       if ((this.retry.get(it.id)?.notBefore ?? 0) > now) continue;
-      if (this.send({ t: "contribute", id: it.id, wolf: it.wolf, contribution: it.contribution })) {
+      if (this.send({ t: "contribute", id: it.id, wolf: it.wolf, contribution: it.body })) {
         this.inflight.set(it.id, now);
         awaiting++;
       }

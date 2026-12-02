@@ -50,6 +50,7 @@ import { getExtension } from "../extensions.js";
 import { loadConfig, getHost, kbReadBaseDir, type CliConfig } from "../config.js";
 import { remotePathsFrom } from "../paths.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 
 const USAGE =
   "Usage: wolfpack sandbox snapshot <wolf> --dev-root <dir> (--from <dir> | --host <h> --wolf-id <id> --yes | --den <dir> [--kb-base <dir>] [--ops <dir> [--ops-lane a,b]] (--ledger-from-host <h> --yes [--work-md-from <dir>] | --work-from <dir>) [--shared] [--refresh-work] [--recover] [--dry-run] [--print-plan]) [--force] [--include-sessions] [--no-install-extensions] [--extensions k1,k2] [--wolf-yaml <file>]\n" +
@@ -188,8 +189,7 @@ export async function sandboxCmd(argv: string[]): Promise<void> {
   });
   const [sub, wolf] = positionals;
   const fail = (msg: string): never => {
-    console.error(c.red(msg));
-    process.exit(1);
+    throw new CliError("failed", msg);
   };
   if (sub === "install-extensions") {
     const root = positionals[1];

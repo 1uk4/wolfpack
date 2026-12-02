@@ -9,6 +9,7 @@
 
 import { loadConfig, getHost } from "../config.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 import { spawn } from "node:child_process";
 import { remotePaths, remotePathsFrom } from "../paths.js";
 import type { CliConfig } from "../config.js";
@@ -25,18 +26,16 @@ export function remoteExitCode(code: number | null, signal: NodeJS.Signals | nul
   return code ?? (signal ? 1 : 0);
 }
 
-export async function kbCmd(argv: string[]): Promise<void> {
+export async function kbCmd(argv: string[]): Promise<number> {
   const config = loadConfig();
   const lib = config.librarian;
   if (!lib) {
-    console.error(c.red("No librarian configured. Run wolfpack setup."));
-    process.exit(1);
+    throw new CliError("failed", "No librarian configured. Run wolfpack setup.");
   }
 
   const host = getHost(config, lib.host);
   if (!host) {
-    console.error(c.red(`Librarian host '${lib.host}' not found.`));
-    process.exit(1);
+    throw new CliError("failed", `Librarian host '${lib.host}' not found.`);
   }
 
   const cmd = argv[0];
@@ -70,20 +69,19 @@ export async function kbCmd(argv: string[]): Promise<void> {
       remoteCmd = `${envSetup} && node ${kbCli} status`;
       break;
     case "reorg":
-      if (!domain) { console.error("Usage: wolfpack kb reorg <domain> [--dry-run] [--resummarize-all]"); process.exit(1); }
+      if (!domain) { throw new CliError("usage", "Usage: wolfpack kb reorg <domain> [--dry-run] [--resummarize-all]"); }
       remoteCmd = `${envSetup} && node ${kbCli} reorg ${domain} ${extraFlags}`.trim();
       break;
     case "rebuild":
-      if (!domain) { console.error("Usage: wolfpack kb rebuild <domain>"); process.exit(1); }
+      if (!domain) { throw new CliError("usage", "Usage: wolfpack kb rebuild <domain>"); }
       remoteCmd = `${envSetup} && node ${kbCli} rebuild ${domain} ${extraFlags}`.trim();
       break;
     case "sweep":
-      if (!domain) { console.error("Usage: wolfpack kb sweep <domain>"); process.exit(1); }
+      if (!domain) { throw new CliError("usage", "Usage: wolfpack kb sweep <domain>"); }
       remoteCmd = `${envSetup} && node ${kbCli} sweep ${domain} ${extraFlags}`.trim();
       break;
     default:
-      console.error("Usage: wolfpack kb <status|reorg|rebuild|sweep> [domain]");
-      process.exit(1);
+      throw new CliError("failed", "Usage: wolfpack kb <status|reorg|rebuild|sweep> [domain]");
   }
 
   console.log(c.dim(`Running on ${lib.host}...`));
@@ -101,5 +99,5 @@ export async function kbCmd(argv: string[]): Promise<void> {
   ];
 
   const child = spawn("ssh", sshArgs, { stdio: "inherit" });
-  child.on("exit", (code, signal) => process.exit(remoteExitCode(code, signal)));
+  return new Promise<number>((resolve) => child.on("exit", (code, signal) => resolve(remoteExitCode(code, signal))));
 }

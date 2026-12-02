@@ -16,6 +16,7 @@ import { stringify as yamlStringify } from "yaml";
 import { loadConfig, localWolfDir, kbBaseDir, librarianDir } from "../config.js";
 import { loadRegistry, listDomainNames, unknownDomains } from "../domains.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 import { select, multiSelect, prompt } from "../prompts.js";
 import {
   AVAILABLE_EXTENSIONS,
@@ -87,7 +88,7 @@ async function resolveChoices(opts: AddWolfOpts): Promise<ResolvedChoices> {
   // Every wolf runs as pi-durable under wolfd (the terminal pi runtime was removed); `wolfd` is the only other value.
   if (opts.runtime === "pi") {
     console.error(c.red("terminal pi runtime was removed; use pi-durable"));
-    process.exit(1);
+    throw new CliError("failed", "terminal pi runtime was removed; use pi-durable");
   }
   const runtime = opts.runtime === "wolfd" ? "wolfd" : "pi-durable";
 
@@ -153,7 +154,7 @@ async function resolveChoices(opts: AddWolfOpts): Promise<ResolvedChoices> {
       console.error(
         c.red(`Unknown domain(s): ${unknown.join(", ")}. Declare them first: wolfpack domain add <name>`),
       );
-      process.exit(1);
+      throw new CliError("not_found", "unknown domain");
     }
     domains = opts.domains;
   } else if (interactive && declared.length) {
@@ -193,8 +194,7 @@ function addLocal(
   const wolfDir = localWolfDir(config, name);
 
   if (fs.existsSync(wolfDir)) {
-    console.error(c.red(`Wolf directory already exists: ${wolfDir}`));
-    process.exit(1);
+    throw new CliError("failed", `Wolf directory already exists: ${wolfDir}`);
   }
 
   console.log(c.bold(`Creating local wolf: ${name} (${id})`));
@@ -263,7 +263,7 @@ function addRemote(name: string, opts: AddWolfOpts): never {
         "Create the wolf's config on the host, then deploy it with `wolfpack sync <wolf> --host <host>`.",
     ),
   );
-  process.exit(1);
+  throw new CliError("failed", "remote wolf add for pi-durable is not supported yet");
 }
 
 function reportCreated(

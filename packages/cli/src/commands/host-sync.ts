@@ -13,6 +13,7 @@
 import path from "node:path";
 import { loadConfig, getHost } from "../config.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 import { AgentClient } from "../agent-client.js";
 import { denFolderId, loadDevices } from "../mesh.js";
 import { readLocalSyncthing, SyncthingRest } from "../syncthing.js";
@@ -23,8 +24,7 @@ export async function hostSync(hostArg?: string): Promise<void> {
   const host = name ? getHost(config, name) : undefined;
   if (!name || !host) {
     console.error(c.red("No host specified and no default host set."));
-    console.error(c.dim("Usage: wolfpack host sync <host>"));
-    process.exit(1);
+    throw new CliError("failed", c.dim("Usage: wolfpack host sync <host>"));
   }
 
   console.log(c.bold(`\n🔄 Checking den mirrors for ${name}\n`));

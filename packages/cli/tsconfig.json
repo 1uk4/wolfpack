@@ -5,5 +5,5 @@
     "outDir": "dist"
   },
   "include": ["src"],
-  "references": [{ "path": "../engine" }, { "path": "../agents" }, { "path": "../client" }, { "path": "../kb" }]
+  "references": [{ "path": "../engine" }, { "path": "../agents" }, { "path": "../client" }, { "path": "../kb" }, { "path": "../protocol" }]
 }

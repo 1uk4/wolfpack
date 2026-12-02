@@ -3,6 +3,10 @@
  */
 
 import readline from "node:readline";
+import { CliError } from "./cli/errors.js";
+import { c } from "./cli/style.js";
+
+const { dim, cyan, green } = c;
 
 function createRl() {
   return readline.createInterface({
@@ -30,8 +34,6 @@ export async function select<T>(
     return options[0]!.value;
   }
 
-  const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
-  const cyan = (s: string) => `\x1b[36m${s}\x1b[0m`;
 
   let cursor = 0;
   const stdin = process.stdin;
@@ -62,7 +64,7 @@ export async function select<T>(
   console.log(`\n${header}`);
   render(true);
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const wasRaw = stdin.isRaw;
     stdin.setRawMode?.(true);
     stdin.resume();
@@ -96,7 +98,7 @@ export async function select<T>(
         case "\x1b":
           cleanup();
           stdout.write("\n");
-          process.exit(130);
+          reject(new CliError("cancelled", "Cancelled", { exitCode: 130 }));
           break;
       }
     }
@@ -123,9 +125,6 @@ export async function multiSelect<T>(
     return options.filter((_, i) => selected[i]).map((o) => o.value);
   }
 
-  const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
-  const cyan = (s: string) => `\x1b[36m${s}\x1b[0m`;
-  const green = (s: string) => `\x1b[32m${s}\x1b[0m`;
 
   let cursor = 0;
   const stdin = process.stdin;
@@ -161,7 +160,7 @@ export async function multiSelect<T>(
   console.log(`\n${header}`);
   render(true);
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const wasRaw = stdin.isRaw;
     stdin.setRawMode?.(true);
     stdin.resume();
@@ -211,7 +210,7 @@ export async function multiSelect<T>(
         case "\x1b": // Esc
           cleanup();
           stdout.write("\n");
-          process.exit(130);
+          reject(new CliError("cancelled", "Cancelled", { exitCode: 130 }));
           break;
       }
     }

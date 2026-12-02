@@ -6,6 +6,7 @@
 
 import { resolveBackend } from "../backend/index.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 
 export async function wolfLogs(
   nameOrId: string,
@@ -31,7 +32,6 @@ export async function wolfLogs(
       if (line) console.log(line);
     }
   } catch (err) {
-    console.error(c.red(`Failed: ${err instanceof Error ? err.message : err}`));
-    process.exit(1);
+    throw new CliError("failed", `Failed: ${err instanceof Error ? err.message : err}`);
   }
 }

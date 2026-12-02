@@ -37,6 +37,7 @@ import { assertNotHubMirror } from "@wolfpack/kb/shared";
 import { hubFromEnv, redactUrl, getDomainOnHub, scrubHub, registerDomainOnHub, removeDomainOnHub } from "../hub-registry.js";
 import { deployDomainsRegistry } from "../librarian-registry.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 import { prompt, confirm, multiSelect } from "../prompts.js";
 
 interface DomainOpts {
@@ -126,15 +127,11 @@ export async function domainCmd(argv: string[], opts: DomainOpts): Promise<void>
     case "wolves":
       // Explicit alias for the picker form: `domain wolves <domain>`.
       if (!argv[1] || !domainExists(loadRegistry(), argv[1])) {
-        console.error("Usage: wolfpack domain wolves <domain>");
-        process.exit(1);
+        throw new CliError("failed", "Usage: wolfpack domain wolves <domain>");
       }
       return manageDomainSubscribers(argv[1]);
     default:
-      console.error(
-        "Usage: wolfpack domain <list|add|show|rm|subscribe|unsubscribe|wolves>",
-      );
-      process.exit(1);
+      throw new CliError("usage", "Usage: wolfpack domain <list|add|show|rm|subscribe|unsubscribe|wolves>");
   }
 }
 
@@ -163,8 +160,7 @@ function domainList(): void {
 
 async function domainAdd(name: string | undefined, opts: DomainOpts): Promise<void> {
   if (!name) {
-    console.error("Usage: wolfpack domain add <name> [--label ..] [--description ..]");
-    process.exit(1);
+    throw new CliError("failed", "Usage: wolfpack domain add <name> [--label ..] [--description ..]");
   }
   // New domains are stricter than the legacy rule (the hub enforces the same): work ids cannot hold a hyphen in the domain.
   if (!/^[a-z0-9]{1,32}$/.test(name)) {
@@ -176,8 +172,7 @@ async function domainAdd(name: string | undefined, opts: DomainOpts): Promise<vo
   const hub = hubFromEnv();
   // With a hub, a re-run is allowed: the hub's 409 ("already registered") decides, and the local registry is brought in line.
   if (!hub && domainExists(reg, name)) {
-    console.error(c.red(`Domain "${name}" already exists.`));
-    process.exit(1);
+    throw new CliError("failed", `Domain "${name}" already exists.`);
   }
 
   const interactive = !opts.yes && process.stdin.isTTY;
@@ -207,8 +202,7 @@ async function domainAdd(name: string | undefined, opts: DomainOpts): Promise<vo
     try {
       hubResult = await registerDomainOnHub(hub, { name, label, description, created: entry.created });
     } catch (err) {
-      console.error(c.red(`✗ ${scrubHub(hub, redactUrl(err instanceof Error ? err.message : String(err)))}`));
-      process.exit(1);
+      throw new CliError("failed", `✗ ${scrubHub(hub, redactUrl(err instanceof Error ? err.message : String(err)))}`);
     }
   }
   reg.domains[name] = entry;
@@ -265,8 +259,7 @@ async function offerSubscription(domain: string, opts: DomainOpts): Promise<void
  */
 export async function manageDomainSubscribers(domain: string): Promise<void> {
   if (!process.stdin.isTTY) {
-    console.error(c.red("A terminal is required to pick wolves. Use: wolfpack domain subscribe <wolf> " + domain));
-    process.exit(1);
+    throw new CliError("failed", "A terminal is required to pick wolves. Use: wolfpack domain subscribe <wolf> " + domain);
   }
   const wolves = await gatherSubscribable();
   if (!wolves.length) {
@@ -393,13 +386,11 @@ function scaffoldDomainFolder(name: string, entry: DomainEntry): void {
 
 function domainShow(name: string | undefined): void {
   if (!name) {
-    console.error("Usage: wolfpack domain show <name>");
-    process.exit(1);
+    throw new CliError("failed", "Usage: wolfpack domain show <name>");
   }
   const reg = loadRegistry();
   if (!domainExists(reg, name)) {
-    console.error(c.red(`Unknown domain: ${name}`));
-    process.exit(1);
+    throw new CliError("failed", `Unknown domain: ${name}`);
   }
   const e = reg.domains[name]!;
   const subs = subscribersOf(name);
@@ -413,29 +404,25 @@ function domainShow(name: string | undefined): void {
 
 async function domainRm(name: string | undefined, opts: DomainOpts): Promise<void> {
   if (!name) {
-    console.error("Usage: wolfpack domain rm <name>");
-    process.exit(1);
+    throw new CliError("failed", "Usage: wolfpack domain rm <name>");
   }
   const reg = loadRegistry();
   if (!domainExists(reg, name)) {
-    console.error(c.red(`Unknown domain: ${name}`));
-    process.exit(1);
+    throw new CliError("failed", `Unknown domain: ${name}`);
   }
   const subs = subscribersOf(name);
   if (subs.length > 0) {
     console.error(
       c.red(`Refusing to remove "${name}": still subscribed by ${subs.join(", ")}.`),
     );
-    console.error(c.dim("  Unsubscribe those wolves first."));
-    process.exit(1);
+    throw new CliError("failed", c.dim("  Unsubscribe those wolves first."));
   }
   const n = entryCount(name);
   if (n && n > 0 && !opts.yes) {
     console.error(
       c.red(`Refusing to remove "${name}": ${n} curated entr${n === 1 ? "y" : "ies"} exist.`),
     );
-    console.error(c.dim("  Re-run with --yes to drop the declaration anyway (entries are left on disk)."));
-    process.exit(1);
+    throw new CliError("failed", c.dim("  Re-run with --yes to drop the declaration anyway (entries are left on disk)."));
   }
   console.log(c.bold(`\nRemove domain declaration "${name}"`));
   console.log(c.dim(`  ${n ? n + " entr(y/ies) remain on disk (left for audit)" : "no entries"}`));
@@ -450,8 +437,7 @@ async function domainRm(name: string | undefined, opts: DomainOpts): Promise<voi
     try {
       hubResult = await removeDomainOnHub(hub, name);
     } catch (err) {
-      console.error(c.red(`✗ ${scrubHub(hub, redactUrl(err instanceof Error ? err.message : String(err)))}`));
-      process.exit(1);
+      throw new CliError("failed", `✗ ${scrubHub(hub, redactUrl(err instanceof Error ? err.message : String(err)))}`);
     }
   }
   delete reg.domains[name];
@@ -481,24 +467,19 @@ async function domainSubscribe(
   add: boolean,
 ): Promise<void> {
   if (!wolfName || !domain) {
-    console.error(
-      `Usage: wolfpack domain ${add ? "subscribe" : "unsubscribe"} <wolf> <domain>`,
-    );
-    process.exit(1);
+    throw new CliError("usage", `Usage: wolfpack domain ${add ? "subscribe" : "unsubscribe"} <wolf> <domain>`);
   }
   const reg = loadRegistry();
   if (add && !domainExists(reg, domain)) {
     console.error(c.red(`Unknown domain: ${domain}`));
-    console.error(c.dim("  Declare it first: wolfpack domain add " + domain));
-    process.exit(1);
+    throw new CliError("failed", c.dim("  Declare it first: wolfpack domain add " + domain));
   }
 
   const dir = localWolfDir(loadConfig(), wolfName);
   const yamlPath = path.join(dir, "wolf.yaml");
   if (!fs.existsSync(yamlPath)) {
     console.error(c.red(`Local wolf not found: ${wolfName}`));
-    console.error(c.dim("  (remote wolf subscription: edit wolf.yaml via the host, then sync)"));
-    process.exit(1);
+    throw new CliError("failed", c.dim("  (remote wolf subscription: edit wolf.yaml via the host, then sync)"));
   }
   const wolf = yamlParse(fs.readFileSync(yamlPath, "utf8")) as WolfYaml;
   const set = new Set(wolf.domains ?? []);

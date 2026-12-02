@@ -5,20 +5,19 @@
 import { AgentClient } from "../agent-client.js";
 import { loadConfig, getHost } from "../config.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 
 export async function hostStatus(name?: string): Promise<void> {
   const config = loadConfig();
   const hostName = name ?? config.defaultHost;
 
   if (!hostName) {
-    console.error("No host specified and no default host set.");
-    process.exit(1);
+    throw new CliError("failed", "No host specified and no default host set.");
   }
 
   const host = getHost(config, hostName);
   if (!host) {
-    console.error(c.red(`Host '${hostName}' not found.`));
-    process.exit(1);
+    throw new CliError("failed", `Host '${hostName}' not found.`);
   }
 
   const client = new AgentClient(host);
@@ -58,7 +57,6 @@ export async function hostStatus(name?: string): Promise<void> {
       console.log(`    ${marker} ${w.name} (${w.id}) — ${w.serviceState}`);
     }
   } catch (err) {
-    console.error(c.red(`Failed to reach agent on ${hostName}: ${err}`));
-    process.exit(1);
+    throw new CliError("failed", `Failed to reach agent on ${hostName}: ${err}`);
   }
 }

@@ -14,6 +14,7 @@
 import os from "node:os";
 import { loadConfig, saveConfig, type HostEntry } from "../config.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 import {
   detectSshKeys,
   testSshConnection,
@@ -37,8 +38,7 @@ export async function hostAdd(name: string, opts: HostAddOpts): Promise<void> {
 
   if (config.hosts[name]) {
     console.error(c.red(`Host '${name}' already registered.`));
-    console.error(c.dim(`Remove it first or choose a different name.`));
-    process.exit(1);
+    throw new CliError("failed", c.dim(`Remove it first or choose a different name.`));
   }
 
   console.log(c.bold(`\n🐺 Add host: ${name}\n`));
@@ -61,7 +61,7 @@ export async function hostAdd(name: string, opts: HostAddOpts): Promise<void> {
   if (!ip) {
     console.error(c.red("A Tailscale IP or hostname is required."));
     printSetupGuide(name);
-    process.exit(1);
+    throw new CliError("failed", "a Tailscale IP or hostname is required");
   }
 
   const keys = detectSshKeys();
@@ -69,8 +69,7 @@ export async function hostAdd(name: string, opts: HostAddOpts): Promise<void> {
     console.error(c.red("\nNo SSH keys found in ~/.ssh/"));
     console.error(c.dim("Generate one, then add its public key to the VPS:"));
     console.error(c.dim("  ssh-keygen -t ed25519 -f ~/.ssh/wolfpack"));
-    console.error(c.dim("  ssh-copy-id -i ~/.ssh/wolfpack.pub root@<ip>"));
-    process.exit(1);
+    throw new CliError("failed", c.dim("  ssh-copy-id -i ~/.ssh/wolfpack.pub root@<ip>"));
   }
 
   let sshKey: string;
@@ -100,7 +99,7 @@ export async function hostAdd(name: string, opts: HostAddOpts): Promise<void> {
     console.error(c.red(`\n✗ SSH connection failed.`));
     console.error(c.dim(test.error?.trim() || "Unknown error"));
     printSshTroubleshooting(ip, sshUser, sshKey);
-    process.exit(1);
+    throw new CliError("failed", "SSH connection failed");
   }
   console.log(c.green(`✓ SSH OK`));
 
@@ -120,11 +119,10 @@ export async function hostAdd(name: string, opts: HostAddOpts): Promise<void> {
     );
     if (!proceed) {
       console.log(c.yellow("Aborted. Fix the items above and re-run."));
-      process.exit(1);
+      throw new CliError("cancelled", "aborted before deploy");
     }
   } else if (!ok) {
-    console.error(c.red("Pre-flight checks failed. Aborting."));
-    process.exit(1);
+    throw new CliError("failed", "Pre-flight checks failed. Aborting.");
   }
 
   // ── 4. Deploy ─────────────────────────────────────────────────────
@@ -144,8 +142,7 @@ export async function hostAdd(name: string, opts: HostAddOpts): Promise<void> {
     await deployAgent(name, host);
   } catch (err) {
     console.error(c.red(`\n✗ Deployment failed:`));
-    console.error(err instanceof Error ? err.message : String(err));
-    process.exit(1);
+    throw new CliError("failed", err instanceof Error ? err.message : String(err));
   }
 
   // ── 5. Save + next steps ──────────────────────────────────────────

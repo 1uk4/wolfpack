@@ -2,17 +2,23 @@
 /**
  * wolfpack CLI entry point: parse against the command table, then dispatch.
  * Commands, flags, help and docs all come from ../cli/table.ts.
+ *
+ * This is the ONLY file that calls process.exit. Command code returns an exit code or throws a typed
+ * error (cli/errors.ts); the catch below prints it and maps it to the 0-9 exit table (07 §2).
+ * Errors go to stderr as `error: <code>: <message>`. With --json they go to stderr as the contract's
+ * error body, `{"error":{"code","message"}}` (stdout stays reserved for the command's data).
  */
 
-import { parse, UsageError } from "../cli/parse.js";
+import { parse } from "../cli/parse.js";
 import { helpText } from "../cli/help.js";
 import { COMMANDS } from "../cli/table.js";
-
-const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
+import { toExit } from "../cli/errors.js";
+import { c } from "../cli/style.js";
 
 async function main(): Promise<void> {
+  const argv = process.argv.slice(2);
   try {
-    const parsed = parse(process.argv.slice(2), COMMANDS);
+    const parsed = parse(argv, COMMANDS);
     if (parsed.kind === "help") {
       process.stdout.write(helpText(COMMANDS, parsed.group, parsed.verb));
       return;
@@ -20,12 +26,10 @@ async function main(): Promise<void> {
     const code = await parsed.command.run({ args: parsed.args, flags: parsed.flags, rest: parsed.rest });
     if (typeof code === "number" && code !== 0) process.exit(code);
   } catch (err) {
-    if (err instanceof UsageError) {
-      console.error(red(`error: usage: ${err.message}`));
-      process.exit(2);
-    }
-    console.error(red(err instanceof Error ? err.message : String(err)));
-    process.exit(1);
+    const { code, message, exitCode } = toExit(err);
+    if (argv.includes("--json")) console.error(JSON.stringify({ error: { code, message } }));
+    else console.error(c.red(`error: ${code}: ${message}`));
+    process.exit(exitCode);
   }
 }
 

@@ -9,6 +9,7 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 import { dispatchTagBuilds, formatPlan, planRelease, pushTagsAtomically, type Bump, type ReleaseDeps } from "../release.js";
 
 export interface ReleaseCmdOptions {
@@ -73,6 +74,6 @@ export async function releaseCmd(opts: ReleaseCmdOptions): Promise<void> {
   if (res.failed.length) {
     console.log(c.yellow(`\ncould not dispatch ${res.failed.join(", ")}; the tags are pushed. Run:`));
     for (const cmd of res.commands) console.log(`  ${cmd}`);
-    process.exitCode = 1;
+    throw new CliError("failed", "could not dispatch every release build");
   }
 }

@@ -13,6 +13,7 @@ import { buildCommands, detectPm } from "../pm.js";
 import { prPostMerge, type PostMergeOptions } from "../pr-post-merge.js";
 import { verifyChanges, type Affected } from "../pr-verify.js";
 import { prPrepare, PrRefusal, type CmdResult, type PrDeps, type PrPrepareOptions } from "../pr-prepare.js";
+import { CliError } from "../cli/errors.js";
 
 export interface PrCmdOptions extends PrPrepareOptions {
   cwd?: string;
@@ -63,8 +64,7 @@ export async function prCmd(opts: PrCmdOptions): Promise<void> {
     await prPrepare(opts, realDeps(root));
   } catch (err) {
     if (err instanceof PrRefusal) {
-      console.error(`refused: ${err.message}`);
-      process.exit(1);
+      throw new CliError("failed", `refused: ${err.message}`);
     }
     throw err;
   }
@@ -93,11 +93,10 @@ export async function postMergeCmd(opts: PostMergeOptions & { cwd?: string }): P
       },
       log: (l) => console.log(l),
     });
-    if (r.failed) process.exit(1);
+    if (r.failed) throw new CliError("failed", "pr prepare failed");
   } catch (err) {
     if (err instanceof PrRefusal) {
-      console.error(`refused: ${err.message}`);
-      process.exit(1);
+      throw new CliError("failed", `refused: ${err.message}`);
     }
     throw err;
   }

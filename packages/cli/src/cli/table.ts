@@ -167,7 +167,7 @@ export const COMMANDS: Command[] = [
       }));
     } },
   { group: "sandbox", summary: "Copy a host's work ledger, KB lanes and a wolf's den into a dev root", args: legacyArgv, flags: [], passthrough: true, legacy: "node:util parseArgs in sandbox.ts", run: async ({ rest }) => { await (await import("../commands/sandbox.js")).sandboxCmd(rest); } },
-  { group: "kb", summary: "Knowledge-base tool on the librarian host (SSH)", args: legacyArgv, flags: [], passthrough: true, legacy: "SSH passthrough to the remote kb tool; flags belong to it (F8 replaces it)", run: async ({ rest }) => { await (await import("../commands/kb.js")).kbCmd(rest); } },
+  { group: "kb", summary: "Knowledge-base tool on the librarian host (SSH)", args: legacyArgv, flags: [], passthrough: true, legacy: "SSH passthrough to the remote kb tool; flags belong to it (F8 replaces it)", run: async ({ rest }) => (await import("../commands/kb.js")).kbCmd(rest) },
   { group: "release", summary: "Tag + push changed components; `release publish` dispatches the main channel", args: legacyArgv, flags: [], passthrough: true, legacy: "allow-list parser in release-args.ts", run: async ({ rest }) => {
       const { execFileSync } = await import("node:child_process");
       const { runReleaseCli } = await import("../release-args.js");

@@ -107,7 +107,6 @@ describe("sandboxCmd wiring", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const exit = vi.spyOn(process, "exit").mockImplementation((() => { throw new Error("exit"); }) as never);
     try {
       await sandboxCmd(["snapshot", "w", "--dev-root", path.join(tmp, "dev1"), "--from", src, "--no-install-extensions"]);
       expect(fs.existsSync(path.join(tmp, "dev1/den/extensions"))).toBe(false);
@@ -119,14 +118,13 @@ describe("sandboxCmd wiring", () => {
       await sandboxCmd(["snapshot", "w", "--dev-root", path.join(tmp, "dev4"), "--from", src, "--no-install-extensions"]);
       expect(warn.mock.calls.flat().join("\n")).toMatch(/ledger has events but 0 work item/);
 
-      await expect(sandboxCmd(["snapshot", "w", "--dev-root", path.join(tmp, "dev3"), "--from", src, "--extensions", "no-such"])).rejects.toThrow("exit");
-      const msg = err.mock.calls.flat().join("\n");
+      const msg = String((await sandboxCmd(["snapshot", "w", "--dev-root", path.join(tmp, "dev3"), "--from", src, "--extensions", "no-such"]).catch((e) => e)).message);
       expect(msg).toMatch(/snapshot OK; extension install failed/);
       expect(msg).toMatch(/install-extensions/);
       expect(msg).not.toMatch(/Snapshot failed/);
       expect(fs.existsSync(path.join(tmp, "dev3/snapshot.json"))).toBe(true);
     } finally {
-      [log, warn, err, exit].forEach((m) => m.mockRestore());
+      [log, warn, err].forEach((m) => m.mockRestore());
     }
   }, 60_000);
 });
@@ -213,11 +211,10 @@ describe("add-wolf on a single-wolf root", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const exit = vi.spyOn(process, "exit").mockImplementation((() => { throw new Error("exit"); }) as never);
     try {
-      await expect(sandboxCmd(["add-wolf", root, "librarian-dev"])).rejects.toThrow("exit");
-      expect(err.mock.calls.flat().join("\n")).toMatch(/single-wolf sandbox .*--shared/);
+      await expect(sandboxCmd(["add-wolf", root, "librarian-dev"])).rejects.toThrow(/single-wolf sandbox .*--shared/);
       expect(fs.existsSync(path.join(root, "dens"))).toBe(false);
     } finally {
-      [err, exit].forEach((m) => m.mockRestore());
+      [err].forEach((m) => m.mockRestore());
     }
   });
 });

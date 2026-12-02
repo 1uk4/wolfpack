@@ -16,6 +16,7 @@
 
 import { loadConfig, saveConfig, getHost } from "../config.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 import { deployAgent } from "../deployer.js";
 import { execSsh } from "../ssh-helper.js";
 import { remotePaths } from "../paths.js";
@@ -27,8 +28,7 @@ export async function hostRedeploy(name?: string, opts: { rotateKey?: boolean } 
 
   if (!hostName || !host) {
     console.error(c.red("No host specified and no default host set."));
-    console.error(c.dim("Usage: wolfpack host redeploy <name> [--rotate-key]"));
-    process.exit(1);
+    throw new CliError("failed", c.dim("Usage: wolfpack host redeploy <name> [--rotate-key]"));
   }
 
   const willRotate = opts.rotateKey === true || !host.apiKey;
@@ -38,8 +38,7 @@ export async function hostRedeploy(name?: string, opts: { rotateKey?: boolean } 
     await deployAgent(hostName, host, { rotateKey: opts.rotateKey }); // mutates host.apiKey only when rotating
   } catch (err) {
     console.error(c.red(`\n✗ Redeploy failed:`));
-    console.error(err instanceof Error ? err.message : String(err));
-    process.exit(1);
+    throw new CliError("failed", err instanceof Error ? err.message : String(err));
   }
 
   config.hosts[hostName] = host;

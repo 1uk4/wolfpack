@@ -56,9 +56,7 @@ describe("domain add/rm with a hub configured", () => {
 
   it("add: a hub failure leaves no local registry change and no folders", async () => {
     hubEnv(); vi.stubGlobal("fetch", respond(500, { error: "down" }));
-    const exit = vi.spyOn(process, "exit").mockImplementation((() => { throw new Error("exit"); }) as any);
-    await expect(domainCmd(["add", "newdom"], { yes: true } as any)).rejects.toThrow("exit");
-    exit.mockRestore();
+    await expect(domainCmd(["add", "newdom"], { yes: true } as any)).rejects.toThrow(/HTTP 500/);
     expect(loadRegistry().domains).toEqual({});
     expect(existsSync(join(kbBaseDir(loadConfig()), "domains"))).toBe(false);
   });

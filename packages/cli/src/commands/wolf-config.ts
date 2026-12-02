@@ -32,6 +32,7 @@ import {
 import { loadConfig, getHost, localWolfDir, savePackModels } from "../config.js";
 import { loadRegistry, listDomainNames } from "../domains.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 import { select, multiSelect, prompt } from "../prompts.js";
 import {
   AVAILABLE_EXTENSIONS,
@@ -66,13 +67,11 @@ function parseSets(sets: string[]): Record<string, unknown> {
   for (const kv of sets) {
     const eq = kv.indexOf("=");
     if (eq < 0) {
-      console.error(c.red(`Invalid format: ${kv} (expected key=value)`));
-      process.exit(1);
+      throw new CliError("failed", `Invalid format: ${kv} (expected key=value)`);
     }
     const key = kv.slice(0, eq);
     if (REMOVED_KEYS.includes(key) || key === "memory.model" || key === "memory.fastModel") {
-      console.error(c.red(`'${key}' is no longer a setting. Use models.<main|smart|fast>.model / .thinking and transport.`));
-      process.exit(1);
+      throw new CliError("failed", `'${key}' is no longer a setting. Use models.<main|smart|fast>.model / .thinking and transport.`);
     }
     let val: string | boolean | number | string[] = kv.slice(eq + 1);
     
@@ -150,8 +149,7 @@ export async function wolfConfig(
     }
   }
   
-  console.error(c.red(`Wolf not found locally or on default host: ${nameOrId}`));
-  process.exit(1);
+  throw new CliError("failed", `Wolf not found locally or on default host: ${nameOrId}`);
 }
 
 /** Local wolf config in ~/wolves/<name>/wolf.yaml */
@@ -164,8 +162,7 @@ async function configLocal(
 
   if (!fs.existsSync(yamlPath)) {
     console.error(c.red(`Local wolf not found: ${wolfDir}`));
-    console.error(c.dim("  (use --host <host> for remote wolves)"));
-    process.exit(1);
+    throw new CliError("failed", c.dim("  (use --host <host> for remote wolves)"));
   }
 
   const wolf = yamlParse(fs.readFileSync(yamlPath, "utf8")) as WolfYaml;
@@ -338,8 +335,7 @@ async function configRemote(
   const host = getHost(config, opts.host);
 
   if (!host) {
-    console.error(c.red("No host specified and no default host set."));
-    process.exit(1);
+    throw new CliError("failed", "No host specified and no default host set.");
   }
 
   const client = new AgentClient(host);
@@ -348,14 +344,12 @@ async function configRemote(
   try {
     status = (await client.wolfStatus(nameOrId)) as RemoteWolfStatus;
   } catch (err) {
-    console.error(c.red(`Failed to reach ${nameOrId}: ${err}`));
-    process.exit(1);
+    throw new CliError("failed", `Failed to reach ${nameOrId}: ${err}`);
   }
 
   const cfg = status.config;
   if (!cfg) {
-    console.error(c.red(`Agent did not return config for '${nameOrId}'.`));
-    process.exit(1);
+    throw new CliError("failed", `Agent did not return config for '${nameOrId}'.`);
   }
 
   // Scripted update
@@ -380,8 +374,7 @@ async function configRemote(
       console.log(c.green(`\u2713 Config updated`));
       console.log(c.dim(JSON.stringify(result.wolf, null, 2)));
     } catch (err) {
-      console.error(c.red(`Failed: ${err}`));
-      process.exit(1);
+      throw new CliError("failed", `Failed: ${err}`);
     }
     return;
   }
@@ -468,8 +461,7 @@ async function configRemote(
     }
     console.log(c.yellow(`  Run \`wolfpack sync ${nameOrId}\` to rebuild and deploy.`));
   } catch (err) {
-    console.error(c.red(`Failed: ${err}`));
-    process.exit(1);
+    throw new CliError("failed", `Failed: ${err}`);
   }
 }
 
@@ -561,8 +553,7 @@ async function wolfModelErrors(wolf: WolfModels, location: WolfLocation): Promis
 async function validateWolfModelsOrExit(wolf: WolfModels, location: WolfLocation): Promise<void> {
   const errors = await wolfModelErrors(wolf, location);
   if (errors.length === 0) return;
-  for (const e of errors) console.error(c.red(`✗ ${e}`));
-  process.exit(1);
+  for (const e of errors) throw new CliError("failed", `✗ ${e}`);
 }
 
 async function pickThinking(label: string, current: string | undefined, inheritLabel: string): Promise<string | undefined> {
@@ -676,14 +667,12 @@ async function configPack(opts: { set?: string[] }): Promise<void> {
     const updates = parseSets(opts.set);
     const other = Object.keys(updates).filter((k) => k !== "models");
     if (other.length) {
-      console.error(c.red(`Without a wolf, only models.* can be set (got: ${other.join(", ")}).`));
-      process.exit(1);
+      throw new CliError("failed", `Without a wolf, only models.* can be set (got: ${other.join(", ")}).`);
     }
     const next = deepMerge(current, updates.models) as PackModels;
     const errors = await packModelErrors(next);
     if (errors.length) {
-      for (const e of errors) console.error(c.red(`✗ ${e}`));
-      process.exit(1);
+      for (const e of errors) throw new CliError("failed", `✗ ${e}`);
     }
     savePackModels(next);
     console.log(c.green("✓ Updated pack models"));

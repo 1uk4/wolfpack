@@ -32,6 +32,7 @@ import { isLibrarianConfig, resolveExtensionDirs } from "../extensions.js";
 import { buildWolfdSyncBody } from "../wolfd-release.js";
 import { provisionKbEngine } from "../deployer.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 import { resolveLocalWolfModels, resolveRemoteWolfModels } from "../models.js";
 import { readEnvValue } from "./wolf-models.js";
 import { ingestUsageQuietly } from "./usage.js";
@@ -117,8 +118,7 @@ export async function wolfSync(
   }
 
   if (!name) {
-    console.error(c.red("Usage: wolfpack sync <wolf> [--host <h>] | --all"));
-    process.exit(1);
+    throw new CliError("failed", "Usage: wolfpack sync <wolf> [--host <h>] | --all");
   }
 
   // A local wolf (no --host) reconciles from config even when a default remote
@@ -129,8 +129,7 @@ export async function wolfSync(
   } else {
     const host = getHost(config, opts.host);
     if (!host) {
-      console.error(c.red(`'${name}' not found locally and no host specified.`));
-      process.exit(1);
+      throw new CliError("failed", `'${name}' not found locally and no host specified.`);
     }
 
     const hostName = opts.host ?? config.defaultHost!;
@@ -148,8 +147,7 @@ function syncLocal(config: CliConfig, name: string, resetKbBase = false): void {
   const dir = localWolfDir(config, name);
   const yamlPath = path.join(dir, "wolf.yaml");
   if (!fs.existsSync(yamlPath)) {
-    console.error(c.red(`Local wolf not found: ${name}`));
-    process.exit(1);
+    throw new CliError("failed", `Local wolf not found: ${name}`);
   }
   const wolf = yamlParse(fs.readFileSync(yamlPath, "utf8")) as {
     id: string; name: string; extensions?: string[];
@@ -197,8 +195,7 @@ async function syncWolfd(config: CliConfig, host: HostEntry, hostName: string, w
   if (models.transport === "subscription") {
     const token = readEnvValue(path.join(os.homedir(), ".wolfpack", ".env"), "CLAUDE_CODE_OAUTH_TOKEN");
     if (!token) {
-      console.error(c.red(`${cfg.name} is on transport: subscription, but ~/.wolfpack/.env has no CLAUDE_CODE_OAUTH_TOKEN.`));
-      process.exit(1);
+      throw new CliError("failed", `${cfg.name} is on transport: subscription, but ~/.wolfpack/.env has no CLAUDE_CODE_OAUTH_TOKEN.`);
     }
     env.CLAUDE_CODE_OAUTH_TOKEN = token;
   }
@@ -210,8 +207,7 @@ async function syncWolfd(config: CliConfig, host: HostEntry, hostName: string, w
     await new AgentClient(host).updateWolfBundle(wolf.id, body);
     console.log(c.green(`✓ Deployed wolfd release to ${cfg.name} — restarted`));
   } catch (err) {
-    console.error(c.red(`Sync failed: ${err instanceof Error ? err.message : err}`));
-    process.exit(1);
+    throw new CliError("failed", `Sync failed: ${err instanceof Error ? err.message : err}`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -226,8 +222,7 @@ async function syncPiDurable(
 ): Promise<void> {
   const cfg = wolf.config;
   if (!cfg) {
-    console.error(c.red(`Agent on ${hostName} did not return config for '${wolf.id}'.`));
-    process.exit(1);
+    throw new CliError("failed", `Agent on ${hostName} did not return config for '${wolf.id}'.`);
   }
 
   console.log(c.bold(`Syncing ${cfg.name} (pi-durable) on ${hostName}...`));
@@ -249,8 +244,7 @@ async function syncPiDurable(
     if (!token) {
       console.error(c.red(`${cfg.name} is on transport: subscription, but ~/.wolfpack/.env has no CLAUDE_CODE_OAUTH_TOKEN.`));
       console.error(c.dim("  Run `claude setup-token` and add CLAUDE_CODE_OAUTH_TOKEN=<token> to ~/.wolfpack/.env,"));
-      console.error(c.dim(`  or switch back: wolfpack config ${cfg.name} --set transport=api`));
-      process.exit(1);
+      throw new CliError("failed", c.dim(`  or switch back: wolfpack config ${cfg.name} --set transport=api`));
     }
     env.CLAUDE_CODE_OAUTH_TOKEN = token;
     console.log(c.dim("  Max:     memory + sweep and the main agent run on the subscription (Max); the API key is the fallback"));
@@ -306,7 +300,7 @@ async function syncPiDurable(
     console.error(c.red(`✗ The harness bundle fails its ${smoke.stage} check; nothing was uploaded, ${cfg.name} is untouched.`));
     for (const line of smoke.output.trim().split("\n").slice(-12)) console.error(c.dim(`    ${line}`));
     fs.rmSync(built.tmpDir, { recursive: true, force: true });
-    process.exit(1);
+    throw new CliError("failed", "harness bundle failed its smoke check; nothing was uploaded");
   }
   console.log(c.dim("  Smoke:   bundle loads and starts (ok)"));
 
@@ -347,8 +341,7 @@ async function syncPiDurable(
       ),
     );
   } catch (err) {
-    console.error(c.red(`Sync failed: ${err}`));
-    process.exit(1);
+    throw new CliError("failed", `Sync failed: ${err}`);
   } finally {
     fs.rmSync(built.tmpDir, { recursive: true, force: true });
   }
@@ -359,8 +352,7 @@ async function syncPiDurable(
   if (!verdict.ok) {
     console.error(c.red(`✗ ${cfg.name} is unhealthy after the sync: ${verdict.reason}`));
     if (verdict.rolledBack) console.error(c.yellow("  Restored the previous harness bundle and restarted. The sync did not take."));
-    else console.error(c.red(`  Could not roll back (${verdict.rollbackError}). Check the wolf: wolfpack logs ${cfg.name}`));
-    process.exit(1);
+    else throw new CliError("failed", `  Could not roll back (${verdict.rollbackError}). Check the wolf: wolfpack logs ${cfg.name}`);
   }
   console.log(c.green(`✓ ${cfg.name} is healthy after the restart`));
   // An agent without the route (older) keeps its rollback set unrotated, which is the safe side.
@@ -386,8 +378,7 @@ async function syncPiDurable(
         ownerId: cfg.telegram?.ownerId,
       });
     } catch (err) {
-      console.error(c.red(`KB engine provisioning failed: ${err}`));
-      process.exit(1);
+      throw new CliError("failed", `KB engine provisioning failed: ${err}`);
     }
   }
 }
@@ -406,14 +397,12 @@ async function syncOne(
   try {
     wolf = (await client.wolfStatus(nameOrId)) as RemoteWolf;
   } catch (err) {
-    console.error(c.red(`Could not read '${nameOrId}' on ${hostName}: ${err}`));
-    process.exit(1);
+    throw new CliError("failed", `Could not read '${nameOrId}' on ${hostName}: ${err}`);
   }
 
   const cfg = wolf.config;
   if (!cfg) {
-    console.error(c.red(`Agent on ${hostName} did not return config for '${nameOrId}'.`));
-    process.exit(1);
+    throw new CliError("failed", `Agent on ${hostName} did not return config for '${nameOrId}'.`);
   }
   
   // Report extension drift before syncing
@@ -436,7 +425,7 @@ async function syncOne(
         "Only pi-durable and wolfd wolves sync; the terminal pi runtime was removed.",
     ),
   );
-  process.exit(1);
+  throw new CliError("failed", "runtime is not supported for sync");
 }
 
 /** Sync every wolf on every registered host. */
@@ -504,8 +493,7 @@ function resolveModelsOrExit(resolve: () => ModelTable): ModelTable {
     table = resolve();
   } catch (err) {
     if (err instanceof ModelConfigError) {
-      console.error(c.red(err.message));
-      process.exit(1);
+      throw new CliError("failed", err.message);
     }
     throw err;
   }

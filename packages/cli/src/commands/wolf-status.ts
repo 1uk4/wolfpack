@@ -9,6 +9,7 @@ import { stampExtension } from "../bundle.js";
 import { loadConfig } from "../config.js";
 import { checkModelDrift } from "../model-drift.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 
 export async function wolfStatus(
   nameOrId: string,
@@ -68,7 +69,6 @@ export async function wolfStatus(
     }
     if (s.error) console.log(`  Error:    ${c.red(s.error)}`);
   } catch (err) {
-    console.error(c.red(`Failed: ${err instanceof Error ? err.message : err}`));
-    process.exit(1);
+    throw new CliError("failed", `Failed: ${err instanceof Error ? err.message : err}`);
   }
 }

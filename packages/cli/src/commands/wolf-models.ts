@@ -28,6 +28,7 @@ import { bundledAgentsDir } from "@wolfpack/agents";
 import { extensionsDir } from "../extensions.js";
 import { resolveLocalWolfModels, resolveRemoteWolfModels } from "../models.js";
 import { c, table as renderTable } from "../render.js";
+import { CliError } from "../cli/errors.js";
 
 // ── Rows ─────────────────────────────────────────────────────────────────────
 
@@ -239,7 +240,7 @@ export async function wolfModels(
     }
     console.log("");
   }
-  if (results.some((r) => !r.ok)) process.exitCode = 1;
+  if (results.some((r) => !r.ok)) throw new CliError("failed", "one or more wolves failed");
 }
 
 function indent(text: string, prefix: string): string {

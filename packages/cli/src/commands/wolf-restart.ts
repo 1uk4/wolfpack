@@ -7,6 +7,7 @@
 
 import { resolveBackend } from "../backend/index.js";
 import { c } from "../render.js";
+import { CliError } from "../cli/errors.js";
 
 export async function wolfRestart(
   nameOrId: string,
@@ -18,7 +19,6 @@ export async function wolfRestart(
     await backend.restart(nameOrId);
     console.log(c.green(`✓ ${nameOrId} restarted`));
   } catch (err) {
-    console.error(c.red(`${err instanceof Error ? err.message : err}`));
-    process.exit(1);
+    throw new CliError("failed", `${err instanceof Error ? err.message : err}`);
   }
 }

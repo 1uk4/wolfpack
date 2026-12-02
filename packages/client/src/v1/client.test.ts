@@ -231,6 +231,34 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(JSON.parse(s.sent[0]!.body!)).toEqual({ candidates: [{ title: "hello world", body: "hello world", domain: "d" }] });
   });
 
+  it("kb.search posts to the hub; kb.nearest answers its hits with source hub and never touches the mirror", async () => {
+    const hit = { id: "e1", workspace: "w", title: "T", summary: "S", score: 0.8 };
+    const s = stub(200, { hits: [hit], source: "hub" });
+    const mirror = () => { throw new Error("mirror must not run"); };
+    const c = createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: s.fetch, mirror });
+    expect(await c.kb.nearest({ body: { query: "q", workspace: "w" } })).toEqual({ hits: [hit], source: "hub" });
+    expect(s.sent[0]!.url).toBe("http://hub/v1/kb/search");
+    expect(JSON.parse(s.sent[0]!.body!)).toEqual({ query: "q", workspace: "w" });
+  });
+
+  it("kb.nearest falls back to the mirror when the hub is unreachable or 5xx, but not on 403 or 400", async () => {
+    const mirrorHit = { id: "m1", workspace: "w", title: "M", summary: "", score: 0.4 };
+    const mirror = () => [mirrorHit];
+    const body = { body: { query: "q" } };
+    const refused = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
+    const down = createV1Client({ baseUrl: "http://hub/", fetch: refused, mirror });
+    expect(await down.kb.nearest(body)).toEqual({ hits: [mirrorHit], source: "mirror" });
+    const five = createV1Client({ baseUrl: "http://hub/", fetch: stub(503, { code: "engine_error", message: "x", retryable: true }).fetch, mirror });
+    expect((await five.kb.nearest(body)).source).toBe("mirror");
+    const slow = ((_u: unknown, init?: RequestInit) => new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch;
+    const timeout = createV1Client({ baseUrl: "http://hub/", fetch: slow, mirror, requestTimeoutMs: 20 });
+    expect((await timeout.kb.nearest(body)).source).toBe("mirror");
+    const forbidden = createV1Client({ baseUrl: "http://hub/", fetch: stub(403, { code: "forbidden", message: "no", retryable: false }).fetch, mirror });
+    await expect(forbidden.kb.nearest(body)).rejects.toMatchObject({ status: 403 });
+    const bad = createV1Client({ baseUrl: "http://hub/", fetch: stub(400, { code: "invalid_request", message: "no", retryable: false }).fetch, mirror });
+    await expect(bad.kb.nearest(body)).rejects.toMatchObject({ status: 400 });
+  });
+
   it("kb domains come from the registry; one domain is looked up by its name", async () => {
     const list = stub(200, { domains: [{ name: "wolfpack", label: "W" }, { name: "personal" }] });
     expect(await make(list).kb.listDomains()).toEqual({ items: [{ id: "wolfpack", name: "wolfpack" }, { id: "personal", name: "personal" }], next: null });

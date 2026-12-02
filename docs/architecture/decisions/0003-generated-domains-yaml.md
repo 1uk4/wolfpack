@@ -9,7 +9,7 @@ Status: accepted (owner decision, work-wolfpack-t7rDE3p, feature F5). Amends [03
 ## Decision
 
 1. `domains.yaml` stays, as a generated artifact. hubd renders `<kbBase>/domains.yaml` from `pack.workspaces` at every start and after every pack write, in the `domains:` format the readers already parse (label, description, created, color), behind the header `# generated from pack.yaml — do not edit`. Nothing else writes it.
-2. The `~/.wolfpack/domains.yaml` fallback in `resolveDomainsFile` is removed. `WOLFPACK_DOMAINS_FILE` and `<kbBase>/domains.yaml` remain.
+2. The `~/.wolfpack/domains.yaml` fallback in `resolveDomainsFile` stays, read-only, for label and subscription readers until F12. A hub KB mirror (the Mac's workerd mirror) carries no top-level `domains.yaml`, so machines without a hub `kbBase` still resolve their domain list through it. Order: `WOLFPACK_DOMAINS_FILE`, `<kbBase>/domains.yaml`, then `~/.wolfpack/domains.yaml`. The sweep gate (`resolveGateDomainsFile`) never used the fallback and still does not. F12 removes the fallback when machine readers fetch `GET /v1/pack`.
 3. The file is removed when machine readers fetch `GET /v1/pack` (F12) and the cutover step F18 deletes `domains.yaml` together with `registry.json`.
 4. `registry.json` is imported once into `pack.yaml` (`importRegistryToPack`) and never written again. It stays on disk until F18.
 5. A wolf's `workspace` path is machine-local and is not in the pack. Until `local.yaml` has readers (F5-4) hubd keeps it in `pack/wolf-cwd.json`.

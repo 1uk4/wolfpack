@@ -1,0 +1,263 @@
+/**
+ * The strict /v1 route table (design 06 §3 resource map). Additive: the hub, SDK and CLI keep `ROUTES` in ../routes.ts
+ * until F18 moves them here. One entry per method+path.
+ *
+ * Rules:
+ * - `/v1` everywhere except `/healthz`; pairing is `/v1/pair`. Auth-exempt is derived from `isAuthExempt` (headers.ts).
+ * - No route accepts unknown fields: every top-level request and response object is strict. Existing protocol schemas
+ *   are re-used and made strict at the top level only; nested objects of those schemas keep their own strictness
+ *   (F18 tightens them while moving each route).
+ * - List routes return `pageSchema(item)` and take `PageQuerySchema`.
+ * - `shape: "existing"` = built from a schema that exists in protocol today; `"minimal"` = no schema existed, a minimal
+ *   strict one is defined here (owner of the real shape named in `note`).
+ * - Path params are derived from the path (`:id` -> string).
+ */
+import { z } from "zod";
+import { V1_ERROR_STATUS, type V1ErrorCode } from "./errors.js";
+import { isAuthExempt } from "./headers.js";
+import { PageQuerySchema, pageSchema } from "./pagination.js";
+import { EventsQuerySchema } from "./events.js";
+import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
+import {
+  AbortRequestSchema, AnswerCardRequestSchema, AttachmentSchema, CloseThreadResponseSchema, CompactAckSchema, CompactBodySchema,
+  ConsolidateResponseSchema, CreateThreadBodyVariantsSchema, GraduationConfirmBodySchema, GraduationPreviewSchema, GraduationStatusSchema,
+  KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
+  PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
+  ThreadSettingsPatchSchema, ThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
+} from "../schemas.js";
+import { ApprovalListResponseSchema, ApprovalResponseSchema } from "../work-approvals.js";
+import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../pairing.js";
+import { HubSettingsSchema } from "../hub-settings.js";
+import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
+import { PresenceSnapshotSchema } from "../activity.js";
+import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
+import { PutWolfSettingsBodySchema, RestartResponseSchema, WolfSettingsViewSchema } from "../wolf-settings.js";
+import { RetireWolfResponseSchema } from "../registry.js";
+import { MachineKeyAckBodySchema } from "../inventory.js";
+import { RebuildPreviewRequestSchema, RebuildPreviewResponseSchema } from "../kb-rebuild.js";
+import {
+  CreateWorkRequestSchema, DeleteWorkResponseSchema, PatchWorkOpSchema, WorkItemResponseSchema, WorkWriteItemSchema,
+} from "../work-writes.js";
+import { BatchPatchRequestSchema } from "./batch.js";
+
+export type V1HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+export interface V1Route {
+  method: V1HttpMethod;
+  path: string;
+  authExempt: boolean;
+  /** Permission ref for work routes, from WORK_ROUTE_PERMISSIONS (permissions.ts). */
+  permission?: WorkPermission;
+  params: z.ZodType;
+  query?: z.ZodType;
+  body?: z.ZodType;
+  /** JSON response; null for a stream route (`stream`). */
+  response: z.ZodType | null;
+  stream?: "sse";
+  /** Every code this route can return. Built from the shape: auth, version gate, body, :id and the extras given. */
+  errors: readonly V1ErrorCode[];
+  shape: "existing" | "minimal";
+  note?: string;
+}
+
+/** Top-level strict: an object schema rejects unknown keys; other schema kinds pass through unchanged. */
+function strict<T extends z.ZodType>(s: T): T {
+  if (s instanceof z.ZodObject) return s.strict() as unknown as T;
+  const def = (s as unknown as { _zod: { def: { type: string; discriminator?: string; options?: z.ZodType[] } } })._zod.def;
+  if (def.type === "union" && def.discriminator && def.options) {
+    return z.discriminatedUnion(def.discriminator, def.options.map(strict) as unknown as [z.ZodObject, ...z.ZodObject[]]) as unknown as T;
+  }
+  return s;
+}
+
+/** CreateThreadRequestSchema is an intersection (wolf + variants), which cannot be made strict side by side: fold wolf into each variant. */
+const CreateThreadBody = z.discriminatedUnion(
+  "kind",
+  CreateThreadBodyVariantsSchema.options.map((o) => o.extend({ wolf: z.string() }).strict()) as unknown as [z.ZodObject, ...z.ZodObject[]],
+);
+
+const Id = z.string().min(1);
+/** Minimal strict object, for shapes no protocol schema defines yet. */
+const obj = <S extends z.ZodRawShape>(shape: S) => z.strictObject(shape);
+const Ok = obj({ ok: z.literal(true) });
+/** A bag whose content another feature owns (pack file, shape, settings value). Strict at the top, open inside by necessity. */
+const Bag = z.record(z.string(), z.unknown());
+const Rev = obj({ revision: Id });
+const ListQ = PageQuerySchema;
+const Items = <T extends z.ZodTypeAny>(item: T) => pageSchema(item);
+const NameRef = obj({ id: Id, name: z.string().optional() });
+
+function paramsOf(path: string): z.ZodType {
+  const names = [...path.matchAll(/:([A-Za-z]+)/g)].map((m) => m[1]!);
+  return z.strictObject(Object.fromEntries(names.map((n) => [n, Id])));
+}
+
+interface Def {
+  query?: z.ZodType;
+  body?: z.ZodType;
+  response?: z.ZodType | null;
+  stream?: "sse";
+  extra?: V1ErrorCode[];
+  minimal?: boolean;
+  note?: string;
+}
+
+function r(method: V1HttpMethod, path: string, d: Def = {}): V1Route {
+  const authExempt = isAuthExempt(path);
+  const errors = new Set<V1ErrorCode>(["version_mismatch", "rate_limited"]);
+  if (!authExempt) errors.add("unauthenticated").add("forbidden");
+  if (d.body || d.query) errors.add("invalid_request");
+  if (path.includes(":")) errors.add("not_found");
+  if (method !== "GET" && path.startsWith("/v1/work")) errors.add("precondition_failed");
+  for (const e of d.extra ?? []) errors.add(e);
+  const key = `${method} ${path}`;
+  const perm = (WORK_ROUTE_PERMISSIONS as Record<string, { permission: WorkPermission }>)[key]?.permission;
+  return {
+    method,
+    path,
+    authExempt,
+    ...(perm ? { permission: perm } : {}),
+    params: paramsOf(path),
+    ...(d.query ? { query: strict(d.query) } : {}),
+    ...(d.body ? { body: strict(d.body) } : {}),
+    response: d.response === null ? null : strict(d.response ?? Ok),
+    ...(d.stream ? { stream: d.stream } : {}),
+    errors: [...errors],
+    shape: d.minimal || d.response === undefined ? "minimal" : "existing",
+    ...(d.note ? { note: d.note } : {}),
+  };
+}
+
+const idem = ["idempotency_mismatch"] as const;
+const WRITE_EXTRA = [...idem, "conflict"] as V1ErrorCode[];
+const machineErrs = ["machine_offline", "machine_timeout"] as V1ErrorCode[];
+
+export const V1_ROUTES: readonly V1Route[] = [
+  r("GET", "/healthz", { response: obj({ ok: z.literal(true), version: z.string().optional() }), minimal: true }),
+
+  // Pack (F5)
+  r("GET", "/v1/pack", { response: obj({ revision: Id, pack: Bag }), minimal: true, note: "F5 owns the pack.yaml shape." }),
+  r("PUT", "/v1/pack", { body: obj({ pack: Bag }), response: Rev, minimal: true, extra: ["precondition_failed", ...idem] }),
+  r("PATCH", "/v1/pack", { body: obj({ patch: Bag }), response: Rev, minimal: true, extra: ["precondition_failed", ...idem] }),
+
+  // Machines
+  r("GET", "/v1/machines", { query: ListQ, response: Items(NameRef), minimal: true, note: "F5 owns the machine view." }),
+  r("POST", "/v1/machines", { body: obj({ name: Id }), response: NameRef, minimal: true, extra: WRITE_EXTRA }),
+  r("GET", "/v1/machines/:id", { response: NameRef, minimal: true }),
+  r("PATCH", "/v1/machines/:id", { body: obj({ name: Id.optional(), roles: z.array(z.string()).optional(), channel: z.string().optional() }), response: NameRef, minimal: true, extra: ["precondition_failed"] }),
+  r("DELETE", "/v1/machines/:id", { response: Ok, minimal: true }),
+  r("POST", "/v1/machines/:id/commands", { body: obj({ command: Id, args: Bag.optional() }), response: obj({ commandId: Id }), minimal: true, extra: [...machineErrs, ...idem] }),
+  r("GET", "/v1/machines/:id/keys", { response: obj({ keys: z.array(obj({ name: Id, set: z.boolean() })) }), minimal: true }),
+  r("POST", "/v1/machines/:id/key/ack", { body: MachineKeyAckBodySchema, response: Ok }),
+
+  // Wolves
+  r("GET", "/v1/wolves", { query: ListQ, response: Items(NameRef), minimal: true }),
+  r("POST", "/v1/wolves", { body: obj({ name: Id, machine: Id }), response: NameRef, minimal: true, extra: WRITE_EXTRA }),
+  r("GET", "/v1/wolves/:name", { response: WolfSettingsViewSchema }),
+  r("PATCH", "/v1/wolves/:name", { body: PutWolfSettingsBodySchema, response: WolfSettingsViewSchema, extra: ["precondition_failed"] }),
+  r("POST", "/v1/wolves/:name/retire", { response: RetireWolfResponseSchema }),
+  r("POST", "/v1/wolves/:name/restart", { response: RestartResponseSchema, extra: machineErrs }),
+  r("GET", "/v1/wolves/:name/prompts", { response: ListPromptsResponseSchema, extra: machineErrs }),
+  r("PUT", "/v1/wolves/:name/prompts", { body: PutPromptBodySchema, response: PromptViewSchema, extra: machineErrs }),
+
+  // Workspaces
+  r("GET", "/v1/workspaces", { query: ListQ, response: Items(NameRef), minimal: true, note: "F6 owns the workspace view." }),
+  r("GET", "/v1/workspaces/:id", { response: NameRef, minimal: true }),
+  r("PATCH", "/v1/workspaces/:id", { body: obj({ settings: Bag }), response: NameRef, minimal: true, extra: ["precondition_failed"] }),
+  r("PUT", "/v1/workspaces/:id/shape", { body: obj({ shape: Bag }), response: Rev, minimal: true, extra: ["precondition_failed"] }),
+
+  // Work (permissions come from WORK_ROUTE_PERMISSIONS)
+  r("GET", "/v1/work", { query: PageQuerySchema.extend({ workspace: Id.optional(), stage: z.string().optional(), assignee: z.string().optional(), partOf: z.string().optional() }), response: Items(WorkListItemSchema), extra: ["not_found"] }),
+  r("POST", "/v1/work", { body: z.union([CreateWorkRequestSchema.strict(), z.array(CreateWorkRequestSchema.strict()).min(1)]), response: WorkItemResponseSchema, extra: WRITE_EXTRA }),
+  r("PATCH", "/v1/work", { body: BatchPatchRequestSchema, response: obj({ items: z.array(WorkWriteItemSchema.strict()) }), minimal: true, extra: ["precondition_failed", "gate_required", ...idem] }),
+  r("GET", "/v1/work/:id", { response: WorkItemResponseSchema }),
+  r("PATCH", "/v1/work/:id", { body: PatchWorkOpSchema, response: WorkItemResponseSchema, extra: ["gate_required", "not_ready", "conflict"], note: "One op per item; If-Match is a header. Cross-item batches use PATCH /v1/work." }),
+  r("DELETE", "/v1/work/:id", { response: DeleteWorkResponseSchema, extra: ["gate_required"] }),
+  r("GET", "/v1/work/:id/record", { query: ListQ, response: WorkRecordResponseSchema }),
+  r("POST", "/v1/work/:id/record", { body: obj({ lines: z.array(obj({ kind: z.enum(["decision", "change", "finding", "problem"]), text: Id })).min(1) }), response: Ok, extra: ["conflict", ...idem], minimal: true }),
+  r("PUT", "/v1/work/:id/hold", { response: WorkItemResponseSchema, extra: ["assignee_busy", "not_ready", "gate_required"] }),
+  r("DELETE", "/v1/work/:id/hold", { response: WorkItemResponseSchema }),
+  r("POST", "/v1/work/:id/graduation", { response: GraduationPreviewSchema, extra: ["gate_required", "not_ready", ...machineErrs] }),
+  r("GET", "/v1/work/:id/graduation", { response: GraduationStatusSchema }),
+  r("POST", "/v1/work/:id/graduation/confirm", { body: GraduationConfirmBodySchema, response: GraduationStatusSchema, extra: ["not_ready", "conflict"] }),
+  r("GET", "/v1/work/requests", { query: ListQ, response: ApprovalListResponseSchema }),
+  r("POST", "/v1/work/requests/:rid/approve", { response: ApprovalResponseSchema, extra: ["conflict"] }),
+  r("POST", "/v1/work/requests/:rid/reject", { body: obj({ reason: z.string().optional() }), response: ApprovalResponseSchema, extra: ["conflict"], minimal: true }),
+
+  // Threads (M: the hub resolves the machine)
+  r("GET", "/v1/threads", { query: PageQuerySchema.extend({ wolf: z.string().optional() }), response: Items(ThreadSummarySchema), extra: machineErrs }),
+  r("POST", "/v1/threads", { body: CreateThreadBody, response: ThreadSummarySchema, extra: [...machineErrs, ...idem] }),
+  r("GET", "/v1/threads/:id", { response: ThreadSummarySchema, extra: machineErrs }),
+  r("PATCH", "/v1/threads/:id", { body: ThreadSettingsPatchSchema.extend({ closed: z.boolean().optional() }), response: ThreadSummarySchema, extra: [...machineErrs, "thread_closed"], note: "Settings, close (closed:true) and reopen (closed:false)." }),
+  r("DELETE", "/v1/threads/:id", { response: RemoveThreadResponseSchema, extra: machineErrs }),
+  r("GET", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true }),
+  r("PUT", "/v1/threads/:id/focus", { body: obj({ workspace: Id, itemId: Id }), response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: ["thread_closed"] }),
+  r("DELETE", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true }),
+  r("POST", "/v1/threads/:id/compact", { body: CompactBodySchema, response: CompactAckSchema, extra: [...machineErrs, "busy"] }),
+  r("POST", "/v1/threads/:id/abort", { body: AbortRequestSchema.omit({ threadId: true }), response: Ok, extra: machineErrs, minimal: true }),
+  r("POST", "/v1/threads/:id/submit", { body: SubmitRequestSchema, response: SubmitAckSchema, extra: [...machineErrs, "busy", "thread_closed", ...idem] }),
+  r("POST", "/v1/threads/:id/cards/:callId/answer", { body: AnswerCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: [...machineErrs, ...idem], minimal: true }),
+  r("POST", "/v1/threads/:id/cards/:callId/skip", { body: SkipCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: machineErrs, minimal: true }),
+  r("GET", "/v1/threads/:id/stream", { response: null, stream: "sse", extra: machineErrs, note: "Resume is the machine's job; the hub passes Last-Event-ID through (06 §1)." }),
+  r("GET", "/v1/threads/:id/children", { query: ListQ, response: Items(ThreadSummarySchema), extra: machineErrs }),
+  r("POST", "/v1/attachments", { body: obj({ name: Id, mime: Id, dataBase64: Id }), response: AttachmentSchema, minimal: true, extra: idem as unknown as V1ErrorCode[] }),
+  r("GET", "/v1/attachments/:id", { response: AttachmentSchema, minimal: true, note: "Bytes route; the response schema is the metadata, bytes are served as the body." }),
+
+  // Presence
+  r("GET", "/v1/presence", { response: PresenceSnapshotSchema }),
+  r("PUT", "/v1/presence/consoles/:id", { body: obj({ focus: obj({ threadId: Id.nullable() }).optional() }), response: Ok, minimal: true }),
+
+  // KB
+  r("GET", "/v1/kb/entries/:id", { response: KbEntryDetailSchema }),
+  r("GET", "/v1/kb/graph", { query: obj({ domain: z.string().optional() }), response: KbGraphSchema }),
+  r("GET", "/v1/kb/commits", { query: PageQuerySchema.extend({ domain: z.string().optional() }), response: Items(obj({ commit: Id, at: z.string(), message: z.string() })), minimal: true }),
+  r("POST", "/v1/kb/match", { body: obj({ text: Id, domain: z.string().optional() }), response: obj({ matches: z.array(obj({ id: Id, score: z.number() })) }), minimal: true }),
+  r("GET", "/v1/kb/activity", { query: PageQuerySchema.extend({ domain: z.string().optional() }), response: KbActivityResponseSchema }),
+  r("GET", "/v1/kb/domains", { query: ListQ, response: Items(NameRef), minimal: true }),
+  r("GET", "/v1/kb/domains/:d", { response: NameRef, minimal: true, note: "'domains/*' in 06 §3 is the KB store only; F8 lists the sub-routes." }),
+  r("POST", "/v1/kb/admin/rebuild", { body: RebuildPreviewRequestSchema, response: RebuildPreviewResponseSchema, extra: ["conflict", "gate_required"] }),
+
+  // Memory
+  r("POST", "/v1/contributions", { body: obj({ workspace: Id, kind: Id, text: Id }), response: obj({ id: Id }), minimal: true, extra: [...idem, "conflict"], note: "F9 owns the typed contribution schema." }),
+  r("GET", "/v1/contributions", { query: PageQuerySchema.extend({ workspace: z.string().optional() }), response: Items(obj({ id: Id, workspace: Id })), minimal: true }),
+  r("GET", "/v1/wolves/:name/memory/status", { response: MemoryStatusSchema, extra: machineErrs }),
+  r("GET", "/v1/wolves/:name/memory/topics", { query: ListQ, response: MemoryTopicsSchema, extra: machineErrs }),
+  r("GET", "/v1/wolves/:name/memory/observations", { query: ListQ, response: MemoryObservationsSchema, extra: machineErrs }),
+  r("POST", "/v1/wolves/:name/memory/consolidate", { response: ConsolidateResponseSchema, extra: [...machineErrs, "busy"] }),
+  r("POST", "/v1/wolves/:name/memory/promote", { body: PromoteBodySchema, response: PromoteResponseSchema, extra: [...machineErrs, "busy"] }),
+
+  // Usage
+  r("GET", "/v1/usage", { query: PageQuerySchema.extend({ from: z.string().optional(), to: z.string().optional(), wolf: z.string().optional() }), response: Items(obj({ at: z.string(), wolf: Id, model: Id, tokens: z.number() })), minimal: true, note: "F10 owns the usage shapes." }),
+  r("GET", "/v1/usage/stats", { query: obj({ from: z.string().optional(), to: z.string().optional() }), response: obj({ totals: Bag }), minimal: true }),
+  r("POST", "/v1/usage", { body: obj({ wolf: Id, model: Id, tokens: z.number() }), response: Ok, minimal: true, extra: [...idem] }),
+
+  // Events
+  r("GET", "/v1/events", { query: EventsQuerySchema, response: null, stream: "sse", note: "Last-Event-ID resume; `stream.resync` when the cursor is stale (events.ts)." }),
+
+  // Settings
+  r("GET", "/v1/settings", { response: HubSettingsSchema }),
+  r("PATCH", "/v1/settings", { body: HubSettingsSchema.partial(), response: HubSettingsSchema, extra: ["precondition_failed"] }),
+  r("GET", "/v1/prefs/:key", { response: PrefResponseSchema }),
+  r("PUT", "/v1/prefs/:key", { body: PrefBodySchema, response: PrefResponseSchema }),
+
+  // Updates
+  r("GET", "/v1/updates", { response: obj({ channel: Id, components: z.array(obj({ name: Id, current: Id, available: Id.nullable() })) }), minimal: true, note: "UpdateState lives in update-state.ts; F12 picks the wire view." }),
+
+  // Identity
+  r("POST", "/v1/pair", { body: PairRequestSchema, response: PairResponseSchema, extra: ["unauthenticated"] }),
+  r("GET", "/v1/tokens", { query: ListQ, response: Items(DeviceSchema) }),
+  r("DELETE", "/v1/tokens/:id", { response: RevokeDeviceResponseSchema }),
+  r("POST", "/v1/tokens/pairing-codes", { body: MintPairingCodeRequestSchema, response: MintPairingCodeResponseSchema }),
+
+  // EXTENSION POINT (F3): hub maintenance routes (export, import, rebuild status, health, ledger). F3's decision record
+  // does not exist yet. Add its routes here as `r(...)` entries and extend the covered set in routes.test.ts.
+];
+
+export const V1_ROUTE_KEYS = V1_ROUTES.map((x) => `${x.method} ${x.path}`);
+
+export function findV1Route(method: string, path: string): V1Route | undefined {
+  return V1_ROUTES.find((x) => x.method === method && x.path === path);
+}
+
+/** Error status for a route code, for response-conformance checks. */
+export const routeErrorStatuses = (route: V1Route): number[] => route.errors.map((c) => V1_ERROR_STATUS[c]);

@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { V1_ROUTES, V1_ROUTE_KEYS } from "./routes.js";
+import { WORK_ROUTE_PERMISSIONS } from "./permissions.js";
+
+// Hand-listed from design 06 §3 (resource map), one line per system. Independent of the table.
+const EXPECTED = [
+  "GET /healthz",
+  // Pack
+  "GET /v1/pack", "PUT /v1/pack", "PATCH /v1/pack",
+  // Machines
+  "GET /v1/machines", "POST /v1/machines", "GET /v1/machines/:id", "PATCH /v1/machines/:id", "DELETE /v1/machines/:id",
+  "POST /v1/machines/:id/commands", "GET /v1/machines/:id/keys", "POST /v1/machines/:id/key/ack",
+  // Wolves
+  "GET /v1/wolves", "POST /v1/wolves", "GET /v1/wolves/:name", "PATCH /v1/wolves/:name", "POST /v1/wolves/:name/retire",
+  "POST /v1/wolves/:name/restart", "GET /v1/wolves/:name/prompts", "PUT /v1/wolves/:name/prompts",
+  // Workspaces
+  "GET /v1/workspaces", "GET /v1/workspaces/:id", "PATCH /v1/workspaces/:id", "PUT /v1/workspaces/:id/shape",
+  // Work
+  "GET /v1/work", "POST /v1/work", "PATCH /v1/work", "GET /v1/work/:id", "PATCH /v1/work/:id", "DELETE /v1/work/:id",
+  "GET /v1/work/:id/record", "POST /v1/work/:id/record", "PUT /v1/work/:id/hold", "DELETE /v1/work/:id/hold",
+  "POST /v1/work/:id/graduation", "GET /v1/work/:id/graduation", "POST /v1/work/:id/graduation/confirm",
+  "GET /v1/work/requests", "POST /v1/work/requests/:rid/approve", "POST /v1/work/requests/:rid/reject",
+  // Threads
+  "GET /v1/threads", "POST /v1/threads", "GET /v1/threads/:id", "PATCH /v1/threads/:id", "DELETE /v1/threads/:id",
+  "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "DELETE /v1/threads/:id/focus", "POST /v1/threads/:id/compact",
+  "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer",
+  "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/stream", "GET /v1/threads/:id/children",
+  "POST /v1/attachments", "GET /v1/attachments/:id",
+  // Presence
+  "GET /v1/presence", "PUT /v1/presence/consoles/:id",
+  // KB
+  "GET /v1/kb/entries/:id", "GET /v1/kb/graph", "GET /v1/kb/commits", "POST /v1/kb/match", "GET /v1/kb/activity",
+  "GET /v1/kb/domains", "GET /v1/kb/domains/:d", "POST /v1/kb/admin/rebuild",
+  // Memory
+  "POST /v1/contributions", "GET /v1/contributions", "GET /v1/wolves/:name/memory/status", "GET /v1/wolves/:name/memory/topics",
+  "GET /v1/wolves/:name/memory/observations", "POST /v1/wolves/:name/memory/consolidate", "POST /v1/wolves/:name/memory/promote",
+  // Usage, events, settings, updates
+  "GET /v1/usage", "GET /v1/usage/stats", "POST /v1/usage", "GET /v1/events",
+  "GET /v1/settings", "PATCH /v1/settings", "GET /v1/prefs/:key", "PUT /v1/prefs/:key", "GET /v1/updates",
+  // Identity
+  "POST /v1/pair", "GET /v1/tokens", "DELETE /v1/tokens/:id", "POST /v1/tokens/pairing-codes",
+];
+
+/** True when no unknown key can pass: every object reachable at the top (through unions and intersections) is strict. */
+function strictTop(s: z.ZodType): boolean {
+  const def = (s as unknown as { _zod: { def: Record<string, unknown> & { type: string } } })._zod.def;
+  switch (def.type) {
+    case "object": return (def.catchall as { _zod: { def: { type: string } } } | undefined)?._zod.def.type === "never";
+    case "union": return (def.options as z.ZodType[]).every(strictTop);
+    case "intersection": return strictTop(def.left as z.ZodType) && strictTop(def.right as z.ZodType);
+    case "pipe": return strictTop(def.in as z.ZodType);
+    default: return true; // arrays, records, primitives
+  }
+}
+
+describe("v1 route table", () => {
+  it("covers exactly the 06 §3 map, with no duplicate method and path", () => {
+    expect([...V1_ROUTE_KEYS].sort()).toEqual([...EXPECTED].sort());
+    expect(new Set(V1_ROUTE_KEYS).size).toBe(V1_ROUTE_KEYS.length);
+  });
+
+  it("puts everything under /v1 except /healthz, and exempts only /healthz and /v1/pair from auth", () => {
+    for (const r of V1_ROUTES) expect(r.path === "/healthz" || r.path.startsWith("/v1/")).toBe(true);
+    expect(V1_ROUTES.filter((r) => r.authExempt).map((r) => r.path).sort()).toEqual(["/healthz", "/v1/pair"]);
+    expect(V1_ROUTES.find((r) => r.path === "/v1/pair")!.errors).not.toContain("forbidden");
+  });
+
+  it("accepts no unknown fields in any params, query, body or response", () => {
+    const bad = V1_ROUTES.flatMap((r) =>
+      ([["params", r.params], ["query", r.query], ["body", r.body], ["response", r.response]] as const)
+        .filter(([, s]) => s && !strictTop(s))
+        .map(([w]) => `${r.method} ${r.path} ${w}`),
+    );
+    expect(bad).toEqual([]);
+  });
+
+  it("pages every collection route and takes its limit and cursor", () => {
+    const page = (r: (typeof V1_ROUTES)[number]) => r.response!.safeParse({ items: [], next: null }).success;
+    for (const key of ["GET /v1/work", "GET /v1/threads", "GET /v1/machines", "GET /v1/wolves", "GET /v1/tokens", "GET /v1/usage"]) {
+      const r = V1_ROUTES.find((x) => `${x.method} ${x.path}` === key)!;
+      expect(page(r)).toBe(true);
+      expect(r.query!.safeParse({ limit: 501 }).success).toBe(false);
+    }
+  });
+
+  it("gives every work route its permission and no other route one", () => {
+    for (const r of V1_ROUTES) {
+      const key = `${r.method} ${r.path}`;
+      expect(r.permission).toBe((WORK_ROUTE_PERMISSIONS as Record<string, { permission: string }>)[key]?.permission);
+    }
+    expect(V1_ROUTES.filter((r) => r.permission).length).toBe(Object.keys(WORK_ROUTE_PERMISSIONS).length);
+  });
+});

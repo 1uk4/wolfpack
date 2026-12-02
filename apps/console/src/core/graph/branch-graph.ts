@@ -4,6 +4,7 @@
  * are the others. Pure; src/server/thread/branch-graph.ts feeds it from read-only git.
  */
 import { findWorkId, workIdDomain } from "../work/work-id-link.ts";
+import { isCompleteStage } from "../work/stage-phase.ts";
 
 /** One `git log` row (newest first). */
 export interface RawCommit {
@@ -253,8 +254,6 @@ export interface ShipSubject {
 	partOf?: string | null;
 }
 
-const COMPLETE = new Set(["shipped", "live", "archived"]);
-
 /**
  * The fallback landed rings, for landings the reflog has no entry for (older than it, or on a clone without it): at the
  * work item's ship date, which is day-only. Feature thread: the feature's child
@@ -264,7 +263,7 @@ export function shipMoments(subjects: ShipSubject[], ctx: { feature: string | nu
 	const seen = new Set<string>();
 	const out: Moment[] = [];
 	for (const it of subjects) {
-		if (seen.has(it.id) || ctx.covered?.includes(it.id) || !COMPLETE.has(it.stage) || !it.updated) continue;
+		if (seen.has(it.id) || ctx.covered?.includes(it.id) || !isCompleteStage(it.stage) || !it.updated) continue;
 		const short = it.id.slice(-7);
 		const wanted = ctx.feature === null ? it.kind === "feature" && !ctx.activeShortIds.includes(short) : it.kind !== "feature" && !!it.partOf && it.partOf.endsWith(ctx.feature);
 		if (!wanted) continue;

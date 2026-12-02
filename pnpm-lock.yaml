@@ -269,6 +269,9 @@ importers:
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../../packages/protocol
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../../packages/work
       '@xyflow/react':
         specifier: ^12.11.3
         version: 12.12.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -645,6 +648,9 @@ importers:
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
       yaml:
         specifier: ^2.6.0
         version: 2.9.1
@@ -696,9 +702,24 @@ importers:
 
   packages/protocol:
     dependencies:
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.5
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
+
+  packages/work:
     devDependencies:
       '@types/node':
         specifier: ^22.0.0

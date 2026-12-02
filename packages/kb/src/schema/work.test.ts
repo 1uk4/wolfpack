@@ -7,6 +7,9 @@ import {
   parseWorkEvent,
   assertAdvanceable,
   isComplete,
+  isDoneStage,
+  isHidden,
+  WorkItem as WorkItemSchema,
   placementError,
   isBindable,
   type WorkEvent,
@@ -171,8 +174,40 @@ describe("assertAdvanceable", () => {
 describe("isComplete", () => {
   it("is true from shipped onward and false before", () => {
     const at = (stage: string) => isComplete({ stage } as Pick<WorkItem, "stage">);
-    expect(["shipped", "live", "archived"].map(at)).toEqual([true, true, true]);
+    expect(["shipped", "live", "archived", "cancelled"].map(at)).toEqual([true, true, true, true]);
+    expect(["blocked", "nonsense"].map(at)).toEqual([false, false]);
     expect(["idea", "plan", "feasibility", "approved", "in_build"].map(at)).toEqual([false, false, false, false, false]);
+  });
+});
+
+describe("isDoneStage", () => {
+  it("is true for shipped and live only: legacy archived and cancelled are closed, not done", () => {
+    expect(["shipped", "live"].map(isDoneStage)).toEqual([true, true]);
+    expect(["in_build", "archived", "cancelled"].map(isDoneStage)).toEqual([false, false, false]);
+  });
+});
+
+describe("archived flag", () => {
+  const base = {
+    id: "work-wp-aaaaaaa", nodeType: "work", kind: "task", domain: "wp", title: "T", stage: "in_build",
+    assignee: "wolf-a", created: "2026-01-01", updated: "2026-01-01",
+  };
+  it("is hidden but not complete, and the legacy archived stage still parses and stays hidden", () => {
+    const flagged = WorkItemSchema.parse({ ...base, archived: true });
+    expect(flagged.archived).toBe(true);
+    expect(isHidden(flagged)).toBe(true);
+    expect(isComplete(flagged)).toBe(false);
+    const plain = WorkItemSchema.parse(base);
+    expect(plain.archived).toBeUndefined();
+    expect(isHidden(plain)).toBe(false);
+    const legacy = WorkItemSchema.parse({ ...base, stage: "archived" });
+    expect(isHidden(legacy)).toBe(true);
+  });
+
+  // F6: remove when workspaces open blocked and cancelled.
+  it("does not accept the new blocked and cancelled stages until F6 opens them", () => {
+    expect(WorkItemSchema.safeParse({ ...base, stage: "blocked" }).success).toBe(false);
+    expect(WorkItemSchema.safeParse({ ...base, stage: "cancelled" }).success).toBe(false);
   });
 });
 

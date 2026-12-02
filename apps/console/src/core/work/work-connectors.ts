@@ -10,6 +10,7 @@
 
 import { DEP_COLORS, ROUTE_DONE_COLOR } from "../graph/dep-palette.ts";
 import type { WorkRouteView } from "./work-select.ts";
+import { isCompleteStage } from "./stage-phase.ts";
 import type { TableRow } from "./work-table.ts";
 
 export const WORK_ROW_H = 32;
@@ -57,7 +58,7 @@ export interface GroupConnectors {
 
 /** The graph's done-by-head rule: a shipped/live/archived/graduated item, or a feature whose tasks are all done. */
 function rowDone(r: TableRow): boolean {
-	if (r.stage === "shipped" || r.stage === "live" || r.stage === "archived" || r.graduated) return true;
+	if (isCompleteStage(r.stage) || r.graduated) return true;
 	return r.kind === "feature" && r.progress !== null && r.progress.total > 0 && r.progress.shipped === r.progress.total;
 }
 

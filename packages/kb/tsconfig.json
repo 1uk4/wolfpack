@@ -8,6 +8,7 @@
   "exclude": ["**/*.test.ts"],
   "references": [
     { "path": "../engine" },
-    { "path": "../protocol" }
+    { "path": "../protocol" },
+    { "path": "../work" }
   ]
 }

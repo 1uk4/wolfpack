@@ -7,6 +7,7 @@
  */
 
 import { fuzzyScore } from "../ui/fuzzy.ts";
+import { isCompleteStage, isDoneStage } from "./stage-phase.ts";
 import { stageLabel } from "../graph/kb-graph-model.ts";
 import { graduateState, NO_GRADUATE, type GraduateState } from "../kb/graduate.ts";
 import type { WorkListItem } from "../kb/kb.ts";
@@ -34,9 +35,6 @@ export const stageRank = (stage: string): number => {
 	const i = (STAGE_ORDER as readonly string[]).indexOf(stage);
 	return i === -1 ? STAGE_ORDER.length : i;
 };
-
-const isDone = (stage: string): boolean => stage === "shipped" || stage === "live" || stage === "archived";
-const isShipped = (stage: string): boolean => stage === "shipped" || stage === "live";
 
 /** How a chip is drawn: shipped greyed, blocked ringed, ready-to-graduate with the heavy ring. */
 type ChipState = "ready" | "blocked" | "shipped" | "building" | "plain";
@@ -161,7 +159,7 @@ export function moveOptions(items: readonly WorkListItem[], id: string): MoveOpt
 function chipOf(it: WorkListItem, blocked: ReadonlySet<string>): Chip {
 	let state: ChipState = "plain";
 	if (it.kind === "feature" && it.stage === "shipped") state = "ready";
-	else if (isDone(it.stage) || it.graduated !== undefined) state = "shipped";
+	else if (isCompleteStage(it.stage) || it.graduated !== undefined) state = "shipped";
 	else if (blocked.has(it.id)) state = "blocked";
 	else if (it.stage === "in_build") state = "building";
 	return { id: it.id, title: it.title, stage: it.stage, state };
@@ -187,7 +185,7 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 	for (const it of items) {
 		for (const d of it.dependsOn) {
 			const dep = byId.get(d);
-			if (dep && !isDone(dep.stage) && dep.graduated === undefined) blocked.add(it.id);
+			if (dep && !isCompleteStage(dep.stage) && dep.graduated === undefined) blocked.add(it.id);
 		}
 	}
 
@@ -212,7 +210,7 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 		const tasks = kind === "feature" ? kidsOf.get(it.id) ?? [] : [];
 		const taskIds = new Set(tasks.map((t) => t.id));
 		const kids = tasks.map((t) => rowOf(t, 2, "task", taskIds));
-		const shipped = tasks.filter((t) => isShipped(t.stage) || t.graduated !== undefined).length;
+		const shipped = tasks.filter((t) => isDoneStage(t.stage) || t.graduated !== undefined).length;
 		return {
 			id: it.id,
 			key: it.id,
@@ -263,7 +261,7 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 
 function groupOf(allItems: readonly WorkListItem[], init: WorkListItem | null, rows: TableRow[], title: string, id: string, key: string): TableRow {
 	const features = rows.filter((r) => r.kind === "feature");
-	const shipped = features.filter((r) => isShipped(r.stage) || r.graduated).length;
+	const shipped = features.filter((r) => isDoneStage(r.stage) || r.graduated).length;
 	// Judged on ALL its features, graduated ones included (the list hides them unless the toggle is on).
 	const graduate = init
 		? graduateState({ kind: init.kind, stage: init.stage, graduated: isGraduated(init), container: init.container, standing: init.standing }, allItems.filter((it) => it.partOf === init.id).map((it) => ({ stage: it.stage, kind: it.kind, graduated: it.graduated !== undefined })))

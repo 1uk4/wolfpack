@@ -8,6 +8,10 @@
  *
  * Outcomes per group: written (appended, or the model found nothing durable: batch consumed) · discarded (item deleted or
  * archived) · pending (infrastructure or model error, hub `error`, `forbidden`, or a full log; kept with backoff in `pending`).
+ *
+ * Work vocabulary: this module reads no kinds, stages or phases from @wolfpack/work. It consumes the Record helpers
+ * (`extractRecord`, `appendCompacting`) and the hub's `recordAppend` outcome. Its `LOG_FULL` below duplicates the one in
+ * hubd `src/work-writes.ts` (:81); merging them is F7 work, not done here.
  */
 import { z } from "zod";
 import { LlmInfraError, WORK_LOG_SYSTEM, buildWorkLogPrompt, parseWorkLogOutput, type Engine } from "@wolfpack/engine";

@@ -7,6 +7,7 @@
  * `.then` from the caller, so the context reaches the post-append hooks). No request context (the hub's own curator, startup scans)
  * or a system actor emits nothing.
  */
+import { isDoneStage } from "@wolfpack/kb/client";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { sanitizeActivityTitle, type ActivityActor, type ActivityDetail, type ActivityEvent, type ActivityVerb } from "@wolfpack/protocol";
@@ -165,7 +166,7 @@ export function createActivityDeriver(o: ActivityDeriverOptions) {
         let derived = 0;
         for (const e of batch.events) {
           if (typeof e.id !== "string" || typeof e.type !== "string" || e.type === "work.deleted") continue;
-          const verb: ActivityVerb = e.type === "work.staged" && (e.to === "shipped" || e.to === "live") ? "shipped" : "contribution";
+          const verb: ActivityVerb = e.type === "work.staged" && isDoneStage(String(e.to)) ? "shipped" : "contribution";
           if (seen.has(verb + e.id)) continue;
           if (derived++ >= LEDGER_BATCH_CAP) break;
           seen.add(verb + e.id);

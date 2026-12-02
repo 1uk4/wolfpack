@@ -4,6 +4,8 @@
  * that is ready, and the wolf that runs it is the assignee's when that wolf is online, else the owner's pick.
  */
 
+import { isCompleteStage, isDoneStage } from "../work/stage-phase.ts";
+
 export interface GraduateState {
 	/** A graduate button belongs on this item at all (feature, initiative or loose task/issue/spike). */
 	show: boolean;
@@ -11,8 +13,6 @@ export interface GraduateState {
 	/** Why it is disabled ("2 tasks open"); "" when ready. */
 	reason: string;
 }
-
-const COMPLETE = new Set(["shipped", "live", "archived"]);
 
 export const NO_GRADUATE: GraduateState = { show: false, ready: false, reason: "" };
 
@@ -35,7 +35,7 @@ export function graduateState(
 ): GraduateState {
 	if (item.container || item.graduated || item.stage === "archived") return NO_GRADUATE;
 	if (STANDALONE.has(item.kind)) {
-		return COMPLETE.has(item.stage) && (!parent || parent.container) ? { show: true, ready: true, reason: "" } : NO_GRADUATE;
+		return isCompleteStage(item.stage) && (!parent || parent.container) ? { show: true, ready: true, reason: "" } : NO_GRADUATE;
 	}
 	if (item.kind === "initiative") {
 		if (item.standing || kids === null) return NO_GRADUATE;
@@ -46,11 +46,11 @@ export function graduateState(
 	}
 	if (item.kind !== "feature") return NO_GRADUATE;
 	if (kids === null) {
-		const ready = item.stage === "shipped" || item.stage === "live";
+		const ready = isDoneStage(item.stage);
 		return { show: true, ready, reason: ready ? "" : "not shipped yet" };
 	}
 	if (kids.length === 0) return { show: true, ready: false, reason: "no tasks yet" };
-	const open = kids.filter((t) => !COMPLETE.has(t.stage)).length;
+	const open = kids.filter((t) => !isCompleteStage(t.stage)).length;
 	if (open > 0) return { show: true, ready: false, reason: `${open} task${open === 1 ? "" : "s"} open` };
 	return { show: true, ready: true, reason: "" };
 }

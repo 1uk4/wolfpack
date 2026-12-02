@@ -26,6 +26,7 @@
   "dependencies": {
     "@wolfpack/engine": "*",
     "@wolfpack/protocol": "*",
+    "@wolfpack/work": "*",
     "yaml": "^2.6.0",
     "zod": "^3.24.0"
   },

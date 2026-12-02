@@ -6,6 +6,8 @@
  * `RouteCursor` walks those steps.
  */
 
+import { isCompleteStage } from "./stage-phase.ts";
+
 export interface WorkNode {
   id: string;
   kind: string;
@@ -79,8 +81,6 @@ export interface WorkRoute {
   /** Collapsed feature id -> the route task ids it stands in for (sorted). */
   collapsed: Record<string, string[]>;
 }
-
-const isDoneStage = (stage: string) => stage === "shipped" || stage === "live" || stage === "archived";
 
 export function computeWorkRoute(
   nodes: readonly WorkNode[], targetId: string, opts: RouteOptions = {},
@@ -278,7 +278,7 @@ export function computeWorkRoute(
   const collapsed: Record<string, string[]> = {};
   if (opts.collapseDoneFeatures) {
     const ownFeature = targetIsFeatureNode ? targetId : target.parent;
-    const taskDone = (id: string) => isDoneStage(byId.get(id)!.stage);
+    const taskDone = (id: string) => isCompleteStage(byId.get(id)!.stage);
     const acyclic = (list: readonly RouteEdge[], ids: Iterable<string>): boolean => {
       const indeg = new Map<string, number>();
       for (const id of ids) indeg.set(id, 0);
@@ -352,7 +352,7 @@ export function computeWorkRoute(
   // A feature is done when shipped, or ready to graduate (all its tasks done).
   for (const id of inRoute) {
     const tasks = tasksIn(id);
-    done[id] = isDoneStage(byId.get(id)!.stage) || (isFeatureWithTasks(id) && tasks.every((t) => isDoneStage(byId.get(t)!.stage)));
+    done[id] = isCompleteStage(byId.get(id)!.stage) || (isFeatureWithTasks(id) && tasks.every((t) => isCompleteStage(byId.get(t)!.stage)));
   }
   for (const id of inRoute) blocked[id] = blockers.get(id)!.some((p) => !done[p]);
 

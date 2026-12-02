@@ -8,6 +8,7 @@
 
 import type { GraphNodeStatus } from "@wolfpack/protocol/objects";
 import type { WorkRecordResponse } from "../kb/kb.ts";
+import { isCompleteStage, isDoneStage } from "./stage-phase.ts";
 
 export type TaskStatus = "shipped" | "building" | "ready" | "blocked" | "archived";
 
@@ -50,8 +51,6 @@ export type TaskGraphModel =
 /** Appended to the progress label of a shipped feature (all tasks done, awaiting graduation). */
 const READY_SUFFIX = " · ready to graduate";
 
-const isShipped = (stage: string): boolean => stage === "shipped" || stage === "live";
-
 /** Which feature the panel shows for a bound item: anything but a feature shows its parent; a feature binding (leftover state once its last task ships, never bound directly) shows itself. Null: none. */
 export function featureIdFor(bound: Pick<WorkRecordResponse, "id" | "kind" | "partOf">): string | null {
 	return bound.kind === "feature" ? bound.id : (bound.partOf ?? null);
@@ -76,13 +75,13 @@ export function buildTaskGraph(bound: WorkRecordResponse | null, feature: WorkRe
 	const stageOf = new Map(feature.children.map((c) => [c.id, c.stage] as const));
 	const satisfied = (d: string): boolean => {
 		const st = stageOf.get(d);
-		return st !== undefined && (isShipped(st) || st === "archived");
+		return st !== undefined && isCompleteStage(st);
 	};
 
 	const nodes: TaskNode[] = kids.map((c) => {
 		let status: TaskStatus;
 		if (c.stage === "archived") status = "archived";
-		else if (isShipped(c.stage)) status = "shipped";
+		else if (isDoneStage(c.stage)) status = "shipped";
 		else if (c.stage === "in_build") status = "building";
 		else status = c.dependsOn.every(satisfied) ? "ready" : "blocked";
 		return { id: c.id, title: c.title, kind: c.kind, stage: c.stage, status };

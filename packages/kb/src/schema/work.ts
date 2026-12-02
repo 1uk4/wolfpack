@@ -21,8 +21,17 @@
  * Both live inside one `domain` (the hard boundary + the KB propagation unit).
  */
 import { z } from "zod";
-import { Stage, WorkKind } from "@wolfpack/engine";
+import { WORK_KINDS, LEGACY_STAGE_PHASES, isDone, isComplete as isCompletePhase, type StagePhases } from "@wolfpack/work";
 import { DomainId, EntryId, IsoDate, Slug } from "./knowledge.js";
+
+/**
+ * The stages kb accepts on parse and write today, in pipeline order. The one place kb lists them.
+ * Same names as `LEGACY_STAGE_PHASES` in @wolfpack/work minus `blocked` and `cancelled`, which F6's
+ * per-workspace validation opens. `archived` stays until F6 migrates it to the flag.
+ */
+export const KB_STAGES = ["idea", "plan", "feasibility", "approved", "in_build", "shipped", "live", "archived"] as const;
+export const Stage = z.enum(KB_STAGES);
+export type Stage = z.infer<typeof Stage>;
 
 // ════════════════════════════════════════════════════════════════════════════
 // 1 · BRANDED PRIMITIVES
@@ -58,7 +67,7 @@ export type WorkLogEntry = z.infer<typeof WorkLogEntry>;
 export const WorkItem = z.object({
   id: WorkId,
   nodeType: z.literal("work"),
-  kind: WorkKind, // idea | initiative | feature | task | issue | spike
+  kind: z.enum(WORK_KINDS), // idea | initiative | feature | task | issue | spike
   domain: DomainId, // one of the declared domains …   (hard boundary)
   /** Horizontal grouping within the domain (marketing, analysis…). Inherits from
    *  the partOf parent at creation time; null for light work. Becomes the
@@ -79,6 +88,9 @@ export const WorkItem = z.object({
   /** Date it graduated into the KB, or null. Work never stores a KB entry id:
    *  the Factory publishes into the KB but nothing links the two. */
   graduated: IsoDate.nullable().default(null),
+  /** Hidden from boards. A flag, not a stage; absent = not archived. The legacy
+   *  `archived` stage still parses until F6 migrates stored data. */
+  archived: z.boolean().optional(),
   /** A holding container (the per-domain Inbox): never ships or graduates. */
   container: z.boolean().default(false),
   /** Initiative that never completes (e.g. Releases, which gains a new sprint
@@ -125,7 +137,7 @@ export const WorkEvent = z.discriminatedUnion("type", [
     id: WorkId,
     at: z.string(),
     ...ATTR,
-    kind: WorkKind,
+    kind: z.enum(WORK_KINDS),
     domain: DomainId,
     title: z.string().min(1).max(200),
     assignee: WolfId,
@@ -321,23 +333,25 @@ export function projectWork(events: WorkEvent[], id: WorkId): WorkItem | null {
 
 /** Stage order for linear advancement (dev path). Personal/light items simply
  *  use a subset; the machine is a superset. */
-export const STAGE_ORDER = [
-  "idea",
-  "plan",
-  "feasibility",
-  "approved",
-  "in_build",
-  "shipped",
-  "live",
-  "archived",
-] as const;
+export const STAGE_ORDER = KB_STAGES;
 
-/** Stages at which a work item counts as done. */
-export const COMPLETE_STAGES: readonly Stage[] = ["shipped", "live", "archived"];
+/** The live stage → phase map. Stored data still carries the legacy `archived` stage until F6 migrates it to a flag. */
+export const STAGE_PHASES: StagePhases = LEGACY_STAGE_PHASES;
+
+/** Shipped or live: the stage's phase is `done` (archived and cancelled are closed, not done). */
+export const isDoneStage = (stage: string): boolean => isDone(stage, STAGE_PHASES);
+
+/** No more work: the stage's phase is `done` or `closed` (shipped, live, cancelled, legacy archived). */
+export const isCompleteStage = (stage: string): boolean => isCompletePhase(stage, STAGE_PHASES);
 
 /** True once a work item has shipped (or gone further). */
 export function isComplete(item: Pick<WorkItem, "stage">): boolean {
-  return COMPLETE_STAGES.includes(item.stage);
+  return isCompleteStage(item.stage);
+}
+
+/** Hidden from boards: the archived flag, or the legacy `archived` stage. Not the same as complete. */
+export function isHidden(item: Pick<WorkItem, "stage" | "archived">): boolean {
+  return item.archived === true || item.stage === "archived";
 }
 
 /**
@@ -346,7 +360,7 @@ export function isComplete(item: Pick<WorkItem, "stage">): boolean {
  * error string, or null when the transition is allowed.
  */
 export function assertAdvanceable(item: WorkItem, to: Stage): string | null {
-  if (item.container && COMPLETE_STAGES.includes(to)) {
+  if (item.container && isCompleteStage(to)) {
     return `${item.title} is a holding container and never ships`;
   }
   const past = (s: Stage) => STAGE_ORDER.indexOf(to) > STAGE_ORDER.indexOf(s);

@@ -28,6 +28,7 @@
  */
 import { HttpConsoleClient, ProtocolError, type ConsoleClient } from "@wolfpack/client";
 import { packHealth } from "./health-api.ts";
+import { CONSOLE_CLIENT_ID } from "../client-id.ts";
 import { DIRECT_TOKEN_HEADER, directTarget, readDirectToken, type DirectTarget, type PackHealth, type Route } from "./pack-health.ts";
 
 export { directTarget };
@@ -54,6 +55,7 @@ export function directRoute(health: PackHealth, target: DirectTarget, o: { fetch
 	const now = o.now ?? Date.now;
 	const client = new HttpConsoleClient({
 		baseUrl: `${target.url}/direct`,
+		client: CONSOLE_CLIENT_ID,
 		fetch: (input, init) => {
 			const token = readDirectToken(target.tokenFile);
 			if (!token) return Promise.reject(new ProtocolError("engine_error", "the local workerd's direct token is missing", true));

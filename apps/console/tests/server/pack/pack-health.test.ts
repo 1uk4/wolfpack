@@ -853,3 +853,48 @@ describe("pack health: POST /api/health/update", () => {
 		assert.equal((await s.api.update(updateReq("tok"))).status, 202);
 	});
 });
+
+describe("the direct probe of the local workerd (GET /direct/v1/wolves through the SDK)", () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "direct-probe-"));
+	const tokenFile = path.join(dir, "direct-token");
+	fs.writeFileSync(tokenFile, "tok-1\n");
+	after(() => fs.rmSync(dir, { recursive: true, force: true }));
+	/** What workerd answers today (proxy.ts listWolves): WolfSummary entries, with the optional fields it passes through. */
+	const workerdAnswer = { wolves: [{ id: "w1", name: "alpha", host: "my-hub", status: "busy", librarian: true, kbReadable: true, color: "teal" }, { id: "w2", name: "ranger", host: "my-hub", status: "offline" }] };
+	const direct = async (fetchFn: typeof fetch, timeoutMs = 300) => {
+		const health = createPackHealth({ targets: { ...healthTargets({}), workerds: [], direct: { url: "http://127.0.0.1:7141", tokenFile } }, fetch: fetchFn, timeoutMs, now: () => T0, platform: "darwin", log: () => {} });
+		const snap = await health.tick();
+		return snap.links.find((l) => l.id === "workerd-direct")!;
+	};
+
+	it("a healthy workerd answer is ok and carries the local token on the direct header", async () => {
+		let header: string | null = null;
+		const link = await direct((async (_u: unknown, init?: RequestInit) => { header = new Headers(init?.headers).get("x-wolfpack-direct-token"); return new Response(JSON.stringify(workerdAnswer)); }) as unknown as typeof fetch);
+		assert.equal(link.status, "ok");
+		assert.equal(link.error, null);
+		assert.equal(header, "tok-1");
+	});
+
+	it("a 2xx answer the SDK schema rejects (a status or field newer than the console) still shows the worker as reachable", async () => {
+		const link = await direct((async () => new Response(JSON.stringify({ wolves: [{ id: "w1", name: "alpha", host: "h", status: "starting" }] }))) as unknown as typeof fetch);
+		assert.equal(link.status, "ok");
+	});
+
+	it("a 401 is down with the HTTP status as its reason", async () => {
+		const link = await direct((async () => new Response(JSON.stringify({ code: "unauthorized", message: "no" }), { status: 401 })) as unknown as typeof fetch);
+		assert.equal(link.status, "down");
+		assert.match(String(link.error), /401|http/i);
+	});
+
+	it("no answer within the timeout is shown as frozen, as for every other link", async () => {
+		const hang = ((_u: unknown, init?: RequestInit) => new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch;
+		const link = await direct(hang, 50);
+		assert.equal(link.status, "frozen");
+	});
+
+	it("an answer slower than the degraded threshold is degraded, not down", async () => {
+		const slow = (async () => { await new Promise((r) => setTimeout(r, 1100)); return new Response(JSON.stringify(workerdAnswer)); }) as unknown as typeof fetch;
+		const link = await direct(slow, 3000);
+		assert.equal(link.status, "degraded");
+	});
+});

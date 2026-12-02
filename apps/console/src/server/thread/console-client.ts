@@ -13,6 +13,7 @@ import { HttpConsoleClient, MockConsoleClient, ProtocolError, type ConsoleClient
 import { isSingleMac } from "../../core/single-mac.ts";
 import { bearerOf } from "../../core/ui/hub-auth.ts";
 import { defaultDirectRoute, type DirectRoute } from "../pack/direct-path.ts";
+import { CONSOLE_CLIENT_ID } from "../client-id.ts";
 import { isRelayMode } from "./relay-mode.ts";
 import { sessionWitness } from "./session-witness.ts";
 
@@ -101,7 +102,7 @@ function requestScopedWork(hub: { baseUrl: string; token?: string }, requestToke
 		let c = clients.get(key);
 		if (!c) {
 			if (clients.size >= 32) clients.delete(clients.keys().next().value as string);
-			c = new HttpConsoleClient({ baseUrl: hub.baseUrl, hub: t ? { baseUrl: hub.baseUrl, token: t } : hub });
+			c = new HttpConsoleClient({ baseUrl: hub.baseUrl, client: CONSOLE_CLIENT_ID, hub: t ? { baseUrl: hub.baseUrl, token: t } : hub });
 			clients.set(key, c);
 		}
 		return c;
@@ -142,7 +143,7 @@ function relayClient(hub: { baseUrl: string; token?: string }, requestToken?: Re
 		if (!c) {
 			if (clients.size >= 32) clients.delete(clients.keys().next().value as string);
 			const h = t ? { baseUrl: hub.baseUrl, token: t, relay: true } : { ...hub, relay: true };
-			c = new HttpConsoleClient({ baseUrl: hub.baseUrl, hub: h });
+			c = new HttpConsoleClient({ baseUrl: hub.baseUrl, client: CONSOLE_CLIENT_ID, hub: h });
 			clients.set(key, c);
 		}
 		return c;
@@ -333,12 +334,12 @@ export function createConsoleClient(env: Record<string, string | undefined> = pr
 		return direct && requestToken ? withDirect(relay, direct, requestToken) : relay;
 	}
 	const withToken = (c: ConsoleClient): ConsoleClient => (hub && requestToken ? composeWorkReads(c, requestScopedWork(hub, requestToken)) : c);
-	if (baseUrl) return withToken(new HttpConsoleClient({ baseUrl, ...(hub ? { hub } : {}) }));
+	if (baseUrl) return withToken(new HttpConsoleClient({ baseUrl, client: CONSOLE_CLIENT_ID, ...(hub ? { hub } : {}) }));
 	if (!hub) return new MockConsoleClient();
 	// No wolf configured, a hub is: threads stay on the mock; work reads come from the hub. The reader's own baseUrl is the hub's
 	// and moot: the composition exposes only its two work reads, which target `hub` explicitly.
 	if (requestToken) return composeWorkReads(new MockConsoleClient(), requestScopedWork(hub, requestToken));
-	return composeWorkReads(new MockConsoleClient(), new HttpConsoleClient({ baseUrl: hub.baseUrl, hub }));
+	return composeWorkReads(new MockConsoleClient(), new HttpConsoleClient({ baseUrl: hub.baseUrl, client: CONSOLE_CLIENT_ID, hub }));
 }
 
 export function getConsoleClient(): ConsoleClient {

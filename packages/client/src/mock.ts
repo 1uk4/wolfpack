@@ -464,3 +464,4 @@ export class MockConsoleClient implements ConsoleClient {
 }
 
 class AbortSignalError extends Error {}
+export { createMockV1Client, type MockV1Client, type MockControl, type MockEventConn, type MockEventFrame } from "./v1/mock.js";

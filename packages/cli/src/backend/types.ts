@@ -85,7 +85,7 @@ export interface WolfBackend {
   status(nameOrId: string): Promise<WolfStatusInfo>;
   logs(nameOrId: string, opts: LogOptions): Promise<string[]>;
   /** Stream logs; resolves when the stream ends (Ctrl-C). Optional. */
-  follow?(nameOrId: string, onLine: (line: string) => void, lines: number): Promise<void>;
+  follow?(nameOrId: string, onLine: (line: string) => void, lines: number, opts?: { signal?: AbortSignal; pollMs?: number }): Promise<void>;
   restart(nameOrId: string): Promise<void>;
   remove(nameOrId: string): Promise<void>;
 }

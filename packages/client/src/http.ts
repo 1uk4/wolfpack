@@ -2,8 +2,6 @@ import {
   ATTACHMENT_NAME_HEADER,
   ErrorEnvelopeSchema,
   LAST_EVENT_ID_HEADER,
-  PROTOCOL_VERSION,
-  PROTOCOL_VERSION_HEADER,
   ROUTES,
   type RouteDef,
   SSE_DONE,
@@ -72,10 +70,15 @@ import {
   type WolfSummary,
   type WorkspaceStatus,
 } from "./types.js";
+import { buildHeaders, resolveClientId } from "./headers.js";
 
 export interface HttpClientOptions {
   /** Server origin (optionally with a path prefix), e.g. `http://127.0.0.1:4100`. */
   baseUrl: string;
+  /** Bearer token for requests that go to `baseUrl` (a wolf or machine directly). Hub requests use `hub.token`. Without one no credentials are sent. */
+  token?: string;
+  /** Who is calling, `name/semver` (e.g. `wolfpack-console/0.1.30`), sent as `X-Wolfpack-Client`. Default `wolfpack-client/<SDK version>`. A malformed value throws at construction. */
+  client?: string;
   /**
    * A hub (hubd) to read work from. When set, `listWork` / `getWorkRecord` go to the hub's hub-scoped routes
    * (`/v1/work`, `/v1/work/:id/record`; the `wolf` argument is ignored) with `Authorization: Bearer token` (no token = no credentials, so the hub answers 401); everything else still goes to `baseUrl`.
@@ -105,6 +108,8 @@ interface Frame {
 /** ConsoleClient over the /v1 HTTP+SSE protocol. Interchangeable with MockConsoleClient. */
 export class HttpConsoleClient implements ConsoleClient {
   private readonly base: string;
+  private readonly token?: string;
+  private readonly clientId: string;
   private readonly hub?: { base: string; token?: string; relay?: boolean };
   private readonly fetchFn: typeof fetch;
   private readonly maxRetries: number;
@@ -113,6 +118,8 @@ export class HttpConsoleClient implements ConsoleClient {
 
   constructor(opts: HttpClientOptions) {
     this.base = opts.baseUrl.replace(/\/+$/, "");
+    this.token = opts.token;
+    this.clientId = resolveClientId(opts.client);
     if (opts.hub) this.hub = { base: opts.hub.baseUrl.replace(/\/+$/, ""), token: opts.hub.token, relay: opts.hub.relay };
     this.fetchFn = opts.fetch ?? ((...a) => fetch(...a));
     this.maxRetries = opts.maxStreamRetries ?? 5;
@@ -448,7 +455,11 @@ export class HttpConsoleClient implements ConsoleClient {
         };
         arm();
         try {
-          for await (const frame of sseFrames(res.body, arm)) {
+          for await (const frame of sseFrames(res.body, arm, true)) {
+            if (frame.data === "") {
+              if (frame.id) cursor = frame.id;
+              continue;
+            }
             frames++;
             if (frames >= STABLE_FRAMES || Date.now() - startedAt >= STABLE_MS) failures = 0;
             let json: unknown;
@@ -689,10 +700,13 @@ export class HttpConsoleClient implements ConsoleClient {
 
   // ------------------------------------------------------------ plumbing
 
-  /** Credentials for a request that goes to the hub: the bearer token only. Without one nothing is sent and the hub's 401 becomes a ProtocolError. */
-  private hubHeaders(viaHub: boolean): Record<string, string> {
-    if (!viaHub || !this.hub?.token) return {};
-    return { Authorization: `Bearer ${this.hub.token}` };
+  /**
+   * The ONE place request headers are built (design 06 §1): the caller's own headers, then `Authorization: Bearer` when there is a token
+   * for the target (hub or direct), `X-Protocol-Version` and `X-Wolfpack-Client`. Never `X-API-Key`. Every route method goes through `request`, so it inherits these.
+   */
+  private headersFor(viaHub: boolean, own: Record<string, string> = {}): Record<string, string> {
+    const token = viaHub ? this.hub?.token : this.token;
+    return buildHeaders(token, this.clientId, own);
   }
 
   private async request(name: RouteName, params: Record<string, string>, init: RequestInit & { headers?: Record<string, string> } = {}, threadId?: string, query = "", accept: number[] = [], timeoutMs: number = this.requestTimeoutMs): Promise<Response> {
@@ -713,7 +727,7 @@ export class HttpConsoleClient implements ConsoleClient {
         ...init,
         ...(signal ? { signal } : {}),
         method: route.method,
-        headers: { ...init.headers, ...this.hubHeaders(viaHub), [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION) },
+        headers: this.headersFor(viaHub, init.headers),
       });
     } catch (e) {
       if (timedOut) throw Object.assign(new ProtocolError("engine_error", `wolf did not answer in time (${timeoutMs} ms)`, true), { timedOut: true });
@@ -792,7 +806,7 @@ const abortableSleep = (ms: number, signal?: AbortSignal) =>
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Minimal SSE parser: frames separated by blank lines; `id:`/`data:` fields, comments ignored. */
-async function* sseFrames(body: ReadableStream<Uint8Array>, onChunk?: () => void): AsyncGenerator<Frame> {
+async function* sseFrames(body: ReadableStream<Uint8Array>, onChunk?: () => void, idOnly = false): AsyncGenerator<Frame> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
@@ -807,7 +821,7 @@ async function* sseFrames(body: ReadableStream<Uint8Array>, onChunk?: () => void
         const raw = buf.slice(0, i);
         buf = buf.slice(i + 2);
         const frame = parseFrame(raw);
-        if (frame) yield frame;
+        if (frame && (idOnly || frame.data !== "")) yield frame; // id-only frames only for readers that track the cursor
       }
     }
   } finally {
@@ -827,5 +841,7 @@ function parseFrame(raw: string): Frame | undefined {
     if (field === "id") id = value;
     else if (field === "data") data.push(value);
   }
-  return data.length ? { id, data: data.join("\n") } : undefined;
+  // An id-only frame is a keepalive that carries the cursor: callers advance from it and never yield it.
+  if (data.length) return { id, data: data.join("\n") };
+  return id !== undefined ? { id, data: "" } : undefined;
 }

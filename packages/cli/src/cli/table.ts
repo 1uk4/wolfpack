@@ -176,7 +176,53 @@ export const COMMANDS: Command[] = [
     run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.workspaceSet(g.deps(ctx), io(ctx, flags), args[0]!, flags.set as string[] | undefined); },
   },
   { group: "workspace", verb: "doctor", summary: "Read-only hygiene check, run by the hub (GET /v1/workspaces/:id/doctor)", args: [{ name: "name", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.workspaceDoctor(g.deps(ctx), io(ctx, flags), args[0]!); } },
-
+  // hub + device (F3-10, decision 0003): `hub` folds in the old hubd binary.
+  {
+    group: "hub", verb: "serve", summary: "Run the hub in this process (--snapshot <host> serves a read-only copy of a host)", args: [],
+    flags: [
+      { name: "data-dir", type: "string", summary: "Hub data dir (default $WOLFPACK_HUB_DATA_DIR or ~/.wolfpack/hub)" }, { name: "port", type: "number", summary: "Default 3142" }, { name: "host", type: "string" },
+      { name: "socket", type: "string" }, { name: "socket-mode", type: "string" }, { name: "console-url", type: "string" }, { name: "seed-domains", type: "string" },
+      { name: "seed-wolf", type: "list" }, { name: "snapshot", type: "string", summary: "Pull a read-only copy of <host> and serve it (dev mode)" }, { name: "allow-network", type: "boolean" },
+    ],
+    run: async ({ flags }) => { await (await import("../commands/hub.js")).hubServe(flags); },
+  },
+  {
+    group: "hub", verb: "service", summary: "Hub as a per-user service: install|start|stop|status|logs|uninstall (launchd on macOS, systemd on Linux)",
+    args: [{ name: "action", required: true }],
+    flags: [{ name: "data-dir", type: "string" }, { name: "port", type: "number" }, { name: "follow", type: "boolean", short: "f" }, { name: "lines", type: "number", short: "n" }],
+    run: async ({ args, flags }) => code((await (await import("../commands/hub.js")).hubService(args[0]!, flags)) ?? 0),
+  },
+  { group: "hub", verb: "export", summary: "Local, hub stopped: write the hub state to a tar", args: [], flags: [{ name: "data-dir", type: "string" }, { name: "out", type: "string" }], run: async ({ flags }) => { await (await import("../commands/hub.js")).hubExport(flags); } },
+  { group: "hub", verb: "import", summary: "Local: restore a tar into a missing or empty data dir (needs --yes)", args: [], flags: [{ name: "data-dir", type: "string" }, { name: "in", type: "string" }], run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubImport(ctx, flags); } },
+  { group: "hub", verb: "work-orphans", summary: "Local, hub stopped: list (default) or delete (--apply --yes) lone work.created items with no file", args: [], flags: [{ name: "data-dir", type: "string" }, { name: "apply", type: "boolean" }, { name: "force", type: "boolean" }], run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubWorkOrphans(ctx, flags); } },
+  {
+    group: "hub", verb: "work-import", summary: "Local, hub stopped: merge a legacy work store into this hub (needs --yes unless --dry-run)", args: [],
+    flags: [{ name: "data-dir", type: "string" }, { name: "from-domains", type: "string" }, { name: "from-ledger", type: "string" }, { name: "domains", type: "string", summary: "Comma separated" }, { name: "dry-run", type: "boolean" }],
+    run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubWorkImport(ctx, flags); },
+  },
+  {
+    group: "hub", verb: "kb-backfill", summary: "Local, hub stopped: append past curation decisions to the KB ledger (needs --yes unless --dry-run)", args: [],
+    flags: [{ name: "data-dir", type: "string" }, { name: "aliases", type: "boolean" }, { name: "receipts", type: "string" }, { name: "inbox", type: "string" }, { name: "librarian-ledger", type: "string" }, { name: "tz", type: "string" }, { name: "dry-run", type: "boolean" }, { name: "force", type: "boolean" }],
+    run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubKbBackfill(ctx, flags); },
+  },
+  {
+    group: "hub", verb: "kb-retire", summary: "Retire KB entries through the running hub (owner only)", args: [],
+    flags: [{ name: "id", type: "list", summary: "Entry id, repeatable" }, { name: "dry-run", type: "boolean" }, { name: "force", type: "boolean" }],
+    run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubKbRetire(ctx, flags); },
+  },
+  {
+    group: "hub", verb: "rebuild", summary: "KB section rebuild through the running hub: preview <domain> | apply <planId> | restore <domain> <stamp> | ls", args: [{ name: "sub", required: true }, { name: "a" }, { name: "b" }],
+    flags: [{ name: "wait", type: "boolean" }, { name: "from-scratch", type: "boolean" }, { name: "allow-collapse", type: "boolean" }, { name: "allow-kmeans-fallback", type: "boolean" }, { name: "apply-cross-moves", type: "boolean" }, { name: "approve-move", type: "list" }],
+    run: async ({ ctx, args, flags }) => { await (await import("../commands/hub.js")).hubRebuild(ctx, args, flags); },
+  },
+  {
+    group: "device", verb: "pair", summary: "Local: print a single-use pairing code (valid 10 minutes) for a device", args: [],
+    flags: [{ name: "data-dir", type: "string" }, { name: "kind", type: "string", summary: "worker | console | browser (default browser)" }, { name: "host-id", type: "string" }, { name: "url", type: "string" }, { name: "label", type: "string" }, { name: "signed", type: "boolean" }, { name: "owner", type: "boolean" }],
+    run: async ({ flags }) => { await (await import("../commands/hub.js")).devicePair(flags); },
+  },
+  { group: "device", verb: "ls", summary: "List paired devices (never the secrets)", args: [], flags: [], run: async ({ ctx }) => { await (await import("../commands/hub.js")).deviceLs(ctx); } },
+  { group: "device", verb: "revoke", summary: "Revoke a device (needs --yes)", args: [{ name: "id", required: true }], flags: [], run: async ({ ctx, args }) => { await (await import("../commands/hub.js")).deviceRevoke(ctx, args[0]!); } },
+  { group: "device", verb: "owner", summary: "Local, host only: mark a device (or the token in --token-file) as the hub owner", args: [{ name: "id" }], flags: [{ name: "data-dir", type: "string" }, { name: "unset", type: "boolean" }, { name: "token-file", type: "string" }], run: async ({ args, flags }) => { await (await import("../commands/hub.js")).deviceOwner(args, flags); } },
   // Hub kb and memory verbs (07 §3). Contract until F8/F9 land: not_ready (exit 6), no SDK call.
   // `kb rebuild` stays with the legacy passthrough below until F8 replaces it.
   ...(

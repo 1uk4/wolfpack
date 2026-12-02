@@ -9,7 +9,10 @@
     "wolfpack": "dist/bin/wolfpack.js"
   },
   "ci": {
-    "affectedBy": ["@wolfpack/hubd", "@wolfpack/workerd"]
+    "affectedBy": [
+      "@wolfpack/hubd",
+      "@wolfpack/workerd"
+    ]
   },
   "scripts": {
     "build": "tsc --build && node -e \"import('node:fs').then(f=>{f.chmodSync('dist/bin/wolfpack.js',0o755);})\"",
@@ -23,6 +26,7 @@
     "@wolfpack/agents": "*",
     "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
+    "@wolfpack/hubd": "*",
     "@wolfpack/kb": "*",
     "@wolfpack/protocol": "*",
     "esbuild": "^0.28.0",

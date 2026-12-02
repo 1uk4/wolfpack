@@ -43,7 +43,7 @@ WOLFPACK_API_URL=http://127.0.0.1:3141 pnpm dev
 
 A minimal `wolf.yaml` is `name: <wolf>` plus `workspace: <dir>`; use a scratch dir, not a real wolf's. Unset `WOLFPACK_API_URL` to go back to the mock. A stale-cursor snapshot from the wolf is logged server-side, not forwarded to the browser (full snapshot UX is planned).
 
-Set `WOLFPACK_HUB_URL` (and `WOLFPACK_HUB_TOKEN`, a console token from `hubd pair`; the old `WOLFPACK_HUB_KEY` is no longer read) to read work (the Work view lists and records) from a hubd instead of the wolf; unset = unchanged. It works with or without `WOLFPACK_API_URL`.
+Set `WOLFPACK_HUB_URL` (and `WOLFPACK_HUB_TOKEN`, a console token from `wolfpack device pair`; the old `WOLFPACK_HUB_KEY` is no longer read) to read work (the Work view lists and records) from a hubd instead of the wolf; unset = unchanged. It works with or without `WOLFPACK_API_URL`.
 
 **Subscription variant (no API key).** A models file with `"transport": "subscription"` (tiers `provider: "claude-agent-sdk"`, `piModel: "claude-stateless/<model>"`) makes wolfd build the claude-stateless provider (`pi-claude-bridge-stateless`, a git dep on the howler fork) and bill turns to your Claude subscription through your local Claude Code login. No `ANTHROPIC_API_KEY` is needed or used (the provider strips it from the `claude` child; there is no fallback onto the key). Skip the `.env` step:
 

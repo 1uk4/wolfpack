@@ -45,7 +45,7 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 
 `packages/hubd/src/work-idempotency.ts`. Every work write (create, single PATCH, batch PATCH, request create) that carries `Idempotency-Key` goes through the same `once()`, so a resend gets the first answer instead of applying twice.
 
-- Scope is `JSON.stringify([actor kind, actor id, key])` (wolf name or owner), so two actors may reuse a key and keys survive an export. Records written before the kind was added keep the old two-part scope; they no longer match and age out.
+- Scope is `JSON.stringify([actor kind, actor id, key])` (wolf name or owner), so two actors may reuse a key and keys survive an export. Records written before the kind was added keep the old two-part scope `[id, key]`. A miss under the new scope falls back to the legacy scope of the same actor id and counts as a replay (same hash rules: another hash is 422, a record with no hash replays), and a pending conflict card filed under the old scope is found the same way. Legacy records are honoured until they age out.
 - Request hash: sha-256 hex over `METHOD \n route pathname \n canonical JSON of the parsed body` (keys sorted at every depth, no body = `null`). The query string and `If-Match` are not part of it. The same key with another hash is 422 `idempotency_mismatch` and applies nothing.
 - Legacy records (written before the hash existed) have no `h`: they replay silently whatever the new body, until they age out.
 - Retention is 7 days from the first answer, by age only (no count cap). `HUBD_IDEMPOTENCY_KEEP_DAYS` (a number > 0) changes it; a resend after expiry applies again. A decided conflict answer lives in this store too, so it is kept only for this retention: a machine offline longer re-sends and files a second card.
@@ -110,7 +110,8 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 `packages/hubd/src/signed-token.ts`, `signing-key.ts`.
 
 - Format `wpt1.<base64url claims JSON>.<base64url Ed25519 signature>`, the signature over the ASCII string `wpt1.<payload>`. Opaque tokens have no dots, so the two never collide.
-- Claims: `sub` (the paired opaque token id), `scope`, `hostId?`, `iat`, `exp` (seconds), `kid`, `mintedBy?`, `jti`. Lifetime 72 h; a verifier allows 60 s skew on `exp` and `iat`.
+- Claims (F1c `TokenClaims`): `iss` (the pack id; `default` when none is set), `sub` (the paired opaque token id), `scope` (`device`, or `machine:<hostId>` for a worker token), `kid`, `iat`, `exp` (seconds), `jti`. `exp - iat` is at most 72 h exactly; the 60 s skew applies only to the `exp` and `iat` checks. A verifier rejects a token whose `iss` is not its own pack id, like a bad signature.
+- Upgrade: signed tokens minted before this change (old scope, no `iss`) are rejected, and the device re-pairs to get a new one. Opaque tokens are unaffected.
 - Opt-in per pairing code (`hubd pair --signed`): redeem then returns `signedToken` and `publicKey` beside the opaque token. Without it nothing changes.
 - Key: `<dataDir>/auth/signing-key.json` (0600 in a 0700 dir), created on first use, and not part of `hubd export` or `import`: a moved hub re-pairs and mints a new key. F5 moves the key to `pack.yaml`.
 - Public key: returned by `/v1/pair` with a signed redeem; a machine caches it and verifies offline.

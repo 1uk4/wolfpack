@@ -35,7 +35,7 @@ export function formatEtag(epoch: string, revision: number): string {
 
 /**
  * The epoch and revision in an ETag or `If-Match` value, or undefined when malformed. A header value may be wrapped in a
- * matching pair of double quotes (accepted and dropped). Weak (`W/`) values never match: `If-Match` compares strongly.
+ * matching pair of double quotes (accepted and dropped). Weak (`W/`) values never match here: `If-Match` compares strongly. (The hub's `ifMatchOf` strips a `W/` prefix before it gets here, so on the hub path a weak value is compared as if strong; pre-existing, unchanged.)
  */
 export function parseEtag(value: string): Etag | undefined {
   const v = value.trim();

@@ -17,11 +17,31 @@ export interface V1ClientOptions {
   streamRetryBaseMs?: number;
 }
 
-export interface CallArgs extends LegacyArgs { signal?: AbortSignal; /** Stream resume point, sent as `Last-Event-ID`. */ lastEventId?: string }
+/**
+ * Per-call options, the last argument of every method. `ifMatch`: the etag the caller loaded (sent as If-Match on a write; a stale one
+ * is `PreconditionFailedError`). `idempotencyKey`: reuse the key of a failed attempt (`error.idempotencyKey`) to retry the same call.
+ * The SDK never retries by itself; without a key each logical call gets a fresh one.
+ */
+export interface CallOptions { signal?: AbortSignal; ifMatch?: string; idempotencyKey?: string }
+/** `lastEventId`: stream resume point, sent as `Last-Event-ID`. */
+export interface CallArgs extends LegacyArgs, CallOptions { lastEventId?: string }
 
-/** Headers a write adds, decided from the call actually sent. F2-6 seam: Idempotency-Key and If-Match land here. */
-export function writeHeaders(_route: V1Route, call: { body?: unknown }): Record<string, string> {
-  return call.body !== undefined ? { "Content-Type": "application/json" } : {};
+function newKey(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return `k-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+/**
+ * Headers a write adds, decided from the call actually sent: Content-Type for a body, Idempotency-Key on every POST and on the
+ * batch PATCH /v1/work (06 §1; a retry with the same key is safe), If-Match when the caller gave an etag on a non-GET.
+ * Batch PATCH ops keep their own per-op `if_match` in the body.
+ */
+export function writeHeaders(route: V1Route, call: { body?: unknown }, opts: { ifMatch?: string; idempotencyKey?: string } = {}): Record<string, string> {
+  const h: Record<string, string> = call.body !== undefined ? { "Content-Type": "application/json" } : {};
+  if (route.method === "POST" || (route.method === "PATCH" && route.path === "/v1/work")) h["Idempotency-Key"] = opts.idempotencyKey ?? newKey();
+  if (opts.ifMatch !== undefined && route.method !== "GET") h["If-Match"] = opts.ifMatch;
+  return h;
 }
 
 function check(schema: { safeParse(x: unknown): { success: boolean; error?: { message: string } } } | undefined, value: unknown, what: string): void {
@@ -61,7 +81,9 @@ export class V1Core {
   }
 
   /** Send one legacy call; a failure becomes a typed error. Returns the live response. */
-  private async fetchLegacy(route: V1Route, call: LegacyCall, args: CallArgs, stream: boolean): Promise<Response> {
+  private async fetchLegacy(route: V1Route, call: LegacyCall, args: CallArgs, stream: boolean, idem?: { key: string; n: number }): Promise<Response> {
+    // Several legacy calls for one v1 call (multi) share the logical key, suffixed so their different bodies never collide.
+    const key = idem ? (idem.n++ === 0 ? idem.key : `${idem.key}-${idem.n - 1}`) : undefined;
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(call.query ?? {})) if (v !== undefined) qs.append(k, String(v));
     const q = qs.toString();
@@ -78,12 +100,12 @@ export class V1Core {
     try {
       res = await this.fetchFn(url, {
         method: call.method,
-        headers: buildHeaders(this.opts.token, this.clientId, { ...(stream ? { Accept: "text/event-stream" } : {}), ...(args.lastEventId !== undefined ? { "Last-Event-ID": args.lastEventId } : {}), ...writeHeaders(route, call) }),
+        headers: buildHeaders(this.opts.token, this.clientId, { ...(stream ? { Accept: "text/event-stream" } : {}), ...(args.lastEventId !== undefined ? { "Last-Event-ID": args.lastEventId } : {}), ...writeHeaders(route, call, { ...(args.ifMatch !== undefined ? { ifMatch: args.ifMatch } : {}), ...(key !== undefined ? { idempotencyKey: key } : {}) }) }),
         ...(call.body !== undefined ? { body: JSON.stringify(call.body) } : {}),
         signal: ctl.signal,
       });
     } catch (e) {
-      if (timedOut) throw new V1ClientError("timeout", `${call.method} ${call.path} got no response within ${ms} ms`);
+      if (timedOut) throw this.keyed(new V1ClientError("timeout", `${call.method} ${call.path} got no response within ${ms} ms`), key);
       throw e;
     } finally {
       if (handle) clearTimeout(handle);
@@ -93,9 +115,14 @@ export class V1Core {
       let data: unknown;
       try { data = await res.json(); } catch { data = undefined; }
       const retryAfter = res.headers.get("retry-after");
-      throw errorFromBody(res.status, normaliseError(res.status, data, res.headers.get("x-request-id"), retryAfter ? { "retry-after": retryAfter } : {}));
+      throw this.keyed(errorFromBody(res.status, normaliseError(res.status, data, res.headers.get("x-request-id"), retryAfter ? { "retry-after": retryAfter } : {})), key);
     }
     return res;
+  }
+
+  private keyed(e: V1ClientError, key: string | undefined): V1ClientError {
+    if (key !== undefined && e.idempotencyKey === undefined) e.idempotencyKey = key;
+    return e;
   }
 
   private async json(res: Response): Promise<unknown> {
@@ -107,14 +134,15 @@ export class V1Core {
     const { route, target, args } = this.plan(method, path, args0);
     let shaped: unknown;
     let status = 200;
+    const idem = { key: args.idempotencyKey ?? newKey(), n: 0 };
     if ("multi" in target) {
       shaped = await target.multi(async (c) => {
-        const res = await this.fetchLegacy(route, c, args, false);
+        const res = await this.fetchLegacy(route, c, args, false, idem);
         const data = await this.json(res);
         return c.response ? c.response(data, args) : data;
       });
     } else {
-      const res = await this.fetchLegacy(route, target.call, args, false);
+      const res = await this.fetchLegacy(route, target.call, args, false, idem);
       status = res.status;
       const data = await this.json(res);
       shaped = target.call.response ? target.call.response(data, args) : data;

@@ -1,7 +1,7 @@
-import { V1Core, type CallArgs, type V1ClientOptions } from "./request.js";
+import { V1Core, type CallArgs, type CallOptions, type V1ClientOptions } from "./request.js";
 import { ops, type Op } from "./ops.js";
 
-type Rest<A> = [A] extends [void] ? [args?: void, opts?: { signal?: AbortSignal }] : void extends A ? [args?: Exclude<A, void>, opts?: { signal?: AbortSignal }] : [args: A, opts?: { signal?: AbortSignal }];
+type Rest<A> = [A] extends [void] ? [args?: void, opts?: CallOptions] : void extends A ? [args?: Exclude<A, void>, opts?: CallOptions] : [args: A, opts?: CallOptions];
 type Bound<O> = O extends Op<infer A, infer R> ? (O extends { kind: "sse" } ? never : (...a: Rest<A>) => Promise<R>) : never;
 type Streamed<O> = O extends Op<infer A, infer R> ? (...a: Rest<A>) => AsyncGenerator<R> : never;
 
@@ -16,8 +16,8 @@ export function createV1Client(opts: V1ClientOptions): V1Api {
     api[ns] = {};
     for (const [name, o] of Object.entries(group as Record<string, Op<unknown, unknown>>)) {
       api[ns]![name] = o.kind === "sse"
-        ? (args?: CallArgs, extra?: { signal?: AbortSignal }) => core.stream(o.method, o.path, { ...args, ...extra })
-        : (args?: CallArgs, extra?: { signal?: AbortSignal }) => core.call(o.method, o.path, { ...args, ...extra });
+        ? (args?: CallArgs, extra?: CallOptions) => core.stream(o.method, o.path, { ...args, ...extra })
+        : (args?: CallArgs, extra?: CallOptions) => core.call(o.method, o.path, { ...args, ...extra });
     }
   }
   return api as unknown as V1Api;

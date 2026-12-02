@@ -90,7 +90,8 @@ import { createCommandHub, type CommandHub } from "./commands.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
 import { createKbSettingsStore } from "./kb-settings.js";
-import { KbSettingsPatchSchema } from "@wolfpack/protocol";
+import { KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
+import { createKbManage } from "./kb-manage.js";
 import { createRelay, type Relay } from "./relay.js";
 import { assertIfMatch, DOMAIN_RE, ifMatchOf, listWorkItems, readWorkRecordFor } from "./work-reads.js";
 import { handleWorkProxy, isWorkProxyPath } from "./work-proxy.js";
@@ -390,6 +391,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     notify: (r) => console.log(`hubd: a rebuild is proposed for ${r.domain}: plan ${r.planId} (${r.sections} sections, ${r.entries} entries; over the split threshold: ${r.oversize.map((o) => `${o.id} (${o.count})`).join(", ")}). Review and apply it with POST /v1/admin/kb/rebuild/apply`),
   });
   let kbActivity: KbActivity | undefined; // set with the curator below (its on/off state is part of the answer)
+  let kbManage: ReturnType<typeof createKbManage> | undefined;
   let kbWriter: ReturnType<typeof createKbWriter> | undefined; // taken inside the start try below, so a failed start releases it
   const writer = createWorkWriter({
     roots,
@@ -488,6 +490,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     let packSummary: PackSummary | undefined; // built once the link exists (below)
     health = createHubHealth(() => packSummary?.hosts() ?? []);
     kbWriter = createKbWriter({ dataDir: opts.dataDir, roots, onChanged: (ids, domain) => { bus.emitKbChanged(ids, domain); derive.onKb(ids, domain); }, faults: opts.kbFaults, onCommitted: (out) => revisions.record(out) });
+    kbManage = createKbManage({ roots, commit: (a, r) => kbWriter!.commit(a, r) });
     // Startup scan after KB recovery, before listening: records edits made while the hub was down (and the first-ever baseline).
     await kbWriter.exclusive(() => revisions.init());
     // Failed-redeem limiter, in memory, keyed by the socket peer address (behind a reverse proxy every client shares the proxy's
@@ -922,6 +925,23 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           ownerCaller(identity);
           const body = parseBody(KbSettingsPatchSchema, await readBody(req));
           return send(res, 200, await kbSettings.patch(body));
+        }
+        case "hubKbRetire":
+        case "hubKbMove":
+        case "hubKbDelete":
+        case "hubKbRestore": {
+          ownerCaller(identity); // owner devices only; checked before the body is read
+          const actor = writeActor(req);
+          const raw = await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
+          const mg = kbManage!;
+          if (m.name === "hubKbRetire") return send(res, 200, await mg.retire(actor, parseBody(KbRetireRequestSchema, raw)));
+          if (m.name === "hubKbMove") return send(res, 200, await mg.move(actor, parseBody(KbMoveRequestSchema, raw)));
+          if (m.name === "hubKbDelete") return send(res, 200, await mg.delete(actor, parseBody(KbDeleteRequestSchema, raw)));
+          return send(res, 200, await mg.restore(actor, parseBody(KbRestoreRequestSchema, raw)));
+        }
+        case "hubKbHistory": {
+          deviceCaller(identity);
+          return send(res, 200, kbManage!.history(params.id));
         }
         case "hubKbCurationPlan": {
           deviceCaller(identity);

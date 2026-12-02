@@ -29,6 +29,7 @@ import {
 import { ApprovalListResponseSchema, ApprovalResponseSchema } from "../work-approvals.js";
 import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../pairing.js";
 import { HubSettingsSchema } from "../hub-settings.js";
+import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "../kb-manage.js";
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "../kb-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
 import { PresenceSnapshotSchema } from "../activity.js";
@@ -215,6 +216,11 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/kb/commits", { query: PageQuerySchema.extend({ domain: z.string().optional() }), response: Items(obj({ commit: Id, at: z.string(), message: z.string() })), minimal: true }),
   r("POST", "/v1/kb/match", { body: obj({ text: Id, domain: z.string().optional() }), response: obj({ matches: z.array(obj({ id: Id, score: z.number() })) }), minimal: true }),
   r("POST", "/v1/kb/search", { body: KbSearchBodySchema, response: KbSearchResponseSchema }),
+  r("POST", "/v1/kb/entries/retire", { body: KbRetireRequestSchema, response: KbManageResponseSchema, note: "Owner only (403 otherwise). Without confirm: a preview, nothing written. 409 details.kind anchored when an anchored entry is retired without force." }),
+  r("POST", "/v1/kb/entries/move", { body: KbMoveRequestSchema, response: KbManageResponseSchema, note: "Owner only. Preview unless confirm. A move keeps the id, also across workspaces." }),
+  r("POST", "/v1/kb/entries/delete", { body: KbDeleteRequestSchema, response: KbManageResponseSchema, note: "Owner only. The purge: only a retired entry; a versions/ snapshot is kept. Preview unless confirm." }),
+  r("POST", "/v1/kb/entries/restore", { body: KbRestoreRequestSchema, response: KbManageResponseSchema, note: "Owner only. Restore from retired/ (from: retired) or versions/<id>/<from>.md. 409 details.kind id_clash or anchor_clash." }),
+  r("GET", "/v1/kb/entries/:id/history", { response: KbHistoryResponseSchema, note: "Versions and ledger events of the entry." }),
   r("GET", "/v1/kb/settings", { response: KbSettingsViewSchema }),
   r("PATCH", "/v1/kb/settings", { body: KbSettingsPatchSchema, response: KbSettingsViewSchema, note: "Owner only (403 for any other token). 400 when the merged values break an invariant (low < nearMiss < high)." }),
   r("GET", "/v1/kb/curation/plan", { response: KbCurationPlanSchema, note: "Read-only; no model call is made to compute it." }),

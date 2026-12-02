@@ -12,6 +12,7 @@ export * from "./kb-sync.js";
 export * from "./pairing.js";
 export * from "./hub-settings.js";
 export * from "./kb-settings.js";
+export * from "./kb-manage.js";
 export * from "./prompts.js";
 export * from "./prefs.js";
 export * from "./wolf-settings.js";

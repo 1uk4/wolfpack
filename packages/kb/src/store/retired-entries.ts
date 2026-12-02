@@ -36,7 +36,7 @@ export function retiredText(text: string, o: { at: string; reason?: string; into
 }
 
 /** The retired file's text again as a live entry: the retire keys dropped, `status: live`. */
-function liveText(text: string): string {
+export function liveText(text: string): string {
   const m = FM.exec(text);
   if (!m) return text;
   const head = m[1].replace(/\r?\n?$/, "\n").replace(STRIP, "");

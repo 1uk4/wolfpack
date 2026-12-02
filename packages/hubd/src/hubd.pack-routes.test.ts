@@ -212,6 +212,14 @@ describe("machine and wolf routes", () => {
     expect(await etag()).toBe(viaPack.headers.get("etag"));
   });
 
+  it("shows each wolf's budget: {mode:none} when none was set, the set budget otherwise", async () => {
+    const { call, etag } = await start();
+    const made = await call("POST", "/v1/wolves", { name: "ranger", machine: "acme" }, { "If-Match": await etag() });
+    expect((await json(await call("GET", "/v1/wolves/ranger"))).wolf.budget).toEqual({ mode: "none" });
+    await call("PATCH", "/v1/wolves/alpha", { budget: { mode: "soft", perDay: 5 } }, { "If-Match": made.headers.get("etag")! });
+    expect((await json(await call("GET", "/v1/wolves/alpha"))).wolf.budget).toEqual({ mode: "soft", perDay: 5 });
+  });
+
   it("rejects a wolf named owner, an unknown machine, a status patch, and a cwd or workspace field (it belongs in the machine's local.yaml)", async () => {
     const { call, etag } = await start();
     expect((await call("POST", "/v1/wolves", { name: "owner", machine: "acme" }, { "If-Match": await etag() })).status).toBe(400);

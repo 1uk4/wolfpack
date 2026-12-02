@@ -27,4 +27,11 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 - `scope-policy.ts` is the one scope check. Retiring a wolf or removing a machine revokes the matching scoped tokens. Legacy host worker tokens stay valid until F18. Gate-marked device tokens (5 min) are issued by `POST /v1/tokens/:id/gate`.
 - Decision [0005](decisions/0005-token-signing-key.md) has the full rules and the route table.
 
+## As built: pack settings fields (F5-7)
+
+- A wolf's `budget` defaults to `{ mode: "none" }` and is shown by `GET /v1/wolves/:name`. Nothing enforces it until F10.
+- `runtime.subagents` (the subagent cap) reaches wolfd through the generated wolf.yaml once the F12 fetch loop runs.
+- `reads` is the interim allow-list for the Work proxy and KB sync (it replaces the old `domains` subscription, same effect) until F6 roles. A `PATCH /v1/pack` that changes it applies at once, without a restart.
+- Reporting a key-location mismatch is F12.
+
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.

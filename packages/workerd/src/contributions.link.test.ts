@@ -81,7 +81,7 @@ describe("contributions over the link", () => {
     await r.eventually(() => inbox(r, "alpha").length === 1 && outboxIds(r).length === 0, "first delivery");
     rmSync(join(r.inboxRoot, "alpha", inbox(r, "alpha")[0]!)); // as if the curator had moved it away
     await r.workerd.close(); // the outbox is only ever opened by one process: edit it while workerd is down
-    new Outbox(r.outboxDir).enqueue("alpha", contribution("alpha", "dup"), "fixed-id-1"); // the ack was "lost": the same id is still queued
+    new Outbox(r.outboxDir).enqueueContribution("alpha", contribution("alpha", "dup"), "fixed-id-1"); // the ack was "lost": the same id is still queued
     await r.restartWorkerd();
     await r.eventually(() => outboxIds(r).length === 0, "replay acked");
     expect(inbox(r, "alpha")).toHaveLength(0); // not stored again
@@ -410,8 +410,8 @@ describe("outbox", () => {
   };
   it("matches ids exactly: ids a-b and b do not collide", () => {
     const ob = new Outbox(tmp());
-    ob.enqueue("alpha", { n: 1 }, "a-b");
-    ob.enqueue("alpha", { n: 2 }, "b");
+    ob.enqueueContribution("alpha", { n: 1 }, "a-b");
+    ob.enqueueContribution("alpha", { n: 2 }, "b");
     expect(outboxFileId(readdirSync(ob.dir).find((f) => f.endsWith("-a-b.json"))!)).toBe("a-b");
     ob.remove("b");
     expect(ob.list().map((i) => i.id)).toEqual(["a-b"]);
@@ -428,7 +428,7 @@ describe("outbox", () => {
   it("reject keeps the original until the dead letter is durable", () => {
     const dir = tmp();
     const ob = new Outbox(dir);
-    ob.enqueue("alpha", { n: 1 }, "x1");
+    ob.enqueueContribution("alpha", { n: 1 }, "x1");
     writeFileSync(join(dir, "rejected"), "a file where the directory should be");
     expect(() => ob.reject("x1", "invalid: nope")).toThrow();
     expect(ob.list().map((i) => i.id)).toEqual(["x1"]);
@@ -462,7 +462,7 @@ describe("outbox", () => {
       });
     });
     const ob = new Outbox(tmp());
-    for (let i = 0; i < 5; i++) ob.enqueue("alpha", { n: i }, `i${i}`);
+    for (let i = 0; i < 5; i++) ob.enqueueContribution("alpha", { n: i }, `i${i}`);
     const link = new HubLink({ hubUrl: `http://127.0.0.1:${(wss.address() as any).port}`, token: "t", hostId: "box", wolves: () => [], outbox: ob, sendWindow: 2, ackTimeoutMs: 60_000 });
     cleanup.push(() => link.stop());
     link.start();

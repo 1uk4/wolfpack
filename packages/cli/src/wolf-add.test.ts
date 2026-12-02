@@ -18,10 +18,10 @@ afterEach(() => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-describe("wolfpack add wolf", () => {
+describe("wolfpack wolf add", () => {
   it("creates a local pi-durable wolf from wolf.yaml alone, with no terminal-pi agent/ dir", async () => {
     const { wolfAdd } = await import("./commands/wolf-add.js");
-    await wolfAdd("newbie", { yes: true, runtime: "pi-durable", profile: "worker", extensions: ["memory"] });
+    await wolfAdd("newbie", { yes: true, kind: "worker", extensions: ["memory"] });
     const dir = path.join(home, "wolves/local/newbie");
     const yaml = fs.readFileSync(path.join(dir, "wolf.yaml"), "utf8");
     expect(yaml).toMatch(/runtime: pi-durable/);

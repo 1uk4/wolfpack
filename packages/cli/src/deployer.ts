@@ -399,7 +399,7 @@ WantedBy=multi-user.target
     if (result.stdout.includes('"status":"ok"')) {
       console.log(c.green("\n✓ Agent deployed and running!"));
     } else {
-      throw new Error("Agent not responding. Check logs with: wolfpack host logs");
+      throw new Error("Agent not responding. Check logs with: wolfpack machine logs");
     }
   } finally {
     // Cleanup temp dir

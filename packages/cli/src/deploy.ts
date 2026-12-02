@@ -68,7 +68,7 @@ const NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 /**
  * Host choice: --host, else the single registered host whose wolves tree has this wolf (hostsWithWolf), else the default host.
- * Note this resolves on the CLI side only; unlike `wolfpack sync` it never goes through the host agent, so it also works for
+ * Note this resolves on the CLI side only; unlike `wolfpack pack apply` it never goes through the host agent, so it also works for
  * workerd-managed wolves (the sync 404 "Wolf not found" gap does not apply here).
  */
 export function planDeploy(req: DeployRequest, ctx: { defaultHost?: string; hostsWithWolf?: string[] }): DeployPlan {

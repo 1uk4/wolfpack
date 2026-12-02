@@ -1,5 +1,5 @@
 /**
- * wolfpack host sync [host]
+ * wolfpack machine sync [host]
  *
  * Den backup only (removed in feature H3GuSmC). Folder ids are den-<host>-<wolf>.
  *
@@ -24,7 +24,7 @@ export async function hostSync(hostArg?: string): Promise<void> {
   const host = name ? getHost(config, name) : undefined;
   if (!name || !host) {
     console.error(c.red("No host specified and no default host set."));
-    throw new CliError("failed", c.dim("Usage: wolfpack host sync <host>"));
+    throw new CliError("failed", c.dim("Usage: wolfpack machine sync <host>"));
   }
 
   console.log(c.bold(`\n🔄 Checking den mirrors for ${name}\n`));

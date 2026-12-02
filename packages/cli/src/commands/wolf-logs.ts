@@ -1,5 +1,5 @@
 /**
- * wolfpack logs <wolf> [--follow] [--lines N] [--host <host>]
+ * wolfpack wolf logs <wolf> [--follow] [--lines N]
  *
  * Works for local (tail log files) and remote (agent) wolves via WolfBackend.
  */

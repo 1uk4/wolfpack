@@ -13,7 +13,7 @@ export interface WolfdSyncBody {
 }
 
 export function buildWolfdSyncBody(tarballPath: string, extra: { modelsJson?: string; env?: Record<string, string> } = {}): WolfdSyncBody {
-  if (!tarballPath) throw new Error("runtime wolfd needs a release tarball: wolfpack sync <wolf> --release <wolfd-*.tar.gz> (or WOLFD_RELEASE)");
+  if (!tarballPath) throw new Error("runtime wolfd needs a release tarball: wolfpack pack apply <wolf> --release <wolfd-*.tar.gz> (or WOLFD_RELEASE)");
   if (!fs.existsSync(tarballPath)) throw new Error(`release tarball not found: ${tarballPath}`);
   if (!/\.t(ar\.)?gz$/.test(tarballPath)) throw new Error(`release must be a .tar.gz: ${tarballPath}`);
   return {

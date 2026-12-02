@@ -1,5 +1,5 @@
 /**
- * wolfpack host status <name> — health of a host via agent API
+ * wolfpack machine status <name> — health of a host via agent API
  */
 
 import { AgentClient } from "../agent-client.js";

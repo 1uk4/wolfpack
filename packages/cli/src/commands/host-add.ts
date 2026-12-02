@@ -1,5 +1,5 @@
 /**
- * wolfpack host add <name> [--ip <ip>]
+ * wolfpack machine add <name> [--ip <ip>]
  *
  * Guided wizard to register + provision a VPS host:
  *   1. Readiness gate — if the VPS isn't created/on the tailnet yet, print
@@ -157,9 +157,9 @@ export async function hostAdd(name: string, opts: HostAddOpts): Promise<void> {
   console.log(c.dim(`  Config: ~/.wolfpack/config.yaml`));
   console.log();
   console.log(c.bold("Next steps:"));
-  console.log(`  ${c.cyan(`wolfpack add wolf <name> --host ${name}`)}   Create a 24/7 wolf`);
-  console.log(`  ${c.cyan(`wolfpack host status ${name}`)}              Check host health`);
-  console.log(`  ${c.cyan("wolfpack list")}                          List all wolves`);
+  console.log(`  ${c.cyan(`wolfpack wolf add <name> ${name}`)}   Create a 24/7 wolf`);
+  console.log(`  ${c.cyan(`wolfpack machine status ${name}`)}              Check host health`);
+  console.log(`  ${c.cyan("wolfpack wolf ls")}                          List all wolves`);
 }
 
 /**
@@ -241,7 +241,7 @@ function printSetupGuide(name: string): void {
   console.log(dim("   (generate one first if needed: ssh-keygen -t ed25519 -f ~/.ssh/wolfpack)\n"));
 
   console.log(b("5. Come back and run"));
-  console.log(cy(`   wolfpack host add ${name} --ip <tailscale-ip>\n`));
+  console.log(cy(`   wolfpack machine add ${name} --ip <tailscale-ip>\n`));
 
   console.log(
     dim(

@@ -1,5 +1,5 @@
 /**
- * wolfpack list — show all wolves grouped by host.
+ * wolfpack wolf ls — show all wolves grouped by host.
  */
 
 import { allBackends } from "../backend/index.js";
@@ -42,7 +42,7 @@ export async function wolfList(opts: { json?: boolean }): Promise<void> {
   }
 
   if (byHost.size === 0) {
-    console.log("No wolves found. Run `wolfpack add wolf <name>` to create one.");
+    console.log("No wolves found. Run `wolfpack wolf add <name>` to create one.");
     return;
   }
 

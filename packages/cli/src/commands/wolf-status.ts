@@ -1,5 +1,5 @@
 /**
- * wolfpack status <wolf> [--host <host>]
+ * wolfpack wolf status <wolf>
  *
  * Works for local and remote wolves via WolfBackend.
  */
@@ -50,7 +50,7 @@ export async function wolfStatus(
         console.log(`    ${ext.key}@${ext.version}  ${tag}`);
       }
       if (drift > 0) {
-        console.log(c.yellow(`  ${drift} extension(s) out of date — run: wolfpack sync ${s.name}`));
+        console.log(c.yellow(`  ${drift} extension(s) out of date — run: wolfpack pack apply ${s.name}`));
       }
     }
     if (s.host !== "local" && s.runtime === "pi-durable") {
@@ -59,7 +59,7 @@ export async function wolfStatus(
         deployedHash: s.modelTableHash,
       });
       console.log(
-        `  Models:   ${models.stale ? c.yellow(`${models.reason} — run: wolfpack sync ${s.name}`) : c.green("up to date")}`,
+        `  Models:   ${models.stale ? c.yellow(`${models.reason} — run: wolfpack pack apply ${s.name}`) : c.green("up to date")}`,
       );
     }
     if (s.domains !== undefined) {

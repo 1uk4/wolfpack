@@ -3,7 +3,16 @@
  * command's declaration plus the global flags. Anything not declared is a UsageError: never dropped.
  */
 
-import { COMMANDS, GLOBAL_FLAGS, type Command, type FlagSpec, type Flags } from "./table.js";
+import { COMMANDS, GLOBAL_FLAGS, type Command, type Ctx, type FlagSpec, type Flags } from "./table.js";
+
+/** The global flags, raw. Built once per invocation and handed to every handler. */
+export function buildCtx(flags: Flags): Ctx {
+  const str = (k: string) => (typeof flags[k] === "string" ? (flags[k] as string) : undefined);
+  return {
+    hub: str("hub"), token: str("token"), workspace: str("workspace"), wolf: str("wolf"), profile: str("profile"),
+    json: flags.json === true, yes: flags.yes === true, idempotencyKey: str("idempotency-key"),
+  };
+}
 
 /** A malformed command line. The entry point prints `error: usage: <message>` and exits 2. */
 export class UsageError extends Error {

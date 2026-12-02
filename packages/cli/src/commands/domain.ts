@@ -1,20 +1,14 @@
 /**
- * wolfpack domain <verb> — manage the declared knowledge-base domains.
+ * wolfpack workspace <verb>: manage the declared knowledge-base domains.
  *
- *   domain list                       declared domains + subscribers + entries
- *   domain add <name> [--label ..] [--description ..]
- *   domain show <name>
- *   domain rm <name>                  (guarded: must have no subscribers/entries)
- *   domain subscribe   <wolf> <name>  attach a domain to a wolf (edits wolf.yaml)
- *   domain unsubscribe <wolf> <name>
+ *   workspace ls                      declared domains + subscribers + entries
+ *   workspace new <name> [--label ..] [--description ..]
+ *   workspace show <name>
+ *   workspace rm <name>               (guarded: must have no subscribers/entries)
  *
- * Creation/management lives here (the "build & management of domains" arm).
- * Subscription edits the wolf's own `domains: []` — the same list surfaced in
- * `wolfpack status` and pickable at `wolfpack add wolf`.
- *
- * This arm is the ONLY writer of ~/.wolfpack/domains.yaml. `domain add` records
- * intent and scaffolds the hub copy; `wolfpack sync` / redeploy makes it live
- * on the librarian + subscribers.
+ * Subscribe and unsubscribe are gone: roles replace them (07-cli section 8).
+ * This arm is the ONLY writer of ~/.wolfpack/domains.yaml. `workspace new` records
+ * intent and scaffolds the hub copy; `wolfpack pack apply` / redeploy makes it live.
  */
 
 import fs from "node:fs";
@@ -115,23 +109,8 @@ export async function domainCmd(argv: string[], opts: DomainOpts): Promise<void>
     case "rm":
     case "remove":
       return domainRm(argv[1], opts);
-    case "subscribe":
-      // Two forms: `subscribe <wolf> <domain>` (one-off) or `subscribe <domain>`
-      // (open the wolf picker to manage that domain's subscribers).
-      if (argv[1] && !argv[2] && domainExists(loadRegistry(), argv[1])) {
-        return manageDomainSubscribers(argv[1]);
-      }
-      return domainSubscribe(argv[1], argv[2], true);
-    case "unsubscribe":
-      return domainSubscribe(argv[1], argv[2], false);
-    case "wolves":
-      // Explicit alias for the picker form: `domain wolves <domain>`.
-      if (!argv[1] || !domainExists(loadRegistry(), argv[1])) {
-        throw new CliError("failed", "Usage: wolfpack domain wolves <domain>");
-      }
-      return manageDomainSubscribers(argv[1]);
     default:
-      throw new CliError("usage", "Usage: wolfpack domain <list|add|show|rm|subscribe|unsubscribe|wolves>");
+      throw new CliError("usage", "Usage: wolfpack workspace <ls|new|show|rm>");
   }
 }
 
@@ -139,7 +118,7 @@ function domainList(): void {
   const reg = loadRegistry();
   const names = listDomainNames(reg);
   if (names.length === 0) {
-    console.log(c.dim("No domains declared yet. Create one: wolfpack domain add <name>"));
+    console.log(c.dim("No domains declared yet. Create one: wolfpack workspace new <name>"));
     return;
   }
   console.log(c.bold(`Declared domains (${names.length})`));
@@ -160,7 +139,7 @@ function domainList(): void {
 
 async function domainAdd(name: string | undefined, opts: DomainOpts): Promise<void> {
   if (!name) {
-    throw new CliError("failed", "Usage: wolfpack domain add <name> [--label ..] [--description ..]");
+    throw new CliError("failed", "Usage: wolfpack workspace new <name> [--label ..] [--description ..]");
   }
   // New domains are stricter than the legacy rule (the hub enforces the same): work ids cannot hold a hyphen in the domain.
   if (!/^[a-z0-9]{1,32}$/.test(name)) {
@@ -217,7 +196,6 @@ async function domainAdd(name: string | undefined, opts: DomainOpts): Promise<vo
     }
     console.log(hubResult === "exists" ? c.yellow(`· Domain "${name}" is already registered on the hub`) : c.green(`✓ Declared domain "${name}" on the hub`));
     console.log(c.dim("  Local scaffold skipped: the hub creates the domain folder."));
-    await offerSubscription(name, opts);
     return;
   }
 
@@ -232,9 +210,6 @@ async function domainAdd(name: string | undefined, opts: DomainOpts): Promise<vo
   // Eagerly teach the librarian the new registry so its declared-domain gate
   // recognizes this domain (best-effort; sync <librarian> also redeploys it).
   await pushRegistry();
-
-  // Immediately offer to subscribe wolves (picker), like the extension selector.
-  await offerSubscription(name, opts);
 }
 
 /** Best-effort push of domains.yaml to the librarian. */
@@ -242,123 +217,6 @@ async function pushRegistry(): Promise<void> {
   const res = await deployDomainsRegistry();
   if (res.ok) console.log(c.dim(`  \u2713 Registry pushed to librarian (${res.note})`));
   else console.log(c.dim(`  \u00b7 Registry not pushed to librarian: ${res.note}`));
-}
-
-/** Post-declare hook: offer the picker unless non-interactive. */
-async function offerSubscription(domain: string, opts: DomainOpts): Promise<void> {
-  if (opts.yes || !process.stdin.isTTY) {
-    console.log(c.yellow(`  Next: wolfpack domain subscribe <wolf> ${domain}.`));
-    return;
-  }
-  await manageDomainSubscribers(domain);
-}
-
-/**
- * Open the wolf picker for a domain (new OR existing) and apply the selection.
- * Pre-checks currently-subscribed wolves; unchecking one unsubscribes it.
- */
-export async function manageDomainSubscribers(domain: string): Promise<void> {
-  if (!process.stdin.isTTY) {
-    throw new CliError("failed", "A terminal is required to pick wolves. Use: wolfpack domain subscribe <wolf> " + domain);
-  }
-  const wolves = await gatherSubscribable();
-  if (!wolves.length) {
-    console.log(c.dim("  No wolves found yet \u2014 subscribe later: wolfpack domain subscribe <wolf> " + domain));
-    return;
-  }
-  const chosen = await multiSelect<SubscribableWolf>(
-    `Subscribe wolves to "${domain}"`,
-    wolves.map((w) => ({
-      label: w.librarian
-        ? `${w.name} ${c.dim(`(${w.host}) \u2014 librarian, owns all domains`)}`
-        : `${w.name} ${c.dim(`(${w.host})`)}${w.domains.includes(domain) ? " \u2014 already" : ""}`,
-      value: w,
-      // The librarian is the SOURCE of every domain \u2014 always has access, never a
-      // subscriber. Shown selected but locked (can't toggle).
-      selected: w.librarian || w.domains.includes(domain),
-      disabled: w.librarian,
-    })),
-  );
-  // Never (un)subscribe the librarian \u2014 it owns all domains structurally.
-  const togglable = wolves.filter((w) => !w.librarian);
-  const toAdd = chosen.filter((w) => !w.librarian && !w.domains.includes(domain));
-  const toRemove = togglable.filter((w) => w.domains.includes(domain) && !chosen.includes(w));
-  for (const w of toAdd) await applySubscription(w, domain, true);
-  for (const w of toRemove) await applySubscription(w, domain, false);
-  if (toAdd.length || toRemove.length) {
-    console.log(c.yellow("  Deploy/sync to apply the subscription change."));
-  } else {
-    console.log(c.dim("  No subscription changes."));
-  }
-}
-
-interface SubscribableWolf {
-  name: string;
-  id: string;
-  host: string; // "local" | host name
-  domains: string[];
-  librarian: boolean;
-  yamlPath?: string; // local only
-}
-
-/** All wolves across local + remote hosts, with current domains. */
-async function gatherSubscribable(): Promise<SubscribableWolf[]> {
-  const config = loadConfig();
-  const out: SubscribableWolf[] = [];
-  for (const w of scanLocalWolves()) {
-    out.push({
-      name: w.name,
-      id: w.wolf.id,
-      host: "local",
-      domains: w.wolf.domains ?? [],
-      librarian: (w.wolf.extensions ?? []).includes("kb"),
-      yamlPath: w.yamlPath,
-    });
-  }
-  for (const [hostName, host] of Object.entries(config.hosts)) {
-    try {
-      const client = new AgentClient(host);
-      const { wolves } = (await client.listWolves()) as { wolves: Array<{ id: string; name: string }> };
-      for (const rw of wolves) {
-        let domains: string[] = [];
-        let librarian = false;
-        try {
-          const s = (await client.wolfStatus(rw.id)) as {
-            domains?: string[];
-            bundle?: { extensions?: Array<{ key: string }> };
-          };
-          domains = s.domains ?? [];
-          librarian = !!s.bundle?.extensions?.some((e) => e.key === "kb");
-        } catch { /* ignore */ }
-        out.push({ name: rw.name, id: rw.id, host: hostName, domains, librarian });
-      }
-    } catch {
-      console.log(c.dim(`  (could not reach ${hostName} \u2014 its wolves skipped)`));
-    }
-  }
-  return out;
-}
-
-/** Apply a single subscription change (local wolf.yaml or remote agent config). */
-async function applySubscription(w: SubscribableWolf, domain: string, add: boolean): Promise<void> {
-  const set = new Set(w.domains);
-  if (add) set.add(domain); else set.delete(domain);
-  const domains = [...set].sort();
-  if (w.host === "local" && w.yamlPath) {
-    const wolf = yamlParse(fs.readFileSync(w.yamlPath, "utf8")) as WolfYaml;
-    wolf.domains = domains;
-    fs.writeFileSync(w.yamlPath, yamlStringify(wolf));
-  } else {
-    const host = getHost(loadConfig(), w.host);
-    if (!host) return;
-    try {
-      await new AgentClient(host).updateWolfConfig(w.id, { domains });
-    } catch (err) {
-      console.error(c.red(`  ! ${w.name}: ${err instanceof Error ? err.message : err}`));
-      return;
-    }
-  }
-  console.log(c.green(`  \u2713 ${w.name} ${add ? "subscribed to" : "unsubscribed from"} ${domain}`));
 }
 
 function scaffoldDomainFolder(name: string, entry: DomainEntry): void {
@@ -386,7 +244,7 @@ function scaffoldDomainFolder(name: string, entry: DomainEntry): void {
 
 function domainShow(name: string | undefined): void {
   if (!name) {
-    throw new CliError("failed", "Usage: wolfpack domain show <name>");
+    throw new CliError("failed", "Usage: wolfpack workspace show <name>");
   }
   const reg = loadRegistry();
   if (!domainExists(reg, name)) {
@@ -404,7 +262,7 @@ function domainShow(name: string | undefined): void {
 
 async function domainRm(name: string | undefined, opts: DomainOpts): Promise<void> {
   if (!name) {
-    throw new CliError("failed", "Usage: wolfpack domain rm <name>");
+    throw new CliError("failed", "Usage: wolfpack workspace rm <name>");
   }
   const reg = loadRegistry();
   if (!domainExists(reg, name)) {
@@ -459,55 +317,4 @@ async function domainRm(name: string | undefined, opts: DomainOpts): Promise<voi
   }
   console.log(c.green(`✓ Removed domain declaration "${name}"`));
   console.log(c.yellow("  Deploy/sync to apply the change to subscribers."));
-}
-
-async function domainSubscribe(
-  wolfName: string | undefined,
-  domain: string | undefined,
-  add: boolean,
-): Promise<void> {
-  if (!wolfName || !domain) {
-    throw new CliError("usage", `Usage: wolfpack domain ${add ? "subscribe" : "unsubscribe"} <wolf> <domain>`);
-  }
-  const reg = loadRegistry();
-  if (add && !domainExists(reg, domain)) {
-    console.error(c.red(`Unknown domain: ${domain}`));
-    throw new CliError("failed", c.dim("  Declare it first: wolfpack domain add " + domain));
-  }
-
-  const dir = localWolfDir(loadConfig(), wolfName);
-  const yamlPath = path.join(dir, "wolf.yaml");
-  if (!fs.existsSync(yamlPath)) {
-    console.error(c.red(`Local wolf not found: ${wolfName}`));
-    throw new CliError("failed", c.dim("  (remote wolf subscription: edit wolf.yaml via the host, then sync)"));
-  }
-  const wolf = yamlParse(fs.readFileSync(yamlPath, "utf8")) as WolfYaml;
-  const set = new Set(wolf.domains ?? []);
-  const already = add ? set.has(domain) : !set.has(domain);
-  if (already) {
-    console.log(c.dim(`${wolfName} is already ${add ? "subscribed to" : "unsubscribed from"} "${domain}" \u2014 nothing to do.`));
-    return;
-  }
-  console.log(
-    `${add ? "Subscribe" : "Unsubscribe"} ${c.bold(wolfName)} ` +
-      `${add ? "to" : "from"} domain ${c.bold(domain)} (edits ${wolfName}/wolf.yaml).`,
-  );
-  if (!(await confirm("Proceed?", true))) {
-    console.log(c.dim("Aborted \u2014 no changes made."));
-    return;
-  }
-  if (add) set.add(domain);
-  else set.delete(domain);
-  wolf.domains = [...set].sort();
-  fs.writeFileSync(yamlPath, yamlStringify(wolf));
-
-  console.log(
-    c.green(
-      `✓ ${wolfName} ${add ? "subscribed to" : "unsubscribed from"} "${domain}"`,
-    ),
-  );
-  console.log(
-    c.dim(`  domains: ${wolf.domains.length ? wolf.domains.join(", ") : "(none)"}`),
-  );
-  console.log(c.yellow("  Deploy/sync to wire the mirror change."));
 }

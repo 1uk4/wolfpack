@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parse, UsageError } from "./parse.js";
+import { buildCtx, parse, UsageError } from "./parse.js";
 import { helpText } from "./help.js";
 import { COMMANDS, type Command } from "./table.js";
 
@@ -62,6 +62,42 @@ describe("cli parser", () => {
     expect(all).not.toContain("add domain");
     expect(all).not.toContain("--runtime");
     expect(all).not.toContain("--rotate-key");
-    expect(usageError(["add", "domain", "x"], COMMANDS)).toContain("domain");
+    expect(usageError(["add", "domain", "x"], COMMANDS)).toContain("add");
+  });
+
+  it("renames land with no alias: old spellings are usage errors", () => {
+    expect(usageError(["add", "wolf", "alpha"], COMMANDS)).toContain("add");
+    expect(usageError(["domain", "ls"], COMMANDS)).toContain("domain");
+    expect(usageError(["host", "list"], COMMANDS)).toContain("host");
+    expect(usageError(["sync"], COMMANDS)).toContain("sync");
+    expect(usageError(["workspace", "subscribe", "alpha", "acme"], COMMANDS)).toContain("subscribe");
+  });
+
+  it("wolf add --profile worker is a usage error, not an alias for --kind", async () => {
+    const r = parse(["wolf", "add", "alpha", "--profile", "worker"], COMMANDS);
+    if (r.kind !== "run") throw new Error("expected run");
+    await expect(r.command.run({ ctx: buildCtx(r.flags), args: r.args, flags: r.flags, rest: [] })).rejects.toThrow(UsageError);
+  });
+
+  it("wolf add takes --kind and a positional machine, and rejects the deleted flags", () => {
+    const r = parse(["wolf", "add", "alpha", "ranger", "--kind", "assistant"], COMMANDS);
+    expect(r).toMatchObject({ kind: "run", args: ["alpha", "ranger"], flags: { kind: "assistant" } });
+    for (const bad of ["--runtime", "--rotate-key", "--telegram-token", "--telegram-owner", "--host"]) {
+      expect(usageError(["wolf", "add", "alpha", bad, "x"], COMMANDS)).toContain(bad);
+    }
+  });
+
+  it("machine verbs take the machine positionally", () => {
+    expect(parse(["machine", "status", "ranger"], COMMANDS)).toMatchObject({ kind: "run", args: ["ranger"] });
+    expect(parse(["wolf", "logs", "alpha", "ranger", "-f"], COMMANDS)).toMatchObject({ args: ["alpha", "ranger"], flags: { follow: true } });
+  });
+
+  it("global flags reach the Ctx", () => {
+    const r = parse(["wolf", "ls", "--hub", "http://x", "--wolf", "alpha", "--workspace", "acme", "--profile", "remote", "--token", "t", "--idempotency-key", "k1", "--json", "-y"], COMMANDS);
+    if (r.kind !== "run") throw new Error("expected run");
+    expect(buildCtx(r.flags)).toEqual({
+      hub: "http://x", wolf: "alpha", workspace: "acme", profile: "remote", token: "t", idempotencyKey: "k1", json: true, yes: true,
+    });
+    expect(buildCtx({})).toEqual({ json: false, yes: false, hub: undefined, token: undefined, workspace: undefined, wolf: undefined, profile: undefined, idempotencyKey: undefined });
   });
 });

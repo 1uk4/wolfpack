@@ -33,7 +33,7 @@ export async function deployDomainsRegistry(
   config: CliConfig = loadConfig(),
 ): Promise<DeployResult> {
   const lib = config.librarian;
-  if (!lib) return { ok: false, note: "no librarian configured (run: wolfpack setup)" };
+  if (!lib) return { ok: false, note: "no librarian configured (run: wolfpack pack init)" };
 
   const src = registryPath();
   if (!fs.existsSync(src)) return { ok: false, note: "no domains.yaml yet (declare a domain first)" };

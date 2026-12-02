@@ -1,5 +1,5 @@
 /**
- * wolfpack host list — show registered hosts
+ * wolfpack machine ls — show registered hosts
  */
 
 import { loadConfig, LOCAL_HOST } from "../config.js";
@@ -25,7 +25,7 @@ export function hostList(): void {
 
   if (entries.length === 0) {
     console.log(
-      c.dim("\nNo VPS hosts yet. Add one: wolfpack host add <name> --ip <ip>"),
+      c.dim("\nNo VPS hosts yet. Add one: wolfpack machine add <name> --ip <ip>"),
     );
   }
 }

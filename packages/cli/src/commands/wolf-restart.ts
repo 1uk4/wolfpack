@@ -1,5 +1,5 @@
 /**
- * wolfpack restart <wolf> [--host <host>]
+ * wolfpack wolf restart <wolf>
  *
  * Remote wolves restart via the agent. Local wolves are user-managed (Herdr)
  * and the LocalBackend reports that clearly.

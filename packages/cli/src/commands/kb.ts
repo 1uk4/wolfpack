@@ -17,7 +17,7 @@ import { sshKeyArgs } from "../ssh-helper.js";
 
 /** Wrap `remoteCmd` to run as the librarian wolf's unix user (honours remote.wolfUserPrefix). */
 export function asLibrarianUser(config: Pick<CliConfig, "remote">, libId: string, remoteCmd: string): string {
-  if (!libId) throw new Error("config.librarian.id is missing: set librarian.id in ~/.wolfpack/config.yaml (run `wolfpack setup`)");
+  if (!libId) throw new Error("config.librarian.id is missing: set librarian.id in ~/.wolfpack/config.yaml (run `wolfpack pack init`)");
   return `sudo -u ${remotePathsFrom(config).user(libId)} bash -c '${remoteCmd.replace(/'/g, `'\\''`)}'`;
 }
 
@@ -30,7 +30,7 @@ export async function kbCmd(argv: string[]): Promise<number> {
   const config = loadConfig();
   const lib = config.librarian;
   if (!lib) {
-    throw new CliError("failed", "No librarian configured. Run wolfpack setup.");
+    throw new CliError("failed", "No librarian configured. Run wolfpack pack init.");
   }
 
   const host = getHost(config, lib.host);

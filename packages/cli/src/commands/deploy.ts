@@ -1,6 +1,6 @@
 /**
- * wolfpack deploy <wolf> --release <wolfd/vX.Y.Z|vX.Y.Z|X.Y.Z> [--host h] [--dry-run] [--health-timeout s]
- * wolfpack deploy --component hubd|workerd --release <tag|version> --host <h> [--unit link|wolves|both] (default link; wolves/both restart workerd-wolves) [--dry-run]
+ * wolfpack deploy <wolf> --release <wolfd/vX.Y.Z|vX.Y.Z|X.Y.Z> [machine] [--dry-run] [--health-timeout s]
+ * wolfpack deploy --component hubd|workerd --release <tag|version> <machine> [--unit link|wolves|both] (default link; wolves/both restart workerd-wolves) [--dry-run]
  * Runs deploy/release/deploy-release.sh on the host over ssh (script piped on stdin) and streams its output.
  * The host downloads the GitHub release, verifies sha256, switches, health-checks and rolls back by itself.
  */
@@ -57,7 +57,7 @@ export async function deployCmd(req: DeployRequest, deps: DeployDeps = {}): Prom
     hostsWithWolf: req.wolf ? (deps.hostsWithWolf ?? hostsHavingWolf)(config, req.wolf) : [],
   });
   const host: HostEntry | undefined = getHost(config, plan.host);
-  if (!host) throw new Error(`Host '${plan.host}' not found. Run \`wolfpack host list\`.`);
+  if (!host) throw new Error(`Host '${plan.host}' not found. Run \`wolfpack machine ls\`.`);
   const argv = buildSshArgv(host, plan.scriptArgs);
   log(`${c.bold("deploy")} ${plan.tag}${plan.wolf ? ` -> ${plan.wolf}` : ""} @${plan.host}${plan.dryRun ? " (dry run: the host only prints its plan)" : ""}`);
   const script = (deps.readScript ?? (() => fs.readFileSync(scriptPath(), "utf8")))();

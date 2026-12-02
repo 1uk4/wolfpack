@@ -1,5 +1,5 @@
 /**
- * wolfpack host redeploy [name] [--rotate-key]
+ * wolfpack machine redeploy [name] [--rotate-key]
  *
  * Re-provision an already-registered host: re-runs prerequisites (idempotent)
  * and redeploys the agent, picking up deployer changes (e.g. the agent
@@ -28,7 +28,7 @@ export async function hostRedeploy(name?: string, opts: { rotateKey?: boolean } 
 
   if (!hostName || !host) {
     console.error(c.red("No host specified and no default host set."));
-    throw new CliError("failed", c.dim("Usage: wolfpack host redeploy <name> [--rotate-key]"));
+    throw new CliError("failed", c.dim("Usage: wolfpack machine redeploy <name> [--rotate-key]"));
   }
 
   const willRotate = opts.rotateKey === true || !host.apiKey;
@@ -47,7 +47,7 @@ export async function hostRedeploy(name?: string, opts: { rotateKey?: boolean } 
   // When the key rotated, every wolf on this host now has a stale WORK_TOKEN.
   // Propagate the new key into each wolf's .env, bounce the service, done.
   // Mac-side (local) wolves can't be mutated here; the user must relaunch pi
-  // after `wolfpack sync <wolf>` ships them the new token.
+  // after `wolfpack pack apply <wolf>` ships them the new token.
   if (willRotate) {
     const rp = remotePaths();
     try {
@@ -83,6 +83,6 @@ export async function hostRedeploy(name?: string, opts: { rotateKey?: boolean } 
   }
   console.log();
   console.log(c.bold("Next:"));
-  console.log(`  ${c.cyan(`wolfpack host status ${hostName}`)}   Verify the host is healthy`);
+  console.log(`  ${c.cyan(`wolfpack machine status ${hostName}`)}   Verify the host is healthy`);
   console.log(`  ${c.cyan("wolfpack mesh --check")}   Check den backup folders (then \`wolfpack mesh\` to wire)`);
 }

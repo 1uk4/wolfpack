@@ -32,7 +32,7 @@
  *   --host <h>     rsync over ssh from a registered host (needs --wolf-id and --yes; touches the network)
  *
  * The snapshot never copies the host's den/extensions/ (a deployed bundle can predate the checkout). Instead CURRENT
- * bundles, built from this checkout the way `wolfpack sync` builds them, are installed into <dev-root>/den/extensions/
+ * bundles, built from this checkout the way `wolfpack pack apply` builds them, are installed into <dev-root>/den/extensions/
  * (default on; --no-install-extensions skips it). Keys: --extensions, else the source wolf's own `extensions:` list
  * (<from>/wolf.yaml or --wolf-yaml <file>), else "memory". With --host the source wolf.yaml is not read, so pass
  * --extensions or --wolf-yaml explicitly; den extensions that were dropped and not reinstalled are warned about for

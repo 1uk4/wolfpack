@@ -73,5 +73,5 @@ Live proof (this Mac only, never in CI): `pnpm run test:live` runs one chat turn
 When a **local** wolf's `wolf.yaml` has a `models:` block, wolfd regenerates the `models.json` beside it at start
 (pack `models:` < wolf.yaml), only when the content differs, atomically, keeping the file's mode. Hand edits to that
 file are overwritten (one log line says so). No `models:` block, a `WOLFPACK_MODELS_FILE` handover, a VPS wolf (its
-table is shipped by `wolfpack sync`) or an undetectable location: the file is left alone. A local wolf is one whose
+table is shipped by `wolfpack pack apply`) or an undetectable location: the file is left alone. A local wolf is one whose
 dir is `<wolvesRoot>/local/<name>`.

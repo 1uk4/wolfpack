@@ -2,16 +2,16 @@
  * @wolfpack/cli — pack management CLI.
  *
  * Commands:
- *   wolfpack host add <name> --ip <ip>   Bootstrap a VPS
- *   wolfpack host list                   Show registered hosts
- *   wolfpack host status [name]          Health of a host
+ *   wolfpack machine add <name> --ip <ip>   Bootstrap a VPS
+ *   wolfpack machine ls                   Show registered hosts
+ *   wolfpack machine status [name]          Health of a host
  *
- *   wolfpack add wolf <name> [--host]    Create a wolf
- *   wolfpack list                        Show all wolves
- *   wolfpack status <wolf> [--host]      Wolf status
- *   wolfpack logs <wolf> [-f] [--host]   Wolf logs
- *   wolfpack restart <wolf> [--host]     Restart wolf
- *   wolfpack config <wolf> --set k=v     Update wolf config
+ *   wolfpack wolf add <name> [machine] Create a wolf
+ *   wolfpack wolf ls                        Show all wolves
+ *   wolfpack wolf status <wolf>      Wolf status
+ *   wolfpack wolf logs <wolf> [-f]   Wolf logs
+ *   wolfpack wolf restart <wolf>     Restart wolf
+ *   wolfpack wolf set <wolf> --set k=v     Update wolf config
  */
 
 export { hostAdd } from "./commands/host-add.js";

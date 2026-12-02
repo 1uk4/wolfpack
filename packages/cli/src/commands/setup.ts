@@ -1,5 +1,5 @@
 /**
- * wolfpack setup — establish the two required roles of a pack, plus its models:
+ * wolfpack pack init — establish the two required roles of a pack, plus its models:
  *   • HUB      — this machine. Holds ~/wolves (location configurable) + runs the
  *                hub link every wolf reads the KB through.
  *   • LIBRARIAN — the wolf that curates the shared KB (required for memory/KB).
@@ -40,7 +40,7 @@ export async function setupCmd(opts: { yes?: boolean }): Promise<void> {
   await setupLibrarian(loadConfig(), opts);
 
   console.log(c.bold("\n✓ Setup complete."));
-  console.log(c.dim("  Next: declare domains (wolfpack domain add <name>), the hub link distributes the KB"));
+  console.log(c.dim("  Next: declare domains (wolfpack workspace new <name>), the hub link distributes the KB"));
 }
 
 // ── HUB ──────────────────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ async function setupHub(config: CliConfig, opts: { yes?: boolean }): Promise<voi
 
 // ── MODELS ───────────────────────────────────────────────────────────────────
 
-/** The block `wolfpack setup` writes (the engine's starter tiers and transports). */
+/** The block `wolfpack pack init` writes (the engine's starter tiers and transports). */
 export function defaultPackModels(): PackModels {
   return structuredClone(STARTER_PACK_MODELS) as PackModels;
 }
@@ -89,7 +89,7 @@ export function defaultPackModels(): PackModels {
 function setupModels(config: CliConfig): void {
   console.log(c.bold("\n▸ MODELS (pack tiers)"));
   if (config.models) {
-    console.log(c.dim("  Already configured (edit with: wolfpack config)."));
+    console.log(c.dim("  Already configured (edit with: wolfpack pack edit)."));
     return;
   }
   const models = defaultPackModels();
@@ -100,7 +100,7 @@ function setupModels(config: CliConfig): void {
         `transport local=${models.transport!.local}, vps=${models.transport!.vps}`,
     ),
   );
-  console.log(c.dim("    Change tiers, thinking or transports with: wolfpack config"));
+  console.log(c.dim("    Change tiers, thinking or transports with: wolfpack pack edit"));
 }
 
 // ── LIBRARIAN ────────────────────────────────────────────────────────────────
@@ -132,8 +132,8 @@ async function setupLibrarian(config: CliConfig, opts: { yes?: boolean }): Promi
   const interactive = !opts.yes && process.stdin.isTTY;
   if (!interactive) {
     console.log(c.yellow("  No librarian configured. Re-run interactively, or add one:"));
-    console.log(c.dim("    local:  wolfpack add wolf <name> --ext memory,kb"));
-    console.log(c.dim("    remote: wolfpack add wolf <name> --host <h> --ext memory,kb"));
+    console.log(c.dim("    local:  wolfpack wolf add <name> --ext memory,kb"));
+    console.log(c.dim("    remote: wolfpack wolf add <name> <machine> --ext memory,kb"));
     return;
   }
 
@@ -146,11 +146,11 @@ async function setupLibrarian(config: CliConfig, opts: { yes?: boolean }): Promi
     ...hostNames.map((h) => ({ label: `${h} (24/7 on the VPS)`, value: h })),
   ];
   if (hostNames.length === 0) {
-    locationOptions.push({ label: "(no hosts registered — run `wolfpack host add` first for a VPS librarian)", value: "__none" });
+    locationOptions.push({ label: "(no hosts registered — run `wolfpack machine add` first for a VPS librarian)", value: "__none" });
   }
   const location = await select<string>("Where should the librarian run?", locationOptions);
   if (location === "__none") {
-    console.log(c.yellow("  Register a host first: wolfpack host add <name>"));
+    console.log(c.yellow("  Register a host first: wolfpack machine add <name>"));
     return;
   }
 
@@ -187,7 +187,7 @@ async function setupLibrarian(config: CliConfig, opts: { yes?: boolean }): Promi
       /* handled below */
     }
     persistLibrarian(config, name, location);
-    console.log(c.yellow(`  Finish KB engine provisioning: wolfpack sync ${name}`));
+    console.log(c.yellow(`  Finish KB engine provisioning: wolfpack pack apply ${name}`));
   }
 
   console.log(c.green(`  ✓ Librarian '${name}' configured (${location}).`));

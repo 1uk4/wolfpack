@@ -1,11 +1,11 @@
 /**
- * wolfpack config [wolf] [--set key=value ...] [--host <host>]
+ * wolfpack wolf set <wolf> [machine] [--set key=value ...]
  *
  * No wolf:            edits the pack's `models:` block in ~/.wolfpack/config.yaml
  *                     (tier models, thinking, local/VPS transport defaults).
- * Local  (no --host): reads/writes ~/wolves/<wolf>/wolf.yaml and regenerates
+ * Local  (no machine)  : reads/writes ~/wolves/<wolf>/wolf.yaml and regenerates
  *                     the PI `.pi/settings.json` when extensions/runtime change.
- * Remote (--host):    talks to the host agent.
+ * Remote (machine): talks to the host agent.
  *
  * With no --set on a TTY, enters an interactive editor (domains, extensions,
  * models). Model IDs are checked against the transport's live model list
@@ -162,7 +162,7 @@ async function configLocal(
 
   if (!fs.existsSync(yamlPath)) {
     console.error(c.red(`Local wolf not found: ${wolfDir}`));
-    throw new CliError("failed", c.dim("  (use --host <host> for remote wolves)"));
+    throw new CliError("failed", c.dim("  (name the machine for remote wolves: wolf set <wolf> <machine>)"));
   }
 
   const wolf = yamlParse(fs.readFileSync(yamlPath, "utf8")) as WolfYaml;
@@ -459,7 +459,7 @@ async function configRemote(
       const shown = Array.isArray(v) ? v.join(", ") : v && typeof v === "object" ? JSON.stringify(v) : v;
       console.log(c.dim(`  ${k}: ${shown}`));
     }
-    console.log(c.yellow(`  Run \`wolfpack sync ${nameOrId}\` to rebuild and deploy.`));
+    console.log(c.yellow(`  Run \`wolfpack pack apply ${nameOrId}\` to rebuild and deploy.`));
   } catch (err) {
     throw new CliError("failed", `Failed: ${err}`);
   }
@@ -521,7 +521,7 @@ function modelsSummary(wolf: WolfModels, location: WolfLocation): string {
     });
     return `${t.transport} · ${tiers.join(" · ")}${tiers.some((x) => x.endsWith("*")) ? "  (* = wolf override)" : ""}`;
   } catch (err) {
-    return err instanceof ModelConfigError ? "(pack models: not configured — run `wolfpack config`)" : String(err);
+    return err instanceof ModelConfigError ? "(pack models: not configured — run `wolfpack pack edit`)" : String(err);
   }
 }
 
@@ -533,7 +533,7 @@ async function wolfModelErrors(wolf: WolfModels, location: WolfLocation): Promis
     return [`transport must be ${TRANSPORTS.join("|")} (got "${wolf.transport}")`];
   }
   if (!isTransport(transport)) {
-    return [`pack models.transport.${location} isn't set — configure the pack first: wolfpack config`];
+    return [`pack models.transport.${location} isn't set — configure the pack first: wolfpack pack edit`];
   }
   const errors: string[] = [];
   for (const tier of TIERS) {
@@ -576,7 +576,7 @@ async function pickThinking(label: string, current: string | undefined, inheritL
 async function editWolfModels(current: WolfModels, location: WolfLocation): Promise<WolfModels | undefined> {
   const pack = loadConfig().models;
   if (!pack) {
-    console.log(c.yellow("The pack has no models: block yet. Run `wolfpack config` (no wolf) to set the pack tiers first."));
+    console.log(c.yellow("The pack has no models: block yet. Run `wolfpack pack edit` (no wolf) to set the pack tiers first."));
     return undefined;
   }
   let edited: WolfModels = { transport: current.transport, models: current.models };
@@ -658,7 +658,7 @@ async function packModelErrors(pack: PackModels): Promise<string[]> {
   return errors;
 }
 
-/** `wolfpack config` with no wolf: the pack's `models:` block. */
+/** `wolfpack pack edit` with no wolf: the pack's `models:` block. */
 async function configPack(opts: { set?: string[] }): Promise<void> {
   const config = loadConfig();
   const current: PackModels = config.models ?? {};
@@ -686,7 +686,7 @@ async function configPack(opts: { set?: string[] }): Promise<void> {
   }
 
   console.log(c.bold("\nPack models (~/.wolfpack/config.yaml)"));
-  console.log(c.dim("  Tiers every wolf uses unless its wolf.yaml overrides them. Configure a wolf: wolfpack config <wolf>\n"));
+  console.log(c.dim("  Tiers every wolf uses unless its wolf.yaml overrides them. Configure a wolf: wolfpack wolf set <wolf>\n"));
 
   let edited: PackModels = JSON.parse(JSON.stringify(current)) as PackModels;
   for (;;) {
@@ -713,7 +713,7 @@ async function configPack(opts: { set?: string[] }): Promise<void> {
       }
       savePackModels(edited);
       console.log(c.green("\n✓ Saved pack models"));
-      console.log(c.yellow("  Local wolves pick this up on their next launch; VPS wolves on their next `wolfpack sync`."));
+      console.log(c.yellow("  Local wolves pick this up on their next launch; VPS wolves on their next `wolfpack pack apply`."));
       return;
     }
     if (choice === "local" || choice === "vps") {

@@ -1,5 +1,5 @@
 /**
- * wolfpack sync <wolf> [--host <h>] [--all]
+ * wolfpack pack apply [wolf] [machine] [--all]
  *
  * Propagate extension/identity updates to already-provisioned wolves. Rebuilds
  * the portable identity bundle from the current repo `extensions/` + the wolf's
@@ -118,7 +118,7 @@ export async function wolfSync(
   }
 
   if (!name) {
-    throw new CliError("failed", "Usage: wolfpack sync <wolf> [--host <h>] | --all");
+    throw new CliError("failed", "Usage: wolfpack pack apply <wolf> [machine] | --all");
   }
 
   // A local wolf (no --host) reconciles from config even when a default remote
@@ -244,7 +244,7 @@ async function syncPiDurable(
     if (!token) {
       console.error(c.red(`${cfg.name} is on transport: subscription, but ~/.wolfpack/.env has no CLAUDE_CODE_OAUTH_TOKEN.`));
       console.error(c.dim("  Run `claude setup-token` and add CLAUDE_CODE_OAUTH_TOKEN=<token> to ~/.wolfpack/.env,"));
-      throw new CliError("failed", c.dim(`  or switch back: wolfpack config ${cfg.name} --set transport=api`));
+      throw new CliError("failed", c.dim(`  or switch back: wolfpack wolf set ${cfg.name} --set transport=api`));
     }
     env.CLAUDE_CODE_OAUTH_TOKEN = token;
     console.log(c.dim("  Max:     memory + sweep and the main agent run on the subscription (Max); the API key is the fallback"));
@@ -352,14 +352,14 @@ async function syncPiDurable(
   if (!verdict.ok) {
     console.error(c.red(`✗ ${cfg.name} is unhealthy after the sync: ${verdict.reason}`));
     if (verdict.rolledBack) console.error(c.yellow("  Restored the previous harness bundle and restarted. The sync did not take."));
-    else throw new CliError("failed", `  Could not roll back (${verdict.rollbackError}). Check the wolf: wolfpack logs ${cfg.name}`);
+    else throw new CliError("failed", `  Could not roll back (${verdict.rollbackError}). Check the wolf: wolfpack wolf logs ${cfg.name}`);
   }
   console.log(c.green(`✓ ${cfg.name} is healthy after the restart`));
   // An agent without the route (older) keeps its rollback set unrotated, which is the safe side.
   await client.confirmSync(wolf.id).catch((err) => {
     console.error(c.yellow(`! Could not confirm the sync to the agent (${err}).`));
     console.error(c.yellow(`  ${cfg.name} is healthy, but its rollback set (harness.prev.cjs, extensions.prev, config.prev) will NOT rotate on the next sync.`));
-    console.error(c.yellow(`  To clear it: update the agent on the host (confirm-sync route) and re-run \`wolfpack sync ${cfg.name}\`, or remove <wolf home>/agent/.pending on the host.`));
+    console.error(c.yellow(`  To clear it: update the agent on the host (confirm-sync route) and re-run \`wolfpack pack apply ${cfg.name}\`, or remove <wolf home>/agent/.pending on the host.`));
   });
 
   // Librarian pi-durable wolves also need the standalone KB CLI shipped to

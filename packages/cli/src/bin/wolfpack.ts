@@ -9,7 +9,7 @@
  * error body, `{"error":{"code","message"}}` (stdout stays reserved for the command's data).
  */
 
-import { parse } from "../cli/parse.js";
+import { buildCtx, parse } from "../cli/parse.js";
 import { helpText } from "../cli/help.js";
 import { COMMANDS } from "../cli/table.js";
 import { toExit } from "../cli/errors.js";
@@ -23,7 +23,7 @@ async function main(): Promise<void> {
       process.stdout.write(helpText(COMMANDS, parsed.group, parsed.verb));
       return;
     }
-    const code = await parsed.command.run({ args: parsed.args, flags: parsed.flags, rest: parsed.rest });
+    const code = await parsed.command.run({ ctx: buildCtx(parsed.flags), args: parsed.args, flags: parsed.flags, rest: parsed.rest });
     if (typeof code === "number" && code !== 0) process.exit(code);
   } catch (err) {
     const { code, message, exitCode } = toExit(err);

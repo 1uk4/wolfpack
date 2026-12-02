@@ -1,12 +1,12 @@
 /**
- * wolfpack models [wolf] [--host <host>] [--json]
+ * wolfpack wolf models [wolf] [--json]
  *
  * Prints a wolf's resolved model table: every model use (main agent, each
  * engine step, each repo subagent) with its tier, model, thinking level and
  * where each value came from (pack / wolf), plus the resolver's warnings.
  * With no wolf, prints every local wolf and every VPS wolf.
  *
- * Also home to the live model list `wolfpack config` validates against.
+ * Also home to the live model list `wolfpack pack edit` validates against.
  */
 
 import fs from "node:fs";
@@ -203,7 +203,7 @@ export async function wolfModels(
   const config = loadConfig();
   const refs = name ? [await findWolf(config, name, opts.host)] : await allWolves(config);
   if (refs.length === 0) {
-    console.log("No wolves found. Run `wolfpack add wolf <name>` to create one.");
+    console.log("No wolves found. Run `wolfpack wolf add <name>` to create one.");
     return;
   }
 
@@ -251,7 +251,7 @@ async function resolveWolf(config: CliConfig, ref: WolfRef): Promise<Resolved> {
   try {
     if (ref.host === LOCAL_HOST) return { ok: true, table: resolveLocalWolfModels(config, ref.name) };
     const host = getHost(config, ref.host);
-    if (!host) return { ok: false, error: `Host '${ref.host}' not found. Run \`wolfpack host list\`.` };
+    if (!host) return { ok: false, error: `Host '${ref.host}' not found. Run \`wolfpack machine ls\`.` };
     const status = (await new AgentClient(host).wolfStatus(ref.name)) as {
       config?: { transport?: unknown; models?: unknown };
     };
@@ -262,7 +262,7 @@ async function resolveWolf(config: CliConfig, ref: WolfRef): Promise<Resolved> {
   }
 }
 
-/** Every local wolf plus every VPS wolf, the way `wolfpack list` finds them. */
+/** Every local wolf plus every VPS wolf, the way `wolfpack wolf ls` finds them. */
 async function allWolves(config: CliConfig): Promise<WolfRef[]> {
   const refs: WolfRef[] = [];
   await Promise.all(
@@ -308,7 +308,7 @@ async function findWolf(config: CliConfig, name: string, hostFlag?: string): Pro
   throw new Error(`Wolf not found locally or on any host: ${name}`);
 }
 
-// ── Live model list (used by `wolfpack config` when saving a model ID) ───────
+// ── Live model list (used by `wolfpack pack edit` when saving a model ID) ───────
 
 export interface ModelList {
   ids: string[];

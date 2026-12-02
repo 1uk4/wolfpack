@@ -4,80 +4,75 @@ Generated from `packages/cli/src/cli/table.ts` by `pnpm --filter @wolfpack/cli c
 
 ## Global flags
 
+- `--hub <value>`: Hub URL (default from the profile)
+- `--token <value>`: Auth token (default from the token lookup)
+- `--workspace <value>`: Workspace to act in (default from the wolf's focus or the profile)
+- `--wolf <value>`: Act as this wolf
+- `--profile <value>`: CLI profile (local, remote)
+- `--idempotency-key <value>`: Make a write safe to retry
 - `--json`: Machine-readable output
 - `-y, --yes`: Non-interactive: accept defaults
 - `-h, --help`: Show help
 
-## setup
+## pack
 
-### `setup`
+### `pack init`
 
 First-time setup (hub + librarian + pack models)
 
-## add
+### `pack apply [wolf] [machine]`
 
-### `add wolf <name>`
+Deploy a wolf to its machine (bundle); --all applies every wolf
 
-Create a new wolf (interactive wizard)
-
-- `--host <value>`: Target host (default from config)
-- `--role <value>`
-- `--profile <value>`: worker (local) | assistant (24/7 VPS, +telegram)
-- `--domains <value>`: Subscribe to these domains, comma separated
-- `--ext <value>`: Attach these extensions, comma separated
-- `--telegram-token <value>`: Telegram bot token (assistant profile)
-- `--telegram-owner <n>`: Telegram owner user id
-
-## sync
-
-### `sync [wolf]`
-
-Deploy a wolf to its host (bundle); --all syncs every wolf
-
-- `--host <value>`: Target host (default from config)
-- `--all`: Sync every wolf on every host
+- `--all`: Apply every wolf on every machine
 - `--release <value>`: wolfd release tarball (or $WOLFD_RELEASE)
 - `--reset-kb-base`: Rewrite a local wolf's KB_BASE from config
 
-## list
+### `pack edit`
 
-### `list`
+Edit the pack's models
 
-Show all wolves grouped by host
+- `--set <k=v>...`: key=value, repeatable (models.fast.model=<id>)
 
-## status
+## wolf
 
-### `status <wolf>`
+### `wolf add <name> [machine]`
+
+Create a new wolf (interactive wizard)
+
+- `--role <value>`
+- `--kind <value>`: worker (local) | assistant (24/7 VPS)
+- `--domains <value>`: Subscribe to these domains, comma separated
+- `--ext <value>`: Attach these extensions, comma separated
+
+### `wolf ls`
+
+Show all wolves grouped by machine
+
+### `wolf status <wolf> [machine]`
 
 Wolf health and service state
 
-- `--host <value>`: Target host (default from config)
-
-## logs
-
-### `logs <wolf>`
+### `wolf logs <wolf> [machine]`
 
 View wolf logs
 
-- `--host <value>`: Target host (default from config)
 - `-f, --follow`: Stream logs in real time
 - `--lines <n>`: Number of log lines (default 100)
 
-## restart
-
-### `restart <wolf>`
+### `wolf restart <wolf> [machine]`
 
 Restart a wolf service
 
-- `--host <value>`: Target host (default from config)
-
-## models
-
-### `models [wolf]`
+### `wolf models [wolf] [machine]`
 
 Resolved model per use (tier, model, thinking, source)
 
-- `--host <value>`: Target host (default from config)
+### `wolf set <wolf> [machine]`
+
+Configure a wolf (domains, extensions, models)
+
+- `--set <k=v>...`: key=value, repeatable (models.fast.model=<id>)
 
 ## usage
 
@@ -104,63 +99,51 @@ Move features whose tasks all shipped to shipped
 - `--dry-run`
 - `--domain <value>`
 
-## host
+## machine
 
-### `host add <name>`
+### `machine add <name>`
 
 Interactive VPS setup + agent deploy
 
 - `--ip <value>`
 - `--port <n>`
 
-### `host list`
+### `machine ls`
 
-Show registered hosts
+Show registered machines
 
-### `host status [name]`
+### `machine status [name]`
 
-Host health + wolf overview
+Machine health + wolf overview
 
-### `host sync [name]`
+### `machine sync [name]`
 
 Check den backup folders (read-only)
 
-### `host redeploy [name]`
+### `machine redeploy [name]`
 
 Re-provision + redeploy (preserves the API key)
 
-## domain
+## workspace
 
-### `domain list`
+### `workspace ls`
 
-Declared domains + subscribers + entry counts
+Declared workspaces + entry counts
 
-### `domain add <name>`
+### `workspace new <name>`
 
-Declare a new domain
+Declare a new workspace
 
 - `--label <value>`
 - `--description <value>`
 
-### `domain show <name>`
+### `workspace show <name>`
 
-Domain metadata + subscribers
+Workspace metadata
 
-### `domain rm <name>`
+### `workspace rm <name>`
 
-Remove a domain declaration (guarded)
-
-### `domain subscribe <wolf> <name>`
-
-Attach a domain to a wolf
-
-### `domain unsubscribe <wolf> <name>`
-
-Detach a domain from a wolf
-
-### `domain wolves <name>`
-
-Manage a domain's subscribers (picker)
+Remove a workspace declaration (guarded)
 
 ## mesh
 
@@ -169,15 +152,6 @@ Manage a domain's subscribers (picker)
 Reconcile den-backup Syncthing folders (--check reports drift only)
 
 - `--check`
-
-## config
-
-### `config [wolf]`
-
-Configure a wolf (domains, extensions, models); no wolf = pack models
-
-- `--host <value>`: Target host (default from config)
-- `--set <k=v>...`: key=value, repeatable (models.fast.model=<id>)
 
 ## deploy
 

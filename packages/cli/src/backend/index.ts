@@ -29,7 +29,7 @@ export function resolveBackend(host: string | undefined, config?: CliConfig): Wo
 
   const entry = getHost(cfg, hostName);
   if (!entry) {
-    throw new Error(`Host '${hostName}' not found. Run \`wolfpack host list\`.`);
+    throw new Error(`Host '${hostName}' not found. Run \`wolfpack machine ls\`.`);
   }
   return new RemoteBackend(hostName, entry);
 }

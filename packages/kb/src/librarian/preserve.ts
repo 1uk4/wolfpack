@@ -8,27 +8,12 @@ import { join } from "node:path";
 import { parse as yamlParse } from "yaml";
 import { type KbRoots, entriesDir } from "../shared/index.js";
 import { Relation } from "../schema/knowledge.js";
+import { HISTORY_HEADING, bodyHistory, historyLines } from "../store/history-lines.js";
+export { historyLines };
 
 /** Past this many History lines the model may fold the oldest ones, so the guard stands down. */
 export const HISTORY_FOLD_AT = 15;
 
-const HISTORY_HEADING = /^## History[ \t]*$/m;
-
-/** The `- ...` lines of an entry's final `## History` section. */
-export function historyLines(markdown: string): string[] {
-  return bodyHistory(markdown.replace(/^---\n[\s\S]*?\n---\n?/, ""));
-}
-
-function bodyHistory(body: string): string[] {
-  const at = body.search(HISTORY_HEADING);
-  if (at < 0) return [];
-  const section = body.slice(at).replace(HISTORY_HEADING, "");
-  const next = section.search(/^## /m);
-  return (next < 0 ? section : section.slice(0, next))
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l.startsWith("- "));
-}
 
 const norm = (l: string) => l.replace(/\s+/g, " ").trim();
 

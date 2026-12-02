@@ -13,8 +13,5 @@ deploy/tailscale/
 scripts/verify.sh
 # Runbooks about the owner's own host.
 docs/runbooks/
-# Owner-side den migration tool (private hosts and wolf names by design).
-scripts/den-migrate.mjs
-scripts/den-migrate.test.ts
 # This list names the private paths, so it stays private too.
 public-export.exclude

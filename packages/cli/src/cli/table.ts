@@ -160,7 +160,7 @@ export const COMMANDS: Command[] = [
     group: "login", summary: "Pair this CLI with a hub and save a profile (default name: remote); the token goes to the keychain or a 0600 file",
     args: [{ name: "hub", required: true }],
     flags: [{ name: "code", type: "string", summary: "Pairing code (prompted if absent)" }, { name: "name", type: "string", summary: "Profile name (default remote)" }, { name: "label", type: "string", summary: "Device label (default the host name)" }],
-    run: async ({ args, flags }) => { const a = await import("../commands/auth.js"); await a.loginCmd(await a.realAuthDeps(), { hub: args[0]!, code: s(flags.code), name: s(flags.name), label: s(flags.label) }); },
+    run: async ({ ctx, args, flags }) => { const a = await import("../commands/auth.js"); await a.loginCmd(await a.realAuthDeps(), { hub: args[0]!, code: s(flags.code), name: s(flags.name), label: s(flags.label) }, ctx.json); },
   },
   {
     group: "run", summary: "Run a workspace command from .wolfpack/commands.yaml (put the command's own flags after --); approved once per device",
@@ -172,8 +172,8 @@ export const COMMANDS: Command[] = [
   },
   { group: "whoami", summary: "Show the resolved profile, hub and token source (never the token)", args: [], flags: [], run: async ({ ctx }) => { const a = await import("../commands/auth.js"); await a.whoamiCmd(await a.realAuthDeps(), ctx, ctx.json); } },
   { group: "profile", verb: "ls", summary: "List profiles (* marks the default)", args: [], flags: [], run: async ({ ctx }) => { const a = await import("../commands/auth.js"); a.profileLs(await a.realAuthDeps(), ctx.json); } },
-  { group: "profile", verb: "use", summary: "Set the default profile", args: [{ name: "name", required: true }], flags: [], run: async ({ args }) => { const a = await import("../commands/auth.js"); a.profileUse(await a.realAuthDeps(), args[0]!); } },
-  { group: "profile", verb: "rm", summary: "Remove a profile and its stored token", args: [{ name: "name", required: true }], flags: [], run: async ({ args }) => { const a = await import("../commands/auth.js"); a.profileRm(await a.realAuthDeps(), args[0]!); } },
+  { group: "profile", verb: "use", summary: "Set the default profile", args: [{ name: "name", required: true }], flags: [], run: async ({ ctx, args }) => { const a = await import("../commands/auth.js"); a.profileUse(await a.realAuthDeps(), args[0]!, ctx.json); } },
+  { group: "profile", verb: "rm", summary: "Remove a profile and its stored token", args: [{ name: "name", required: true }], flags: [], run: async ({ ctx, args }) => { const a = await import("../commands/auth.js"); a.profileRm(await a.realAuthDeps(), args[0]!, ctx.json); } },
   { group: "workspace", verb: "ls", summary: "List workspaces (workspaces.list)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.workspaceLs(g.deps(ctx), io(ctx, flags)); } },
   { group: "workspace", verb: "show", summary: "Workspace metadata (workspaces.get)", args: [{ name: "name", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.workspaceShow(g.deps(ctx), io(ctx, flags), args[0]!); } },
   {
@@ -190,15 +190,15 @@ export const COMMANDS: Command[] = [
       { name: "socket", type: "string" }, { name: "socket-mode", type: "string" }, { name: "console-url", type: "string" }, { name: "seed-domains", type: "string" },
       { name: "seed-wolf", type: "list" }, { name: "snapshot", type: "string", summary: "Pull a read-only copy of <host> and serve it (dev mode)" }, { name: "allow-network", type: "boolean" },
     ],
-    run: async ({ flags }) => { await (await import("../commands/hub.js")).hubServe(flags); },
+    run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubServe(ctx, flags); },
   },
   {
     group: "hub", verb: "service", summary: "Hub as a per-user service: install|start|stop|status|logs|uninstall (launchd on macOS, systemd on Linux)",
     args: [{ name: "action", required: true }],
     flags: [{ name: "data-dir", type: "string" }, { name: "port", type: "number" }, { name: "follow", type: "boolean", short: "f" }, { name: "lines", type: "number", short: "n" }],
-    run: async ({ args, flags }) => code((await (await import("../commands/hub.js")).hubService(args[0]!, flags)) ?? 0),
+    run: async ({ ctx, args, flags }) => code((await (await import("../commands/hub.js")).hubService(ctx, args[0]!, flags)) ?? 0),
   },
-  { group: "hub", verb: "export", summary: "Local, hub stopped: write the hub state to a tar", args: [], flags: [{ name: "data-dir", type: "string" }, { name: "out", type: "string" }], run: async ({ flags }) => { await (await import("../commands/hub.js")).hubExport(flags); } },
+  { group: "hub", verb: "export", summary: "Local, hub stopped: write the hub state to a tar", args: [], flags: [{ name: "data-dir", type: "string" }, { name: "out", type: "string" }], run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubExport(ctx, flags); } },
   { group: "hub", verb: "import", summary: "Local: restore a tar into a missing or empty data dir (needs --yes)", args: [], flags: [{ name: "data-dir", type: "string" }, { name: "in", type: "string" }], run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubImport(ctx, flags); } },
   { group: "hub", verb: "work-orphans", summary: "Local, hub stopped: list (default) or delete (--apply --yes) lone work.created items with no file", args: [], flags: [{ name: "data-dir", type: "string" }, { name: "apply", type: "boolean" }, { name: "force", type: "boolean" }], run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubWorkOrphans(ctx, flags); } },
   {
@@ -224,11 +224,11 @@ export const COMMANDS: Command[] = [
   {
     group: "device", verb: "pair", summary: "Local: print a single-use pairing code (valid 10 minutes) for a device", args: [],
     flags: [{ name: "data-dir", type: "string" }, { name: "kind", type: "string", summary: "worker | console | browser (default browser)" }, { name: "host-id", type: "string" }, { name: "url", type: "string" }, { name: "label", type: "string" }, { name: "signed", type: "boolean" }, { name: "owner", type: "boolean" }],
-    run: async ({ flags }) => { await (await import("../commands/hub.js")).devicePair(flags); },
+    run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).devicePair(ctx, flags); },
   },
   { group: "device", verb: "ls", summary: "List paired devices (never the secrets)", args: [], flags: [], run: async ({ ctx }) => { await (await import("../commands/hub.js")).deviceLs(ctx); } },
   { group: "device", verb: "revoke", summary: "Revoke a device (needs --yes)", args: [{ name: "id", required: true }], flags: [], run: async ({ ctx, args }) => { await (await import("../commands/hub.js")).deviceRevoke(ctx, args[0]!); } },
-  { group: "device", verb: "owner", summary: "Local, host only: mark a device (or the token in --token-file) as the hub owner", args: [{ name: "id" }], flags: [{ name: "data-dir", type: "string" }, { name: "unset", type: "boolean" }, { name: "token-file", type: "string" }], run: async ({ args, flags }) => { await (await import("../commands/hub.js")).deviceOwner(args, flags); } },
+  { group: "device", verb: "owner", summary: "Local, host only: mark a device (or the token in --token-file) as the hub owner", args: [{ name: "id" }], flags: [{ name: "data-dir", type: "string" }, { name: "unset", type: "boolean" }, { name: "token-file", type: "string" }], run: async ({ ctx, args, flags }) => { await (await import("../commands/hub.js")).deviceOwner(ctx, args, flags); } },
   // Hub kb and memory verbs (07 §3). Contract until F8/F9 land: not_ready (exit 6), no SDK call.
   // `kb rebuild` stays with the legacy passthrough below until F8 replaces it.
   ...(

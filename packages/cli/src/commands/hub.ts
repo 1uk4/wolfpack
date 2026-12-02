@@ -8,11 +8,15 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CliError } from "../cli/errors.js";
+import { emit } from "../cli/output.js";
 import { UsageError } from "../cli/parse.js";
-import { realDeps, resolveClient } from "../cli/resolve.js";
+import { realDeps, resolveClient, type ResolveDeps } from "../cli/resolve.js";
 import type { Ctx, Flags } from "../cli/table.js";
 import { callMaintenance } from "../hub-maintenance.js";
 import { hubServiceBackend, type ServiceBackend } from "../hub-service.js";
+
+type Write = (chunk: string) => void;
+const stdout: Write = (chunk) => void process.stdout.write(chunk);
 
 const s = (v: unknown) => (typeof v === "string" ? v : undefined);
 const num = (v: unknown) => (typeof v === "number" ? v : undefined);
@@ -25,10 +29,10 @@ export async function hubDataDir(flags: Flags): Promise<string> {
 }
 
 /** Run a hubd verb in-process. hubd throws plain errors; map the ones with a known meaning to the exit table. */
-async function hubd(argv: string[]): Promise<void> {
+async function hubd(argv: string[], log: (m: string) => void = console.log): Promise<void> {
   const { main } = await import("@wolfpack/hubd/cli");
   try {
-    await main(argv);
+    await main(argv, process.env, log);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/lock/i.test(msg) && /held|busy|stop/i.test(msg)) throw new CliError("not_ready", `${msg} (stop the hub first: wolfpack hub service stop)`);
@@ -38,18 +42,38 @@ async function hubd(argv: string[]): Promise<void> {
   }
 }
 
+/**
+ * A one-shot local hubd verb. hubd prints through the `log` we hand it, so the lines are captured and then written once:
+ * as the text hubd produced, or under --json as `{ output: [lines], ...extra }` (hubd returns no structured data; do not edit hubd for it).
+ */
+async function hubdVerb(ctx: Ctx, argv: string[], write: Write, extra?: (lines: string[]) => Record<string, unknown>): Promise<void> {
+  const lines: string[] = [];
+  await hubd(argv, (m) => void lines.push(m));
+  if (!ctx.json && !lines.length) return;
+  emit(ctx, write, { data: { ...(extra?.(lines) ?? {}), output: lines }, human: lines.join("\n") });
+}
+
 const opt = (name: string, v: unknown): string[] => (v === undefined || v === false ? [] : v === true ? [`--${name}`] : [`--${name}`, String(v)]);
 
 const needYes = (ctx: Ctx, what: string) => {
   if (!ctx.yes) throw new UsageError(`${what} writes data: pass --yes (a dry run needs no --yes where the verb has --dry-run)`);
 };
 
-export async function hubServe(flags: Flags): Promise<void> {
+/**
+ * `hub serve` is long-running. Human mode streams hubd's log lines to stdout. Under --json the log goes to stderr and stdout gets
+ * exactly one line when the hub is listening: `{"url":"...","dataDir":"..."}`.
+ */
+export async function hubServe(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
   const snapshot = s(flags.snapshot);
   const argv = [snapshot ? "dev" : "serve", "--data-dir", await hubDataDir(flags), ...opt("snapshot", snapshot), ...opt("port", num(flags.port)), ...opt("host", s(flags.host)),
     ...opt("socket", s(flags.socket)), ...opt("socket-mode", s(flags["socket-mode"])), ...opt("console-url", s(flags["console-url"])), ...opt("seed-domains", s(flags["seed-domains"])),
     ...list(flags["seed-wolf"]).flatMap((w) => ["--seed-wolf", w]), ...opt("allow-network", flags["allow-network"] === true ? true : undefined)];
-  await hubd(argv);
+  if (!ctx.json) return hubd(argv);
+  await hubd(argv, (m) => {
+    const hit = /^hubd listening on (\S+) \(data dir (.+)\)$/.exec(m);
+    if (hit) emit(ctx, write, { data: { url: hit[1], dataDir: hit[2] }, human: m });
+    else console.error(m);
+  });
 }
 
 export function realServiceBackend(): ServiceBackend {
@@ -65,70 +89,72 @@ export function realServiceBackend(): ServiceBackend {
   });
 }
 
-export async function hubService(action: string, flags: Flags, backend: ServiceBackend = realServiceBackend()): Promise<number | void> {
+export async function hubService(ctx: Ctx, action: string, flags: Flags, backend: ServiceBackend = realServiceBackend(), write: Write = stdout): Promise<number | void> {
   const { DEFAULT_HUBD_PORT } = await import("@wolfpack/protocol/runtime-home");
+  const done = (data: Record<string, unknown>, human: string) => emit(ctx, write, { data, human });
   switch (action) {
     case "install": {
       backend.install({ dataDir: await hubDataDir(flags), port: num(flags.port) ?? DEFAULT_HUBD_PORT });
-      console.log(`hub service installed (${backend.name}); start it with: wolfpack hub service start`);
-      return;
+      return done({ action, ok: true, backend: backend.name }, `hub service installed (${backend.name}); start it with: wolfpack hub service start`);
     }
-    case "start": backend.start(); console.log("hub service started"); return;
-    case "stop": backend.stop(); console.log("hub service stopped"); return;
+    case "start": backend.start(); return done({ action, ok: true }, "hub service started");
+    case "stop": backend.stop(); return done({ action, ok: true }, "hub service stopped");
     case "status": {
       const st = backend.status();
-      console.log(`hub service: ${st}`);
+      done({ status: st }, `hub service: ${st}`);
       return st === "running" ? 0 : 1;
     }
     case "logs": {
+      if (ctx.json) throw new UsageError("hub service logs streams text and has no JSON form; drop --json");
       const { cmd, args } = backend.logs(num(flags.lines) ?? 50, flags.follow === true);
       return spawnSync(cmd, args, { stdio: "inherit" }).status ?? 1;
     }
-    case "uninstall": backend.uninstall(); console.log("hub service uninstalled"); return;
+    case "uninstall": backend.uninstall(); return done({ action, ok: true }, "hub service uninstalled");
     default: throw new UsageError(`unknown hub service action "${action}" (install|start|stop|status|logs|uninstall)`);
   }
 }
 
-export async function hubExport(flags: Flags): Promise<void> {
+export async function hubExport(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
   const out = s(flags.out);
   if (!out) throw new UsageError("hub export needs --out <file.tar>");
-  await hubd(["export", "--data-dir", await hubDataDir(flags), "--out", out]);
+  await hubdVerb(ctx, ["export", "--data-dir", await hubDataDir(flags), "--out", out], write);
 }
 
-export async function hubImport(ctx: Ctx, flags: Flags): Promise<void> {
+export async function hubImport(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
   const inp = s(flags.in);
   if (!inp) throw new UsageError("hub import needs --in <file.tar>");
   needYes(ctx, "hub import");
-  await hubd(["import", "--data-dir", await hubDataDir(flags), "--in", inp]);
+  await hubdVerb(ctx, ["import", "--data-dir", await hubDataDir(flags), "--in", inp], write);
 }
 
-export async function hubWorkOrphans(ctx: Ctx, flags: Flags): Promise<void> {
+export async function hubWorkOrphans(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
   if (flags.apply === true) needYes(ctx, "hub work-orphans --apply");
-  await hubd(["work-orphans", "--data-dir", await hubDataDir(flags), ...opt("apply", flags.apply), ...opt("force", flags.force)]);
+  await hubdVerb(ctx, ["work-orphans", "--data-dir", await hubDataDir(flags), ...opt("apply", flags.apply), ...opt("force", flags.force)], write);
 }
 
-export async function hubWorkImport(ctx: Ctx, flags: Flags): Promise<void> {
+export async function hubWorkImport(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
   if (flags["dry-run"] !== true) needYes(ctx, "hub work-import");
   const domains = s(flags.domains);
-  await hubd(["work-import", "--data-dir", await hubDataDir(flags), ...opt("from-domains", s(flags["from-domains"])), ...opt("from-ledger", s(flags["from-ledger"])), ...opt("domains", domains), ...opt("dry-run", flags["dry-run"])]);
+  await hubdVerb(ctx, ["work-import", "--data-dir", await hubDataDir(flags), ...opt("from-domains", s(flags["from-domains"])), ...opt("from-ledger", s(flags["from-ledger"])), ...opt("domains", domains), ...opt("dry-run", flags["dry-run"])], write);
 }
 
-export async function hubKbBackfill(ctx: Ctx, flags: Flags): Promise<void> {
+export async function hubKbBackfill(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
   if (flags["dry-run"] !== true) needYes(ctx, "hub kb-backfill");
-  await hubd(["kb-backfill", "--data-dir", await hubDataDir(flags), ...opt("aliases", flags.aliases), ...opt("receipts", s(flags.receipts)), ...opt("inbox", s(flags.inbox)),
-    ...opt("librarian-ledger", s(flags["librarian-ledger"])), ...opt("tz", s(flags.tz)), ...opt("dry-run", flags["dry-run"]), ...opt("force", flags.force)]);
+  await hubdVerb(ctx, ["kb-backfill", "--data-dir", await hubDataDir(flags), ...opt("aliases", flags.aliases), ...opt("receipts", s(flags.receipts)), ...opt("inbox", s(flags.inbox)),
+    ...opt("librarian-ledger", s(flags["librarian-ledger"])), ...opt("tz", s(flags.tz)), ...opt("dry-run", flags["dry-run"]), ...opt("force", flags.force)], write);
 }
 
-const show = (ctx: Ctx, v: unknown) => console.log(ctx.json ? JSON.stringify(v) : JSON.stringify(v, null, 2));
+/** The maintenance routes return JSON already: it is the data, and the human form is the same document indented. */
+const show = (ctx: Ctx, write: Write, v: unknown) => emit({ json: true }, write, { data: v, human: "" });
 
-export async function hubKbRetire(ctx: Ctx, flags: Flags): Promise<void> {
+export async function hubKbRetire(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
   const ids = list(flags.id);
   if (!ids.length) throw new UsageError("hub kb-retire needs at least one --id");
   if (flags["dry-run"] !== true) needYes(ctx, "hub kb-retire");
-  show(ctx, await callMaintenance(ctx, "kb-retire", { ids, dryRun: flags["dry-run"] === true, force: flags.force === true }));
+  show(ctx, write, await callMaintenance(ctx, "kb-retire", { ids, dryRun: flags["dry-run"] === true, force: flags.force === true }));
 }
 
-export async function hubRebuild(ctx: Ctx, args: string[], flags: Flags): Promise<void> {
+export async function hubRebuild(ctx: Ctx, args: string[], flags: Flags, write: Write = stdout): Promise<void> {
   const [sub, a, b] = args;
   if (sub !== "preview" && sub !== "apply" && sub !== "restore" && sub !== "ls") throw new UsageError("hub rebuild needs preview <domain> | apply <planId> | restore <domain> <stamp> | ls");
   if (sub === "preview" && !a) throw new UsageError("hub rebuild preview needs <domain>");
@@ -141,33 +167,37 @@ export async function hubRebuild(ctx: Ctx, args: string[], flags: Flags): Promis
       applyCrossMoves: flags["apply-cross-moves"] === true, approvedCrossMoves: list(flags["approve-move"]) },
     wait: flags.wait === true,
   };
-  show(ctx, await callMaintenance(ctx, "rebuild", body));
+  show(ctx, write, await callMaintenance(ctx, "rebuild", body));
 }
 
-export async function devicePair(flags: Flags): Promise<void> {
+export async function devicePair(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
   const kind = s(flags.kind) ?? "browser";
-  await hubd(["pair", "--kind", kind, "--data-dir", await hubDataDir(flags), ...opt("host-id", s(flags["host-id"])), ...opt("url", s(flags.url)), ...opt("label", s(flags.label)),
-    ...opt("signed", flags.signed), ...opt("owner", flags.owner)]);
+  await hubdVerb(ctx, ["pair", "--kind", kind, "--data-dir", await hubDataDir(flags), ...opt("host-id", s(flags["host-id"])), ...opt("url", s(flags.url)), ...opt("label", s(flags.label)),
+    ...opt("signed", flags.signed), ...opt("owner", flags.owner)], write, (lines) => {
+    const hit = /^pairing code: (\S+)\n.*expires (\S+)/.exec(lines[0] ?? "");
+    return { kind, ...(hit ? { code: hit[1], expiresAt: hit[2] } : {}) };
+  });
 }
 
-export async function deviceOwner(args: string[], flags: Flags): Promise<void> {
+export async function deviceOwner(ctx: Ctx, args: string[], flags: Flags, write: Write = stdout): Promise<void> {
   const id = args[0];
   const tokenFile = s(flags["token-file"]);
   if (!id && !tokenFile) throw new UsageError("device owner needs <id> or --token-file");
-  await hubd(["tokens", "owner", ...(id ? [id] : []), "--data-dir", await hubDataDir(flags), ...opt("unset", flags.unset), ...opt("token-file", tokenFile)]);
+  await hubdVerb(ctx, ["tokens", "owner", ...(id ? [id] : []), "--data-dir", await hubDataDir(flags), ...opt("unset", flags.unset), ...opt("token-file", tokenFile)], write);
 }
 
-export async function deviceLs(ctx: Ctx): Promise<void> {
-  const { client } = resolveClient(ctx, realDeps());
+export async function deviceLs(ctx: Ctx, write: Write = stdout, deps: ResolveDeps = realDeps()): Promise<void> {
+  const { client } = resolveClient(ctx, deps);
   const devices = (await client.identity.listTokens()).items;
-  if (ctx.json) return console.log(JSON.stringify(devices));
-  if (!devices.length) return console.log("no devices");
-  for (const d of devices) console.log(`${d.id}  ${String(d.kind).padEnd(7)} ${d.label}${d.self ? "  (this device)" : ""}  lastUsed=${d.lastUsedAt ?? "never"}`);
+  const human = devices.length
+    ? devices.map((d) => `${d.id}  ${String(d.kind).padEnd(7)} ${d.label}${d.self ? "  (this device)" : ""}  lastUsed=${d.lastUsedAt ?? "never"}`).join("\n")
+    : "no devices";
+  emit(ctx, write, { data: devices, human });
 }
 
-export async function deviceRevoke(ctx: Ctx, id: string): Promise<void> {
+export async function deviceRevoke(ctx: Ctx, id: string, write: Write = stdout, deps: ResolveDeps = realDeps()): Promise<void> {
   needYes(ctx, "device revoke");
-  const { client } = resolveClient(ctx, realDeps());
+  const { client } = resolveClient(ctx, deps);
   const r = await client.identity.revokeToken({ path: { id } });
-  console.log(`revoked ${r.revoked}${r.cascaded.length ? ` (and ${r.cascaded.length} it added)` : ""}`);
+  emit(ctx, write, { data: r, human: `revoked ${r.revoked}${r.cascaded.length ? ` (and ${r.cascaded.length} it added)` : ""}` });
 }

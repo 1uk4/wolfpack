@@ -16,7 +16,7 @@ function answers(...a: Answer[]): { fetch: typeof fetch; sent: Sent[] } {
 const mk = (s: { fetch: typeof fetch }) => createV1Client({ baseUrl: "http://hub", token: "t", fetch: s.fetch });
 const env = (code: string, details?: Record<string, unknown>) => ({ error: { code, message: `m-${code}`, requestId: "r-9", ...(details ? { details } : {}) } });
 const fail = (p: Promise<unknown>) => p.then(() => { throw new Error("did not reject"); }, (e: unknown) => e as V1ClientError);
-const getWolf = (...a: Answer[]) => fail(mk(answers(...a)).wolves.get({ path: { name: "hal" } }));
+const getWolf = (...a: Answer[]) => fail(mk(answers(...a)).wolves.get({ path: { name: "ranger" } }));
 
 describe("typed errors", () => {
   it("every v1 code family keeps code, message, details, requestId and status", async () => {
@@ -56,7 +56,7 @@ describe("typed errors", () => {
     expect((await getWolf([404, env("not_found")])).retryable).toBe(false);
     expect((await getWolf([412, env("precondition_failed")])).retryable).toBe(false);
     const f = ((_: unknown, init?: RequestInit) => new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("a"))))) as unknown as typeof fetch;
-    const t = await fail(createV1Client({ baseUrl: "http://hub", fetch: f, requestTimeoutMs: 5 }).wolves.get({ path: { name: "hal" } }));
+    const t = await fail(createV1Client({ baseUrl: "http://hub", fetch: f, requestTimeoutMs: 5 }).wolves.get({ path: { name: "ranger" } }));
     expect(t).toMatchObject({ code: "timeout", retryable: true });
   });
 });
@@ -68,7 +68,7 @@ describe("writes: Idempotency-Key and If-Match", () => {
     await mk(s).threads.abort({ path: { id: "t1" } });
     expect(s.sent[0]!.headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{20,}$/);
     const g = answers([200, {}]);
-    await mk(g).wolves.get({ path: { name: "hal" } }).catch(() => undefined);
+    await mk(g).wolves.get({ path: { name: "ranger" } }).catch(() => undefined);
     expect(g.sent[0]!.headers["Idempotency-Key"]).toBeUndefined();
   });
 

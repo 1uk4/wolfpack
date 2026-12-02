@@ -46,7 +46,7 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
     if (fail) return reply(V1_ERROR_STATUS[fail.code], LEGACY_BODY.includes(fail.code) ? { code: fail.code, message: `scripted ${fail.code}` } : { error: { code: fail.code, message: `scripted ${fail.code}` } }, fail.retryAfter !== undefined ? { "retry-after": String(fail.retryAfter) } : {});
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
 
-    if (method === "GET" && path === "/v1/wolves") return legacy("listWolves", 200, { wolves: [{ id: "w-hal", name: "hal", host: "m1", status: "online" }, { id: "w-lu", name: "lu", host: "m1", status: "online" }] });
+    if (method === "GET" && path === "/v1/wolves") return legacy("listWolves", 200, { wolves: [{ id: "w-ranger", name: "ranger", host: "m1", status: "online" }, { id: "w-lu", name: "lu", host: "m1", status: "online" }] });
 
     if (method === "POST" && path === "/v1/work") {
       const key = headers["Idempotency-Key"]!;
@@ -73,12 +73,12 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
       return legacy("hubPatchWork", 200, { item: view(entry) });
     }
 
-    if (method === "POST" && path === "/v1/wolves/hal/threads") {
-      const t = { id: `t${threads.length + 1}`, wolf: "hal", kind: body.kind, title: `Feature ${body.workItemId}`, boundWorkItem: body.workItemId };
+    if (method === "POST" && path === "/v1/wolves/ranger/threads") {
+      const t = { id: `t${threads.length + 1}`, wolf: "ranger", kind: body.kind, title: `Feature ${body.workItemId}`, boundWorkItem: body.workItemId };
       threads.push(t);
       return legacy("createThread", 201, t);
     }
-    if (method === "GET" && path === "/v1/wolves/hal/threads") return legacy("listThreads", 200, { threads });
+    if (method === "GET" && path === "/v1/wolves/ranger/threads") return legacy("listThreads", 200, { threads });
     const th = /^\/v1\/threads\/([^/]+)$/.exec(path);
     if (method === "GET" && th) {
       const t = threads.find((x) => x.id === th[1]);

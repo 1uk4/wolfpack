@@ -30,7 +30,7 @@ export interface Harness {
   resumeCursors(): (string | undefined)[];
 }
 
-const WORK = { kind: "task", domain: "wolfpack", assignee: "hal" } as const;
+const WORK = { kind: "task", domain: "wolfpack", assignee: "ranger" } as const;
 const wc = (n: number, extra: Record<string, unknown> = {}): Frame => ({ id: `b:${n}`, event: { type: "work.changed", id: n, at: "t", itemId: "i", event: "e", ...extra } });
 
 export function conformance(name: string, make: () => Harness): void {
@@ -38,7 +38,7 @@ export function conformance(name: string, make: () => Harness): void {
     it("lists answer {items, next} and a cursor, when honoured, walks every item once", async () => {
       const h = make();
       for (const title of ["a", "b", "c"]) await h.client.work.create({ body: { ...WORK, title } });
-      expect(await h.client.wolves.list()).toEqual({ items: [{ id: "hal", name: "hal" }, { id: "lu", name: "lu" }], next: null });
+      expect(await h.client.wolves.list()).toEqual({ items: [{ id: "ranger", name: "ranger" }, { id: "lu", name: "lu" }], next: null });
       const first = await h.client.work.list({ query: { workspace: "wolfpack", limit: 2 } });
       if (!h.cursors) {
         expect(first.items.map((i) => i.title)).toEqual(["a", "b", "c"]);
@@ -121,9 +121,9 @@ export function conformance(name: string, make: () => Harness): void {
 
     it("threads: create, list by wolf and get answer the summary", async () => {
       const h = make();
-      const t = await h.client.threads.create({ body: { kind: "feature", wolf: "hal", workItemId: "w1" } });
-      expect(t).toMatchObject({ wolf: "hal", kind: "feature", boundWorkItem: "w1" });
-      expect((await h.client.threads.list({ query: { wolf: "hal" } })).items.map((x) => x.id)).toEqual([t.id]);
+      const t = await h.client.threads.create({ body: { kind: "feature", wolf: "ranger", workItemId: "w1" } });
+      expect(t).toMatchObject({ wolf: "ranger", kind: "feature", boundWorkItem: "w1" });
+      expect((await h.client.threads.list({ query: { wolf: "ranger" } })).items.map((x) => x.id)).toEqual([t.id]);
       expect(await h.client.threads.get({ path: { id: t.id } })).toEqual(t);
     });
 

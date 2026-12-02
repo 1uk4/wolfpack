@@ -40,16 +40,16 @@ describe("pickTransport", () => {
 describe("logs (work-wolfpack-dTOU1ga)", () => {
   it("yields the same lines over the agent and over the hub's logs.fetch command, and each goes where its machine says", async () => {
     const s = routes({
-      "http://agent.test:4200/logs/hal": [200, { lines: ["a", "b", "c"] }],
+      "http://agent.test:4200/logs/ranger": [200, { lines: ["a", "b", "c"] }],
       "http://hub.test/v1/machines/far/commands": cmd(["a", "b", "c"]),
     });
     const ops = make(s.fetch);
-    const viaAgent = await collect(ops.logs({ machine: "direct", service: "hal", lines: 3 }));
-    const viaHub = await collect(ops.logs({ machine: "far", service: "hal", lines: 3 }));
+    const viaAgent = await collect(ops.logs({ machine: "direct", service: "ranger", lines: 3 }));
+    const viaHub = await collect(ops.logs({ machine: "far", service: "ranger", lines: 3 }));
     expect(viaAgent).toEqual(["a", "b", "c"]);
     expect(viaHub).toEqual(viaAgent);
-    expect(s.sent[0]).toMatchObject({ url: "http://agent.test:4200/logs/hal?lines=3", headers: { "X-API-Key": "k" } });
-    expect(s.sent[1]).toMatchObject({ url: "http://hub.test/v1/machines/far/commands", method: "POST", body: { kind: "logs.fetch", args: { service: "hal", lines: 3 } }, headers: { Authorization: "Bearer tok" } });
+    expect(s.sent[0]).toMatchObject({ url: "http://agent.test:4200/logs/ranger?lines=3", headers: { "X-API-Key": "k" } });
+    expect(s.sent[1]).toMatchObject({ url: "http://hub.test/v1/machines/far/commands", method: "POST", body: { kind: "logs.fetch", args: { service: "ranger", lines: 3 } }, headers: { Authorization: "Bearer tok" } });
   });
 
   it("throws the same typed not_found whether the agent or the hub says the log is unknown", async () => {
@@ -67,7 +67,7 @@ describe("logs (work-wolfpack-dTOU1ga)", () => {
 
   it("maps a machine that is offline to the retryable machine_offline error (hub 409 body is a result, not a transport failure)", async () => {
     const s = routes({ "http://hub.test/v1/machines/far/commands": [409, { id: "c-3", ok: false, code: "not_sent_offline" }] });
-    const e = await collect(make(s.fetch).logs({ machine: "far", service: "hal" })).catch((err: unknown) => err);
+    const e = await collect(make(s.fetch).logs({ machine: "far", service: "ranger" })).catch((err: unknown) => err);
     expect(e).toMatchObject({ code: "machine_offline", retryable: true });
   });
 
@@ -93,23 +93,23 @@ describe("logs (work-wolfpack-dTOU1ga)", () => {
     sig.addEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: unknown) => { if (t === "abort") added++; add(t, l, o as AddEventListenerOptions); }) as typeof sig.addEventListener;
     sig.removeEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: unknown) => { if (t === "abort") removed++; rem(t, l, o as EventListenerOptions); }) as typeof sig.removeEventListener;
     let polls = 0;
-    const s = routes({ "http://agent.test:4200/logs/hal": () => { polls++; return [200, { lines: [`l${polls}`] }]; } });
-    for await (const _ of make(s.fetch).logs({ machine: "direct", service: "hal", follow: true }, { signal: sig })) if (polls >= 6) ctl.abort();
+    const s = routes({ "http://agent.test:4200/logs/ranger": () => { polls++; return [200, { lines: [`l${polls}`] }]; } });
+    for await (const _ of make(s.fetch).logs({ machine: "direct", service: "ranger", follow: true }, { signal: sig })) if (polls >= 6) ctl.abort();
     expect(added - removed).toBeLessThanOrEqual(1);
     const done = new AbortController();
     done.abort();
     const before = Date.now();
-    await collect(make(s.fetch).logs({ machine: "direct", service: "hal", follow: true }, { signal: done.signal })).catch(() => {});
+    await collect(make(s.fetch).logs({ machine: "direct", service: "ranger", follow: true }, { signal: done.signal })).catch(() => {});
     expect(Date.now() - before).toBeLessThan(500);
   });
 
   it("follow yields the tail, then only lines that are new at each poll, until aborted", async () => {
     const polls = [["a", "b"], ["a", "b"], ["b", "c", "d"], ["e"]];
     let n = 0;
-    const s = routes({ "http://agent.test:4200/logs/hal": () => [200, { lines: polls[Math.min(n++, polls.length - 1)] }] });
+    const s = routes({ "http://agent.test:4200/logs/ranger": () => [200, { lines: polls[Math.min(n++, polls.length - 1)] }] });
     const ctl = new AbortController();
     const got: string[] = [];
-    for await (const line of make(s.fetch).logs({ machine: "direct", service: "hal", follow: true }, { signal: ctl.signal })) {
+    for await (const line of make(s.fetch).logs({ machine: "direct", service: "ranger", follow: true }, { signal: ctl.signal })) {
       got.push(line);
       if (line === "e") ctl.abort();
     }
@@ -122,7 +122,7 @@ describe("logs (work-wolfpack-dTOU1ga)", () => {
     const s = routes({ "http://hub.test/v1/machines/far/commands": () => cmd(polls[Math.min(n++, polls.length - 1)]!) });
     const ctl = new AbortController();
     const got: string[] = [];
-    for await (const line of make(s.fetch).logs({ machine: "far", service: "hal", follow: true }, { signal: ctl.signal })) {
+    for await (const line of make(s.fetch).logs({ machine: "far", service: "ranger", follow: true }, { signal: ctl.signal })) {
       got.push(line);
       if (line === "b") ctl.abort();
     }
@@ -133,14 +133,14 @@ describe("logs (work-wolfpack-dTOU1ga)", () => {
 describe("status (work-wolfpack-dTOU1ga)", () => {
   it("answers the same wolf states from the agent and from the hub's wolf list", async () => {
     const s = routes({
-      "http://agent.test:4200/wolves": [200, { wolves: [{ id: "w1", name: "hal", runtime: "pi", active: true, serviceState: "active" }, { id: "w2", name: "jack", runtime: "pi", active: false, serviceState: "inactive" }] }],
-      "http://hub.test/v1/wolves": [200, { wolves: [{ id: "w1", name: "hal", host: "far", status: "online" }, { id: "w2", name: "jack", host: "far", status: "offline" }, { id: "w3", name: "elsewhere", host: "other", status: "online" }] }],
+      "http://agent.test:4200/wolves": [200, { wolves: [{ id: "w1", name: "ranger", runtime: "pi", active: true, serviceState: "active" }, { id: "w2", name: "howler", runtime: "pi", active: false, serviceState: "inactive" }] }],
+      "http://hub.test/v1/wolves": [200, { wolves: [{ id: "w1", name: "ranger", host: "far", status: "online" }, { id: "w2", name: "howler", host: "far", status: "offline" }, { id: "w3", name: "elsewhere", host: "other", status: "online" }] }],
     });
     const ops = make(s.fetch);
-    const expected = { wolves: [{ name: "hal", state: "online" }, { name: "jack", state: "offline" }] };
+    const expected = { wolves: [{ name: "ranger", state: "online" }, { name: "howler", state: "offline" }] };
     expect(await ops.status({ machine: "direct" })).toEqual(expected);
     expect(await ops.status({ machine: "far" })).toEqual(expected);
-    expect(await ops.status({ machine: "far", wolf: "jack" })).toEqual({ wolves: [{ name: "jack", state: "offline" }] });
+    expect(await ops.status({ machine: "far", wolf: "howler" })).toEqual({ wolves: [{ name: "howler", state: "offline" }] });
     const e = await ops.status({ machine: "far", wolf: "nope" }).catch((err: unknown) => err);
     expect(e).toMatchObject({ code: "not_found" });
   });

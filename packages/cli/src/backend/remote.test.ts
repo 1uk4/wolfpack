@@ -28,9 +28,9 @@ async function agent(tails: string[][]) {
 describe("RemoteBackend logs (through the SDK)", () => {
   it("reads a wolf's tail from the agent and identifies itself as a versioned client", async () => {
     const { host, seen } = await agent([["a", "b"]]);
-    const lines = await new RemoteBackend("vps", host).logs("hal", { lines: 50 });
+    const lines = await new RemoteBackend("vps", host).logs("ranger", { lines: 50 });
     expect(lines).toEqual(["a", "b"]);
-    expect(seen[0]!.url).toBe("/logs/hal?lines=50");
+    expect(seen[0]!.url).toBe("/logs/ranger?lines=50");
     expect(seen[0]!.headers["x-api-key"]).toBe("agent-key");
     expect(seen[0]!.headers["x-wolfpack-client"]).toBe(`wolfpack-cli/${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version}`);
   });
@@ -39,7 +39,7 @@ describe("RemoteBackend logs (through the SDK)", () => {
     const { host } = await agent([["a", "b"], ["a", "b", "c"]]);
     const got: string[] = [];
     const ctl = new AbortController();
-    await new RemoteBackend("vps", host).follow("hal", (l) => { got.push(l); if (l === "c") ctl.abort(); }, 50, { signal: ctl.signal, pollMs: 10 });
+    await new RemoteBackend("vps", host).follow("ranger", (l) => { got.push(l); if (l === "c") ctl.abort(); }, 50, { signal: ctl.signal, pollMs: 10 });
     expect(got).toEqual(["a", "b", "c"]);
   });
 });

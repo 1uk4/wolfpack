@@ -37,7 +37,7 @@ interface Entry { item: Record<string, unknown>; rev: number }
 export function createMockV1Client(): MockV1Client {
   const work = new Map<string, Entry>();
   const threads: Record<string, unknown>[] = [];
-  const wolves = ["hal", "lu"];
+  const wolves = ["ranger", "lu"];
   const replay = new Map<string, unknown>();
   const failures: { code: V1ErrorCode; retryAfter?: number }[] = [];
   let conns: MockEventConn[] = [];

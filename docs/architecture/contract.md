@@ -114,7 +114,8 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 
 - `PHONE_CONSOLE_SCOPE` is `undefined` until F5 decides the phone console's scope.
 - F3 maintenance routes (export, import, rebuild status, health, ledger) are not in the table yet.
-- `if_match`: revision or body-hash ETag, decided in F7.
+- Settled in F1c: `if_match` is the revision ETag only (`"<n>"` or `*`, parsed by `parseIfMatch`); no body-hash form.
+- `POST /v1/activity` joins the route table in F11 (14-plan); until then the outbox activity item pins that literal path (`ACTIVITY_OUTBOX_PATH`).
 - Settled in F1c: `Idempotency-Key` on batch PATCH is the same header as on POST (`IDEMPOTENCY_HEADER`, `idempotency.ts`).
 - `PatchWorkOpSchema` documents exactly one field per op but does not enforce it (an empty or multi-field op parses). The v1 batch op enforces it; the single-item PATCH should in F7.
 - Nested-schema strictness is tightened route by route in F18.

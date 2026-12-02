@@ -25,6 +25,7 @@ import {
   KbManifestDiffRequestSchema,
   ContributionCheckBodySchema,
   KbMatchBodySchema,
+  KbSearchBodySchema,
   KB_COMMIT_BODY_LIMIT,
   type KbCommitRequest,
   type KbCommitResponse,
@@ -74,6 +75,7 @@ import { createActivityDeriver } from "./activity/derive.js";
 import { ACTIVITY_BODY_LIMIT, createActivityIngest } from "./activity/ingest.js";
 import { createKbWriter, type KbCommitFaults } from "./kb-commits.js";
 import { refreshStaleDigests } from "./kb-digest-refresh.js";
+import { searchKb } from "./kb-search.js";
 import { createKbRevisions, type KbRetention } from "./kb-revisions.js";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
@@ -932,6 +934,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (!identity) throw new HubError("unauthorized", "missing or invalid bearer token"); // dispatch already guarantees this; never fall through to "every domain"
           for (const c of body.candidates) if (c.domain) requireKbDomain(identity, c.domain);
           return send(res, 200, await matchKb(roots, body.candidates, opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache));
+        }
+        case "hubKbSearch": {
+          const body = parseBody(KbSearchBodySchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          if (!identity) throw new HubError("unauthorized", "missing or invalid bearer token");
+          if (body.workspace) requireKbDomain(identity, body.workspace);
+          return send(res, 200, await searchKb(roots, body, opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache));
         }
         case "hubCreateWork": {
           const actor = writeActor(req);

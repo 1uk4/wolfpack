@@ -283,7 +283,7 @@ interface PreparedDoc extends KbDoc {
  * (undefined = every domain on disk). Embeddings when Ollama is configured and answers in time; otherwise text, with the reason in `fallback`.
  * An empty scope answers method "text" (nothing was embedded).
  */
-export async function matchKb(roots: Pick<KbRoots, "kbBase">, candidates: MatchCandidate[], ollama: OllamaConfig = {}, readable?: Set<string>, cache: EmbeddingCache = createEmbeddingCache()): Promise<MatchResponse> {
+export async function matchKb(roots: Pick<KbRoots, "kbBase">, candidates: MatchCandidate[], ollama: OllamaConfig = {}, readable?: Set<string>, cache: EmbeddingCache = createEmbeddingCache(), maxMatches = MAX_MATCHES): Promise<MatchResponse> {
   const wanted = new Set<string>();
   let allOfScope = false;
   for (const c of candidates) {
@@ -349,7 +349,7 @@ export async function matchKb(roots: Pick<KbRoots, "kbBase">, candidates: MatchC
       return { domain: d.domain, id: d.id, title: d.title, score: round(score), bodySimilarity: round(bs) };
     });
     scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-    const matches = scored.filter((m) => m.score > 0).slice(0, MAX_MATCHES);
+    const matches = scored.filter((m) => m.score > 0).slice(0, maxMatches);
     return { title: c.title, label: label(matches[0], thresholds), matches };
   });
   return vec ? { method: "embeddings", results } : { method: "text", fallback, results };

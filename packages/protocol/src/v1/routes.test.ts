@@ -30,7 +30,7 @@ const EXPECTED = [
   // Presence
   "GET /v1/presence", "PUT /v1/presence/consoles/:id",
   // KB
-  "GET /v1/kb/entries/:id", "GET /v1/kb/graph", "GET /v1/kb/commits", "POST /v1/kb/match", "GET /v1/kb/activity",
+  "GET /v1/kb/entries/:id", "GET /v1/kb/graph", "GET /v1/kb/commits", "POST /v1/kb/match", "POST /v1/kb/search", "GET /v1/kb/activity",
   "GET /v1/kb/domains", "GET /v1/kb/domains/:d", "POST /v1/kb/admin/rebuild",
   // Memory
   "POST /v1/contributions", "GET /v1/contributions", "GET /v1/wolves/:name/memory/status", "GET /v1/wolves/:name/memory/topics",

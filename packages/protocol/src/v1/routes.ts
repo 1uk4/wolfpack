@@ -13,6 +13,7 @@
  * - Path params are derived from the path (`:id` -> string).
  */
 import { z } from "zod";
+import { KbSearchBodySchema, KbSearchResponseSchema } from "../kb-search.js";
 import { V1_ERROR_STATUS, type V1ErrorCode } from "./errors.js";
 import { isAuthExempt } from "./headers.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
@@ -212,6 +213,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/kb/graph", { query: obj({ domain: z.string().optional() }), response: KbGraphSchema }),
   r("GET", "/v1/kb/commits", { query: PageQuerySchema.extend({ domain: z.string().optional() }), response: Items(obj({ commit: Id, at: z.string(), message: z.string() })), minimal: true }),
   r("POST", "/v1/kb/match", { body: obj({ text: Id, domain: z.string().optional() }), response: obj({ matches: z.array(obj({ id: Id, score: z.number() })) }), minimal: true }),
+  r("POST", "/v1/kb/search", { body: KbSearchBodySchema, response: KbSearchResponseSchema }),
   r("GET", "/v1/kb/activity", { query: PageQuerySchema.extend({ domain: z.string().optional() }), response: KbActivityResponseSchema }),
   r("GET", "/v1/kb/domains", { query: ListQ, response: Items(NameRef), minimal: true }),
   r("GET", "/v1/kb/domains/:d", { response: NameRef, minimal: true, note: "'domains/*' in 06 §3 is the KB store only; F8 lists the sub-routes." }),

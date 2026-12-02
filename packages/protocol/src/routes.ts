@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { KbSearchBodySchema, KbSearchResponseSchema } from "./kb-search.js";
 import {
   AttachmentSchema,
   BindThreadRequestSchema,
@@ -517,6 +518,11 @@ export const ROUTES = {
    * new | update | duplicate and up to 5 `matches` (domain, id, title, score 0-1, bodySimilarity 0-1). `method` says "embeddings" (Ollama) or "text"
    * (fallback, with `fallback` giving the reason; also "text" when the KB scope is empty). Operator/console/browser identities see every domain; worker tokens only see/match domains their host's wolves subscribe to. The candidate limit (1..50) is this schema's. 400 `invalid_request`; 403 for an unsubscribed `domain`.
    */
+  /**
+   * Search the hub KB: `{query, workspace?, limit?, includeRetired?}` (limit 1..50, default 5; `includeRetired` is accepted and a no-op until F8-9) answers `{hits:[{id, workspace, title, summary, score}], source:"hub"}`
+   * ranked by embedding similarity (Ollama or ONNX per hub config; lexical when no embedder answers). Same reach as kb/match: operator/console/browser see every workspace, a worker only the ones its host subscribes to; 403 for an unsubscribed `workspace`, 401 without a token, 400 `invalid_request`.
+   */
+  hubKbSearch: { scope: "hub", method: "POST", path: "/v1/kb/search", body: KbSearchBodySchema, response: { kind: "json", schema: KbSearchResponseSchema }, status: [200], error: err },
   hubKbMatch: { scope: "hub", method: "POST", path: "/v1/kb/match", body: KbMatchBodySchema, response: { kind: "json", schema: KbMatchResponseSchema }, status: [200], error: err },
   /**
    * Hub work WRITES (hubd is the only ledger writer). Every one requires a bearer token; the actor is the token's identity.

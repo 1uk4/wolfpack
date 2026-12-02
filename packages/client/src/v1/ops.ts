@@ -14,7 +14,7 @@ import type {
   ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
   ConsolidateResponseSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema,
   MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PrefResponseSchema, PresenceSnapshotSchema, PromoteBodySchema, PromoteResponseSchema,
-  RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event,
+  RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   AbortResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
 import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackPatchBody, PackPutBody, UpdatesView, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody, WorkspaceShapeBody, WorkspaceUpdateBody } from "./wire.js";
@@ -117,6 +117,7 @@ export const ops = {
     graph: op<{ query?: { domain?: string } } | void, I<typeof KbGraphSchema>>("GET", "/v1/kb/graph"),
     listCommits: op<{ query?: PQ & { domain?: string } } | void, Page<KbCommitRef>>("GET", "/v1/kb/commits"),
     match: op<{ body: KbMatchBody }, KbMatchResult>("POST", "/v1/kb/match"),
+    search: op<{ body: KbSearchBody }, KbSearchResponse>("POST", "/v1/kb/search"),
     activity: op<{ query?: PQ & { domain?: string } } | void, I<typeof KbActivityResponseSchema>>("GET", "/v1/kb/activity"),
     listDomains: op<{ query?: PQ } | void, Page<NameRef>>("GET", "/v1/kb/domains"),
     getDomain: op<{ path: { d: string } }, NameRef>("GET", "/v1/kb/domains/:d"),

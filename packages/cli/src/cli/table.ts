@@ -57,6 +57,8 @@ export interface Command {
   passthrough?: boolean;
   /** Why a passthrough entry still parses its own argv (shown in docs). */
   legacy?: string;
+  /** Passthrough only: the verbs it owns. Other verbs of the group fall to declared entries or a usage error. */
+  passthroughVerbs?: string[];
 }
 
 /** Flags every command accepts. Adding a global is one entry here. */
@@ -183,6 +185,31 @@ export const COMMANDS: Command[] = [
     run: async ({ args: a, flags }) => { await (await import("../commands/domain.js")).domainCmd([handlerVerb, ...a], { label: s(flags.label), description: s(flags.description), yes: b(flags.yes) }); },
   })),
 
+  // Hub kb and memory verbs (07 §3). Contract until F8/F9 land: not_ready (exit 6), no SDK call.
+  // `kb rebuild` stays with the legacy passthrough below until F8 replaces it.
+  ...(
+    [
+      ["kb", "search", "Search the knowledge base", [{ name: "query", required: true }]],
+      ["kb", "show", "Show one KB entry", [{ name: "id", required: true }]],
+      ["kb", "graph", "KB graph", []],
+      ["kb", "commit", "Commit pending KB changes", []],
+      ["kb", "activity", "Recent KB activity", []],
+      ["memory", "status", "Memory pipeline status", []],
+      ["memory", "tree", "Memory tree", []],
+      ["memory", "topic", "Show a memory topic", [{ name: "name", required: true }]],
+      ["memory", "observations", "List observations", []],
+      ["memory", "consolidate", "Run consolidation", []],
+      ["memory", "promote", "Promote topics to the KB", []],
+      ["memory", "contribute", "Contribute a note to memory", [{ name: "text", required: true }]],
+    ] as [string, string, string, ArgSpec[]][]
+  ).map(([group, verb, summary, args]): Command => ({
+    group, verb, summary, args, flags: [],
+    run: async () => {
+      const { CliError } = await import("./errors.js");
+      throw new CliError("not_ready", `${group} ${verb} needs the hub ${group === "kb" ? "kb routes (F8)" : "memory routes (F9)"}`);
+    },
+  })),
+
   // Legacy passthrough entries: these handlers still parse their own argv (allow-list parsers or
   // node:util). Later F3 tasks rewrite or delete them. Keep this list minimal.
   { group: "deploy", summary: "Host downloads + verifies a release, switches, health-checks, rolls back", args: legacyArgv, flags: [], passthrough: true, legacy: "raw argv slice in deployCmd wrapper", run: async ({ rest }) => {
@@ -201,7 +228,7 @@ export const COMMANDS: Command[] = [
       }));
     } },
   { group: "sandbox", summary: "Copy a host's work ledger, KB lanes and a wolf's den into a dev root", args: legacyArgv, flags: [], passthrough: true, legacy: "node:util parseArgs in sandbox.ts", run: async ({ rest }) => { await (await import("../commands/sandbox.js")).sandboxCmd(rest); } },
-  { group: "kb", summary: "Knowledge-base tool on the librarian host (SSH)", args: legacyArgv, flags: [], passthrough: true, legacy: "SSH passthrough to the remote kb tool; flags belong to it (F8 replaces it)", run: async ({ rest }) => (await import("../commands/kb.js")).kbCmd(rest) },
+  { group: "kb", summary: "Legacy SSH kb tool: status|reorg|rebuild|sweep|flatten (the hub `kb rebuild` replaces it in F8)", args: legacyArgv, flags: [], passthrough: true, passthroughVerbs: ["status", "reorg", "rebuild", "sweep", "flatten"], legacy: "SSH passthrough to the remote kb tool; flags belong to it (F8 replaces it)", run: async ({ rest }) => (await import("../commands/kb.js")).kbCmd(rest) },
   { group: "release", summary: "Tag + push changed components; `release publish` dispatches the main channel", args: legacyArgv, flags: [], passthrough: true, legacy: "allow-list parser in release-args.ts", run: async ({ rest }) => {
       const { execFileSync } = await import("node:child_process");
       const { runReleaseCli } = await import("../release-args.js");

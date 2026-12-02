@@ -171,6 +171,64 @@ Workspace metadata
 
 Remove a workspace declaration (guarded)
 
+## kb
+
+### `kb search <query>`
+
+Search the knowledge base
+
+### `kb show <id>`
+
+Show one KB entry
+
+### `kb graph`
+
+KB graph
+
+### `kb commit`
+
+Commit pending KB changes
+
+### `kb activity`
+
+Recent KB activity
+
+### `kb [args...]`
+
+Legacy SSH kb tool: status|reorg|rebuild|sweep|flatten (the hub `kb rebuild` replaces it in F8)
+
+Legacy: parses its own argv (SSH passthrough to the remote kb tool; flags belong to it (F8 replaces it)); the rest of the command line is passed to it unchanged.
+
+## memory
+
+### `memory status`
+
+Memory pipeline status
+
+### `memory tree`
+
+Memory tree
+
+### `memory topic <name>`
+
+Show a memory topic
+
+### `memory observations`
+
+List observations
+
+### `memory consolidate`
+
+Run consolidation
+
+### `memory promote`
+
+Promote topics to the KB
+
+### `memory contribute <text>`
+
+Contribute a note to memory
+
 ## deploy
 
 ### `deploy [args...]`
@@ -186,14 +244,6 @@ Legacy: parses its own argv (raw argv slice in deployCmd wrapper); the rest of t
 Copy a host's work ledger, KB lanes and a wolf's den into a dev root
 
 Legacy: parses its own argv (node:util parseArgs in sandbox.ts); the rest of the command line is passed to it unchanged.
-
-## kb
-
-### `kb [args...]`
-
-Knowledge-base tool on the librarian host (SSH)
-
-Legacy: parses its own argv (SSH passthrough to the remote kb tool; flags belong to it (F8 replaces it)); the rest of the command line is passed to it unchanged.
 
 ## release
 

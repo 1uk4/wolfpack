@@ -35,16 +35,16 @@ export function parse(argv: string[], commands: Command[] = COMMANDS): Parsed {
   const inGroup = commands.filter((c) => c.group === group);
   if (!inGroup.length) throw new UsageError(`unknown command "${group}" (see wolfpack --help)`);
 
-  const passthrough = inGroup.find((c) => c.passthrough);
+  const passthrough = inGroup.find((c) => c.passthrough && (!c.passthroughVerbs || (tail[0] !== undefined && c.passthroughVerbs.includes(tail[0]))));
   if (passthrough) return { kind: "run", command: passthrough, args: [], flags: {}, rest: tail };
 
-  let command = inGroup.find((c) => c.verb === undefined);
+  let command = inGroup.find((c) => c.verb === undefined && !c.passthrough);
   let rest = tail;
   if (!command) {
     const verb = tail[0];
     if (verb === undefined || verb === "--help" || verb === "-h") return { kind: "help", group };
     command = inGroup.find((c) => c.verb === verb);
-    if (!command) throw new UsageError(`unknown verb "${verb}" for "${group}" (one of: ${inGroup.map((c) => c.verb).join(", ")})`);
+    if (!command) throw new UsageError(`unknown verb "${verb}" for "${group}" (one of: ${inGroup.flatMap((c) => c.passthroughVerbs ?? [c.verb]).join(", ")})`);
     rest = tail.slice(1);
   }
 

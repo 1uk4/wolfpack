@@ -54,6 +54,21 @@ describe("cli parser", () => {
     expect(r).toMatchObject({ kind: "run", rest: ["--weird", "x", "--", "-y"] });
   });
 
+  it("kb and memory hub verbs fail not_ready (exit 6) until F8/F9; legacy kb verbs still passthrough; unknown kb verbs are usage errors", async () => {
+    const { toExit } = await import("./errors.js");
+    const exitOf = async (argv: string[]) => {
+      const r = parse(argv, COMMANDS);
+      if (r.kind !== "run") throw new Error("expected run");
+      try { await r.command.run({ ctx: buildCtx(r.flags), args: r.args, flags: r.flags, rest: r.rest }); } catch (e) { return toExit(e); }
+      throw new Error("expected a throw");
+    };
+    expect(await exitOf(["kb", "search", "foo"])).toMatchObject({ code: "not_ready", exitCode: 6, message: "kb search needs the hub kb routes (F8)" });
+    expect(await exitOf(["memory", "status"])).toMatchObject({ code: "not_ready", exitCode: 6 });
+    expect(parse(["kb", "status"], COMMANDS)).toMatchObject({ kind: "run", rest: ["status"], command: { passthrough: true } });
+    expect(parse(["kb", "rebuild", "d"], COMMANDS)).toMatchObject({ kind: "run", rest: ["rebuild", "d"], command: { passthrough: true } });
+    expect(usageError(["kb", "bogus"], COMMANDS)).toContain("bogus");
+  });
+
   it("help lists table entries, and no longer advertises the stale ones", () => {
     const top = helpText(COMMANDS);
     expect(top).toContain("deploy");

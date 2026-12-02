@@ -34,7 +34,7 @@ describe("importRegistryToPack", () => {
     const dir = dataDirWith(REGISTRY);
     const registryBefore = readFileSync(registryFile(dir), "utf8");
     const res = await importRegistryToPack(dir, ID);
-    expect(res).toMatchObject({ status: "imported", machines: 2, wolves: 2, workspaces: 2, localCwd: { alpha: "/work/alpha" }, danglingHosts: { ranger: "gone-host" } });
+    expect(res).toMatchObject({ status: "imported", machines: 3, wolves: 2, workspaces: 2, localCwd: { alpha: "/work/alpha" }, danglingHosts: { ranger: "gone-host" } });
     expect(readFileSync(registryFile(dir), "utf8")).toBe(registryBefore);
     const pack = await readPack(dir);
     expect(pack?.revision).toBe(1);
@@ -49,8 +49,16 @@ describe("importRegistryToPack", () => {
     });
     expect(JSON.stringify(pack?.wolves.alpha)).not.toContain("/work/alpha");
     expect(pack?.wolves.ranger).toMatchObject({ status: "retired", reads: [] });
-    expect(pack?.wolves.ranger?.machine).toBeUndefined();
+    expect(pack?.wolves.ranger?.machine).toBe("gone-host");
+    expect(pack?.machines["gone-host"]).toEqual({ roles: ["worker"], channel: "stable" });
     expect(pack?.workspaces).toEqual({ acme: { label: "Acme", created: "2026-01-02" }, personal: { color: "amber" } });
+  });
+
+  it("accepts a tier with an extra key, as the registry schema does", async () => {
+    const reg = { ...REGISTRY, wolves: [{ name: "alpha", domains: [], tools: [], tiers: { fast: { model: "haiku-x", maxTokens: 2000 } }, status: "active" }] };
+    const dir = dataDirWith(reg);
+    expect((await importRegistryToPack(dir, ID)).status).toBe("imported");
+    expect((await readPack(dir))!.wolves.alpha!.tiers).toEqual({ fast: { model: "haiku-x", maxTokens: 2000 } });
   });
 
   it("a rerun leaves the pack bytes unchanged, and an edited pack is not overwritten", async () => {

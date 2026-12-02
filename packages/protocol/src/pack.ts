@@ -3,12 +3,15 @@
  * (one machine). `wolf.yaml` is generated from the two (workerd). Schemas only: no filesystem here.
  *
  * Objects are strict: a misspelt key is an error, and later F5 tasks add keys explicitly. No secrets: `signing` holds the
- * PUBLIC key only, `keys` holds machine ids, and a recursive check rejects any key named like a secret (private, secret,
- * apiKey, token, password) anywhere in either file. Key references (`keyRef`, `keyRefs`) are allowed.
+ * PUBLIC key only, `keys` holds machine ids, and a recursive check rejects any key named like a secret (privateKey, secret,
+ * apiKey, password, authToken-style token names, or a bare token; maxTokens is fine) anywhere in either file. Key references (`keyRef`, `keyRefs`) are allowed.
  */
 import { z } from "zod";
 
 export const PACK_VERSION = 1;
+
+/** First line of the domains.yaml hubd generates from pack.yaml. hubd writes it; the CLI refuses to overwrite a file that starts with it. */
+export const GENERATED_DOMAINS_HEADER = "# generated from pack.yaml";
 
 /** The same shape the KB's wolf id uses (lower-case letters, digits, hyphens). */
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
@@ -19,7 +22,7 @@ export const PACK_WOLF_ROLES = ["reader", "contributor", "owner-assistant", "lib
 export const PackRoleSchema = z.enum(PACK_WOLF_ROLES);
 export type PackRole = z.infer<typeof PackRoleSchema>;
 
-const SECRET_KEY = /private|secret|api_?key|token|password/i;
+const SECRET_KEY = /private_?key|secret|api_?key|password|passwd|(access|auth|refresh|bearer|session|id|api)_?token|^token$/i;
 const REFERENCE_KEYS = new Set(["keyRef", "keyRefs"]);
 
 /** Paths whose child keys are user-chosen names (wolves, machines, ...), which are not checked as field names. */
@@ -59,7 +62,8 @@ export const PackBudgetSchema = z
   });
 export type PackBudget = z.infer<typeof PackBudgetSchema>;
 
-const ModelRef = z.object({ provider: z.string().min(1).optional(), model: z.string().min(1).optional(), thinking: z.string().min(1).optional() }).strict();
+/** Same openness as the registry tier schema (extra keys allowed), so a live registry.json still imports; the secret-key check still covers them. */
+const ModelRef = z.object({ provider: z.string().min(1).optional(), model: z.string().min(1).optional(), thinking: z.string().min(1).optional() }).passthrough();
 
 export const PackWolfSchema = z
   .object({
@@ -69,7 +73,7 @@ export const PackWolfSchema = z
     /** Per-tier model choice: main | smart | fast (plus deny globs). TODO(F12): give it a real shape; the secret check covers it meanwhile. */
     models: z.record(z.string(), z.unknown()).optional(),
     /** Per-tier overrides of the models file (model, thinking). */
-    tiers: z.object({ main: ModelRef.optional(), smart: ModelRef.optional(), fast: ModelRef.optional() }).strict().optional(),
+    tiers: z.object({ main: ModelRef.optional(), smart: ModelRef.optional(), fast: ModelRef.optional() }).passthrough().optional(),
     tools: z.array(z.string().min(1)).optional(),
     budget: PackBudgetSchema.default({ mode: "none" }),
     /** workspace -> role. The source of truth once F6 lands. */

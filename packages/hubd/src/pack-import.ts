@@ -32,7 +32,7 @@ export type PackImportResult =
       workspaces: number;
       /** Per-wolf cwd from the old registry: machine-local, so not in the pack. For local.yaml. */
       localCwd: Record<string, string>;
-      /** Wolves whose registry host is not in `hosts`: imported without a machine. */
+      /** Wolves whose registry host is not in `hosts`: imported with a bare machine entry for that host. */
       danglingHosts: Record<string, string>;
     }
   | { status: "exists" | "nothing" };
@@ -104,10 +104,13 @@ export async function importRegistryToPack(dataDir: string, opts: PackImportOpti
   const localCwd: Record<string, string> = {};
   const danglingHosts: Record<string, string> = {};
   for (const w of reg.wolves) {
-    const known = w.host !== undefined && w.host in machines;
-    if (w.host !== undefined && !known) danglingHosts[w.name] = w.host;
+    if (w.host !== undefined && !(w.host in machines)) {
+      // The link is kept: a bare machine entry, like the registry's ensureHost. Still reported so the owner can look.
+      danglingHosts[w.name] = w.host;
+      machines[w.host] = { roles: ["worker"], channel: "stable" };
+    }
     wolves[w.name] = strip({
-      machine: known ? w.host : undefined,
+      machine: w.host,
       status: w.status,
       tools: w.tools.length ? w.tools : undefined,
       tiers: w.tiers,

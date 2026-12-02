@@ -6,7 +6,7 @@
  *   ledger/events.jsonl              the KB ledger
  *   kb/base/**                       the KB (domains.yaml, domains/<d>/entries + work/*.md, _registry.md, _digest.json, INDEX.md)
  *   kb/ops/contributions/**          contributions incl. _processed and _bad
- *   registry/registry.json           the registry
+ *   pack/pack.yaml, pack/wolf-cwd.json  the pack (the registry lives in it); registry/registry.json is carried too while it is on disk (old hubs, until F18)
  *   link/work-idempotency.jsonl      the Idempotency-Key store (a wolf outbox replay after a move is still deduplicated; older archives lack it and still import).
  *                                    Keys are scoped by acting identity (wolf name / owner), not by device token, so they match after the move although tokens are not exported.
  *                                    The file is append-only and fsynced per add; export reads it under the work-writer lock (no hub running), and a torn last line is skipped on load, so a raw copy is safe.
@@ -48,7 +48,7 @@ export const MANIFEST_NAME = "manifest.json";
 const WORK_LEDGER = "ledger/work-events.jsonl";
 const KB_LEDGER = "ledger/events.jsonl";
 const IDEMPOTENCY = "link/work-idempotency.jsonl";
-const INCLUDE_FILES = [WORK_LEDGER, KB_LEDGER, "registry/registry.json", IDEMPOTENCY];
+const INCLUDE_FILES = [WORK_LEDGER, KB_LEDGER, "pack/pack.yaml", "pack/wolf-cwd.json", "registry/registry.json", IDEMPOTENCY];
 const INCLUDE_TREES = ["kb/base", "kb/ops/contributions", "kb-rev"];
 
 export interface ManifestFile {
@@ -164,7 +164,7 @@ export function exportHub(opts: { dataDir: string; out: string; now?: () => Date
       rmSync(tmp, { force: true });
     }
     const skipped: string[] = [];
-    const known = (p: string) => INCLUDE_FILES.includes(p) || INCLUDE_TREES.some((t) => p === t || t.startsWith(p + "/") || p.startsWith(t + "/")) || ["kb", "kb/ops", "ledger", "registry", "link"].includes(p);
+    const known = (p: string) => INCLUDE_FILES.includes(p) || INCLUDE_TREES.some((t) => p === t || t.startsWith(p + "/") || p.startsWith(t + "/")) || ["kb", "kb/ops", "ledger", "registry", "pack", "link"].includes(p);
     const scan = (r: string) => {
       for (const n of readdirSync(join(dataDir, r))) {
         const p = r ? `${r}/${n}` : n;
@@ -182,7 +182,7 @@ export function exportHub(opts: { dataDir: string; out: string; now?: () => Date
 }
 
 const allowedPath = (p: string): boolean => INCLUDE_FILES.includes(p) || INCLUDE_TREES.some((t) => p === t || p.startsWith(t + "/"));
-const dirAllowed = (p: string): boolean => allowedPath(p) || ["kb", "kb/ops", "ledger", "registry", "link"].includes(p);
+const dirAllowed = (p: string): boolean => allowedPath(p) || ["kb", "kb/ops", "ledger", "registry", "pack", "link"].includes(p);
 
 function safePath(p: string): string {
   if (!p || isAbsolute(p) || p.startsWith("/") || p.includes("\\") || p.includes("\0")) throw new ExportError(`unsafe path in archive: ${JSON.stringify(p.slice(0, 80))}`);

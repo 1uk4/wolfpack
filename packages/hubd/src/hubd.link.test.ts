@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame, type LinkPresence } from "@wolfpack/protocol";
 import { createTokenStore } from "./auth.js";
-import { registryFile } from "./layout.js";
+import { packFile } from "./layout.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP as OP_AUTH, seedTokens } from "./testing/tokens.js";
 
@@ -30,7 +30,7 @@ afterEach(async () => {
   delete process.env.WOLFPACK_MACHINE;
   for (const w of open.splice(0)) w.terminate();
   try {
-    chmodSync(dirname(registryFile(dir)), 0o755);
+    chmodSync(dirname(packFile(dir)), 0o755);
   } catch {
     /* not created */
   }
@@ -264,7 +264,7 @@ describe("hubd worker link: hello and registration", () => {
     await register("alpha");
     const { token } = await mint("worker", "box");
     const a = await join_(token, "box"); // box online, alpha unowned
-    chmodSync(dirname(registryFile(dir)), 0o500); // registry writes now fail
+    chmodSync(dirname(packFile(dir)), 0o500); // registry writes now fail
     const b = await connect(token);
     b.send(hello("box", { wolves: [{ name: "alpha", domains: [] }] })); // would change the registry
     await b.until(() => b.closed !== undefined, "b dropped");

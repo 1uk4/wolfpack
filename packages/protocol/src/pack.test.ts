@@ -147,6 +147,18 @@ describe("pack.yaml schema", () => {
     ref.signing = { alg: "ed25519", publicKey: "pub" };
     expect(PackFileSchema.safeParse(ref).success).toBe(true);
   });
+
+  it("secret names: authToken and privateKey fail; maxTokens and a tier with an extra key pass", () => {
+    const withTier = (tier: Record<string, unknown>) => {
+      const d = doc();
+      d.wolves = { alpha: { tiers: { fast: tier } } };
+      return PackFileSchema.safeParse(d).success;
+    };
+    expect(withTier({ model: "m", maxTokens: 2000 })).toBe(true);
+    expect(withTier({ model: "m", temperature: 0.2 })).toBe(true);
+    expect(withTier({ model: "m", authToken: "x" })).toBe(false);
+    expect(withTier({ model: "m", privateKey: "x" })).toBe(false);
+  });
 });
 
 describe("local.yaml schema", () => {

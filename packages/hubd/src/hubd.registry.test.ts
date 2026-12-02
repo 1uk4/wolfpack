@@ -1,7 +1,7 @@
 /** Registry: one-time seed, domains.yaml regeneration (parsed by the existing readers), create/retire wolf, claim release. */
-import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync, mkdirSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { stringify } from "yaml";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadWorkState, stageWork } from "@wolfpack/kb/client";
@@ -10,7 +10,8 @@ import { readDomainRegistry } from "@wolfpack/kb/shared";
 import { createRegistry } from "./registry.js";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
-import { domainsYamlFile, hubRoots, registryFile } from "./layout.js";
+import { domainsYamlFile, hubRoots, packFile, registryFile } from "./layout.js";
+import { readPack, writePack } from "./pack-file.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 
 /** Wolves the tests act as: each has a worker token for its own host `h-<wolf>` (the wolf must be registered there, see `place`). */
@@ -64,8 +65,10 @@ describe("hub registry", () => {
     const subs = ((await (await call("GET", "/v1/registry/subscriptions", undefined)).json()) as { subscriptions: unknown[] }).subscriptions;
     expect(subs).toHaveLength(3);
     expect(((await (await call("GET", "/v1/registry/hosts", undefined)).json()) as { hosts: unknown[] }).hosts).toEqual([]);
-    // domains.yaml is byte-identical to the CLI-format source
-    expect(readFileSync(domainsYamlFile(dir), "utf8")).toBe(f.domainsText);
+    // domains.yaml is generated from pack.yaml: the CLI-format source behind a header comment
+    expect(readFileSync(domainsYamlFile(dir), "utf8")).toBe("# generated from pack.yaml \u2014 do not edit\n" + f.domainsText);
+    expect(existsSync(registryFile(dir))).toBe(false); // the seed goes to the pack, not to registry.json
+    expect(Object.keys((await readPack(dir))!.workspaces!)).toEqual(["personal", "wolfpack"]);
     await call("DELETE", "/v1/registry/wolves/beta");
     await hub.close();
     servers.pop();
@@ -118,13 +121,14 @@ describe("hub registry", () => {
     ]);
   });
 
-  it("without seed sources no registry file exists until the first write", async () => {
+  it("without seed sources no pack file exists until the first write", async () => {
     const dir = mkdir();
     const { call } = await start(dir);
-    expect(existsSync(registryFile(dir))).toBe(false);
+    expect(existsSync(packFile(dir))).toBe(false);
     expect(existsSync(domainsYamlFile(dir))).toBe(false);
     expect((await call("POST", "/v1/registry/domains", { name: "docs", label: "Docs", description: "Docs d" })).status).toBe(201);
-    expect(existsSync(registryFile(dir))).toBe(true);
+    expect(existsSync(packFile(dir))).toBe(true);
+    expect(existsSync(registryFile(dir))).toBe(false);
   });
 
   it("every write regenerates a domains.yaml the existing reader parses", async () => {
@@ -230,7 +234,7 @@ describe("hub registry", () => {
     expect(hub.url).toBeTruthy();
   });
 
-  it("restart regenerates a deleted or corrupted domains.yaml from registry.json", async () => {
+  it("restart regenerates a deleted or corrupted domains.yaml from pack.yaml", async () => {
     const dir = mkdir();
     const a = await start(dir);
     await a.call("POST", "/v1/registry/domains", { name: "docs", label: "Docs", description: "d" });
@@ -266,9 +270,9 @@ describe("hub registry", () => {
     };
     const reg = createRegistry({ dataDir: dir, releaseClaims: async () => [], log: (m) => logs.push(m), writeDomainsYaml: (f, t) => (fail ? (() => { throw new Error("disk full"); })() : real(f, t)) });
     fail = true;
-    await reg.create("domains", { name: "docs", label: "Docs" }); // resolves: registry.json committed
+    await reg.create("domains", { name: "docs", label: "Docs" }); // resolves: pack.yaml committed
     expect(reg.list("domains")).toHaveLength(1);
-    expect(JSON.parse(readFileSync(registryFile(dir), "utf8")).domains).toHaveLength(1);
+    expect(Object.keys((await readPack(dir))!.workspaces!)).toEqual(["docs"]);
     expect(logs.some((l) => /regeneration failed.*disk full/.test(l))).toBe(true);
     expect(existsSync(domainsYamlFile(dir))).toBe(false);
     fail = false;
@@ -276,13 +280,18 @@ describe("hub registry", () => {
     expect(Object.keys(readDomainRegistry(hubRoots(dir).kbBase))).toEqual(["docs", "ops"]);
   });
 
-  it("a failed registry.json write leaves memory unchanged", async () => {
+  // chmod is a no-op as root, so the test cannot fail the write there
+  it.skipIf(process.getuid?.() === 0)("a failed pack.yaml write leaves memory unchanged", async () => {
     const dir = mkdir();
     const reg = createRegistry({ dataDir: dir, releaseClaims: async () => [], log: () => {} });
     await reg.create("domains", { name: "docs" });
-    // a directory squatting on the tmp path makes the next persist fail
-    mkdirSync(registryFile(dir) + ".tmp");
-    await expect(reg.create("domains", { name: "ops" })).rejects.toThrow();
+    // a read-only pack folder makes the next write fail
+    chmodSync(dirname(packFile(dir)), 0o500);
+    try {
+      await expect(reg.create("domains", { name: "ops" })).rejects.toThrow();
+    } finally {
+      chmodSync(dirname(packFile(dir)), 0o700);
+    }
     expect(reg.list("domains")).toHaveLength(1);
   });
 
@@ -357,5 +366,116 @@ describe("hub registry", () => {
     expect(reg.isRetired("w1")).toBe(true);
     fail = false;
     expect((await reg.retire("w1")).released).toEqual(["x"]);
+  });
+});
+
+describe("registry over pack.yaml", () => {
+  const OLD = {
+    version: 1,
+    hosts: [{ name: "h1" }],
+    wolves: [{ name: "alpha", host: "h1", domains: ["acme"], tools: [], status: "active" }],
+    domains: [{ name: "acme", label: "Acme", description: "Acme things", created: "2026-01-02" }],
+    subscriptions: [{ wolf: "alpha", domain: "acme" }],
+  };
+  const withOldRegistry = () => {
+    const dir = mkdir();
+    mkdirSync(join(dir, "registry"), { recursive: true });
+    writeFileSync(registryFile(dir), JSON.stringify(OLD, null, 2) + "\n");
+    return dir;
+  };
+
+  it("imports registry.json once at start, then a domain add writes pack.yaml (revision bump, pack-only fields kept) and the generated domains.yaml, never registry.json", async () => {
+    const dir = withOldRegistry();
+    const before = readFileSync(registryFile(dir), "utf8");
+    const reg = createRegistry({ dataDir: dir, releaseClaims: async () => [], log: () => {}, pack: { id: "demo", name: "Demo", owner: "owner" } });
+    await reg.idle();
+    const imported = (await readPack(dir))!;
+    expect(imported.revision).toBe(1);
+    expect(imported.pack).toEqual({ id: "demo", name: "Demo", owner: "owner" });
+    expect(Object.keys(imported.workspaces!)).toEqual(["acme"]);
+    expect(readDomainRegistry(hubRoots(dir).kbBase).acme?.label).toBe("Acme");
+    expect(readFileSync(domainsYamlFile(dir), "utf8").startsWith("# generated from pack.yaml")).toBe(true);
+
+    // a rerun does not overwrite: a pack-only edit survives the next start
+    await writePack(dir, { ...imported, machines: { h1: { ...imported.machines.h1!, roles: ["worker", "gpu"] } } });
+    const again = createRegistry({ dataDir: dir, releaseClaims: async () => [], log: () => {}, pack: { id: "other", name: "Other", owner: "x" } });
+    await again.idle();
+    expect((await readPack(dir))!.pack.id).toBe("demo");
+    expect((await readPack(dir))!.revision).toBe(2);
+
+    await again.create("domains", { name: "ranger", label: "Ranger" });
+    const after = (await readPack(dir))!;
+    expect(after.revision).toBe(3);
+    expect(Object.keys(after.workspaces!)).toEqual(["acme", "ranger"]);
+    expect(after.machines.h1!.roles).toEqual(["worker", "gpu"]);
+    expect(Object.keys(readDomainRegistry(hubRoots(dir).kbBase))).toEqual(["acme", "ranger"]);
+    expect(readFileSync(registryFile(dir), "utf8")).toBe(before);
+  });
+
+  it("a pack write landing between registry writes loses nothing; a deleted pack is a conflict, never a reset to revision 1; an invalid pack at runtime is engine_error", async () => {
+    const dir = withOldRegistry();
+    const reg = createRegistry({ dataDir: dir, releaseClaims: async () => [], log: () => {} });
+    await reg.idle();
+    await Promise.all([reg.create("domains", { name: "ranger" }), reg.create("domains", { name: "howler" })]);
+    const mid = (await readPack(dir))!;
+    await writePack(dir, { ...mid, machines: { ...mid.machines, extra: { roles: ["worker"], channel: "stable" } } }); // another writer
+    await reg.create("domains", { name: "demo" });
+    const after = (await readPack(dir))!;
+    expect(Object.keys(after.workspaces!)).toEqual(["acme", "ranger", "howler", "demo"]);
+    expect(Object.keys(after.machines)).toContain("extra");
+    expect(after.revision).toBe(mid.revision + 2);
+
+    writeFileSync(packFile(dir), "version: 1\nrevision: nope\n");
+    await expect(reg.create("domains", { name: "alpha" })).rejects.toMatchObject({ code: "engine_error" });
+    rmSync(packFile(dir));
+    await expect(reg.create("domains", { name: "alpha" })).rejects.toMatchObject({ code: "conflict" });
+    expect(existsSync(packFile(dir))).toBe(false);
+  });
+
+  it("keeps roles for workspaces the wolf does not read (a librarian) and for a wolf with no reads; drops roles of a deleted workspace", async () => {
+    const dir = withOldRegistry();
+    const reg = createRegistry({ dataDir: dir, releaseClaims: async () => [], log: () => {} });
+    await reg.idle();
+    await reg.create("domains", { name: "ranger" });
+    await reg.create("wolves", { name: "howler", host: "h1" });
+    const p = (await readPack(dir))!;
+    await writePack(dir, { ...p, wolves: { ...p.wolves, alpha: { ...p.wolves.alpha!, roles: { acme: "contributor", ranger: "librarian" } }, howler: { ...p.wolves.howler!, roles: { ranger: "librarian" } } } });
+    await reg.update("wolves", "alpha", { tools: ["coding"] });
+    let now = (await readPack(dir))!;
+    expect(now.wolves.alpha!.roles).toEqual({ acme: "contributor", ranger: "librarian" });
+    expect(now.wolves.howler!.roles).toEqual({ ranger: "librarian" });
+    await reg.remove("domains", "ranger");
+    now = (await readPack(dir))!;
+    expect(now.wolves.alpha!.roles).toEqual({ acme: "contributor" });
+    expect(now.wolves.howler!.roles).toBeUndefined();
+  });
+
+  it("a wolf workspace survives a write and a restart through the wolf-cwd sidecar", async () => {
+    const dir = mkdir();
+    const src = mkdir();
+    writeFileSync(join(src, "domains.yaml"), stringify({ domains: { acme: { label: "Acme" } } }));
+    writeFileSync(join(src, "a.yaml"), "name: alpha\ndomains: [acme]\nworkspace: /work/alpha\n");
+    const first = createRegistry({ dataDir: dir, releaseClaims: async () => [], log: () => {}, seed: { domainsYaml: join(src, "domains.yaml"), wolfYamls: [join(src, "a.yaml")] } });
+    await first.idle();
+    await first.create("domains", { name: "ranger" });
+    const again = createRegistry({ dataDir: dir, releaseClaims: async () => [], log: () => {} });
+    await again.idle();
+    expect(again.get("wolves", "alpha")).toMatchObject({ workspace: "/work/alpha" });
+    expect(JSON.stringify(await readPack(dir))).not.toContain("/work/alpha");
+  });
+
+  it("an invalid pack.yaml at start does not crash: it is logged, registry.json is served, writes are refused, the generated yaml is left alone", async () => {
+    const dir = withOldRegistry();
+    mkdirSync(dirname(packFile(dir)), { recursive: true });
+    writeFileSync(packFile(dir), "version: 1\nrevision: nope\n");
+    mkdirSync(hubRoots(dir).kbBase, { recursive: true });
+    writeFileSync(domainsYamlFile(dir), "domains:\n  keep: {}\n");
+    const logs: string[] = [];
+    const reg = createRegistry({ dataDir: dir, releaseClaims: async () => [], log: (m) => logs.push(m) });
+    await reg.idle();
+    expect(logs.some((l) => /ERROR .*is invalid/.test(l))).toBe(true);
+    expect(reg.list("domains")).toEqual([{ name: "acme", label: "Acme", description: "Acme things", created: "2026-01-02" }]);
+    await expect(reg.create("domains", { name: "ranger" })).rejects.toThrow(/pack\.yaml is not usable/);
+    expect(readFileSync(domainsYamlFile(dir), "utf8")).toBe("domains:\n  keep: {}\n");
   });
 });

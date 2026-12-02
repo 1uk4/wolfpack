@@ -65,7 +65,7 @@ import {
   sweepProbeFiles,
   type WorkAppendedListener,
 } from "./work-writes.js";
-import { actorOf, createTokenStore, type AuthIdentity } from "./auth.js";
+import { OWNER, actorOf, createTokenStore, type AuthIdentity } from "./auth.js";
 import { createEventBus } from "./events.js";
 import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
@@ -443,6 +443,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     registry = createRegistry({
       dataDir: opts.dataDir,
       seed: opts.registrySeed,
+      pack: { id: packId, name: packId, owner: OWNER },
       heldBy: (wolf) => [...loadWorkState(roots).values()].filter((i) => i.boundBy === wolf).map((i) => i.id as string),
       releaseClaims: (wolf) => writeWork({ id: "system", kind: "system" }, () => releaseWolfClaims(roots, wolf)),
     });
@@ -450,6 +451,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     writerLock.release();
     throw e;
   }
+  await registry.idle(); // the one-shot registry.json import / seed into pack.yaml, and the generated domains.yaml, are done before serving
   let server!: Server;
   let port = 0;
   let socketId: SocketIdentity | undefined;

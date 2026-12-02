@@ -149,7 +149,7 @@ export function runConformanceSuite(baseUrl: () => string, options: Omit<Conform
     it("every V1_ROUTES entry is served as declared, and no undeclared route is served", async () => {
       const verdicts = await runConformance({ ...options, baseUrl: baseUrl() });
       const fails = verdicts.filter((v) => v.status === "fail");
-      expect(fails.map((v) => `${v.route}: ${v.reason}`)).toEqual([]);
+      expect(fails.map((v) => `${v.route}: ${v.reason}`).join("\n"), "failing verdicts").toBe("");
     });
   });
 }

@@ -133,7 +133,7 @@ const WRITE_EXTRA = [...idem, "conflict"] as V1ErrorCode[];
 const machineErrs = ["machine_offline", "machine_timeout"] as V1ErrorCode[];
 
 export const V1_ROUTES: readonly V1Route[] = [
-  r("GET", "/healthz", { response: obj({ ok: z.literal(true), version: z.string().optional() }), minimal: true }),
+  r("GET", "/healthz", { response: obj({ ok: z.literal(true), version: z.string().optional(), service: z.string().optional(), host: z.string().optional(), machine: z.string().optional(), uptimeS: z.number().optional(), lag: Bag.optional(), hosts: z.array(Bag).optional() }), minimal: true, note: "Public liveness body as hubd and workerd serve it today (health.ts)." }),
 
   // Pack (F5)
   r("GET", "/v1/pack", { response: obj({ revision: Id, pack: Bag }), minimal: true, note: "F5 owns the pack.yaml shape." }),

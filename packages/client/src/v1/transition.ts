@@ -79,7 +79,7 @@ const only = (a: LegacyArgs, ...keys: string[]): Record<string, unknown> | undef
 };
 
 /** Legacy events carry `domain` where v1 events carry `workspace`; `resync` always passes (the caller must refetch). */
-const eventFilter = (ev: unknown, a: LegacyArgs): unknown => {
+export const eventFilter = (ev: unknown, a: LegacyArgs): unknown => {
   const e = rec(ev);
   if (e.type === "resync") return ev;
   const q = EventsQuerySchema.safeParse(a.query ?? {});

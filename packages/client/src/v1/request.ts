@@ -44,10 +44,19 @@ export function writeHeaders(route: V1Route, call: { body?: unknown }, opts: { i
   return h;
 }
 
-function check(schema: { safeParse(x: unknown): { success: boolean; error?: { message: string } } } | undefined, value: unknown, what: string): void {
+export function check(schema: { safeParse(x: unknown): { success: boolean; error?: { message: string } } } | undefined, value: unknown, what: string): void {
   if (!schema) return;
   const r = schema.safeParse(value);
   if (!r.success) throw new V1ClientError("invalid_local", `${what} does not match the route schema: ${r.error?.message ?? ""}`.slice(0, 500));
+}
+
+/** Throws the typed error for a shim outcome that cannot be sent (invalid or unavailable); the mock uses it too so both agree. */
+export function rejectOutcome(method: string, path: string, target: Outcome): void {
+  if ("invalid" in target) throw new V1ClientError("invalid_local", target.invalid);
+  if ("unavailable" in target) {
+    const why = target.why ? ` (${target.why})` : "";
+    throw new V1ClientError("unavailable", `${method} ${path} is not served by today's hub; it lands with ${target.unavailable}${why}`, { owner: target.unavailable, route: `${method} ${path}` });
+  }
 }
 
 /** The v1 request core: one function per request, driven by the V1_ROUTES entry, with the transition shim in between. */
@@ -72,11 +81,7 @@ export class V1Core {
     if (route.body) check(route.body, body, "body");
     const withBody: CallArgs = { ...args, ...(body !== undefined ? { body } : {}) };
     const target = resolve(route, withBody);
-    if ("invalid" in target) throw new V1ClientError("invalid_local", target.invalid);
-    if ("unavailable" in target) {
-      const why = target.why ? ` (${target.why})` : "";
-      throw new V1ClientError("unavailable", `${method} ${path} is not served by today's hub; it lands with ${target.unavailable}${why}`, { owner: target.unavailable, route: `${method} ${path}` });
-    }
+    rejectOutcome(method, path, target);
     return { route, target: target as Extract<Outcome, { call: LegacyCall } | { multi: unknown }>, args: withBody };
   }
 

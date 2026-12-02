@@ -116,10 +116,6 @@ Show registered machines
 
 Machine health + wolf overview
 
-### `machine sync [name]`
-
-Check den backup folders (read-only)
-
 ### `machine redeploy [name]`
 
 Re-provision + redeploy (preserves the API key)
@@ -174,14 +170,6 @@ Workspace metadata
 ### `workspace rm <name>`
 
 Remove a workspace declaration (guarded)
-
-## mesh
-
-### `mesh`
-
-Reconcile den-backup Syncthing folders (--check reports drift only)
-
-- `--check`
 
 ## deploy
 

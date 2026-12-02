@@ -9,7 +9,7 @@ import { machineAdd, machineStatus, updateApply } from "./machine-update.js";
 import type { SdkDeps } from "./sdk-groups.js";
 
 const calls: unknown[] = [];
-function deps(over: { status?: () => Promise<unknown>; command?: (a: unknown) => Promise<unknown> } = {}) {
+function deps(over: { status?: () => Promise<unknown>; command?: (a: unknown) => Promise<unknown>; mint?: () => Promise<unknown> } = {}) {
   const out: string[] = [];
   const base = createMockV1Client();
   const client = {
@@ -19,7 +19,7 @@ function deps(over: { status?: () => Promise<unknown>; command?: (a: unknown) =>
       create: async () => ({ id: "ranger", name: "ranger" }),
       command: over.command ?? (async (a: unknown) => { calls.push(a); return { commandId: "c1" }; }),
     },
-    identity: { ...base.identity, mintPairingCode: async () => ({ code: "ABCD-1234", expiresAt: "2026-12-02T10:00:00Z" }) },
+    identity: { ...base.identity, mintPairingCode: over.mint ?? (async () => ({ code: "ABCD-1234", expiresAt: "2026-12-02T10:00:00Z" })) },
   } as unknown as V1Api;
   const ops = { status: over.status ?? (async () => ({ wolves: [] })) } as unknown as MachineOps;
   const d: SdkDeps = { client, ops, hub: { baseUrl: "http://hub.test", token: "SECRET-TOKEN" }, write: (s) => out.push(s), confirm: async () => true };
@@ -34,6 +34,13 @@ describe("update apply", () => {
     expect(await exitOf(updateApply(d, io, "alpha", "1.2.3"))).toBe(0);
     expect(calls.at(-1)).toEqual({ path: { id: "alpha" }, body: { command: "update.apply", args: { version: "1.2.3" } } });
   });
+  it("says the command was queued (with its id), not that the update is applying", async () => {
+    const { d, out } = deps();
+    await updateApply(d, io, "alpha", "1.2.3");
+    expect(out.join("")).toContain("queued");
+    expect(out.join("")).toContain("c1");
+    expect(out.join("")).not.toContain("applying");
+  });
 });
 
 describe("machine add", () => {
@@ -44,6 +51,13 @@ describe("machine add", () => {
     expect(text).toContain("ABCD-1234");
     expect(text).toContain("one-liner arrives with F5");
     expect(text).not.toContain("SECRET-TOKEN");
+  });
+  it("when the pairing code fails after the machine was created, the error says it exists unpaired and how to retry", async () => {
+    const { d } = deps({ mint: async () => { throw new V1ClientError("unavailable", "hub down"); } });
+    const err = await machineAdd(d, io, "ranger").catch((e: unknown) => toExit(e));
+    expect(err).toMatchObject({ code: "unavailable" });
+    expect((err as { message: string }).message).toMatch(/machine ranger was created but is not paired.*machine rm ranger/s);
+    expect((err as { message: string }).message).toContain("hub down");
   });
 });
 

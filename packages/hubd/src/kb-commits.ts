@@ -27,7 +27,7 @@
  * INVARIANT: every writer of the hub's KB ledger MUST hold `run/kb-writer.lock`. Rollback truncates the ledger only when it still
  * ends with exactly the bytes this batch appended at the recorded offset; a later append is left alone (warning logged).
  */
-import { closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
@@ -389,12 +389,19 @@ export function recoverKbCommit(roots: KbRoots, dataDir: string, at?: (stage: st
 
 // -------------------------------------------------------------- validation
 
+type WholeFile = Exclude<KbChange, { op: "append" }>;
+
 interface Planned {
   change: KbChange;
   abs: string;
   prev: Buffer | null;
   entryId?: string;
 }
+
+/** A planned whole-file change (create/update/delete): the only kind that is journalled by file, written and recorded. */
+const isFile = (p: Planned): p is Planned & { change: WholeFile } => p.change.op !== "append";
+/** Synced domain files get a revision and kb.changed; the den-local pseudo-domain never does. */
+const isSynced = (domain: string) => domain !== KB_DEN_DOMAIN;
 
 function bad(msg: string): never {
   throw new HubError("invalid_request", msg);
@@ -409,7 +416,7 @@ function confinePath(roots: KbRoots, domain: string, path: string): string {
   const c = { domain, path };
   const den = c.domain === KB_DEN_DOMAIN; // den-local files sit under roots.denLocal (= dataDir), outside kb/base
   if (!den && !DOMAIN.test(c.domain)) bad(`bad domain name ${JSON.stringify(c.domain.slice(0, 60))}`);
-  if (!(den ? KB_DEN_PATH : KB_COMMIT_PATH).test(c.path)) bad(`path not allowed: ${JSON.stringify(c.path.slice(0, 80))}`);
+  if (!(den ? KB_DEN_PATH : KB_COMMIT_PATH).test(c.path)) bad(`path not allowed for this domain: ${c.domain}/${JSON.stringify(c.path.slice(0, 80))}`);
   const parts = den ? c.path.split("/") : ["domains", c.domain, ...c.path.split("/")];
   let cur = den ? roots.denLocal : roots.kbBase;
   for (let i = 0; i < parts.length; i++) {
@@ -424,7 +431,7 @@ function confinePath(roots: KbRoots, domain: string, path: string): string {
 }
 
 /** The entry schema: frontmatter with id (kb-<domain>-<7>, = file name), title, domain (= declared domain), a body. Returns the id. */
-function checkEntry(c: Extract<KbChange, { content: string }>): string {
+function checkEntry(c: Extract<WholeFile, { content: string }>): string {
   const id = c.path.slice("entries/".length, -".md".length);
   if (!isEntryIdOf(id, c.domain)) bad(`${c.path}: the file name must be an entry id kb-${c.domain}-<7 alphanumerics>`);
   let fields: Record<string, unknown>;
@@ -447,7 +454,21 @@ function plan(roots: KbRoots, req: KbCommitRequest): Planned[] {
   const out: Planned[] = [];
   for (const c of req.changes) {
     const abs = confine(roots, c);
-    if (c.domain !== KB_DEN_DOMAIN && !Object.hasOwn(declared, c.domain)) bad(`domain ${c.domain} is not declared (domains.yaml)`);
+    if (isSynced(c.domain) && !Object.hasOwn(declared, c.domain)) bad(`domain ${c.domain} is not declared (domains.yaml)`);
+    if (c.op === "append") {
+      // Every line must be one ledger event (readLedger would silently skip a bad line, so a bad write would vanish).
+      c.lines.forEach((l, i) => {
+        let v: unknown;
+        try {
+          v = JSON.parse(l);
+        } catch {
+          bad(`ledger append line ${i}: not JSON`);
+        }
+        if (!KbEventSchema.safeParse(v).success) bad(`ledger append line ${i}: not a ledger event`);
+      });
+      out.push({ change: c, abs, prev: null });
+      continue;
+    }
     const key = `${c.domain}/${c.path}`;
     if (seen.has(key.toLowerCase())) bad(`${key} appears twice in the batch (paths compare case-insensitively)`);
     seen.add(key.toLowerCase());
@@ -512,6 +533,7 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
   let planned: Planned[];
   let journal: Journal;
   let events: ReturnType<typeof ev.entryWritten>[];
+  let appendLines: string[];
   let appendBytes: Buffer;
   try {
     planned = plan(roots, req);
@@ -520,13 +542,17 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
       if (p.change.op === "delete") return [ev.entryRetired(p.entryId, "kb commit")];
       return [ev.entryWritten(p.entryId, p.entryId, p.change.op === "create" ? "create" : "merge")];
     });
-    // The exact bytes appendLedger will write (it validates with KbEventSchema and writes one JSON line per event).
-    appendBytes = events.length === 0 ? Buffer.alloc(0) : Buffer.from(events.map((e) => JSON.stringify(KbEventSchema.parse(e))).join("\n") + "\n", "utf8");
+    // Ledger order inside a batch: the events derived from the batch's own entry changes first (change order), then the lines of
+    // its append ops (change order), all in one contiguous run that the journal's offset/bytes cover.
+    appendLines = planned.flatMap((p) => (p.change.op === "append" ? p.change.lines : []));
+    // The exact bytes appendLedger (events) and the line append will write.
+    const eventBytes = events.length === 0 ? "" : events.map((e) => JSON.stringify(KbEventSchema.parse(e))).join("\n") + "\n";
+    appendBytes = Buffer.from(eventBytes + appendLines.map((l) => l + "\n").join(""), "utf8");
     journal = {
       v: 1,
       ledgerOffset: ledgerSize(roots),
       ledgerAppend: appendBytes.toString("base64"),
-      files: planned.map((p) => {
+      files: planned.filter(isFile).map((p) => {
         const rel = relative(dataDir, p.abs);
         resolveRel(roots, dataDir, rel); // the journal must be able to name it
         return { rel: rel.split(sep).join("/"), prev: p.prev === null ? null : p.prev.toString("base64") };
@@ -541,13 +567,14 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
     // From here the journal may exist: any failure rolls back from `journal`.
     writeDurable(kbJournalFile(dataDir), JSON.stringify(journal));
     stage("journal");
-    planned.forEach((p, i) => {
+    planned.filter(isFile).forEach((p, i) => {
       if (p.change.op === "delete") removeDurable(p.abs);
       else writeDurable(p.abs, p.change.content);
       stage(`file:${i}`);
     });
     stage("ledger");
     appendLedger(roots, events);
+    if (appendLines.length > 0) (mkdirSync(dirname(ledgerFile(roots)), { recursive: true }), appendFileSync(ledgerFile(roots), appendLines.map((l) => l + "\n").join("")));
     if (appendBytes.length > 0) fsyncPath(ledgerFile(roots));
     stage("journal-drop");
     rmSync(kbJournalFile(dataDir), { force: true });
@@ -572,7 +599,7 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
     const moves: Array<{ id: string; to: string | null }> = [];
     listedBefore = readSectionIndex(roots);
     for (const p of planned) {
-      if (!p.entryId) continue;
+      if (!p.entryId || !isFile(p)) continue;
       if (p.change.op === "delete") moves.push({ id: p.entryId, to: null });
       else {
         const sec = String((parseFrontmatter(p.change.content) as { fields: Record<string, unknown> }).fields.section ?? "");
@@ -600,12 +627,13 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
   } catch {
     throw new HubError("engine_error", "kb commit applied but the process stopped before it was recorded (simulated crash)");
   }
-  const domains = [...new Set(planned.map((p) => p.change.domain))];
+  // `domains` lists the synced domains only: the revision log and kb.changed read it, and `_den` never gets either.
+  const domains = [...new Set(planned.map((p) => p.change.domain).filter(isSynced))];
   return {
     committed: planned.length,
     entryIds: planned.flatMap((p) => (p.entryId ? [p.entryId] : [])),
     domains,
-    files: planned.map((p) => ({ domain: p.change.domain, path: p.change.path, op: p.change.op, contentHash: p.change.contentHash })),
+    files: planned.map((p) => ({ domain: p.change.domain, path: p.change.path, op: p.change.op, contentHash: p.change.op === "append" ? null : p.change.contentHash })),
   };
 }
 

@@ -24,7 +24,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readF
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
-import { KB_COMMIT_BODY_LIMIT, KB_SYNC_PATH, type KbChangesResponse, type KbCommitResponse, type KbManifestDiffResponse, type KbManifestResponse, type KbSyncFile } from "@wolfpack/protocol";
+import { KB_COMMIT_BODY_LIMIT, KB_DEN_DOMAIN, KB_SYNC_PATH, type KbChangesResponse, type KbCommitResponse, type KbManifestDiffResponse, type KbManifestResponse, type KbSyncFile } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 import { fsyncDir, writeDurable } from "./kb-commits.js";
 
@@ -338,7 +338,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     const by = new Map<string, { path: string; hash: string | null }[]>();
     const stats = new Map<string, Map<string, Stat>>();
     for (const f of out.files) {
-      if (!DOMAIN.test(f.domain) || !KB_SYNC_PATH.test(f.path)) continue;
+      if (f.domain === KB_DEN_DOMAIN || !DOMAIN.test(f.domain) || !KB_SYNC_PATH.test(f.path)) continue; // `_den` files are den-local: never a revision
       let hash: string | null = null;
       if (f.op !== "delete") {
         // Hash and stat come from ONE read of the file as it is now (not the committed hash): if the librarian overwrote it since the commit,

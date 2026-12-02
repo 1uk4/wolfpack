@@ -7,9 +7,12 @@ Doc 09 widens the writer queue allowlist to the sections file, the ledger and ve
 
 ## Decision
 - `versions/<id>/<name>.md` joins KB_COMMIT_PATH (same shape as KB_SYNC_PATH, no `..`).
-- Reserved domain `_den` (KB_DEN_DOMAIN) with paths `sections/_sections.json` and `ledger/events.jsonl` (KB_DEN_PATH), resolved under roots.denLocal, which must equal dataDir. `_den` takes no other path, and den paths take no other domain. It needs no domains.yaml entry.
-- Same checks as any change: CAS prevHash, journal with prior bytes, symlink/dir confinement. `_sections.json` must parse as a JSON array.
-- Revisions and kb.changed ignore `_den` (den-local, never synced); versions/ files get revisions like entries.
+- Reserved domain `_den` (KB_DEN_DOMAIN) takes only `sections/_sections.json` and `ledger/events.jsonl` (KB_DEN_PATH), resolved under roots.denLocal, which must equal dataDir. `_den` takes no other path, and den paths take no other domain. It needs no domains.yaml entry. The domain/path pairing is enforced in the per-change schema (`KbChangeSchema`), so every parser gets it, and again by the hub's confinement.
+- `sections/_sections.json` is a whole-file change with the usual prevHash CAS; it must parse as a JSON array.
+- The ledger is append-only. Whole-file create/update/delete of `ledger/events.jsonl` is rejected. The change op is `{op: "append", domain: "_den", path: "ledger/events.jsonl", lines: string[]}`: each line is one JSON ledger event (it must pass KbEventSchema, no newline), at most 500 lines and 1 MiB per op. No prevHash: appends commute.
+- Ledger order inside a batch: the events the batch derives from its own entry changes come first (change order), then the append ops' lines (change order), as one contiguous run. The journal records the ledger offset and the exact bytes, so a crash or failure rolls the whole run back by offset (a later append by another writer is left alone, as before).
+- A batch may mix entries/, versions/, `_den` sections and ledger append changes. It is crash-atomic as a whole (one journal).
+- Revisions and kb.changed concern synced domain files only. `_den` files never get a revision, a `kb-rev/_den` directory or a kb.changed event: the commit response's `domains` lists synced domains only, and the revision log skips `_den` explicitly. versions/ files get revisions like entries.
 
 ## Consequences
-The curator still writes these through kb.exclusive; moving it onto the queue is later F8 work. A whole-file ledger commit does not use the append rollback; its journal prior bytes restore it.
+The curator still writes these through kb.exclusive; moving it onto the queue is later F8 work. F8-8 management writes (entry move + versions snapshot + ledger event) fit in one batch. The ledger read cache needs no invalidation after an append (same inode, size grows); rollback still invalidates it.

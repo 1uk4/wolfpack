@@ -110,7 +110,8 @@ const USAGE = `usage:
   hubd tokens owner <id> [--unset] --data-dir <dir>           mark a console/browser token as the hub owner (may revoke any device); --unset clears it (allowed even for the last owner, from the host CLI). 'hubd pair --owner' mints one directly. Host CLI only
   hubd tokens owner --token-file <file> --data-dir <dir>      make the token whose secret is in <file> (JSON {"token":...}) an owner; found by hash, never by label. Prints promoted or already
   hubd tokens revoke <id> --data-dir <dir>                    revoke a token; a running hubd honours it at once and closes its event streams
-env: HUBD_CURATOR=1 (run the KB sweep in the hub; default off) / HUBD_CURATOR_POLL_MS (default 60000) / HUBD_CURATOR_MODELS (models.json path) / HUBD_EMBED_URL / HUBD_EMBED_MODEL
+env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; default 7)
+     HUBD_CURATOR=1 (run the KB sweep in the hub; default off) / HUBD_CURATOR_POLL_MS (default 60000) / HUBD_CURATOR_MODELS (models.json path) / HUBD_EMBED_URL / HUBD_EMBED_MODEL
      HUBD_SOCKET / HUBD_SOCKET_MODE (serve over a unix socket instead of TCP; not together with --port/--host)
      HUBD_INBOX_ROOT / HUBD_RECEIPTS_ROOT (librarian inbox + receipts roots, e.g. /home/wolf/librarian/inbox; default <data-dir>/kb/ops/contributions and /receipts)
 --host other than loopback needs "dev --allow-network" (dev serves production data copies)`;
@@ -360,7 +361,7 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   const curator = curatorFromEnv(env);
   const windowMax = curatorWindowMax(env); // parsed before the port is bound: a bad value must fail the start
   if (curator.enabled && args.command === "dev") throw new Error("HUBD_CURATOR is not allowed in dev mode (a snapshot must never run the sweep)");
-  const hub = await createHubServer({ dataDir, ...listen, curator, consoleUrl: args.consoleUrl ?? (env.HUBD_CONSOLE_URL?.trim() ? normalizeConsoleUrl(env.HUBD_CONSOLE_URL) : undefined), inboxRoot: env.HUBD_INBOX_ROOT?.trim() || undefined, receiptsRoot: env.HUBD_RECEIPTS_ROOT?.trim() || undefined, registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves } });
+  const hub = await createHubServer({ dataDir, ...listen, curator, consoleUrl: args.consoleUrl ?? (env.HUBD_CONSOLE_URL?.trim() ? normalizeConsoleUrl(env.HUBD_CONSOLE_URL) : undefined), inboxRoot: env.HUBD_INBOX_ROOT?.trim() || undefined, receiptsRoot: env.HUBD_RECEIPTS_ROOT?.trim() || undefined, idempotencyKeepMs: idempotencyKeepMs(env), registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves } });
   if (args.command === "dev") log("hubd dev: DEV MODE. Writes are local-only to this snapshot and are NEVER pushed back to the source host.");
   log(`hubd listening on ${hub.url} (data dir ${dataDir})`);
   const notifier = startSdNotify({ env }); // systemd READY=1 + watchdog pings (work-wolfpack-94pN3co); no-op without NOTIFY_SOCKET
@@ -389,6 +390,15 @@ export function makeWindowHandler(runOnce: () => Promise<WindowTick>, max: numbe
     inWindow = true;
     void runCuratorWindow(runOnce, max, log).finally(() => { inWindow = false; });
   };
+}
+
+/** HUBD_IDEMPOTENCY_KEEP_DAYS: how long Idempotency-Keys are remembered, in days (a number > 0; unset = 7). */
+export function idempotencyKeepMs(env: NodeJS.ProcessEnv): number | undefined {
+  const raw = env.HUBD_IDEMPOTENCY_KEEP_DAYS?.trim();
+  if (!raw) return undefined;
+  const days = Number(raw);
+  if (!Number.isFinite(days) || days <= 0) throw new Error(`HUBD_IDEMPOTENCY_KEEP_DAYS must be a number of days > 0 (got ${JSON.stringify(raw)})`);
+  return days * 24 * 60 * 60 * 1000;
 }
 
 /** HUBD_CURATOR_WINDOW_MAX: the most curator ticks (one contribution each) one SIGUSR2 window runs. 0 / unset = no signal handler. */

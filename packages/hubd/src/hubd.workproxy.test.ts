@@ -1,5 +1,5 @@
 /** The hub-proxied Work API (work-proxy.ts): shapes of the agent's /work routes, whitelist, and worker-token scoping. */
-import { appendFileSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,8 @@ import { workLedgerFile } from "@wolfpack/kb/shared";
 import { createHubServer as createRaw, type HubServer } from "./server.js";
 import { hubRoots } from "./layout.js";
 import { applyOps } from "./work-writes.js";
+import { createHash } from "node:crypto";
+import { tokensFile } from "./layout.js";
 import { OP, OP_TOKEN, seedTokens, workerTokenFor } from "./testing/tokens.js";
 
 const tmp: string[] = [];
@@ -243,6 +245,127 @@ describe("hub work proxy", () => {
     expect(((await (await keyed("k-old")).json()) as { id: string }).id).toBe(id);
     t += 2 * day;
     expect(((await (await keyed("k-old")).json()) as { id: string }).id).not.toBe(id);
+  });
+
+  const keyedPost = (url: string, token: string, key: string, body: unknown, path = "", method = "POST", extra: Record<string, string> = {}) =>
+    fetch(`${url}/v1/workapi/work${path}`, { method, headers: { "X-API-Key": token, "Idempotency-Key": key, "Content-Type": "application/json", ...extra }, body: JSON.stringify(body) });
+  const listIds = async (url: string, token: string) =>
+    ((await (await fetch(`${url}/v1/workapi/work?domain=personal`, { headers: { "X-API-Key": token } })).json()) as { items: { id: string }[] }).items.map((i) => i.id);
+
+  it("the same key and the same body replays the first answer whatever the key order of the body", async () => {
+    const { hub, A } = await rig();
+    const id = ((await (await keyedPost(hub.url, A, "k-r", feature)).json()) as { id: string }).id;
+    const reordered = Object.fromEntries(Object.entries(feature).reverse());
+    const again = await keyedPost(hub.url, A, "k-r", reordered);
+    expect(again.status).toBe(201);
+    expect(((await again.json()) as { id: string }).id).toBe(id);
+    expect(await listIds(hub.url, A)).toEqual([id]);
+  });
+
+  it("the same key with a different body is 422 idempotency_mismatch and applies nothing", async () => {
+    const { hub, A } = await rig();
+    const id = ((await (await keyedPost(hub.url, A, "k-m", feature)).json()) as { id: string }).id;
+    const clash = await keyedPost(hub.url, A, "k-m", { ...feature, title: "Another" });
+    expect(clash.status).toBe(422);
+    expect(((await clash.json()) as { code: string }).code).toBe("idempotency_mismatch");
+    expect(await listIds(hub.url, A)).toEqual([id]); // no second item
+    // the first answer is still what the key replays
+    expect(((await (await keyedPost(hub.url, A, "k-m", feature)).json()) as { id: string }).id).toBe(id);
+  });
+
+  it("the same key and body on a different path is 422 idempotency_mismatch", async () => {
+    const { hub, A } = await rig();
+    const id = ((await (await keyedPost(hub.url, A, "k-p", feature)).json()) as { id: string }).id;
+    const id2 = ((await (await keyedPost(hub.url, A, "k-p2", { ...feature, title: "Two" })).json()) as { id: string }).id;
+    expect((await keyedPost(hub.url, A, "k-pp", { note: "n" }, `/${id}`, "PATCH")).status).toBe(200);
+    const other = await keyedPost(hub.url, A, "k-pp", { note: "n" }, `/${id2}`, "PATCH");
+    expect(other.status).toBe(422);
+    expect(((await other.json()) as { code: string }).code).toBe("idempotency_mismatch");
+  });
+
+  it("a single-op PATCH and a batch PATCH (ops) each replay once and refuse a changed body with 422", async () => {
+    const { hub, A } = await rig();
+    const id = ((await (await keyedPost(hub.url, A, "k-c", feature)).json()) as { id: string }).id;
+    const noteCount = async (text: string) => {
+      const got = (await (await fetch(`${hub.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { item: { log: { text: string }[] } };
+      return got.item.log.filter((l) => l.text === text).length;
+    };
+    for (const [key, body, other, text] of [
+      ["k-single", { note: "single-once" }, { note: "single-changed" }, "single-once"],
+      ["k-batch", { ops: [{ note: "batch-once" }, { title: "T2" }] }, { ops: [{ note: "batch-changed" }] }, "batch-once"],
+    ] as const) {
+      expect((await keyedPost(hub.url, A, key, body, `/${id}`, "PATCH")).status).toBe(200);
+      expect((await keyedPost(hub.url, A, key, body, `/${id}`, "PATCH")).status).toBe(200);
+      expect(await noteCount(text)).toBe(1);
+      const clash = await keyedPost(hub.url, A, key, other, `/${id}`, "PATCH");
+      expect(clash.status).toBe(422);
+      expect(await noteCount("note" in other ? other.note : other.ops[0]!.note)).toBe(0);
+    }
+  });
+
+  it("a record without a hash (written by an older hubd) replays and never mismatches", async () => {
+    const { hub, A } = await rig();
+    const dataDir = hub.dataDir;
+    await servers.pop()!.close();
+    // seed the legacy line before the hub starts: the key is scoped by the acting wolf ("wa")
+    mkdirSync(join(dataDir, "link"), { recursive: true });
+    writeFileSync(join(dataDir, "link", "work-idempotency.jsonl"), JSON.stringify({ k: JSON.stringify(["wa", "k-legacy"]), s: 201, b: { id: "legacy-answer" }, t: Date.now() }) + "\n");
+    const hub2 = await createRaw({ dataDir });
+    servers.push(hub2);
+    const legacy = await keyedPost(hub2.url, A, "k-legacy", { ...feature, title: "Whatever" });
+    expect(legacy.status).toBe(201);
+    expect(await legacy.json()).toEqual({ id: "legacy-answer" });
+  });
+
+  it("a key is scoped by the acting wolf, not the token: a re-paired token replays, another wolf does not", async () => {
+    const { hub, A, reg } = await rig();
+    const id = ((await (await keyedPost(hub.url, A, "k-s", feature)).json()) as { id: string }).id;
+    // a second token for the same host (a re-pair, or the hub moved: tokens are not exported)
+    const A2 = "second-token-for-hA";
+    const dataDir = hub.dataDir;
+    const tokFile = tokensFile(dataDir);
+    const store = JSON.parse(readFileSync(tokFile, "utf8")) as { tokens: Record<string, unknown>[] };
+    store.tokens.push({ id: "tok-second-hA", hash: createHash("sha256").update(A2).digest("hex"), label: "second", kind: "worker", hostId: "hA", owner: store.tokens[0]!.owner, createdAt: new Date().toISOString() });
+    await servers.pop()!.close();
+    writeFileSync(tokFile, JSON.stringify(store));
+    const hub2 = await createRaw({ dataDir });
+    servers.push(hub2);
+    expect(((await (await keyedPost(hub2.url, A2, "k-s", feature)).json()) as { id: string }).id).toBe(id);
+    // another wolf (host hB) with the same key and body gets its own answer, not wa's
+    await fetch(`${hub2.url}/v1/registry/domains`, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify({ name: "other" }) }).catch(() => {});
+    const B = workerTokenFor("hB");
+    const own = await keyedPost(hub2.url, B, "k-s", { ...feature, domain: "other", assignee: "wb" });
+    expect(own.status).toBe(201);
+    expect(((await own.json()) as { id: string }).id).not.toBe(id);
+    void reg;
+  });
+
+  it("the key file is 0600 and an existing wider file is tightened on start", async () => {
+    const { hub, A } = await rig();
+    await keyedPost(hub.url, A, "k-mode", feature);
+    const file = join(hub.dataDir, "link", "work-idempotency.jsonl");
+    chmodSync(file, 0o644);
+    const dataDir = hub.dataDir;
+    await servers.pop()!.close();
+    const hub2 = await createRaw({ dataDir });
+    servers.push(hub2);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it("the retention period is a hub setting", async () => {
+    const { hub, A } = await rig();
+    const dataDir = hub.dataDir;
+    await servers.pop()!.close();
+    let t = Date.parse("2026-11-01T00:00:00Z");
+    const day = 24 * 60 * 60 * 1000;
+    const hubT = await createRaw({ dataDir, now: () => t, idempotencyKeepMs: 2 * day });
+    servers.push(hubT);
+    const keyed = () => fetch(`${hubT.url}/v1/workapi/work`, { method: "POST", headers: { "X-API-Key": A, "Idempotency-Key": "k-short", "Content-Type": "application/json" }, body: JSON.stringify(feature) });
+    const id = ((await (await keyed()).json()) as { id: string }).id;
+    t += 1 * day;
+    expect(((await (await keyed()).json()) as { id: string }).id).toBe(id);
+    t += 2 * day;
+    expect(((await (await keyed()).json()) as { id: string }).id).not.toBe(id);
   });
 
   // ── the per-wolf assignee gate: wa and wa2 share host hA; the owner is OP_TOKEN ──

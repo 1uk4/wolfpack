@@ -34,7 +34,7 @@ import type { AuthIdentity } from "./auth.js";
 import { HubError } from "./errors.js";
 import { cachedWorkState } from "./work-state.js";
 import { assertIfMatch, etagOfItem, ifMatchOf } from "./work-reads.js";
-import { idempotencyKeyOf, type WorkIdempotency } from "./work-idempotency.js";
+import { IDEMPOTENCY_MISMATCH_MESSAGE, idempotencyKeyOf, requestHash, type WorkIdempotency } from "./work-idempotency.js";
 import { createItem, graduateItem, mapWorkError, normalisePatch, applyOps, type WorkOp, WORK_STORE_PERMISSION_DENIED, PARENT_CLOSED, WORK_STORE_READ_ONLY, RECORD_CLOSED, LOG_FULL } from "./work-writes.js";
 
 export const WORK_PROXY_PREFIX = "/v1/workapi";
@@ -115,12 +115,20 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
     // A write with a key runs at most once: checked and recorded inside the write queue, so two resends cannot both apply.
     // Only writes use a key: a read with a malformed one is answered, not refused.
     const rawKey = ["POST", "PATCH", "PUT", "DELETE"].includes(method) ? idempotencyKeyOf(req.headers["idempotency-key"]) : undefined;
-    const key = rawKey && d.idempotency ? `${identity.tokenId}:${rawKey}` : undefined;
-    const once = async (actor: Actor, status: number, fn: () => unknown): Promise<void> => {
+    // NOTE: the gate checks that run before `once` (needsApproval, forbid, knownWolf, the fast 400/404 lookups) run BEFORE the replay
+    // lookup, so a replay can be refused (403/404) after state changed since the first answer; only a request that passes them replays.
+    const once = async (actor: Actor, status: number, rawBody: unknown, fn: () => unknown): Promise<void> => {
+      // Scoped by the ACTING identity (wolf name for a worker token, the owner id for owner/console), not the token: tokens are not
+      // exported, so a token-scoped key could never match after a hub move or a re-pair and the replay would apply twice.
+      const key = rawKey && d.idempotency ? JSON.stringify([actor.id, rawKey]) : undefined;
+      const hash = key ? requestHash(method, url.pathname, rawBody) : undefined;
       const out = await d.writeWork(actor, () => {
         const seen = key ? d.idempotency!.get(key) : undefined;
-        if (seen) return seen;
-        const answer = { status, body: fn() };
+        // A legacy record has no hash: replay only. Otherwise the same key must come with the same request.
+        // `idempotency_mismatch` is a v1 protocol code (422) outside the HubError enum, so it is returned as an answer, not thrown.
+        if (seen && seen.hash && seen.hash !== hash) return { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } }; // answered, never stored
+        if (seen) return { status: seen.status, body: seen.body };
+        const answer = { status, body: fn(), hash };
         if (key) d.idempotency!.add(key, answer);
         return answer;
       });
@@ -154,7 +162,8 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       return respond(res, 200, { items });
     }
     if (rest.length === 0 && method === "POST") {
-      const body = CreateWorkRequestSchema.safeParse(await d.readBody(req));
+      const rawCreate = await d.readBody(req);
+      const body = CreateWorkRequestSchema.safeParse(rawCreate);
       if (!body.success) throw new HubError("invalid_request", "kind, domain, title, and assignee are required");
       if (worker) {
         if (!domainOk(body.data.domain)) forbid(`this worker host has no wolf subscribed to domain ${JSON.stringify(body.data.domain).slice(0, 60)}`);
@@ -169,7 +178,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       }
       const actor = actorOf();
       const inherited = worker && body.data.assignee !== actor.id ? { assignedTo: body.data.assignee } : {}; // says who got it when that is not the acting wolf
-      return await once(actor, 201, () => ({ ...createItem(d.roots, body.data as CreateWorkInput), ...inherited }));
+      return await once(actor, 201, rawCreate, () => ({ ...createItem(d.roots, body.data as CreateWorkInput), ...inherited }));
     }
     if (rest.length === 1 && method === "GET") {
       const item = itemOf(rest[0]!);
@@ -188,7 +197,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       if (worker && ops.some((o) => o.op === "assign" || (o.op === "stage" && o.to === "archived"))) needsApproval();
       const actor = actorOf();
       // The item, the gate and the handoff lookup run INSIDE the write queue: a reassignment that lands between check and write is seen.
-      return await once(actor, 200, () => {
+      return await once(actor, 200, raw, () => {
         assertIfMatch(d.roots, id, ifMatch);
         const state = loadWorkState(d.roots);
         const item = state.get(id as never);
@@ -233,7 +242,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       writeItemOf(id);
       if (worker) needsApproval();
       const actor = actorOf();
-      return await once(actor, 200, () => {
+      return await once(actor, 200, undefined, () => {
         if (worker) gate(writeItemOf(id), actor.id); // re-read inside the queue
         return { item: graduateItem(d.roots, id) };
       });

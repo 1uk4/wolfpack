@@ -3,29 +3,57 @@
  * `Idempotency-Key`; a write that did land before the wolf gave up (a timeout after the hub applied it) must not apply twice.
  * Each key keeps the first successful answer, so a resend gets that answer (a resent create returns the item it made).
  *
- * GUARANTEE: a resend within 7 days (KEEP_MS) of the first answer is deduplicated, however many other writes happen in between
- * (eviction is by age only; there is no count cap). A resend after that applies again.
- * LIMIT: the store lives in link/, which `hubd export` does not export (transient link state). After an export/import (or a
- * migration to a new data dir) the keys are gone, so a wolf outbox replaying a write that already landed before the move
- * applies it a second time. Drain the wolves' outboxes (hub reachable, nothing queued) before exporting.
+ * GUARANTEE: a resend within the retention period (default 7 days, KEEP_MS; a hub setting, see `keepMs`) of the first answer is
+ * deduplicated, however many other writes happen in between (eviction is by age only; there is no count cap). A resend after that
+ * applies again.
+ * BODY HASH: each record carries `h` = requestHash(method, route, body). The same key with the same hash replays the stored answer;
+ * the same key with a different hash is a 422 `idempotency_mismatch` (the key was reused for another request).
+ * LEGACY RECORDS: lines written before the hash existed have no `h`. They still load and replay (replay-only: no mismatch check,
+ * since there is nothing to compare against); they age out like any other.
+ * A reused key against a legacy record replays silently (whatever the new body) until that record ages out.
+ * The hash covers method + route pathname + canonical body. NOT the query string and NOT If-Match: If-Match is checked against current
+ * state when the write executes, so a resend with another If-Match is still the same request.
+ * KEY SCOPE: callers pass JSON.stringify([actingIdentity, Idempotency-Key]) (wolf name or owner), so keys survive an export/import.
+ * EXPORT: `hubd export` carries this file (link/work-idempotency.jsonl) so keys survive a move to a new data dir.
  *
  * Append-only JSONL, fsynced per add, compacted when expired lines dominate. Survives a torn last line (skipped on load; the
  * next add starts on a fresh line).
  * WRITES: <dataDir>/link/work-idempotency.jsonl (0600).
  */
-import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
+import { createHash } from "node:crypto";
 import { HubError } from "./errors.js";
 
 export interface StoredAnswer {
   status: number;
   body: unknown;
+  /** requestHash of the request that made this answer; absent on legacy records (replay-only). */
+  hash?: string;
 }
 
 /** How long a key is remembered. A wolf's outbox replays well within this; an outage longer than a week is not deduplicated. */
 export const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 interface Entry extends StoredAnswer { t: number }
+
+/** Message of the 422 `idempotency_mismatch` answer: the key was already used for a different request. */
+export const IDEMPOTENCY_MISMATCH_MESSAGE = "this Idempotency-Key was used for a different request";
+
+/** JSON with object keys sorted at every depth, so the same body hashes the same whatever its key order. */
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(v) ?? "null";
+}
+
+/** sha-256 hex over `METHOD \n route path \n canonical JSON of the parsed body` (no body = `null`). The query string is not part of it. */
+export function requestHash(method: string, route: string, body: unknown): string {
+  return createHash("sha256").update(`${method}\n${route}\n${canonical(body)}`).digest("hex");
+}
 
 export class WorkIdempotency {
   /** Insertion order = answer time order, so the oldest key is always first. */
@@ -34,8 +62,11 @@ export class WorkIdempotency {
   private needNewline = false;
   private now: () => number;
 
-  constructor(private file: string, opts: { now?: () => number } = {}) {
+  private keepMs: number;
+
+  constructor(private file: string, opts: { now?: () => number; keepMs?: number } = {}) {
     this.now = opts.now ?? Date.now;
+    this.keepMs = opts.keepMs ?? KEEP_MS;
     mkdirSync(dirname(file), { recursive: true });
     let text = "";
     try {
@@ -43,15 +74,18 @@ export class WorkIdempotency {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
+    if (text.length) {
+      try { chmodSync(file, 0o600); } catch { /* best effort: an imported or older file may be wider */ }
+    }
     if (text.length && !text.endsWith("\n")) this.needNewline = true;
     for (const l of text.split("\n")) {
       if (!l) continue;
       try {
-        const o = JSON.parse(l) as { k?: unknown; s?: unknown; b?: unknown; t?: unknown };
+        const o = JSON.parse(l) as { k?: unknown; s?: unknown; b?: unknown; t?: unknown; h?: unknown };
         if (typeof o.k === "string" && typeof o.s === "number" && !this.m.has(o.k)) {
           // A line without a time (written before times were kept) gets time 0: it is the oldest, so it is evicted on load and the
           // map stays oldest-first (evict stops at the first fresh key).
-          this.m.set(o.k, { status: o.s, body: o.b, t: typeof o.t === "number" ? o.t : 0 });
+          this.m.set(o.k, { status: o.s, body: o.b, t: typeof o.t === "number" ? o.t : 0, ...(typeof o.h === "string" ? { hash: o.h } : {}) });
           this.lines++;
         }
       } catch { /* torn line: skip */ }
@@ -62,7 +96,7 @@ export class WorkIdempotency {
   get(key: string): StoredAnswer | undefined {
     this.evict();
     const e = this.m.get(key);
-    return e ? { status: e.status, body: e.body } : undefined;
+    return e ? { status: e.status, body: e.body, ...(e.hash ? { hash: e.hash } : {}) } : undefined;
   }
 
   add(key: string, answer: StoredAnswer): void {
@@ -70,7 +104,7 @@ export class WorkIdempotency {
     const t = this.now();
     const fd = openSync(this.file, "a", 0o600);
     try {
-      writeSync(fd, (this.needNewline ? "\n" : "") + JSON.stringify({ k: key, s: answer.status, b: answer.body, t }) + "\n");
+      writeSync(fd, (this.needNewline ? "\n" : "") + JSON.stringify({ k: key, s: answer.status, b: answer.body, t, ...(answer.hash ? { h: answer.hash } : {}) }) + "\n");
       fsyncSync(fd);
       this.needNewline = false;
     } finally {
@@ -82,9 +116,9 @@ export class WorkIdempotency {
     if (this.lines > 2 * this.m.size + 1000) this.compact();
   }
 
-  /** Drop keys older than KEEP_MS (oldest first; stops at the first fresh one). */
+  /** Drop keys older than the retention period (oldest first; stops at the first fresh one). */
   private evict(): void {
-    const cutoff = this.now() - KEEP_MS;
+    const cutoff = this.now() - this.keepMs;
     for (const [k, e] of this.m) {
       if (e.t >= cutoff) break;
       this.m.delete(k);
@@ -93,7 +127,8 @@ export class WorkIdempotency {
 
   private compact(): void {
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, [...this.m].map(([k, e]) => JSON.stringify({ k, s: e.status, b: e.body, t: e.t }) + "\n").join(""), { mode: 0o600 });
+    writeFileSync(tmp, [...this.m].map(([k, e]) => JSON.stringify({ k, s: e.status, b: e.body, t: e.t, ...(e.hash ? { h: e.hash } : {}) }) + "\n").join(""), { mode: 0o600 });
+    chmodSync(tmp, 0o600); // writeFileSync's mode is masked by the umask and ignored for an existing tmp
     const fd = openSync(tmp, "r");
     try { fsyncSync(fd); } finally { closeSync(fd); }
     renameSync(tmp, this.file);

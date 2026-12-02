@@ -84,6 +84,9 @@ async function seed() {
   writeFileSync(join(lane, "_processed", "old-1.md"), "processed\n");
   writeFileSync(join(lane, "_bad", "bad-1.md"), "bad\n");
   writeFileSync(join(lane, "_bad", "bad-1.reason.txt"), "why\n");
+  // an Idempotency-Key record (with and without a body hash) that must travel with the hub
+  mkdirSync(join(dir, "link"), { recursive: true });
+  writeFileSync(join(dir, "link", "work-idempotency.jsonl"), '{"k":"t1:a","s":201,"b":{"id":"x"},"t":1,"h":"abc"}\n{"k":"t1:old","s":200,"b":{},"t":2}\n');
   const reads = async (h: HubServer) => {
     const list = await (await call(h, "GET", "/v1/work")).text();
     const items = await Promise.all([seeded.feature.id, ...seeded.tasks, seeded.graduated].map(async (i) => (await call(h, "GET", `/v1/work/${i}`)).text()));
@@ -121,7 +124,7 @@ describe("hubd export / import", () => {
     const target = join(mk(), "imported");
     importHub({ dataDir: target, in: out });
     const a = tree(s.dir);
-    for (const k of Object.keys(a)) if (k === "run" || k.startsWith("run/") || k === "tmp" || k.startsWith("tmp/") || k === "link" || k.startsWith("link/")) delete a[k]; // link/ = transient link state (idempotency ids), not exported
+    for (const k of Object.keys(a)) if (k === "run" || k.startsWith("run/") || k === "tmp" || k.startsWith("tmp/") || (k.startsWith("link/") && k !== "link/work-idempotency.jsonl")) delete a[k]; // other link/ files are transient link state, not exported; the Idempotency-Key store is
     // import gives every KB revision log a NEW epoch (a new lineage); everything else is byte-identical
     for (const k of Object.keys(a)) if (k === "auth" || k.startsWith("auth/")) delete a[k]; // device tokens are not exported
     const b = tree(target);
@@ -251,6 +254,7 @@ describe("hubd export / import hardening", () => {
     importHub({ dataDir: target, in: out });
     expect(mode(target)).toBe(0o750);
     expect(mode(join(target, "ledger", "work-events.jsonl"))).toBe(0o644);
+    expect(mode(join(target, "link", "work-idempotency.jsonl"))).toBe(0o600); // stored answers: private
     expect(mode(join(target, "kb", "base"))).toBe(0o755);
     expect(readdirSync(target).some((n) => n.startsWith(".import-"))).toBe(false);
     expect(tree(target)).toEqual(tree(join(mk(), "x") && target));

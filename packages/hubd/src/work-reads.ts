@@ -11,7 +11,7 @@ import { parseFrontmatter } from "@wolfpack/engine";
 import { foldWork, loadWorkState, readWorkLedger, resolveWorkItem, parseWorkEvent, parseWorkRevision, type WorkEvent, type WorkItem } from "@wolfpack/kb/client";
 import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import { shapeWorkList, shapeWorkRecord, toWorkChild } from "@wolfpack/memory";
-import type { WorkListResponse, WorkRecordResponse } from "@wolfpack/protocol";
+import { formatEtag, ifMatchHolds, parseIfMatch, type WorkListResponse, type WorkRecordResponse } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 
 export { CHILDREN_CAP, LOG_TAIL } from "@wolfpack/memory";
@@ -205,7 +205,7 @@ export function workEpoch(roots: KbRoots): string {
  * Legacy: before revisions the etag was a body hash; assertIfMatch still accepts one from a client that read it before the upgrade.
  */
 function etagOf(roots: KbRoots, revision: number): string {
-  return `${workEpoch(roots)}.${revision}`;
+  return formatEtag(workEpoch(roots), revision);
 }
 
 /** The legacy etag: the first 16 hex chars of the sha-256 of the item's file body. It cannot see a stage or field-only change. */
@@ -235,7 +235,8 @@ export function assertIfMatch(roots: KbRoots, id: string, ifMatch: string | unde
   if (!item) return;
   const { body, revision } = readItemFile(roots, item as Item);
   const current = etagOf(roots, revision);
-  if (current === ifMatch) return;
+  const wanted = parseIfMatch(ifMatch); // the protocol grammar: <epoch>.<revision> (quotes optional) or *
+  if (wanted && ifMatchHolds(wanted, { epoch: workEpoch(roots), revision })) return;
   if (/^[0-9a-f]{16}$/.test(ifMatch) && etagOfBody(body) === ifMatch) {
     console.warn(`hubd: ${id}: If-Match matched by the legacy body-hash etag (pre-upgrade client); it gives no protection against stage or field-only changes`);
     return;

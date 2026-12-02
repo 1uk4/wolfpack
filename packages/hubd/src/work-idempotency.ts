@@ -8,6 +8,7 @@
  * applies again.
  * BODY HASH: each record carries `h` = requestHash(method, route, body). The same key with the same hash replays the stored answer;
  * the same key with a different hash is a 422 `idempotency_mismatch` (the key was reused for another request).
+ * ON DISK the hash is the field `bodyHash` (F1c's name); older lines call it `h` and still load.
  * LEGACY RECORDS: lines written before the hash existed have no `h`. They still load and replay (replay-only: no mismatch check,
  * since there is nothing to compare against); they age out like any other.
  * A reused key against a legacy record replays silently (whatever the new body) until that record ages out.
@@ -81,11 +82,11 @@ export class WorkIdempotency {
     for (const l of text.split("\n")) {
       if (!l) continue;
       try {
-        const o = JSON.parse(l) as { k?: unknown; s?: unknown; b?: unknown; t?: unknown; h?: unknown };
+        const o = JSON.parse(l) as { k?: unknown; s?: unknown; b?: unknown; t?: unknown; bodyHash?: unknown; h?: unknown };
         if (typeof o.k === "string" && typeof o.s === "number" && !this.m.has(o.k)) {
           // A line without a time (written before times were kept) gets time 0: it is the oldest, so it is evicted on load and the
           // map stays oldest-first (evict stops at the first fresh key).
-          this.m.set(o.k, { status: o.s, body: o.b, t: typeof o.t === "number" ? o.t : 0, ...(typeof o.h === "string" ? { hash: o.h } : {}) });
+          this.m.set(o.k, { status: o.s, body: o.b, t: typeof o.t === "number" ? o.t : 0, ...(typeof (o.bodyHash ?? o.h) === "string" ? { hash: (o.bodyHash ?? o.h) as string } : {}) });
           this.lines++;
         }
       } catch { /* torn line: skip */ }
@@ -104,7 +105,7 @@ export class WorkIdempotency {
     const t = this.now();
     const fd = openSync(this.file, "a", 0o600);
     try {
-      writeSync(fd, (this.needNewline ? "\n" : "") + JSON.stringify({ k: key, s: answer.status, b: answer.body, t, ...(answer.hash ? { h: answer.hash } : {}) }) + "\n");
+      writeSync(fd, (this.needNewline ? "\n" : "") + JSON.stringify({ k: key, s: answer.status, b: answer.body, t, ...(answer.hash ? { bodyHash: answer.hash } : {}) }) + "\n");
       fsyncSync(fd);
       this.needNewline = false;
     } finally {
@@ -127,7 +128,7 @@ export class WorkIdempotency {
 
   private compact(): void {
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, [...this.m].map(([k, e]) => JSON.stringify({ k, s: e.status, b: e.body, t: e.t, ...(e.hash ? { h: e.hash } : {}) }) + "\n").join(""), { mode: 0o600 });
+    writeFileSync(tmp, [...this.m].map(([k, e]) => JSON.stringify({ k, s: e.status, b: e.body, t: e.t, ...(e.hash ? { bodyHash: e.hash } : {}) }) + "\n").join(""), { mode: 0o600 });
     chmodSync(tmp, 0o600); // writeFileSync's mode is masked by the umask and ignored for an existing tmp
     const fd = openSync(tmp, "r");
     try { fsyncSync(fd); } finally { closeSync(fd); }

@@ -136,6 +136,8 @@ describe("hub work proxy", () => {
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ code: "conflict", details: { etag: current } });
     expect((await patch({ section: { name: "Record", text: "- two" } }, current)).status).toBe(200);
+    expect((await patch({ section: { name: "Record", text: "- any" } }, "*")).status).toBe(200); // If-Match: * matches any existing item (F1c grammar)
+    expect((await patch({ section: { name: "Record", text: "- quoted" } }, `"${(await etag())!}"`)).status).toBe(200);
   });
 
   it("the etag is <epoch>.<revision>: +1 for every write kind (note, field, stage, section, Record append, batch), a failed write leaves it, a stale If-Match is 409 conflict, and it survives a hub restart", async () => {

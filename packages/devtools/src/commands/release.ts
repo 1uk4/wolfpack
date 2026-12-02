@@ -8,8 +8,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { pathToFileURL } from "node:url";
-import { c } from "../render.js";
-import { CliError } from "../cli/errors.js";
+import { c } from "../style.js";
+import { CliError } from "../errors.js";
 import { dispatchTagBuilds, formatPlan, planRelease, pushTagsAtomically, type Bump, type ReleaseDeps } from "../release.js";
 
 export interface ReleaseCmdOptions {

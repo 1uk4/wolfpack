@@ -7,7 +7,7 @@
  *
  * A failure means a prompt's text changed. If that was deliberate, review the diff and rewrite the fixtures:
  *
- *   UPDATE_PROMPT_GOLDEN=1 wolfpack test run packages/kb/src/librarian/prompts-golden.test.ts
+ *   UPDATE_PROMPT_GOLDEN=1 wolfpack run test -- run packages/kb/src/librarian/prompts-golden.test.ts
  *
  * then commit the changed fixtures.
  */

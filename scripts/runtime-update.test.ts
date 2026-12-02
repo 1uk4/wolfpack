@@ -142,12 +142,12 @@ describe("runtime-update", () => {
 		expect(g(rtWt, "rev-parse", "HEAD")).toBe(before);
 	});
 
-	it("refuses a branch argument, pointing at wolfpack pr prepare, and changes nothing", async () => {
+	it("refuses a branch argument, pointing at wolfpack run pr -- prepare, and changes nothing", async () => {
 		const stableBefore = g(rtWt, "rev-parse", "HEAD");
 		ownerMerges("a.txt");
 		const { r, warns, s } = await run(["feat/x"]);
 		expect(r.exitCode).toBe(1);
-		expect(warns.join("\n")).toContain("wolfpack pr prepare");
+		expect(warns.join("\n")).toContain("wolfpack run pr -- prepare");
 		expect(warns.join("\n")).toContain("feat/x");
 		expect(g(rtWt, "rev-parse", "HEAD")).toBe(stableBefore);
 		expect(s.build).not.toHaveBeenCalled();

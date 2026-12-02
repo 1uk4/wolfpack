@@ -3,7 +3,7 @@ import { verifyChanges, type Affected } from "./pr-verify.js";
 import type { CmdResult } from "./pr-prepare.js";
 
 /** This CLI's own bin, as verify() is told it. The runner is started as `node <bin> test …`, never as `wolfpack` from PATH. */
-const BIN = "/opt/cli/dist/bin/wolfpack.js";
+const BIN = "/opt/devtools/dist/bin.js";
 const T = `${process.execPath} ${BIN} test`;
 const none: Affected = { all: false, tsProjects: [], vitestPaths: [], extensionsTests: false, scriptsTests: false, consoleTests: false };
 

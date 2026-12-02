@@ -28,8 +28,8 @@ export function toolCommand(pm: Pm, tool: string, args: string[]): Cmd {
   return pm === "pnpm" ? { cmd: "pnpm", args: ["exec", tool, ...args] } : { cmd: "npx", args: [tool, ...args] };
 }
 
-/** This CLI's own bin (dist/bin/wolfpack.js next to dist/pm.js). */
-export const OWN_BIN = join(dirname(fileURLToPath(import.meta.url)), "bin", "wolfpack.js");
+/** The devtools own bin (dist/bin.js next to dist/pm.js). */
+export const OWN_BIN = join(dirname(fileURLToPath(import.meta.url)), "bin.js");
 
 /**
  * The vitest suite goes through the host's test runner (`wolfpack test`: one run at a time per host, capped, cached), the

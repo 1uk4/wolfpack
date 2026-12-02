@@ -99,8 +99,8 @@ No route accepts unknown fields. F3 maintenance routes go in at the marked exten
 
 - `runConformance({ baseUrl, fetch?, headers?, mode?, routes?, probeMutating?, undeclaredProbes? })` returns one verdict per route (`ok`, `pending`, `skipped`, `fail`).
 - `runConformanceSuite(baseUrl, { headers, mode })` registers it as a vitest test. The hub runs it in `packages/hubd/src/hubd.contract.test.ts`:
-  `wolfpack test run packages/hubd/src/hubd.contract.test.ts`.
-- Unit tests against a fake fetch: `wolfpack test run packages/protocol/src/contract/conformance.test.ts`.
+  `wolfpack run test -- run packages/hubd/src/hubd.contract.test.ts`.
+- Unit tests against a fake fetch: `wolfpack run test -- run packages/protocol/src/contract/conformance.test.ts`.
 
 It probes without changing data: GET routes with a placeholder id; write routes with a body get one unknown field (must be 400); write routes without a body are skipped unless `probeMutating`; SSE routes are skipped. Checks: served status, error envelope strict with a declared code and the code's status, 2xx body strict-parsed with the route's response schema, unknown request fields rejected. A hub cannot list its routes, so "no undeclared route" is a probe of `undeclaredProbes` (default `GET /v1/__conformance_undeclared`, must be 404).
 

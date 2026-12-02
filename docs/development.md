@@ -16,7 +16,7 @@ Run from the repo root (turbo):
 | `pnpm verify` | `turbo run build typecheck lint test`, cached, all workspaces. Run before committing. |
 | `pnpm build` | `tsc --build` (legacy root build). A bare root `tsc --build` leaves `packages/hubd/dist/cli.js` without its exec bit: run `pnpm --filter @wolfpack/hubd build` to restore it, or use `node dist/cli.js`. |
 | `pnpm exec vitest run` | Root vitest run for the packages. |
-| `wolfpack test related <files>` | How agents run tests: queued per host, capped, cached. See [testing](testing.md#the-test-runner-wolfpack-test). |
+| `wolfpack run test -- related <files>` | How agents run tests: queued per host, capped, cached. See [testing](testing.md#the-test-runner-wolfpack-test). |
 
 Packages have no linter yet (`lint` is a no-op echo). The console lints with eslint, including its import-law rules.
 
@@ -26,7 +26,7 @@ Packages have no linter yet (`lint` is a no-op echo). The console lints with esl
 - **The release images install with npm** from `package-lock.json`; pnpm is for development and CI only (owner decision). So both lockfiles are committed and must agree. After changing any `package.json` run `npm install --package-lock-only --ignore-scripts` **and** `pnpm install --lockfile-only`. `pnpm check:lockfiles` (and CI) fails when `package-lock.json` is not what npm would write, or when the two locks resolve different versions. The one name difference is expected: the git dependency is `pi-claude-bridge-stateless` in npm and `pi-claude-bridge` in pnpm.
 - **Strict layout.** pnpm only lets a package import what it declares (`hoist: false`), so a missing dependency fails at install/build instead of working by accident. `pnpm check:deps` lists undeclared imports. `extensions/*` are not workspaces: the root `devDependencies` declare what they import.
 - **Turbo cache is shared.** Root scripts run turbo through `scripts/turbo.mjs`, which points every checkout at `~/.cache/wolfpack/turbo` (override with `TURBO_CACHE_DIR`; CI sets none). Use `pnpm turbo ...` or `node scripts/turbo.mjs ...`; a bare `turbo` or `npx turbo` uses the checkout's own cache.
-- **pnpm-only dev scripts:** `pnpm dev`, `pnpm verify`, `pnpm stack`, `pnpm dev:stack`, `pnpm runtime:update`, `pnpm check:deps`, `pnpm check:lockfiles`. `runtime:update` and `wolfpack pr` use pnpm only when the checkout being deployed has `pnpm-lock.yaml` and pnpm is installed; otherwise they run the old npm commands.
+- **pnpm-only dev scripts:** `pnpm dev`, `pnpm verify`, `pnpm stack`, `pnpm dev:stack`, `pnpm runtime:update`, `pnpm check:deps`, `pnpm check:lockfiles`. `runtime:update` and `wolfpack run pr` use pnpm only when the checkout being deployed has `pnpm-lock.yaml` and pnpm is installed; otherwise they run the old npm commands.
 - **Stale `extensions/*/node_modules` trap.** An old npm-era checkout can keep `extensions/*/node_modules` that mask a dependency the root no longer declares (this hid `tldts` and `typebox` once). Check in a fresh clone (or delete those folders) before trusting a green run.
 
 ## Run against a real wolf

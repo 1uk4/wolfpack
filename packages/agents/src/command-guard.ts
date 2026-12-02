@@ -7,7 +7,7 @@
  * `ssh host '<cmd>'`, `bash -c`, `su -c`, `sudo <cmd>`, `xargs <cmd>`,
  * `find -exec <cmd>` and similar wrappers. Pure functions, no I/O.
  *
- * `wolfpack test` is allowed on purpose: it writes queue and cache files under ~/.wolfpack and ~/.cache, never the
+ * `wolfpack run test` is allowed on purpose: it writes queue and cache files under ~/.wolfpack and ~/.cache, never the
  * checkout, and agents are routed to it (see routeTestCommand below).
  *
  * Known gap: an interpreter can still write or delete (`python3 -c
@@ -731,7 +731,7 @@ function workerWords(all: Word[], depth: number): void {
 
 // The guard is a nudge for a cooperative worker, not a sandbox: an interpreter or a script can still start tsx.
 const CONSOLE_TEST_MSG =
-	"Blocked by bash: run named files through `wolfpack test run` (the shared test queue; console files: `wolfpack test run apps/console/tests/<file>`). " +
+	"Blocked by bash: run named files through `wolfpack run test -- run` (the shared test queue; console files: `wolfpack run test -- run apps/console/tests/<file>`). " +
 	"Never call `tsx --test` or scripts/test.sh directly and never loop over test files; CI runs the whole suite.";
 
 function consoleTestBlock(): never {
@@ -764,18 +764,18 @@ export function checkWorkerCommand(command: string): string | null {
 	}
 }
 
-// ── Routing test runs through `wolfpack test` ───────────────────────────────
+// ── Routing test runs through `wolfpack run test` ───────────────────────────────
 
 /**
  * Packages whose `test` script is `vitest run … packages/<name>/src`: `pnpm --filter @wolfpack/<name> test` becomes
- * `wolfpack test run packages/<name>`. The console (a `tsx --test` suite) is routed the same way to `wolfpack test run apps/console`, which refuses an agent's
+ * `wolfpack run test -- run packages/<name>`. The console (a `tsx --test` suite) is routed the same way to `wolfpack run test -- run apps/console`, which refuses an agent's
  * whole-suite run (CI runs it) and runs named files with tsx; anything unlisted is left alone.
  */
 const VITEST_PACKAGES = new Set([
 	"memory", "workerd", "kb", "hubd", "agents", "agent", "protocol", "cli", "workspaces", "harness", "work-server", "engine", "client",
 ]);
 
-const ROUTE_NOTE = "echo '[wolfpack] test run routed through the test queue (wolfpack test)' >&2; ";
+const ROUTE_NOTE = "echo '[wolfpack] test run routed through the test queue (wolfpack run test)' >&2; ";
 
 /** Split at top-level `&&`, `||`, `;`, `|`, `&` and newlines; undefined when the text has structure it does not take apart. */
 function splitSegments(src: string): Array<{ text: string; sep: string }> | undefined {
@@ -839,7 +839,7 @@ function rawWords(s: string): string[] | undefined {
 const REDIRECT_WORD = /^(\d*>>?|&>|\d*<)$/;
 const REDIRECT_ATTACHED = /^(\d*>>?|&>|\d*<)\S/;
 
-/** `wolfpack test` arguments for the words after a vitest/test-script command; undefined when they cannot be routed. */
+/** `wolfpack run test` arguments for the words after a vitest/test-script command; undefined when they cannot be routed. */
 function routeArgs(words: string[]): string[] | undefined {
 	const out: string[] = [];
 	let first = true;
@@ -881,7 +881,7 @@ function routeSegment(text: string, inConsole = false): { text: string; namesPat
 	else if (w[0] === "pnpm" && w[1] === "vitest") used = 2;
 	else if (/(^|\/)vitest$/.test(w[0]!) && w[0] !== "npx") used = 1;
 	// (bare `pnpm test` / `npm test` / `npm run test` are not routed: they run the suite of the directory they are run in,
-	// and `wolfpack test` without paths would run the whole repo's)
+	// and `wolfpack run test` without paths would run the whole repo's)
 	else if (w[0] === "pnpm" && (w[1] === "--filter" || w[1] === "-F") && w[3] === "test") {
 		const m2 = /^@wolfpack\/(.+)$/.exec(w[2]!);
 		if (!m2 || !(VITEST_PACKAGES.has(m2[1]!) || m2[1] === "console")) return undefined;
@@ -906,7 +906,7 @@ function routeSegment(text: string, inConsole = false): { text: string; namesPat
 	const tail = pkgDir ? ["run", pkgDir, ...args] : args;
 	// "names a path": a --filter package, or a word that looks like one (contains `/` or ends in a file extension)
 	const namesPath = Boolean(pkgDir) || args.some((a, i) => !a.startsWith("-") && args[i - 1] !== "-t" && args[i - 1] !== "--testNamePattern" && /\/|\.[A-Za-z0-9]+['"]?$/.test(a));
-	return { text: `${lead}${envs}${["wolfpack", "test", ...tail].join(" ")}${/\s*$/.exec(text)![0]}`, namesPath };
+	return { text: `${lead}${envs}${["wolfpack", "run", "test", "--", ...tail].join(" ")}${/\s*$/.exec(text)![0]}`, namesPath };
 }
 
 /** A segment that changes the directory the following segments run in. */
@@ -925,7 +925,7 @@ export function makeSupportCheck(
 	let known: boolean | undefined;
 	return () => {
 		if (known !== undefined) return known;
-		const r = spawn("wolfpack", ["test", "--help"], { stdio: "ignore", timeout: 15_000 });
+		const r = spawn("wolfpack", ["run", "--help"], { stdio: "ignore", timeout: 15_000 });
 		if (r.error) {
 			if (r.error.code === "ENOENT") return (known = false);
 			return false;
@@ -935,13 +935,13 @@ export function makeSupportCheck(
 	};
 }
 
-/** Whether the `wolfpack` on PATH can run `test` (an older install cannot): `wolfpack test --help` exits 0. */
+/** Whether the `wolfpack` on PATH can run `test` (an older install cannot): `wolfpack run --help` exits 0 (works in any directory). */
 export const wolfpackSupportsTest: () => boolean = makeSupportCheck();
 
 /**
  * Agent shells (WOLFPACK_AGENT_RUN=1) must not start vitest themselves: a direct test run (`vitest`, `npx vitest`,
  * `pnpm exec vitest`, `pnpm vitest`, `pnpm --filter X test`) is rewritten to
- * `wolfpack test …` with the same arguments, so it queues, is capped and is cached. Rewrites only, never blocks, and only
+ * `wolfpack run test -- …` with the same arguments, so it queues, is capped and is cached. Rewrites only, never blocks, and only
  * the test segment of a compound command; anything the scanner is unsure about (substitutions, subshells, heredocs,
  * comments, unknown flags, vitest subcommands) is returned unchanged. `WOLFPACK_TEST_BYPASS` (env or inline) is honoured.
  */
@@ -968,7 +968,7 @@ export function routeTestCommand(
 		if (routes[i] && cd && !routes[i]!.namesPath) return same;
 		if (CHANGES_DIR.test(segments[i]!.text)) cd = true;
 	}
-	// Ask only when there is something to route, and leave the command alone when `wolfpack test` would not run.
+	// Ask only when there is something to route, and leave the command alone when `wolfpack run test` would not run.
 	if (!supported()) return same;
 	const rebuilt = segments.map((s, i) => (routes[i]?.text ?? s.text) + s.sep);
 	return { command: ROUTE_NOTE + rebuilt.join(""), routed: true };

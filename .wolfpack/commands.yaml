@@ -1,0 +1,22 @@
+# Workspace commands of this repo (docs/design/restructure/07-cli.md section 5). Run with `wolfpack run <name> [-- args]`.
+# Each entry runs the unpublished build tooling in packages/devtools (build it first: pnpm --filter @wolfpack/devtools build).
+# The file is approved once per device (its sha256 is stored); any change asks again.
+commands:
+  test:
+    description: "Vitest with a result cache and a host queue: wolfpack run test -- run|related <paths> [-t name] [--no-cache]"
+    run: [node, packages/devtools/dist/bin.js, test]
+  pr:
+    description: "Release PR: wolfpack run pr -- prepare [--full] [--dry-run] | post-merge [--apply]"
+    run: [node, packages/devtools/dist/bin.js, pr]
+  release:
+    description: "Tag and push changed components; wolfpack run release -- publish dispatches the main channel"
+    run: [node, packages/devtools/dist/bin.js, release]
+  preview:
+    description: "Run a branch on the Mac stack, agent slots, status, off: wolfpack run preview -- <ref>|status|off|slot ..."
+    run: [node, packages/devtools/dist/bin.js, preview]
+  stack:
+    description: "Live Mac stack under launchd (restart|status|logs ...) and the sandboxed dev stack (dev ...)"
+    run: [node, packages/devtools/dist/bin.js, stack]
+  sandbox:
+    description: "Copy a host's work ledger, KB lanes and a wolf's den into a dev root"
+    run: [node, packages/devtools/dist/bin.js, sandbox]

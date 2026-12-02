@@ -1,6 +1,6 @@
 # CI: VERIFY only. No secrets, no artifacts published (release artifacts are built at release time, not here).
 # Feature work (any push, PR into a non-stable branch): affected-only. A "release" (PR into stable, push to stable): the whole suite,
-# tracer and release-smoke unconditionally, plus the eval project. Live tests (real Claude) never run here: `wolfpack pr prepare` runs them on the Mac.
+# tracer and release-smoke unconditionally, plus the eval project. Live tests (real Claude) never run here: `wolfpack run pr -- prepare` runs them on the Mac.
 # scripts/affected.mjs decides what runs: changed packages + their transitive dependents.
 name: ci
 on:

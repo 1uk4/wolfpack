@@ -34,7 +34,7 @@ librarian is refused).
 `extensions: [memory]`, the three real domains (`personal`, `acme`, `wolfpack`), `memory.defaultDomain: wolfpack` and
 pi's consolidation defaults (trigger hybrid, 4h; threshold 20000, poolTarget 10000). `librarian-dev` is the same plus
 `memory.librarian: true` and `sweepInterval: 1m`. The bundles in `dens/<wolf>/extensions/` are built from this checkout by
-`wolfpack sandbox snapshot` / `add-wolf` / `install-extensions` (rerun after editing an extension).
+`wolfpack run sandbox -- snapshot` / `add-wolf` / `install-extensions` (rerun after editing an extension).
 
 ## Safety guarantees
 
@@ -69,15 +69,15 @@ anyway (`crawls/`, `viz/`, `stale-*`).
 
 ```sh
 # 1. one-time: the sandbox from local sources (den + KB copy are local; the ledger stand-in is an empty local dir)
-wolfpack sandbox snapshot howler-dev --dev-root ~/wolves/dev/sandbox --shared --extensions memory \
+wolfpack run sandbox -- snapshot howler-dev --dev-root ~/wolves/dev/sandbox --shared --extensions memory \
   --den ~/wolves/local/howler/den --kb-base ~/wolves/knowledge/base --work-from <dir-with-ledger/work-events.jsonl>
-wolfpack sandbox add-wolf ~/wolves/dev/sandbox librarian-dev --extensions memory \
+wolfpack run sandbox -- add-wolf ~/wolves/dev/sandbox librarian-dev --extensions memory \
   --librarian-state ~/wolves/my-hub/librarian/den      # seeds librarian-dev's KB ledger/vectors/sections (read-only source)
 
 # 2. the real work items: ONLY the ledger + work .md files come from my-hub (stop the dev stack first)
-wolfpack sandbox snapshot howler-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --print-plan  # prints, contacts nothing
-wolfpack sandbox snapshot howler-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --dry-run     # rsync -n: lists files
-wolfpack sandbox snapshot howler-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --yes         # the real pull
+wolfpack run sandbox -- snapshot howler-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --print-plan  # prints, contacts nothing
+wolfpack run sandbox -- snapshot howler-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --dry-run     # rsync -n: lists files
+wolfpack run sandbox -- snapshot howler-dev --dev-root ~/wolves/dev/sandbox --refresh-work --ledger-from-host my-hub --yes         # the real pull
 ```
 
 `--refresh-work` re-pulls just the ledger and item files; dens, ops lanes and the KB copy (with the librarian's entries) stay. The
@@ -105,7 +105,7 @@ If that folder holds no wolf it scaffolds one minimal wolf ("sandbox"); wolves a
 are used as they are. It refuses any path touching `~/wolves/local` and the live ports, runs with `HOME=<sandbox>/.home` and
 no inherited `WOLF_*`/`WOLFPACK_*` vars, and Ctrl-C stops every process. Live ports refused: 7141, 3210, 3230 and the
 preview slots 3231-3234. Without a terminal (a worker), use `pnpm dev:stack start [--app none]` / `status` / `stop`
-(or `wolfpack stack dev ...`): `start` detaches the same foreground runner, recording its pid in `<sandbox>/.dev-stack.json`
+(or `wolfpack run stack -- dev ...`): `start` detaches the same foreground runner, recording its pid in `<sandbox>/.dev-stack.json`
 and logging to `<sandbox>/logs/dev-stack.log`, and fails (exit 1, pointing to the log) if the runner is gone after 1 s;
 `stop` SIGTERMs it only after `ps` shows the pid is still this script running for this sandbox (`--sandbox <dir>` on its
 command line), waits up to 10 s for it to exit, and keeps the pid file (exit 1) if it did not. `WOLFPACK_MODELS_FILE` overrides the scaffolded
@@ -145,7 +145,7 @@ Off by default.
 it fetches `stable`, fast-forwards the `stable` runtime checkout (and refuses if it cannot), runs `turbo run build`,
 rebuilds stale den extension bundles for non-sandbox wolves (old dir kept as `extensions.bak-<ts>`), and says whether to
 reload the console (Cmd-R) or restart the stack. It never merges a branch, never rebases and never pushes; a branch argument
-is refused (open a release PR with `wolfpack pr prepare` instead). The `stable` worktree is found via `git worktree list`;
+is refused (open a release PR with `wolfpack run pr -- prepare` instead). The `stable` worktree is found via `git worktree list`;
 override with `RUNTIME_BRANCH`, `WOLVES_DIR`. It needs to reach `origin` to fetch; offline, only `--dry-run` works (it does not fetch).
 
 ### Preview a worktree's console in a browser tab
@@ -154,10 +154,10 @@ The fastest loop for UI work: pick a worktree, its live console opens in a brows
 desktop app's main window stays on your stable console, and **the wolves are not touched**: no build, no restart, no y/N.
 
 ```sh
-wolfpack preview                 # pick a worktree (arrow keys); its console opens in the browser
-wolfpack preview detach-chat     # or name it: a unique match on the worktree folder or the branch (a path works too)
-wolfpack preview status          # worktree, URL, console up or down, wolves on stable or moved
-wolfpack preview off             # stop the console
+wolfpack run preview                 # pick a worktree (arrow keys); its console opens in the browser
+wolfpack run preview -- detach-chat     # or name it: a unique match on the worktree folder or the branch (a path works too)
+wolfpack run preview -- status          # worktree, URL, console up or down, wolves on stable or moved
+wolfpack run preview -- off             # stop the console
 ```
 
 - **The picker** (the numbered list only when there is no terminal) has one line per worktree: the branch without `feat/` cut to its
@@ -178,11 +178,11 @@ wolfpack preview off             # stop the console
   `hubUrl` is read, never the token), the preview console runs in hub relay mode: `WOLFPACK_HUB_URL` and `HUBD_PUBLIC_URL` are the
   paired hub, `WOLFPACK_CONSOLE_PUBLIC_ORIGIN=http://127.0.0.1:3230`, and no `WOLFPACK_API_URL`. `status` prints `hub: <url>`. With no
   hub it keeps the local-only env (only this stack's wolves), says so, and `status` prints `hub: none (local wolves only)`.
-  **Signing in the preview tab.** The tab is a new origin, so it needs a hub token. After the console is up, `wolfpack preview` mints a
+  **Signing in the preview tab.** The tab is a new origin, so it needs a hub token. After the console is up, `wolfpack run preview` mints a
   single-use *browser* pairing code with a token this Mac holds (`WOLFPACK_HUB_TOKEN`, a console or browser token), redeems it
   (`POST /v1/pair`, label `preview <host>`) and opens `http://127.0.0.1:3230/pair#token=…`, which stores the token in the tab's
   localStorage. The marker `~/.wolfpack/preview/paired.json` keeps only the paired token's *id*; later runs open `/`. Force a fresh
-  pairing with `wolfpack preview pair`. The token in workerd's `hub.json` is a **worker** token and the hub refuses it for minting
+  pairing with `wolfpack run preview -- pair`. The token in workerd's `hub.json` is a **worker** token and the hub refuses it for minting
   (403), so without `WOLFPACK_HUB_TOKEN` the tab opens `/pair` and the output prints the `wolfpack device pair --kind browser` command to run on
   the hub host. In hub mode "console up" means `/api/wolves` answers 200 or 401 (unpaired); a 5xx or a refusal stops it.
 - **Another worktree while one runs** switches the console in place and opens the URL again.
@@ -199,22 +199,22 @@ wolfpack preview off             # stop the console
 An agent that needs to look at its own worktree gets a private `next dev` console, so the owner's preview on 3230 is never touched.
 
 ```sh
-wolfpack preview slot get detach-chat [--json]   # prints http://127.0.0.1:3231 (3231 and up), starting it if needed
-wolfpack preview slot list [--json]              # port, worktree, pid, start, last use
-wolfpack preview slot release <worktree|port>    # stop it
+wolfpack run preview -- slot get detach-chat [--json]   # prints http://127.0.0.1:3231 (3231 and up), starting it if needed
+wolfpack run preview -- slot list [--json]              # port, worktree, pid, start, last use
+wolfpack run preview -- slot release <worktree|port>    # stop it
 ```
 
-- `get` takes a worktree name or directory (same matching as `wolfpack preview <name>`) and returns once the slot answers HTTP (the first page compiles on its first request). Asking again reuses the slot and resets its idle timer. `release` takes the port, the directory or the folder name (matched against running slots, so a slot whose worktree was deleted can still be released).
+- `get` takes a worktree name or directory (same matching as `wolfpack run preview -- <name>`) and returns once the slot answers HTTP (the first page compiles on its first request). Asking again reuses the slot and resets its idle timer. `release` takes the port, the directory or the folder name (matched against running slots, so a slot whose worktree was deleted can still be released).
 - **Keep it alive:** a slot stops after 20 minutes without a `get` (`PREVIEW_SLOT_IDLE_MS`). A thread that keeps using its slot re-runs `slot get` now and then; there is no separate `touch`.
 - **At most 2 slots** (`PREVIEW_SLOT_MAX`, never more than 4). A third worktree is refused at once with the busy slots and the `release` command; it does not wait.
 - Each slot is a detached process group (a small runner plus `next dev` and its workers), log `~/.wolfpack/preview/slots/<port>.log`, state in `~/.wolfpack/preview/slots.json` under a lock file (two simultaneous `get`s never share a port; ports something else listens on are skipped). No launchd job per slot. A dead runner is dropped, and what it left behind stopped, on the next slot command. Only a pid that `ps` shows is a slot runner is ever signalled.
 - **Idle stop:** the runner exits (stopping `next` and its workers) when its slot is idle or gone from `slots.json`, with no command needed.
 - **Hub token:** a slot gets `WOLFPACK_HUB_TOKEN` from the caller's environment, else from the file `~/.wolfpack/preview/hub-token` (trimmed), so its pages load without `/pair`. One-time setup, in two steps (the token is never typed into a chat or printed):
   1. get a pairing code. A **browser token is enough and is preferred** (no ssh, fewer rights than a console or worker token): in the console open Settings → add device and copy the code, or on the hub host run `wolfpack device pair --kind browser --label "preview <hostname>"` (the form in `deploy/hubd/RUNBOOK.md` §5, with `--kind browser`). The code is single-use and lasts 10 minutes;
-  2. here: `wolfpack preview token`, then paste the code at the hidden prompt. Use the prompt rather than `echo <code> | …`: an echoed code lands in your shell history and the process list (`--code-stdin` exists for scripts and tests, and refuses to run on a terminal). It redeems the code (`POST <hub>/v1/pair` with no `kind`, so the hub takes it from the code and a browser or console code both work; a code that turns out to be a worker code is refused, nothing is saved, and the message names the token id to revoke), writes the token to `~/.wolfpack/preview/hub-token` (mode 600, atomically) and prints only `saved hub token for preview slots (id …)`. A bad or expired code prints the hub's status and leaves any existing file alone. Saving a new token does **not** revoke the old one: the id it prints is the new token's; revoke an old token on the hub host with `hubd tokens revoke <id>` (find ids with `hubd tokens list`).
+  2. here: `wolfpack run preview -- token`, then paste the code at the hidden prompt. Use the prompt rather than `echo <code> | …`: an echoed code lands in your shell history and the process list (`--code-stdin` exists for scripts and tests, and refuses to run on a terminal). It redeems the code (`POST <hub>/v1/pair` with no `kind`, so the hub takes it from the code and a browser or console code both work; a code that turns out to be a worker code is refused, nothing is saved, and the message names the token id to revoke), writes the token to `~/.wolfpack/preview/hub-token` (mode 600, atomically) and prints only `saved hub token for preview slots (id …)`. A bad or expired code prints the hub's status and leaves any existing file alone. Saving a new token does **not** revoke the old one: the id it prints is the new token's; revoke an old token on the hub host with `hubd tokens revoke <id>` (find ids with `hubd tokens list`).
 
   `slot get` prints these two steps (and `--json` carries them as `tokenSetup`, next to `noToken: true`) when it finds no token. It warns if the file is readable by group or other (and still uses it). The value goes only into the slot's environment: never into `slots.json`, the runner's command line, the logs or `--json`.
-- **Each browser pairs each slot port once.** The console keeps its hub token in the browser (localStorage, per origin), and `http://127.0.0.1:3231` is a different origin from 3232 and from 3230, so the server-side `hub-token` does not sign a page in; an unpaired slot page redirects to `/pair`. For your own browser run `wolfpack preview slot pair <port>`: it mints a browser code with the hub token (`WOLFPACK_HUB_TOKEN`, else `~/.wolfpack/preview/hub-token`), redeems it as a browser token labelled `preview slot <port> <hostname>`, opens `/pair#token=…` in your default browser and prints only `signed in your browser on :<port> (token id …)`. The port must be a running slot (never 3230, which `wolfpack preview` pairs itself). `--print-url` is the machine interface for the wolf browser extension: stdout is only the URL (one line), nothing is opened, messages go to stderr; **that URL is a secret**, so only a reader that never shows it should use it. Agents' browsers do this automatically. With no token able to mint (none saved, or the hub answers 401/403) it exits 1 and prints the same two setup steps as `slot get`. The token never goes into `slots.json`, logs or errors. Details of `pair`:
+- **Each browser pairs each slot port once.** The console keeps its hub token in the browser (localStorage, per origin), and `http://127.0.0.1:3231` is a different origin from 3232 and from 3230, so the server-side `hub-token` does not sign a page in; an unpaired slot page redirects to `/pair`. For your own browser run `wolfpack run preview -- slot pair <port>`: it mints a browser code with the hub token (`WOLFPACK_HUB_TOKEN`, else `~/.wolfpack/preview/hub-token`), redeems it as a browser token labelled `preview slot <port> <hostname>`, opens `/pair#token=…` in your default browser and prints only `signed in your browser on :<port> (token id …)`. The port must be a running slot (never 3230, which `wolfpack run preview` pairs itself). `--print-url` is the machine interface for the wolf browser extension: stdout is only the URL (one line), nothing is opened, messages go to stderr; **that URL is a secret**, so only a reader that never shows it should use it. Agents' browsers do this automatically. With no token able to mint (none saved, or the hub answers 401/403) it exits 1 and prints the same two setup steps as `slot get`. The token never goes into `slots.json`, logs or errors. Details of `pair`:
   - **Call it only when the page is on `/pair`.** Every call mints a new browser token on the hub, and nothing revokes old ones yet (revocation is a separate item, `work-wolfpack-O3U4Et5`), so do not call it on every page load or in a loop.
   - It tries the `hub-token` file first, then `WOLFPACK_HUB_TOKEN`, so a wolf shell's worker token (which the hub refuses to mint with) is not sent first. This differs on purpose from `slot get`, which hands a slot's server env `WOLFPACK_HUB_TOKEN` first.
   - It sends no `kind` when redeeming, like `token`: a code from `/v1/tokens/pairing-codes` is a browser code and redeems as one.
@@ -222,11 +222,11 @@ wolfpack preview slot release <worktree|port>    # stop it
   - It does not refresh the slot's `lastUsed`: only `slot get` keeps a slot alive against the 20-minute idle stop.
 - **`get` only succeeds when the slot answers HTTP** (up to 90 s, `PREVIEW_SLOT_WAIT_MS`). If next exits first (for example "Another next dev server is already running") or never answers, the slot is released and `get` fails quoting the last useful log line. A worktree whose `apps/console` is already served by a `next dev` that is not a slot (such as the 3230 preview) is refused up front, found by a read-only `lsof` lookup of listeners' working directories, and that process is never signalled.
 - The worktree needs `apps/console/node_modules` and built workspace packages; otherwise `get` refuses and says to run `pnpm install` / `pnpm build` there. Nothing is built for you.
-- `wolfpack preview status` adds a read-only `slots:` line when any are running. Port 3230 and the other commands are unchanged.
+- `wolfpack run preview -- status` adds a read-only `slots:` line when any are running. Port 3230 and the other commands are unchanged.
 
 ### Move the wolves onto a worktree (`--wolves`)
 
-Only when the *backend* is under test: `wolfpack preview --wolves [name]` opens the picker (or takes a name, a path) and runs the
+Only when the *backend* is under test: `wolfpack run preview -- --wolves [name]` opens the picker (or takes a name, a path) and runs the
 wolves from the worktree. This is the old default and is unchanged. The picker here shows build state: one line per worktree with
 a mark **● built, ◐ stale, ○ not built** plus `active` and `edited`; "builds first, ~3 min" is in the hint of a stale or not-built
 row, and picking one builds it (install plus build, output in `~/.wolfpack/preview/last-run.log`) and then starts the preview. A
@@ -238,7 +238,7 @@ is rewritten so its working directory and `workerd.js` path point at the worktre
 are recorded in the state file and in `~/.wolfpack/preview/stack.plist.orig`, and restored exactly by `off --all` and by an
 automatic rollback. The live console (`next dev`, as above) is served from the same worktree. The runtime checkout is
 not touched. Because this restarts the wolves (and ends the wolf session running the command), it asks y/N first; with no terminal
-it needs `--yes`. Explicit forms: `wolfpack preview --wolves <name or worktree dir> [--build] [--yes]`; `wolfpack preview <ref>` still works for a
+it needs `--yes`. Explicit forms: `wolfpack run preview -- --wolves <name or worktree dir> [--build] [--yes]`; `wolfpack run preview -- <ref>` still works for a
 commit with no worktree (it asks y/N too).
 
 While a worktree preview runs:
@@ -247,9 +247,9 @@ While a worktree preview runs:
 - **Backend edits** are rebuilt in the background by the launchd agent `com.wolfpack.preview-watch` (`tsc --build --watch` on the
   worktree, log `~/.wolfpack/preview/watch.log`). The wolves keep running the old code until you restart them: `status` (and
   `status --json`, field `restartNeeded`) says **restart needed** once a rebuild finished after the wolves started, and
-  `wolfpack preview restart` asks y/N, runs `launchctl kickstart -k gui/<uid>/com.wolfpack.stack` and waits for `/healthz`. There
+  `wolfpack run preview -- restart` asks y/N, runs `launchctl kickstart -k gui/<uid>/com.wolfpack.stack` and waits for `/healthz`. There
   is no automatic restart: it would cut off the wolf making the edits.
-- `wolfpack preview off` stops the console, then asks y/N to put the wolves back on stable (the plist is restored, the watcher
+- `wolfpack run preview -- off` stops the console, then asks y/N to put the wolves back on stable (the plist is restored, the watcher
   stopped). `--console` stops only the console; `--all` skips the question.
 - **The `wolfpack` command follows the worktree.** The global `wolfpack` is a symlink (`.../lib/node_modules/@wolfpack/cli`) to the
   runtime's `packages/cli`, and stable's CLI has no `preview`. So starting a worktree preview records that link's target in the
@@ -260,13 +260,13 @@ While a worktree preview runs:
   script's own checkout, with a line saying so), it is not touched; use `node ~/.wolfpack/preview/bin/runtime-preview.mjs status|restart|off` instead.
 - If the worktree is deleted while active (a worker's copy), `status` says so; `off --all` still restores the plist.
 
-Every `wolfpack preview` command refreshes `~/.wolfpack/preview/bin/`, and the CLI runs whichever of that copy and its own
+Every `wolfpack run preview` command refreshes `~/.wolfpack/preview/bin/`, and the CLI runs whichever of that copy and its own
 checkout's script has the higher `PREVIEW_VERSION` (a copy is never overwritten by a lower version), so the copy never goes stale. Stable's CLI has no `preview` command until this is released: until then run
 `node ~/.wolfpack/preview/bin/runtime-preview.mjs ...` from any checkout that has it.
 
 ### Preview a branch on the live stack
 
-`wolfpack preview <ref>` runs a branch on the Mac, `wolfpack preview status` shows where you are, and `wolfpack preview off`
+`wolfpack run preview -- <ref>` runs a branch on the Mac, `wolfpack run preview -- status` shows where you are, and `wolfpack run preview -- off`
 returns to stable. `<ref>` is a branch or SHA. On `<ref>` it refuses a dirty runtime or a preview of another ref, fetches,
 records `~/.wolfpack/preview/state.json`, then checks out the SHA (detached), installs and builds **while the wolves are still
 up**. A failed build checks the previous ref back out and never stops the stack (state `build-failed`). After a good build a
@@ -288,14 +288,14 @@ Beyond the switch itself:
 - **Deep health check and rollback.** `/healthz` alone is not enough: the console must list at least one wolf on `/api/wolves`
   and return a list on `/api/chats` (wolfd's `/v1/wolves` only tells a dead console from a dead wolfd). If that fails within
   the timeout, the helper stops the console, checks out `previousRef`, builds, restarts and ends in phase `rolled-back` with
-  the `reason` in the state (see `wolfpack preview status`). A rollback that itself fails ends `stack-down`: use the manual way back.
+  the `reason` in the state (see `wolfpack run preview -- status`). A rollback that itself fails ends `stack-down`: use the manual way back.
 - **`off` from an old branch.** Every preview command copies the preview scripts and their imports to `~/.wolfpack/preview/bin/`; `wolfpack
   preview` runs that copy when present. The guaranteed way back is `node ~/.wolfpack/preview/bin/runtime-preview.mjs off`.
 - **Refs.** `origin/<ref>` is preferred, unless the local `<ref>` is ahead of it or has diverged: then the local one is used
   with a warning. A detached runtime is found at `WOLVES_DIR/runtime/wolfpack` (or `~/wolves/local/runtime/wolfpack`) and its
   previous branch defaults to `RUNTIME_BRANCH`. If local `stable` is ahead of `origin/stable`, `off` warns and stays on the local one.
 - **Output.** Build output goes to `~/.wolfpack/preview/last-run.log` (one progress line on the terminal).
-  `wolfpack preview status --json` prints the state, `consoleUrl` and the last log lines. Use `pnpm runtime:update` for
+  `wolfpack run preview -- status --json` prints the state, `consoleUrl` and the last log lines. Use `pnpm runtime:update` for
 the normal stable update, which still refuses a branch argument.
 
 #### Manual way back

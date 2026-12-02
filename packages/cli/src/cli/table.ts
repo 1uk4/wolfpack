@@ -87,13 +87,6 @@ const mu = () => import("../commands/machine-update.js");
 const realDeps = async (ctx: Ctx) => (await import("../commands/sdk-groups.js")).realSdkDeps(ctx);
 const io = (ctx: Ctx, flags: Flags) => ({ json: ctx.json || flags.json === true, yes: ctx.yes || flags.yes === true });
 
-const configuredPublishRef = async (): Promise<string> => {
-  const { loadConfig } = await import("../config.js");
-  const { DEFAULT_PUBLISH_REF } = await import("../release-args.js");
-  const ref: unknown = loadConfig().release?.publishRef; // yaml can hold any type
-  return typeof ref === "string" && ref.trim() ? ref.trim() : DEFAULT_PUBLISH_REF;
-};
-
 export const COMMANDS: Command[] = [
   { group: "pack", verb: "init", summary: "Write the starter pack models into an empty pack (pack.put)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.packInit(g.deps(ctx), io(ctx, flags)); } },
   { group: "pack", verb: "show", summary: "Show the pack document and its revision", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.packShow(g.deps(ctx), io(ctx, flags)); } },
@@ -261,28 +254,13 @@ export const COMMANDS: Command[] = [
     },
   })),
 
+  // Build tooling left the product binary (07 §5): the old names only print a hint, then exit 2.
+  ...["test", "pr", "release", "preview", "stack", "sandbox"].map((group): Command => ({
+    group, summary: `Moved: use "wolfpack run ${group}"`, args: legacyArgv, flags: [], passthrough: true, legacy: "hint only; the tool is in packages/devtools",
+    run: async () => { const { UsageError } = await import("./parse.js"); throw new UsageError(`"wolfpack ${group}" moved; use "wolfpack run ${group}" (flags go after --)`); },
+  })),
+
   // Legacy passthrough entries: these handlers still parse their own argv (allow-list parsers or
   // node:util). Later F3 tasks rewrite or delete them. Keep this list minimal.
-  { group: "sandbox", summary: "Copy a host's work ledger, KB lanes and a wolf's den into a dev root", args: legacyArgv, flags: [], passthrough: true, legacy: "node:util parseArgs in sandbox.ts", run: async ({ rest }) => { await (await import("../commands/sandbox.js")).sandboxCmd(rest); } },
   { group: "kb", summary: "Legacy SSH kb tool: status|reorg|rebuild|sweep|flatten (the hub `kb rebuild` replaces it in F8)", args: legacyArgv, flags: [], passthrough: true, passthroughVerbs: ["status", "reorg", "rebuild", "sweep", "flatten"], legacy: "SSH passthrough to the remote kb tool; flags belong to it (F8 replaces it)", run: async ({ rest }) => (await import("../commands/kb.js")).kbCmd(rest) },
-  { group: "release", summary: "Tag + push changed components; `release publish` dispatches the main channel", args: legacyArgv, flags: [], passthrough: true, legacy: "allow-list parser in release-args.ts", run: async ({ rest }) => {
-      const { execFileSync } = await import("node:child_process");
-      const { runReleaseCli } = await import("../release-args.js");
-      await runReleaseCli(rest, {
-        dispatch: (ref) => execFileSync("gh", ["workflow", "run", "release-main.yml", "--ref", ref, "-f", `ref=${ref}`], { stdio: "inherit" }),
-        release: (await import("../commands/release.js")).releaseCmd,
-        defaultRef: await configuredPublishRef(),
-        print: (t) => process.stdout.write(t),
-      });
-    } },
-  { group: "pr", summary: "`pr prepare` opens/updates the release PR; `pr post-merge` finishes after the owner merges", args: legacyArgv, flags: [], passthrough: true, legacy: "allow-list parsers parsePrArgs / parsePostMergeArgs", run: async ({ rest }) => {
-      const argv = ["pr", ...rest];
-      const { postMergeCmd, prCmd } = await import("../commands/pr.js");
-      if (rest[0] === "post-merge") return void (await postMergeCmd((await import("../pr-post-merge.js")).parsePostMergeArgs(argv)));
-      if (rest[0] !== "prepare") throw new Error("Usage: wolfpack pr prepare [--full] [--dry-run] [--base stable] | wolfpack pr post-merge [--dry-run] [--apply]");
-      await prCmd((await import("../pr-prepare.js")).parsePrArgs(argv));
-    } },
-  { group: "preview", summary: "Run a branch on the Mac stack and return to stable (<ref>|status|off)", args: legacyArgv, flags: [], passthrough: true, legacy: "own argv handling in preview.ts", run: async ({ rest }) => code(await (await import("../commands/preview.js")).previewCmd(rest)) },
-  { group: "stack", summary: "Live Mac stack under launchd, and the sandboxed dev stack (`stack dev`)", args: legacyArgv, flags: [], passthrough: true, legacy: "own argv handling in stack.ts", run: async ({ rest }) => code(await (await import("../commands/stack.js")).stackCmd(rest)) },
-  { group: "test", summary: "Run vitest with a result cache; agents queue for a slot (run|related)", args: legacyArgv, flags: [], passthrough: true, legacy: "allow-list parser in commands/test.ts", run: async ({ rest }) => code(await (await import("../commands/test.js")).testCmd(["test", ...rest])) },
 ];

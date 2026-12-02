@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Detached helper for `wolfpack preview`: restart the launchd stack, poll /healthz, record the result.
+ * Detached helper for `wolfpack run preview`: restart the launchd stack, poll /healthz, record the result.
  * Self-contained (node builtins only) because runtime-preview.mjs copies it to ~/.wolfpack/preview/ and runs it from there:
  * the runtime tree is being switched under it and the CLI's own dist lives in that tree.
  * Usage: node runtime-preview-switch.mjs <stateFile> <plist> <label> <port> <okPhase> <clear:0|1>

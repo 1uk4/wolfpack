@@ -1,4 +1,4 @@
-# Main channel: on demand (`wolfpack release publish`), tag each component changed since its last tag as <component>/vX.Y.Z-main.N at the
+# Main channel: on demand (`wolfpack run release -- publish`), tag each component changed since its last tag as <component>/vX.Y.Z-main.N at the
 # tip of `ref` (default wolf/1uk4), build each tag with release.yml (GitHub prereleases), then write main.json (top-level sha/channel/ref,
 # newest version per component across both channels) to the `main-manifest` release. Same planner as release-stable.yml.
 # No PAT, no new secrets. Deploying stays with the pack panel.

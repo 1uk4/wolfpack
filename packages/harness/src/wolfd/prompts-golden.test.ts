@@ -13,7 +13,7 @@
  *
  * A failure means a prompt's text changed. If that was deliberate, review the diff and rewrite the fixtures:
  *
- *   UPDATE_PROMPT_GOLDEN=1 wolfpack test run packages/harness/src/wolfd/prompts-golden.test.ts
+ *   UPDATE_PROMPT_GOLDEN=1 wolfpack run test -- run packages/harness/src/wolfd/prompts-golden.test.ts
  *
  * then commit the changed fixtures. A prompt deleted on purpose: delete its fixture file with it.
  * (The subagent result/steer wrappers in subagents.ts are inline strings inside a private method; they are not snapshotted here.)

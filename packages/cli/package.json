@@ -5,6 +5,13 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./config": "./dist/config.js",
+    "./paths": "./dist/paths.js",
+    "./extensions": "./dist/extensions.js",
+    "./bundle": "./dist/bundle.js"
+  },
   "bin": {
     "wolfpack": "dist/bin/wolfpack.js"
   },

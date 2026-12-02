@@ -13,7 +13,7 @@ import { buildCommands, detectPm } from "../pm.js";
 import { prPostMerge, type PostMergeOptions } from "../pr-post-merge.js";
 import { verifyChanges, type Affected } from "../pr-verify.js";
 import { prPrepare, PrRefusal, type CmdResult, type PrDeps, type PrPrepareOptions } from "../pr-prepare.js";
-import { CliError } from "../cli/errors.js";
+import { CliError } from "../errors.js";
 
 export interface PrCmdOptions extends PrPrepareOptions {
   cwd?: string;

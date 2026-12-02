@@ -45,12 +45,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { assertNotProtected, crossCheckWork, dryRunRemote, loadWolfConfig, remotePlan, seedLibrarianState, takeSnapshot, wolfDenDir, type SnapshotSource } from "@wolfpack/engine";
-import { installDevExtensions } from "../bundle.js";
-import { getExtension } from "../extensions.js";
-import { loadConfig, getHost, kbReadBaseDir, type CliConfig } from "../config.js";
-import { remotePathsFrom } from "../paths.js";
-import { c } from "../render.js";
-import { CliError } from "../cli/errors.js";
+import { installDevExtensions } from "@wolfpack/cli/bundle";
+import { getExtension } from "@wolfpack/cli/extensions";
+import { loadConfig, getHost, kbReadBaseDir, type CliConfig } from "@wolfpack/cli/config";
+import { remotePathsFrom } from "@wolfpack/cli/paths";
+import { c } from "../style.js";
+import { CliError } from "../errors.js";
 
 const USAGE =
   "Usage: wolfpack sandbox snapshot <wolf> --dev-root <dir> (--from <dir> | --host <h> --wolf-id <id> --yes | --den <dir> [--kb-base <dir>] [--ops <dir> [--ops-lane a,b]] (--ledger-from-host <h> --yes [--work-md-from <dir>] | --work-from <dir>) [--shared] [--refresh-work] [--recover] [--dry-run] [--print-plan]) [--force] [--include-sessions] [--no-install-extensions] [--extensions k1,k2] [--wolf-yaml <file>]\n" +

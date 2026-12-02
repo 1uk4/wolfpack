@@ -209,7 +209,7 @@ describe("wolfpack test runner: console tests", () => {
 
   it("refuses a whole-suite console run from an agent, naming CI, and starts nothing", async () => {
     expect(await runTests({ ...consoleBase(), args: ["run", "apps/console"], env: env({ WOLFPACK_AGENT_RUN: "1" }) })).toBe(2);
-    expect(logs.join("\n")).toMatch(/CI runs the whole console suite.*wolfpack test run apps\/console\/tests\/<file>/);
+    expect(logs.join("\n")).toMatch(/CI runs the whole console suite.*wolfpack run test -- run apps\/console\/tests\/<file>/);
     expect(calls()).toHaveLength(0);
   });
 
@@ -328,8 +328,8 @@ describe("wolfpack test settings and arguments", () => {
 describe("wolfpack test --help", () => {
   // The agents' command router asks `wolfpack test --help` (exit 0) to learn that this install can run `test`.
   it("prints the usage and exits 0 without running anything", () => {
-    const bin = join(__dirname, "..", "dist", "bin", "wolfpack.js");
+    const bin = join(__dirname, "..", "dist", "bin.js");
     const out = execFileSync(process.execPath, [bin, "test", "--help"], { encoding: "utf8", env: { ...process.env, HOME: tmpdir() } });
-    expect(out).toMatch(/Usage: wolfpack test \[run\|related\]/);
+    expect(out).toMatch(/Usage: wolfpack run test -- \[run\|related\]/);
   });
 });

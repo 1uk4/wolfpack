@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { takeSnapshot } from "@wolfpack/engine";
-import { installDevExtensions } from "./bundle.js";
+import { installDevExtensions } from "@wolfpack/cli/bundle";
 import { localSnapshotSource, mixedSnapshotSource, protectedRoots, resolveExtensionKeys, sandboxCmd, syncthingFolderPaths } from "./commands/sandbox.js";
 
 let tmp: string;

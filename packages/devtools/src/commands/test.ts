@@ -3,7 +3,7 @@
  * Wires the config and the repo root into runTests (test-runner.ts), which holds the behaviour.
  */
 import { execFileSync } from "node:child_process";
-import { loadConfig } from "../config.js";
+import { loadConfig } from "@wolfpack/cli/config";
 import { parseTestArgs, runTests, testSettings, USAGE } from "../test-runner.js";
 
 export async function testCmd(argv: string[]): Promise<number> {

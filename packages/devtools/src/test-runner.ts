@@ -56,7 +56,7 @@ export function isAgentRun(env: NodeJS.ProcessEnv): boolean {
   return env.WOLFPACK_AGENT_RUN === "1" || Boolean(env.PI_SUBAGENT_AGENT);
 }
 
-export const USAGE = "Usage: wolfpack test [run|related] [paths…] [-t <name>] [--no-cache]";
+export const USAGE = "Usage: wolfpack run test -- [run|related] [paths…] [-t <name>] [--no-cache]";
 
 /**
  * Allow-list parsing of `wolfpack test …` (argv may still start with "test").
@@ -143,14 +143,14 @@ function planFor(args: string[], root: string, agent: boolean): Plan {
     else if (!a.startsWith("-")) paths.push(a);
   }
   if (!paths.some(isConsolePath)) return { kind: "vitest" };
-  if (args[0] === "related") return { kind: "refused", why: "console tests have no related mode; name the test files: wolfpack test run apps/console/tests/<file>" };
+  if (args[0] === "related") return { kind: "refused", why: "console tests have no related mode; name the test files: wolfpack run test -- run apps/console/tests/<file>" };
   if (!paths.every(isConsolePath)) return { kind: "mixed" };
   for (const p of paths) {
     if (/[*?[\]{}]/.test(p)) return { kind: "refused", why: `${p}: glob characters are not allowed in console paths; name each file` };
   }
   const files = paths.filter((p) => TEST_FILE.test(p));
   const others = paths.filter((p) => !TEST_FILE.test(p) && !(p === CONSOLE && files.length === 0));
-  if (others.length) return { kind: "refused", why: `${others[0]}: not a console test file; name test files, e.g. wolfpack test run apps/console/tests/<file>` };
+  if (others.length) return { kind: "refused", why: `${others[0]}: not a console test file; name test files, e.g. wolfpack run test -- run apps/console/tests/<file>` };
   for (const f of files) if (!existsSync(join(root, f))) return { kind: "refused", why: `${f} does not exist` };
   if (agent && files.length > MAX_AGENT_CONSOLE_FILES) return { kind: "refused", why: `at most ${MAX_AGENT_CONSOLE_FILES} console test files per agent run; run fewer files or let CI run them` };
   return { kind: "console", files, whole: files.length === 0, ...(namePattern !== undefined ? { namePattern } : {}) };
@@ -189,7 +189,7 @@ export async function runTests(o: RunOptions): Promise<number> {
     return EXIT_REFUSED;
   }
   if (plan.kind === "console" && plan.whole && isAgentRun(env)) {
-    log("wolfpack test: a whole-suite console run is refused for agents; CI runs the whole console suite. Name the files: wolfpack test run apps/console/tests/<file>");
+    log("wolfpack test: a whole-suite console run is refused for agents; CI runs the whole console suite. Name the files: wolfpack run test -- run apps/console/tests/<file>");
     return EXIT_REFUSED;
   }
   const consoleFiles =

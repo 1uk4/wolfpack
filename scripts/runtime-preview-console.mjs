@@ -1,5 +1,5 @@
 /**
- * Local console for `wolfpack preview`: serve the preview build's standalone console on 127.0.0.1 under its own launchd agent
+ * Local console for `wolfpack run preview`: serve the preview build's standalone console on 127.0.0.1 under its own launchd agent
  * (com.wolfpack.preview-console, so it outlives the wolf session and the CLI, and survives a reboot), and point the desktop app's
  * console.json at it. Node builtins only: copied next to the switch helper under ~/.wolfpack/preview/bin/.
  */

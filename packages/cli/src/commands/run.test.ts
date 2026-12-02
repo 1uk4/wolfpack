@@ -96,6 +96,17 @@ describe("wolfpack run", () => {
     expect(spawned).toHaveLength(1);
   });
 
+  it("prints a hint for the build-tool names that left the product binary and exits 2", async () => {
+    const { parse } = await import("../cli/parse.js");
+    const { toExit } = await import("../cli/errors.js");
+    for (const name of ["test", "pr", "release", "preview", "stack", "sandbox"]) {
+      const p = parse([name, "run"]);
+      if (p.kind !== "run") throw new Error("expected a runnable command");
+      const err = await p.command.run({ ctx: { json: false, yes: false }, args: [], flags: {}, rest: p.rest }).catch((e) => e);
+      expect(toExit(err)).toEqual({ code: "usage", message: `"wolfpack ${name}" moved; use "wolfpack run ${name}" (flags go after --)`, exitCode: 2 });
+    }
+  });
+
   it("reports an unknown name as not found", async () => {
     await expect(runCmd(deps(), { ...opts, name: "nope" })).rejects.toMatchObject({ code: "not_found" });
   });

@@ -144,6 +144,14 @@ Pair this CLI with a hub and save a profile (default name: remote); the token go
 - `--name <value>`: Profile name (default remote)
 - `--label <value>`: Device label (default the host name)
 
+## run
+
+### `run [name] [args]...`
+
+Run a workspace command from .wolfpack/commands.yaml (put the command's own flags after --); approved once per device
+
+- `--list`: List the entries; needs no approval
+
 ## whoami
 
 ### `whoami`
@@ -362,50 +370,50 @@ Promote topics to the KB
 
 Contribute a note to memory
 
-## sandbox
+## test
 
-### `sandbox [args...]`
+### `test [args...]`
 
-Copy a host's work ledger, KB lanes and a wolf's den into a dev root
+Moved: use "wolfpack run test"
 
-Legacy: parses its own argv (node:util parseArgs in sandbox.ts); the rest of the command line is passed to it unchanged.
-
-## release
-
-### `release [args...]`
-
-Tag + push changed components; `release publish` dispatches the main channel
-
-Legacy: parses its own argv (allow-list parser in release-args.ts); the rest of the command line is passed to it unchanged.
+Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.
 
 ## pr
 
 ### `pr [args...]`
 
-`pr prepare` opens/updates the release PR; `pr post-merge` finishes after the owner merges
+Moved: use "wolfpack run pr"
 
-Legacy: parses its own argv (allow-list parsers parsePrArgs / parsePostMergeArgs); the rest of the command line is passed to it unchanged.
+Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.
+
+## release
+
+### `release [args...]`
+
+Moved: use "wolfpack run release"
+
+Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.
 
 ## preview
 
 ### `preview [args...]`
 
-Run a branch on the Mac stack and return to stable (<ref>|status|off)
+Moved: use "wolfpack run preview"
 
-Legacy: parses its own argv (own argv handling in preview.ts); the rest of the command line is passed to it unchanged.
+Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.
 
 ## stack
 
 ### `stack [args...]`
 
-Live Mac stack under launchd, and the sandboxed dev stack (`stack dev`)
+Moved: use "wolfpack run stack"
 
-Legacy: parses its own argv (own argv handling in stack.ts); the rest of the command line is passed to it unchanged.
+Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.
 
-## test
+## sandbox
 
-### `test [args...]`
+### `sandbox [args...]`
 
-Run vitest with a result cache; agents queue for a slot (run|related)
+Moved: use "wolfpack run sandbox"
 
-Legacy: parses its own argv (allow-list parser in commands/test.ts); the rest of the command line is passed to it unchanged.
+Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.

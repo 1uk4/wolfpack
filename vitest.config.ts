@@ -6,7 +6,7 @@ import { defineConfig } from "vitest/config";
  * ad-hoc `tsc` runs can leave in src/ or emit into dist/.
  *
  * Three projects, one mechanism for the slow tests (docs/testing.md):
- *  - default: everything except `*.live.test.*` and `*.eval.test.*`. `wolfpack test` and `pnpm test` select it.
+ *  - default: everything except `*.live.test.*` and `*.eval.test.*`. `wolfpack run test` and `pnpm test` select it.
  *  - eval:    only `*.eval.test.*`  (`pnpm test:eval`; release PR only).
  *  - live:    only `*.live.test.*`  (`pnpm test:live`; this Mac only, before the release PR).
  */

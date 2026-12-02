@@ -23,13 +23,22 @@ export interface Resolved {
 export function resolveAuth(ctx: Pick<Ctx, "hub" | "profile" | "token">, deps: ResolveDeps = realDeps()): Resolved {
   const profile = resolveProfile(deps.home, { hub: ctx.hub, profile: ctx.profile });
   const found = lookupToken(deps.tokens, { flag: ctx.token, key: profile.name ?? profile.hub });
+  if (found && plainHttpRemote(profile.hub) && !warned.has(profile.hub)) {
+    warned.add(profile.hub);
+    (deps.warn ?? ((m) => console.error(m)))(`warning: sending a token to ${profile.hub} over plain http; use https unless this is a trusted network`);
+  }
   return { profile, hub: profile.hub, token: found?.token, tokenSource: found?.source };
 }
+
+/** Hubs already warned about in this process. */
+const warned = new Set<string>();
 
 function plainHttpRemote(hub: string): boolean {
   try {
     const u = new URL(hub);
-    return u.protocol === "http:" && !(["localhost", "127.0.0.1", "[::1]", "::1"].includes(u.hostname));
+    if (u.protocol !== "http:") return false;
+    const h = u.hostname.replace(/^\[|\]$/g, "");
+    return !(h === "localhost" || h === "localhost." || h === "::1" || /^127\.\d+\.\d+\.\d+$/.test(h));
   } catch {
     return false;
   }
@@ -37,8 +46,5 @@ function plainHttpRemote(hub: string): boolean {
 
 export function resolveClient(ctx: Pick<Ctx, "hub" | "profile" | "token">, deps: ResolveDeps = realDeps()): { client: V1Api } & Resolved {
   const r = resolveAuth(ctx, deps);
-  if (r.token && plainHttpRemote(r.hub)) {
-    (deps.warn ?? ((m) => console.error(m)))(`warning: sending a token to ${r.hub} over plain http; use https unless this is a trusted network`);
-  }
   return { ...r, client: createV1Client({ baseUrl: r.hub, token: r.token, fetch: deps.fetch }) };
 }

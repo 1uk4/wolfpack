@@ -18,6 +18,12 @@ describe("hub maintenance routes", () => {
     expect(toExit(err).message).toMatch(/does not serve/);
   });
 
+  it("a 404 with an HTML body (no hub error code) is not_ready", async () => {
+    const f: typeof fetch = async () => new Response("<html>Not Found</html>", { status: 404 });
+    const err = await callMaintenance(ctx, "rebuild", {}, deps(f)).catch((e: unknown) => e);
+    expect(toExit(err)).toMatchObject({ code: "not_ready", exitCode: 6 });
+  });
+
   it("405 and 501 and a 404 with no hub error code are not_ready; a 404 with a hub error code passes it through", async () => {
     const run = (res: () => Response) => callMaintenance(ctx, "rebuild", {}, deps((async () => res()) as unknown as typeof fetch)).catch((e: unknown) => toExit(e));
     expect(await run(() => new Response("{}", { status: 404 }))).toMatchObject({ code: "not_ready", exitCode: 6 });

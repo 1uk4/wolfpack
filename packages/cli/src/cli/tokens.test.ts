@@ -96,13 +96,21 @@ describe("storeToken", () => {
 });
 
 describe("token file hardening", () => {
-  it("refuses a symlinked token file and a file with group-read (0640)", () => {
-    writeFileSync(join(dir, "real"), "tok\n", { mode: 0o600 });
+  it("accepts a symlinked WOLFPACK_TOKEN_FILE (secret mounts) but refuses a symlinked tokens.json and a 0640 file", () => {
+    writeFileSync(join(dir, "real"), "tok-link\n", { mode: 0o600 });
     symlinkSync(join(dir, "real"), join(dir, "link"));
     const env = { XDG_STATE_HOME: join(dir, "state"), WOLFPACK_TOKEN_FILE: join(dir, "link") };
-    expect(() => lookupToken(deps({ env }), { key: "remote" })).toThrow(CliError);
+    expect(lookupToken(deps({ env }), { key: "remote" })).toEqual({ token: "tok-link", source: "token-file" });
+    writeFileSync(join(dir, "loose"), "tok\n", { mode: 0o640 });
+    chmodSync(join(dir, "loose"), 0o640);
+    symlinkSync(join(dir, "loose"), join(dir, "loose-link"));
+    expect(() => lookupToken(deps({ env: { ...env, WOLFPACK_TOKEN_FILE: join(dir, "loose-link") } }), { key: "remote" })).toThrow(/chmod 600/);
+    mkdirSync(join(dir, "state", "wolfpack"), { recursive: true });
+    symlinkSync(join(dir, "real"), stateFile());
+    expect(() => lookupToken(deps(), { key: "remote" })).toThrow(CliError);
+    rmSync(stateFile());
     writeState(0o640);
-    expect(() => lookupToken(deps(), { key: "remote" })).toThrow(/permissions/);
+    expect(() => lookupToken(deps(), { key: "remote" })).toThrow(/chmod 600/);
   });
 
   it("refuses a store owned by another user", () => {

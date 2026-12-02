@@ -4,6 +4,7 @@
  * nothing points into a repo checkout. Every side effect goes through ServiceDeps so tests use fakes.
  */
 import path from "node:path";
+import { UsageError } from "./cli/parse.js";
 
 export interface ServiceDeps {
   platform: NodeJS.Platform;
@@ -37,7 +38,12 @@ export const SYSTEMD_UNIT = "wolfpack-hub.service";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 /** One systemd ExecStart word: double-quoted, `\` and `"` escaped, and `%`/`$` doubled (specifier and variable expansion). */
-const systemdWord = (s: string): string => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
+const systemdWord = (s: string): string => {
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(s)) throw new UsageError("a service setting contains a control character; remove it");
+  return systemdQuote(s);
+};
+const systemdQuote = (s: string): string => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
 const serveArgs = (d: ServiceDeps, spec: ServiceSpec): string[] => [d.nodePath, d.binPath, "hub", "serve", "--data-dir", spec.dataDir, "--port", String(spec.port)];
 
 function launchd(d: ServiceDeps): ServiceBackend {

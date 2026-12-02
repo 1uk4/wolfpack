@@ -113,6 +113,7 @@ describe("wolfpack run", () => {
 
   it("ignores a commands file planted above the repo, above HOME, or in a parent when not in a repo", async () => {
     rmSync(join(repo, ".wolfpack"), { recursive: true });
+    rmSync(join(repo, ".git"), { recursive: true }); // no repo anywhere: only cwd counts
     mkdirSync(join(repo, "home", "proj", "sub"), { recursive: true });
     mkdirSync(join(repo, ".wolfpack"));
     writeFileSync(join(repo, ".wolfpack", "commands.yaml"), YAML); // above HOME
@@ -125,6 +126,21 @@ describe("wolfpack run", () => {
     writeFileSync(join(d.cwd, ".wolfpack", "commands.yaml"), YAML);
     await runCmd(d, { ...opts, list: true });
     expect(out.join("\n")).toContain("hello");
+  });
+
+  it("finds the commands file from a subdirectory of a repo that lives outside HOME, and ignores one planted above the repo root", async () => {
+    const elsewhere = join(repo, "elsewhere");
+    mkdirSync(elsewhere);
+    mkdirSync(join(repo, "outer", "proj", ".wolfpack"), { recursive: true });
+    mkdirSync(join(repo, "outer", "proj", ".git"));
+    mkdirSync(join(repo, "outer", "proj", "a", "b"), { recursive: true });
+    writeFileSync(join(repo, "outer", "proj", ".wolfpack", "commands.yaml"), YAML);
+    const d = { ...deps(), home: elsewhere, cwd: join(repo, "outer", "proj", "a", "b") };
+    await runCmd(d, { ...opts, list: true });
+    expect(out.join("\n")).toContain("hello");
+    // repo/.wolfpack (from beforeEach) sits above the repo root and must not be used once the repo has none
+    rmSync(join(repo, "outer", "proj", ".wolfpack"), { recursive: true });
+    await expect(runCmd(d, { ...opts, list: true })).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("refuses a commands file owned by another user", async () => {

@@ -51,15 +51,15 @@ function parseCommands(text: string): Record<string, Entry> {
 export const COMMANDS_FILE = path.join(".wolfpack", "commands.yaml");
 
 /**
- * The commands file for `cwd`: inside a git repo, the first `.wolfpack/commands.yaml` from cwd up to the repo root;
- * outside a repo, only cwd itself. The search never goes above `home`. The file must be owned by `uid`.
+ * The commands file for `cwd`: inside a git repo (the first `.git` walking up from cwd, wherever the repo lives), the first
+ * `.wolfpack/commands.yaml` from cwd up to the repo root; with no repo, only cwd itself, so nothing above HOME is ever
+ * used then. The file must be owned by `uid`.
  */
 export function findCommandsFile(cwd: string, home: string, uid: number | undefined = process.getuid?.()): string | undefined {
   const start = path.resolve(cwd);
-  const stop = path.resolve(home);
-  const inside = (dir: string): boolean => dir === stop || dir.startsWith(stop + path.sep);
+  void home; // kept for callers; with no repo only cwd counts, which cannot reach above HOME
   let root: string | undefined;
-  for (let dir = start; inside(dir); dir = path.dirname(dir)) {
+  for (let dir = start; ; dir = path.dirname(dir)) {
     if (existsSync(path.join(dir, ".git"))) { root = dir; break; }
     if (dir === path.dirname(dir)) break;
   }
@@ -89,7 +89,7 @@ function readTrust(file: string): Record<string, string> {
     const v = JSON.parse(text) as { approved?: Record<string, string> };
     return v.approved ?? {};
   } catch {
-    throw new CliError("failed", `${file} is not valid JSON; fix or delete it (approvals will be asked again)`);
+    throw new CliError("failed", `${file} is not valid JSON; fix or delete it (the command fails until you repair the file or delete it; deleting it asks for approval again)`);
   }
 }
 

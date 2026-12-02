@@ -40,16 +40,17 @@ export const realExec: Exec = (cmd, args, input) => {
 
 const stateFile = (d: TokenDeps): string => path.join(d.env.XDG_STATE_HOME || path.join(d.home, ".local", "state"), "wolfpack", "tokens.json");
 
-function readPrivate(d: TokenDeps, file: string): string | undefined {
+function readPrivate(d: TokenDeps, file: string, followConfiguredSymlink = false): string | undefined {
   try {
-    return readOwnedPrivateFile(file, d.uid ?? process.getuid?.());
+    return readOwnedPrivateFile(file, d.uid ?? process.getuid?.(), followConfiguredSymlink);
   } catch (e) {
     throw new CliError("unauthenticated", (e as Error).message);
   }
 }
 
+/** The explicitly configured WOLFPACK_TOKEN_FILE may be a symlink (secret mounts); the target is still checked. */
 function readSecretFile(d: TokenDeps, file: string): string | undefined {
-  return readPrivate(d, file)?.trim() || undefined;
+  return readPrivate(d, file, true)?.trim() || undefined;
 }
 
 function readStore(d: TokenDeps, file: string): Record<string, string> {

@@ -56,6 +56,11 @@ describe("hub service", () => {
     expect(m.dirs.has("/home/u/Library/Logs/wolfpack")).toBe(true);
   });
 
+  it("rejects control characters in a systemd unit word", () => {
+    const l = fake("linux");
+    expect(() => hubServiceBackend(l.deps).install({ dataDir: "/data/a\nExecStart=/bin/evil", port: 3142 })).toThrow(/control character/);
+  });
+
   it("status maps the tool's exit to running or stopped", () => {
     expect(hubServiceBackend(fake("linux", 0).deps).status()).toBe("running");
     expect(hubServiceBackend(fake("linux", 3).deps).status()).toBe("stopped");

@@ -14,21 +14,21 @@
  * - Subscriptions mirror each wolf's `domains`; writing either side keeps the other in step.
  * - "Create wolf" writes only the entry. "Retire wolf" marks it retired and releases its claims through `releaseClaims`.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse as yamlParse, stringify as yamlStringify } from "yaml";
 import { WolfFileSchema } from "@wolfpack/engine";
 import { WolfIdSchema } from "@wolfpack/kb/client";
 import type { LinkWolf } from "@wolfpack/protocol";
 import { RegistryFileSchema, RegistrySubscriptionSchema, RegistryHostSchema, RegistryWolfSchema, RegistryDomainSchema, type RegistryFile } from "@wolfpack/protocol";
-import { loadWorkState } from "@wolfpack/kb/client";
+import { isCompleteStage, loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
-import { unclaimItem } from "./work-writes.js";
+import { applyPatchOps, unclaimItem } from "./work-writes.js";
 import { domainsYamlFile, hubRoots, packFile, registryFile } from "./layout.js";
 import { parsePack, readPack, writePack } from "./pack-file.js";
 import { importRegistryToPack } from "./pack-import.js";
-import { GENERATED_DOMAINS_HEADER, type PackFile } from "@wolfpack/protocol";
+import { GENERATED_DOMAINS_HEADER, OWNER_ASSIGNEE, type PackFile } from "@wolfpack/protocol";
 
 export interface RegistrySeed {
   /** A domains.yaml (the `wolfpack domain` registry). */
@@ -42,8 +42,8 @@ export type Collection = "hosts" | "wolves" | "domains" | "subscriptions";
 export interface RegistryOptions {
   dataDir: string;
   seed?: RegistrySeed;
-  /** Release every claim held by `wolf` (hub work writer queue); returns the item ids released. */
-  releaseClaims: (wolf: string) => Promise<string[]>;
+  /** Hand every open item of `wolf` (its assignments and its claims) to `to`, inside the hub work writer queue. Returns the item ids reassigned and the claims released. Throws to abort a retire. */
+  handOff: (wolf: string, to: string, by?: string) => Promise<{ reassigned: string[]; released: string[] }>;
   /** Item ids `wolf` currently holds (sync read of the work state); used to refuse deleting a wolf that still holds claims. */
   heldBy?: (wolf: string) => string[];
   /** Identity of a pack this hub creates (import, seed, first write). Default: id and name "default", owner "owner" (the hub's single owner identity). An existing pack.yaml always wins. */
@@ -195,6 +195,8 @@ function atomicWrite(file: string, text: string): void {
 }
 
 export interface Registry {
+  /** The one wolf list, derived from the pack (`list("wolves")` returns the same rows). */
+  wolvesView(): unknown[];
   list(c: Collection): unknown[];
   get(c: Collection, name: string): unknown;
   create(c: Collection, body: unknown): Promise<unknown>;
@@ -222,9 +224,13 @@ export interface Registry {
    * precondition), run `fn` on a copy, validate and write it with exactly one revision bump, regenerate domains.yaml, notify listeners.
    * `fn` returns the whole next pack and the caller's result. Throws not_found when there is no pack yet.
    */
-  mutatePack<T>(fn: (cur: PackFile) => { next: PackFile; out: T }, o?: { check?: (cur: PackFile) => void }): Promise<{ pack: PackFile; out: T }>;
+  mutatePack<T>(fn: (cur: PackFile) => { next: PackFile | undefined; out: T } | Promise<{ next: PackFile | undefined; out: T }>, o?: { check?: (cur: PackFile) => void }): Promise<{ pack: PackFile; out: T; changed: boolean }>;
+  /** Retire a wolf (the one implementation; `retire` below and POST /v1/wolves/:name/retire both use it). */
+  retireWolf(name: string, o?: { to?: string; by?: string; check?: (cur: PackFile) => void }): Promise<{ pack: PackFile; reassigned: string[]; released: string[]; changed: boolean }>;
   /** The pack as it is on disk now (queued behind pending writes), or undefined when there is none. */
   readPack(): Promise<PackFile | undefined>;
+  /** Item ids `wolf` holds a claim on (empty when the hub gave no way to look). */
+  heldItems(wolf: string): string[];
 }
 
 export function createRegistry(opts: RegistryOptions): Registry {
@@ -313,32 +319,8 @@ export function createRegistry(opts: RegistryOptions): Registry {
       }
     }
   };
-  // list/get follow a pack.yaml that changed on disk behind our back (a hand edit, another process): a cheap stat check, then a re-read.
-  let seenStat = "";
-  const statKey = (): string => {
-    try {
-      const s = statSync(packFile(opts.dataDir));
-      return `${s.mtimeMs}:${s.size}`;
-    } catch {
-      return "";
-    }
-  };
-  seenStat = statKey();
-  const syncFromDisk = (): void => {
-    if (packError) return;
-    const k = statKey();
-    if (k === seenStat || k === "") return;
-    seenStat = k;
-    try {
-      const disk = parsePack(yamlParse(readFileSync(packFile(opts.dataDir), "utf8")));
-      if (disk.revision === curPack?.revision && JSON.stringify(disk) === JSON.stringify(curPack)) return;
-      curPack = disk;
-      reg = packToRegistry(disk, cwd);
-      notify();
-    } catch (e) {
-      log(`hubd: pack.yaml changed on disk but is not usable (${(e as Error).message.split("\n")[0]}); serving the last good state`);
-    }
-  };
+  // The in-memory registry is a CACHE of pack.yaml. Its write path (mutate, mutatePack) replaces it from the file it just wrote, so reads never
+  // poll the disk. Another writer of pack.yaml is outside the contract (decision 0004): restart hubd after a hand edit.
   // One queue for every registry write; a failed write does not poison the next. The first queue entry is the startup import / seed.
   let tail: Promise<unknown> = (async () => {
     if (startup === "none") return;
@@ -405,7 +387,6 @@ export function createRegistry(opts: RegistryOptions): Registry {
           log(`hubd: wolf-cwd.json write failed (will retry on the next registry write): ${(e as Error).message}`);
         }
         reg = packToRegistry(written, nextCwd); // disk now has the new state: memory must follow it immediately
-        seenStat = statKey();
         regenNow(written);
         notify();
         return out;
@@ -418,6 +399,8 @@ export function createRegistry(opts: RegistryOptions): Registry {
   const items = (c: Collection, r: RegistryFile = reg): { name: string }[] =>
     c === "subscriptions" ? r.subscriptions.map((s) => ({ name: `${s.wolf}:${s.domain}`, ...s })) : (r[c] as { name: string }[]);
   const find = (c: Collection, name: string) => items(c).find((x) => x.name === name);
+  /** THE wolf list: GET /v1/wolves and GET /v1/registry/wolves both return it (one projection of the pack, no second list). */
+  const wolvesView = (): unknown[] => items("wolves").map((x) => strip2("wolves", x));
   const strip2 = (c: Collection, x: unknown) => (c === "subscriptions" ? { wolf: (x as { wolf: string }).wolf, domain: (x as { domain: string }).domain } : x);
 
   const parse = <T>(schema: { safeParse(v: unknown): { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }, v: unknown): T => {
@@ -462,6 +445,51 @@ export function createRegistry(opts: RegistryOptions): Registry {
     if (!d.hosts.some((h) => h.name === hostId)) d.hosts.push({ name: hostId });
   };
 
+  function mutatePack<T>(fn: (cur: PackFile) => { next: PackFile | undefined; out: T } | Promise<{ next: PackFile | undefined; out: T }>, o: { check?: (cur: PackFile) => void } = {}): Promise<{ pack: PackFile; out: T; changed: boolean }> {
+    const run = tail.then(async () => {
+      if (packError) throw new HubError("engine_error", `pack.yaml is not usable (${packError}); fix pack.yaml by hand and restart hubd`);
+      const disk = await readDisk();
+      if (!disk) throw new HubError("not_found", "this hub has no pack yet");
+      o.check?.(disk);
+      const { next, out } = await fn(structuredClone(disk));
+      if (!next) return { pack: disk, out, changed: false }; // nothing to change: no write, no revision
+      const written = await writePack(opts.dataDir, next, { expectRevision: disk.revision });
+      curPack = written;
+      reg = packToRegistry(written, cwd);
+      regenNow(written);
+      notify();
+      return { pack: written, out, changed: true };
+    });
+    tail = run.catch(() => {});
+    return run;
+  }
+
+  /**
+   * THE retire implementation. Under the pack queue: precondition, then hand every open item (assignee or claim) of the wolf to `to`
+   * (default the reserved assignee `owner`) through the work writer, THEN set status retired with one pack write (the commit point). A
+   * failure midway leaves the pack unchanged and the wolf active; a retry is safe (already handed-over items are no longer the wolf's).
+   * Retiring a retired wolf changes nothing.
+   */
+  async function retireWolf(name: string, o: { to?: string; by?: string; check?: (cur: PackFile) => void } = {}): Promise<{ pack: PackFile; reassigned: string[]; released: string[]; changed: boolean }> {
+    const to = o.to ?? OWNER_ASSIGNEE;
+    const r = await mutatePack(async (cur) => {
+      const w = cur.wolves[name];
+      if (!w) throw new HubError("not_found", `wolf ${name} not found`);
+      if (w.status === "retired") return { next: undefined, out: { reassigned: [] as string[], released: [] as string[] } };
+      if (to === name) throw bad("a wolf cannot hand its work to itself");
+      if (to !== OWNER_ASSIGNEE && cur.wolves[to]?.status !== "active") throw bad(`reassignTo must be "${OWNER_ASSIGNEE}" or an active wolf, not ${JSON.stringify(to).slice(0, 60)}`);
+      let moved: { reassigned: string[]; released: string[] };
+      try {
+        moved = await opts.handOff(name, to, o.by);
+      } catch (e) {
+        const detail = e instanceof HubError ? e.message : "internal error";
+        throw new HubError("engine_error", `wolf ${name} is not retired: handing over its work failed (${detail}); retrying retire is safe`);
+      }
+      return { next: { ...cur, wolves: { ...cur.wolves, [name]: { ...w, status: "retired" as const } } }, out: moved };
+    }, { check: o.check });
+    return { pack: r.pack, ...r.out, changed: r.changed };
+  }
+
   return {
     async applyHello(hostId, wolves) {
       if (!HOST_NAME.test(hostId)) throw bad("invalid host name");
@@ -492,9 +520,9 @@ export function createRegistry(opts: RegistryOptions): Registry {
         if (w && w.host === hostId) { delete w.host; reportedFlags.delete(name); }
       }, true),
     kbFlags: (name) => reportedFlags.get(name) ?? { librarian: false, kbReadable: false },
-    list: (c) => (syncFromDisk(), items(c).map((x) => strip2(c, x))),
+    wolvesView,
+    list: (c) => (c === "wolves" ? wolvesView() : items(c).map((x) => strip2(c, x))),
     get(c, name) {
-      syncFromDisk();
       const x = find(c, name);
       if (!x) throw notFound(c, name);
       return strip2(c, x);
@@ -577,43 +605,16 @@ export function createRegistry(opts: RegistryOptions): Registry {
         list.splice(i, 1);
         return name;
       }),
+    retireWolf,
     async retire(name) {
-      const wolf = await mutate((d) => {
-        const w = d.wolves.find((x) => x.name === name);
-        if (!w) throw notFound("wolves", name);
-        w.status = "retired";
-        return structuredClone(w);
-      });
-      // Safe to repeat: a retry after a partial failure releases whatever is still held.
-      let released: string[];
-      try {
-        released = await opts.releaseClaims(name);
-      } catch (e) {
-        const detail = e instanceof HubError ? e.message : "internal error";
-        throw new HubError("engine_error", `wolf ${name} is retired but its claims were not all released (${detail}); retrying retire is safe`);
-      }
-      return { wolf, released };
+      const r = await retireWolf(name);
+      const wolf = (reg.wolves.find((w) => w.name === name) ?? { name, domains: [], tools: [], status: "retired" }) as unknown;
+      return { wolf, released: r.released };
     },
-    isRetired: (name) => (syncFromDisk(), reg.wolves.find((w) => w.name === name)?.status === "retired"),
-    mutatePack(fn, o = {}) {
-      const run = tail.then(async () => {
-        if (packError) throw new HubError("engine_error", `pack.yaml is not usable (${packError}); fix pack.yaml by hand and restart hubd`);
-        const disk = await readDisk();
-        if (!disk) throw new HubError("not_found", "this hub has no pack yet");
-        o.check?.(disk);
-        const { next, out } = fn(structuredClone(disk));
-        const written = await writePack(opts.dataDir, next, { expectRevision: disk.revision });
-        curPack = written;
-        reg = packToRegistry(written, cwd);
-        seenStat = statKey();
-        regenNow(written);
-        notify();
-        return { pack: written, out };
-      });
-      tail = run.catch(() => {});
-      return run;
-    },
+    isRetired: (name) => (reg.wolves.find((w) => w.name === name)?.status === "retired"),
+    mutatePack,
     readPack: () => tail.then(() => readDisk()),
+    heldItems: (wolf) => opts.heldBy?.(wolf) ?? [],
     onChange(l) {
       changeListeners.add(l);
       return () => void changeListeners.delete(l);
@@ -640,4 +641,36 @@ export function releaseWolfClaims(roots: KbRoots, wolf: string, unclaim: typeof 
     }
   }
   return released;
+}
+
+/**
+ * Retire hand-over, run INSIDE the hub work writer queue. LOCK ORDER: pack queue (registry.mutatePack) first, then the work writer queue
+ * (this runs in `writeWork`); nothing takes them in the other order, so they cannot deadlock.
+ *  - every claim the wolf holds is released (work.unbound), including claims on completed or graduated items, so a retired wolf holds
+ *    nothing and DELETE cannot wedge on a finished item;
+ *  - every OPEN item assigned to the wolf goes to `to` (the reserved assignee `owner` by default; work.assigned). Finished items keep their assignee.
+ * Both steps use one actor, `by`: the operator who called retire (`system` when none). An item that fails aborts with an engine_error
+ * naming it; items already handed over stay handed over and a retry skips them.
+ */
+export function handOffWolfWork(roots: KbRoots, wolf: string, to: string, by = "system"): { reassigned: string[]; released: string[] } {
+  const mine = [...loadWorkState(roots).values()].filter((i) => i.assignee === wolf || i.boundBy === wolf);
+  const reassigned: string[] = [];
+  const released: string[] = [];
+  for (const item of mine) {
+    const id = item.id as string;
+    const open = !item.graduated && !isCompleteStage(String(item.stage));
+    try {
+      if (item.boundBy === wolf) {
+        unclaimItem(roots, id, { id: by, kind: "operator" });
+        released.push(id);
+      }
+      if (open && item.assignee === wolf) {
+        applyPatchOps(roots, id, [{ op: "assign", to }], { knownWolf: () => {} });
+        reassigned.push(id);
+      }
+    } catch (e) {
+      throw new HubError("engine_error", `${id}: ${e instanceof HubError ? e.message : (e as Error).message}`);
+    }
+  }
+  return { reassigned, released };
 }

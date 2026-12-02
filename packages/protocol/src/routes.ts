@@ -610,10 +610,6 @@ export const ROUTES = {
   hubKbRebuildList: { scope: "hub", method: "GET", path: "/v1/admin/kb/rebuild/plans", response: { kind: "json", schema: RebuildListResponseSchema }, status: [200], error: err },
   hubKbChanges: { scope: "hub", method: "GET", path: "/v1/kb/domains/:domain/changes", response: { kind: "json", schema: KbChangesResponseSchema }, status: [200], error: err },
   /**
-   * The hub's settings (read-only): `prompts` (every engine prompt hubd's KB sweep uses, `{id, group, label, text}`, raw text), `config`
-   * (hubd's effective config; credentials come back as `{set: true}`, never the value) and `version`. Console/browser tokens only (a worker token gets 403).
-   */
-  /**
    * The pack (work-wolfpack-x05JWsM, F5-4; decisions/0004-pack-etag-and-cwd.md). GET answers `{revision, pack}` with `ETag: <epoch>.<revision>` (If-None-Match gives 304).
    * PUT replaces the pack (`{pack}`), PATCH applies an RFC 7396 merge patch (`{patch}`; `revision` is not patchable). Both need `If-Match` (428
    * `precondition_required` without it, 409 `conflict` with `details.etag` when stale) and bump the revision exactly once. The body is validated
@@ -622,6 +618,21 @@ export const ROUTES = {
   hubGetPack: { scope: "hub", method: "GET", path: "/v1/pack", response: { kind: "json", schema: z.object({ revision: z.number(), pack: z.record(z.string(), z.unknown()) }) }, status: [200, 304], error: err },
   hubPutPack: { scope: "hub", method: "PUT", path: "/v1/pack", body: z.object({ pack: z.record(z.string(), z.unknown()) }), response: { kind: "json", schema: z.object({ revision: z.number(), pack: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
   hubPatchPack: { scope: "hub", method: "PATCH", path: "/v1/pack", body: z.object({ patch: z.record(z.string(), z.unknown()) }), response: { kind: "json", schema: z.object({ revision: z.number(), pack: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
+  /**
+   * Machines and wolves of the pack (F5-4). Every write here is a pack write: one revision, `ETag` on the reply, `If-Match` required, POST /v1/wolves included (428/409 as for
+   * /v1/pack), console token only. `hubListMachines`: the declared machines plus `link` (online|offline|unknown). `hubPatchMachine`: roles, channel, address,
+   * notes (null deletes a key). `hubGetWolf` / `hubCreateWolf` / `hubPatchWolf` (merge patch; `status` goes through retire; a `cwd` or
+   * `workspace` field is 400, it belongs in the machine's local.yaml) / `hubDeleteWolf` (409 unless retired and holding nothing) / `hubRetireWolf` (hands
+   * the wolf's open items to `reassignTo`, default the reserved assignee `owner`, and sets retired in ONE revision; a failure leaves the wolf active; retiring a
+   * retired wolf changes nothing). `GET /v1/wolves` (`listWolves`) is the one hub wolf list and `/v1/registry/wolves` reads the same pack state.
+   */
+  hubListMachines: { scope: "hub", method: "GET", path: "/v1/machines", response: { kind: "json", schema: z.object({ revision: z.number(), machines: z.array(z.record(z.string(), z.unknown())) }) }, status: [200], error: err },
+  hubPatchMachine: { scope: "hub", method: "PATCH", path: "/v1/machines/:id", body: z.record(z.string(), z.unknown()), response: { kind: "json", schema: z.object({ revision: z.number(), machine: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
+  hubGetWolf: { scope: "hub", method: "GET", path: "/v1/wolves/:name", response: { kind: "json", schema: z.object({ revision: z.number(), wolf: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
+  hubCreateWolf: { scope: "hub", method: "POST", path: "/v1/wolves", body: z.record(z.string(), z.unknown()), response: { kind: "json", schema: z.object({ revision: z.number(), wolf: z.record(z.string(), z.unknown()) }) }, status: [201], error: err },
+  hubPatchWolf: { scope: "hub", method: "PATCH", path: "/v1/wolves/:name", body: z.record(z.string(), z.unknown()), response: { kind: "json", schema: z.object({ revision: z.number(), wolf: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
+  hubDeleteWolf: { scope: "hub", method: "DELETE", path: "/v1/wolves/:name", response: { kind: "json", schema: z.object({ revision: z.number(), deleted: z.string() }) }, status: [200], error: err },
+  hubRetireWolf: { scope: "hub", method: "POST", path: "/v1/wolves/:name/retire", body: z.object({ reassignTo: z.string().optional() }), response: { kind: "json", schema: z.object({ revision: z.number(), wolf: z.record(z.string(), z.unknown()), reassigned: z.array(z.string()), released: z.array(z.string()) }) }, status: [200], error: err },
   /** The pack inventory (work-wolfpack-ZproKxi): every reporting service with its version, channel and age. Console/browser tokens only. */
   hubInventory: { scope: "hub", method: "GET", path: "/v1/inventory", response: { kind: "json", schema: z.object({ entries: z.array(InventoryEntrySchema.extend({ ageS: z.number() })), hubMachine: z.string() }) }, status: [200], error: err },
   /** A console's heartbeat `{entry}` (kind console only, body <= 4 KB). The row is bound to the token that wrote it (403 for another token). */
@@ -632,6 +643,12 @@ export const ROUTES = {
   hubMachineKeys: { scope: "hub", method: "GET", path: "/v1/machines/keys", response: { kind: "json", schema: z.object({ keys: z.record(z.string(), z.object({ pubkey: z.string(), fingerprint: z.string(), changed: z.boolean() })) }) }, status: [200], error: err },
   /** Accept a machine's changed key (clears the key-change flag). The body names the fingerprint being accepted: 409 when it is not the current one, 404 when the host never sent a key. */
   hubMachineKeyAck: { scope: "hub", method: "POST", path: "/v1/machines/:id/key/ack", body: MachineKeyAckBodySchema, response: { kind: "json", schema: z.object({ ok: z.literal(true) }) }, status: [200, 404, 409], error: err },
+  hubGetMachine: { scope: "hub", method: "GET", path: "/v1/machines/:id", response: { kind: "json", schema: z.object({ revision: z.number(), etag: z.string(), machine: z.record(z.string(), z.unknown()) }) }, status: [200], error: err }, // declared AFTER /v1/machines/keys so the static route wins
+
+  /**
+   * The hub's settings (read-only): `prompts` (every engine prompt hubd's KB sweep uses, `{id, group, label, text}`, raw text), `config`
+   * (hubd's effective config; credentials come back as `{set: true}`, never the value) and `version`. Console/browser tokens only (a worker token gets 403).
+   */
   hubSettings: { scope: "hub", method: "GET", path: "/v1/settings", response: { kind: "json", schema: HubSettingsSchema }, status: [200], error: err },
   /**
    * The KB graph built from the hub's own read-only KB copy, limited to the domains the caller may read (console/browser tokens: all; a worker

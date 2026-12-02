@@ -77,11 +77,13 @@ import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import { createKbRevisions, type KbRetention } from "./kb-revisions.js";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
-import { createRegistry, releaseWolfClaims, type Collection, type RegistrySeed } from "./registry.js";
+import { createRegistry, handOffWolfWork, type Collection, type RegistrySeed } from "./registry.js";
 import { createPackRoutes, type PackReply } from "./pack-routes.js";
+import { createLiveState } from "./live-state.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
+import { OWNER_ASSIGNEE } from "@wolfpack/protocol";
 import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, INVENTORY_MAX_ENTRIES, INVENTORY_REPORT_MAX_BYTES, InventoryReportBodySchema, LINK_PATH, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
 import { createInventory, type Inventory } from "./inventory.js";
@@ -439,20 +441,21 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const writeWork = writer.write;
   const workIdempotency = new WorkIdempotency(join(opts.dataDir, "link", "work-idempotency.jsonl"), { now: opts.now, keepMs: opts.idempotencyKeepMs });
   let registry: ReturnType<typeof createRegistry>;
-  const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, onRecordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
+  const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, onRecordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
   try {
     registry = createRegistry({
       dataDir: opts.dataDir,
       seed: opts.registrySeed,
       pack: { id: packId, name: packId, owner: OWNER },
       heldBy: (wolf) => [...loadWorkState(roots).values()].filter((i) => i.boundBy === wolf).map((i) => i.id as string),
-      releaseClaims: (wolf) => writeWork({ id: "system", kind: "system" }, () => releaseWolfClaims(roots, wolf)),
+      handOff: (wolf, to, by) => writeWork(by ? { id: by, kind: "operator" } : { id: "system", kind: "system" }, () => handOffWolfWork(roots, wolf, to, by)),
     });
   } catch (e) {
     writerLock.release();
     throw e;
   }
-  const packRoutes = createPackRoutes(registry, opts.dataDir);
+  const liveState = createLiveState({ presence: (host) => link.presence(host) }); // the only liveness the machine and wolf routes read (F5-5 replaces its body)
+  const packRoutes = createPackRoutes(registry, opts.dataDir, liveState);
   await registry.idle(); // the one-shot registry.json import / seed into pack.yaml, and the generated domains.yaml, are done before serving
   let server!: Server;
   let port = 0;
@@ -914,11 +917,44 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (m.name === "hubPutPack") return sendPack(req, res, await packRoutes.put(body?.pack, ifMatch));
           return sendPack(req, res, await packRoutes.patch(body?.patch, ifMatch));
         }
+        case "hubListMachines": {
+          deviceCaller(identity);
+          return sendPack(req, res, await packRoutes.listMachines());
+        }
+        case "hubGetMachine": {
+          deviceCaller(identity);
+          return sendPack(req, res, await packRoutes.getMachine(params.id!));
+        }
+        case "hubPatchMachine": {
+          packWriter(req, identity);
+          return sendPack(req, res, await packRoutes.patchMachine(params.id!, await readBody(req), ifMatchOf(req.headers["if-match"])));
+        }
+        case "hubGetWolf": {
+          deviceCaller(identity);
+          return sendPack(req, res, await packRoutes.getWolf(params.name!));
+        }
+        case "hubCreateWolf": {
+          packWriter(req, identity);
+          return sendPack(req, res, await packRoutes.createWolf(await readBody(req), ifMatchOf(req.headers["if-match"])));
+        }
+        case "hubPatchWolf": {
+          packWriter(req, identity);
+          return sendPack(req, res, await packRoutes.patchWolf(params.name!, await readBody(req), ifMatchOf(req.headers["if-match"])));
+        }
+        case "hubDeleteWolf": {
+          packWriter(req, identity);
+          return sendPack(req, res, await packRoutes.deleteWolf(params.name!, ifMatchOf(req.headers["if-match"])));
+        }
+        case "hubRetireWolf": {
+          const by = packWriter(req, identity).id;
+          // An empty body (no Content-Length, 0, or an empty chunked body) reads as {}: readBody does that for any empty text.
+          return sendPack(req, res, await packRoutes.retireWolf(params.name!, await readBody(req), ifMatchOf(req.headers["if-match"]), by));
+        }
         case "listWolves":
           // The pack's wolf list from the registry: online when the owning host's link is online (asleep/offline hosts show offline; the relay names the state).
           // A worker token sees only its own host's wolves (it must not enumerate other hosts).
-          return send(res, 200, { wolves: (registry.list("wolves") as { name: string; host?: string; status?: string }[]).filter((w) => w.status !== "retired" && (!identity || identity.kind !== "worker" || w.host === identity.hostId)).map((w) => {
-            const online = !!w.host && link.presence(w.host) === "online";
+          return send(res, 200, { wolves: (registry.wolvesView() as { name: string; host?: string; status?: string }[]).filter((w) => w.status !== "retired" && (!identity || identity.kind !== "worker" || w.host === identity.hostId)).map((w) => {
+            const online = liveState.wolfState(w.host, w.name) === "online";
             const f: { librarian: boolean; kbReadable: boolean; color?: string } = online ? registry.kbFlags(w.name) : { librarian: false, kbReadable: false }; // flags only from a live link: an offline host claims nothing
             return { id: w.name, name: w.name, host: w.host ?? "", status: online ? "online" : "offline", librarian: f.librarian, kbReadable: f.kbReadable, ...(f.color && (THREAD_COLOR_KEYS as readonly string[]).includes(f.color) ? { color: f.color } : {}) }; // an unknown key is dropped: the client schema is an enum and one bad value would fail the whole roster
           }) });

@@ -14,6 +14,8 @@ describe("toExit", () => {
     expect(toExit(new V1ClientError("machine_offline", "down")).exitCode).toBe(8);
     expect(toExit(new V1ClientError("not_found", "nope")).exitCode).toBe(3);
     expect(toExit(new V1ClientError("unauthenticated", "who")).exitCode).toBe(4);
+    expect(toExit(new CliError("not_ready", "later")).exitCode).toBe(6);
+    expect(toExit(new CliError("gate_required", "approve")).exitCode).toBe(7);
   });
   it("sends unknown codes and plain errors to 1, usage errors to 2, CliError overrides", () => {
     expect(toExit(new V1ClientError("server_error", "boom")).exitCode).toBe(1);

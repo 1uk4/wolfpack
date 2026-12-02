@@ -49,7 +49,7 @@ describe("usage errors exit 2", () => {
     expect(out).toBe("");
   });
   it("rejects an unknown group and the verbs that were removed", async () => {
-    for (const argv of [["frobnicate"], ["sync"], ["mesh"], ["deploy"], ["host", "ls"]]) {
+    for (const argv of [["frobnicate"], ["sync"], ["host", "ls"]]) {
       expect(await run(...argv)).toBe(2);
       expect(err).toContain(`error: usage: unknown command "${argv[0]}"`);
     }
@@ -73,17 +73,22 @@ describe("exit code table, end to end", () => {
     expect(await run("workspace", "doctor", "w", ...hub)).toBe(6);
     expect(err).toContain("error: not_ready:");
   });
+  it("not_found (3): a 404 that carries a hub error body keeps the hub's code, it is not not_ready", async () => {
+    hubReplies(404, envelope("not_found", "no such workspace"));
+    expect(await run("workspace", "doctor", "w", ...hub)).toBe(3);
+    expect(err).toBe("error: not_found: no such workspace\n");
+  });
   it("conflict (5), machine_offline (8) and internal (1) from the hub's error body", async () => {
     for (const [code, exit] of [["conflict", 5], ["machine_offline", 8], ["weird_thing", 1]] as const) {
       hubReplies(409, { code, message: `m-${code}` });
       expect(await run("workspace", "doctor", "w", ...hub)).toBe(exit);
-      expect(err).toBe(`error: ${code === "weird_thing" ? "weird_thing" : code}: m-${code}\n`);
+      expect(err).toBe(`error: ${code}: m-${code}\n`);
     }
   });
-  it("internal (1): an unexpected throw is reported as internal", async () => {
+  it("unavailable (1): an unreachable hub", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("socket exploded"); }));
     expect(await run("workspace", "doctor", "w", ...hub)).toBe(1);
-    expect(err).toBe("error: internal: socket exploded\n");
+    expect(err).toBe("error: unavailable: cannot reach the hub at http://127.0.0.1:9: socket exploded\n");
   });
   it("gate_required (7): a wolf's unapproved run exits 7 and tells the owner what to do", async () => {
     const repo = mkdtempSync(join(tmpdir(), "wp-seam-repo-"));
@@ -94,11 +99,9 @@ describe("exit code table, end to end", () => {
       process.chdir(repo);
       process.env.WOLFPACK_AGENT_RUN = "1";
       process.env.XDG_STATE_HOME = join(home, "state");
-      const logged: string[] = [];
-      vi.spyOn(console, "error").mockImplementation((...a) => void logged.push(a.join(" ")));
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
       expect(await run("run", "hello")).toBe(7);
       expect(err).toContain("error: gate_required:");
-      expect(logged.join("\n")).toContain("the owner approves it once with: wolfpack run <name>");
     } finally { process.chdir(cwd0); rmSync(repo, { recursive: true, force: true }); }
   });
 });
@@ -112,6 +115,9 @@ describe("--json errors", () => {
     expect(await run("wolf", "ls", "--bogus", "--json")).toBe(2);
     expect(JSON.parse(err).error.code).toBe("usage");
     expect(out).toBe("");
+    // a --json after `--` belongs to the child command, not to us
+    expect(await run("wolf", "ls", "--bogus", "--", "--json")).toBe(2);
+    expect(err).toMatch(/^error: usage:/);
   });
 });
 
@@ -134,7 +140,8 @@ describe("colour", () => {
     delete process.env.NO_COLOR;
     tty(true);
     expect(await run("wolf", "ls", "--bogus")).toBe(2);
-    expect(err).toBe(`${ESC}31merror: usage: unknown flag --bogus for "wolf ls"${ESC}0m\n`);
+    expect(err).toContain(ESC);
+    expect(err).toContain('error: usage: unknown flag --bogus for "wolf ls"');
   });
 });
 

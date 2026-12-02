@@ -20,6 +20,11 @@ const usageError = (argv: string[], table = fixture) => {
 };
 
 describe("cli parser", () => {
+  it("rejects an empty --flag= value, and an unknown verb's list has no 'undefined'", () => {
+    expect(usageError(["alpha", "go", "x", "--since="])).toContain("--since needs a value");
+    const msg = usageError(["demo2", "nope"], [...fixture, { group: "demo2", verb: "a", summary: "a", args: [], flags: [], run: noop }, { group: "demo2", summary: "bare", args: [], flags: [], run: noop }]);
+    expect(msg).not.toContain("undefined");
+  });
   it("rejects an unknown flag instead of dropping it", () => {
     expect(usageError(["alpha", "go", "x", "--dry-runn"])).toContain("--dry-runn");
     // against the real table: a mistyped dry-run on a real verb

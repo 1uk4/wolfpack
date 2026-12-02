@@ -24,7 +24,8 @@ export async function main(argv: string[], io: MainIo = realIo): Promise<number>
     return typeof code === "number" ? code : 0;
   } catch (err) {
     const { code, message, exitCode } = toExit(err);
-    if (argv.includes("--json")) io.err(JSON.stringify({ error: { code, message } }) + "\n");
+    const dd = argv.indexOf("--");
+    if ((dd < 0 ? argv : argv.slice(0, dd)).includes("--json")) io.err(JSON.stringify({ error: { code, message } }) + "\n");
     else io.err(c.red(`error: ${code}: ${message}`) + "\n");
     return exitCode;
   }

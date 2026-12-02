@@ -44,7 +44,7 @@ export function parse(argv: string[], commands: Command[] = COMMANDS): Parsed {
     const verb = tail[0];
     if (verb === undefined || verb === "--help" || verb === "-h") return { kind: "help", group };
     command = inGroup.find((c) => c.verb === verb);
-    if (!command) throw new UsageError(`unknown verb "${verb}" for "${group}" (one of: ${inGroup.flatMap((c) => c.passthroughVerbs ?? [c.verb]).join(", ")})`);
+    if (!command) throw new UsageError(`unknown verb "${verb}" for "${group}" (one of: ${inGroup.flatMap((c) => c.passthroughVerbs ?? [c.verb]).filter((v): v is string => v !== undefined).join(", ")})`);
     rest = tail.slice(1);
   }
 
@@ -74,7 +74,10 @@ export function parse(argv: string[], commands: Command[] = COMMANDS): Parsed {
       continue;
     }
     let value: string;
-    if (eq > 0) value = tok.slice(eq + 1);
+    if (eq > 0) {
+      value = tok.slice(eq + 1);
+      if (value === "") throw new UsageError(`flag --${spec.name} needs a value`);
+    }
     else {
       const next = rest[i + 1];
       if (next === undefined || next.startsWith("--")) throw new UsageError(`flag --${spec.name} needs a value`);

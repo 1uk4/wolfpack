@@ -82,6 +82,8 @@ const csv = (v: unknown) => (typeof v === "string" ? v.split(",").map((x) => x.t
 const machineArg: ArgSpec = { name: "machine" };
 const code = (c: number) => (c === 0 ? undefined : c);
 const legacyArgv: ArgSpec[] = [];
+const sdk = async () => { const m = await import("../commands/sdk-groups.js"); return { ...m, deps: m.realSdkDeps }; };
+const io = (ctx: Ctx, flags: Flags) => ({ json: ctx.json || flags.json === true, yes: ctx.yes || flags.yes === true });
 
 const configuredPublishRef = async (): Promise<string> => {
   const { loadConfig } = await import("../config.js");
@@ -92,59 +94,43 @@ const configuredPublishRef = async (): Promise<string> => {
 
 export const COMMANDS: Command[] = [
   { group: "pack", verb: "init", summary: "First-time setup (hub + librarian + pack models)", args: [], flags: [], run: async ({ flags }) => { await (await import("../commands/setup.js")).setupCmd({ yes: b(flags.yes) }); } },
+  { group: "pack", verb: "show", summary: "Show the pack document and its revision", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.packShow(g.deps(ctx), io(ctx, flags)); } },
   {
-    group: "pack", verb: "apply", summary: "Deploy a wolf to its machine (bundle); --all applies every wolf",
-    args: [{ name: "wolf" }, machineArg],
-    flags: [
-      { name: "all", type: "boolean", summary: "Apply every wolf on every machine" },
-      { name: "release", type: "string", summary: "wolfd release tarball (or $WOLFD_RELEASE)" },
-      { name: "reset-kb-base", type: "boolean", summary: "Rewrite a local wolf's KB_BASE from config" },
-    ],
-    run: async ({ args, flags }) => {
-      await (await import("../commands/wolf-sync.js")).wolfSync(args[0], {
-        host: args[1], all: b(flags.all), resetKbBase: b(flags["reset-kb-base"]), release: s(flags.release),
-      });
-    },
-  },
-  {
-    group: "pack", verb: "edit", summary: "Edit the pack's models",
+    group: "pack", verb: "edit", summary: "Change pack settings (pack.patch)",
     args: [], flags: [{ name: "set", type: "list", summary: "key=value, repeatable (models.fast.model=<id>)" }],
-    run: async ({ flags }) => { const set = flags.set as string[] | undefined; await (await import("../commands/wolf-config.js")).wolfConfig(undefined, { set: set?.length ? set : undefined }); },
+    run: async ({ ctx, flags }) => { const g = await sdk(); await g.packEdit(g.deps(ctx), io(ctx, flags), flags.set as string[] | undefined); },
   },
   {
-    group: "wolf", verb: "add", summary: "Create a new wolf (interactive wizard)",
-    args: [{ name: "name", required: true }, machineArg],
-    flags: [
-      { name: "role", type: "string" },
-      { name: "kind", type: "string", summary: "worker (local) | assistant (24/7 VPS)" },
-      { name: "domains", type: "string", summary: "Subscribe to these domains, comma separated" },
-      { name: "ext", type: "string", summary: "Attach these extensions, comma separated" },
-    ],
-    run: async ({ args, flags, ctx }) => {
-      // `--profile` is the global CLI profile now. The old wolf-kind values are no longer accepted there.
+    group: "pack", verb: "apply", summary: "Replace the pack with the document in a file (pack.put); the hub hands it to the machines",
+    args: [], flags: [{ name: "file", type: "string", summary: "Pack document, YAML or JSON" }],
+    run: async ({ ctx, flags }) => { const g = await sdk(); await g.packApply(g.deps(ctx), io(ctx, flags), s(flags.file)); },
+  },
+  {
+    group: "wolf", verb: "add", summary: "Create a wolf on a machine (wolves.create)",
+    args: [{ name: "name", required: true }, { name: "machine", required: true }], flags: [],
+    run: async ({ ctx, flags, args }) => {
+      // `--profile` is the global CLI profile; the old wolf-kind values are not accepted there.
       if (ctx.profile === "worker" || ctx.profile === "assistant") {
         const { UsageError } = await import("./parse.js");
-        throw new UsageError(`--profile is the CLI profile; use --kind ${ctx.profile} to set the wolf kind`);
+        throw new UsageError("--profile is the CLI profile, not the wolf kind");
       }
-      await (await import("../commands/wolf-add.js")).wolfAdd(args[0]!, {
-        host: args[1], role: s(flags.role), kind: s(flags.kind), yes: b(flags.yes),
-        extensions: csv(flags.ext), domains: csv(flags.domains),
-      });
+      const g = await sdk(); await g.wolfAdd(g.deps(ctx), io(ctx, flags), args[0]!, args[1]);
     },
   },
-  { group: "wolf", verb: "ls", summary: "Show all wolves grouped by machine", args: [], flags: [], run: async ({ flags }) => { await (await import("../commands/wolf-list.js")).wolfList({ json: b(flags.json) }); } },
-  { group: "wolf", verb: "status", summary: "Wolf health and service state", args: [{ name: "wolf", required: true }, machineArg], flags: [], run: async ({ args }) => { await (await import("../commands/wolf-status.js")).wolfStatus(args[0]!, { host: args[1] }); } },
+  { group: "wolf", verb: "ls", summary: "List wolves (wolves.list)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.wolfLs(g.deps(ctx), io(ctx, flags)); } },
+  { group: "wolf", verb: "status", summary: "Wolf state (online, offline, busy)", args: [{ name: "wolf", required: true }, machineArg], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfStatus(g.deps(ctx), io(ctx, flags), args[0]!, args[1]); } },
+  { group: "wolf", verb: "restart", summary: "Restart a wolf service (wolves.restart)", args: [{ name: "wolf", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfRestart(g.deps(ctx), io(ctx, flags), args[0]!); } },
+  { group: "wolf", verb: "retire", summary: "Retire a wolf (wolves.retire)", args: [{ name: "wolf", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfRetire(g.deps(ctx), io(ctx, flags), args[0]!); } },
+  { group: "wolf", verb: "models", summary: "Model per tier for a wolf (wolves.get)", args: [{ name: "wolf", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfModels(g.deps(ctx), io(ctx, flags), args[0]!); } },
   {
-    group: "wolf", verb: "logs", summary: "View wolf logs", args: [{ name: "wolf", required: true }, machineArg],
-    flags: [{ name: "follow", type: "boolean", short: "f", summary: "Stream logs in real time" }, { name: "lines", type: "number", summary: "Number of log lines (default 100)" }],
-    run: async ({ args, flags }) => { await (await import("../commands/wolf-logs.js")).wolfLogs(args[0]!, { host: args[1], follow: b(flags.follow), lines: n(flags.lines) }); },
+    group: "wolf", verb: "set", summary: "Change wolf settings (wolves.update)",
+    args: [{ name: "wolf", required: true }], flags: [{ name: "set", type: "list", summary: "key=value, repeatable (models.fast.model=<id>)" }],
+    run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfSet(g.deps(ctx), io(ctx, flags), args[0]!, flags.set as string[] | undefined); },
   },
-  { group: "wolf", verb: "restart", summary: "Restart a wolf service", args: [{ name: "wolf", required: true }, machineArg], flags: [], run: async ({ args }) => { await (await import("../commands/wolf-restart.js")).wolfRestart(args[0]!, { host: args[1] }); } },
-  { group: "wolf", verb: "models", summary: "Resolved model per use (tier, model, thinking, source)", args: [{ name: "wolf" }, machineArg], flags: [], run: async ({ args, flags }) => { await (await import("../commands/wolf-models.js")).wolfModels(args[0], { host: args[1], json: b(flags.json) }); } },
   {
-    group: "wolf", verb: "set", summary: "Configure a wolf (domains, extensions, models)",
-    args: [{ name: "wolf", required: true }, machineArg], flags: [{ name: "set", type: "list", summary: "key=value, repeatable (models.fast.model=<id>)" }],
-    run: async ({ args, flags }) => { const set = flags.set as string[] | undefined; await (await import("../commands/wolf-config.js")).wolfConfig(args[0], { host: args[1], set: set?.length ? set : undefined }); },
+    group: "wolf", verb: "prompt", summary: "List a wolf's prompts, or replace one from a file (wolves.listPrompts, putPrompts)",
+    args: [{ name: "wolf", required: true }], flags: [{ name: "put", type: "boolean", summary: "Replace the prompt" }, { name: "file", type: "string", summary: "Prompt text file (with --put)" }],
+    run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfPrompt(g.deps(ctx), io(ctx, flags), args[0]!, { put: b(flags.put) ? "1" : undefined, file: s(flags.file) }); },
   },
   {
     group: "usage", summary: "Model calls, tokens and cost; `usage context|ingest|install-schedule|uninstall-schedule` for the sub-reports",
@@ -156,10 +142,20 @@ export const COMMANDS: Command[] = [
     ],
     run: async ({ args, flags }) => { await (await import("../commands/usage.js")).usageCmd(args[0], { since: s(flags.since), by: s(flags.by), json: b(flags.json), noIngest: b(flags["no-ingest"]) }); },
   },
-  { group: "work", verb: "doctor", summary: "Read-only work-item hygiene check", args: [], flags: [{ name: "domain", type: "string" }], run: async ({ flags }) => { await (await import("../commands/work-doctor.js")).workDoctor({ domain: s(flags.domain), json: b(flags.json) }); } },
-  { group: "work", verb: "backfill-feature-stages", summary: "Move features whose tasks all shipped to shipped", args: [], flags: [{ name: "dry-run", type: "boolean" }, { name: "domain", type: "string" }], run: async ({ flags }) => { await (await import("../commands/work-backfill.js")).workBackfillFeatureStages({ dryRun: b(flags["dry-run"]), domain: s(flags.domain) }); } },
   { group: "machine", verb: "add", summary: "Interactive VPS setup + agent deploy", args: [{ name: "name", required: true }], flags: [{ name: "ip", type: "string" }, { name: "port", type: "number" }], run: async ({ args, flags }) => { await (await import("../commands/host-add.js")).hostAdd(args[0]!, { ip: s(flags.ip), port: n(flags.port) }); } },
-  { group: "machine", verb: "ls", summary: "Show registered machines", args: [], flags: [], run: async () => { (await import("../commands/host-list.js")).hostList(); } },
+  { group: "machine", verb: "ls", summary: "List machines (machines.list)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.machineLs(g.deps(ctx), io(ctx, flags)); } },
+  { group: "machine", verb: "rm", summary: "Remove a machine (machines.delete)", args: [{ name: "machine", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.machineRm(g.deps(ctx), io(ctx, flags), args[0]!); } },
+  { group: "machine", verb: "key-ack", summary: "Acknowledge a machine's key (machines.ackKey)", args: [{ name: "machine", required: true }, { name: "fingerprint", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.machineKeyAck(g.deps(ctx), io(ctx, flags), args[0]!, args[1]!); } },
+  {
+    group: "machine", verb: "logs", summary: "Tail a service or wolf log on a machine",
+    args: [{ name: "machine", required: true }, { name: "target", required: true }],
+    flags: [{ name: "follow", type: "boolean", short: "f", summary: "Keep streaming" }, { name: "lines", type: "number", summary: "Tail size (default 200)" }],
+    run: async ({ ctx, flags, args }) => {
+      const g = await sdk(); const ac = new AbortController();
+      process.once("SIGINT", () => ac.abort());
+      await g.machineLogs(g.deps(ctx), io(ctx, flags), args[0]!, args[1], { follow: b(flags.follow), lines: n(flags.lines), signal: ac.signal });
+    },
+  },
   { group: "machine", verb: "status", summary: "Machine health + wolf overview", args: [{ name: "name" }], flags: [], run: async ({ args }) => { await (await import("../commands/host-status.js")).hostStatus(args[0]); } },
   { group: "machine", verb: "redeploy", summary: "Re-provision + redeploy (preserves the API key)", args: [{ name: "name" }], flags: [], run: async ({ args }) => { await (await import("../commands/host-redeploy.js")).hostRedeploy(args[0]); } },
   {
@@ -172,18 +168,14 @@ export const COMMANDS: Command[] = [
   { group: "profile", verb: "ls", summary: "List profiles (* marks the default)", args: [], flags: [], run: async ({ ctx }) => { const a = await import("../commands/auth.js"); a.profileLs(await a.realAuthDeps(), ctx.json); } },
   { group: "profile", verb: "use", summary: "Set the default profile", args: [{ name: "name", required: true }], flags: [], run: async ({ args }) => { const a = await import("../commands/auth.js"); a.profileUse(await a.realAuthDeps(), args[0]!); } },
   { group: "profile", verb: "rm", summary: "Remove a profile and its stored token", args: [{ name: "name", required: true }], flags: [], run: async ({ args }) => { const a = await import("../commands/auth.js"); a.profileRm(await a.realAuthDeps(), args[0]!); } },
-  ...(
-    [
-      ["ls", "list", "Declared workspaces + entry counts", []],
-      ["new", "add", "Declare a new workspace", [{ name: "name", required: true }]],
-      ["show", "show", "Workspace metadata", [{ name: "name", required: true }]],
-      ["rm", "rm", "Remove a workspace declaration (guarded)", [{ name: "name", required: true }]],
-    ] as [string, string, string, ArgSpec[]][]
-  ).map(([verb, handlerVerb, summary, args]): Command => ({
-    group: "workspace", verb, summary, args,
-    flags: verb === "new" ? [{ name: "label", type: "string" }, { name: "description", type: "string" }] : [],
-    run: async ({ args: a, flags }) => { await (await import("../commands/domain.js")).domainCmd([handlerVerb, ...a], { label: s(flags.label), description: s(flags.description), yes: b(flags.yes) }); },
-  })),
+  { group: "workspace", verb: "ls", summary: "List workspaces (workspaces.list)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.workspaceLs(g.deps(ctx), io(ctx, flags)); } },
+  { group: "workspace", verb: "show", summary: "Workspace metadata (workspaces.get)", args: [{ name: "name", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.workspaceShow(g.deps(ctx), io(ctx, flags), args[0]!); } },
+  {
+    group: "workspace", verb: "set", summary: "Change workspace settings (workspaces.update)",
+    args: [{ name: "name", required: true }], flags: [{ name: "set", type: "list", summary: "key=value, repeatable" }],
+    run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.workspaceSet(g.deps(ctx), io(ctx, flags), args[0]!, flags.set as string[] | undefined); },
+  },
+  { group: "workspace", verb: "doctor", summary: "Read-only hygiene check, run by the hub (GET /v1/workspaces/:id/doctor)", args: [{ name: "name", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.workspaceDoctor(g.deps(ctx), io(ctx, flags), args[0]!); } },
 
   // Hub kb and memory verbs (07 §3). Contract until F8/F9 land: not_ready (exit 6), no SDK call.
   // `kb rebuild` stays with the legacy passthrough below until F8 replaces it.

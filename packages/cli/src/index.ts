@@ -15,11 +15,6 @@
  */
 
 export { hostAdd } from "./commands/host-add.js";
-export { hostList } from "./commands/host-list.js";
 export { hostStatus } from "./commands/host-status.js";
 export { wolfAdd } from "./commands/wolf-add.js";
-export { wolfList } from "./commands/wolf-list.js";
-export { wolfStatus } from "./commands/wolf-status.js";
-export { wolfLogs } from "./commands/wolf-logs.js";
-export { wolfRestart } from "./commands/wolf-restart.js";
 export { wolfConfig } from "./commands/wolf-config.js";

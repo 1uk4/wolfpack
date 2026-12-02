@@ -23,7 +23,7 @@ describe("cli parser", () => {
   it("rejects an unknown flag instead of dropping it", () => {
     expect(usageError(["alpha", "go", "x", "--dry-runn"])).toContain("--dry-runn");
     // against the real table: a mistyped dry-run on a real verb
-    expect(usageError(["work", "backfill-feature-stages", "--dryrun"], COMMANDS)).toContain("--dryrun");
+    expect(usageError(["pack", "apply", "--dryrun"], COMMANDS)).toContain("--dryrun");
   });
 
   it("rejects a string flag with no value", () => {
@@ -72,7 +72,7 @@ describe("cli parser", () => {
   it("help lists table entries, and no longer advertises the stale ones", () => {
     const top = helpText(COMMANDS);
     expect(top).toContain("deploy");
-    expect(top).toContain("work doctor");
+    expect(top).toContain("workspace doctor");
     const all = COMMANDS.map((c) => helpText(COMMANDS, c.group)).join("\n") + top;
     expect(all).not.toContain("add domain");
     expect(all).not.toContain("--runtime");
@@ -89,22 +89,22 @@ describe("cli parser", () => {
   });
 
   it("wolf add --profile worker is a usage error, not an alias for --kind", async () => {
-    const r = parse(["wolf", "add", "alpha", "--profile", "worker"], COMMANDS);
+    const r = parse(["wolf", "add", "alpha", "ranger", "--profile", "worker"], COMMANDS);
     if (r.kind !== "run") throw new Error("expected run");
     await expect(r.command.run({ ctx: buildCtx(r.flags), args: r.args, flags: r.flags, rest: [] })).rejects.toThrow(UsageError);
   });
 
-  it("wolf add takes --kind and a positional machine, and rejects the deleted flags", () => {
-    const r = parse(["wolf", "add", "alpha", "ranger", "--kind", "assistant"], COMMANDS);
-    expect(r).toMatchObject({ kind: "run", args: ["alpha", "ranger"], flags: { kind: "assistant" } });
-    for (const bad of ["--runtime", "--rotate-key", "--telegram-token", "--telegram-owner", "--host"]) {
+  it("wolf add takes a positional machine and rejects the deleted flags", () => {
+    const r = parse(["wolf", "add", "alpha", "ranger"], COMMANDS);
+    expect(r).toMatchObject({ kind: "run", args: ["alpha", "ranger"] });
+    for (const bad of ["--kind", "--runtime", "--rotate-key", "--telegram-token", "--telegram-owner", "--host"]) {
       expect(usageError(["wolf", "add", "alpha", bad, "x"], COMMANDS)).toContain(bad);
     }
   });
 
   it("machine verbs take the machine positionally", () => {
     expect(parse(["machine", "status", "ranger"], COMMANDS)).toMatchObject({ kind: "run", args: ["ranger"] });
-    expect(parse(["wolf", "logs", "alpha", "ranger", "-f"], COMMANDS)).toMatchObject({ args: ["alpha", "ranger"], flags: { follow: true } });
+    expect(parse(["machine", "logs", "ranger", "alpha", "-f"], COMMANDS)).toMatchObject({ args: ["ranger", "alpha"], flags: { follow: true } });
   });
 
   it("global flags reach the Ctx", () => {

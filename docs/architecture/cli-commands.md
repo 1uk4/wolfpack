@@ -20,59 +20,60 @@ Generated from `packages/cli/src/cli/table.ts` by `pnpm --filter @wolfpack/cli c
 
 First-time setup (hub + librarian + pack models)
 
-### `pack apply [wolf] [machine]`
+### `pack show`
 
-Deploy a wolf to its machine (bundle); --all applies every wolf
-
-- `--all`: Apply every wolf on every machine
-- `--release <value>`: wolfd release tarball (or $WOLFD_RELEASE)
-- `--reset-kb-base`: Rewrite a local wolf's KB_BASE from config
+Show the pack document and its revision
 
 ### `pack edit`
 
-Edit the pack's models
+Change pack settings (pack.patch)
 
 - `--set <k=v>...`: key=value, repeatable (models.fast.model=<id>)
+
+### `pack apply`
+
+Replace the pack with the document in a file (pack.put); the hub hands it to the machines
+
+- `--file <value>`: Pack document, YAML or JSON
 
 ## wolf
 
-### `wolf add <name> [machine]`
+### `wolf add <name> <machine>`
 
-Create a new wolf (interactive wizard)
-
-- `--role <value>`
-- `--kind <value>`: worker (local) | assistant (24/7 VPS)
-- `--domains <value>`: Subscribe to these domains, comma separated
-- `--ext <value>`: Attach these extensions, comma separated
+Create a wolf on a machine (wolves.create)
 
 ### `wolf ls`
 
-Show all wolves grouped by machine
+List wolves (wolves.list)
 
 ### `wolf status <wolf> [machine]`
 
-Wolf health and service state
+Wolf state (online, offline, busy)
 
-### `wolf logs <wolf> [machine]`
+### `wolf restart <wolf>`
 
-View wolf logs
+Restart a wolf service (wolves.restart)
 
-- `-f, --follow`: Stream logs in real time
-- `--lines <n>`: Number of log lines (default 100)
+### `wolf retire <wolf>`
 
-### `wolf restart <wolf> [machine]`
+Retire a wolf (wolves.retire)
 
-Restart a wolf service
+### `wolf models <wolf>`
 
-### `wolf models [wolf] [machine]`
+Model per tier for a wolf (wolves.get)
 
-Resolved model per use (tier, model, thinking, source)
+### `wolf set <wolf>`
 
-### `wolf set <wolf> [machine]`
-
-Configure a wolf (domains, extensions, models)
+Change wolf settings (wolves.update)
 
 - `--set <k=v>...`: key=value, repeatable (models.fast.model=<id>)
+
+### `wolf prompt <wolf>`
+
+List a wolf's prompts, or replace one from a file (wolves.listPrompts, putPrompts)
+
+- `--put`: Replace the prompt
+- `--file <value>`: Prompt text file (with --put)
 
 ## usage
 
@@ -83,21 +84,6 @@ Model calls, tokens and cost; `usage context|ingest|install-schedule|uninstall-s
 - `--since <value>`: 7d | 30d | 24h | YYYY-MM-DD | all
 - `--by <value>`: wolf | model | billing | source | use | day
 - `--no-ingest`: Read the ledger without ingesting first
-
-## work
-
-### `work doctor`
-
-Read-only work-item hygiene check
-
-- `--domain <value>`
-
-### `work backfill-feature-stages`
-
-Move features whose tasks all shipped to shipped
-
-- `--dry-run`
-- `--domain <value>`
 
 ## machine
 
@@ -110,7 +96,22 @@ Interactive VPS setup + agent deploy
 
 ### `machine ls`
 
-Show registered machines
+List machines (machines.list)
+
+### `machine rm <machine>`
+
+Remove a machine (machines.delete)
+
+### `machine key-ack <machine> <fingerprint>`
+
+Acknowledge a machine's key (machines.ackKey)
+
+### `machine logs <machine> <target>`
+
+Tail a service or wolf log on a machine
+
+- `-f, --follow`: Keep streaming
+- `--lines <n>`: Tail size (default 200)
 
 ### `machine status [name]`
 
@@ -154,22 +155,21 @@ Remove a profile and its stored token
 
 ### `workspace ls`
 
-Declared workspaces + entry counts
-
-### `workspace new <name>`
-
-Declare a new workspace
-
-- `--label <value>`
-- `--description <value>`
+List workspaces (workspaces.list)
 
 ### `workspace show <name>`
 
-Workspace metadata
+Workspace metadata (workspaces.get)
 
-### `workspace rm <name>`
+### `workspace set <name>`
 
-Remove a workspace declaration (guarded)
+Change workspace settings (workspaces.update)
+
+- `--set <k=v>...`: key=value, repeatable
+
+### `workspace doctor <name>`
+
+Read-only hygiene check, run by the hub (GET /v1/workspaces/:id/doctor)
 
 ## kb
 

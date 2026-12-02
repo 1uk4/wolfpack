@@ -1,3 +1,4 @@
+// boundary-allow: the work-link queue file is curate ops-state, not knowledge storage.
 /**
  * work-links — the link-back from graduated work to the KB entries it touched.
  *

@@ -6,12 +6,12 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { EMBED } from "@wolfpack/engine";
 import { runSweepTick } from "./tick.js";
-import { appendLedger } from "./ledger.js";
+import { appendLedger } from "../store/index.js";
 import { defaultSweepWriter } from "./sweep-writer.js";
 import { noteInfraFailure, noteSweepSuccess, readBackoff } from "./backoff.js";
 import { ev, vectorsDir, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
-import { readSections, writeSections, sectionsFile, readSectionIndex } from "./sections.js";
+import { readSections, writeSections, sectionsFile, readSectionIndex } from "../store/index.js";
 
 const reorgCalls = vi.hoisted(() => [] as Array<{ domains?: string[]; embedder?: unknown }>);
 vi.mock("./reorg.js", () => ({

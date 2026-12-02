@@ -13,26 +13,22 @@
  * reachability. See docs/kb-implementation.md §Phase 5.
  */
 import { patchSourceProperties, sourceDiffers, withSourceProperties } from "./source-props.js";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { listDomainDirs, listEntryIds } from "../store/index.js";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseFrontmatter, SWEEP } from "@wolfpack/engine";
 import { type KbEvent, type ParsedContribution, ev, now, contentHash } from "../shared/index.js";
-import { writeIntent, clearIntent, replayIntent, intentDigest, intentWrittenCount } from "./intent.js";
+import { writeIntent, clearIntent, replayIntent, intentDigest, intentWrittenCount } from "../store/index.js";
 import { renderEntry } from "./commit.js";
-import { readLedger, readLedgerAsync, appendLedger, seenHashes, foldRegistry } from "./ledger.js";
+import { readLedger, readLedgerAsync, seenHashes, foldRegistry } from "../store/index.js";
 import { drainInbox, countPending, DEFAULT_LANE, requeueOverflow } from "./intake.js";
-export { requeueOverflow };
 import { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 import { createEmbedder, embedInput, entrySummary, cosine, type Embedder } from "./embed.js";
-import { renderRegistry } from "./registry.js";
-import { anchorIndex, anchorOf, groupOf, oldHubFor } from "./anchors.js";
-import { syncDelivered } from "./groups.js";
+import { anchorIndex, anchorOf, oldHubFor } from "../store/index.js";
 import { type EntryVector } from "./route.js";
 import { placeEntry } from "./section-tree.js";
 import { computeCentroid, type EntryWithVector as EWV } from "./hierarchy.js";
 import { createOracles } from "./oracles.js";
-import { survivorOf } from "./alias.js";
+import { survivorOf } from "../store/index.js";
 import { lookupAlias, applyAliasRoute, aliasClaim, claimHashes } from "./sweep-alias.js";
 import { maxMergeTargetCharsFor, mergeSizeLimit, exemptFromSizeGuard, notifyKeptOversize, shouldRoutePlacement } from "./sweep-size.js";
 import { replaceMisfits, type SplitDueHook } from "./sweep-replace.js";
@@ -40,26 +36,18 @@ import { settleBacklog } from "./sweep-backlog.js";
 import type { TreeRules } from "./tree-rules.js";
 import { engineNamer, type Namer } from "./rebuild.js";
 import { enginePartitioner, fileSplitCache, type Partitioner, type SplitCache } from "./llm-split.js";
-import { splitOneSection } from "./sweep-split.js";
 import { placeUnplaced } from "./sweep-unplaced.js";
 import { stripSectionLines } from "./sweep-strip.js";
 import { ancestorRepairEnabled, repairAncestorsAfterSweep } from "./sweep-ancestors.js";
 import { produceEntry, produceVerbatim, type ProduceEntryInput } from "./produce.js";
 import { type VerbatimResult } from "./produce-verbatim.js";
-import { historyChildIdOf, withDetail, writeHistoryChild } from "./history-child.js";
+import { historyChildIdOf, withDetail, writeHistoryChild } from "../store/index.js";
 import { supersededIds } from "./preserve.js";
-import { withKbLock, KbLockBusy } from "./lock.js";
+import { withKbLock, KbLockBusy } from "../store/index.js";
 import { tryRecoverAndRender, badJournalNote } from "./rebuild-recover.js";
-import {
-  commitEntry,
-  readEntryMarkdown,
-  writeReceipt,
-  markProcessed,
-  gitCommit,
-  quarantine,
-} from "./commit.js";
-import { renderDomainIndex, renderDomainDigest, readDeclaredDomains, describeGateSource, isDeclared } from "./domains.js";
-import { readSections, writeSections, ensureEntryIds, applyPlacedEvents, reconcileEntryIds, sectionIndexOf, membershipOf } from "./sections.js";
+import { readEntryMarkdown } from "./commit.js";
+import { readDeclaredDomains, describeGateSource, isDeclared } from "./domains.js";
+import { readSections, ensureEntryIds, applyPlacedEvents, reconcileEntryIds, sectionIndexOf, membershipOf } from "../store/index.js";
 import { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.js";
 import { withBudget, BudgetExceeded, recordFailure, recordOverrun, clearAttempts, park } from "./park.js";
 import { classifyError, shouldParkNow, backoffRemainingMs, noteInfraFailure, noteSweepSuccess, type Alert } from "./backoff.js";
@@ -67,7 +55,6 @@ import { writeCurrent, clearCurrent } from "./progress.js";
 import { queueWorkLink, workIdOfTopic } from "./work-links.js";
 import {
   DomainId,
-  EntryId,
   SectionId,
   Slug,
   IsoDate,
@@ -85,7 +72,8 @@ function domainSectionsByFit(sections: Section[], domain: string, vec: number[])
     .filter((s) => s.domain === domain && Array.isArray(s.centroid) && s.centroid.length === vec.length)
     .sort((a, b) => cosine(vec, b.centroid as number[]) - cosine(vec, a.centroid as number[]));
 }
-import { entriesDir, type KbRoots, type DecisionSummary, type DecisionRouting } from "../shared/index.js";
+import { type KbRoots, type DecisionSummary, type DecisionRouting } from "../shared/index.js";
+export { requeueOverflow };
 
 /** Structured sweep progress for hosts that surface it (wolfd's event stream). Metadata only. */
 export type SweepEvent =

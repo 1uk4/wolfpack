@@ -1,4 +1,3 @@
-// boundary-debt: backs up and strips entry files directly.
 /**
  * sweep-strip — the idle tick removes the `section:` frontmatter line from entry files, once `_sections.json` lists every entry of the
  * domain (membership is then the only record of the tree). Each file is copied into a per-run backup dir first, the write goes through
@@ -9,13 +8,12 @@
  * Backups: <denLocal>/section-line-backup/<run id>/<domain>__<entry id>.md (+ `-N` before .md on a name collision), with STRIP-BACKUP.json
  * written first. The run id is the UTC timestamp (`-N` appended when the directory exists).
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { statSync } from "node:fs";
 import { join } from "node:path";
 import type { KbRoots } from "../shared/index.js";
 import { entriesDir } from "../shared/index.js";
-import { readSectionIndex, sectionsFile } from "./sections.js";
-import { listEntryFiles, readEntryCached } from "./entry-cache.js";
+import { entriesDirStamp, listDomainDirs, readEntryFile, readSectionIndex, sectionsFileStamp } from "../store/index.js";
+import { ensureDir, mkdirExclusive, writeState, writeStateNew } from "./curator-state.js";
+import { listEntryFiles, readEntryCached } from "../store/index.js";
 import type { SweepWriter } from "./sweep-writer.js";
 
 export const STRIP_BACKUP_DIR = "section-line-backup";
@@ -57,35 +55,25 @@ function hasSectionLine(raw: string): boolean {
 
 /** Domains scanned with no strippable line left: entries dir → its mtime + the sections file stat when that was found. A settled domain costs two stats. Per process. */
 const settled = new Map<string, string>();
-const statKey = (path: string): string => { try { const st = statSync(path); return `${st.mtimeMs}:${st.size}:${st.ino}`; } catch { return "none"; } };
 
 /** Files that still carry a section: line the strip cannot remove safely (path → already warned). Per process. */
 const unstrippable = new Set<string>();
 
 function makeRunDir(roots: KbRoots, id: string): string {
   const parent = join(roots.denLocal, STRIP_BACKUP_DIR);
-  mkdirSync(parent, { recursive: true });
+  ensureDir(parent);
   for (let n = 0; ; n++) {
     const dir = join(parent, n === 0 ? id : `${id}-${n}`);
-    try {
-      mkdirSync(dir);
-      writeFileSync(join(dir, STRIP_MARKER), JSON.stringify({ kind: "section-line-strip", createdAt: new Date().toISOString(), note: "originals of entry files before their section: line was removed (membership lives in _sections.json)" }, null, 2));
-      return dir;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-    }
+    if (!mkdirExclusive(dir)) continue;
+    writeState(join(dir, STRIP_MARKER), JSON.stringify({ kind: "section-line-strip", createdAt: new Date().toISOString(), note: "originals of entry files before their section: line was removed (membership lives in _sections.json)" }, null, 2));
+    return dir;
   }
 }
 
 /** Writes the original text as read (not a copy of the live file) so the backup is exactly what the strip compared against. */
 function backupFile(original: string, dir: string, domain: string, id: string): void {
   for (let n = 0; ; n++) {
-    try {
-      writeFileSync(join(dir, `${domain}__${id}${n === 0 ? "" : `-${n}`}.md`), original, { flag: "wx" });
-      return;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-    }
+    if (writeStateNew(join(dir, `${domain}__${id}${n === 0 ? "" : `-${n}`}.md`), original)) return;
   }
 }
 
@@ -93,15 +81,13 @@ function backupFile(original: string, dir: string, domain: string, id: string): 
 export async function stripSectionLines(deps: StripDeps): Promise<number> {
   const { roots, writer } = deps;
   const limit = deps.limit ?? STRIP_PER_TICK;
-  const domainsRoot = join(roots.kbBase, "domains");
-  if (!existsSync(domainsRoot)) return 0;
   let listedIdx: Map<string, string> | undefined; // read on first use: a settled KB never needs it
   const listed = { has: (id: string) => (listedIdx ??= readSectionIndex(roots)).has(id) };
   const todo: Array<{ domain: string; id: string; path: string }> = [];
-  for (const domain of readdirSync(domainsRoot).filter((d) => !d.startsWith(".")).sort()) {
+  for (const domain of listDomainDirs(roots).filter((d) => !d.startsWith("."))) {
     const dir = entriesDir(roots, domain);
-    if (!existsSync(dir)) continue;
-    const key = `${statKey(dir)}|${statKey(sectionsFile(roots))}`;
+    if (entriesDirStamp(roots, domain) === "none") continue;
+    const key = `${entriesDirStamp(roots, domain)}|${sectionsFileStamp(roots)}`;
     if (settled.get(dir) === key) continue;
     const files = listEntryFiles(dir).filter((f) => !f.startsWith("."));
     if (files.some((f) => !listed.has(f.slice(0, -3)))) continue; // membership incomplete: the line may still be the only record
@@ -128,7 +114,7 @@ export async function stripSectionLines(deps: StripDeps): Promise<number> {
   const backupDir = makeRunDir(roots, (deps.now ?? (() => new Date().toISOString().replace(/[:.]/g, "-")))());
   let done = 0;
   for (const t of todo) {
-    const original = readFileSync(t.path, "utf8");
+    const original = readEntryFile(roots, t.domain, t.id) ?? "";
     const expected = withoutSectionLine(original);
     if (expected === null) continue;
     backupFile(original, backupDir, t.domain, t.id);
@@ -138,9 +124,9 @@ export async function stripSectionLines(deps: StripDeps): Promise<number> {
       deps.notify?.(`sweep: strip stopped: ${t.domain}/${t.id} could not be written (${e instanceof Error ? e.message : String(e)}); its original is in ${backupDir}`);
       break;
     }
-    if (readFileSync(t.path, "utf8") !== expected) {
+    if (readEntryFile(roots, t.domain, t.id) !== expected) {
       await writer.patchEntry(roots, t.domain, t.id, original);
-      deps.notify?.(`sweep: strip stopped: ${t.domain}/${t.id} did not equal its original minus the section: line; ${readFileSync(t.path, "utf8") === original ? "restored" : "RESTORE FAILED, copy it back"} from ${backupDir}`);
+      deps.notify?.(`sweep: strip stopped: ${t.domain}/${t.id} did not equal its original minus the section: line; ${readEntryFile(roots, t.domain, t.id) === original ? "restored" : "RESTORE FAILED, copy it back"} from ${backupDir}`);
       break;
     }
     done++;

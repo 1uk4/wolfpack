@@ -18,19 +18,17 @@
  * It is a baseline tool: inserts must keep the tree right on their own, so
  * nothing here runs from the sweep.
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { SECTION_TREE, parseFrontmatter } from "@wolfpack/engine";
 import type { Engine } from "@wolfpack/engine";
 import type { KbRoots } from "../shared/index.js";
 import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
 import { placeEntry } from "./section-tree.js";
-import { readSectionIndex } from "./sections.js";
+import { readSectionIndex, listEntryIdsAt, readEntryFileAt } from "../store/index.js";
 import type { EntryVector } from "./embed.js";
 import type { EntryWithVector } from "./hierarchy.js";
-import { collapseGuardFires } from "./rebuild-commit.js";
+import { collapseGuardFires } from "../store/index.js";
 import { judgeSplit, memorySplitCache, type Partitioner, type SplitCache, type SplitVerdict } from "./llm-split.js";
-import { anchorOf, groupOf } from "./anchors.js";
+import { anchorOf, groupOf } from "../store/index.js";
 import { labelSection, sectionSummary, type SectionMember } from "./summarize.js";
 import {
   DEFAULT_RULES, cosine, findMisplaced as findMisplacedAll, rulesAtDepth, coverageAtDepth, clearlyIncoherent, splitCoverage, hashSectionId, restatesParent, unit, meanVec, splitThresholdFor,
@@ -796,12 +794,11 @@ export function renderProposal(plan: RebuildPlan): string {
 // ── loading entries ──────────────────────────────────────────────────────────
 
 export function loadRebuildEntries(domainsRoot: string, domain: string, vectors: EntryVector[], listed?: ReadonlyMap<string, string>): RebuildEntry[] {
-  const eDir = join(domainsRoot, domain, "entries");
   const out: RebuildEntry[] = [];
   for (const v of vectors.filter((x) => x.domain === domain)) {
-    const file = join(eDir, `${v.entryId}.md`);
-    if (!existsSync(file)) continue;
-    const { fields } = parseFrontmatter(readFileSync(file, "utf-8"));
+    const raw = readEntryFileAt(domainsRoot, domain, v.entryId);
+    if (raw === null) continue;
+    const { fields } = parseFrontmatter(raw);
     out.push({
       id: v.entryId, title: String(fields.title ?? v.entryId),
       summary: fields.summary ? String(fields.summary) : undefined,
@@ -813,18 +810,16 @@ export function loadRebuildEntries(domainsRoot: string, domain: string, vectors:
   return out;
 }
 
-export { commitRebuild, recoverRebuild, withSectionLine, rebuildJournalFile, rebuildOldValuesFile, sectionsBackupFile, listRebuildTemps, listRebuildBackups, restoreRebuild, collapseGuardFires, type CommitHooks } from "./rebuild-commit.js";
+export { commitRebuild, recoverRebuild, withSectionLine, rebuildJournalFile, rebuildOldValuesFile, sectionsBackupFile, listRebuildTemps, listRebuildBackups, restoreRebuild, collapseGuardFires, type CommitHooks } from "../store/index.js";
 
 /** Grouped entries (`group: <anchor>`) → the entry holding that anchor. A grouped entry with no holder is left out (the commit then keeps or aborts on it). */
 export function loadGrouped(domainsRoot: string, domain: string): Map<string, string> {
-  const eDir = join(domainsRoot, domain, "entries");
   const out = new Map<string, string>();
-  if (!existsSync(eDir)) return out;
   const holders = new Map<string, string>();
   const groups: Array<[string, string]> = [];
-  for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md") && !x.startsWith(".")).sort()) {
-    const raw = readFileSync(join(eDir, f), "utf-8");
-    const id = f.slice(0, -3);
+  for (const id of listEntryIdsAt(domainsRoot, domain, { skipDotFiles: true })) {
+    const raw = readEntryFileAt(domainsRoot, domain, id);
+    if (raw === null) continue;
     const a = anchorOf(raw);
     if (a) holders.set(a, id);
     const g = groupOf(raw);
@@ -1076,8 +1071,7 @@ export function currentTreeStart(oldSections: Section[], entries: RebuildEntry[]
 
 /** Entry file ids in a domain (what a plan was made from; the commit re-checks it under the lock). */
 export function listEntryIds(domainsRoot: string, domain: string): string[] {
-  const eDir = join(domainsRoot, domain, "entries");
-  return existsSync(eDir) ? readdirSync(eDir).filter((f) => f.endsWith(".md") && !f.startsWith(".")).map((f) => f.slice(0, -3)).sort() : [];
+  return listEntryIdsAt(domainsRoot, domain, { skipDotFiles: true });
 }
 
 /**

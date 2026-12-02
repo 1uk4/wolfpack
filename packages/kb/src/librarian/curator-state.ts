@@ -1,12 +1,14 @@
 // boundary-allow: the single writer of curator ops-state (not knowledge storage).
 /**
- * curator-state — the one place curate writes its own operational state
+ * curator-state — the shared helpers for the curator's own operational state
  * (progress, drain, backoff, observability, park attempts, embed and split
- * caches, plan files). This is NOT knowledge storage: nothing here is read by
- * anyone but the curator and its status pages. Storage writes live in
- * `../store`; the boundary test allow-lists only this file for raw fs writes.
+ * caches, plan and proposal files, rebuild-recovery counters). This is NOT
+ * knowledge storage: nothing here is read by anyone but the curator and its
+ * status pages. Storage writes live in `../store`. Files that keep their own
+ * ops-state or lane files with raw fs say so in a `boundary-allow` header; the
+ * boundary test pins that list.
  */
-import { appendFileSync, mkdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 
@@ -32,7 +34,11 @@ export function writeStateAtomic(file: string, text: string): void {
   atomicWrite(file, text);
 }
 
-/** Write `value` as pretty JSON atomically via a pid-scoped tmp file and rename. */
+/**
+ * Write `value` as pretty JSON via a pid-scoped tmp file and rename (no fsync).
+ * Differs from writeStateExclusive (O_EXCL tmp, never writes through a leftover
+ * file or symlink at the tmp path) on purpose: each keeps its callers' old behaviour.
+ */
 export function writeJsonState(file: string, value: unknown, indent: number | undefined = 2): void {
   ensureParent(file);
   const tmp = `${file}.${process.pid}.tmp`;
@@ -68,6 +74,38 @@ export function writeStateExclusive(file: string, text: string): void {
     } catch {
       /* gone */
     }
+    throw e;
+  }
+}
+
+/** Create `dir` (parent must exist); false when it already exists, any other error throws. */
+export function mkdirExclusive(dir: string): boolean {
+  try {
+    mkdirSync(dir);
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw e;
+  }
+}
+
+/** Create `file` with `text` only if it does not exist (never overwrites); false when it exists, any other error throws. */
+export function writeStateNew(file: string, text: string): boolean {
+  try {
+    writeFileSync(file, text, { flag: "wx" });
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw e;
+  }
+}
+
+/** Read a state file as text; null when it is absent. */
+export function readState(file: string): string | null {
+  try {
+    return readFileSync(file, "utf-8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw e;
   }
 }

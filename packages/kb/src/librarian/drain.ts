@@ -1,3 +1,4 @@
+// boundary-allow: curator ops-state file (drain), not knowledge storage.
 /**
  * drain — one Telegram message when a backlog of contributions has been worked
  * off. The sweep handles one item per tick, so counts accumulate in a small

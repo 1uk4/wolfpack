@@ -8,17 +8,17 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
-import { anchorIndex, groupDateOf, groupMembers, groupOf } from "./anchors.js";
+import { anchorIndex, groupDateOf, groupMembers, groupOf } from "../store/index.js";
 import { syncDelivered } from "./groups.js";
 import { buildEntryVectors } from "./embed.js";
 import { reorg, repinGroups, readSectionCounts, writeEntrySection } from "./reorg.js";
 import { renderDomainDigest, renderDomainIndex, orderGroups } from "./domains.js";
-import { writeSections, readSectionIndex } from "./sections.js";
+import { writeSections, readSectionIndex } from "../store/index.js";
 import { drainInbox } from "./intake.js";
 import { emitDelta } from "../client/emitDelta.js";
 import { assembleEntry, type Section } from "../schema/knowledge.js";
 import { commitEntry } from "./commit.js";
-import { entryHashOf } from "./entry-hash.js";
+import { entryHashOf } from "../store/index.js";
 import type { KbRoots } from "../shared/index.js";
 
 const sec = (id: string, memberCount: number, entryIds?: string[]): Section =>

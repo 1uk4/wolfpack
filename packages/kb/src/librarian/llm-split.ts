@@ -1,3 +1,4 @@
+// boundary-allow: the split-proposal cache file is curate ops-state, not knowledge storage.
 /**
  * llm-split — the split rule used by the rebuild and the insert path: an LLM PROPOSES how an oversized
  * section divides (2-5 categories plus "doesn't fit"), the section's vectors VALIDATE it

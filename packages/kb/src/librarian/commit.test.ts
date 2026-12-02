@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { commitEntry } from "./commit.js";
-import { readSectionIndex, writeSections } from "./sections.js";
+import { readSectionIndex, writeSections } from "../store/index.js";
 import type { KbRoots } from "../shared/index.js";
 import {
   type Entry as Entry,

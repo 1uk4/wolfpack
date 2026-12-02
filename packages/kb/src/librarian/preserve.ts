@@ -3,12 +3,10 @@
  * trusted to keep. Existing History lines, existing relations and the
  * render layout (H1 + lede) are restored/normalised in code.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { parse as yamlParse } from "yaml";
-import { type KbRoots, entriesDir } from "../shared/index.js";
+import { type KbRoots } from "../shared/index.js";
 import { Relation } from "../schema/knowledge.js";
-import { HISTORY_HEADING, bodyHistory, historyLines } from "../store/index.js";
+import { HISTORY_HEADING, bodyHistory, historyLines, listEntries } from "../store/index.js";
 export { historyLines };
 
 /** Past this many History lines the model may fold the oldest ones, so the guard stands down. */
@@ -96,13 +94,10 @@ export function existingRelations(markdown: string): Relation[] {
 /** Ids of the domain's entries that another entry supersedes (old decisions). */
 export function supersededIds(roots: KbRoots, domain: string): Map<string, string> {
   const out = new Map<string, string>();
-  const dir = entriesDir(roots, domain);
-  if (!existsSync(dir)) return out;
-  for (const f of readdirSync(dir).filter((x) => x.endsWith(".md"))) {
-    const md = readFileSync(join(dir, f), "utf-8");
+  for (const { id, markdown: md } of listEntries(roots, domain)) {
     if (!/supersedes/.test(md.slice(0, md.indexOf("\n---", 4) + 1 || 2000))) continue;
     for (const r of existingRelations(md)) {
-      if (r.kind === "supersedes") out.set(r.target, f.replace(/\.md$/, ""));
+      if (r.kind === "supersedes") out.set(r.target, id);
     }
   }
   return out;

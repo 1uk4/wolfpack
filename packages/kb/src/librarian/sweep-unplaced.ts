@@ -3,11 +3,9 @@
  * Same routing as a new entry (placeEntry descent over the domain's tree, cached vectors only); an entry with no vector is skipped, one the
  * descent cannot place is set aside for 10 minutes, then tried again. Bounded per tick; a settled KB costs one membership pass per domain.
  */
-import { existsSync } from "node:fs";
 import type { KbRoots } from "../shared/index.js";
-import { entriesDir } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
-import { membershipOf, sectionIndexOf } from "./sections.js";
+import { membershipOf, sectionIndexOf, hasEntriesDir } from "../store/index.js";
 import { placeEntry } from "./section-tree.js";
 import { computeCentroid, type EntryWithVector } from "./hierarchy.js";
 import type { EntryVector } from "./route.js";
@@ -31,7 +29,7 @@ export interface PlaceUnplacedDeps {
 export async function placeUnplaced(deps: PlaceUnplacedDeps): Promise<Array<{ id: string; to: string }>> {
   const { roots, sections, writer } = deps;
   const limit = deps.limit ?? UNPLACED_PER_TICK;
-  const domains = [...new Set(sections.map((s) => String(s.domain)))].sort().filter((d) => existsSync(entriesDir(roots, d)));
+  const domains = [...new Set(sections.map((s) => String(s.domain)))].sort().filter((d) => hasEntriesDir(roots, d));
   const todo: Array<{ domain: string; id: string }> = [];
   for (const domain of domains) {
     for (const id of membershipOf(roots, domain).unplaced) todo.push({ domain, id }); // all of them: vectorless ones are skipped for free below

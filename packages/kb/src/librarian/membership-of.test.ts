@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdirSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { membershipOf, digestMembership, sectionsFile, scanEntryIds, readSections, syncEntryIds } from "./sections.js";
+import { membershipOf, digestMembership, sectionsFile, scanEntryIds, readSections, syncEntryIds } from "../store/index.js";
 import { buildFlatKb } from "./flat-fixture.js";
 import { entriesDir, type KbRoots } from "../shared/index.js";
 

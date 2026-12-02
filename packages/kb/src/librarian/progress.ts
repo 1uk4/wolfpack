@@ -1,3 +1,4 @@
+// boundary-allow: curator progress and inbox-age state under the ops root, not knowledge storage.
 /**
  * progress — what the sweep is working on right now, for `wolfpack-kb status`.
  * A den-local file written when an item starts and removed when it ends.

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { SWEEP, OutputTruncatedError } from "@wolfpack/engine";
 import { sweep } from "./sweep.js";
-import { readLedger } from "./ledger.js";
+import { readLedger } from "../store/index.js";
 import { classifyError, InfraError, readBackoff, backoffDelayMs, backoffRemainingMs, noteInfraFailure } from "./backoff.js";
 import { createEmbedder } from "./embed.js";
 import type { KbRoots } from "../shared/index.js";

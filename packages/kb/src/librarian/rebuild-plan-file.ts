@@ -1,4 +1,3 @@
-// boundary-debt: apply copies the entries dir and sections file as a backup before committing.
 /**
  * rebuild-plan-file — a rebuild as a file: preview writes the exact plan, apply commits exactly that plan.
  *
@@ -10,7 +9,6 @@
  *                  difference), backs the domain up, runs the existing commitRebuild with the plan as it was, and returns the
  *                  backup stamp that `restoreRebuild` takes. Re-rendering the registry/digest/INDEX is the caller's job.
  */
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -21,11 +19,12 @@ import {
   type Namer, type RebuildEntry, type RebuildFold, type RebuildMove, type RebuildPlan, type CommitHooks,
 } from "./rebuild.js";
 import { unit, meanVec } from "./tree-rules.js";
-import { sectionsFile, readSections } from "./sections.js";
-import { entryHashOf } from "./entry-hash.js";
+import { readSections, readEntryFile, copyDomainBackup } from "../store/index.js";
+import { entryHashOf } from "../store/index.js";
+import { ensureDir, readState, writeState } from "./curator-state.js";
 import type { EntryVector } from "./embed.js";
 import { PROMPT_VERSION, type Partitioner, type SplitCache } from "./llm-split.js";
-import { backupStamp } from "./rebuild-commit.js";
+import { backupStamp } from "../store/index.js";
 
 export const PLAN_FILE_VERSION = 1;
 
@@ -67,12 +66,9 @@ export interface PlanFile {
   engine: { partitionerUsed: boolean; partitionerFallbacks: Array<{ id: string; reason: string }>; namerFallbacks: string[] };
 }
 
-const domainEntriesDir = (roots: KbRoots, domain: string) => join(roots.kbBase, "domains", domain, "entries");
-
 /** sha256 over the sorted `id:contentHash` of the domain's entry files (content, not section lines: a rebuild's own writes do not change it). */
 export function entrySetFingerprint(roots: KbRoots, domain: string): string {
-  const dir = domainEntriesDir(roots, domain);
-  const lines = listEntryIds(join(roots.kbBase, "domains"), domain).map((id) => `${id}:${entryHashOf(readFileSync(join(dir, `${id}.md`), "utf-8"))}`);
+  const lines = listEntryIds(join(roots.kbBase, "domains"), domain).map((id) => `${id}:${entryHashOf(readEntryFile(roots, domain, id) ?? (() => { throw new Error(`ENOENT: entry ${domain}/${id} vanished while fingerprinting`); })())}`);
   return createHash("sha256").update(lines.sort().join("\n")).digest("hex");
 }
 
@@ -139,7 +135,9 @@ const PlanSchema = z.object({
 
 /** Read and validate a plan file: version, shape, a safe domain name, and every assigned section present in the tree. Throws before anything is touched. */
 export function loadPlanFile(path: string): PlanFile {
-  const raw = JSON.parse(readFileSync(path, "utf-8")) as { version?: unknown };
+  const text = readState(path);
+  if (text === null) throw new Error(`ENOENT: no such rebuild plan ${path}`);
+  const raw = JSON.parse(text) as { version?: unknown };
   if (raw.version !== PLAN_FILE_VERSION) throw new Error(`rebuild plan ${path}: unsupported version ${String(raw.version)} (this code reads ${PLAN_FILE_VERSION})`);
   const r = PlanSchema.safeParse(raw);
   if (!r.success) throw new PlanRefusedError(`invalid rebuild plan ${path}: ${r.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
@@ -207,15 +205,15 @@ export async function previewToFile(o: PreviewOptions): Promise<{ planId: string
   }
   const file0 = serializePlan(plan, { partitionerUsed: !!o.partitioner, flags: o.flags, roots: o.roots, codeVersion: o.codeVersion });
   const planId = `${o.domain}-${backupStamp(new Date(file0.createdAt))}`;
-  mkdirSync(o.outDir, { recursive: true });
+  ensureDir(o.outDir);
   const file = join(o.outDir, `${planId}.json`), mdFile = join(o.outDir, `${planId}.md`);
-  writeFileSync(file, JSON.stringify(file0, null, 1));
+  writeState(file, JSON.stringify(file0, null, 1));
   const warn = [
     ...(file0.engine.namerFallbacks.length ? [`WARNING: ${file0.engine.namerFallbacks.length} section${file0.engine.namerFallbacks.length === 1 ? "" : "s"} auto-titled, the model was unreachable (${file0.engine.namerFallbacks.join(", ")})`] : []),
     ...(file0.engine.partitionerFallbacks.length ? [`WARNING: ${file0.engine.partitionerFallbacks.length} section${file0.engine.partitionerFallbacks.length === 1 ? "" : "s"} split by k-means fallback, the LLM proposal failed (${file0.engine.partitionerFallbacks.map((f) => f.id).join(", ")})`] : []),
     `Engine: partitioner ${file0.engine.partitionerUsed ? "LLM" : "k-means only"}; namer ${file0.engine.namerFallbacks.length ? "LLM with auto-title fallbacks" : "LLM"}`,
   ];
-  writeFileSync(mdFile, `${warn.join("\n")}\n\n${renderProposal(plan)}`);
+  writeState(mdFile, `${warn.join("\n")}\n\n${renderProposal(plan)}`);
   return { planId, file, mdFile, plan: file0 };
 }
 
@@ -243,9 +241,7 @@ export function applyPlanFile(roots: KbRoots, planPath: string, o: ApplyOptions)
   }
   const before = new Set(listRebuildBackups(roots));
   const copy = join(o.backupDir, backupStamp());
-  mkdirSync(copy, { recursive: true });
-  cpSync(domainEntriesDir(roots, p.domain), join(copy, "entries"), { recursive: true });
-  if (existsSync(sectionsFile(roots))) copyFileSync(sectionsFile(roots), join(copy, "_sections.json"));
+  copyDomainBackup(roots, p.domain, copy);
   const plan = toRebuildPlan(p);
   if (o.vectors) setCentroids(plan, o.vectors);
   const r = commitRebuild(roots, plan, { allowCollapse: p.flags.allowCollapse, vectorOf: o.vectorOf, notify: o.notify, writeFile: o.writeFile, rename: o.rename });

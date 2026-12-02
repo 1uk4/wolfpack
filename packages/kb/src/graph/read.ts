@@ -1,7 +1,6 @@
 /** Tolerant readers for the KB's markdown + yaml files: a bad file is skipped, never fatal. */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { parse as yamlParse } from "yaml";
+import { readMarkdownFilesIn, readDigestFile } from "../store/index.js";
 
 export interface Parsed {
   meta: Record<string, unknown>;
@@ -25,22 +24,7 @@ export const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x
 
 /** `*.md` files of a directory as parsed markdown, sorted by filename; unreadable files are skipped. */
 export function readMarkdownDir(dir: string): Array<Parsed & { file: string }> {
-  if (!existsSync(dir)) return [];
-  let names: string[];
-  try {
-    names = readdirSync(dir).filter((f) => f.endsWith(".md")).sort();
-  } catch {
-    return [];
-  }
-  const out: Array<Parsed & { file: string }> = [];
-  for (const f of names) {
-    try {
-      out.push({ ...parseMarkdown(readFileSync(join(dir, f), "utf-8")), file: f });
-    } catch {
-      continue;
-    }
-  }
-  return out;
+  return readMarkdownFilesIn(dir).map(({ file, text }) => ({ ...parseMarkdown(text), file }));
 }
 
 export interface DigestSection {
@@ -70,7 +54,7 @@ function section(raw: unknown): DigestSection | null {
 /** The domain's section tree from `_digest.json`; [] when it is missing or corrupt. */
 export function readDigestSections(domainDir: string): DigestSection[] {
   try {
-    const d = JSON.parse(readFileSync(join(domainDir, "_digest.json"), "utf-8")) as { sections?: unknown };
+    const d = JSON.parse(readDigestFile(domainDir) ?? "") as { sections?: unknown };
     return Array.isArray(d.sections) ? d.sections.map(section).filter((s): s is DigestSection => s !== null) : [];
   } catch {
     return [];

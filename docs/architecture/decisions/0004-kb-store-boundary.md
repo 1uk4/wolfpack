@@ -19,19 +19,30 @@ curate (`src/librarian`) wrote entry files, sections, versions and the ledger fr
    them. Intake `_bad`/`_processed`/receipts and park moves are lane state under the ops root and stay in curate
    (`intake.ts`, `park.ts`, `commit.ts`), each marked `// boundary-allow: <why>`.
 3. **Physical move with shims.** Moved modules leave one-line `export *` shims at their old `librarian/` paths so
-   `@wolfpack/kb/librarian` importers (hubd, workerd, harness, memory) keep working. They are retargeted to `@wolfpack/kb/store`
-   in a later task. `./store` is a new package export.
-4. **`librarian/domains.ts` stays put** (and is re-exported from store) because F5 is editing it with
-   `shared/domain-registry.ts`. Its INDEX/digest writes are listed as debt.
-5. **Store imports nothing from curate**, except that re-export of `domains.ts`. Where a store module needed a curate helper
-   (`readEntryMarkdown`, `entrySummary`, `historyLines`, `renderEntry`) the helper moved into store.
-6. **Enforced by `src/store/boundary.test.ts`:** curate and read import only `store/index.js`; a file that calls `node:fs` write
-   functions or `child_process` must carry `// boundary-allow:` (lane, ops-state, mirror, fixtures) or `// boundary-debt:`. The
-   debt list is asserted literally and may only shrink.
+   `@wolfpack/kb/librarian` importers (hubd, workerd, harness, memory) keep working. Inside curate and read nothing imports a
+   shim: every internal import goes to `../store/index.js`. The shims are retargeted away in a later task. `./store` is a new
+   package export.
+4. **`librarian/domains.ts` stays put** because F5 is editing it with `shared/domain-registry.ts`. It is not re-exported from
+   store (store imports nothing from curate); curate imports it directly. Its INDEX/digest writes are the one debt entry.
+5. **Store imports nothing from curate.** Where a store module needed a curate helper (`readEntryMarkdown`, `entrySummary`,
+   `historyLines`, `renderEntry`, `cosine`) the helper moved into store, and the rebuild commit reads a structural
+   `RebuildCommitPlan` (`store/rebuild-types.ts`) that curate's `RebuildPlan` satisfies.
+6. **Reads go through store too.** Listing and reading entry files, the domain list, change stamps (`entriesDirStamp`,
+   `sectionsFileStamp`, mtime and SHA-1 of the sections file), the digest file, the rebuild journal and restore points are store
+   functions (`store/entries.ts`, `store/rebuild-commit.ts`). They tolerate a file vanishing between listing and reading.
+   `librarian/rebuild-recover.ts` stays in curate because it re-renders the registry, digest and INDEX through `domains.ts`; its
+   journal operations are store calls and its failure counters are ops-state.
+7. **Enforced by `src/store/boundary.test.ts`:**
+   - curate and read import only `store/index.js`: no shim path, no deeper store path, by `from`, bare `import`, `export ... from`,
+     dynamic `import()` or `require()`; a non-literal `import()`/`require()` needs a marker;
+   - any file that imports `fs`, `fs/promises` or `child_process` (with or without `node:`, any form, aliased or `import * as`) or
+     calls `atomicWrite` must carry a `// boundary-allow:` or `// boundary-debt:` line comment in the file header (the leading `//`
+     lines), and a marked file must still touch the disk;
+   - the debt list and the allow list are asserted literally, so adding either needs a test edit.
 
 ## Known debt
 
-Seven files still write storage directly: `domains.ts`, `groups.ts`, `rebuild-commit.ts`, `rebuild-plan-file.ts`,
-`rebuild-recover.ts`, `reorg.ts`, `sweep-strip.ts`. Curate also still reads `entries/` directly in several places (reorg, rebuild,
-retire, split-fat listings); only writes and imports are enforced. `rebuild-commit.ts` stays in curate because it takes a
-curate `RebuildPlan` type.
+One file: `librarian/domains.ts` (renders `INDEX.md` and `_digest.json` itself; moves behind store once F5 is done). The allow
+list is curate lane and ops-state files (activity, backoff, commit, curator-state, drain, embed, embed-onnx, intake, llm-split, park,
+progress, work-links), the mirror writer `sync/kb-sync.ts`, and two fixture builders. The `_ancestor-judged.json` and
+`_ancestor-created.json` files still sit next to `_sections.json` (read and written through curator-state).

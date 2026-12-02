@@ -3,23 +3,18 @@
  * commit — all file I/O for a sweep. Pure code. Entries are written FLAT;
  * classification lives in frontmatter so crystallization never moves files.
  */
-import { existsSync, readFileSync, mkdirSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
-import { execFileSync } from "node:child_process";
 import { atomicWrite } from "@wolfpack/engine";
 import {
   type KbRoots,
   type ParsedContribution,
-  entriesDir,
   receiptsDir,
   unclassifiedDir,
   safeSegment,
   hashTag,
   now,
 } from "../shared/index.js";
-import type { Entry } from "../schema/knowledge.js";
-import { snapshotIfChanged } from "./versions.js";
-import { recordEntryMoves } from "./sections.js";
 import { readEntryMarkdown } from "../store/index.js";
 
 export { readEntryMarkdown };

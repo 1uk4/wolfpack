@@ -6,7 +6,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { entriesDir, type KbRoots } from "../shared/index.js";
-import { sectionsFile } from "./sections.js";
+import { sectionsFile } from "../store/index.js";
 
 export interface FlatEntry { id: string; title?: string; body?: string; summary?: string; extra?: string[] }
 export interface FlatSection { id: string; parent?: string | null; title?: string; entries: Array<string | FlatEntry>; summary?: string }

@@ -3,8 +3,8 @@ import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, readdirSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { retireEntries, removeEmptySection } from "./retire.js";
-import { readSections, writeSections } from "./sections.js";
-import { readLedger, appendLedger, foldRegistry } from "./ledger.js";
+import { readSections, writeSections } from "../store/index.js";
+import { readLedger, appendLedger, foldRegistry } from "../store/index.js";
 import { ev, resolveRetiredIds, type KbRoots } from "../shared/index.js";
 
 describe("removeEmptySection (live operator removal)", () => {

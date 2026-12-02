@@ -9,27 +9,26 @@
  * for the domains the item touched, then vector-cache upkeep. One engine and one embedder serve the
  * whole tick.
  */
-import { existsSync } from "node:fs";
 import { SWEEP, type Engine } from "@wolfpack/engine";
 import { DomainsFileError } from "../shared/domain-registry.js";
 import { readDeclaredDomains } from "./domains.js";
-import { rebuildJournalFile } from "./rebuild-commit.js";
+import { rebuildJournalPresent } from "../store/index.js";
 import { tryRecoverAndRender, badJournalNote } from "./rebuild-recover.js";
 import type { KbRoots, KbEvent } from "../shared/index.js";
 import type { SweepWriter } from "./sweep-writer.js";
 import { sweep, emptyResult, type SweepContext, type SweepEvent, type SweepResult } from "./sweep.js";
 import { reorg, type ReorgResult } from "./reorg.js";
 import { countPending } from "./intake.js";
-import { readLedgerAsync, foldRegistry } from "./ledger.js";
+import { readLedgerAsync, foldRegistry } from "../store/index.js";
 import { createEmbedder, buildEntryVectors, currentEntryHashes, type CachedEmbedder } from "./embed.js";
 import { backoffRemainingMs, classifyError, noteInfraFailure, type Alert } from "./backoff.js";
 import { BudgetExceeded, SweepStuck } from "./park.js";
 import { noteDrainProgress, flushDrain } from "./drain.js";
 import { flushWorkLinks, hasPendingWorkLinks, httpNotePoster, type NotePoster } from "./work-links.js";
-import { withKbLock, KbLockBusy } from "./lock.js";
+import { withKbLock, KbLockBusy } from "../store/index.js";
 import { createTimings, TICK_STEPS } from "./timings.js";
 import { DEFAULT_RULES } from "./tree-rules.js";
-import { acquireLease, freshLeaseIn, wolfLeaseDirs } from "./curator-lease.js";
+import { acquireLease, freshLeaseIn, wolfLeaseDirs } from "../store/index.js";
 
 export interface SweepTickOptions {
   roots: KbRoots;
@@ -161,7 +160,7 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
   // Finish a rebuild that crashed after its journal, before anything else (the check is one stat; idempotent).
   // While a journal is present and recovery fails the run is SKIPPED (paused): placing entries into a half-committed
   // tree would make it worse. The tick is one attempt; the sweep is not called, so it cannot count a second one.
-  if (existsSync(rebuildJournalFile(roots))) {
+  if (rebuildJournalPresent(roots)) {
     try {
       const failed = await withKbLock(roots, async () => tryRecoverAndRender(roots, opts.notify).failed);
       // outcome "backoff" is used on purpose WITHOUT touching the backoff state (backoff.json): it is the existing "did no work, retry next

@@ -10,11 +10,11 @@ export { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 export { renderEntry, markProcessed } from "./commit.js";
 export { renderDomainDigest } from "./domains.js";
 export { syncDelivered } from "./groups.js";
-export { writeSections, readSections, readSectionIndex, membershipOf, sectionOfEntry, sectionIndexOf, digestMembership, type Membership, type DigestNode, membershipReport, foldSections, sectionsFile, placeEntryIds, recordEntryMoves, syncEntryIds, ensureEntryIds, reconcileEntryIds, writeSectionsMerged, writeDomainMerged } from "./sections.js";
-export { checkMembership, type Disagreement } from "./membership-check.js";
-export { groupOf, anchorOf } from "./anchors.js";
-export { entryDomain, survivorOf, survivorsOf, resolveAliasedEntry } from "./alias.js";
-export { acquireLease, freshLease, freshLeaseIn, readLease, wolfLeaseDirs, assertNoLiveHub, leaseFile, LEASE_FILE, LEASE_STALE_MS, type Lease, type LeaseHandle, type LeaseOwner } from "./curator-lease.js";
+export { writeSections, readSections, readSectionIndex, membershipOf, sectionOfEntry, sectionIndexOf, digestMembership, type Membership, type DigestNode, membershipReport, foldSections, sectionsFile, placeEntryIds, recordEntryMoves, syncEntryIds, ensureEntryIds, reconcileEntryIds, writeSectionsMerged, writeDomainMerged } from "../store/index.js";
+export { checkMembership, type Disagreement } from "../store/index.js";
+export { groupOf, anchorOf } from "../store/index.js";
+export { entryDomain, survivorOf, survivorsOf, resolveAliasedEntry } from "../store/index.js";
+export { acquireLease, freshLease, freshLeaseIn, readLease, wolfLeaseDirs, assertNoLiveHub, leaseFile, LEASE_FILE, LEASE_STALE_MS, type Lease, type LeaseHandle, type LeaseOwner } from "../store/index.js";
 export {
   workIdOfTopic,
   parseKbNotes,
@@ -33,7 +33,7 @@ export {
   invalidateLedgerCache,
   seenHashes,
   foldRegistry,
-} from "./ledger.js";
+} from "../store/index.js";
 export { drainInbox, countPending, parseContribution, DEFAULT_LANE, type LaneOptions } from "./intake.js";
 export {
   createEmbedder,
@@ -56,7 +56,7 @@ export {
   writeReceipt,
   gitCommit,
 } from "./commit.js";
-export { renderRegistry } from "./registry.js";
+export { renderRegistry } from "../store/index.js";
 export {
   classifyError,
   InfraError,
@@ -81,8 +81,8 @@ export { quarantine } from "./commit.js";
 export { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.js";
 export { reorg, type ReorgOptions, type ReorgResult } from "./reorg.js";
 export { retireEntries, pruneEmptySections, removeEmptySection, type RetireResult, type RemoveSectionResult } from "./retire.js";
-export { snapshotEntry, snapshotIfChanged, archiveRetiredEntry, copyRetiredEntry, listVersions, readVersion, type EntryVersion } from "./versions.js";
-export { withKbLock, KbLockBusy, kbLockFile, releaseOwnedLock } from "./lock.js";
+export { snapshotEntry, snapshotIfChanged, archiveRetiredEntry, copyRetiredEntry, listVersions, readVersion, type EntryVersion } from "../store/index.js";
+export { withKbLock, KbLockBusy, kbLockFile, releaseOwnedLock } from "../store/index.js";
 export {
   scanFat,
   splitFatEntry,

@@ -10,11 +10,11 @@
 import { writeEntryFile } from "../store/index.js";
 import type { KbEvent, KbRoots, ParsedContribution, Registry } from "../shared/index.js";
 import type { Entry, Section } from "../schema/knowledge.js";
-import { appendLedger } from "./ledger.js";
+import { appendLedger } from "../store/index.js";
 import { commitEntry, writeReceipt, markProcessed, quarantine, gitCommit } from "./commit.js";
-import { writeSections, writeSectionsMerged, writeDomainMerged } from "./sections.js";
+import { writeSections, writeSectionsMerged, writeDomainMerged } from "../store/index.js";
 import { renderDomainIndex, renderDomainDigest } from "./domains.js";
-import { renderRegistry } from "./registry.js";
+import { renderRegistry } from "../store/index.js";
 import { syncDelivered } from "./groups.js";
 
 type Maybe<T> = T | Promise<T>;

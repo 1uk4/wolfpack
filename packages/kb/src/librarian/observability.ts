@@ -131,9 +131,8 @@ export function logRoutingDecision(
   const path = join(dir, "routing-log.jsonl");
 
   const line = JSON.stringify(log) + "\n";
-  
-  try {
 
+  try {
     appendState(path, line);
   } catch (err) {
     console.error(`[observability] Failed to log routing decision: ${err}`);

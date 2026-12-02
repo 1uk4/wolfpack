@@ -29,16 +29,13 @@
  * The record lives next to _sections.json (`_ancestor-judged.json`, one flat map section id → subtree size, written atomically). A
  * missing or corrupt file is read as empty: every ancestor is then just recorded, nothing is judged on that run.
  */
-import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseFrontmatter, SECTION_TREE } from "@wolfpack/engine";
-import { writeStateAtomic } from "./curator-state.js";
+import { readState, writeStateAtomic } from "./curator-state.js";
 import type { KbRoots } from "../shared/index.js";
-import { entriesDir } from "../shared/index.js";
 import { ev } from "../shared/ev.js";
 import type { Section } from "../schema/knowledge.js";
-import { sectionsFile, readSectionIndex, placeEntryIds } from "./sections.js";
+import { sectionsFile, readSectionIndex, placeEntryIds, sectionsFileSha1, listEntryIds, readEntryFile } from "../store/index.js";
 import { repairAncestors, type RebuildState } from "./rebuild.js";
 import { enginePartitioner, fileSplitCache } from "./llm-split.js";
 import { DEFAULT_RULES } from "./tree-rules.js";
@@ -58,7 +55,7 @@ export function ancestorRepairEnabled(env: NodeJS.ProcessEnv = process.env): boo
 
 export function readJudged(roots: KbRoots): Map<string, number> {
   try {
-    const raw = JSON.parse(readFileSync(ancestorJudgedFile(roots), "utf-8")) as unknown;
+    const raw = JSON.parse(readState(ancestorJudgedFile(roots)) ?? "") as unknown;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return new Map();
     return new Map(Object.entries(raw as Record<string, unknown>).filter((kv): kv is [string, number] => typeof kv[1] === "number" && kv[1] >= 0));
   } catch {
@@ -72,7 +69,7 @@ export function writeJudged(roots: KbRoots, judged: Map<string, number>, liveIds
   for (const [k, v] of judged) if (liveIds.has(k)) out[k] = v; // drop sections that no longer exist
   const text = JSON.stringify(out);
   let current: string | null = null;
-  try { current = readFileSync(file, "utf-8"); } catch { /* missing */ }
+  try { current = readState(file); } catch { /* unreadable: treated as missing */ }
   // Write only on change: a sweep with nothing to record leaves the KB exactly as before.
   if (current === text || (current === null && text === "{}")) return;
   writeStateAtomic(file, text);
@@ -80,7 +77,7 @@ export function writeJudged(roots: KbRoots, judged: Map<string, number>, liveIds
 
 const createdFile = (r: KbRoots) => join(dirname(sectionsFile(r)), "_ancestor-created.json");
 function readCreated(roots: KbRoots): Set<string> {
-  try { const raw = JSON.parse(readFileSync(createdFile(roots), "utf-8")) as unknown; return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []); } catch { return new Set(); }
+  try { const raw = JSON.parse(readState(createdFile(roots)) ?? "") as unknown; return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []); } catch { return new Set(); }
 }
 function writeCreated(roots: KbRoots, ids: Set<string>): void {
   writeStateAtomic(createdFile(roots), JSON.stringify([...ids]));
@@ -103,29 +100,28 @@ export interface AncestorRepairInput {
 
 const yieldLoop = () => new Promise<void>((r) => setImmediate(r));
 const YIELD_EVERY = 50;
-const sectionsHash = (roots: KbRoots): string => {
-  const f = sectionsFile(roots);
-  return createHash("sha1").update(existsSync(f) ? readFileSync(f) : "").digest("hex");
-};
-const sectionLineOf = (listed: ReadonlyMap<string, string>, id: string, file: string): string | undefined => {
-  if (!existsSync(file)) return undefined;
-  try { return listed.get(id) || String(parseFrontmatter(readFileSync(file, "utf-8")).fields.section ?? ""); } catch { return undefined; }
+const sectionsHash = (roots: KbRoots): string => sectionsFileSha1(roots);
+const sectionLineOf = (listed: ReadonlyMap<string, string>, roots: KbRoots, domain: string, id: string): string | undefined => {
+  try {
+    const raw = readEntryFile(roots, domain, id);
+    if (raw === null) return undefined;
+    return listed.get(id) || String(parseFrontmatter(raw).fields.section ?? "");
+  } catch { return undefined; }
 };
 
 /** The `section:` of every entry of a domain (no vectors), and the titles for the proposer. Yields to the loop every 50 files. */
 async function readAssignment(roots: KbRoots, domain: string, grouped: Set<string>) {
-  const dir = entriesDir(roots, domain);
   const assignment = new Map<string, string>();
   const info = new Map<string, { title: string; summary?: string }>();
   let ids: string[] = [];
-  try { ids = readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)); } catch { return { assignment, info }; }
+  try { ids = listEntryIds(roots, domain); } catch { return { assignment, info }; }
   let n = 0;
   const listed = readSectionIndex(roots); // one read per call
   for (const id of ids) {
     if (n++ % YIELD_EVERY === YIELD_EVERY - 1) await yieldLoop();
     if (grouped.has(id)) continue;
     try {
-      const { fields } = parseFrontmatter(readFileSync(join(dir, `${id}.md`), "utf-8"));
+      const { fields } = parseFrontmatter(readEntryFile(roots, domain, id) ?? (() => { throw new Error("gone"); })());
       const sec = listed.get(id) || String(fields.section ?? "");
       if (!sec) continue;
       assignment.set(id, sec);
@@ -250,9 +246,8 @@ async function pruneLeftovers(roots: KbRoots, sections: Section[], writer: Sweep
 /** Steps 1-4 of the write sequence (see the header). False when the result was abandoned before anything was written. `out.adopted` is set once the new tree is on disk. */
 async function applyResult(a: AncestorRepairInput & { domain: string; state: RebuildState; before: Map<string, string>; created: Set<string>; treeHash: string; out: { adopted: boolean } }): Promise<boolean> {
   const { roots, domain, state, before, created, writer } = a;
-  const eDir = entriesDir(roots, domain);
   const listedAt = readSectionIndex(roots);
-  const stillThere = (id: string) => sectionLineOf(listedAt, id, join(eDir, `${id}.md`)) === before.get(id);
+  const stillThere = (id: string) => sectionLineOf(listedAt, roots, domain, id) === before.get(id);
   // 1. compare-and-set
   const moves = [...state.assignment].filter(([id, sec]) => before.get(id) !== sec);
   let skipped = 0;

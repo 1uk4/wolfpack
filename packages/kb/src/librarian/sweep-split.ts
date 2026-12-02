@@ -15,7 +15,7 @@
  * than entries pointing at a section that does not exist. `section:` line = membership, _sections.json = which
  * sections exist; the ledger is not folded on the live path.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+
 import { join } from "node:path";
 import { SECTION_TREE } from "@wolfpack/engine";
 import { entriesDir, ev, type KbRoots } from "../shared/index.js";
@@ -26,8 +26,8 @@ import {
 } from "./rebuild.js";
 import type { Partitioner, SplitCache } from "./llm-split.js";
 import type { EntryVector } from "./route.js";
-import { listEntryFiles, readEntryCached } from "./entry-cache.js";
-import { placeEntryIds, syncEntryIds, readSectionIndex } from "./sections.js";
+import { listEntryFiles, readEntryCached } from "../store/index.js";
+import { placeEntryIds, syncEntryIds, readSectionIndex, hasEntriesDir, entriesDirMtimeMs } from "../store/index.js";
 import type { SweepWriter } from "./sweep-writer.js";
 import { DEFAULT_RULES, type TreeRules } from "./tree-rules.js";
 
@@ -70,12 +70,12 @@ export async function directCounts(roots: KbRoots, domain: string): Promise<Map<
   const dir = entriesDir(roots, domain);
   const key = `${roots.kbBase}|${domain}`;
   let m = 0;
-  try { m = statSync(dir).mtimeMs; } catch { /* no dir */ }
+  m = entriesDirMtimeMs(roots, domain);
   const hit = counts.get(key);
   if (hit && hit.mtime === m && Date.now() - hit.at < COUNT_TTL_MS) return hit.byId;
   const byId = new Map<string, number>();
   const listedIdx = readSectionIndex(roots);
-  if (existsSync(dir)) {
+  if (hasEntriesDir(roots, domain)) {
     let i = 0;
     for (const f of listEntryFiles(dir)) {
       if (++i % YIELD_EVERY === 0) await new Promise<void>((r) => setImmediate(r));

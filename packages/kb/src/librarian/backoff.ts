@@ -1,3 +1,4 @@
+// boundary-allow: curator ops-state file (backoff), not knowledge storage.
 /**
  * backoff — keep a sweep outage from spamming alerts or parking healthy items.
  *

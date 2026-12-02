@@ -8,17 +8,16 @@
  * ledger (so the registry stops listing it), and re-render the domain's
  * registry, INDEX, and digest. Section member counts are left for `reorg`.
  */
-import { existsSync, readFileSync } from "node:fs";
 import { join, basename } from "node:path";
 import { type KbRoots, entriesDir, ev } from "../shared/index.js";
 import { EntryId } from "../schema/knowledge.js";
-import { readLedger, appendLedger, foldRegistry } from "./ledger.js";
-import { anchorOf } from "./anchors.js";
-import { renderRegistry } from "./registry.js";
-import { archiveRetiredEntry } from "./versions.js";
+import { readLedger, appendLedger, foldRegistry } from "../store/index.js";
+import { anchorOf, hasEntriesDir, hasEntryFile, readEntryFile } from "../store/index.js";
+import { renderRegistry } from "../store/index.js";
+import { archiveRetiredEntry } from "../store/index.js";
 import { renderDomainIndex, renderDomainDigest } from "./domains.js";
-import { readSections, writeSections, recordEntryMoves, readSectionIndex } from "./sections.js";
-import { listEntryFiles, readEntryCached } from "./entry-cache.js";
+import { readSections, writeSections, recordEntryMoves, readSectionIndex } from "../store/index.js";
+import { listEntryFiles, readEntryCached } from "../store/index.js";
 
 /** The section an entry file sits in ("" when none). */
 function sectionOfFile(listed: ReadonlyMap<string, string>, file: string): string {
@@ -35,7 +34,7 @@ export function pruneEmptySections(roots: KbRoots, domain: string, candidates: S
   const used = new Set<string>();
   const listed = readSectionIndex(roots); // one read for the whole scan
   // `ignoring`: entry ids about to be retired (a dry run plans the prune before the files are gone).
-  if (existsSync(dir)) for (const f of listEntryFiles(dir)) if (!ignoring?.has(f.replace(/\.md$/, ""))) used.add(sectionOfFile(listed, join(dir, f)));
+  if (hasEntriesDir(roots, domain)) for (const f of listEntryFiles(dir)) if (!ignoring?.has(f.replace(/\.md$/, ""))) used.add(sectionOfFile(listed, join(dir, f)));
   const sections = readSections(roots);
   const removed: string[] = [];
   const queue = [...candidates];
@@ -70,7 +69,7 @@ export function removeEmptySection(roots: KbRoots, domain: string, sectionId: st
   if (!sections.some((s) => String(s.id) === sectionId && String(s.domain) === domain)) return { status: "not_found" };
   const dir = entriesDir(roots, domain);
   const listed = readSectionIndex(roots);
-  if (existsSync(dir) && listEntryFiles(dir).some((f) => sectionOfFile(listed, join(dir, f)) === sectionId)) return { status: "not_empty", reason: "the section still holds entries" };
+  if (hasEntriesDir(roots, domain) && listEntryFiles(dir).some((f) => sectionOfFile(listed, join(dir, f)) === sectionId)) return { status: "not_empty", reason: "the section still holds entries" };
   if (sections.some((s) => String(s.parent) === sectionId)) return { status: "not_empty", reason: "the section still has child sections" };
   const removed = pruneEmptySections(roots, domain, new Set([sectionId]), opts.dryRun);
   return { status: opts.dryRun ? "would_remove" : "removed", removed };
@@ -106,9 +105,9 @@ export function retireEntries(
   if (!opts.force) {
     const anchored: string[] = [];
     for (const entryId of new Set(entryIds)) {
-      const file = join(entriesDir(roots, domainOf(entryId)), `${entryId}.md`);
-      if (!existsSync(file)) continue;
-      const key = anchorOf(readFileSync(file, "utf-8"));
+      const raw = readEntryFile(roots, domainOf(entryId), entryId);
+      if (raw === null) continue;
+      const key = anchorOf(raw);
       if (key) anchored.push(`${entryId} (anchor ${key})`);
     }
     if (anchored.length) {
@@ -119,8 +118,7 @@ export function retireEntries(
   const result: RetireResult = { retired: [], notFound: [], domains: [] };
   for (const entryId of new Set(entryIds)) {
     const domain = domainOf(entryId);
-    const file = join(entriesDir(roots, domain), `${entryId}.md`);
-    const hadFile = existsSync(file);
+    const hadFile = hasEntryFile(roots, domain, entryId);
     if (!hadFile && !inRegistry.has(entryId)) {
       result.notFound.push(entryId);
       continue;

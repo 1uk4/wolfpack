@@ -23,8 +23,8 @@ import {
   type DigestSection,
 } from "../shared/index.js";
 import { resolveGateDomainsFile } from "../shared/domain-registry.js";
-import { listEntryFiles, readEntryCached } from "./entry-cache.js";
-import { readSections, getRoots, buildParentIndex, membershipOf } from "./sections.js";
+import { listEntryFiles, readEntryCached } from "../store/index.js";
+import { readSections, getRoots, buildParentIndex, membershipOf } from "../store/index.js";
 import type { Section, SectionId, Currency } from "../schema/knowledge.js";
 
 /**

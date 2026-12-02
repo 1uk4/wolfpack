@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { sweep, mergeBand, contributionTitle } from "./sweep.js";
-import { appendLedger } from "./ledger.js";
+import { appendLedger } from "../store/index.js";
 import { ev } from "../shared/index.js";
 import type { KbRoots } from "../shared/index.js";
 

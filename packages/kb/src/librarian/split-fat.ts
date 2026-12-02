@@ -12,23 +12,22 @@
  * siblings in the parent's section; a follow-up `kb_reorg` re-routes them
  * into the right branch of the tree.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Engine } from "@wolfpack/engine";
 import { parseFrontmatter } from "@wolfpack/engine";
-import { entriesDir, ev, type KbRoots } from "../shared/index.js";
+import { ev, type KbRoots } from "../shared/index.js";
 import { SectionId } from "../schema/knowledge.js";
 import { retireEntries } from "./retire.js";
-import { anchorOf } from "./anchors.js";
-import { writeEntryFile } from "../store/index.js";
-import { appendLedger } from "./ledger.js";
-import { withKbLock } from "./lock.js";
+import { anchorOf } from "../store/index.js";
+import { writeEntryFile, readEntryFile, listEntryIds, entryFileSize, listDomainDirs } from "../store/index.js";
+import { appendLedger } from "../store/index.js";
+import { withKbLock } from "../store/index.js";
 import { BODY_CAP } from "../shared/knowledgeLint.js";
 import { ANCHOR_BODY_CAP } from "./sweep-size.js";
-import { foldHistory, historyChildIdOf, mergeHistoryFrom, writeHistoryChild } from "./history-child.js";
-import { recordEntryMoves, readSectionIndex } from "./sections.js";
+import { foldHistory, historyChildIdOf, mergeHistoryFrom, writeHistoryChild } from "../store/index.js";
+import { recordEntryMoves, readSectionIndex } from "../store/index.js";
 
 // ── Tunables ──────────────────────────────────────────────────────────────
 export const SPLIT_FAT = {
@@ -73,29 +72,23 @@ export function scanFat(
   const out: FatCandidate[] = [];
 
   for (const domain of domains) {
-    const dir = entriesDir(roots, domain);
-    let files: string[];
+    let ids: string[];
     try {
-      files = readdirSync(dir).filter((f) => f.endsWith(".md"));
+      ids = listEntryIds(roots, domain);
     } catch {
       continue;
     }
-    for (const f of files) {
-      const path = join(dir, f);
-      let size = 0;
-      try {
-        size = statSync(path).size;
-      } catch {
-        continue;
-      }
-      if (size < threshold) continue;
-      const raw = readFileSync(path, "utf-8");
+    for (const id of ids) {
+      const size = entryFileSize(roots, domain, id);
+      if (size === null || size < threshold) continue;
+      const raw = readEntryFile(roots, domain, id);
+      if (raw === null) continue;
       // An anchored entry is never split: it is a candidate only past ANCHOR_BODY_CAP, where its History is folded out.
       if (anchorOf(raw) && size < ANCHOR_BODY_CAP) continue;
-      const title = extractTitle(raw) ?? f.replace(/\.md$/, "");
+      const title = extractTitle(raw) ?? id;
       const nH2 = (raw.match(/^## /gm) ?? []).length;
       out.push({
-        entryId: f.replace(/\.md$/, ""),
+        entryId: id,
         domain,
         size,
         title,
@@ -109,18 +102,7 @@ export function scanFat(
 }
 
 function listDomains(roots: KbRoots): string[] {
-  const base = join(roots.kbBase, "domains");
-  try {
-    return readdirSync(base).filter((d) => {
-      try {
-        return statSync(join(base, d)).isDirectory();
-      } catch {
-        return false;
-      }
-    });
-  } catch {
-    return [];
-  }
+  return listDomainDirs(roots);
 }
 
 function extractTitle(raw: string): string | null {
@@ -319,8 +301,7 @@ async function foldAnchorHistory(opts: SplitFatOptions, raw: string, yaml: strin
   const title = extractTitle(raw) ?? entryId;
   const existingId = historyChildIdOf(raw);
   const childId = existingId ?? makeEntryId(domain);
-  const childFile = join(entriesDir(roots, domain), `${childId}.md`);
-  const prevChild = existingId && existsSync(childFile) ? readFileSync(childFile, "utf-8") : null;
+  const prevChild = existingId ? readEntryFile(roots, domain, childId) : null;
   const folded = foldHistory(mergeHistoryFrom(prevChild, body), { parentTitle: title, childId, date: todayISO(), force: !!existingId });
   if (!folded.child) {
     notify?.(`[split-fat] ${entryId}: anchored, over cap, no History to fold`);
@@ -353,9 +334,9 @@ export async function splitFatEntry(opts: SplitFatOptions): Promise<SplitFatResu
   const threshold = opts.threshold ?? SPLIT_FAT.oversizedThreshold;
   const domain = entryId.split("-")[1];
   if (!domain) throw new Error(`invalid entry id: ${entryId}`);
-  const file = join(entriesDir(roots, domain), `${entryId}.md`);
 
-  const raw = readFileSync(file, "utf-8");
+  const raw = readEntryFile(roots, domain, entryId);
+  if (raw === null) throw new Error(`ENOENT: no such entry ${entryId}`);
   const { yaml, body } = parseEntryFile(raw);
   const anchored = /^anchor:/m.test(yaml);
   if (raw.length < (anchored ? Math.max(threshold, ANCHOR_BODY_CAP) : threshold)) {

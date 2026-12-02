@@ -3,16 +3,15 @@
  *  - the "a rebuild is due" notice (plus the optional host hook `onSplitDue`, R6); since the backlog settler (sweep-backlog.ts) it fires only as a fallback, and
  *  - replaceMisfits (R7): re-home entries whose own section no longer fits them. Dry run by default at the sweep.
  */
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HIERARCHY } from "@wolfpack/engine";
 import { ev, entriesDir, type KbEvent, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import { DEFAULT_RULES } from "./tree-rules.js";
 import { cosine } from "./embed.js";
-import { readEntryCached } from "./entry-cache.js";
+import { readEntryCached, hasEntriesDir } from "../store/index.js";
 import { routeByTree, type EntryVector } from "./route.js";
-import { placeEntryIds, sectionIndexOf } from "./sections.js";
+import { placeEntryIds, sectionIndexOf } from "../store/index.js";
 
 /** At most this many entries are re-homed per sweep. */
 export const MAX_REPLACEMENTS_PER_SWEEP = 10;
@@ -106,8 +105,8 @@ export async function replaceMisfits(ctx: ReplaceContext): Promise<Replacement[]
     // A rebuild's apply is the ledger's `sections_replaced` for the domain; the rebuild just placed every entry.
     const rebuilt = (ctx.ledger ?? []).filter((e) => e.t === "sections_replaced" && (e as { domain?: string }).domain === domain).map((e) => Date.parse(e.at));
     if (rebuilt.length && now - Math.max(...rebuilt) < REPLACE_AFTER_REBUILD_MS) continue;
+    if (!hasEntriesDir(ctx.roots, domain)) continue;
     const dir = entriesDir(ctx.roots, domain);
-    if (!existsSync(dir)) continue;
     const inDomain = vectors.filter((v) => v.domain === domain);
     const domainSections = ctx.sections.filter((s) => String(s.domain) === domain);
     const listed = sectionIndexOf(domainSections);

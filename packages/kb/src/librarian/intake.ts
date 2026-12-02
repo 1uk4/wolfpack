@@ -1,3 +1,4 @@
+// boundary-allow: inbox lanes under the ops root are curate-owned lane state (the overflow part goes back into the sender inbox), not storage.
 /**
  * intake — drain all wolf inboxes, parse + validate contributions. Pure code.
  */
@@ -163,7 +164,6 @@ export function parseContribution(filePath: string, from: string): ParsedContrib
   };
 }
 
-// boundary-allow: lane state — the overflow part goes back into the sender inbox, which is curate-owned, not storage.
 /** Put the overflow contribution in the sender's inbox so the next tick routes it as its own item. */
 export function requeueOverflow(roots: KbRoots, o: ParsedContribution, lane: string = DEFAULT_LANE): void {
   const dir = join(roots.opsRoot, lane, o.from);

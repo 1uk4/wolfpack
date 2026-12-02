@@ -1,3 +1,4 @@
+// boundary-allow: the vector cache under the den is curate ops-state; entries are read through store.
 /**
  * embed — the dedicated relevance model. A LOCAL embedding model served by
  * Ollama on the VPS where the librarian runs (NOT a chat LLM, NOT OpenRouter).
@@ -11,18 +12,16 @@
 import {
   existsSync,
   readFileSync,
-  readdirSync,
   statSync,
 } from "node:fs";
 import { join } from "node:path";
-import { parseFrontmatter, EMBED, SWEEP } from "@wolfpack/engine";
+import { EMBED, SWEEP } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
 import type { Timings } from "./timings.js";
-import { listEntryFiles, readEntryCached } from "./entry-cache.js";
+import { listEntryFiles, readEntryCached, listDomainDirs, hasEntriesDir } from "../store/index.js";
 import { ensureDir, removeState, appendState, writeStateAtomic } from "./curator-state.js";
 import { InfraError } from "./backoff.js";
 import { createOnnxEmbedFn } from "./embed-onnx.js";
-import { groupOf } from "./anchors.js";
 import { entrySummary } from "../store/index.js";
 export { entrySummary };
 import {
@@ -317,10 +316,9 @@ const yieldToLoop = () => new Promise<void>((r) => setImmediate(r));
 /** Every curated entry in kb-base with the text its vector is cached under. */
 function* scanEntries(roots: KbRoots, model: string): Generator<ScannedEntry> {
   const domainsRoot = join(roots.kbBase, "domains");
-  if (!existsSync(domainsRoot)) return;
-  for (const domain of readdirSync(domainsRoot)) {
+  for (const domain of listDomainDirs(roots)) {
     const entriesDir = join(domainsRoot, domain, "entries");
-    if (!existsSync(entriesDir)) continue;
+    if (!hasEntriesDir(roots, domain)) continue;
     for (const file of listEntryFiles(entriesDir)) {
       // A concurrent admin op (retire, split-fat) can delete an entry file
       // between this readdir snapshot and the readFileSync. Treat vanished

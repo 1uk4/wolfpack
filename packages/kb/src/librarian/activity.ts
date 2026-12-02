@@ -1,3 +1,4 @@
+// boundary-allow: reads the curate lane files (receipts, inbox, _bad) under the ops root; entry titles and domains come from store.
 /**
  * KB activity: the pure read model behind the hub's `GET /v1/kb/activity`.
  *
@@ -9,12 +10,13 @@
  * The result shape is `KbActivityResponse` (@wolfpack/protocol) minus the fields only the caller knows (generatedAt, source, sweep).
  * Types are declared structurally here: kb does not depend on protocol.
  */
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import { parseLedgerTime } from "@wolfpack/protocol/ledger-time";
 import type { KbEvent } from "../shared/index.js";
 import { oneLine } from "./redact.js";
+import { listDomainDirNames, listEntryIdsAt, readEntryFileAt } from "../store/index.js";
 
 export type ActivityOutcome = "create" | "merge" | "unchanged" | "reject" | "parked" | "unclassified";
 export const ACTIVITY_OUTCOMES: ActivityOutcome[] = ["create", "merge", "unchanged", "reject", "parked", "unclassified"];
@@ -127,22 +129,14 @@ export interface EntryResolver {
 const NO_ENTRIES: EntryResolver = { domain: () => undefined, title: () => undefined };
 
 export const listDomains = (kbBase: string): string[] => {
-  try {
-    return readdirSync(join(kbBase, "domains"), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("_") && !d.name.startsWith(".") && DOMAIN_RE.test(d.name)).map((d) => d.name);
-  } catch {
-    return [];
-  }
+  return listDomainDirNames(kbBase).filter((name) => !name.startsWith("_") && !name.startsWith(".") && DOMAIN_RE.test(name));
 };
 
 /** entryId -> domain from `<kbBase>/domains/<domain>/entries/<id>.md`. Directory listings only: no entry file is opened. */
 export function scanEntryDomains(kbBase: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const domain of listDomains(kbBase)) {
-    try {
-      for (const f of readdirSync(join(kbBase, "domains", domain, "entries"))) if (f.endsWith(".md")) out.set(f.slice(0, -3), domain);
-    } catch {
-      /* no entries dir */
-    }
+    for (const id of listEntryIdsAt(join(kbBase, "domains"), domain)) out.set(id, domain);
   }
   return out;
 }
@@ -150,7 +144,7 @@ export function scanEntryDomains(kbBase: string): Map<string, string> {
 /** The frontmatter title of one entry file (redacted, one line), or undefined. */
 export function readEntryTitle(kbBase: string, domain: string, id: string): string | undefined {
   try {
-    const t = parseFrontmatter(readFileSync(join(kbBase, "domains", domain, "entries", `${id}.md`), "utf-8")).fields.title;
+    const t = parseFrontmatter(readEntryFileAt(join(kbBase, "domains"), domain, id) ?? "").fields.title;
     return typeof t === "string" && t.trim() ? oneLine(t, 200) : undefined;
   } catch {
     return undefined;

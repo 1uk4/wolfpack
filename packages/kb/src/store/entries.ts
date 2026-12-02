@@ -1,42 +1,182 @@
 /**
  * store/entries — entry-file primitives: the one way curate and read list,
  * read and write `<kbBase>/domains/<d>/entries/<id>.md`.
+ *
+ * Reads never check-then-read: a file that vanishes between a listing and its
+ * read (a concurrent retire or move) is skipped, not an error.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 import { type KbRoots, entriesDir } from "../shared/index.js";
+import { sectionsFile } from "./sections.js";
+
+const tryRead = (path: string): string | null => {
+  try {
+    return readFileSync(path, "utf-8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
+};
+
+const tryList = (dir: string): string[] | null => {
+  try {
+    return readdirSync(dir);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
+};
 
 /** An entry's raw markdown, or null when the file is absent. */
 export function readEntryFile(roots: KbRoots, domain: string, id: string): string | null {
-  const path = join(entriesDir(roots, domain), `${id}.md`);
-  return existsSync(path) ? readFileSync(path, "utf-8") : null;
+  return tryRead(join(entriesDir(roots, domain), `${id}.md`));
 }
 
-/** Write an entry file atomically (creates the entries dir). No snapshot, no section bookkeeping: see commitEntry. */
+/** Write an entry file atomically (the engine's tmp + rename, which also creates a missing parent dir, as the sweep patch path always did). No snapshot, no section bookkeeping: see commitEntry. */
 export function writeEntryFile(roots: KbRoots, domain: string, id: string, content: string): void {
-  mkdirSync(entriesDir(roots, domain), { recursive: true });
   atomicWrite(join(entriesDir(roots, domain), `${id}.md`), content);
 }
 
 /** Entry ids (file names without .md) in a domain, sorted; [] when the domain has no entries dir. `skipDotFiles` drops names starting with ".". */
 export function listEntryIds(roots: KbRoots, domain: string, opts: { skipDotFiles?: boolean } = {}): string[] {
-  const dir = entriesDir(roots, domain);
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
+  return listEntryIdsAt(join(roots.kbBase, "domains"), domain, opts);
+}
+
+/** listEntryIds addressed by the `domains` directory itself (for callers that hold only that path). */
+export function listEntryIdsAt(domainsRoot: string, domain: string, opts: { skipDotFiles?: boolean } = {}): string[] {
+  return listEntryIdsIn(join(domainsRoot, domain, "entries"), opts);
+}
+
+/** listEntryIds addressed by the entries directory itself. */
+export function listEntryIdsIn(entriesPath: string, opts: { skipDotFiles?: boolean } = {}): string[] {
+  return (tryList(entriesPath) ?? [])
     .filter((f) => f.endsWith(".md") && !(opts.skipDotFiles && f.startsWith(".")))
     .map((f) => f.slice(0, -3))
     .sort();
 }
 
-/** Every entry of a domain with its raw markdown, in id order. */
-export function listEntries(roots: KbRoots, domain: string, opts: { skipDotFiles?: boolean } = {}): Array<{ id: string; markdown: string }> {
-  return listEntryIds(roots, domain, opts).map((id) => ({ id, markdown: readFileSync(join(entriesDir(roots, domain), `${id}.md`), "utf-8") }));
+/** readEntryFile addressed by the `domains` directory itself. */
+export function readEntryFileAt(domainsRoot: string, domain: string, id: string): string | null {
+  return readEntryFileIn(join(domainsRoot, domain, "entries"), id);
 }
 
-/** Domain names that have a domains/<d> directory, sorted. */
+/** readEntryFile addressed by the entries directory itself. */
+export function readEntryFileIn(entriesPath: string, id: string): string | null {
+  return tryRead(join(entriesPath, `${id}.md`));
+}
+
+/** Every entry of a domain with its raw markdown, in id order. An entry that vanishes while listing is left out. */
+export function listEntries(roots: KbRoots, domain: string, opts: { skipDotFiles?: boolean } = {}): Array<{ id: string; markdown: string }> {
+  const out: Array<{ id: string; markdown: string }> = [];
+  for (const id of listEntryIds(roots, domain, opts)) {
+    const markdown = readEntryFile(roots, domain, id);
+    if (markdown !== null) out.push({ id, markdown });
+  }
+  return out;
+}
+
+/** True when the entry file exists. */
+export function hasEntryFile(roots: KbRoots, domain: string, id: string): boolean {
+  return statSync(join(entriesDir(roots, domain), `${id}.md`), { throwIfNoEntry: false }) !== undefined;
+}
+
+/** True when the KB has a domains directory. */
+export function hasDomainsDir(roots: KbRoots): boolean {
+  return tryList(join(roots.kbBase, "domains")) !== null;
+}
+
+/** True when the domain has an entries directory. */
+export function hasEntriesDir(roots: KbRoots, domain: string): boolean {
+  return tryList(entriesDir(roots, domain)) !== null;
+}
+
+/** Size in bytes of an entry file, or null when it is absent. */
+export function entryFileSize(roots: KbRoots, domain: string, id: string): number | null {
+  try {
+    return statSync(join(entriesDir(roots, domain), `${id}.md`)).size;
+  } catch {
+    return null;
+  }
+}
+
+const stamp = (path: string): string => {
+  try {
+    const st = statSync(path);
+    return `${st.mtimeMs}:${st.size}:${st.ino}`;
+  } catch {
+    return "none";
+  }
+};
+
+/** Change stamp of a domain's entries dir (mtime, size, inode; "none" when absent): equal stamps mean no entry was added or removed. */
+export function entriesDirStamp(roots: KbRoots, domain: string): string {
+  return stamp(entriesDir(roots, domain));
+}
+
+/** mtime in ms of a domain's entries dir; 0 when absent. */
+export function entriesDirMtimeMs(roots: KbRoots, domain: string): number {
+  return statSync(entriesDir(roots, domain), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+}
+
+/** mtime in ms of the sections file; 0 when absent. */
+export function sectionsFileMtimeMs(roots: KbRoots): number {
+  return statSync(sectionsFile(roots), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+}
+
+/** Change stamp of the sections file ("none" when absent). */
+export function sectionsFileStamp(roots: KbRoots): string {
+  return stamp(sectionsFile(roots));
+}
+
+/** SHA-1 (hex) of the sections file's bytes; of the empty string when the file is absent. Equal hashes mean the tree did not change. */
+export function sectionsFileSha1(roots: KbRoots): string {
+  let bytes: Buffer | string = "";
+  try {
+    bytes = readFileSync(sectionsFile(roots));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+  }
+  return createHash("sha1").update(bytes).digest("hex");
+}
+
+/** `*.md` files of a directory (an entries or work dir) as raw text, sorted by file name; a missing dir gives [] and an unreadable file is skipped. */
+export function readMarkdownFilesIn(dir: string): Array<{ file: string; text: string }> {
+  const names = tryList(dir);
+  if (!names) return [];
+  const out: Array<{ file: string; text: string }> = [];
+  for (const file of names.filter((f) => f.endsWith(".md")).sort()) {
+    try {
+      out.push({ file, text: readFileSync(join(dir, file), "utf-8") });
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
+
+/** The raw text of a domain's `_digest.json`; null when missing. */
+export function readDigestFile(domainDir: string): string | null {
+  return tryRead(join(domainDir, "_digest.json"));
+}
+
+/** Names of the sub-directories of `<kbBase>/domains`, unsorted and unfiltered; [] when there is none. */
+export function listDomainDirNames(kbBase: string): string[] {
+  try {
+    return readdirSync(join(kbBase, "domains"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  } catch {
+    return [];
+  }
+}
+
+/** Domain names that have a domains/<d> directory, sorted; [] when there is no domains dir. */
 export function listDomainDirs(roots: KbRoots): string[] {
-  const root = join(roots.kbBase, "domains");
-  if (!existsSync(root)) return [];
-  return readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  try {
+    return readdirSync(join(roots.kbBase, "domains"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw e;
+  }
 }

@@ -10,6 +10,7 @@
  * count. "Task clearly complete but still open" is not detectable, so it is not
  * checked.
  */
+import { isCompleteStage } from "@wolfpack/kb/client";
 import { c } from "../render.js";
 
 export interface WorkItemLite {
@@ -55,7 +56,6 @@ export interface DoctorReport {
 }
 
 const RANK: Record<string, number> = { idea: 0, plan: 1, feasibility: 2, approved: 3, in_build: 4, shipped: 5, live: 6 };
-const COMPLETE = (s: string) => s === "shipped" || s === "live";
 const DAY = 86_400_000;
 
 const short = (id: string) => id.replace(/^work-[a-z]+-/, "");
@@ -77,10 +77,10 @@ export function analyze(items: WorkItemLite[], opts: { now?: Date; idleDays?: nu
     const maxChild = Math.max(...live.map((k) => RANK[k.stage] ?? 0));
     if (pr <= RANK.plan! && maxChild >= RANK.in_build!) {
       staleStages.push(find(p, `${p.stage} but has children in progress or done (behind its children)`));
-    } else if (p.stage === "in_build" && !p.standing && live.every((k) => COMPLETE(k.stage))) {
+    } else if (p.stage === "in_build" && !p.standing && live.every((k) => isCompleteStage(k.stage))) {
       staleStages.push(find(p, `in_build but all ${live.length} children are shipped (behind its children)`));
-    } else if (COMPLETE(p.stage) && !p.standing) {
-      const open = live.filter((k) => !COMPLETE(k.stage));
+    } else if (isCompleteStage(p.stage) && !p.standing) {
+      const open = live.filter((k) => !isCompleteStage(k.stage));
       if (open.length) staleStages.push(find(p, `${p.stage} but ${open.length} child(ren) not shipped (ahead of its children)`));
     }
   }

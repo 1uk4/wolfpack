@@ -9,6 +9,7 @@
  * - The write queue serialises every mutation in this process (hubd also holds the work-writer lock across processes).
  * - Guard failures thrown by work-ops are mapped to protocol error codes (`mapWorkError`); messages carry no absolute paths.
  */
+import { isCompleteStage } from "@wolfpack/kb/client";
 import { appendFileSync, closeSync, cpSync, writeFileSync, unlinkSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, readFileSync, rmSync, statSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, isAbsolute } from "node:path";
@@ -415,7 +416,7 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
         const self = before.get(id as never);
         // One snapshot of the open children, taken before any write: the actor's shortcut covers only those it may change.
         const kids = self?.kind === "feature"
-          ? [...before.values()].filter((c) => c.partOf === id && c.kind === "task" && !["shipped", "live", "archived"].includes(String(c.stage)) && c.assignee !== o.to && (opts.holder === undefined || c.assignee === opts.holder))
+          ? [...before.values()].filter((c) => c.partOf === id && c.kind === "task" && !isCompleteStage(String(c.stage)) && c.assignee !== o.to && (opts.holder === undefined || c.assignee === opts.holder))
           : [];
         item = assignWork(roots, id, o.to).item;
         // Each child gets its own logged event, in the same (staged) write.

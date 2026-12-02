@@ -28,6 +28,7 @@
  * not those lingering processes (lowering idleTtlMs would be provider-wide, home included).
  *
  */
+import { isCompleteStage } from "@wolfpack/kb/client";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
@@ -182,9 +183,6 @@ function realpathOr(p: string): string {
     return resolve(p);
   }
 }
-
-/** Work item stages after a ship. */
-const SHIPPED_STAGES = new Set(["shipped", "live", "archived"]);
 
 const WORK_ID = /\bwork-[a-z0-9]+-[A-Za-z0-9]+\b/;
 
@@ -1155,7 +1153,7 @@ ${text}`;
   private async mergeIfShipped(rec: ChildRecord): Promise<void> {
     if (!rec.workspace || !rec.taskId || rec.mergeTried || !this.opts.workStage || this.isActive(rec)) return;
     const stage = await this.opts.workStage(rec.taskId);
-    if (stage && SHIPPED_STAGES.has(stage)) await this.mergeRec(rec);
+    if (stage && isCompleteStage(stage)) await this.mergeRec(rec);
   }
 
   private isActive(rec: ChildRecord): boolean {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_STAGE_PHASES, STAGES, isComplete, isDone } from "./index.js";
+import { DEFAULT_STAGE_PHASES, LEGACY_STAGE_PHASES, STAGES, isComplete, isDone } from "./index.js";
 
 describe("phases", () => {
   it("counts shipped, live and cancelled as complete, not blocked or in_build", () => {
@@ -14,6 +14,11 @@ describe("phases", () => {
   it("has no archived default stage and a phase for every stage", () => {
     expect(STAGES.filter((s) => s.startsWith("archiv"))).toEqual([]);
     for (const s of STAGES) expect(DEFAULT_STAGE_PHASES[s]).toBeDefined();
+  });
+  it("counts the legacy archived stage as complete but not done", () => {
+    expect(isComplete("archived", LEGACY_STAGE_PHASES)).toBe(true);
+    expect(isDone("archived", LEGACY_STAGE_PHASES)).toBe(false);
+    expect(isComplete("archived")).toBe(false);
   });
   it("counts a custom stage in the closed phase as complete", () => {
     expect(isComplete("dropped", { dropped: "closed" })).toBe(true);

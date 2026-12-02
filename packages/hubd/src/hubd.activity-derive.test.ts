@@ -72,6 +72,15 @@ describe("derive actor trust", () => {
     await new Promise((r) => setImmediate(r));
     expect(seen.map((e) => e.verb)).toEqual(["shipped"]);
   });
+
+  it("a move to live publishes shipped, like a move to shipped, and a move to archived does not", async () => {
+    const { seen, d } = mk();
+    const staged = (id: string, to: string) => parseWorkEvent({ type: "work.staged", id, at: "2026-01-01 00:00", to })!;
+    const events = [staged("work-personal-Aaaaaaa", "live"), staged("work-personal-Bbbbbbb", "shipped"), staged("work-personal-Ccccccc", "archived")];
+    d.run({}, () => d.onLedger({ actor: { id: "owner", kind: "operator" }, events }));
+    await new Promise((r) => setImmediate(r));
+    expect(seen.map((e) => e.verb)).toEqual(["shipped", "shipped", "contribution"]);
+  });
 });
 
 describe("derive fan-out queue", () => {

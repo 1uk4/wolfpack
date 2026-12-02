@@ -6,6 +6,7 @@
  * note "auto: all tasks shipped". Runs against whatever WORK_ENDPOINT points
  * at; --dry-run only lists what would move.
  */
+import { isCompleteStage } from "@wolfpack/kb/client";
 import { fetchWorkItems, type WorkItemLite } from "./work-doctor.js";
 
 export interface BackfillOptions {
@@ -16,17 +17,15 @@ export interface BackfillOptions {
   fetchImpl?: typeof fetch;
 }
 
-const COMPLETE = (s: string) => s === "shipped" || s === "live" || s === "archived";
-
 /** Features that should be `shipped` but are not. */
 export function planBackfill(items: WorkItemLite[]): WorkItemLite[] {
   const kids = new Map<string, WorkItemLite[]>();
   for (const i of items) if (i.partOf) kids.set(i.partOf, [...(kids.get(i.partOf) ?? []), i]);
   return items.filter((f) => {
     if (f.kind !== "feature" || f.container || f.standing || f.graduated) return false;
-    if (f.stage === "shipped" || f.stage === "live" || f.stage === "archived") return false;
+    if (isCompleteStage(f.stage)) return false;
     const k = kids.get(f.id) ?? [];
-    return k.length > 0 && k.every((t) => COMPLETE(t.stage));
+    return k.length > 0 && k.every((t) => isCompleteStage(t.stage));
   });
 }
 

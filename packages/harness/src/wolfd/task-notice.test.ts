@@ -92,6 +92,12 @@ describe("task-update notice", () => {
     expect(await boundary("2")).toBe("");
   });
 
+  it("a live task counts as shipped in the roll-up", async () => {
+    await boundary();
+    items.get("T2")!.item.stage = "live";
+    expect(await boundary()).toBe("Task update: 1/3 tasks shipped");
+  });
+
   it("a failed parent read keeps the baseline (no false Record update); a failed children read keeps the old counts", async () => {
     await boundary();
     const failing: TaskNoticeReader = { ...reader, async get(id) { if (id === "F") throw new Error("boom"); return items.get(id); } };

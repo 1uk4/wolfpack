@@ -22,7 +22,7 @@
  */
 import { z } from "zod";
 import { Stage } from "@wolfpack/engine";
-import { WORK_KINDS } from "@wolfpack/work";
+import { WORK_KINDS, LEGACY_STAGE_PHASES, isDone, isComplete as isCompletePhase, type StagePhases } from "@wolfpack/work";
 import { DomainId, EntryId, IsoDate, Slug } from "./knowledge.js";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -336,12 +336,18 @@ export const STAGE_ORDER = [
   "archived",
 ] as const;
 
-/** Stages at which a work item counts as done. */
-export const COMPLETE_STAGES: readonly Stage[] = ["shipped", "live", "archived"];
+/** The live stage → phase map. Stored data still carries the legacy `archived` stage until F6 migrates it to a flag. */
+export const STAGE_PHASES: StagePhases = LEGACY_STAGE_PHASES;
+
+/** Shipped or live: the stage's phase is `done` (archived and cancelled are closed, not done). */
+export const isDoneStage = (stage: string): boolean => isDone(stage, STAGE_PHASES);
+
+/** No more work: the stage's phase is `done` or `closed` (shipped, live, cancelled, legacy archived). */
+export const isCompleteStage = (stage: string): boolean => isCompletePhase(stage, STAGE_PHASES);
 
 /** True once a work item has shipped (or gone further). */
 export function isComplete(item: Pick<WorkItem, "stage">): boolean {
-  return COMPLETE_STAGES.includes(item.stage);
+  return isCompleteStage(item.stage);
 }
 
 /** Hidden from boards: the archived flag, or the legacy `archived` stage. Not the same as complete. */
@@ -355,7 +361,7 @@ export function isHidden(item: Pick<WorkItem, "stage" | "archived">): boolean {
  * error string, or null when the transition is allowed.
  */
 export function assertAdvanceable(item: WorkItem, to: Stage): string | null {
-  if (item.container && COMPLETE_STAGES.includes(to)) {
+  if (item.container && isCompleteStage(to)) {
     return `${item.title} is a holding container and never ships`;
   }
   const past = (s: Stage) => STAGE_ORDER.indexOf(to) > STAGE_ORDER.indexOf(s);

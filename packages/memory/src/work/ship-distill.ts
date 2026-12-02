@@ -12,6 +12,7 @@
  * Only a bounded slice of the feature goes to the model: Outcomes one-liners, Record headings, last 6 bullets.
  * Never throws: a failure is `{ok:false, reason}`.
  */
+import { isCompleteStage } from "@wolfpack/kb/client";
 import { z } from "zod";
 import { WORK_DISTILL_SYSTEM, buildWorkDistillPrompt, parseWorkDistillOutput, type Engine } from "@wolfpack/engine";
 import { extractRecord, RECORD_HEADING, type WorkRecordStore, type RecordAppendLine, type RecordLineKind } from "../work-record.js";
@@ -102,7 +103,6 @@ export interface SweepClient {
   query(q: { kind?: string; partOf?: string }): Promise<Array<{ id: string; kind?: string; stage?: string; updated?: string }>>;
 }
 
-const SWEEP_STAGES = new Set(["shipped", "live", "archived"]);
 /** Task bodies read per sweep, skipped (empty Record) ones included: bounds hub reads when many old tasks have no log. */
 const MAX_SWEEP_READS = 20;
 
@@ -129,7 +129,7 @@ export async function sweepPendingDistills(opts: {
     const featureIds = opts.featureId ? [opts.featureId] : (await opts.client.query({ kind: "feature" })).map((f) => f.id);
     const candidates: Array<{ id: string; updated: string }> = [];
     for (const fid of featureIds) {
-      const kids = (await opts.client.query({ partOf: fid })).filter((k) => (k.kind ?? "task") === "task" && SWEEP_STAGES.has(k.stage ?? ""));
+      const kids = (await opts.client.query({ partOf: fid })).filter((k) => (k.kind ?? "task") === "task" && isCompleteStage(k.stage ?? ""));
       if (!kids.length) continue;
       const rec = extractRecord((await opts.store.get(fid))?.body ?? "") ?? "";
       for (const k of kids) {

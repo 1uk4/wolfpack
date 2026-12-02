@@ -26,6 +26,7 @@
  * observations pending for the next run; an item that is archived, deleted or
  * unreachable-by-config falls back to den consolidation.
  */
+import { isCompleteStage } from "@wolfpack/kb/client";
 import { createHash } from "node:crypto";
 import { turnActorHeaders } from "./turn-context.js";
 import { z } from "zod";
@@ -174,8 +175,6 @@ export const FEATURE_VIEW_TASKS_MAX = 5;
 /** Record characters kept per open task. */
 export const FEATURE_VIEW_TAIL = 300;
 
-const CLOSED_STAGES = ["shipped", "live", "archived"];
-
 export interface FeatureViewTask {
   id: string;
   title: string;
@@ -213,7 +212,7 @@ export function renderFeatureView(feature: { title: string; body: string }, task
     const clipped = clipRecordTail(`${RECORD_HEADING}\n${text}`, FEATURE_VIEW_RECORD_CAP - head.length - 2);
     parts.push(`${head}\n\n${clipped.split("\n").slice(1).join("\n").trim()}`);
   }
-  const open = tasks.filter((t) => !CLOSED_STAGES.includes(t.stage) && t.id !== boundId);
+  const open = tasks.filter((t) => !isCompleteStage(t.stage) && t.id !== boundId);
   if (open.length > 0) {
     const shown = open.slice(0, FEATURE_VIEW_TASKS_MAX);
     const header = "## Open tasks in this feature";

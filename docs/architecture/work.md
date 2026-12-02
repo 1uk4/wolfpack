@@ -22,7 +22,7 @@ Each stage maps to one of six fixed phases: `open`, `ready`, `active`, `waiting`
 
 Archived is a flag, not a stage: `Stage` in `@wolfpack/work` has no `archived` member, and `WorkItem.archived?: boolean` (absent = not archived) hides an item from boards without completing it. The kb item schema has the same optional `archived` field, and kb's `isHidden(item)` is true for the flag or the legacy `archived` stage. `isComplete` ignores the flag. Graduated is already a field (`graduated`), not a stage.
 
-To be written as built (F1a-2): the default stage-to-phase map, including `blocked` (waiting) and `cancelled` (closed).
+`DEFAULT_STAGE_PHASES` maps the default stages, including `blocked` (waiting) and `cancelled` (closed). `LEGACY_STAGE_PHASES` is the same map plus `archived: "closed"`, because stored data still has the archived stage; F6 migrates it to the flag and deletes this map. Sites that read stored items pass the legacy map.
 
 ## Done helper
 
@@ -31,7 +31,7 @@ Two helpers, both taking the workspace's stage-to-phase map:
 - **is done**: the stage is in the done phase.
 - **is complete**: done phase plus `cancelled`. This gates ship roll-up, graduation and "a container cannot complete".
 
-To be written as built (F1a-2, F1a-5): signatures, and the list of sites that adopted them with any behaviour change.
+Signatures in `packages/work/src/phase.ts`: `isDone(stage, phaseOf = DEFAULT_STAGE_PHASES): boolean` and `isComplete(stage, phaseOf = DEFAULT_STAGE_PHASES): boolean`. An unknown stage is false. kb wraps them for stored data as `isDoneStage(stage)` and `isCompleteStage(stage)` (`@wolfpack/kb/client`, backed by `STAGE_PHASES`, an alias of `LEGACY_STAGE_PHASES`). The console calls the work helpers directly with `LEGACY_STAGE_PHASES`. Behaviour changes: the task-notice roll-up now counts live as shipped; cancelled counts as complete (it is not stored yet).
 
 ## Consumers
 
@@ -41,5 +41,6 @@ To be written as built (F1a-3, F1a-5, F1a-6): every package that imports the voc
 
 To be written as built. Expected at least:
 
+- `packages/work/src` mentions `archived` once, in `LEGACY_STAGE_PHASES`; F6 deletes it.
 - Archived is a stage in the stored data today; the kb schema keeps accepting it (and `STAGE_ORDER`/`COMPLETE_STAGES` still list it) until F6 migrates the data.
 - Graduation archives through a stage operation today: `packages/hubd/src/work-approvals.ts:80` (direct path) and `:183` (queued path) apply `{ op: "stage", to: "archived" }`, and the guards at `:109-110`, `:128-131`, `:162-167`, `:220` read `item.stage === "archived"` rather than the flag.

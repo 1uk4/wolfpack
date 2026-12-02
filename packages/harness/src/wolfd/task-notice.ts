@@ -6,6 +6,7 @@
  * when nothing changed. The last-seen snapshot is kept per conversation on disk, so a restart does not repeat a notice.
  * Provider-agnostic: it is plain user text.
  */
+import { isCompleteStage } from "@wolfpack/kb/client";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -55,7 +56,6 @@ export function workApiReader(work: { endpoint?: string; token?: string }): Task
 }
 
 const hash = (s: string): string => createHash("sha1").update(s).digest("hex").slice(0, 16);
-const isShipped = (stage: string): boolean => stage === "shipped" || stage === "archived";
 
 const bindingPath = (den: string, conversationId: string): string => join(den, "factory", "conversations", conversationId, "active-task.json");
 const statePath = (den: string, conversationId: string): string => join(den, "factory", "task-notice", `${conversationId.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
@@ -96,7 +96,7 @@ export async function takeSnapshot(den: string, conversationId: string, reader: 
   }
   const snap: TaskSnapshot = { workId, stage: item.stage, record: hash(`${body}\u0000${featureBody}`) };
   if (featureId) {
-    if (kids) snap.children = { total: kids.length, shipped: kids.filter((k) => isShipped(k.stage)).length, stages: hash(kids.map((k) => `${k.id}:${k.stage}`).sort().join("\n")) };
+    if (kids) snap.children = { total: kids.length, shipped: kids.filter((k) => isCompleteStage(k.stage)).length, stages: hash(kids.map((k) => `${k.id}:${k.stage}`).sort().join("\n")) };
     else if (prev?.workId === workId && prev.children) snap.children = prev.children;
   }
   return snap;

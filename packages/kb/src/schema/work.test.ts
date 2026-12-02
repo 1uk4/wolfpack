@@ -7,6 +7,7 @@ import {
   parseWorkEvent,
   assertAdvanceable,
   isComplete,
+  isDoneStage,
   isHidden,
   WorkItem as WorkItemSchema,
   placementError,
@@ -173,8 +174,16 @@ describe("assertAdvanceable", () => {
 describe("isComplete", () => {
   it("is true from shipped onward and false before", () => {
     const at = (stage: string) => isComplete({ stage } as Pick<WorkItem, "stage">);
-    expect(["shipped", "live", "archived"].map(at)).toEqual([true, true, true]);
+    expect(["shipped", "live", "archived", "cancelled"].map(at)).toEqual([true, true, true, true]);
+    expect(["blocked", "nonsense"].map(at)).toEqual([false, false]);
     expect(["idea", "plan", "feasibility", "approved", "in_build"].map(at)).toEqual([false, false, false, false, false]);
+  });
+});
+
+describe("isDoneStage", () => {
+  it("is true for shipped and live only: legacy archived and cancelled are closed, not done", () => {
+    expect(["shipped", "live"].map(isDoneStage)).toEqual([true, true]);
+    expect(["in_build", "archived", "cancelled"].map(isDoneStage)).toEqual([false, false, false]);
   });
 });
 

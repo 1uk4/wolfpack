@@ -50,7 +50,9 @@ import { hubdPort, workerdConfigDir, workerdPort } from "@wolfpack/protocol/runt
 import { machineName, normaliseMachine } from "@wolfpack/protocol/health-lag";
 import { join } from "node:path";
 import { hostId, hostLabel, parseHostLabels, type HostInfo } from "../../core/pack/pack-hosts.ts";
-import { COMMAND_KINDS, probeHealth, type InventoryEntry, DEGRADED_RESPONSE_MS, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, type ProbeResult } from "@wolfpack/protocol";
+import { COMMAND_KINDS, probeHealth, type InventoryEntry, DEGRADED_RESPONSE_MS, type ProbeResult } from "@wolfpack/protocol";
+import { HttpConsoleClient } from "@wolfpack/client";
+import { CONSOLE_CLIENT_ID } from "../client-id.ts";
 
 type LinkKind = "hubd" | "workerd" | "wolfd" | "direct" | "hublink";
 type HubPresence = "online" | "asleep" | "offline";
@@ -668,7 +670,32 @@ export function createPackHealth(o: PackHealthOptions): PackHealth {
 	const probeDirect = async (d: DirectTarget): Promise<{ ob: Observation; wolves: string[] }> => {
 		const token = readDirectToken(d.tokenFile);
 		if (!token) return { ob: { answered: false, graded: "down", responseMs: null, lagMs: null, error: "no_token", version: null, uptimeS: null, rawError: `no direct token in ${d.tokenFile}` }, wolves: [] };
-		const r = await probeHealth(`${d.url}/direct/v1/wolves`, { timeoutMs, headers: { [DIRECT_TOKEN_HEADER]: token, [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION) }, ...(o.fetch ? { fetch: o.fetch } : {}) });
+		// The SDK lists the wolves; the wrapper only adds workerd's own token header and keeps the HTTP status the SDK's error codes drop.
+		let status: number | undefined;
+		const fetchFn = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+		const client = new HttpConsoleClient({
+			baseUrl: `${d.url}/direct`,
+			client: CONSOLE_CLIENT_ID,
+			requestTimeoutMs: timeoutMs,
+			fetch: async (input, init) => {
+				const headers = new Headers(init?.headers);
+				headers.set(DIRECT_TOKEN_HEADER, token);
+				const res = await fetchFn(input, { ...init, headers });
+				status = res.status;
+				return res;
+			},
+		});
+		const start = Date.now();
+		const done = (x: Omit<ProbeResult, "responseMs" | "checkedAt">): ProbeResult => ({ ...x, responseMs: Date.now() - start, checkedAt: new Date().toISOString() });
+		let r: ProbeResult;
+		try {
+			const list = await client.listWolves();
+			r = done({ status: Date.now() - start > DEGRADED_RESPONSE_MS ? "degraded" : "ok", body: { wolves: list } as unknown as ProbeResult["body"] });
+		} catch (e) {
+			const cause = (e as { cause?: { code?: string } }).cause?.code;
+			const msg = (e as { timedOut?: boolean }).timedOut ? `no answer within ${timeoutMs}ms` : status !== undefined && status >= 400 ? `HTTP ${status}` : status !== undefined ? "unparseable health body" : (cause ?? (e instanceof Error ? e.message : String(e)));
+			r = done({ status: "down", error: msg });
+		}
 		const listed = r.status !== "down" && Array.isArray(r.body?.wolves) ? (r.body.wolves as unknown[]) : [];
 		const wolves = listed.map((w) => (w as { name?: unknown })?.name).filter((n): n is string => typeof n === "string" && WOLF_RE.test(n)).slice(0, MAX_WOLVES_PER_WORKERD);
 		return { ob: fromProbe(r, timeoutMs, false), wolves };

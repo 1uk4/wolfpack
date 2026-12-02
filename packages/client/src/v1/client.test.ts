@@ -1,0 +1,207 @@
+import { describe, expect, it } from "vitest";
+import { V1_ROUTES } from "@wolfpack/protocol";
+import { V1ClientError, createV1Client } from "../index.js";
+import { ops as V1_OPS } from "./ops.js";
+import { LEGACY } from "./transition.js";
+
+// Plain stand-ins for Response (a real Node Response needs Buffer; browser-safety runs without Node globals).
+interface Sent { url: string; method: string; headers: Record<string, string>; body?: string }
+function stub(status: number, body: unknown, headers: Record<string, string> = {}): { fetch: typeof fetch; sent: Sent[] } {
+  const sent: Sent[] = [];
+  const f = (async (input: unknown, init?: RequestInit) => {
+    sent.push({ url: String(input), method: init?.method ?? "GET", headers: init?.headers as Record<string, string>, ...(init?.body ? { body: String(init.body) } : {}) });
+    return { ok: status < 300, status, headers: { get: (k: string) => headers[k.toLowerCase()] ?? null }, json: async () => body } as unknown as Response;
+  }) as unknown as typeof fetch;
+  return { fetch: f, sent };
+}
+/** Answers the n-th request with the n-th [status, body]; the last pair repeats. */
+function seq(...answers: [number, unknown][]): { fetch: typeof fetch; sent: Sent[] } {
+  const sent: Sent[] = [];
+  const f = (async (input: unknown, init?: RequestInit) => {
+    const [status, body] = answers[Math.min(sent.length, answers.length - 1)]!;
+    sent.push({ url: String(input), method: init?.method ?? "GET", headers: init?.headers as Record<string, string>, ...(init?.body ? { body: String(init.body) } : {}) });
+    return { ok: status < 300, status, headers: { get: () => null }, json: async () => body } as unknown as Response;
+  }) as unknown as typeof fetch;
+  return { fetch: f, sent };
+}
+const make = (s: ReturnType<typeof stub>) => createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: s.fetch });
+
+const CORE = (p: string) => p === "/healthz" || p === "/v1/pair" || /^\/v1\/(machines|wolves|workspaces|work|threads|attachments|tokens)(\/|$)/.test(p) && !p.includes("/memory/");
+
+describe("route -> method registry (core systems)", () => {
+  it("every core V1 route has exactly one SDK method and every method names a real route", () => {
+    const keys = Object.values(V1_OPS).flatMap((g) => Object.values(g).map((o) => `${o.method} ${o.path}`));
+    const routes = V1_ROUTES.filter((r) => CORE(r.path)).map((r) => `${r.method} ${r.path}`);
+    expect(routes.length).toBeGreaterThan(0);
+    expect([...keys].sort()).toEqual([...routes].sort());
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("transition table", () => {
+  it("has an entry for every core route and no entry for a route that does not exist", () => {
+    const core = V1_ROUTES.filter((r) => CORE(r.path)).map((r) => `${r.method} ${r.path}`);
+    const all = V1_ROUTES.map((r) => `${r.method} ${r.path}`);
+    expect(Object.keys(LEGACY).sort()).toEqual([...core].sort());
+    for (const k of Object.keys(LEGACY)) expect(all).toContain(k);
+  });
+});
+
+describe("v1 request core", () => {
+  it("fills and encodes path params, serialises the query and sends Bearer, version and client headers", async () => {
+    const s = stub(200, { items: [], next: null });
+    await make(s).threads.get({ path: { id: "a/b" } }).catch(() => undefined);
+    expect(s.sent[0]!.url).toBe("http://hub/v1/threads/a%2Fb?limit=1");
+    expect(s.sent[0]!.headers.Authorization).toBe("Bearer tok");
+    expect(s.sent[0]!.headers["X-Protocol-Version"]).toBeDefined();
+    expect(s.sent[0]!.headers["X-Wolfpack-Client"]).toMatch(/^wolfpack-client\//);
+  });
+
+  it("rejects a body that does not match the route schema before sending", async () => {
+    const s = stub(200, {});
+    await expect(make(s).identity.pair({ body: { nope: 1 } as never })).rejects.toMatchObject({ code: "invalid_local" });
+    expect(s.sent).toHaveLength(0);
+  });
+
+  it("a response that does not match the route schema is a bad_response error", async () => {
+    const s = stub(200, { revoked: "yes" });
+    await expect(make(s).identity.revokeToken({ path: { id: "d1" } })).rejects.toMatchObject({ code: "bad_response" });
+  });
+
+  it("shim (a): a legacy {items} list without next answers {items, next: null}; a legacy named list is mapped to items", async () => {
+    const wolves = stub(200, { wolves: [{ name: "hal", host: "x" }] });
+    expect(await make(wolves).wolves.list()).toEqual({ items: [{ id: "hal", name: "hal" }], next: null });
+    const devices = stub(200, { devices: [] });
+    expect(await make(devices).identity.listTokens()).toEqual({ items: [], next: null });
+  });
+
+  it("shim (b): a legacy error body becomes the typed v1 error; a v1 envelope keeps its requestId", async () => {
+    const legacy = stub(401, { code: "unauthorized", message: "no token", retryable: false });
+    await expect(make(legacy).work.list({ query: { workspace: "d" } })).rejects.toMatchObject({ code: "unauthenticated", message: "no token", status: 401 });
+    const v1 = stub(404, { error: { code: "not_found", message: "gone", requestId: "r-1" } });
+    const err = await make(v1).work.list({ query: { workspace: "d" } }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(V1ClientError);
+    expect(err).toMatchObject({ code: "not_found", requestId: "r-1" });
+  });
+
+  it("shim (c): a v1 route with a direct legacy equivalent is sent to the legacy path and shape", async () => {
+    const get = stub(500, {});
+    await make(get).wolves.get({ path: { name: "hal" } }).catch(() => undefined);
+    expect(get.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/wolves/hal/settings" });
+    const list = stub(200, { threads: [] });
+    expect(await make(list).threads.list({ query: { wolf: "hal" } })).toEqual({ items: [], next: null });
+    expect(list.sent[0]!.url).toBe("http://hub/v1/wolves/hal/threads");
+    const create = stub(500, {});
+    await make(create).threads.create({ body: { kind: "feature", wolf: "hal", workItemId: "w1" } }).catch(() => undefined);
+    expect(create.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/wolves/hal/threads" });
+    expect(JSON.parse(create.sent[0]!.body!)).not.toHaveProperty("wolf");
+  });
+
+  it("shim (d): a route with no equivalent today throws unavailable naming its owner feature, without sending", async () => {
+    const s = stub(200, {});
+    const err = await make(s).workspaces.list().catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "unavailable", details: { owner: "F6" } });
+    expect((err as Error).message).toContain("F6");
+    expect(s.sent).toHaveLength(0);
+  });
+
+  it("the thread stream yields each SSE frame's JSON and stops at [DONE]", async () => {
+    const enc = new TextEncoder().encode('id: 1\ndata: {"n":1}\n\nid: 2\ndata: {"n":2}\n\ndata: [DONE]\n\n');
+    let sent = false;
+    const body = { getReader: () => ({ read: async () => (sent ? { done: true, value: undefined } : ((sent = true), { done: false, value: enc })) }) };
+    const f = (async () => ({ ok: true, status: 200, headers: { get: () => null }, body })) as unknown as typeof fetch;
+    const c = createV1Client({ baseUrl: "http://hub", fetch: f });
+    const got: unknown[] = [];
+    for await (const e of c.threads.stream({ path: { id: "w/t" } })) got.push(e);
+    expect(got).toEqual([{ n: 1 }, { n: 2 }]);
+  });
+
+  it("threads.abort without a body is sent (the route body is optional)", async () => {
+    const s = stub(200, { ok: true });
+    expect(await make(s).threads.abort({ path: { id: "t1" } })).toEqual({ ok: true });
+    expect(s.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/threads/t1/abort" });
+    expect(s.sent[0]!.headers["Content-Type"]).toBeUndefined();
+  });
+
+  it("a Retry-After header reaches the typed error", async () => {
+    const s = stub(429, { code: "rate_limited", message: "slow" }, { "retry-after": "7" });
+    const err = await make(s).work.list({ query: { workspace: "d" } }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "rate_limited", status: 429, headers: { "retry-after": "7" } });
+  });
+
+  it("a request that fails the route schema locally is invalid_local with no status", async () => {
+    const err = await make(stub(200, {})).identity.pair({ body: { nope: 1 } as never }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "invalid_local" });
+    expect((err as V1ClientError).status).toBeUndefined();
+  });
+
+  it("a request slower than requestTimeoutMs is a typed timeout error", async () => {
+    const f = ((_: unknown, init?: RequestInit) => new Promise((_res, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch;
+    const c = createV1Client({ baseUrl: "http://hub", fetch: f, requestTimeoutMs: 10 });
+    await expect(c.work.list({ query: { workspace: "d" } })).rejects.toMatchObject({ code: "timeout" });
+  });
+});
+
+describe("transition shim: response reshapes of mapped routes (literal legacy payloads)", () => {
+  const item = { id: "Ab1", title: "T", kind: "task", stage: "todo", domain: "wolfpack" };
+
+  it("work.create: legacy 201 {id, item} answers {item}; an array body is rejected locally", async () => {
+    const s = stub(201, { id: "Ab1", item });
+    const body = { kind: "task", domain: "wolfpack", title: "T", assignee: "hal" } as const;
+    expect(await make(s).work.create({ body })).toEqual({ item });
+    const many = stub(201, {});
+    await expect(make(many).work.create({ body: [body, body] })).rejects.toMatchObject({ code: "invalid_local" });
+    expect(many.sent).toHaveLength(0);
+  });
+
+  it("work.list: workspace becomes the legacy domain query and stage filters the answer", async () => {
+    const a = { ...item, id: "a", dependsOn: [] };
+    const b = { ...item, id: "b", dependsOn: [], stage: "done" };
+    const s = stub(200, { items: [a, b] });
+    const out = (await make(s).work.list({ query: { workspace: "wolfpack", stage: "todo", limit: 5 } })) as { items: { id: string }[]; next: null };
+    expect(s.sent[0]!.url).toBe("http://hub/v1/work?domain=wolfpack");
+    expect(out.items.map((i) => i.id)).toEqual(["a"]);
+    expect(out.next).toBeNull();
+    await expect(make(stub(200, {})).work.list()).rejects.toMatchObject({ code: "invalid_local" });
+  });
+
+  it("machines.list: the machines named in the inventory, once each", async () => {
+    const s = stub(200, { entries: [{ machine: "m1" }, { machine: "m1" }, { machine: "m2" }], hubMachine: "m1" });
+    expect(await make(s).machines.list()).toEqual({ items: [{ id: "m1", name: "m1" }, { id: "m2", name: "m2" }], next: null });
+  });
+
+  it("machines.keys: picks the machine's key from the legacy record; an unknown machine is not_found", async () => {
+    const keys = { keys: { m1: { pubkey: "pk", fingerprint: "fp", changed: false } } };
+    expect(await make(stub(200, keys)).machines.keys({ path: { id: "m1" } })).toEqual({ keys: [{ name: "pubkey", set: true }] });
+    await expect(make(stub(200, keys)).machines.keys({ path: { id: "zz" } })).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("health.get keeps only the v1 health fields (workerd adds more)", async () => {
+    expect(await make(stub(200, { ok: true, service: "workerd", wolves: [1], kb: {} })).health.get()).toEqual({ ok: true, service: "workerd" });
+  });
+
+  it("threads.get: the legacy thread detail becomes the summary", async () => {
+    const detail = { id: "t1", wolf: "hal", kind: "home", title: "Home", messages: [], busy: false, lastEventId: 0 };
+    const s = stub(200, detail);
+    expect(await make(s).threads.get({ path: { id: "t1" } })).toEqual({ id: "t1", wolf: "hal", kind: "home", title: "Home" });
+    expect(s.sent[0]!.url).toBe("http://hub/v1/threads/t1?limit=1");
+  });
+
+  it("threads.update: settings go to PUT settings, closed:true to POST close, then the summary is read back", async () => {
+    const sum = { id: "t1", wolf: "hal", kind: "home", title: "Home", closed: true };
+    const s = seq([200, { tier: "smart", autoShip: false }], [200, { closed: true }], [200, { ...sum, messages: [], busy: false, lastEventId: 0 }]);
+    expect(await make(s).threads.update({ path: { id: "t1" }, body: { tier: "smart", closed: true } })).toEqual(sum);
+    expect(s.sent.map((x) => `${x.method} ${x.url}`)).toEqual([
+      "PUT http://hub/v1/threads/t1/settings", "POST http://hub/v1/threads/t1/close", "GET http://hub/v1/threads/t1?limit=1",
+    ]);
+    expect(JSON.parse(s.sent[0]!.body!)).toEqual({ tier: "smart" });
+  });
+
+  it("threads.children and the card answer/skip routes answer the v1 shapes", async () => {
+    const t = { id: "t1", wolf: "hal", kind: "home", title: "Home" };
+    expect(await make(stub(200, { threads: [t] })).threads.children({ path: { id: "t0" } })).toEqual({ items: [t], next: null });
+    const ack = { disposition: "queued", messageId: "m" };
+    expect(await make(stub(200, ack)).threads.answerCard({ path: { id: "t1", callId: "c" }, body: { answers: {} } })).toEqual({ ok: true });
+    expect(await make(stub(200, ack)).threads.skipCard({ path: { id: "t1", callId: "c" } })).toEqual({ ok: true });
+  });
+});

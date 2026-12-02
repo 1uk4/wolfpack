@@ -1,0 +1,45 @@
+# 0001. The SDK is typed from V1_ROUTES; a transition shim bridges today's hub
+
+Status: accepted (owner decision, work-wolfpack-GM2Rwa4, feature F2). Deleted at F18.
+
+## Context
+
+`@wolfpack/protocol` has the strict `/v1` route table (`V1_ROUTES`, F1b). Nothing serves it yet: hubd and workerd dispatch the
+legacy `ROUTES` table, whose paths, list shapes and error bodies often differ (`/v1/wolves/:name/settings` vs `/v1/wolves/:name`,
+`{wolves: [...]}` vs `{items, next}`, `{code, message, retryable}` vs the v1 envelope). The SDK must be written against the final
+contract, and still work against today's servers.
+
+## Decision
+
+1. SDK methods (`createV1Client`, `packages/client/src/v1/`) are typed from `V1_ROUTES`. One route, one method, registered in
+   `ops.ts`; request and response are validated with the route's schemas.
+2. One module, `v1/transition.ts`, is the only place that knows about the legacy servers. It does four things:
+   - (a) a legacy list answer (bare array, `{items}` without `next`, or a named list such as `{wolves}`) becomes `{items, next: null}`;
+   - (b) a legacy error body becomes the typed v1 error (codes renamed through `V1_COMPAT`, others mapped by status);
+   - (c) where a legacy route is an equivalent of a v1 route at another path, query, body or answer shape, the `LEGACY` table routes the call there (`threads.update` takes several legacy calls). Every core route must have an entry (a test enforces it, both ways);
+   - (d) a v1 route with no equivalent today (including every `shape: "minimal"` route nobody serves) is still a typed method but
+     throws a typed `unavailable` error naming the owner feature, without sending anything. Owners: machines create/get/update/delete/commands
+     F5; wolves create and putPrompts F5; workspaces (all) F6; work patchBatch/get/appendRecord/hold/unhold/graduation F7; threads
+     get-focus/set-focus/clear-focus F13 and list without `wolf` F13 (cross-wolf relay F15); attachments F15. Nothing is owned by F18.
+   - Client-side failures (a request that fails the route schema, or a shape today's hub cannot take) are `invalid_local`, status unset.
+3. Everything else in the SDK is final and has no knowledge of the shim.
+
+## Consequences
+
+- Delete `v1/transition.ts` at F18, when hub and wolfd serve `V1_ROUTES`: `resolve` becomes the identity, `fixList` and
+  `normaliseError` go away, and every `unavailable` method starts working with no SDK change.
+- The legacy `HttpConsoleClient` stays until F2-8 repoints its callers.
+- Minimal-shape routes have no exported protocol types, so their method types are local placeholders (marked `F1c placeholder`
+  in `ops.ts`); runtime validation still uses the route's schema.
+
+## Known losses and gaps while the shim lives
+
+- `machines.list` is the distinct machine names in the pack inventory (no machine registry yet); `machines.keys` answers one
+  `pubkey` entry per machine from `GET /v1/machines/keys`.
+- `threads.answerCard` / `skipCard` answer `{ok: true}`: today's `started | steered | queued` ack is dropped.
+- `threads.update` is not atomic (settings, close/reopen, read-back are separate calls). `threads.get` reads the legacy detail with
+  `limit=1` and keeps the summary.
+- `work.list` needs `workspace` (legacy `domain`); `stage`, `assignee`, `partOf` filter the answer client-side and `limit`/`cursor`
+  are ignored (one page). `work.create` takes one item (no array form); the legacy `{id, item}` answer becomes `{item}`.
+- Work graduation stays unavailable (F7). Legacy routes with no v1 route yet are not in the SDK.
+- Error responses carry `retry-after` in `V1ClientError.headers` (F2-6).

@@ -44,15 +44,15 @@
   ],
   [
    "base/domains/sj/entries/ID.md",
-   "---\nid: ID\ntitle: \"Topic\"\ndomain: sj\nplacement:\n  basis: crystallized\n  fit: 0.000\nkind: fact\nmaturity: stub\nauthority: curated\nconfidence: high\ncurrency: live\nfacets:\n  subsystem: core\n  surface: api\n  layer: service\n  lifecycle: stable\ncreated: DATE\nupdated: DATE\nfactsAsOf: DATE\ncontentHash: sha256:HEX\n---\n\n# Topic\n\ns\n\n## Detail\n\nd\n"
+   "---\nid: ID\ntitle: \"Topic\"\nworkspace: sj\ndomain: sj\nstatus: live\nplacement:\n  basis: crystallized\n  fit: 0.000\nkind: fact\nmaturity: stub\nauthority: curated\nconfidence: high\ncurrency: live\nfacets:\n  subsystem: core\n  surface: api\n  layer: service\n  lifecycle: stable\ncreated: DATE\nupdated: DATE\nfactsAsOf: DATE\ncontentHash: sha256:HEX\n---\n\n# Topic\n\ns\n\n## Detail\n\nd\n"
   ],
   [
    "base/domains/sj/entries/ID.md",
-   "---\nid: ID\ntitle: \"Topic\"\ndomain: sj\nplacement:\n  basis: routed\n  fit: 1.000\nkind: fact\nmaturity: stub\nauthority: curated\nconfidence: high\ncurrency: live\nfacets:\n  subsystem: core\n  surface: api\n  layer: service\n  lifecycle: stable\ncreated: DATE\nupdated: DATE\nfactsAsOf: DATE\ncontentHash: sha256:HEX\n---\n\n# Topic\n\ns\n\n## Detail\n\nd\n"
+   "---\nid: ID\ntitle: \"Topic\"\nworkspace: sj\ndomain: sj\nstatus: live\nplacement:\n  basis: routed\n  fit: 1.000\nkind: fact\nmaturity: stub\nauthority: curated\nconfidence: high\ncurrency: live\nfacets:\n  subsystem: core\n  surface: api\n  layer: service\n  lifecycle: stable\ncreated: DATE\nupdated: DATE\nfactsAsOf: DATE\ncontentHash: sha256:HEX\n---\n\n# Topic\n\ns\n\n## Detail\n\nd\n"
   ],
   [
    "base/domains/sj/entries/ID.md",
-   "---\nid: ID\ntitle: \"Topic\"\ndomain: sj\nplacement:\n  basis: routed\n  fit: 1.000\nkind: fact\nmaturity: stub\nauthority: curated\nconfidence: high\ncurrency: live\nfacets:\n  subsystem: core\n  surface: api\n  layer: service\n  lifecycle: stable\ncreated: DATE\nupdated: DATE\nfactsAsOf: DATE\ncontentHash: sha256:HEX\n---\n\n# Topic\n\ns\n\n## Detail\n\nd\n"
+   "---\nid: ID\ntitle: \"Topic\"\nworkspace: sj\ndomain: sj\nstatus: live\nplacement:\n  basis: routed\n  fit: 1.000\nkind: fact\nmaturity: stub\nauthority: curated\nconfidence: high\ncurrency: live\nfacets:\n  subsystem: core\n  surface: api\n  layer: service\n  lifecycle: stable\ncreated: DATE\nupdated: DATE\nfactsAsOf: DATE\ncontentHash: sha256:HEX\n---\n\n# Topic\n\ns\n\n## Detail\n\nd\n"
   ],
   [
    "base/domains/sj/INDEX.md",

@@ -13,3 +13,7 @@ Where the code deviates from those docs, the reason is recorded in `docs/archite
 ## Library split
 
 Task `work-wolfpack-SwN5EGJ`. `packages/kb/src` has three parts: **store** (`src/store`, surface `@wolfpack/kb/store`) owns the on-disk KB: entries, sections, ledger, versions, locks, lease and the git commit. **Curate** (`src/librarian`) is the sweep pipeline; it reaches storage only through `store/index.ts` and keeps its own ops-state in `librarian/curator-state.ts`. **Read** (`src/graph`, `src/sync`, `librarian/activity.ts`) never writes storage. Old `librarian/` paths for moved modules are re-export shims. `src/store/boundary.test.ts` enforces it, with a shrinking debt list (only `librarian/domains.ts` remains) and a pinned allow list of ops-state and lane files; curate and read read entries, the domain list and the rebuild journal through store, and nothing inside imports an old-path shim. See [0004](decisions/0004-kb-store-boundary.md).
+
+## Entry schema (F8-5)
+
+An entry carries `workspace` (the store's domain name; `domain:` is mirrored for older readers) and `status: live|retired` (default `live`). It has no `section` field: `_sections.json` is the only membership source, and a legacy `section:` line is used only for unlisted entries. Old files parse as workspace + live. There is no `merge.withinBatch`; the sweep takes one contribution per tick. Details: `decisions/0005-entry-schema-compat.md`.

@@ -982,7 +982,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       // Anchor History fold: the child is written first; if that fails the parent keeps its History (no dangling pointer).
       if (historyChild) {
         try {
-          await append(writeHistoryChild(roots, { parentId: entry.id, domain, section: entry.section, placement: entry.placement, date: entry.updated, ...historyChild }));
+          await append(writeHistoryChild(roots, { parentId: entry.id, domain, section: entry.section ?? "", placement: entry.placement, date: entry.updated, ...historyChild }));
         } catch (err) {
           entry = withDetail(entry, fullDetail ?? entry.detail, !existingMarkdown || !historyChildIdOf(existingMarkdown));
           ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → History fold of ${entry.id} not written, kept in place: ${cleanError(err)}`);

@@ -13,6 +13,8 @@ verify/07.md lists 17 test files that pin verbs the product CLI drops. The code 
 - `packages/cli/src/commands/kb.test.ts` stays: the legacy SSH `kb` passthrough still ships. It is deleted with that command in F8.
 - F3-11 gate card: the hub has no approvals kind for run trust yet. A wolf's unapproved `wolfpack run` exits 7 (`gate_required`) and prints an instruction for the owner on stderr (approve it once by running the entry as the owner).
 
+- The wolf gate is advisory. It keys on `WOLFPACK_AGENT_RUN=1`, and a process can clear its own environment, or write `wolfpack/trust.json` under the state dir (the agents' command guard already blocks shell redirects, `cp`, `mv`, `tee` and similar outside /dev/null and /tmp, but an interpreter can still write). Real enforcement needs the hub approvals kind for run trust (follow-up).
+
 ## Consequences
 
 - The "17 files" line of verify/07 is met for the product CLI; fresh tests live in `packages/cli/src/cli/seam.test.ts` and the existing token, run and hub-service tests.

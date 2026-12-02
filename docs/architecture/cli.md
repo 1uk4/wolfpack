@@ -55,7 +55,7 @@ No CLI source spawns or names `ssh`, `scp` or `rsync`; machines are changed thro
 
 ## wolfpack run, trust and devtools
 
-`wolfpack run <name> [-- args]` / `run --list` runs an entry of `<root>/.wolfpack/commands.yaml` as an argv (no shell). Trust is per device: the sha256 of the file per absolute path in `$XDG_STATE_HOME/wolfpack/trust.json`; an owner approves on a terminal (or `-y`), a changed file asks again. A wolf (`WOLFPACK_AGENT_RUN=1`) never prompts: it exits 7 (`gate_required`) with an instruction on stderr; there is no hub approval card yet. The entries run `packages/devtools` (private, unpublished: test, pr, release, preview, stack, sandbox), decision 0006.
+`wolfpack run <name> [-- args]` / `run --list` runs an entry of `<root>/.wolfpack/commands.yaml` as an argv (no shell). Trust is per device: the sha256 of the file per absolute path in `$XDG_STATE_HOME/wolfpack/trust.json`; an owner approves on a terminal (or `-y`), a changed file asks again. A wolf (`WOLFPACK_AGENT_RUN=1`) never prompts: it exits 7 (`gate_required`) with an instruction on stderr; there is no hub approval card yet. The wolf gate is advisory: a process can clear its env, so real enforcement needs a hub approvals kind (follow-up, decision 0006). The commands file is looked up from the cwd to the repo root (never above HOME; outside a repo only the cwd) and must be owned by the current user. The entries run `packages/devtools` (private, unpublished: test, pr, release, preview, stack, sandbox), decision 0006.
 
 ## Decision records
 

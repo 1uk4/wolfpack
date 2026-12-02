@@ -112,7 +112,7 @@ export function park(roots: KbRoots, c: ParsedContribution, reason: string): voi
     mkdirSync(dir, { recursive: true });
     renameSync(c.filePath, join(dir, basename(c.filePath)));
   }
-  writeReceipt(roots, c.from, c, "parked", `${reason}. Re-run with: wolfpack-kb unpark ${c.from}/${basename(c.filePath)}`);
+  writeReceipt(roots, c.from, c, "parked", `${reason}. Re-run with: wolfpack-kb unpark ${c.from}/${basename(c.filePath)}`, undefined, reason);
   clearAttempts(roots, c.contentHash);
 }
 

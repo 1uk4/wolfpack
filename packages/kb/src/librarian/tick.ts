@@ -54,6 +54,8 @@ export interface SweepTickOptions {
   onSweepStuck?: (stuck: boolean) => void;
   /** Where link-back notes for graduated work go (default: the Work API from WORK_ENDPOINT / WORK_TOKEN; none → they stay queued). */
   notePoster?: NotePoster | null;
+  /** Intake role re-check (see SweepContext.contributeGate). */
+  contributeGate?: SweepContext["contributeGate"];
   /** Structured sweep progress (see SweepContext.onEvent). */
   onEvent?: (event: SweepEvent) => void;
   /** Host hook for sections over the split threshold (see SweepContext.onSplitDue). */
@@ -321,7 +323,7 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
 
   // Past the run budget plus slack the sweep is aborted (it stops at the next item boundary) and the tick waits for it to end.
   const swept = await sweepWithin(opts.outerBudgetMs ?? SWEEP.runBudgetMs + SWEEP.embedTimeoutMs * 4, { graceMs: opts.abortGraceMs ?? ABORT_GRACE_MS, repeatMs: opts.abortRepeatMs ?? ABORT_REPEAT_MS, capMs: opts.abortCapMs ?? ABORT_CAP_MS, warn: (m) => void opts.alert?.(m), onStuck: opts.onSweepStuck }, (signal) =>
-    sweep({ engine, roots, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.tuning ? { tuning: opts.tuning } : {}), ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
+    sweep({ engine, roots, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, ...(opts.contributeGate ? { contributeGate: opts.contributeGate } : {}), onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.tuning ? { tuning: opts.tuning } : {}), ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
   );
 
   // Idle (empty inbox): "ran" only when the backlog split something, so the host persists it; no reorg, compaction or timing line.

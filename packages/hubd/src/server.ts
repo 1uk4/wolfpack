@@ -49,6 +49,7 @@ import { loadPlanFile } from "@wolfpack/kb/librarian";
 import { createHubHealth, createPackSummary, type HubHealth, type PackSummary } from "./health.js";
 import { createCurator, curatorEmbedderFactory, curatorEngineFactory, DEFAULT_CURATOR_POLL_MS, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
 import { createEmbeddingCache, curatedTopics, matchKb, ollamaFromEnv, unchangedItems, type OllamaConfig } from "./crawl-endpoints.js";
+import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
 import { ContributionError, readJsonObject, storeContribution } from "./contributions.js";
 import {
   applyOps,
@@ -481,6 +482,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       return undefined;
     }
   };
+  /** The contribute role check over the live registry; shared by the route, the link frames and the curator's intake re-check. */
+  const roleRefusal = (wolf: string, domain: string): string | undefined =>
+    contributeRefusal((n) => { try { return registry.get("wolves", n) as RegistryWolf; } catch { return undefined; } }, wolf, domain);
   const receiptsRoot = opts.receiptsRoot ?? join(roots.opsRoot, "receipts");
   let relay!: Relay;
   let commandHub!: CommandHub;
@@ -602,6 +606,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     linkContrib = createLinkContributions({
       knowledgeEnabled: () => kbSettings.effective().knowledge.enabled,
       domainsOf,
+      roleRefusal,
       dataDir: opts.dataDir,
       inboxRoot,
       receiptsRoot,
@@ -956,7 +961,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             const stored = storeContribution(opts.dataDir, wolfActorFor(tokenActor, named), submitted, inboxRoot, (() => {
               const a = wolfActorFor(tokenActor, named);
               return a.kind === "wolf" ? domainsOf(a.id) : undefined; // an operator may submit for any lane
-            })());
+            })(), roleRefusal);
             return send(res, stored.duplicate ? 200 : 201, stored);
           } catch (e) {
             if (e instanceof ContributionError) throw new HubError(e.code, e.message, e.details);
@@ -1326,7 +1331,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     // enabled:true still refuses to start, as before).
     const ownLanes = inboxRoot === contributionsRoot(opts.dataDir) && opts.receiptsRoot === undefined;
     const curatorOn = opts.curator?.enabled ?? ownLanes; // a fresh wolf lease does not decide it: each tick skips while the lease lasts
-    curator = createCurator({ dataDir: opts.dataDir, roots, inboxRoot, receiptsRoot, commit: (a, r) => kbWriter!.commit(a, r), exclusive: (fn) => kbWriter!.exclusive(fn), emit: (d) => { bus.emit(d); derive.onSweep(d); }, options: { now: opts.now, ...opts.curator, enabled: curatorOn, ...(opts.curator?.enabled === undefined ? { implicitStart: true } : {}), getSettings: () => kbSettings.effective(), ...(opts.curator?.onSplitDue ? {} : { onSplitDue: (domain: string, list: { id: string; count: number }[]) => (opts.curator?.autoRebuildPreview === true || kbSettings.effective().rebuild.auto ? rebuildRequester.onSplitDue(domain, list).then(() => undefined) : undefined) }) } });
+    curator = createCurator({ dataDir: opts.dataDir, roots, inboxRoot, receiptsRoot, commit: (a, r) => kbWriter!.commit(a, r), exclusive: (fn) => kbWriter!.exclusive(fn), emit: (d) => { bus.emit(d); derive.onSweep(d); }, options: { now: opts.now, roleRefusal, ...opts.curator, enabled: curatorOn, ...(opts.curator?.enabled === undefined ? { implicitStart: true } : {}), getSettings: () => kbSettings.effective(), ...(opts.curator?.onSplitDue ? {} : { onSplitDue: (domain: string, list: { id: string; count: number }[]) => (opts.curator?.autoRebuildPreview === true || kbSettings.effective().rebuild.auto ? rebuildRequester.onSplitDue(domain, list).then(() => undefined) : undefined) }) } });
     curator.start();
     kbActivity = createKbActivity({ roots, inboxRoot, receiptsRoot, curator, now: opts.now });
     rebuild = createRebuildService({

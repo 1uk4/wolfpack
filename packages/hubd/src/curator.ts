@@ -75,6 +75,8 @@ export interface CuratorOptions {
   implicitStart?: boolean;
   /** The effective KB settings, read at the start of every tick (the hub's kb-settings.json). Absent: tuning defaults, knowledge on. */
   getSettings?: () => KbSettingsValues;
+  /** Intake role re-check (contribute-role.ts): a reason when `wolf` may no longer contribute to `domain`; the item is then parked with it. */
+  roleRefusal?: (wolf: string, domain: string) => string | undefined;
   /** Tick timer, ms (default 60000; 0 = no timer, tests call runCuratorOnce). */
   pollMs?: number;
   /** Path of a models.json (the resolved model table) for the engine. Env HUBD_CURATOR_MODELS. Default: loadModelTable()'s own lookup. */
@@ -468,6 +470,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         notify: (m) => console.log(`[curator] ${m}`),
         alert: (m) => console.warn(`[curator] ${m}`),
         onEvent,
+        ...(o.roleRefusal ? { contributeGate: (c) => o.roleRefusal!(c.from, c.domainHint) } : {}),
         replaceDryRun: o.replaceDryRun !== false,
         ...(settings ? { tuning: tuningOf(settings) } : {}),
         ...(o.splitAbove !== undefined ? { splitAbove: o.splitAbove } : {}),

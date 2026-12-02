@@ -43,6 +43,8 @@ export interface LinkContributionsOptions {
   hostOf: (wolf: string) => string | undefined;
   /** The wolf's subscribed domains, if the hub knows them (undefined = no check). */
   domainsOf?: (wolf: string) => string[] | undefined;
+  /** The contribute role check (contribute-role.ts): a reason when the wolf may not contribute to the domain. */
+  roleRefusal?: (wolf: string, domain: string) => string | undefined;
   /** knowledge.enabled: false = contributions are not taken (answered `internal`, which the worker keeps and retries, so topics stay on the machine). */
   knowledgeEnabled?: () => boolean;
   /** Send a frame to a host's live link; false when it has none. */
@@ -212,9 +214,9 @@ export function createLinkContributions(o: LinkContributionsOptions): LinkContri
     // The actor is the frame's wolf (already checked against the host), and storeContribution requires contribution.from === that wolf.
     let stored;
     try {
-      stored = storeContribution(o.dataDir, { id: f.wolf, kind: "wolf" }, { text, json: f.contribution }, o.inboxRoot, o.domainsOf?.(f.wolf));
+      stored = storeContribution(o.dataDir, { id: f.wolf, kind: "wolf" }, { text, json: f.contribution }, o.inboxRoot, o.domainsOf?.(f.wolf), o.roleRefusal);
     } catch (e) {
-      if (e instanceof ContributionError) return reject(f.id, "invalid", e.message);
+      if (e instanceof ContributionError) return reject(f.id, e.code === "forbidden" ? "no_role" : "invalid", e.message);
       log(`hubd: link ${hostId}: storing contribution ${q(f.id)} failed: ${(e as Error).message}`);
       return reject(f.id, "internal", "could not store the contribution; retry later"); // NOT terminal: the worker keeps it and retries
     }

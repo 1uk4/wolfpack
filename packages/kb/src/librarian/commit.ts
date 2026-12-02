@@ -25,8 +25,16 @@ export function writeReceipt(
   c: ParsedContribution,
   outcome: string,
   detail: string,
-  routing?: unknown
+  routing?: unknown,
+  reason?: string
 ): void {
+  // The decision (design 09 §6): create | merge | reject | parked, with the target entry id and a reason where relevant.
+  // Optional extra fields: a reader of an older receipt just finds none.
+  const routed = routing as { target?: unknown } | undefined;
+  const decision = outcome === "create" || outcome === "merge" || outcome === "reject" || outcome === "parked" ? outcome : undefined;
+  const targetId = decision === "create" || decision === "merge" ? detail : typeof routed?.target === "string" ? routed.target : undefined;
+  const why = decision === "reject" ? detail : decision === "parked" ? reason : undefined;
+  const one = (v: string) => v.replace(/\s+/g, " ").trim().slice(0, 300);
   const dir = receiptsDir(roots, wolf);
   mkdirSync(dir, { recursive: true });
   const body = [
@@ -35,6 +43,9 @@ export function writeReceipt(
     `den_topic_id: ${c.denTopicId}`,
     `outcome: ${outcome}`,
     `processed: ${now()}`,
+    ...(decision ? [`decision: ${decision}`] : []),
+    ...(targetId && decision ? [`target_id: ${one(targetId)}`] : []),
+    ...(why ? [`reason: ${one(why)}`] : []),
     // One-line JSON: how the sweep routed this contribution (see RoutingRecord).
     ...(routing ? [`routing: ${JSON.stringify(routing)}`] : []),
     "---",

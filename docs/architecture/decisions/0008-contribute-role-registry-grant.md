@@ -1,0 +1,17 @@
+# 0008 Contribute role is the registry grant until F6
+
+Status: accepted (work-wolfpack-IpSnn6G)
+
+## Context
+
+Design 09 section 5 wants contributors checked against a workspace role from F1b/F6. That table does not exist yet. Owner decision: check at the route and again at intake; a lost role parks the item; receipts carry the decision.
+
+## Decision
+
+`contributeRefusal` treats the registry grant (wolf active and subscribed to the domain) as the role. The 403 and `no_role` ack names the reason. When F6 lands, only `contribute-role.ts` changes.
+
+The link ack gets a new code `no_role` (additive). Receipts get `decision`, `target_id` and `reason` lines (additive; readers match lines by name).
+
+## Consequences
+
+A wolf with an empty domain list is not refused (unknown subscriptions, same rule as the domain_hint check). The parked item is visible but is not yet listed on its own owner page; the activity page shows the count.

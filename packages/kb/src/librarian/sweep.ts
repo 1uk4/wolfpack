@@ -113,6 +113,8 @@ export interface SweepContext {
   /** Called when the run starts real work ("started", once) and when a contribution ends in create/merge/reject/parked
    *  ("item"). Never called for an empty inbox. A throwing callback is ignored. */
   onEvent?: (event: SweepEvent) => void;
+  /** Intake role re-check: a reason when the contributor may no longer contribute (the item is parked with it), else undefined. */
+  contributeGate?: (c: ParsedContribution) => string | undefined;
   /** The lane under the ops root holding `<wolf>/*.md` (default `inbox`; hubd's is `contributions`). */
   lane?: string;
   /** Where the sweep's writes go (default: straight to disk; see sweep-writer.ts). */
@@ -589,6 +591,10 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     };
 
     try {
+      // Intake re-check (design 09 §5): the contributor's role is checked again when the curator takes the item. A role lost since submit
+      // parks the item (kept in parked/, visible, never applied or dropped) with the reason.
+      const refusal = ctx.contributeGate?.(c);
+      if (refusal) throw Object.assign(new Error(refusal), { parkNow: true, parkReason: refusal });
       await withBudget(itemBudgetMs, async (signal) => {
       // Every LLM call for this contribution is cancelled when its budget ends.
       const itemEngine: Engine = {

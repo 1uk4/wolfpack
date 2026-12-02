@@ -7,3 +7,4 @@ export * from "./permissions.js";
 export * from "./routes.js";
 export * from "./idempotency.js";
 export * from "./revision.js";
+export * from "./outbox.js";

@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import readline from "node:readline/promises";
 import { createMachineOps, type MachineOps, type V1Api } from "@wolfpack/client";
+import { STARTER_PACK_MODELS } from "@wolfpack/engine";
 import { parse as yamlParse } from "yaml";
 import { CliError } from "../cli/errors.js";
 import { emit, type Rendered } from "../cli/output.js";
@@ -179,6 +180,15 @@ export async function packApply(d: SdkDeps, io: Io, file: string | undefined): P
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new UsageError(`${file} must hold a pack document (a mapping)`);
   const data = await d.client.pack.put({ body: { pack: doc as Record<string, unknown> } });
   show(d, io, { data, human: c.green(`✓ pack applied (revision ${data.revision})`) });
+}
+
+/** First-time setup: write the engine's starter model tiers into an empty pack (pack.put). A pack that already has models is left alone. */
+export async function packInit(d: SdkDeps, io: Io): Promise<void> {
+  const cur = await d.client.pack.get();
+  const pack = (cur.pack ?? {}) as Record<string, unknown>;
+  if (pack.models) return show(d, io, { data: { created: false, revision: cur.revision }, human: `pack already has models (revision ${cur.revision}); nothing to do` });
+  const data = await d.client.pack.put({ body: { pack: { ...pack, models: structuredClone(STARTER_PACK_MODELS) } } });
+  show(d, io, { data: { created: true, revision: data.revision }, human: c.green(`✓ starter pack written (revision ${data.revision})`) });
 }
 
 // ── workspace ────────────────────────────────────────────────────────────────

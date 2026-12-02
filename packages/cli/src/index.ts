@@ -1,20 +1,4 @@
 /**
- * @wolfpack/cli — pack management CLI.
- *
- * Commands:
- *   wolfpack machine add <name> --ip <ip>   Bootstrap a VPS
- *   wolfpack machine ls                   Show registered hosts
- *   wolfpack machine status [name]          Health of a host
- *
- *   wolfpack wolf add <name> [machine] Create a wolf
- *   wolfpack wolf ls                        Show all wolves
- *   wolfpack wolf status <wolf>      Wolf status
- *   wolfpack wolf logs <wolf> [-f]   Wolf logs
- *   wolfpack wolf restart <wolf>     Restart wolf
- *   wolfpack wolf set <wolf> --set k=v     Update wolf config
+ * @wolfpack/cli: the `wolfpack` command line. The command table is src/cli/table.ts; every command is an SDK call.
  */
-
-export { hostAdd } from "./commands/host-add.js";
-export { hostStatus } from "./commands/host-status.js";
-export { wolfAdd } from "./commands/wolf-add.js";
-export { wolfConfig } from "./commands/wolf-config.js";
+export {};

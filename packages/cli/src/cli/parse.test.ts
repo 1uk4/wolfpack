@@ -71,7 +71,7 @@ describe("cli parser", () => {
 
   it("help lists table entries, and no longer advertises the stale ones", () => {
     const top = helpText(COMMANDS);
-    expect(top).toContain("deploy");
+    expect(top).toContain("update apply");
     expect(top).toContain("workspace doctor");
     const all = COMMANDS.map((c) => helpText(COMMANDS, c.group)).join("\n") + top;
     expect(all).not.toContain("add domain");

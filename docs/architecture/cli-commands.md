@@ -18,7 +18,7 @@ Generated from `packages/cli/src/cli/table.ts` by `pnpm --filter @wolfpack/cli c
 
 ### `pack init`
 
-First-time setup (hub + librarian + pack models)
+Write the starter pack models into an empty pack (pack.put)
 
 ### `pack show`
 
@@ -89,10 +89,7 @@ Model calls, tokens and cost; `usage context|ingest|install-schedule|uninstall-s
 
 ### `machine add <name>`
 
-Interactive VPS setup + agent deploy
-
-- `--ip <value>`
-- `--port <n>`
+Register a machine and print a pairing code (machines.create, identity.mintPairingCode)
 
 ### `machine ls`
 
@@ -113,13 +110,29 @@ Tail a service or wolf log on a machine
 - `-f, --follow`: Keep streaming
 - `--lines <n>`: Tail size (default 200)
 
-### `machine status [name]`
+### `machine status <machine>`
 
 Machine health + wolf overview
 
-### `machine redeploy [name]`
+### `machine rotate <machine>`
 
-Re-provision + redeploy (preserves the API key)
+Rotate a machine's keys (machines.command rotate); confirm with machine key-ack
+
+## update
+
+### `update apply <machine>`
+
+Tell a machine to download, verify and switch to a release (machines.command update.apply)
+
+- `--version <value>`: Release to apply (default: the channel latest)
+
+### `update rollback <machine>`
+
+Roll a machine back to its previous release (machines.command update.rollback)
+
+### `update status`
+
+Channel and component versions (updates.get)
 
 ## login
 
@@ -348,14 +361,6 @@ Promote topics to the KB
 ### `memory contribute <text>`
 
 Contribute a note to memory
-
-## deploy
-
-### `deploy [args...]`
-
-Host downloads + verifies a release, switches, health-checks, rolls back
-
-Legacy: parses its own argv (raw argv slice in deployCmd wrapper); the rest of the command line is passed to it unchanged.
 
 ## sandbox
 

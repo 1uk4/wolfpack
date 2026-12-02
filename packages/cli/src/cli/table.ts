@@ -83,6 +83,8 @@ const machineArg: ArgSpec = { name: "machine" };
 const code = (c: number) => (c === 0 ? undefined : c);
 const legacyArgv: ArgSpec[] = [];
 const sdk = async () => { const m = await import("../commands/sdk-groups.js"); return { ...m, deps: m.realSdkDeps }; };
+const mu = () => import("../commands/machine-update.js");
+const realDeps = async (ctx: Ctx) => (await import("../commands/sdk-groups.js")).realSdkDeps(ctx);
 const io = (ctx: Ctx, flags: Flags) => ({ json: ctx.json || flags.json === true, yes: ctx.yes || flags.yes === true });
 
 const configuredPublishRef = async (): Promise<string> => {
@@ -93,7 +95,7 @@ const configuredPublishRef = async (): Promise<string> => {
 };
 
 export const COMMANDS: Command[] = [
-  { group: "pack", verb: "init", summary: "First-time setup (hub + librarian + pack models)", args: [], flags: [], run: async ({ flags }) => { await (await import("../commands/setup.js")).setupCmd({ yes: b(flags.yes) }); } },
+  { group: "pack", verb: "init", summary: "Write the starter pack models into an empty pack (pack.put)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.packInit(g.deps(ctx), io(ctx, flags)); } },
   { group: "pack", verb: "show", summary: "Show the pack document and its revision", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.packShow(g.deps(ctx), io(ctx, flags)); } },
   {
     group: "pack", verb: "edit", summary: "Change pack settings (pack.patch)",
@@ -142,7 +144,7 @@ export const COMMANDS: Command[] = [
     ],
     run: async ({ args, flags }) => { await (await import("../commands/usage.js")).usageCmd(args[0], { since: s(flags.since), by: s(flags.by), json: b(flags.json), noIngest: b(flags["no-ingest"]) }); },
   },
-  { group: "machine", verb: "add", summary: "Interactive VPS setup + agent deploy", args: [{ name: "name", required: true }], flags: [{ name: "ip", type: "string" }, { name: "port", type: "number" }], run: async ({ args, flags }) => { await (await import("../commands/host-add.js")).hostAdd(args[0]!, { ip: s(flags.ip), port: n(flags.port) }); } },
+  { group: "machine", verb: "add", summary: "Register a machine and print a pairing code (machines.create, identity.mintPairingCode)", args: [{ name: "name", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await mu(); await g.machineAdd(await realDeps(ctx), io(ctx, flags), args[0]!); } },
   { group: "machine", verb: "ls", summary: "List machines (machines.list)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.machineLs(g.deps(ctx), io(ctx, flags)); } },
   { group: "machine", verb: "rm", summary: "Remove a machine (machines.delete)", args: [{ name: "machine", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.machineRm(g.deps(ctx), io(ctx, flags), args[0]!); } },
   { group: "machine", verb: "key-ack", summary: "Acknowledge a machine's key (machines.ackKey)", args: [{ name: "machine", required: true }, { name: "fingerprint", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.machineKeyAck(g.deps(ctx), io(ctx, flags), args[0]!, args[1]!); } },
@@ -156,8 +158,11 @@ export const COMMANDS: Command[] = [
       await g.machineLogs(g.deps(ctx), io(ctx, flags), args[0]!, args[1], { follow: b(flags.follow), lines: n(flags.lines), signal: ac.signal });
     },
   },
-  { group: "machine", verb: "status", summary: "Machine health + wolf overview", args: [{ name: "name" }], flags: [], run: async ({ args }) => { await (await import("../commands/host-status.js")).hostStatus(args[0]); } },
-  { group: "machine", verb: "redeploy", summary: "Re-provision + redeploy (preserves the API key)", args: [{ name: "name" }], flags: [], run: async ({ args }) => { await (await import("../commands/host-redeploy.js")).hostRedeploy(args[0]); } },
+  { group: "machine", verb: "status", summary: "Machine health + wolf overview", args: [{ name: "machine", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await mu(); await g.machineStatus(await realDeps(ctx), io(ctx, flags), args[0]!); } },
+  { group: "machine", verb: "rotate", summary: "Rotate a machine's keys (machines.command rotate); confirm with machine key-ack", args: [{ name: "machine", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await mu(); await g.machineRotate(await realDeps(ctx), io(ctx, flags), args[0]!); } },
+  { group: "update", verb: "apply", summary: "Tell a machine to download, verify and switch to a release (machines.command update.apply)", args: [{ name: "machine", required: true }], flags: [{ name: "version", type: "string", summary: "Release to apply (default: the channel latest)" }], run: async ({ ctx, flags, args }) => { const g = await mu(); await g.updateApply(await realDeps(ctx), io(ctx, flags), args[0]!, s(flags.version)); } },
+  { group: "update", verb: "rollback", summary: "Roll a machine back to its previous release (machines.command update.rollback)", args: [{ name: "machine", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await mu(); await g.updateRollback(await realDeps(ctx), io(ctx, flags), args[0]!); } },
+  { group: "update", verb: "status", summary: "Channel and component versions (updates.get)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await mu(); await g.updateStatus(await realDeps(ctx), io(ctx, flags)); } },
   {
     group: "login", summary: "Pair this CLI with a hub and save a profile (default name: remote); the token goes to the keychain or a 0600 file",
     args: [{ name: "hub", required: true }],
@@ -250,21 +255,6 @@ export const COMMANDS: Command[] = [
 
   // Legacy passthrough entries: these handlers still parse their own argv (allow-list parsers or
   // node:util). Later F3 tasks rewrite or delete them. Keep this list minimal.
-  { group: "deploy", summary: "Host downloads + verifies a release, switches, health-checks, rolls back", args: legacyArgv, flags: [], passthrough: true, legacy: "raw argv slice in deployCmd wrapper", run: async ({ rest }) => {
-      const opt = (k: string) => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : undefined; };
-      const vals = new Set(["--release", "--component", "--health-timeout", "--unit"].map((k) => rest.indexOf(k) + 1).filter((i) => i > 0));
-      const ht = opt("--health-timeout");
-      const known = new Set(["--release", "--component", "--health-timeout", "--unit", "--dry-run"]);
-      const bad = rest.find((x, i) => x.startsWith("-") && !vals.has(i) && !known.has(x));
-      if (bad) { const { UsageError } = await import("./parse.js"); throw new UsageError(`unknown flag ${bad} for deploy`); }
-      // Positionals: `deploy <wolf> [machine]`, or `deploy --component <c> <machine>`.
-      const pos = rest.filter((x, i) => !x.startsWith("-") && !vals.has(i));
-      const component = opt("--component");
-      return code(await (await import("../commands/deploy.js")).deployCmd({
-        wolf: component ? undefined : pos[0], component, release: opt("--release") ?? "",
-        host: component ? pos[0] : pos[1], dryRun: rest.includes("--dry-run"), unit: opt("--unit"), healthTimeout: ht === undefined ? undefined : Number(ht),
-      }));
-    } },
   { group: "sandbox", summary: "Copy a host's work ledger, KB lanes and a wolf's den into a dev root", args: legacyArgv, flags: [], passthrough: true, legacy: "node:util parseArgs in sandbox.ts", run: async ({ rest }) => { await (await import("../commands/sandbox.js")).sandboxCmd(rest); } },
   { group: "kb", summary: "Legacy SSH kb tool: status|reorg|rebuild|sweep|flatten (the hub `kb rebuild` replaces it in F8)", args: legacyArgv, flags: [], passthrough: true, passthroughVerbs: ["status", "reorg", "rebuild", "sweep", "flatten"], legacy: "SSH passthrough to the remote kb tool; flags belong to it (F8 replaces it)", run: async ({ rest }) => (await import("../commands/kb.js")).kbCmd(rest) },
   { group: "release", summary: "Tag + push changed components; `release publish` dispatches the main channel", args: legacyArgv, flags: [], passthrough: true, legacy: "allow-list parser in release-args.ts", run: async ({ rest }) => {

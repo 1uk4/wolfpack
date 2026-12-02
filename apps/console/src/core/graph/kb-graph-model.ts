@@ -172,7 +172,7 @@ export function stageLabel(stage: string, workKind?: string): string {
 }
 
 /** The work nodes with a dependsOn prerequisite (task or feature) that is
- *  not shipped or archived. A prerequisite missing from the payload (e.g.
+ *  not complete. A prerequisite missing from the payload (e.g.
  *  archived work left out of the view) does not block. */
 export function blockedWorkIds(graph: Pick<KbGraph, "nodes" | "edges">): Set<string> {
 	const stageOf = new Map<string, string>();

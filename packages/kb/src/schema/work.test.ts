@@ -204,6 +204,7 @@ describe("archived flag", () => {
     expect(isHidden(legacy)).toBe(true);
   });
 
+  // F6: remove when workspaces open blocked and cancelled.
   it("does not accept the new blocked and cancelled stages until F6 opens them", () => {
     expect(WorkItemSchema.safeParse({ ...base, stage: "blocked" }).success).toBe(false);
     expect(WorkItemSchema.safeParse({ ...base, stage: "cancelled" }).success).toBe(false);

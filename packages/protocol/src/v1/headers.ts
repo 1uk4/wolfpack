@@ -58,9 +58,9 @@ export interface ClientId {
   version: Semver;
 }
 
-const CLIENT = /^([a-z][a-z0-9-]{0,31})\/(\S+)$/;
+const CLIENT = /^([A-Za-z][A-Za-z0-9-]{0,31})\/(\S+)$/;
 
-/** Parse `name/semver` (name: lower-case letters, digits, `-`, at most 32, starting with a letter). Undefined when malformed. */
+/** Parse `name/semver` (name: letters of either case, digits, `-`, at most 32, starting with a letter; 06 does not require lower-case). Undefined when malformed. */
 export function parseClientHeader(value: string): ClientId | undefined {
   const m = CLIENT.exec(value);
   if (!m) return undefined;
@@ -95,7 +95,7 @@ export function checkVersionGate(input: VersionGateInput): VersionGateResult {
   if (!client) return { ok: false, code: "invalid_request", message: `${CLIENT_HEADER} must be name/semver, e.g. wolfpack-cli/1.2.3` };
   const floor = input.minClientVersion === undefined ? undefined : parseSemver(input.minClientVersion);
   if (floor && compareSemver(client.version, floor) < 0) {
-    return { ok: false, code: "version_mismatch", message: `client ${client.name} ${input.client.split("/")[1]} is older than the minimum ${input.minClientVersion}`, details: { minClientVersion: input.minClientVersion! } };
+    return { ok: false, code: "version_mismatch", message: `client ${client.name} ${client.version.major}.${client.version.minor}.${client.version.patch}${client.version.pre ? `-${client.version.pre}` : ""} is older than the minimum ${input.minClientVersion}`, details: { minClientVersion: input.minClientVersion! } };
   }
   return { ok: true, client };
 }

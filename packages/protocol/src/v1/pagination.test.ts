@@ -8,6 +8,7 @@ describe("page query", () => {
     expect(PageQuerySchema.parse({ limit: "500", cursor: "c1" })).toEqual({ limit: 500, cursor: "c1" });
     expect(PageQuerySchema.safeParse({ limit: "501" }).success).toBe(false);
     expect(PageQuerySchema.safeParse({ limit: "0" }).success).toBe(false);
+    for (const bad of ["1e2", " 5 ", "", "5.0", "0x10"]) expect(PageQuerySchema.safeParse({ limit: bad }).success, bad).toBe(false);
     expect(PageQuerySchema.safeParse({ offset: 1 }).success).toBe(false);
   });
 

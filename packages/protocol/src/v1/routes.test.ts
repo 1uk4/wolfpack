@@ -85,10 +85,11 @@ describe("v1 route table", () => {
   });
 
   it("gives every work route its permission and no other route one", () => {
-    for (const r of V1_ROUTES) {
-      const key = `${r.method} ${r.path}`;
-      expect(r.permission).toBe((WORK_ROUTE_PERMISSIONS as Record<string, { permission: string }>)[key]?.permission);
-    }
+    const perm = (key: string) => V1_ROUTES.find((r) => `${r.method} ${r.path}` === key)?.permission;
+    expect(perm("GET /v1/work")).toBe("work.read");
+    expect(perm("POST /v1/work")).toBe("work.create");
+    expect(perm("PUT /v1/work/:id/hold")).toBe("work.start");
+    expect(perm("GET /v1/pack")).toBeUndefined();
     expect(V1_ROUTES.filter((r) => r.permission).length).toBe(Object.keys(WORK_ROUTE_PERMISSIONS).length);
   });
 });

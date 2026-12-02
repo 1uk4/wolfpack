@@ -22,9 +22,11 @@ describe("version gate", () => {
   });
 
   it("rejects a malformed client header with 400 invalid_request", () => {
-    for (const bad of ["wolfpack-cli", "wolfpack-cli/1.2", "Wolfpack/1.2.3", "/1.2.3", "a/b/1.2.3", "cli/1.2.3+build", "cli/01.2.3", "cli/1.2.3 extra"]) {
+    for (const bad of ["wolfpack-cli", "wolfpack-cli/1.2", "1cli/1.2.3", "/1.2.3", "a/b/1.2.3", "cli/1.2.3+build", "cli/01.2.3", "cli/1.2.3 extra"]) {
       expect(checkVersionGate({ client: bad }), bad).toMatchObject({ ok: false, code: "invalid_request" });
     }
+    expect(parseClientHeader("Wolfpack/1.2.3")).toMatchObject({ name: "Wolfpack" });
+    expect(checkVersionGate({ client: "cli/1.2.3-rc.1", minClientVersion: "2.0.0" })).toMatchObject({ ok: false, message: expect.stringContaining("cli 1.2.3-rc.1 is older") });
     expect(parseClientHeader("console/0.1.22-main.6")).toMatchObject({ name: "console", version: { major: 0, minor: 1, patch: 22, pre: "main.6" } });
   });
 });

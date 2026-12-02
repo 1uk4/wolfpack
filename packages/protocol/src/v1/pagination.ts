@@ -7,10 +7,12 @@ import { z } from "zod";
 export const DEFAULT_LIMIT = 100;
 export const MAX_LIMIT = 500;
 
-/** Query of every list route. Query-string values arrive as strings, so `limit` is coerced. Over the maximum is an error, not a clamp. */
+/** Query of every list route. Query-string values arrive as strings, so `limit` is parsed from plain digits only ("1e2" and " 5 " are rejected). Over the maximum is an error, not a clamp. */
 export const PageQuerySchema = z
   .object({
-    limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
+    limit: z
+      .preprocess((v) => (typeof v === "string" ? (/^\d+$/.test(v) ? Number(v) : Number.NaN) : v), z.number().int().min(1).max(MAX_LIMIT))
+      .default(DEFAULT_LIMIT),
     cursor: z.string().min(1).optional(),
   })
   .strict();

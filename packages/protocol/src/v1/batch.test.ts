@@ -17,6 +17,22 @@ describe("batch patch schema", () => {
   });
 });
 
+describe("batch op shape", () => {
+  const parse = (ops: unknown[]) => BatchPatchRequestSchema.safeParse({ ops }).success;
+  it("rejects two ops on the same item", () => {
+    expect(parse([op(1), { id: "w1", if_match: "r1", title: "t" }])).toBe(false);
+    expect(parse([op(1), op(2)])).toBe(true);
+  });
+
+  it("requires exactly one field per op, counting recordAppend as one", () => {
+    expect(parse([{ id: "w1", if_match: "r1" }])).toBe(false);
+    expect(parse([{ id: "w1", if_match: "r1", note: "n", title: "t" }])).toBe(false);
+    const lines = [{ at: "10:00", src: "w", kind: "change", text: "x", ids: ["a"] }];
+    expect(parse([{ id: "w1", if_match: "r1", op: "recordAppend", lines, group: "Changes" }])).toBe(true);
+    expect(parse([{ id: "w1", if_match: "r1", op: "recordAppend", lines, note: "n" }])).toBe(false);
+  });
+});
+
 describe("batch preconditions", () => {
   it("passes when every if_match is current", () => {
     expect(checkBatchPreconditions([op(1), op(2)], { w1: "r1", w2: "r1" })).toEqual({ ok: true });

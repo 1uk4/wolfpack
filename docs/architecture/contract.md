@@ -103,7 +103,11 @@ No route accepts unknown fields. F3 maintenance routes go in at the marked exten
 
 It probes without changing data: GET routes with a placeholder id; write routes with a body get one unknown field (must be 400); write routes without a body are skipped unless `probeMutating`; SSE routes are skipped. Checks: served status, error envelope strict with a declared code and the code's status, 2xx body strict-parsed with the route's response schema, unknown request fields rejected. A hub cannot list its routes, so "no undeclared route" is a probe of `undeclaredProbes` (default `GET /v1/__conformance_undeclared`, must be 404).
 
-Modes: `transition` (today) reports an unserved route or a deviation as `pending` with the reason, and only a served undeclared route fails. `strict` fails them all. The hub test uses `transition`; change it to `strict` at F18.
+Modes: `strict` fails every deviation, an unserved route included. `transition` (today) reports as `pending` only a route that is not served (404) or that answers in the legacy shape (an error body that is not a v1 envelope, a 2xx body missing the response schema's keys). A route that answers in the v1 shape but wrongly (a valid v1 envelope with the wrong status or an undeclared code, a body with an unknown field or a wrong type, an unknown request field accepted) fails in both modes, as does a served undeclared route. The hub test uses `transition`; change it to `strict` at F18.
+
+Fixtures: a 404 for the placeholder id on a `:param` route cannot tell a missing route from a missing item. Pass `fixtures` (`{ "GET /v1/threads/:id": "<real id>" }`, the id replaces every param of that route). Without one, that 404 is `pending` in transition and `fail` ("add a fixture id") in strict; with one, a v1 `not_found` fails because the fixture id does not exist.
+
+Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` and `group` of a `recordAppend` count together as one) and rejects two ops on the same `id`.
 
 ## Open
 
@@ -111,7 +115,7 @@ Modes: `transition` (today) reports an unserved route or a deviation as `pending
 - F3 maintenance routes (export, import, rebuild status, health, ledger) are not in the table yet.
 - `if_match`: revision or body-hash ETag, decided in F7.
 - `Idempotency-Key` on batch PATCH: F1c / F4.
-- `PatchWorkOp` one-field gap: the batch op reuses `PatchWorkOpSchema` as is; the field list is checked against 06 in F7.
+- `PatchWorkOpSchema` documents exactly one field per op but does not enforce it (an empty or multi-field op parses). The v1 batch op enforces it; the single-item PATCH should in F7.
 - Nested-schema strictness is tightened route by route in F18.
 - Event payloads (`data`) are owned by F1c.
 - `EVENT_SCOPE_ALLOW` rows for `wolf` and `machine` need owner review.

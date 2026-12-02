@@ -46,6 +46,44 @@ describe("conformance harness", () => {
     expect(rejected[0]?.status).toBe("ok");
   });
 
+  it("in transition mode fails a v1-shaped but wrong response and keeps a legacy-shaped one pending", async () => {
+    const wrongStatus = await run({ "GET /v1/pack": () => envelope("forbidden", 401) }, "transition", [pack]);
+    expect(wrongStatus[0]).toMatchObject({ status: "fail" });
+    const extra = await run({ "GET /v1/pack": () => json(200, { revision: "1", pack: {}, extra: 1 }) }, "transition", [pack]);
+    expect(extra[0]).toMatchObject({ status: "fail" });
+    const accepted = await run({ "POST /v1/threads": () => json(201, {}) }, "transition", [threads]);
+    expect(accepted[0]?.status).toBe("pending");
+    const legacy = await run({ "GET /v1/pack": () => json(200, { devices: [] }) }, "transition", [pack]);
+    expect(legacy[0]).toMatchObject({ status: "pending" });
+    const legacyErr = await run({ "GET /v1/pack": () => json(500, { error: "boom" }) }, "transition", [pack]);
+    expect(legacyErr[0]).toMatchObject({ status: "pending" });
+  });
+
+  it("cannot tell a missing route from a missing item without a fixture id", async () => {
+    const thread = findV1Route("GET", "/v1/threads/:id") as V1Route;
+    const served = { "GET /v1/threads/conformance-missing": () => envelope("not_found", 404) };
+    expect((await run(served, "transition", [thread]))[0]).toMatchObject({ status: "pending", reason: expect.stringContaining("fixture") });
+    expect((await run(served, "strict", [thread]))[0]).toMatchObject({ status: "fail", reason: expect.stringContaining("fixture") });
+    const withFixture = await runConformance({
+      baseUrl: "http://hub",
+      fetch: fake({ "GET /v1/threads/t1": () => json(200, {}) }),
+      mode: "strict",
+      routes: [thread],
+      undeclaredProbes: [],
+      fixtures: { "GET /v1/threads/:id": "t1" },
+    });
+    expect(withFixture[0]?.reason ?? "").not.toContain("fixture");
+    const missingFixture = await runConformance({
+      baseUrl: "http://hub",
+      fetch: fake({ "GET /v1/threads/t1": () => envelope("not_found", 404) }),
+      mode: "strict",
+      routes: [thread],
+      undeclaredProbes: [],
+      fixtures: { "GET /v1/threads/:id": "t1" },
+    });
+    expect(missingFixture[0]).toMatchObject({ status: "fail", reason: expect.stringContaining("fixture") });
+  });
+
   it("fails when an undeclared route is served", async () => {
     const v = await runConformance({
       baseUrl: "http://hub",

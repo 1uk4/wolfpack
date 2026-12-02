@@ -12,14 +12,34 @@ import { V1ErrorEnvelopeSchema, v1ErrorStatus } from "./errors.js";
 
 export const BATCH_MAX_OPS = PATCH_BATCH_MAX;
 
-/** One op: the single-item patch fields (strict, exactly as `PatchWorkOpSchema`) plus the target `id` and its `if_match` revision. */
+/** `recordAppend` is one field made of `op`, `lines` and `group`; every other key counts once. */
+function patchFieldCount(op: Record<string, unknown>): number {
+  const keys = Object.keys(op).filter((k) => k !== "id" && k !== "if_match" && op[k] !== undefined);
+  const append = keys.filter((k) => k === "op" || k === "lines" || k === "group").length;
+  return keys.length - append + (append > 0 ? 1 : 0);
+}
+
+/**
+ * One op: the single-item patch fields (strict, the same keys as `PatchWorkOpSchema`) plus the target `id` and its `if_match`
+ * revision. Unlike `PatchWorkOpSchema`, which documents but does not enforce it, exactly one field per op is enforced here.
+ */
 export const BatchPatchOpSchema = PatchWorkOpSchema.extend({
   id: z.string().min(1),
   if_match: z.string().min(1),
-});
+}).refine((op) => patchFieldCount(op) === 1, { message: "an op must carry exactly one field to change" });
 export type BatchPatchOp = z.infer<typeof BatchPatchOpSchema>;
 
-export const BatchPatchRequestSchema = z.object({ ops: z.array(BatchPatchOpSchema).min(1).max(BATCH_MAX_OPS) }).strict();
+/** Ops name distinct items: two ops on one `id` are rejected (their `if_match` revisions could not both hold). */
+export const BatchPatchRequestSchema = z
+  .object({ ops: z.array(BatchPatchOpSchema).min(1).max(BATCH_MAX_OPS) })
+  .strict()
+  .superRefine((req, ctx) => {
+    const seen = new Set<string>();
+    req.ops.forEach((op, i) => {
+      if (seen.has(op.id)) ctx.addIssue({ code: "custom", path: ["ops", i, "id"], message: `duplicate op for item ${op.id}` });
+      seen.add(op.id);
+    });
+  });
 export type BatchPatchRequest = z.infer<typeof BatchPatchRequestSchema>;
 
 /** Success: one result per op, in request order, with the item's new revision. */

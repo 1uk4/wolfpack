@@ -1,0 +1,148 @@
+/**
+ * The typed /v1 event envelope (design 06 §4) and the `types` / `workspace` filters of `GET /v1/events`.
+ * Additive: the hub still emits `work.changed` until F4/F18.
+ *
+ * Payload (`data`) shapes are owned by F1c. The ones here are deliberately minimal but strict (no passthrough):
+ * ids and the one or two fields a consumer needs to decide what to refetch. F1c may widen them.
+ */
+import { z } from "zod";
+
+const Id = z.string().min(1);
+
+/** Who caused the event. `system` is for hub-originated events (timers, curator). */
+export const EventActorSchema = z
+  .object({ kind: z.enum(["owner", "device", "wolf", "machine", "system"]), id: Id })
+  .strict();
+export type EventActor = z.infer<typeof EventActorSchema>;
+
+/** type -> data schema. The single source: the group list, the type list and the union all derive from it. */
+const DATA = {
+  // work
+  "work.created": z.object({ itemId: Id, revision: Id }).strict(),
+  "work.updated": z.object({ itemId: Id, revision: Id }).strict(),
+  "work.stage-changed": z.object({ itemId: Id, from: Id, to: Id }).strict(),
+  "work.assigned": z.object({ itemId: Id, assignee: Id.nullable() }).strict(),
+  "work.record-appended": z.object({ itemId: Id, entryId: Id }).strict(),
+  "work.graduation-requested": z.object({ itemId: Id }).strict(), // 08 graduation; new in F7
+  "work.graduated": z.object({ itemId: Id }).strict(),
+  "work.archived": z.object({ itemId: Id }).strict(),
+  "work.deleted": z.object({ itemId: Id }).strict(),
+  // request
+  "request.created": z.object({ requestId: Id }).strict(),
+  "request.decided": z.object({ requestId: Id, decision: z.enum(["approved", "rejected"]) }).strict(),
+  // thread. `work.bound` / `work.unbound` are gone: focus lives on the thread. itemId is null when focus is cleared.
+  "thread.opened": z.object({ threadId: Id, wolf: Id }).strict(),
+  "thread.focus-changed": z.object({ threadId: Id, workspace: Id, itemId: Id.nullable() }).strict(),
+  "thread.closed": z.object({ threadId: Id }).strict(), // 08 flush; new in F13
+  "thread.card-raised": z.object({ threadId: Id, cardId: Id }).strict(),
+  "thread.card-answered": z.object({ threadId: Id, cardId: Id }).strict(),
+  // presence
+  "presence.changed": z.object({ subject: Id, online: z.boolean() }).strict(),
+  // pack and machines
+  "pack.revision": z.object({ revision: Id }).strict(),
+  "machine.online": z.object({ machineId: Id }).strict(),
+  "machine.offline": z.object({ machineId: Id }).strict(),
+  "wolf.state-changed": z.object({ wolf: Id, state: Id }).strict(),
+  // workspace
+  "workspace.shape-changed": z.object({ workspace: Id }).strict(),
+  // kb
+  "kb.committed": z.object({ domain: Id, commit: Id }).strict(),
+  "kb.curated": z.object({ domain: Id }).strict(),
+  // update
+  "update.state-changed": z.object({ state: Id }).strict(),
+  // usage
+  "usage.budget-warning": z.object({ subject: Id, percent: z.number() }).strict(),
+  // stream
+  "stream.resync": z.object({ reason: z.string().optional() }).strict(),
+} as const;
+
+export type V1EventType = keyof typeof DATA;
+export const V1_EVENT_TYPES = Object.keys(DATA) as V1EventType[];
+export const V1_EVENT_GROUPS: string[] = [...new Set(V1_EVENT_TYPES.map((t) => t.split(".")[0]!))];
+
+function envelope<T extends V1EventType>(type: T) {
+  return z
+    .object({
+      id: Id,
+      type: z.literal(type),
+      at: z.string().datetime({ offset: true }),
+      workspace: Id.optional(),
+      actor: EventActorSchema,
+      data: DATA[type],
+    })
+    .strict();
+}
+
+/** One strict envelope schema per event type. */
+export const V1_EVENT_SCHEMAS = Object.fromEntries(V1_EVENT_TYPES.map((t) => [t, envelope(t)])) as unknown as {
+  [T in V1EventType]: ReturnType<typeof envelope<T>>;
+};
+
+const all = V1_EVENT_TYPES.map((t) => V1_EVENT_SCHEMAS[t]) as unknown as [
+  ReturnType<typeof envelope<"work.created">>,
+  ...ReturnType<typeof envelope<"work.created">>[],
+];
+export const V1EventSchema = z.discriminatedUnion("type", all);
+export type V1Event = {
+  [T in V1EventType]: z.infer<(typeof V1_EVENT_SCHEMAS)[T]>;
+}[V1EventType];
+
+/**
+ * Query of `GET /v1/events`. `types` is a comma list of exact types (`work.created`) or group wildcards (`work.*`).
+ * Absent means all types the token may see.
+ */
+export const EventsQuerySchema = z
+  .object({
+    types: z
+      .string()
+      .min(1)
+      .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean))
+      .pipe(
+        z.array(
+          z.string().refine((t) => (V1_EVENT_TYPES as string[]).includes(t) || (t.endsWith(".*") && V1_EVENT_GROUPS.includes(t.slice(0, -2))), {
+            message: "unknown event type",
+          }),
+        ),
+      )
+      .optional(),
+    workspace: Id.optional(),
+  })
+  .strict();
+export type EventsQuery = z.infer<typeof EventsQuerySchema>;
+
+export function matchesEventFilter(filter: EventsQuery, event: { type: string; workspace?: string }): boolean {
+  if (filter.workspace !== undefined && event.workspace !== filter.workspace) return false;
+  if (filter.types && filter.types.length > 0) {
+    return filter.types.some((t) => (t.endsWith(".*") ? event.type.startsWith(t.slice(0, -1)) : t === event.type));
+  }
+  return true;
+}
+
+/**
+ * Per-scope event rule (06 §4, "filtered at the server by token scope"). Default deny: a scope sees only the groups
+ * listed for it, and, when it is workspace-bound, only events of its workspaces (events without a workspace are
+ * pack-wide and are not hidden by the workspace bound). F4 implements; owner review of the wolf and machine rows is open.
+ */
+export type EventScopeKind = "owner" | "device" | "wolf" | "machine";
+export interface EventScope {
+  kind: EventScopeKind;
+  /** Workspace bound of a wolf or machine token; absent = unbounded. Ignored for owner and device. */
+  workspaces?: readonly string[];
+}
+
+export const EVENT_SCOPE_ALLOW: Readonly<Record<EventScopeKind, readonly string[]>> = {
+  owner: V1_EVENT_GROUPS,
+  device: V1_EVENT_GROUPS,
+  // Wolves also see presence, pack and machine events of other machines (06 §4); no usage or update events.
+  wolf: ["work", "request", "thread", "presence", "pack", "machine", "wolf", "workspace", "kb", "stream"],
+  machine: ["pack", "machine", "wolf", "workspace", "update", "thread", "stream"],
+};
+
+export function eventVisibleToScope(scope: EventScope, event: { type: string; workspace?: string }): boolean {
+  const allowed = EVENT_SCOPE_ALLOW[scope.kind];
+  if (!allowed || !allowed.includes(event.type.split(".")[0]!)) return false;
+  if ((scope.kind === "wolf" || scope.kind === "machine") && scope.workspaces && event.workspace !== undefined) {
+    return scope.workspaces.includes(event.workspace);
+  }
+  return true;
+}

@@ -179,8 +179,11 @@ describe("wolfd loads configured extensions", { timeout: 60_000 }, () => {
     expect(readFileSync(join(den, ".memory", "pool", "observations.jsonl"), "utf8")).toContain("MARK_WOLFD");
 
     const res = await post(wolf.url, "consolidate");
-    expect(res.status).toBe(200);
-    expect(ConsolidateResponseSchema.parse(await res.json())).toMatchObject({ topicsCreated: 1, topicIds: ["caching"] });
+    expect(res.status).toBe(202);
+    const { jobId: cJob } = (await res.json()) as { jobId: string };
+    await waitFor(() => events.some((e) => e.type === "consolidate_finished" && e.jobId === cJob));
+    const fin = events.find((e) => e.type === "consolidate_finished" && e.jobId === cJob);
+    expect(ConsolidateResponseSchema.parse(fin && "result" in fin ? fin.result : undefined)).toMatchObject({ topicsCreated: 1, topicIds: ["caching"] });
     expect(readdirSync(join(den, ".memory", "sessions", "durable"))).toContain("caching.md");
 
     const p = await post(wolf.url, "promote");
@@ -236,7 +239,8 @@ describe("wolfd loads configured extensions", { timeout: 60_000 }, () => {
     for await (const _ of client.watch("boot/home")) void _;
     await waitFor(() => existsSync(join(wolf!.config.den, ".memory", "pool", "observations.jsonl")));
     expect(requests.find((r) => r.system.includes('"observations"'))!.model).toBe("claude-fast-override"); // classify -> fast
-    expect((await post(wolf.url, "consolidate")).status).toBe(200);
+    expect((await post(wolf.url, "consolidate")).status).toBe(202);
+    await waitFor(() => requests.some((r) => r.system.includes('"actions"')));
     expect(requests.find((r) => r.system.includes('"actions"'))!.model).toBe("claude-smart-override"); // consolidate -> smart
   });
 

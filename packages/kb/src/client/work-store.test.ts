@@ -161,6 +161,20 @@ describe("work-store", () => {
       expect(state.get(WorkId.parse("work-acme-Ft00001"))!.title).toBe("referral program");
     });
 
+    it("a caller mutating a loaded item does not change what the next load returns", () => {
+      const id = WorkId.parse("work-acme-Ft00001");
+      appendWorkLedger(roots, [
+        { type: "work.created", id, at: "2026-10-09 10:00", kind: "feature", domain: DomainId.parse("acme"), title: "referral program", assignee: WolfId.parse("owner"), area: null, partOf: null, successCriteria: null, stage: "plan", container: false },
+        { type: "work.graduated", id, at: "2026-10-09 11:00" },
+      ]);
+      const first = loadWorkState(roots).get(id)!;
+      delete (first as { graduated?: unknown }).graduated;
+      first.title = "changed";
+      const again = loadWorkState(roots).get(id)!;
+      expect(again.title).toBe("referral program");
+      expect(again.graduated).toBe("2026-10-09");
+    });
+
     it("a foreign append racing our own append is not lost from the next read", () => {
       const ev = (id: string, at: string): WorkEvent => ({ type: "work.staged", id: WorkId.parse(id), at, to: "in_build" });
       appendWorkLedger(roots, [ev("work-acme-Ft00001", "2026-10-09 10:00")]);

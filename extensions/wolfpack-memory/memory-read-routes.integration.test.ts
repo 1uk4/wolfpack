@@ -169,7 +169,10 @@ describe("memory read routes", { timeout: 30_000 }, () => {
     expect(pooled.pool!.tokens).toBeGreaterThan(0);
 
     // consolidate -> a session topic, listed and readable
-    expect((await post(t, "consolidate")).status).toBe(200);
+    const cres = await post(t, "consolidate");
+    expect(cres.status).toBe(202);
+    const { jobId: cJob } = (await cres.json()) as { jobId: string };
+    await waitFor(() => events.some((e) => e.type === "consolidate_finished" && e.jobId === cJob));
     const afterC = MemoryStatusSchema.parse(await (await get(t, "/v1/wolves/testwolf/memory")).json());
     expect(afterC.pool!.count).toBe(0);
     expect(afterC.sessionTopics).toEqual([expect.objectContaining({ id: "caching", title: "Caching", summary: "Session lookups are cached" })]);

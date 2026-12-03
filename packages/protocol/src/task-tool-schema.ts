@@ -13,8 +13,9 @@ function propsOf(schema: z.ZodType | undefined): JsonSchemaProps {
 const routeOf = (method: string, path: string) => findV1Route(method, path);
 
 /** Property maps of the routes the tools call: create (POST /v1/work), one patch op, the list query, the item id param, the focus PUT body. */
-export function taskToolSources(): { create: JsonSchemaProps; patchOp: JsonSchemaProps; workQuery: JsonSchemaProps; params: JsonSchemaProps; focusPut: JsonSchemaProps } {
+export function taskToolSources(): { create: JsonSchemaProps; patchOp: JsonSchemaProps; record: JsonSchemaProps; workQuery: JsonSchemaProps; params: JsonSchemaProps; focusPut: JsonSchemaProps } {
   return {
+    record: propsOf(routeOf("POST", "/v1/work/:id/record")?.body),
     create: propsOf(routeOf("POST", "/v1/work")?.body),
     patchOp: propsOf(routeOf("PATCH", "/v1/work/:id")?.body),
     workQuery: propsOf(routeOf("GET", "/v1/work")?.query),

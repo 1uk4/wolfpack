@@ -21,7 +21,7 @@ export const ROUTE_FIELDS: Record<string, Record<string, [SourceName, string]>> 
     kind: ["create", "kind"], assignee: ["create", "assignee"], domain: ["create", "domain"], title: ["create", "title"],
     partOf: ["create", "partOf"], successCriteria: ["create", "successCriteria"], standing: ["create", "standing"],
   },
-  task_note: { text: ["patchOp", "note"], id: ["params", "id"] },
+  task_note: { text: ["record", "lines.[].text"], id: ["params", "id"] },
   task_update: { body: ["patchOp", "body"], id: ["params", "id"] },
   task_stage: { to: ["patchOp", "stage"], id: ["params", "id"] },
   task_done: { id: ["params", "id"] },
@@ -33,12 +33,12 @@ export const ROUTE_FIELDS: Record<string, Record<string, [SourceName, string]>> 
 
 let sources: ReturnType<typeof taskToolSources> | undefined;
 
-/** The protocol's JSON Schema for one route field (`a.b` reaches a nested object's property). */
+/** The protocol's JSON Schema for one route field (`a.b` reaches a nested object's property, `a.[].b` an array item's). */
 export function routeFieldSchema(source: SourceName, path: string): Record<string, unknown> {
   sources ??= taskToolSources();
   const [head, ...rest] = path.split(".");
   let node: Record<string, unknown> | undefined = (sources[source] as JsonSchemaProps)[head!];
-  for (const key of rest) node = (node?.properties as JsonSchemaProps | undefined)?.[key];
+  for (const key of rest) node = key === "[]" ? (node?.items as Record<string, unknown> | undefined) : (node?.properties as JsonSchemaProps | undefined)?.[key]; // `[]`: an array's items
   if (!node) throw new Error(`protocol has no ${source}.${path} for a task tool`);
   return node;
 }

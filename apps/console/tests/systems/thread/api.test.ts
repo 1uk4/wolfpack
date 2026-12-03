@@ -131,6 +131,73 @@ describe("runThreadWatch", () => {
 		assert.deepEqual(events, ["snapshot"]);
 	});
 
+	it("on the SDK path with no snapshot in time it reads the detail once and shows Reconnecting; a later snapshot replaces it", async () => {
+		const ctl = new AbortController();
+		let reads = 0;
+		const events: string[] = [];
+		const states: WatchState[] = [];
+		let read!: () => void;
+		const gate = new Promise<void>((r) => { read = r; });
+		const run = runThreadWatch({
+			api: api({
+				snapshotFirst: true,
+				getThread: async () => { reads++; read(); return detail as never; },
+				async *watchThread() {
+					await gate;
+					await new Promise((r) => setTimeout(r, 5));
+					yield ev(1, { type: "snapshot", upToId: 4, thread: detail }) as never;
+					await new Promise<void>((r) => ctl.signal.addEventListener("abort", () => r()));
+				},
+			}),
+			id: "t1", snapshotWaitMs: 5, onDetail: () => events.push("detail"), onEvent: (e) => { events.push(e.type); },
+			onState: (s) => states.push(s), signal: ctl.signal,
+		});
+		await new Promise((r) => setTimeout(r, 60));
+		ctl.abort();
+		await run;
+		assert.equal(reads, 1);
+		assert.deepEqual(events, ["detail", "snapshot"]);
+		assert.deepEqual(states, ["connecting", "reconnecting"]);
+	});
+
+	it("a detail that answers after the snapshot is dropped", async () => {
+		const ctl = new AbortController();
+		const events: string[] = [];
+		let release!: (d: unknown) => void;
+		const late = new Promise((r) => { release = r; });
+		const run = runThreadWatch({
+			api: api({
+				snapshotFirst: true,
+				getThread: () => late as never,
+				async *watchThread() {
+					await new Promise((r) => setTimeout(r, 15));
+					yield ev(1, { type: "snapshot", upToId: 4, thread: detail }) as never;
+					await new Promise<void>((r) => ctl.signal.addEventListener("abort", () => r()));
+				},
+			}),
+			id: "t1", snapshotWaitMs: 5, onDetail: () => events.push("detail"), onEvent: (e) => events.push(e.type), signal: ctl.signal,
+		});
+		await new Promise((r) => setTimeout(r, 40)); // the read started at 5 ms, the snapshot came at 15 ms
+		release(detail);
+		await new Promise((r) => setTimeout(r, 5));
+		ctl.abort();
+		await run;
+		assert.deepEqual(events, ["snapshot"]);
+	});
+
+	it("when the stream fails before any snapshot it reads the detail once, then reports offline", async () => {
+		const states: WatchState[] = [];
+		const events: string[] = [];
+		let reads = 0;
+		await runThreadWatch({
+			api: api({ snapshotFirst: true, getThread: async () => { reads++; return detail as never; }, async *watchThread() { throw new Error("Failed to fetch"); } }),
+			id: "t1", snapshotWaitMs: 10_000, onDetail: () => events.push("detail"), onEvent: () => {}, onState: (s) => states.push(s), onError: () => events.push("error"), signal: new AbortController().signal,
+		});
+		assert.equal(reads, 1);
+		assert.deepEqual(events, ["detail", "error"]);
+		assert.deepEqual(states, ["connecting", "offline"]);
+	});
+
 	it("on the /api path reads the detail first, then follows", async () => {
 		const events: string[] = [];
 		await runThreadWatch({

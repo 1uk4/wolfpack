@@ -64,7 +64,7 @@ memory:
     expect(warnings.filter((w) => /legacy/.test(w))).toEqual([]);
   });
 
-  it("writes the worktree block under its own top-level `worktree:` key and keeps `workspaces:` as the reads list", () => {
+  it("writes the worktree block under its own top-level `worktree:` key and keeps `workspaces:` as the roles-derived list", () => {
     const dir = mkdtempSync(join(tmpdir(), "gen-wolf-"));
     const file = join(dir, "wolf.yaml");
     const g = generateWolfYaml(pack, local, "alpha", { root: "/work/trees", autosquash: true });

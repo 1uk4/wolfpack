@@ -324,10 +324,10 @@ export class HttpConsoleClient implements ConsoleClient {
   }
 
   async *watch(threadId: string, opts: WatchOptions = {}): AsyncGenerator<ThreadEvent> {
-    // lastId: highest id yielded (or the snapshot baseline); events <= it are dropped.
-    let lastId: number | undefined = opts.from;
-    // cursor: the opaque `<boot>:<seq>` id of the last frame (resume after a wolfd restart is the server's call: another boot answers with a snapshot).
-    let cursor: string | undefined = opts.from !== undefined ? String(opts.from) : undefined;
+    // cursor: the opaque `<boot>:<seq>` id of the last frame, the only resume state. What to replay, and whether to answer with a
+    // snapshot instead (another boot, a cursor past the hub ring), is the server's call (wolfd's or the hub's); the client keeps no id of its own.
+    // `from` is the deprecated bare-seq form: it only seeds the first request and is never used to drop events.
+    let cursor: string | undefined = opts.cursor ?? (opts.from !== undefined ? String(opts.from) : undefined);
     let failures = 0;
     const idleMs = opts.idleMs ?? 60_000; // wolfd sends a keepalive every 15s
 
@@ -347,7 +347,12 @@ export class HttpConsoleClient implements ConsoleClient {
         };
         arm();
         try {
-        for await (const frame of sseFrames(res.body, arm)) {
+        for await (const frame of sseFrames(res.body, arm, true)) {
+          if (frame.data === "") {
+            // An id-only ping carries the cursor so a quiet thread still resumes from a recent point; it is never yielded.
+            if (frame.id) cursor = frame.id;
+            continue;
+          }
           if (frame.data === SSE_DONE) return;
           let json: unknown;
           try {
@@ -362,12 +367,9 @@ export class HttpConsoleClient implements ConsoleClient {
           if (frame.id) cursor = frame.id;
           if (ev.type === "snapshot") {
             opts.onSnapshot?.(ev);
-            lastId = ev.upToId;
             failures = 0;
             continue;
           }
-          if (lastId !== undefined && ev.id <= lastId) continue;
-          lastId = ev.id;
           failures = 0;
           yield ev as ThreadEvent;
           if (ev.type === "turn-end") return;

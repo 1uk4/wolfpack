@@ -79,6 +79,20 @@ const server = createServer((req, res) => {
   if (p === "/v1/threads" && url.searchParams.get("wolf") === name) return json(res, 200, { threads: [{ id: `${name}/home`, wolf: name, kind: "home", title: "Home" }] });
   if (p === `/v1/threads/${name}%2Fhome` || p === `/v1/threads/${name}/home`)
     return json(res, 200, { served_by: name, version: req.headers["x-protocol-version"] ?? null, lastEventId: req.headers["last-event-id"] ?? null, method: req.method });
+  if (p.endsWith("/stream") && p.includes("resume")) {
+    // A turn of 6 events (turn-start, 4 deltas, turn-end) that honours Last-Event-ID like wolfd within one boot.
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    let n = Number((req.headers["last-event-id"] ?? "b1:0").split(":")[1]);
+    const t = setInterval(() => {
+      n += 1;
+      const type = n === 1 ? "turn-start" : n === 6 ? "turn-end" : "text-delta";
+      const ev = { type, id: n, threadId: "x", at: "2026-01-01T00:00:00.000Z", actor: { id: name, kind: "wolf" }, turnId: "a", ...(type === "text-delta" ? { text: `d${n}` } : {}), ...(type === "turn-end" ? { reason: "complete" } : {}) };
+      res.write(`id: b1:${n}\ndata: ${JSON.stringify(ev)}\n\n`);
+      if (n >= 6) (clearInterval(t), res.end());
+    }, 60);
+    res.on("close", () => clearInterval(t));
+    return;
+  }
   if (p.endsWith("/stream") && p.includes("forever")) {
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.write(sse(1, "hello"));

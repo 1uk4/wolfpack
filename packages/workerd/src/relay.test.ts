@@ -95,6 +95,38 @@ describe("console relay through the hub", () => {
     expect((await c.listThreads("alpha")).map((t) => t.id)).toEqual(["alpha/home"]);
   });
 
+  it("the SDK's thread watch survives a dropped connection through the hub: resumes by cursor, no gap, no duplicate", async () => {
+    const { r, token } = await rig();
+    let dropped = false;
+    const sent: Array<string | null> = [];
+    const dropAfterThree: typeof fetch = async (input, init) => {
+      const res = await fetch(input, init);
+      if (!String(input).endsWith("/stream")) return res;
+      sent.push(new Request(input as string, init).headers.get("last-event-id"));
+      if (dropped || !res.body) return res;
+      dropped = true;
+      const reader = res.body.getReader();
+      let seen = 0;
+      const dec = new TextDecoder();
+      const body = new ReadableStream<Uint8Array>({
+        async pull(c) {
+          if (seen >= 3) return (await reader.cancel(), c.error(new TypeError("terminated")));
+          const { done, value } = await reader.read();
+          if (done) return c.close();
+          seen += (dec.decode(value, { stream: true }).match(/\n\n/g) ?? []).length;
+          c.enqueue(value);
+        },
+      });
+      return new Response(body, { status: res.status, headers: res.headers });
+    };
+    const c = new HttpConsoleClient({ baseUrl: r.hub.url, hub: { baseUrl: r.hub.url, token, relay: true }, fetch: dropAfterThree, retryDelayMs: 1 });
+    const got: Array<[string, number]> = [];
+    for await (const e of c.watch("alpha/resume")) got.push([e.type, e.id]);
+    expect(got).toEqual([["turn-start", 1], ["text-delta", 2], ["text-delta", 3], ["text-delta", 4], ["text-delta", 5], ["turn-end", 6]]);
+    expect(sent[0]).toBeNull();
+    expect(sent[1]).toMatch(/^b1:[1-5]$/);
+  });
+
   it("client abort cancels the worker's request", async () => {
     const { r, get } = await rig();
     const ctl = new AbortController();

@@ -98,7 +98,15 @@ export interface UploadOptions {
 export interface WatchOptions {
   /** Abort and reconnect when the stream carries no bytes (frames or keepalives) for this long. Default 60s. */
   idleMs?: number;
-  /** Replay events with id > from, then continue live. Omit to replay the current/last turn from its start. */
+  /**
+   * Resume point: the `<boot>:<seq>` id of the last frame you saw. Omit to replay the current/last turn from its start.
+   * After a dropped connection `watch()` resumes by itself from the last frame's cursor (hub or direct, same route).
+   */
+  cursor?: string;
+  /**
+   * @deprecated Bare seq (this boot's), sent once as the first `Last-Event-ID`. The client no longer dedupes by it;
+   * the server replays after it. Prefer `cursor`.
+   */
   from?: number;
   /**
    * Snapshot fold. When the server cannot replay from `from` (stale cursor) it

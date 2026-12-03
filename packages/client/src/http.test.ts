@@ -190,6 +190,31 @@ describe("HttpConsoleClient", () => {
     expect(snaps[0].thread.messages.at(-1)?.text).toBe("the full text");
   });
 
+  it("a dropped watch resumes with the last <boot>:<seq> cursor, ping included, and a new boot's lower ids are not dropped", async () => {
+    const env = { threadId: "t", at: "2026-01-01T00:00:00Z", actor: { id: "w", kind: "wolf" } };
+    const frame = (cursor: string, o: object) => `id: ${cursor}\ndata: ${JSON.stringify({ ...env, ...o })}\n\n`;
+    const sent: Array<string | null> = [];
+    const c = new HttpConsoleClient({
+      baseUrl: "http://x",
+      retryDelayMs: 1,
+      fetch: async (input, init) => {
+        sent.push(new Request(input as string, init).headers.get("last-event-id"));
+        const body =
+          sent.length === 1
+            ? frame("b1:8", { id: 8, type: "turn-start", turnId: "a" }) + frame("b1:9", { id: 9, type: "text-delta", turnId: "a", text: "x" }) + "id: b1:12\n\n" // then the connection drops
+            : // wolfd restarted: the hub resyncs with a snapshot whose ids restart below the old ones
+              frame("b2:2", { id: 2, type: "snapshot", upToId: 2, thread: { id: "t", wolf: "w", title: "t", kind: "home", busy: true, lastEventId: 2, updatedAt: env.at, messages: [] } }) +
+              frame("b2:3", { id: 3, type: "turn-end", turnId: "a", reason: "complete" });
+        return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+      },
+    });
+    const snaps: SnapshotEvent[] = [];
+    const got = await collect(c.watch("t", { onSnapshot: (s) => snaps.push(s) }));
+    expect(got.map((e) => [e.type, e.id])).toEqual([["turn-start", 8], ["text-delta", 9], ["turn-end", 3]]);
+    expect(snaps.map((s) => s.upToId)).toEqual([2]);
+    expect(sent).toEqual([null, "b1:12"]);
+  });
+
   it("watch reconnects from the last frame cursor when the stream goes silent past idleMs, and a keepalive keeps it open", async () => {
     const ev = (o: object) => JSON.stringify({ threadId: "t", at: "2026-01-01T00:00:00Z", actor: { id: "w", kind: "wolf" }, ...o });
     const enc = new TextEncoder();

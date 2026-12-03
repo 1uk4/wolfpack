@@ -312,6 +312,25 @@ describe("hub thread relay", () => {
     expect((await get("/v1/threads", wolfAuth)).status).toBe(403);
   });
 
+  it("each thread id resolves to exactly the one machine that hosts its wolf; an unprefixed or unknown-wolf id is a clean 404 and no machine sees a request", async () => {
+    const who = (name: string) => (m: Machine, r: Req) => json(m, r, 200, { served_by: name });
+    const a = await machine("box", ["alpha"], who("box"));
+    const b = await machine("den", ["ranger"], who("den"));
+    const served = async (id: string) => ((await (await get(`/v1/threads/${encodeURIComponent(id)}`)).json()) as { served_by: string }).served_by;
+    expect(await served("alpha/home")).toBe("box");
+    expect(await served("alpha/feature-AbC1234")).toBe("box");
+    expect(await served("ranger/home")).toBe("den");
+    expect(await served("ranger/sub-1a2b3c4d")).toBe("den");
+    const before = [a.reqs().length, b.reqs().length];
+    for (const id of ["home", "ghost/home", "/home"]) {
+      const r = await get(`/v1/threads/${encodeURIComponent(id)}`);
+      expect(r.status).toBe(404);
+      expect(((await r.json()) as { code: string }).code).toBe("not_found");
+    }
+    expect((await get(`/v1/threads/${encodeURIComponent("ghost/home")}/stream`)).status).toBe(404);
+    expect([a.reqs().length, b.reqs().length]).toEqual(before);
+  });
+
   it("the cross-wolf list merges the wolves of online hosts and reports the wolves of an offline host", async () => {
     await machine("box", ["alpha"], (m, r) => json(m, r, 200, { threads: [{ id: "alpha/home", wolf: "alpha", kind: "home", title: "Home" }] }));
     const gone = await machine("den", ["ranger"]);

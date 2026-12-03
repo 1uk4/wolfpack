@@ -31,7 +31,13 @@ Not yet built (F12 task 5). Today `outbox.ts`, `outbox-item.ts` and `outbox-flus
 
 ### Activity sender
 
-Not yet built (F12 task 6). Activity records are not yet sent through the outbox.
+Built (F12 task 6, `activity-feed.ts`; decision 0032, "Activity lane"). Off by default on both sides.
+
+- wolfd (`activity-publisher.ts`) with `WOLFPACK_ACTIVITY_LANE=<kbOps>/activity/<wolf>` writes each durable event as `<id>.json`. Live-only verbs and any lane failure post straight to the hub as before.
+- The same switch (`WORKERD_ACTIVITY_FEED=1` or `activityFeed: true`) makes the supervisor set `WOLFPACK_ACTIVITY_LANE=<kbOps>/activity/<wolf>` in each wolfd's env (`activityLaneRoot` on `Supervisor`); with the switch off the variable is not set.
+- workerd (`WORKERD_ACTIVITY_FEED=1`) scans `<kbOps>/activity/<wolf>` every feed interval and enqueues an `activity` outbox item per file, oldest first, then deletes the file.
+- Id scheme: the outbox id is `ActivityEvent.id`, generated once in wolfd (UUID) and written into the file, so it is the same across retries and restarts and is the Idempotency-Key. The flusher replays in order to `POST /v1/activity`.
+- Open: the hub dedupes by that id only after F11; the real-hub test is skipped until then.
 
 ### Local work copy
 

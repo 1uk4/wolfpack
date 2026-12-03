@@ -502,8 +502,10 @@ export function readActivityPublish(file: string): boolean {
 /** The activity publisher (live pack map), when this wolf reaches a hub and publishing is not turned off. */
 function activityOpt(env: NodeJS.ProcessEnv, wolf: string, file: string, log: (l: string) => void): { activity: ActivityPublisher } | Record<string, never> {
   const target = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN });
-  if (!target || !readActivityPublish(file)) return {};
-  return { activity: new ActivityPublisher({ target, wolf, log }) };
+  // WOLFPACK_ACTIVITY_LANE (off unless set): durable events go to workerd's outbox through this directory; the direct post stays as the fallback.
+  const lane = env.WOLFPACK_ACTIVITY_LANE?.trim() || undefined;
+  if ((!target && !lane) || !readActivityPublish(file)) return {};
+  return { activity: new ActivityPublisher({ target, wolf, log, ...(lane ? { lane } : {}) }) };
 }
 
 /** The hub event stream wolfd follows for approved graduations, when this wolf reaches a hub. */

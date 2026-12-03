@@ -49,6 +49,11 @@ export interface SupervisorOptions {
   env?: NodeJS.ProcessEnv;
   /** The Pack key file: its keys are merged over `env` for every wolfd spawn, read fresh each time (so a key.set then restart picks up the new key). */
   keyFile?: string;
+  /**
+   * `<kbOps>/activity`. When set, each wolfd gets `WOLFPACK_ACTIVITY_LANE=<root>/<wolf>` so its durable activity events go to workerd's outbox
+   * (activity-feed.ts). Unset (default): the variable is left as inherited and wolfd posts to the hub directly.
+   */
+  activityLaneRoot?: string;
   /** Surfaced lines, already prefixed with `[name]`. Default: process.stderr. */
   log?: (line: string) => void;
 }
@@ -335,7 +340,7 @@ export class Supervisor implements WolfRegistry {
   private launch(c: Child, listenArgs: string[]): void {
     const [cmd, ...lead] = this.command;
     const proc = spawn(cmd, [...lead, "--config", c.config.file, ...listenArgs], {
-      env: { ...(this.opts.env ?? process.env), ...(this.opts.keyFile ? this.packKeysFor(c.config) : {}), WOLFPACK_SUPERVISED: "workerd" },
+      env: { ...(this.opts.env ?? process.env), ...(this.opts.keyFile ? this.packKeysFor(c.config) : {}), ...(this.opts.activityLaneRoot ? { WOLFPACK_ACTIVITY_LANE: join(this.opts.activityLaneRoot, c.config.identity.name) } : {}), WOLFPACK_SUPERVISED: "workerd" },
       stdio: ["ignore", "pipe", "pipe"],
     });
     c.proc = proc;

@@ -11,6 +11,7 @@ import { createKeyStore, readKeyPresence } from "./key-store.js";
 import { migrateKeys, type MigrateOptions } from "./key-migrate.js";
 import { KeyChecker, type FetchLike } from "@wolfpack/protocol";
 import { insecureHubWarning, loadHubConfig, withMachineId, withUsagePrices, workerdConfigDir, type HubConfig } from "./hub-config.js";
+import { feedActivity } from "./activity-feed.js";
 import { feedContributions, feedDisabledReason } from "./feed.js";
 import { Outbox, httpOutboxSender, writeReceiptFile } from "./outbox.js";
 import { createOutboxFlusher, type OutboxFlusher } from "./outbox-flusher.js";
@@ -87,6 +88,8 @@ export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   hubInboxRoot?: string;
   /** Turn the inbox feed off. Also env WORKERD_FEED=0. A workerd that shares a host (and lanes) with hubd, e.g. on my-hub hosting a wolf, MUST set it. */
   feed?: boolean;
+  /** Queue wolfd's activity lane (`<kbOps>/activity/<wolf>`) in the outbox. Default off. Also env WORKERD_ACTIVITY_FEED=1. */
+  activityFeed?: boolean;
   /**
    * Link-only mode (env WORKERD_LINK_ONLY=1): open the hub link and the KB sync, announce `announce` to the hub, and supervise NOTHING:
    * no wolf discovery, no wolfd spawned, no work server. For a host whose wolves run from their own units (my-hub hosting Alpha).
@@ -216,7 +219,9 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     }
   }
   // Each wolfd learns this machine's id from the hub host id (usage stamping, ADR 0018).
-  const supervisor = new Supervisor({ ...opts, env: spawnEnv, ...(linkOnly ? { command: ["/bin/false"] } : {}), wolves, log });
+  // One switch for the activity lane: the feed below scans it, and each wolfd is told where to write it. Off by default.
+  const activityFeedOn = opts.activityFeed === true || /^(1|true|on|yes)$/i.test((process.env.WORKERD_ACTIVITY_FEED ?? "").trim());
+  const supervisor = new Supervisor({ ...opts, env: spawnEnv, ...(activityFeedOn && !linkOnly ? { activityLaneRoot: join(resolveKbOps(opts), "activity") } : {}), ...(linkOnly ? { command: ["/bin/false"] } : {}), wolves, log });
   if (linkOnly) {
     // Unreachable by construction: nothing in workerd calls these in link-only, and a stray call must throw rather than spawn.
     const refuse = (): never => {
@@ -235,6 +240,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   let serverUrl = "";
   const relay = new WorkerRelay({ baseUrl: () => serverUrl, send: (f, written) => link?.sendFrame(f, written) ?? false });
   let feed: ReturnType<typeof setInterval> | undefined;
+  let activityFeedTimer: ReturnType<typeof setInterval> | undefined;
   let outboxFlusher: OutboxFlusher | undefined;
   let usagePoster: UsagePoster | undefined;
   let kbDirect: KbDirectOptions | undefined;
@@ -413,6 +419,14 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       feed = setInterval(feedOnce, opts.feedIntervalMs ?? 5000);
       feed.unref();
     }
+    // Activity lane -> outbox (F12 task 6). OFF unless opts.activityFeed === true or WORKERD_ACTIVITY_FEED=1; a wolfd writes the lane only when WOLFPACK_ACTIVITY_LANE names it.
+    if (activityFeedOn) {
+      const warnedAct = new Set<string>();
+      const actOnce = () => void feedActivity(kbOps, wolfNames(), outbox, log, warnedAct);
+      actOnce();
+      activityFeedTimer = setInterval(actOnce, opts.feedIntervalMs ?? 5000);
+      activityFeedTimer.unref();
+    }
     wake = startWakeMonitor({ ...opts.wake, onWake: (reason) => (log(`[workerd] ${reason}: reconnecting hub link`), link!.kick()) });
   }
   // The direct console path (work-wolfpack-Fy45EOA): a supervising workerd creates its local token now, so a console on this machine can
@@ -471,6 +485,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     workCopy?.stop();
     if (feed) clearInterval(feed);
     if (signingTimer) clearInterval(signingTimer);
+    if (activityFeedTimer) clearInterval(activityFeedTimer);
     await outboxFlusher?.stop();
     await usagePoster?.stop();
     await link?.stop();

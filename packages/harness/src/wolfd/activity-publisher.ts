@@ -8,6 +8,8 @@
  * PRIVACY: only who/what/which. Titles go through sanitizeActivityTitle. Never pass content or tool arguments.
  */
 import { randomUUID } from "node:crypto";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { ACTIVITY_BATCH_MAX, ACTIVITY_TTL_MAX_MS, sanitizeActivityTitle, type ActivityActor, type ActivityDetail, type ActivityEvent, type ActivityTarget, type ActivityVerb } from "@wolfpack/protocol";
 import type { HubEventsTarget } from "./hub-approvals.js";
 
@@ -26,6 +28,8 @@ export const ACTIVITY_DEFAULT_TTL_MS: Record<string, number> = {
   answered: 60_000,
 };
 const FALLBACK_TTL_MS = 60_000;
+/** Live-only verbs: stale after an outage, so they never go through the outbox lane. Everything else is durable. */
+export const ACTIVITY_EPHEMERAL_VERBS: ReadonlySet<string> = new Set(["thread-active", "thread-idle", "kb-read", "wolf-online", "wolf-offline", "owner-viewing"]);
 /** thread-active heartbeat period while a thread is busy. */
 export const ACTIVITY_HEARTBEAT_MS = 30_000;
 /** wolf-online heartbeat period (idle or busy). */
@@ -45,6 +49,11 @@ export interface ActivityPublisherOptions {
   target: HubEventsTarget | undefined;
   /** This wolf's name (default actor.wolf). */
   wolf: string;
+  /**
+   * workerd's activity lane directory (`<kbOps>/activity/<wolf>`, env WOLFPACK_ACTIVITY_LANE). Unset (default): everything posts to the hub
+   * directly. Set: durable events are written as `<id>.json` for workerd to queue in its outbox; ephemeral events still post directly.
+   */
+  lane?: string;
   fetchImpl?: typeof fetch;
   log?: (line: string) => void;
   queueMax?: number; // 500
@@ -68,7 +77,7 @@ export class ActivityPublisher {
   private stopped = false;
   private loggedUnsupported = false;
   private loggedFail = false;
-  private readonly o: Required<Omit<ActivityPublisherOptions, "target" | "wolf" | "log" | "fetchImpl">> & Pick<ActivityPublisherOptions, "target" | "wolf" | "log" | "fetchImpl">;
+  private readonly o: Required<Omit<ActivityPublisherOptions, "target" | "wolf" | "log" | "fetchImpl" | "lane">> & Pick<ActivityPublisherOptions, "target" | "wolf" | "log" | "fetchImpl" | "lane">;
 
   constructor(opts: ActivityPublisherOptions) {
     this.o = {
@@ -83,7 +92,7 @@ export class ActivityPublisher {
   /** Queue an event. Sync, never throws. */
   emit(d: ActivityDraft): void {
     try {
-      if (!this.o.target || this.stopped) return;
+      if ((!this.o.target && !this.o.lane) || this.stopped) return;
       const ev: ActivityEvent = {
         v: 1,
         id: randomUUID(),
@@ -96,6 +105,8 @@ export class ActivityPublisher {
         ...(d.domain ? { domain: d.domain } : {}),
         ...(d.detail ? { detail: d.detail } : {}),
       };
+      if (this.o.lane && !ACTIVITY_EPHEMERAL_VERBS.has(ev.verb) && this.toLane(ev)) return;
+      if (!this.o.target) return;
       if (this.queue.length >= this.o.queueMax) {
         this.queue.shift();
         this.dropped++;
@@ -103,6 +114,20 @@ export class ActivityPublisher {
       this.queue.push(ev);
       this.schedule(this.queue.length >= this.o.flushAt ? 0 : this.o.flushMs);
     } catch { /* never fail a caller */ }
+  }
+
+  /** Hand a durable event to workerd: temp file, then rename, so workerd never reads half a file. False when it could not be written (the direct path takes over). */
+  private toLane(ev: ActivityEvent): boolean {
+    try {
+      mkdirSync(this.o.lane!, { recursive: true });
+      const tmp = join(this.o.lane!, `.${ev.id}.tmp-${process.pid}`);
+      writeFileSync(tmp, JSON.stringify(ev));
+      renameSync(tmp, join(this.o.lane!, `${ev.id}.json`));
+      return true;
+    } catch (e) {
+      this.o.log?.(`activity lane: ${e instanceof Error ? e.message.slice(0, 120) : "failed"}; posting directly`);
+      return false;
+    }
   }
 
   private schedule(ms: number): void {

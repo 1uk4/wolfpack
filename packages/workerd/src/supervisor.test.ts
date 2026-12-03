@@ -417,6 +417,29 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
     await until(() => readFileSync(dump, "utf8") === "pack-two", 8000, "new key in the respawned child");
   });
 
+  it("names each wolf's activity lane in its env only when an activity lane root is given", async () => {
+    const m = makeWolves("alpha", "ranger");
+    root = m.root;
+    const dumpOf = (n: string) => join(root, `lane-${n}.txt`);
+    const run = async (activityLaneRoot: string | undefined) => {
+      const s = new Supervisor({
+        wolves: m.wolves,
+        command: FAKE_COMMAND,
+        ...(activityLaneRoot ? { activityLaneRoot } : {}),
+        env: { ...process.env, WOLFPACK_ACTIVITY_LANE: undefined, FAKE_DUMP_ENV_FILE: dumpOf(activityLaneRoot ? "on" : "off"), FAKE_DUMP_ENV_NAME: "WOLFPACK_ACTIVITY_LANE" },
+        log: () => {},
+      });
+      s.start();
+      await s.whenSettled();
+      await s.stop();
+    };
+    await run(undefined);
+    expect(readFileSync(dumpOf("off"), "utf8")).toBe("<unset>");
+    await run(join(root, "ops", "activity"));
+    // the fake dumps the last-spawned wolf; each wolf's lane is <root>/<wolf>
+    expect(readFileSync(dumpOf("on"), "utf8")).toMatch(/ops[\\/]activity[\\/](alpha|ranger)$/);
+  });
+
   it("never hands the Pack's Anthropic key to a subscription wolf, nor to one whose transport is unknown", async () => {
     const m = makeWolves("sub", "unknown", "api");
     root = m.root;

@@ -37,3 +37,13 @@ Found while doing this; the hub is not changed here (legacy acceptance stays unt
 3. A single `PATCH /v1/work/:id` is not deduped by Idempotency-Key: a lost ack makes the replay a 409, not the first answer.
 
 When the hub closes these, delete the matching rows of the routing table.
+
+## Activity lane (work-wolfpack-XtkCZpn, F12 task 6)
+
+Deviation from 12-activity.md ("wolf-side emitters route through the outbox"): there is no wolfd-to-workerd call channel for activity, so the channel is a file lane, as for contributions (`feed.ts`).
+
+- wolfd with `WOLFPACK_ACTIVITY_LANE` set writes each durable event as `<id>.json` (temp file, rename) in `<kbOps>/activity/<wolf>/`. Live-only verbs (`thread-active`, `thread-idle`, `kb-read`, `wolf-online`, `wolf-offline`, `owner-viewing`) still post directly: they are stale after an outage. A failed lane write falls back to the direct post. Unset (default): nothing changes.
+- One switch: when it is on, the supervisor sets `WOLFPACK_ACTIVITY_LANE=<kbOps>/activity/<wolf>` in each wolfd's spawn env (`Supervisor` option `activityLaneRoot`); when off, it adds nothing.
+- workerd with `WORKERD_ACTIVITY_FEED=1` (or `activityFeed: true`) scans the lanes of its wolves and queues an `activity` item per file: `id` is the client-generated `ActivityEvent.id`, body `{v:1, events:[event]}`, sent as stored to `POST /v1/activity`. The file is removed only after the enqueue; a leftover file re-enqueues the same id, which the outbox absorbs.
+- One event per item, since the stable id is the dedupe key. `pack` stays empty on the wire (the hub fills it from the token); workerd validates with a stand-in.
+- The hub dedupes by event id only after F11; until then a replay after a lost ack can store a duplicate. The real-hub test is skipped with that reason.

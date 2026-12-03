@@ -78,12 +78,33 @@ describe("foldWork", () => {
     expect(t.partOf).toBe(feature); // the work tree
     expect(t.area).toBe("marketing"); // inherited (set at creation)
     expect(t.assignee).toBe("alpha"); // reassigned from owner → alpha
-    expect(t.log).toHaveLength(1);
+    expect(t).not.toHaveProperty("log"); // work.noted is ignored by the fold: notes live in the Record
     expect(t).not.toHaveProperty("references");
     expect(t.graduated).toBeNull();
     expect(f.graduated).toBe("2026-10-09");
     expect(f).not.toHaveProperty("graduatedTo");
     expect(t.updated).toBe("2026-10-09"); // last event date
+  });
+
+  it("ignores old noted, bound and unbound events, and has no boundBy, log or container on the item", () => {
+    const old: WorkEvent[] = [
+      { type: "work.bound", id: task, at: "2026-10-10 09:00", wolf: wolf("alpha") },
+      { type: "work.noted", id: task, at: "2026-10-10 09:05", text: "a note" },
+    ];
+    const t = projectWork([...events, ...old], task)!;
+    expect(t).toEqual(projectWork(events, task));
+    for (const k of ["boundBy", "log", "container"]) expect(t).not.toHaveProperty(k);
+  });
+
+  it("drops an old Inbox container and moves its children to the top level", () => {
+    const inbox = id("work-acme-Ib00003");
+    const evs: WorkEvent[] = [
+      { ...(events[0] as object), id: inbox, title: "Inbox", container: true, partOf: null } as WorkEvent,
+      { ...(events[1] as object), partOf: inbox } as WorkEvent,
+    ];
+    const items = foldWork(evs);
+    expect([...items.keys()]).toEqual([task]);
+    expect(items.get(task)!.partOf).toBeNull();
   });
 
   it("is a pure fold — same events, same result", () => {
@@ -107,7 +128,7 @@ describe("foldWork", () => {
       { type: "work.staged", id: task, at: "2026-11-10 09:00", to: "shipped" },
       { type: "work.staged", id: task, at: "2026-11-12 09:00", to: "in_build" },
       { type: "work.staged", id: task, at: "2026-11-18 09:00", to: "shipped" },
-      { type: "work.noted", id: task, at: "2026-11-21 09:00", text: "Shipped for graduation: all tasks complete." },
+      { type: "work.retitled", id: task, at: "2026-11-21 09:00", title: "renamed" },
       { type: "work.staged", id: task, at: "2026-11-22 09:00", to: "archived" },
     ];
     const t = projectWork([...events, ...more.slice(0, 4)], task)!;
@@ -226,7 +247,7 @@ describe("placementError / isBindable", () => {
       expect(placementError(c(k), p("feature"))).toBeNull();
       expect(placementError(c(k), p("initiative"))).toBeNull(); // a loose unit under an initiative (signed 2 Dec)
       expect(placementError(c(k), p("task"))).toMatch(/only sit under a feature or an initiative/);
-      expect(placementError(c(k), null)).toMatch(/needs a feature/);
+      expect(placementError(c(k), null)).toBeNull(); // no parent = the Inbox (F7-4)
     }
     expect(placementError(c("initiative"), p("initiative"))).toMatch(/cannot have a parent/);
     expect(placementError(c("idea"), p("feature"))).toMatch(/cannot have a parent/);

@@ -76,7 +76,6 @@ export function readinessOf(item: WorkItem | undefined, all: WorkItem[]): { read
 }
 
 function whyNot(item: WorkItem, all: WorkItem[]): { ready: false; reason: string } {
-  if (item.container) return { ready: false, reason: "a holding container never graduates" };
   if (item.graduated || item.archived) return { ready: false, reason: "already graduated" };
   const kids = all.filter((i) => i.partOf === item.id);
   const role = roleOfWorkKind(item.kind);
@@ -281,7 +280,7 @@ export async function loadGraduationScope(client: GraduationClient, id: string):
   const childrenOf = async (parent: string) => (await client.query({ partOf: parent })) ?? [];
 
   // Descendants: only features, initiatives and containers hold children.
-  const holds = (i: WorkItem) => isDeliverable(i) || isContainerRole(i) || !!i.container;
+  const holds = (i: WorkItem) => isDeliverable(i) || isContainerRole(i);
   const queue: WorkItem[] = holds(item) ? [item] : [];
   const walked = new Set<string>();
   while (queue.length) {
@@ -425,7 +424,7 @@ export function deliveredFor(initiative: WorkItem, item: WorkItem, all: WorkItem
  * are taken as they are. See resolveRetiredIds for what the wolf can know.
  */
 export function linksOf(f: WorkItem, roots?: KbRoots): string[] {
-  const all = parseKbNotes(f.log).all;
+  const all = parseKbNotes((f as { log?: { at: string; text: string }[] }).log ?? []).all; // items from the fold carry no log (F7-4); the Record supplies links once F7-9 moves graduation to the hub
   return roots ? resolveRetiredIds(roots, all, { workId: f.id as string }) : all;
 }
 

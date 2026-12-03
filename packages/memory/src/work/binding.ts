@@ -131,13 +131,13 @@ export function withHeadsUp(text: string, working: Ref, bound: Ref | null | unde
  * the Record is kept per feature.
  */
 export async function recordFeatureId(
-  client: { get(id: string): Promise<Pick<WorkItem, "kind" | "container" | "id">> },
+  client: { get(id: string): Promise<Pick<WorkItem, "kind" | "id">> },
   item: { partOf?: string | null },
 ): Promise<string | undefined> {
   if (!item.partOf) return undefined;
   try {
     const parent = await client.get(item.partOf);
-    return roleOfWorkKind(String(parent.kind)) === "deliverable" && !parent.container ? (parent.id as string) : undefined;
+    return roleOfWorkKind(String(parent.kind)) === "deliverable" ? (parent.id as string) : undefined;
   } catch {
     return undefined;
   }

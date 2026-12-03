@@ -40,9 +40,17 @@ export function stripGeneratedLog(body: string): string {
   return m ? body.slice(0, m.index).trimEnd() : body;
 }
 
+const isLegacyInboxFields = (fields: Record<string, unknown>): boolean => fields.container === true || fields.container === "true";
+
+/** True for a work file's text that is an old Inbox container (`container: true`). Such a file is not an item any more; its children read as top level. */
+export function isLegacyInboxFile(raw: string): boolean {
+  return isLegacyInboxFields(parseFrontmatter(raw).fields);
+}
+
 function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem | null {
   const { fields, body } = parseFrontmatter(raw);
   if (!fields.id || fields.nodeType !== "work") return null;
+  if (isLegacyInboxFields(fields)) return null; // the old Inbox container no longer exists (F7-4)
 
   const item: WorkItem = {
     id: fields.id as WorkItem["id"],
@@ -60,7 +68,6 @@ function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem |
     dependsOn: asStringArray(fields.dependsOn) as WorkItem["dependsOn"],
     blocks: asStringArray(fields.blocks) as WorkItem["blocks"],
     graduated: (fields.graduated as WorkItem["graduated"]) ?? null,
-    container: fields.container === true || fields.container === "true",
     standing: fields.standing === true || fields.standing === "true",
     ...(fields.archived === true || fields.archived === "true" || fields.stage === "archived" ? { archived: true } : {}),
     scheduledFor: (fields.scheduledFor as string) ?? null,
@@ -70,7 +77,6 @@ function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem |
         : (typeof fields.durationMinutes === "string" && fields.durationMinutes !== ""
             ? Number(fields.durationMinutes)
             : null),
-    log: Array.isArray(fields.log) ? (fields.log as WorkItem["log"]) : [],
     created: fields.created as WorkItem["created"],
     updated: fields.updated as WorkItem["updated"],
   };
@@ -134,7 +140,6 @@ function renderWorkItem(item: WorkItem, body: string, revision: number): string 
   lines.push(`assignee: ${item.assignee}`);
   if (item.successCriteria) lines.push(`successCriteria: ${yamlStr(item.successCriteria)}`);
   if (item.partOf) lines.push(`partOf: ${item.partOf}`);
-  if (item.container) lines.push(`container: true`);
   if (item.standing) lines.push(`standing: true`);
   if (item.archived) lines.push(`archived: true`);
 
@@ -169,15 +174,6 @@ function renderWorkItem(item: WorkItem, body: string, revision: number): string 
     lines.push("");
     lines.push("## Notes");
     lines.push("");
-  }
-
-  if (item.log.length > 0) {
-    lines.push("");
-    lines.push("## Log");
-    lines.push("");
-    for (const entry of item.log) {
-      lines.push(`- **${entry.at}** — ${entry.text}`);
-    }
   }
 
   return lines.join("\n") + "\n";

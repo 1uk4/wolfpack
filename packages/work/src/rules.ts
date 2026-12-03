@@ -116,7 +116,7 @@ function deliverableDepth(shape: WorkspaceShape, from: RuleItem | null, lookup: 
   return depth;
 }
 
-/** Why `child` may not sit under `parent` (null = no parent), or null if it may. A unit still needs a parent until F7 retires the Inbox. */
+/** Why `child` may not sit under `parent` (null = no parent), or null if it may. A unit may have no parent: the Inbox is the items with a null parent (F7-4). */
 export function placementError(
   shape: WorkspaceShape,
   child: Pick<RuleItem, "kind"> & { container?: boolean },
@@ -131,11 +131,7 @@ export function placementError(
   if (!def) return `"${child.kind}" is not a kind of this workspace`;
   if (child.container && parent) return "the Inbox cannot have a parent";
   const allowed = def.parents.filter((p) => p !== "none");
-  if (!parent) {
-    if (def.role !== "unit") return null;
-    const home = shape.kinds.find((k) => k.role === "deliverable" && allowed.includes(k.name))?.name ?? allowed[0] ?? "parent";
-    return `${an(child.kind)} needs ${an(home)} (or the Inbox) as its parent`;
-  }
+  if (!parent) return null; // a unit with no parent is in the Inbox: the null-parent, non-container items (F7-4)
   if (allowed.length === 0) return `${an(child.kind)} cannot have a parent`;
   if (!allowed.includes(parent.kind)) {
     return `${an(child.kind)} can only sit under ${orList(allowed.map(an))} (not ${an(parent.kind)})`;

@@ -86,10 +86,10 @@ describe("transitionError", () => {
 
 describe("placementError", () => {
   const tree = [item("i", "initiative", "plan"), item("f", "feature", "plan", { partOf: "i" })];
-  it("places by the kind's parents list and refuses a unit with no parent", () => {
+  it("places by the kind's parents list and lets a unit sit with no parent (the Inbox)", () => {
     expect(placementError(DEFAULT_WORKSPACE_SHAPE, { kind: "task" }, tree[1])).toBeNull();
     expect(placementError(DEFAULT_WORKSPACE_SHAPE, { kind: "task" }, tree[0])).toBeNull();
-    expect(placementError(DEFAULT_WORKSPACE_SHAPE, { kind: "task" }, null)).toMatch(/needs a feature/);
+    expect(placementError(DEFAULT_WORKSPACE_SHAPE, { kind: "task" }, null)).toBeNull();
     expect(placementError(DEFAULT_WORKSPACE_SHAPE, { kind: "feature" }, tree[1])).toMatch(/can only sit under an initiative/);
     expect(placementError(DEFAULT_WORKSPACE_SHAPE, { kind: "initiative" }, tree[0])).toMatch(/cannot have a parent/);
   });
@@ -97,7 +97,7 @@ describe("placementError", () => {
     const r = [item("i", "program", "sketch"), item("f", "project", "sketch", { partOf: "i" })];
     expect(placementError(RENAMED, { kind: "job" }, r[1])).toBeNull();
     expect(placementError(RENAMED, { kind: "job" }, r[0])).toBeNull();
-    expect(placementError(RENAMED, { kind: "job" }, null)).toMatch(/needs a project/);
+    expect(placementError(RENAMED, { kind: "job" }, null)).toBeNull();
     expect(placementError(RENAMED, { kind: "project" }, r[1])).toMatch(/can only sit under a program/);
     expect(isBindableKind(RENAMED, "chore")).toBe(true);
     expect(isBindableKind(RENAMED, "project")).toBe(false);
@@ -192,12 +192,12 @@ describe("startPlan", () => {
     expect(startPlan(RENAMED, item("j", "job", "vetted", { partOf: "p", assignee: "ranger", successCriteria: "x" }), item("p", "project", "sketch"), "ranger")).toEqual({ ok: true, to: "doing", assign: false });
   });
 
-  it("refuses a non-unit, a unit outside the ready or active phase, a misplaced unit and a unit without criteria", () => {
+  it("refuses a non-unit, a unit outside the ready or active phase and a unit without criteria; a parentless unit may start (the Inbox is parentless items, F7-4)", () => {
     const code = (r: ReturnType<typeof startPlan>) => (r.ok ? "ok" : r.code);
     expect(code(startPlan(DEFAULT_WORKSPACE_SHAPE, item("f", "feature", "approved", { assignee: "ranger" }), null, "ranger"))).toBe("not_startable");
     expect(code(startPlan(DEFAULT_WORKSPACE_SHAPE, t("plan"), feat, "ranger"))).toBe("not_ready");
     expect(code(startPlan(DEFAULT_WORKSPACE_SHAPE, t("shipped"), feat, "ranger"))).toBe("not_ready");
-    expect(code(startPlan(DEFAULT_WORKSPACE_SHAPE, t("approved", { partOf: null }), null, "ranger"))).toBe("placement");
+    expect(code(startPlan(DEFAULT_WORKSPACE_SHAPE, t("approved", { partOf: null }), null, "ranger"))).toBe("ok");
     expect(code(startPlan(DEFAULT_WORKSPACE_SHAPE, t("approved", { successCriteria: null }), feat, "ranger"))).toBe("needs_criteria");
   });
 

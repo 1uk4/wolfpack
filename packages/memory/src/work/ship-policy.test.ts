@@ -50,7 +50,7 @@ describe("detectTransition (in_build)", () => {
 describe("readyToGraduate", () => {
   let n = 0;
   const w = (kind: string, stage: string, partOf?: string, extra: Partial<WorkItem> = {}) =>
-    ({ id: `w${++n}`, kind, stage, partOf: partOf ?? null, title: `${kind}${n}`, graduated: null, container: false, ...extra }) as unknown as WorkItem;
+    ({ id: `w${++n}`, kind, stage, partOf: partOf ?? null, title: `${kind}${n}`, graduated: null, ...extra }) as unknown as WorkItem;
 
   it("a feature is ready once all its tasks are done, whatever its own stage", () => {
     const f = w("feature", "in_build");
@@ -60,23 +60,20 @@ describe("readyToGraduate", () => {
     expect(readyToGraduate(w("feature", "in_build"), [])).toBe(false); // no tasks
   });
 
-  it("graduated features and the Inbox are never ready", () => {
+  it("graduated features are never ready", () => {
     const f = w("feature", "shipped", undefined, { graduated: "2026-10-10" } as any);
-    const inbox = w("feature", "in_build", undefined, { container: true });
     expect(readyToGraduate(f, [f, w("task", "shipped", f.id)])).toBe(false);
-    expect(readyToGraduate(inbox, [inbox, w("task", "shipped", inbox.id)])).toBe(false);
   });
 
   it("a shipped standalone task/issue/spike is ready; a plan-stage task is not", () => {
-    const inbox = w("feature", "in_build", undefined, { container: true });
-    const t = w("task", "shipped", inbox.id);
-    expect(readyToGraduate(t, [inbox, t])).toBe(true);
-    const planned = w("task", "plan", inbox.id);
-    expect(readyToGraduate(planned, [inbox, planned])).toBe(false);
-    const graduated = w("task", "shipped", inbox.id, { graduated: "2026-10-10" } as any);
-    expect(readyToGraduate(graduated, [inbox, graduated])).toBe(false);
-    const spike = w("spike", "shipped", inbox.id);
-    expect(readyToGraduate(spike, [inbox, spike])).toBe(true);
+    const t = w("task", "shipped");
+    expect(readyToGraduate(t, [t])).toBe(true);
+    const planned = w("task", "plan");
+    expect(readyToGraduate(planned, [planned])).toBe(false);
+    const graduated = w("task", "shipped", undefined, { graduated: "2026-10-10" } as any);
+    expect(readyToGraduate(graduated, [graduated])).toBe(false);
+    const spike = w("spike", "shipped");
+    expect(readyToGraduate(spike, [spike])).toBe(true);
   });
 
   it("a standing initiative is never ready, even with every feature graduated", () => {

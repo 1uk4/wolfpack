@@ -160,7 +160,7 @@ describe("generated log section", () => {
 
   it("re-rendering a file is idempotent apart from the revision, which moves by one per write", () => {
     const roots = makeRoots();
-    const item = { ...testItem, log: [{ at: "2026-10-10 10:00", text: "a note" }] } as any;
+    const item = { ...testItem } as any;
     commitWorkItem(roots, item, "## Plan\n\nbody");
     const once = readFileSync(resolveWorkItem(roots, item.domain, item.id)!.filePath, "utf8");
     commitWorkItem(roots, item, resolveWorkItem(roots, item.domain, item.id)!.body);
@@ -168,7 +168,7 @@ describe("generated log section", () => {
     expect(once).toContain("\nrevision: 1\n");
     expect(twice).toContain("\nrevision: 2\n");
     expect(twice.replace("revision: 2", "revision: 1")).toBe(once);
-    expect(once.match(/^## Log$/gm)).toHaveLength(1);
+    expect(once).not.toContain("## Log"); // the generated Log section is gone (F7-4): notes are Record lines
   });
 });
 

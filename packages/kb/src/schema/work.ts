@@ -83,13 +83,6 @@ export type WolfId = z.infer<typeof WolfId>;
 // 2 · THE WORKITEM  — projected (materialized) structured state
 // ════════════════════════════════════════════════════════════════════════════
 
-/** One activity-log entry (appended by work.noted events). */
-export const WorkLogEntry = z.object({
-  at: z.string(), // "YYYY-MM-DD HH:MM"
-  text: z.string().min(1),
-});
-export type WorkLogEntry = z.infer<typeof WorkLogEntry>;
-
 export const WorkItem = z.object({
   id: WorkId,
   nodeType: z.literal("work"),
@@ -116,8 +109,6 @@ export const WorkItem = z.object({
   graduated: IsoDate.nullable().default(null),
   /** Hidden from boards and closed to Record writes. A flag, not a stage; absent = not archived. Graduation sets it. */
   archived: z.boolean().optional(),
-  /** A holding container (the per-domain Inbox): never ships or graduates. */
-  container: z.boolean().default(false),
   /** Initiative that never completes (e.g. Releases, which gains a new sprint
    *  feature every sprint). Its features graduate as usual, each updating its entry; the
    *  initiative itself is never offered for completion. */
@@ -129,9 +120,6 @@ export const WorkItem = z.object({
   /** Length of the block in minutes. Null when unscheduled; defaults to 60
    *  when `scheduledFor` is set without an explicit duration (enforced in ops). */
   durationMinutes: z.number().int().positive().nullable().default(null),
-  /** The wolf holding this item (folded from work.bound / work.unbound); absent until first bound. Additive; not rendered to the .md. */
-  boundBy: WolfId.nullable().optional(),
-  log: z.array(WorkLogEntry).default([]),
   created: IsoDate,
   updated: IsoDate,
   /** Date of the last transition into `shipped` (a later move away does not clear it); absent until the item ships. */
@@ -170,7 +158,8 @@ export const WorkEvent = z.discriminatedUnion("type", [
     partOf: WorkId.nullable().default(null),
     successCriteria: z.string().nullable().default(null),
     stage: z.union([Stage, LEGACY_ARCHIVED]).default(stageNameOfPhase("open", undefined, DEFAULT_WORKSPACE_SHAPE, "last") as Stage),
-    container: z.boolean().default(false),
+    /** Legacy: the per-domain Inbox container. The fold drops such an item and re-parents its children to the top level (F7-4). */
+    container: z.boolean().optional(),
   }),
   /** The item graduated into the KB (publishes; links nothing). */
   z.object({ type: z.literal("work.graduated"), id: WorkId, at: z.string(), ...ATTR }),
@@ -190,13 +179,13 @@ export const WorkEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("work.area"), id: WorkId, at: z.string(), ...ATTR, area: Slug.nullable() }),
   z.object({ type: z.literal("work.retitled"), id: WorkId, at: z.string(), ...ATTR, title: z.string().min(1).max(200) }),
   z.object({ type: z.literal("work.deleted"), id: WorkId, at: z.string(), ...ATTR }),
+  /** Legacy (F7-4): the fold ignores it; `compactWorkLedger` rewrites it as a Record line. Never written any more. */
   z.object({ type: z.literal("work.noted"), id: WorkId, at: z.string(), ...ATTR, text: z.string().min(1) }),
   z.object({ type: z.literal("work.linked"), id: WorkId, at: z.string(), ...ATTR, rel: LinkRel, target: z.string() }),
   /** Remove a link added by work.linked. */
   z.object({ type: z.literal("work.unlinked"), id: WorkId, at: z.string(), ...ATTR, rel: LinkRel, target: z.string() }),
-  /** Wolf binds to this work item (starts active work session) */
+  /** Legacy (F7-4): ignored by the fold and dropped by compaction. The holder is gone. */
   z.object({ type: z.literal("work.bound"), id: WorkId, at: z.string(), ...ATTR, wolf: WolfId }),
-  /** Wolf unbinds from this work item (ends active work session) */
   z.object({ type: z.literal("work.unbound"), id: WorkId, at: z.string(), ...ATTR, wolf: WolfId }),
   /** Summary generated (typically on completion or graduation) */
   z.object({ type: z.literal("work.summarized"), id: WorkId, at: z.string(), ...ATTR, summary: z.string().max(140) }),
@@ -238,9 +227,11 @@ const pushUnique = <T>(arr: readonly T[], v: T): T[] => [...new Set([...arr, v])
  */
 export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
   const items = new Map<WorkId, WorkItem>();
+  const legacyInboxes = new Set<WorkId>();
 
   for (const e of events) {
     if (e.type === "work.created") {
+      if (e.container) { legacyInboxes.add(e.id); continue; } // the old Inbox container no longer exists
       items.set(
         e.id,
         WorkItem.parse({
@@ -259,8 +250,6 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
           dependsOn: [],
           blocks: [],
           graduated: null,
-          container: e.container ?? false,
-          log: [],
           created: dateOf(e.at),
           updated: dateOf(e.at),
           ...(e.stage === doneStageName() ? { shipped: dateOf(e.at) } : {}),
@@ -269,6 +258,7 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
       continue;
     }
 
+    if (e.type === "work.noted" || e.type === "work.bound" || e.type === "work.unbound") continue; // legacy: no fold effect
     const cur = items.get(e.id);
     if (!cur) continue; // event for an unknown item — skip
 
@@ -300,9 +290,6 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
       case "work.deleted":
         items.delete(e.id);
         continue;
-      case "work.noted":
-        next.log = [...cur.log, { at: e.at, text: e.text }];
-        break;
       case "work.linked":
         switch (e.rel) {
           case "references":
@@ -317,16 +304,6 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
             next.blocks = pushUnique(cur.blocks, WorkId.parse(e.target));
             break;
         }
-        break;
-      case "work.bound":
-        // Also informational for work memory; additionally records the holder (hub claim). LAST WRITER WINS, no origin filter:
-        // a legacy bound with no matching unbound reads as held; an operator clears it with a hub unclaim. A bind from outside
-        // the hub can displace a hub claim until wolves are repointed (JPhfaEL / cutover).
-        next.boundBy = e.wolf;
-        break;
-      case "work.unbound":
-        // Only the current holder's unbind releases (a stale unbind from a former holder is ignored).
-        if (cur.boundBy === e.wolf) next.boundBy = null;
         break;
       case "work.summarized":
         next.summary = e.summary;
@@ -354,6 +331,9 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
     items.set(e.id, next);
   }
 
+  if (legacyInboxes.size > 0) {
+    for (const [id, it] of items) if (it.partOf && legacyInboxes.has(it.partOf)) items.set(id, { ...it, partOf: null });
+  }
   return items;
 }
 
@@ -416,10 +396,7 @@ export function isBindable(item: Pick<WorkItem, "kind">, shape: WorkspaceShape =
   return isBindableKind(shape, item.kind);
 }
 
-/** Title of the per-domain holding container for strays. */
-export const INBOX_TITLE = "Inbox";
-
-type ParentLike = Pick<WorkItem, "id" | "kind" | "domain" | "title" | "container"> & { partOf?: WorkItem["partOf"] };
+type ParentLike = Pick<WorkItem, "id" | "kind" | "domain" | "title"> & { container?: boolean } & { partOf?: WorkItem["partOf"] };
 
 /**
  * Why `kind` may not sit under `parent` (null = no parent), or null if it may.
@@ -493,7 +470,7 @@ export function stageNameOfPhase(phase: Phase, kind: string | undefined, shape: 
 }
 
 /** The active-phase stage an ancestor moves to when work below it starts, or null when it is not before that phase. */
-export const followsIntoActiveStage = (item: Pick<WorkItem, "id" | "kind" | "stage" | "container">, shape: WorkspaceShape = KB_WORKSPACE): string | null =>
+export const followsIntoActiveStage = (item: Pick<WorkItem, "id" | "kind" | "stage"> & { container?: boolean }, shape: WorkspaceShape = KB_WORKSPACE): string | null =>
   followsIntoActive(shape, item as unknown as RuleItem);
 
 /** Ready to graduate (never automatic): the ship and graduation rules of @wolfpack/work. */

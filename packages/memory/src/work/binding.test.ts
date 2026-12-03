@@ -75,9 +75,8 @@ describe("texts", () => {
 describe("recordFeatureId", () => {
   const client = (items: Record<string, any>) => ({ get: async (id: string) => { if (!items[id]) throw new Error("404"); return items[id]; } });
   it("is the parent only when it is a real feature", async () => {
-    const c = client({ f: { id: "f", kind: "feature" }, inbox: { id: "inbox", kind: "feature", container: true } });
+    const c = client({ f: { id: "f", kind: "feature" } });
     expect(await recordFeatureId(c as any, { partOf: "f" })).toBe("f");
-    expect(await recordFeatureId(c as any, { partOf: "inbox" })).toBeUndefined();
     expect(await recordFeatureId(c as any, { partOf: "gone" })).toBeUndefined();
     expect(await recordFeatureId(c as any, {})).toBeUndefined();
   });

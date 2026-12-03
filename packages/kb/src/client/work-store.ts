@@ -9,7 +9,7 @@
  * transitions and structured state. The .md files are the materialized
  * view — always re-derivable from the log via foldWork().
  */
-import { existsSync, readFileSync, readdirSync, mkdirSync, appendFileSync, unlinkSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, mkdirSync, appendFileSync, unlinkSync, statSync, openSync, readSync, closeSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { atomicWrite, parseFrontmatter } from "@wolfpack/engine";
 import { type KbRoots, workDir, workLedgerFile, assertNotHubMirror } from "../shared/index.js";
@@ -195,7 +195,12 @@ export function deleteWorkItemFile(roots: KbRoots, item: WorkItem): void {
  * rewrite (tmp + rename, e.g. `hubd work-import`) changes the inode, so every write invalidates it. The events are shared between
  * callers (treated read-only: foldWork builds fresh items); the returned ARRAY is a copy.
  */
-const ledgerCache = new Map<string, { sig: string; events: WorkEvent[] }>();
+const ledgerCache = new Map<string, { sig: string; events: WorkEvent[]; folded?: Map<WorkId, WorkItem> }>();
+let foldCount = 0;
+/** Test seam: how many full folds loadWorkState has run (a count-based proxy for the CPU a write spends on the ledger). */
+export function workFoldCount(): number {
+  return foldCount;
+}
 let ledgerCacheOn = true;
 /** Test/benchmark seam: turn the cache off or on (and clear it). */
 export function setWorkLedgerCache(on: boolean): void {
@@ -203,13 +208,37 @@ export function setWorkLedgerCache(on: boolean): void {
   ledgerCache.clear();
 }
 
-export function readWorkLedger(roots: KbRoots): WorkEvent[] {
-  const file = workLedgerFile(roots);
-  let sig: string | undefined;
+function ledgerSig(file: string): string | undefined {
   try {
     const st = statSync(file);
-    sig = `${st.mtimeMs}:${st.size}:${st.ino}`;
+    return `${st.mtimeMs}:${st.size}:${st.ino}`;
   } catch {
+    return undefined;
+  }
+}
+
+function ledgerSize(file: string): number {
+  return statSync(file).size;
+}
+
+/** True when the file is empty or its last byte is a newline (so an append starts a fresh line). */
+function endsWithNewline(file: string): boolean {
+  const size = ledgerSize(file);
+  if (size === 0) return true;
+  const fd = openSync(file, "r");
+  try {
+    const b = Buffer.alloc(1);
+    readSync(fd, b, 0, 1, size - 1);
+    return b[0] === 10;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function readWorkLedger(roots: KbRoots): WorkEvent[] {
+  const file = workLedgerFile(roots);
+  const sig = ledgerSig(file);
+  if (sig === undefined) {
     ledgerCache.delete(file);
     return [];
   }
@@ -280,9 +309,45 @@ export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
   });
   const file = workLedgerFile(roots);
   mkdirSync(dirname(file), { recursive: true });
-  appendFileSync(file, valid.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const before = ledgerCacheOn ? ledgerCache.get(file) : undefined;
+  const preSig = before ? ledgerSig(file) : undefined;
+  const preSize = before && preSig === before.sig ? ledgerSize(file) : -1;
+  const cleanEnd = preSize >= 0 && endsWithNewline(file);
+  const lines = valid.map((e) => JSON.stringify(e));
+  const payload = lines.join("\n") + "\n";
+  appendFileSync(file, payload);
+  // Our own append must not invalidate the parse cache: when it was current just before, extend it with the lines we wrote.
+  // Only when nobody else wrote in between (size grew by exactly our bytes) and our lines start on a fresh line; else re-parse next read.
+  if (before && preSig === before.sig) {
+    const postSig = ledgerSig(file);
+    if (!cleanEnd || !postSig || ledgerSize(file) !== preSize + Buffer.byteLength(payload)) {
+      ledgerCache.delete(file);
+      return;
+    }
+    const added: WorkEvent[] = [];
+    for (const l of lines) {
+      const p = parseWorkEvent(JSON.parse(l));
+      if (p) added.push(p);
+    }
+    if (postSig) ledgerCache.set(file, { sig: postSig, events: before.events.concat(added) });
+    else ledgerCache.delete(file);
+  }
+}
+
+/** Tests only: memoised items are shared, so freeze them to make a mutating caller throw. */
+function freezeItem(item: WorkItem): void {
+  for (const v of Object.values(item)) if (Array.isArray(v)) Object.freeze(v);
+  Object.freeze(item);
 }
 
 export function loadWorkState(roots: KbRoots): Map<WorkId, WorkItem> {
-  return foldWork(readWorkLedger(roots));
+  const events = readWorkLedger(roots);
+  const entry = ledgerCacheOn ? ledgerCache.get(workLedgerFile(roots)) : undefined;
+  // Several reads between two appends (a batch of ops each re-reading the state) share one fold; the Map is a copy, the items are shared and read-only.
+  if (entry?.folded) return new Map(entry.folded);
+  foldCount++;
+  const state = foldWork(events);
+  if (process.env.NODE_ENV === "test") for (const item of state.values()) freezeItem(item);
+  if (entry) entry.folded = state;
+  return new Map(state);
 }

@@ -5,6 +5,7 @@
 import { PairResponseSchema } from "@wolfpack/protocol";
 import { createV1Client, type V1Api } from "./v1/client.js";
 import { V1ClientError } from "./v1/errors.js";
+import { createPrefs, type Prefs, type PrefsCache } from "./prefs.js";
 import { buildHeaders, resolveClientId } from "./headers.js";
 
 /** Where the device token lives. Synchronous so a request can read it at send time. */
@@ -45,6 +46,8 @@ export interface BrowserClientOptions {
   /** The hub's origin (a path prefix is allowed). Default: same origin (relative URLs), which is how the hub-served console runs. */
   baseUrl?: string;
   store?: TokenStore;
+  /** Device cache for prefs reads (default: localStorage when present, memory otherwise). */
+  prefsCache?: PrefsCache;
   /** `name/semver`, like `V1ClientOptions.client`. */
   client?: string;
   fetch?: typeof fetch;
@@ -57,6 +60,8 @@ export interface BrowserClient {
   api: V1Api;
   /** Exchanges a pairing code for a browser token and stores it. Throws V1ClientError (`unauthenticated` for a bad or used code). */
   pair(code: string, label: string): Promise<{ tokenId: string }>;
+  /** Hub prefs with a device cache: offline reads return the cached copy, offline writes are refused. */
+  prefs: Prefs;
   /** True when a token is stored. */
   isPaired(): boolean;
   /** Forgets the token without signalling re-pair (sign out). */
@@ -95,6 +100,7 @@ export function createBrowserClient(opts: BrowserClientOptions = {}): BrowserCli
   });
   return {
     api,
+    prefs: createPrefs(api, opts.prefsCache),
     async pair(code, label) {
       const res = await rawFetch(`${base}/v1/pair`, {
         method: "POST",
@@ -117,3 +123,6 @@ export function createBrowserClient(opts: BrowserClientOptions = {}): BrowserCli
     onRepair(l) { listeners.add(l); return () => { listeners.delete(l); }; },
   };
 }
+
+export { MAX_PREF_BYTES, PrefTooLargeError, PrefsOfflineError, memoryPrefsCache, storagePrefsCache, defaultPrefsCache } from "./prefs.js";
+export type { Prefs, PrefsCache, PrefRead, CachedPref } from "./prefs.js";

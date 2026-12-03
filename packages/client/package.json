@@ -7,7 +7,8 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": "./dist/index.js",
-    "./mock": "./dist/mock.js"
+    "./mock": "./dist/mock.js",
+    "./browser": "./dist/browser.js"
   },
   "scripts": {
     "build": "tsc --build",

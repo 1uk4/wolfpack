@@ -12,7 +12,9 @@ The wire contract is in [contract.md](contract.md) (F1b, `packages/protocol/src/
 
 ## Entry points
 
-Package exports (`package.json`): `.` (`dist/index.js`) and `./mock` (`dist/mock.js`). There is no `./browser` entry (F16).
+Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js`) and `./browser` (`dist/browser.js`, F16-2).
+
+**`@wolfpack/client/browser`** (`src/browser.ts`): `createBrowserClient({ baseUrl?, store?, client?, fetch? })` returns `{ api, pair(code, label), isPaired(), signOut(), onRepair(listener) }`. `api` is a `V1Api` that reads the token from the `TokenStore` on every request. `pair` posts `{code, label, kind: "browser"}` to the public `POST /v1/pair` and stores the answer's `token`. A 401 on a request that carried the stored token clears it and fires `onRepair`. The hub signals a revoke by closing the device's event stream (no frame), so the stream's reconnect gets a 401 and ends in re-pair. Stores: `memoryTokenStore`, `storageTokenStore(localStorage)`; the default is localStorage when present, memory otherwise. The entry reaches no `node:` import; `src/browser.test.ts` walks its import graph.
 
 | Export | File | What it is |
 |---|---|---|

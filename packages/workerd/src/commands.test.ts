@@ -353,3 +353,20 @@ describe("F3 command names (work-wolfpack-hsWKiSN, decision 0033)", () => {
     }
   });
 });
+
+describe("observations.flush", () => {
+  it("asks the wolf to flush the item, answers how many it pushed, and is advertised only when a flusher exists", async () => {
+    const calls: [string, string][] = [];
+    const r = createCommandRunner({ observations: { flush: async (wolf, workId) => (calls.push([wolf, workId]), { pushed: 3, pending: 0 }) } });
+    expect(r.supported()).toContain("observations.flush");
+    expect(createCommandRunner({}).supported()).not.toContain("observations.flush");
+    const res = await r.handle({ t: "cmd", id: "c-30", kind: "observations.flush", args: { workId: "work-demo-aaaa111", wolf: "alpha" } });
+    expect(res).toEqual({ t: "cmd.result", id: "c-30", ok: true, data: { pushed: 3, pending: 0 } });
+    expect(calls).toEqual([["alpha", "work-demo-aaaa111"]]);
+  });
+
+  it("answers a failure (not a throw) when the wolf cannot flush", async () => {
+    const r = createCommandRunner({ observations: { flush: async () => { throw new Error("wolfd down"); } } });
+    expect(await r.handle({ t: "cmd", id: "c-31", kind: "observations.flush", args: { workId: "work-demo-aaaa111", wolf: "alpha" } })).toMatchObject({ ok: false, code: "internal" });
+  });
+});

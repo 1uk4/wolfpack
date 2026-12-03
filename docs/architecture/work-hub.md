@@ -34,4 +34,6 @@ F12 follow-up: the local work copy can now subscribe to `work.*` and `request.*`
 
 **F7-10 (roll-up, cancelled, Inbox).** Roll-up and auto-ship read phases through the F1a helper (`shipDecision`, `isDone`, `isComplete`); no hand-rolled done-set is left in code (sites listed in decision 0069). A cancelled item's Record stays open until it is archived. The Inbox is the view `isInbox` (null parent, not a container, not archived, any kind or stage).
 
+**F7-8 (observations and flush).** `POST /v1/work/:id/observations` lands tagged observations in a per-item store capped at 200 (`workObservationsCap`); untagged ones are 400 `untagged_observation` and nothing is stored. `GET` reads them with the wolf's last reported `pending`. `POST .../observations/flush` (owner) sends the `observations.flush` link command (30 s) to the assignee's machine; workerd asks wolfd, which pushes its tagged pool lines through the SDK. An offline or silent machine is a 200 with a `warning` carrying the last known pending count. A wolf token may post only for its own items (role plus assignee). Decision 0069 "F7-8".
+
 (Later tasks fill in below.)

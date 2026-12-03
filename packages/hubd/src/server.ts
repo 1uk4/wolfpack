@@ -78,7 +78,8 @@ import {
 import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
-import { REPLAY_HEADER, type ConflictPayload } from "@wolfpack/protocol";
+import { REPLAY_HEADER, PostWorkObservationsBodySchema, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
+import { createWorkObservationStore } from "./work-observations.js";
 import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { IssueTokenRequestSchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { createEventBus } from "./events.js";
@@ -191,6 +192,8 @@ export interface HubOptions {
   linkFaults?: { beforeSeenAdd?: () => void };
   /** @internal TEST-ONLY: one command-channel timeout for every kind, ms. */
   commandTimeoutMs?: number;
+  /** Cap of stored work observations per item (default `WORK_OBSERVATIONS_CAP_DEFAULT`, 200); the oldest are dropped past it. */
+  workObservationsCap?: number;
   /** @internal TEST-ONLY: shrink the worker-link heartbeat / dead / hello timers. */
   linkTimers?: Partial<LinkTimers>;
   /** @internal TEST-ONLY: how often the presence store expires stale rows and fires presence.changed (ms). Default 5000. */
@@ -537,6 +540,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     }) as Promise<{ status: number; body: unknown }>;
   };
   let registry: ReturnType<typeof createRegistry>;
+  const workObservations = createWorkObservationStore({ dir: join(opts.dataDir, "work-observations"), cap: opts.workObservationsCap });
   const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, onRecordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
   /** The domain of a work item for the typed request events (cache first, one fold otherwise). */
   const itemDomain = (id: string): string | undefined => {
@@ -783,6 +787,28 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     }
     commandHub = createCommandHub({ presence: (h) => link.presence(h), advertised: (h) => link.commands(h), epoch: (h) => link.epoch(h), send: (h, f) => link.sendToHost(h, f), timeoutMs: opts.commandTimeoutMs });
     relay = createRelay({ link, registry, bodyTimeoutMs: opts.bodyTimeoutMs });
+    /** F7-8: ask the assignee's machine to push its pooled observations for `itemId`, then report what the hub holds. A machine that cannot answer is a warning, never an error. */
+    async function flushObservations(itemId: string): Promise<FlushWorkObservationsResponse> {
+      const item = loadWorkState(roots).get(itemId as never) as { assignee?: string } | undefined;
+      if (!item) throw new HubError("not_found", `no work item ${itemId}`);
+      const before = await workObservations.read(itemId);
+      const warn = (code: FlushWarning["code"], message: string): FlushWorkObservationsResponse => ({ flushed: 0, stored: before.observations.length, warning: { code, message, pending: before.pending } });
+      const wolf = item.assignee;
+      if (!wolf || wolf === OWNER_ASSIGNEE) return warn("no_assignee", "the item has no wolf assignee to flush");
+      const host = (registry.list("wolves") as { name: string; host?: string }[]).find((w) => w.name === wolf)?.host;
+      if (!host) return warn("wolf_offline", `wolf ${wolf} is not on a connected machine; its pending observations stay with it`);
+      const out = await commandHub.run(host, { kind: "observations.flush", args: { workId: itemId, wolf } });
+      const after = await workObservations.read(itemId);
+      const done = (flushed: number): FlushWorkObservationsResponse => ({ flushed, stored: after.observations.length });
+      if (out.body.ok) return done(Math.max(0, Number((out.body.data as { pushed?: unknown } | undefined)?.pushed) || 0));
+      const w = (code: FlushWarning["code"], message: string): FlushWorkObservationsResponse => ({ flushed: 0, stored: after.observations.length, warning: { code, message, pending: after.pending } });
+      switch (out.body.code) {
+        case "not_sent_offline": return w("wolf_offline", `the machine of wolf ${wolf} is offline; its pending observations stay with it`);
+        case "timeout": return w("flush_timeout", `the machine of wolf ${wolf} did not answer in time; the flush may still land`);
+        case "not_sent_unsupported": return w("flush_unsupported", `the machine of wolf ${wolf} cannot flush observations (update its workerd)`);
+        default: return w("flush_failed", out.body.message ?? "the flush failed");
+      }
+    }
     revokeListeners.add((id) => link.closeByToken(id));
     async function registryDispatch(req: IncomingMessage, res: ServerResponse, r: RegRoute, params: Record<string, string>, identity?: AuthIdentity): Promise<void> {
       if (r.op === "list") return send(res, 200, { [r.c]: registry.list(r.c) });
@@ -1358,6 +1384,30 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             if (filed) { bus.emit({ type: "work-request-changed", requestId: filed.id, itemId: filed.workId, kind: filed.kind, status: "pending" }); bus.requestFiled(filed, itemDomain(filed.workId)); }
           }
           return sendWork(res, out.status, out.body);
+        }
+        case "hubPostWorkObservations":
+        case "hubGetWorkObservations":
+        case "hubFlushWorkObservations": {
+          if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
+          const item = loadWorkState(roots).get(params.id as never) as { assignee?: string } | undefined;
+          if (!item) throw new HubError("not_found", `no work item ${params.id}`);
+          if (m.name === "hubFlushWorkObservations") {
+            ownerCaller(identity);
+            return send(res, 200, await flushObservations(params.id));
+          }
+          if (m.name === "hubGetWorkObservations") return send(res, 200, await workObservations.read(params.id));
+          // Post: the assignee wolf (its own token), or the operator. A wolf that is not the assignee is refused.
+          const tokenActor = writeActor(req);
+          const actor = wolfActorFor(tokenActor, url.searchParams.get("wolf") ?? undefined); // the wolf is named in the query: the body is the observations
+          if (identity?.kind === "worker" || actor.kind === "wolf") {
+            // Explicit worker gate (the /v1/work PATCH and Record handlers have none): the role on the item's workspace, then the assignee.
+            requireRole(actor.id, String((item as { domain?: string }).domain ?? ""), "write-items", "push observations");
+            if (item.assignee !== actor.id) throw new HubError("forbidden", `${params.id} is assigned to another wolf`, { code: NOT_ASSIGNEE });
+          }
+          const body = parseBody(PostWorkObservationsBodySchema, await readBody(req));
+          const untagged = body.observations.filter((o) => o.work !== params.id).map((o) => o.id);
+          if (untagged.length) throw new HubError("invalid_request", `observations must be tagged with ${params.id}`, { code: "untagged_observation", ids: untagged.slice(0, 20).join(",") });
+          return send(res, 200, await workObservations.add(params.id, body.observations, body.pending));
         }
         case "hubKbCommit": {
           const actor = writeActor(req); // `system` cannot be asserted, so over HTTP this is the operator; a wolf is 403 below

@@ -34,6 +34,7 @@ import {
   ThreadSettingsPatchSchema,
   KeepLocalBodySchema,
   PromoteBodySchema,
+  WolfFlushObservationsBodySchema,
   CompactBodySchema,
   matchRoute,
   type ThreadSettings,
@@ -85,6 +86,7 @@ import { GraduationJobs } from "./graduation-jobs.js";
 import { ActivityTap } from "./activity-tap.js";
 import type { ActivityPublisher } from "./activity-publisher.js";
 import { watchApprovals, type ApprovedRequest, type HubEventsTarget } from "./hub-approvals.js";
+import { flushWorkObservations } from "./hub-observations.js";
 import { GitInfo } from "./workspace-info.js";
 import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
@@ -1661,6 +1663,18 @@ export class WolfServer {
         const entry = readKbEntry(roots, params.id);
         if (!entry) throw new HttpError("not_found", `entry ${params.id}`);
         return this.json(res, 200, entry);
+      }
+      case "flushWorkObservations": {
+        // F7-8: workerd's observations.flush command lands here. Pushes this item's pooled tagged observations to the hub.
+        this.checkWolf(params.name);
+        const fb = WolfFlushObservationsBodySchema.safeParse(await readJson(req));
+        if (!fb.success) throw new HttpError("invalid_request", "body must be {workId}");
+        if (!this.opts.den || !this.opts.hubEvents) throw new HttpError("memory_unavailable", "this wolf has no den or hub to push observations to");
+        const pushed = await flushWorkObservations({ den: this.opts.den, workId: fb.data.workId, wolf: params.name, target: this.opts.hubEvents }).catch((e: unknown) => {
+          console.error(`[wolfd] observation flush failed: ${firstLine(e)}`);
+          throw new HttpError("memory_unavailable", "the hub did not take the observations");
+        });
+        return this.json(res, 200, pushed);
       }
       case "promoteMemory": {
         this.checkWolf(params.name);

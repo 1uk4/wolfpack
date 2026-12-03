@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { hostname } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { WolfConfig } from "@wolfpack/engine";
-import { UNIX_PREFIX, getJson, probeSocket } from "./socket.js";
+import { UNIX_PREFIX, getJson, postJson, probeSocket } from "./socket.js";
 import { readKeyFileEnv } from "./key-store.js";
 import { wolfTransport } from "./wolf-transport.js";
 import type { WolfEntry, WolfRegistry } from "./registry.js";
@@ -447,6 +447,14 @@ export class Supervisor implements WolfRegistry {
     } catch {
       return false;
     }
+  }
+
+  /** F7-8: ask this wolf's wolfd to push its pooled observations for `workId` to the hub (its flushWorkObservations route). Rejects when the wolf is not online or wolfd refuses. */
+  async flushObservations(name: string, workId: string): Promise<{ pushed: number; pending: number }> {
+    const url = this.children.get(name)?.url;
+    if (!url) throw new Error(`wolf ${name} is not online`);
+    const r = (await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/work/observations/flush`, { workId }, 25_000)) as { pushed?: number; pending?: number };
+    return { pushed: Number(r.pushed) || 0, pending: Number(r.pending) || 0 };
   }
 
   private stopChild(c: Child): Promise<void> {

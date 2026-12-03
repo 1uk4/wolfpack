@@ -16,6 +16,7 @@ import type {
   MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
+  FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
   AbortResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
 import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackList, PackPatchBody, PackPutBody, PackRev, UpdatesView, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody } from "./wire.js";
@@ -88,6 +89,9 @@ export const ops = {
     delete: op<{ path: Id }, I<typeof DeleteWorkResponseSchema>>("DELETE", "/v1/work/:id"),
     getRecord: op<{ path: Id; query?: PQ }, I<typeof WorkRecordResponseSchema>>("GET", "/v1/work/:id/record"),
     appendRecord: op<{ path: Id; body: I<typeof RecordAppendBodySchema> }, I<typeof RecordAppendResponseSchema>>("POST", "/v1/work/:id/record"),
+    observations: op<{ path: Id }, I<typeof WorkObservationsResponseSchema>>("GET", "/v1/work/:id/observations"),
+    postObservations: op<{ path: Id; query?: { wolf?: string }; body: I<typeof PostWorkObservationsBodySchema> }, I<typeof PostWorkObservationsResponseSchema>>("POST", "/v1/work/:id/observations"),
+    flushObservations: op<{ path: Id }, I<typeof FlushWorkObservationsResponseSchema>>("POST", "/v1/work/:id/observations/flush"),
     hold: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("PUT", "/v1/work/:id/hold"),
     unhold: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("DELETE", "/v1/work/:id/hold"),
     graduate: op<{ path: Id }, I<typeof GraduationPreviewSchema>>("POST", "/v1/work/:id/graduation"),

@@ -28,6 +28,7 @@ import {
   ThreadSettingsPatchSchema, ThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
 } from "../schemas.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema } from "../work-approvals.js";
+import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../work-observations.js";
 import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../pairing.js";
 import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./workspace.js";
 import { HubSettingsSchema } from "../hub-settings.js";
@@ -197,6 +198,9 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/work/:id/record", { body: RecordAppendBodySchema, response: RecordAppendResponseSchema, extra: ["conflict", ...idem] }),
   r("PUT", "/v1/work/:id/hold", { response: WorkItemResponseSchema, extra: ["assignee_busy", "not_ready", "gate_required"] }),
   r("DELETE", "/v1/work/:id/hold", { response: WorkItemResponseSchema }),
+  r("GET", "/v1/work/:id/observations", { response: WorkObservationsResponseSchema }),
+  r("POST", "/v1/work/:id/observations", { query: z.object({ wolf: z.string().optional() }), body: PostWorkObservationsBodySchema, response: PostWorkObservationsResponseSchema }),
+  r("POST", "/v1/work/:id/observations/flush", { response: FlushWorkObservationsResponseSchema }),
   r("POST", "/v1/work/:id/graduation", { response: GraduationPreviewSchema, extra: ["gate_required", "not_ready", ...machineErrs] }),
   r("GET", "/v1/work/:id/graduation", { response: GraduationStatusSchema }),
   r("POST", "/v1/work/:id/graduation/confirm", { body: GraduationConfirmBodySchema, response: GraduationStatusSchema, extra: ["not_ready", "conflict"] }),

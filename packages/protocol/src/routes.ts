@@ -65,6 +65,7 @@ import { HubSettingsSchema } from "./hub-settings.js";
 import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "./kb-manage.js";
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "./kb-settings.js";
 import { CommandRequestSchema, CommandResponseSchema } from "./command.js";
+import { WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "./work-observations.js";
 import { MachineKeyAckBodySchema } from "./inventory.js";
 import { ConsolePresenceBodySchema, PresenceResponseSchema } from "./presence.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "./wolf-settings.js";
@@ -428,6 +429,15 @@ export const ROUTES = {
    * Fold the observation pool into session topics; answers with the counts. 409 `memory_unavailable` when the wolf's
    * memory is inert or not loaded; 409 `memory_busy` (retryable) while a promote runs.
    */
+  /** F7-8: push this wolf's pooled observations tagged for `workId` to the hub (`POST /v1/work/:id/observations`). workerd calls it for the `observations.flush` link command; a hub that cannot be reached is 409 `memory_unavailable`. */
+  flushWorkObservations: {
+    method: "POST",
+    path: "/v1/wolves/:name/work/observations/flush",
+    body: WolfFlushObservationsBodySchema,
+    response: { kind: "json", schema: WolfFlushObservationsResponseSchema },
+    status: [200],
+    error: err,
+  },
   consolidateMemory: {
     method: "POST",
     path: "/v1/wolves/:name/memory/consolidate",
@@ -582,6 +592,14 @@ export const ROUTES = {
   hubHoldWork: { scope: "hub", method: "PUT", path: "/v1/work/:id/hold", body: HoldWorkBodySchema, response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
   hubUnholdWork: { scope: "hub", method: "DELETE", path: "/v1/work/:id/hold", body: HoldWorkBodySchema, response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
   hubGraduateWork: { scope: "hub", method: "POST", path: "/v1/work/:id/graduate", response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
+  /**
+   * F7-8 observations. `hubPostWorkObservations`: the assignee wolf (or the operator) pushes tagged observations; an untagged one, or one tagged for another item, is 400 `invalid_request`
+   * with `details.code: "untagged_observation"` and nothing is stored. The store is capped per item (oldest dropped). `hubGetWorkObservations`: what the hub holds. `hubFlushWorkObservations`:
+   * owner only; sends `observations.flush` to the assignee's machine and waits up to 30 s; an offline or silent machine is a 200 with `warning` (and the last known pending count).
+   */
+  hubPostWorkObservations: { scope: "hub", method: "POST", path: "/v1/work/:id/observations", body: PostWorkObservationsBodySchema, response: { kind: "json", schema: PostWorkObservationsResponseSchema }, status: [200], error: err },
+  hubGetWorkObservations: { scope: "hub", method: "GET", path: "/v1/work/:id/observations", response: { kind: "json", schema: WorkObservationsResponseSchema }, status: [200], error: err },
+  hubFlushWorkObservations: { scope: "hub", method: "POST", path: "/v1/work/:id/observations/flush", response: { kind: "json", schema: FlushWorkObservationsResponseSchema }, status: [200], error: err },
   /**
    * Owner approvals (hubd): graduate, archive and reassign by an agent need the owner. A worker token files a request (POST) and may read one;
    * only a non-worker token lists, approves or rejects (worker: 403 `request_forbidden`). One pending request per item: a second POST is

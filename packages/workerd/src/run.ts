@@ -369,7 +369,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       // Link-only supervises no wolves (they run from their own units), so there is nothing to restart: wolves.restart is not advertised.
       ...(linkOnly
         ? {}
-        : { wolves: wolfControl }),
+        : { wolves: wolfControl, observations: { flush: (wolf: string, workId: string) => supervisor.flushObservations(wolf, workId) } }),
     });
     link = new HubLink({
       ...hubCfg,

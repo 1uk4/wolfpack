@@ -44,24 +44,41 @@ interface Stored {
   pins: Record<string, StampPin>;
 }
 
-const DEFAULT_MAX = 500;
-const MAX_PINS = 500;
+const DEFAULT_MAX = 20; // snapshots kept per session
+const DEFAULT_MAX_SESSIONS = 500;
+const DEFAULT_MAX_PINS = 500;
+/** A row newer than every snapshot takes the latest one only inside this window (the ingest debounce); later it stays unstamped. */
+const FALLBACK_WINDOW_MS = 60_000;
 
-export function createStampRegistry(o: { file: string; max?: number }): StampRegistry {
+const isStr = (v: unknown): v is string => typeof v === "string";
+const optStr = (v: unknown): boolean => v === undefined || isStr(v);
+const validPin = (p: unknown): p is StampPin => {
+  const x = p as StampPin | null;
+  return !!x && typeof x === "object" && isStr(x.session) && isStr(x.machine) && optStr(x.workspace) && optStr(x.item);
+};
+const validSnapshot = (s: unknown): s is StampSnapshot => {
+  const x = s as StampSnapshot | null;
+  return !!x && typeof x === "object" && isStr(x.session) && isStr(x.machine) && isStr(x.at) && !Number.isNaN(Date.parse(x.at)) && optStr(x.workspace) && optStr(x.item);
+};
+
+export function createStampRegistry(o: { file: string; max?: number; maxSessions?: number; maxPins?: number }): StampRegistry {
   const max = o.max ?? DEFAULT_MAX;
+  const maxSessions = o.maxSessions ?? DEFAULT_MAX_SESSIONS;
+  const maxPins = o.maxPins ?? DEFAULT_MAX_PINS;
   const state: Stored = { snapshots: [], pins: {} };
   try {
     const raw = JSON.parse(fs.readFileSync(o.file, "utf8")) as Partial<Stored>;
-    if (Array.isArray(raw.snapshots)) state.snapshots = raw.snapshots.filter((s) => s && typeof s.session === "string" && typeof s.at === "string");
-    if (raw.pins && typeof raw.pins === "object") state.pins = raw.pins;
+    if (Array.isArray(raw.snapshots)) state.snapshots = raw.snapshots.filter(validSnapshot);
+    if (raw.pins && typeof raw.pins === "object") for (const [k, p] of Object.entries(raw.pins)) if (validPin(p) && p.session === k) state.pins[k] = p;
   } catch {
     /* none yet, or unreadable: start empty */
   }
   const save = (): void => {
     try {
       fs.mkdirSync(path.dirname(o.file), { recursive: true });
-      fs.writeFileSync(`${o.file}.tmp`, JSON.stringify(state));
-      fs.renameSync(`${o.file}.tmp`, o.file);
+      const tmp = `${o.file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(state));
+      fs.renameSync(tmp, o.file);
     } catch {
       /* stamping must never fail a turn */
     }
@@ -75,13 +92,26 @@ export function createStampRegistry(o: { file: string; max?: number }): StampReg
   return {
     snapshot(s) {
       state.snapshots.push(s);
-      if (state.snapshots.length > max) state.snapshots = state.snapshots.slice(-max);
+      // per-session cap: drop that session's oldest snapshots
+      const mine = state.snapshots.filter((x) => x.session === s.session);
+      if (mine.length > max) {
+        const drop = new Set(mine.slice(0, mine.length - max));
+        state.snapshots = state.snapshots.filter((x) => !drop.has(x));
+      }
+      // session cap: drop the session whose newest snapshot is the oldest
+      const lastIdx = new Map<string, number>();
+      state.snapshots.forEach((x, i) => lastIdx.set(x.session, i));
+      if (lastIdx.size > maxSessions) {
+        const evict = new Set([...lastIdx].sort((a, b) => a[1] - b[1]).slice(0, lastIdx.size - maxSessions).map(([k]) => k));
+        state.snapshots = state.snapshots.filter((x) => !evict.has(x.session));
+      }
       save();
     },
     pin(p) {
+      delete state.pins[p.session]; // re-pins move to the end (newest)
       state.pins[p.session] = p;
       const keys = Object.keys(state.pins);
-      for (const k of keys.slice(0, Math.max(0, keys.length - MAX_PINS))) delete state.pins[k];
+      for (const k of keys.slice(0, Math.max(0, keys.length - maxPins))) delete state.pins[k];
       save();
     },
     apply(e) {
@@ -92,7 +122,9 @@ export function createStampRegistry(o: { file: string; max?: number }): StampReg
       if (mine.length === 0) return e;
       const t = Date.parse(e.ts);
       const at = mine.filter((s) => Date.parse(s.at) >= t).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0];
-      return fill(e, at ?? mine[mine.length - 1]!);
+      if (at) return fill(e, at);
+      const latest = mine.reduce((a, b) => (Date.parse(b.at) >= Date.parse(a.at) ? b : a));
+      return t - Date.parse(latest.at) <= FALLBACK_WINDOW_MS ? fill(e, latest) : e;
     },
   };
 }

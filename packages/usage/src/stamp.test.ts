@@ -35,8 +35,44 @@ describe("stamp registry", () => {
     reg.snapshot({ session: "conv-3", machine: "mac-1", workspace: "/w/a", item: "work-x-BBB", at: "2026-12-01T10:05:00Z" });
     expect(reg.apply(row("2026-12-01T10:00:05Z", "conv-3"))).toMatchObject({ machine: "mac-1", workspace: "/w/a", item: "work-x-AAA" });
     expect(reg.apply(row("2026-12-01T10:03:00Z", "conv-3")).item).toBe("work-x-BBB");
-    // after the last boundary: the latest snapshot
-    expect(reg.apply(row("2026-12-01T11:00:00Z", "conv-3")).item).toBe("work-x-BBB");
+    // just after the last boundary (inside the debounce window): the latest snapshot
+    expect(reg.apply(row("2026-12-01T10:05:30Z", "conv-3")).item).toBe("work-x-BBB");
+  });
+
+  it("leaves a row unstamped when it is newer than the latest boundary by more than the debounce window", () => {
+    const reg = createStampRegistry({ file: file() });
+    reg.snapshot({ session: "conv-3", machine: "mac-1", item: "work-x-AAA", at: "2026-12-01T10:00:00Z" });
+    const late = row("2026-12-01T10:02:00Z", "conv-3");
+    expect(reg.apply(late)).toEqual(late);
+  });
+
+  it("caps snapshots per session and sessions overall, so a busy session does not evict a quiet one", () => {
+    const reg = createStampRegistry({ file: file(), max: 2, maxSessions: 2 });
+    reg.snapshot({ session: "quiet", machine: "m", item: "work-x-Q", at: "2026-12-01T10:00:00Z" });
+    for (let i = 1; i <= 5; i++) reg.snapshot({ session: "busy", machine: "m", item: `work-x-${i}`, at: `2026-12-01T10:0${i}:00Z` });
+    expect(reg.apply(row("2026-12-01T09:59:00Z", "quiet")).item).toBe("work-x-Q");
+    expect(reg.apply(row("2026-12-01T09:59:00Z", "busy")).item).toBe("work-x-4");
+    // a third session pushes out the oldest session
+    reg.snapshot({ session: "third", machine: "m", item: "work-x-T", at: "2026-12-01T11:00:00Z" });
+    const gone = row("2026-12-01T09:59:00Z", "quiet");
+    expect(reg.apply(gone)).toEqual(gone);
+    expect(reg.apply(row("2026-12-01T10:59:00Z", "third")).item).toBe("work-x-T");
+  });
+
+  it("moves a re-pinned session to the newest slot, and ignores malformed pins on load", () => {
+    const reg = createStampRegistry({ file: file(), maxPins: 2 });
+    reg.pin({ session: "a", machine: "m", item: "work-x-A" });
+    reg.pin({ session: "b", machine: "m", item: "work-x-B" });
+    reg.pin({ session: "a", machine: "m", item: "work-x-A" });
+    reg.pin({ session: "c", machine: "m", item: "work-x-C" });
+    const b = row("2026-12-01T10:00:00Z", "b");
+    expect(reg.apply(b)).toEqual(b);
+    expect(reg.apply(row("2026-12-01T10:00:00Z", "a")).item).toBe("work-x-A");
+
+    fs.writeFileSync(file(), JSON.stringify({ snapshots: [], pins: { x: "junk", y: { session: "y", machine: 5, item: 7 } } }));
+    const loaded = createStampRegistry({ file: file() });
+    const y = row("2026-12-01T10:00:00Z", "y");
+    expect(loaded.apply(y)).toEqual(y);
   });
 
   it("leaves an unbound turn without an item and rows of unknown sessions untouched", () => {

@@ -62,6 +62,14 @@ describe("emitDelta force", () => {
   });
 });
 
+describe("emitDelta one topic and body, one workspace", () => {
+  it("the same topic and body sent again for another workspace is skipped, so a receipt name never has two workspaces", () => {
+    expect(emitDelta(input("body", { domainHint: "demo" }))).toMatchObject({ domainHint: "demo" });
+    expect(emitDelta(input("body", { domainHint: "acme" }))).toBeNull();
+    expect(inbox()).toHaveLength(1);
+  });
+});
+
 describe("emitDelta canonical body", () => {
   for (const body of ["b\n", "b\n\n", "  b  ", "\n b\n"]) {
     it(`hash, file and parsed body agree for ${JSON.stringify(body)}`, () => {

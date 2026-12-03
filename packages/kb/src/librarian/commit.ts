@@ -26,7 +26,9 @@ export function writeReceipt(
   outcome: string,
   detail: string,
   routing?: unknown,
-  reason?: string
+  reason?: string,
+  /** The workspace the contribution was placed in; default: the contribution's domain hint. */
+  workspace?: string
 ): void {
   // The decision (design 09 §6): create | merge | reject | parked, with the target entry id and a reason where relevant.
   // Optional extra fields: a reader of an older receipt just finds none.
@@ -44,6 +46,7 @@ export function writeReceipt(
     `outcome: ${outcome}`,
     `processed: ${now()}`,
     ...(decision ? [`decision: ${decision}`] : []),
+    ...((workspace ?? c.domainHint) ? [`workspace: ${one(workspace ?? c.domainHint)}`] : []),
     ...(targetId && decision ? [`target_id: ${one(targetId)}`] : []),
     ...(why ? [`reason: ${one(why)}`] : []),
     // One-line JSON: how the sweep routed this contribution (see RoutingRecord).

@@ -30,6 +30,7 @@ import {
   RebuildRestoreRequestSchema,
   KbManifestDiffRequestSchema,
   ContributionCheckBodySchema,
+  ContributionReceiptsQuerySchema,
   KbMatchBodySchema,
   KbSearchBodySchema,
   KB_COMMIT_BODY_LIMIT,
@@ -55,7 +56,7 @@ import { createRebuildRequester, PreviewBusyError } from "./rebuild-requests.js"
 import { loadPlanFile } from "@wolfpack/kb/librarian";
 import { createHubHealth, createPackSummary, type HubHealth, type PackSummary } from "./health.js";
 import { createCurator, curatorEmbedderFactory, curatorEngineFactory, DEFAULT_CURATOR_POLL_MS, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
-import { createEmbeddingCache, curatedTopics, matchKb, ollamaFromEnv, unchangedItems, type OllamaConfig } from "./crawl-endpoints.js";
+import { createEmbeddingCache, curatedTopics, matchKb, ollamaFromEnv, receiptsPage, unchangedItems, type OllamaConfig } from "./crawl-endpoints.js";
 import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
 import { ContributionError, readJsonObject, storeContribution } from "./contributions.js";
 import {
@@ -1410,7 +1411,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubContributionReceipts": {
           const wolf = receiptWolf(req, url);
-          return send(res, 200, { curated: curatedTopics(opts.dataDir, wolf, inboxRoot) });
+          const q = parseBody(ContributionReceiptsQuerySchema, Object.fromEntries(url.searchParams));
+          const page = await receiptsPage(roots, opts.dataDir, wolf, { ...(q.limit !== undefined ? { limit: q.limit } : {}), ...(q.cursor !== undefined ? { cursor: q.cursor } : {}) }, inboxRoot);
+          // `curated` (a synchronous scan of the whole handled directory) is for old readers and rides the first page only.
+          return send(res, 200, { ...(q.cursor === undefined ? { curated: curatedTopics(opts.dataDir, wolf, inboxRoot) } : {}), ...page });
         }
         case "hubContributionCheck": {
           const wolf = receiptWolf(req, url);

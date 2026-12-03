@@ -11,7 +11,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { contributionFileName } from "@wolfpack/kb/client";
-import { contentHash, isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
+import { contentHash, isSafeSegment, readReceiptPage, receiptsDir, type KbRoots } from "@wolfpack/kb/shared";
+import type { ContributionReceiptPage } from "@wolfpack/protocol";
 import { contributionsDir } from "./layout.js";
 
 // ── receipts / check ────────────────────────────────────────────────────────
@@ -28,6 +29,12 @@ export function curatedTopics(dataDir: string, wolf: string, inboxRoot?: string)
     return [];
   }
   return [...new Set(names.filter((n) => TAIL.test(n) && !n.startsWith(".")).map((n) => n.replace(TAIL, "")))].sort();
+}
+
+/** One page of the wolf's typed receipts (reads `limit` files, not every receipt; an old receipt takes its workspace from the handled contribution in the lane). */
+export function receiptsPage(roots: KbRoots, dataDir: string, wolf: string, query: { limit?: number; cursor?: string }, inboxRoot?: string): Promise<ContributionReceiptPage> {
+  const lane = inboxRoot ? join(inboxRoot, wolf) : contributionsDir(dataDir, wolf);
+  return readReceiptPage(receiptsDir(roots, wolf), { ...query, handledDir: join(lane, "_processed") });
 }
 
 export const MAX_CHECK_ITEMS = 2000;

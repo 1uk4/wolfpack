@@ -49,7 +49,7 @@ export interface SweepWriter {
   renderDomain(roots: KbRoots, domain: string): Maybe<void>;
   /** _registry.md of every domain, from the folded registry. */
   renderRegistry(roots: KbRoots, reg: Registry): Maybe<void>;
-  writeReceipt(roots: KbRoots, wolf: string, c: ParsedContribution, outcome: string, detail: string, routing?: unknown): Maybe<void>;
+  writeReceipt(roots: KbRoots, wolf: string, c: ParsedContribution, outcome: string, detail: string, routing?: unknown, workspace?: string): Maybe<void>;
   /** Move a handled contribution out of its lane into `_processed/`. */
   markProcessed(c: ParsedContribution): Maybe<void>;
   /** Holding area for a contribution that fits no declared domain. */
@@ -72,7 +72,7 @@ export const defaultSweepWriter: SweepWriter = {
     renderDomainDigest(roots, domain);
   },
   renderRegistry: (roots, reg) => void renderRegistry(roots, reg),
-  writeReceipt: (roots, wolf, c, outcome, detail, routing) => writeReceipt(roots, wolf, c, outcome, detail, routing),
+  writeReceipt: (roots, wolf, c, outcome, detail, routing, workspace) => writeReceipt(roots, wolf, c, outcome, detail, routing, undefined, workspace),
   markProcessed: (c) => markProcessed(c),
   quarantine: (roots, c, d) => quarantine(roots, c, d),
   gitCommit: (roots, message) => gitCommit(roots, message),

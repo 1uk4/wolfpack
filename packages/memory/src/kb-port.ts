@@ -8,7 +8,7 @@
  *
  * `nearest` is a hint: a throwing or empty `nearest` never blocks a submit (`nearestHits` swallows it).
  */
-import type { EmitDeltaInput } from "@wolfpack/kb/client";
+import type { EmitDeltaInput, ReceiptsQuery, ReceiptsResult } from "@wolfpack/kb/client";
 import type { LintFinding } from "@wolfpack/kb/shared";
 
 /** One existing KB entry offered to distill as a place to merge into. */
@@ -56,6 +56,11 @@ export interface KbPort {
    * (`onSkip` is told why). Never throws.
    */
   submit(input: SubmitInput, onSkip: (reason: string) => void): SubmitReceipt | null;
+  /**
+   * One page of the wolf's receipts, one per contribution: workspace, decision (create, merge, reject, parked), target or reason.
+   * `null` = unknown (a hub is the target and did not answer), never "none". Decision 0082.
+   */
+  receipts(q: ReceiptsQuery): Promise<ReceiptsResult | null>;
 }
 
 /** `nearest` as a hint: any failure is an empty list. */

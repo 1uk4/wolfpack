@@ -68,7 +68,7 @@ describe("receipts + check", () => {
   it("receipts list the curated topics of the calling wolf only; check scopes to the wolf and needs the exact hash", async () => {
     const c = contribution("w1", "crawl-wolfpack-docs", "docs body");
     expect((await post("/v1/contributions", c, cast.wolves.w1)).status).toBe(201);
-    expect(await (await get("/v1/contributions/receipts", cast.wolves.w1)).json()).toEqual({ curated: [] }); // pending, not curated
+    expect(await (await get("/v1/contributions/receipts", cast.wolves.w1)).json()).toEqual({ curated: [], receipts: [] }); // pending, not curated
     const items = [{ denTopicId: "crawl-wolfpack-docs", contentHash: c.contentHash }];
     expect(await (await post("/v1/contributions/check", { items }, cast.wolves.w1)).json()).toEqual({ unchanged: ["crawl-wolfpack-docs"] });
     expect(await (await post("/v1/contributions/check", { items }, cast.wolves.w2)).json()).toEqual({ unchanged: [] });
@@ -81,9 +81,27 @@ describe("receipts + check", () => {
     expect(readdirSync(lane)).toContain(name);
     writeFileSync(join(lane, "_processed", name), "x");
     rmSync(join(lane, name));
-    expect(await (await get("/v1/contributions/receipts", cast.wolves.w1)).json()).toEqual({ curated: ["crawl-wolfpack-docs"] });
-    expect(await (await get("/v1/contributions/receipts", cast.wolves.w2)).json()).toEqual({ curated: [] });
+    expect(await (await get("/v1/contributions/receipts", cast.wolves.w1)).json()).toEqual({ curated: ["crawl-wolfpack-docs"], receipts: [] });
+    expect(await (await get("/v1/contributions/receipts", cast.wolves.w2)).json()).toEqual({ curated: [], receipts: [] });
     expect(await (await post("/v1/contributions/check", { items }, cast.wolves.w1)).json()).toEqual({ unchanged: ["crawl-wolfpack-docs"] });
+  });
+
+  it("receipts are typed and paged: per contribution the workspace, decision and target or reason, with the old curated list kept", async () => {
+    const dir = join(hubRoots(dataDir).opsRoot, "receipts", "w1");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "howler-1111111111.md"), "---\nfrom: w1\nden_topic_id: howler\noutcome: create\nprocessed: 2026-12-01 10:00\ndecision: create\nworkspace: demo\ntarget_id: kb-demo-a1b2c3d\n---\n\nkb-demo-a1b2c3d\n");
+    writeFileSync(join(dir, "howler-2222222222.md"), "---\nfrom: w1\nden_topic_id: howler\noutcome: parked\nprocessed: 2026-12-01 10:05\ndecision: parked\nworkspace: acme\nreason: no_contribute_role\n---\n\nparked\n");
+    const first = await (await get("/v1/contributions/receipts?limit=1", cast.wolves.w1)).json();
+    expect(first.curated).toEqual(["crawl-wolfpack-docs"]);
+    expect(first.receipts).toEqual([{ id: "howler-1111111111", denTopicId: "howler", hashTag: "1111111111", workspace: "demo", decision: "create", targetId: "kb-demo-a1b2c3d", targets: ["kb-demo-a1b2c3d"], processed: "2026-12-01 10:00" }]);
+    const second = await (await get(`/v1/contributions/receipts?limit=1&cursor=${first.next}`, cast.wolves.w1)).json();
+    expect(second.receipts).toEqual([{ id: "howler-2222222222", denTopicId: "howler", hashTag: "2222222222", workspace: "acme", decision: "parked", reason: "no_contribute_role", processed: "2026-12-01 10:05" }]);
+    expect(second.curated).toBeUndefined(); // the old list rides the first page only: no directory scan per page
+    expect(second.next).toBeUndefined();
+    expect((await get("/v1/contributions/receipts?limit=0", cast.wolves.w1)).status).toBe(400);
+    expect((await get("/v1/contributions/receipts?limit=abc", cast.wolves.w1)).status).toBe(400);
+    expect((await (await get("/v1/contributions/receipts", cast.wolves.w2)).json()).receipts).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it("a worker may not name another host's wolf; an operator must name the wolf", async () => {

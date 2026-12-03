@@ -10,6 +10,7 @@ import type { KbRoots, LintFinding } from "../shared/index.js";
 import { lintKnowledge } from "../shared/index.js";
 import { tryEmitDelta, type EmitDeltaInput } from "./emitDelta.js";
 import { kbSearch, type KbHubTarget } from "./search.js";
+import { readReceipts, type ReceiptsQuery, type ReceiptsResult } from "./receipts.js";
 
 export interface KbPortOptions {
   roots: KbRoots;
@@ -21,6 +22,7 @@ export function createKbPort(opts: KbPortOptions): {
   nearest(q: { workspace: string; query: string; limit?: number; excludeAnchored?: boolean }): Promise<Array<{ id: string; title: string; summary: string }>>;
   lint(input: { title?: string; summary?: string; body: string; workIds?: "none" | "history" }): LintFinding[];
   submit(input: EmitDeltaInput, onSkip: (reason: string) => void): { denTopicId: string; contentHash: string; domainHint: string } | null;
+  receipts(q: ReceiptsQuery): Promise<ReceiptsResult | null>;
 } {
   return {
     async nearest(q) {
@@ -29,5 +31,6 @@ export function createKbPort(opts: KbPortOptions): {
     },
     lint: (input) => lintKnowledge(input),
     submit: (input, onSkip) => tryEmitDelta(input, onSkip),
+    receipts: (q) => readReceipts(opts.roots, opts.hub, q),
   };
 }

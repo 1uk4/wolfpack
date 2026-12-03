@@ -1012,7 +1012,7 @@ function ThreadChatInner({
 						<div ref={setDockEl} className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-[min(calc(100%-0.75rem),calc(var(--dvh)-4.5rem))] flex-col" style={barOverPage ? { paddingBottom: "var(--chat-bar-over, 0px)" } : undefined}>
 							<div className={ask.covers ? "pointer-events-none h-0" : "pointer-events-none h-16"} data-testid="dock-fade" style={{ background: `linear-gradient(to top, ${tintSolid}, transparent)` }} />
 							<div data-testid="dock-column" className="flex min-h-0 flex-1 flex-col pb-4 max-md:pb-0" style={{ backgroundColor: tintSolid }}>
-								<div className={`${DOCK} flex min-h-0 flex-1 flex-col [&>*:not([data-testid=ask-sheet-host])]:shrink-0`}>
+								<div className={`${DOCK} flex min-h-0 flex-1 flex-col [&>*:not([data-testid=ask-sheet-host]):not([data-testid=thread-dock-slot])]:shrink-0`}>
 									{closedReason !== undefined ? (
 										<div data-testid="thread-closed" className="pointer-events-auto rounded-2xl border bg-card px-4 py-3 text-sm">
 											<div className="font-medium">{closedByOwner(closedReason) ? closedReason : FEATURE_GRADUATED}</div>
@@ -1032,7 +1032,7 @@ function ThreadChatInner({
 											) : null}
 										</div>
 									) : attachedHere && !viz ? (
-									<div ref={setDockSlot} data-testid="thread-dock-slot" className="pointer-events-auto" />
+									<div ref={setDockSlot} data-testid="thread-dock-slot" className="pointer-events-auto flex min-h-0 shrink flex-col" />
 									) : barOwnsInput ? null : (
 									<>
 									<FrameBadges wolf={wolf} threadId={threadId} vizOn={viz} />

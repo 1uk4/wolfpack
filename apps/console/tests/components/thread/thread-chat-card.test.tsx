@@ -855,7 +855,7 @@ describe("ThreadChat on the thread's own page shows a pending paged ask as a she
 			const hostCls = (layer.getAttribute("class") ?? "").split(/\s+/);
 			assert.ok(hostCls.includes("flex-1") && hostCls.includes("basis-auto") && !hostCls.some((c) => c.startsWith("max-h-")), `host classes: ${layer.className}`);
 			const stack = layer.parentElement!;
-			assert.ok(stack.className.includes("[&>*:not([data-testid=ask-sheet-host])]:shrink-0") && stack.className.includes("flex-1"), `stack classes: ${stack.className}`);
+			assert.ok(stack.className.includes("[&>*:not([data-testid=ask-sheet-host]):not([data-testid=thread-dock-slot])]:shrink-0") && stack.className.includes("flex-1"), `stack classes: ${stack.className}`);
 			// the fade above the sheet gives way first at the cap instead of eating the sheet's room
 			assert.ok(!(q('[data-testid="dock-fade"]')!.getAttribute("class") ?? "").split(/\s+/).includes("shrink-0"), "fade can collapse");
 			assert.equal(layer.getAttribute("role"), "dialog");

@@ -372,7 +372,7 @@ interface Observation {
  */
 function probeErrorCode(r: ProbeResult, healthz: boolean): string {
 	const raw = r.error ?? "";
-	if (raw.startsWith("no answer within ")) return "timeout";
+	if (r.timedOut) return "timeout";
 	const http = /^HTTP (\d{3})$/.exec(raw);
 	if (http) return healthz && (http[1] === "401" || http[1] === "403" || http[1] === "404") ? "no_healthz" : `http_${http[1]}`;
 	if (raw === "wrong service") return typeof r.body?.service === "string" || !healthz ? "wrong_service" : "no_healthz";
@@ -382,11 +382,11 @@ function probeErrorCode(r: ProbeResult, healthz: boolean): string {
 }
 
 /** `healthz` false: an authenticated probe (the direct link), graded without the older-build no_healthz downgrade. */
-const fromProbe = (r: ProbeResult, timeoutMs: number, healthz = true): Observation => {
+const fromProbe = (r: ProbeResult, healthz = true): Observation => {
 	const code = r.error !== undefined ? probeErrorCode(r, healthz) : null;
 	return {
 		answered: r.status !== "down",
-		graded: code === "no_healthz" ? "unknown" : r.status === "down" ? (r.body === undefined && r.responseMs >= timeoutMs ? "frozen" : "down") : r.status,
+		graded: code === "no_healthz" ? "unknown" : r.status === "down" ? (r.timedOut ? "frozen" : "down") : r.status,
 	responseMs: r.responseMs,
 	lagMs: r.lagMs ?? null,
 		error: code ?? (r.status === "degraded" ? (r.body?.ok === false ? "reports_not_ok" : "slow") : null),
@@ -671,7 +671,7 @@ export function createPackHealth(o: PackHealthOptions): PackHealth {
 		const r = await probeHealth(`${d.url}/direct/v1/wolves`, { timeoutMs, headers: { [DIRECT_TOKEN_HEADER]: token, [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION) }, ...(o.fetch ? { fetch: o.fetch } : {}) });
 		const listed = r.status !== "down" && Array.isArray(r.body?.wolves) ? (r.body.wolves as unknown[]) : [];
 		const wolves = listed.map((w) => (w as { name?: unknown })?.name).filter((n): n is string => typeof n === "string" && WOLF_RE.test(n)).slice(0, MAX_WOLVES_PER_WORKERD);
-		return { ob: fromProbe(r, timeoutMs, false), wolves };
+		return { ob: fromProbe(r, false), wolves };
 	};
 
 	const runRound = async (): Promise<HealthSnapshot> => {
@@ -704,7 +704,7 @@ export function createPackHealth(o: PackHealthOptions): PackHealth {
 		const reported = new Set<string>();
 		const answeringWorkerds = new Set<string>();
 		for (const [l, r] of results) {
-			apply(l, fromProbe(r, timeoutMs), t);
+			apply(l, fromProbe(r), t);
 			if (l.kind !== "workerd") continue;
 			if (r.status !== "down") answeringWorkerds.add(l.id);
 			const wolves = r.status !== "down" && Array.isArray(r.body?.wolves) ? (r.body.wolves as unknown[]) : [];

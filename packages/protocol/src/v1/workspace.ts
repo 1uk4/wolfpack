@@ -105,6 +105,7 @@ export {
   ROLE_PERMISSIONS,
   WOLF_ROLES,
   readableWorkspaces,
+  startPlan,
   roleCan,
   wolfWorkspaceAccess,
   workspaceRolesOf,

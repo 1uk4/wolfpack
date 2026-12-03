@@ -6,7 +6,10 @@
  * when nothing changed. The last-seen snapshot is kept per conversation on disk, so a restart does not repeat a notice.
  * Provider-agnostic: it is plain user text.
  */
-import { isCompleteStage } from "@wolfpack/kb/client";
+import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
+
+/** A deliverable-role kind (a feature in the default shape), by role, not by name. */
+const isDeliverable = (kind: string | undefined): boolean => roleOfWorkKind(kind ?? "") === "deliverable";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -80,18 +83,18 @@ export async function takeSnapshot(den: string, conversationId: string, reader: 
   const got = await reader.get(workId);
   if (!got) return undefined;
   const { item, body } = got;
-  const featureHint = item.kind === "feature" ? item.id : item.partOf ?? undefined;
+  const featureHint = isDeliverable(item.kind) ? item.id : item.partOf ?? undefined;
   // The parent and the children are independent reads: run them together.
   const [parent, kids] = await Promise.all([
-    item.kind !== "feature" && item.partOf ? reader.get(item.partOf).catch(() => undefined) : Promise.resolve(undefined),
+    !isDeliverable(item.kind) && item.partOf ? reader.get(item.partOf).catch(() => undefined) : Promise.resolve(undefined),
     featureHint && item.domain ? reader.children(item.domain, featureHint).then((k) => k as WorkItemLite[] | undefined, () => undefined) : Promise.resolve(undefined),
   ]);
   let featureId: string | undefined;
   let featureBody = "";
-  if (item.kind === "feature") featureId = item.id;
+  if (isDeliverable(item.kind)) featureId = item.id;
   else if (item.partOf) {
     if (!parent) return undefined; // the parent could not be read: its Record is unknown, do not guess a change
-    if (parent.item.kind === "feature" && !parent.item.container) {
+    if (isDeliverable(parent.item.kind) && !parent.item.container) {
       featureId = parent.item.id;
       featureBody = parent.body;
     }

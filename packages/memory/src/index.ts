@@ -196,8 +196,9 @@ export { scanSecrets, scanSecretsForCrawl, looksSecretForCrawl, type SecretScan 
 // Resend (the librarian rebuild from scratch)
 export { readResendSet, resendDenTopics, type ResendSet } from "./resend.js";
 
-// Per-conversation binding files (memory extension + wolfd)
-export { bindingFile, readBindingFile, writeBindingFile, findHolder, unbindCompleted, unbindOnGraduation, peekUnboundNotice, readFeatureClosed, readThreadAutoShip, writeThreadAutoShip, takeUnboundNotice, writeUnboundNotice, clearUnboundNotice, type StoredBinding, type UnboundNotice } from "./binding-file.js";
+// Thread focus (replaces the per-conversation binding files) and the per-conversation auto-ship setting
+export { readFocus, writeFocus, listFocused, threadOfConversation, readFocusOfConversation, writeFocusOfConversation, writeEndedNotice, peekEndedNotice, clearEndedNotice, takeEndedNotice, readFeatureClosed, unfocusCompleted, unfocusOnGraduation, type Focus, type EndedNotice, type ClosedMarker } from "./focus-file.js";
+export { readThreadAutoShip, writeThreadAutoShip } from "./thread-settings-file.js";
 
 export {
   WorkPendingState,

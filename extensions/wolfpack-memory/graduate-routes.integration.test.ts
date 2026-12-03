@@ -14,7 +14,7 @@ import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harn
 import createMemoryExtension from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
 import { graduationActionsFor, registerThreadRunningCheck, unregisterThreadRunningCheck } from "@wolfpack/harness/memory";
-import { readBindingFile, writeBindingFile } from "./conversation-binding.js";
+import { readFocusOfConversation, writeFocusOfConversation } from "./conversation-binding.js";
 
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), `grad-${p}-`));
 let tw: TestWolf | undefined;
@@ -390,8 +390,8 @@ describe("graduate routes", () => {
     const thread = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: feature });
     const cid = Number(JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads.find((x: { id: string }) => x.id === thread.id).conversationId);
     // a second conversation bound to one of the tasks
-    writeBindingFile(den, 77, { workId: tasks[0]!, domain: "wolfpack", boundAt: "now", featureId: feature });
-    expect(readBindingFile(den, cid)).toMatchObject({ workId: feature });
+    writeFocusOfConversation(den, 77, { itemId: tasks[0]!, workspace: "wolfpack", since: "now", featureId: feature });
+    expect(readFocusOfConversation(den, cid)).toMatchObject({ itemId: feature });
 
     const p = await preview(feature);
     const r = await confirm(feature, p.token);
@@ -402,8 +402,8 @@ describe("graduate routes", () => {
     expect(inbox(tw)).toEqual([]);
     expect((await item(tw, feature)).graduated).toBeFalsy();
     for (const id of [feature, ...tasks]) expect((await item(tw, id)).stage).not.toBe("archived");
-    expect(readBindingFile(den, cid)).toMatchObject({ workId: feature });
-    expect(readBindingFile(den, 77)).toMatchObject({ workId: tasks[0] });
+    expect(readFocusOfConversation(den, cid)).toMatchObject({ itemId: feature });
+    expect(readFocusOfConversation(den, 77)).toMatchObject({ itemId: tasks[0] });
     expect((await tw.client.getThread(thread.id)).closed).toBeFalsy();
     // a token works once
     await expect(confirm(feature, p.token)).rejects.toMatchObject({ code: "preview_stale" });

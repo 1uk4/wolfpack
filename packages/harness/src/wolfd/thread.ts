@@ -51,7 +51,7 @@ import { isImageOnly } from "./card-kinds/types.js";
 import { excludeFromFreeze, forgetContext } from "../context-notice.js";
 import { CardTracker, sourceOf, answerText, attachmentIds, questionNumbers, type ReadyAnswer, dropHiddenAnswers, supersededNotes, validateAnswers } from "./cards.js";
 import { HttpError } from "./http-error.js";
-import { readBindingFile, runInTurnContext } from "@wolfpack/memory";
+import { readFocus, runInTurnContext } from "@wolfpack/memory";
 
 export type WolfEventDraft = WolfEvent extends infer E ? (E extends unknown ? Omit<E, "id" | "wolf" | "at"> : never) : never;
 
@@ -708,8 +708,8 @@ export class ThreadRuntime {
   /** `boundItem`: the item the conversation is bound to now (read fresh), when it is not the feature the thread was opened for. */
   private boundItemField(): { boundItem?: string } {
     const den = this.host.den;
-    if (!den || this.isChild || !/^\d+$/.test(this.conv.id)) return {};
-    const now = readBindingFile(den, Number(this.conv.id))?.workId;
+    if (!den || this.isChild) return {};
+    const now = readFocus(den, this.summary.id)?.itemId;
     return now && now !== this.summary.boundWorkItem ? { boundItem: now } : {};
   }
   // --- end feature progress ---

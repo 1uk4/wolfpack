@@ -5,7 +5,7 @@
  * `conv-<id>` rows resolve to their thread at read time.
  */
 import { join } from "node:path";
-import { readBindingFile } from "@wolfpack/memory";
+import { readFocusOfConversation } from "@wolfpack/memory";
 import { convThreadsFile, createConvThreadMap, createStampRegistry, machineId, type StampRegistry } from "@wolfpack/usage";
 import { loadThreads } from "./threads.js";
 
@@ -37,7 +37,7 @@ export function createWolfStamper(o: {
     registry,
     turnEnd(cid) {
       try {
-        const item = readBindingFile(o.den, Number(cid))?.workId;
+        const item = readFocusOfConversation(o.den, Number(cid))?.itemId;
         const saved = loadThreads(o.den).find((t) => t.conversationId === cid);
         const workspace = saved?.workspace?.path ?? o.workspace;
         const thread = o.home && cid === o.home.cid ? homeId : saved?.id;

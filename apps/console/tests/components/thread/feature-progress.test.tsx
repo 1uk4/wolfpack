@@ -313,7 +313,7 @@ describe("console bind API", () => {
 		const ref = { id: "howler/home" };
 		const ok = await api.bind(ref, new Request("http://t/x", { method: "POST", body: JSON.stringify({ workItemId: "work-x-1" }) }));
 		assert.equal(ok.status, 200);
-		assert.deepEqual(client.binds, [{ threadId: FIXTURE_THREAD.id, workItemId: "work-x-1" }]);
+		assert.deepEqual(client.focus.get(FIXTURE_THREAD.id), { workspace: null, itemId: "work-x-1" });
 		assert.equal((await api.bind(ref, new Request("http://t/x", { method: "POST", body: "{}" }))).status, 400);
 	});
 });

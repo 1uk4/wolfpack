@@ -44,7 +44,7 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "../../packages/har
 import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
-import { readBindingFile } from "./conversation-binding.js";
+import { readFocusOfConversation } from "./conversation-binding.js";
 
 const dirs: string[] = [];
 const tmp = (p: string) => {
@@ -237,22 +237,21 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     const bound = (await h.conversation(boundId as never, ctx))!;
     await runOn(bound, "bind the acceptance task and talk");
     await observed(t, boundId);
-    expect(readBindingFile(den, boundId)).toMatchObject({ workId: live.taskId, featureId: live.featureId });
+    expect(readFocusOfConversation(den, boundId)).toMatchObject({ itemId: live.taskId, featureId: live.featureId });
     await waitFor(() => events.some((e) => e.type === "observation_captured" && e.target.kind === "work"));
     const workEvent = events.find((e) => e.type === "observation_captured" && e.target.kind === "work")!;
     expect(workEvent).toMatchObject({ domain: "wolfpack", target: { kind: "work", workId: live.taskId, featureId: live.featureId } });
-    // only the conversation backing the home thread is "howler/home"; a second root has no threadId, just its conversationId
+    // a second root has no thread id, and no event carries the engine conversation id (17bfed98)
     expect(workEvent.threadId).toBeUndefined();
-    expect(workEvent.conversationId).toBe(boundId);
-    expect(events[0].conversationId).toBe(1);
 
     // fork it and talk in the fork: same lineage, same Record
     const newest = (await bound.entries({ order: "descending" }, 1, undefined, ctx)).items[0];
     const fork = await bound.fork(newest.id, { ownership: { kind: "ownerless" }, agent }, ctx);
     await runOn(fork, "talk in the fork");
     await observed(t, Number(fork.id));
-    await waitFor(() => events.some((e) => e.conversationId === Number(fork.id)));
-    const forkEvent = events.find((e) => e.conversationId === Number(fork.id))!;
+    const isWork = (e: (typeof events)[number]) => e.type === "observation_captured" && e.target.kind === "work";
+    await waitFor(() => events.filter(isWork).length >= 2);
+    const forkEvent = events.filter(isWork)[1]!;
     expect(forkEvent).toMatchObject({ type: "observation_captured", target: { kind: "work", workId: live.taskId } });
     expect(forkEvent.threadId).toBeUndefined();
     expect(Number(fork.id)).not.toBe(boundId);

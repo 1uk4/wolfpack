@@ -437,14 +437,16 @@ export function createThreadApi(source: ClientSource) {
 		async putSettings(ref: ThreadRef, req: Request): Promise<Response> {
 			try {
 				const client = source();
-				if (!client.putThreadSettings) return json({ error: "this client has no thread settings" }, 501);
+				if (!client.patchThread || !client.getThreadSettings) return json({ error: "this client has no thread settings" }, 501);
 				const body = (await req.json().catch(() => null)) as { tier?: unknown; autoShip?: unknown } | null;
 				const tierOk = body?.tier === undefined || body.tier === "main" || body.tier === "smart" || body.tier === "fast";
 				const autoOk = body?.autoShip === undefined || typeof body.autoShip === "boolean";
 				if (!body || !tierOk || !autoOk || (body.tier === undefined && body.autoShip === undefined)) {
 					return json({ error: "body must be {tier?: main|smart|fast, autoShip?: boolean} with at least one" }, 400);
 				}
-				return json(await client.putThreadSettings(await resolve(client, ref), { ...(body.tier !== undefined ? { tier: body.tier as "main" | "smart" | "fast" } : {}), ...(body.autoShip !== undefined ? { autoShip: body.autoShip as boolean } : {}) }));
+				const id = await resolve(client, ref);
+				await client.patchThread(id, { ...(body.tier !== undefined ? { tier: body.tier as "main" | "smart" | "fast" } : {}), ...(body.autoShip !== undefined ? { autoShip: body.autoShip as boolean } : {}) });
+				return json(await client.getThreadSettings(id));
 			} catch (err) {
 				return failure(err);
 			}
@@ -482,8 +484,9 @@ export function createThreadApi(source: ClientSource) {
 		async close(ref: ThreadRef): Promise<Response> {
 			try {
 				const client = source();
-				if (!client.closeThread) return json({ error: "this client cannot close threads" }, 501);
-				return json(await client.closeThread(await resolve(client, ref)));
+				if (!client.patchThread) return json({ error: "this client cannot close threads" }, 501);
+				const s = await client.patchThread(await resolve(client, ref), { closed: true });
+				return json({ closed: true, ...(s.closedReason ? { closedReason: s.closedReason } : {}) });
 			} catch (err) {
 				return failure(err);
 			}
@@ -493,8 +496,9 @@ export function createThreadApi(source: ClientSource) {
 		async reopen(ref: ThreadRef): Promise<Response> {
 			try {
 				const client = source();
-				if (!client.reopenThread) return json({ error: "this client cannot reopen threads" }, 501);
-				return json(await client.reopenThread(await resolve(client, ref)));
+				if (!client.patchThread) return json({ error: "this client cannot reopen threads" }, 501);
+				await client.patchThread(await resolve(client, ref), { closed: false });
+				return json({ closed: false });
 			} catch (err) {
 				return failure(err);
 			}
@@ -517,10 +521,12 @@ export function createThreadApi(source: ClientSource) {
 		async bind(ref: ThreadRef, req: Request): Promise<Response> {
 			try {
 				const client = source();
-				if (!client.bindThread) return json({ error: "this client cannot bind threads" }, 501);
+				if (!client.setThreadFocus) return json({ error: "this client cannot focus threads" }, 501);
 				const body = (await req.json().catch(() => null)) as { workItemId?: unknown } | null;
 				if (typeof body?.workItemId !== "string" || !body.workItemId) return json({ error: "body must be {workItemId}" }, 400);
-				return json(await client.bindThread(await resolve(client, ref), body.workItemId));
+				const threadId = await resolve(client, ref);
+				await client.setThreadFocus(threadId, { itemId: body.workItemId });
+				return json({ threadId, workItemId: body.workItemId });
 			} catch (err) {
 				return failure(err);
 			}

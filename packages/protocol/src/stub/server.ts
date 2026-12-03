@@ -7,7 +7,7 @@ import {
   SubmitBodySchema,
   AnswerCardBodySchema,
   BindCardTextBodySchema,
-  BindThreadBodySchema,
+  PutThreadFocusBodySchema,
   CreateThreadBodySchema,
   matchRoute,
 } from "../routes.js";
@@ -31,7 +31,7 @@ import {
   type WolfSummary,
   GraduationConfirmBodySchema,
   DEFAULT_THREAD_SETTINGS,
-  ThreadSettingsPatchSchema,
+  ThreadPatchSchema,
   CompactBodySchema,
 } from "../schemas.js";
 
@@ -94,6 +94,7 @@ interface ThreadState {
   running: { turnId: string; abort: AbortController } | null;
   followUps: string[];
   subs: Set<Sub>;
+  focus?: { workspace: string | null; itemId: string | null };
 }
 
 class HttpError extends Error {
@@ -273,17 +274,19 @@ export class StubServer {
         const t = this.thread(params.id);
         return this.json(res, 200, { ...DEFAULT_THREAD_SETTINGS, ...t.summary.settings, models: STUB_TIER_MODELS });
       }
-      case "putThreadSettings": {
+      case "patchThread": {
         const t = this.thread(params.id);
-        const body = ThreadSettingsPatchSchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, color?: <palette key>|null} with at least one");
+        const body = ThreadPatchSchema.safeParse(await readJson(req));
+        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
         if (t.summary.kind === "subagent") throw new HttpError("invalid_request", "a subagent thread's model comes from its profile");
-        const { color, ...rest } = body.data;
+        const { color, closed, ...rest } = body.data;
+        if (closed === true) t.summary = { ...t.summary, closed: true, closedReason: "Closed by you" };
+        else if (closed === false) { const { closed: _c, closedReason: _r, ...open } = t.summary; t.summary = open; }
         const merged = { ...DEFAULT_THREAD_SETTINGS, ...t.summary.settings, ...rest };
         if (color === null) delete merged.color;
         else if (color !== undefined) merged.color = color;
         t.summary.settings = merged;
-        return this.json(res, 200, { ...t.summary.settings, models: STUB_TIER_MODELS });
+        return this.json(res, 200, t.summary);
       }
       case "getThreadContext": {
         const t = this.thread(params.id);
@@ -296,17 +299,21 @@ export class StubServer {
         this.compactions.set(t.summary.id, { count: c.count + 1, lastAt: new Date().toISOString() });
         return this.json(res, 200, { accepted: true });
       }
-      // --- feature progress: bind ---
-      case "bindThread": {
+      case "getThreadFocus":
+        return this.json(res, 200, this.thread(params.id).focus ?? { workspace: null, itemId: null });
+      case "putThreadFocus": {
         const t = this.thread(params.id);
-        const body = BindThreadBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {workItemId}");
-        if (!/^work-[A-Za-z0-9-]+$/.test(body.data.workItemId)) throw new HttpError("invalid_request", "malformed work item id");
-        const previous = t.summary.boundItem ?? t.summary.boundWorkItem;
-        t.summary.boundItem = body.data.workItemId;
-        return this.json(res, 200, { threadId: t.summary.id, workItemId: body.data.workItemId, ...(previous && previous !== body.data.workItemId ? { previousWorkItemId: previous } : {}) });
+        const body = PutThreadFocusBodySchema.safeParse(await readJson(req));
+        if (!body.success) throw new HttpError("invalid_request", "body must be {workspace?, itemId?} with at least one");
+        if (body.data.itemId !== undefined && !/^work-[A-Za-z0-9-]+$/.test(body.data.itemId)) throw new HttpError("invalid_request", "malformed work item id");
+        t.focus = { workspace: body.data.workspace ?? null, itemId: body.data.itemId ?? null };
+        return this.json(res, 200, t.focus);
       }
-      // --- end feature progress ---
+      case "deleteThreadFocus": {
+        const t = this.thread(params.id);
+        t.focus = { workspace: null, itemId: null };
+        return this.json(res, 200, t.focus);
+      }
       case "getDiagram":
         this.thread(params.id);
         throw new HttpError("not_found", `unknown diagram ${params.diagramId}`);

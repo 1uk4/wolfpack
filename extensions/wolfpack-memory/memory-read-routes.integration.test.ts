@@ -4,6 +4,7 @@
  * seam; the sandbox root is a temp snapshot with its own local Work server, and a "live" tree is hashed before/after.
  */
 import { createHash } from "node:crypto";
+import { writeFocusOfConversation } from "./conversation-binding.js";
 import { createServer } from "node:http";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -332,8 +333,7 @@ describe("memory read routes", { timeout: 30_000 }, () => {
 
     // bound: the lineage root's binding file, with title/kind from the Work API; per-thread and default agree
     const cid = t.wolf.conversation.id;
-    mkdirSync(join(t.wolf.config.den, "factory", "conversations", cid), { recursive: true });
-    writeFileSync(join(t.wolf.config.den, "factory", "conversations", cid, "active-task.json"), JSON.stringify({ workId: id, domain: "wolfpack", boundAt: "2026-10-26T00:00:00.000Z" }));
+    writeFocusOfConversation(t.wolf.config.den, Number(cid), { itemId: id, workspace: "wolfpack", since: "2026-10-26T00:00:00.000Z" });
     const want = { workId: id, title: "Cache sessions", kind: "task" };
     expect(MemoryStatusSchema.parse(await (await get(t, "/v1/wolves/testwolf/memory")).json()).bound).toEqual(want);
     expect((await t.client.getMemoryStatus!("testwolf", { thread: t.home })).bound).toEqual(want);

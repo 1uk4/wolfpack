@@ -1,4 +1,4 @@
-/** POST /v1/threads/:id/close and /reopen, DELETE /v1/threads/:id: the owner closes, reopens and removes a feature thread; the work item is never touched. */
+/** PATCH /v1/threads/:id {closed}, DELETE /v1/threads/:id: the owner closes, reopens and removes a feature thread; the work item is never touched. */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -50,7 +50,7 @@ async function boot(): Promise<string> {
   return await server.listen();
 }
 const feature = (url: string, workItemId: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) }).then((r) => r.json());
-const act = (url: string, id: string, what: "close" | "reopen") => fetch(`${url}/v1/threads/${encodeURIComponent(id)}/${what}`, { method: "POST", body: "{}" });
+const act = (url: string, id: string, what: "close" | "reopen") => fetch(`${url}/v1/threads/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ closed: what === "close" }) });
 const remove = (url: string, id: string) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}`, { method: "DELETE" });
 const get = (url: string, id: string) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}`);
 const send = (url: string, id: string) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}/submit`, { method: "POST", body: JSON.stringify({ text: "hi" }) });
@@ -62,7 +62,7 @@ describe("close, reopen and remove a feature thread", () => {
     for (let i = 0; i < 2; i++) {
       const r = await act(url, t.id, "close");
       expect(r.status).toBe(200);
-      expect(await r.json()).toEqual({ closed: true, closedReason: "Closed by you" });
+      expect(await r.json()).toMatchObject({ closed: true, closedReason: "Closed by you" });
     }
     expect(await get(url, t.id).then((r) => r.json())).toMatchObject({ closed: true, closedReason: "Closed by you" });
     const refused = await send(url, t.id);
@@ -71,7 +71,7 @@ describe("close, reopen and remove a feature thread", () => {
 
     const re = await act(url, t.id, "reopen");
     expect(re.status).toBe(200);
-    expect(await re.json()).toEqual({ closed: false });
+    expect((await re.json()).closed).toBeUndefined();
     expect((await get(url, t.id).then((r) => r.json())).closed).toBeUndefined();
     expect((await send(url, t.id)).status).not.toBe(409);
   });

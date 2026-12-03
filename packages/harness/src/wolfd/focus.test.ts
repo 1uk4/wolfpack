@@ -1,11 +1,11 @@
-/** POST /v1/threads/:id/bind: a feature thread rebinds to a task of its feature, never to one held elsewhere or on a closed thread. */
+/** /v1/threads/:id/focus: a thread focuses a workspace or an item; it excludes nobody (two threads may focus one item) and writes no binding file. */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readBindingFile } from "@wolfpack/memory";
+import { readFocus } from "@wolfpack/memory";
 import { ScriptedEngine } from "./scripted-engine.js";
 import { WolfServer } from "./server.js";
 
@@ -52,40 +52,49 @@ async function boot(): Promise<{ url: string; den: string }> {
   return { url: await server.listen(), den };
 }
 const feature = (url: string, workItemId: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) }).then((r) => r.json());
-const bind = (url: string, threadId: string, workItemId: string) => fetch(`${url}/v1/threads/${encodeURIComponent(threadId)}/bind`, { method: "POST", body: JSON.stringify({ workItemId }) });
+const bind = (url: string, threadId: string, itemId: string) => fetch(`${url}/v1/threads/${encodeURIComponent(threadId)}/focus`, { method: "PUT", body: JSON.stringify({ itemId }) });
 
-describe("bindThread", () => {
-  it("binds the conversation to a task of the feature (feature id kept, boundItem reported) and back to the feature", async () => {
+const focusOf = (url: string, threadId: string) => fetch(`${url}/v1/threads/${encodeURIComponent(threadId)}/focus`).then((r) => r.json());
+
+describe("thread focus", () => {
+  it("focuses a task of the feature (feature id kept) and back to the feature, and writes no binding file", async () => {
     const { url, den } = await boot();
     const t = await feature(url, "work-wolfpack-feat0001");
     const r = await bind(url, t.id, "work-wolfpack-task0001");
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ threadId: t.id, workItemId: "work-wolfpack-task0001", previousWorkItemId: "work-wolfpack-feat0001" });
-    expect(readBindingFile(den, 101)).toMatchObject({ workId: "work-wolfpack-task0001", domain: "wolfpack", featureId: "work-wolfpack-feat0001" });
-    const detail = await (await fetch(`${url}/v1/threads/${encodeURIComponent(t.id)}`)).json();
-    expect(detail).toMatchObject({ boundWorkItem: "work-wolfpack-feat0001", boundItem: "work-wolfpack-task0001" });
-    // a second task: the previous task is reported; the feature itself clears boundItem
-    expect(await (await bind(url, t.id, "work-wolfpack-task0002")).json()).toMatchObject({ previousWorkItemId: "work-wolfpack-task0001" });
+    expect(await r.json()).toEqual({ workspace: "wolfpack", itemId: "work-wolfpack-task0001" });
+    expect(readFocus(den, t.id)).toMatchObject({ itemId: "work-wolfpack-task0001", workspace: "wolfpack", featureId: "work-wolfpack-feat0001" });
+    expect(existsSync(join(den, "factory", "conversations", "101", "active-task.json"))).toBe(false);
     expect((await bind(url, t.id, "work-wolfpack-feat0001")).status).toBe(200);
-    expect((await (await fetch(`${url}/v1/threads/${encodeURIComponent(t.id)}`)).json()).boundItem).toBeUndefined();
+    expect((await focusOf(url, t.id)).itemId).toBe("work-wolfpack-feat0001");
   });
 
-  it("refuses an item another conversation holds, with a message naming it", async () => {
+  it("lets two threads focus one item; delete clears only its own", async () => {
     const { url } = await boot();
     const a = await feature(url, "work-wolfpack-feat0001");
     expect((await bind(url, a.id, "work-wolfpack-task0001")).status).toBe(200);
-    const home = await bind(url, "w/home", "work-wolfpack-task0001");
-    expect(home.status).toBe(400);
-    const body = await home.json();
-    expect(body.code).toBe("invalid_request");
-    expect(body.message).toMatch(/already bound in conversation 101; release it there first/);
+    expect((await bind(url, "w/home", "work-wolfpack-task0001")).status).toBe(200);
+    expect((await focusOf(url, "w/home")).itemId).toBe("work-wolfpack-task0001");
+    await fetch(`${url}/v1/threads/${encodeURIComponent("w/home")}/focus`, { method: "DELETE" });
+    expect(await focusOf(url, "w/home")).toEqual({ workspace: null, itemId: null });
+    expect((await focusOf(url, a.id)).itemId).toBe("work-wolfpack-task0001");
   });
 
-  it("refuses another feature's task, a workspace, an unknown item and a malformed id", async () => {
+  it("survives a wolfd restart", async () => {
+    const { url, den } = await boot();
+    expect((await bind(url, "w/home", "work-wolfpack-task0002")).status).toBe(200);
+    await server!.close();
+    server = new WolfServer({ name: "w", den, conversation: new ScriptedEngine({ delayMs: 1, id: "900" }) });
+    await server.attach();
+    const again = await server.listen();
+    expect((await focusOf(again, "w/home")).itemId).toBe("work-wolfpack-task0002");
+  });
+
+  it("refuses another feature's task, a workspace item, an unknown item and a malformed id", async () => {
     const { url } = await boot();
     const t = await feature(url, "work-wolfpack-feat0001");
     expect((await (await bind(url, t.id, "work-wolfpack-stray001")).json()).message).toMatch(/not a task of this thread's feature/);
-    expect((await bind(url, "w/home", "work-wolfpack-feat0001")).status).toBe(400); // a feature is a workspace
+    expect((await bind(url, "w/home", "work-wolfpack-feat0001")).status).toBe(400);
     expect((await bind(url, t.id, "work-wolfpack-nope0001")).status).toBe(404);
     expect((await bind(url, t.id, "../x")).status).toBe(400);
   });
@@ -96,6 +105,6 @@ describe("bindThread", () => {
     const r = await bind(url, t.id, "work-wolfpack-task0003");
     expect(r.status).toBe(409);
     expect((await r.json()).code).toBe("thread_closed");
-    expect(readBindingFile(den, 101)?.workId).not.toBe("work-wolfpack-task0003");
+    expect(readFocus(den, t.id)?.itemId).not.toBe("work-wolfpack-task0003");
   });
 });

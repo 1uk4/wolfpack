@@ -211,14 +211,18 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(s.sent[0]!.url).toBe("http://hub/v1/threads/t1?limit=1");
   });
 
-  it("threads.update: settings go to PUT settings, closed:true to POST close, then the summary is read back", async () => {
+  it("threads.update: settings and closed go in one PATCH, the answer is the summary", async () => {
     const sum = { id: "t1", wolf: "ranger", kind: "home", title: "Home", closed: true };
-    const s = seq([200, { tier: "smart", autoShip: false }], [200, { closed: true }], [200, { ...sum, messages: [], busy: false, lastEventId: 0 }]);
-    expect(await make(s).threads.update({ path: { id: "t1" }, body: { tier: "smart", closed: true } })).toEqual(sum);
-    expect(s.sent.map((x) => `${x.method} ${x.url}`)).toEqual([
-      "PUT http://hub/v1/threads/t1/settings", "POST http://hub/v1/threads/t1/close", "GET http://hub/v1/threads/t1?limit=1",
-    ]);
-    expect(JSON.parse(s.sent[0]!.body!)).toEqual({ tier: "smart" });
+    const s = stub(200, { ...sum, settings: { tier: "smart", autoShip: false } });
+    expect(await make(s).threads.update({ path: { id: "t1" }, body: { tier: "smart", closed: true } })).toMatchObject(sum);
+    expect(s.sent.map((x) => `${x.method} ${x.url}`)).toEqual(["PATCH http://hub/v1/threads/t1"]);
+    expect(JSON.parse(s.sent[0]!.body!)).toEqual({ tier: "smart", closed: true });
+  });
+
+  it("threads.setFocus: PUT /focus is served natively (no unavailable answer)", async () => {
+    const s = stub(200, { workspace: "acme", itemId: "work-acme-T1" });
+    expect(await make(s).threads.setFocus({ path: { id: "t1" }, body: { workspace: "acme", itemId: "work-acme-T1" } })).toEqual({ workspace: "acme", itemId: "work-acme-T1" });
+    expect(s.sent.map((x) => `${x.method} ${x.url}`)).toEqual(["PUT http://hub/v1/threads/t1/focus"]);
   });
 
   it("threads.children and the card answer/skip routes answer the v1 shapes", async () => {
@@ -536,14 +540,5 @@ describe("stream cleanup and write headers of a fan-out", () => {
     for await (const _ of mkStream({ fetch: f }).events.stream()) break;
     expect(cancelled).toBe(1);
     expect(signal?.aborted).toBe(true);
-  });
-
-  it("threads.update sends If-Match only on the first write of its fan-out, and no write headers on the read-back GET", async () => {
-    const sum = { id: "t1", wolf: "ranger", kind: "home", title: "Home", closed: true };
-    const s = seq([200, { tier: "smart", autoShip: false }], [200, { closed: true }], [200, { ...sum, messages: [], busy: false, lastEventId: 0 }]);
-    await make(s).threads.update({ path: { id: "t1" }, body: { tier: "smart", closed: true } }, { ifMatch: '"e1"', idempotencyKey: "k1" });
-    expect(s.sent.map((x) => [x.method, x.headers["If-Match"], x.headers["Idempotency-Key"]])).toEqual([
-      ["PUT", '"e1"', undefined], ["POST", undefined, "k1"], ["GET", undefined, undefined],
-    ]);
   });
 });

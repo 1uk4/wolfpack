@@ -14,7 +14,7 @@ import { MemoryEventSchema, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
-import { writeBindingFile } from "./conversation-binding.js";
+import { writeFocusOfConversation } from "./conversation-binding.js";
 import { memoryEventsFor } from "@wolfpack/harness/memory";
 import { memoryActionsFor } from "./memory-actions.js";
 import createMemoryExtension from "./unified.js";
@@ -147,7 +147,7 @@ describe("MemoryEvents on the wolf stream", { timeout: 30_000 }, () => {
 
   it("a bound conversation's observation_captured targets the work item (+ feature)", async () => {
     const t = await startWolf("");
-    writeBindingFile(t.wolf.config.den, 1, { workId: "work-wolfpack-AAAAAAA", domain: "wolfpack", boundAt: new Date().toISOString(), featureId: "work-wolfpack-FFFFFFF" });
+    writeFocusOfConversation(t.wolf.config.den, 1, { itemId: "work-wolfpack-AAAAAAA", workspace: "wolfpack", since: new Date().toISOString(), featureId: "work-wolfpack-FFFFFFF" });
     const { events } = collect(t);
     await new Promise((r) => setTimeout(r, 100));
     await t.submit("hello");
@@ -188,7 +188,7 @@ describe("MemoryEvents on the wolf stream", { timeout: 30_000 }, () => {
       (await (await fetch(`${sb.resolved.workEndpoint}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` }, body: JSON.stringify(body) })).json()) as { id: string };
     const feature = await http({ kind: "feature", domain: "wolfpack", title: "rec feature", assignee: "owner" });
     const task = await http({ kind: "task", domain: "wolfpack", title: "rec task", assignee: "testwolf", successCriteria: "ok", partOf: feature.id });
-    writeBindingFile(t.wolf.config.den, 1, { workId: task.id, domain: "wolfpack", boundAt: new Date().toISOString(), featureId: feature.id });
+    writeFocusOfConversation(t.wolf.config.den, 1, { itemId: task.id, workspace: "wolfpack", since: new Date().toISOString(), featureId: feature.id });
     const { events } = collect(t);
     await new Promise((r) => setTimeout(r, 100));
 

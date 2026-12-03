@@ -5,8 +5,9 @@ import { PackGraphSchema } from "./graph.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "./kb-search.js";
 import {
   AttachmentSchema,
-  BindThreadRequestSchema,
-  BindThreadResponseSchema,
+  PutThreadFocusBodySchema,
+  ThreadFocusSchema,
+  ThreadPatchSchema,
   AnswerCardRequestSchema,
   SaveCardPageBodySchema,
   SubmitCardBodySchema,
@@ -36,11 +37,9 @@ import {
   SubmitAckSchema,
   SubmitRequestSchema,
   ThreadDetailSchema,
-  ThreadSettingsPatchSchema,
   ThreadContextSchema,
   CompactBodySchema,
   CompactAckSchema,
-  CloseThreadResponseSchema,
   RemoveThreadResponseSchema,
   ThreadSettingsResponseSchema,
   ThreadEventSchema,
@@ -102,9 +101,7 @@ export type CreateThreadBody = z.infer<typeof CreateThreadBodySchema>;
 export const AnswerCardBodySchema = AnswerCardRequestSchema.omit({ threadId: true, callId: true });
 export type AnswerCardBody = z.infer<typeof AnswerCardBodySchema>;
 export { SaveCardPageBodySchema, SubmitCardBodySchema, CardNoteBodySchema, BindCardTextBodySchema } from "./schemas.js";
-// --- feature progress: bind ---
-export const BindThreadBodySchema = BindThreadRequestSchema;
-// --- end feature progress ---
+export { PutThreadFocusBodySchema, ThreadPatchSchema } from "./schemas.js";
 export const ListCardsResponseSchema = z.object({ cards: z.array(PendingCardSchema) });
 
 /**
@@ -371,11 +368,11 @@ export const ROUTES = {
    */
   getThreadSettings: { method: "GET", path: "/v1/threads/:id/settings", response: { kind: "json", schema: ThreadSettingsResponseSchema }, status: [200], error: err },
   /**
-   * Change the thread's settings (body: `tier`, `autoShip` and/or `color` (a palette key; null = automatic); the rest is kept). Persisted: survives a wolf restart.
-   * A tier change applies from the next turn (a running turn finishes on its model). Answers the new settings.
-   * 400 `invalid_request` for a bad body or a subagent thread (its model comes from its profile), 404 `not_found` for an unknown thread.
+   * Change the thread: settings (`tier`, `autoShip`, `color` (a palette key; null = automatic)) and/or close (`closed: true`, a feature thread, soft and reversible: read-only history, sends answer `thread_closed`, `closedReason` "Closed by you", idempotent) / reopen (`closed: false`; 409 `thread_graduated` when its work item has graduated or is archived). The rest is kept. Persisted: survives a wolf restart.
+   * A tier change applies from the next turn. Answers the thread summary (with its settings). The work item is never touched.
+   * 400 `invalid_request` for a bad body, a subagent thread (its model comes from its profile) or close/reopen of a non-feature thread, 404 `not_found`.
    */
-  putThreadSettings: { method: "PUT", path: "/v1/threads/:id/settings", body: ThreadSettingsPatchSchema, response: { kind: "json", schema: ThreadSettingsResponseSchema }, status: [200], error: err },
+  patchThread: { method: "PATCH", path: "/v1/threads/:id", body: ThreadPatchSchema, response: { kind: "json", schema: ThreadSummarySchema }, status: [200], error: err },
   /** The thread's context size against its model window, thresholds and compaction history. Works for every thread kind. 404 `not_found`. */
   getThreadContext: { method: "GET", path: "/v1/threads/:id/context", response: { kind: "json", schema: ThreadContextSchema }, status: [200], error: err },
   /**
@@ -384,34 +381,19 @@ export const ROUTES = {
    * (re-read the context route). Body `{instructions?}`. 400 `invalid_request`, 404 `not_found`.
    */
   compactThread: { method: "POST", path: "/v1/threads/:id/compact", body: CompactBodySchema, response: { kind: "json", schema: CompactAckSchema }, status: [200], error: err },
-  /**
-   * Close a feature thread by hand (soft, reversible): read-only history, sends answer `thread_closed`, `closedReason`
-   * is "Closed by you". Idempotent (200 when already closed). The work item is never touched. 400 `invalid_request` for
-   * a non-feature thread, 404 `not_found`.
-   */
-  closeThread: { method: "POST", path: "/v1/threads/:id/close", response: { kind: "json", schema: CloseThreadResponseSchema }, status: [200], error: err },
-  /** Reopen a closed feature thread. 409 `thread_graduated` when its work item has graduated or is archived. 400 non-feature, 404. */
-  reopenThread: { method: "POST", path: "/v1/threads/:id/reopen", response: { kind: "json", schema: CloseThreadResponseSchema }, status: [200], error: err },
   /** Remove a closed feature thread: drops the saved thread and detaches it; the work item is untouched. 409 `thread_open` unless closed. 400 non-feature, 404. */
   removeThread: { method: "DELETE", path: "/v1/threads/:id", response: { kind: "json", schema: RemoveThreadResponseSchema }, status: [200], error: err },
-  // --- feature progress: bind ---
+  // --- thread focus: a workspace plus an optional work item (the only record of what a thread works on) ---
+  /** The thread's focus (`{workspace, itemId}`, both null when it focuses nothing). 404 `not_found`. */
+  getThreadFocus: { method: "GET", path: "/v1/threads/:id/focus", response: { kind: "json", schema: ThreadFocusSchema }, status: [200], error: err },
   /**
-   * Bind the thread's conversation to a work item (task, issue or spike), the way the agent's `task_bind` does: same
-   * binding file, and the agent learns of it from its next prompt. A feature thread accepts the items of its own feature
-   * (or the feature itself). 400 `invalid_request` for an item that cannot be bound (a feature/initiative, archived, another
-   * feature's, malformed) or one another conversation holds (the message names it); 404 `not_found` for an unknown thread or
-   * item; 409 `thread_closed` on a closed (graduated) thread; 409 `memory_unavailable` when the wolf has no den or Work API;
-   * 502 `engine_error` when the Work API cannot be reached.
+   * Focus the thread on a work item (a task, issue or spike, the way the agent's `task_bind` does; the agent learns of it from its next prompt) and/or a workspace. A feature thread accepts the items of its own feature (or the feature itself) and never changes workspace.
+   * Focus excludes nobody: another thread may focus the same item (exclusivity is `PUT /v1/work/:id/hold`). 400 `invalid_request` for an item that cannot be focused (a feature/initiative, archived, another feature's, malformed) or a feature thread's workspace change, 404 `not_found` for an unknown thread or item, 409 `thread_closed` on a closed (graduated) thread, 409 `memory_unavailable` when the wolf has no den or Work API, 502 `engine_error` when the Work API cannot be reached.
    */
-  bindThread: {
-    method: "POST",
-    path: "/v1/threads/:id/bind",
-    body: BindThreadRequestSchema,
-    response: { kind: "json", schema: BindThreadResponseSchema },
-    status: [200],
-    error: err,
-  },
-  // --- end feature progress ---
+  putThreadFocus: { method: "PUT", path: "/v1/threads/:id/focus", body: PutThreadFocusBodySchema, response: { kind: "json", schema: ThreadFocusSchema }, status: [200], error: err },
+  /** Clear the focus (no workspace, no item). Idempotent. */
+  deleteThreadFocus: { method: "DELETE", path: "/v1/threads/:id/focus", response: { kind: "json", schema: ThreadFocusSchema }, status: [200], error: err },
+  // --- end thread focus ---
   /** Cards waiting for the operator across this wolf's threads (the needs-you list). */
   listCards: { method: "GET", path: "/v1/wolves/:name/cards", response: { kind: "json", schema: ListCardsResponseSchema }, status: [200], error: err },
   abort: { method: "POST", path: "/v1/threads/:id/abort", response: { kind: "json", schema: AbortResponseSchema }, status: [200], error: err },

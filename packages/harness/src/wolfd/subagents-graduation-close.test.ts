@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { readBindingFile, writeBindingFile } from "@wolfpack/memory";
+import { readFocusOfConversation, writeFocusOfConversation } from "@wolfpack/memory";
 import type { ServerResponse } from "node:http";
 import { registerGraduationActions, registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../memory/actions.js";
 import { tmpdir } from "node:os";
@@ -318,7 +318,7 @@ describe("an approved hub request closes the feature thread live", () => {
     const a = await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-appr0001" });
     const b = await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-appr0002" });
     const den = w.wolf.config.den;
-    writeBindingFile(den, 4242, { workId: "work-wolfpack-appr0001", domain: "wolfpack", boundAt: new Date().toISOString() });
+    writeFocusOfConversation(den, 4242, { itemId: "work-wolfpack-appr0001", workspace: "wolfpack", since: new Date().toISOString() });
     await vi.waitFor(() => expect(streams.size).toBe(1), { timeout: 5000 });
 
     // reassign approved for A: nothing closes. Then graduate approved for B: once B is closed, A's earlier event has been handled too.
@@ -327,12 +327,12 @@ describe("an approved hub request closes the feature thread live", () => {
     await vi.waitFor(async () => expect((await w.client.getThread(b.id)).closed).toBe(true), { timeout: 5000 });
     expect((await w.client.getThread(b.id)).closedReason).toBe(GRADUATED);
     expect((await w.client.getThread(a.id)).closed).toBeFalsy();
-    expect(readBindingFile(den, 4242)?.workId).toBe("work-wolfpack-appr0001");
+    expect(readFocusOfConversation(den, 4242)?.itemId).toBe("work-wolfpack-appr0001");
 
     push(decided("r3", "work-wolfpack-appr0001", "archive", 3));
     await vi.waitFor(async () => expect((await w.client.getThread(a.id)).closed).toBe(true), { timeout: 5000 });
     expect((await w.client.getThread(a.id)).closedReason).toBe(GRADUATED);
-    expect(readBindingFile(den, 4242)).toBeNull();
+    expect(readFocusOfConversation(den, 4242)).toBeNull();
   });
 
   it("tells the memory extension once per approval (replays ignored), and a throwing hook doesn't stop the close", async () => {

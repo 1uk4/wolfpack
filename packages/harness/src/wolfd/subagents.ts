@@ -34,7 +34,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, loadAgent, parseCommaList, type AgentDefinition, type AgentIsolation, type DiscoverOptions } from "@wolfpack/agents";
 import { TIERS, isTier } from "@wolfpack/engine";
-import { readBindingFile } from "@wolfpack/memory";
+import { readFocus } from "@wolfpack/memory";
 import { WriterGuard, abandonChild, dependenciesLine, installDependencies, wantsInstall, gitOk, mergeChild, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, repoOf, resolveWorkspacesRoot, workspaceConflict, featureBranch, type InstallResult, type RepoInfo, type Workspace } from "@wolfpack/workspaces";
 import type { Card, LedgerEntry, LedgerKind, LedgerParty, SubagentState, SubmitAck, ThreadEvent, ThreadSummary } from "@wolfpack/protocol";
 import { runDir } from "@wolfpack/protocol/runtime-home";
@@ -1918,7 +1918,7 @@ ${text}`;
 
   private boundTask(parent: ThreadRuntime): string | undefined {
     try {
-      return readBindingFile(this.port.den, Number(parent.conv.id))?.workId;
+      return readFocus(this.port.den, parent.summary.id)?.itemId;
     } catch {
       return undefined;
     }

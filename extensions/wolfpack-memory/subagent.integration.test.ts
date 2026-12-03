@@ -16,7 +16,7 @@ import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../..
 import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
-import { readBindingFile } from "./conversation-binding.js";
+import { readFocusOfConversation } from "./conversation-binding.js";
 
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), `feat-${p}-`));
 let tw: TestWolf | undefined;
@@ -156,9 +156,9 @@ describe("subagents", () => {
     const calls = (await tw.client.getThread(child.id)).messages.flatMap((m) => m.tools ?? []);
     expect(calls.find((t) => t.name === "task_bind")?.result).toContain("don't bind");
     const childCid = Number(JSON.parse(readFileSync(join(den, "wolfd", "subagents.json"), "utf8")).children[0].conversationId);
-    expect(readBindingFile(den, childCid)).toBeNull();
-    expect(readBindingFile(den, cid)).toMatchObject({ workId: featureId });
-    expect(readBindingFile(den, 1)).toBeNull();
+    expect(readFocusOfConversation(den, childCid)).toBeNull();
+    expect(readFocusOfConversation(den, cid)).toMatchObject({ itemId: featureId });
+    expect(readFocusOfConversation(den, 1)).toBeNull();
     expect(await conversationReaderFor(den)!.classify(childCid)).toMatchObject({ kind: "task" });
 
     // the parent takes the result in a turn of its own, then the feature thread's talk is observed; the child's is not
@@ -221,7 +221,7 @@ describe("subagent memory (memory.subagentMemory on)", () => {
     expect(obs.length).toBeGreaterThan(0);
     for (const o of obs) expect(o).toMatchObject({ work: featureId });
     const childCid = Number(JSON.parse(readFileSync(join(den, "wolfd", "subagents.json"), "utf8")).children[0].conversationId);
-    expect(readBindingFile(den, childCid)).toBeNull();
+    expect(readFocusOfConversation(den, childCid)).toBeNull();
   }, 30_000);
 
   it("observes nothing with the flag off", async () => {

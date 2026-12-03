@@ -10,9 +10,10 @@ import {
   parseThreadEvent,
   parseWolfEvent,
   parseHubEvent,
-  type BindThreadResponse,
+  type PutThreadFocusBody,
+  type ThreadFocus,
+  type ThreadPatch,
   type ThreadContext,
-  type ThreadSettingsPatch,
   type ThreadSettingsResponse,
   type PromptView,
   type ListPromptsResponse,
@@ -271,10 +272,6 @@ export class HttpConsoleClient implements ConsoleClient {
     return (await this.json("getThreadSettings", { id: threadId }, ROUTES.getThreadSettings.response.schema, undefined, threadId)) as ThreadSettingsResponse;
   }
 
-  async putThreadSettings(threadId: string, patch: ThreadSettingsPatch): Promise<ThreadSettingsResponse> {
-    return (await this.json("putThreadSettings", { id: threadId }, ROUTES.putThreadSettings.response.schema, patch, threadId)) as ThreadSettingsResponse;
-  }
-
   async getThreadContext(threadId: string): Promise<ThreadContext> {
     return (await this.json("getThreadContext", { id: threadId }, ROUTES.getThreadContext.response.schema, undefined, threadId)) as ThreadContext;
   }
@@ -283,23 +280,28 @@ export class HttpConsoleClient implements ConsoleClient {
     await this.json("compactThread", { id: threadId }, ROUTES.compactThread.response.schema, instructions ? { instructions } : {}, threadId);
   }
 
-  async closeThread(threadId: string): Promise<{ closed: boolean; closedReason?: string }> {
-    return (await this.json("closeThread", { id: threadId }, ROUTES.closeThread.response.schema, {}, threadId)) as { closed: boolean; closedReason?: string };
-  }
-
-  async reopenThread(threadId: string): Promise<{ closed: boolean; closedReason?: string }> {
-    return (await this.json("reopenThread", { id: threadId }, ROUTES.reopenThread.response.schema, {}, threadId)) as { closed: boolean; closedReason?: string };
-  }
-
   async removeThread(threadId: string): Promise<void> {
     await this.json("removeThread", { id: threadId }, ROUTES.removeThread.response.schema, undefined, threadId);
   }
 
-  // --- feature progress: bind ---
-  async bindThread(threadId: string, workItemId: string): Promise<BindThreadResponse> {
-    return (await this.json("bindThread", { id: threadId }, ROUTES.bindThread.response.schema, { workItemId }, threadId)) as BindThreadResponse;
+  /** Change the thread: settings and/or close (`closed: true`) / reopen (`closed: false`) in one call: `PATCH /v1/threads/:id`. Answers the thread summary. */
+  async patchThread(threadId: string, patch: ThreadPatch): Promise<ThreadSummary> {
+    return (await this.json("patchThread", { id: threadId }, ROUTES.patchThread.response.schema, patch, threadId)) as ThreadSummary;
   }
-  // --- end feature progress ---
+
+  // --- thread focus ---
+  async getThreadFocus(threadId: string): Promise<ThreadFocus> {
+    return (await this.json("getThreadFocus", { id: threadId }, ROUTES.getThreadFocus.response.schema, undefined, threadId)) as ThreadFocus;
+  }
+
+  async setThreadFocus(threadId: string, focus: PutThreadFocusBody): Promise<ThreadFocus> {
+    return (await this.json("putThreadFocus", { id: threadId }, ROUTES.putThreadFocus.response.schema, focus, threadId)) as ThreadFocus;
+  }
+
+  async clearThreadFocus(threadId: string): Promise<ThreadFocus> {
+    return (await this.json("deleteThreadFocus", { id: threadId }, ROUTES.deleteThreadFocus.response.schema, undefined, threadId)) as ThreadFocus;
+  }
+  // --- end thread focus ---
 
   async listCards(wolf: string): Promise<PendingCard[]> {
     const r = await this.json("listCards", { name: wolf }, ROUTES.listCards.response.schema, undefined, wolf);

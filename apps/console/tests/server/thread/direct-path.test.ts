@@ -147,7 +147,7 @@ describe("direct path to the local workerd", () => {
 		await assert.rejects(s.client.revealWolfSetting!("alpha", "env", "KEY"), isRetryableUnavailable);
 		await assert.rejects(s.client.putPrompt!("alpha", "orchestrator-rules", "text", "etag"), isRetryableUnavailable);
 		await assert.rejects(s.client.resetPrompt!("alpha", "orchestrator-rules", "etag"), isRetryableUnavailable);
-		await assert.rejects(s.client.putThreadSettings!("alpha/home", { tier: "fast" }), isRetryableUnavailable);
+		await assert.rejects(s.client.patchThread!("alpha/home", { tier: "fast" }), isRetryableUnavailable);
 		assert.deepEqual(s.workerd.direct.filter((p) => p !== "/direct/v1/wolves"), []);
 	});
 

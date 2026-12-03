@@ -9,7 +9,7 @@
  */
 import { defineExtension, defineTool, type ToolExecutionApi } from "@earendil-works/pi-durable";
 import { OBJECT_TOOL_PARAMS, PinParamsSchema, objectToolJsonSchema, parseObjectData, pinToolJsonSchema, type ObjectToolName } from "@wolfpack/protocol";
-import { readBindingFile } from "@wolfpack/memory";
+import { readFocusOfConversation } from "@wolfpack/memory";
 import { conversationReaderFor } from "./conversation-reader.js";
 
 const DESCRIPTIONS: Record<ObjectToolName, string> = {
@@ -155,7 +155,7 @@ export function createObjectsExtension(den: string, frames?: FrameOptions) {
           const p = pinFromCall(PIN_TOOL, args);
           if (!p) return { output: [{ type: "text" as const, text: "Invalid arguments." }], isError: true };
           if (p.objectId === TASK_PIN_ID) {
-            if (!readBindingFile(den, Number(api.conversationId))?.workId) {
+            if (!readFocusOfConversation(den, Number(api.conversationId))?.itemId) {
               return { output: [{ type: "text" as const, text: "No task is bound to this thread, so there is no task chip to pin or unpin." }], isError: true };
             }
             return { output: [{ type: "text" as const, text: `${p.pinned ? "Pinned" : "Unpinned"} "task".` }] };

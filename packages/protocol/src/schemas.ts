@@ -462,6 +462,13 @@ export const ThreadSettingsPatchSchema = ThreadSettingsSchema.omit({ color: true
   .extend({ color: ThreadColorSchema.nullable().optional() })
   .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.color !== undefined, { message: "tier, autoShip or color is required" });
 export type ThreadSettingsPatch = z.infer<typeof ThreadSettingsPatchSchema>;
+
+/** `PATCH /v1/threads/:id`: settings plus close (`closed: true`) or reopen (`closed: false`); the rest is kept. */
+export const ThreadPatchSchema = ThreadSettingsSchema.omit({ color: true })
+  .partial()
+  .extend({ color: ThreadColorSchema.nullable().optional(), closed: z.boolean().optional() })
+  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.color !== undefined || p.closed !== undefined, { message: "tier, autoShip, color or closed is required" });
+export type ThreadPatch = z.infer<typeof ThreadPatchSchema>;
 // ---- /composer controls ---------------------------------------------------------------------------------------------
 
 export const ThreadSummarySchema = z.object({
@@ -1873,19 +1880,15 @@ export const SubmitAckSchema = z.object({
 });
 export type SubmitAck = z.infer<typeof SubmitAckSchema>;
 
-// --- feature progress: bind a thread to a work item ---
-/** Bind the thread's conversation to a work item (a task, issue or spike). Wire: the thread id rides the path. */
-export const BindThreadRequestSchema = z.object({ workItemId: z.string().min(1) });
-export type BindThreadRequest = z.infer<typeof BindThreadRequestSchema>;
-export const BindThreadResponseSchema = z.object({
-  threadId: z.string(),
-  /** The item the conversation is bound to now. */
-  workItemId: z.string(),
-  /** What it was bound to before, when that was another item. */
-  previousWorkItemId: z.string().optional(),
-});
-export type BindThreadResponse = z.infer<typeof BindThreadResponseSchema>;
-// --- end feature progress ---
+// --- thread focus (F13 task 4): a workspace plus an optional work item ---
+/** What a thread works on. `null` fields: no focus. Same shape as the v1 SDK catalogue (`GET /v1/threads/:id/focus`). */
+export const ThreadFocusSchema = z.object({ workspace: z.string().nullable(), itemId: z.string().nullable() });
+export type ThreadFocus = z.infer<typeof ThreadFocusSchema>;
+/** Set the focus: a workspace, an item (its workspace is then the item's), or both. At least one. */
+export const PutThreadFocusBodySchema = z.object({ workspace: z.string().min(1).optional(), itemId: z.string().min(1).optional() })
+  .refine((b) => b.workspace !== undefined || b.itemId !== undefined, { message: "workspace or itemId is required" });
+export type PutThreadFocusBody = z.infer<typeof PutThreadFocusBodySchema>;
+// --- end thread focus ---
 
 /**
  * Answer a pending card. The answer is a submission: the card's tool call is resolved with it and the next turn starts

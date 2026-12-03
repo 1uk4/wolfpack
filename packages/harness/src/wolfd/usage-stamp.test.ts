@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import { writeBindingFile } from "@wolfpack/memory";
+import { writeFocusOfConversation } from "@wolfpack/memory";
 import { convThreadsFile, createConvThreadMap, type UsageEvent } from "@wolfpack/usage";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createWolfStamper } from "./usage-stamp.js";
@@ -17,7 +17,7 @@ const row = (ts: string, session: string): UsageEvent => ({
   ts, wolf: "howler", source: "durable", session, use: "main", provider: "anthropic", billing: "api",
   model: "m", input: 1, output: 1, cacheRead: 0, cacheWrite: 0, costSource: "unknown",
 });
-const bind = (cid: number, workId: string) => writeBindingFile(den, cid, { workId, domain: "wolfpack", boundAt: "2026-12-01T09:00:00Z" });
+const bind = (cid: number, itemId: string) => writeFocusOfConversation(den, cid, { itemId, workspace: "wolfpack", since: "2026-12-01T09:00:00Z" });
 
 describe("wolfd usage stamper", () => {
   it("stamps a turn's rows with the item bound at its boundary, even if the thread is rebound before the ingest", () => {

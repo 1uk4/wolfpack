@@ -1,12 +1,10 @@
 /**
  * Feature threads on disk: the thread registry (`<den>/wolfd/threads.json`, so wolfd re-attaches them after a restart)
- * and the binding of a feature thread's conversation to its feature. The binding is the memory extension's own file
- * (`<den>/factory/conversations/<cid>/active-task.json`, same shape as its bindToFeature: workId = featureId), written
- * here because the thread is created by the server, not by a model's task_bind.
+ * and the focus of a feature thread (its feature), written here because the thread is created by the server, not by a model's task_bind.
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { findHolder, writeBindingFile } from "@wolfpack/memory";
+import { writeFocus } from "@wolfpack/memory";
 import { DEFAULT_THREAD_SETTINGS, ThreadSettingsSchema, ThreadColorSchema, type ThreadSettings } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
 import { fetchWorkItem } from "./memory-read.js";
@@ -160,19 +158,14 @@ export function removeThread(den: string, id: string, onError?: (e: unknown) => 
   writeThreads(den, loadThreads(den, onError).filter((t) => t.id !== id));
 }
 
-/** Bind a conversation to a feature the way the memory extension's bindToFeature does (workId = featureId). */
-export function bindFeature(den: string, conversationId: string, b: { workId: string; domain: string }): void {
-  writeBindingFile(den, Number(conversationId), { workId: b.workId, domain: b.domain, boundAt: new Date().toISOString(), featureId: b.workId });
+/** Focus a feature thread on its feature (workspace = the feature's domain, itemId = featureId). */
+export function focusFeature(den: string, threadId: string, b: { workId: string; domain: string }): void {
+  writeFocus(den, threadId, { workspace: b.domain, itemId: b.workId, featureId: b.workId, since: new Date().toISOString() });
 }
 
-/** Release a conversation's binding (rollback, or a stale holder's takeover). */
-export function unbindConversation(den: string, conversationId: number): void {
-  writeBindingFile(den, conversationId, null);
-}
-
-/** Another conversation on this den that is bound to `workId`, or undefined. */
-export function findBindingHolder(den: string, workId: string, exceptRoot?: number): number | undefined {
-  return findHolder(den, workId, exceptRoot);
+/** Clear a thread's focus (a rollback). */
+export function unfocusThread(den: string, threadId: string): void {
+  writeFocus(den, threadId, null);
 }
 
 /** The feature's title and domain: from the Work API when configured, else from the id (`work-<domain>-<hash>`). */

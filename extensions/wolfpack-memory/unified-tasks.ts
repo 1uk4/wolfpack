@@ -61,10 +61,11 @@ import {
   GRADUATION_RULES,
   completeLine,
   unboundCompleteNotice,
-  unbindCompleted,
-  peekUnboundNotice,
-  clearUnboundNotice,
-  writeUnboundNotice,
+  unfocusCompleted,
+  peekEndedNotice,
+  clearEndedNotice,
+  writeEndedNotice,
+  threadOfConversation,
   HttpWorkRecordStore,
   distillTaskToFeature,
   sweepPendingDistills,
@@ -74,14 +75,10 @@ import {
 } from "@wolfpack/memory";
 import {
   type BindingScope,
-  bindingFile,
-  findHolder,
-  heldMessage,
-  migrateLegacyBinding,
-  readBindingFile,
+  readFocusOfConversation,
   readConversationBinding,
   resolveBindingRoot,
-  writeBindingFile,
+  writeFocusOfConversation,
 } from "./conversation-binding.js";
 import { HttpConsoleClient } from "@wolfpack/client";
 import { WolfIdSchema } from "@wolfpack/kb/client";
@@ -169,17 +166,17 @@ export function forgetCompletions(wolfDen: string, ids: string[]): void {
 async function readStoredFull(scope: BindingScope): Promise<{ binding: ActiveBinding | null; root: number; readOnly: boolean }> {
   const { binding, root, readOnly } = await readConversationBinding(scope);
   if (!binding) return { binding: null, root, readOnly };
-  const title = await completionChecks.get(scope.wolfDen)?.check(binding.workId);
+  const title = await completionChecks.get(scope.wolfDen)?.check(binding.itemId);
   if (title !== null && title !== undefined) {
     // A task conversation only sees its owner's binding: it can't clear it, but it must not act on a completed item.
-    if (!readOnly && readBindingFile(scope.wolfDen, root)?.workId === binding.workId) {
-      writeBindingFile(scope.wolfDen, root, null);
-      writeUnboundNotice(scope.wolfDen, root, { workId: binding.workId, title, at: new Date().toISOString() });
+    if (!readOnly && readFocusOfConversation(scope.wolfDen, root)?.itemId === binding.itemId) {
+      writeFocusOfConversation(scope.wolfDen, root, null);
+      writeEndedNotice(scope.wolfDen, threadOfConversation(scope.wolfDen, root), { workId: binding.itemId, title, at: new Date().toISOString() });
     }
     return { binding: null, root, readOnly };
   }
   return {
-    binding: { taskId: binding.workId, domain: binding.domain, boundAt: binding.boundAt, ...(binding.featureId ? { featureId: binding.featureId } : {}) },
+    binding: { taskId: binding.itemId, domain: binding.workspace, boundAt: binding.since, ...(binding.featureId ? { featureId: binding.featureId } : {}) },
     root,
     readOnly,
   };
@@ -196,20 +193,17 @@ export async function readBoundTask(scope: BindingScope): Promise<{ taskId: stri
 }
 
 /**
- * Bind this conversation's lineage. Returns an error text (read-only conversation, or the item is held by another
- * lineage on this wolf), or null when written.
+ * Focus this conversation's thread on an item. Returns an error text (read-only conversation), or null when written.
+ * Focus excludes nobody: another thread may focus the same item (the hold, taken by task_claim, is the only exclusivity).
  */
 async function writeBinding(scope: BindingScope, taskId: string, domain: string, featureId?: string): Promise<string | null> {
   if (isSubagent()) return SUBAGENT_NO_BIND;
   const { root, readOnly } = await resolveBindingRoot(scope);
   if (readOnly) return TASK_CONV_NO_BIND;
-  migrateLegacyBinding(scope.wolfDen, root);
-  const holder = findHolder(scope.wolfDen, taskId, root);
-  if (holder !== undefined) return `${taskId} is ${heldMessage(holder)}.`;
-  writeBindingFile(scope.wolfDen, root, {
-    workId: taskId,
-    domain,
-    boundAt: new Date().toISOString(),
+  writeFocusOfConversation(scope.wolfDen, root, {
+    itemId: taskId,
+    workspace: domain,
+    since: new Date().toISOString(),
     ...(featureId ? { featureId } : {}),
   });
   return null;
@@ -220,8 +214,8 @@ async function clearBinding(scope: BindingScope): Promise<boolean> {
   if (isSubagent()) return false;
   const { root, readOnly } = await resolveBindingRoot(scope);
   if (readOnly) return false;
-  if (existsSync(bindingFile(scope.wolfDen, root))) writeBindingFile(scope.wolfDen, root, null);
-  clearUnboundNotice(scope.wolfDen, root); // a deliberate unbind supersedes a pending "your item is complete"
+  writeFocusOfConversation(scope.wolfDen, root, null);
+  clearEndedNotice(scope.wolfDen, threadOfConversation(scope.wolfDen, root)); // a deliberate unbind supersedes a pending "your item is complete"
   return true;
 }
 
@@ -939,7 +933,7 @@ export default function createTasksExtension(
     forgetCompletion(id);
     try {
       const { root } = await resolveBindingRoot(ctx);
-      unbindCompleted(wolfDen, { workIds: [id], title, id, exceptRoot: root });
+      unfocusCompleted(wolfDen, { workIds: [id], title, id, exceptThread: threadOfConversation(wolfDen, root) });
       return "";
     } catch (err) {
       return `\nShipped, but unbinding the other conversations bound to it failed: ${err instanceof Error ? err.message : err}`;
@@ -1030,7 +1024,7 @@ export default function createTasksExtension(
 
             // The shipped task is complete: say it plainly when this conversation is no longer bound to it.
             const after = await readConversationBinding(ctx);
-            if (!after.readOnly && after.binding?.workId !== binding.taskId) result.splice(1, 0, completeLine(shippedItem.title, binding.taskId));
+            if (!after.readOnly && after.binding?.itemId !== binding.taskId) result.splice(1, 0, completeLine(shippedItem.title, binding.taskId));
 
             if (lastOfFeature) result.splice(1, 0, featureCompleteLine(lastOfFeature));
 
@@ -1116,9 +1110,9 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           const { binding, root, readOnly } = await readStoredFull({ wolfDen, conversationId: sc.conversationId ?? 1, conversation: sc.conversation });
           if (!binding?.taskId) {
             // Unbound because its item completed: say so once.
-            const notice = readOnly ? null : peekUnboundNotice(wolfDen, root);
+            const notice = readOnly ? null : peekEndedNotice(wolfDen, threadOfConversation(wolfDen, root));
             const text = `## Active Task\n\n${notice ? `${unboundCompleteNotice(notice.title)}\n\n` : ""}${UNBOUND_CONTEXT}\nUse \`task_query\` to see available work.`;
-            if (notice && !peek) clearUnboundNotice(wolfDen, root); // shown once: removed only now that the text exists
+            if (notice && !peek) clearEndedNotice(wolfDen, threadOfConversation(wolfDen, root)); // shown once: removed only now that the text exists
             return text;
           }
 

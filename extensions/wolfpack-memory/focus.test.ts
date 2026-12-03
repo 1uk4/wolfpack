@@ -21,6 +21,15 @@ describe("resolveFocus", () => {
     expect(await resolveFocus(none, "7", local, from)).toEqual({ taskId: "work-demo-LOCAL01", domain: "demo" });
   });
 
+  it("falls back for an unreachable hub (timeout, network failure) but surfaces an auth or malformed-answer error", async () => {
+    for (const err of [new V1ClientError("timeout", "slow"), new TypeError("fetch failed"), new V1ClientError("server_error", "bad gateway", undefined, undefined, 502)]) {
+      expect(await resolveFocus(src(async () => { throw err; }), "7", local, from)).toEqual({ taskId: "work-demo-LOCAL01", domain: "demo" });
+    }
+    for (const err of [new V1ClientError("unauthenticated", "no", undefined, undefined, 401), new V1ClientError("forbidden", "no", undefined, undefined, 403), new V1ClientError("bad_response", "not a focus")]) {
+      await expect(resolveFocus(src(async () => { throw err; }), "7", local, from)).rejects.toBe(err);
+    }
+  });
+
   it("the real SDK client answers unavailable for focus today, so the local binding stands", async () => {
     const real = new WorkClient("http://127.0.0.1:1", "tok", 500, undefined, "alpha").focusSource();
     expect(await resolveFocus(real, "7", local, from)).toEqual({ taskId: "work-demo-LOCAL01", domain: "demo" });

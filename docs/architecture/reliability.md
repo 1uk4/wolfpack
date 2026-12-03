@@ -38,8 +38,8 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 
 - **Stale `If-Match`.** F1c: 412 `precondition_failed`. Hub: 409 `conflict` with `details.etag` until F18, because the memory package's Record compaction retries on 409 today.
 - **Revision start.** F1c: a non-negative integer. Hub: items without the frontmatter key read as 1.
-- **Outbox item.** F1c: `OutboxItemSchema` (strict union, `seq`, v1 paths such as `/v1/work/:id`). workerd keeps the local `outbox-item.ts`: its on-disk files carry `order` from the file name, legacy hub paths (`/contributions`, `/work/...`), `wolf`, `idempotencyKey`, `queuedAt` and replay bookkeeping, so the swap needs an on-disk migration and a path move to `/v1`; it waits for F12.
-- **Conflict card.** F1c: `ConflictCardSchema` (revisions, `queued`, `current`, `machine`). Hub: approval kind `conflict` with `ConflictPayloadSchema` (`packages/protocol/src/work-approvals.ts`: etag strings, `mine`, and the `scope` and `hash` bookkeeping); approve is reapply, reject is discard. Stored approvals would need a migration; it waits for F7.
+- **Outbox item.** Resolved by F12 (decision 0032): the F1c item plus sidecar fields; work writes go to /v1/work since F7-3 (decision 0066).
+- **Conflict card.** Resolved by F7-3 (decision 0066): the stored payload wraps the F1c `ConflictCard`; stored old cards migrate on load.
 
 ## Idempotency store
 

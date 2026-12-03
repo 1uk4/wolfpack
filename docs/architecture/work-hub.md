@@ -20,4 +20,6 @@ F7-1 this page. F7-2 one `/v1/work` with revision, ETag and an atomic batch. F7-
 
 **F7-2 (`/v1/work` on the hub).** `PATCH /v1/work` (batch, 1..50 ops, all or nothing), `GET /v1/work/:id`, `PATCH /v1/work/:id` (one field), `POST /v1/work/:id/record`. Every write carries `Idempotency-Key` dedupe and answers an `ETag` `"<epoch>.<revision>"`; a stale `If-Match` is 409 until F18. Batches are validated in an in-memory fold and appended once, no scratch directory. Decision 0065 records the deviations.
 
+**F7-3 (conflict card on replay).** A replayed stale write (worker token, `Wolfpack-Replay: 1`, key, stale `If-Match`) on single PATCH, batch PATCH or `POST /v1/work/:id/record` files one F1c card per queued write (a batch: one card for its first failing op) and applies nothing; approve reapplies, reject discards, a resend gets the pending 409 until then. `work-conflict.ts` `fileStaleWrite` is shared with the legacy proxy and is what the F7-5 hold routes call. Stored legacy cards migrate on load. The workerd outbox now sends work writes to `/v1/work` as stored. Decision 0066.
+
 (Later tasks fill in below.)

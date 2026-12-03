@@ -15,7 +15,7 @@ afterEach(async () => {
   while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
 });
 
-type Card = { id: string; kind: string; workId: string; status: string; conflict?: { theirs: { etag: string }; mine: { body: unknown; ifMatch: string } } };
+type Card = { id: string; kind: string; workId: string; status: string; conflict?: { currentEtag: string; queuedIfMatch: string; card: { queued: { body: unknown } } } };
 
 async function rig(before?: (dataDir: string) => void) {
   const dataDir = mkdtempSync(join(tmpdir(), "hubd-conflict-"));
@@ -57,7 +57,7 @@ describe("replay conflict card", () => {
     expect(again.details.requestId).toBe(body.details.requestId);
     const cards = await r.cards();
     expect(cards).toHaveLength(1);
-    expect(cards[0]).toMatchObject({ id: body.details.requestId, kind: "conflict", workId: r.id, conflict: { theirs: { etag: body.details.etag }, mine: { body: { note: "mine-note" }, ifMatch: r.staleEtag } } });
+    expect(cards[0]).toMatchObject({ id: body.details.requestId, kind: "conflict", workId: r.id, conflict: { currentEtag: body.details.etag, queuedIfMatch: r.staleEtag, card: { queued: { body: { note: "mine-note" } } } } });
     expect(await r.mine()).toBe(0);
   });
 

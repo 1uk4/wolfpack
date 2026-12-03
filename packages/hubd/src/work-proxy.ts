@@ -34,7 +34,8 @@ import { REPLAY_HEADER, type ConflictPayload, CreateWorkRequestSchema, ifNoneMat
 import type { AuthIdentity } from "./auth.js";
 import { HubError } from "./errors.js";
 import { cachedWorkState } from "./work-state.js";
-import { assertIfMatch, etagOfItem, ifMatchOf } from "./work-reads.js";
+import { fileStaleWrite } from "./work-conflict.js";
+import { etagOfItem, ifMatchOf } from "./work-reads.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, idempotencyKeyOf, legacyScopeOf, requestHash, type WorkIdempotency } from "./work-idempotency.js";
 import { createItem, graduateItem, mapWorkError, applyPatchOps, normalisePatch, applyOps, type WorkOp, WORK_STORE_PERMISSION_DENIED, PARENT_CLOSED, WORK_STORE_READ_ONLY, RECORD_CLOSED, LOG_FULL } from "./work-writes.js";
 
@@ -243,29 +244,12 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       const actor = actorOf();
       // The item, the gate and the handoff lookup run INSIDE the write queue: a reassignment that lands between check and write is seen.
       return await once(actor, 200, raw, (ctx) => {
-        const { scope, hash } = ctx;
-        try {
-          assertIfMatch(d.roots, id, ifMatch);
-        } catch (e) {
-          // A REPLAYED write (an outbox resend: key + Wolfpack-Replay) with a stale If-Match never overwrites and is not dropped: the owner decides.
-          // A live write keeps the plain 409. TODO(F18): the stale If-Match becomes 412 then; the card flow is unchanged.
-          // Only a worker token's outbox replays: a console/owner live write that sets the header gets the plain 409.
-          const replay = worker && req.headers[REPLAY_HEADER.toLowerCase()] === "1";
-          if (!(e instanceof HubError) || e.code !== "conflict" || !replay || !scope || !hash || !ifMatch || !d.fileConflict) throw e;
-          const cur = loadWorkState(d.roots).get(id as never);
-          if (!cur) throw e;
-          const { etag, revision } = etagOfItem(d.roots, cur as never);
-          const { log: _log, ...slim } = cur as unknown as Record<string, unknown>;
-          const card = d.fileConflict(id, { theirs: { etag, revision, item: slim, body: resolveWorkItem(d.roots, String(cur.domain), id)?.body ?? null }, mine: { method, path: url.pathname, body: raw, ifMatch }, idempotencyKey: rawKey!, scope, hash }, actor.id);
-          // A pending card found by scope belongs to the FIRST body: the same key with another body is the same 422 as the stored path.
-          if (card.conflict?.hash && card.conflict.hash !== hash) {
-            ctx.unstored = { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
-            return null;
-          }
-          // The key's answer is the owner's decision. NOTE: keys expire after 7 days (KEEP_MS); a replay after that is a fresh request and files a fresh card.
-          ctx.unstored = { status: 409, body: { error: `work item ${id} changed since this write was queued; the owner has been asked which version to keep`, code: "conflict", details: { etag, requestId: card.id, status: "pending" } } };
-          return null;
-        }
+        // A REPLAYED write (an outbox resend: key + Wolfpack-Replay) with a stale If-Match never overwrites and is not dropped: the owner decides.
+        // Only a worker token's outbox replays: a console/owner live write that sets the header gets the plain 409.
+        // The key's answer is the owner's decision. NOTE: keys expire after 7 days (KEEP_MS); a replay after that is a fresh request and files a fresh card.
+        const replay = worker && req.headers[REPLAY_HEADER.toLowerCase()] === "1";
+        const mismatch = { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
+        if (fileStaleWrite({ roots: d.roots, replay, fileConflict: d.fileConflict, actorId: actor.id, key: rawKey, ifMatch }, ctx, id, { method: method as "PATCH", path: url.pathname, body: raw, outboxType: "work" }, mismatch, ifMatch)) return null;
         const state = loadWorkState(d.roots);
         const item = state.get(id as never);
         if (!item) throw new HubError("not_found", `Work item not found: ${id}`);

@@ -76,6 +76,8 @@ import {
 import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
+import { REPLAY_HEADER, type ConflictPayload } from "@wolfpack/protocol";
+import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { IssueTokenRequestSchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { createEventBus } from "./events.js";
 import { createPresenceEvents } from "./presence-events.js";
@@ -497,7 +499,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
    * FIRST answer (before If-Match is checked, so a resend after a lost ack is not a false 409); the same key with another body is 422. Only a
    * success is stored. Scope is the acting identity, as for the legacy proxy, so keys survive an export/import.
    */
-  const keyedWrite = (req: IncomingMessage, pathname: string, actor: Actor, status: number, raw: unknown, fn: () => unknown): Promise<{ status: number; body: unknown }> => {
+  const keyedWrite = (req: IncomingMessage, pathname: string, actor: Actor, status: number, raw: unknown, fn: (ctx: ConflictCtx) => unknown): Promise<{ status: number; body: unknown }> => {
     const rawKey = idempotencyKeyOf(req.headers["idempotency-key"]);
     const key = rawKey ? JSON.stringify([actor.kind, actor.id, rawKey]) : undefined;
     const hash = key ? requestHash(req.method ?? "", pathname, raw) : undefined;
@@ -506,13 +508,25 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const seen = key ? workIdempotency.get(key) ?? (legacy ? workIdempotency.get(legacy) : undefined) : undefined;
       if (seen && seen.hash && seen.hash !== hash) return { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
       if (seen) return { status: seen.status, body: seen.body };
-      const body = fn();
+      const ctx: ConflictCtx = { scope: key, hash };
+      const body = fn(ctx);
+      if (ctx.unstored) return ctx.unstored; // a pending conflict card: returned, not stored
       if (key) workIdempotency.add(key, { status, body, hash });
       return { status, body };
     }) as Promise<{ status: number; body: unknown }>;
   };
   let registry: ReturnType<typeof createRegistry>;
   const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, onRecordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
+  /** The hub files a conflict card (and tells the console) for a replayed stale write; one per idempotency scope. */
+  const mismatchAnswer = { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
+  /** What `fileStaleWrite` needs for a /v1/work write: a replay is an outbox resend (Wolfpack-Replay) by a worker token; a live write keeps the plain 409. */
+  const filingFor = (req: IncomingMessage, actor: Actor, worker: boolean) => ({ roots, replay: worker && req.headers[REPLAY_HEADER.toLowerCase()] === "1", fileConflict: fileConflictCard, actorId: actor.id, key: idempotencyKeyOf(req.headers["idempotency-key"]) });
+  const fileConflictCard = (wid: string, c: ConflictPayload, wolf: string) => {
+    const had = approvals.list({ status: "pending" }).some((r) => r.conflict?.scope === c.scope);
+    const r = approvals.fileConflict(wid, c, { wolf });
+    if (!had) bus.emit({ type: "work-request-changed", requestId: r.id, itemId: r.workId, kind: r.kind, status: "pending" });
+    return r;
+  };
   try {
     registry = createRegistry({
       dataDir: opts.dataDir,
@@ -920,7 +934,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         const id = authenticate(req);
         if (!id) throw new HubError("unauthorized", "missing or invalid token");
         return handleWorkProxy(
-          { roots, wolves: () => registry.list("wolves") as never, rolesOf: (w) => registry.rolesOf(w), gatesOf: async (ws) => (await readWorkspaceShape(opts.dataDir, ws).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates, readBody, writeWork, wolfActor: (a, n) => wolfActorFor(a, n), idempotency: workIdempotency, recordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), fileConflict: (wid, c, wolf) => { const had = approvals.list({ status: "pending" }).some((r) => r.conflict?.scope === c.scope); const r = approvals.fileConflict(wid, c, { wolf }); if (!had) bus.emit({ type: "work-request-changed", requestId: r.id, itemId: r.workId, kind: r.kind, status: "pending" }); return r; } },
+          { roots, wolves: () => registry.list("wolves") as never, rolesOf: (w) => registry.rolesOf(w), gatesOf: async (ws) => (await readWorkspaceShape(opts.dataDir, ws).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates, readBody, writeWork, wolfActor: (a, n) => wolfActorFor(a, n), idempotency: workIdempotency, recordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), fileConflict: fileConflictCard },
           req, res, url, id, writeActor(req),
         );
       }
@@ -1225,18 +1239,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             return { id, ifMatch: if_match, ops: normalisePatch(fields as never) };
           });
           if (entries.some((e) => e.ops.some(isOwnerOnlyOp))) actor = writeActor(req, { ownerOnly: true });
-          const out = await keyedWrite(req, url.pathname, actor, 200, raw, () => {
-            // Validate every op's target and If-Match first (nothing is applied until all hold). F7-3 hook: a stale one files a conflict card here
-            // instead of only failing; F18 turns the 409 into 412 precondition_failed.
-            entries.forEach((e, index) => {
+          const out = await keyedWrite(req, url.pathname, actor, 200, raw, (ctx) => {
+            // Validate every op's target and If-Match first (nothing is applied until all hold). On a replay the first stale op files ONE conflict card
+            // (that op alone as a single PATCH of its item) and the whole batch applies nothing; live, it is a plain 409 naming the op (F18: 412).
+            const filing = filingFor(req, actor, identity?.kind === "worker");
+            for (const [index, e] of entries.entries()) {
               if (!loadWorkState(roots).get(e.id as never)) throw new HubError("not_found", `work item ${e.id} not found (op ${index})`, { index: String(index), id: e.id });
-              try {
-                assertIfMatch(roots, e.id, e.ifMatch);
-              } catch (err) {
-                if (err instanceof HubError && err.code === "conflict") throw new HubError("conflict", `${err.message} (op ${index}); no op was applied`, { ...(err.details ?? {}), index: String(index), id: e.id });
-                throw err;
-              }
-            });
+              const { id: _id, if_match: _im, ...fields } = body.ops[index]!;
+              if (fileStaleWrite(filing, ctx, e.id, { method: "PATCH", path: `/v1/work/${e.id}`, body: fields, outboxType: "work" }, mismatchAnswer, e.ifMatch, index)) return null;
+            }
             applyBatch(roots, entries.map((e) => ({ id: e.id, ops: e.ops })));
             return { results: entries.map((e) => ({ id: e.id, etag: workEtag(roots, e.id)! })) };
           });
@@ -1248,8 +1259,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const raw = await readBody(req);
           const body = parseBody(RecordAppendBodySchema, raw);
           const ops = normalisePatch({ op: "recordAppend", lines: body.lines, group: body.group } as never);
-          const out = await keyedWrite(req, url.pathname, actor, 200, raw, () => {
-            assertIfMatch(roots, params.id, ifMatchOf(req.headers["if-match"]));
+          const ifMatchRaw = ifMatchOf(req.headers["if-match"]);
+          const out = await keyedWrite(req, url.pathname, actor, 200, raw, (ctx) => {
+            if (fileStaleWrite(filingFor(req, actor, identity?.kind === "worker"), ctx, params.id, { method: "POST", path: url.pathname, body, outboxType: "record" }, mismatchAnswer, ifMatchRaw)) return null;
             const recordAdded = { count: 0 };
             applyOps(roots, params.id, ops, {}, { recordAdded });
             if (recordAdded.count > 0) bus.workAppended([{ type: "work.record", id: params.id }]);
@@ -1266,8 +1278,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const ops = normalisePatch(isBatch ? parseBody(PatchWorkBatchSchema, raw) : parseBody(SinglePatchWorkOpSchema, raw));
           if (ops.some(isOwnerOnlyOp)) actor = writeActor(req, { ownerOnly: true });
           const ifMatch = ifMatchOf(req.headers["if-match"]);
-          const out = await keyedWrite(req, url.pathname, actor, 200, raw, () => {
-            assertIfMatch(roots, params.id, ifMatch); // F7-3 hook: a stale If-Match files a conflict card here instead of only failing
+          const out = await keyedWrite(req, url.pathname, actor, 200, raw, (ctx) => {
+            if (fileStaleWrite(filingFor(req, actor, identity?.kind === "worker"), ctx, params.id, { method: "PATCH", path: url.pathname, body: raw, outboxType: "work" }, mismatchAnswer, ifMatch)) return null;
             const item = applyOps(roots, params.id, ops);
             return { item, etag: workEtag(roots, params.id) };
           });

@@ -980,7 +980,7 @@ export function parseWolfEvent(input: unknown): ParsedWolfEvent {
 /**
  * Hub-scoped pack events (`GET /v1/events`). `id` is minted by the hub (monotonic, positive) and is the SSE id (prefixed with the
  * hub's boot id on the wire: `<boot>:<id>`). `work.changed` fires per hub ledger event; `kb.changed` per KB commit (entry ids);
- * `wolf.presence` when a wolf registers/leaves (defined here; nothing emits it yet). `resync`: the cursor is too old, refetch.
+ * `resync`: the cursor is too old, refetch.
  */
 const hubBase = z.object({ id: EventIdSchema, at: IsoSchema });
 /** `domain`: the item's domain when the hub could fold it (absent for a deleted item). */
@@ -1159,16 +1159,13 @@ export const KbActivityResponseSchema = z.object({
     .optional(),
 });
 export type KbActivityResponse = z.infer<typeof KbActivityResponseSchema>;
-export const HubWolfPresenceEventSchema = hubBase.extend({ type: z.literal("wolf.presence"), wolf: z.string(), state: z.enum(["online", "offline"]), host: z.string().optional() });
 /**
  * The cursor cannot be replayed (too old, another hub boot, ahead of the hub) or the hub missed a ledger append: refetch.
  * Not a sequenced event: its `id` is the hub's CURRENT sequence (0 on a hub that has emitted nothing), so a client that stores
  * it as Last-Event-ID resumes with exactly the events after it.
  */
 export const HubResyncEventSchema = hubBase.extend({ type: z.literal("resync"), id: z.number().int().nonnegative() });
-/** A machine, wolf or console went online/offline, or a machine's wolves or focus changed (F5-5; F5-8 finalises the payload). Refetch GET /v1/presence. */
-export const HubPresenceChangedEventSchema = hubBase.extend({ type: z.literal("presence.changed"), machine: z.string() });
-export const HubEventSchema = z.discriminatedUnion("type", [HubWorkChangedEventSchema, HubWorkRequestChangedEventSchema, HubWorkGraduatedEventSchema, HubKbChangedEventSchema, HubSweepStartedEventSchema, HubSweepItemEventSchema, HubSweepProgressEventSchema, HubSweepFinishedEventSchema, HubWolfPresenceEventSchema, HubPresenceChangedEventSchema, HubResyncEventSchema]);
+export const HubEventSchema = z.discriminatedUnion("type", [HubWorkChangedEventSchema, HubWorkRequestChangedEventSchema, HubWorkGraduatedEventSchema, HubKbChangedEventSchema, HubSweepStartedEventSchema, HubSweepItemEventSchema, HubSweepProgressEventSchema, HubSweepFinishedEventSchema, HubResyncEventSchema]);
 export type HubEvent = z.infer<typeof HubEventSchema>;
 const HUB_EVENT_TYPES: ReadonlySet<string> = new Set(HubEventSchema.options.map((o) => o.shape.type.value));
 export type ParsedHubEvent = { kind: "event"; event: HubEvent } | { kind: "unknown" } | { kind: "invalid"; error: z.ZodError };

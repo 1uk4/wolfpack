@@ -127,7 +127,7 @@ describe("hubd presence", () => {
     const seen = await events();
     clock += 91_000;
     await until(() => seen().length > 0, "presence.changed on expiry"); // only the sweep timer ran: nothing read the store
-    expect(seen()[0]).toContain('"machine":"acme"');
+    expect(seen()[0]).toContain(`"subject":"acme"`);
     expect((await get("/v1/machines/acme")).machine.link).toBe("offline");
     expect((await get("/v1/wolves/alpha")).wolf.state).toBe("offline");
   });

@@ -50,6 +50,8 @@ export interface RegistryOptions {
   pack?: { id: string; name: string; owner: string };
   /** The hub's published token-signing key (public half). Every pack write keeps it: a write that drops it gets it back, one that names another key is 400 (decision 0005). Undefined: no key yet, nothing pinned. */
   signing?: () => { alg: "ed25519"; publicKey: string; kid: string } | undefined;
+  /** Called once per pack write that changed the pack (registry writes, pack routes, the signing publish, the startup seed or import), after the write landed. Never throws into the write. `previous` is null for a first revision. */
+  onWrite?: (e: { revision: number; previous: number | null }) => void;
   /** Log sink (seed applied, domains.yaml regeneration failures). Default console. */
   log?: (m: string) => void;
   /** @internal TEST-ONLY seam: replaces the atomic domains.yaml write (failure injection). */
@@ -248,6 +250,13 @@ export function createRegistry(opts: RegistryOptions): Registry {
     if (p.signing && (p.signing.publicKey !== pin.publicKey || p.signing.kid !== pin.kid)) throw new HubError("invalid_request", "signing is the hub key and cannot be changed through the pack");
     return { ...p, signing: pin };
   };
+  const wrote = (revision: number, previous: number | null) => {
+    try {
+      opts.onWrite?.({ revision, previous });
+    } catch {
+      /* an observer never breaks a registry write */
+    }
+  };
   const file = registryFile(opts.dataDir);
   const log = opts.log ?? ((m: string) => console.log(m));
   const writeYaml = opts.writeDomainsYaml ?? atomicWrite;
@@ -336,6 +345,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
   // The in-memory registry is a CACHE of pack.yaml. Its write path (mutate, mutatePack) replaces it from the file it just wrote, so reads never
   // poll the disk. Another writer of pack.yaml is outside the contract (decision 0004): restart hubd after a hand edit.
   // One queue for every registry write; a failed write does not poison the next. The first queue entry is the startup import / seed.
+  let importedPack = false;
   let tail: Promise<unknown> = (async () => {
     if (startup === "none") return;
     try {
@@ -343,17 +353,20 @@ export function createRegistry(opts: RegistryOptions): Registry {
         const r = await importRegistryToPack(opts.dataDir, { packId: identity.id, name: identity.name, owner: identity.owner });
         if (r.status === "imported") {
           log(`hubd: imported registry.json into pack.yaml (pack "${identity.id}", owner "${identity.owner}"; ${r.machines} machines, ${r.wolves} wolves, ${r.workspaces} workspaces)`);
+          importedPack = true;
           for (const [w, h] of Object.entries(r.danglingHosts)) log(`hubd: import: wolf ${JSON.stringify(w)} named host ${JSON.stringify(h)}, which is not a registered host; imported with a bare machine entry for it`);
         }
       } else {
         const written = await writePack(opts.dataDir, pinSigning(applyToPack(undefined, reg, identity)), { expectRevision: 0 });
         log(`hubd: registry seeded (${reg.domains.length} domains, ${reg.wolves.length} wolves) into ${packFile(opts.dataDir)} (revision ${written.revision})`);
+        wrote(written.revision, null);
       }
       writeCwd(cwd);
       curPack = await readPack(opts.dataDir);
       if (curPack) {
         reg = packToRegistry(curPack, cwd);
         regenNow(curPack);
+        if (importedPack) wrote(curPack.revision, null);
       }
     } catch (e) {
       packError = (e as Error).message;
@@ -391,7 +404,9 @@ export function createRegistry(opts: RegistryOptions): Registry {
           if (e instanceof HubError && e.code === "invalid_request" && /pack\.yaml (is not valid YAML|invalid)/.test(e.message)) throw new HubError("engine_error", `pack.yaml is not usable (${e.message}); fix pack.yaml by hand and restart hubd`);
           throw e;
         }
+        const before = curPack?.revision ?? null;
         curPack = written;
+        wrote(written.revision, before);
         // The machine-local sidecar follows the pack write; a failure is logged like a domains.yaml failure and retried on the next write.
         const nextCwd = cwdOf(draft);
         try {
@@ -469,6 +484,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
       if (!next) return { pack: disk, out, changed: false }; // nothing to change: no write, no revision
       const written = await writePack(opts.dataDir, pinSigning(next), { expectRevision: disk.revision });
       curPack = written;
+      wrote(written.revision, disk.revision);
       reg = packToRegistry(written, cwd);
       regenNow(written);
       notify();

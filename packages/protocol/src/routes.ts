@@ -698,7 +698,7 @@ export const ROUTES = {
   hubPairPage: { scope: "hub", public: true, method: "GET", path: "/pair", response: { kind: "bytes" }, status: [200], error: err },
   /**
    * SSE (hubd): pack events, `id: <boot>:<seq>` + `data: <HubEvent json>`. `work.changed {itemId, event}` for every hub ledger
-   * write (event = ledger event type), `kb.changed {entryIds}`, `wolf.presence`. Live from connect; `Last-Event-ID` / `?from=`
+   * write (event = ledger event type), `kb.changed {entryIds}`; typed v1 envelope frames (`pack.revision`, `machine.online`, `machine.offline`, `wolf.state-changed`, `presence.changed`) carry `{id,type,at,actor,data}`. Live from connect; `Last-Event-ID` / `?from=`
    * replays from a bounded buffer, or answers `resync` when the cursor is older than the buffer (or from another hub boot).
    * Keepalive comments; never ends with `[DONE]`.
    */

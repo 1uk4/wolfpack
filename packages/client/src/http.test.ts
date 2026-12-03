@@ -335,7 +335,7 @@ describe("HttpConsoleClient watchHubEvents", () => {
       const req = new Request(input as string, init);
       seen.push({ url: req.url, cursor: req.headers.get("last-event-id"), key: req.headers.get("authorization") });
       if (seen.length === 1) return sse(`id: b:0\ndata: {"type":"resync","id":0,"at":"2026-10-29T00:00:00.000Z"}\n\nid: b:1\ndata: {"type":"kb.changed","id":1,"at":"2026-10-29T00:00:00.000Z","entryIds":["e"]}\n\n`);
-      return sse(`id: b:2\ndata: {"type":"future.thing","id":2,"at":"x"}\n\nid: b:3\ndata: {"type":"wolf.presence","id":3,"at":"2026-10-29T00:00:00.000Z","wolf":"w","state":"online","host":"h"}\n\n`);
+      return sse(`id: b:2\ndata: {"type":"future.thing","id":2,"at":"x"}\n\nid: b:3\ndata: {"type":"work.changed","id":3,"at":"2026-10-29T00:00:00.000Z","itemId":"i","event":"work.updated"}\n\n`);
     };
     const c = new HttpConsoleClient({ baseUrl: "http://wolf.invalid", hub: { baseUrl: "http://hub.invalid", token: "sekret" }, fetch: f, retryDelayMs: 1 });
     const got: string[] = [];
@@ -343,7 +343,7 @@ describe("HttpConsoleClient watchHubEvents", () => {
       got.push(ev.type);
       if (got.length === 3) ctl.abort();
     }
-    expect(got).toEqual(["resync", "kb.changed", "wolf.presence"]); // the unknown type is skipped
+    expect(got).toEqual(["resync", "kb.changed", "work.changed"]); // the unknown type is skipped
     expect(seen[0]).toEqual({ url: "http://hub.invalid/v1/events", cursor: null, key: "Bearer sekret" });
     expect(seen[1].cursor).toBe("b:1");
   });

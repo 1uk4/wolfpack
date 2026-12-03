@@ -169,7 +169,7 @@ runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind
    On the Mac, within 10 minutes: `workerd pair http://<tailnet-ip>:3150 <code>` (writes `~/.wolfpack/workerd/hub.json`, mode 0600; plain http is accepted inside Tailscale only; workerd prints a warning).
 4. Start workerd on the Mac as usual. `runWorkerd` reads `hub.json` at startup (`packages/workerd/src/run.ts:61-71`, called from `bin/workerd.ts`) and opens the link.
 5. Online check (there is no GET for presence):
-   - `curl -sN -m 20 -H "$A" $H/v1/events` shows `wolf.presence` with state `online` for `<wolf>`;
+   - `curl -sN -m 20 -H "$A" $H/v1/events` shows a `wolf.state-changed` frame (`data: {wolf: "<wolf>", machineId, state: "online"}`) when the Mac links up; for a Mac that is already linked, read `GET /v1/wolves/<wolf>` (its `state`);
    - `journalctl -u hubd --since "5 min ago"` has no `rejected wolves` / `not registered` lines for `<mac-host>`; workerd on the Mac logs `hub link: online (host <mac-host>)`, and `ss -tnp state established '( sport = :<HUBD_PORT> )'` on the hub host (the `HUBD_PORT` you set; 3150 on my-hub) lists the Mac's connection.
 
 ## 5b. Pair a phone or laptop, revoke a device (P2)

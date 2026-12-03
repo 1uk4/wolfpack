@@ -6,6 +6,7 @@
  * identity comes from the token; nothing else (no API key, no actor header) is accepted. A worker token acts as its host and may act
  * for any active wolf the registry places on that host (see wolfActorFor).
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeConsoleUrl, pairPageHtml } from "./pair-page.js";
@@ -33,6 +34,7 @@ import {
   PROTOCOL_VERSION_HEADER,
   matchRoute,
   type Actor,
+  type EventActor,
   type ErrorCode,
   type ErrorEnvelope,
 } from "@wolfpack/protocol";
@@ -70,6 +72,7 @@ import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
 import { IssueTokenRequestSchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { createEventBus } from "./events.js";
+import { createPresenceEvents } from "./presence-events.js";
 import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
 import { createActivityStats } from "./activity/stats.js";
@@ -353,7 +356,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const DIGEST_REFRESH_DELAY_MS = 5000;
   let digestRefreshTimer: ReturnType<typeof setTimeout> | undefined;
   // The one presence store (F5-5): link reports, console PUTs and the machine/wolf liveness all read it. `bus` is created below; onChange only runs after startup.
-  const presenceStore: Presence = createPresence(opts.now, (machine) => bus.emitPresenceChanged(machine));
+  let onPresenceChange: () => void = () => {};
+  const presenceStore: Presence = createPresence(opts.now, () => onPresenceChange());
+  /** Who caused the current request's pack write (set once the token is verified); no store = the hub itself (startup, timers). */
+  const writerActor = new AsyncLocalStorage<{ actor?: EventActor }>(); // one holder per request (run), filled once the token is verified
   const presenceTimer = setInterval(() => presenceStore.sweep(), opts.presenceSweepMs ?? 5000);
   presenceTimer.unref();
   const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
@@ -455,6 +461,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       dataDir: opts.dataDir,
       seed: opts.registrySeed,
       pack: { id: packId, name: packId, owner: OWNER },
+      onWrite: (e) => bus.emitV1("pack.revision", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }),
       signing: () => {
         const k = loadOrCreateSigningKey(opts.dataDir);
         return { alg: "ed25519" as const, publicKey: k.publicKeyPem, kid: k.kid };
@@ -466,6 +473,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     writerLock.release();
     throw e;
   }
+  onPresenceChange = createPresenceEvents(presenceStore, bus);
   const liveState = createLiveState(presenceStore); // the only liveness the machine and wolf routes read
   const packRoutes = createPackRoutes(registry, opts.dataDir, liveState);
   await registry.idle(); // the one-shot registry.json import / seed into pack.yaml, and the generated domains.yaml, are done before serving
@@ -579,7 +587,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         TOKEN_INFO.set(actor, { tokenId: rec.id, ...(rec.hostId ? { hostId: rec.hostId } : {}), scope });
         known.add(rec.id);
         tokens.touch(rec.id);
-        return { tokenId: rec.id, kind: rec.kind, ...(rec.hostId ? { hostId: rec.hostId } : {}), owner: rec.owner, scope, ...(verified.gate ? { gate: true } : {}) };
+        return { tokenId: rec.id, kind: rec.kind, ...(rec.hostId ? { hostId: rec.hostId } : {}), owner: rec.owner, scope, ...(rec.scope ? { explicitScope: true } : {}), ...(verified.gate ? { gate: true } : {}) };
       }
       return null;
     }
@@ -854,6 +862,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         if (!id) throw new HubError("unauthorized", "missing or invalid bearer token");
         tokenId = id.tokenId;
         identity = id;
+        const holder = writerActor.getStore();
+        if (holder) holder.actor = { kind: id.scope.kind, id: id.scope.kind === "wolf" ? id.scope.wolf : id.scope.kind === "machine" ? id.scope.machine : (id.tokenId ?? id.owner) };
         let wolfId: string | undefined;
         if (id.kind === "worker") {
           // The wolf the TOKEN resolves to (X-Wolf is only a hint, validated against the host's active wolves); never the raw header.
@@ -1257,10 +1267,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // filter frames per domain with domainsOf(identity).
           const wantsActivity = url.searchParams.get("activity") === "1" && !!identity && (identity.kind === "console" || identity.kind === "browser");
           // Query filters (400 before the stream opens) and the token's event scope: worker = wolf; console/browser = device (its row
-          // equals owner's); no identity (auth off) = owner; any other kind = deny (null scope: only `resync`). The identity carries no
-          // machine kind yet, and the machine scope has no presence row (awaiting owner review). A repeated ?types= uses the first value.
+          // equals owner's); no identity (auth off) = owner; any other kind = deny (null scope: only `resync`). A worker token with an explicit machine:<id> scope = machine;
+          // every other worker token (explicit wolf:<name>@<machine>, or a legacy host token) = wolf until F18. A repeated ?types= uses the first value.
           const filter = parseBody(EventsQuerySchema, Object.fromEntries(["types", "workspace"].filter((k) => url.searchParams.has(k)).map((k) => [k, url.searchParams.get(k)!])));
-          const scope: EventScope | null = !identity ? { kind: "owner" } : identity.kind === "worker" ? { kind: "wolf" } : identity.kind === "console" || identity.kind === "browser" ? { kind: "device" } : null;
+          const scope: EventScope | null = !identity ? { kind: "owner" } : identity.kind === "worker" ? { kind: identity.explicitScope && identity.scope.kind === "machine" ? "machine" : "wolf" } : identity.kind === "console" || identity.kind === "browser" ? { kind: "device" } : null;
           bus.attach(res, cursor, wantsActivity ? { pack: packOf(identity!), bus: activityBus } : undefined, { filter, scope });
           if (tokenId) {
             // Revoked between auth and attach, or later (the watcher): close this stream.
@@ -1365,7 +1375,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     }
 
     server = createServer((req, res) => {
-      derive.run(req.headers, () => dispatch(req, res)).catch((e: unknown) => {
+      derive.run(req.headers, () => writerActor.run({}, () => dispatch(req, res))).catch((e: unknown) => {
         if (!(e instanceof HubError)) console.error(`hubd: ${req.method} ${req.url} failed:`, e); // detail stays server-side
         const err = e instanceof HubError ? e : new HubError("engine_error", "internal hub error");
         const env: ErrorEnvelope = { code: err.code, message: err.message, retryable: retryable(err.code), ...(err.details ? { details: err.details } : {}) };

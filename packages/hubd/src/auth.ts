@@ -24,6 +24,8 @@ export interface AuthIdentity {
   owner: string;
   /** What the token may do (owner, device, wolf:<name>@<machine>, machine:<id>). Derived from the record: see parsedScopeOf. */
   scope: ParsedTokenScope;
+  /** The token record names its scope itself (wolf:<name>@<machine>, machine:<id>, owner, device); false for legacy tokens whose scope is derived from kind and host. */
+  explicitScope?: boolean;
   /** True for a short-lived device token an owner upgraded for gate actions (see requireGate). */
   gate?: boolean;
 }

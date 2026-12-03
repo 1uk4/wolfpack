@@ -37,8 +37,15 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 ## As built: presence (F5-5)
 
 - `packages/hubd/src/presence.ts` is the one store: link state, each machine's last link report (`entries`, `wolves[]` with thread focus) and console heartbeats. `live-state.ts` (`machineLink`, `wolfState`) is a view over it, so `/v1/machines`, `/v1/wolves` and `/v1/presence` agree.
-- `GET /v1/presence` returns `{machines, wolves, consoles, hub}`. `PUT /v1/presence/consoles/:id` is a console heartbeat. `presence.changed {machine}` goes out on SSE when a row changes.
+- `GET /v1/presence` returns `{machines, wolves, consoles, hub}`. `PUT /v1/presence/consoles/:id` is a console heartbeat. Changes go out on SSE as the typed events below.
 - TTL: machines 90 s, consoles 45 s; workerd reports every 30 s, on welcome, on wolf add/remove and about 1 s after a wolfd changes state (it probes each wolfd's `/healthz`). An expired machine stays listed `offline` with its last wolves and focus for 7 days.
 - No inventory route exists. See [decision 0006](decisions/0006-presence-routes.md).
+
+## As built: pack, machine, presence and wolf events (F5-8)
+
+- Five typed v1 events, all pack-wide (no workspace), actor `system` except `pack.revision` (the writer): `pack.revision {revision, previous}`, `machine.online {machineId}`, `machine.offline {machineId, lastSeenAt}`, `wolf.state-changed {wolf, machineId, state}`, `presence.changed {subject, kind: device|machine|wolf, online, focus}`. Payloads live in `packages/protocol/src/v1/events.ts`; `emitV1` validates before minting and drops an invalid one (logged).
+- `pack.revision` fires once per pack write that changed the pack (registry `onWrite` hook: pack routes, registry writes, the signing publish, startup seed or import); never for a no-op or a refused write.
+- `machine.*`, `wolf.state-changed` and `presence.changed` are diffs of the presence store (`presence-events.ts`), so a repeated report emits nothing. Wolf state is online or offline only; `unknown` is in the schema but not emitted yet. Consoles are `presence.changed` subjects of kind `device`.
+- Scope: a worker token with an explicit `machine:<id>` scope reads the stream as the `machine` scope; every other worker token (explicit `wolf:<name>@<machine>` or a legacy host token) stays `wolf` until F18. The machine row has no `work` group and no `presence` group. That is accepted: nothing consumes approvals with an explicit machine token yet (workerd uses legacy tokens until F12).
 
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.

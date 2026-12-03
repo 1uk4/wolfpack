@@ -53,7 +53,7 @@ export function collectionEtag(page: PageOf<unknown>): string {
  */
 export function ifNoneMatchHits(header: string | undefined, etag: string): boolean {
   if (header === undefined) return false;
-  const strip = (t: string) => t.trim().replace(/^W\//, "");
+  const strip = (t: string) => t.trim().replace(/^W\//, "").replace(/^"(.*)"$/, "$1"); // quoted or not: the old proxy took a bare tag too
   const want = strip(etag);
   return header.split(",").some((t) => {
     const s = strip(t);

@@ -502,6 +502,17 @@ export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?:
 }
 
 /** Tests only: memoised items are shared, so freeze them to make a mutating caller throw. */
+/** Callers get their own mutable copy of each item (shallow, arrays copied): the memo holds the shared originals and is never handed out. */
+function copyState(state: Map<WorkId, WorkItem>): Map<WorkId, WorkItem> {
+  const out = new Map<WorkId, WorkItem>();
+  for (const [id, item] of state) {
+    const c: Record<string, unknown> = { ...item };
+    for (const k of Object.keys(c)) if (Array.isArray(c[k])) c[k] = [...(c[k] as unknown[])];
+    out.set(id, c as unknown as WorkItem);
+  }
+  return out;
+}
+
 function freezeItem(item: WorkItem): void {
   for (const v of Object.values(item)) if (Array.isArray(v)) Object.freeze(v);
   Object.freeze(item);
@@ -517,9 +528,9 @@ export function loadWorkState(roots: KbRoots): Map<WorkId, WorkItem> {
   // Several reads between two appends (a batch of ops each re-reading the state) share one fold; the Map is a copy, the items are shared and read-only.
   if (open) {
     const memo = txFolds.get(open);
-    if (memo && entry && memo.base === entry.events && memo.n === open.events.length) return new Map(memo.state);
-    if (open.events.length === 0 && entry?.folded) return new Map(entry.folded);
-  } else if (entry?.folded) return new Map(entry.folded);
+    if (memo && entry && memo.base === entry.events && memo.n === open.events.length) return copyState(memo.state);
+    if (open.events.length === 0 && entry?.folded) return copyState(entry.folded);
+  } else if (entry?.folded) return copyState(entry.folded);
   foldCount++;
   const state = foldWork(events);
   if (process.env.NODE_ENV === "test") for (const item of state.values()) freezeItem(item);
@@ -529,5 +540,5 @@ export function loadWorkState(roots: KbRoots): Map<WorkId, WorkItem> {
       if (open.events.length === 0) entry.folded = state;
     }
   } else if (entry) entry.folded = state;
-  return new Map(state);
+  return copyState(state);
 }

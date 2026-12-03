@@ -312,7 +312,8 @@ async function startConfigured(
     void (opts.legacyUsageCleanup ?? (async () => {}))().catch(() => {});
     // Finished turns feed the usage ledger (nothing else does since wolfd replaced the pi launcher).
     // Rows are stamped with machine/workspace/item as of the turn boundary (ADR 0018), not as of the ingest.
-    const stamper = createWolfStamper({ den: config.den, workspace: cwd, env });
+    const stamper = createWolfStamper({ den: config.den, workspace: cwd, env, home: { wolf: config.identity.name, cid: String(conversation.id) } });
+    stamper.syncThreads();
     // Legacy readers for backfill: <wolvesRoot>/local/<wolf> is the wolf's home, mirrors of VPS hosts sit next to local.
     const backfill = opts.usageBackfill === undefined ? backfillSourceFor(config.file) : opts.usageBackfill || undefined;
     const ingester = createUsageIngester({

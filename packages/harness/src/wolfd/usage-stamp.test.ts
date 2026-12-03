@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import { writeBindingFile } from "@wolfpack/memory";
-import type { UsageEvent } from "@wolfpack/usage";
+import { convThreadsFile, createConvThreadMap, type UsageEvent } from "@wolfpack/usage";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createWolfStamper } from "./usage-stamp.js";
 
@@ -28,6 +28,13 @@ describe("wolfd usage stamper", () => {
     bind(3, "work-wolfpack-BBBBBBB"); // rebound before the debounced ingest runs
     t = "2026-12-01T10:09:00Z";
     expect(s.registry.apply(row("2026-12-01T10:00:05Z", "conv-3"))).toMatchObject({ machine: "mac-1", workspace: "/w/home", item: "work-wolfpack-AAAAAAA" });
+  });
+
+  it("stamps new rows with the thread id and records the conversation -> thread pair for old rows", () => {
+    const s = createWolfStamper({ den, workspace: "/w/home", home: { wolf: "howler", cid: "1" }, env: { WOLFPACK_MACHINE_ID: "mac-1" }, now: () => new Date("2026-12-01T10:00:10Z") });
+    s.turnEnd("1");
+    expect(s.registry.apply(row("2026-12-01T10:00:05Z", "conv-1")).thread).toBe("howler/home");
+    expect(createConvThreadMap({ file: convThreadsFile(den) }).resolve("conv-1")).toBe("howler/home");
   });
 
   it("leaves the item off for an unbound thread", () => {

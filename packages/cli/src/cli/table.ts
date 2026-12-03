@@ -132,7 +132,8 @@ export const COMMANDS: Command[] = [
     args: [{ name: "wolf-or-subcommand" }, { name: "wolf" }],
     flags: [
       { name: "since", type: "string", summary: "7d | 30d | 24h | YYYY-MM-DD | all" },
-      { name: "by", type: "string", summary: "wolf | model | billing | source | use | day" },
+      { name: "by", type: "string", summary: "wolf | model | billing | source | use | day | thread" },
+      { name: "thread", type: "string", summary: "only rows of this thread id (<wolf>/<kind>-<item>)" },
     ],
     run: async ({ ctx, args, flags }) => {
       if (args[0] === "hub") {
@@ -140,7 +141,7 @@ export const COMMANDS: Command[] = [
         await usageHubCmd((await realDeps(ctx)).client, args[1], { since: s(flags.since), by: s(flags.by), json: ctx.json || b(flags.json) });
         return;
       }
-      await (await import("../commands/usage.js")).usageCmd(args[0], { since: s(flags.since), by: s(flags.by), json: b(flags.json) });
+      await (await import("../commands/usage.js")).usageCmd(args[0], { since: s(flags.since), by: s(flags.by), thread: s(flags.thread), json: b(flags.json) });
     },
   },
   {

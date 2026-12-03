@@ -4,7 +4,7 @@
  */
 import type { UsageEvent } from "./usage-log.js";
 
-export const GROUP_BYS = ["wolf", "model", "billing", "source", "use", "day"] as const;
+export const GROUP_BYS = ["wolf", "model", "billing", "source", "use", "day", "thread"] as const;
 export type GroupBy = (typeof GROUP_BYS)[number];
 
 export function isGroupBy(v: unknown): v is GroupBy {
@@ -76,6 +76,8 @@ function keyOf(e: UsageEvent, by: GroupBy): string {
       return e.use;
     case "day":
       return localDay(e.ts);
+    case "thread":
+      return e.thread ?? "(none)";
   }
 }
 
@@ -114,12 +116,14 @@ function add(row: UsageRow, e: UsageEvent): void {
 export interface Filter {
   since?: Date;
   wolf?: string;
+  /** Only rows of this thread id. */
+  thread?: string;
 }
 
 /** Keep events at/after `since` and for `wolf`. */
 export function filterEvents(events: UsageEvent[], f: Filter): UsageEvent[] {
   const since = f.since?.getTime();
-  return events.filter((e) => (since === undefined || Date.parse(e.ts) >= since) && (!f.wolf || e.wolf === f.wolf));
+  return events.filter((e) => (since === undefined || Date.parse(e.ts) >= since) && (!f.wolf || e.wolf === f.wolf) && (!f.thread || e.thread === f.thread));
 }
 
 /** Group events. Rows sort by total tokens, descending — except days, which run oldest first. */

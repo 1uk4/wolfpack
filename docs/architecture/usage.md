@@ -87,7 +87,7 @@ The event type `usage.budget-warning` (soft or hard budget at 80% and 100% of a 
 
 ## Not yet
 
-- `thread` is never set. It waits on F13; F10-11 resolves old rows from `conv-<id>` at read time.
+- Hub grouping by `thread`: local-ledger reads only (ADR 0039). Rows are stamped with `thread` at the turn boundary, and old `conv-<id>` rows resolve through wolfd's persisted map at read time (`wolfpack usage --by thread`, `--thread <id>`).
 - `by=feature` is not in `USAGE_GROUP_BYS`. It needs the hub to resolve item to feature through the work parent chain.
 - Budgets: the event type exists; no per-day budget check or emitter.
 - Engine step rows carry `machine` only. The engine accepts a `usageStamp` provider, but until one supplies workspace and item they have neither.

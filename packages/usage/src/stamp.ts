@@ -3,7 +3,7 @@
  * Chat rows are read from the session stores after the turn, so the harness records a snapshot
  * {session, machine, workspace, item, at} at each turn boundary and the ingest applies it to rows
  * it is about to append. A rebind between the boundary and the ingest therefore cannot change a row.
- * `thread` stays unset here: thread identity waits on F13 (F10-11 resolves old rows from conv-<id> at read time).
+ * `thread` is the thread id at the boundary; rows from before it existed resolve through thread-map.ts at read time.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -20,6 +20,7 @@ export interface StampSnapshot {
   machine: string;
   workspace?: string;
   item?: string;
+  thread?: string;
   /** ISO time of the turn boundary. */
   at: string;
 }
@@ -30,6 +31,7 @@ export interface StampPin {
   machine: string;
   workspace?: string;
   item?: string;
+  thread?: string;
 }
 
 export interface StampRegistry {
@@ -54,11 +56,11 @@ const isStr = (v: unknown): v is string => typeof v === "string";
 const optStr = (v: unknown): boolean => v === undefined || isStr(v);
 const validPin = (p: unknown): p is StampPin => {
   const x = p as StampPin | null;
-  return !!x && typeof x === "object" && isStr(x.session) && isStr(x.machine) && optStr(x.workspace) && optStr(x.item);
+  return !!x && typeof x === "object" && isStr(x.session) && isStr(x.machine) && optStr(x.workspace) && optStr(x.item) && optStr(x.thread);
 };
 const validSnapshot = (s: unknown): s is StampSnapshot => {
   const x = s as StampSnapshot | null;
-  return !!x && typeof x === "object" && isStr(x.session) && isStr(x.machine) && isStr(x.at) && !Number.isNaN(Date.parse(x.at)) && optStr(x.workspace) && optStr(x.item);
+  return !!x && typeof x === "object" && isStr(x.session) && isStr(x.machine) && isStr(x.at) && !Number.isNaN(Date.parse(x.at)) && optStr(x.workspace) && optStr(x.item) && optStr(x.thread);
 };
 
 export function createStampRegistry(o: { file: string; max?: number; maxSessions?: number; maxPins?: number }): StampRegistry {
@@ -83,11 +85,12 @@ export function createStampRegistry(o: { file: string; max?: number; maxSessions
       /* stamping must never fail a turn */
     }
   };
-  const fill = (e: UsageEvent, v: { machine: string; workspace?: string; item?: string }): UsageEvent => ({
+  const fill = (e: UsageEvent, v: { machine: string; workspace?: string; item?: string; thread?: string }): UsageEvent => ({
     ...e,
     ...(e.machine === undefined ? { machine: v.machine } : {}),
     ...(e.workspace === undefined && v.workspace ? { workspace: v.workspace } : {}),
     ...(e.item === undefined && v.item ? { item: v.item } : {}),
+    ...(e.thread === undefined && v.thread ? { thread: v.thread } : {}),
   });
   return {
     snapshot(s) {

@@ -2,7 +2,7 @@
 // The SDK's `api.events.stream` already reconnects with Last-Event-ID and backs off, and the browser client re-pairs on a 401 (drops the
 // token, fires onRepair). This core adds fan-out by topic, the topic filter (`types` query of GET /v1/events: a comma list of exact
 // types or `group.*`), `resync` delivery, a fresh reopen (no cursor, then resync) when the wanted topics change, and a reopen with backoff
-// from the last id when the stream throws (a 401 pauses until `resume()`).
+// from the last id when the stream throws (a 401 or other non-retryable 4xx pauses until `resume()`).
 
 /** One event as the hub sends it. `resync` means "the cursor was lost, re-read". */
 export interface HubFrameEvent {
@@ -52,7 +52,7 @@ export interface EventHubOptions {
 	retryBaseMs?: number;
 	/** Default 10000. */
 	retryMaxMs?: number;
-	/** The stream failed. A 401 pauses the connection until `resume()` (or the next subscribe); any other error reopens with backoff from the last id. */
+	/** The stream failed. A 401 or any other non-retryable 4xx pauses the connection until `resume()`; any other error reopens with backoff from the last id. */
 	onError?: (e: unknown) => void;
 }
 
@@ -77,9 +77,12 @@ export interface EventHub {
 	close(): void;
 }
 
-const isAuthError = (e: unknown): boolean => {
+/** A failure no retry fixes: a 401 or any other 4xx except timeout / too-early / rate-limit. Network errors, timeouts and 5xx are retried. */
+const isFatalError = (e: unknown): boolean => {
 	const x = e as { status?: unknown; code?: unknown } | null;
-	return x?.status === 401 || x?.code === "unauthenticated";
+	if (x?.code === "unauthenticated") return true;
+	const st = x?.status;
+	return typeof st === "number" && st >= 400 && st < 500 && st !== 408 && st !== 425 && st !== 429;
 };
 
 const matches = (pattern: string, type: string): boolean => (pattern.endsWith(".*") ? type.startsWith(pattern.slice(0, -1)) : pattern === type);
@@ -95,6 +98,8 @@ export function createEventHub(opts: EventHubOptions): EventHub {
 	let last: string | undefined;
 	let closed = false;
 	let paused = false;
+	/** Set when the stream closed because the topics changed, so the next open tells subscribers to re-read. */
+	let stale = false;
 	let running: { key: string; topics: string[]; ctl: AbortController } | undefined;
 
 	const wanted = (): string[] =>
@@ -131,7 +136,7 @@ export function createEventHub(opts: EventHubOptions): EventHub {
 			} catch (e) {
 				if (cur.ctl.signal.aborted) return;
 				opts.onError?.(e);
-				if (isAuthError(e)) {
+				if (isFatalError(e)) {
 					paused = true;
 					if (running === cur) running = undefined;
 					return;
@@ -157,19 +162,19 @@ export function createEventHub(opts: EventHubOptions): EventHub {
 			running = undefined;
 			// The new topics must not replay from a cursor of the old set: start fresh and have subscribers re-read.
 			last = undefined;
+			stale = true;
 		}
 		if (topics.length === 0) { last = undefined; return; }
 		if (paused) return;
 		const cur = { key, topics, ctl: new AbortController() };
 		running = cur;
 		void run(cur);
-		if (changed) dispatch({ type: "resync" }, topics);
+		if (changed || stale) { stale = false; dispatch({ type: "resync" }, topics); }
 	}
 
 	return {
 		subscribe(topic, handler, o = {}) {
 			const entry: Entry = { handler, opts: o };
-			paused = false;
 			let set = subs.get(topic);
 			if (!set) subs.set(topic, (set = new Set()));
 			set.add(entry);

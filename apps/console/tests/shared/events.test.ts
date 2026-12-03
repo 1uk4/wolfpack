@@ -172,6 +172,61 @@ describe("event hub", () => {
 	});
 });
 
+describe("event hub pause rules", () => {
+	const fail401 = () => Object.assign(new Error("401"), { status: 401 });
+
+	it("stays paused through a new subscribe after a 401 and reopens only on resume", async () => {
+		const s = fakeStream();
+		const hub = createEventHub({ open: s.open, retryBaseMs: 1 });
+		hub.subscribe("work.items", () => {});
+		s.feeds[0]!.fail(fail401());
+		await tick();
+		hub.subscribe("pack.activity", () => {});
+		await tick();
+		assert.equal(s.opens.length, 1);
+		hub.resume();
+		assert.equal(s.opens.length, 2);
+		hub.close();
+	});
+
+	it("pauses on any non-retryable 4xx and reports it, but retries network errors and 5xx", async () => {
+		const s = fakeStream();
+		const errors: unknown[] = [];
+		const hub = createEventHub({ open: s.open, retryBaseMs: 1, onError: (e) => errors.push(e) });
+		hub.subscribe("work.items", () => {});
+		s.feeds[0]!.fail(Object.assign(new Error("503"), { status: 503 }));
+		await tick();
+		await tick();
+		assert.equal(s.opens.length, 2);
+		s.feeds[1]!.fail(new TypeError("Failed to fetch"));
+		await tick();
+		await tick();
+		assert.equal(s.opens.length, 3);
+		s.feeds[2]!.fail(Object.assign(new Error("403"), { status: 403 }));
+		await tick();
+		await tick();
+		assert.equal(s.opens.length, 3);
+		assert.equal(errors.length, 3);
+		hub.close();
+	});
+
+	it("opens without a cursor and tells subscribers to re-read when the topics shrink to none and then grow back", async () => {
+		const s = fakeStream();
+		const hub = createEventHub({ open: s.open });
+		let resyncs = 0;
+		hub.subscribe("work.items", () => {}, { onResync: () => resyncs++ });
+		s.feeds[0]!.push("b:7", { type: "work.changed" });
+		await tick();
+		hub.setAllowedTopics(new Set());
+		assert.deepEqual(hub.activeTopics(), []);
+		hub.setAllowedTopics(null);
+		assert.equal(s.opens.length, 2);
+		assert.equal(s.opens[1]!.lastEventId, undefined);
+		assert.equal(resyncs, 1);
+		hub.close();
+	});
+});
+
 describe("enabledTopics", () => {
 	const systems = [
 		m("pack", true, ["pack.activity", "pack.machines"]),

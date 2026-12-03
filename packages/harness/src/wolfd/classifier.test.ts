@@ -119,6 +119,15 @@ describe("the focus classifier", () => {
     expect(s.events).toEqual(["hold", "release"]);
   });
 
+  it("a thread closed with notes held files them to its focus item", async () => {
+    const s = setup([SWITCH, SWITCH]);
+    await turn(s, "t2");
+    await turn(s, "t2");
+    s.c.ownerMessage(THREAD, "note typed before close");
+    await s.c.drop(THREAD);
+    expect(s.filed).toEqual([{ item: OLD, text: "note typed before close" }]);
+  });
+
   it("Stay leaves the focus and files held notes to the old focus, then cools down for 5 turns", async () => {
     const s = setup(Array<string>(9).fill(SWITCH));
     await turn(s, "t2");

@@ -233,14 +233,17 @@ export class FocusClassifier {
     await this.fileHeld(threadId, this.focusItem(threadId));
   }
 
-  /** The thread was replaced, dropped or closed: forget its card and release a switch card's stamp hold (held notes go with the thread). */
+  /** The thread was replaced, dropped or closed: forget its card, release a switch card's stamp hold and file the held notes to the focus item like a dismiss does. */
   async drop(threadId: string): Promise<void> {
     const wasSwitch = this.slots.get(threadId)?.kind === "switch";
     this.slots.delete(threadId);
-    this.slots.takeHeld(threadId);
     this.lastText.delete(threadId);
     this.streak.delete(threadId);
     if (wasSwitch) await this.deps.holdStamps?.(threadId, false);
+    const item = this.focusItem(threadId);
+    if (item) await this.fileHeld(threadId, item);
+    const left = this.slots.takeHeld(threadId); // nowhere to file them (no focus item), or filing failed: they go with the thread
+    if (left.length) console.log(`[classifier] ${left.length} held note(s) on ${threadId} dropped with the thread (${item ? "filing failed" : "no focus item"})`);
   }
 
   private focusItem(threadId: string): string | undefined {

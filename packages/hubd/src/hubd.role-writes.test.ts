@@ -51,6 +51,19 @@ describe("item writes follow the wolf's role", () => {
     expect((await r.as("wa", "POST", "/v1/workapi/work", { kind: "feature", domain: "personal", title: "Mine", assignee: "wa", body: "x" })).status).toBe(201);
   });
 
+  it("refuses claim and unclaim from a reader; a contributor can start its own item", async () => {
+    const r = await rig();
+    const made = await r.owner("POST", "/v1/workapi/work", { kind: "task", domain: "personal", title: "T", assignee: "wa", body: "x", successCriteria: "ok" });
+    const tid = ((await made.json()) as { id: string }).id;
+    expect((await r.owner("PATCH", `/v1/workapi/work/${tid}`, { stage: "approved" })).status).toBe(200);
+    await r.setRole("wa", "reader");
+    const me = { wolf: "wa" };
+    expect((await r.as("wa", "POST", `/v1/work/${tid}/claim`, me)).status).toBe(403);
+    expect((await r.as("wa", "POST", `/v1/work/${tid}/unclaim`, me)).status).toBe(403);
+    await r.setRole("wa", "contributor");
+    expect((await r.as("wa", "POST", `/v1/work/${tid}/claim`, me)).status).toBe(200);
+  });
+
   it("an owner token keeps full access whatever the pack says", async () => {
     const r = await rig();
     await r.setRole("wa", "reader");

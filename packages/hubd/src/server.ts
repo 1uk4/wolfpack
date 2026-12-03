@@ -1192,6 +1192,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // Checked inside the queue, so it is ordered against a retire. A wolf with no registry entry is not refused (registry optional until cutover).
           const item = await writeWork(actor, () => {
             if (registry.isRetired(wolf)) throw new HubError("forbidden", `wolf ${wolf} is retired and cannot claim work`);
+            const target = loadWorkState(roots).get(params.id as never);
+            if (target && identity?.kind === "worker") requireRole(wolf, String(target.domain), "write-items", "claim work");
             return claimItem(roots, params.id, wolf);
           });
           return send(res, 200, { item });
@@ -1201,7 +1203,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const actor = wolfActorFor(tokenActor, await namedWolf(req, tokenActor));
           parseWolfId(actor);
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
-          const item = await writeWork(actor, () => unclaimItem(roots, params.id, actor));
+          const item = await writeWork(actor, () => {
+            const target = loadWorkState(roots).get(params.id as never);
+            if (target && identity?.kind === "worker") requireRole(actor.id, String(target.domain), "write-items", "release work");
+            return unclaimItem(roots, params.id, actor);
+          });
           return send(res, 200, { item });
         }
         case "hubKbCommit": {

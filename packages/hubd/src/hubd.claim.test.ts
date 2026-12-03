@@ -93,7 +93,7 @@ describe("hub claim (start)", () => {
     const id = s.mk("task", { assignee: "w1b" });
     stageWork(s.roots, id, "approved");
     const op = as("x", "operator");
-    expect((await fetch(`${s.hub.url}/v1/registry/wolves`, { method: "POST", headers: { "Content-Type": "application/json", ...op }, body: JSON.stringify({ name: "w1b", host: "h-w1" }) })).status).toBe(201);
+    expect((await fetch(`${s.hub.url}/v1/registry/wolves`, { method: "POST", headers: { "Content-Type": "application/json", ...op }, body: JSON.stringify({ name: "w1b", host: "h-w1", domains: [FIXTURE_DOMAIN] }) })).status).toBe(201);
     const url = `${s.hub.url}/v1/work/${id}/claim`;
     expect((await fetch(url, { method: "POST", headers: as("w1") })).status).toBe(400);
     const stream = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"wolf":')); c.enqueue(new TextEncoder().encode('"w1b"}')); c.close(); } });

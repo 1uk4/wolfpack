@@ -80,7 +80,7 @@ import {
 import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
-import { REPLAY_HEADER, PostWorkObservationsBodySchema, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
+import { REPLAY_HEADER, PostWorkObservationsBodySchema, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { createWorkObservationStore } from "./work-observations.js";
 import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
 import { graduationHolders } from "./graduation-holders.js";
@@ -229,6 +229,8 @@ export interface HubOptions {
   pendingPromoteRetryMs?: number;
   /** @internal TEST-ONLY: shrink the worker-link heartbeat / dead / hello timers. */
   linkTimers?: Partial<LinkTimers>;
+  /** Thread relay settings (ring size, ping, stall, attachment limit, head timeout); each defaults to THREAD_RELAY_DEFAULTS in @wolfpack/protocol. */
+  threadRelay?: Partial<ThreadRelaySettings>;
   /** @internal TEST-ONLY: how often the presence store expires stale rows and fires presence.changed (ms). Default 5000. */
   presenceSweepMs?: number;
   /** Librarian inbox root the hub delivers contributions into (`<root>/<wolf>/`). Default `<dataDir>/kb/ops/contributions`; an older deployment pointed it at a librarian's `.../librarian/inbox`. Set by the `hubd` CLI from env HUBD_INBOX_ROOT (no flag). */
@@ -293,7 +295,7 @@ export interface HubServer {
 export { HubError };
 
 const WORK_ID = /^work-[a-z0-9-]+-[a-z0-9]{4,}$/i;
-const retryable = (c: ErrorCode) => c === "busy" || c === "engine_error";
+const retryable = (c: ErrorCode) => c === "busy" || c === "engine_error" || c === "machine_timeout" || c === "request_timeout";
 
 const PAIR_FAILS_PER_MIN = 10;
 const DEVICE_MUTATIONS_PER_MIN = 10;
@@ -804,7 +806,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       seenMax: opts.linkSeenMax,
       faults: opts.linkFaults,
     });
-    link = createLink({ authenticate, registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e) => { relay.onDown(h, e); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
+    link = createLink({ authenticate, registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e, dead) => { relay.onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
     linkRef = link;
     link.onPresence((h, p) => presenceStore.setLink(h, p === "online"));
     link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
@@ -867,7 +869,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
       } catch (e) { console.error(`hubd: could not note the promote for ${itemId}: ${(e as Error).message}`); }
     };
-    relay = createRelay({ link, registry, bodyTimeoutMs: opts.bodyTimeoutMs });
+    relay = createRelay({ link, registry, bodyTimeoutMs: opts.bodyTimeoutMs, thread: opts.threadRelay });
     /** F7-8: ask the assignee's machine to push its pooled observations for `itemId`, then report what the hub holds. A machine that cannot answer is a warning, never an error. */
     async function flushObservations(itemId: string): Promise<FlushWorkObservationsResponse> {
       const item = loadWorkState(roots).get(itemId as never) as { assignee?: string } | undefined;
@@ -2026,8 +2028,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).
           // A worker token must not reach into any host's wolves; console/browser tokens may.
           const wolf = wolfForRoute(params, url.searchParams);
-          if (!wolf) throw new HubError("not_found", `no wolf in ${url.pathname}`);
+          const isThread = m.route.path.startsWith("/v1/threads");
+          if (!wolf && !(isThread && m.name === "listThreads")) throw new HubError("not_found", `no wolf in ${url.pathname}`);
           if (identity && identity.kind === "worker") throw new HubError("forbidden", "a worker token cannot use the console relay");
+          if (!wolf) return relay.listThreads(res, url.searchParams); // cross-wolf list: fans out to the wolves of online hosts
+          if (isThread) return relay.handleThread(req, res, wolf, url.pathname + url.search, { stream: m.name === "streamThread" });
           return relay.handle(req, res, wolf, url.pathname + url.search); // the routed URL, never raw req.url
         }
       }

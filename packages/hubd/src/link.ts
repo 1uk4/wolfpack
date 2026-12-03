@@ -70,7 +70,8 @@ export interface LinkOptions {
   /** A cmd.result frame arrived from a registered host's live link. */
   onCommandResult?: (hostId: string, epoch: number, frame: Extract<LinkFrame, { t: "cmd.result" }>) => void;
   /** A registered link (identified by its epoch) closed, for whatever reason (including being replaced). */
-  onDown?: (hostId: string, epoch: number) => void;
+  /** `dead`: the link was dropped for missing its heartbeats. */
+  onDown?: (hostId: string, epoch: number, dead?: boolean) => void;
 }
 
 export type PresenceListener = (hostId: string, presence: LinkPresence) => void;
@@ -121,6 +122,8 @@ interface Conn {
   queue: Promise<void>;
   epoch: number;
   downNotified?: boolean;
+  /** Dropped by the dead-link timer (no heartbeat / pong in time). */
+  dead?: boolean;
 }
 
 export function createLink(opts: LinkOptions): Link {
@@ -214,6 +217,7 @@ export function createLink(opts: LinkOptions): Link {
     clearTimeout(c.deadTimer);
     c.deadTimer = setTimeout(() => {
       log(`hubd: link ${c.hostId}: no heartbeat for ${t.deadAfterMs}ms; dropping`);
+      c.dead = true;
       c.ws.terminate();
     }, t.deadAfterMs);
     c.deadTimer.unref();
@@ -225,7 +229,7 @@ export function createLink(opts: LinkOptions): Link {
     if (c.hello && !c.downNotified) {
       c.downNotified = true;
       try {
-        opts.onDown?.(c.hostId, c.epoch);
+        opts.onDown?.(c.hostId, c.epoch, c.dead === true);
       } catch (e) {
         log(`hubd: link ${c.hostId}: onDown failed: ${(e as Error).message}`);
       }

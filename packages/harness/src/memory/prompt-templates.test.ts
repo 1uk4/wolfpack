@@ -97,9 +97,12 @@ Domain tags [domain] appear on observations. When creating or merging topics, se
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       expect(session(home).prompt).toBe(session().prompt);
+      session(home); // a second and third call: the warning is once per process per prompt id
+      legacy(home);
       const msg = warn.mock.calls.map((c) => String(c[0])).join("\n");
       expect(msg).toContain("existingSection");
       expect(msg).toContain("surprise");
+      expect(warn.mock.calls.filter((c) => String(c[0]).includes(`"${MEMORY_PROMPT_IDS.user}"`))).toHaveLength(1);
     } finally {
       warn.mockRestore();
     }

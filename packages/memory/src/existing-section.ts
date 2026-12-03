@@ -99,16 +99,11 @@ function readFileState(den: string): ConsolidateFile | null {
 
 /**
  * The marker of one scope's last successful consolidation, or null (missing, unreadable, or never run in this
- * scope: every topic goes in full). Without a scope: the most recent marker of any scope, for "is there one" checks.
+ * scope: every topic goes in full). The scope is required: a marker of another scope never stands in for it.
  */
-export function readConsolidateState(den: string, scope?: string): ConsolidateState | null {
-  const file = readFileState(den);
-  if (!file) return null;
-  if (scope !== undefined) {
-    const st = file.scopes[scope];
-    return st && typeof st.at === "string" && st.hashes && typeof st.hashes === "object" ? st : null;
-  }
-  return Object.values(file.scopes).sort((a, b) => (a.at < b.at ? 1 : -1))[0] ?? null;
+export function readConsolidateState(den: string, scope: string): ConsolidateState | null {
+  const st = readFileState(den)?.scopes[scope];
+  return st && typeof st.at === "string" && st.hashes && typeof st.hashes === "object" ? st : null;
 }
 
 /** Write one scope's marker, atomically, from the topic state after a successful run. Other scopes' markers stay. */

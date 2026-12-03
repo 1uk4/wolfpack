@@ -54,6 +54,9 @@ export interface MemoryTemplates {
   legacyUser: string;
 }
 
+/** Prompt ids already warned about: the fallback is resolved on every call, the warning is once per process. */
+const warnedFallback = new Set<string>();
+
 /** The templates a wolf's next consolidation uses: its override, else the shipped default. No home: the defaults. */
 export function resolveMemoryTemplates(wolfHome?: string): MemoryTemplates {
   // A file edited by hand on disk skips the write-time placeholder check. One that drops or adds a placeholder
@@ -68,7 +71,10 @@ export function resolveMemoryTemplates(wolfHome?: string): MemoryTemplates {
     const unknown = have.filter((p) => !want.includes(p));
     if (!missing.length && !unknown.length) return r.text;
     const names = [...missing.map((p) => `missing {{${p}}}`), ...unknown.map((p) => `unknown {{${p}}}`)].join(", ");
-    console.warn(`memory prompt "${id}": override on disk ignored, the shipped default is used (${names})`);
+    if (!warnedFallback.has(id)) {
+      warnedFallback.add(id);
+      console.warn(`memory prompt "${id}": override on disk ignored, the shipped default is used (${names})`);
+    }
     return base;
   };
   return { system: pick(MEMORY_PROMPT_IDS.system), user: pick(MEMORY_PROMPT_IDS.user), legacyUser: pick(MEMORY_PROMPT_IDS.legacyUser) };

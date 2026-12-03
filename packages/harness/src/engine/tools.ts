@@ -6,7 +6,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkWorkerCommand, routeTestCommand } from "@wolfpack/agents";
-import { bashViolation, fenceReadTool, fenceWriteTool, isSubagentConversation } from "./fence.js";
+import { bashViolation, fenceReadTool, fenceWriteTool, isSubagentConversation, threadIdOfConversation } from "./fence.js";
 import { READONLY_TOOL_NAMES, ReadOnlyTools } from "./readonly-tools.js";
 
 interface RegistryEntry {
@@ -125,6 +125,8 @@ export function prepareCodingBash(execution: BashExecution, api?: { conversation
   const refused = bashViolation(execution.cwd, execution.command);
   if (refused) throw new Error(refused);
   execution.env.WOLFPACK_AGENT_RUN = "1";
+  const threadId = threadIdOfConversation(api?.conversationId);
+  if (threadId) execution.env.WOLFPACK_THREAD_ID = threadId; // the CLI defaults --workspace from the spawning thread
   if (isSubagentConversation(api?.conversationId)) {
     const blocked = checkWorkerCommand(execution.command);
     if (blocked) throw new Error(blocked);

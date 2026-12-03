@@ -5,11 +5,11 @@
 
 import { COMMANDS, GLOBAL_FLAGS, type Command, type Ctx, type FlagSpec, type Flags } from "./table.js";
 
-/** The global flags, raw. Built once per invocation and handed to every handler. */
-export function buildCtx(flags: Flags): Ctx {
+/** The global flags, raw. Built once per invocation and handed to every handler. `--workspace` defaults to the spawning thread (WOLFPACK_THREAD_ID, set in an agent's shell), else none. */
+export function buildCtx(flags: Flags, env: Record<string, string | undefined> = process.env): Ctx {
   const str = (k: string) => (typeof flags[k] === "string" ? (flags[k] as string) : undefined);
   return {
-    hub: str("hub"), token: str("token"), workspace: str("workspace"), wolf: str("wolf"), profile: str("profile"),
+    hub: str("hub"), token: str("token"), workspace: str("workspace") ?? (env.WOLFPACK_THREAD_ID || undefined), wolf: str("wolf"), profile: str("profile"),
     json: flags.json === true, yes: flags.yes === true, idempotencyKey: str("idempotency-key"),
   };
 }

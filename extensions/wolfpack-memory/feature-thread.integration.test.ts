@@ -87,6 +87,7 @@ let tasks!: ReturnType<typeof createTasksExtension>;
 function boot(dev: string, script: FauxResponseStep[], engine: Engine = stubEngine()) {
   return startTestWolf({
     script,
+    homeFocus: false, // these tests assert the home thread keeps no focus
     yaml: `sandbox:\n  root: ${dev}\n`,
     hooks: {
       extensions: ({ config, den, env }) => {

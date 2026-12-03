@@ -95,6 +95,7 @@ import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { ThreadHost } from "./thread-tools.js";
 import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.js";
 import { gitOk, type Workspace } from "@wolfpack/workspaces";
+import { markConversationThread } from "../engine/fence.js";
 import { readFeatureClosed, readFocus, unfocusOnGraduation, writeFocus, writeThreadAutoShip } from "@wolfpack/memory";
 import { convThreadsFile, createConvThreadMap } from "@wolfpack/usage";
 import type { ThreadReviewBridge } from "./thread-review-tool.js";
@@ -504,6 +505,7 @@ export class WolfServer {
   }
 
   private makeThread(summary: AnyThreadSummary, conv: EngineConversation): ThreadRuntime {
+    markConversationThread(conv.id, summary.id);
     // The memory extension finds a thread's focus from its engine conversation through this map (ADR 0036, 0039).
     if (this.opts.den && !summary.id.includes("/sub-")) {
       try { createConvThreadMap({ file: convThreadsFile(this.opts.den) }).record(String(conv.id), summary.id); } catch (e) { this.opts.onError?.(e); }
@@ -1078,7 +1080,7 @@ export class WolfServer {
       const up = this.opts.uptimeMs ? this.opts.uptimeMs() : process.uptime() * 1000;
       return Math.max(0, Math.ceil((min - up) / 1000));
     };
-    const view = () => store.view((this.opts.tierModels ?? {}) as Record<string, string>, !!this.opts.restart, wait(), this.name, this.opts.tierProviders as Record<string, string> | undefined);
+    const view = () => ({ ...store.view((this.opts.tierModels ?? {}) as Record<string, string>, !!this.opts.restart, wait(), this.name, this.opts.tierProviders as Record<string, string> | undefined), ...(this.subagents ? { subagentCaps: this.subagents.caps() } : {}) });
     try {
       if (kind === "get") return this.json(res, 200, view());
       if (kind === "restart") {

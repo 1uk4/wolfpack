@@ -251,6 +251,12 @@ export class SubagentManager {
   private readonly featureLocks = new Map<string, Promise<unknown>>();
   private readonly pool: SlotPool;
   private readonly maxRunning: number;
+
+  /** The caps in force (settings, read-only): children running at once for this wolf and across this host. */
+  caps(): { perWolf: number; perHost: number } {
+    return { perWolf: this.maxRunning, perHost: this.pool.hostMax };
+  }
+
   /** Children holding a slot (running or waiting). */
   private readonly held = new Set<string>();
   private queueSeq = 0;
@@ -425,6 +431,11 @@ export class SubagentManager {
     const def = roster.find((a) => a.name === params.agent) ? loadAgent(params.agent, this.roster()) : null;
     if (!def) return fail(`You may not spawn the "${params.agent}" agent — it is not a known agent. Available agents: ${permitted}.`);
     if (!params.task?.trim()) return fail("`task` (the brief) is required.");
+
+    // From home a spawn needs a workspace (ADR 0038): a cwd, a profile pinned to its own dir, or a focus. The wolf's own dir is never a silent default.
+    if (parent.summary.kind === "home" && params.cwd === undefined && !def.cwd && !readFocus(this.port.den, parent.summary.id)) {
+      return fail(`Cannot spawn from the home thread without a workspace. Pass cwd (the project directory to work in), or focus this thread on a work item first.`);
+    }
 
     const tier = params.model ?? def.model ?? "smart";
     if (!isTier(tier)) return fail(`subagent model must be a tier (${TIERS.join("|")}), got ${JSON.stringify(tier)}`);

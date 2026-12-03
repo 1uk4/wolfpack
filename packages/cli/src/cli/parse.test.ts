@@ -118,6 +118,9 @@ describe("cli parser", () => {
     expect(buildCtx(r.flags)).toEqual({
       hub: "http://x", wolf: "alpha", workspace: "acme", profile: "remote", token: "t", idempotencyKey: "k1", json: true, yes: true,
     });
-    expect(buildCtx({})).toEqual({ json: false, yes: false, hub: undefined, token: undefined, workspace: undefined, wolf: undefined, profile: undefined, idempotencyKey: undefined });
+    expect(buildCtx({}, {})).toEqual({ json: false, yes: false, hub: undefined, token: undefined, workspace: undefined, wolf: undefined, profile: undefined, idempotencyKey: undefined });
+    // --workspace defaults to the spawning thread (wolfd sets WOLFPACK_THREAD_ID in an agent's shell); a flag wins; no thread means none
+    expect(buildCtx({}, { WOLFPACK_THREAD_ID: "alpha/home" }).workspace).toBe("alpha/home");
+    expect(buildCtx({ workspace: "acme" }, { WOLFPACK_THREAD_ID: "alpha/home" }).workspace).toBe("acme");
   });
 });

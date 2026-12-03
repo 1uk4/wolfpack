@@ -51,6 +51,7 @@ function scriptedAgents(opts: { gate?: Promise<void>; parentGate?: Promise<void>
         return tool("ask", { pages: [{ title: "Question", questions: [{ id: "answer", ask: "Proceed?", kind: "free", required: true }] }] });
       }
       if (lastText === "card") return tool("ask", { pages: [{ title: "Question", questions: [{ id: "answer", ask: "Proceed?", kind: "free", required: true }] }] });
+      if (lastText === "thread-id") return tool("bash", { command: "printf %s \"\$WOLFPACK_THREAD_ID\"" });
       if (lastText === "list") return tool("subagents_list", {});
       if (lastText === "try-nested") return tool("subagent", { agent: "tester", task: "nested" });
       if (/Sub-agent "\w+" asks/.test(lastText)) return tool("subagent_message", { name: "tester", message: "use main" });
@@ -78,13 +79,13 @@ const many = (step: FauxResponseStep): FauxResponseStep[] => Array.from({ length
 const profile = (tools: string) => `---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: ${tools}\n---\n\nYou are a test agent. Do what the brief says.\n`;
 const PROFILE = "---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: read, grep\n---\n\nYou are a test agent. Do what the brief says.\n";
 
-async function boot(agents: { step: FauxResponseStep }, root?: string, modelRelease?: (sessionId: string) => void): Promise<TestWolf> {
+async function boot(agents: { step: FauxResponseStep }, root?: string, modelRelease?: (sessionId: string) => void, extra: { homeFocus?: boolean } = {}): Promise<TestWolf> {
   // The wolf's own roster layer, <wolf-home>/agent/agents, exists before boot: the roster is part of the home prompt.
   const home = root ?? mkdtempSync(join(tmpdir(), "test-wolf-"));
   const dir = join(home, "agent", "agents");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "tester.md"), PROFILE);
-  const w = await startTestWolf({ script: many(agents.step), root: home, ...(modelRelease ? { modelRelease } : {}) });
+  const w = await startTestWolf({ script: many(agents.step), root: home, ...extra, ...(modelRelease ? { modelRelease } : {}) });
   return w;
 }
 
@@ -563,6 +564,30 @@ describe("a child that spawns", () => {
     expect(r.isError).toBe(true);
     expect(r.text).toContain("cannot spawn");
     expect(await kids(tw, child.id)).toEqual([]);
+  });
+});
+
+describe("a shell command", () => {
+  it("sees its thread id in WOLFPACK_THREAD_ID (the CLI defaults --workspace from the spawning thread)", async () => {
+    tw = await boot(scriptedAgents());
+    await say(tw, "thread-id");
+    const calls = (await tw.client.getThread(tw.home)).messages.flatMap((m) => m.tools ?? []);
+    expect(calls.find((c) => c.name === "bash")?.result).toBe(tw.home);
+  });
+});
+
+describe("spawning from home", () => {
+  it("is refused without a workspace (no cwd, no pinned agent cwd, no focus), and allowed once home has a focus or a cwd is given", async () => {
+    const agents = scriptedAgents();
+    tw = await boot(agents, undefined, undefined, { homeFocus: false });
+    const manager = (tw.wolf.server as unknown as { subagents: { spawn(c: string, p: unknown): Promise<{ text: string; isError?: boolean }> } }).subagents;
+    const conv = (tw.wolf.server as unknown as { home: { conv: { id: string } } }).home.conv;
+    const refused = await manager.spawn(conv.id, { agent: "tester", task: "plain" });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("without a workspace");
+    expect(await kids(tw)).toEqual([]);
+    const ok = await manager.spawn(conv.id, { agent: "tester", task: "plain", cwd: join(tw.root, "work") });
+    expect(ok.isError).toBeUndefined();
   });
 });
 

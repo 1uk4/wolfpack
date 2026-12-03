@@ -90,6 +90,15 @@ const parentIdle = (w: TestWolf) => vi.waitFor(async () => expect((await w.clien
 const deadPid = () => spawnSync(process.execPath, ["-e", ""]).pid!;
 const slotFiles = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")) : []);
 
+describe("caps as settings", () => {
+  it("the wolf settings read shows the per-wolf and per-host caps read-only (not an editable key)", async () => {
+    const w = await boot(agents(), { yaml: "subagents:\n  maxRunning: 2\n", env: { WOLFPACK_SUBAGENT_HOST_MAX: "5" }, slots: tmp() });
+    const v = await w.client.getWolfSettings!(w.home.split("/")[0]);
+    expect(v.subagentCaps).toEqual({ perWolf: 2, perHost: 5 });
+    expect(v.editable).not.toContain("subagentCaps");
+  });
+});
+
 describe("per-wolf cap", () => {
   it("runs 2, queues the rest in FIFO order with positions, and starts them as slots free", async () => {
     const g = { a: gate(), b: gate(), c: gate(), d: gate() };

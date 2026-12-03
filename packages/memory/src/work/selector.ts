@@ -13,7 +13,7 @@
  * task is bound and the feature is already in_build — just looking at a
  * feature never changes state. The extension renders this and applies effects.
  */
-import { isBindable, isComplete, type WorkItem } from "@wolfpack/kb/client";
+import { isBindable, isComplete, roleOfWorkKind, type WorkItem } from "@wolfpack/kb/client";
 
 export type Pane = "left" | "right";
 
@@ -69,7 +69,7 @@ function ideasFolder(domain: string): WorkItem {
 const ideasOf = (live: WorkItem[], domain: string) =>
   live.filter((i) => i.kind === "idea" && !i.partOf && !i.container && i.domain === domain).sort(byStage);
 
-const isWorkspace = (i: WorkItem) => i.kind === "feature" || i.kind === "initiative";
+const isWorkspace = (i: WorkItem) => roleOfWorkKind(i.kind) === "deliverable" || roleOfWorkKind(i.kind) === "container";
 
 /**
  * Order a list by its internal dependencies and nest each item under its first
@@ -177,7 +177,7 @@ export function firstTask(tasks: WorkItem[], all: WorkItem[]): WorkItem | undefi
 /** Done/total work units under a workspace (initiatives count their features' tasks). */
 export function progress(ws: WorkItem, all: WorkItem[]): { done: number; total: number } {
   const featureIds =
-    ws.kind === "initiative"
+    roleOfWorkKind(ws.kind) === "container"
       ? new Set(all.filter((i) => i.partOf === ws.id).map((i) => i.id as string))
       : new Set([ws.id as string]);
   const units = all.filter((i) => i.partOf && featureIds.has(i.partOf as string) && isBindable(i));

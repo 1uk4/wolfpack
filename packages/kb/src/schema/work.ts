@@ -28,6 +28,10 @@ import {
   isDone,
   isComplete as isCompletePhase,
   isBindableKind,
+  roleOfKind,
+  followsIntoActive,
+  readyToGraduate as rulesReadyToGraduate,
+  canGraduate as rulesCanGraduate,
   transitionError,
   placementError as rulesPlacementError,
   dependencyError as rulesDependencyError,
@@ -432,3 +436,21 @@ type DepNode = Pick<WorkItem, "id" | "kind" | "partOf" | "title" | "dependsOn">;
 export function dependencyError(item: DepNode, target: DepNode, all: DepNode[], shape: WorkspaceShape = KB_WORKSPACE): string | null {
   return rulesDependencyError(shape, item as never, target as never, all as never);
 }
+
+// ════════════════════════════════════════════════════════════════════════════
+// 8 · ROLES AND PHASES  — what callers outside kb read (never kind or stage names)
+// ════════════════════════════════════════════════════════════════════════════
+
+/** The role of a kind in the workspace: container, deliverable, unit or note. */
+export const roleOfWorkKind = (kind: string, shape: WorkspaceShape = KB_WORKSPACE) => roleOfKind(shape, kind);
+
+/** The active-phase stage an ancestor moves to when work below it starts, or null when it is not before that phase. */
+export const followsIntoActiveStage = (item: Pick<WorkItem, "id" | "kind" | "stage" | "container">, shape: WorkspaceShape = KB_WORKSPACE): string | null =>
+  followsIntoActive(shape, item as unknown as RuleItem);
+
+/** Ready to graduate (never automatic): the ship and graduation rules of @wolfpack/work. */
+export const isReadyToGraduate = (item: WorkItem | undefined, all: readonly WorkItem[], shape: WorkspaceShape = KB_WORKSPACE): boolean =>
+  rulesReadyToGraduate(shape, item as unknown as RuleItem | undefined, all as unknown as RuleItem[]);
+
+/** Whether the item could ever graduate: not a note or container, complete, not graduated yet. */
+export const isGraduatable = (item: WorkItem, shape: WorkspaceShape = KB_WORKSPACE): boolean => rulesCanGraduate(shape, item as unknown as RuleItem);

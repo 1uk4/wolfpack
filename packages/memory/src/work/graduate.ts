@@ -31,7 +31,7 @@
  */
 import { createHash } from "node:crypto";
 import type { Engine } from "@wolfpack/engine";
-import { isComplete, tryEmitDelta, type WorkItem, type WorkQuery } from "@wolfpack/kb/client";
+import { isComplete, isReadyToGraduate, isGraduatable, roleOfWorkKind, tryEmitDelta, type WorkItem, type WorkQuery } from "@wolfpack/kb/client";
 import { deliveredBullets, mergeDelivered, parseKbNotes, resolveRetiredIds, type DeliveredBullet, type KbRoots } from "@wolfpack/kb/shared";
 import { distillTopic, existingFor, type DistilledContribution } from "../distill.js";
 import { hubTargetFromEnv } from "../crawl/hub.js";
@@ -45,9 +45,6 @@ import { capSummary } from "@wolfpack/protocol";
 // ════════════════════════════════════════════════════════════════════════════
 // 1 · ELIGIBILITY
 // ════════════════════════════════════════════════════════════════════════════
-
-const GRADUATABLE_KINDS = ["feature", "initiative", "task", "issue", "spike"];
-const STANDALONE_KINDS = ["task", "issue", "spike"];
 
 /**
  * Ready to graduate (shown in /task, triggered with `g` — never automatic):
@@ -63,19 +60,7 @@ const STANDALONE_KINDS = ["task", "issue", "spike"];
  * Holding containers (the Inbox) never graduate.
  */
 export function readyToGraduate(item: WorkItem | undefined, all: WorkItem[]): item is WorkItem {
-  if (!item || item.container || item.graduated) return false;
-  const kids = all.filter((i) => i.partOf === item.id);
-  if (item.kind === "feature") return kids.length > 0 && kids.every(isComplete);
-  if (item.kind === "initiative") {
-    if (item.standing) return false;
-    const features = kids.filter((i) => i.kind === "feature");
-    return features.length > 0 && features.every((f) => !!f.graduated);
-  }
-  if (STANDALONE_KINDS.includes(item.kind)) {
-    const parent = item.partOf ? all.find((p) => p.id === item.partOf) : undefined;
-    return (!parent || !!parent.container) && isComplete(item);
-  }
-  return false;
+  return isReadyToGraduate(item, all); // roles and phases from the workspace shape (@wolfpack/work rules)
 }
 
 /** Whether `item` can graduate now and, when it cannot, why in a few words ("2 tasks open"). Mirrors readyToGraduate. */
@@ -90,26 +75,28 @@ function whyNot(item: WorkItem, all: WorkItem[]): { ready: false; reason: string
   if (item.container) return { ready: false, reason: "a holding container never graduates" };
   if (item.graduated || item.stage === "archived") return { ready: false, reason: "already graduated" };
   const kids = all.filter((i) => i.partOf === item.id);
-  if (item.kind === "feature") {
+  const role = roleOfWorkKind(item.kind);
+  if (role === "deliverable") {
     if (kids.length === 0) return { ready: false, reason: "no tasks yet" };
     const open = kids.filter((k) => !isComplete(k)).length;
     return { ready: false, reason: `${open} task${open === 1 ? "" : "s"} open` };
   }
-  if (item.kind === "initiative") {
+  if (role === "container") {
     if (item.standing) return { ready: false, reason: "a standing initiative never graduates" };
-    const open = kids.filter((k) => k.kind === "feature" && !k.graduated).length;
-    return { ready: false, reason: open ? `${open} feature${open === 1 ? "" : "s"} not graduated` : "no features yet" };
+    const deliverables = kids.filter((k) => roleOfWorkKind(k.kind) === "deliverable");
+    if (deliverables.length === 0) {
+      const open = kids.filter((k) => !isComplete(k)).length;
+      return { ready: false, reason: kids.length === 0 ? "no features yet" : `${open} task${open === 1 ? "" : "s"} open` };
+    }
+    const open = deliverables.filter((k) => !k.graduated).length;
+    return { ready: false, reason: `${open} feature${open === 1 ? "" : "s"} not graduated` };
   }
-  return { ready: false, reason: STANDALONE_KINDS.includes(item.kind) ? (isComplete(item) ? "belongs to a feature" : "not shipped yet") : `a ${item.kind} does not graduate` };
+  return { ready: false, reason: role === "unit" ? (isComplete(item) ? "belongs to a feature" : "not shipped yet") : `a ${item.kind} does not graduate` };
 }
 
 /** Check if a work item is eligible for graduation */
 export function canGraduate(item: WorkItem): boolean {
-  if (item.container) return false;
-  if (!isComplete(item)) return false;
-  if (!GRADUATABLE_KINDS.includes(item.kind)) return false;
-  if (item.graduated) return false;
-  return true;
+  return isGraduatable(item);
 }
 
 /**

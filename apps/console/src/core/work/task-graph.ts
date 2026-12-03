@@ -9,6 +9,11 @@
 import type { GraphNodeStatus } from "@wolfpack/protocol/objects";
 import type { WorkRecordResponse } from "../kb/kb.ts";
 import { isCompleteStage, isDoneStage } from "./stage-phase.ts";
+import { isActiveStage, isDeliverableKind } from "./roles.ts";
+
+/** Hidden from the panel: the legacy archived stage (a closed-phase stage that is not a cancel; F6-11 moves this to the archived flag). */
+const isArchivedStage = (stage: string): boolean => stage === ARCHIVED_STAGE;
+const ARCHIVED_STAGE = "archived";
 
 export type TaskStatus = "shipped" | "building" | "ready" | "blocked" | "archived";
 
@@ -53,7 +58,7 @@ const READY_SUFFIX = " · ready to graduate";
 
 /** Which feature the panel shows for a bound item: anything but a feature shows its parent; a feature binding (leftover state once its last task ships, never bound directly) shows itself. Null: none. */
 export function featureIdFor(bound: Pick<WorkRecordResponse, "id" | "kind" | "partOf">): string | null {
-	return bound.kind === "feature" ? bound.id : (bound.partOf ?? null);
+	return isDeliverableKind(bound.kind) ? bound.id : (bound.partOf ?? null);
 }
 
 /**
@@ -67,8 +72,8 @@ export function buildTaskGraph(bound: WorkRecordResponse | null, feature: WorkRe
 	}
 	if (!feature.children) return { kind: "none" };
 
-	const showArchived = feature.stage === "archived";
-	const kids = feature.children.filter((c) => showArchived || c.stage !== "archived");
+	const showArchived = isArchivedStage(feature.stage);
+	const kids = feature.children.filter((c) => showArchived || !isArchivedStage(c.stage));
 	const ids = new Set(kids.map((c) => c.id));
 	// Links are same-feature only: an archived sibling counts as done; a dep missing from the list
 	// (unknown, out of the feature, or cut by the cap) conservatively blocks.
@@ -80,9 +85,9 @@ export function buildTaskGraph(bound: WorkRecordResponse | null, feature: WorkRe
 
 	const nodes: TaskNode[] = kids.map((c) => {
 		let status: TaskStatus;
-		if (c.stage === "archived") status = "archived";
+		if (isArchivedStage(c.stage)) status = "archived";
 		else if (isDoneStage(c.stage)) status = "shipped";
-		else if (c.stage === "in_build") status = "building";
+		else if (isActiveStage(c.stage)) status = "building";
 		else status = c.dependsOn.every(satisfied) ? "ready" : "blocked";
 		return { id: c.id, title: c.title, kind: c.kind, stage: c.stage, status };
 	});
@@ -91,7 +96,7 @@ export function buildTaskGraph(bound: WorkRecordResponse | null, feature: WorkRe
 	for (const c of kids) for (const d of new Set(c.dependsOn)) if (ids.has(d) && d !== c.id) edges.push({ from: d, to: c.id });
 
 	const shipped = nodes.filter((n) => n.status === "shipped").length;
-	const boundId = bound.kind !== "feature" && ids.has(bound.id) ? bound.id : null;
+	const boundId = !isDeliverableKind(bound.kind) && ids.has(bound.id) ? bound.id : null;
 	return {
 		kind: "graph",
 		featureId: feature.id,
@@ -100,6 +105,6 @@ export function buildTaskGraph(bound: WorkRecordResponse | null, feature: WorkRe
 		edges,
 		boundId,
 		progress: { shipped, total: nodes.length },
-		label: `${shipped}/${nodes.length} shipped${feature.stage === "shipped" ? READY_SUFFIX : ""}`,
+		label: `${shipped}/${nodes.length} shipped${isDoneStage(feature.stage) ? READY_SUFFIX : ""}`,
 	};
 }

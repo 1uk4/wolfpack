@@ -127,7 +127,7 @@ export {
 } from "../work-memory.js";
 
 // A feature follows its tasks into build
-export { syncFeatureStage, BEFORE_BUILD, type StageSyncClient } from "./stage-sync.js";
+export { syncFeatureStage, type StageSyncClient } from "./stage-sync.js";
 
 // Binding: rules text, unbound notice, auto-bind, heads-up
 export {

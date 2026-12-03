@@ -222,6 +222,7 @@ export {
 export { withPoolLock, type PoolLockOptions } from "./pool-lock.js";
 export { writeFileAtomic } from "./atomic-write.js";
 export { LAYOUT_FOCUS_V1, RESERVED_DIRS, denLayout, isValidWorkspaceName, layoutMarkerPath, listPlaces, parsePlace, placeDir, placeKey, writeLayoutMarker, type DenLayout, type Place } from "./layout.js";
+export { applyMigration, planMigration, WolfLiveError, type MigrationOptions, type MigrationPlan, type MigrationResult, type PlanOptions, type TopicMove } from "./migrate.js";
 export { changedSince, consolidateStatePath, indexLine, readConsolidateState, recordBlindDrop, renderExistingSection, topicHash, writeConsolidateState, type ConsolidateState, type ExistingSection, type SectionTopic } from "./existing-section.js";
 export { ACTIVE_HOURS_RETENTION_DAYS, activeHoursFile, activeHoursSince, hourKey, readActiveHours, recordOwnerMessage, seedActiveHours } from "./active-hours.js";
 export { readRoutingIndex, recordReject, recordRouting, routingHint, subjectKey, type RoutingIndex, type RoutingSubject } from "./routing-index.js";

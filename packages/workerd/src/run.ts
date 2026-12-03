@@ -2,7 +2,7 @@ import { discoverWolves } from "@wolfpack/engine";
 import { DEFAULT_CONSOLE_URL, kbOpsDir, wolvesDir as defaultWolvesDir, workerdPort } from "@wolfpack/protocol/runtime-home";
 import { startSharedWorkServer, type SharedWorkServer, type StartWorkServer } from "@wolfpack/harness/sandbox";
 import { WorkerdServer, VERSION as WORKERD_VERSION } from "./proxy.js";
-import { createInventoryReporter, type InventoryReporter } from "./wolfd-probe.js";
+import { createPresenceReporter, type PresenceReporter } from "./presence.js";
 import { machineName, readMachineChannel } from "@wolfpack/protocol/health-lag";
 import { HubLink, type LinkStatus } from "./link.js";
 import { canRestartSelf, createCommandRunner, execSystemctl, restartWolves, type KeyHandler, type WolfControl } from "./commands.js";
@@ -64,6 +64,8 @@ export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   outboxDir?: string;
   /** How often the work/record/activity outbox is replayed to the hub, ms (default 5000). */
   outboxFlushMs?: number;
+  /** How often the presence frame is re-sent to the hub, ms (default 30000; it also goes out on welcome and on wolf changes). */
+  presenceEveryMs?: number;
   /** Test seam: resend overdue contribution acks after this long, ms. */
   ackTimeoutMs?: number;
   /** Where the hub-synced KB mirror lives (Syncthing no longer carries the KB, only den backups). Default env WORKERD_KB_MIRROR_DIR, else `<configDir>/kb-mirror`. */
@@ -222,7 +224,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   const wolfNames = (): string[] => (linkOnly ? announce : supervisor.configs().map((c) => c.identity.name));
   let link: HubLink | undefined;
   let kbSync: KbSync | undefined;
-  let inventory: InventoryReporter | undefined;
+  let presence: PresenceReporter | undefined;
   let wake: { stop(): void } | undefined;
   let serverUrl = "";
   const relay = new WorkerRelay({ baseUrl: () => serverUrl, send: (f, written) => link?.sendFrame(f, written) ?? false });
@@ -274,9 +276,9 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       log,
       ...opts.kbSync,
     });
-    // Inventory (work-wolfpack-ZproKxi): report only when the hub's welcome advertised it, so an old hub never sees an unknown frame.
-    let inventoryOn = false;
-    inventory = createInventoryReporter({
+    // Presence (work-wolfpack-wW99nxl): ONE report frame per machine, sent only when the hub welcome advertised it, so an old hub never sees an unknown frame.
+    let presenceOn = false;
+    presence = createPresenceReporter({
       hostId: hubCfg.hostId,
       machine: machineName(),
       // The console on this machine (its /api/health `self` part is reported as a console entry). WOLFPACK_CONSOLE_URL overrides; the default is the deployed console's loopback port.
@@ -285,7 +287,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       channel: () => readMachineChannel(),
       children: () => supervisor.status(),
       send: (entries, wolves) => link!.sendFrame({ t: "report", entries, wolves }),
-      enabled: () => inventoryOn,
+      enabled: () => presenceOn,
+      ...(opts.presenceEveryMs ? { intervalMs: opts.presenceEveryMs } : {}),
       busy: (n) => supervisor.wolfBusy(n),
       transport: (n) => {
         const c = supervisor.configs().find((x) => x.identity.name === n);
@@ -352,8 +355,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       kbRevisions: () => kbSync!.revisions(),
       onWelcome: (w) => {
         kbSync!.applyWelcome(w.grantedDomains);
-        inventoryOn = w.inventory === true;
-        void inventory?.report();
+        presenceOn = w.inventory === true;
+        void presence?.report();
       },
       onGrants: (d) => kbSync!.setGranted(d),
       onKbChanged: (d, rev, epoch) => kbSync!.notify(d, rev, epoch),
@@ -368,7 +371,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       log,
       onRelay: (f) => (f.t === "req" ? relay.handle(f) : f.t === "cancel" ? relay.cancel(f.id) : relay.hubPause(f.id, f.t === "pause")),
       onLinkDown: () => {
-        inventoryOn = false;
+        presenceOn = false;
         relay.abortAll();
       },
       onRetired: (names) => log(`[workerd] hub retired wolves: ${names.join(", ")}`),
@@ -377,7 +380,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     supervisor.onChange((e) => {
       if (e.type === "add") link!.wolfAdded(linkWolf(e.config));
       else link!.wolfRemoved(e.name);
-      void inventory?.report();
+      void presence?.report();
     });
     kbSync.start();
     // Link-only: the feed is OFF unless explicitly enabled (opts.feed === true or WORKERD_FEED=1/true/on/yes).
@@ -433,7 +436,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   const shutdown = (): Promise<void> => (stopping ??= doShutdown());
   async function doShutdown(): Promise<void> {
     wake?.stop();
-    inventory?.stop();
+    presence?.stop();
     kbSync?.stop();
     if (feed) clearInterval(feed);
     await outboxFlusher?.stop();

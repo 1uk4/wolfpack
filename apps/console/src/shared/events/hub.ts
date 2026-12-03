@@ -24,25 +24,26 @@ export type OpenStream = (args: OpenArgs) => AsyncIterable<unknown>;
 /** Topic to the hub event types that carry it. */
 export type TopicTypes = Readonly<Record<string, readonly string[]>>;
 
+/** Topics with no v1 event yet. They map to no types and are never sent in the `types` query (a name the hub does not know fails `EventsQuerySchema`). */
+export const NOT_YET_EMITTED: ReadonlySet<string> = new Set([
+	// The live pack map frame `{type:"pack.activity"}` (packages/protocol/src/activity.ts) is a hub frame outside the v1 types. wolf.state-changed and
+	// presence.changed say who is online, not what a wolf is doing, so they are no stand-in. F11 adds the v1 activity event.
+	"pack.activity",
+	// No v1 memory event yet (the legacy observation_captured... names are not v1 types).
+	"memory.observations",
+]);
+
 /**
- * Hub event types per topic (literals of packages/protocol/src/schemas.ts). `pack.activity`, `pack.machines` and `updates.status` have no
- * hub event yet (F11/F15 add them), so each maps to its own name until then.
+ * v1 event types (or `group.*`) per topic, as `GET /v1/events?types=` accepts them (`EventsQuerySchema`, packages/protocol/src/v1/events.ts).
+ * A topic in NOT_YET_EMITTED maps to nothing until its event exists.
  */
 export const DEFAULT_TOPIC_TYPES: TopicTypes = {
-	"pack.activity": ["pack.activity"],
-	"pack.machines": ["pack.machines"],
-	"updates.status": ["updates.status"],
-	"work.items": ["work.changed", "work-request-changed", "work-graduated"],
-	"kb.changed": ["kb.changed"],
-	"memory.observations": [
-		"observation_captured",
-		"topic_consolidated",
-		"topic_archived",
-		"record_written",
-		"promote_started",
-		"promote_finished",
-		"promote_failed",
-	],
+	"pack.activity": [],
+	"pack.machines": ["machine.*", "presence.changed", "pack.revision"],
+	"updates.status": ["update.*"],
+	"work.items": ["work.*", "request.*"],
+	"kb.changed": ["kb.*"],
+	"memory.observations": [],
 };
 
 export interface EventHubOptions {
@@ -103,11 +104,11 @@ export function createEventHub(opts: EventHubOptions): EventHub {
 	let running: { key: string; topics: string[]; ctl: AbortController } | undefined;
 
 	const wanted = (): string[] =>
-		[...subs.keys()].filter((t) => (subs.get(t)?.size ?? 0) > 0 && (allowed === null || allowed.has(t)) && topicTypes[t] !== undefined).sort();
+		[...subs.keys()].filter((t) => (subs.get(t)?.size ?? 0) > 0 && (allowed === null || allowed.has(t)) && (topicTypes[t]?.length ?? 0) > 0).sort();
 	const typesOf = (topics: string[]): string => [...new Set(topics.flatMap((t) => topicTypes[t] ?? []))].sort().join(",");
 
 	function dispatch(ev: HubFrameEvent, topics: string[]): void {
-		if (ev.type === "resync") {
+		if (ev.type === "stream.resync" || ev.type === "resync") {
 			for (const fn of [...resyncFns]) fn();
 			for (const t of topics) for (const s of [...(subs.get(t) ?? [])]) s.opts.onResync?.();
 			return;

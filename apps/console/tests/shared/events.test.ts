@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { parseHTML } from "linkedom";
 import { describe, it } from "node:test";
-import { HubEventSchema, MemoryEventSchema } from "@wolfpack/protocol";
-import { createEventHub, DEFAULT_TOPIC_TYPES, type OpenArgs } from "../../src/shared/events/hub.ts";
+import { EventsQuerySchema, V1_EVENT_GROUPS, V1_EVENT_TYPES } from "@wolfpack/protocol";
+import { createEventHub, DEFAULT_TOPIC_TYPES, NOT_YET_EMITTED, type OpenArgs } from "../../src/shared/events/hub.ts";
 import { enabledTopics } from "../../src/shared/events/topics.ts";
 
 /** A stand-in for the SDK stream: every open() is one connection the test feeds, ends or fails by hand. */
@@ -33,16 +34,86 @@ function fakeStream() {
 	};
 	return { open, opens, feeds };
 }
-// Topics whose hub event does not exist yet (F11/F15 add them): the only values allowed that are not protocol literals.
-const NOT_YET_EMITTED = new Set(["pack.activity", "pack.machines", "updates.status"]);
+const topicsOf = (...ts: string[]) => [...new Set(ts.flatMap((t) => DEFAULT_TOPIC_TYPES[t] ?? []))].sort().join(",");
 
 describe("default topic types", () => {
-	it("maps every topic to a protocol event type, and each not-yet-emitted topic to its own name", () => {
-		const literals = new Set<string>([...HubEventSchema.options, ...MemoryEventSchema.options].map((o) => o.shape.type.value));
-		for (const [topic, types] of Object.entries(DEFAULT_TOPIC_TYPES)) {
-			for (const t of types) assert.ok(literals.has(t) || NOT_YET_EMITTED.has(t), `${topic}: ${t} is not a protocol event type`);
+	it("builds a types query EventsQuerySchema accepts for every combination of manifest topics, naming only v1 types or groups", () => {
+		const topics = Object.keys(DEFAULT_TOPIC_TYPES);
+		for (let mask = 1; mask < 1 << topics.length; mask++) {
+			const types = topicsOf(...topics.filter((_, i) => mask & (1 << i)));
+			if (types === "") continue; // nothing to ask: the hub opens no connection (next test)
+			const parsed = EventsQuerySchema.safeParse({ types });
+			assert.ok(parsed.success, `${types}: ${parsed.success ? "" : parsed.error.message}`);
 		}
-		for (const topic of NOT_YET_EMITTED) assert.deepEqual(DEFAULT_TOPIC_TYPES[topic], [topic]);
+		for (const t of Object.values(DEFAULT_TOPIC_TYPES).flat()) {
+			assert.ok((V1_EVENT_TYPES as string[]).includes(t) || (t.endsWith(".*") && V1_EVENT_GROUPS.includes(t.slice(0, -2))), `${t} is not a v1 type or group`);
+		}
+	});
+
+	it("keeps a topic with no v1 event out of the query and opens no connection for it alone", () => {
+		assert.deepEqual([...NOT_YET_EMITTED].sort(), ["memory.observations", "pack.activity"]);
+		for (const t of NOT_YET_EMITTED) assert.deepEqual(DEFAULT_TOPIC_TYPES[t], []);
+		const s = fakeStream();
+		const hub = createEventHub({ open: s.open });
+		hub.subscribe("pack.activity", () => {});
+		hub.subscribe("memory.observations", () => {});
+		assert.equal(s.opens.length, 0);
+		hub.subscribe("kb.changed", () => {});
+		assert.equal(s.opens.at(-1)!.types, "kb.*");
+		hub.close();
+	});
+
+	it("delivers a v1 frame to the topic its group maps to, and a stream.resync to every subscriber", async () => {
+		const s = fakeStream();
+		const hub = createEventHub({ open: s.open });
+		const seen: string[] = [];
+		let resyncs = 0;
+		hub.subscribe("work.items", (e) => seen.push(e.type), { onResync: () => resyncs++ });
+		s.feeds[0]!.push("b:1", { type: "request.created" });
+		s.feeds[0]!.push("b:2", { type: "kb.committed" });
+		s.feeds[0]!.push("b:3", { type: "stream.resync" });
+		await new Promise((r) => setTimeout(r, 5));
+		assert.deepEqual(seen, ["request.created"]);
+		assert.equal(resyncs, 1);
+		hub.close();
+	});
+
+	it("passes the query the hub builds through the real browser client's events.stream without invalid_local", async () => {
+		const mem = new Map<string, string>();
+		const localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+		Object.assign(globalThis, { localStorage, window: Object.assign(parseHTML("<html><body></body></html>").window, { localStorage }) });
+		const { createRuntime } = await import("../../src/shared/app/runtime.ts");
+		const realFetch = globalThis.fetch;
+		const urls: string[] = [];
+		globalThis.fetch = (async (input: RequestInfo | URL) => {
+			urls.push(String(input));
+			return new Response("", { status: 200, headers: { "content-type": "text/event-stream" } });
+		}) as typeof fetch;
+		try {
+			const rt = await createRuntime([], { desktopBundle: false });
+			const s = fakeStream();
+			const hub = createEventHub({ open: s.open });
+			hub.subscribe("work.items", () => {});
+			hub.subscribe("pack.machines", () => {});
+			hub.subscribe("pack.activity", () => {});
+			const types = s.opens.at(-1)!.types;
+			const ctl = new AbortController();
+			let err: unknown;
+			try {
+				const it = rt.client.api.events.stream({ query: { types } }, { signal: ctl.signal, onEventId: () => {} })[Symbol.asyncIterator]();
+				const next = it.next().catch((e: unknown) => { err = e; });
+				await new Promise((r) => setTimeout(r, 30));
+				ctl.abort();
+				await next;
+			} catch (e) {
+				err = e;
+			}
+			assert.notEqual((err as { code?: string } | undefined)?.code, "invalid_local");
+			hub.close();
+			rt.dispose();
+		} finally {
+			globalThis.fetch = realFetch;
+		}
 	});
 });
 
@@ -57,13 +128,13 @@ describe("event hub", () => {
 		const work: string[] = [];
 		const act: string[] = [];
 		hub.subscribe("work.items", (e) => work.push(e.type));
-		hub.subscribe("pack.activity", (e) => act.push(e.type));
+		hub.subscribe("pack.machines", (e) => act.push(e.type));
 		assert.equal(s.opens.length, 2);
-		s.feeds[1]!.push("b:1", { type: "work.changed" });
-		s.feeds[1]!.push("b:2", { type: "pack.activity" });
+		s.feeds[1]!.push("b:1", { type: "work.updated" });
+		s.feeds[1]!.push("b:2", { type: "machine.online" });
 		await tick();
-		assert.deepEqual(work, ["work.changed"]);
-		assert.deepEqual(act, ["pack.activity"]);
+		assert.deepEqual(work, ["work.updated"]);
+		assert.deepEqual(act, ["machine.online"]);
 		hub.close();
 	});
 
@@ -71,8 +142,8 @@ describe("event hub", () => {
 		const s = fakeStream();
 		const hub = createEventHub({ open: s.open });
 		assert.equal(s.opens.length, 0);
-		const off = hub.subscribe("pack.activity", () => {});
-		assert.equal(s.opens[0]!.types, "pack.activity");
+		const off = hub.subscribe("pack.machines", () => {});
+		assert.equal(s.opens[0]!.types, "machine.*,pack.revision,presence.changed");
 		off();
 		assert.deepEqual(hub.activeTopics(), []);
 		assert.ok(s.opens[0]!.signal.aborted);
@@ -83,7 +154,7 @@ describe("event hub", () => {
 		const s = fakeStream();
 		const hub = createEventHub({ open: s.open, retryBaseMs: 1 });
 		hub.subscribe("work.items", () => {});
-		s.feeds[0]!.push("b:7", { type: "work.changed" });
+		s.feeds[0]!.push("b:7", { type: "work.updated" });
 		await tick();
 		s.feeds[0]!.end();
 		await tick();
@@ -91,9 +162,9 @@ describe("event hub", () => {
 		assert.equal(s.opens.length, 2);
 		assert.equal(s.opens[1]!.lastEventId, "b:7");
 		s.feeds[1]!.push("b:9", undefined);
-		hub.subscribe("pack.activity", () => {});
+		hub.subscribe("pack.machines", () => {});
 		assert.equal(s.opens.length, 3);
-		assert.equal(s.opens[2]!.types, "pack.activity,work-graduated,work-request-changed,work.changed");
+		assert.equal(s.opens[2]!.types, "machine.*,pack.revision,presence.changed,request.*,work.*");
 		hub.close();
 	});
 
@@ -102,9 +173,9 @@ describe("event hub", () => {
 		const hub = createEventHub({ open: s.open });
 		let resyncs = 0;
 		hub.subscribe("work.items", () => {}, { onResync: () => resyncs++ });
-		s.feeds[0]!.push("b:9", { type: "work.changed" });
+		s.feeds[0]!.push("b:9", { type: "work.updated" });
 		await tick();
-		hub.subscribe("pack.activity", () => {});
+		hub.subscribe("pack.machines", () => {});
 		assert.equal(s.opens.length, 2);
 		assert.equal(s.opens[1]!.lastEventId, undefined);
 		assert.equal(resyncs, 1);
@@ -116,7 +187,7 @@ describe("event hub", () => {
 		const errors: unknown[] = [];
 		const hub = createEventHub({ open: s.open, retryBaseMs: 1, onError: (e) => errors.push(e) });
 		hub.subscribe("work.items", () => {});
-		s.feeds[0]!.push("b:3", { type: "work.changed" });
+		s.feeds[0]!.push("b:3", { type: "work.updated" });
 		await tick();
 		s.feeds[0]!.fail(new Error("gave up"));
 		await tick();
@@ -145,11 +216,11 @@ describe("event hub", () => {
 		const s = fakeStream();
 		const hub = createEventHub({ open: s.open });
 		hub.setAllowedTopics(new Set(["work.items"]));
-		hub.subscribe("pack.activity", () => {});
+		hub.subscribe("pack.machines", () => {});
 		hub.subscribe("work.items", () => {});
 		assert.deepEqual(hub.activeTopics(), ["work.items"]);
-		hub.setAllowedTopics(new Set(["work.items", "pack.activity"]));
-		assert.deepEqual(hub.activeTopics(), ["pack.activity", "work.items"]);
+		hub.setAllowedTopics(new Set(["work.items", "pack.machines"]));
+		assert.deepEqual(hub.activeTopics(), ["pack.machines", "work.items"]);
 		hub.close();
 	});
 
@@ -158,7 +229,7 @@ describe("event hub", () => {
 		const errors: unknown[] = [];
 		const hub = createEventHub({ open: s.open, retryBaseMs: 1, onError: (e) => errors.push(e) });
 		hub.subscribe("work.items", () => {});
-		s.feeds[0]!.push("b:4", { type: "work.changed" });
+		s.feeds[0]!.push("b:4", { type: "work.updated" });
 		await tick();
 		s.feeds[0]!.fail(Object.assign(new Error("401"), { status: 401 }));
 		await tick();
@@ -181,7 +252,7 @@ describe("event hub pause rules", () => {
 		hub.subscribe("work.items", () => {});
 		s.feeds[0]!.fail(fail401());
 		await tick();
-		hub.subscribe("pack.activity", () => {});
+		hub.subscribe("pack.machines", () => {});
 		await tick();
 		assert.equal(s.opens.length, 1);
 		hub.resume();
@@ -215,7 +286,7 @@ describe("event hub pause rules", () => {
 		const hub = createEventHub({ open: s.open });
 		let resyncs = 0;
 		hub.subscribe("work.items", () => {}, { onResync: () => resyncs++ });
-		s.feeds[0]!.push("b:7", { type: "work.changed" });
+		s.feeds[0]!.push("b:7", { type: "work.updated" });
 		await tick();
 		hub.setAllowedTopics(new Set());
 		assert.deepEqual(hub.activeTopics(), []);

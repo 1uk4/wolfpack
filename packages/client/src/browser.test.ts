@@ -66,7 +66,7 @@ describe("browser entry", () => {
     expect(store.get()).toBeUndefined();
   });
 
-  it("in direct mode requests go to <origin>/direct with the hub-signed token, pairing still goes to the hub, and a 401 clears both tokens", async () => {
+  it("in direct mode requests go to <origin>/direct with the hub-signed token, pairing still goes to the hub, and a 401 from workerd clears only the signed token and asks for an offline re-pair, not a full one", async () => {
     const calls: { url: string; auth: string | null }[] = [];
     let status = 200;
     const store = memoryTokenStore();
@@ -84,10 +84,12 @@ describe("browser entry", () => {
       ["http://127.0.0.1:7141/direct/v1/wolves", "Bearer wpt1.sig.alpha"],
     ]);
     let repaired = 0;
+    let offline = 0;
     c.onRepair(() => { repaired++; });
+    c.onOfflineRepair(() => { offline++; });
     status = 401;
     await c.api.wolves.list().catch(() => undefined);
-    expect([repaired, store.get(), store.getSigned?.()]).toEqual([1, undefined, undefined]);
+    expect([repaired, offline, store.get(), store.getSigned?.()]).toEqual([0, 1, "tok-alpha", undefined]);
   });
 
   it("the storage store reads, writes and clears through a localStorage-shaped object", () => {

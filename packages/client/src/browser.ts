@@ -17,6 +17,8 @@ export interface TokenStore {
   setSigned?(token: string): void;
   /** Clears both tokens. */
   clear(): void;
+  /** Clears only the signed token (a direct-mode 401 must not wipe the valid hub token). Optional: without it a direct 401 clears nothing. */
+  clearSigned?(): void;
 }
 
 export const TOKEN_STORAGE_KEY = "wolfpack.hub-token";
@@ -24,7 +26,7 @@ export const TOKEN_STORAGE_KEY = "wolfpack.hub-token";
 export function memoryTokenStore(initial?: string): TokenStore {
   let t = initial;
   let signed: string | undefined;
-  return { get: () => t, set: (v) => { t = v; }, getSigned: () => signed, setSigned: (v) => { signed = v; }, clear: () => { t = undefined; signed = undefined; } };
+  return { get: () => t, set: (v) => { t = v; }, getSigned: () => signed, setSigned: (v) => { signed = v; }, clear: () => { t = undefined; signed = undefined; }, clearSigned: () => { signed = undefined; } };
 }
 
 type StorageLike = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
@@ -37,6 +39,7 @@ export function storageTokenStore(storage: StorageLike, key = TOKEN_STORAGE_KEY)
     getSigned: () => { try { return storage.getItem(`${key}.signed`) ?? undefined; } catch { return undefined; } },
     setSigned: (v) => { try { storage.setItem(`${key}.signed`, v); } catch { /* keep going without persistence */ } },
     clear: () => { try { storage.removeItem(key); storage.removeItem(`${key}.signed`); } catch { /* nothing to clear */ } },
+    clearSigned: () => { try { storage.removeItem(`${key}.signed`); } catch { /* nothing to clear */ } },
   };
 }
 
@@ -79,8 +82,10 @@ export interface BrowserClient {
   isPaired(): boolean;
   /** Forgets the token without signalling re-pair (sign out). */
   signOut(): void;
-  /** Subscribes to "re-pair needed" (a 401 dropped the token). Returns the unsubscribe. */
+  /** Subscribes to "re-pair needed" (a hub 401 dropped the token). Returns the unsubscribe. */
   onRepair(listener: () => void): () => void;
+  /** Subscribes to "re-pair for offline use": workerd answered 401 in direct mode, so the signed token was dropped. The hub token is still valid. */
+  onOfflineRepair(listener: () => void): () => void;
 }
 
 export function createBrowserClient(opts: BrowserClientOptions = {}): BrowserClient {
@@ -93,11 +98,16 @@ export function createBrowserClient(opts: BrowserClientOptions = {}): BrowserCli
   const rawFetch: typeof fetch = opts.fetch ?? ((...a) => fetch(...a));
   const clientId = resolveClientId(opts.client);
   const listeners = new Set<() => void>();
-  const repair = () => {
-    store.clear();
-    for (const l of [...listeners]) {
+  const offlineListeners = new Set<() => void>();
+  const notify = (set: Set<() => void>) => {
+    for (const l of [...set]) {
       try { l(); } catch { /* a listener must not break the request */ }
     }
+  };
+  const repair = () => {
+    if (direct) { store.clearSigned?.(); notify(offlineListeners); return; }
+    store.clear();
+    notify(listeners);
   };
   const authedFetch: typeof fetch = async (input, init) => {
     const token = bearer();
@@ -139,6 +149,7 @@ export function createBrowserClient(opts: BrowserClientOptions = {}): BrowserCli
     isPaired: () => store.get() !== undefined,
     signOut: () => store.clear(),
     onRepair(l) { listeners.add(l); return () => { listeners.delete(l); }; },
+    onOfflineRepair(l) { offlineListeners.add(l); return () => { offlineListeners.delete(l); }; },
   };
 }
 

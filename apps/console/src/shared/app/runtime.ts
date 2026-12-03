@@ -10,7 +10,7 @@ import { createConnectionStore, type ConnectionStore } from "./connection";
 import { idbBackend } from "./idb-backend";
 import { createDrafts, createSnapshotStore, snapshotPrefsCache, type SnapshotStore } from "./snapshots";
 
-export interface AuthState { paired: boolean; /** True when a 401 dropped the token (shows "pair again"). */ repair: boolean }
+export interface AuthState { paired: boolean; /** True when a 401 dropped the token (shows "pair again"). */ repair: boolean; /** True when workerd refused the signed token in direct mode: the hub token is still valid, only offline use needs a new pairing. */ offlineRepair?: boolean }
 
 export interface Runtime {
 	client: BrowserClient;
@@ -48,6 +48,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 	const authSubs = new Set<() => void>();
 	const setAuth = (a: AuthState) => { auth = a; for (const f of [...authSubs]) f(); };
 	client.onRepair(() => setAuth({ paired: false, repair: true }));
+	client.onOfflineRepair(() => setAuth({ paired: auth.paired, repair: false, offlineRepair: true }));
 
 	const hub = createEventHub({
 		open: (a) => client.api.events.stream({ query: { types: a.types } }, { signal: a.signal, onEventId: a.onEventId, ...(a.lastEventId !== undefined ? { lastEventId: a.lastEventId } : {}) }),

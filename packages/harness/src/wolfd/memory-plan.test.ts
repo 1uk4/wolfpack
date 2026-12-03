@@ -1,0 +1,153 @@
+/** GET /v1/wolves/:name/memory/plan over wolfd: the preview of the next consolidation (F9a-5, ADR 0022). */
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { resolveModelTable, type Engine } from "@wolfpack/engine";
+import { writePromptOverride } from "@wolfpack/agents";
+import { writeTopic } from "@wolfpack/memory";
+import { MemoryPlanSchema, MemorySettingsViewSchema, PROTOCOL_VERSION } from "@wolfpack/protocol";
+import { registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../memory/actions.js";
+import { consolidatePool, durableSessionTopics } from "../memory/consolidation.js";
+import { MEMORY_PROMPT_IDS } from "../memory/prompt-templates.js";
+import { ScriptedEngine } from "./scripted-engine.js";
+import { WolfServer } from "./server.js";
+
+const homes: string[] = [];
+const servers: WolfServer[] = [];
+const registered: Array<[string, MemoryActions]> = [];
+afterEach(async () => {
+  for (const s of servers.splice(0)) await s.close();
+  for (const [d, a] of registered.splice(0)) unregisterMemoryActions(d, a);
+  for (const d of homes.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+const H = { "X-Protocol-Version": String(PROTOCOL_VERSION) };
+
+async function boot(opts: { consolidating?: boolean; yaml?: string } = {}) {
+  const home = mkdtempSync(join(tmpdir(), "wolfd-plan-"));
+  homes.push(home);
+  const den = join(home, "den");
+  const root = join(den, ".memory", "sessions", "durable");
+  mkdirSync(root, { recursive: true });
+  const configFile = join(home, "wolf.yaml");
+  writeFileSync(configFile, opts.yaml ?? "name: w\n");
+  const actions = { promoteEnabled: false, isBusy: () => false, consolidating: () => opts.consolidating === true, consolidate: async () => ({}) as never, promote: () => ({}) as never } as MemoryActions;
+  registerMemoryActions(den, actions);
+  registered.push([den, actions]);
+  const modelTable = resolveModelTable({ pack: { main: { model: "claude-sonnet-4-5" }, smart: { model: "claude-sonnet-4-5" }, fast: { model: "claude-haiku-4-5" }, transport: { local: "api" } }, location: "local" });
+  const s = new WolfServer({ name: "w", den, wolfHome: home, configFile, modelTable, conversation: new ScriptedEngine({ delayMs: 1, id: "1" }), conversations: { create: async () => new ScriptedEngine({ delayMs: 1, id: "2" }), get: async () => undefined } as never });
+  servers.push(s);
+  await s.attach();
+  const url = await s.listen();
+  return { home, den, root, url, plan: async (q = "") => MemoryPlanSchema.parse(await (await fetch(`${url}/v1/wolves/w/memory/plan${q}`, { headers: H })).json()) };
+}
+
+function pool(den: string, n: number): void {
+  const dir = join(den, ".memory", "pool");
+  mkdirSync(dir, { recursive: true });
+  const lines = Array.from({ length: n }, (_, i) => JSON.stringify({ timestamp: `2026-10-20T10:0${i}:00Z`, content: `observation ${i} `.repeat(60) }));
+  writeFileSync(join(dir, "observations.jsonl"), lines.join("\n") + "\n");
+}
+const put = (root: string, id: string, body: string) => writeTopic(root, { id, title: id.toUpperCase(), summary: `About ${id}`, updated: "2026-10-01 10:00", body });
+const treeOf = (dir: string): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) if (e.isFile()) out[join(e.parentPath, e.name)] = readFileSync(join(e.parentPath, e.name), "utf8");
+  return out;
+};
+/** Runs a real consolidation with an engine that records the system and user prompt it was sent. */
+async function realCall(den: string): Promise<{ sent: number }> {
+  let sent = 0;
+  const engine = {
+    call: async (_s: string, schema: { parse: (v: unknown) => unknown }, o: { system: string; prompt: string }) => {
+      sent += Math.ceil(o.system.length / 4) + Math.ceil(o.prompt.length / 4);
+      return schema.parse({ actions: [] });
+    },
+  } as unknown as Engine;
+  await consolidatePool({ wolfDen: den, wolfName: "w", engine, skipClaims: true, workLog: "fold", sessionTopics: durableSessionTopics(den) });
+  return { sent };
+}
+
+describe("memory plan route", () => {
+  it("reports the size of the prompt a real consolidation sends, with an edited topic in full and the rest as index lines", async () => {
+    const { den, root, plan } = await boot();
+    put(root, "alpha", "alpha body ".repeat(40));
+    put(root, "beta", "beta body ".repeat(40));
+    put(root, "gamma", "gamma body ".repeat(40));
+    pool(den, 6);
+    await realCall(den); // first run: marker written
+    put(root, "beta", "beta body EDITED ".repeat(40));
+    pool(den, 5);
+
+    const p = await plan();
+    expect(p.consolidate.input.marker).toBe("snapshot");
+    expect(p.consolidate.topics.items.map((t) => [t.id, t.mode])).toEqual([["alpha", "index"], ["beta", "full"], ["gamma", "index"]]);
+    expect(p.consolidate.input.fullTokens).toBeGreaterThan(p.consolidate.input.indexTokens);
+    expect(p.consolidate.cost.state).toBe("ok");
+    expect(p.consolidate.cost.usd).toBeGreaterThan(0);
+    expect(p.extract).toBeNull();
+    expect(p.consolidate.attemptsMax).toBe(1);
+
+    const { sent } = await realCall(den);
+    expect(p.consolidate.input.tokens).toBe(sent);
+  });
+
+  it("changes nothing: the den is byte-identical after a plan", async () => {
+    const { home, den, root, plan } = await boot();
+    put(root, "alpha", "alpha body");
+    pool(den, 6);
+    const before = treeOf(home);
+    await plan();
+    await plan("?limit=1");
+    expect(treeOf(home)).toEqual(before);
+  });
+
+  it("pages the topic list with limit and cursor, the same scalars on every page", async () => {
+    const { den, root, plan } = await boot();
+    for (const id of ["a", "b", "c"]) put(root, id, `${id} body`);
+    pool(den, 6);
+    const seen: string[] = [];
+    const scalars: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const p = await plan(`?limit=1${cursor ? `&cursor=${cursor}` : ""}`);
+      expect(p.consolidate.topics.items).toHaveLength(1);
+      seen.push(p.consolidate.topics.items[0]!.id);
+      const { topics: _t, ...rest } = p.consolidate;
+      scalars.push(JSON.stringify(rest));
+      cursor = p.consolidate.topics.next;
+    } while (cursor);
+    expect(seen).toEqual(["a", "b", "c"]);
+    expect(new Set(scalars).size).toBe(1);
+  });
+
+  it("counts an edited prompt template in the plan's size", async () => {
+    const { home, den, plan } = await boot();
+    pool(den, 6);
+    const before = (await plan()).consolidate.input;
+    writePromptOverride(home, MEMORY_PROMPT_IDS.system, `${"A much longer system prompt. ".repeat(1000)}`);
+    const after = (await plan()).consolidate.input;
+    expect(after.tokens).toBeGreaterThan(before.tokens + 1000);
+    expect(after.templateTokens).toBeGreaterThan(before.templateTokens + 1000);
+  });
+
+  it("states the trigger: due over the threshold, idle under it, running while a consolidation is in flight", async () => {
+    const yaml = "name: w\nmemory:\n  consolidation:\n    threshold: 500\n";
+    const due = await boot({ yaml });
+    pool(due.den, 6); // ~1200 tokens
+    expect((await due.plan()).consolidate.trigger).toMatchObject({ mode: "hybrid", state: "due", threshold: 500 });
+    const idle = await boot();
+    pool(idle.den, 6);
+    expect((await idle.plan()).consolidate.trigger.state).toBe("idle");
+    const busy = await boot({ consolidating: true });
+    expect((await busy.plan()).consolidate.trigger.state).toBe("running");
+  });
+
+  it("makes the consolidate setting's live size the plan's input tokens and cost, no longer pending", async () => {
+    const { den, url, plan } = await boot();
+    pool(den, 6);
+    const view = MemorySettingsViewSchema.parse(await (await fetch(`${url}/v1/wolves/w/memory/settings`, { headers: H })).json());
+    const live = view.consolidate.send.live;
+    expect(live.costState).toBe("ok");
+    expect(live.tokens).toBe((await plan()).consolidate.input.tokens);
+  });
+});

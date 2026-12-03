@@ -231,7 +231,7 @@ export async function getPoolStats(wolfDen: string): Promise<{ count: number; to
 }
 
 /** The oldest observations (pool order is append order) beyond the newest `target` tokens. */
-function overflowAbove(pool: PoolObservation[], target: number): PoolObservation[] {
+export function overflowAbove(pool: PoolObservation[], target: number): PoolObservation[] {
   let kept = 0;
   let firstKept = pool.length;
   for (let i = pool.length - 1; i >= 0; i--) {

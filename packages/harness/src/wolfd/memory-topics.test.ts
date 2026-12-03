@@ -84,4 +84,21 @@ describe("memory session topics route", () => {
     expect(readTopics(root)[0].keepLocal).toBeUndefined();
     expect((await put("nope", true)).status).toBe(404);
   });
+
+  it("pages the topics with limit and cursor; with neither the whole list comes back with no next", async () => {
+    const { root, url } = await boot();
+    for (const id of ["a", "b", "c"]) writeTopic(root, { id, title: id, summary: "s", updated: "2026-11-13 09:00", body: "b" });
+    const get = async (q: string) => MemoryTopicsSchema.parse(await (await fetch(`${url}/v1/wolves/w/memory/session-topics${q}`, { headers: H })).json());
+    const all = await get("");
+    expect(all.topics).toHaveLength(3);
+    expect(all.next).toBeUndefined();
+    const first = await get("?limit=2");
+    expect(first.topics.map((t) => t.id)).toEqual(all.topics.slice(0, 2).map((t) => t.id));
+    expect(first.next).toBe("2");
+    const second = await get("?limit=2&cursor=2");
+    expect(second.topics.map((t) => t.id)).toEqual([all.topics[2]!.id]);
+    expect(second.next).toBeUndefined();
+    expect(second.totalBytes).toBe(all.totalBytes);
+    expect((await fetch(`${url}/v1/wolves/w/memory/session-topics?cursor=x`, { headers: H })).status).toBe(400);
+  });
 });

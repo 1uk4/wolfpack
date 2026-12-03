@@ -8,6 +8,7 @@ import { readDenTopics } from "@wolfpack/memory";
 import { MemorySettingsPatchSchema, type MemorySettingsUpdate, type MemorySettingsView } from "@wolfpack/protocol";
 import { getPoolStats } from "../memory/consolidation.js";
 import { HttpError } from "./http-error.js";
+import { buildMemoryPlan, type MemoryPlanInput } from "./memory-plan.js";
 import { SettingsError, type WolfSettingsStore } from "./wolf-settings.js";
 
 type Live = MemorySettingsView["observe"]["live"];
@@ -16,12 +17,18 @@ const pending: Live = { tokens: null, costUsd: null, costState: "pending" };
 /** The pool's own estimator (getPoolStats): characters / 4. */
 const tokensOf = (text: string) => Math.ceil(text.length / 4);
 
+/** What the plan needs besides the wolf.yaml doc and den (wolf name, home, env, model table). */
+export type PlanContext = Pick<MemoryPlanInput, "wolf" | "wolfHome" | "env" | "modelTable">;
+
 /**
- * The consolidate setting's live size: the next run's input tokens and cost. F9a-5 fills it from the plan
- * (input tokens, cost via engine usage/pricing.ts). Until then it is pending.
+ * The consolidate setting's live size: the next run's input tokens and cost, from the plan (ADR 0022). The cost is
+ * input-only (the reply's size is unknown); `pending` when the model is unpriced or there is no den.
  */
-export async function liveConsolidate(_den: string | undefined): Promise<Live> {
-  return pending;
+export async function liveConsolidate(den: string | undefined, doc: Record<string, unknown>, ctx: PlanContext): Promise<Live> {
+  if (!den) return pending;
+  const plan = await buildMemoryPlan({ ...ctx, den, doc, query: {} });
+  const { input, cost } = plan.consolidate;
+  return { tokens: input.tokens, costUsd: cost.usd, costState: cost.state };
 }
 
 /** The pack's per-wolf budget (F5, pack.yaml `wolves.<name>.budget`, PR #101). Seam: nothing to read until that merges. */
@@ -31,13 +38,14 @@ export function readPackBudget(): Record<string, unknown> | null {
 
 const s = <T>(r: ResolvedSetting<T>, live: Live) => ({ value: r.value, default: r.default, source: r.source, live });
 
-export async function readMemorySettingsView(store: WolfSettingsStore, den: string | undefined): Promise<MemorySettingsView> {
-  const r = resolveMemorySettings(store.rawDoc().doc);
+export async function readMemorySettingsView(store: WolfSettingsStore, den: string | undefined, ctx: PlanContext = { wolf: "wolf" }): Promise<MemorySettingsView> {
+  const doc = store.rawDoc().doc;
+  const r = resolveMemorySettings(doc);
   const pool = den ? await getPoolStats(den) : { count: 0, tokens: 0 };
   const topics = den ? readDenTopics(den) : [];
   const record = topics.reduce((n, t) => n + tokensOf(t.body), 0);
   const promotable = topics.filter((t) => t.promotable && !t.work).reduce((n, t) => n + tokensOf(t.body), 0);
-  const consolidate = await liveConsolidate(den);
+  const consolidate = await liveConsolidate(den, doc, ctx);
   return {
     observe: s(r.observe, { tokens: pool.tokens, costUsd: null, costState: "ok" }),
     consolidate: {
@@ -74,7 +82,7 @@ export function memoryPatchToSet(raw: unknown): Record<string, unknown> {
   return set;
 }
 
-export async function patchMemorySettings(store: WolfSettingsStore, den: string | undefined, raw: unknown, ifMatch: string | undefined): Promise<MemorySettingsUpdate> {
+export async function patchMemorySettings(store: WolfSettingsStore, den: string | undefined, raw: unknown, ifMatch: string | undefined, ctx?: PlanContext): Promise<MemorySettingsUpdate> {
   const set = memoryPatchToSet(raw);
   try {
     // The writer requires the etag it handed out; a caller with none writes against the file as it is now.
@@ -83,5 +91,5 @@ export async function patchMemorySettings(store: WolfSettingsStore, den: string 
     if (e instanceof SettingsError) throw new HttpError(e.code, e.message);
     throw e;
   }
-  return { ...(await readMemorySettingsView(store, den)), appliesOn: "restart" };
+  return { ...(await readMemorySettingsView(store, den, ctx)), appliesOn: "restart" };
 }

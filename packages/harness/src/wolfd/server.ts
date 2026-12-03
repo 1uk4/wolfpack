@@ -72,7 +72,8 @@ import { AttachmentError, loadAttachment, storeAttachment } from "./attachments.
 import { pendingNotices, workApiReader } from "./task-notice.js";
 import { WolfSettingsStore, SettingsError } from "./wolf-settings.js";
 import { patchMemorySettings, readMemorySettingsView } from "./memory-settings.js";
-import { DEFAULT_CONSOLIDATION } from "@wolfpack/engine";
+import { buildMemoryPlan } from "./memory-plan.js";
+import { DEFAULT_CONSOLIDATION, type ModelTable } from "@wolfpack/engine";
 import { PutWolfSettingsBodySchema, RevealBodySchema } from "@wolfpack/protocol";
 import { postStartRejectionCount } from "../crash-guard.js";
 import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/protocol/health-lag";
@@ -132,6 +133,8 @@ export interface WolfServerOptions {
   librarian?: boolean;
   /** Memory settings for the read-only memory status route. Unset: sandbox off, default thresholds. */
   memoryConfig?: MemoryReadConfig;
+  /** The wolf's resolved model table: prices the memory plan with the model consolidation really uses. Unset: loaded from env. */
+  modelTable?: ModelTable;
   /** The Work API client settings (effective WORK_ENDPOINT / WORK_TOKEN) behind the work Record route. */
   work?: { endpoint?: string; token?: string };
   /** The hub's event stream: an approved graduation request closes the feature thread live. Unset: closing waits for closedReasonOf. */
@@ -1437,9 +1440,16 @@ export class WolfServer {
         this.checkWolf(params.name);
         if (!this.opts.configFile) throw new HttpError("not_found", "this wolf has no wolf.yaml to configure");
         const store = (this.settingsStore ??= new WolfSettingsStore(this.opts.configFile, this.opts.env, this.opts.wolfHome));
-        if (m.name === "getMemorySettings") return this.json(res, 200, await readMemorySettingsView(store, this.opts.den));
+        if (m.name === "getMemorySettings") return this.json(res, 200, await readMemorySettingsView(store, this.opts.den, this.planContext()));
         const ifMatch = typeof req.headers["if-match"] === "string" ? req.headers["if-match"].replace(/^"|"$/g, "") : undefined;
-        return this.json(res, 200, await patchMemorySettings(store, this.opts.den, await readJson(req), ifMatch));
+        return this.json(res, 200, await patchMemorySettings(store, this.opts.den, await readJson(req), ifMatch, this.planContext()));
+      }
+      case "getMemoryPlan": {
+        this.checkWolf(params.name);
+        const { state, reason } = memoryState(this.memoryReadInput());
+        if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
+        const doc = this.opts.configFile ? (this.settingsStore ??= new WolfSettingsStore(this.opts.configFile, this.opts.env, this.opts.wolfHome)).rawDoc().doc : {};
+        return this.json(res, 200, await buildMemoryPlan({ ...this.planContext(), doc, den: this.opts.den!, query: Object.fromEntries(url.searchParams) }));
       }
       case "getMemoryStatus": {
         this.checkWolf(params.name);
@@ -1492,13 +1502,15 @@ export class WolfServer {
         if (rawLimit !== null && !/^[1-9]\d{0,6}$/.test(rawLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
         const { state, reason } = memoryState(this.memoryReadInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return this.json(res, 200, await readMemoryObservations(this.opts.den!, rawLimit === null ? undefined : Number(rawLimit), this.opts.work ?? {}));
+        return this.json(res, 200, await readMemoryObservations(this.opts.den!, rawLimit === null ? undefined : Number(rawLimit), this.opts.work ?? {}, Date.now(), url.searchParams.get("cursor")));
       }
       case "getMemorySessionTopics": {
         this.checkWolf(params.name);
         const { state, reason } = memoryState(this.memoryReadInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return this.json(res, 200, readSessionTopics(this.opts.den!));
+        const rawTopicLimit = url.searchParams.get("limit");
+        if (rawTopicLimit !== null && !/^[1-9]\d{0,6}$/.test(rawTopicLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
+        return this.json(res, 200, readSessionTopics(this.opts.den!, { ...(rawTopicLimit === null ? {} : { limit: Number(rawTopicLimit) }), cursor: url.searchParams.get("cursor") }));
       }
       case "putMemoryKeepLocal": {
         this.checkWolf(params.name);
@@ -1677,6 +1689,10 @@ export class WolfServer {
     if (ev?.type === "promote_finished") return { jobId: ev.jobId, at: ev.timestamp, result: "finished", consolidated: ev.consolidated, contributions: ev.contributions };
     if (ev?.type === "promote_failed") return { jobId: ev.jobId, at: ev.timestamp, result: "failed", message: ev.message };
     return null;
+  }
+
+  private planContext() {
+    return { wolf: this.name, ...(this.opts.wolfHome ? { wolfHome: this.opts.wolfHome } : {}), ...(this.opts.env ? { env: this.opts.env } : {}), ...(this.opts.modelTable ? { modelTable: this.opts.modelTable } : {}) };
   }
 
   private memoryReadInput() {

@@ -211,7 +211,7 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/activity/presence" });
   });
 
-  it("memory routes map to the legacy wolf paths; observations forward only limit", async () => {
+  it("memory routes map to the legacy wolf paths; topics and observations forward limit and cursor", async () => {
     const status = { state: "off", reason: "x", pool: null, sessionTopics: [], denTopics: [], lastPromote: null };
     const s = stub(200, status);
     await make(s).memory.status({ path: { name: "ranger" } });
@@ -219,9 +219,11 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const t = stub(200, { topics: [], totalBytes: 0, capBytes: 1, retired: [] });
     await make(t).memory.topics({ path: { name: "ranger" } });
     expect(t.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory/session-topics");
+    await make(t).memory.topics({ path: { name: "ranger" }, query: { limit: 2, cursor: "2" } });
+    expect(t.sent[1]!.url).toBe("http://hub/v1/wolves/ranger/memory/session-topics?limit=2&cursor=2");
     const o = stub(200, { observations: [], total: 0 });
     await make(o).memory.observations({ path: { name: "ranger" }, query: { limit: 7, cursor: "c" } });
-    expect(o.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory/observations?limit=7");
+    expect(o.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory/observations?limit=7&cursor=c");
   });
 
   it("memory settings and plan go straight to the v1 wolf paths, the plan with its page query", async () => {

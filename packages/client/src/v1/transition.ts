@@ -229,11 +229,10 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/contributions": unavailable("F9", "the hub takes a full kb Contribution today, not {workspace, kind, text}"),
   "GET /v1/contributions": unavailable("F9"),
   "GET /v1/wolves/:name/memory/status": same("GET", "/v1/wolves/:name/memory"),
-  // The v1 schema is not a page (protocol's MemoryTopicsSchema): the answer keeps its legacy shape, `cursor` has no effect.
-  "GET /v1/wolves/:name/memory/topics": same("GET", "/v1/wolves/:name/memory/session-topics"),
-  "GET /v1/wolves/:name/memory/observations": (a) => ({ call: { method: "GET", path: fill("/v1/wolves/:name/memory/observations", a.path), ...(only(a, "limit") ? { query: only(a, "limit") } : {}) } }),
-  // F9a: wolfd serves these (handlers land with F9a-3 and F9a-5), so the SDK talks to the v1 path directly. Legacy topics and
-  // observations return the whole list and have no cursor, so `cursor` stays dropped until wolfd pages them (their `next` is optional).
+  // The v1 schema is not a page (protocol's MemoryTopicsSchema): the answer keeps its legacy shape plus an optional `next`. wolfd pages both reads from `limit` and `cursor` (F9a-5).
+  "GET /v1/wolves/:name/memory/topics": (a) => ({ call: { method: "GET", path: fill("/v1/wolves/:name/memory/session-topics", a.path), ...(only(a, "limit", "cursor") ? { query: only(a, "limit", "cursor") } : {}) } }),
+  "GET /v1/wolves/:name/memory/observations": (a) => ({ call: { method: "GET", path: fill("/v1/wolves/:name/memory/observations", a.path), ...(only(a, "limit", "cursor") ? { query: only(a, "limit", "cursor") } : {}) } }),
+  // F9a: wolfd serves these, so the SDK talks to the v1 path directly (the plan pages its topic list with limit and cursor).
   "GET /v1/wolves/:name/memory/settings": "direct",
   "PATCH /v1/wolves/:name/memory/settings": "direct",
   "GET /v1/wolves/:name/memory/plan": same("GET", "/v1/wolves/:name/memory/plan", { query: true }),

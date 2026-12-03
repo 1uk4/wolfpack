@@ -755,6 +755,7 @@ export default function createMemoryExtension(
 
   // Consolidation and promote mutate the same session topics, so they run one at a time (pi's orchestrator does the same).
   let opTail: Promise<unknown> = Promise.resolve();
+  let inFlight = 0; // consolidations queued or running on the serializer (the plan route's `running`)
   function serialized<T>(op: () => Promise<T>): Promise<T> {
     const run = opTail.then(op, op);
     opTail = run.catch(() => {});
@@ -815,7 +816,10 @@ export default function createMemoryExtension(
       onArchive: mem.topicArchived,
     });
   };
-  const consolidateToSessions = (opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }) => serialized(() => consolidateInner(opts));
+  const consolidateToSessions = (opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }) => {
+    inFlight++;
+    return serialized(() => consolidateInner(opts)).finally(() => { inFlight--; });
+  };
 
   /** Consolidate the pool down to poolTarget (drain: the whole pool, as the timer does). Never overlaps itself. */
   function runConsolidation(opts: { drain?: boolean } = {}): Promise<void> {
@@ -848,6 +852,7 @@ export default function createMemoryExtension(
   const actions: MemoryActions = {
     promoteEnabled: kbRoots !== null,
     isBusy: () => promoting !== null,
+    consolidating: () => inFlight > 0,
     promotingJob: () => promoting,
     // A manual Consolidate ignores the retry backoff; the timer/threshold path keeps it.
     consolidate: () => consolidateToSessions({ minObservations: 1, ignoreBackoff: true }),

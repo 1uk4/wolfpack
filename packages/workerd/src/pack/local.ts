@@ -7,9 +7,9 @@
  *
  * Thread F6 will read the worktree block from workspace.yaml: re-point `worktreeOf` (the only accessor), nothing else changes.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { LocalFileSchema, type LocalFile } from "@wolfpack/protocol";
-import { parse } from "yaml";
+import { parse, parseDocument } from "yaml";
 
 export interface WorktreeBlock {
   root?: string;
@@ -61,4 +61,30 @@ export function readLocal(file: string): LocalState | undefined {
 /** The worktree block of one wolf on this machine (the single accessor F6 re-points). */
 export function worktreeOf(state: LocalState | undefined, wolf: string): WorktreeBlock | undefined {
   return state?.worktree[wolf];
+}
+
+/** The worktree block a hand-written wolf.yaml carries under its `workspaces:` mapping (a list there is the KB reads, not this block). */
+export function readHandWrittenWorktree(wolfYamlText: string): WorktreeBlock | undefined {
+  try {
+    const w = (parse(wolfYamlText) as { workspaces?: unknown } | null)?.workspaces;
+    if (!w || typeof w !== "object" || Array.isArray(w)) return undefined;
+    const b = cleanBlock(w);
+    return Object.keys(b).length ? b : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The one-time import (decision 0031): put `block` in local.yaml `worktree.<wolf>` unless the file already has an entry for that wolf
+ * (local.yaml wins; re-running changes nothing). Keeps the file's comments. Returns whether it wrote.
+ */
+export function importWorktree(file: string, wolf: string, block: WorktreeBlock): boolean {
+  const doc = parseDocument(readFileSync(file, "utf8"));
+  if (doc.hasIn(["worktree", wolf])) return false;
+  doc.setIn(["worktree", wolf], block);
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, String(doc), { mode: 0o600 });
+  renameSync(tmp, file);
+  return true;
 }

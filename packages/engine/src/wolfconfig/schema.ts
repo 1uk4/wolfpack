@@ -85,6 +85,8 @@ export const WolfFileSchema = z.object({
   workspaces: z.union([z.array(z.string().min(1)), z.record(z.unknown())]).optional(),
   /** @deprecated legacy alias of `workspaces` (read with a warning). */
   domains: z.array(z.string().min(1)).optional(),
+  /** The git worktree block (`root`, `autosquash`), read by wolfd's readWorkspacesConfig and ignored here. */
+  worktree: z.record(z.unknown()).optional(),
   tools: z.array(z.string().min(1)).default([...DEFAULT_TOOLS]),
   tiers: z
     .object({ main: TierOverride.optional(), smart: TierOverride.optional(), fast: TierOverride.optional() })
@@ -185,6 +187,7 @@ export const KNOWN_TOP_LEVEL_KEYS: readonly string[] = [
   "compaction",
   "memory",
   "workspaces",
+  "worktree",
 ];
 
 export interface TierOverrideConfig {

@@ -8,6 +8,7 @@ import { UNIX_PREFIX, getJson, probeSocket } from "./socket.js";
 import { readKeyFileEnv } from "./key-store.js";
 import { wolfTransport } from "./wolf-transport.js";
 import type { WolfEntry, WolfRegistry } from "./registry.js";
+import { applyPack, type ApplyOptions, type ApplyReport } from "./pack/apply.js";
 
 export type ChildState = "starting" | "online" | "restarting" | "failed" | "stopped";
 
@@ -426,6 +427,14 @@ export class Supervisor implements WolfRegistry {
         }
       }
     }
+  }
+
+  /**
+   * A pack revision arrived: write each supervised wolf's wolf.yaml from pack + local (when `generate`) and restart only the wolves
+   * whose restart-class keys changed, through restartWolf. See pack/apply.ts and pack/changes.ts.
+   */
+  applyPack(o: Omit<ApplyOptions, "host">): Promise<ApplyReport> {
+    return applyPack({ ...o, host: { wolves: () => this.configs().map((c) => ({ name: c.identity.name, file: c.file })), restart: (n) => this.restartWolf(n) } });
   }
 
   /** Whether a turn is running in this wolf's wolfd (its /v1/wolves status is busy). False when it cannot be read. */

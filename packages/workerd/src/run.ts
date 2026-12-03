@@ -69,6 +69,8 @@ export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   outboxDir?: string;
   /** How often the work/record/activity outbox is replayed to the hub, ms (default 5000). */
   outboxFlushMs?: number;
+  /** Write each wolf's wolf.yaml from pack + local.yaml on a pack change and restart only the wolves whose models, plugins, runtime or persona changed. Default off (env WORKERD_GENERATE_WOLF_YAML=1): it replaces hand-written wolf.yaml files (kept as wolf.yaml.hand-written). */
+  generateWolfYaml?: boolean;
   /** How often the presence frame is re-sent to the hub, ms (default 30000; it also goes out on welcome and on wolf changes). */
   presenceEveryMs?: number;
   /** Test seam: resend overdue contribution acks after this long, ms. */
@@ -294,7 +296,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     });
     kbDirect = { mirrorDir, layout: kbLayout, localDomains: () => Object.keys(kbSync!.status()) }; // offline KB reads on /direct/v1 (kb-direct.ts)
     // Pack sync (work-wolfpack-nDYafMa): conditional fetch, cached copy when the hub is down; local.yaml wins over pack.yaml keys.
-    const packRt = (packRuntime = createPackRuntime({ hubUrl: hubCfg.hubUrl, token: hubCfg.token, stateDir: opts.configDir ?? workerdConfigDir(), log }));
+    const packRt = (packRuntime = createPackRuntime({ hubUrl: hubCfg.hubUrl, token: hubCfg.token, stateDir: opts.configDir ?? workerdConfigDir(), log, onChange: async (pack, prev) => void (await supervisor.applyPack({ stateDir: opts.configDir ?? workerdConfigDir(), pack, prev, generate: opts.generateWolfYaml ?? /^(1|true|yes|on)$/i.test((opts.env ?? process.env).WORKERD_GENERATE_WOLF_YAML ?? ""), log })) }));
     // Presence (work-wolfpack-wW99nxl): ONE report frame per machine, sent only when the hub welcome advertised it, so an old hub never sees an unknown frame.
     let presenceOn = false;
     presence = createPresenceReporter({

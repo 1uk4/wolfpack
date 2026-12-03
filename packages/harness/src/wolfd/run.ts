@@ -14,7 +14,6 @@
  * configured with its tier's model at boot/resume (reconcile) and on a tier change (ThreadConversations.setTier).
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { wolfToken } from "./work-hub.js";
 import { basename, dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fenceRoot, safeReadRoots } from "../engine/fence.js";
@@ -54,6 +53,7 @@ import type { SweepManager, SweepWorkerConfig } from "../sweep-worker.js";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./sandbox.js";
 import { hubEventsTargetFrom } from "./hub-approvals.js";
+import { wolfToken } from "./work-hub.js";
 import { ActivityPublisher } from "./activity-publisher.js";
 import { hubKbFromEnv, startHubKb, type RunningHubKb } from "./hub-kb.js";
 import { prepareSocketPath } from "./socket.js";

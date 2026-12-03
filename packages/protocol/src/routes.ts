@@ -67,6 +67,7 @@ import { DeviceListSchema, MintPairingCodeRequestSchema, MintPairingCodeResponse
 import { KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "./kb-commits.js";
 import { RebuildApplyRequestSchema, RebuildApplyResponseSchema, RebuildListResponseSchema, RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, RebuildRestoreRequestSchema, RebuildRestoreResponseSchema } from "./kb-rebuild.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "./work-approvals.js";
+import { UsagePageSchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./v1/usage.js";
 import { CreateWorkRequestSchema, CreateWorkResponseSchema, DeleteWorkResponseSchema, PatchWorkRequestSchema, WorkItemResponseSchema } from "./work-writes.js";
 
 export { ATTACHMENT_NAME_HEADER } from "./attachments.js";
@@ -681,6 +682,12 @@ export const ROUTES = {
   hubActivityIngest: { scope: "hub", method: "POST", path: "/v1/activity", body: ActivityBatchSchema, response: { kind: "json", schema: ActivityIngestResponseSchema }, status: [202], error: err },
   /** Current presence of the caller's pack (wolves, threads, subagents, owner), expired entries removed. */
   hubActivityPresence: { scope: "hub", method: "GET", path: "/v1/activity/presence", response: { kind: "json", schema: PresenceSnapshotSchema }, status: [200], error: err },
+  /** Daily usage summaries (10-usage §7), oldest day first (sorted by day, machine, wolf, workspace, step, item, model). Query: since, until, wolf, machine, workspace, item, step, cursor, limit. Owner and device tokens (403 for a worker token). */
+  hubUsage: { scope: "hub", method: "GET", path: "/v1/usage", response: { kind: "json", schema: UsagePageSchema }, status: [200], error: err },
+  /** Grouped usage totals, `by` = wolf | machine | workspace | step | item | model | day, same filters. Owner and device tokens. */
+  hubUsageStats: { scope: "hub", method: "GET", path: "/v1/usage/stats", response: { kind: "json", schema: UsageStatsSchema }, status: [200], error: err },
+  /** Post one machine day summary; replaces that (machine, day). Owner and device tokens, or a worker token whose host id equals body.machine. Emits `usage.summary`. */
+  hubUsagePost: { scope: "hub", method: "POST", path: "/v1/usage", body: UsageSummaryBodySchema, response: { kind: "json", schema: UsageSummaryAckSchema }, status: [200], error: err },
   /** In-memory activity counters per wolf (accepted, rejected by reason, rate-limited, derived-published, queue-dropped). Owner and device tokens only (403 for a worker token). */
   hubActivityStats: { scope: "hub", method: "GET", path: "/v1/activity/stats", response: { kind: "json", schema: ActivityStatsSchema }, status: [200], error: err },
   /**

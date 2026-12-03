@@ -1,0 +1,183 @@
+/**
+ * Hub usage summaries (10-usage §7, §8): POST /v1/usage, GET /v1/usage, GET /v1/usage/stats.
+ *
+ * Storage: <usageDir>/<YYYY-MM-DD>.json, one file per UTC day: {v:1, day, machines: {<machine>: {postedAt, rows}}}.
+ * A post replaces `machines[<machine>]` of that day (idempotent per machine and day). Writes are serialized and atomic.
+ *
+ * All-local (`localLedgerDir` set): the hub also reads this machine's own ledger, turned into the same rows on the fly.
+ * Rule: a local ledger (machine, day) is used only when no stored summary exists for that (machine, day); a stored summary
+ * replaces the local rows of that machine and day, so nothing counts twice. Events without a `machine` stamp count as
+ * `localMachine`.
+ */
+import { mkdir, readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { writeFileAtomic } from "@wolfpack/memory";
+import {
+  USAGE_STEPS, UsageSummaryBodySchema, UsageSummaryRowSchema,
+  type UsageStats, type UsageStatsQuery, type UsageSummaryBody, type UsageSummaryRow,
+} from "@wolfpack/protocol";
+import { readLedger, type UsageEvent } from "@wolfpack/usage";
+import { HubError } from "./errors.js";
+
+type Measures = Pick<UsageSummaryRow, "calls" | "input" | "output" | "cacheRead" | "cacheWrite" | "apiUsd" | "notionalUsd" | "otherUsd" | "unpriced">;
+const zero = (): Measures => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0 });
+const NONE = "(none)";
+const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.json$/;
+
+export interface UsageFilters {
+  since?: string;
+  until?: string;
+  wolf?: string;
+  machine?: string;
+  workspace?: string;
+  item?: string;
+  step?: string;
+}
+
+export interface UsageStoreOptions {
+  usageDir: string;
+  /** All-local hub: the machine's own ledger directory (e.g. ~/.wolfpack/usage). Unset = stored summaries only. */
+  localLedgerDir?: string;
+  /** Machine id for ledger rows with no `machine` stamp. Default "local". */
+  localMachine?: string;
+}
+
+const rowKey = (r: UsageSummaryRow): string => [r.day, r.machine, r.wolf, r.workspace ?? "", r.step, r.item ?? "", r.model ?? ""].join("\u0001");
+
+/** The step of a ledger event; old rows carry only `use` (`main`, `subagent`, `step:<name>`). */
+function stepOf(e: UsageEvent): UsageSummaryRow["step"] {
+  if (e.step) return e.step;
+  if (e.use === "main") return "chat";
+  if (e.use === "subagent") return "subagent";
+  const named = e.use.startsWith("step:") ? e.use.slice(5) : "";
+  return (USAGE_STEPS as readonly string[]).includes(named) ? (named as UsageSummaryRow["step"]) : "other";
+}
+
+/** Group ledger events into summary rows by UTC day. Content-free: no session, thread or provider. */
+export function summarizeEvents(events: UsageEvent[], localMachine: string): UsageSummaryRow[] {
+  const groups = new Map<string, UsageSummaryRow>();
+  for (const e of events) {
+    const d = new Date(e.ts);
+    if (Number.isNaN(d.getTime())) continue;
+    const key = { day: d.toISOString().slice(0, 10), machine: e.machine || localMachine, wolf: e.wolf, ...(e.workspace ? { workspace: e.workspace } : {}), step: stepOf(e), ...(e.item ? { item: e.item } : {}), ...(e.model ? { model: e.model } : {}) };
+    const k = rowKey({ ...zero(), ...key });
+    let row = groups.get(k);
+    if (!row) groups.set(k, (row = { ...key, ...zero() }));
+    row.calls++;
+    row.input += e.input;
+    row.output += e.output;
+    row.cacheRead += e.cacheRead;
+    row.cacheWrite += e.cacheWrite;
+    if (e.costUsd === undefined || e.costSource === "unknown") row.unpriced++;
+    else if (e.billing === "api") row.apiUsd += e.costUsd;
+    else if (e.billing === "subscription") row.notionalUsd += e.costUsd;
+    else row.otherUsd += e.costUsd;
+  }
+  return [...groups.values()];
+}
+
+export function createUsageStore(opts: UsageStoreOptions) {
+  const localMachine = opts.localMachine ?? "local";
+  let chain: Promise<unknown> = Promise.resolve();
+  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = chain.then(fn, fn);
+    chain = next.catch(() => undefined);
+    return next;
+  };
+  const fileOf = (day: string) => join(opts.usageDir, `${day}.json`);
+
+  async function readDay(day: string): Promise<Record<string, { postedAt: string; rows: UsageSummaryRow[] }>> {
+    try {
+      const parsed = JSON.parse(await readFile(fileOf(day), "utf8")) as { machines?: Record<string, { postedAt: string; rows: UsageSummaryRow[] }> };
+      return parsed.machines ?? {};
+    } catch {
+      return {}; // missing or torn file: no summaries for that day
+    }
+  }
+
+  async function days(f: UsageFilters): Promise<string[]> {
+    let names: string[] = [];
+    try {
+      names = await readdir(opts.usageDir);
+    } catch {
+      /* no summaries yet */
+    }
+    return names.map((n) => DAY_FILE.exec(n)?.[1]).filter((d): d is string => !!d && (!f.since || d >= f.since) && (!f.until || d <= f.until)).sort();
+  }
+
+  const matches = (r: UsageSummaryRow, f: UsageFilters): boolean =>
+    (!f.since || r.day >= f.since) && (!f.until || r.day <= f.until) && (!f.wolf || r.wolf === f.wolf) && (!f.machine || r.machine === f.machine) &&
+    (!f.workspace || r.workspace === f.workspace) && (!f.item || r.item === f.item) && (!f.step || r.step === f.step);
+
+  /** Every row matching the filters: stored summaries, plus local ledger rows for (machine, day) pairs with no stored summary. */
+  async function rows(f: UsageFilters): Promise<UsageSummaryRow[]> {
+    const out: UsageSummaryRow[] = [];
+    const stored = new Set<string>();
+    for (const day of await days({})) {
+      for (const [machine, s] of Object.entries(await readDay(day))) {
+        stored.add(`${machine}\u0001${day}`);
+        for (const r of s.rows) if (matches(r, f)) out.push(r);
+      }
+    }
+    if (opts.localLedgerDir) {
+      const since = f.since ? new Date(`${f.since}T00:00:00Z`) : undefined;
+      const local = summarizeEvents(readLedger(opts.localLedgerDir, since), localMachine);
+      for (const r of local) if (!stored.has(`${r.machine}\u0001${r.day}`) && matches(r, f)) out.push(r);
+    }
+    return out.sort((a, b) => rowKey(a).localeCompare(rowKey(b)));
+  }
+
+  return {
+    /** Replace the (machine, day) summary. Returns the row count and whether it replaced one. */
+    post(body: UsageSummaryBody, now: Date = new Date()): Promise<{ rows: number; replaced: boolean }> {
+      const parsed = UsageSummaryBodySchema.parse(body);
+      return serial(async () => {
+        await mkdir(opts.usageDir, { recursive: true });
+        const machines = await readDay(parsed.day);
+        const replaced = parsed.machine in machines;
+        // Rows of one post merge on their key: a sender that lists a group twice is added up, never double-stored.
+        const merged = new Map<string, UsageSummaryRow>();
+        for (const r of parsed.rows) {
+          const row: UsageSummaryRow = { day: parsed.day, machine: parsed.machine, ...r };
+          const k = rowKey(row);
+          const have = merged.get(k);
+          if (!have) merged.set(k, row);
+          else for (const m of Object.keys(zero()) as (keyof Measures)[]) have[m] += row[m];
+        }
+        machines[parsed.machine] = { postedAt: now.toISOString(), rows: [...merged.values()] };
+        await writeFileAtomic(fileOf(parsed.day), JSON.stringify({ v: 1, day: parsed.day, machines }));
+        return { rows: merged.size, replaced };
+      });
+    },
+
+    /** One page of rows, keyset-paged on the sort key. `cursor` is opaque. */
+    async list(f: UsageFilters, limit: number, cursor?: string): Promise<{ items: UsageSummaryRow[]; next: string | null }> {
+      let after: string | undefined;
+      if (cursor !== undefined) {
+        after = Buffer.from(cursor, "base64url").toString("utf8");
+        if (!after.includes("\u0001")) throw new HubError("invalid_request", "invalid cursor");
+      }
+      const all = (await rows(f)).filter((r) => after === undefined || rowKey(r) > after);
+      const items = all.slice(0, limit).map((r) => UsageSummaryRowSchema.parse(r));
+      const next = all.length > limit ? Buffer.from(rowKey(items[items.length - 1]!), "utf8").toString("base64url") : null;
+      return { items, next };
+    },
+
+    async stats(q: UsageStatsQuery): Promise<UsageStats> {
+      const { by, ...f } = q;
+      const groups = new Map<string, Measures>();
+      const total = zero();
+      for (const r of await rows(f)) {
+        const key = by === "day" ? r.day : (r[by] ?? NONE);
+        let g = groups.get(key);
+        if (!g) groups.set(key, (g = zero()));
+        for (const m of Object.keys(total) as (keyof Measures)[]) {
+          g[m] += r[m];
+          total[m] += r[m];
+        }
+      }
+      return { by, groups: [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([key, m]) => ({ key, ...m })), total };
+    },
+  };
+}
+export type UsageStore = ReturnType<typeof createUsageStore>;

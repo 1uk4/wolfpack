@@ -77,6 +77,8 @@ export function legacyEventView(ev: HubEvent): { type: string; workspace?: strin
       return { type: "kb.curated", ...ws };
     case "wolf.presence":
       return { type: "presence.changed" };
+    case "usage.summary":
+      return { type: "usage.summary" };
     default: {
       const unmapped: never = ev;
       void unmapped;

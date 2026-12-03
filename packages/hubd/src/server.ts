@@ -67,6 +67,7 @@ import {
 } from "./work-writes.js";
 import { actorOf, createTokenStore, type AuthIdentity } from "./auth.js";
 import { createEventBus } from "./events.js";
+import { createUsageStore } from "./usage.js";
 import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
 import { createActivityStats } from "./activity/stats.js";
@@ -81,7 +82,7 @@ import { createRegistry, releaseWolfClaims, type Collection, type RegistrySeed }
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
-import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, type EventScope } from "@wolfpack/protocol";
+import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, INVENTORY_MAX_ENTRIES, INVENTORY_REPORT_MAX_BYTES, InventoryReportBodySchema, LINK_PATH, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
 import { createInventory, type Inventory } from "./inventory.js";
 import { createCommandHub, type CommandHub } from "./commands.js";
@@ -146,6 +147,12 @@ export interface HubOptions {
   /** Per-token activity ingest rate limit: sustained events/s (default 20) and burst (default 100). */
   activityRatePerSec?: number;
   activityBurst?: number;
+  /** Where daily usage summaries live (one file per UTC day). Default <dataDir>/usage. */
+  usageDir?: string;
+  /** All-local hub: also read this machine ledger (e.g. ~/.wolfpack/usage) for GET /v1/usage. Unset = stored summaries only. */
+  localLedgerDir?: string;
+  /** Machine id for local ledger rows with no machine stamp. Default "local". */
+  localMachine?: string;
   /** @internal TEST-ONLY: failure injection inside KB commits. */
   kbFaults?: KbCommitFaults;
   /** How often hubd scans the KB domain folders for direct writes (The librarian's), ms. Default 3000; 0 disables the timer (tests call scanKb). */
@@ -312,6 +319,9 @@ function parseBody<T>(schema: { safeParse(v: unknown): { success: true; data: T 
   throw new HubError("invalid_request", r.error.issues.map((i) => `${i.path.map(String).join(".") || "body"}: ${i.message}`).join("; "));
 }
 
+/** A day summary: 5000 rows of about 250 bytes, with headroom. */
+const USAGE_BODY_LIMIT = 2 * 1024 * 1024;
+
 function send(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });
@@ -347,6 +357,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const inventory: Inventory = createInventory(opts.now);
   const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
   const prefs = createPrefsStore(opts.dataDir);
+  const usage = createUsageStore({ usageDir: opts.usageDir ?? join(opts.dataDir, "usage"), localLedgerDir: opts.localLedgerDir, localMachine: opts.localMachine });
   let health: HubHealth | undefined; // started inside the start try below, stopped there if startup fails
   let rebuild: RebuildService | undefined; // set with the curator below
   // Sweep autonomy: a from=current preview through the rebuild service (same path as the admin route), then a request for the owner. Never applies.
@@ -1150,6 +1161,26 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (!identity?.tokenId) throw new Error("invariant: an authenticated identity always carries its token id"); // a logged 500, never a shared bucket
           const who = { tokenId: identity.tokenId, hostId: identity.hostId, worker: identity.kind === "worker" };
           return send(res, 202, activityIngestFn(who, body));
+        }
+        case "hubUsage": {
+          deviceCaller(identity); // owner and device tokens only (403 for a worker token)
+          const q = parseBody(UsageQuerySchema, Object.fromEntries(url.searchParams));
+          const { limit, cursor, ...filters } = q;
+          return send(res, 200, await usage.list(filters, limit, cursor));
+        }
+        case "hubUsageStats": {
+          deviceCaller(identity);
+          return send(res, 200, await usage.stats(parseBody(UsageStatsQuerySchema, Object.fromEntries(url.searchParams))));
+        }
+        case "hubUsagePost": {
+          const body = parseBody(UsageSummaryBodySchema, await readJson(req, { maxBytes: USAGE_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          // Owner and device tokens may post for any machine; a machine (worker) token only for its own host id.
+          if (identity?.kind === "worker") {
+            if (!identity.hostId || identity.hostId !== body.machine) throw new HubError("forbidden", "a machine token can post only its own machine summary");
+          } else deviceCaller(identity);
+          const ack = await usage.post(body);
+          bus.emit({ type: "usage.summary", day: body.day, machine: body.machine, rows: ack.rows });
+          return send(res, 200, ack);
         }
         case "hubActivityStats": {
           deviceCaller(identity); // device or owner tokens only (403 for a worker token)

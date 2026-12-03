@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { tryOutboxLock, WorkClient, WorkQueuedError, WorkStoreReadOnlyError } from "./work-client.js";
+import { tryOutboxLock, WorkClient, WorkQueuedError, WorkRefusedError, WorkStoreReadOnlyError } from "./work-client.js";
 import createTasksExtension from "./unified-tasks.js";
 
 const dirs: string[] = [];
@@ -285,6 +285,36 @@ describe("WorkClient outbox", () => {
     const r = await note.execute({ id: "work-personal-abcd123", text: "while down" }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 } as never);
     expect(r.isError).toBeUndefined();
     expect(r.content[0].text).toMatch(/^Queued, hub unreachable/);
+  });
+});
+
+describe("WorkClient: an SDK error with no HTTP status", () => {
+  it("is not reported as a 400 and is not queued", async () => {
+    const h = hub();
+    h.up = true;
+    const c = client(outbox());
+    const e = await c.create({ kind: "nonsense" } as never).catch((x) => x); // the SDK refuses it locally: invalid_local, no HTTP status
+    expect(e).toBeInstanceOf(WorkRefusedError);
+    expect(e.code).toBe("invalid_local");
+    expect(e.status).not.toBe(400);
+    expect(c.queued).toBe(0);
+    expect(h.sent).toEqual([]);
+  });
+});
+
+describe("WorkClient outbox: a queued write the SDK has no op for", () => {
+  it("is moved to rejected/ on replay, never retried forever, and does not block the writes behind it", async () => {
+    const h = hub();
+    h.up = true;
+    const dir = outbox();
+    mkdirSync(dir, { recursive: true });
+    const old = "000000000000001-0000000001-000000-oldkey.json";
+    writeFileSync(join(dir, old), JSON.stringify({ key: "oldkey", method: "POST", path: "/work-personal-abcd123/observations", body: { text: "x" } }));
+    const c = client(dir);
+    await c.retitle("work-personal-abcd123", "after");
+    expect(rejected(dir)).toEqual([old]);
+    expect(c.queued).toBe(0);
+    expect(notes(h)).toEqual(["after"]);
   });
 });
 

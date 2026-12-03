@@ -58,6 +58,9 @@ export class WorkRefusedError extends Error {
   }
 }
 
+/** A (method, path) the SDK has no op for: a caller bug or an old queued file. Never a hub fault, so never queued or replayed. */
+class NoSdkOpError extends Error {}
+
 /** What the model sees for a write that was saved for later instead of reaching the hub. */
 export const QUEUED_TEXT = "Queued, hub unreachable: the change is saved on this host and will be sent, in order, once the hub is back. Do not retry it.";
 
@@ -239,9 +242,11 @@ export class WorkClient {
     try {
       data = await this.viaSdk(method, path, body, key, extraHeaders);
     } catch (e) {
+      if (e instanceof NoSdkOpError) return { ok: false, status: 400, data: { error: e.message, code: "no_sdk_op" } }; // a refusal: never queued, never replayed
       if (!(e instanceof V1ClientError)) return { unreachable: true, error: e }; // no answer: a connection error
       if (e.code === "timeout") return { unreachable: true, error: e };
-      const status = e.status ?? 400;
+      // No status: the SDK gave up on the answer itself (e.g. malformed). Kept visible as status 0 with the SDK's code, not passed off as a 400.
+      const status = e.status ?? 0;
       const code = typeof e.details?.code === "string" ? e.details.code : e.code;
       const typed = code === "work_store_read_only" || code === "work_store_permission_denied";
       if ((status >= 500 && !typed) || status === 408 || status === 429) return { unreachable: true, status, error: e };
@@ -294,7 +299,7 @@ export class WorkClient {
     if (tail === "record") return out(api.work.appendRecord({ ...p, body: b }));
     if (tail === "hold") return out(method === "PUT" ? api.work.hold(p) : api.work.unhold(p));
     if (tail === "requests") return out(api.work.fileRequest({ ...p, body: b }));
-    if (tail !== undefined) throw new Error(`no SDK op for ${method} /${id}/${tail}`);
+    if (tail !== undefined) throw new NoSdkOpError(`no SDK op for ${method} /${id}/${tail}`);
     if (method === "GET") return out(api.work.get(p));
     if (method === "DELETE") return out(api.work.delete(p));
     return out(api.work.update({ ...p, body: b }));

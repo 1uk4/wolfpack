@@ -3,6 +3,7 @@
  * record it) → one UsageEvent.
  */
 import { billingFor, type UsageEvent, type UsageSource } from "./usage-log.js";
+import type { PriceTable } from "./price-table.js";
 import { priceEvent } from "./pricing.js";
 
 /** The fields of a pi AssistantMessage this reads. */
@@ -31,6 +32,8 @@ export interface MessageContext {
   use: string;
   /** Fallback when the message has no timestamp of its own. */
   ts?: string;
+  /** Pack-level price override. */
+  priceOverride?: PriceTable;
 }
 
 const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -60,5 +63,6 @@ export function eventFromMessage(m: PiAssistantMessage, ctx: MessageContext): Us
     },
     u.cost?.total,
     u.cacheWrite1h,
+    ctx.priceOverride,
   );
 }

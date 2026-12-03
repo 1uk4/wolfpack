@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parse as yamlParse } from "yaml";
 import type { UsageEvent, UsageSource } from "./usage-log.js";
+import type { PriceTable } from "./price-table.js";
 import { readDurableStore } from "./read-durable.js";
 import { engineLogFiles, readEngineLog } from "./read-engine.js";
 import { findSessionFiles, readPiSessionFile, sessionUse } from "./read-pi.js";
@@ -25,6 +26,8 @@ export interface CollectOptions {
    * scan). Lets a running wolf ingest its own den.
    */
   dens?: { den: string; wolf: string; host: string }[];
+  /** Pack-level price override applied when pricing events (see loadPriceOverride). */
+  priceOverride?: PriceTable;
 }
 
 export interface SourceFile {
@@ -132,14 +135,14 @@ export function listSources(opts: CollectOptions): { sources: SourceFile[]; skip
 }
 
 /** Read one source's events. Throws if the file can't be read. */
-export async function readSource(src: SourceFile): Promise<UsageEvent[]> {
+export async function readSource(src: SourceFile, priceOverride?: PriceTable): Promise<UsageEvent[]> {
   switch (src.kind) {
     case "pi":
-      return readPiSessionFile(src.file, src.wolf, src.use ?? "main");
+      return readPiSessionFile(src.file, src.wolf, src.use ?? "main", priceOverride);
     case "durable":
-      return readDurableStore(src.file, src.host, src.wolf);
+      return readDurableStore(src.file, src.host, src.wolf, priceOverride);
     case "engine":
-      return readEngineLog(src.file, src.wolf);
+      return readEngineLog(src.file, src.wolf, priceOverride);
   }
 }
 
@@ -161,7 +164,7 @@ export async function collectUsage(opts: CollectOptions): Promise<{ events: Usag
   const failed: string[] = [];
   for (const src of sources) {
     try {
-      for (const e of await readSource(src)) events.push(e);
+      for (const e of await readSource(src, opts.priceOverride)) events.push(e);
     } catch (err) {
       failed.push(`${src.host}/${src.wolf} ${src.kind} unreadable: ${(err as Error).message}`);
     }

@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { parseUsageEvent, type UsageEvent } from "./usage-log.js";
+import type { PriceTable } from "./price-table.js";
 import { priceLoggedEvent } from "./pricing.js";
 
 /** The usage log files in a den, oldest month first. */
@@ -28,7 +29,7 @@ export function engineEventId(wolf: string, line: string): string {
 }
 
 /** Read one log file; `wolf` names events that don't name themselves. */
-export function readEngineLog(file: string, wolf: string): UsageEvent[] {
+export function readEngineLog(file: string, wolf: string, priceOverride?: PriceTable): UsageEvent[] {
   const out: UsageEvent[] = [];
   for (const line of fs.readFileSync(file, "utf8").split("\n")) {
     if (!line.trim()) continue;
@@ -40,7 +41,7 @@ export function readEngineLog(file: string, wolf: string): UsageEvent[] {
     }
     if (!e) continue;
     const owner = e.wolf || wolf;
-    out.push(priceLoggedEvent({ ...e, id: engineEventId(owner, line), wolf: owner }));
+    out.push(priceLoggedEvent({ ...e, id: engineEventId(owner, line), wolf: owner }, priceOverride));
   }
   return out;
 }

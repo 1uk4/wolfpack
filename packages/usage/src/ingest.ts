@@ -152,12 +152,12 @@ export async function ingestUsage(opts: IngestOptions): Promise<IngestResult> {
       let complete = true;
       try {
         if (src.live && src.kind === "durable") {
-          const r = readLiveDurableStore(src.file, src.host, src.wolf, prev.marks[src.file]);
+          const r = readLiveDurableStore(src.file, src.host, src.wolf, prev.marks[src.file], opts.priceOverride);
           events = r.events;
           next.marks[src.file] = r.mark;
           complete = r.complete;
         } else {
-          events = await readSource(src);
+          events = await readSource(src, opts.priceOverride);
         }
       } catch (err) {
         failed.push(`${src.host}/${src.wolf} ${src.kind} unreadable: ${(err as Error).message}`);

@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import type { UsageEvent } from "./usage-log.js";
+import type { PriceTable } from "./price-table.js";
 import { eventFromMessage, type PiAssistantMessage } from "./message.js";
 
 export interface SessionFiles {
@@ -113,7 +114,7 @@ export function sessionUse(file: string, sf: SessionFiles): string {
  * Stream one session file. Each event's id is `pi:<session id>:<entry id>`
  * (the file name stands in for a session without a header).
  */
-export async function readPiSessionFile(file: string, wolf: string, use: string): Promise<UsageEvent[]> {
+export async function readPiSessionFile(file: string, wolf: string, use: string, priceOverride?: PriceTable): Promise<UsageEvent[]> {
   const out: UsageEvent[] = [];
   let session: string | undefined;
   const rl = readline.createInterface({ input: fs.createReadStream(file, "utf8"), crlfDelay: Infinity });
@@ -137,7 +138,7 @@ export async function readPiSessionFile(file: string, wolf: string, use: string)
     if (entry.type !== "message" || !entry.message) continue;
     const sid = session ?? path.basename(file, ".jsonl");
     const id = typeof entry.id === "string" ? `pi:${sid}:${entry.id}` : undefined;
-    const e = eventFromMessage(entry.message, { id, wolf, source: "pi", session, use, ts: entry.timestamp });
+    const e = eventFromMessage(entry.message, { id, wolf, source: "pi", session, use, ts: entry.timestamp, priceOverride });
     if (e) out.push(e);
   }
   return out;

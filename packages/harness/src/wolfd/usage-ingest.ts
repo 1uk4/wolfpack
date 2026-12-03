@@ -4,7 +4,7 @@
  * finished turn; it debounces (trailing) and runs one fire-and-forget ingest of this wolf's den.
  * The ingest honours the ledger's .ingest.lock, so a concurrent `wolfpack usage` is safe.
  */
-import { appendIngestLog, defaultLedgerDir, ingestUsage } from "@wolfpack/usage";
+import { appendIngestLog, defaultLedgerDir, ingestUsage, type PriceTable } from "@wolfpack/usage";
 
 export interface UsageIngestCall {
   den: string;
@@ -23,6 +23,8 @@ export interface UsageIngesterOptions {
   logDir?: string;
   /** Default: the engine's ingestUsage scoped to this den. */
   ingest?: (call: UsageIngestCall) => Promise<unknown>;
+  /** Pack-level price override (loadPriceOverride(pack usage.prices)); default none. */
+  priceOverride?: PriceTable;
   log: (line: string) => void;
 }
 
@@ -36,7 +38,7 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
   const run =
     o.ingest ??
     ((c: UsageIngestCall) =>
-      ingestUsage({ ledgerDir: c.ledgerDir, wolvesRoot: "", hosts: [], dens: [{ den: c.den, wolf: c.wolf, host: o.host ?? "local" }] }));
+      ingestUsage({ ledgerDir: c.ledgerDir, wolvesRoot: "", hosts: [], dens: [{ den: c.den, wolf: c.wolf, host: o.host ?? "local" }], priceOverride: o.priceOverride }));
   let timer: NodeJS.Timeout | undefined;
   let running = false;
   let again = false;

@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import type { UsageEvent } from "./usage-log.js";
+import type { PriceTable } from "./price-table.js";
 import { eventFromMessage, type PiAssistantMessage } from "./message.js";
 
 type Sqlite = typeof import("node:sqlite");
@@ -95,7 +96,7 @@ interface Scan {
 }
 
 /** Read entries past `after` in id-ordered pages, each its own short read. */
-function scan(db: Db, after: number, file: string, host: string, wolf: string): Scan {
+function scan(db: Db, after: number, file: string, host: string, wolf: string, priceOverride?: PriceTable): Scan {
   const agents = subagentConversations(file);
   const events: UsageEvent[] = [];
   const page = db.prepare("SELECT id, conversation_id, record FROM entries WHERE id > ? ORDER BY id LIMIT ?");
@@ -129,6 +130,7 @@ function scan(db: Db, after: number, file: string, host: string, wolf: string): 
           source: "durable",
           session: `conv-${row.conversation_id}`,
           use,
+          priceOverride,
         });
         if (e) events.push(e);
       }
@@ -142,7 +144,7 @@ function scan(db: Db, after: number, file: string, host: string, wolf: string): 
  * `durable:<host>/<wolf>:<entry id>:<index of the message in the entry>`.
  * Throws if the store can't be opened.
  */
-export function readDurableStore(file: string, host: string, wolf: string): UsageEvent[] {
+export function readDurableStore(file: string, host: string, wolf: string, priceOverride?: PriceTable): UsageEvent[] {
   const { DatabaseSync } = loadSqlite();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wolfpack-usage-"));
   try {
@@ -153,7 +155,7 @@ export function readDurableStore(file: string, host: string, wolf: string): Usag
     }
     const db = new DatabaseSync(copy, { readOnly: true });
     try {
-      return scan(db, 0, file, host, wolf).events;
+      return scan(db, 0, file, host, wolf, priceOverride).events;
     } finally {
       db.close();
     }
@@ -174,6 +176,7 @@ export function readLiveDurableStore(
   host: string,
   wolf: string,
   mark: DurableMark | undefined,
+  priceOverride?: PriceTable,
 ): { events: UsageEvent[]; mark: DurableMark; complete: boolean } {
   const { DatabaseSync } = loadSqlite();
   const ino = fs.statSync(file).ino;
@@ -190,7 +193,7 @@ export function readLiveDurableStore(
     const first = range.lo ?? 0;
     const rebuilt = !!mark && ((range.hi ?? 0) < mark.id || first !== mark.first || ino !== mark.ino);
     const after = mark && !rebuilt ? mark.id : 0;
-    const r = scan(db, after, file, host, wolf);
+    const r = scan(db, after, file, host, wolf, priceOverride);
     return { events: r.events, mark: { id: r.id, first, ino }, complete: r.complete };
   } finally {
     db.close();

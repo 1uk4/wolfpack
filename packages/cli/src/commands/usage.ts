@@ -25,10 +25,12 @@ import {
   GROUP_BYS,
   ingestUsage,
   isGroupBy,
+  loadPriceOverride,
   parseSince,
   readLedger,
   type ContextGroup,
   type IngestResult,
+  type PriceTable,
   type SourceReport,
   type UsageReport,
   type UsageRow,
@@ -96,6 +98,11 @@ export function formatSources(s: SourceReport): string {
   return lines.join("\n");
 }
 
+/** Pack-level price override; none until the pack file carries usage.prices. */
+function packPriceOverride(): PriceTable | undefined {
+  return loadPriceOverride(undefined);
+}
+
 async function ingest(ledgerDir: string): Promise<IngestResult> {
   const config = loadConfig();
   return ingestUsage({
@@ -103,6 +110,7 @@ async function ingest(ledgerDir: string): Promise<IngestResult> {
     hosts: Object.keys(config.hosts),
     localHost: LOCAL_HOST,
     ledgerDir,
+    priceOverride: packPriceOverride(),
   });
 }
 

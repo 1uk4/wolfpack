@@ -2,6 +2,7 @@
  * Cost range for a planned call: price the low and high token counts with the
  * same pricer the ledger uses. Pure; no callers yet (memory and KB plans).
  */
+import type { PriceTable } from "./price-table.js";
 import { priceEvent } from "./pricing.js";
 import type { UsageBilling } from "./usage-log.js";
 
@@ -19,6 +20,8 @@ export interface EstimateInput {
   output: TokenRange;
   cacheRead?: TokenRange;
   cacheWrite?: TokenRange;
+  /** Pack-level price override (see loadPriceOverride). */
+  override?: PriceTable;
 }
 
 export interface CostEstimate {
@@ -46,7 +49,7 @@ export function estimate(e: EstimateInput): CostEstimate {
       output: e.output[end],
       cacheRead: (e.cacheRead ?? ZERO)[end],
       cacheWrite: (e.cacheWrite ?? ZERO)[end],
-    });
+    }, undefined, undefined, e.override);
   const low = at("low");
   const high = at("high");
   if (low.costUsd === undefined || high.costUsd === undefined) return { low: 0, high: 0, unpriced: true };

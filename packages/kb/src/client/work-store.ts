@@ -198,14 +198,17 @@ export function parseWorkRevision(raw: string): number {
  */
 export function countWorkRevisions(events: readonly WorkEvent[]): Map<string, number> {
   const writes = new Map<string, Set<string>>();
+  const created = new Set<string>();
   let anonymous = 0;
   for (const e of events) {
     const id = e.id as string;
+    if (e.type === "work.created") created.add(id);
     let set = writes.get(id);
     if (!set) writes.set(id, (set = new Set()));
     set.add(e.w ?? `~${anonymous++}`);
   }
-  return new Map([...writes].map(([id, set]) => [id, set.size]));
+  // An item the ledger never created (a seed or legacy .md) stands at 1 before its first ledger write, so that write makes 2 and moves the ETag.
+  return new Map([...writes].map(([id, set]) => [id, set.size + (created.has(id) ? 0 : 1)]));
 }
 
 /**

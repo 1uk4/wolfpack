@@ -180,6 +180,20 @@ describe("generated log section", () => {
   });
 });
 
+describe("revision of an item the ledger did not create", () => {
+  it("a seed or legacy .md-only item is at revision 1; its first ledger write makes 2, so the ETag changes", () => {
+    const roots = makeRoots();
+    const item = { ...testItem } as any;
+    const id = item.id as WorkId;
+    commitWorkItem(roots, item, "## Plan\n\nbody"); // a file with no ledger line
+    expect(readWorkRevisions(roots).get(id) ?? 1).toBe(1);
+    appendWorkLedger(roots, [{ type: "work.staged", id, at: "2026-01-01 10:00", to: "approved" }]);
+    expect(readWorkRevisions(roots).get(id)).toBe(2);
+    appendWorkLedger(roots, [{ type: "work.staged", id, at: "2026-01-01 10:01", to: "shipped" }]);
+    expect(readWorkRevisions(roots).get(id)).toBe(3);
+  });
+});
+
 describe("ledger attribution at append time", () => {
   it("merges by/tokenId/hostId into each event in the single append, never over an existing field, and never rewrites", () => {
     const roots = makeRoots();

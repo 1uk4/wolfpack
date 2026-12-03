@@ -31,7 +31,7 @@ import { AMBER, EFFECTS, rgba, safeArc, safeZoom } from "./live-effects";
 import { floatOffset, nameHash } from "./live-float";
 import { LIVE_TUNING } from "./live-tuning";
 import { badgeLook, badgeRadiusPx, badgeRing, isLightHex, parkingSpot, stateRingRadiusPx, subOrbitRadiusPx, subRadiusPx } from "./live-badge";
-import { LABEL_LEVELS, type LabelObstacle } from "@/src/core";
+import { LABEL_LEVELS, progressShare, type LabelObstacle } from "@/src/core";
 import { newMotion, orbitTarget, restSlot, tetherStrength, wolfEvent, wolfStep, type WolfMotion } from "./live-den";
 import { elasticStep, orbitPhase, pullFor, ringSlots, trailOrigin, type Elastic } from "./live-rings";
 import { newRepeller, repelStep, setRep, type Repeller } from "./live-repel";
@@ -53,6 +53,8 @@ export interface OverlayHost {
 	/** Base-layer radius (world) and label of a node: a hub on it is drawn a little larger and its card names the work item. */
 	nodeRadius?(id: string): number | null;
 	nodeLabel?(id: string): string | undefined;
+	/** Done and total child work items of a work node (archived excluded); null or total 0: no progress ring. */
+	featureProgress?(id: string): { done: number; total: number } | null;
 	/** Tell the base layer which node dots the overlay replaces (hubs on their work nodes). Only called when the set changes. */
 	setReplacedNodes?(ids: ReadonlySet<string>): void;
 	/** The graph's effective label zoom (label-lod effectiveZoom); the badge pills show from the leaf level on. */
@@ -89,6 +91,8 @@ const WOLF_COMPACT_PX = 3;
 const EVENT_MAX_AGE_MS = 20_000;
 /** Dot radius, orbits and offsets are in reference px (drawn for a 26 px wolf); they keep that proportion at every zoom. */
 const THREAD_DOT_R = 3.2;
+/** Feature progress ring colour: one fixed green that reads on both themes (like AMBER). */
+const PROGRESS_GREEN = "#4ade80";
 /** A feature group with no node of its own sits this far (ref px) from its domain node. */
 const HUB_FALLBACK_OFFSET = 34;
 /** Idle float amplitude of a wolf in reference px (through scaleFor(k).m). */
@@ -200,6 +204,8 @@ export interface OverlayItem {
 	anchor?: boolean;
 	/** Feature: running subagents it has launched. */
 	subCount?: number;
+	/** Feature: share (0-1) of its work item's children completed; absent = no ring. */
+	progress?: number;
 	/** Feature: the graph node this hub IS (its work node) and that node's label; absent for a fallback hub near the domain. */
 	nodeId?: string;
 	nodeLabel?: string;
@@ -1007,7 +1013,7 @@ export class LiveOverlay {
 				let running = 0;
 				for (const a of subsByThread.get(tkey) ?? []) if (a.finishedAt === undefined) running++;
 				const working = t.active || running > 0;
-				const hub: OverlayItem = { kind: "feature", key: tkey, wolf: t.wolf, threadId: t.id, x: pos.x, y: pos.y, r: featR * OVERLAY_UNIT, alpha: working ? 1 : 0.7, needsYou: t.needsYou, online: w.online, working, color, label: t.title ?? threadSlugOf(t.wolf, t.id), subCount: running, nodeId, nodeLabel: nodeId ? host.nodeLabel?.(nodeId) : undefined };
+				const hub: OverlayItem = { kind: "feature", key: tkey, wolf: t.wolf, threadId: t.id, x: pos.x, y: pos.y, r: featR * OVERLAY_UNIT, alpha: working ? 1 : 0.7, needsYou: t.needsYou, online: w.online, working, color, label: t.title ?? threadSlugOf(t.wolf, t.id), subCount: running, nodeId, nodeLabel: nodeId ? host.nodeLabel?.(nodeId) : undefined, progress: progressShare(nodeId ? host.featureProgress?.(nodeId) : null) };
 				out.push(hub);
 				this.threadItems.set(tkey, hub);
 				this.featureItems.set(tkey, hub);
@@ -1284,6 +1290,27 @@ export class LiveOverlay {
 	}
 
 	/** The avatar badge of a wolf or feature thread: a disc in the wolf's colour, a white wolf glyph, a quiet shadow and hairline border, and the one state ring hugging it. */
+	/** The feature wolf's green progress ring: a faint track with the completed share swept clockwise from the top, just outside the state ring. */
+	private drawProgressRing(ctx: CanvasRenderingContext2D, it: OverlayItem): void {
+		const share = it.progress ?? 0;
+		const T = LIVE_TUNING;
+		const rr = (stateRingRadiusPx(this.mobileNow, T, "feature") + T.ringStrokePx * 1.6) * OVERLAY_UNIT;
+		ctx.save();
+		ctx.lineWidth = T.ringStrokePx * 1.2 * OVERLAY_UNIT;
+		ctx.lineCap = "round";
+		ctx.beginPath();
+		safeArc(ctx, it.x, it.y, rr, 0, Math.PI * 2);
+		ctx.strokeStyle = "rgba(74,222,128,0.18)";
+		ctx.stroke();
+		if (share > 0) {
+			ctx.beginPath();
+			safeArc(ctx, it.x, it.y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(share, 0.9999));
+			ctx.strokeStyle = PROGRESS_GREEN;
+			ctx.stroke();
+		}
+		ctx.restore();
+	}
+
 	private drawBadge(ctx: CanvasRenderingContext2D, it: OverlayItem, k: number, now: number, reduced: boolean): void {
 		const T = LIVE_TUNING;
 		const st = badgeRing({ online: it.online, working: !!it.working, needsYou: it.needsYou }, T);
@@ -1314,6 +1341,7 @@ export class LiveOverlay {
 		ctx.fillStyle = st.dim ? "rgba(255,255,255,0.8)" : "#ffffff";
 		ctx.fill(wolfHeadPath(), "evenodd");
 		ctx.restore();
+		if (it.kind === "feature" && it.progress !== undefined) this.drawProgressRing(ctx, it);
 		if (st.kind === "none") return;
 		const rr = stateRingRadiusPx(this.mobileNow, T, it.kind === "feature" ? "feature" : "home") * OVERLAY_UNIT;
 		const color = st.amber ? AMBER : it.color;

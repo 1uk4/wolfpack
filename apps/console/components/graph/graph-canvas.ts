@@ -163,6 +163,8 @@ export interface CanvasData {
 	depEdges?: CanvasEdge[];
 	/** Dependency edges inside one Factory: weak layout springs. */
 	depSprings?: CanvasEdge[];
+	/** Work node id -> completed share of its child work items; feeds the feature wolf progress ring. */
+	featureProgress?: ReadonlyMap<string, { done: number; total: number }>;
 	/** Per work-link rest lengths (`from|to`); links not in it use the uniform distance. */
 	linkLengths?: ReadonlyMap<string, number>;
 	/** Hierarchy depth per node id, for the depth anchoring (domain 0 →
@@ -1379,6 +1381,7 @@ export class GraphCanvasRenderer {
 				return n ? this.radiusOf(n) : null;
 			},
 			nodeLabel: (id) => this.nodeById.get(id)?.label,
+			featureProgress: (id) => this.data?.featureProgress?.get(id) ?? null,
 			setReplacedNodes: (ids) => this.setReplacedNodes(ids),
 			extentRadius: () => this.extentRadiusOf(),
 			labelZoom: () => this.lastLabelZe,

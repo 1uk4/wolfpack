@@ -24,3 +24,7 @@ Status: accepted (work-wolfpack-1Enqlvi, F7-5)
 
 The hub answers a Record over its cap with 409 `log_full` (it was 400 in the legacy proxy). Consumers checked: `extensions/wolfpack-memory` (`work-record.ts` maps 409 + `log_full`; `work-log.ts` compacts and retries on the code, not the status) already read the 409. The harness only mentions the code in a test fixture and the client SDK passes the typed code through. Nothing reads a 400 for it.
 
+## Final cleanup (review round 3)
+
+The `/hold` routes answer the gate's error codes (`not_assignee`, `request_forbidden`, `log_full`), not a second set of their own: the code the gate throws is the code the route returns.
+

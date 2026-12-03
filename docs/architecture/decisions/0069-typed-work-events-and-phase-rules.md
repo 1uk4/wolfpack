@@ -58,3 +58,9 @@ The hub bus emitted legacy frames (`work.changed`, `work-request-changed`, `work
 
 `isInbox` (packages/work/src/rules.ts) is the one Inbox predicate; hubd does not store an Inbox item, so its only reader-side use is still the legacy container-file skip in `work-reads.ts` (a file, not an item), which stays as is. The memory tool and read-route tests that modelled the Inbox as a parent container now model it as a view (a task with no parent, `partOf` null). Done-set sites were not re-audited against the F1a helpers in this round; the F7-10 audit stands.
 
+## Final cleanup (review round 3)
+
+- **Legacy bus events kept.** `work.changed`, `work-request-changed` and `work-graduated` are still emitted beside the typed events because the console UI listens for them. Removal is left for F16/F18; no console change in F7.
+- **Audit actor for host tokens.** A worker (host) token that writes on `/v1/work` is audited as `by: host` with its `tokenId` and `hostId` (the contract in `hubd.auth.test.ts`), while the activity feed attributes the change to the wolf the token resolves to.
+- **Graduation preview.** The queue is bounded (running plus waiting jobs, default 4): a start over the bound is 429 `rate_limited`. A confirm takes the stored preview once, so a concurrent confirm finds none until a failed take puts it back. A `busy` refusal from the curator (`pause()` on a sweep that outlives the bounded wait) ends the job as a typed `busy` error with a retry hint, not `engine_error`.
+

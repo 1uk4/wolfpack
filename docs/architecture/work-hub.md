@@ -1,6 +1,6 @@
 # Work items on the hub
 
-Status: stub (F7-1, `work-wolfpack-lCREVWB`). Feature `work-wolfpack-Z03fPDO`. The "As built" section is filled task by task.
+Status: as built (F7, `work-wolfpack-Z03fPDO`). The task sections below were written task by task; the "Final state" section at the end is the hub as it ships.
 
 The hub is the only writer of work items and serves one `/v1/work` group. This page is the as-built view of that group. The design lives in the restructure docs, which are frozen:
 
@@ -43,4 +43,20 @@ F12 follow-up: the local work copy can now subscribe to `work.*` and `request.*`
 **F7-11 callers off `/v1/workapi`.** The hub serves one work API, `/v1/work`, with `Authorization: Bearer`. `/v1/workapi`, `work-proxy.ts` and the hub's `X-API-Key` handling are deleted (the old prefix is 404; a key header alone is 401). Callers now on `/v1/work` (the SDK where they are TypeScript): `@wolfpack/memory` (`HttpWorkRecordStore`, crawl `hub.ts`), `@wolfpack/kb` (`httpNotePoster`), harness wolfd (`work-hub.ts`: memory-read, task-notice, noteOnFeature), the extensions' `WorkClient`, workerd's work copy (`/v1/workspaces`, then `/v1/work?domain=&fields=summary` per workspace), desktop `work-access.cjs` and `wolfpack pr prepare`. `WORK_ENDPOINT` is the hub's base URL everywhere. `GET /v1/work` gained `fields`, `archived`, `ids`, `partOf` (without a domain, scoped to the token's readable domains) and paging; `GET /v1/work/:id` carries `body` and is 404 outside a worker's readable domains; item reads share the stat-keyed fold cache (`work-state.ts`); a worker's keyed write is scoped, and its activity attributed, by the wolf its token resolves to. The three work shapes (hub `/v1/work`, the wolf's `/wolves/:name/work`, `/v1/workapi` with X-API-Key and `{error}` bodies) are now two: the third is gone and the agent no longer mounts `/work`. `packages/work-server` is a legacy local ledger server (sandbox and tests) that answers `/v1/work` with Bearer; deleting it stays in F18. Still emitted beside the typed events: `work.changed`, `work-request-changed`, `work-graduated` (the console UI listens for `work-request-changed`; F18). The outbox still maps a queued `/v1/workapi/...` path to `/v1/...` so files written before the upgrade replay.
 
 **F7 review round 1.** (a) Worker tokens are gated on every `/v1/work` write like the proxy (`work-write-gate.ts`, decision 0065). (b) Revision and ETag come from the ledger: events carry a write id `w`, content writes append `work.content`, the `.md` revision is a rendered copy; `work-compact` starts a new epoch. A content-only batch may touch one item. F12's work copy keeps the `<epoch>.<revision>` shape; revision values changed once at the upgrade.
+
+## Final state
+
+**Routes (all under `/v1/work`, `Authorization: Bearer`; `/v1/workapi` is removed and 404).** `GET /v1/work` (query: `domain` or its alias `workspace`, `ids`, `stage`, `assignee`, `partOf`, `kind`, `area`, `fields=summary`, `archived`, `graduated`, `limit` 1..500, `cursor`; any other parameter is 400; paging is by id, `next` is the last id or null), `POST /v1/work`, `PATCH /v1/work` (batch, 1..50 ops), `GET|PATCH|DELETE /v1/work/:id`, `GET|POST /v1/work/:id/record`, `PUT|DELETE /v1/work/:id/hold`, `/v1/work/requests` and `/v1/work/requests/:rid` (owner approve/reject), `/v1/work/:id/observations` (+ `/flush`), `/v1/work/:id/graduation` (`preview`, `confirm`, status, `observations`).
+
+**Gates.** A worker token acts as the wolf it resolves to (`X-Wolf`, else the host's only active wolf); an unresolvable wolf is refused, also on keyed writes. The write gate (`work-write-gate.ts`) needs the `write-items` role on the item's workspace, the assignee for anything but a note or Record line, and an open Record. Readable domains for a worker are those of ACTIVE wolves on its host (one rule for work and KB reads). Refusals: 403 `not_assignee`, 403 `request_forbidden`, 409 `conflict` with `details.code` `log_full`, `record_closed` or `parent_closed` (owners and workers alike). Create has no inherit-assignee rule: an explicit assignee wins.
+
+**Revision and ETag.** `"<epoch>.<revision>"`; the revision is the count of distinct write ids among the item's ledger events (content writes leave `work.content`); the `.md` copy is rendered, never read. Compaction starts a new epoch. A keyed write replays its first answer, including a record hashed under the old `/v1/workapi` route. A content-only write renders first and appends its trace second (decision 0065 "content-write window").
+
+**Events.** Typed `work.*` and `request.*` frames plus the legacy `work.changed`, `work-request-changed` and `work-graduated`, which stay because the console listens (F16/F18). A host token's writes are audited `by: host` with `tokenId` and `hostId`; activity is attributed to the wolf.
+
+**Observations.** Per-item store, cap 200, tagged lines only; `flush` runs over the link on the assignee's machine.
+
+**Graduation job.** One job at a time on the curator lane, at most 4 running or waiting (429 `rate_limited` over it); a preview is taken once by a confirm; a curator that cannot be paused (a sweep still running) ends the job with a retryable `busy` error. `assignee_busy` is 409.
+
+**Removed.** `/v1/workapi`, `work-proxy.ts`, the hub's `X-API-Key`, `boundBy`, `log`, `container`, `/claim`, `/unclaim`. `packages/work-server` stays until F18.
 

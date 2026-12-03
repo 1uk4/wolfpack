@@ -233,7 +233,11 @@ describe("scoped tokens", () => {
     }
     // history of an unknown entry: the wolf token reaches the handler (a 4xx of its own), not the scope refusal
     expect((await s.call("GET", "/v1/kb/entries/kb-wolfpack-abcDEFG/history", w)).status).not.toBe(403);
-    expect((await s.call("GET", "/v1/usage", s.as(await s.issue("machine:demo-mac")))).status).toBe(403);
+    // the only guard against a machine token on these pack-wide reads is the route scope at dispatch: each of the five is refused
+    const mach = s.as(await s.issue("machine:demo-mac"));
+    for (const path of ["/v1/usage", "/v1/usage/stats?by=wolf", "/v1/kb/entries/kb-wolfpack-abcDEFG/history", "/v1/kb/activity", "/v1/activity/stats"]) {
+      expect([path, (await s.call("GET", path, mach)).status]).toEqual([path, 403]);
+    }
     expect((await s.call("GET", "/v1/tokens", w)).status).toBe(403);
   });
 

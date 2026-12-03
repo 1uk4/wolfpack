@@ -50,7 +50,7 @@ export interface WorkerRelayOptions {
 }
 
 export class WorkerRelay {
-  private readonly live = new Map<string, { abort: () => void; hubPause: (on: boolean) => void }>();
+  private readonly live = new Map<string, { abort: () => void; hubPause: (on: boolean) => void; body?: (f: Extract<LinkFrame, { t: "chunk" | "end" }>) => void }>();
   private queued = 0;
   private readonly paused = new Set<() => void>();
   constructor(private readonly o: WorkerRelayOptions) {}
@@ -60,6 +60,10 @@ export class WorkerRelay {
   }
   cancel(id: string): void {
     this.live.get(id)?.abort();
+  }
+  /** A request-body frame (chunk / end) from the hub for a `streamBody` request. Unknown ids and plain requests ignore it. */
+  body(f: Extract<LinkFrame, { t: "chunk" | "end" }>): void {
+    this.live.get(f.id)?.body?.(f);
   }
   /** Hub flow control: stop (true) / restart (false) reading the local response of this request. Unknown ids are ignored. */
   hubPause(id: string, on: boolean): void {
@@ -107,6 +111,7 @@ export class WorkerRelay {
     }
     if (resolved.origin !== base.origin) return refuse("bad_request", "path leaves the worker origin");
     if (isDirectPath(resolved.pathname)) return refuse("forbidden", "the direct console path is local only");
+    if (f.streamBody && f.body !== undefined) return refuse("bad_request", "a streamed request has no inline body");
     if (f.body !== undefined && f.body.length > MAX_B64) return refuse("bad_request", "request body too large");
     const body = f.body ? Buffer.from(f.body, "base64") : undefined;
     if (body && body.length > LINK_RELAY_MAX_BODY) return refuse("bad_request", "request body too large");
@@ -142,7 +147,33 @@ export class WorkerRelay {
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(f.headers)) if (!SKIP_REQ.has(k.toLowerCase())) headers[k] = v;
     if (body) headers["content-length"] = String(body.length);
-    this.live.set(id, { abort, hubPause: (on) => ((hubPaused = on), apply()) });
+    if (f.streamBody && f.contentLength !== undefined) headers["content-length"] = String(f.contentLength);
+    let bodyDone = !f.streamBody;
+    let bodySeq = 0;
+    let bodySent = 0;
+    let askedPause = false;
+    const onBody = (fr: Extract<LinkFrame, { t: "chunk" | "end" }>) => {
+      if (finished || bodyDone || !up) return;
+      if (fr.t === "end") {
+        bodyDone = true;
+        up.end();
+        return;
+      }
+      if (fr.seq !== bodySeq++ || fr.enc === "utf8") return fail("bad_request", "request body chunk out of order or not base64");
+      if (fr.data.length > Math.ceil((LINK_RELAY_CHUNK_BYTES * 4) / 3) + 4) return fail("bad_request", "request body chunk too large");
+      const buf = Buffer.from(fr.data, "base64");
+      bodySent += buf.length;
+      if (buf.length > LINK_RELAY_CHUNK_BYTES || (f.contentLength !== undefined && bodySent > f.contentLength)) return fail("bad_request", "request body chunk too large");
+      if (!up.write(buf) && !askedPause) {
+        askedPause = true; // the local server is not reading: hold the hub's sending until it drains
+        this.o.send({ t: "pause", id });
+        up.once("drain", () => {
+          askedPause = false;
+          if (!finished) this.o.send({ t: "resume", id });
+        });
+      }
+    };
+    this.live.set(id, { abort, hubPause: (on) => ((hubPaused = on), apply()), ...(f.streamBody ? { body: onBody } : {}) });
     // Host and port are the worker's own; only the (validated) path comes from the frame.
     up = httpRequest({ hostname: base.hostname, port: base.port, path: f.path, method: f.method, headers }, (ur) => {
       if (finished) return void ur.destroy();
@@ -170,6 +201,7 @@ export class WorkerRelay {
       ur.on("end", () => {
         if (finished) return;
         done();
+        if (!bodyDone) up?.destroy(); // answered before the body ended: stop the upload
         this.o.send({ t: "end", id });
       });
       ur.on("error", (e) => fail("upstream_error", e.message));
@@ -178,6 +210,6 @@ export class WorkerRelay {
       });
     });
     up.on("error", (e) => fail("upstream_error", e.message));
-    up.end(body);
+    if (!f.streamBody) up.end(body);
   }
 }

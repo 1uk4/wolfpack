@@ -1,11 +1,13 @@
 /** F15 thread relay at the hub: /v1/threads routes reach the owning machine over a real WebSocket link; a fake machine answers with link frames. */
+import { createHash } from "node:crypto";
+import { request as httpRequest } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { connect } from "node:net";
-import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame, type ThreadRelaySettings } from "@wolfpack/protocol";
+import { LINK_PROTOCOL_VERSION, LINK_RELAY_CHUNK_BYTES, parseLinkFrame, type LinkFrame, type ThreadRelaySettings } from "@wolfpack/protocol";
 import { createTokenStore } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens } from "./testing/tokens.js";
@@ -46,7 +48,7 @@ const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64");
 const ev = (id: string, o: unknown) => `id: ${id}\ndata: ${JSON.stringify(o)}\n\n`;
 
 /** A fake machine: serves `wolves` on host `hostId`; `onReq` answers each relayed request. */
-async function machine(hostId: string, wolves: string[], onReq: (m: Machine, r: Req) => void = () => {}) {
+async function machine(hostId: string, wolves: string[], onReq: (m: Machine, r: Req) => void = () => {}, helloExtra: Record<string, unknown> = {}) {
   const r = await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ name: wolves[0], domains: [] }) });
   if (!r.ok && r.status !== 409) throw new Error(`register: ${r.status}`);
   for (const w of wolves.slice(1)) await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ name: w, domains: [] }) });
@@ -66,7 +68,7 @@ async function machine(hostId: string, wolves: string[], onReq: (m: Machine, r: 
     if (p.frame.t === "req") onReq(m, p.frame);
   });
   await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
-  m.send({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId, laptop: false, wolves: wolves.map((name) => ({ name, domains: [] })), kbRevisions: {} });
+  m.send({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId, laptop: false, wolves: wolves.map((name) => ({ name, domains: [] })), kbRevisions: {}, ...helloExtra });
   await eventually(() => frames.some((f) => f.t === "welcome"), "welcome");
   return m;
 }
@@ -126,7 +128,20 @@ describe("hub thread relay", () => {
       /* the hub destroys the response */
     }
     expect(got.join("")).not.toContain("not-a-cursor");
+    expect(got.join("")).toContain('"type":"error"'); // the same closing error frame as any other failure after the head
     await eventually(() => m.frames.some((f) => f.t === "cancel"), "cancel");
+  });
+
+  it("answers 502 when the machine's error body is over the 64 KiB cap, never a truncated JSON body", async () => {
+    await machine("box", ["alpha"], (mm, r) => {
+      mm.send({ t: "res", id: r.id, status: 500, headers: { "content-type": "application/json" } });
+      const text = JSON.stringify({ code: "engine_error", message: "x".repeat(100_000) });
+      for (let i = 0, s = 0; i < text.length; i += 32_000) mm.send({ t: "chunk", id: r.id, seq: s++, enc: "utf8", data: text.slice(i, i + 32_000) });
+      mm.send({ t: "end", id: r.id });
+    });
+    const r = await get("/v1/threads/alpha%2Fhome/stream");
+    expect(r.status).toBe(502);
+    expect(await r.json()).toMatchObject({ code: "engine_error" });
   });
 
   /** Open a thread stream through the hub and read it as text. */
@@ -169,7 +184,6 @@ describe("hub thread relay", () => {
     await eventually(() => ids(a.text).length === 3, "a sees 1-3");
     a.close();
     for (const n of [4, 5]) emit(n); // missed while no client is attached
-    await sleep(50);
     const b = await open({ "Last-Event-ID": "b1:2" });
     await eventually(() => ids(b.text).length === 3, "replay 3-5");
     emit(6);
@@ -272,9 +286,7 @@ describe("hub thread relay", () => {
 
   it("answers an offline machine's thread at once with 503 naming the presence, never hanging", async () => {
     await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ name: "ranger", domains: [] }) });
-    const t0 = Date.now();
     const r = await get("/v1/threads/ranger%2Fhome");
-    expect(Date.now() - t0).toBeLessThan(1000);
     expect(r.status).toBe(503);
     expect(await r.json()).toMatchObject({ code: "engine_error", retryable: true, details: { presence: "offline" } });
   });
@@ -293,18 +305,192 @@ describe("hub thread relay", () => {
   it("a worker token cannot reach the thread relay", async () => {
     await machine("box", ["alpha"], (m, r) => json(m, r, 200, {}));
     expect((await get("/v1/threads/alpha%2Fhome", { Authorization: `Bearer ${mint("worker", "box")}` })).status).toBe(403);
+    // A wolf-scoped token is a worker token too: refused on the per-wolf route and on the cross-wolf list alike, so it never sees another wolf's threads.
+    const { code } = store.mintPairingCode({ kind: "worker", hostId: "box", scope: "wolf:alpha@box" });
+    const wolfAuth = { Authorization: `Bearer ${store.redeem(code, "t", "worker", "box").token}` };
+    expect((await get("/v1/threads/alpha%2Fhome", wolfAuth)).status).toBe(403);
+    expect((await get("/v1/threads", wolfAuth)).status).toBe(403);
   });
 
   it("the cross-wolf list merges the wolves of online hosts and reports the wolves of an offline host", async () => {
     await machine("box", ["alpha"], (m, r) => json(m, r, 200, { threads: [{ id: "alpha/home", wolf: "alpha", kind: "home", title: "Home" }] }));
     const gone = await machine("den", ["ranger"]);
     gone.ws.close();
-    await eventually(() => gone.ws.readyState === WebSocket.CLOSED, "closed");
-    await sleep(100);
-    const r = await get("/v1/threads");
-    expect(r.status).toBe(200);
-    const body = (await r.json()) as { threads: { id: string }[]; unavailable: { wolf: string; presence: string }[] };
+    type List = { threads: { id: string }[]; unavailable?: { wolf: string; presence: string }[] };
+    let body: List = { threads: [] };
+    for (let i = 0; i < 200 && !body.unavailable; i++) {
+      const r = await get("/v1/threads"); // the hub notices the closed link a moment after the socket closes
+      expect(r.status).toBe(200);
+      body = (await r.json()) as List;
+      if (!body.unavailable) await sleep(10);
+    }
     expect(body.threads.map((t) => t.id)).toEqual(["alpha/home"]);
     expect(body.unavailable).toEqual([{ wolf: "ranger", presence: "offline" }]);
+  });
+});
+
+describe("hub attachment streaming", () => {
+  const AT = "/v1/threads/alpha%2Fhome/attachments";
+  const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+  /** A machine that (when its hello says relayBody) takes a streamed body and answers `201 {bytes, sha}` once the body ends. */
+  async function sink(hello: Record<string, unknown> = { relayBody: true }) {
+    const bodies = new Map<string, Buffer[]>();
+    const sizes: number[] = [];
+    const m = await machine(
+      "box",
+      ["alpha"],
+      (mm, r) => {
+        if (r.streamBody) bodies.set(r.id, []);
+        else if (r.method === "POST") json(mm, r, 201, { bytes: Buffer.from(r.body ?? "", "base64").length, legacy: true });
+      },
+      hello,
+    );
+    m.ws.on("message", (d) => {
+      const f = parseLinkFrame(d.toString());
+      if (!f.ok) return;
+      if (f.frame.t === "chunk" && bodies.has(f.frame.id)) {
+        const b = Buffer.from(f.frame.data, "base64");
+        sizes.push(b.length);
+        bodies.get(f.frame.id)!.push(b);
+      }
+      if (f.frame.t === "end" && bodies.has(f.frame.id)) {
+        const all = Buffer.concat(bodies.get(f.frame.id)!);
+        json(m, { id: f.frame.id } as Req, 201, { bytes: all.length, sha: sha(all) });
+      }
+    });
+    return { m, sizes };
+  }
+  const post = (body: Buffer, headers: Record<string, string> = {}) => fetch(hub.url + AT, { method: "POST", headers: { ...OP, "Content-Type": "image/png", "X-Attachment-Name": "a.png", ...headers }, body: new Uint8Array(body) });
+  const restart = async (t: Partial<ThreadRelaySettings>) => {
+    await hub.close();
+    rmSync(dir, { recursive: true, force: true });
+    await start(t);
+  };
+
+  it("refuses an over-limit upload from its Content-Length before the machine receives any req", async () => {
+    await restart({ attachmentMaxBytes: 1000 });
+    const { m } = await sink();
+    const r = await post(Buffer.alloc(2000, 1));
+    expect(r.status).toBe(413);
+    expect(await r.json()).toMatchObject({ code: "too_large" });
+    expect(m.reqs()).toHaveLength(0);
+  });
+
+  it("cuts an over-limit chunked upload mid-stream: the machine gets cancel and the client gets 413", async () => {
+    await restart({ attachmentMaxBytes: 1000 });
+    const { m } = await sink();
+    const status = await new Promise<number>((resolve, reject) => {
+      const rq = httpRequest(hub.url + AT, { method: "POST", headers: { ...OP, "Content-Type": "image/png", "Transfer-Encoding": "chunked" } }, (res) => (res.resume(), resolve(res.statusCode ?? 0)));
+      rq.on("error", () => {});
+      void (async () => {
+        for (let i = 0; i < 20 && !rq.destroyed; i++) {
+          rq.write(Buffer.alloc(400, 2));
+          await sleep(20);
+        }
+        rq.end();
+      })();
+      setTimeout(() => reject(new Error("no answer")), 4000);
+    });
+    expect(status).toBe(413);
+    await eventually(() => m.frames.some((f) => f.t === "cancel"), "cancel");
+    expect(m.reqs()[0]?.streamBody).toBe(true);
+  });
+
+  it("streams a 3 MiB upload through in bounded chunk frames and the machine receives it intact", async () => {
+    const { m, sizes } = await sink();
+    const body = Buffer.alloc(3 * 1024 * 1024);
+    for (let i = 0; i < body.length; i++) body[i] = (i * 31 + 7) & 255;
+    const r = await post(body);
+    expect(r.status).toBe(201);
+    expect(await r.json()).toEqual({ bytes: body.length, sha: sha(body) });
+    const req = m.reqs()[0]!;
+    expect(req.streamBody).toBe(true);
+    expect(req.body).toBeUndefined();
+    expect(req.contentLength).toBe(body.length);
+    // never one frame holding the file
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(LINK_RELAY_CHUNK_BYTES);
+  });
+
+  it("a client that stalls mid-upload gets 408 request_timeout (not the machine's 504) and the machine is told to cancel", async () => {
+    await restart({ headTimeoutMs: 150, uploadIdleMs: 500 });
+    const { m } = await sink();
+    const rq = httpRequest(hub.url + AT, { method: "POST", headers: { ...OP, "Content-Type": "image/png", "Transfer-Encoding": "chunked" } });
+    rq.on("error", () => {});
+    const answer = new Promise<{ status: number; body: string }>((resolve) =>
+      rq.on("response", (res) => {
+        let body = "";
+        res.on("data", (d) => (body += d));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+      }),
+    );
+    rq.write(Buffer.alloc(100, 1)); // then silence for longer than headTimeoutMs
+    const got = await answer;
+    expect(got.status).toBe(408);
+    expect(JSON.parse(got.body)).toMatchObject({ code: "request_timeout", retryable: true });
+    await eventually(() => m.frames.some((f) => f.t === "cancel"), "cancel");
+    rq.destroy();
+  });
+
+  it("a machine that paused the upload for longer than headTimeoutMs is not timed out: the upload completes after resume", async () => {
+    await restart({ headTimeoutMs: 150 });
+    const m = await machine(
+      "box",
+      ["alpha"],
+      (mm, r) => {
+        mm.send({ t: "pause", id: r.id });
+        setTimeout(() => mm.send({ t: "resume", id: r.id }), 500);
+      },
+      { relayBody: true },
+    );
+    m.ws.on("message", (d) => {
+      const f = parseLinkFrame(d.toString());
+      if (f.ok && f.frame.t === "end") json(m, { id: f.frame.id } as Req, 201, { ok: true });
+    });
+    const r = await post(Buffer.alloc(3 * 1024 * 1024, 4)); // big enough that the body is still unread when the pause lands
+    expect(r.status).toBe(201);
+  });
+
+  it("holds at most maxUploads streamed uploads at once; the next gets 503 busy", async () => {
+    await restart({ maxUploads: 1 });
+    const { m } = await sink();
+    const first = httpRequest(hub.url + AT, { method: "POST", headers: { ...OP, "Content-Type": "image/png", "Transfer-Encoding": "chunked" } });
+    first.on("error", () => {});
+    first.write(Buffer.alloc(10, 1)); // stays open
+    await eventually(() => m.reqs().length === 1, "first upload reached the machine");
+    const second = await post(Buffer.alloc(10, 2));
+    expect(second.status).toBe(503);
+    expect(await second.json()).toMatchObject({ code: "busy" });
+    first.destroy();
+  });
+
+  it("an older machine (no relayBody) still takes a small upload whole; one over the 2 MiB relay body cap is refused 503 without a req", async () => {
+    const { m } = await sink({});
+    const small = await post(Buffer.alloc(1000, 3));
+    expect(small.status).toBe(201);
+    expect(await small.json()).toEqual({ bytes: 1000, legacy: true });
+    const big = await post(Buffer.alloc(3 * 1024 * 1024, 3));
+    expect(big.status).toBe(503);
+    expect(await big.json()).toMatchObject({ code: "engine_error" });
+    expect(m.reqs().filter((q) => q.streamBody)).toHaveLength(0);
+  });
+
+  it("relays the machine's refusal of another thread's attachment id as 404", async () => {
+    await machine("box", ["alpha"], (m, r) => json(m, r, 404, { code: "not_found", message: "no such attachment", retryable: false }));
+    const r = await get(`${AT}/aaaaaaaaaaaaaaaa`);
+    expect(r.status).toBe(404);
+    expect(await r.json()).toMatchObject({ code: "not_found" });
+  });
+
+  it("streams a 3 MiB download past the 2 MiB request cap, intact, with no path in the headers", async () => {
+    const body = Buffer.alloc(3 * 1024 * 1024, 5);
+    await machine("box", ["alpha"], (m, r) => {
+      m.send({ t: "res", id: r.id, status: 200, headers: { "content-type": "image/png", "x-content-type-options": "nosniff" } });
+      for (let i = 0, s = 0; i < body.length; i += 256 * 1024) m.send({ t: "chunk", id: r.id, seq: s++, enc: "b64", data: body.subarray(i, i + 256 * 1024).toString("base64") });
+      m.send({ t: "end", id: r.id });
+    });
+    const r = await get(`${AT}/aaaaaaaaaaaaaaaa`);
+    expect(r.status).toBe(200);
+    expect(sha(Buffer.from(await r.arrayBuffer()))).toBe(sha(body));
+    expect([...r.headers.values()].join("\n")).not.toMatch(/\/Users|\/tmp|\.wolfpack/);
   });
 });

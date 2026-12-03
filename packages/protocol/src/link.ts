@@ -89,6 +89,8 @@ export const LinkHelloSchema = z.object({
   commands: z.array(CommandKindSchema).max(16).optional(),
   /** Additive: the machine's public key for sealed key delivery (used by the Keys task; the command channel only carries it). */
   pubkey: z.string().min(1).max(512).optional(),
+  /** Additive: this worker accepts a streamed request body (`req.streamBody`, then hub -> worker `chunk`* + `end`). Absent = an older worker: the hub never sends it a streamed body. */
+  relayBody: z.boolean().optional(),
 });
 export const LinkWelcomeSchema = z.object({
   t: z.literal("welcome"),
@@ -144,6 +146,14 @@ export const LinkReqSchema = z.object({
   wolf: z.string().optional(),
   /** Additive: request body, base64 (at most LINK_RELAY_MAX_BODY raw bytes). Absent = no body. */
   body: z.string().optional(),
+  /**
+   * Additive: the body is not in this frame but follows as hub -> worker `chunk` frames (b64, seq from 0, each at most LINK_RELAY_CHUNK_BYTES raw) and a final `end`.
+   * Sent only to a worker whose hello says `relayBody`. The worker pipes the chunks to its local request and sends `pause` / `resume` (worker -> hub) to hold the hub's reading.
+   * A `cancel` from the hub stops it. Mutually exclusive with `body`.
+   */
+  streamBody: z.boolean().optional(),
+  /** Additive: the declared body length of a streamed body (the client's Content-Length), when known. */
+  contentLength: z.number().int().nonnegative().optional(),
 });
 export const LinkResSchema = z.object({ t: z.literal("res"), id: Id, status: z.number().int(), headers: z.record(z.string(), z.string()).default({}) });
 /** `data` is base64 when `enc` is "b64" (what workerd sends; at most LINK_RELAY_CHUNK_BYTES raw), else UTF-8 text. */

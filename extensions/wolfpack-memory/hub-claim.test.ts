@@ -24,7 +24,7 @@ const LOCAL = "http://127.0.0.1:1";
 /** The wolf's local Work API (fake) for /work on LOCAL; everything else (the hub) goes over the real network. */
 async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   if (!String(url).startsWith(LOCAL)) return realFetch(url, init);
-  const m = new URL(String(url)).pathname.replace(/^\/work\/?/, "");
+  const m = new URL(String(url)).pathname.replace(/^\/v1\/work\/?/, "");
   if (init.method === "GET" && m === "") return json({ items: [...local.values()] });
   const it = local.get(m);
   if (!it) return json({ error: "not found" }, 404);

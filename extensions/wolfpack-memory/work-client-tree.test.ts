@@ -22,9 +22,9 @@ describe("WorkClient.getTree", () => {
       const id = u.pathname.split("/").pop()!;
       return ITEMS[id] ? new Response(JSON.stringify({ item: ITEMS[id] })) : new Response(JSON.stringify({ error: "nope" }), { status: 404 });
     });
-    const tree = await new WorkClient("http://hub/v1/workapi", "tok").getTree("work-d-root");
+    const tree = await new WorkClient("http://hub", "tok").getTree("work-d-root");
     expect(tree.map((i) => i.id)).toEqual(["work-d-root", "work-d-a", "work-d-a1", "work-d-b"]);
     expect(urls.every((u) => !/\/work(\?|$)/.test(u) || u.includes("partOf="))).toBe(true);
-    expect(await new WorkClient("http://hub/v1/workapi", "tok").getTree("work-d-missing")).toEqual([]);
+    expect(await new WorkClient("http://hub", "tok").getTree("work-d-missing")).toEqual([]);
   });
 });

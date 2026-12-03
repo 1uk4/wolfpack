@@ -101,9 +101,9 @@ function boot(dev: string, script: FauxResponseStep[], memoryYaml = "") {
 
 async function newFeature(t: TestWolf): Promise<string> {
   const sb = t.wolf.sandbox!;
-  const res = await fetch(`${sb.resolved.workEndpoint}/work`, {
+  const res = await fetch(`${sb.resolved.workEndpoint}/v1/work`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-API-Key": sb.env.WORK_TOKEN },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
     body: JSON.stringify({ kind: "feature", domain: "wolfpack", title: "multi feature", assignee: "owner" }),
   });
   return ((await res.json()) as { id: string }).id;

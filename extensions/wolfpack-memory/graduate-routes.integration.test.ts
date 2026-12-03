@@ -104,20 +104,20 @@ function boot(dev: string) {
 const api = (t: TestWolf) => ({ endpoint: t.wolf.sandbox!.resolved.workEndpoint, token: t.wolf.sandbox!.env.WORK_TOKEN });
 async function work(t: TestWolf, method: string, path: string, body?: unknown): Promise<any> {
   const { endpoint, token } = api(t);
-  const res = await fetch(`${endpoint}${path}`, { method, headers: { "Content-Type": "application/json", "X-API-Key": token }, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(`${endpoint}${path}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined });
   return res.json();
 }
-const item = async (t: TestWolf, id: string) => (await work(t, "GET", `/work/${id}`)).item;
+const item = async (t: TestWolf, id: string) => (await work(t, "GET", `/v1/work/${id}`)).item;
 
 /** A feature with `tasks` tasks, each shipped unless `open` says otherwise. */
 async function makeFeature(t: TestWolf, opts: { open?: number; tasks?: number } = {}): Promise<{ feature: string; tasks: string[] }> {
-  const feature = (await work(t, "POST", "/work", { kind: "feature", domain: "wolfpack", title: "Session caching", assignee: "testwolf", body: "# Session caching\n\n## Plan\n\nCache it.\n" })).id as string;
+  const feature = (await work(t, "POST", "/v1/work", { kind: "feature", domain: "wolfpack", title: "Session caching", assignee: "testwolf", body: "# Session caching\n\n## Plan\n\nCache it.\n" })).id as string;
   const tasks: string[] = [];
   const n = opts.tasks ?? 2;
   for (let i = 0; i < n; i++) {
-    const id = (await work(t, "POST", "/work", { kind: "task", domain: "wolfpack", title: `Task ${i}`, assignee: "testwolf", partOf: feature, successCriteria: "it works" })).id as string;
+    const id = (await work(t, "POST", "/v1/work", { kind: "task", domain: "wolfpack", title: `Task ${i}`, assignee: "testwolf", partOf: feature, successCriteria: "it works" })).id as string;
     tasks.push(id);
-    if (i >= (opts.open ?? 0)) await work(t, "PATCH", `/work/${id}`, { stage: "shipped" });
+    if (i >= (opts.open ?? 0)) await work(t, "PATCH", `/v1/work/${id}`, { stage: "shipped" });
   }
   behave.featureId = feature;
   return { feature, tasks };
@@ -266,7 +266,7 @@ describe("graduate routes", () => {
   it("a thread that becomes busy while the confirm drains is refused before anything ships or is filed", async () => {
     tw = await boot(await devRoot());
     const { feature, tasks } = await makeFeature(tw, { open: 1, tasks: 1 });
-    await work(tw, "PATCH", `/work/${tasks[0]}`, { stage: "shipped" });
+    await work(tw, "PATCH", `/v1/work/${tasks[0]}`, { stage: "shipped" });
     const den = tw.wolf.config.den;
     const p = await preview(feature);
     tag(den, tasks[0]!);

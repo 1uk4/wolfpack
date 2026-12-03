@@ -16,7 +16,7 @@ function stub(status: number, errText = "boom") {
   const seen: any[] = [];
   const srv = http.createServer((req, res) => {
     let b = ""; req.on("data", (c) => (b += c));
-    req.on("end", () => { seen.push({ m: req.method, u: req.url, k: req.headers["x-api-key"], b: JSON.parse(b || "{}") }); res.statusCode = status; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(status < 300 ? { item: parent } : { error: errText })); });
+    req.on("end", () => { seen.push({ m: req.method, u: req.url, k: req.headers.authorization, b: JSON.parse(b || "{}") }); res.statusCode = status; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(status < 300 ? { item: parent } : { error: errText })); });
   });
   return new Promise<{ url: string; seen: any[]; close: () => void }>((ok) => srv.listen(0, "127.0.0.1", () => ok({ url: `http://127.0.0.1:${(srv.address() as any).port}`, seen, close: () => srv.close() })));
 }
@@ -25,7 +25,7 @@ describe("writeParentBody", () => {
   it("sends over HTTP when WORK_ENDPOINT is set and writes nothing locally", async () => {
     const s = await stub(200); const r = roots();
     expect((await writeParentBody(r, parent, "BODY", { env: { WORK_ENDPOINT: s.url, WORK_TOKEN: "t" } })).status).toBe("remote");
-    expect(s.seen).toEqual([{ m: "PATCH", u: "/work/work-x-P1", k: "t", b: { body: "BODY" } }]);
+    expect(s.seen).toEqual([{ m: "PATCH", u: "/v1/work/work-x-P1", k: "Bearer t", b: { body: "BODY" } }]);
     expect(existsSync(file(r))).toBe(false);
     s.close();
   });
@@ -56,7 +56,7 @@ describe("writeParentBody", () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]).toContain("WORK_TOKEN is missing");
     expect(notes[0]).toContain(spill);
-    expect(notes[0]).toContain("PATCH /work/");
+    expect(notes[0]).toContain("PATCH /v1/work/");
     s.close();
   });
   it("writes locally when no endpoint is configured", async () => {

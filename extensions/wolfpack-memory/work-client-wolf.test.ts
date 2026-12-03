@@ -21,7 +21,7 @@ describe("WorkClient turn context", () => {
       seen.push(init.headers);
       return new Response(JSON.stringify({ item: { id: "work-d-abcd" } }), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
-    const c = new WorkClient("http://hub/v1/workapi", "tok", undefined, undefined, "alpha");
+    const c = new WorkClient("http://hub", "tok", undefined, undefined, "alpha");
     await c.get("work-d-abcd");
     await runInTurnContext({ threadId: "th-7", subagent: "scout" }, () => c.moveReport("work-d-abcd", "work-d-feat"));
     expect(seen[0]).not.toHaveProperty("x-wolfpack-thread-id");
@@ -36,7 +36,7 @@ describe("WorkClient acting wolf", () => {
       seen.push(init.headers);
       return new Response(JSON.stringify({ item: { id: "work-d-abcd" }, reassigned: [{ id: "work-d-abcd", from: "alpha", to: "my-host-2" }] }), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
-    const c = new WorkClient("http://hub/v1/workapi", "tok", undefined, undefined, "alpha");
+    const c = new WorkClient("http://hub", "tok", undefined, undefined, "alpha");
     await c.get("work-d-abcd");
     const moved = await c.moveReport("work-d-abcd", "work-d-feat");
     expect(seen.map((h) => h["X-Wolf"])).toEqual(["alpha", "alpha"]);

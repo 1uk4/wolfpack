@@ -13,23 +13,26 @@ let urls: string[];
 async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   const u = new URL(String(url));
   urls.push(`${init.method} ${u.pathname}${u.search}`);
-  const m = decodeURIComponent(u.pathname.replace(/^\/work\/?/, ""));
+  const m = decodeURIComponent(u.pathname.replace(/^\/v1\/work\/?/, ""));
   const body = init.body ? JSON.parse(String(init.body)) : {};
   if (init.method === "GET" && m === "") {
     const ids = u.searchParams.get("ids")?.split(",");
     const partOf = u.searchParams.get("partOf");
     return json({ items: [...items.values()].filter((i) => (!ids || ids.includes(i.id)) && (!partOf || i.partOf === partOf)) });
   }
+  const rec = init.method === "POST" ? /^(.+)\/record$/.exec(m) : null;
+  if (rec) {
+    const t = items.get(rec[1]!);
+    if (!t) return json({ code: "not_found", message: "not found" }, 404);
+    const rows = (body.lines as Array<{ at: string; src: string; kind: string; text: string; ids: string[] }>).map((l) => `- 10:00 [${l.src}\u00b7${l.kind}] ${l.text} <!-- src:${l.ids.join(",")} -->`);
+    const head = body.group ? `\n\n### ${body.group}\n\n` : "\n";
+    t.body = `${t.body ?? "## Record\n"}${head}${rows.join("\n")}`;
+    return json({ ok: true, etag: "1.1", added: rows.length });
+  }
   const it = items.get(m);
-  if (!it) return json({ error: "not found" }, 404);
+  if (!it) return json({ code: "not_found", message: "not found" }, 404);
   if (init.method === "GET") return json({ item: it, body: it.body });
   if (init.method === "PATCH") {
-    if (body.op === "recordAppend") {
-      const rows = (body.lines as Array<{ at: string; src: string; kind: string; text: string; ids: string[] }>).map((l) => `- 10:00 [${l.src}\u00b7${l.kind}] ${l.text} <!-- src:${l.ids.join(",")} -->`);
-      const head = body.group ? `\n\n### ${body.group}\n\n` : "\n";
-      it.body = `${it.body ?? "## Record\n"}${head}${rows.join("\n")}`;
-      return json({ item: it });
-    }
     if (body.stage) it.stage = body.stage;
     if (typeof body.body === "string") it.body = body.body;
     if (body.section?.name === "Record") it.body = `## Record\n\n${body.section.text}`;
@@ -59,8 +62,8 @@ beforeEach(() => {
   steps = [];
   urls = [];
   items = new Map();
-  items.set("work-w-F", { id: "work-w-F", kind: "feature", title: "F", stage: "in_build", domain: "w", container: false, log: [], body: "## Record\n", partOf: null });
-  items.set("work-w-T", { id: "work-w-T", kind: "task", title: "T", stage: "in_build", domain: "w", container: false, log: [], body: "## Record\n", partOf: "work-w-F" });
+  items.set("work-w-F", { id: "work-w-F", kind: "feature", title: "F", stage: "in_build", domain: "w", container: false, dependsOn: [], log: [], body: "## Record\n", partOf: null });
+  items.set("work-w-T", { id: "work-w-T", kind: "task", title: "T", stage: "in_build", domain: "w", container: false, dependsOn: [], log: [], body: "## Record\n", partOf: "work-w-F" });
   mkdirSync(join(den, ".memory", "pool"), { recursive: true });
   writeFileSync(join(den, ".memory", "pool", "observations.jsonl"), JSON.stringify({ timestamp: "2026-11-09T10:00:00Z", recordedAt: "2026-11-09T10:00:00Z", content: "did the thing", work: "work-w-T", feature: "work-w-F" }) + "\n");
   vi.stubEnv("PI_SUBAGENT_AGENT", "");

@@ -1,8 +1,7 @@
 /**
- * Work API client — typed HTTP client for the shared work API.
+ * Work client: the wolf's typed client for the hub's `/v1/work` (Bearer token; no second Work API).
  *
- * Reads WORK_ENDPOINT and WORK_TOKEN from env. All wolves hit the same
- * endpoint on the wolfpack agent (the VPS host:3141/work).
+ * Reads WORK_ENDPOINT (the hub base URL) and WORK_TOKEN from env.
  */
 
 import { type WorkItem, type CreateWorkInput, type WorkQuery, doneStageName, kindOfRole, roleOfWorkKind } from "@wolfpack/kb/client";
@@ -214,10 +213,10 @@ export class WorkClient {
   private async send(method: string, path: string, body: unknown, key?: string, extraHeaders: Record<string, string> = {}): Promise<Sent> {
     let res: Response;
     try {
-      res = await fetch(`${this.endpoint}/work${path}`, {
+      res = await fetch(`${this.endpoint}/v1/work${path}`, {
         method,
         headers: {
-          "X-API-Key": this.token,
+          Authorization: `Bearer ${this.token}`,
           ...(this.wolf ? { "X-Wolf": this.wolf } : {}),
           ...(body ? { "Content-Type": "application/json" } : {}),
           ...turnActorHeaders(),
@@ -233,8 +232,10 @@ export class WorkClient {
     let data: Record<string, unknown> = {};
     try { data = (await res.json()) as Record<string, unknown>; } catch { /* not JSON (a proxy's error page) */ }
     if (res.ok) return { ok: true, data };
-    const typed = data.code === "work_store_read_only" || data.code === "work_store_permission_denied";
-    if ((res.status >= 500 && !typed) || res.status === 408 || res.status === 429) return { unreachable: true, status: res.status, error: new Error(String(data.error ?? `HTTP ${res.status}`)) };
+    const code = typeof data.code === "string" ? data.code : (data.details as { code?: string } | undefined)?.code;
+    const typed = code === "work_store_read_only" || code === "work_store_permission_denied";
+    if (!res.ok && code) data = { ...data, code };
+    if ((res.status >= 500 && !typed) || res.status === 408 || res.status === 429) return { unreachable: true, status: res.status, error: new Error(String(data.error ?? data.message ?? `HTTP ${res.status}`)) };
     return { ok: false, status: res.status, data };
   }
 
@@ -352,7 +353,7 @@ export class WorkClient {
           if (r.ok) {
             rmSync(join(dir, f), { force: true });
             rmSync(join(dir, `${f}.attempts`), { force: true });
-          } else this.reject(f, String(r.data.error ?? r.data.code ?? `HTTP ${r.status}`));
+          } else this.reject(f, String(r.data.error ?? r.data.message ?? r.data.code ?? `HTTP ${r.status}`));
         } finally {
           release();
         }
@@ -451,13 +452,14 @@ export class WorkClient {
       // The hub's work store is read-only (e.g. a VPS wolf behind a sandboxed hubd): say it in plain words, the model must not retry.
       if (r.data.code === "work_store_read_only") throw new WorkStoreReadOnlyError();
       if (r.data.code === "work_store_permission_denied") throw new WorkStorePermissionError();
-      throw new Error(String(r.data.error ?? `HTTP ${r.status}`));
+      throw new Error(String(r.data.error ?? r.data.message ?? `HTTP ${r.status}`));
     }
     return r.data as T;
   }
 
   async create(input: CreateWorkInput): Promise<{ id: string; item: WorkItem; assignedTo?: string }> {
-    return this.request("POST", "", input);
+    const res = await this.request<{ item: WorkItem; id?: string; assignedTo?: string }>("POST", "", input);
+    return { id: String(res.id ?? res.item.id), item: res.item, ...(res.assignedTo ? { assignedTo: res.assignedTo } : {}) };
   }
 
   async get(id: string): Promise<WorkItem> {
@@ -474,14 +476,13 @@ export class WorkClient {
   async query(q: WorkQuery = {}): Promise<WorkItem[]> {
     const params = new URLSearchParams();
     if (q.domain) params.set("domain", q.domain);
-    if (q.kind) params.set("kind", q.kind);
     if (q.stage) params.set("stage", q.stage);
     if (q.assignee) params.set("assignee", q.assignee);
-    if (q.area) params.set("area", q.area);
     if (q.partOf) params.set("partOf", q.partOf);
     const qs = params.toString();
     const res = await this.request<{ items: WorkItem[] }>("GET", qs ? `?${qs}` : "");
-    return res.items;
+    // The hub list has no kind or area filter: those two narrow here.
+    return res.items.filter((i) => (!q.kind || i.kind === q.kind) && (!q.area || i.area === q.area));
   }
 
   async stage(id: string, to: string): Promise<WorkItem> {
@@ -491,11 +492,6 @@ export class WorkClient {
 
   async note(id: string, text: string): Promise<WorkItem> {
     const res = await this.request<{ item: WorkItem }>("PATCH", `/${id}`, { note: text });
-    return res.item;
-  }
-
-  async graduate(id: string): Promise<WorkItem> {
-    const res = await this.request<{ item: WorkItem }>("POST", `/${id}/graduate`);
     return res.item;
   }
 
@@ -566,8 +562,8 @@ export class WorkClient {
     const r = await this.send("PATCH", `/${id}`, { body }, undefined, { "If-Match": ifMatch });
     if ("unreachable" in r) throw r.error;
     if (r.ok) return;
-    if (r.status === 409 && r.data.code === "conflict") throw new WorkConflictError();
-    throw new Error(String(r.data.error ?? `HTTP ${r.status}`));
+    if (r.status === 412 || (r.status === 409 && r.data.code === "conflict")) throw new WorkConflictError();
+    throw new Error(String(r.data.error ?? r.data.message ?? `HTTP ${r.status}`));
   }
 
   /**

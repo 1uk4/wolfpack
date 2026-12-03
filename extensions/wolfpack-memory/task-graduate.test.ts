@@ -33,7 +33,7 @@ async function fetchImpl(url: string | URL, init: RequestInit = {}) {
     if (hub === 409) return json({ error: "already pending", code: "request_pending", details: { requestId: "req-old" } }, 409);
     return json({ error: "refused", code: "request_forbidden" }, hub);
   }
-  const m = u.pathname.replace(/^\/work\/?/, "");
+  const m = u.pathname.replace(/^\/v1\/work\/?/, "");
   if (init.method === "GET" && m === "") {
     const partOf = u.searchParams.get("partOf");
     return json({ items: [...items.values()].filter((i) => !partOf || i.partOf === partOf) });
@@ -154,7 +154,7 @@ describe("task_graduate files an owner-approval request and never graduates", ()
     const f = ready();
     vi.stubEnv("WOLFPACK_HUB_URL", "");
     vi.stubEnv("WOLFPACK_HUB_TOKEN", "");
-    vi.stubEnv("WORK_ENDPOINT", "http://hub.test/v1/workapi");
+    vi.stubEnv("WORK_ENDPOINT", "http://hub.test");
     vi.stubEnv("WORK_TOKEN", "work-secret");
     const r = await run("task_graduate", { id: f.id });
     expect(r.isError).toBeUndefined();
@@ -165,6 +165,7 @@ describe("task_graduate files an owner-approval request and never graduates", ()
   it("with no hub configured it is an error", async () => {
     const f = ready();
     vi.stubEnv("WOLFPACK_HUB_URL", "");
+    vi.stubEnv("WORK_ENDPOINT", ""); // the Work endpoint is the hub: with it unset too, there is none
     const r = await run("task_graduate", { id: f.id });
     expect(r.isError).toBe(true);
     expect(filed).toEqual([]);

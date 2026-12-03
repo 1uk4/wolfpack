@@ -5,7 +5,7 @@
  *   - Event ledger: <denLocal>/ledger/work-events.jsonl
  *   - Materialized .md: <KB_BASE>/domains/<domain>/work/<id>.md
  *
- * Auth: same agent API key (X-API-Key header).
+ * Auth: a Bearer token (see work-server.ts).
  */
 
 import { mkdirSync } from "node:fs";
@@ -53,6 +53,19 @@ export function defaultWorkRoots(env: NodeJS.ProcessEnv = process.env): KbRoots 
 export function workRouter(roots: KbRoots = defaultWorkRoots()): Router {
   mkdirSync(`${roots.denLocal}/ledger`, { recursive: true });
   const router = Router();
+
+  // The hub omits `graduated` on an item that has not graduated; this legacy server wrote `null`. Callers parse the hub's shape.
+  router.use((_req, res, next) => {
+    const send = res.json.bind(res);
+    res.json = (body: unknown) => {
+      const fix = (i: unknown) => { if (i && typeof i === "object" && (i as { graduated?: unknown }).graduated === null) delete (i as { graduated?: unknown }).graduated; };
+      const b = body as { item?: unknown; items?: unknown[] } | null;
+      if (b?.item) fix(b.item);
+      if (Array.isArray(b?.items)) b!.items!.forEach(fix);
+      return send(body);
+    };
+    next();
+  });
 
   // ── Query work items ──────────────────────────────────────────────────
   router.get("/", (req: Request, res: Response) => {

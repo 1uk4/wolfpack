@@ -136,15 +136,15 @@ const errorOf = async (res: Response) => ErrorEnvelopeSchema.parse(await res.jso
 /** A work item in the sandbox's local Work server, with a document body. */
 async function createWorkItem(t: TestWolf, body: string): Promise<string> {
   const sb = t.wolf.sandbox!;
-  const h = { "Content-Type": "application/json", "X-API-Key": sb.env.WORK_TOKEN };
-  const created = await fetch(`${sb.env.WORK_ENDPOINT}/work`, {
+  const h = { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` };
+  const created = await fetch(`${sb.env.WORK_ENDPOINT}/v1/work`, {
     method: "POST",
     headers: h,
     body: JSON.stringify({ kind: "task", domain: "wolfpack", title: "Cache sessions", assignee: "owner", successCriteria: "cached" }),
   });
   expect(created.status).toBe(201);
   const { id } = (await created.json()) as { id: string };
-  const patched = await fetch(`${sb.env.WORK_ENDPOINT}/work/${id}`, { method: "PATCH", headers: h, body: JSON.stringify({ body }) });
+  const patched = await fetch(`${sb.env.WORK_ENDPOINT}/v1/work/${id}`, { method: "PATCH", headers: h, body: JSON.stringify({ body }) });
   expect(patched.ok).toBe(true);
   return id;
 }
@@ -342,17 +342,17 @@ describe("memory read routes", { timeout: 30_000 }, () => {
   it("work record: a feature lists its children (with dependsOn); a task has none; a failing list leaves the record intact", async () => {
     const t = await startMemoryWolf();
     const sb = t.wolf.sandbox!;
-    const h = { "Content-Type": "application/json", "X-API-Key": sb.env.WORK_TOKEN };
+    const h = { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` };
     const api = async (method: string, path: string, body?: unknown) => {
       const r = await fetch(`${sb.env.WORK_ENDPOINT}${path}`, { method, headers: h, ...(body ? { body: JSON.stringify(body) } : {}) });
       expect(r.ok).toBe(true);
       return (await r.json()) as { id: string };
     };
-    const feature = (await api("POST", "/work", { kind: "feature", domain: "wolfpack", title: "Cache", assignee: "owner" })).id;
-    const mk = async (title: string) => (await api("POST", "/work", { kind: "task", domain: "wolfpack", title, assignee: "owner", successCriteria: "done", partOf: feature })).id;
+    const feature = (await api("POST", "/v1/work", { kind: "feature", domain: "wolfpack", title: "Cache", assignee: "owner" })).id;
+    const mk = async (title: string) => (await api("POST", "/v1/work", { kind: "task", domain: "wolfpack", title, assignee: "owner", successCriteria: "done", partOf: feature })).id;
     const [a, b, c] = [await mk("A"), await mk("B"), await mk("C")];
-    await api("PATCH", `/work/${b}`, { link: { rel: "depends_on", target: a } });
-    await api("PATCH", `/work/${c}`, { link: { rel: "depends_on", target: b } });
+    await api("PATCH", `/v1/work/${b}`, { link: { rel: "depends_on", target: a } });
+    await api("PATCH", `/v1/work/${c}`, { link: { rel: "depends_on", target: b } });
 
     const rec = WorkRecordResponseSchema.parse(await (await get(t, `/v1/wolves/testwolf/work/${feature}/record`)).json());
     expect(rec.kind).toBe("feature");
@@ -367,12 +367,12 @@ describe("memory read routes", { timeout: 30_000 }, () => {
     expect(task.children).toBeUndefined();
 
     // a container sends only a count; a feature past the cap is cut and flagged
-    const many = Array.from({ length: 205 }, (_, i) => ({ id: `work-wolfpack-c${i}`, title: `C${i}`, kind: "task", stage: "idea", dependsOn: [] }));
+    const many = Array.from({ length: 205 }, (_, i) => ({ id: `work-wolfpack-c${i}`, title: `C${i}`, kind: "task", stage: "idea", domain: "wolfpack", dependsOn: [] }));
     const big = createServer((req, res) => {
       res.setHeader("Content-Type", "application/json");
-      if (req.url?.startsWith("/work?")) res.end(JSON.stringify({ items: many }));
-      else if (req.url?.includes("inbox")) res.end(JSON.stringify({ item: { id: "work-wolfpack-inbox", title: "Inbox", kind: "feature", stage: "in_build", container: true }, body: "" }));
-      else res.end(JSON.stringify({ item: { id: "work-wolfpack-f", title: "F", kind: "feature", stage: "in_build" }, body: "" }));
+      if (req.url?.startsWith("/v1/work?")) res.end(JSON.stringify({ items: many }));
+      else if (req.url?.includes("inbox")) res.end(JSON.stringify({ item: { id: "work-wolfpack-inbox", title: "Inbox", kind: "feature", domain: "wolfpack", dependsOn: [], stage: "in_build", container: true }, body: "" }));
+      else res.end(JSON.stringify({ item: { id: "work-wolfpack-f", title: "F", kind: "feature", domain: "wolfpack", dependsOn: [], stage: "in_build" }, body: "" }));
     });
     await new Promise<void>((r) => big.listen(0, "127.0.0.1", r));
     try {
@@ -390,10 +390,10 @@ describe("memory read routes", { timeout: 30_000 }, () => {
     // the Work API serves the item but fails the list: the record is still returned, without children
     const stub = createServer((req, res) => {
       res.setHeader("Content-Type", "application/json");
-      if (req.url?.startsWith("/work?")) {
+      if (req.url?.startsWith("/v1/work?")) {
         res.statusCode = 500;
-        res.end(JSON.stringify({ error: "boom" }));
-      } else res.end(JSON.stringify({ item: { id: "work-wolfpack-f", title: "F", kind: "feature", stage: "in_build" }, body: "## Plan\n\nx\n" }));
+        res.end(JSON.stringify({ code: "internal", message: "boom" }));
+      } else res.end(JSON.stringify({ item: { id: "work-wolfpack-f", title: "F", kind: "feature", domain: "wolfpack", dependsOn: [], stage: "in_build" }, body: "## Plan\n\nx\n" }));
     });
     await new Promise<void>((r) => stub.listen(0, "127.0.0.1", r));
     try {

@@ -18,7 +18,7 @@ const add = (o: Item) => {
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
 async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   const u = new URL(String(url));
-  const m = u.pathname.replace(/^\/work\/?/, "");
+  const m = u.pathname.replace(/^\/v1\/work\/?/, "");
   const body = init.body ? JSON.parse(String(init.body)) : {};
   if (init.method === "POST" && m === "") {
     if (body.title === "Refused") return json({ error: LOOSE_CREATE_FOREIGN_WOLF }, 403);

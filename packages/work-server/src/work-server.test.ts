@@ -13,11 +13,11 @@ describe("local work server", () => {
   const saved = { KB_BASE: process.env.KB_BASE, WORK_LEDGER_DIR: process.env.WORK_LEDGER_DIR };
 
   const call = (method: string, path: string, body?: unknown, token: string | null = TOKEN) =>
-    fetch(`${srv.url}/work${path}`, {
+    fetch(`${srv.url}/v1/work${path}`, {
       method,
       headers: {
         "Content-Type": "application/json",
-        ...(token ? { "X-API-Key": token } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });

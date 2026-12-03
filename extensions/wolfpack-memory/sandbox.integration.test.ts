@@ -51,9 +51,9 @@ async function liveFixture(): Promise<{ root: string; source: Parameters<typeof 
   const root = tmp("live");
   const work = join(root, "work");
   const srv = await startLocalWorkServer({ ledgerDir: work, token: "live-fixture" });
-  const res = await fetch(`${srv.url}/work`, {
+  const res = await fetch(`${srv.url}/v1/work`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-API-Key": "live-fixture" },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer live-fixture` },
     body: JSON.stringify({ kind: "task", domain: "wolfpack", title: "live task", assignee: "owner", successCriteria: "ok" }),
   });
   expect(res.status).toBe(201);
@@ -155,9 +155,9 @@ describe("sandbox over a snapshot", () => {
 
     // The snapshot ledger is served: the live item is visible, and a write lands in the dev ledger only.
     const call = (method: string, path: string, body?: unknown) =>
-      fetch(`${sb.resolved.workEndpoint}/work${path}`, {
+      fetch(`${sb.resolved.workEndpoint}/v1/work${path}`, {
         method,
-        headers: { "Content-Type": "application/json", "X-API-Key": sb.env.WORK_TOKEN },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     const listed = JSON.stringify(await (await call("GET", "")).json());
@@ -218,9 +218,9 @@ describe("sandbox: KB_BASE and task tools", () => {
       const sb = tw.wolf.sandbox!;
       // Process env now carries the sandbox patch; make the ambient one wrong again to prove context.env is used.
       process.env.WORK_ENDPOINT = "http://127.0.0.1:9";
-      const created = await (await fetch(`${sb.resolved.workEndpoint}/work`, {
+      const created = await (await fetch(`${sb.resolved.workEndpoint}/v1/work`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-API-Key": sb.env.WORK_TOKEN },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
         body: JSON.stringify({ kind: "feature", domain: "wolfpack", title: "rec feature", assignee: "owner" }),
       })).json() as { id: string };
       const pool = join(tw.wolf.config.den, ".memory", "pool");
@@ -229,7 +229,7 @@ describe("sandbox: KB_BASE and task tools", () => {
       const tool = mem!.tools!.find((t) => t.name === "memory_consolidate")!;
       const res = await tool.execute({}, { cwd: dev, wolfDen: tw.wolf.config.den, wolfName: "testwolf", conversationId: 1 });
       expect(res.isError).toBeFalsy();
-      const body = await (await fetch(`${sb.resolved.workEndpoint}/work/${created.id}`, { headers: { "X-API-Key": sb.env.WORK_TOKEN } })).json() as { body?: string; item?: { body?: string } };
+      const body = await (await fetch(`${sb.resolved.workEndpoint}/v1/work/${created.id}`, { headers: { Authorization: `Bearer ${sb.env.WORK_TOKEN}` } })).json() as { body?: string; item?: { body?: string } };
       expect(JSON.stringify(body)).toContain("Cache five minutes");
       expect(hashTree(live.root)).toEqual(before);
     } finally {

@@ -28,7 +28,7 @@ Show the pack document and its revision
 
 Change pack settings (pack.patch)
 
-- `--set <k=v>...`: key=value, repeatable (models.fast.model=<id>)
+- `--set <k=v>...`: key=value, repeatable; values are JSON (null deletes; quote to force a string)
 
 ### `pack apply`
 
@@ -52,28 +52,30 @@ Wolf state (online, offline, busy)
 
 ### `wolf restart <wolf>`
 
-Restart a wolf service (wolves.restart)
-
-### `wolf retire <wolf>`
-
-Retire a wolf (wolves.retire)
-
-### `wolf models <wolf>`
-
-Model per tier for a wolf (wolves.get)
-
-### `wolf set <wolf>`
-
-Change wolf settings (wolves.update)
-
-- `--set <k=v>...`: key=value, repeatable (models.fast.model=<id>)
+Restart a wolf service (wolves.restart; the hub relays it to the wolf)
 
 ### `wolf prompt <wolf>`
 
-List a wolf's prompts, or replace one from a file (wolves.listPrompts, putPrompts)
+List a wolf's prompts, or replace one from a file with --put <id> --file (wolves.listPrompts, putPrompts; If-Match)
 
-- `--put`: Replace the prompt
+- `--put <value>`: Id of the prompt to replace
 - `--file <value>`: Prompt text file (with --put)
+
+### `wolf retire <wolf>`
+
+Retire a wolf; its open items go to the owner unless --reassign-to (wolves.retire)
+
+- `--reassign-to <value>`: Hand the open items to this wolf
+
+### `wolf models <wolf>`
+
+Model per tier for a wolf, from the pack entry (wolves.get)
+
+### `wolf set <wolf>`
+
+Change wolf settings as a merge patch; null deletes a key (wolves.update, If-Match)
+
+- `--set <k=v>...`: key=value, repeatable; values are JSON (null deletes; quote to force a string)
 
 ## usage
 
@@ -88,15 +90,14 @@ Model calls, tokens and cost; `usage context` (session context sizes, not ledger
 
 ### `machine add <name>`
 
-Register a machine and print a pairing code (machines.create, identity.mintPairingCode)
+Add a machine to the pack and print a pairing code (pack.patch with If-Match, identity.mintPairingCode)
+
+- `--roles <value>`: Comma list (default worker)
+- `--channel <value>`: stable (default) or main
 
 ### `machine ls`
 
 List machines (machines.list)
-
-### `machine rm <machine>`
-
-Remove a machine (machines.delete)
 
 ### `machine key-ack <machine> <fingerprint>`
 
@@ -116,6 +117,12 @@ Machine health + wolf overview
 ### `machine rotate <machine>`
 
 Rotate a machine's keys (machines.command rotate); confirm with machine key-ack
+
+## presence
+
+### `presence`
+
+Who is up: machines (link, last seen), wolves (state, focus) and consoles (presence.get)
 
 ## update
 

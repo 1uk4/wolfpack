@@ -18,8 +18,8 @@ contract, and still work against today's servers.
    - (b) a legacy error body becomes the typed v1 error (codes renamed through `V1_COMPAT`, others mapped by status);
    - (c) where a legacy route is an equivalent of a v1 route at another path, query, body or answer shape, the `LEGACY` table routes the call there (`threads.update` takes several legacy calls). Every core route must have an entry (a test enforces it, both ways);
    - (d) a v1 route with no equivalent today (including every `shape: "minimal"` route nobody serves) is still a typed method but
-     throws a typed `unavailable` error naming the owner feature, without sending anything. Owners: machines create/get/update/delete/commands
-     F5; wolves create and putPrompts F5; workspaces (all) F6; work patchBatch/get/appendRecord/hold/unhold/graduation F7; threads
+     throws a typed `unavailable` error naming the owner feature, without sending anything. Owners: machines create/delete/commands
+     F12 (F5-10: pack, machine get/update, wolf create and presence are served by hubd, so they are direct); workspaces (all) F6; work patchBatch/get/appendRecord/hold/unhold/graduation F7; threads
      get-focus/set-focus/clear-focus F13 and list without `wolf` F13 (cross-wolf relay F15); attachments F15. Nothing is owned by F18.
    - Client-side failures (a request that fails the route schema, or a shape today's hub cannot take) are `invalid_local`, status unset.
 3. Everything else in the SDK is final and has no knowledge of the shim.
@@ -46,8 +46,8 @@ contract, and still work against today's servers.
   (`/v1/activity/presence`), `kb.graph`, `kb.activity` (only `domain` and `limit` go through, `cursor` is dropped), `kb.listDomains` and
   `kb.getDomain` (from `/v1/registry/domains`), `kb.rebuild` (`/v1/admin/kb/rebuild/preview`), `memory.status` (`/memory`), `memory.topics`
   (`/memory/session-topics`), `memory.observations` (only `limit`). `kb.match` is LOSSY: one text becomes one `{title, body}` candidate and
-  only each match's `id` and `score` survive. Unavailable: `pack.*`, `presence.setConsole`, `settings.update` (no owner named in the plan: F5
-  is a guess, confirm) -> F5; `kb.listCommits` -> F8; `contributions.*` -> F9; `usage.*` -> F10; `updates.get` -> F12.
+  only each match's `id` and `score` survive. Unavailable: `settings.update` -> F12 (F5 built no settings route; settings are pack.yaml via `pack.patch`);
+  `kb.listCommits` -> F8; `contributions.*` -> F9; `usage.*` -> F10; `updates.get` -> F12. `pack.*` and `presence.setConsole` are direct since F5-10.
 - `memory.topics` and `memory.observations` are not pages: protocol's route schemas are `{topics,...}` and `{observations,total,...}`, so the
   SDK returns them as is (F9a should page them). There is no `doctor` route in V1_ROUTES, so there is no doctor method.
 - `events.stream` filters `types` / `workspace` client-side until F4 (the hub ignores both). Frames are today's legacy `HubEvent`s
@@ -71,7 +71,7 @@ contract, and still work against today's servers.
   with the previous tail. Limits: no timestamp cursor (bare lines), a burst larger than the window (200..1000) loses its oldest lines,
   and verbatim repeated lines across a poll boundary can be dropped. The agent's SSE `follow=true` is not used so both paths behave alike.
 - The agent path is the single X-API-Key exception until F18 (F2-3: the SDK otherwise never sends it): the legacy packages/agent accepts only that header. It is built in ONE function, `legacyAgentHeaders` in v1/transition.ts, and a test scans the SDK sources so no other file can name it.
-- `machines.commands` in the v1 table stays unavailable (F5); the legacy route is used directly here, not through the shim.
+- `machines.commands` in the v1 table stays unavailable (F12); the legacy route is used directly here, not through the shim.
 
 ## Callers left on /v1/workapi or direct HTTP until F18 (F2-9)
 
@@ -85,10 +85,12 @@ Left, with the reason. "workapi" callers send the wolf token as `X-API-Key` to `
 | harness/wolfd/memory-read.ts:254, 312, 390 | GET /work?domain&fields=summary[&archived=0][&ids=] | `work.list` | the SDK drops `fields`, `archived`, `ids` and paging. F7 |
 | harness/wolfd/memory-read.ts:288 | GET /work?partOf= | `work.list` | needs `workspace`. F7 |
 | harness/wolfd/task-notice.ts:50 | GET /work?domain&partOf&fields=summary | `work.list` | `fields=summary` dropped (heavy log/criteria payload); a wolf token on /v1/work is unverified. F7 |
-| harness/wolfd/server.ts:805 (noteOnFeature) | PATCH /work/:id {note} | `work.update` | wolf-scoped write with actor identity. F5 wolf tokens |
-| memory/src/work-record.ts:455, 463 | WorkClient (all task_* tools) | `work.*`, `work.appendRecord` | carries X-Wolf and turn actor headers, which the SDK does not send; appendRecord is unavailable. F5, F7 |
+| harness/wolfd/server.ts:805 (noteOnFeature) | PATCH /work/:id {note} | `work.update` | F14 (per-wolf token; F5-6 issues it): the SDK sends Bearer to the hub origin and has no X-Wolf, so it moves with the wolf tools under the wolf's own token |
+| memory/src/work-record.ts:455, 463 | WorkClient (all task_* tools) | `work.*`, `work.appendRecord` | actor headers: F14 (per-wolf token; F5-6 issues it), the task_* tools become SDK wrappers. appendRecord is unavailable: F7 |
 | harness/telegram/index.ts:636 | POST <endpoint>/transcribe | none | no v1 route for transcription; needs an owner (F15 attachments is the closest) |
-| harness/wolfd/activity-publisher.ts:129 | POST /v1/activity | `presence.setConsole` | unavailable, F5 (guess) |
+| harness/wolfd/activity-publisher.ts:129 | POST /v1/activity | none | F11 (14-plan: F11 rewrites POST /v1/activity as append-then-publish). `presence.setConsole` is not a replacement: it is a console heartbeat (owner or device scope), this posts activity event batches |
 | memory/src/crawl/hub.ts:119, 273, 293, 315 | /v1/contributions, receipts, check, registry/domains | `contributions.*`, `kb.listDomains` | `contributions.*` unavailable. F9 |
 
 Done by F3 (rows removed, files deleted or moved): `cli/src/commands/pr.ts` (moved to `packages/devtools`, reads work through its own client), `commands/work-doctor.ts` (now `workspace doctor` on the hub doctor route), `commands/work-backfill.ts` (deleted), `hub-registry.ts` (deleted; workspaces go through the SDK), `agent-client.ts` (deleted; wolf and machine verbs use the SDK and the machine channel). No CLI file is left on this list.
+
+F5-10 (work-wolfpack-2cTqz0P) done: pack get/put/patch and `GET /v1/wolves` are direct (hubd answers v1 `items` as pack-backed rows with the legacy roster fields, plus the legacy `wolves` array until F17); machines create/delete/commands and settings.update (in 06-contract, no F5 route) go to F12; the three callers above are re-owned to F14 and F11 with the reasons in the table.

@@ -24,7 +24,8 @@
     "@wolfpack/kb": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/usage": "*",
-    "ws": "~8.22.0"
+    "ws": "~8.22.0",
+    "yaml": "^2.6.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

@@ -1,6 +1,6 @@
 import { request, type ClientRequest, type RequestOptions } from "node:http";
 import { performance } from "node:perf_hooks";
-import { WORKERD_REPORT_EVERY_MS, type InventoryEntry } from "@wolfpack/protocol";
+import { WORKERD_REPORT_EVERY_MS, type InventoryEntry, type PresenceWolfReport } from "@wolfpack/protocol";
 import type { ChildStatus } from "./supervisor.js";
 import { socketOf } from "./socket.js";
 
@@ -104,8 +104,8 @@ export interface InventoryReporterOptions {
   /** The machine's release channel; undefined when the subscription file cannot be read. */
   channel: () => "stable" | "main" | undefined;
   children: () => ChildStatus[];
-  /** Send the report frame. False when the link is not online. */
-  send: (entries: InventoryEntry[]) => boolean;
+  /** Send the report frame (the services and, for presence, each wolf's probe result). False when the link is not online. */
+  send: (entries: InventoryEntry[], wolves: PresenceWolfReport[]) => boolean;
   /** True once the hub's welcome advertised inventory. Nothing is sent before. */
   enabled: () => boolean;
   /** Key presence per slot for the workerd entry (masks only, never values). */
@@ -118,6 +118,8 @@ export interface InventoryReporterOptions {
   transport?: (name: string) => "api" | "subscription";
   intervalMs?: number;
   probeTimeoutMs?: number;
+  /** How often wolfds are probed between reports; a wolf whose state changed triggers a report at once. Default 1 s (a wolf that finishes starting after the welcome shows online within a second). */
+  watchMs?: number;
 }
 
 export interface InventoryReporter {
@@ -131,6 +133,8 @@ export function createInventoryReporter(o: InventoryReporterOptions): InventoryR
   const timeoutMs = o.probeTimeoutMs ?? 2_000;
   let running: Promise<void> | undefined;
   let again = false;
+  let last = new Map<string, string>();
+  let sentSinceEnabled = false;
   async function once(): Promise<void> {
     if (!o.enabled()) return;
     const channel = o.channel();
@@ -147,8 +151,14 @@ export function createInventoryReporter(o: InventoryReporterOptions): InventoryR
       ...kids.map((c, i): InventoryEntry => ({ ...base, kind: "wolfd", id: c.name, parent: o.hostId, ...probed[i], ...(busy[i] ? { busy: true } : {}), ...(o.transport ? { transport: o.transport(c.name) } : {}) })),
     ];
     if (con) entries.push(con);
-    o.send(entries.slice(0, 128));
+    // Presence: a wolfd that answered its probe is online; one with a url that did not (hung, crashed) is offline. Without a url the
+    // supervisor's word stands. Offline wolves carry no threads. Thread focus is F13's; until then threads stay empty.
+    const wolves = kids.map((c, i): PresenceWolfReport => ({ name: c.name, state: wolfOnline(c, probed[i]) ? "online" : "offline", threads: [] }));
+    last = new Map(wolves.map((w) => [w.name, w.state]));
+    sentSinceEnabled = true;
+    o.send(entries.slice(0, 128), wolves);
   }
+  const wolfOnline = (c: ChildStatus, probed: Probed | undefined): boolean => (c.url ? probed !== undefined && c.state === "online" : c.state === "online");
   const report = (): Promise<void> => {
     if (running) {
       again = true;
@@ -167,5 +177,39 @@ export function createInventoryReporter(o: InventoryReporterOptions): InventoryR
   };
   const timer = setInterval(() => void report(), o.intervalMs ?? WORKERD_REPORT_EVERY_MS);
   timer.unref();
-  return { report, stop: () => clearInterval(timer) };
+  // Between reports, probe the wolfds and report at once when one changed state (a hung wolfd must not wait up to 30 s to show offline).
+  // A wolf turning offline needs two consecutive probes that say so (one slow probe must not flap it); turning online reports at once.
+  // Once enabled, the first report goes out on the next tick, so an empty first report (no wolves yet) never leaves a 30 s gap.
+  let watching = false;
+  const offlineStreak = new Map<string, number>();
+  const watch = setInterval(() => {
+    if (!o.enabled()) {
+      sentSinceEnabled = false;
+      return;
+    }
+    if (watching || running) return;
+    if (!sentSinceEnabled) return void report();
+    watching = true;
+    const kids = o.children();
+    void Promise.all(kids.map((c) => (c.url && c.state === "online" ? probeWolfd(c.url, timeoutMs) : Promise.resolve(undefined))))
+      .then((probed) => {
+        let changed = kids.length !== last.size;
+        kids.forEach((c, i) => {
+          const now = wolfOnline(c, probed[i]) ? "online" : "offline";
+          if (now === last.get(c.name)) return void offlineStreak.delete(c.name);
+          if (now === "online") return void (changed = true);
+          const n = (offlineStreak.get(c.name) ?? 0) + 1;
+          offlineStreak.set(c.name, n);
+          if (n >= 2) changed = true;
+        });
+        if (changed) {
+          offlineStreak.clear();
+          void report();
+        }
+      })
+      .catch(() => {})
+      .finally(() => (watching = false));
+  }, o.watchMs ?? 1_000);
+  watch.unref();
+  return { report, stop: () => (clearInterval(timer), clearInterval(watch)) };
 }

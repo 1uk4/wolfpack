@@ -43,6 +43,21 @@ async function rig() {
 const feature = { kind: "feature", domain: "personal", title: "Proxy me", assignee: "wa", body: "x" };
 
 describe("hub work proxy", () => {
+  it("the allow-list is the wolf's pack reads: a PATCH /v1/pack changes it at once, without a restart", async () => {
+    const { call, hub, A, reg } = await rig();
+    const own = (await (await call(A, "POST", "", { ...feature, title: "mine" })).json()) as { id: string };
+    const foreign = await reg("/v1/work", { ...feature, domain: "other", title: "theirs", assignee: "wb" });
+    const foreignId = ((await foreign.json()) as { id?: string }).id;
+    const got = await fetch(hub.url + "/v1/pack", { headers: OP });
+    const patch = await fetch(hub.url + "/v1/pack", { method: "PATCH", headers: { "Content-Type": "application/json", "If-Match": got.headers.get("etag")!, ...OP }, body: JSON.stringify({ patch: { wolves: { wa: { reads: ["other"] } } } }) });
+    expect(patch.status).toBe(200);
+    expect(((await (await call(A, "GET", "")).json()) as { items: { title: string }[] }).items.map((i) => i.title)).toEqual(["theirs"]);
+    expect((await call(A, "GET", `/${own.id}`)).status).toBe(404);
+    expect((await call(A, "POST", "", { ...feature, title: "x" })).status).toBe(403);
+    expect(foreignId).toBeDefined();
+    expect((await call(A, "GET", `/${foreignId}`)).status).toBe(200);
+  });
+
   it("rejects a missing/invalid key (401) and accepts the worker token as X-API-Key", async () => {
     const { call, hub, A } = await rig();
     expect((await fetch(`${hub.url}/v1/workapi/work`)).status).toBe(401);

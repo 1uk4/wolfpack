@@ -1,0 +1,52 @@
+# Pack, machines, wolves, presence, identity
+
+Status: stub, opened by F5 (`work-wolfpack-xCLLW91`). F5's tasks fill it in as they land; F6 and F12 update it.
+
+This page will describe, as built, how the pack is written down and served: `pack.yaml`, `local.yaml` and the generated `wolf.yaml`; the pack, machine, wolf and presence routes; link frames; and identity (pairing, signed tokens and their scopes). The design lives in the restructure docs, which are frozen:
+
+- [03. Pack, wolves, machines](../design/restructure/03-pack.md): config files (section 1), where the pack lives and how it syncs (2), roles and presence (3), routes (4), CLI (5), decisions (7).
+- [06. The API contract](../design/restructure/06-contract.md): token scopes and conventions (section 1), the resource map (3), event groups and the envelope (4), distributed and all-local machines (5).
+- [04. Thread](../design/restructure/04-thread.md): thread focus, which presence carries.
+
+Related as-built pages: [contract.md](contract.md) (routes, errors, events), [reliability.md](reliability.md) (revisions, ETags, idempotency), [sdk.md](sdk.md).
+
+## As built: pack.yaml as the registry store (F5-3)
+
+- `<dataDir>/pack/pack.yaml` is the only store for hosts (`machines`), wolves and domains (`workspaces`). Files: `packages/hubd/src/pack-file.ts` (read, write with revision bump), `pack-import.ts` (one-shot importer), `registry.ts` (the `/v1/registry/*` adapter over the pack).
+- First start with no `pack.yaml` and an old `registry/registry.json`: `importRegistryToPack` builds the pack once (id and name are the hub's pack id, owner is `owner`). A rerun never overwrites. `registry.json` is left on disk and never written again (F18 deletes it).
+- Every registry write re-reads the pack, merges the change (pack-only fields such as machine roles, budgets and roles of kept domains are kept), writes it with revision + 1, then regenerates the domains file.
+- `<kbBase>/domains.yaml` is generated from `pack.workspaces` at start and after every write, with a "generated from pack.yaml" header. Readers parse it unchanged. See [decision 0014](decisions/0014-generated-domains-yaml.md).
+- An invalid `pack.yaml` at start is logged, hubd keeps serving, and registry writes are refused until it is fixed.
+- wolf.yaml `workspaces:` is overloaded: a list = KB workspaces, a mapping = worktree config (`root`, `autosquash`). The engine loader and wolfd's `readWorkspacesConfig` each take their own form and ignore the other. F12 must move the worktree block (root, autosquash) to local.yaml or another key before generated wolf.yaml replaces hand-written ones (the generator writes only the list).
+- A wolf's `workspace` path lives in `pack/wolf-cwd.json` until `local.yaml` readers land.
+- Registry list and get reload the pack when it changed on disk (F5-4), so a pack route write is visible to them at once. Decision 0004 covers the ETag, If-Match and the retire hand-over.
+
+## As built: identity and token scopes (F5-6)
+
+- Tokens carry a scope: `owner`, `device`, `wolf:<name>@<machine>`, `machine:<id>`. Issue with `POST /v1/tokens` (owner) or a scope-bound pairing code; the reply has the opaque token and a signed one. `GET /v1/tokens` shows each device's scope; `DELETE /v1/tokens/:id` revokes it.
+- `pack.yaml` `signing` holds the public key and kid only; hubd publishes it at start. The private key stays in `auth/signing-key.json`.
+- `scope-policy.ts` is the one scope check. Retiring a wolf or removing a machine revokes the matching scoped tokens. Legacy host worker tokens stay valid until F18. Gate-marked device tokens (5 min) are issued by `POST /v1/tokens/:id/gate`.
+- Decision [0016](decisions/0016-token-signing-key.md) has the full rules and the route table.
+
+## As built: pack settings fields (F5-7)
+
+- A wolf's `budget` defaults to `{ mode: "none" }` and is shown by `GET /v1/wolves/:name`. Nothing enforces it until F10.
+- `runtime.subagents` (the subagent cap) reaches wolfd through the generated wolf.yaml once the F12 fetch loop runs.
+- `reads` is the interim allow-list for the Work proxy and KB sync (it replaces the old `domains` subscription, same effect) until F6 roles. A `PATCH /v1/pack` that changes it applies at once, without a restart.
+- Reporting a key-location mismatch is F12.
+
+## As built: presence (F5-5)
+
+- `packages/hubd/src/presence.ts` is the one store: link state, each machine's last link report (`entries`, `wolves[]` with thread focus) and console heartbeats. `live-state.ts` (`machineLink`, `wolfState`) is a view over it, so `/v1/machines`, `/v1/wolves` and `/v1/presence` agree.
+- `GET /v1/presence` returns `{machines, wolves, consoles, hub}`. `PUT /v1/presence/consoles/:id` is a console heartbeat. Changes go out on SSE as the typed events below.
+- TTL: machines 90 s, consoles 45 s; workerd reports every 30 s, on welcome, on wolf add/remove and about 1 s after a wolfd changes state (it probes each wolfd's `/healthz`). An expired machine stays listed `offline` with its last wolves and focus for 7 days.
+- No inventory route exists. See [decision 0017](decisions/0017-presence-routes.md).
+
+## As built: pack, machine, presence and wolf events (F5-8)
+
+- Five typed v1 events, all pack-wide (no workspace), actor `system` except `pack.revision` (the writer): `pack.revision {revision, previous}`, `machine.online {machineId}`, `machine.offline {machineId, lastSeenAt}`, `wolf.state-changed {wolf, machineId, state}`, `presence.changed {subject, kind: device|machine|wolf, online, focus}`. Payloads live in `packages/protocol/src/v1/events.ts`; `emitV1` validates before minting and drops an invalid one (logged).
+- `pack.revision` fires once per pack write that changed the pack (registry `onWrite` hook: pack routes, registry writes, the signing publish, startup seed or import); never for a no-op or a refused write.
+- `machine.*`, `wolf.state-changed` and `presence.changed` are diffs of the presence store (`presence-events.ts`), so a repeated report emits nothing. Wolf state is online or offline only; `unknown` is in the schema but not emitted yet. Consoles are `presence.changed` subjects of kind `device`.
+- Scope: a worker token with an explicit `machine:<id>` scope reads the stream as the `machine` scope; every other worker token (explicit `wolf:<name>@<machine>` or a legacy host token) stays `wolf` until F18. The machine row has no `work` group and no `presence` group. That is accepted: nothing consumes approvals with an explicit machine token yet (workerd uses legacy tokens until F12).
+
+Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.

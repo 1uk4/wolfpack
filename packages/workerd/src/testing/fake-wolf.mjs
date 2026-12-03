@@ -19,6 +19,7 @@ const server = createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   const p = url.pathname;
   if (p === "/crash") process.exit(1);
+  if (p === "/healthz") return json(res, 200, { ok: true, service: "wolfd", version: "0.0.0-fake", uptimeS: 1 }); // a real wolfd answers this; workerd probes it for presence
   if (p === "/v1/wolves") return json(res, 200, { wolves: [{ id: name, name, host: "fake", status: process.env.FAKE_STATUS ?? "online", librarian: name === "beta", ...(name === "alpha" ? { kbReadable: true } : {}) }] });
   // read-only memory / work resources: echo what was asked so the proxy test can see them forwarded unchanged
   if (p === `/v1/wolves/${name}/memory` && url.searchParams.has("openStreams")) return json(res, 200, { openStreams });

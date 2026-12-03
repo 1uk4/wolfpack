@@ -149,3 +149,81 @@ describe("workerd inventory reporter", () => {
     expect(sent).toEqual([]);
   });
 });
+
+describe("workerd presence wolves[]", () => {
+  /** A wolfd stand-in whose /healthz can be made to hang (accepts the connection, never answers). */
+  async function toggled() {
+    let hang = false;
+    let hangNext = 0;
+    const s = createServer((req, res) => {
+      if (hang || hangNext-- > 0) return; // hung: no answer
+      if (req.url === "/healthz") res.writeHead(200, { "Content-Type": "application/json" }).end(body);
+      else res.writeHead(404).end();
+    });
+    cleanup.push(() => (s.closeAllConnections(), s.close()));
+    await new Promise<void>((r) => s.listen(0, () => r()));
+    return { url: `http://127.0.0.1:${(s.address() as { port: number }).port}`, hang: (v: boolean) => (hang = v), hangNext: (n: number) => (hangNext = n) };
+  }
+  function presenceReporter(children: ReturnType<typeof child>[], watchMs?: number) {
+    const sent: Array<{ name: string; state: string; threads: unknown[] }[] | undefined> = [];
+    const r = createInventoryReporter({
+      hostId: "my-hub-wolves",
+      machine: "my-hub",
+      channel: () => "main",
+      children: () => children,
+      send: (_entries, wolves) => (sent.push(wolves), true),
+      enabled: () => true,
+      probeTimeoutMs: 200,
+      intervalMs: 3_600_000,
+      ...(watchMs ? { watchMs } : {}),
+    });
+    cleanup.push(() => r.stop());
+    return { r, sent };
+  }
+
+  it("a wolfd that answers its probe is reported online and one that hangs or is unreachable offline with no threads", async () => {
+    const up = await toggled();
+    const hung = await toggled();
+    hung.hang(true);
+    const { r, sent } = presenceReporter([child("alpha", up.url), child("ranger", hung.url), child("howler", "http://127.0.0.1:1")]);
+    await r.report();
+    expect(sent.at(-1)).toEqual([
+      { name: "alpha", state: "online", threads: [] },
+      { name: "ranger", state: "offline", threads: [] },
+      { name: "howler", state: "offline", threads: [] },
+    ]);
+  });
+
+  it("sends a report as soon as a wolfd stops answering, without waiting for the 30 s cadence", async () => {
+    const w = await toggled();
+    const { r, sent } = presenceReporter([child("alpha", w.url)], 40);
+    await r.report();
+    expect(sent.at(-1)).toEqual([{ name: "alpha", state: "online", threads: [] }]);
+    w.hang(true);
+    const end = Date.now() + 3000;
+    while (sent.at(-1)?.[0]?.state !== "offline" && Date.now() < end) await new Promise((x) => setTimeout(x, 25));
+    expect(sent.at(-1)).toEqual([{ name: "alpha", state: "offline", threads: [] }]);
+  });
+
+  it("one missed probe does not report a wolf offline (it takes two in a row)", async () => {
+    const w = await toggled();
+    const { r, sent } = presenceReporter([child("alpha", w.url)], 40);
+    await r.report();
+    const before = sent.length;
+    w.hangNext(1);
+    await new Promise((x) => setTimeout(x, 900));
+    expect(sent.slice(before).some((s) => s?.[0]?.state === "offline")).toBe(false);
+  });
+
+  it("reports a wolf that appears after an empty first report without waiting for the 30 s cadence", async () => {
+    const w = await toggled();
+    const kids: ReturnType<typeof child>[] = [];
+    const { r, sent } = presenceReporter(kids, 40);
+    await r.report();
+    expect(sent.at(-1)).toEqual([]);
+    kids.push(child("alpha", w.url));
+    const end = Date.now() + 3000;
+    while (sent.at(-1)?.length !== 1 && Date.now() < end) await new Promise((x) => setTimeout(x, 25));
+    expect(sent.at(-1)).toEqual([{ name: "alpha", state: "online", threads: [] }]);
+  });
+});

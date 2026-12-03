@@ -272,7 +272,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       ...(WORKERD_VERSION ? { version: WORKERD_VERSION } : {}),
       channel: () => readMachineChannel(),
       children: () => supervisor.status(),
-      send: (entries) => link!.sendFrame({ t: "report", entries }),
+      send: (entries, wolves) => link!.sendFrame({ t: "report", entries, wolves }),
       enabled: () => inventoryOn,
       busy: (n) => supervisor.wolfBusy(n),
       transport: (n) => {

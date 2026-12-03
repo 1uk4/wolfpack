@@ -37,12 +37,20 @@ const DATA = {
   "thread.card-raised": z.object({ threadId: Id, cardId: Id }).strict(),
   "thread.card-answered": z.object({ threadId: Id, cardId: Id }).strict(),
   // presence
-  "presence.changed": z.object({ subject: Id, online: z.boolean() }).strict(),
-  // pack and machines
-  "pack.revision": z.object({ revision: Id }).strict(),
+  // Pack-wide (no workspace). `focus` is what the subject is looking at, null when nothing or not applicable.
+  "presence.changed": z
+    .object({
+      subject: Id,
+      kind: z.enum(["device", "machine", "wolf"]),
+      online: z.boolean(),
+      focus: z.object({ workspace: Id, itemId: Id.nullable() }).strict().nullable(),
+    })
+    .strict(),
+  // pack and machines (pack-wide, no workspace). `previous` is null for the first revision.
+  "pack.revision": z.object({ revision: z.number().int().nonnegative(), previous: z.number().int().nonnegative().nullable() }).strict(),
   "machine.online": z.object({ machineId: Id }).strict(),
-  "machine.offline": z.object({ machineId: Id }).strict(),
-  "wolf.state-changed": z.object({ wolf: Id, state: Id }).strict(),
+  "machine.offline": z.object({ machineId: Id, lastSeenAt: z.string().datetime({ offset: true }).nullable() }).strict(),
+  "wolf.state-changed": z.object({ wolf: Id, machineId: Id.nullable(), state: z.enum(["online", "offline", "unknown"]) }).strict(),
   // workspace
   "workspace.shape-changed": z.object({ workspace: Id }).strict(),
   // kb

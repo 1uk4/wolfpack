@@ -24,9 +24,9 @@ describe("conformance harness", () => {
   });
 
   it("fails a response with an unknown field and passes an exact one", async () => {
-    const bad = await run({ "GET /v1/pack": () => json(200, { revision: "1", pack: {}, extra: 1 }) }, "strict", [pack]);
+    const bad = await run({ "GET /v1/pack": () => json(200, { revision: 1, etag: "e.1", pack: {}, extra: 1 }) }, "strict", [pack]);
     expect(bad[0]).toMatchObject({ status: "fail" });
-    const good = await run({ "GET /v1/pack": () => json(200, { revision: "1", pack: {} }) }, "strict", [pack]);
+    const good = await run({ "GET /v1/pack": () => json(200, { revision: 1, etag: "e.1", pack: {} }) }, "strict", [pack]);
     expect(good[0]).toEqual({ route: "GET /v1/pack", status: "ok" });
   });
 
@@ -49,7 +49,7 @@ describe("conformance harness", () => {
   it("in transition mode fails a v1-shaped but wrong response and keeps a legacy-shaped one pending", async () => {
     const wrongStatus = await run({ "GET /v1/pack": () => envelope("forbidden", 401) }, "transition", [pack]);
     expect(wrongStatus[0]).toMatchObject({ status: "fail" });
-    const extra = await run({ "GET /v1/pack": () => json(200, { revision: "1", pack: {}, extra: 1 }) }, "transition", [pack]);
+    const extra = await run({ "GET /v1/pack": () => json(200, { revision: 1, etag: "e.1", pack: {}, extra: 1 }) }, "transition", [pack]);
     expect(extra[0]).toMatchObject({ status: "fail" });
     const accepted = await run({ "POST /v1/threads": () => json(201, {}) }, "transition", [threads]);
     expect(accepted[0]?.status).toBe("pending");

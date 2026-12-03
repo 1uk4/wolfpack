@@ -12,6 +12,7 @@ import { WORKERD_TTL_MS } from "@wolfpack/protocol";
 import { machineName } from "@wolfpack/protocol/health-lag";
 import { bearerOf } from "../../core/ui/hub-auth.ts";
 import { isRelayMode } from "../thread/relay-mode.ts";
+import { presenceToInventory } from "./inventory.ts";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -63,10 +64,10 @@ export function createKeysApi(d: KeysApiDeps) {
 			const g = await d.gate(req);
 			if (g instanceof Response) return g;
 			try {
-				const [inv, keys] = await Promise.all([hub(req, "GET", "/v1/inventory"), hub(req, "GET", "/v1/machines/keys")]);
+				const [inv, keys] = await Promise.all([hub(req, "GET", "/v1/presence"), hub(req, "GET", "/v1/machines/keys")]);
 				if (!inv || !keys) return noHub(req);
 				if (!inv.ok) return fail(502, "The hub could not list machines.", "failed");
-				const all = ((await inv.json()) as { entries: InvEntry[] }).entries;
+				const all = (presenceToInventory(await inv.json())?.entries ?? []) as InvEntry[];
 				const entries = all.filter((e) => e.kind === "workerd");
 				const pub = keys.ok ? ((await keys.json()) as { keys: Record<string, { pubkey: string; fingerprint: string; changed: boolean }> }).keys : {};
 				const machines = entries.map((e) => {

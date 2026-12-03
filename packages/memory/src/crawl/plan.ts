@@ -59,7 +59,7 @@ export function gatePlan(plan: CrawlPlan, ctx: GateContext): string[] {
   if (plan.status !== "ready")
     fail.push(`status is "${plan.status}" — must be "ready" to run`);
   if (ctx.declared !== null && !ctx.declared.has(plan.domain))
-    fail.push(`domain "${plan.domain}" is not declared in domains.yaml`);
+    fail.push(`domain "${plan.domain}" is not declared in the pack`);
 
   // Every batch resolves to >=1 file; no file claimed by two batches.
   const seen = new Map<string, string>();

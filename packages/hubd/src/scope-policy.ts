@@ -14,6 +14,8 @@ export type ScopeKind = ParsedTokenScope["kind"];
 const READERS: ScopeKind[] = ["owner", "device", "machine", "wolf"];
 const OWNER: ScopeKind[] = ["owner"];
 const DEVICE_UP: ScopeKind[] = ["owner", "device"];
+const DEVICE_WOLF: ScopeKind[] = ["owner", "device", "wolf"]; // pure reads a wolf token may make (F14-5)
+const OWNER_WOLF: ScopeKind[] = ["owner", "wolf"];
 
 /** Route name -> the scope kinds allowed to call it. Pack, machine and wolf reads: everyone paired; pack, machine, wolf and token writes: the owner. */
 export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
@@ -41,10 +43,10 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   // Console and browser tokens only: the handlers already refuse a worker-kind token (deviceCaller, ownerCaller or an operator actor), and a
   // wolf or machine token is a worker-kind token. Classified here so the dispatch refuses them whatever a handler does later.
   hubActivityPresence: DEVICE_UP,
-  hubActivityStats: DEVICE_UP,
+  hubActivityStats: DEVICE_WOLF,
   hubGetPref: DEVICE_UP,
   hubPutPref: DEVICE_UP,
-  hubKbActivity: DEVICE_UP,
+  hubKbActivity: DEVICE_WOLF,
   hubKbRebuildPreview: DEVICE_UP,
   hubKbRebuildApply: DEVICE_UP,
   hubKbRebuildRestore: DEVICE_UP,
@@ -59,10 +61,10 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubKbMove: OWNER,
   hubKbDelete: OWNER,
   hubKbRestore: OWNER,
-  hubKbHistory: OWNER,
+  hubKbHistory: OWNER_WOLF,
   // F10 usage reads (handlers: deviceCaller)
-  hubUsage: DEVICE_UP,
-  hubUsageStats: DEVICE_UP,
+  hubUsage: DEVICE_WOLF,
+  hubUsageStats: DEVICE_WOLF,
   hubListDevices: DEVICE_UP,
   hubMachineKeys: DEVICE_UP,
   hubMintPairingCode: DEVICE_UP,
@@ -102,11 +104,11 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubKbCommit: "owner-only", hubKbRemoveSection: "owner-only", hubKbRebuildPreview: "owner-only", hubKbRebuildApply: "owner-only",
   hubKbRebuildRestore: "owner-only", hubKbRebuildList: "owner-only", hubKbSettings: "owner-only", hubKbSettingsPatch: "owner-only",
   hubKbCurationPlan: "owner-only", hubKbRetire: "owner-only", hubKbMove: "owner-only", hubKbDelete: "owner-only", hubKbRestore: "owner-only",
-  hubKbHistory: "owner-only", hubKbActivity: "owner-only",
+ 
   // machine channel and owner console surfaces
   hubMachineCommand: "owner-only", hubMachineKeyAck: "owner-only", hubMachineKeys: "owner-only", hubSettings: "owner-only",
   hubGetPref: "owner-only", hubPutPref: "owner-only", hubPutConsolePresence: "owner-only", hubActivityPresence: "owner-only",
-  hubActivityStats: "owner-only", hubUsage: "owner-only", hubUsageStats: "owner-only",
+ 
   // allowed: work, contribution and graduation requests, the requests a wolf filed, reads, events, usage and activity posts
   hubListWork: "allow", hubGetWork: "allow", hubGetWorkRecord: "allow", hubCreateWork: "allow", hubPatchWork: "allow", hubPatchWorkBatch: "allow",
   hubRecordWork: "allow", hubDeleteWork: "allow", hubHoldWork: "allow", hubUnholdWork: "allow", hubGraduateWork: "allow",
@@ -119,6 +121,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubGetPack: "allow", hubListMachines: "allow", hubGetMachine: "allow", hubGetWolf: "allow", hubPresence: "allow",
   hubListWorkspaces: "allow", hubGetWorkspace: "allow",
   hubEvents: "allow", hubActivityIngest: "allow", hubActivityHistory: "allow", hubUsagePost: "allow",
+  hubUsage: "allow", hubUsageStats: "allow", hubKbHistory: "allow", hubKbActivity: "allow", hubActivityStats: "allow", // pure reads the CLI exposes (usage, usage stats, kb activity)
   registryListHosts: "allow", registryGetHost: "allow", registryListWolves: "allow", registryGetWolf: "allow", registryListDomains: "allow",
   registryGetDomain: "allow", registryListSubscriptions: "allow", registryGetSubscription: "allow",
 };

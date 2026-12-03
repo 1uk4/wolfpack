@@ -225,6 +225,18 @@ describe("scoped tokens", () => {
     expect(Object.keys(WOLF_VERBS ?? {}).filter((name) => !hub.includes(name))).toEqual([]);
   });
 
+  it("a wolf token reads usage, usage stats, KB history, KB activity and activity stats; a machine token still cannot", async () => {
+    const s = await start();
+    const w = s.as(await s.issue("wolf:alpha@demo-mac"));
+    for (const path of ["/v1/usage", "/v1/usage/stats?by=wolf", "/v1/kb/activity", "/v1/activity/stats"]) {
+      expect([path, (await s.call("GET", path, w)).status]).toEqual([path, 200]);
+    }
+    // history of an unknown entry: the wolf token reaches the handler (a 4xx of its own), not the scope refusal
+    expect((await s.call("GET", "/v1/kb/entries/kb-wolfpack-abcDEFG/history", w)).status).not.toBe(403);
+    expect((await s.call("GET", "/v1/usage", s.as(await s.issue("machine:demo-mac")))).status).toBe(403);
+    expect((await s.call("GET", "/v1/tokens", w)).status).toBe(403);
+  });
+
   it("a wolf token is refused owner-only verbs with a 403 naming the action", async () => {
     const s = await start();
     const w = s.as(await s.issue("wolf:alpha@demo-mac"));
@@ -331,9 +343,9 @@ describe("scoped tokens", () => {
   // Console/browser-only routes. CLASSIFIED ones are refused by the dispatch scope check itself; HANDLER_REFUSED ones keep their own error codes and
   // messages (request_forbidden, the owner-device wording, per-domain grants for the KB sync), so only the 403 is pinned for them.
   const CLASSIFIED = [
-    "hubKbRemoveSection", "hubKbActivity", "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList",
+    "hubKbRemoveSection", "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList",
     "hubMachineKeys", "hubSettings", "hubGetPref", "hubPutPref", "hubListDevices", "hubRevokeDevice", "hubMintPairingCode",
-    "hubActivityStats", "hubActivityPresence",
+    "hubActivityPresence",
     "registryCreateHost", "registryUpdateHost", "registryDeleteHost", "registryCreateWolf", "registryUpdateWolf", "registryDeleteWolf", "registryRetireWolf",
     "registryCreateSubscription", "registryDeleteSubscription",
   ];

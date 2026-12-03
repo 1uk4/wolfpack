@@ -21,15 +21,29 @@
  * Both live inside one `domain` (the hard boundary + the KB propagation unit).
  */
 import { z } from "zod";
-import { WORK_KINDS, LEGACY_STAGE_PHASES, isDone, isComplete as isCompletePhase, type StagePhases } from "@wolfpack/work";
+import {
+  WORK_KINDS,
+  LEGACY_STAGE_PHASES,
+  DEFAULT_WORKSPACE_SHAPE,
+  isDone,
+  isComplete as isCompletePhase,
+  isBindableKind,
+  transitionError,
+  placementError as rulesPlacementError,
+  dependencyError as rulesDependencyError,
+  type RuleItem,
+  type StagePhases,
+  type TransitionContext,
+  type WorkspaceShape,
+} from "@wolfpack/work";
 import { DomainId, EntryId, IsoDate, Slug } from "./knowledge.js";
 
 /**
  * The stages kb accepts on parse and write today, in pipeline order. The one place kb lists them.
- * Same names as `LEGACY_STAGE_PHASES` in @wolfpack/work minus `blocked` and `cancelled`, which F6's
- * per-workspace validation opens. `archived` stays until F6 migrates it to the flag.
+ * Same names as `LEGACY_STAGE_PHASES` in @wolfpack/work (`blocked` and `cancelled` included since F6-8).
+ * `archived` stays until F6-11 migrates it to the flag.
  */
-export const KB_STAGES = ["idea", "plan", "feasibility", "approved", "in_build", "shipped", "live", "archived"] as const;
+export const KB_STAGES = ["idea", "plan", "feasibility", "approved", "in_build", "blocked", "shipped", "live", "cancelled", "archived"] as const;
 export const Stage = z.enum(KB_STAGES);
 export type Stage = z.infer<typeof Stage>;
 
@@ -335,6 +349,18 @@ export function projectWork(events: WorkEvent[], id: WorkId): WorkItem | null {
  *  use a subset; the machine is a superset. */
 export const STAGE_ORDER = KB_STAGES;
 
+/** Stages kept only for stored data: exempt from the container and criteria gates (graduation archives through the stage op). */
+export const LEGACY_ARCHIVE_STAGES = ["archived"] as const;
+
+/**
+ * The shape kb enforces until the hub serves each workspace's own (F7): the default shape plus the legacy `archived` stage
+ * (closed phase). F6-11 removes the archived stage with the stage-to-flag migration.
+ */
+export const KB_WORKSPACE: WorkspaceShape = {
+  ...DEFAULT_WORKSPACE_SHAPE,
+  stages: [...DEFAULT_WORKSPACE_SHAPE.stages, { name: LEGACY_ARCHIVE_STAGES[0], phase: "closed" }],
+};
+
 /** The live stage → phase map. Stored data still carries the legacy `archived` stage until F6 migrates it to a flag. */
 export const STAGE_PHASES: StagePhases = LEGACY_STAGE_PHASES;
 
@@ -355,105 +381,54 @@ export function isHidden(item: Pick<WorkItem, "stage" | "archived">): boolean {
 }
 
 /**
- * Guard a stage transition. A `task` may not advance past `plan` without a
- * success criterion — every job must declare its done-condition. Returns an
- * error string, or null when the transition is allowed.
+ * Guard a stage transition against the workspace's table (packages/work rules): a stage outside the table or the kind's
+ * stages, a needsCriteria kind entering the ready phase or later without criteria, a container entering a complete stage, and
+ * leaving waiting for anything but the stage it came from, by the owner or the assignee. Returns an error string, or null.
  */
-export function assertAdvanceable(item: WorkItem, to: Stage): string | null {
-  if (item.container && isCompleteStage(to)) {
-    return `${item.title} is a holding container and never ships`;
-  }
-  const past = (s: Stage) => STAGE_ORDER.indexOf(to) > STAGE_ORDER.indexOf(s);
-  if (item.kind === "task" && past("plan") && !item.successCriteria?.trim()) {
-    return `task ${item.id} needs a success_criteria before advancing past "plan"`;
-  }
-  return null;
+export function assertAdvanceable(item: WorkItem, to: string, shape: WorkspaceShape = KB_WORKSPACE, ctx: TransitionContext = {}): string | null {
+  return transitionError(shape, item as unknown as RuleItem, to, { legacyStages: LEGACY_ARCHIVE_STAGES, ...ctx })?.message ?? null;
 }
 
 // ════════════════════════════════════════════════════════════════════════════
 // 6 · HIERARCHY  — what may contain what, and what an agent may bind to
 // ════════════════════════════════════════════════════════════════════════════
 //
-//   initiative            → contains only features         (parent: none)
-//   feature               → contains task / issue / spike   (parent: initiative or none)
-//   task · issue · spike  → bindable work units             (parent: a feature)
-//   idea                  → standalone, not bindable
+// Which kind may sit under which is the workspace shape's `parents` data; the roles are fixed:
+//   container   → holds deliverables (and loose units)
+//   deliverable → holds units (and, up to the depth limit, deliverables)
+//   unit        → bindable work
+//   note        → standalone, not bindable
 
-/** Kinds an agent session can bind to. Features and initiatives are workspaces. */
-export const BINDABLE_KINDS: readonly WorkItem["kind"][] = ["task", "issue", "spike"];
-
-export function isBindable(item: Pick<WorkItem, "kind">): boolean {
-  return BINDABLE_KINDS.includes(item.kind);
+/** Kinds an agent session can bind to: the unit role of the workspace. */
+export function isBindable(item: Pick<WorkItem, "kind">, shape: WorkspaceShape = KB_WORKSPACE): boolean {
+  return isBindableKind(shape, item.kind);
 }
 
 /** Title of the per-domain holding container for strays. */
 export const INBOX_TITLE = "Inbox";
 
-type ParentLike = Pick<WorkItem, "id" | "kind" | "domain" | "title" | "container">;
-
-/** "a task", "an initiative". */
-const an = (word: string) => (/^[aeiou]/.test(word) ? `an ${word}` : `a ${word}`);
+type ParentLike = Pick<WorkItem, "id" | "kind" | "domain" | "title" | "container"> & { partOf?: WorkItem["partOf"] };
 
 /**
  * Why `kind` may not sit under `parent` (null = no parent), or null if it may.
- * Pure: the ops layer enforces it on create and move.
+ * Pure: the ops layer enforces it on create and move. `lookup` resolves ancestors for the deliverable depth limit.
  */
 export function placementError(
   child: Pick<WorkItem, "kind" | "domain"> & { container?: boolean },
-  parent: ParentLike | null
+  parent: ParentLike | null,
+  shape: WorkspaceShape = KB_WORKSPACE,
+  lookup?: (id: string) => ParentLike | undefined,
 ): string | null {
-  if (parent && parent.domain !== child.domain) {
-    return `${parent.title} is in domain ${parent.domain}, not ${child.domain}`;
-  }
-  switch (child.kind) {
-    case "initiative":
-    case "idea":
-      return parent ? `${an(child.kind)} cannot have a parent` : null;
-    case "feature":
-      if (child.container && parent) return "the Inbox cannot have a parent";
-      if (!parent || parent.kind === "initiative") return null;
-      return `a feature can only sit under an initiative (not ${an(parent.kind)})`;
-    case "task":
-    case "issue":
-    case "spike":
-      if (!parent) return `${an(child.kind)} needs a feature (or the Inbox) as its parent`;
-      if (parent.kind === "feature") return null;
-      return `${an(child.kind)} can only sit under a feature (not ${an(parent.kind)})`;
-  }
+  return rulesPlacementError(shape, child, parent as never, lookup as never, child.domain as string);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 7 · DEPENDENCIES  — same-scope only, acyclic
+// 7 · DEPENDENCIES  — same nearest deliverable (or container), acyclic
 // ════════════════════════════════════════════════════════════════════════════
-//
-//   task · issue · spike → a work unit in the SAME feature
-//   feature              → a feature under the SAME initiative (standalone: none)
-//   initiative · idea    → none          never across initiatives, never cyclic
 
 type DepNode = Pick<WorkItem, "id" | "kind" | "partOf" | "title" | "dependsOn">;
 
 /** Why `item` may not depend on `target`, or null if it may. */
-export function dependencyError(item: DepNode, target: DepNode, all: DepNode[]): string | null {
-  if (item.id === target.id) return "an item cannot depend on itself";
-  if (isBindable(item)) {
-    if (!isBindable(target)) return `a ${item.kind} can only depend on a task, issue or spike`;
-    if (!item.partOf || item.partOf !== target.partOf) return "tasks can only depend on tasks in the same feature";
-  } else if (item.kind === "feature") {
-    if (target.kind !== "feature") return "a feature can only depend on another feature";
-    if (!item.partOf || item.partOf !== target.partOf) return "features can only depend on features under the same initiative";
-  } else {
-    return `${an(item.kind)} cannot have dependencies`;
-  }
-  // Cycle: does target already (transitively) depend on item?
-  const byId = new Map(all.map((n) => [n.id as string, n]));
-  const seen = new Set<string>();
-  const stack = [target.id as string];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    if (cur === item.id) return `"${target.title}" already depends on "${item.title}" (that would be a cycle)`;
-    if (seen.has(cur)) continue;
-    seen.add(cur);
-    for (const d of byId.get(cur)?.dependsOn ?? []) stack.push(d as string);
-  }
-  return null;
+export function dependencyError(item: DepNode, target: DepNode, all: DepNode[], shape: WorkspaceShape = KB_WORKSPACE): string | null {
+  return rulesDependencyError(shape, item as never, target as never, all as never);
 }

@@ -407,7 +407,7 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
   let item: Item | undefined;
   for (const o of ops) {
     switch (o.op) {
-      case "stage": item = stageWork(roots, id, o.to).item; break;
+      case "stage": item = stageWork(roots, id, o.to, opts.holder === undefined ? { id: "owner", owner: true } : { id: opts.holder, owner: false }).item; break;
       case "note": item = noteWork(roots, id, o.text).item; break;
       case "title": item = retitleWork(roots, id, o.title).item; break;
       case "successCriteria": item = setCriteria(roots, id, o.text).item; break;
@@ -594,7 +594,11 @@ export const GUARD_MESSAGES: readonly { name: string; re: RegExp; code: ErrorCod
   { name: "dependency scope/cycle", re: /^Cannot add dependency: [\s\S]+$/, code: "invalid_request" },
   { name: "unsupported link rel", re: /^work items only link to each other \([\s\S]*\); "[\s\S]*" is not supported$/, code: "invalid_request" },
   { name: "invalid event", re: /^Invalid work\.[a-z]+ event for \S+ \u2014 [\s\S]+$/, code: "invalid_request" },
-  { name: "not advanceable (criteria)", re: /^task \S+ needs a success_criteria before advancing past "plan"$/, code: "not_ready" },
+  { name: "not advanceable (criteria)", re: /^\w+ \S+ needs a success_criteria before advancing past "[^"]+"$/, code: "not_ready" },
+  { name: "stage outside the table", re: /^"[^"]+" is not a stage of this workspace$/, code: "invalid_request" },
+  { name: "stage not allowed for the kind", re: /^an? \w+ cannot be in stage "[^"]+" \(allowed: [^)]+\)$/, code: "invalid_request" },
+  { name: "waiting exits to the prior stage", re: /^\S+ is waiting; it can only go back to "[^"]+"$/, code: "not_ready" },
+  { name: "waiting exit actor", re: /^only the owner or the assignee can move \S+ out of waiting$/, code: "forbidden" },
   { name: "never ships", re: /^[\s\S]+ is a holding container and never ships$/, code: "not_ready" },
 ];
 

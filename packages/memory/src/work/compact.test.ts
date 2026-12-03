@@ -114,6 +114,18 @@ describe("compactRecord", () => {
     expect(out).toMatch(/earlier lines compacted <!-- src:(distilled:t[456](:1)?,?){6} -->/);
   });
 
+  it("a Record whose id comments pass the id bound (little text) compacts to one that accepts the next append", async () => {
+    const ids = Array.from({ length: 12000 }, (_, i) => `obs${i}`).join(",");
+    const lines = [L(1, "change", `distilled:t9,${ids}`, "short"), L(2, "change", "z", "short two")];
+    const { store, run } = setup(["## Record", "", ...lines].join("\n"), "task", new Error("model down"));
+    expect(await run(6000)).toMatchObject({ ok: true, mode: "trim" });
+    const out = await rec(store);
+    expect(out.length).toBeLessThan(60000);
+    expect(out).toContain("distilled:t9");
+    const next = await store.appendRecord("i", [{ at: "2026-01-01T10:00:00Z", src: "alpha", kind: "change", text: "new", ids: ["n1"] }]);
+    expect(next).toEqual({ ok: true });
+  });
+
   it("falls back to the trim when the model output is not shorter", async () => {
     const lines = [L(1, "change", "a"), L(2, "change", "b"), L(3, "change", "c")];
     const { store, run } = setup(["## Record", "", ...lines].join("\n"), "task", { lines: [{ kind: "change", text: "y".repeat(200), from: ["l1"] }, { kind: "change", text: "z".repeat(200), from: ["l2", "l3"] }] });

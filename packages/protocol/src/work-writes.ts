@@ -9,7 +9,18 @@ export const RECORD_ID_BOUND_FACTOR = 10;
 
 /** Visible length of a Record section: its text without HTML comments. */
 export function recordVisibleLength(rec: string): number {
-  return rec.replace(/<!--[\s\S]*?-->/g, "").length;
+  // Linear scan (no regex backtracking): an unterminated `<!--` counts as visible text to the end.
+  let visible = 0;
+  let pos = 0;
+  for (;;) {
+    const open = rec.indexOf("<!--", pos);
+    if (open < 0) break;
+    const close = rec.indexOf("-->", open + 4);
+    if (close < 0) break;
+    visible += open - pos;
+    pos = close + 3;
+  }
+  return visible + (rec.length - pos);
 }
 
 /** True when the Record section is over the cap for `kind`: visible text past the text cap, or id comments past the id bound. */
@@ -17,6 +28,13 @@ export function recordOverCap(rec: string, kind: string): boolean {
   const cap = kind === "feature" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK;
   const visible = recordVisibleLength(rec);
   return visible > cap || rec.length - visible > cap * RECORD_ID_BOUND_FACTOR;
+}
+
+/** The `log_full` message: says which limit tripped, the text limit or the id (comment) limit. */
+export function recordFullMessage(rec: string, kind: string): string {
+  const cap = kind === "feature" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK;
+  if (recordVisibleLength(rec) > cap) return `the Record is full (text limit ${cap} characters)`;
+  return `the Record is full (id limit ${cap * RECORD_ID_BOUND_FACTOR} characters of src comments)`;
 }
 
 export const WORK_KINDS = ["initiative", "feature", "task", "issue", "spike", "idea"] as const;

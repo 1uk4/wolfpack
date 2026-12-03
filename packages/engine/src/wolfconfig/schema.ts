@@ -137,7 +137,7 @@ export const WolfFileSchema = z.object({
           threshold: z.number().int().positive().optional(),
           poolTarget: z.number().int().nonnegative().optional(),
           maxTopics: z.number().int().positive().optional(),
-          timeoutMs: z.number().int().positive().optional(),
+          timeoutMs: z.number().int().min(60_000).max(1_800_000).optional(),
           trigger: z.enum(["threshold", "timer", "hybrid", "manual"]).optional(),
           interval: z.string().regex(/^\d+(s|m|h|d)$/, 'expected a duration like "30m", "4h", "1d"').optional(),
         })

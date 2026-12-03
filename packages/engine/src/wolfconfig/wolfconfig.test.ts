@@ -84,6 +84,8 @@ describe("loadWolfConfig", () => {
     expect(d).toEqual({ threshold: 20000, poolTarget: 10000, trigger: "hybrid", interval: "4h", maxTopics: 40, timeoutMs: 360000 });
     const o = loadWolfConfig(wolf("c2", "name: c2\nmemory:\n  consolidation:\n    threshold: 500\n    trigger: manual\n    maxTopics: 12\n"), { home: "/h" }).config.memory.consolidation;
     expect(o).toEqual({ threshold: 500, poolTarget: 10000, trigger: "manual", interval: "4h", maxTopics: 12, timeoutMs: 360000 });
+    expect(loadWolfConfig(wolf("c4", "name: c4\nmemory:\n  consolidation:\n    timeoutMs: 600000\n"), { home: "/h" }).config.memory.consolidation.timeoutMs).toBe(600000);
+    expect(() => loadWolfConfig(wolf("c5", "name: c5\nmemory:\n  consolidation:\n    timeoutMs: 1000\n"), { home: "/h" })).toThrow(WolfConfigError);
     expect(() => loadWolfConfig(wolf("c3", "name: c3\nmemory:\n  consolidation:\n    interval: soon\n"), { home: "/h" })).toThrow(WolfConfigError);
   });
 

@@ -23,6 +23,7 @@ export const EDITABLE_KEYS: readonly string[] = [
   "memory.consolidation.threshold",
   "memory.consolidation.poolTarget",
   "memory.consolidation.maxTopics",
+  "memory.consolidation.timeoutMs",
   "memory.consolidation.trigger",
   "memory.consolidation.interval",
 ];

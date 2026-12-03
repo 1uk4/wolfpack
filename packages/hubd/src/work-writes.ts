@@ -50,7 +50,7 @@ import {
   type SectionName,
 } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
-import { recordOverCap, RECORD_CAP_FEATURE, RECORD_CAP_TASK } from "@wolfpack/protocol";
+import { recordOverCap, recordFullMessage, RECORD_CAP_FEATURE, RECORD_CAP_TASK } from "@wolfpack/protocol";
 import type { Actor, CreateWorkRequest, ErrorCode, PatchWorkOp, PatchWorkRequest } from "@wolfpack/protocol";
 
 /** One ledger line appended by a write, as parsed JSON (the WorkEvent shape; opaque here). */
@@ -133,8 +133,7 @@ export function appendRecordLines(body: string, kind: string, lines: RecordLine[
     }
     rec = rl.join("\n");
   } else rec = rec ? `${rec}\n${fresh.join("\n")}` : fresh.join("\n");
-  const cap = kind === "feature" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK;
-  if (recordOverCap(rec, kind)) throw new HubError("invalid_request", `the Record is full (limit ${cap} characters)`, { code: LOG_FULL });
+  if (recordOverCap(rec, kind)) throw new HubError("invalid_request", recordFullMessage(rec, kind), { code: LOG_FULL });
   return { body: replaceSection(body, "record", rec), added: fresh.length };
 }
 

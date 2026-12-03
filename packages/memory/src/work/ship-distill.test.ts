@@ -76,7 +76,7 @@ describe("distillTaskToFeature", () => {
   });
 
   it("on a full feature Record compacts it, appends, and distilling again still makes no model call", async () => {
-    const fill = Array.from({ length: 24 }, (_, i) => `- 09:00 [x·Changes] old ${i} ${"x".repeat(130)} <!-- src:${i === 0 ? "distilled:older,distilled:older:1" : `old${i}`} -->`).join("\n");
+    const fill = Array.from({ length: 30 }, (_, i) => `- 09:00 [x·Changes] old ${i} ${"x".repeat(130)} <!-- src:${i === 0 ? "distilled:older,distilled:older:1" : `old${i}`} -->`).join("\n");
     const { store, prompts, run } = setup({ featureBody: `## Record\n\n### Changes\n\n${fill}` });
     const steps: string[] = [];
     const engine = {

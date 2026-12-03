@@ -726,6 +726,8 @@ export default function createMemoryExtension(
   const owner = Symbol(wolfDen);
   /** Set by lifecycle.stop: an instance stopped before the engine attached must never start a timer. */
   let stopped = false;
+  /** Wake-ups of pending retry sleeps; lifecycle.stop calls them. */
+  const retrySleeps = new Set<() => void>();
   const stopTimer = () => {
     if (timer) clearInterval(timer);
     timer = undefined;
@@ -849,7 +851,14 @@ export default function createMemoryExtension(
           if (!/timed out|Failed to extract valid output/i.test(msg)) throw first;
           const delay = config.retryDelayMs ?? 30_000;
           console.error(`[memory] Auto-consolidation failed (attempt 1 of 2): ${msg}; retrying in ${Math.round(delay / 1000)}s`);
-          await new Promise((r) => setTimeout(r, delay));
+          // The sleep ends early (and the retry is skipped) when lifecycle.stop runs; the timer never keeps the process alive.
+          await new Promise<void>((r) => {
+            const t = setTimeout(() => { retrySleeps.delete(wake); r(); }, delay);
+            t.unref?.();
+            const wake = () => { clearTimeout(t); retrySleeps.delete(wake); r(); };
+            retrySleeps.add(wake);
+          });
+          if (stopped) throw first;
           consResult = await attempt();
         }
         console.log(`[memory] Auto-consolidated into session topics: ${consResult.topicsCreated} created, ${consResult.topicsMerged} updated`);
@@ -934,7 +943,7 @@ export default function createMemoryExtension(
 
     onEngineReady: (info) => startTimer(info),
 
-    lifecycle: { stop: () => { stopped = true; stopTimer(); unregisterMemoryActions(wolfDen, actions); mem.dispose(); } },
+    lifecycle: { stop: () => { stopped = true; stopTimer(); for (const wake of [...retrySleeps]) wake(); unregisterMemoryActions(wolfDen, actions); mem.dispose(); } },
 
     tools: [
       defineTool({

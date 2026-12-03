@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer as createRaw, type HubServer } from "./server.js";
+import { requestHash } from "./work-idempotency.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
 import { signToken } from "./signed-token.js";
 import { OP, OP_TOKEN, seedTokens, workerTokenFor } from "./testing/tokens.js";
@@ -43,7 +44,7 @@ async function rig(before?: (dataDir: string) => void) {
   /** How many times the queued note is on the item. */
   const mine = async () => (JSON.stringify(await read()).split("mine-note").length - 1); // a note is a Record line now (F7-4)
   const filed = async (key: string) => ((await (await send(key)).json()) as { details: { requestId: string } }).details.requestId;
-  return { dataDir, W, id, api, work, send, cards, mine, staleEtag, filed };
+  return { url: hub.url, dataDir, W, id, api, work, send, cards, mine, staleEtag, filed };
 }
 
 describe("replay conflict card", () => {
@@ -153,6 +154,20 @@ describe("replay conflict card", () => {
     expect(logged).toBe(0);
     const clash = await r.work(r.W, "PATCH", `/${r.id}`, { note: "legacy-note" }, { "Idempotency-Key": "old2" });
     expect(clash.status).toBe(422);
+  });
+
+  it("a record hashed under the old /v1/workapi route replays the same request on /v1/work; a worker token naming an unknown wolf is refused on a keyed write", async () => {
+    const make = { kind: "task", domain: "personal", title: "T", assignee: "wa" };
+    const r = await rig((dir) => {
+      mkdirSync(join(dir, "link"), { recursive: true });
+      writeFileSync(join(dir, "link", "work-idempotency.jsonl"), JSON.stringify({ k: JSON.stringify(["wa", "old3"]), s: 201, b: { stored: "first" }, t: Date.now(), bodyHash: requestHash("POST", "/v1/workapi/work", make) }) + "\n");
+    });
+    const replay = await r.work(r.W, "POST", "", make, { "Idempotency-Key": "old3" });
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toEqual({ stored: "first" });
+    const ghost = await fetch(`${r.url}/v1/work`, { method: "POST", headers: { Authorization: `Bearer ${r.W}`, "X-Wolf": "ghost", "Content-Type": "application/json", "Idempotency-Key": "k-ghost" }, body: JSON.stringify(make) });
+    expect(ghost.status).toBeGreaterThanOrEqual(400);
+    expect(ghost.status).toBeLessThan(500);
   });
 
   it("a second key gets its own card, and an archive request is not blocked by pending cards", async () => {

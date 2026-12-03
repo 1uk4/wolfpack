@@ -18,12 +18,15 @@ export function placeFor(sources: readonly Source[], existing?: Place): Place {
   const keep: Place = existing ?? { kind: "inbox" };
   if (sources.length === 0) return keep;
   // Pack-domain notes are the pack's own and carry no focus, so this check comes before the focus ones.
-  if (sources.every((s) => s.domain === "pack")) return { kind: "pack" };
+  // An existing workspace placement is never moved, not even to pack.
+  if (sources.every((s) => s.domain === "pack")) {
+    return !existing || existing.kind === "pack" || existing.kind === "inbox" ? { kind: "pack" } : keep;
+  }
   if (sources.some((s) => !s.focus)) return keep;
   const names = new Set(sources.map((s) => s.focus!.workspace));
   if (names.size !== 1) return keep;
   const workspace = [...names][0]!;
   if (!isValidWorkspaceName(workspace)) return keep;
-  if (existing && existing.kind === "workspace") return existing;
+  if (existing && existing.kind !== "inbox") return existing; // workspace and pack stay where they are
   return { kind: "workspace", workspace };
 }

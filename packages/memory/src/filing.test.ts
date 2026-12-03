@@ -21,6 +21,12 @@ describe("placeFor", () => {
     expect(placeFor([ws("A"), ws("B")])).toEqual({ kind: "inbox" });
     expect(placeFor([ws("memory")])).toEqual({ kind: "inbox" });
   });
+  it("never moves a workspace topic to pack, nor a pack topic to a workspace", () => {
+    const pk = [ob({ domain: "pack" })];
+    expect(placeFor(pk, { kind: "workspace", workspace: "B" })).toEqual({ kind: "workspace", workspace: "B" });
+    expect(placeFor(pk, { kind: "inbox" })).toEqual({ kind: "pack" });
+    expect(placeFor([ws("A")], { kind: "pack" })).toEqual({ kind: "pack" });
+  });
   it("never moves an existing workspace placement; inbox moves to the workspace", () => {
     expect(placeFor([ws("A")], { kind: "workspace", workspace: "B" })).toEqual({ kind: "workspace", workspace: "B" });
     expect(placeFor([ws("A")], { kind: "inbox" })).toEqual({ kind: "workspace", workspace: "A" });

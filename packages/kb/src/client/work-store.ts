@@ -453,6 +453,16 @@ export function runWorkTransaction<T>(roots: KbRoots, fn: () => T): { value: T; 
  * from the folded state (its revision bumps once per item). A render failure after the append is returned in `renderError`, not
  * thrown: the ledger holds the whole batch and the next write to the item repairs the file.
  */
+/** Appends the transaction's events; the fold the transaction already holds of (file + these events) becomes the fold of the new file state, so the render and the caller do not fold again. */
+function appendAndAdoptFold(tx: WorkTransaction, events: WorkEvent[]): void {
+  const file = workLedgerFile(tx.roots);
+  const base = ledgerCacheOn ? ledgerCache.get(file)?.events : undefined;
+  appendWorkLedger(tx.roots, events);
+  const memo = txFolds.get(tx);
+  const entry = ledgerCacheOn ? ledgerCache.get(file) : undefined;
+  if (base && memo && entry && memo.base === base && memo.n === tx.events.length && entry.events.length === base.length + events.length) entry.folded = memo.state;
+}
+
 export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?: () => void } = {}): { touched: string[]; renderError?: unknown } {
   const touched = new Set<string>([...tx.events.map((e) => e.id as string), ...tx.bodies.keys()]);
   const w = randomBytes(8).toString("hex");
@@ -472,11 +482,11 @@ export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?:
   // in between keeps the content (a retry is harmless: Record lines dedupe by id) and the ETag stays the old one. A render failure then fails the call.
   if (events.length > 0 && events.every((e) => e.type === "work.content")) {
     render();
-    appendWorkLedger(tx.roots, events);
+    appendAndAdoptFold(tx, events);
     hooks.afterAppend?.();
     return { touched: [...touched] };
   }
-  if (events.length > 0) appendWorkLedger(tx.roots, events);
+  if (events.length > 0) appendAndAdoptFold(tx, events);
   let renderError: unknown;
   try {
     hooks.afterAppend?.();
@@ -493,14 +503,27 @@ function freezeItem(item: WorkItem): void {
   Object.freeze(item);
 }
 
+/** Inside an open transaction the fold covers the file events plus the pending ones: memoised per transaction, valid while neither changed. */
+const txFolds = new WeakMap<object, { n: number; base: WorkEvent[]; state: Map<WorkId, WorkItem> }>();
+
 export function loadWorkState(roots: KbRoots): Map<WorkId, WorkItem> {
   const events = readWorkLedger(roots);
-  const entry = ledgerCacheOn && !txFor(roots) ? ledgerCache.get(workLedgerFile(roots)) : undefined; // an open transaction folds the pending events too: never memoised
+  const open = txFor(roots);
+  const entry = ledgerCacheOn ? ledgerCache.get(workLedgerFile(roots)) : undefined;
   // Several reads between two appends (a batch of ops each re-reading the state) share one fold; the Map is a copy, the items are shared and read-only.
-  if (entry?.folded) return new Map(entry.folded);
+  if (open) {
+    const memo = txFolds.get(open);
+    if (memo && entry && memo.base === entry.events && memo.n === open.events.length) return new Map(memo.state);
+    if (open.events.length === 0 && entry?.folded) return new Map(entry.folded);
+  } else if (entry?.folded) return new Map(entry.folded);
   foldCount++;
   const state = foldWork(events);
   if (process.env.NODE_ENV === "test") for (const item of state.values()) freezeItem(item);
-  if (entry) entry.folded = state;
+  if (open) {
+    if (entry) {
+      txFolds.set(open, { n: open.events.length, base: entry.events, state });
+      if (open.events.length === 0) entry.folded = state;
+    }
+  } else if (entry) entry.folded = state;
   return new Map(state);
 }

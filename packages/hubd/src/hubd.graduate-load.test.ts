@@ -2,7 +2,7 @@
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const reads = vi.hoisted(() => ({ ledger: 0 }));
 vi.mock("node:fs", async (orig) => {
@@ -14,9 +14,12 @@ vi.mock("node:fs", async (orig) => {
   return { ...real, default: { ...real, readFileSync: wrapped }, readFileSync: wrapped };
 });
 
-import { workFoldCount } from "@wolfpack/kb/client";
+import type { Engine } from "@wolfpack/engine";
+import { createWork, workFoldCount } from "@wolfpack/kb/client";
 import { createHubServer, type HubServer } from "./server.js";
-import { OP, OP_TOKEN, seedTokens } from "./testing/tokens.js";
+import { hubRoots } from "./layout.js";
+import { FIXTURE_DOMAIN } from "./testing/fixture.js";
+import { wolfCast } from "./testing/tokens.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -25,48 +28,79 @@ afterEach(async () => {
   while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
 });
 
-it("graduate-direct of a 12-task feature on a 10k-event ledger reads the ledger file at most once, folds it about once per append and archives everything", async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), "hubd-grad-load-"));
-  tmp.push(dataDir);
-  seedTokens(dataDir, ["hA"]);
-  const hub = await createHubServer({ dataDir });
+const engine = {
+  usage: { getRecords: () => [], summarize: () => ({}) },
+  async call(_step: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) {
+    const id = /WORK ID: (\S+)/.exec(opts.prompt)![1]!;
+    return schema.parse({ contributions: [{ slug: "howto", title: "How alpha does it", summary: "Alpha ships it with one command.", body: `## How\n\nOne command.\n\n## History\n\n- 2026-12-03: shipped the one-command path, because it is simpler (${id})` }] });
+  },
+} as unknown as Engine;
+
+/** A hub with a shipped 12-task feature assigned to alpha, then 10k foreign events appended to its ledger. */
+async function setup() {
+  const dir = mkdtempSync(join(tmpdir(), "hubd-grad-load-"));
+  tmp.push(dir);
+  const roots = hubRoots(dir);
+  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, curator: { enabled: false, createEngine: () => engine } });
   servers.push(hub);
-  const reg = (p: string, b: unknown) => fetch(hub.url + p, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify(b) });
-  await reg("/v1/registry/domains", { name: "personal" });
-  await reg("/v1/registry/hosts", { name: "hA" });
-  await reg("/v1/registry/wolves", { name: "wa", host: "hA", domains: ["personal"] });
-  const work = (method: string, path: string, body?: unknown) =>
-    fetch(`${hub.url}/v1/workapi/work${path}`, { method, headers: { "X-API-Key": OP_TOKEN, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  const create = async (b: object) => ((await (await work("POST", "", { domain: "personal", assignee: "wa", body: "x", ...b })).json()) as { id: string }).id;
-  const feature = await create({ kind: "feature", title: "F" });
+  const cast = await wolfCast(hub, ["alpha"], FIXTURE_DOMAIN);
+  const mk = (b: object) => createWork(roots, { domain: FIXTURE_DOMAIN, assignee: "alpha", stage: "shipped", successCriteria: "it ships", ...b } as never).id as string;
+  const feature = mk({ kind: "feature", title: "F" });
   const tasks: string[] = [];
-  for (let i = 0; i < 12; i++) tasks.push(await create({ kind: "task", title: `T${i}`, partOf: feature, successCriteria: "ok" }));
+  for (let i = 0; i < 12; i++) tasks.push(mk({ kind: "task", title: `T${i}`, partOf: feature }));
+  const ledger = join(dir, "ledger", "work-events.jsonl");
+  appendFileSync(ledger, Array.from({ length: 10000 }, (_, i) => JSON.stringify({ type: "work.noted", id: tasks[0], at: "2026-11-01T00:00:00.000Z", text: `n${i}` })).join("\n") + "\n");
+  const api = (who: Record<string, string>, method: string, path: string, body?: unknown) =>
+    fetch(hub.url + path, { method, headers: { "Content-Type": "application/json", ...who }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const preview = async (who: Record<string, string>) => {
+    expect((await api(who, "POST", `/v1/work/${feature}/graduation/preview`, {})).status).toBe(202);
+    for (let i = 0; i < 400; i++) {
+      const s = (await (await api(cast.operator, "GET", `/v1/work/${feature}/graduation`)).json()) as { state: string; preview?: { token: string } };
+      if (s.state === "preview_ready") return s.preview!.token;
+      if (s.state === "error") throw new Error(JSON.stringify(s));
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    throw new Error("preview timed out");
+  };
+  return { hub, cast, api, feature, tasks, ledger, preview };
+}
 
-  const ledger = join(dataDir, "ledger", "work-events.jsonl");
-  const filler = Array.from({ length: 10000 }, (_, i) => JSON.stringify({ type: "work.noted", id: tasks[0], at: "2026-11-01T00:00:00.000Z", text: `n${i}` })).join("\n") + "\n";
-  appendFileSync(ledger, filler);
-  await work("GET", `/${feature}`); // warm the read cache after the foreign append
-
-  const before = readFileSync(ledger, "utf-8").split("\n").length;
+/** Counts ledger-file reads and full folds spent by `run`, then checks the feature and all its tasks got archived. */
+async function measured(s: Awaited<ReturnType<typeof setup>>, run: () => Promise<void>) {
+  await s.api(s.cast.operator, "GET", `/v1/work/${s.feature}`); // warm the read cache after the foreign append
+  const before = readFileSync(s.ledger, "utf-8").split("\n").length;
   reads.ledger = 0;
   const folds0 = workFoldCount();
-  const res = await fetch(`${hub.url}/v1/work/${feature}/graduate-direct`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${OP_TOKEN}` },
-    body: JSON.stringify({ contributions: [{ id: "t1", title: "T", summary: "s", body: "Body", initiative: false, history: [] }], via: "work" }),
-  });
-  expect(res.status).toBe(200);
+  await run();
   const used = reads.ledger;
   const foldsUsed = workFoldCount() - folds0;
+  const appended = readFileSync(s.ledger, "utf-8").split("\n").slice(before - 1).filter(Boolean).map((l) => JSON.parse(l) as { type: string; id: string; to?: string });
+  const archived = appended.filter((e) => e.type === "work.archived").map((e) => e.id);
+  expect(archived.sort()).toEqual([s.feature, ...s.tasks].sort());
+  return { used, foldsUsed };
+}
 
-  const appended = readFileSync(ledger, "utf-8").split("\n").slice(before - 1).filter(Boolean).map((l) => JSON.parse(l) as { type: string; id: string; to?: string });
-  const archived = appended.filter((e) => e.type === "work.staged" && e.to === "archived").map((e) => e.id);
-  expect(archived.sort()).toEqual([feature, ...tasks].sort());
-  for (const id of [feature, ...tasks]) {
-    const st = ((await (await work("GET", `/${id}`)).json()) as { item: { stage: string } }).item.stage;
-    expect(st).toBe("archived");
-  }
-  expect(used).toBeLessThanOrEqual(1);
-  // The loop is blocked by one full fold of the ledger per load: reads between two appends must share one (was 58 folds, now one per append).
-  expect(foldsUsed).toBeLessThanOrEqual(17);
-}, 60000);
+describe("graduating a 12-task feature on a 10k-event ledger", () => {
+  it("direct (owner confirms) reads the ledger file at most once, folds about once per append and archives everything", async () => {
+    const s = await setup();
+    const token = await s.preview(s.cast.operator);
+    const { used, foldsUsed } = await measured(s, async () => {
+      expect((await s.api(s.cast.operator, "POST", `/v1/work/${s.feature}/graduation/confirm`, { token })).status).toBe(200);
+    });
+    expect(used).toBeLessThanOrEqual(1);
+    // The loop is blocked by one full fold of the ledger per load: reads between two appends must share one.
+    expect(foldsUsed).toBeLessThanOrEqual(17);
+  }, 60000);
+
+  it("approve (the owner approves the wolf's filed request) reads the ledger file at most once and folds about once per append", async () => {
+    const s = await setup();
+    const token = await s.preview(s.cast.wolves.alpha!);
+    const filed = (await (await s.api(s.cast.wolves.alpha!, "POST", `/v1/work/${s.feature}/graduation/confirm`, { token })).json()) as { result: { requestId: string; status: string } };
+    expect(filed.result.status).toBe("filed");
+    const { used, foldsUsed } = await measured(s, async () => {
+      expect((await s.api(s.cast.operator, "POST", `/v1/work/requests/${filed.result.requestId}/approve`)).status).toBe(200);
+    });
+    expect(used).toBeLessThanOrEqual(1);
+    expect(foldsUsed).toBeLessThanOrEqual(17);
+  }, 60000);
+});

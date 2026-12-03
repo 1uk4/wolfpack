@@ -2,7 +2,8 @@
 // Small page pieces every system view uses: header, load/empty/error states, rows, buttons and a phone "Filters" button.
 // Tap targets are 44px (min-h-11); colours work in both themes (neutral-500 alpha tints, no hard-coded white/black text).
 import { SlidersHorizontal } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import type { Tone } from "./types";
 
 export function PageHeader({ title, note, actions }: { title: string; note?: ReactNode; actions?: ReactNode }): ReactNode {
 	return (
@@ -52,13 +53,12 @@ export function Row({ title, detail, status, children }: { title: ReactNode; det
 	);
 }
 
-const TONES = {
+const TONES: Record<Tone, string> = {
 	ok: "bg-green-500/15 text-green-700 dark:text-green-400",
 	warn: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
 	bad: "bg-red-500/15 text-red-700 dark:text-red-400",
 	idle: "bg-neutral-500/15 text-neutral-600 dark:text-neutral-400",
-} as const;
-export type Tone = keyof typeof TONES;
+};
 
 export function Chip({ tone = "idle", children }: { tone?: Tone; children: ReactNode }): ReactNode {
 	return <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${TONES[tone]}`}>{children}</span>;
@@ -78,30 +78,50 @@ export function Button({ children, onClick, disabled, danger, title }: { childre
 	);
 }
 
-/** A destructive action asks twice: the first tap turns the button into "Confirm <label>" plus Cancel. */
+/** How long a pending "Confirm" waits before it goes back to the plain button. */
+const CONFIRM_TIMEOUT_MS = 8000;
+
+/**
+ * A destructive action asks twice: the first tap turns the button into "Confirm <label>" plus Cancel and moves focus to Confirm.
+ * It goes back to the plain button when focus leaves the pair or after a few seconds.
+ */
 export function ConfirmButton({ label, onConfirm, disabled }: { label: string; onConfirm: () => void; disabled?: boolean }): ReactNode {
 	const [asking, setAsking] = useState(false);
+	const box = useRef<HTMLSpanElement | null>(null);
+	useEffect(() => {
+		if (!asking) return;
+		box.current?.querySelector("button")?.focus();
+		const t = setTimeout(() => setAsking(false), CONFIRM_TIMEOUT_MS);
+		return () => clearTimeout(t);
+	}, [asking]);
 	if (!asking) return <Button danger disabled={disabled} onClick={() => setAsking(true)}>{label}</Button>;
 	return (
-		<>
+		<span ref={box} className="contents" onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node | null)) setAsking(false); }}>
 			<Button danger onClick={() => { setAsking(false); onConfirm(); }}>Confirm {label.toLowerCase()}</Button>
 			<Button onClick={() => setAsking(false)}>Cancel</Button>
-		</>
+		</span>
 	);
 }
 
 /** Filters sit behind a "Filters" button on a phone (data first) and are always shown from md up. */
 export function Filters({ children, active = 0 }: { children: ReactNode; active?: number }): ReactNode {
 	const [open, setOpen] = useState(false);
+	const id = useId();
 	return (
 		<div className="px-4 pt-2">
 			<div className="md:hidden">
-				<Button onClick={() => setOpen((o) => !o)}>
+				<button
+					type="button"
+					aria-expanded={open}
+					aria-controls={id}
+					onClick={() => setOpen((o) => !o)}
+					className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md border border-neutral-500/30 px-3 text-sm hover:bg-neutral-500/10"
+				>
 					<SlidersHorizontal aria-hidden="true" className="size-4" />
 					Filters{active > 0 ? ` (${active})` : ""}
-				</Button>
+				</button>
 			</div>
-			<div className={`${open ? "mt-2 flex" : "hidden"} flex-wrap items-center gap-2 md:mt-0 md:flex`}>{children}</div>
+			<div id={id} className={`${open ? "mt-2 flex" : "hidden"} flex-wrap items-center gap-2 md:mt-0 md:flex`}>{children}</div>
 		</div>
 	);
 }

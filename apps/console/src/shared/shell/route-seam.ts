@@ -40,6 +40,11 @@ export function useRoute(systems: readonly SystemManifest[]): Resolved {
 	return resolveHash(hash, systems);
 }
 
+/** Moves to a hash address (`hashRoute(...)`). The one place views change the route, so tests can watch it. */
+export function goTo(hash: string): void {
+	window.location.hash = hash;
+}
+
 /** On load: an old console path or query ("/work/a", "/?pack=keys") is rewritten in place to its hash address. Returns whether it moved. */
 export function applyOldLocation(): boolean {
 	const { pathname, search, hash } = window.location;

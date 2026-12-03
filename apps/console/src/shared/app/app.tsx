@@ -13,7 +13,12 @@ import { routeGate } from "./pair-flow";
 import { registerServiceWorker } from "./register-sw";
 import { createRuntime, type Runtime } from "./runtime";
 
-export const RuntimeContext = createContext<Runtime | null>(null);
+const RuntimeContext = createContext<Runtime | null>(null);
+
+/** Gives views a runtime. The app uses it; a test mounts a view with a fake runtime through it. */
+export function RuntimeProvider({ runtime, children }: { runtime: Runtime; children: ReactNode }): ReactNode {
+	return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
+}
 
 /** The app runtime for views: client, hub, connection, snapshots and drafts. */
 export function useRuntime(): Runtime {
@@ -39,11 +44,11 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 	}, [auth.paired, auth.offlineRepair, path]);
 	useEffect(() => { void runtime.refresh(); }, [runtime, auth.paired]);
 	return (
-		<RuntimeContext.Provider value={runtime}>
+		<RuntimeProvider runtime={runtime}>
 			<EventHubProvider hub={runtime.hub}>
 				<Shell systems={systems} banner={<ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
 			</EventHubProvider>
-		</RuntimeContext.Provider>
+		</RuntimeProvider>
 	);
 }
 

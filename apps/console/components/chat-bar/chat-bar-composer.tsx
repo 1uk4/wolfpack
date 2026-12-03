@@ -218,7 +218,7 @@ export default function ChatBarComposer({ phone = false, docked = false, target,
 				onEscape={dictation.active ? dictation.cancel : undefined}
 				enterSends={dictation.active}
 				inputRef={inputRef}
-				placeholder={phone ? `Message ${target.wolf}…` : `Message ${title}…  (${formatBinding(bindingForAction("focus-chat-bar"))} to focus)`}
+				placeholder={noteMode ? "Add a note to your answers…" : phone ? `Message ${target.wolf}…` : `Message ${title}…  (${formatBinding(bindingForAction("focus-chat-bar"))} to focus)`}
 				onFiles={noteMode ? session.addNoteFiles : onFiles}
 				onPickFiles={noteMode ? session.addNoteFiles : onFiles}
 				chips={<AttachmentChips items={noteMode ? session.note.atts : attachments} onRemove={noteMode ? session.removeNoteAtt : (k) => setAttachments((prev) => prev.filter((a) => a.key !== k))} />}

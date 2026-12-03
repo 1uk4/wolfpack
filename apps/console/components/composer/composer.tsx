@@ -168,8 +168,8 @@ export function Composer({
 	controls?: React.ReactNode;
 }) {
 	const mode = mainButtonMode({ dictating: dictating === true, finishing: finishing === true, busy, canSend, voice: voice !== undefined });
-	// The one-row phone layout drops the word for an icon (the aria-label and tooltip keep it), except while armed ("Send anyway?" needs its words).
-	const labelled = (mode === "send" || mode === "stop-wolf") && sendLabel !== undefined && (canSend || alwaysLabel === true) && (!phoneRow || armed !== undefined);
+	// The one-row phone layout drops the word for an icon (the aria-label and tooltip keep it), except while armed ("Send anyway?" needs its words) and for the questionnaire's Next / Submit (alwaysLabel).
+	const labelled = (mode === "send" || mode === "stop-wolf") && sendLabel !== undefined && (canSend || alwaysLabel === true) && (!phoneRow || armed !== undefined || alwaysLabel === true);
 	const { run: runSend, busy: sendBusy } = useBusyAction(onSend, sending === true);
 	const sendLocked = sendBusy && mode === "send";
 	const act = (viaEnter = false) => {

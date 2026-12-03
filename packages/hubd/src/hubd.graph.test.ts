@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentHash } from "@wolfpack/kb/shared";
+import { appendWorkLedger, createWork, linkWork } from "@wolfpack/kb/client";
+import { hubRoots } from "./layout.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { createTokenStore } from "./auth.js";
 import { OP as OP_HEADERS, seedTokens } from "./testing/tokens.js";
@@ -28,6 +30,17 @@ async function setup() {
     writeFileSync(join(base, "domains", d, "entries", `${id}.md`), entry(d, id));
   }
   seedTokens(dir);
+  // work: alpha feature F with tasks T1 and T2 (T2 depends on T1), a graduated alpha task, and a beta feature
+  const roots = hubRoots(dir);
+  const mk = (domain: string, kind: string, title: string, partOf?: string) => createWork(roots, { kind, domain, title, assignee: "a", ...(partOf ? { partOf } : {}), ...(kind === "task" ? { successCriteria: "ok" } : {}) } as never).id as string;
+  const feat = mk("alpha", "feature", "Alpha feature");
+  const t1 = mk("alpha", "task", "Alpha one", feat);
+  const t2 = mk("alpha", "task", "Alpha two", feat);
+  linkWork(roots, t2, "depends_on", t1);
+  const grad = mk("alpha", "task", "Alpha old", feat);
+  appendWorkLedger(roots, [{ type: "work.graduated", id: grad, at: "2026-09-30T10:00:00.000Z" }]);
+  const betaFeat = mk("beta", "feature", "Beta feature");
+  const work = { feat, t1, t2, grad, betaFeat };
   const clock = { t: 1_000_000 };
   const hub = await createHubServer({ dataDir: dir, kbPollMs: 0, kbSettleMs: -1, now: () => clock.t });
   servers.push(hub);
@@ -39,13 +52,32 @@ async function setup() {
   expect((await call("POST", "/v1/registry/wolves", OP_HEADERS, { name: "w2", host: "h2", domains: ["beta"] })).status).toBe(201);
   const r = await call("POST", "/v1/pair", {}, { code: createTokenStore(dir).mintPairingCode({ kind: "worker", hostId: "h1" }).code, label: "t", kind: "worker", hostId: "h1" });
   const w1 = { Authorization: `Bearer ${((await r.json()) as { token: string }).token}` };
-  return { dir, clock, call, w1 };
+  return { dir, clock, call, w1, work };
 }
 
 type G = { v: number; nodes: { id: string; kind: string }[]; edges: { from: string; to: string; kind: string }[] };
 const ids = (g: G) => g.nodes.map((n) => n.id);
 
 describe("GET /v1/graph", () => {
+  it("draws open work items with child-of and depends-on edges; a worker sees only its workspace's items; a work change shows inside the cache window", async () => {
+    const { call, w1, work } = await setup();
+    const owner = (await (await call("GET", "/v1/graph", OP_HEADERS)).json()) as G & { nodes: { id: string; kind: string; label: string; workspace?: string }[] };
+    const w = (id: string) => `work:${id}`;
+    expect(owner.nodes.filter((n) => n.kind === "work-item").map((n) => [n.id, n.label, n.workspace]).sort()).toEqual([
+      [w(work.feat), "Alpha feature", "alpha"], [w(work.t1), "Alpha one", "alpha"], [w(work.t2), "Alpha two", "alpha"], [w(work.betaFeat), "Beta feature", "beta"],
+    ].sort());
+    expect(owner.edges.filter((e) => e.kind === "child-of" || e.kind === "depends-on").map((e) => `${e.from} ${e.kind} ${e.to}`).sort()).toEqual([
+      `${w(work.t1)} child-of ${w(work.feat)}`, `${w(work.t2)} child-of ${w(work.feat)}`, `${w(work.t2)} depends-on ${w(work.t1)}`,
+    ].sort());
+    const worker = (await (await call("GET", "/v1/graph", w1)).json()) as G;
+    expect(ids(worker).filter((i) => i.startsWith("work:")).sort()).toEqual([w(work.feat), w(work.t1), w(work.t2)].sort());
+    expect(JSON.stringify(worker)).not.toContain(work.betaFeat);
+    // a work write inside the 5 s cache window invalidates the snapshot
+    expect((await call("PATCH", `/v1/work/${work.t1}`, OP_HEADERS, { title: "Renamed one" })).status).toBe(200);
+    const again = (await (await call("GET", "/v1/graph", OP_HEADERS)).json()) as { nodes: { id: string; label: string }[] };
+    expect(again.nodes.find((n) => n.id === w(work.t1))?.label).toBe("Renamed one");
+  });
+
   it("401 without a token; the owner sees every workspace, wolf and entry; a worker only its subscribed workspace and host", async () => {
     const { call, w1 } = await setup();
     expect((await call("GET", "/v1/graph", {})).status).toBe(401);
@@ -53,7 +85,7 @@ describe("GET /v1/graph", () => {
     expect(owner.v).toBe(1);
     expect(ids(owner)).toEqual(expect.arrayContaining(["hub", "mach:h1", "mach:h2", "ws:alpha", "ws:beta", "wolf:w1", "wolf:w2", "ent:kb-alpha-aaaaaaa", "ent:kb-beta-bbbbbbb", "dom:alpha", "dom:beta"]));
     const worker = (await (await call("GET", "/v1/graph", w1)).json()) as G;
-    expect(ids(worker).sort()).toEqual(["dom:alpha", "ent:kb-alpha-aaaaaaa", "hub", "mach:h1", "wolf:w1", "ws:alpha"]);
+    expect(ids(worker).filter((i) => !i.startsWith("work:")).sort()).toEqual(["dom:alpha", "ent:kb-alpha-aaaaaaa", "hub", "mach:h1", "wolf:w1", "ws:alpha"]);
     expect(JSON.stringify(worker)).not.toMatch(/beta|w2|h2/);
   });
 

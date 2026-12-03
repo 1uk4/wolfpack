@@ -56,7 +56,10 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
 
   const s = resolveMemorySettings(input.doc);
   const domains = Array.isArray(input.doc.domains) ? input.doc.domains.filter((d): d is string => typeof d === "string") : [];
-  const domainCtx = domains.length > 1 ? buildDomainContext(domains, (input.env ?? process.env).KB_BASE) : "";
+  // The extension passes kbBase through kbRoots, which exist only when KB_BASE and KB_OPS are both set.
+  const env = input.env ?? process.env;
+  const kbBase = env.KB_BASE && env.KB_OPS ? env.KB_BASE : undefined;
+  const domainCtx = domains.length > 1 ? buildDomainContext(domains, kbBase) : "";
 
   const pool = await readPool(input.den);
   const poolTokens = pool.reduce((n, o) => n + obsTokens(o), 0);

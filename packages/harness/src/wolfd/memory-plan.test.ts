@@ -12,6 +12,7 @@ import { consolidatePool, durableSessionTopics } from "../memory/consolidation.j
 import { MEMORY_PROMPT_IDS } from "../memory/prompt-templates.js";
 import { ScriptedEngine } from "./scripted-engine.js";
 import { WolfServer } from "./server.js";
+import { buildMemoryPlan } from "./memory-plan.js";
 
 const homes: string[] = [];
 const servers: WolfServer[] = [];
@@ -110,6 +111,19 @@ describe("memory plan route", () => {
     expect(p.consolidate.topics.items.map((t) => [t.id, t.mode])).toEqual([["alpha", "index"], ["beta", "full"]]); // beta was the blind write
     const { sent } = await realCall(den);
     expect(p.consolidate.input.tokens).toBe(sent);
+  });
+
+  it("builds the domain context from KB_BASE only when KB_OPS is set too, as the extension's kbRoots does", async () => {
+    const { den } = await boot();
+    pool(den, 3);
+    const kb = join(den, "..", "kb");
+    mkdirSync(join(kb, "domains", "alpha"), { recursive: true });
+    writeFileSync(join(kb, "domains", "alpha", "meta.yaml"), "label: Alpha\ndescription: a long distinctive description of the alpha domain\n");
+    const doc = { domains: ["alpha", "beta"] };
+    const tokens = async (env: NodeJS.ProcessEnv) => (await buildMemoryPlan({ wolf: "w", den, doc, env, query: {} })).consolidate.input.tokens;
+    const none = await tokens({});
+    expect(await tokens({ KB_BASE: kb })).toBe(none); // no KB_OPS: live passes no kbBase, so no descriptions
+    expect(await tokens({ KB_BASE: kb, KB_OPS: join(kb, "ops") })).toBeGreaterThan(none);
   });
 
   it("reads the marker of the scope the live call uses: a den-scope marker does not make a session run a snapshot", async () => {

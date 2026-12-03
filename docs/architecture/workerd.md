@@ -19,7 +19,12 @@ Built (decision 0030). One presence reporter (`presence.ts`) probes each wolfd (
 
 ### Pack sync and local.yaml
 
-Not built on this branch (F12 task 3 is not among the merged work). `pack/generate.ts` has the `local.yaml` path and a pure generator, with its test, but nothing fetches the pack with an ETag, merges `local.yaml` in `run.ts`, or reports a key-location mismatch in presence. `hub-config.ts` still fetches without an ETag. The only pack read workerd makes is the signing key refresh (see Offline auth).
+Built (F12 task 3, `work-wolfpack-nDYafMa`; code in `packages/workerd/src/pack/`).
+
+- **Fetch.** `sync.ts` sends `GET /v1/pack` with `If-None-Match` set to the ETag it holds (decision 0015). A 304 returns `unchanged`: no body is read, nothing is written, nothing restarts. A new ETag parses the body, writes `<stateDir>/pack-cache.json` (atomic, 0600) and returns `changed`. A hub that cannot be reached returns `offline` with the cached pack, so a down or all-local hub behaves the same. A restarted workerd loads the cache and still sends the ETag.
+- **Runtime.** `runtime.ts` polls every 60 s (`createPackRuntime`), holds the current pack, reads `local.yaml` fresh, and calls `onChange` only when the revision changed. `run.ts` starts it with the hub link.
+- **`local.yaml`** (`<stateDir>/local.yaml`, read only through `local.ts`): the protocol's `LocalFile` (`machine`, `base`, `cwd`, `ports`, `sandbox`, `keyRefs`) plus a workerd-owned `worktree:` map, per wolf `{root, autosquash}` (decision 0031). It is the only place that names which key slots the machine holds (`keyRefs`: slot to where, never a value). `worktreeOf` is the one accessor F6 re-points.
+- **Key mismatch.** `keys.ts`: when `pack.yaml` `keys` lists this machine for a slot and `keyRefs` does not name it, local.yaml wins and presence reports that slot `present: false` in the workerd entry's `keys[]` (existing field; no schema change). The hub compares the pack's expectation with that report to show the gap. A machine with no `keyRefs` is not reconciled.
 
 ### Wolf config generation and restarts
 

@@ -32,6 +32,7 @@ import { createUsagePoster, usagePosterConfig, type UsagePoster } from "./usage-
 import { createV1Client } from "@wolfpack/client";
 import { defaultLedgerDir } from "@wolfpack/usage";
 import { apiWolfNames, wolfTransport } from "./wolf-transport.js";
+import { createPackRuntime, type PackRuntime } from "./pack/runtime.js";
 
 export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   /** Directory holding `<wolf>/wolf.yaml`. Default: ~/wolves/local. */
@@ -236,6 +237,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   let kbSync: KbSync | undefined;
   let workCopy: WorkCopySyncLoop | undefined;
   let presence: PresenceReporter | undefined;
+  let packRuntime: PackRuntime | undefined;
   let wake: { stop(): void } | undefined;
   let serverUrl = "";
   const relay = new WorkerRelay({ baseUrl: () => serverUrl, send: (f, written) => link?.sendFrame(f, written) ?? false });
@@ -291,6 +293,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       ...opts.kbSync,
     });
     kbDirect = { mirrorDir, layout: kbLayout, localDomains: () => Object.keys(kbSync!.status()) }; // offline KB reads on /direct/v1 (kb-direct.ts)
+    // Pack sync (work-wolfpack-nDYafMa): conditional fetch, cached copy when the hub is down; local.yaml wins over pack.yaml keys.
+    const packRt = (packRuntime = createPackRuntime({ hubUrl: hubCfg.hubUrl, token: hubCfg.token, stateDir: opts.configDir ?? workerdConfigDir(), log }));
     // Presence (work-wolfpack-wW99nxl): ONE report frame per machine, sent only when the hub welcome advertised it, so an old hub never sees an unknown frame.
     let presenceOn = false;
     presence = createPresenceReporter({
@@ -310,7 +314,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
         return c ? wolfTransport(c, opts.env ?? process.env) : "subscription";
       },
       // Key presence (masks only, never values) so the Pack's Keys grid can show it.
-      ...(opts.keyFile ? { keys: () => readKeyPresence(opts.keyFile!, opts.env ?? process.env) } : {}),
+      ...(opts.keyFile ? { keys: () => packRt.keys(readKeyPresence(opts.keyFile!, opts.env ?? process.env)) } : {}),
       updateState: () => readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
     });
     // The machine key is created on first start; the public half goes in every hello.
@@ -472,6 +476,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   serverUrl = url;
   if (!linkOnly) supervisor.start(); // link-only: never spawn
   link?.start();
+  packRuntime?.start();
   outboxFlusher?.start();
   usagePoster?.start();
   /** The normal stop sequence; also what workerd.restart runs before it exits 75. */
@@ -481,6 +486,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   async function doShutdown(): Promise<void> {
     wake?.stop();
     presence?.stop();
+    packRuntime?.stop();
     kbSync?.stop();
     workCopy?.stop();
     if (feed) clearInterval(feed);

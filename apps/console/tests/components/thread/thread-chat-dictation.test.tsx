@@ -157,7 +157,7 @@ async function mount(client: CardClient, opts: { inFlight?: boolean; poppedOut?:
 			posts.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
 			return new Response(JSON.stringify({ disposition: "queued" }), { status: 200 });
 		}
-		if (/\/threads\/home\?limit=/.test(url) && pagedPending) return Response.json({ messages: [], pendingCards: pagedPending });
+		if (/\/threads\/howler%2Fhome\?limit=/.test(url) && pagedPending) return Response.json({ messages: [], pendingCards: pagedPending });
 		if (opts.inFlight && url.includes("/stream")) return new Promise<Response>(() => {}); // a turn that never ends
 		if (url.includes("/api/stt/token")) {
 			return tokenStatus === 200

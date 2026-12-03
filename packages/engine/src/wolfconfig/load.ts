@@ -99,8 +99,10 @@ export function loadWolfConfig(file: string, opts: { home?: string } = {}): Load
     }
   }
 
-  const v = { ...parsed.data, domains: parsed.data.workspaces ?? parsed.data.domains ?? [], cwd: parsed.data.cwd ?? parsed.data.workspace };
-  const { domains: oldList, workspaces: newList, workspace: oldCwd, cwd: newCwd } = parsed.data;
+  // `workspaces:` as a mapping is the worktree block (wolfd reads it); only the list form names KB workspaces.
+  const newList = Array.isArray(parsed.data.workspaces) ? parsed.data.workspaces : undefined;
+  const v = { ...parsed.data, domains: newList ?? parsed.data.domains ?? [], cwd: parsed.data.cwd ?? parsed.data.workspace };
+  const { domains: oldList, workspace: oldCwd, cwd: newCwd } = parsed.data;
   if (oldList !== undefined) {
     warnings.push(
       newList !== undefined && JSON.stringify(oldList) !== JSON.stringify(newList)

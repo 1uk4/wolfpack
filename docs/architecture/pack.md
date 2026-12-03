@@ -17,6 +17,7 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 - Every registry write re-reads the pack, merges the change (pack-only fields such as machine roles, budgets and roles of kept domains are kept), writes it with revision + 1, then regenerates the domains file.
 - `<kbBase>/domains.yaml` is generated from `pack.workspaces` at start and after every write, with a "generated from pack.yaml" header. Readers parse it unchanged. See [decision 0003](decisions/0003-generated-domains-yaml.md).
 - An invalid `pack.yaml` at start is logged, hubd keeps serving, and registry writes are refused until it is fixed.
+- wolf.yaml `workspaces:` is overloaded: a list = KB workspaces, a mapping = worktree config (`root`, `autosquash`). The engine loader and wolfd's `readWorkspacesConfig` each take their own form and ignore the other. F12 must move the worktree block (root, autosquash) to local.yaml or another key before generated wolf.yaml replaces hand-written ones (the generator writes only the list).
 - A wolf's `workspace` path lives in `pack/wolf-cwd.json` until `local.yaml` readers land.
 - Registry list and get reload the pack when it changed on disk (F5-4), so a pack route write is visible to them at once. Decision 0004 covers the ETag, If-Match and the retire hand-over.
 

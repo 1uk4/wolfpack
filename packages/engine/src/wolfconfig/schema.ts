@@ -78,8 +78,11 @@ const ModelTierSetting = z
 export const WolfFileSchema = z.object({
   id: z.string().min(1).optional(),
   name: z.string().min(1),
-  /** Workspaces the wolf reads. */
-  workspaces: z.array(z.string().min(1)).optional(),
+  /**
+   * Overloaded key. A list is the workspaces (KB domains) the wolf reads; a mapping is the git worktree
+   * block (`root`, `autosquash`), read by wolfd's readWorkspacesConfig and ignored here.
+   */
+  workspaces: z.union([z.array(z.string().min(1)), z.record(z.unknown())]).optional(),
   /** @deprecated legacy alias of `workspaces` (read with a warning). */
   domains: z.array(z.string().min(1)).optional(),
   tools: z.array(z.string().min(1)).default([...DEFAULT_TOOLS]),

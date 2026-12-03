@@ -123,7 +123,7 @@ export function buildSeed(seed: RegistrySeed): RegistryFile {
     const w = p.data;
     if (!WolfIdSchema.safeParse(w.name).success) throw bad(`seed wolf name "${w.name}" is not a valid wolf id`);
     if (reg.wolves.some((x) => x.name === w.name)) throw bad(`seed wolf "${w.name}" appears twice`);
-    reg.wolves.push(strip({ name: w.name, domains: w.workspaces ?? w.domains ?? [], tools: w.tools, workspace: w.cwd ?? w.workspace, tiers: w.tiers, status: "active" as const }));
+    reg.wolves.push(strip({ name: w.name, domains: (Array.isArray(w.workspaces) ? w.workspaces : w.domains) ?? [], tools: w.tools, workspace: w.cwd ?? w.workspace, tiers: w.tiers, status: "active" as const }));
   }
   for (const w of reg.wolves) {
     for (const d of w.domains) {

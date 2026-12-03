@@ -151,6 +151,24 @@ extensions: [memory, ask]
     expect(warnings.join("\n")).toMatch(/"workspace:" and "cwd:" conflict/);
   });
 
+  it("`workspaces:` as a mapping is the worktree block: ignored here, domains come from `domains:`", () => {
+    const file = wolf("wt", "name: wt\ndomains: [personal]\nworkspaces:\n  root: /r\n  autosquash: true\n");
+    const { config, warnings } = loadWolfConfig(file, { home: "/h" });
+    expect(config.identity.domains).toEqual(["personal"]);
+    expect(warnings.join("\n")).not.toMatch(/conflict|unknown field/);
+  });
+
+  it("a worktree-block `workspaces:` mapping alone leaves the domain list empty", () => {
+    const { config } = loadWolfConfig(wolf("wt2", "name: wt2\nworkspaces:\n  root: /r\n"), { home: "/h" });
+    expect(config.identity.domains).toEqual([]);
+  });
+
+  it("`workspaces:` as an array is the domain list, without a warning", () => {
+    const { config, warnings } = loadWolfConfig(wolf("arr", "name: arr\nworkspaces: [a, b]\n"), { home: "/h" });
+    expect(config.identity.domains).toEqual(["a", "b"]);
+    expect(warnings).toEqual([]);
+  });
+
   it("runtime: pi is rejected with a pointer to pi-durable", () => {
     expect(() => loadWolfConfig(wolf("p", "name: p\nruntime: pi\n"))).toThrow(/terminal pi runtime was removed; use pi-durable/);
   });

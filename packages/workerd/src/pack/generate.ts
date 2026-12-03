@@ -42,6 +42,8 @@ export function generateWolfYaml(pack: PackFile, local: LocalFile, wolfName: str
   const identity = wolf.persona?.identity === undefined ? undefined : resolvePath(wolf.persona.identity, local.base, `persona.identity of "${wolfName}"`);
   const object: Record<string, unknown> = {
     name: wolfName,
+    // NOTE: wolf.yaml `workspaces:` is overloaded (list = KB workspaces, mapping = worktree config {root, autosquash}).
+    // This writes the list, leaving no room for the worktree block; F12 must move that block before generated files replace hand-written ones.
     ...(wolf.reads.length ? { workspaces: wolf.reads } : {}),
     ...(tools ? { tools } : {}),
     ...(wolf.tiers ? { tiers: wolf.tiers } : {}),

@@ -520,12 +520,12 @@ async function reconcile(conv: EngineConversation, want: ConfigureOptions, onIns
   if (have.instructions !== want.instructions) await onInstructionsChanged?.();
 }
 
-/** The `workspaces:` block of wolf.yaml (its root); the engine's config loader does not model it. */
+/** The `workspaces:` worktree block of wolf.yaml (its root); the engine's config loader ignores it. A list under `workspaces:` is the KB workspace list, not this block: null. */
 export function readWorkspacesConfig(file: string): { workspaces?: { root?: string; autosquash?: boolean } } | null {
   try {
     const doc = parseYaml(readFileSync(file, "utf8")) as { workspaces?: { root?: unknown; autosquash?: unknown } } | null;
     const w = doc?.workspaces;
-    if (!w) return null;
+    if (!w || typeof w !== "object" || Array.isArray(w)) return null;
     return {
       workspaces: {
         ...(typeof w.root === "string" ? { root: w.root } : {}),

@@ -343,8 +343,12 @@ export default function createTasksExtension(
    * queued in the outbox. A start, release or request must reach the hub, which may not be the Work client's endpoint. Read per call.
    */
   function hubClient(): { url: string; key: string; client: WorkClient } | undefined {
-    const t = hubTargetFromEnv(env as Record<string, string | undefined>, { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN });
-    return t?.token ? { url: t.baseUrl, key: t.token, client: new WorkClient(t.baseUrl, t.token, WORK_TIMEOUT_MS * 5, undefined, wolfName) } : undefined;
+    // The Work endpoint's token comes from the wolf token helper (explicit pair, else the per-wolf credential); WOLFPACK_HUB_URL/TOKEN is
+    // an explicit hub target and stays a shared token. A per-wolf token names the actor, so X-Wolf is sent only otherwise (decision 0043).
+    const id = wolfWorkIdentity(env as Record<string, string | undefined>, wolfName);
+    const t = hubTargetFromEnv(env as Record<string, string | undefined>, { endpoint: id.endpoint, token: id.token });
+    const explicit = !!env.WOLFPACK_HUB_URL?.trim();
+    return t?.token ? { url: t.baseUrl, key: t.token, client: new WorkClient(t.baseUrl, t.token, WORK_TIMEOUT_MS * 5, undefined, explicit ? wolfName : id.wolf) } : undefined;
   }
   /** The hub client acting as this wolf for claim and release, or an error text. */
   function hubFor(): { url: string; key: string; client: WorkClient } | { error: string } {

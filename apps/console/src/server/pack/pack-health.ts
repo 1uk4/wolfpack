@@ -700,7 +700,7 @@ export function createPackHealth(o: PackHealthOptions): PackHealth {
 			else {
 			const cause = (e as { cause?: { code?: string } }).cause?.code;
 			const msg = (e as { timedOut?: boolean }).timedOut ? `no answer within ${timeoutMs}ms` : status !== undefined && status >= 400 ? `HTTP ${status}` : status !== undefined ? "unparseable health body" : (cause ?? (e instanceof Error ? e.message : String(e)));
-			r = done({ status: "down", error: msg });
+			r = done({ status: "down", error: msg, ...((e as { timedOut?: boolean }).timedOut ? { timedOut: true as const } : {}) });
 			}
 		}
 		const listed = r.status !== "down" && Array.isArray(r.body?.wolves) ? (r.body.wolves as unknown[]) : [];

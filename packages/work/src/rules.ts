@@ -280,7 +280,8 @@ export function startPlan(shape: WorkspaceShape, item: RuleItem, parent: RuleIte
   const phase = phaseOfStage(shape, item.stage);
   if (phase !== "ready" && phase !== "active") return refuse("not_ready", `${item.id} is in stage ${item.stage}; only items in the ready or active phase can be started`);
   const mine = item.assignee === wolf;
-  if (!mine && shape.gates.reassign === "owner") return refuse("assign_gate", `${item.id} is assigned to ${item.assignee || "nobody"}; starting it as ${wolf} needs the owner (the reassign gate)`);
+  // An unassigned item is not a reassignment: starting it assigns it to the starter (the old claim behaviour).
+  if (!mine && item.assignee && shape.gates.reassign === "owner") return refuse("assign_gate", `${item.id} is assigned to ${item.assignee || "nobody"}; starting it as ${wolf} needs the owner (the reassign gate)`);
   let to: string | null = null;
   if (phase === "ready") {
     to = stageOfPhase(shape, "active") ?? null;

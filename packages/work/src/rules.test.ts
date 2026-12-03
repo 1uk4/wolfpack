@@ -207,6 +207,10 @@ describe("startPlan", () => {
     const open: WorkspaceShape = { ...DEFAULT_WORKSPACE_SHAPE, gates: { ...DEFAULT_WORKSPACE_SHAPE.gates, reassign: "none" } };
     expect(startPlan(open, other, feat, "ranger")).toEqual({ ok: true, to: "in_build", assign: true });
   });
+
+  it("lets a wolf start an unassigned item under the owner gate: no reassign happens, it is assigned to the starter", () => {
+    expect(startPlan(DEFAULT_WORKSPACE_SHAPE, t("approved", { assignee: "" }), feat, "ranger")).toEqual({ ok: true, to: "in_build", assign: true });
+  });
 });
 
 describe("followsIntoActive", () => {

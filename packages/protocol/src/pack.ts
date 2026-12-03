@@ -10,8 +10,7 @@ import { z } from "zod";
 
 export const PACK_VERSION = 1;
 
-/** First line of the domains.yaml hubd generates from pack.yaml. hubd writes it; the CLI refuses to overwrite a file that starts with it. */
-export const GENERATED_DOMAINS_HEADER = "# generated from pack.yaml";
+export { GENERATED_DOMAINS_HEADER } from "./domains-header.js";
 
 /** The same shape the KB's wolf id uses (lower-case letters, digits, hyphens). */
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;

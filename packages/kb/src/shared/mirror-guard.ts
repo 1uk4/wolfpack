@@ -12,7 +12,7 @@
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { GENERATED_DOMAINS_HEADER } from "@wolfpack/protocol";
+import { GENERATED_DOMAINS_HEADER } from "@wolfpack/protocol/domains-header";
 import { workerdConfigDir } from "@wolfpack/protocol/runtime-home";
 
 const expandHome = (p: string): string => (p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p);

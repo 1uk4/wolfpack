@@ -864,7 +864,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     linkRef = link;
     link.onPresence((h, p) => presenceStore.setLink(h, p === "online"));
     link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
-    link.onPresence((h, p) => { if (p === "online") void pendingPromotes?.deliver(h); }); // F9d: a machine that comes back takes the promotes it missed
+    link.onPresence((h, p) => { if (p === "online") void pendingPromotes?.deliver(h, { force: true }); }); // F9d: a machine that comes back takes the promotes it missed
     packSummary = createPackSummary({
       hosts: () => registry.list("hosts") as { name: string }[],
       wolves: () => registry.list("wolves") as { name: string; host?: string; status?: string }[],
@@ -911,7 +911,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       console.error(`hubd: could not publish the signing key into pack.yaml: ${(e as Error).message}`);
     }
     commandHub = createCommandHub({ presence: (h) => link.presence(h), advertised: (h) => link.commands(h), epoch: (h) => link.epoch(h), send: (h, f) => link.sendToHost(h, f), timeoutMs: opts.commandTimeoutMs });
-    pendingPromotes = createPendingPromotes({ dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), run: (h, r) => commandHub.run(h, r), log: (m) => console.error(m), ...(opts.pendingPromoteRetryMs !== undefined ? { retryMs: opts.pendingPromoteRetryMs } : {}) });
+    pendingPromotes = createPendingPromotes({ dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), run: (h, r) => commandHub.run(h, r), wolvesOf: (h) => (registry.list("wolves") as { name: string; host?: string }[]).filter((w) => w.host === h).map((w) => w.name), log: (m) => console.error(m), ...(opts.pendingPromoteRetryMs !== undefined ? { retryMs: opts.pendingPromoteRetryMs } : {}) });
     await pendingPromotes.load();
     /** F9d: the item graduated. Announce it, and note the promote its holder machine owes (delivered now if the machine is up, else when it reports in; decision 0088). Never delays or fails the approval. */
     const announceGraduated = (itemId: string, contributionIds: string[], domain: string | undefined): void => {

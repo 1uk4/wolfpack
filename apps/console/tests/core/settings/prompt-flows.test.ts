@@ -133,6 +133,13 @@ describe("prompt graphs", () => {
 		assert.equal(graphOf(graphs(), "system").nodes.find((n) => n.id === "identity")!.sub, undefined);
 	});
 
+	it("shows the Consolidation step from the old pipeline.consolidate ids when an older wolfd lists only those", () => {
+		const old = IDS.map((id) => (id === "memory.consolidate-system" ? "pipeline.consolidate" : id === "memory.consolidate-user" ? "pipeline.consolidate-user" : id));
+		const kb = graphOf(buildGraphs(rows(old), null), "kb");
+		assert.deepEqual(edgeSet(kb), ["pipeline.observer>pipeline.consolidate", "pipeline.consolidate>pipeline.distill", "pipeline.distill>hub-curation"]);
+		assert.deepEqual(kb.nodes.find((n) => n.id === "pipeline.consolidate")!.ids, ["pipeline.consolidate", "pipeline.consolidate-user", "pipeline.pack-digest"]);
+	});
+
 	it("draws the flow graphs: steps in order, the wolf-to-hub hop, and the crawl joining at hub curation", () => {
 		const gs = graphs();
 		const kb = graphOf(gs, "kb");

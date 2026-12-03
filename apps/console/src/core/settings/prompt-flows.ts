@@ -21,7 +21,7 @@ const EDITED_IN: Readonly<Record<string, string>> = { "system.identity": "identi
 
 /** The background-job prompts the layout knows; any other pipeline.* id falls into Other. */
 const BACKGROUND_IDS = new Set([
-	"pipeline.observer", "pipeline.observer-user", "memory.consolidate-system", "memory.consolidate-user", "pipeline.pack-digest",
+	"pipeline.observer", "pipeline.observer-user", "memory.consolidate-system", "memory.consolidate-user", "pipeline.consolidate", "pipeline.consolidate-user", "pipeline.pack-digest",
 	"pipeline.crawl-observer", "pipeline.crawl-observer-user", "pipeline.crawl-consolidate", "pipeline.crawl-consolidate-user", "pipeline.crawl-journey", "pipeline.crawl-journey-user",
 	"pipeline.distill", "pipeline.distill-graduation", "pipeline.distill-graduation-standing", "pipeline.work-record", "pipeline.task-summary",
 ]);
@@ -132,6 +132,15 @@ export const hostOf = (id: string): Host => (id.startsWith("hub:") ? "hub" : id.
 /** Hub rows (hubd GET /v1/settings) as prefixed ids so they cannot collide with a wolf's. */
 const hubId = (id: string): string => `hub:${id}`;
 
+/**
+ * The consolidation prompt ids a wolf returned: the editable `memory.consolidate-*` pair, or, from an older wolfd that still lists the
+ * read-only twins, `pipeline.consolidate` / `pipeline.consolidate-user`. The new ids win when both exist.
+ */
+function consolidateIds(has: { has(id: string): boolean }): string[] {
+	const pick = (now: string, old: string) => (has.has(now) ? now : old);
+	return [pick("memory.consolidate-system", "pipeline.consolidate"), pick("memory.consolidate-user", "pipeline.consolidate-user")];
+}
+
 /** The step lists of flows A-D (the graph builder chains them). */
 function buildFlows(allRows: FlowRow[]): Flow[] {
 	const rows = allRows;
@@ -160,7 +169,7 @@ function buildFlows(allRows: FlowRow[]): Flow[] {
 	n = 0;
 	const convo = flow("conversation", "B. Conversation to KB", [
 		step({ title: "Observer", host: "wolf", ids: ids("pipeline.observer", "pipeline.observer-user") }),
-		step({ title: "Consolidation", host: "wolf", ids: ids("memory.consolidate-system", "memory.consolidate-user", "pipeline.pack-digest") }),
+		step({ title: "Consolidation", host: "wolf", ids: ids(...consolidateIds(have), "pipeline.pack-digest") }),
 		step({ title: "Promote (distill) to the KB inbox", host: "wolf", ids: ids("pipeline.distill"), note: "Ends on the wolf: the contribution lands in the KB inbox, which syncs to the hub." }),
 		step({ title: "Hub curation (KB sweep)", host: "hub", ids: [], crossing: "The flow crosses from the wolf's host to the hub here. Open the KB sweep tab for the hub's prompts." }),
 	]);
@@ -388,7 +397,7 @@ export function buildGraphs(allRows: FlowRow[], hubRows: FlowRow[] | null): Prom
 		memEdges.push(...chain(ids));
 		return ids;
 	};
-	memChain(["pipeline.observer", "pipeline.observer-user", "memory.consolidate-system", "memory.consolidate-user", "pipeline.pack-digest", "pipeline.distill"]);
+	memChain(["pipeline.observer", "pipeline.observer-user", ...consolidateIds(byId), "pipeline.pack-digest", "pipeline.distill"]);
 	if (byId.has("pipeline.distill")) {
 		memNodes.push({ id: "hub-curation", title: "Hub curation (KB sweep)", host: "hub", marker: markerOf(SWEEP.map((x) => hubId(x.id))), ids: [], link: "sweep", note: "The contribution lands in the KB inbox; the hub's sweep prompts are on the KB sweep tab.", ...(hubRows === null ? { hubMissing: true } : {}) });
 		memEdges.push({ from: "pipeline.distill", to: "hub-curation" });

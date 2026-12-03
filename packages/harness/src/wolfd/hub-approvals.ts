@@ -45,15 +45,30 @@ export function watchApprovals(
   void (async () => {
     let fails = 0;
     let rejected = false;
+    /** Approvals already handed over: the hub sends both typed and legacy frames for one change until F7-11. */
+    const handled = new Set<string>();
     while (!ctl.signal.aborted) {
       try {
         for await (const frame of client.events.stream(undefined, { signal: ctl.signal })) {
           // A frame means the hub is up and the token works: the next failure starts a fresh backoff and is logged again.
           fails = 0;
           rejected = false;
-          let ev = frame as Partial<ApprovedRequest> & { type?: string };
-          if (ev.type === "work-graduated" && typeof ev.itemId === "string") ev = { itemId: ev.itemId, kind: "graduate", status: "approved", ...(typeof ev.domain === "string" ? { domain: ev.domain } : {}) };
-          else if (ev.type !== "work-request-changed" || ev.status !== "approved" || typeof ev.itemId !== "string") continue;
+          const f = frame as Partial<ApprovedRequest> & { type?: string; workspace?: string; data?: Record<string, unknown> };
+          let ev: Partial<ApprovedRequest> & { type?: string };
+          if (f.type === "work.graduated" && typeof f.data?.itemId === "string") {
+            // Typed (F7-7): an approved graduate request and a direct graduation both end here. `request.decided` for graduate is skipped for that reason.
+            ev = { itemId: f.data.itemId, kind: "graduate", status: "approved", ...(f.workspace ? { domain: f.workspace } : {}) };
+          } else if (f.type === "request.decided" && f.data?.decision === "approved" && typeof f.data.itemId === "string" && (f.data.kind === "archive" || f.data.kind === "reassign")) {
+            ev = { requestId: String(f.data.requestId), itemId: f.data.itemId, kind: f.data.kind, status: "approved", ...(f.workspace ? { domain: f.workspace } : {}) };
+          } else if (f.type === "work-graduated" && typeof f.itemId === "string") {
+            // Legacy frames, still sent until F7-11; the dedupe below drops the twin of a typed frame.
+            ev = { itemId: f.itemId, kind: "graduate", status: "approved", ...(typeof f.domain === "string" ? { domain: f.domain } : {}) };
+          } else if (f.type === "work-request-changed" && f.status === "approved" && typeof f.itemId === "string") ev = f;
+          else continue;
+          const key = ev.kind === "graduate" ? `graduate:${ev.itemId}` : `request:${ev.requestId ?? `${ev.kind}:${ev.itemId}`}`;
+          if (handled.has(key)) continue;
+          handled.add(key);
+          if (handled.size > 500) handled.delete(handled.values().next().value as string);
           try { await onApproved(ev as ApprovedRequest); } catch (e) { log(`approval ${ev.requestId ?? ev.itemId}: ${e instanceof Error ? e.message : String(e)}`); }
         }
       } catch (e) {

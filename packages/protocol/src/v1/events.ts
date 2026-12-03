@@ -23,13 +23,16 @@ const DATA = {
   "work.stage-changed": z.object({ itemId: Id, from: Id, to: Id }).strict(),
   "work.assigned": z.object({ itemId: Id, assignee: Id.nullable() }).strict(),
   "work.record-appended": z.object({ itemId: Id, entryId: Id }).strict(),
-  "work.graduation-requested": z.object({ itemId: Id }).strict(), // 08 graduation; new in F7
-  "work.graduated": z.object({ itemId: Id }).strict(),
+  // F7-7 (decision 0069): `previewId` names the stored preview the request carries (today the request id; F7-9 makes it the job id).
+  "work.graduation-requested": z.object({ itemId: Id, requestId: Id, previewId: Id }).strict(),
+  // `date` is the UTC day, `contributionIds` the den topic ids sent to the curator inbox (empty for a resumed half-finished graduation).
+  "work.graduated": z.object({ itemId: Id, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), contributionIds: z.array(Id) }).strict(),
   "work.archived": z.object({ itemId: Id }).strict(),
   "work.deleted": z.object({ itemId: Id }).strict(),
   // request
-  "request.created": z.object({ requestId: Id }).strict(),
-  "request.decided": z.object({ requestId: Id, decision: z.enum(["approved", "rejected"]) }).strict(),
+  // F7-7: `itemId` and `kind` (graduate | archive | reassign | conflict) let a consumer route without a refetch (the wolf-side graduation hook).
+  "request.created": z.object({ requestId: Id, itemId: Id, kind: Id }).strict(),
+  "request.decided": z.object({ requestId: Id, itemId: Id, kind: Id, decision: z.enum(["approved", "rejected"]) }).strict(),
   // thread. `work.bound` / `work.unbound` are gone: focus lives on the thread. itemId is null when focus is cleared.
   "thread.opened": z.object({ threadId: Id, wolf: Id }).strict(),
   "thread.focus-changed": z.object({ threadId: Id, workspace: Id, itemId: Id.nullable() }).strict(),

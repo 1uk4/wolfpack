@@ -8,12 +8,12 @@ const DATA: Record<string, unknown> = {
   "work.stage-changed": { itemId: "a", from: "ready", to: "doing" },
   "work.assigned": { itemId: "a", assignee: "wolf-a" },
   "work.record-appended": { itemId: "a", entryId: "e1" },
-  "work.graduation-requested": { itemId: "a" },
-  "work.graduated": { itemId: "a" },
+  "work.graduation-requested": { itemId: "a", requestId: "q", previewId: "p1" },
+  "work.graduated": { itemId: "a", date: "2026-12-03", contributionIds: ["t1", "t2"] },
   "work.archived": { itemId: "a" },
   "work.deleted": { itemId: "a" },
-  "request.created": { requestId: "q" },
-  "request.decided": { requestId: "q", decision: "approved" },
+  "request.created": { requestId: "q", itemId: "a", kind: "archive" },
+  "request.decided": { requestId: "q", itemId: "a", kind: "archive", decision: "approved" },
   "thread.opened": { threadId: "t", wolf: "wolf-a" },
   "thread.focus-changed": { threadId: "t", workspace: "wolfpack", itemId: "a" },
   "thread.closed": { threadId: "t" },
@@ -54,6 +54,20 @@ describe("v1 event envelope", () => {
     expect(V1EventSchema.safeParse({ ...ev("work.created"), type: "work.bound" }).success).toBe(false);
     expect(V1EventSchema.safeParse({ ...ev("work.created"), extra: 1 }).success).toBe(false);
     expect(V1EventSchema.safeParse({ ...ev("work.created"), data: { itemId: "a", revision: "r", x: 1 } }).success).toBe(false);
+  });
+});
+
+describe("work and request payloads (F7-7)", () => {
+  const ok = (type: string, data: unknown) => V1EventSchema.safeParse({ ...ev(type), data }).success;
+  it("graduation carries request and preview, graduated carries the date and contribution ids", () => {
+    expect(ok("work.graduation-requested", { itemId: "a", requestId: "q" })).toBe(false); // previewId required
+    expect(ok("work.graduated", { itemId: "a", date: "2026-12-03", contributionIds: [] })).toBe(true);
+    expect(ok("work.graduated", { itemId: "a", date: "3 Dec", contributionIds: [] })).toBe(false); // ISO day
+    expect(ok("work.graduated", { itemId: "a" })).toBe(false);
+  });
+  it("requests name their item and kind, and a decision is approved or rejected", () => {
+    expect(ok("request.created", { requestId: "q" })).toBe(false);
+    expect(ok("request.decided", { requestId: "q", itemId: "a", kind: "graduate", decision: "superseded" })).toBe(false);
   });
 });
 

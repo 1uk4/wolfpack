@@ -115,7 +115,7 @@ import { createKbSettingsStore } from "./kb-settings.js";
 import { KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
 import { createRelay, type Relay } from "./relay.js";
-import { assertIfMatch, DOMAIN_RE, ifMatchOf, listWorkItems, readWorkRecordFor, workEtag } from "./work-reads.js";
+import { assertIfMatch, DOMAIN_RE, etagOfItem, ifMatchOf, listWorkItems, readWorkRecordFor, workEtag } from "./work-reads.js";
 import { handleWorkProxy, isWorkProxyPath } from "./work-proxy.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, legacyScopeOf, requestHash } from "./work-idempotency.js";
 import { buildHubSettings } from "./settings.js";
@@ -463,6 +463,24 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const bus = createEventBus({
     bufferSize: opts.eventBufferSize,
     maxStreams: opts.maxEventStreams,
+    // F7-7 typed work events: the item's revision after the write, the stage before the first write, and the token that caused it.
+    workInfo: (ids) => {
+      const out = new Map<string, { revision: string; stage: string }>();
+      try {
+        const all = loadWorkState(roots);
+        for (const id of ids) {
+          const item = all.get(id as never);
+          if (item) out.set(id, { revision: String(etagOfItem(roots, item).revision), stage: String(item.stage) });
+        }
+      } catch (e) {
+        console.error("hubd: revision lookup for events failed:", e);
+      }
+      return out;
+    },
+    initialStages: (() => {
+      try { return new Map([...loadWorkState(roots)].map(([id, it]) => [id as string, String(it.stage)] as const)); } catch { return new Map<string, string>(); }
+    })(),
+    actorNow: () => writerActor.getStore()?.actor,
     domainOf: (ids) => {
       const out = new Map<string, string>();
       const miss = ids.filter((id) => !domainCache.has(id));
@@ -520,6 +538,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   };
   let registry: ReturnType<typeof createRegistry>;
   const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, onRecordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
+  /** The domain of a work item for the typed request events (cache first, one fold otherwise). */
+  const itemDomain = (id: string): string | undefined => {
+    const hit = domainCache.get(id);
+    if (hit) return hit;
+    try { const d = loadWorkState(roots).get(id as never)?.domain; return typeof d === "string" ? d : undefined; } catch { return undefined; }
+  };
   /** The hub files a conflict card (and tells the console) for a replayed stale write; one per idempotency scope. */
   const mismatchAnswer = { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
   /** What `fileStaleWrite` needs for a /v1/work write: a replay is an outbox resend (Wolfpack-Replay) by a worker token; a live write keeps the plain 409. */
@@ -527,7 +551,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const fileConflictCard = (wid: string, c: ConflictPayload, wolf: string) => {
     const had = approvals.list({ status: "pending" }).some((r) => r.conflict?.scope === c.scope);
     const r = approvals.fileConflict(wid, c, { wolf });
-    if (!had) bus.emit({ type: "work-request-changed", requestId: r.id, itemId: r.workId, kind: r.kind, status: "pending" });
+    if (!had) { bus.emit({ type: "work-request-changed", requestId: r.id, itemId: r.workId, kind: r.kind, status: "pending" }); bus.requestFiled(r, itemDomain(r.workId)); }
     return r;
   };
   try {
@@ -1331,7 +1355,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
               }
             });
           } finally {
-            if (filed) bus.emit({ type: "work-request-changed", requestId: filed.id, itemId: filed.workId, kind: filed.kind, status: "pending" });
+            if (filed) { bus.emit({ type: "work-request-changed", requestId: filed.id, itemId: filed.workId, kind: filed.kind, status: "pending" }); bus.requestFiled(filed, itemDomain(filed.workId)); }
           }
           return sendWork(res, out.status, out.body);
         }
@@ -1591,6 +1615,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             return approvals.create(params.id, body, { wolf: body.wolf ?? actor.id, ...(body.thread ? { thread: body.thread } : {}) });
           });
           bus.emit({ type: "work-request-changed", requestId: made.id, itemId: made.workId, kind: made.kind, status: "pending" });
+          bus.requestFiled(made, itemDomain(made.workId));
           return send(res, 201, { request: made });
         }
         case "hubGraduateDirect": {
@@ -1604,8 +1629,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const body = parseBody(DirectGraduateBodySchema, await readBody(req));
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
           const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id));
-          for (const c of closed) bus.emit({ type: "work-request-changed", requestId: c.id, itemId: c.workId, kind: c.kind, status: c.status });
+          for (const c of closed) { bus.emit({ type: "work-request-changed", requestId: c.id, itemId: c.workId, kind: c.kind, status: c.status }); bus.requestDecided(c, done.domain); }
           bus.emit({ type: "work-graduated", itemId: params.id, domain: done.domain, via: done.via });
+          bus.workGraduated({ itemId: params.id, contributionIds: body.contributions.map((c) => c.id) }, done.domain);
           return send(res, 200, done);
         }
         case "hubListApprovals": {
@@ -1638,6 +1664,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
           const done = await writeWork(actor, () => (m.name === "hubApproveApproval" ? approvals.approve(params.rid, by) : approvals.reject(params.rid, by)));
           bus.emit({ type: "work-request-changed", requestId: done.id, itemId: done.workId, kind: done.kind, status: done.status });
+          const doneDomain = itemDomain(done.workId);
+          bus.requestDecided(done, doneDomain);
+          if (done.kind === "graduate" && done.status === "approved") bus.workGraduated({ itemId: done.workId, contributionIds: (done.preview?.contributions ?? []).map((c) => c.id) }, doneDomain);
           return send(res, 200, { request: done });
         }
         default: {

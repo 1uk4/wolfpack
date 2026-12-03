@@ -131,7 +131,17 @@ export interface EventBusOptions {
   maxStreams?: number;
   /** Resolves a work item id to its domain for `work.changed` (undefined when unknown, e.g. deleted). Called once per batch. */
   domainOf?: (ids: string[]) => Map<string, string>;
+  /** F7-7: the CURRENT revision of each item, read after the write landed (typed `work.created` / `work.updated` / `work.record-appended` carry it). */
+  workInfo?: (ids: string[]) => Map<string, { revision: string; stage: string }>;
+  /** Stage of every item before the first write, so a first `work.stage-changed` after boot has a right `from`. */
+  initialStages?: Map<string, string>;
+  /** Who caused the write being announced (the request's token); the hub itself when absent. */
+  actorNow?: () => EventActor | undefined;
 }
+
+/** Ledger events that change item fields without a typed event of their own: announced as one `work.updated`. */
+const FIELD_EVENTS: ReadonlySet<string> = new Set(["work.criteria", "work.area", "work.retitled", "work.linked", "work.unlinked", "work.summarized", "work.scheduled", "work.standing", "work.moved", "work.noted"]);
+const SYSTEM_ACTOR: EventActor = { kind: "system", id: "hub" };
 
 export function createEventBus(opts: EventBusOptions = {}) {
   const boot = randomBytes(4).toString("hex");
@@ -186,6 +196,58 @@ export function createEventBus(opts: EventBusOptions = {}) {
       return undefined;
     }
   };
+  /** Item -> last known stage, to give `work.stage-changed` its `from` (the ledger line only carries `to`). */
+  const stages = new Map<string, string>(opts.initialStages ?? []);
+  /** One typed event per change in a landed batch; field-only lines collapse to one `work.updated` per item. */
+  const typedWork = (events: LedgerEvent[], domains: Map<string, string>): void => {
+    try {
+      const actor = opts.actorNow?.() ?? SYSTEM_ACTOR;
+      const ws = (e: LedgerEvent) => (typeof e.domain === "string" ? e.domain : domains.get(e.id));
+      const info = opts.workInfo?.([...new Set(events.map((e) => e.id))]) ?? new Map<string, { revision: string; stage: string }>();
+      const updated = new Set<string>();
+      for (const e of events) {
+        const d = ws(e);
+        const rev = info.get(e.id)?.revision;
+        switch (e.type) {
+          case "work.created":
+            // A create line without a stage takes the default: read from the item unless a stage line follows in the same batch.
+            const st = typeof e.stage === "string" ? e.stage : events.some((x) => x.id === e.id && x.type === "work.staged") ? undefined : info.get(e.id)?.stage;
+            if (st) stages.set(e.id, st);
+            if (rev) emitV1("work.created", { itemId: e.id, revision: rev }, actor, d);
+            break;
+          case "work.staged": {
+            const to = String(e.to);
+            if (to === "archived") { emitV1("work.archived", { itemId: e.id }, actor, d); break; }
+            const from = stages.get(e.id) ?? to;
+            stages.set(e.id, to);
+            emitV1("work.stage-changed", { itemId: e.id, from, to }, actor, d);
+            break;
+          }
+          case "work.assigned":
+            emitV1("work.assigned", { itemId: e.id, assignee: typeof e.assignee === "string" ? e.assignee : null }, actor, d);
+            break;
+          case "work.archived":
+            emitV1("work.archived", { itemId: e.id }, actor, d);
+            break;
+          case "work.deleted":
+            stages.delete(e.id);
+            emitV1("work.deleted", { itemId: e.id }, actor, d);
+            break;
+          case "work.record":
+            // A Record append writes no ledger line; the entry id is the item revision the append produced.
+            if (rev) emitV1("work.record-appended", { itemId: e.id, entryId: rev }, actor, d);
+            break;
+          default:
+            if (FIELD_EVENTS.has(e.type) && rev && !updated.has(e.id)) {
+              updated.add(e.id);
+              emitV1("work.updated", { itemId: e.id, revision: rev }, actor, d);
+            }
+        }
+      }
+    } catch (err) {
+      console.error("hubd: could not emit typed work events:", err);
+    }
+  };
   const resyncEvent = (): HubEvent => ({ type: "resync", id: seq, at: new Date().toISOString() });
 
   return {
@@ -201,6 +263,23 @@ export function createEventBus(opts: EventBusOptions = {}) {
         const d = typeof e.domain === "string" ? e.domain : domains.get(e.id);
         emit({ type: "work.changed", itemId: e.id, event: e.type, ...(d ? { domain: d } : {}) });
       }
+      typedWork(events, domains);
+    },
+    /** F7-7: a request was filed (`request.created`; a graduate request also `work.graduation-requested`). */
+    requestFiled(r: { id: string; workId: string; kind: string }, domain?: string): void {
+      const actor = opts.actorNow?.() ?? SYSTEM_ACTOR;
+      emitV1("request.created", { requestId: r.id, itemId: r.workId, kind: r.kind }, actor, domain);
+      // `previewId`: the stored preview is the request's own, so its id is the request id until F7-9 makes previews jobs.
+      if (r.kind === "graduate") emitV1("work.graduation-requested", { itemId: r.workId, requestId: r.id, previewId: r.id }, actor, domain);
+    },
+    /** F7-7: a request was approved or rejected. */
+    requestDecided(r: { id: string; workId: string; kind: string; status: string }, domain?: string): void {
+      if (r.status !== "approved" && r.status !== "rejected") return;
+      emitV1("request.decided", { requestId: r.id, itemId: r.workId, kind: r.kind, decision: r.status }, opts.actorNow?.() ?? SYSTEM_ACTOR, domain);
+    },
+    /** F7-7: the item graduated (approved request or direct). `date` is the UTC day, `contributionIds` the den topic ids sent. */
+    workGraduated(g: { itemId: string; contributionIds: string[] }, domain?: string): void {
+      emitV1("work.graduated", { itemId: g.itemId, date: new Date().toISOString().slice(0, 10), contributionIds: g.contributionIds }, opts.actorNow?.() ?? SYSTEM_ACTOR, domain);
     },
     /** The ledger diff for a write could not be taken: tell every live client to refetch (not buffered, no sequence minted). */
     broadcastResync(): void {

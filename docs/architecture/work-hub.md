@@ -28,4 +28,8 @@ F7-1 this page. F7-2 one `/v1/work` with revision, ETag and an atomic batch. F7-
 
 **F7-6 (requests, approve, reject).** Approve and reject on `/v1/work/requests/:rid` are owner-only: a wolf (worker) token is refused `request_forbidden` for assign, archive and graduate requests and the request stays pending (`hubd.approvals.test.ts`). Archiving sets the `archived` flag and appends one `work.archived` ledger event. No code change was needed; the tests pin it.
 
+**F7-7 (typed events).** The hub emits one typed v1 event per change next to the legacy frame (`work.created`, `work.updated`, `work.stage-changed`, `work.assigned`, `work.record-appended`, `work.archived`, `work.deleted`, `work.graduation-requested`, `work.graduated`, `request.created`, `request.decided`), from `events.ts` (`workAppended`, `requestFiled`, `requestDecided`, `workGraduated`). Payloads and deviations (additive until F7-11, `entryId` is the revision, `previewId` is the request id until F7-9) are in decision 0069; tests `hubd.work-events.test.ts` and `v1/events.test.ts`. wolfd's graduation hook reads the typed frames.
+
+F12 follow-up: the local work copy can now subscribe to `work.*` and `request.*` (`Last-Event-ID` resume, `resync`) instead of polling the Work API reads; the per-item etag stays `<epoch>.<revision>` and `work.created` / `work.updated` carry the revision. workerd's poller is unchanged.
+
 (Later tasks fill in below.)

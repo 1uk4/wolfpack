@@ -285,7 +285,9 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
             buf = buf.slice(i + 2);
             const data = /^data: (.*)$/m.exec(chunk);
             if (!data) continue; // comment / keepalive
-            out.push({ id: /^id: (.*)$/m.exec(chunk)?.[1], event: HubEventSchema.parse(JSON.parse(data[1])) as Frame["event"] });
+            const json = JSON.parse(data[1]!);
+            if (json && typeof json === "object" && "actor" in json) continue; // a typed v1 envelope (F7-7): this suite checks the legacy frames
+            out.push({ id: /^id: (.*)$/m.exec(chunk)?.[1], event: HubEventSchema.parse(json) as Frame["event"] });
           }
           return out;
         };

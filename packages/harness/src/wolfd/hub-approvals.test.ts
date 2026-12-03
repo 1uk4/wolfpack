@@ -79,6 +79,28 @@ describe("watchApprovals", () => {
     ]);
   });
 
+  it("hands over typed work.graduated and approved archive/reassign decisions, once even when the legacy twin follows", async () => {
+    const at = "2026-12-01T10:00:00.000Z";
+    const actor = { kind: "owner", id: "dev1" };
+    const target = await hubSending([
+      { id: "ab12cd34:1", type: "request.decided", at, workspace: "wp", actor, data: { requestId: "req-1", itemId: "work-wp-aaa", kind: "graduate", decision: "approved" } },
+      { id: "ab12cd34:2", type: "work.graduated", at, workspace: "wp", actor, data: { itemId: "work-wp-aaa", date: "2026-12-01", contributionIds: ["t1"] } },
+      { type: "work-request-changed", requestId: "req-1", itemId: "work-wp-aaa", kind: "graduate", status: "approved", domain: "wp" },
+      { id: "ab12cd34:3", type: "request.decided", at, workspace: "wp", actor, data: { requestId: "req-2", itemId: "work-wp-bbb", kind: "archive", decision: "approved" } },
+      { id: "ab12cd34:4", type: "request.decided", at, workspace: "wp", actor, data: { requestId: "req-3", itemId: "work-wp-ccc", kind: "reassign", decision: "rejected" } },
+      { id: "ab12cd34:5", type: "work.graduated", at, workspace: "wp", actor, data: { itemId: "work-wp-ddd", date: "2026-12-01", contributionIds: [] } },
+    ]);
+    const seen: ApprovedRequest[] = [];
+    stop = watchApprovals(target, (r) => void seen.push(r));
+    await vi.waitFor(() => expect(seen.length).toBe(3), { timeout: 3000 });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(seen.map((r) => [r.itemId, r.kind, r.domain])).toEqual([
+      ["work-wp-aaa", "graduate", "wp"],
+      ["work-wp-bbb", "archive", "wp"],
+      ["work-wp-ddd", "graduate", "wp"],
+    ]);
+  });
+
   it("skips v1 envelope frames (string id, typed data) and still hands over the approval after them", async () => {
     const at = "2026-12-01T10:00:00.000Z";
     const actor = { kind: "system", id: "hub" };

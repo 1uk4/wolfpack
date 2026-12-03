@@ -1,0 +1,28 @@
+# 0069: Typed `work.*` and `request.*` events; phase-based roll-up
+
+Status: accepted (work-wolfpack-yEza2Oa F7-7; section "F7-10" added by work-wolfpack-kTYhdUX)
+
+## F7-7: typed events
+
+### Context
+
+The hub bus emitted legacy frames (`work.changed`, `work-request-changed`, `work-graduated`) that were only *mapped* to v1 types for filtering; their payloads were not the F1c shapes. The console, the SDK shim and wolfd's graduation hook still read the legacy frames until F7-11.
+
+### Decision
+
+- **Additive.** The hub emits a native typed v1 event for every change, in addition to the legacy frame. A stream with no filter, or with `types: work.*`, receives both for now; the typed one has an `actor` in its envelope. Legacy frames and their mapping are removed in F7-11.
+- **Payloads** (strict, `packages/protocol/src/v1/events.ts`):
+  - `work.created` / `work.updated` `{itemId, revision}`: the revision after the write. Field-only ledger lines (criteria, area, title, links, summary, schedule, standing, move) collapse to one `work.updated` per item per batch.
+  - `work.stage-changed` `{itemId, from, to}`; the hub keeps the last stage per item (seeded at start) because the ledger line only carries `to`. Hold emits only this event; `reassign` is `work.assigned` on the wire.
+  - `work.assigned` `{itemId, assignee}`; `work.archived` / `work.deleted` `{itemId}`.
+  - `work.record-appended` `{itemId, entryId}`. A Record line has no id of its own, so `entryId` is the item revision the append produced.
+  - `work.graduation-requested` `{itemId, requestId, previewId}`: emitted when a graduate request is filed. `previewId` is the request id (the stored preview is the request's) until F7-9 turns previews into jobs and puts the job id here.
+  - `work.graduated` `{itemId, date, contributionIds}`: `date` is the UTC day, `contributionIds` the den topic ids sent. Emitted for an approved graduate request and for a direct graduate.
+  - `request.created` `{requestId, itemId, kind}` and `request.decided` `{requestId, itemId, kind, decision}` gained `itemId` and `kind` so a consumer routes without a refetch.
+- Workspace = the item's domain. Scope rows are unchanged (`wolf`: work and request groups; `machine`: neither).
+- **wolfd's graduation hook** (`harness/src/wolfd/hub-approvals.ts`) now reads typed `work.graduated` (both graduation paths) and approved `request.decided` for archive and reassign; it still accepts the legacy frames and drops the duplicate of one change by key. F7-11 removes the legacy branch.
+- The hub contract suite skips typed envelopes: it checks the legacy frames.
+
+## F7-10: roll-up, cancelled and Inbox
+
+(See the section added below when F7-10 lands.)

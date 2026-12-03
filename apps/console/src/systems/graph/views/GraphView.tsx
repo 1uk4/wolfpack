@@ -156,7 +156,7 @@ export function GraphView({ graph: rawGraph, settings, changeSettings, groups, s
 		);
 	return (
 		<div className="relative h-full w-full overflow-hidden">
-			<canvas ref={canvasRef} className="block h-full w-full touch-none" aria-label="Graph map" />
+			<canvas ref={canvasRef} className="absolute inset-0 block size-full touch-none" aria-label="Graph map" />
 			{!ready && <div className="absolute inset-0 grid place-items-center text-sm text-neutral-500">Loading the map…</div>}
 			<div className="pointer-events-none absolute bottom-3 right-3 flex items-center gap-2">
 				<button type="button" aria-label="Dependency arrows" aria-pressed={settings.depArrows} onClick={toggleArrows} className={`pointer-events-auto ${chip} ${settings.depArrows ? "text-teal-600 dark:text-teal-400" : "text-neutral-500"}`}>

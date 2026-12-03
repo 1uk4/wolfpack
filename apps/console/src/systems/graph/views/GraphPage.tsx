@@ -41,8 +41,9 @@ export function GraphPage() {
 	const commitCamera = useCallback((c: Camera) => { void prefs.commitCamera(c); }, [prefs]);
 	const open = useCallback((href: string) => { window.location.hash = href; }, []);
 
+	// The shell gives a page no definite height (main scrolls): size to the viewport minus the phone tab bar (main pads 4rem + safe-bottom); the desktop sidebar sits beside main, so a full viewport.
 	return (
-		<section className="flex h-full min-h-0 w-full flex-col overflow-hidden" aria-label="Graph">
+		<section className="flex h-[calc(var(--dvh)-4rem-var(--safe-bottom))] min-h-0 w-full flex-col overflow-hidden md:h-app" aria-label="Graph">
 			{data ? (
 				<div className="min-h-0 flex-1">
 					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onOpen={open} />

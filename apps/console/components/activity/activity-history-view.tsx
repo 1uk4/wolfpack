@@ -76,7 +76,7 @@ export function ActivityHistoryView({ state, rows, nextCursor, message, filters,
 	}
 	return (
 		<div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-4" data-testid="activity-history">
-			<div className="flex items-center justify-between gap-2">
+			<div className="flex items-center justify-between gap-2 max-md:pl-12">
 				<h1 className="text-base font-semibold">Activity</h1>
 				<button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-sm">
 					Filters

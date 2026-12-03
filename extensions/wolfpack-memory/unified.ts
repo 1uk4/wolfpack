@@ -411,7 +411,7 @@ async function stampNewEntries(ctx: HookContext, opts: { ignoreHold?: boolean } 
   const thread = threadOfConversation(ctx.wolfDen, root);
   threadCtxs.set(`${ctx.wolfDen}\0${thread}`, ctx);
   // A pending switch card holds the thread's stamps: notes sent meanwhile take the focus the answer settles (Yes: new, Stay: old).
-  if (!opts.ignoreHold && heldStamps.has(`${ctx.wolfDen}\0${thread}`)) return;
+  if (!opts.ignoreHold && isHeld(`${ctx.wolfDen}\0${thread}`)) return;
   const focus = readFocus(ctx.wolfDen, thread);
   const watermark = await readWatermark(ctx.wolfDen, ctx.conversationId);
   const committed = await reads.messagesSince(watermark ? watermark.lastEntryId : 0);
@@ -423,7 +423,17 @@ async function stampNewEntries(ctx: HookContext, opts: { ignoreHold?: boolean } 
 }
 
 /** Threads whose stamping waits for a pending switch card (key `<den>\0<thread>`); set and cleared by wolfd through MemoryActions.holdStamps. */
-const heldStamps = new Set<string>();
+const heldStamps = new Map<string, number>();
+/** A switch card nobody answers must not stall observation for ever: after this long the hold releases itself and stamps use the current focus. */
+export const HOLD_MAX_AGE_MS = 30 * 60_000;
+function isHeld(key: string): boolean {
+  const since = heldStamps.get(key);
+  if (since === undefined) return false;
+  if (Date.now() - since <= HOLD_MAX_AGE_MS) return true;
+  heldStamps.delete(key);
+  console.log(`[memory] stamp hold on ${key.split("\0")[1]} released after ${HOLD_MAX_AGE_MS / 60_000} min without an answer; stamping with the current focus`);
+  return false;
+}
 /** The last hook context seen per thread: how wolfd's stampThread / flushThread reach a thread's conversation in process. */
 const threadCtxs = new Map<string, HookContext>();
 
@@ -690,8 +700,8 @@ export default function createMemoryExtension(
       watermark = seedWatermark(await reads.messagesSince(0));
       await writeWatermark(ctx.wolfDen, ctx.conversationId, watermark);
     }
-    const stamps = sub ? new Map<string, StampedFocus | null>() : readStamps(ctx.wolfDen, await stampThread(ctx));
-    const held = !sub && heldStamps.has(`${ctx.wolfDen}\0${await stampThread(ctx)}`);
+    let stamps = sub ? new Map<string, StampedFocus | null>() : readStamps(ctx.wolfDen, await stampThread(ctx));
+    const held = !sub && isHeld(`${ctx.wolfDen}\0${await stampThread(ctx)}`);
     const stampLookup = (entryId: number) => stamps.get(stampKey(ctx.conversationId, entryId)) ?? null;
     let planned: ReturnType<typeof newObserverChunks>;
     for (let attempt = 0; !planned; attempt++) {
@@ -699,6 +709,13 @@ export default function createMemoryExtension(
       const committed = await reads.messagesSince(watermark.lastEntryId);
       planned = newObserverChunks(committed, message, watermark, attempt >= COMMIT_WAITS_MS.length, !sub && config.subagentMemory === "on", sub ? undefined : stampLookup, held ? (id) => stamps.has(stampKey(ctx.conversationId, id)) : undefined);
       if (!planned) await new Promise((r) => setTimeout(r, COMMIT_WAITS_MS[attempt]));
+    }
+    if (!sub && !held) {
+      // The reported response (and anything else that committed while we waited) was not there when the hook stamped:
+      // stamp it with the thread's current focus now, then plan again from the same committed log.
+      await stampNewEntries(ctx);
+      stamps = readStamps(ctx.wolfDen, await stampThread(ctx));
+      planned = newObserverChunks(await reads.messagesSince(watermark.lastEntryId), message, watermark, true, config.subagentMemory === "on", stampLookup) ?? planned;
     }
     // Planning may have begun (or begun and ended) while we waited for the response to commit. Whatever is pending
     // (planning, or its re-seed) means the chunks may hold planning turns; the re-seed happens on the next run.
@@ -974,7 +991,7 @@ export default function createMemoryExtension(
       if (on) {
         const ctx = threadCtxs.get(key);
         if (ctx) await stampNewEntries(ctx).catch(() => undefined); // what is written so far belongs to the old focus
-        heldStamps.add(key);
+        heldStamps.set(key, Date.now());
       } else heldStamps.delete(key);
     },
     async flushThread(threadId) {

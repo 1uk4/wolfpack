@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
 import { readStamps, threadOfConversation } from "@wolfpack/memory";
@@ -22,6 +22,7 @@ import createMemoryExtension from "./unified.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {
+  vi.restoreAllMocks();
   await tw?.stop();
   tw = undefined;
 });
@@ -51,7 +52,24 @@ function fakeObserver() {
   return { engine, prompts };
 }
 
-async function start(engine: Engine, script: string[]): Promise<TestWolf> {
+/** Make the reported reply commit late: assistant entries stay out of the reads for 80 ms after each hook starts. */
+function withLateCommit(ext: ReturnType<typeof createMemoryExtension>): ReturnType<typeof createMemoryExtension> {
+  const after = ext.hooks!.afterResponse!;
+  return {
+    ...ext,
+    hooks: {
+      ...ext.hooks,
+      afterResponse: (message, ctx) => {
+        const started = Date.now();
+        const reads = ctx.conversation!;
+        const conversation = { ...reads, messagesSince: async (n?: number) => (await reads.messagesSince(n)).filter((m) => Date.now() - started > 80 || m.message.role !== "assistant") };
+        return after(message, { ...ctx, conversation });
+      },
+    },
+  };
+}
+
+async function start(engine: Engine, script: string[], opts: { lateCommit?: boolean } = {}): Promise<TestWolf> {
   const live = mkdtempSync(join(tmpdir(), "fc-live-"));
   const work = join(live, "work");
   const srv = await startLocalWorkServer({ ledgerDir: work, token: "live-fixture" });
@@ -67,7 +85,7 @@ async function start(engine: Engine, script: string[]): Promise<TestWolf> {
       extensions: ({ config, den, env }) => [
         parkExtension,
         adaptToDurable(
-          createMemoryExtension({ ...config.memory, engine }, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env }),
+          (opts.lateCommit ? withLateCommit : (e: ReturnType<typeof createMemoryExtension>) => e)(createMemoryExtension({ ...config.memory, engine }, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env })),
           { wolfDen: den, wolfName: "testwolf" },
         ),
       ],
@@ -160,6 +178,39 @@ describe("focus consumers", () => {
     await waitFor(async () => (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8").catch(() => "")).includes(`Observation ${k}"`));
     const lines = (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8")).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { content: string; focus?: unknown });
     expect(lines.find((l) => l.content === `Observation ${k}`)?.focus).toEqual(want);
+  });
+
+  it("a switch card nobody answers releases the stamp hold after 30 minutes", async () => {
+    tw = await start(fakeObserver().engine, ["r1", "r2"]);
+    const den = tw.wolf.config.den;
+    const actions = memoryActionsFor(den)!;
+    const thread = threadOfConversation(den, 1);
+    writeFocusOfConversation(den, 1, A);
+    await tw.submit("first message");
+    await actions.holdStamps!(thread, true);
+    await tw.submit("held note");
+    await waitFor(async () => (await idsOf(den, "assistant")).length >= 2);
+    const note = (await idsOf(den, "user"))[1];
+    await actions.stampThread!(thread);
+    expect(stampOf(den, note)).toBeUndefined(); // still held
+    const real = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(real + 31 * 60_000); // the injected clock: 31 minutes later
+    await actions.stampThread!(thread);
+    expect(stampOf(den, note)).toEqual(STAMP_A);
+  });
+
+  it("the reply that commits after the hook started is observed with the thread's focus", async () => {
+    const obs = fakeObserver();
+    tw = await start(obs.engine, [`reply ${"padding words to pass the observer minimum length ".repeat(3)}`], { lateCommit: true });
+    const den = tw.wolf.config.den;
+    writeFocusOfConversation(den, 1, A);
+    await tw.submit(`first message ${"padding words to pass the observer minimum length ".repeat(3)}`);
+    await waitFor(async () => (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8").catch(() => "")).includes("Observation 1"));
+    await new Promise((r) => setTimeout(r, 500)); // any further chunk of the same run has been written
+    const lines = (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8")).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { content: string; focus?: unknown });
+    expect(lines.map((l) => l.focus)).toEqual(lines.map(() => STAMP_A));
+    const reply = (await idsOf(den, "assistant"))[0];
+    expect(stampOf(den, reply)).toEqual(STAMP_A);
   });
 
   it("closing a thread observes what is left once; a replayed close observes nothing more", async () => {

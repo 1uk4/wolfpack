@@ -131,6 +131,7 @@ export function loadWolfConfig(file: string, opts: { home?: string } = {}): Load
       librarian: v.memory.librarian === true,
       ...(v.memory.hubKb === true ? { hubKb: true } : {}),
       ...(v.memory.generalToDen === true ? { generalToDen: true } : {}),
+      ...(v.memory.observe !== undefined ? { observe: v.memory.observe } : {}),
       ...(v.memory.subagentMemory ? { subagentMemory: v.memory.subagentMemory } : {}),
       ...(v.memory.record?.mode ?? v.memory.workLog ? { workLog: (v.memory.record?.mode ?? v.memory.workLog)! } : {}),
       ...(v.memory.defaultDomain ? { defaultDomain: v.memory.defaultDomain } : {}),

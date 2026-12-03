@@ -229,6 +229,8 @@ export interface WolfConfig {
     hubKb?: boolean;
     /** General observations (owner preferences, standing rules, tooling facts) go to the den even while a task is bound. Default off. */
     generalToDen?: boolean;
+    /** The observer hook runs (wolf.yaml `memory.observe`, default true). */
+    observe?: boolean;
     /** `on`: subagents (worker, planner, investigator, reviewer, scout) record their own observations; the orchestrator's observer skips subagent traffic. Default off. */
     subagentMemory?: "on" | "off";
     /** How work observations reach their item: `fold` (default) rewrites the feature Record; `append` adds lines to the task's or feature's own log. */

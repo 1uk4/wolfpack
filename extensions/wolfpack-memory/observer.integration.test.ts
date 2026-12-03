@@ -215,6 +215,17 @@ describe("full-transcript observer", () => {
     expect(off.origin).toBeUndefined();
   });
 
+  it("memory.observe: false skips the observer: turns run, the model is never asked to classify, nothing is pooled", async () => {
+    const dev = await devRoot();
+    const stub = stubEngine();
+    tw = await startObserverWolf({ dev, engine: stub.engine, script: [reply("A_ONE")], memoryYaml: "memory:\n  observe: false\n" });
+    await tw.submit(say("USER_ONE"));
+    await quiet();
+    expect(tw.afterResponse).toHaveLength(1);
+    expect(stub.steps).toEqual([]);
+    expect(existsSync(join(dev, "den/.memory/pool/observations.jsonl"))).toBe(false);
+  });
+
   it("(b) a second turn captures only the new messages", async () => {
     const dev = await devRoot();
     const stub = stubEngine();

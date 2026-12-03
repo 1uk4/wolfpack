@@ -23,11 +23,11 @@ import { promoteTopics } from "./distill.js";
 import type { KbPort } from "./kb-port.js";
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb-core";
 import { existsSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { readTopics, readEvictedTopics, readJourney, type TopicFile } from "./session/memory.js";
 import {
   readDenJourney,
-  readDenTopics,
+  readPlacedDenTopics,
   writeDenTopic,
   bodyHash,
   readDenTopicStates,
@@ -39,6 +39,7 @@ import {
 } from "./den.js";
 import { renderDenIndex } from "./den-index.js";
 import { denTopicStates, isAbsorbed, reconcileDen } from "./den-reconcile.js";
+import { denLayout, parsePlace, placeDir, type Place } from "./layout.js";
 import { readPromoteState } from "./promote-state.js";
 
 const LEGACY_WRITE_SLACK_MS = 2 * 60 * 1000;
@@ -163,7 +164,7 @@ export async function consolidateSession(
     ? new Set(denTopicStates(den.denRoot, kbRoots, den.wolfName).filter((s) => s.status.kind === "parked" || s.status.kind === "awaiting-domain").map((s) => s.topic.id))
     : new Set<string>();
   const denOnly: TopicFile[] = only
-    ? readDenTopics(den.denRoot)
+    ? readPlacedDenTopics(den.denRoot)
         .filter((d) => only.has(d.id) && d.promotable && !sessionIds.has(d.id) && !parkedHere(d.id) && !waiting.has(d.id))
         .filter((d) => !sessionList.some((s) => s.startsWith(`${d.id}-evicted-`) && only.has(s)))
         .map((d) => ({
@@ -207,7 +208,6 @@ export async function consolidateSession(
   // No data is lost by not merging den-side: emitDelta records every body as a
   // hash-chained contribution in the librarian inbox, so the KB retains full
   // history and produces the merged canonical entry.
-  const topicsDir = join(den.denRoot, "memory", "topics");
   onProgress?.(`promoting ${sessionTopics.length} session topic(s) to den:`);
 
   let merged = 0;
@@ -228,6 +228,13 @@ export async function consolidateSession(
   const now = new Date().toISOString().replace("T", " ").slice(0, 16);
   // Existing den files by frontmatter id: the same key promote reads them by, so a renamed file is still guarded.
   const denStates = readDenTopicStates(den.denRoot);
+  const focus = denLayout(den.denRoot) === "focus";
+  // Focus layout: the stamp the consolidation put on the session topic; an existing workspace placement is never moved.
+  const placeOf = (t: { place?: string }, current?: Place): Place | undefined => {
+    if (!focus) return undefined;
+    if (current?.kind === "workspace") return current;
+    return (t.place ? parsePlace(t.place) : undefined) ?? current; // none: writeDenTopic files it (existing place, else inbox)
+  };
 
   for (const t of sessionTopics) {
     // The id names a den file and a KB key: one bad id is skipped, not fatal.
@@ -267,7 +274,8 @@ export async function consolidateSession(
     };
 
     const gate = gateDenTopic(t);
-    writeDenTopic(den.denRoot, { ...topic, ...gate }, existing ? { filePath: existing.filePath, refreshMeta: untouched || existing.body === t.body.trim() } : undefined);
+    const place = placeOf(t, existing?.place);
+    writeDenTopic(den.denRoot, { ...topic, ...gate }, existing ? { filePath: existing.filePath, refreshMeta: untouched || existing.body === t.body.trim() } : undefined, place);
     onProgress?.(`  ${change === "merge" ? "updated" : "created"}: ${t.title}`);
     if (t.body.length > TOPIC_SOFT_CAP) onProgress?.(`  topic over ${TOPIC_SOFT_CAP} chars (${t.body.length}): ${t.id} — should be split by subject`);
     if (!gate.promotable) {
@@ -304,8 +312,13 @@ export async function consolidateSession(
       onEmit: options.onEmit,
       onHold: (t, reason) => {
         const full = updatedTopics.find((x) => x.id === t.id);
-        const file = denStates.get(t.id)?.filePath; // rewrite in place: keeps hand-set fields, no second file for a renamed one
-        if (full) writeDenTopic(den.denRoot, { ...full, updated: now, promotable: false, promotableReason: reason }, file ? { filePath: file, refreshMeta: true } : undefined);
+        let file = denStates.get(t.id)?.filePath; // rewrite in place: keeps hand-set fields, no second file for a renamed one
+        const at = denStates.get(t.id);
+        // The topic was written (and possibly moved) above: its file now lives in its resolved place.
+        const placeNow = focus ? placeOf(sessionTopics.find((x) => x.id === t.id) ?? {}, at?.place) : undefined;
+        // A moved file is now at the new place's path (the stale one was removed by the write).
+        if (placeNow && placeNow.kind !== "legacy" && file && dirname(file) !== placeDir(den.denRoot, placeNow)) file = join(placeDir(den.denRoot, placeNow), `${t.id}.md`);
+        if (full) writeDenTopic(den.denRoot, { ...full, updated: now, promotable: false, promotableReason: reason }, file ? { filePath: file, refreshMeta: true } : undefined, placeNow);
       },
     });
     claimsSubmitted = stats.emitted;

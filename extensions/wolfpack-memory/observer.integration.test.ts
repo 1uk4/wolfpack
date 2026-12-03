@@ -194,6 +194,41 @@ describe("full-transcript observer", () => {
     for (const line of pool.trim().split("\n")) expect(JSON.parse(line).thread).toBe("1");
   });
 
+  it("an observation records the focus stamped on its messages, not the focus when the observer runs; unfocused talk records none", async () => {
+    const dev = await devRoot();
+    const stub = stubEngine();
+    const inner = stub.engine.call.bind(stub.engine);
+    let den = "";
+    // The user switches focus to B while the observer is classifying (after the messages were stamped under A).
+    const engine = { ...stub.engine, call: async (step: string, schema: never, args: never) => {
+      if (step === "classify") writeFocusOfConversation(den, 1, { itemId: "work-w-BBBBBBB", workspace: "wolfpack", since: "now" });
+      return (inner as Function)(step, schema, args);
+    } } as unknown as Engine;
+    tw = await startObserverWolf({ dev, engine, script: [reply("A_ONE"), reply("A_TWO")] });
+    den = tw.wolf.config.den;
+    const poolFile = join(dev, "den/.memory/pool/observations.jsonl");
+    writeFocusOfConversation(den, 1, { itemId: "work-w-AAAAAAA", workspace: "wolfpack", since: "now", featureId: "work-w-FFFFFFF" });
+    await tw.submit(say("USER_ONE"));
+    await observed(tw);
+    const first = readFileSync(poolFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(first[0].focus).toEqual({ workspace: "wolfpack", itemId: "work-w-AAAAAAA", featureId: "work-w-FFFFFFF" });
+    // Now focus B is current: the next turn is stamped B.
+    await tw.submit(say("USER_TWO"));
+    await waitFor(() => readFileSync(poolFile, "utf8").trim().split("\n").length >= 2);
+    const second = readFileSync(poolFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(second[1].focus).toEqual({ workspace: "wolfpack", itemId: "work-w-BBBBBBB" });
+  });
+
+  it("unfocused talk records no focus on its observation", async () => {
+    const dev = await devRoot();
+    tw = await startObserverWolf({ dev, engine: stubEngine().engine, script: [reply("A_ONE")] });
+    writeFocusOfConversation(tw.wolf.config.den, 1, null); // the test wolf's home starts focused on a workspace
+    await tw.submit(say("USER_ONE"));
+    await observed(tw);
+    const line = JSON.parse(readFileSync(join(dev, "den/.memory/pool/observations.jsonl"), "utf8").trim().split("\n")[0]);
+    expect(line.focus).toBeUndefined();
+  });
+
   it("a general observation in a bound main session keeps the work tag only as origin when generalToDen is on, and is fully tagged when off", async () => {
     const run = async (memoryYaml: string) => {
       const dev = await devRoot();

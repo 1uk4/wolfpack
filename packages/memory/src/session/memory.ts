@@ -32,6 +32,8 @@ export interface TopicFile {
   state?: "parked";
   /** KB entry id this topic's subject was routed to before (routing index); resolved again at promote time. */
   routingHint?: string;
+  /** Focus-layout dens: the place this topic files to when promoted (`workspace:<ws>`, `pack`, `inbox`). */
+  place?: string;
   filename: string;
 }
 
@@ -72,6 +74,7 @@ export function readTopics(root: string): TopicFile[] {
       ...(fields.keep_local === true || fields.keep_local === "true" ? { keepLocal: true } : {}),
       ...(fields.state === "parked" ? { state: "parked" as const } : {}),
       ...(fields.routing_hint ? { routingHint: String(fields.routing_hint) } : {}),
+      ...(fields.place ? { place: String(fields.place) } : {}),
       filename,
     };
   });
@@ -175,6 +178,7 @@ export function writeTopic(
     keepLocal?: boolean;
     state?: "parked";
     routingHint?: string;
+    place?: string;
   }
 ): void {
   mkdirSync(root, { recursive: true });
@@ -190,6 +194,7 @@ export function writeTopic(
     ...(topic.keepLocal ? ["keep_local: true"] : []),
     ...(topic.state ? [`state: ${topic.state}`] : []),
     ...(topic.routingHint ? [`routing_hint: ${topic.routingHint}`] : []),
+    ...(topic.place ? [`place: ${topic.place}`] : []),
     "---",
     "",
     topic.body,

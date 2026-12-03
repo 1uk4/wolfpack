@@ -88,6 +88,8 @@ export {
   readDenJourney,
   writeDenTopic,
   gateDenTopic,
+  readPlacedDenTopics,
+  readDenTopicStates,
   writeDenJourney,
   getConsolidatedSessions,
   markSessionConsolidated,
@@ -125,7 +127,7 @@ export { fillPromptTemplate } from "./config/prompts/template.js";
 
 
 // Prompt context — shared rendering for system prompt injection
-export { renderDenContext, renderRetiredContext, renderKbAccess } from "./prompt-context.js";
+export { denContextIntro, renderDenContext, renderRetiredContext, renderKbAccess } from "./prompt-context.js";
 
 // Den reconcile — archive den topics the KB has absorbed (receipt-driven)
 export {
@@ -199,6 +201,7 @@ export { scanSecrets, scanSecretsForCrawl, looksSecretForCrawl, type SecretScan 
 export { readResendSet, resendDenTopics, type ResendSet } from "./resend.js";
 
 // Thread focus (replaces the per-conversation binding files) and the per-conversation auto-ship setting
+export { stampMessage, readStamps, type StampedFocus } from "./focus-stamps.js";
 export { readFocus, writeFocus, listFocused, threadOfConversation, readFocusOfConversation, writeFocusOfConversation, writeEndedNotice, peekEndedNotice, clearEndedNotice, takeEndedNotice, readFeatureClosed, unfocusCompleted, unfocusOnGraduation, type Focus, type EndedNotice, type ClosedMarker } from "./focus-file.js";
 export { readThreadAutoShip, writeThreadAutoShip } from "./thread-settings-file.js";
 
@@ -221,6 +224,9 @@ export {
 } from "./work-pending.js";
 export { withPoolLock, type PoolLockOptions } from "./pool-lock.js";
 export { writeFileAtomic } from "./atomic-write.js";
+export { placeFor } from "./filing.js";
+export { LAYOUT_FOCUS_V1, RESERVED_DIRS, denLayout, isValidWorkspaceName, layoutMarkerPath, listPlaces, parsePlace, placeDir, placeKey, writeLayoutMarker, type DenLayout, type Place } from "./layout.js";
+export { applyMigration, planMigration, WolfLiveError, workspaceOfWorkId, type MigrationOptions, type MigrationPlan, type MigrationResult, type PlanOptions, type TopicMove } from "./migrate.js";
 export { changedSince, consolidateStatePath, indexLine, readConsolidateState, recordBlindDrop, renderExistingSection, topicHash, writeConsolidateState, type ConsolidateState, type ExistingSection, type SectionTopic } from "./existing-section.js";
 export { ACTIVE_HOURS_RETENTION_DAYS, activeHoursFile, activeHoursSince, hourKey, readActiveHours, recordOwnerMessage, seedActiveHours } from "./active-hours.js";
 export { readRoutingIndex, recordReject, recordRouting, routingHint, subjectKey, type RoutingIndex, type RoutingSubject } from "./routing-index.js";

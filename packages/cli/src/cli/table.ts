@@ -291,6 +291,8 @@ export const COMMANDS: Command[] = [
     },
   })),
 
+  { group: "memory", verb: "migrate", summary: "Local: move a wolf's den to the focus layout; topics with a work item file under that item's workspace (the wolf must be stopped: it counts as running only when its wolfd socket answers; --dry-run prints the plan)", args: [], flags: [{ name: "dry-run", type: "boolean" }], run: async ({ ctx, flags }) => { await (await import("../commands/memory-migrate.js")).memoryMigrate(ctx, flags); } },
+
   // Build tooling left the product binary (07 §5): the old names only print a hint, then exit 2.
   ...["test", "pr", "release", "preview", "stack", "sandbox"].map((group): Command => ({
     group, summary: `Moved: use "wolfpack run ${group}"`, args: legacyArgv, flags: [], passthrough: true, legacy: "hint only; the tool is in packages/devtools",

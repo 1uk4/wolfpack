@@ -84,7 +84,8 @@ Change wolf settings as a merge patch; null deletes a key (wolves.update, If-Mat
 Model calls, tokens and cost; `usage context` (session context sizes, not ledger ingest) and `usage hub [wolf]` (hub summaries, usage.stats) are the sub-reports
 
 - `--since <value>`: 7d | 30d | 24h | YYYY-MM-DD | all
-- `--by <value>`: wolf | model | billing | source | use | day
+- `--by <value>`: wolf | model | billing | source | use | day | thread
+- `--thread <value>`: only rows of this thread id (<wolf>/<kind>-<item>)
 
 ## graph
 
@@ -417,6 +418,12 @@ Promote topics to the KB
 ### `memory contribute <text>`
 
 Contribute a note to memory
+
+### `memory migrate`
+
+Local: move a wolf's den to the focus layout; topics with a work item file under that item's workspace (the wolf must be stopped: it counts as running only when its wolfd socket answers; --dry-run prints the plan)
+
+- `--dry-run`
 
 ## test
 

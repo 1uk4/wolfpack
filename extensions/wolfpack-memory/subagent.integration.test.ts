@@ -63,7 +63,7 @@ async function observed(t: TestWolf, cid: number): Promise<void> {
     return JSON.parse(readFileSync(watermarkFile(den, cid), "utf8")).lastEntryId >= msgs[msgs.length - 1].entryId;
   });
 }
-const pool = (den: string): Array<{ content: string; work?: string; feature?: string }> => {
+const pool = (den: string): Array<{ content: string; work?: string; feature?: string; focus?: unknown }> => {
   const f = join(den, ".memory", "pool", "observations.jsonl");
   return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
 };
@@ -223,6 +223,7 @@ describe("subagent memory (memory.subagentMemory on)", () => {
     const obs = childObs(den);
     expect(obs.length).toBeGreaterThan(0);
     for (const o of obs) expect(o).toMatchObject({ work: featureId });
+    for (const o of obs) expect(o.focus).toBeUndefined(); // a subagent's observations are never filed by focus
     const childCid = Number(JSON.parse(readFileSync(join(den, "wolfd", "subagents.json"), "utf8")).children[0].conversationId);
     expect(readFocusOfConversation(den, childCid)).toBeNull();
   }, 30_000);

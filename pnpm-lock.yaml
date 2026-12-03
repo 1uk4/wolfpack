@@ -479,6 +479,9 @@ importers:
       '@wolfpack/kb':
         specifier: '*'
         version: link:../kb
+      '@wolfpack/memory':
+        specifier: '*'
+        version: link:../memory
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol

@@ -39,11 +39,12 @@ import { HttpWorkRecordStore } from "@wolfpack/memory";
 import { memoryEmitter } from "./memory-events.js";
 import { crawlMode, noteToolCalls, sweepStaleMarkers } from "./crawl-mode.js";
 import { forgetCompletions, readBoundTask } from "./unified-tasks.js";
+import { resolveBindingRoot } from "./conversation-binding.js";
 import { sharedFeature, subagentReportTag } from "./observation-tag.js";
 import { durableSubagent, knownChildren, featureResolver, FINAL_ONLY_AGENTS, SUBAGENT_OBSERVE_EVERY_TURNS, SUBAGENT_OBSERVE_TOKENS, type SubagentTag } from "./subagent-tag.js";
 import { WorkClient } from "./work-client.js";
 import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, resolveAliasedEntry, type ParsedContribution, type KbRoots, type ParkedItem } from "@wolfpack/kb/librarian";
-import { dailyPassDue, markDailyPass, type PassTrigger } from "@wolfpack/memory";
+import { dailyPassDue, markDailyPass, readFocus, readStamps, stampMessage, threadOfConversation, type PassTrigger, type StampedFocus } from "@wolfpack/memory";
 import { runSessionPromotePass, wolfWorkIdentity } from "@wolfpack/harness/memory";
 import { V1ClientError } from "@wolfpack/client";
 import { ledgerFile, vectorsDir, workLedgerFile } from "@wolfpack/kb/shared";
@@ -244,13 +245,19 @@ function withoutCrawlChatter(m: ConversationMessage["message"]): ConversationMes
   return m;
 }
 
+/** An observer chunk with the one focus its entries carry (stamped at write; null: none). */
+export type ObserverChunk = { id: string; text: string; tokenCount: number; focus: StampedFocus | null };
+
 export function newObserverChunks(
   committed: ConversationMessage[],
   current: AssistantMessage,
   watermark: Watermark,
   settled: boolean,
   excludeSubagentTraffic = false,
-): { chunks: Array<{ id: string; text: string; tokenCount: number }>; next: Watermark } | undefined {
+  stampOf?: (entryId: number) => StampedFocus | null,
+  /** While a thread's stamps are held: observation stops before the first entry this says is unstamped (its watermark stays there). */
+  isStamped?: (entryId: number) => boolean,
+): { chunks: ObserverChunk[]; next: Watermark } | undefined {
   let rest = committed;
   if (watermark.tail && watermark.tailAfter !== undefined) {
     const first = rest[0];
@@ -258,12 +265,36 @@ export function newObserverChunks(
       rest = rest.slice(1);
     }
   }
-  const lastEntryId = committed.length ? committed[committed.length - 1].entryId : watermark.lastEntryId;
+  let lastEntryId = committed.length ? committed[committed.length - 1].entryId : watermark.lastEntryId;
+  let heldAt: number | undefined;
+  if (isStamped) {
+    const cut = rest.findIndex((m) => !isStamped(m.entryId));
+    if (cut >= 0) {
+      heldAt = rest[cut].entryId;
+      lastEntryId = cut > 0 ? rest[cut - 1].entryId : watermark.lastEntryId;
+      rest = rest.slice(0, cut);
+    }
+  }
   const entries: Array<{ type: string; id: string; message: ConversationMessage["message"] }> = rest.flatMap((m) => {
     const message = withoutCrawlChatter(m.message);
     return message ? [{ type: "message", id: String(m.entryId), message }] : [];
   });
-  const chunk = () => chunkSerialized(serializeBranchEntries(entries, { tools: true, excludeSubagentTraffic }));
+  // One chunk list per focus run: a chunk never spans a focus change, and carries the focus its entries were stamped
+  // with (unstamped = none). The hook's own uncommitted copy (`<n>:current`) takes the stamp of entry n.
+  const chunk = (): ObserverChunk[] => {
+    const serialized = serializeBranchEntries(entries, { tools: true, excludeSubagentTraffic });
+    const runs: Array<{ focus: StampedFocus | null; items: typeof serialized }> = [];
+    for (const e of serialized) {
+      const focus = stampOf ? stampOf(chunkEntryId(e.id)) : null;
+      const run = runs[runs.length - 1];
+      if (run && JSON.stringify(run.focus) === JSON.stringify(focus)) run.items.push(e);
+      else runs.push({ focus, items: [e] });
+    }
+    return runs.flatMap((r) => chunkSerialized(r.items).map((c) => ({ ...c, focus: r.focus })));
+  };
+
+  // Held and cut: only the stamped part is observed; the response (or anything after the cut) waits for the release.
+  if (heldAt !== undefined) return { chunks: chunk(), next: { lastEntryId } };
 
   const fp = fingerprint(current.content);
   // Any unobserved assistant entry may be the reported response: when the observer lags (a tool round runs on while
@@ -323,6 +354,7 @@ async function writeToPool(
   generalToDen = false,
   poolLock = false,
   thread?: number,
+  focus: StampedFocus | null = null,
 ): Promise<void> {
   if (observations.length === 0) return;
   const poolDir = join(wolfDen, ".memory", "pool");
@@ -337,6 +369,8 @@ async function writeToPool(
       // Stamped at observe time (as pi's orchestrator does), so consolidation never has to guess a domain.
       ...(defaultDomain ? { domain: obs.domain || defaultDomain } : {}),
       recordedAt: timestamp,
+      // The focus stamped on the source messages at write (never the focus now); absent when they carried none.
+      ...(focus ? { focus } : {}),
       // The conversation it was observed in: the promote pass groups a topic's sources by it. Not part of the observation id.
       ...(thread !== undefined ? { thread: String(thread) } : {}),
       ...(bound ? (() => {
@@ -349,6 +383,59 @@ async function writeToPool(
   if (poolLock) await withPoolLock(wolfDen, () => appendFile(poolFile, lines.join("")));
   else await appendFile(poolFile, lines.join(""));
 }
+
+// ─── Focus stamps ──────────────────────────────────────────────────────────
+
+/** Entry ids repeat across the conversations of one thread (forks), so a stamp key carries the conversation. */
+const stampKey = (conversationId: number, entryId: number) => `${conversationId}:${entryId}`;
+
+/** The thread a conversation's stamps live under: the thread of its lineage root (the one its focus is stored at). */
+async function stampThread(ctx: HookContext): Promise<string> {
+  const { root } = await resolveBindingRoot(ctx);
+  return threadOfConversation(ctx.wolfDen, root);
+}
+
+/**
+ * Stamp every committed entry past the observer watermark that has no stamp yet with the thread's CURRENT focus.
+ * The extension has no per-message hook (only afterResponse and beforeCompact), so this runs at the very top of
+ * afterResponse, outside the observer queue and before any observer call. That equals stamp-at-write: focus only
+ * changes between turns (the switch card, answered by the user), so a message written in a turn carries the focus
+ * the thread had when the next hook fires, unless the switch lands before this runs; the observer never decides.
+ * First stamp per entry wins, so repeat runs are free. Task-owned conversations (subagents) are never stamped.
+ */
+async function stampNewEntries(ctx: HookContext, opts: { ignoreHold?: boolean } = {}): Promise<void> {
+  const reads = ctx.conversation;
+  if (!reads) return;
+  const { root, readOnly } = await resolveBindingRoot(ctx);
+  if (readOnly) return;
+  const thread = threadOfConversation(ctx.wolfDen, root);
+  threadCtxs.set(`${ctx.wolfDen}\0${thread}`, ctx);
+  // A pending switch card holds the thread's stamps: notes sent meanwhile take the focus the answer settles (Yes: new, Stay: old).
+  if (!opts.ignoreHold && isHeld(`${ctx.wolfDen}\0${thread}`)) return;
+  const focus = readFocus(ctx.wolfDen, thread);
+  const watermark = await readWatermark(ctx.wolfDen, ctx.conversationId);
+  const committed = await reads.messagesSince(watermark ? watermark.lastEntryId : 0);
+  // No watermark yet: the observer starts from the current turn, so older history is never stamped.
+  const from = watermark ? watermark.lastEntryId : seedWatermark(committed).lastEntryId;
+  for (const m of committed) {
+    if (m.entryId > from) stampMessage(ctx.wolfDen, thread, stampKey(ctx.conversationId, m.entryId), focus);
+  }
+}
+
+/** Threads whose stamping waits for a pending switch card (key `<den>\0<thread>`); set and cleared by wolfd through MemoryActions.holdStamps. */
+const heldStamps = new Map<string, number>();
+/** A switch card nobody answers must not stall observation for ever: after this long the hold releases itself and stamps use the current focus. */
+export const HOLD_MAX_AGE_MS = 30 * 60_000;
+function isHeld(key: string): boolean {
+  const since = heldStamps.get(key);
+  if (since === undefined) return false;
+  if (Date.now() - since <= HOLD_MAX_AGE_MS) return true;
+  heldStamps.delete(key);
+  console.log(`[memory] stamp hold on ${key.split("\0")[1]} released after ${HOLD_MAX_AGE_MS / 60_000} min without an answer; stamping with the current focus`);
+  return false;
+}
+/** The last hook context seen per thread: how wolfd's stampThread / flushThread reach a thread's conversation in process. */
+const threadCtxs = new Map<string, HookContext>();
 
 /** The pool's raw lines (append order); [] when absent or unreadable. */
 async function readPoolLines(wolfDen: string): Promise<string[]> {
@@ -613,12 +700,22 @@ export default function createMemoryExtension(
       watermark = seedWatermark(await reads.messagesSince(0));
       await writeWatermark(ctx.wolfDen, ctx.conversationId, watermark);
     }
+    let stamps = sub ? new Map<string, StampedFocus | null>() : readStamps(ctx.wolfDen, await stampThread(ctx));
+    const held = !sub && isHeld(`${ctx.wolfDen}\0${await stampThread(ctx)}`);
+    const stampLookup = (entryId: number) => stamps.get(stampKey(ctx.conversationId, entryId)) ?? null;
     let planned: ReturnType<typeof newObserverChunks>;
     for (let attempt = 0; !planned; attempt++) {
       if (attempt === 0) await new Promise((r) => setImmediate(r));
       const committed = await reads.messagesSince(watermark.lastEntryId);
-      planned = newObserverChunks(committed, message, watermark, attempt >= COMMIT_WAITS_MS.length, !sub && config.subagentMemory === "on");
+      planned = newObserverChunks(committed, message, watermark, attempt >= COMMIT_WAITS_MS.length, !sub && config.subagentMemory === "on", sub ? undefined : stampLookup, held ? (id) => stamps.has(stampKey(ctx.conversationId, id)) : undefined);
       if (!planned) await new Promise((r) => setTimeout(r, COMMIT_WAITS_MS[attempt]));
+    }
+    if (!sub && !held) {
+      // The reported response (and anything else that committed while we waited) was not there when the hook stamped:
+      // stamp it with the thread's current focus now, then plan again from the same committed log.
+      await stampNewEntries(ctx);
+      stamps = readStamps(ctx.wolfDen, await stampThread(ctx));
+      planned = newObserverChunks(await reads.messagesSince(watermark.lastEntryId), message, watermark, true, config.subagentMemory === "on", stampLookup) ?? planned;
     }
     // Planning may have begun (or begun and ended) while we waited for the response to commit. Whatever is pending
     // (planning, or its re-seed) means the chunks may hold planning turns; the re-seed happens on the next run.
@@ -648,7 +745,7 @@ export default function createMemoryExtension(
         const tag: PoolTag | null = bound ?? (featureOnly ? { featureId: featureOnly } : null);
         // Nothing bound: an observation naming exactly one open work item is tagged with it, line by line.
         const perLine: Array<PoolTag | null> = tag || sub ? result.observations.map(() => tag) : await namedTags(result.observations);
-        await writeToPool(ctx.wolfDen, result.observations, perLine, defaultDomain, config.generalToDen === true, config.subagentMemory === "on", ctx.conversationId);
+        await writeToPool(ctx.wolfDen, result.observations, perLine, defaultDomain, config.generalToDen === true, config.subagentMemory === "on", ctx.conversationId, sub ? null : chunk.focus);
         // One event per run of equally tagged lines; a feature-only tag reports workId = the feature.
         for (let k = 0; k < result.observations.length;) {
           const t = perLine[k];
@@ -695,11 +792,11 @@ export default function createMemoryExtension(
     if (why !== "done") console.warn(`[memory] pre-compaction capture ${why === "timeout" ? `still running after ${ms}ms` : "aborted"}: compacting anyway; it finishes in the background`);
   }
 
-  function queueFlush(ctx: HookContext): Promise<void> {
+  function queueFlush(ctx: HookContext, opts: { ignoreHold?: boolean } = {}): Promise<void> {
     const prev = observing.get(ctx.conversationId) ?? Promise.resolve();
     // The flush reads everything from the committed log; no response is being reported, hence the empty `message`.
     // An empty content fingerprints as "" which newObserverChunks treats as already committed (nothing synthesized).
-    const run = prev.then(() => observeConversation({ content: [] } as unknown as AssistantMessage, ctx, { flush: true })).catch((err) => {
+    const run = prev.then(() => stampNewEntries(ctx, opts).catch(() => undefined)).then(() => observeConversation({ content: [] } as unknown as AssistantMessage, ctx, { flush: true })).catch((err) => {
       console.error("[memory] pre-compaction capture error:", err instanceof Error ? err.message : err);
     });
     observing.set(ctx.conversationId, run);
@@ -884,6 +981,25 @@ export default function createMemoryExtension(
       } catch (err) {
         console.log(`[memory] promote after approved graduation of ${featureId} failed: ${err instanceof Error ? err.message : err}`);
       }
+    },
+    async stampThread(threadId) {
+      const ctx = threadCtxs.get(`${wolfDen}\0${threadId}`);
+      if (ctx) await stampNewEntries(ctx).catch(() => undefined);
+    },
+    async holdStamps(threadId, on) {
+      const key = `${wolfDen}\0${threadId}`;
+      if (on) {
+        const ctx = threadCtxs.get(key);
+        if (ctx) await stampNewEntries(ctx).catch(() => undefined); // what is written so far belongs to the old focus
+        heldStamps.set(key, Date.now());
+      } else heldStamps.delete(key);
+    },
+    async flushThread(threadId) {
+      const key = `${wolfDen}\0${threadId}`;
+      heldStamps.delete(key);
+      const ctx = threadCtxs.get(key);
+      threadCtxs.delete(key); // the thread is closing: a later hook sets it again, a replayed close finds nothing
+      if (ctx) await queueFlush(ctx, { ignoreHold: true });
     },
     promote(popts) {
       if (promoting) return { status: "already_running", jobId: promoting };
@@ -1188,6 +1304,8 @@ export default function createMemoryExtension(
     hooks: {
       beforeCompact: (compaction, ctx) => flushBeforeCompact(ctx, compaction.signal),
       afterResponse: (message: AssistantMessage, ctx: HookContext) => {
+        // Stamp first, before the observer queue: the observer reads these stamps, never the focus at observe time.
+        const stamped = stampNewEntries(ctx).catch((e) => console.error("[memory] focus stamp failed:", e instanceof Error ? e.message : e));
         // Fire-and-forget; one observation at a time per conversation (afterResponse fires per model response, so a
         // tool round fires twice and the second must see the first's watermark).
         // Note the response's crawl tool calls NOW, before they run and before anything can classify this response.
@@ -1199,7 +1317,7 @@ export default function createMemoryExtension(
           console.error("[memory] crawl planning check failed:", e instanceof Error ? e.message : e);
         }
         const prev = observing.get(ctx.conversationId) ?? Promise.resolve();
-        const run = prev.then(() => observeConversation(message, ctx, { planning, final: !message.content.some((b) => b.type === "toolCall") })).catch((err) => {
+        const run = Promise.all([prev, stamped]).then(() => observeConversation(message, ctx, { planning, final: !message.content.some((b) => b.type === "toolCall") })).catch((err) => {
           if (swallowNoKey(err)) return;
           console.error("[memory] observation error:", err instanceof Error ? err.message : err);
         });

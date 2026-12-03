@@ -33,6 +33,12 @@ export interface MemoryActions {
   consolidate(): Promise<ConsolidationResult>;
   /** Consolidate, then move session topics to the den and on to contribution files in the inbox. Runs in the background. */
   promote(opts?: { ids?: string[] }): PromoteStart;
+  /** Stamp the thread's committed-but-unstamped entries with its current focus (wolfd calls it before a focus moves; a no-op while a switch card holds the thread). */
+  stampThread?(threadId: string): Promise<void>;
+  /** A switch card is pending (on) or answered (off): stamping waits, so notes sent meanwhile take the focus the answer settles. Turning it on first stamps what exists with the old focus. */
+  holdStamps?(threadId: string, on: boolean): Promise<void>;
+  /** The thread closed: stamp and observe everything not yet observed. Idempotent: the watermark makes a repeat a no-op. */
+  flushThread?(threadId: string): Promise<void>;
   /** A feature graduated: run the promote pass for the topics sourced from it. Optional; never throws into the graduation. */
   promoteForFeature?(featureId: string): Promise<void>;
   /** The hub approved a graduation: forget cached completion for the feature and its archived descendants, then promote for it. Never throws into wolfd. */

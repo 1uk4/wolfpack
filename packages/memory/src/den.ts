@@ -10,11 +10,14 @@
  *       JOURNEY.md       # Running history across all sessions
  *     sessions.json      # Tracks which sessions have been consolidated
  */
-import { existsSync, readFileSync, readdirSync, mkdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, readdirSync, mkdirSync, statSync, unlinkSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { parseFrontmatter, atomicWrite } from "@wolfpack/engine";
 import { assessTopic } from "@wolfpack/kb-core";
+import { denLayout, denTopicsDir, listPlaces, placeDir, placeKey, type Place } from "./layout.js";
+
+export { denTopicsDir };
 
 export interface DenTopic {
   id: string;
@@ -36,6 +39,8 @@ export interface DenTopic {
   keepLocal?: boolean;
   /** `routing_hint` (frontmatter), if any: the KB entry a den-only topic was routed to before. */
   routingHint?: string;
+  /** Focus layout only: the place whose folder holds this file. Absent in a legacy den. */
+  place?: Place;
 }
 
 export interface DenConfig {
@@ -49,16 +54,45 @@ export interface DenConfig {
  * Ensure the den memory directory structure exists.
  */
 export function ensureDenDirs(denRoot: string): void {
-  mkdirSync(join(denRoot, "memory", "topics"), { recursive: true });
+  mkdirSync(denTopicsDir(denRoot), { recursive: true });
   mkdirSync(join(denRoot, "memory", "items"), { recursive: true });
 }
 
+/** An `updated` stamp as a time: "YYYY-MM-DD HH:MM" (UTC) or a bare date (that day at 00:00); unreadable counts as the oldest. */
+function updatedMs(s: string): number {
+  const t = Date.parse(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?$/.test(s) ? `${s.replace(" ", "T")}Z` : s);
+  return Number.isNaN(t) ? -Infinity : t;
+}
+
+/** One id in two places (a crash between a move's copy and removal): the newest copy wins, else the one that is not in the inbox. */
+function preferCopy(candidate: { updated: string; place?: Place }, had: { updated: string; place?: Place } | undefined): boolean {
+  if (!had) return true;
+  const a = updatedMs(candidate.updated);
+  const b = updatedMs(had.updated);
+  return a > b || (a === b && had.place?.kind === "inbox" && candidate.place?.kind !== "inbox");
+}
+
 /**
- * Read all existing topic files from the den.
+ * Every den topic: the one reader of the den's topic files. A legacy den reads `memory/topics`; a focus den reads
+ * every place (pack, inbox, workspaces) and tags each topic with its place. Ids are unique across places.
  */
 export function readDenTopics(denRoot: string): DenTopic[] {
-  return readTopicFiles(join(denRoot, "memory", "topics")).map((f) => f.topic);
+  if (denLayout(denRoot) === "legacy") return readTopicFiles(denTopicsDir(denRoot)).map((f) => f.topic);
+  // A crash between the copy and the removal of a move can leave one id in two places: return it once, the newest copy
+  // (by `updated`), else the one that is not in the inbox.
+  const byId = new Map<string, DenTopic>();
+  for (const place of listPlaces(denRoot)) {
+    for (const f of readTopicFiles(placeDir(denRoot, place))) {
+      const topic = { ...f.topic, place };
+      const had = byId.get(topic.id);
+      if (preferCopy(topic, had)) byId.set(topic.id, topic);
+    }
+  }
+  return [...byId.values()];
 }
+
+/** Same read as readDenTopics, under the name callers of the placed read use. */
+export const readPlacedDenTopics = readDenTopics;
 
 /** A den topic that reconcile moved to memory/archive/ once the KB absorbed it. */
 export interface ArchivedDenTopic extends DenTopic {
@@ -188,10 +222,37 @@ export function writeDenTopic(
     /** The file is untouched by hand (its body hash matched): title and summary follow the new body too. */
     refreshMeta?: boolean;
   },
+  /** Focus layout: the place to file the topic in (folder and `place:` frontmatter). A copy of the id in another place is removed after the write. */
+  place?: Place,
 ): void {
   ensureDenDirs(denRoot);
   const existingPath = existing?.filePath;
-  const filePath = existingPath ?? join(denRoot, "memory", "topics", `${topic.id}.md`);
+  // The one default for a focus den: no place given means the existing file's place, else the inbox (never the invisible legacy folder).
+  const given = place ?? (denLayout(denRoot) === "focus"
+    ? listPlaces(denRoot).find((p) => existingPath !== undefined && placeDir(denRoot, p) === dirname(existingPath)) ?? ({ kind: "inbox" } as Place)
+    : undefined);
+  const placed = given && given.kind !== "legacy" ? given : undefined;
+  const targetDir = placed ? placeDir(denRoot, placed) : undefined;
+  if (targetDir) mkdirSync(targetDir, { recursive: true });
+  const filePath = targetDir
+    ? existingPath && dirname(existingPath) === targetDir ? existingPath : join(targetDir, `${topic.id}.md`)
+    : existingPath ?? join(denTopicsDir(denRoot), `${topic.id}.md`);
+  writeTopicFile(topic, existingPath, existing?.refreshMeta, filePath, placed);
+  if (!placed) return;
+  // Never filed twice: only now that the new copy is written, drop the old one(s).
+  const stale = new Set<string>(existingPath ? [existingPath] : []);
+  for (const p of listPlaces(denRoot)) stale.add(join(placeDir(denRoot, p), `${topic.id}.md`));
+  for (const f of stale) if (f !== filePath && existsSync(f)) unlinkSync(f);
+}
+
+function writeTopicFile(
+  topic: Parameters<typeof writeDenTopic>[1],
+  existingPath: string | undefined,
+  refreshMeta: boolean | undefined,
+  filePath: string,
+  placed: Place | undefined,
+): void {
+  const existing = { refreshMeta };
 
   // Updating an existing file: keep its frontmatter (hand-set title, summary, promotable, related, work, feature, ...)
   // and refresh only what the new body drives: updated, session_hash, and promotable when the gate holds the topic.
@@ -205,6 +266,7 @@ export function writeDenTopic(
       }
       if (topic.sessionHash) set.session_hash = topic.sessionHash;
       if (topic.domain) set.domain = topic.domain;
+      if (placed) set.place = placeKey(placed);
       const kept = m[1].split("\n");
       // A hold the gate set carries a promotable_reason; a hand-set flag has none. Once the gate passes, drop only the former.
       const gateHeld = kept.some((l) => /^promotable_reason:/.test(l));
@@ -238,6 +300,7 @@ export function writeDenTopic(
     `summary: ${topic.summary}`,
     `updated: ${topic.updated}`,
     ...(topic.domain ? [`domain: ${topic.domain}`] : []),
+    ...(placed ? [`place: ${placeKey(placed)}`] : []),
     ...(topic.sessionHash ? [`session_hash: ${topic.sessionHash}`] : []),
     ...(topic.promotable === false
       ? ["promotable: false", `promotable_reason: ${(topic.promotableReason ?? "").replace(/\s+/g, " ").trim()}`]
@@ -271,13 +334,20 @@ export interface DenTopicState {
   /** The `updated` frontmatter stamp (UTC, "YYYY-MM-DD HH:MM"). */
   updated: string;
   mtimeMs: number;
+  /** Focus layout only: the place the file lives in. */
+  place?: Place;
 }
 
-/** Every den topic file's state, keyed by the frontmatter id (the key readDenTopics uses), not the file name. */
+/** Every den topic file's state, keyed by the frontmatter id (the key readDenTopics uses), not the file name. A focus den reads every place. */
 export function readDenTopicStates(denRoot: string): Map<string, DenTopicState> {
   const out = new Map<string, DenTopicState>();
-  for (const { topic, fields, mtimeMs } of readTopicFiles(join(denRoot, "memory", "topics"))) {
+  const dirs: Array<{ dir: string; place?: Place }> = denLayout(denRoot) === "focus"
+    ? listPlaces(denRoot).map((place) => ({ dir: placeDir(denRoot, place), place }))
+    : [{ dir: denTopicsDir(denRoot) }];
+  for (const { topic, fields, mtimeMs, place } of dirs.flatMap((d) => readTopicFiles(d.dir).map((f) => ({ ...f, place: d.place })))) {
+    if (!preferCopy({ updated: topic.updated, place }, out.get(topic.id))) continue;
     out.set(topic.id, {
+      ...(place ? { place } : {}),
       sessionHash: fields.session_hash ? String(fields.session_hash) : null,
       body: topic.body,
       filePath: topic.filePath,

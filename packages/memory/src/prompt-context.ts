@@ -3,10 +3,21 @@
  * into the system prompt. Used by both Pi-CLI and Pi-durable extensions.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
+import { denTopicsDir } from "./den.js";
+import { denLayout } from "./layout.js";
 import type { KbRoots } from "@wolfpack/kb-core";
 import { readPromoteState } from "./promote-state.js";
 import { denTopicStates, describeStatus, type DenTopicState, type DenTopicStatus } from "./den-reconcile.js";
+
+/**
+ * The first line of the den topics section. A legacy den names its one folder; a focus den names its three places
+ * (a folder per workspace, pack, inbox), with the topic lines carrying their paths from the den root.
+ */
+export function denContextIntro(wolfName: string, count: number | string, den: string, focus: boolean): string {
+  const where = focus ? `${den}/ (<workspace>/topics/, pack/topics/, inbox/)` : `${denTopicsDir(den)}/`;
+  return `Wolf ${wolfName}'s den topics not yet in the shared KB (${count}), in ${where}:`;
+}
 
 /**
  * Render den topics context for system prompt injection.
@@ -27,12 +38,12 @@ export function renderDenContext(
     );
     if (pending.length === 0) return null;
 
-    const topicsDir = join(wolfDen, "memory", "topics");
+    const focus = denLayout(wolfDen) === "focus";
     return [
-      `Wolf ${wolfName}'s den topics not yet in the shared KB (${pending.length}), in ${topicsDir}/:`,
+      denContextIntro(wolfName, pending.length, wolfDen, focus),
       ...pending.map(
         ({ topic, status }) =>
-          `- ${basename(topic.filePath)} [${describeStatus(status)}] -- ${topic.summary || "(no summary)"}`,
+          `- ${focus ? relative(wolfDen, topic.filePath) : basename(topic.filePath)} [${describeStatus(status)}] -- ${topic.summary || "(no summary)"}`,
       ),
       "Read a topic file when you need its details. Everything else lives in the KB.",
     ].join("\n");

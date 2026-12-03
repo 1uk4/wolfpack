@@ -19,6 +19,8 @@ export interface Observation {
   feature?: string;
   /** Set instead of work/feature on a general observation (memory.generalToDen): it goes to the den, and this keeps the bound ids for tracing. Nothing routes on it. */
   origin?: { work?: string; feature?: string };
+  /** The focus stamped on the source message when it was written (F9c). Missing = unfocused: the observation files to the inbox. Not part of the observation id. */
+  focus?: { workspace: string; itemId?: string; featureId?: string };
 }
 
 /**

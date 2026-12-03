@@ -1,6 +1,6 @@
 /**
  * Static console hosting at `/` (F16-9, decision 0064). Off unless `staticDir` is set (hubd env HUBD_STATIC_DIR).
- * Serves a static export: files by path, `index.html` for a directory, and `index.html` for any other extension-less GET (the console uses hash
+ * Serves a static export: files by path, `index.html` for a directory, and `index.html` for an extension-less GET that is a navigation (`Accept` has text/html; other misses are 404) (the console uses hash
  * routes; the fallback only keeps deep links and reloads working). Never lists a directory, never leaves the root (decoded `..`, backslash, NUL and
  * symlinks that point outside are all 404). The framing headers live here now that the console server is gone.
  */
@@ -17,10 +17,13 @@ const TYPES: Record<string, string> = {
 
 /** The same framing headers the Next config set; `nosniff` added now that the host owns content types. */
 export const STATIC_HEADERS: Readonly<Record<string, string>> = {
-  "Content-Security-Policy": "frame-ancestors 'none'",
+  "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
   "X-Frame-Options": "DENY",
   "X-Content-Type-Options": "nosniff",
 };
+
+/** Files a browser must revalidate on every load, so a service worker or manifest update never lags the max-age. */
+const NO_CACHE_NAMES = new Set(["/sw.js", "/sw-rules.js", "/manifest.webmanifest"]);
 
 export interface StaticHost {
   /** Writes the response (file, fallback or 404) and returns true. The caller only offers it GET/HEAD paths no route owns. */
@@ -62,7 +65,8 @@ export function createStaticHost(dir: string): StaticHost {
         return true;
       }
       let file = resolveFile(rel);
-      if (file === undefined && !(rel.split("/").pop() ?? "").includes(".")) file = path.join(root, "index.html"); // SPA fallback
+      const navigation = String(req.headers.accept ?? "").includes("text/html");
+      if (file === undefined && navigation && !(rel.split("/").pop() ?? "").includes(".")) file = path.join(root, "index.html"); // SPA fallback
       if (file === undefined) {
         notFound(res);
         return true;
@@ -72,7 +76,7 @@ export function createStaticHost(dir: string): StaticHost {
         ...STATIC_HEADERS,
         "Content-Type": TYPES[ext] ?? "application/octet-stream",
         "Content-Length": statSync(file).size,
-        "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=300",
+        "Cache-Control": ext === ".html" || NO_CACHE_NAMES.has(rel) ? "no-cache" : "public, max-age=300",
       });
       if (req.method === "HEAD") res.end();
       else createReadStream(file).on("error", () => res.destroy()).pipe(res);

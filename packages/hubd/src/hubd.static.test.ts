@@ -32,7 +32,7 @@ describe("static console hosting", () => {
     const r = await fetch(`${hub.url}/`);
     expect(r.status).toBe(200);
     expect(r.headers.get("content-type")).toBe("text/html; charset=utf-8");
-    expect(r.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+    expect(r.headers.get("content-security-policy")).toBe("frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'");
     expect(r.headers.get("x-frame-options")).toBe("DENY");
     expect(r.headers.get("x-content-type-options")).toBe("nosniff");
     expect(await r.text()).toBe("<html>inner root</html>");
@@ -45,14 +45,30 @@ describe("static console hosting", () => {
     const js = await fetch(`${hub.url}/assets/app.js`);
     expect(js.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
     expect(await js.text()).toBe("console.log(1)");
-    expect(await (await fetch(`${hub.url}/work/ranger`)).text()).toBe("<html>inner root</html>"); // SPA fallback
+    const nav = { headers: { accept: "text/html,application/xhtml+xml" } };
+    expect(await (await fetch(`${hub.url}/work/ranger`, nav)).text()).toBe("<html>inner root</html>"); // SPA fallback
     expect((await fetch(`${hub.url}/assets/missing.js`)).status).toBe(404);
-    expect((await fetch(`${hub.url}/assets/`)).status).toBe(200); // a directory never lists: it falls back to the shell
-    expect(await (await fetch(`${hub.url}/assets/`)).text()).toBe("<html>inner root</html>");
+    expect((await fetch(`${hub.url}/assets/`, nav)).status).toBe(200); // a directory never lists: it falls back to the shell
+    expect(await (await fetch(`${hub.url}/assets/`, nav)).text()).toBe("<html>inner root</html>");
     for (const p of ["/%2e%2e/secret.txt", "/assets/%2e%2e/%2e%2e/secret.txt", "/..%2fsecret.txt", "/assets/..%5csecret.txt"]) {
       const t = await fetch(`${hub.url}${p}`);
       expect(await t.text()).not.toContain("outside");
     }
+  });
+
+  it("falls back to the shell only for navigations; script requests for unknown paths get 404", async () => {
+    hub = await createHubServer({ dataDir: dir, port: 0, staticDir: join(site, "root") });
+    expect((await fetch(`${hub.url}/direct/x`)).status).toBe(404);
+    expect((await fetch(`${hub.url}/healthz2`, { headers: { accept: "application/json" } })).status).toBe(404);
+    expect((await fetch(`${hub.url}/healthz2`, { headers: { accept: "text/html" } })).status).toBe(200);
+    expect((await fetch(`${hub.url}/`)).status).toBe(200);
+  });
+
+  it("sends no-cache for html, the service worker files and the manifest, and max-age for other assets", async () => {
+    for (const f of ["sw.js", "sw-rules.js", "manifest.webmanifest", "app.js"]) writeFileSync(join(site, "root", f), "x");
+    hub = await createHubServer({ dataDir: dir, port: 0, staticDir: join(site, "root") });
+    for (const f of ["", "sw.js", "sw-rules.js", "manifest.webmanifest"]) expect((await fetch(`${hub.url}/${f}`)).headers.get("cache-control")).toBe("no-cache");
+    expect((await fetch(`${hub.url}/app.js`)).headers.get("cache-control")).toBe("public, max-age=300");
   });
 
   it("leaves /v1 behind its token while hosting is on", async () => {

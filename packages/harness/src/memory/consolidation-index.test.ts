@@ -109,21 +109,60 @@ describe("consolidation sends changed topics in full and the rest as index lines
     pool(6);
     const m = (id: string): Action => ({ sessionTopicId: id, action: "merge", reasoning: "r", result: { id, title: id.toUpperCase(), summary: "s", body: `rewritten ${id}` } });
     await run(scripted([[m("alpha")], [m("alpha"), m("beta")]]).engine);
-    expect(readTopics(topicsRoot).find((t) => t.id === "alpha")!.body).toBe("rewritten alpha");
+    // the blind drop keeps the whole batch: not even the non-blind alpha write lands
+    expect(readTopics(topicsRoot).find((t) => t.id === "alpha")!.body).toBe("alpha original body");
     expect(readTopics(topicsRoot).find((t) => t.id === "beta")!.body).toBe("beta body");
   });
 
-  it("observations whose write was dropped as blind stay in the pool; a clean run settles them", async () => {
-    topic("alpha", "About alpha", "alpha original body");
-    topic("beta", "About beta", "beta body");
-    pool(6);
-    await run(scripted([[]]).engine);
-    pool(6);
+  describe("a blind drop is all-or-nothing and bounded", () => {
     const m = (id: string, body: string): Action => ({ sessionTopicId: id, action: "merge", reasoning: "r", result: { id, title: id.toUpperCase(), summary: "s", body } });
-    await run(scripted([[m("alpha", "blind")], [m("alpha", "alpha + fact"), m("beta", "blind beta")]]).engine);
-    expect((await readPool(den)).length).toBe(6);
-    await run(scripted([[m("alpha", "a")], [m("alpha", "alpha + fact 2")]]).engine);
-    expect((await readPool(den)).length).toBe(0);
+    const blindState = async () => {
+      topic("alpha", "About alpha", "alpha original body");
+      topic("beta", "About beta", "beta body");
+      topic("delta", "About delta", "delta body");
+      pool(6);
+      await run(scripted([[]]).engine); // marker written
+      pool(6);
+    };
+    const bodyOf = (id: string) => readTopics(topicsRoot).find((t) => t.id === id)!.body;
+
+    it("the first blind drop writes no action and keeps the batch", async () => {
+      await blindState();
+      await run(scripted([[m("alpha", "x")], [m("alpha", "x"), m("beta", "blind beta")]]).engine);
+      expect(bodyOf("alpha")).toBe("alpha original body");
+      expect(bodyOf("beta")).toBe("beta body");
+      expect((await readPool(den)).length).toBe(6);
+    });
+
+    it("the retry sends the topic the model aimed at in full", async () => {
+      await blindState();
+      await run(scripted([[m("alpha", "x")], [m("beta", "blind beta")]]).engine);
+      const { engine, prompts } = scripted([[]]);
+      await run(engine);
+      expect(prompts[0]).toContain("beta body");
+      expect(prompts[0]).not.toContain("alpha original body");
+    });
+
+    it("a second consecutive blind drop applies the non-blind actions and drains the pool", async () => {
+      await blindState();
+      await run(scripted([[m("alpha", "x")], [m("beta", "blind beta")]]).engine);
+      // retry: beta is sent in full; the model aims at index-only alpha, and the rerun is blind again on delta
+      const create: Action = { sessionTopicId: "gamma", action: "create", reasoning: "r", result: { id: "gamma", title: "GAMMA", summary: "s", body: "gamma body" } };
+      await run(scripted([[m("alpha", "a")], [create, m("delta", "blind delta")]]).engine);
+      expect(bodyOf("gamma")).toBe("gamma body");
+      expect(bodyOf("delta")).toBe("delta body");
+      expect((await readPool(den)).length).toBe(0);
+    });
+
+    it("a clean run resets the count, so the next blind drop is a first one again", async () => {
+      await blindState();
+      await run(scripted([[m("alpha", "x")], [m("beta", "blind beta")]]).engine); // count 1
+      await run(scripted([[]]).engine); // clean: drains and resets
+      expect((await readPool(den)).length).toBe(0);
+      pool(6);
+      await run(scripted([[m("alpha", "x")], [m("beta", "blind beta")]]).engine);
+      expect((await readPool(den)).length).toBe(6);
+    });
   });
 
   it("one session's marker never hides topics from another session or from legacy mode", async () => {

@@ -62,6 +62,8 @@ import {
   withPoolLock as withPoolFileLock,
   writeFileAtomic,
   writeConsolidateState,
+  readConsolidateState,
+  recordBlindDrop,
   observationIds,
   shouldFlushWorkLog,
   type ArchiveItem,
@@ -774,6 +776,9 @@ async function callWithMergeSafety(
   return { ...result, blindDropped: blind, actions: result.actions.filter((a) => a.action === "skip" || ![a.result?.id, a.mergeTargetId ?? undefined].some((id) => !!id && blind.includes(id))) };
 }
 
+/** Consecutive blind drops after which the non-blind writes are applied and the batch is archived. */
+const MAX_BLIND_DROPS = 2;
+
 /** Pi's session consolidation (orchestrator.consolidatePool) over durable pool observations. */
 async function consolidateToSessionTopics(
   config: ConsolidationConfig & { sessionTopics: SessionTopicsLocation },
@@ -787,12 +792,26 @@ async function consolidateToSessionTopics(
   const root = join(config.sessionTopics.memoryRoot, config.sessionTopics.sessionId);
   // No count-based eviction before the call: the model sees every topic (changed ones in full, the rest as index lines). The 180 KB cap is enforced after the run.
   const existing = readTopics(root);
+  // A previous blind drop in this scope: the topics the model aimed at go in full this time so it can merge legitimately.
+  const scope = markerScope(config.sessionTopics);
+  const prior = readConsolidateState(config.wolfDen, scope);
+  const priorDrops = prior?.blindDrops ?? 0;
+  const aimedBefore = prior?.aimed ?? [];
   const build = (forceFull?: ReadonlySet<string>) =>
-    buildConsolidationPrompt({ wolfDen: config.wolfDen, sessionTopics: config.sessionTopics, observations, domainCtx, ...(config.wolfHome ? { wolfHome: config.wolfHome } : {}), ...(forceFull ? { forceFull } : {}) });
+    buildConsolidationPrompt({ wolfDen: config.wolfDen, sessionTopics: config.sessionTopics, observations, domainCtx, ...(config.wolfHome ? { wolfHome: config.wolfHome } : {}), forceFull: new Set([...aimedBefore, ...(forceFull ?? [])]) });
   const system = build().system;
 
   onProgress?.("Running LLM consolidation into session topics...");
   const result = await callWithMergeSafety(engine, build, onProgress);
+  if (result.blindDropped.length > 0) {
+    if (priorDrops + 1 < MAX_BLIND_DROPS) {
+      // All or nothing: write none of the actions and keep the batch, so nothing is folded twice.
+      await recordBlindDrop(config.wolfDen, scope, priorDrops + 1, result.blindDropped);
+      onProgress?.(`  blind drop ${priorDrops + 1}: nothing written, the batch stays in the pool`);
+      return { created: 0, merged: 0, skipped: 0, blindDropped: result.blindDropped.length };
+    }
+    onProgress?.(`  blind drop again (${result.blindDropped.join(", ")}): applying the other writes and draining the batch`);
+  }
 
   const now = new Date().toISOString().replace("T", " ").slice(0, 16);
   // As pi: a dropped topic domain falls back to the batch's domain when the batch has exactly one.
@@ -873,7 +892,7 @@ async function consolidateToSessionTopics(
   renderIndex(root);
   await writeConsolidateState(config.wolfDen, readTopics(root), markerScope(config.sessionTopics));
   onProgress?.(`Done: ${created} session topic(s) created, ${merged} updated, ${skipped} skipped`);
-  return { created, merged, skipped, blindDropped: result.blindDropped.length };
+  return { created, merged, skipped, blindDropped: 0 };
 }
 
 export interface PromoteSessionConfig {

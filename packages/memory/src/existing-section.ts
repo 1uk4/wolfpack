@@ -51,6 +51,10 @@ export function renderExistingSection(topics: readonly SectionTopic[], changed: 
 export interface ConsolidateState {
   at: string;
   hashes: Record<string, string>;
+  /** Consecutive runs whose batch was kept because a write aimed at a topic the model never saw in full. Absent = 0. */
+  blindDrops?: number;
+  /** The topics those writes aimed at: the next run sends them in full. */
+  aimed?: string[];
 }
 
 /** The marker file: one ConsolidateState per scope ("den" for the legacy pool to den path, "session:<id>" for a session's topics). */
@@ -113,6 +117,19 @@ export async function writeConsolidateState(den: string, topics: readonly (Secti
   const hashes: Record<string, string> = {};
   for (const t of topics) hashes[t.id] = topicHash(t);
   const file: ConsolidateFile = { scopes: { ...(readFileState(den)?.scopes ?? {}), [scope]: { at: now.toISOString(), hashes } } };
+  await writeFileAtomic(consolidateStatePath(den), `${JSON.stringify(file, null, 2)}\n`);
+}
+
+/**
+ * Record a blind drop in one scope's marker: the count of consecutive drops and the topic ids the model aimed at.
+ * The hashes stay, so the next run's changed set is unchanged. No marker for the scope = nothing to record (every
+ * topic went in full, so no write could be blind). A successful writeConsolidateState resets both fields.
+ */
+export async function recordBlindDrop(den: string, scope: string, blindDrops: number, aimed: readonly string[]): Promise<void> {
+  const file = readFileState(den);
+  const st = file?.scopes[scope];
+  if (!file || !st) return;
+  file.scopes[scope] = { ...st, blindDrops, aimed: [...aimed] };
   await writeFileAtomic(consolidateStatePath(den), `${JSON.stringify(file, null, 2)}\n`);
 }
 

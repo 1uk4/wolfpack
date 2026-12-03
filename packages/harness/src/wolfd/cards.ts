@@ -78,6 +78,8 @@ export function sourceOf(card: Card, thread: { kind: string; agent?: string; tit
 export class CardTracker {
   /** Raised, unanswered cards in raise order. */
   private readonly raised = new Map<string, { card: Card; raisedAt: string }>();
+  /** Cards wolfd raised itself (see `raiseExternal`). */
+  private readonly external = new Map<string, { card: Card; raisedAt: string }>();
   private readonly held = new Map<string, Held>();
   /** Calls whose answer is being submitted: no longer answerable. */
   private readonly claimed = new Set<string>();
@@ -208,11 +210,41 @@ export class CardTracker {
 
   /** Cards waiting for the operator, oldest first; a held one carries its answer. */
   pending(): PendingCard[] {
-    return this.raisedCards().filter((p) => !this.claimed.has(p.callId));
+    return this.transcriptCards().filter((p) => !this.claimed.has(p.callId));
+  }
+
+  /** `pending` plus the cards wolfd raised itself: what the owner sees and what makes the thread "needs you". */
+  pendingAll(): PendingCard[] {
+    return [...this.pending(), ...this.externalCards()];
+  }
+
+  /**
+   * A card wolfd raises itself (the focus classifier's switch and scope cards): no tool call carries it, so it lives apart
+   * from the transcript cards. It is pending and listed like any card, but a plain submit does not supersede it and it
+   * takes no part in the turn-completion rule; the server answers it (`closeExternal`).
+   */
+  raiseExternal(callId: string, card: Card): void {
+    this.external.set(callId, { card, raisedAt: new Date().toISOString() });
+  }
+
+  isExternal(callId: string): boolean {
+    return this.external.has(callId);
+  }
+
+  closeExternal(callId: string): void {
+    this.external.delete(callId);
+  }
+
+  private externalCards(): PendingCard[] {
+    return [...this.external].map(([callId, r]) => ({ callId, threadId: this.threadId, card: r.card, raisedAt: r.raisedAt, ...(this.sourceFor ? { source: this.sourceFor(r.card) } : {}) }));
   }
 
   /** Every raised, not yet settled card, claimed ones included (an answer being submitted is still not settled). */
   raisedCards(): PendingCard[] {
+    return [...this.transcriptCards(), ...this.externalCards()];
+  }
+
+  private transcriptCards(): PendingCard[] {
     return [...this.raised].map(([callId, r]) => {
       const held = this.held.get(callId);
       return {

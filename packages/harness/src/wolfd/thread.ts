@@ -12,6 +12,7 @@ import {
   SSE_DONE,
   type Actor,
   type AttachmentRef,
+  type Card,
   type CardAnswers,
   type CardClosed,
   type InFlightPartial,
@@ -686,12 +687,12 @@ export class ThreadRuntime {
   status(): ThreadStatus {
     // While an answer is submitted the thread is busy (needs-you never blips through idle); the dot and the
     // list/baseline agree because both read pending().
-    return this.running || this.answering > 0 ? "busy" : !this.isChild && (this.cards.pending().length > 0 || this.descendantCards().length > 0) ? "needs-you" : "idle";
+    return this.running || this.answering > 0 ? "busy" : !this.isChild && (this.cards.pendingAll().length > 0 || this.descendantCards().length > 0) ? "needs-you" : "idle";
   }
 
   /** Pending cards of every thread below this one. */
   private descendantCards(): PendingCard[] {
-    return (this.host.descendantsOf?.(this.summary.id) ?? []).flatMap((d) => d.cards.pending());
+    return (this.host.descendantsOf?.(this.summary.id) ?? []).flatMap((d) => d.cards.pendingAll());
   }
 
   /** `turnStartedAt`: the running turn's start, or the start of the card answer that is about to begin one. */
@@ -1069,6 +1070,24 @@ export class ThreadRuntime {
     const answers = dropHiddenAnswers(pending.card, rawAnswers);
     // Synchronous from here to the claim: a concurrent answer for the same call finds it claimed (404).
     return this.resolveCard(callId, this.cards.answer(callId, answers));
+  }
+
+  /** A card wolfd raises itself (the focus classifier): announced like any card, answered by the server, never sent to the agent. */
+  raiseClassifierCard(callId: string, card: Card): void {
+    this.cards.raiseExternal(callId, card);
+    this.syncCards();
+    this.notify();
+  }
+
+  isClassifierCard(callId: string): boolean {
+    return this.cards.isExternal(callId);
+  }
+
+  /** The classifier card was answered or skipped: it closes. */
+  closeClassifierCard(callId: string, closed: "answered" | "skipped"): void {
+    this.cards.closeExternal(callId);
+    this.syncCards(new Map([[callId, closed]]));
+    this.notify();
   }
 
   /** Skip a pending card: the agent is told, and a skip counts as the card's resolution among its siblings. */

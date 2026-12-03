@@ -68,6 +68,7 @@ import { readPool } from "../memory/consolidation.js";
 import { workHub } from "./work-hub.js";
 import { pooledKeys, fetchWorkItem, fetchWorkSources, isTopicId, isWorkId, memoryState, readBound, readMemoryNode, readMemoryObservations, readMemoryStatus, readMemoryTree, readMemoryTopic, readSessionTopics, setTopicKeepLocal, readWorkList, readWorkRecord, type MemoryReadConfig } from "./memory-read.js";
 import { focusThread } from "./focus.js";
+import { FocusClassifier, type ClassifierModelRequest } from "./classifier.js";
 import { prepareSocketPath } from "./socket.js";
 import type { AskBridge } from "../extensions/ask.js";
 import { diagramPath } from "../diagrams.js";
@@ -77,7 +78,8 @@ import { WolfSettingsStore, SettingsError } from "./wolf-settings.js";
 import { patchMemorySettings, readMemorySettingsView } from "./memory-settings.js";
 import { buildMemoryPlan } from "./memory-plan.js";
 import { DEFAULT_CONSOLIDATION, type ModelTable } from "@wolfpack/engine";
-import { PutWolfSettingsBodySchema, RevealBodySchema, PRESENCE_MAX_THREADS, type PresenceFocus, type PresenceThread } from "@wolfpack/protocol";
+import { PutWolfSettingsBodySchema, RevealBodySchema, PRESENCE_MAX_THREADS, type CardAnswers, type PresenceFocus, type PresenceThread, type SubmitAck } from "@wolfpack/protocol";
+import { dropHiddenAnswers, validateAnswers } from "./cards.js";
 import { postStartRejectionCount } from "../crash-guard.js";
 import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/protocol/health-lag";
 import { HttpError } from "./http-error.js";
@@ -180,6 +182,8 @@ export interface WolfServerOptions {
   tierProviders?: Partial<Record<ThreadTier, string>>;
   /** Called with faults the pump cannot surface over HTTP. */
   onError?: (error: unknown) => void;
+  /** One fast-model completion for the focus classifier (classifier.ts). Unset: the classifier raises no cards. */
+  classifierModel?: (req: ClassifierModelRequest) => Promise<string>;
   /** Called after every finished turn on any thread (wolfd uses it to feed the usage ledger). Must not throw. */
   onTurnEnd?: (conversationId: string) => void;
 }
@@ -216,6 +220,10 @@ export class WolfServer {
 
   /** Every thread this wolf serves, home first. */
   private readonly threads = new Map<string, ThreadRuntime>();
+  /** The focus classifier (needs a den) and the call id of the card it has pending on each thread. */
+  private classifier: FocusClassifier | undefined;
+  private readonly classifierCalls = new Map<string, string>();
+  private classifierSeq = 0;
   private readonly homeId: string;
   private readonly opening = new Map<string, Promise<{ summary: AnyThreadSummary; created: boolean }>>();
   private homeCreated = false;
@@ -391,6 +399,7 @@ export class WolfServer {
         },
       };
     }
+    if (opts.den) this.classifier = this.buildClassifier(opts.den);
     this.makeThread({ id: this.homeId, wolf: this.name, kind: "home", title: "Home", ...(opts.den ? { settings: loadHomeSettings(opts.den) } : {}) }, opts.conversation);
     this.http = createServer((req, res) => {
       this.handle(req, res).catch((e) => {
@@ -528,6 +537,11 @@ export class WolfServer {
     if (this.opts.onTurnEnd) {
       t.observe((ev) => {
         if (ev.type === "turn-end") this.opts.onTurnEnd?.(String(conv.id));
+      });
+    }
+    if (this.classifier && summary.kind !== "process" && !t.isChild) {
+      t.observe((ev) => {
+        if (ev.type === "turn-end") this.classifyAfterTurn(t).catch((e) => this.opts.onError?.(e));
       });
     }
     this.subagents?.watchShips(t);
@@ -854,6 +868,88 @@ export class WolfServer {
     }
   }
 
+  /** Move a thread's focus (PUT focus and the switch card's Yes): writes it, then announces `thread-updated` and `thread.focus-changed`. */
+  private async moveFocus(t: ThreadRuntime, body: { workspace?: string; itemId?: string }): Promise<void> {
+    const den = this.opts.den;
+    if (!den) throw new HttpError("memory_unavailable", "this wolf has no den to keep a focus in");
+    const prevItem = readFocus(den, t.summary.id)?.itemId ?? null;
+    await focusThread({
+      den,
+      work: this.opts.work ?? {},
+      threadId: t.summary.id,
+      ...(t.summary.kind === "feature" && t.summary.boundWorkItem ? { threadFeature: t.summary.boundWorkItem } : {}),
+      ...(body.workspace !== undefined ? { workspace: body.workspace } : {}),
+      ...(body.itemId !== undefined ? { itemId: body.itemId } : {}),
+    });
+    this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
+    this.emitFocusChanged(t, prevItem);
+  }
+
+  /** Create a task through the Work API (the mid-build card's Add and File). A target that is a work id is the parent; "inbox" leaves it to the hub. */
+  private async createWorkItem(item: { title: string; body?: string; parent?: string; target?: string }, ctx?: { threadId: string; workspace: string }): Promise<{ id: string }> {
+    const hub = workHub(this.opts.work ?? {}, 5000, this.name);
+    if (!hub) throw new HttpError("memory_unavailable", "this wolf has no Work API configured");
+    const partOf = item.parent ?? (item.target && isWorkId(item.target) ? item.target : undefined);
+    const r = (await hub.work.create({ body: { kind: "task", domain: ctx?.workspace ?? "", title: item.title, assignee: this.name, ...(partOf ? { partOf } : {}) } })) as { id?: string; item?: { id?: string } };
+    const id = r.id ?? r.item?.id;
+    if (!id) throw new HttpError("engine_error", "the Work API created no item");
+    if (item.body) await hub.work.update({ path: { id }, body: { body: item.body } }).catch(() => undefined);
+    return { id };
+  }
+
+  /** The focus classifier with wolfd's seams: the fast model, focus writes, notes and the detour (04-thread.md section 5). */
+  private buildClassifier(den: string): FocusClassifier {
+    return new FocusClassifier({
+      den,
+      work: { createItem: (item, ctx) => this.createWorkItem(item, ctx) },
+      ...(this.opts.classifierModel ? { model: this.opts.classifierModel } : {}),
+      switchFocus: async (threadId, itemId) => {
+        const t = this.threads.get(threadId);
+        if (t) await this.moveFocus(t, { itemId });
+      },
+      fileNote: (itemId, text) => this.noteOnFeature(itemId, text),
+      // Detour: the item is created under the feature (the thread's bind rule still holds) and the thread is told to work it
+      // now; its focus does not change (ADR 0038).
+      detour: async (threadId, proposal) => {
+        const t = this.threads.get(threadId);
+        const f = readFocus(den, threadId);
+        if (!t || !f) return;
+        const { id } = await this.createWorkItem({ title: proposal.title, ...(proposal.body ? { body: proposal.body } : {}), ...(f.featureId ?? f.itemId ? { parent: (f.featureId ?? f.itemId) as string } : {}) }, { threadId, workspace: f.workspace });
+        await t.submit(`Detour: the owner asked for "${proposal.title}", filed as ${id} under the feature. Work it now, then return to your focus.`, "followUp", [], { internal: true });
+      },
+    });
+  }
+
+  /** A turn of a thread ended: the classifier may raise a card. */
+  private async classifyAfterTurn(t: ThreadRuntime): Promise<void> {
+    const r = await this.classifier?.turnEnd(t.summary.id);
+    if (r?.kind !== "card") return;
+    const callId = `classifier-${++this.classifierSeq}`;
+    this.classifierCalls.set(t.summary.id, callId);
+    t.raiseClassifierCard(callId, r.card);
+  }
+
+  /** The owner answered (or, without `answers`, skipped) a classifier card. */
+  private async answerClassifierCard(t: ThreadRuntime, callId: string, answers: CardAnswers | undefined, tool?: string): Promise<SubmitAck> {
+    const pending = t.cards.pendingAll().find((p) => p.callId === callId);
+    if (!pending || !this.classifier) throw new HttpError("not_found", `card ${callId}`);
+    if (tool !== undefined && tool !== pending.card.tool) throw new HttpError("invalid_request", `card ${callId} was raised by "${pending.card.tool}", not "${tool}"; the card is still pending`);
+    if (answers) {
+      const bad = validateAnswers(pending.card, answers);
+      if (bad) throw new HttpError("invalid_request", bad);
+    }
+    try {
+      if (answers) await this.classifier.settle(t.summary.id, pending.card.tool, dropHiddenAnswers(pending.card, answers));
+      else await this.classifier.skip(t.summary.id);
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
+      throw new HttpError("engine_error", e instanceof Error ? e.message : "the card could not be settled");
+    }
+    this.classifierCalls.delete(t.summary.id);
+    t.closeClassifierCard(callId, answers ? "answered" : "skipped");
+    return { messageId: `card-${callId}`, disposition: "queued" };
+  }
+
   /**
    * The last task of a feature shipped from its own thread: a visible turn tells the thread to push, open the PR (never merge),
    * get one review, note the PR and report home. Any other thread (home, another feature) is left alone.
@@ -1157,12 +1253,13 @@ export class WolfServer {
         }
       case "listCards":
         this.checkWolf(params.name);
-        return this.json(res, 200, { cards: [...this.threads.values()].flatMap((t) => t.cards.pending()) });
+        return this.json(res, 200, { cards: [...this.threads.values()].flatMap((t) => t.cards.pendingAll()) });
       case "answerCard": {
         const t = this.checkThread(params.id);
         await this.assertOpen(t);
         const body = AnswerCardBodySchema.safeParse(await readJson(req));
         if (!body.success) throw new HttpError("invalid_request", "body must be {answers: {<fieldId>: {value, other?}}, tool?}");
+        if (t.isClassifierCard(params.callId)) return this.json(res, 200, await this.answerClassifierCard(t, params.callId, body.data.answers, body.data.tool));
         return this.json(res, 200, await t.answerCard(params.callId, body.data.answers, body.data.tool));
       }
       case "saveCardPage": {
@@ -1198,6 +1295,7 @@ export class WolfServer {
       }
       case "skipCard": {
         const t = this.checkThread(params.id);
+        if (t.isClassifierCard(params.callId)) return this.json(res, 200, await this.answerClassifierCard(t, params.callId, undefined));
         return this.json(res, 200, await t.skipCard(params.callId));
       }
       case "createThread": {
@@ -1320,17 +1418,7 @@ export class WolfServer {
         const body = PutThreadFocusBodySchema.safeParse(await readJson(req));
         if (!body.success) throw new HttpError("invalid_request", "body must be {workspace?, itemId?} with at least one");
         if (!this.opts.den) throw new HttpError("memory_unavailable", "this wolf has no den to keep a focus in");
-        const prevItem = readFocus(this.opts.den, t.summary.id)?.itemId ?? null;
-        await focusThread({
-          den: this.opts.den,
-          work: this.opts.work ?? {},
-          threadId: t.summary.id,
-          ...(t.summary.kind === "feature" && t.summary.boundWorkItem ? { threadFeature: t.summary.boundWorkItem } : {}),
-          ...(body.data.workspace !== undefined ? { workspace: body.data.workspace } : {}),
-          ...(body.data.itemId !== undefined ? { itemId: body.data.itemId } : {}),
-        });
-        this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
-        this.emitFocusChanged(t, prevItem);
+        await this.moveFocus(t, body.data);
         return this.json(res, 200, this.focusView(t));
       }
       case "deleteThreadFocus": {
@@ -1399,6 +1487,7 @@ export class WolfServer {
         if (this.opts.den) { try { recordOwnerMessage(this.opts.den); } catch { /* best effort */ } }
         // A subagent's messages from the operator go through its manager: ledger, resume, state.
         if (t.isChild && this.subagents) return this.json(res, 200, await this.subagents.submitFromOwner(t.summary.id, body.data.input, body.data.whenBusy, refs));
+        if (this.classifier && !t.isChild && t.summary.kind !== "process") this.classifier.ownerMessage(t.summary.id, body.data.input);
         return this.json(res, 200, await t.submit(body.data.input, body.data.whenBusy, refs));
       }
       case "uploadAttachment": {
@@ -1927,7 +2016,7 @@ export class WolfServer {
       const at = new Date().toISOString();
       return [
         ...[...this.threads.values()].map((t): WolfEvent => ({ type: "thread-status", id, wolf: this.name, at, threadId: t.summary.id, status: t.status() })),
-        ...[...this.threads.values()].flatMap((t) => t.cards.pending()).map((card): WolfEvent => ({ type: "card-pending", id, wolf: this.name, at, card })),
+        ...[...this.threads.values()].flatMap((t) => t.cards.pendingAll()).map((card): WolfEvent => ({ type: "card-pending", id, wolf: this.name, at, card })),
       ];
     };
     const firstId = this.wolfBuffer[0]?.id;

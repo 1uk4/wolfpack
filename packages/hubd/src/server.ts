@@ -912,12 +912,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         if (gates.archive === "owner") throw new HubError("request_forbidden", "this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
       }
     }
-    /** A worker token's /v1/work write is attributed to the wolf it acts for (X-Wolf, or the host's only active wolf), as /hold and activity are; other tokens pass through. */
-    function workerWolf(req: IncomingMessage, actor: Actor): Actor {
-      if (!TOKEN_INFO.get(actor)?.hostId) return actor;
-      const named = req.headers["x-wolf"];
-      return wolfActorFor(actor, typeof named === "string" ? named : undefined);
-    }
     function wolfActorFor(actor: Actor, named?: string): Actor {
       const info = TOKEN_INFO.get(actor);
       if (!info?.hostId) return actor;
@@ -1345,7 +1339,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, await searchKb(roots, body, opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache));
         }
         case "hubCreateWork": {
-          const actor = workerWolf(req, writeActor(req));
+          const actor = writeActor(req);
           const body = parseBody(CreateWorkRequestSchema, await readBody(req));
           const out = await keyedWrite(req, url.pathname, actor, 201, body, () => {
             if (identity?.kind === "worker") {
@@ -1377,7 +1371,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return sendWork(res, 200, { item, etag, body: resolveWorkItem(roots, String(item.domain), String(item.id))?.body ?? null });
         }
         case "hubPatchWorkBatch": {
-          let actor = workerWolf(req, writeActor(req));
+          let actor = writeActor(req);
           const raw = await readBody(req);
           const body = parseBody(BatchPatchRequestSchema, raw);
           const entries = body.ops.map(({ id, if_match, ...fields }) => {
@@ -1401,7 +1395,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return sendWork(res, out.status, out.body);
         }
         case "hubRecordWork": {
-          const actor = workerWolf(req, writeActor(req));
+          const actor = writeActor(req);
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
           const raw = await readBody(req);
           const body = parseBody(RecordAppendBodySchema, raw);
@@ -1417,7 +1411,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return sendWork(res, out.status, out.body);
         }
         case "hubPatchWork": {
-          let actor = workerWolf(req, writeActor(req));
+          let actor = writeActor(req);
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
           // Pick the arm by shape so a malformed body reports the real issue, not a bare "invalid_union".
           const raw = await readBody(req);

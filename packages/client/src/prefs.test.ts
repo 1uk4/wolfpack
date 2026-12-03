@@ -37,6 +37,12 @@ describe("prefs helpers", () => {
     await expect(c.prefs.read("console.sidebar")).rejects.toMatchObject({ status: 403 });
   });
 
+  it("a non-network error is not served from the cache", async () => {
+    const { c, cache } = setup(() => { throw new Error("boom"); });
+    await cache.set("console.sidebar", { value: 1, asOf: "2026-01-01T00:00:00.000Z" });
+    await expect(c.prefs.read("console.sidebar")).rejects.toThrow("boom");
+  });
+
   it("an offline write is refused and nothing is queued for later", async () => {
     let up = false;
     const { c, sent } = setup(() => (up ? json(200, { value: 1 }) : down()));

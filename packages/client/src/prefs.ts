@@ -68,8 +68,11 @@ export function defaultPrefsCache(): PrefsCache {
 }
 
 function unreachable(e: unknown): boolean {
-  if (!(e instanceof V1ClientError)) return true; // fetch itself failed
-  return e.code === "timeout" || e.status === 502 || e.status === 503 || e.status === 504;
+  if (e instanceof V1ClientError) return e.code === "timeout" || e.status === 502 || e.status === 503 || e.status === 504;
+  // fetch itself failed (a TypeError in browsers) or was aborted / timed out; any other error is a bug to surface, not an offline hub
+  if (e instanceof TypeError) return true;
+  const name = (e as { name?: unknown } | null)?.name;
+  return name === "AbortError" || name === "TimeoutError";
 }
 
 function tooLarge(e: unknown): boolean {

@@ -77,18 +77,23 @@ afterEach(async () => {
 });
 
 describe("hub claim tools", () => {
-  const cfg = (wolfName: string) => ({ WOLFPACK_HUB_URL: hub.url, WOLFPACK_HUB_TOKEN: workerTokenFor(`h-${wolfName}`) });
+  const cfg = (wolfName: string) => ({ WOLFPACK_HUB_URL: hub.url, WOLFPACK_HUB_TOKEN: workerTokenFor(`h-${wolfName}`), WORK_ENDPOINT: hub.url, WORK_TOKEN: workerTokenFor(`h-${wolfName}`) });
 
   it("task_claim starts the assignee's unit (approved -> in_build); another wolf is refused by the reassign gate, with no hold", async () => {
     const a = wolf("wolf-a", cfg("wolf-a"));
     const b = wolf("wolf-b", cfg("wolf-b"));
     const refused = await b.run("task_claim", { id: taskId });
     expect(refused.isError).toBe(true);
-    expect(refused.text).toContain("only the assignee can start it");
+    expect(refused.text).toMatch(/not started\. Asked the owner to assign it to you: request \S+\./);
     expect(refused.text).not.toContain(KEY);
+    // a non-assignee files a request instead of claiming: the item keeps its assignee and its stage
+    const after = (await (await realFetch(`${hub.url}/v1/work/${taskId}`, { headers: OP })).json()) as { item: { assignee: string; stage: string } };
+    expect(after.item).toMatchObject({ assignee: "wolf-a", stage: "approved" });
     const c = await a.run("task_claim", { id: taskId });
     expect(c).toMatchObject({ isError: false });
     expect(c.text).toBe(`Claimed ${taskId} (stage: in_build).`);
+    const started = (await (await realFetch(`${hub.url}/v1/work/${taskId}`, { headers: OP })).json()) as { item: { assignee: string; stage: string } };
+    expect(started.item).toMatchObject({ assignee: "wolf-a", stage: "in_build" }); // the assignee started its own unit: stage moved, assignee unchanged
   });
 
   it("task_bind on a feature binds locally and never calls the hub claim; a unit binds the same way", async () => {
@@ -104,6 +109,36 @@ describe("hub claim tools", () => {
     const t = await b.run("task_bind", { id: taskId }, 2);
     expect(t.isError).toBe(false);
     expect(t.text).toContain(`Bound to: [${taskId}]`);
+  });
+
+  it("task_query current resolves the bound item through the focus lookup, falling back to the local binding while the SDK focus is unavailable (F13)", async () => {
+    const a = wolf("wolf-a", cfg("wolf-a"));
+    const seen: string[] = [];
+    const spy = vi.fn(async (url: string | URL, init?: RequestInit) => { seen.push(String(url)); return fetchImpl(url, init); });
+    vi.stubGlobal("fetch", spy);
+    expect((await a.run("task_bind", { id: taskId })).isError).toBe(false);
+    const cur = await a.run("task_query", { current: true });
+    expect(cur.isError).toBe(false);
+    expect(cur.text).toContain(taskId);
+    expect(cur.text).toContain("task x");
+    // another conversation holds no binding: the fallback is per conversation
+    expect((await a.run("task_query", { current: true }, 2)).text).not.toContain(taskId);
+  });
+
+  it("task_create, task_note and task_stage write through the hub: the item, a change Record line and the new stage are read back", async () => {
+    const a = wolf("wolf-a", cfg("wolf-a"));
+    const read = async (id: string) => (await (await realFetch(`${hub.url}/v1/work/${id}`, { headers: OP })).json()) as { item: Item; body: string | null };
+    const created = await a.run("task_create", { kind: "task", domain: FIXTURE_DOMAIN, title: "alpha draft", successCriteria: "alpha is drafted" });
+    expect(created.isError).toBe(false);
+    const id = /work-[a-z0-9]+-[A-Za-z0-9]+/.exec(created.text)![0];
+    expect((await read(id)).item).toMatchObject({ title: "alpha draft", kind: "task", assignee: "wolf-a", domain: FIXTURE_DOMAIN });
+    const noted = await a.run("task_note", { id, text: "ranger found the cause" });
+    expect(noted.isError).toBe(false);
+    expect((await read(id)).body).toMatch(/\[wolf-a·change\] ranger found the cause/);
+    const staged = await a.run("task_stage", { id, to: "plan" });
+    expect(staged.isError).toBe(false);
+    expect(staged.text).toContain(`${id} → plan`);
+    expect((await read(id)).item.stage).toBe("plan");
   });
 
   it("passes the hub's 404 through, and a transport failure hides credentials", async () => {
@@ -129,8 +164,9 @@ describe("without a hub", () => {
   it("task_bind on a feature still binds locally; claim and release say no hub is configured", async () => {
     const w = wolf("wolf-a", { WOLFPACK_HUB_URL: "" });
     expect((await w.run("task_bind", { id: featureId })).isError).toBe(false);
+    const none = wolf("wolf-a", { WOLFPACK_HUB_URL: "", WORK_ENDPOINT: "", WORK_TOKEN: "" }); // the Work endpoint is the hub's fallback: with it unset too there is none
     for (const tool of ["task_claim", "task_release"]) {
-      const r = await w.run(tool, { id: taskId });
+      const r = await none.run(tool, { id: taskId });
       expect(r.isError).toBe(true);
       expect(r.text).toContain("No hub configured");
     }

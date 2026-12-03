@@ -37,18 +37,21 @@ afterEach(async () => {
 });
 
 async function boot() {
-  const notes: Array<{ id: string; note: string }> = [];
+  // A note is a Record line appended through the SDK: POST /v1/work/:id/record under the wolf's Bearer token.
+  const notes: Array<{ id: string; note: string; auth?: string; apiKey?: string }> = [];
   workApi = createServer((req, res) => {
-    const id = decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""));
-    if (req.method === "PATCH") {
+    const rec = /^\/v1\/work\/([^/]+)\/record$/.exec(req.url ?? "");
+    if (req.method === "POST" && rec) {
       let b = "";
       req.on("data", (c) => (b += c));
       req.on("end", () => {
-        notes.push({ id, note: (JSON.parse(b) as { note: string }).note });
-        res.writeHead(200, { "content-type": "application/json" }).end("{}");
+        const lines = (JSON.parse(b) as { lines: Array<{ text: string }> }).lines;
+        notes.push({ id: decodeURIComponent(rec[1]!), note: lines[0]!.text, auth: req.headers.authorization, apiKey: req.headers["x-api-key"] as string | undefined });
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, etag: "1.1", added: 1 }));
       });
       return;
     }
+    const id = decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""));
     const item = ITEMS[id];
     if (!item) return void res.writeHead(404).end();
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ item, body: "" }));
@@ -113,7 +116,7 @@ describe("report_home", () => {
     const r = await run("report_home", { text: "task one shipped" }, feat.id);
     expect(r.isError).toBeUndefined();
     expect(home.got).toContain(`Report from ${LIVE}: task one shipped`);
-    expect(notes).toEqual([{ id: LIVE, note: "Report home: task one shipped" }]);
+    expect(notes).toEqual([{ id: LIVE, note: "Report home: task one shipped", auth: "Bearer tok", apiKey: undefined }]);
   });
 
   it("says so when the opener thread is gone, and delivers to home", async () => {

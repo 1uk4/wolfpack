@@ -53,6 +53,7 @@ import type { SweepManager, SweepWorkerConfig } from "../sweep-worker.js";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./sandbox.js";
 import { hubEventsTargetFrom } from "./hub-approvals.js";
+import { wolfToken } from "./work-hub.js";
 import { ActivityPublisher } from "./activity-publisher.js";
 import { hubKbFromEnv, startHubKb, type RunningHubKb } from "./hub-kb.js";
 import { prepareSocketPath } from "./socket.js";
@@ -247,7 +248,7 @@ async function startConfigured(
   const slotRunDir = opts.home ? join(opts.home, ".wolfpack", "run") : runDir(env);
   const subagentExtensions = createSubagentExtension(subagentBridge, { wolfDen: config.den, wolfName: config.identity.name, onCardTool: cardGuard.register });
   const threadReviewBridge = new ThreadReviewBridge();
-  const threadReviewExt = createThreadReviewExtension(threadReviewBridge, { wolfDen: config.den, wolfName: config.identity.name, onCardTool: cardGuard.register, work: () => ({ endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN }) });
+  const threadReviewExt = createThreadReviewExtension(threadReviewBridge, { wolfDen: config.den, wolfName: config.identity.name, onCardTool: cardGuard.register, work: () => ({ endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token, perWolf: wolfToken(env)?.perWolf }) });
   // ls/grep/find/guarded_bash are always installed so subagent profiles can list them; the home and feature threads
   // only get them when wolf.yaml `tools:` names "readonly" (the terminal pi does not enable them by default either).
   // A tool another extension already defines keeps that definition.
@@ -411,7 +412,7 @@ async function startConfigured(
         disabled: config.extensionConfig.memory?.enabled === false,
         consolidation: { threshold: config.memory.consolidation.threshold, poolTarget: config.memory.consolidation.poolTarget, trigger: config.memory.consolidation.trigger, interval: effectiveConsolidationInterval(config.memory.consolidation.interval) },
       },
-      work: { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN },
+      work: { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token, perWolf: wolfToken(env)?.perWolf },
       ...hubEventsOpt(env),
       ...activityOpt(env, config.identity.name, config.file, log),
       onError: (e) => log(`server error: ${String(e)}`),
@@ -508,7 +509,7 @@ export function readActivityPublish(file: string): boolean {
 
 /** The activity publisher (live pack map), when this wolf reaches a hub and publishing is not turned off. */
 function activityOpt(env: NodeJS.ProcessEnv, wolf: string, file: string, log: (l: string) => void): { activity: ActivityPublisher } | Record<string, never> {
-  const target = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN });
+  const target = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
   // WOLFPACK_ACTIVITY_LANE (off unless set): durable events go to workerd's outbox through this directory; the direct post stays as the fallback.
   const lane = env.WOLFPACK_ACTIVITY_LANE?.trim() || undefined;
   if ((!target && !lane) || !readActivityPublish(file)) return {};
@@ -517,7 +518,7 @@ function activityOpt(env: NodeJS.ProcessEnv, wolf: string, file: string, log: (l
 
 /** The hub event stream wolfd follows for approved graduations, when this wolf reaches a hub. */
 function hubEventsOpt(env: NodeJS.ProcessEnv): { hubEvents: NonNullable<ReturnType<typeof hubEventsTargetFrom>> } | Record<string, never> {
-  const target = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN });
+  const target = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
   return target ? { hubEvents: target } : {};
 }
 

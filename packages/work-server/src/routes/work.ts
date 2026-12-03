@@ -192,13 +192,14 @@ export function workRouter(roots: KbRoots = defaultWorkRoots()): Router {
       } else if (typeof body.standing === "boolean") {
         result = { item: setStanding(roots, id, body.standing).item };
       } else if (body.schedule !== undefined) {
-        // body.schedule: { scheduledFor: string | null, durationMinutes?: number | null }
-        // Pass scheduledFor=null to unschedule.
-        const s = body.schedule as { scheduledFor: string | null; durationMinutes?: number | null };
-        const r = scheduleWork(roots, id, {
-          scheduledFor: s.scheduledFor === null || s.scheduledFor === "" ? null : String(s.scheduledFor),
-          durationMinutes: s.durationMinutes == null ? undefined : Number(s.durationMinutes),
-        });
+        // body.schedule: { at, minutes? } (ISO with zone) | null to unschedule | legacy { scheduledFor, durationMinutes? }
+        const s = body.schedule as { at?: string; minutes?: number | null; scheduledFor?: string | null; durationMinutes?: number | null } | null;
+        const r = s === null ? scheduleWork(roots, id, { scheduledFor: null }) : s.at !== undefined
+          ? scheduleWork(roots, id, { schedule: { at: String(s.at), minutes: s.minutes == null ? undefined : Number(s.minutes) } })
+          : scheduleWork(roots, id, {
+              scheduledFor: s.scheduledFor == null || s.scheduledFor === "" ? null : String(s.scheduledFor),
+              durationMinutes: s.durationMinutes == null ? undefined : Number(s.durationMinutes),
+            });
         result = { item: r.item };
       } else {
         res.status(400).json({ error: "No recognized update field. Use: stage, note, title, successCriteria, assignee, moveTo, link, unlink, schedule, standing" });

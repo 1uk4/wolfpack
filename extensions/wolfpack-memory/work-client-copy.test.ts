@@ -64,14 +64,14 @@ describe("offline task_query and writes", () => {
     hubDown();
     const outbox = join(tmp("work-copy-box-"), "ob");
     const c = new WorkClient("http://hub/w", "tok", 3000, outbox);
-    await expect(c.note(ID, "while down")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(c.retitle(ID, "while down")).rejects.toBeInstanceOf(WorkQueuedError);
     const queued = readdirSync(outbox).filter((f) => f.endsWith(".json"));
     expect(JSON.parse(readFileSync(join(outbox, queued[0]!), "utf8")).ifMatch).toBe("e1.7");
 
     const seen: Array<Record<string, string>> = [];
     vi.stubGlobal("fetch", async (_u: string, init: RequestInit) => {
       seen.push(init.headers as Record<string, string>);
-      return new Response(JSON.stringify({ item: { id: ID } }), { status: 200 });
+      return new Response(JSON.stringify({ item: { id: ID, title: "t", kind: "feature", stage: "approved", domain: "personal" } }), { status: 200 });
     });
     await c.flush();
     expect(seen).toHaveLength(1);

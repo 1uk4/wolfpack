@@ -140,7 +140,7 @@ export interface WolfServerOptions {
   /** The wolf's resolved model table: prices the memory plan with the model consolidation really uses. Unset: loaded from env. */
   modelTable?: ModelTable;
   /** The Work API client settings (effective WORK_ENDPOINT / WORK_TOKEN) behind the work Record route. */
-  work?: { endpoint?: string; token?: string };
+  work?: { endpoint?: string; token?: string; perWolf?: boolean };
   /** The hub's event stream: an approved graduation request closes the feature thread live. Unset: closing waits for closedReasonOf. */
   hubEvents?: HubEventsTarget;
   /** Live pack map: publishes activity events to the hub (fire and forget). Unset: nothing is published. */
@@ -813,7 +813,9 @@ export class WolfServer {
     const hub = workHub(this.opts.work ?? {}, 3000, this.name);
     if (!hub) return false;
     try {
-      await hub.work.update({ path: { id: workId }, body: { note } });
+      // A note is a Record line of kind change (02 section 3), appended under the wolf's Bearer token.
+      const line = { at: new Date().toISOString(), src: this.name, kind: "change" as const, text: note.replace(/\s+/g, " ").trim().slice(0, 240), ids: [`note-${randomUUID()}`] };
+      await hub.work.appendRecord({ path: { id: workId }, body: { lines: [line] } });
       return true;
     } catch {
       return false;

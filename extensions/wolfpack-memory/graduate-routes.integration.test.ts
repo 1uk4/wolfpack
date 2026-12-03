@@ -28,12 +28,12 @@ beforeEach(() => {
   filed = [];
   vi.stubGlobal("fetch", async (url: string | URL, init: RequestInit = {}) => {
     const u = new URL(String(url));
-    if (u.host !== "hub.test") return realFetch(url, init);
-    const m = /^\/v1\/work\/([^/]+)\/requests$/.exec(u.pathname)!;
+    const m = /^\/v1\/work\/([^/]+)\/requests$/.exec(u.pathname);
+    if (!m) return realFetch(url, init);
     filed.push({ id: m[1]!, auth: new Headers(init.headers).get("authorization"), body: JSON.parse(String(init.body)) });
-    if (hubMode === 201) return new Response(JSON.stringify({ request: { id: "req-new" } }), { status: 201 });
-    if (hubMode === 409) return new Response(JSON.stringify({ error: "pending", code: "request_pending", details: { requestId: "req-old" } }), { status: 409 });
-    return new Response(JSON.stringify({ error: "boom" }), { status: 500 });
+    if (hubMode === 201) return new Response(JSON.stringify({ request: { id: "req-new", workId: m[1], kind: "graduate", requestedBy: { wolf: "testwolf" }, requestedAt: "2026-01-01T00:00:00.000Z", preview: null, target: null, status: "pending" } }), { status: 201 });
+    if (hubMode === 409) return new Response(JSON.stringify({ error: { code: "conflict", message: "pending", details: { code: "request_pending", requestId: "req-old" } } }), { status: 409 });
+    return new Response(JSON.stringify({ error: { code: "internal", message: "boom" } }), { status: 500 });
   });
 });
 afterEach(async () => {
@@ -300,7 +300,7 @@ describe("graduate routes", () => {
     hubMode = 500;
     await tw.client.startGraduationConfirm!("testwolf", feature, p.token);
     // the preview is still valid, so the status offers it again with the failure
-    expect(await pollUntil(feature)).toMatchObject({ state: "preview_ready", preview: { token: p.token }, lastError: { kind: "confirm", message: expect.stringContaining("HTTP 500") } });
+    expect(await pollUntil(feature)).toMatchObject({ state: "preview_ready", preview: { token: p.token }, lastError: { kind: "confirm", message: expect.stringContaining("boom") } });
     expect(existsSync(join(tw.wolf.config.den, "tasks", "graduation", `${p.token}.json`))).toBe(true);
     expect(inbox(tw)).toEqual([]);
     expect((await item(tw, feature)).graduated).toBeFalsy();
@@ -397,7 +397,7 @@ describe("graduate routes", () => {
     const r = await confirm(feature, p.token);
     expect(r).toMatchObject({ graduated: false, requestId: "req-new", status: "filed", entries: [p.contributions[0]!.id], lateFolded: 0, archived: [], closedThreads: [] });
     expect(filed).toHaveLength(1);
-    expect(filed[0]).toMatchObject({ id: feature, auth: "Bearer wolf-token", body: { kind: "graduate", preview: { summary: "Session lookups are cached.", contributions: [{ id: p.contributions[0]!.id, title: "How caching works" }] } } });
+    expect(filed[0]).toMatchObject({ id: feature, auth: expect.stringMatching(/^Bearer /), body: { kind: "graduate", preview: { summary: "Session lookups are cached.", contributions: [{ id: p.contributions[0]!.id, title: "How caching works" }] } } });
     // nothing is sent, graduated, archived, unbound or closed here
     expect(inbox(tw)).toEqual([]);
     expect((await item(tw, feature)).graduated).toBeFalsy();

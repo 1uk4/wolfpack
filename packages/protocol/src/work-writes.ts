@@ -42,6 +42,8 @@ const RelTarget = z.object({ rel: z.string(), target: z.string() });
  * rules still apply: only an item that may stand alone, e.g. a feature, can be un-parented); `successCriteria: ""` clears the
  * criteria. `body` and `assignee` are operator-only (provisional).
  */
+/** A calendar slot: `at` ISO 8601 with a zone offset, `minutes` the block length (default 60). */
+export const ScheduleSchema = z.object({ at: z.string().datetime({ offset: true }), minutes: z.number().int().positive().nullable().optional() }).strict();
 export const PatchWorkOpSchema = z
   .object({
     stage: z.string().optional(),
@@ -54,7 +56,14 @@ export const PatchWorkOpSchema = z
     unlink: RelTarget.optional(),
     body: z.string().optional(),
     standing: z.boolean().optional(),
-    schedule: z.object({ scheduledFor: z.string().nullable(), durationMinutes: z.number().nullable().optional() }).optional(),
+    /** `{at, minutes}`: `at` is ISO 8601 with a zone offset (a value with no zone is `invalid_request`); `null` unschedules. The legacy `{scheduledFor, durationMinutes}` form is still accepted until F18. */
+    schedule: z
+      .union([
+        ScheduleSchema,
+        z.null(),
+        z.object({ scheduledFor: z.string().nullable(), durationMinutes: z.number().nullable().optional() }),
+      ])
+      .optional(),
     /** Replace the `plan`, `notes` or `Record` section of the body. `Record` is matched exactly (case and spacing); any other name (e.g. `log`) is `invalid_request`. */
     section: z.object({ name: z.string(), text: z.string() }).strict().optional(),
     /** `{op:"recordAppend", lines, group?}`: atomically append lines to the `## Record` section (read-modify-write in the hub write queue). Open to any wolf like a note; 409 `log_full` over the Record cap. `group` (features): `Decisions`, `Changes`, `Findings` or `Problems & fixes`. */

@@ -44,8 +44,8 @@ function gate(): { promise: Promise<void>; open: () => void } {
 
 beforeEach(async () => {
   items.clear();
-  items.set(FEATURE, { id: FEATURE, kind: "feature", title: "Feat", stage: "in_build", log: [], container: false, domain: "wolfpack", partOf: null });
-  items.set(TASK, { id: TASK, kind: "task", title: "Task", stage: "approved", log: [], container: false, domain: "wolfpack", partOf: FEATURE });
+  items.set(FEATURE, { id: FEATURE, kind: "feature", title: "Feat", stage: "in_build", log: [], container: false, dependsOn: [], domain: "wolfpack", partOf: null });
+  items.set(TASK, { id: TASK, kind: "task", title: "Task", stage: "approved", log: [], container: false, dependsOn: [], domain: "wolfpack", partOf: FEATURE });
   toolResults = [];
   server = createServer((req, res) => {
     let raw = "";
@@ -58,10 +58,10 @@ beforeEach(async () => {
         res.writeHead(status, { "content-type": "application/json" });
         res.end(JSON.stringify(data));
       };
-      if (req.method === "GET" && id !== "" && failGets) return send({ error: "down" }, 500);
+      if (req.method === "GET" && id !== "" && failGets) return send({ error: { code: "internal", message: "down" } }, 500);
       if (req.method === "GET" && id === "") return send({ items: [...items.values()] });
       const it = items.get(id);
-      if (!it) return send({ error: "not found" }, 404);
+      if (!it) return send({ error: { code: "not_found", message: "not found" } }, 404);
       if (req.method === "GET") return send({ item: it, body: null });
       if (req.method === "PATCH") {
         if (body.stage) it.stage = body.stage;
@@ -232,7 +232,7 @@ describe("merge on ship", () => {
 
   it("a ship of some other task leaves the child alone", async () => {
     const { w, feature, rec } = await withChild("EDIT a.txt one");
-    items.set("work-wolfpack-other001", { id: "work-wolfpack-other001", kind: "task", title: "O", stage: "approved", log: [], container: false, domain: "wolfpack", partOf: FEATURE });
+    items.set("work-wolfpack-other001", { id: "work-wolfpack-other001", kind: "task", title: "O", stage: "approved", log: [], container: false, dependsOn: [], domain: "wolfpack", partOf: FEATURE });
     await say(w, "ship work-wolfpack-other001", feature);
     await new Promise((r) => setTimeout(r, 300));
     expect(existsSync(rec.workspace.path)).toBe(true);

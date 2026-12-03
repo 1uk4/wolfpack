@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { HubEventSchema, MemoryEventSchema } from "@wolfpack/protocol";
 import { createEventHub, DEFAULT_TOPIC_TYPES, type OpenArgs } from "../../src/shared/events/hub.ts";
 import { enabledTopics } from "../../src/shared/events/topics.ts";
 
@@ -37,12 +37,12 @@ function fakeStream() {
 const NOT_YET_EMITTED = new Set(["pack.activity", "pack.machines", "updates.status"]);
 
 describe("default topic types", () => {
-	it("maps every topic to a protocol event type or an explicit not-yet-emitted name", () => {
-		const src = readFileSync(new URL("../../../../packages/protocol/src/schemas.ts", import.meta.url), "utf8");
-		const literals = new Set([...src.matchAll(/type: z\.literal\("([^"]+)"\)/g)].map((m) => m[1]));
+	it("maps every topic to a protocol event type, and each not-yet-emitted topic to its own name", () => {
+		const literals = new Set<string>([...HubEventSchema.options, ...MemoryEventSchema.options].map((o) => o.shape.type.value));
 		for (const [topic, types] of Object.entries(DEFAULT_TOPIC_TYPES)) {
 			for (const t of types) assert.ok(literals.has(t) || NOT_YET_EMITTED.has(t), `${topic}: ${t} is not a protocol event type`);
 		}
+		for (const topic of NOT_YET_EMITTED) assert.deepEqual(DEFAULT_TOPIC_TYPES[topic], [topic]);
 	});
 });
 

@@ -1,6 +1,6 @@
 # workerd: the per-machine daemon
 
-Status: stub, opened by F12 (`work-wolfpack-Uf2EpVn`, task `work-wolfpack-1OcTxNI`). F12's tasks add an as-built section as each lands. Until then each section says what is not yet built.
+Status: as built by F12 (`work-wolfpack-Uf2EpVn`). Each section below says what exists; what is left for later is listed under Deferred.
 
 workerd runs on every machine in the pack. It syncs the pack and generates each wolf's `wolf.yaml`, supervises the wolves on the machine, and reports presence over `/v1/link`. It keeps a durable outbox of writes, mirrors the KB and the work items locally, and serves the direct path. It also carries the machine command channel, which replaces the per-host agent. When the hub is down, workerd keeps the wolves running from local copies and queues writes for replay.
 
@@ -15,19 +15,25 @@ workerd runs on every machine in the pack. It syncs the pack and generates each 
 
 ### Presence
 
-Not yet built (F12 task 2). Today the inventory reporter in `run.ts` and `wolfd-probe.ts` report wolf state separately from the link.
+Built (decision 0030). One presence reporter (`presence.ts`) probes each wolfd (`/healthz`, as `proxy.ts` does); a wolfd that does not answer is offline with no threads. It sends one `report` frame over `/v1/link`: on welcome (when the welcome advertises `inventory`), when a wolf is added or removed, about a second after a wolf changes state, and every 30 s (`presenceEveryMs`). `machine` is not in the frame; the hub takes it from `hello`. `threads` stays empty until thread focus arrives (F13). The frame still carries `entries` (versions, key presence, update state) for the Pack panel; see Deferred. The separate inventory reporter is gone.
 
 ### Pack sync and local.yaml
 
-Not yet built (F12 task 3). Today `pack/generate.ts` has a local-file reader, and `hub-config.ts` fetches without an ETag.
+Not built on this branch (F12 task 3 is not among the merged work). `pack/generate.ts` has the `local.yaml` path and a pure generator, with its test, but nothing fetches the pack with an ETag, merges `local.yaml` in `run.ts`, or reports a key-location mismatch in presence. `hub-config.ts` still fetches without an ETag. The only pack read workerd makes is the signing key refresh (see Offline auth).
 
 ### Wolf config generation and restarts
 
-Not yet built (F12 task 4). Today `supervisor.ts` restarts wolves on crash and on `wolves.restart`; `pack/wolf-cwd.json` holds each wolf's working directory until `local.yaml` readers land.
+Not built on this branch (F12 task 4). `supervisor.ts` restarts wolves on crash and on `wolves.restart`; `generateWolfYaml` exists but is not wired into the supervisor, and there is no live-versus-restart key classifier. `pack/wolf-cwd.json` holds each wolf's working directory until `local.yaml` readers land.
 
 ### Outbox
 
-Not yet built (F12 task 5). Today `outbox.ts`, `outbox-item.ts` and `outbox-flusher.ts` hold the contributions queue with a local placeholder item shape. The F1c shapes are not yet used.
+Built (decision 0032). One workerd-owned queue (`outbox.ts`, `outbox-item.ts`, `outbox-flusher.ts`, `outbox-migrate.ts`, `outbox-routes.ts`) for four item types: `work`, `record`, `activity` and `contribution`.
+
+- **Shape.** The F1c item `{id, type, enqueuedAt, seq, method, path, ifMatch?, body}`. `id` is the Idempotency-Key; order is `seq`. workerd's own fields (`wolf`, `attempts`, `lastError`, `nextAttemptAt`, `held`) sit beside it in the file and are never sent. `enqueue` validates against the contract schema, so settings and secrets are refused and never reach disk.
+- **Replay.** In order, nothing overtakes a failed item. 2xx removes; 409 or 412 sets the item aside (held while the hub's needs-you card is pending, re-sent with the same key); other terminal 4xx rejects; errors, 5xx, 408 and 429 back off from 1 s to 5 min. The flusher owns work, record and activity; contributions ride the worker link with their own ack.
+- **Routing table.** Items keep their `/v1` contract path on disk; `outbox-routes.ts` maps them to the route the hub serves today (work and Record go to `/v1/workapi/work`). Deleting a row flips an op to `/v1` once the hub serves it there.
+- **Migration.** Files from the older queue are migrated on load; a file with no faithful mapping moves to `legacy/`, nothing is dropped.
+- **Never queued.** Settings and secrets.
 
 ### Activity sender
 
@@ -51,7 +57,12 @@ Built (F12 task 7): `packages/workerd/src/work-copy.ts`; wolf side `extensions/w
 
 ### Offline auth and direct path
 
-Not yet built (F12 task 8). Today `proxy.ts` serves `/direct/v1` and `direct-token.ts` checks the direct bearer; the signed offline token is not yet checked.
+Built (decision 0034). `/direct/v1` in `proxy.ts` accepts the machine's local direct token (`X-Wolfpack-Direct-Token`) or a hub-signed `wpt1.` token in `Authorization: Bearer`. There is no 24-hour bearer window in workerd.
+
+- **Verification needs no hub.** `signed-auth.ts` caches the hub's public key and pack id from `GET /v1/pack` in `<configDir>/signing-key.json` (public data, 0600), at start and every 10 minutes; a failed refresh keeps the cached key. The verifier is `@wolfpack/protocol/signed-token`; `exp` is strict, `iat` allows 60 s of skew, lifetime is at most 72 h.
+- **Revoke lag offline** is the token lifetime; there is no revocation list.
+- **Scopes.** owner everything; `machine:<id>` its own machine; `wolf:<name>@<id>` that wolf only; a device token may read, and write only the thread and card routes in `DEVICE_WRITE_ROUTES`.
+- **KB mirror.** `GET /direct/v1/kb/domains` and `/direct/v1/kb/entries/:id?domain=` read the local mirror, read-only, for the domains this machine holds.
 
 ### Machine channel and bootstrap
 
@@ -65,4 +76,25 @@ Built (F12 task 9). Logs and restarts reach a machine through the machine comman
 
 ### Offline behaviour
 
-Not yet built (F12 task 10). The acceptance check is: with the hub stopped, a wolf runs, reads the KB mirror and local work copy, and queues its writes; after the hub returns they replay once each.
+Built and tested (`offline.acceptance.test.ts`, real in-process hub, temp dirs). With the hub stopped:
+
+- the direct path serves a KB mirror entry to a hub-signed device token, verified from the cached key;
+- `task_query` answers from the local work copy and says how old it is;
+- the wolf's work client queues a note carrying the copy's etag; workerd's outbox holds a work update, a Record append, an activity event and a contribution, and nothing overtakes the head.
+
+When the hub returns, they replay in order, once each, including after a lost ack on the first item; the wolf's queued note then replays once. Two cases are skipped in that file: activity dedupe after a lost ack on the real hub (F11), and the same writes on `/v1/work/:id` (F7). Contributions replay over the worker link (`contributions.link.test.ts`); the acceptance test uses a counting stand-in for that lane.
+
+## Deferred
+
+Not built here; each has an owner.
+
+- **Pack sync, `local.yaml` merge, config generation and restart classes** (F12 tasks 3 and 4): not on this branch; see the two sections above.
+- **Hub `/v1/work` gaps (F7).** `/v1/work/:id` raises no needs-you card on a stale `If-Match`, `POST /v1/work/:id/record` and batch `PATCH /v1/work` are 405, and a single `PATCH` is not deduped by key. The routing table sends these writes to `/v1/workapi` until then.
+- **Activity dedupe (F11).** The hub stores a replayed activity batch twice until it dedupes by event id.
+- **Console direct-path changes (F16/F17).** The console still carries the 24-hour bearer window and lacks `kb*` in its direct allowlist.
+- **hubd adopting the shared verifier (F18).** hubd keeps its own copy; a shared test vector guards drift.
+- **Installer fetching workerd.** `GET /v1/install` pairs a machine but does not install workerd (decision 0033).
+- **`rotate` and `update.rollback`.** workerd answers `unsupported` and does not advertise them (decision 0033).
+- **Work stream instead of poll.** The work copy polls the Work API reads because the hub has no work stream.
+- **Presence `entries` removal (decision 0030).** The frame still carries `entries` for the Pack panel; whoever re-homes those facts removes the builder and sends `entries: []`.
+- **Legacy removal (F18).** Legacy outbox routes, command-name aliases and host-scoped tokens go then.

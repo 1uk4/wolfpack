@@ -1,5 +1,6 @@
 /** Thread stream cursor `<boot>:<seq>` on a real wolfd: gap-free resume in one boot, snapshot (resync) after a restart. */
 import { afterEach, describe, expect, it } from "vitest";
+import { parseThreadEvent } from "@wolfpack/protocol";
 import { fauxAssistantMessage } from "./scripted-model.js";
 import { startTestWolf, type TestWolf } from "./test-wolf.js";
 
@@ -36,6 +37,7 @@ describe("thread stream cursor", () => {
     const all = await frames(tw.url, tw.home);
     expect(all.length).toBeGreaterThan(2);
     for (const f of all) expect(f.id).toMatch(/^[0-9a-f]+:\d+$/);
+    for (const f of all) expect(parseThreadEvent(f.event).kind, JSON.stringify(f.event)).toBe("event"); // every emitted thread event has a protocol schema
     const mid = all[1]!;
     const rest = await frames(tw.url, tw.home, mid.id);
     expect(rest.map((f) => f.id)).toEqual(all.slice(2).map((f) => f.id));

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readFocus } from "@wolfpack/memory";
+import { parseWolfEvent } from "@wolfpack/protocol";
 import { ScriptedEngine } from "./scripted-engine.js";
 import { WolfServer } from "./server.js";
 
@@ -126,6 +127,8 @@ describe("thread focus", () => {
     await until("thread.closed");
     ac.abort();
     const events = text.split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)) as { type: string; data?: Record<string, unknown> });
+    // Every wolf event this wolfd emitted here (status, updated, focus-changed, closed, ...) validates against its protocol schema.
+    for (const e of events) expect(parseWolfEvent(e).kind, JSON.stringify(e)).toBe("event");
     const mine = events.filter((e) => e.type.startsWith("thread."));
     expect(mine.map((e) => e.type)).toEqual(["thread.focus-changed", "thread.focus-changed", "thread.closed"]);
     expect(mine[0]!.data).toMatchObject({ threadId: t.id, focus: { workspace: "wolfpack", itemId: "work-wolfpack-task0001" } });

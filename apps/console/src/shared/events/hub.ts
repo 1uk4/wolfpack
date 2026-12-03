@@ -41,6 +41,7 @@ export const DEFAULT_TOPIC_TYPES: TopicTypes = {
 	"pack.activity": [],
 	"pack.machines": ["machine.*", "presence.changed", "pack.revision"],
 	"updates.status": ["update.*"],
+	"thread.events": ["thread.*"],
 	"work.items": ["work.*", "request.*"],
 	"kb.changed": ["kb.*"],
 	"memory.observations": [],

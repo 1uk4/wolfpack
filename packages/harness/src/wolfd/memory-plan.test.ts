@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveModelTable, type Engine } from "@wolfpack/engine";
 import { writePromptOverride } from "@wolfpack/agents";
-import { writeTopic } from "@wolfpack/memory";
+import { writeConsolidateState, writeTopic } from "@wolfpack/memory";
 import { MemoryPlanSchema, MemorySettingsViewSchema, PROTOCOL_VERSION } from "@wolfpack/protocol";
 import { registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../memory/actions.js";
 import { consolidatePool, durableSessionTopics } from "../memory/consolidation.js";
@@ -92,6 +92,16 @@ describe("memory plan route", () => {
     const { sent } = await realCall(den);
     expect(sent).toBe(2024);
     expect(p.consolidate.input.tokens).toBe(2024);
+  });
+
+  it("reads the marker of the scope the live call uses: a den-scope marker does not make a session run a snapshot", async () => {
+    const { den, root, plan } = await boot();
+    put(root, "alpha", "alpha body ".repeat(40));
+    pool(den, 3);
+    await writeConsolidateState(den, [], "den"); // the legacy path's marker, not the session's
+    expect((await plan()).consolidate.input.marker).toBe("none");
+    await writeConsolidateState(den, [], `session:${durableSessionTopics(den).sessionId}`);
+    expect((await plan()).consolidate.input.marker).toBe("snapshot");
   });
 
   it("sizes a threshold run with tagged observations in the pool like the real call: only the overflow above the pool target, never the tagged ones", async () => {

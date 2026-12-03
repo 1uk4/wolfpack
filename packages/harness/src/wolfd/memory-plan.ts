@@ -11,7 +11,7 @@ import { buildDomainContext, indexLine, readConsolidateState, readTopics, refuse
 import { PageQuerySchema, type MemoryPlan } from "@wolfpack/protocol";
 import { join } from "node:path";
 import { memoryActionsFor } from "../memory/actions.js";
-import { buildConsolidationPrompt } from "../memory/consolidation-prompt.js";
+import { buildConsolidationPrompt, markerScope } from "../memory/consolidation-prompt.js";
 import { durableSessionTopics, overflowAbove, readPool, type PoolObservation } from "../memory/consolidation.js";
 import { costOf } from "../memory/plan-cost.js";
 import { HttpError } from "./http-error.js";
@@ -113,7 +113,7 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
         observationTokens,
         fullTokens,
         indexTokens,
-        marker: readConsolidateState(input.den) !== null ? "snapshot" : "none",
+        marker: readConsolidateState(input.den, markerScope(durableSessionTopics(input.den))) !== null ? "snapshot" : "none",
       },
       cost,
       topics: { items: page, next },

@@ -176,3 +176,4 @@ export type { SubagentOrigin } from "./thread/subagent-message.ts";
 export * from "./graph/live/thread-key.ts";
 export * from "./graph/live/focus.ts";
 export * from "./thread/wolf-color.ts";
+export * from "./activity/history-query.ts";

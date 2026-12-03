@@ -31,6 +31,8 @@ const DATA: Record<string, unknown> = {
   "update.state-changed": { state: "ready" },
   "usage.budget-warning": { wolf: "wolf-a", mode: "soft", percent: 80, perDay: 5, spentUsd: 4.1, day: "2026-12-01" },
   "usage.summary": { day: "2026-12-01", machine: "m", wolf: "wolf-a", rows: 12 },
+  "activity.recorded": { recordId: "r1", verb: "curate-done", workspace: "acme" },
+  "graph.changed": { kinds: ["machine", "workspace"], revision: 4 },
   "stream.resync": {},
 };
 const ev = (type: string) => ({ id: "1", type, at: "2026-12-01T10:00:00Z", actor: { kind: "owner", id: "o" }, data: DATA[type] });

@@ -27,6 +27,7 @@ export * from "./settings/model-catalog.ts";
 // The ConsoleClient seam (client-rewire wave): the factory + the thin
 // Response handlers the /api/wolves routes and the wolf pages share.
 export * from "./thread/console-client.ts";
+export { buildSignedCookie, isHttpsFor } from "./thread/signed-cookie.ts";
 export * from "./thread/thread-api.ts";
 export * from "./kb/memory-api.ts";
 export * from "./kb/render-settings-api.ts";
@@ -54,3 +55,4 @@ export { createSubscriptionHandler } from "./pack/subscription-api.ts";
 export { hubPublicUrl } from "./pack/hub-public-url.ts";
 export { createUpdatesHandler } from "./pack/updates-api.ts";
 export { createReleaseNotes } from "./pack/release-notes.ts";
+export * from "./pack/activity-history-api.ts";

@@ -24,9 +24,14 @@ export interface V1ClientOptions {
  * is `PreconditionFailedError`). `idempotencyKey`: reuse the key of a failed attempt (`error.idempotencyKey`) to retry the same call.
  * The SDK never retries by itself; without a key each logical call gets a fresh one.
  */
-export interface CallOptions { signal?: AbortSignal; ifMatch?: string; idempotencyKey?: string }
-/** `lastEventId`: stream resume point, sent as `Last-Event-ID`. */
-export interface CallArgs extends LegacyArgs, CallOptions { lastEventId?: string }
+export interface CallOptions {
+  signal?: AbortSignal; ifMatch?: string; idempotencyKey?: string;
+  /** Streams: resume point, sent as `Last-Event-ID`. */
+  lastEventId?: string;
+  /** Streams: called with the id of every frame as it arrives (keepalives included), so a caller that restarts the stream can resume. */
+  onEventId?: (id: string) => void;
+}
+export interface CallArgs extends LegacyArgs, CallOptions {}
 
 function newKey(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -187,7 +192,7 @@ export class V1Core {
         for await (const f of this.frames(method, path, { ...args0, ...(lastId !== undefined ? { lastEventId: lastId } : {}) })) {
           got++;
           failures = 0;
-          if (f.id !== undefined) lastId = f.id;
+          if (f.id !== undefined) { lastId = f.id; args0.onEventId?.(f.id); }
           if (f.data === "[DONE]") return;
           let ev: unknown;
           try { ev = JSON.parse(f.data); } catch { continue; }

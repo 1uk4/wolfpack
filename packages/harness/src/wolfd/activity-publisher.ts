@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACTIVITY_BATCH_MAX, ACTIVITY_TTL_MAX_MS, sanitizeActivityTitle, type ActivityActor, type ActivityDetail, type ActivityEvent, type ActivityTarget, type ActivityVerb } from "@wolfpack/protocol";
+import { HttpConsoleClient } from "@wolfpack/client";
 import type { HubEventsTarget } from "./hub-approvals.js";
 
 /** Default time-to-live per verb (ms). thread-active is refreshed by a heartbeat while the thread is busy. */
@@ -151,15 +152,11 @@ export class ActivityPublisher {
       let ok = false;
       let status = 0;
       try {
-        const res = await (this.o.fetchImpl ?? fetch)(`${this.o.target.url.replace(/\/$/, "")}/v1/activity`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${this.o.target.token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ v: 1, events: batch }),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
+        const url = this.o.target.url.replace(/\/$/, "");
+        const hub = new HttpConsoleClient({ baseUrl: url, token: this.o.target.token, hub: { baseUrl: url, token: this.o.target.token }, fetch: this.o.fetchImpl, requestTimeoutMs: timeoutMs });
+        const res = await hub.postActivity({ v: 1, events: batch });
         status = res.status;
         ok = res.ok;
-        void res.body?.cancel().catch(() => {});
       } catch (e) {
         if (!this.loggedFail) { this.loggedFail = true; this.o.log?.(`activity publish: ${e instanceof Error ? e.message.slice(0, 120) : "failed"}`); }
       }

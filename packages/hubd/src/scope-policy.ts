@@ -87,7 +87,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
 export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "listWolves", "hubListWork", "hubGetWorkRecord", "submitContribution", "hubContributionReceipts", "hubContributionCheck", "hubKbMatch",
   "hubCreateWork", "hubPatchWork", "hubPatchWorkBatch", "hubGetWork", "hubRecordWork", "hubDeleteWork", "hubHoldWork", "hubUnholdWork", "hubGraduateWork", "hubPostWorkObservations", "hubGetWorkObservations", "hubCreateApproval",
-  "hubGetApproval", "hubKbGraph", "hubKbEntry", "hubEvents", "hubActivityIngest",
+  "hubGetApproval", "hubKbGraph", "hubGraph", "hubKbEntry", "hubEvents", "hubActivityIngest", "hubActivityHistory",
   // handler-refused for a wolf or machine token with their own error codes (request_forbidden, the key-ack and domain-write messages) or, for the
   // KB manifest, diff and changes, a per-domain grant check that lets a granted worker sync
   "hubKbManifest", "hubKbManifestDiff", "hubKbChanges", "hubKbCommit", "hubKbCommitList", "hubKbSearch", "hubUsagePost", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect", "hubPreviewGraduation", "hubGraduationStatus", "hubGraduationObservations", "hubConfirmGraduation", "hubGraduateWorkNow",
@@ -96,6 +96,14 @@ export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "registryListHosts", "registryGetHost", "registryListWolves", "registryGetWolf", "registryListDomains", "registryGetDomain",
   "registryListSubscriptions", "registryGetSubscription",
 ]);
+
+/**
+ * Documented public exemption (decision 0064): when HUBD_STATIC_DIR is set, GET/HEAD of any path no protocol route owns and that is not under
+ * /v1 serves the console's static export with no token. It reads only that directory; every /v1 route, /healthz and /pair keep their own rules.
+ */
+export function isStaticPublicPath(method: string, pathname: string): boolean {
+  return (method === "GET" || method === "HEAD") && pathname !== "/v1" && !pathname.startsWith("/v1/");
+}
 
 /** Token, pairing and device writes: a gate-marked token (short-lived, for F10 gate routes only) never reaches them. */
 export const GATE_DENIED: ReadonlySet<string> = new Set(["hubMintPairingCode", "hubIssueToken", "hubGateToken", "hubRevokeDevice"]);

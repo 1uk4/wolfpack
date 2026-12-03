@@ -1,0 +1,41 @@
+import { useSyncExternalStore } from "react";
+import type { SystemManifest } from "../manifest";
+import { parseHash, resolveHash, type Resolved } from "./hash-router";
+import { oldLocationTarget } from "./old-paths";
+
+function subscribe(onChange: () => void): () => void {
+	window.addEventListener("hashchange", onChange);
+	return () => window.removeEventListener("hashchange", onChange);
+}
+
+export function hashPath(hash: string): string {
+	return parseHash(hash).path;
+}
+
+export function useHashPath(): string {
+	return useSyncExternalStore(
+		subscribe,
+		() => hashPath(window.location.hash),
+		() => "/",
+	);
+}
+
+/** The current hash resolved against the manifests. The shell re-renders on every hashchange. */
+export function useRoute(systems: readonly SystemManifest[]): Resolved {
+	const hash = useSyncExternalStore(
+		subscribe,
+		() => window.location.hash,
+		() => "",
+	);
+	return resolveHash(hash, systems);
+}
+
+/** On load: an old console path or query ("/work/a", "/?pack=keys") is rewritten in place to its hash address. Returns whether it moved. */
+export function applyOldLocation(): boolean {
+	const { pathname, search, hash } = window.location;
+	const target = oldLocationTarget(pathname, search, hash);
+	if (target === null) return false;
+	window.history.replaceState(null, "", target);
+	window.dispatchEvent(new HashChangeEvent("hashchange"));
+	return true;
+}

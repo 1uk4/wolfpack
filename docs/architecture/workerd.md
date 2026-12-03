@@ -129,7 +129,7 @@ Every switch is read from the run option `env` (default `process.env`), never fr
 Not built here; each has an owner.
 
 - **Hub `/v1/work` gaps (F7).** `/v1/work/:id` raises no needs-you card on a stale `If-Match`, `POST /v1/work/:id/record` and batch `PATCH /v1/work` are 405, and a single `PATCH` is not deduped by key. The routing table sends these writes to `/v1/workapi` until then.
-- **Activity dedupe (F11).** The hub stores a replayed activity batch twice until it dedupes by event id.
+- **Activity dedupe.** Done by F11: the hub dedupes persisted activity by event id (see [graph-activity.md](graph-activity.md)); the real-hub test is live.
 - **Console direct-path changes (F16/F17).** The console still carries the 24-hour bearer window and lacks `kb*` in its direct allowlist.
 - **hubd adopting the shared verifier (F18).** hubd keeps its own copy; a shared test vector guards drift.
 - **Installer fetching workerd.** `GET /v1/install` pairs a machine but does not install workerd (decision 0033).

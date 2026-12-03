@@ -1,0 +1,74 @@
+"use client";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { EventHubProvider } from "../events";
+import type { SystemManifest } from "../manifest";
+import { EmptyPage } from "../ui/empty-page";
+import { Shell } from "../shell/shell";
+import { useHashPath } from "../shell/route-seam";
+import { readRuntimeConfig } from "./config";
+import { BootBoundary, BootError } from "./boot-error";
+import { ConnectionBanner } from "./connection-banner";
+import { PairView } from "./pair-view";
+import { routeGate } from "./pair-flow";
+import { registerServiceWorker } from "./register-sw";
+import { createRuntime, type Runtime } from "./runtime";
+
+const RuntimeContext = createContext<Runtime | null>(null);
+
+/** The app runtime for views: client, hub, connection, snapshots and drafts. */
+export function useRuntime(): Runtime {
+	const r = useContext(RuntimeContext);
+	if (!r) throw new Error("useRuntime outside <App>");
+	return r;
+}
+
+/** False while the hub is not answering: views disable their write controls and show saved data as read-only. */
+export function useWritesEnabled(): boolean {
+	const rt = useRuntime();
+	const s = useSyncExternalStore(rt.connection.subscribe, () => rt.connection.get(), () => rt.connection.get());
+	return s.status === "connected" || s.status === "connecting";
+}
+
+function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly SystemManifest[] }): ReactNode {
+	const conn = useSyncExternalStore(runtime.connection.subscribe, runtime.connection.get, runtime.connection.get);
+	const auth = useSyncExternalStore(runtime.auth.subscribe, runtime.auth.get, runtime.auth.get);
+	const path = useHashPath();
+	useEffect(() => {
+		const to = routeGate({ paired: auth.paired, path, offlineRepair: auth.offlineRepair === true });
+		if (to !== null) window.location.hash = `#${to}`;
+	}, [auth.paired, auth.offlineRepair, path]);
+	useEffect(() => { void runtime.refresh(); }, [runtime, auth.paired]);
+	return (
+		<RuntimeContext.Provider value={runtime}>
+			<EventHubProvider hub={runtime.hub}>
+				<Shell systems={systems} banner={<ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
+			</EventHubProvider>
+		</RuntimeContext.Provider>
+	);
+}
+
+/** The static console: creates the runtime once in the browser, registers the service worker, and mounts the shell. */
+export function App({ systems, create = createRuntime }: { systems: readonly SystemManifest[]; /** Test seam: the runtime factory. */ create?: typeof createRuntime }): ReactNode {
+	const [runtime, setRuntime] = useState<Runtime | null>(null);
+	const [failure, setFailure] = useState<{ error: unknown } | null>(null);
+	const [attempt, setAttempt] = useState(0);
+	useEffect(() => {
+		let made: Runtime | undefined;
+		let gone = false;
+		const fail = (error: unknown) => { if (!gone) setFailure({ error }); };
+		try {
+			const config = readRuntimeConfig();
+			registerServiceWorker(config.serviceWorker);
+			create(systems, config).then((r) => {
+				if (gone) r.dispose();
+				else { made = r; setRuntime(r); }
+			}, fail);
+		} catch (e) {
+			fail(e);
+		}
+		return () => { gone = true; made?.dispose(); };
+	}, [systems, create, attempt]);
+	if (failure) return <BootError error={failure.error} onRetry={() => { setFailure(null); setAttempt((n) => n + 1); }} />;
+	if (!runtime) return <EmptyPage title="Wolfpack Console" note="Loading." />;
+	return <BootBoundary><Ready runtime={runtime} systems={systems} /></BootBoundary>;
+}

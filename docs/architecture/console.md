@@ -1,0 +1,109 @@
+# Console: the static app
+
+Status: as built by F16 (`work-wolfpack-eEk0QZ7`). Each section below says what exists; what is left for later is listed under Deferred. F17 builds the system views; F18 retires the old console.
+
+The console is a static app, split by system, that reaches the hub only through the SDK's `./browser` entry and `/v1`. It pairs with the hub, keeps its settings in hub prefs with a device cache, holds one SSE connection fanned out by topic, uses hash routes, shows connection and "as of" state when offline, and runs in two modes: hub-served and the desktop bundle with the direct path. F16 ships an empty shell (eleven manifests, no views): it builds static, pairs and shows the banner. The old console keeps running beside it until F18.
+
+## Design
+
+- [13. Console](../design/restructure/13-console.md): the target design (layout, data, static export, offline, modes).
+- [Verification of 13](../design/restructure/verify/13.md): what the design assumed against the code at the time.
+- [14. Plan](../design/restructure/14-plan.md): F16 and F17 scope, order and dependencies.
+- [SDK](sdk.md): the client the console uses. [Reliability primitives](reliability.md): event ids, `resync`, keepalive and the buffer the SSE hub resumes from.
+- [Pack](pack.md#static-console-hosting): the hub side of static hosting.
+
+## As built
+
+### Build targets
+
+Decision 0061. `output: "export"` rejects `app/api` and `proxy.ts`, which the old console keeps until F17, so the export is its own Next project: `apps/console/static-shell/` (own `next.config.ts`, `tsconfig.json`, `postcss.config.mjs`, one-page `app/`, `public/`). The old `app/`, `next.config.ts` and standalone build are untouched.
+
+- Build: `pnpm --filter @wolfpack/console build:static`, which runs `pnpm --filter "@wolfpack/console^..." build && next build static-shell`: the workspace dependencies are built first. Output `apps/console/static-shell/out/` (`index.html`, `_next/`), gitignored.
+- `turbopack.root` is the repo root (the pnpm store is there).
+- The export sets no framing headers; the host does (hub static hosting, below).
+
+### Layout, manifests and the lint rule
+
+- New code lives in `apps/console/src/shared/` (`app`, `events`, `prefs`, `sdk`, `shell`, `ui`, `manifest.ts`, `modes.ts`) and `src/systems/<name>/{model,api,views,index.ts}`. The static entry imports it by relative path, so the old layering lint never sees it. Folders only, no package per system.
+- `src/shared/manifest.ts`: `defineSystem` registers routes, nav entries (`phone: "bar"` marks the phone bottom bar), palette entries, `links` (route helpers), `topics` and `consumes` (topics of other systems this one reads). `hashRoute(path, query)` builds `#/work?id=alpha`.
+- Eleven systems: workspace, work, pack, thread, memory, knowledge, usage, graph, activity, settings, updates. `static-shell/systems.ts` lists them in nav order. Required (cannot be switched off): pack, thread, work, settings and updates. Updates is the one 13 does not classify (decision 0061 §5). The other six are on by default; hiding is a device preference.
+- Lint rule `console-a11y/no-cross-system-import` (`eslint-rules/no-cross-system-import.mjs`): a file in `src/systems/<name>` may import its own folder and `src/shared/` only. It resolves relative paths and the `@/` alias, and checks `export ... from` and dynamic `import("literal")`; `require` and computed specifiers are not checked. Cross-links use the target system's `links` helpers. The entry folder may import every system.
+
+### SDK browser entry
+
+`@wolfpack/client/browser` (`packages/client/src/browser.ts`, `prefs.ts`). It imports no node built-in (a test walks the import graph).
+
+- `createBrowserClient({ baseUrl?, mode?, store?, prefsCache?, client?, fetch?, ... })` returns `{ api, pair, prefs, isPaired, signOut, onRepair, onOfflineRepair }`. `api` is the typed `/v1` client; it reads the token at send time.
+- `pair(code, label)` posts to the hub's `/v1/pair` (always the hub, never workerd) with `kind: "browser"`, stores the answer's `token`, and the `signedToken` when present. A bad or used code gives `unauthenticated`.
+- Token store (`TokenStore`): `get/set`, `getSigned/setSigned` (the hub-signed `wpt1.` token), `clear` (both), `clearSigned`. Default `localStorage` key `wolfpack.hub-token` (signed token under `.signed`); memory when storage is blocked.
+- A 401 on a request that carried the stored token drops it and fires `onRepair` (hub mode: both tokens cleared). A stale answer cannot drop a token a re-pair just stored. A revoked token shows as a 401 on the stream reconnect (the hub closes the stream; no frame).
+- Direct mode (decision 0062): with `mode: { mode: "direct", baseUrl }` the client talks to `<workerd origin>/direct` and sends the signed token. A 401 there clears only the signed token and fires `onOfflineRepair`; the hub token stays valid.
+
+### Prefs and device cache
+
+- `client.prefs.read(key)` returns `{ value, cached, asOf }`; `write(key, value)`. Hub first. The device copy (`asOf` is the hub's last confirmation) comes back marked `cached` only when the hub is unreachable: no answer, timeout, 502, 503 or 504. Any other error surfaces. Offline with no copy throws.
+- Offline writes throw `PrefsOfflineError`; nothing is queued. A value over 32 KB serialized (`MAX_PREF_BYTES`, the hub's per-key cap) throws `PrefTooLargeError` before sending.
+- The hub also allows 32 keys per person and the key rule `[a-z0-9][a-z0-9._-]{0,63}`, so there is one key per concern. Console keys (`src/shared/prefs/keys.ts`): `console.settings`, `console.render-settings`, `console.graph-groups`, `console.graph-positions`, `console.composer-drafts`, `console.sidebar`, `console.hidden-systems`.
+- The cache is `PrefsCache` (async). The shell passes its IndexedDB snapshot store; the SDK default is `localStorage` under `wolfpack.prefs.`, then memory.
+
+### SSE hub
+
+`src/shared/events/` (`hub.ts`, `topics.ts`, `use-topic.tsx`). One connection to `GET /v1/events`, fanned out by topic.
+
+- `enabledTopics(manifests, hiddenSystems)`: the topics of every enabled system plus every topic an enabled system `consumes` (Graph reads `pack.activity`), even when the owning system is off. Required systems are always enabled. The runtime applies it with `setAllowedTopics` from the `console.hidden-systems` pref.
+- The connection asks for the `types` of topics that have a subscriber and are allowed. The query is validated client-side by `EventsQuerySchema` (`packages/protocol/src/v1/events.ts`), so `DEFAULT_TOPIC_TYPES` names v1 types or `group.*` only: `work.items` → `work.*`, `request.*`; `kb.changed` → `kb.*`; `pack.machines` → `machine.*`, `presence.changed`, `pack.revision`; `updates.status` → `update.*`. `NOT_YET_EMITTED` (`pack.activity`, `memory.observations`) have no v1 event yet: they map to nothing, are never sent in `types`, and a connection with no sendable type is not opened (an empty `types` would mean every event). `pack.activity` is the live pack map frame outside the v1 types (`wolf.state-changed` and `presence.changed` say who is online, not what a wolf does), so F11 adds its v1 event. A v1 `stream.resync` (or the legacy `resync`) calls every `onResync`. `tests/shared/events.test.ts` checks every topic combination against `EventsQuerySchema` and runs the query through the real browser client.
+- Same topics after a drop: reopen from the last event id, backoff 500 ms doubling to 10 s (`retryBaseMs`, `retryMaxMs`). The SDK stream also reconnects. A `resync` from the hub calls each subscriber's `onResync`.
+- Topic set changed: abort, drop the cursor, open fresh and send a synthetic `resync` (a cursor from the old type set must not replay).
+- A 401 or any other non-retryable 4xx on the stream pauses the hub (no retry loop, reported through `onError`); network errors, timeouts and 5xx reopen with backoff. Only `resume()` reopens a paused hub (`auth.paired()` calls it after a pair); a new `subscribe` does not. When the topics shrink to none and grow back, the stream opens with no cursor and subscribers get a `resync`.
+
+### Hash router and old paths
+
+- `shell/hash-router.ts`: `parseHash` and `resolveHash` (home, `/pair`, a manifest route, or not-found). A route resolves whether or not its system is on. Dynamic pages are query routes (`#/work?id=alpha`). No server routing is needed.
+- `shell/old-paths.ts`: `OLD_PAGES` has a row for every page under `apps/console/app` (a test fails when one is missing), plus the redirects of `proxy.ts` and `next.config.ts`. `oldLocationTarget(pathname, search, hash)` returns the new hash address or null; the app applies it at load. Knowledge registers `/kb/entry`. The old console keeps its own redirects until F18.
+
+### Modes
+
+Two remain (decision 0062 for the token). `src/shared/modes.ts` `detectMode`: **hub** (the static build against `/v1`) or **direct** (the desktop bundle, when workerd's origin answers a probe at runtime). The probe origin and path are settings (path default `/healthz`); outside the desktop bundle no probe is made, and a failed probe means hub mode. Direct mode passes the result to `createBrowserClient({ mode })`; workerd verifies the `wpt1.` token, so the console keeps no time window. `tests/shared/modes.test.ts` proves the shell's import graph reaches none of the retired modes.
+
+Retired from the new path: relay, wolf-direct, hub-reads-only, mock, single-Mac and the direct-fallback overlay.
+
+The old console runs until F18, so its direct-fallback code stays with two changes: it forwards the hub-signed token kept by `/api/pair` (httpOnly cookie; browsers paired earlier must re-pair once) to workerd's `/direct/v1` instead of the local token plus a 24-hour session window (`WOLFPACK_DIRECT_SESSION_TTL_H` is gone), and `getKbEntry` and `getKbGraph` are in its allowlist.
+
+- **F16 stopped using** (the new shell imports none of them): `src/core/single-mac.ts`, `src/core/ui/hub-auth.ts`, `src/server/response-cache.ts`, `src/server/thread/relay-mode.ts`, the mode branches of `src/server/thread/console-client.ts`, and the SDK mock client.
+- **F17 deletes:** `single-mac.ts`, `hub-auth.ts`, `response-cache.ts` with their components and tests, and the rest of `src/server`.
+- **F16 deletes:** nothing.
+
+### Pairing, banner, snapshots and service worker
+
+`src/shared/app/` wires the static shell. `App` creates the runtime once in the browser (`runtime.ts`): the SDK browser client (mode from `detectMode`; the desktop bundle is meant to set `window.__WOLFPACK_CONSOLE__ = { desktopBundle, directOrigin }`, otherwise hub-served), the event hub (topics follow `enabledTopics(manifests, hiddenSystems pref)`), a connection store and the device snapshots. A boot failure shows an error with Retry (`boot-error.tsx`). The client id carries the console's semver.
+
+- **Pair:** an unpaired browser is sent to `#/pair` (`routeGate`). The form prefills the code from `?code=` or `?token=` in the page query or the hash query, calls `client.pair(code, label)`, and shows errors. The pairing link is `<url>/#/pair?code=<c>` (`hubd pair` prints it when `HUBD_STATIC_DIR` is set); an old-style `/?code=<c>#/pair` is rewritten to it. A 401 drops the token (`onRepair`) and the pair page shows "Pair again". A refused signed token in direct mode (`onOfflineRepair`) sets `offlineRepair`: the banner shows "Pair again to use offline" with a link to `#/pair`, the pair page shows the offline variant of the message and stays reachable while paired, and a successful pair clears it and resumes the hub.
+- **Banner:** `ConnectionBanner` is a quiet dot while connected, and a neutral "Not paired" dot until the browser is paired. Failed requests, a failed stream and the browser going offline give "Reconnecting"; failures lasting `unreachableAfterMs` (default 15 s) give "Unreachable since <time>". A 4xx answer (a refused token) is not a failure: the hub answered. While paired and the tab is visible, the runtime probes the hub (one prefs read) every `probeIntervalMs` (default 30 s) while connected and every `retryProbeMs` (default 5 s) while Reconnecting or Unreachable, so an outage shows even when no event stream is open and recovery shows on the first good probe. "Unreachable since" is set by a timer at the first failure plus `unreachableAfterMs`, not by the next failure; recovery cancels it.
+- **Snapshots:** `snapshots.ts` keeps `{key, value, asOf}` in IndexedDB (`idb-backend.ts`; memory when IndexedDB is missing or fails to open, memory for one call when a read or write fails). It is the SDK's prefs device cache, and F17 views use `useRuntime().snapshots` and `<AsOf>`. `maxAgeMs` (30 days) and `maxEntries` (200) are settings. Drafts (`runtime.drafts`) are local entries, never evicted, never sent to the hub. There is no write queue; views disable writes with `useWritesEnabled()`.
+- **Service worker:** `static-shell/public/sw.js` caches the shell files only (network first for the page, cache first for hashed `_next/static` assets; everything else, including `/v1` and `/direct`, passes through; rules in `sw-rules.js`). It precaches the page and its assets at install. Cache size and lifetime (`serviceWorker.maxEntries`, default 100; `maxAgeDays`, default 30) are runtime-config settings passed in its URL. The cache name is versioned (`wolfpack-shell-v2`); activate deletes every other cache, so bump it when the cached shape changes. `manifest.webmanifest` has the install metadata.
+- **Phone:** hub-served only; with the hub down it shows the cached shell and snapshots read-only (spec open question, option a).
+
+### Hub static hosting
+
+Decision 0064; code in hubd (`scope-policy.ts` `isStaticPublicPath` and the static host in `server.ts`).
+
+- Off unless `HUBD_STATIC_DIR` (option `staticDir`) names the export directory. Unset: `/` stays a 401. A directory with no `index.html` refuses to start.
+- Public exemption: a GET or HEAD that no protocol route owns and that is not `/v1` or under `/v1/` needs no token. Every protocol route, every `/v1` path and the work proxy keep their own rules.
+- Serving: a directory serves its `index.html`, never a listing. An extension-less miss falls back to the root `index.html` only for navigations (`Accept` includes `text/html`); every other miss is 404. `..`, backslash, NUL, bad percent-encoding and symlinks out of the root are 404.
+- Headers on every static response: `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`. `.html`, `/sw.js`, `/sw-rules.js` and `/manifest.webmanifest` are `no-cache`; other files `public, max-age=300`.
+- Path handling uses only `node:path`, so it is meant to work on Linux.
+
+## Decisions
+
+- [0061](decisions/0061-static-console-second-build-target.md): the static console is a second Next project; eleven manifests, five required; the cross-system lint rule.
+- [0062](decisions/0062-direct-path-signed-token.md): the hub-signed token replaces the 24-hour bearer window on the direct path.
+- [0064](decisions/0064-hub-static-console-hosting.md): the hub serves the export at `/`.
+- 0060 and 0063 are unused. No other F16 deviation from 13-console.md needed a record.
+
+## Deferred
+
+- **F17:** the system views; the desktop injecting `window.__WOLFPACK_CONSOLE__`; the desktop "Start local hub" action (it needs a local start endpoint that does not exist); `script-src` with build-time hashes (0064); the composer drafts pref (`console.composer-drafts`) versus the local drafts store; deleting the files listed under Modes and `src/server`.
+- **F13:** thread topics and the thread cursor.
+- **F11/F15:** the v1 events behind `pack.activity` and `memory.observations` (`pack.machines` and `updates.status` already map to emitted v1 groups); hub-side `types` filtering for these topic types.
+- **F18:** retire the old console and its direct-fallback code.
+- Verifying static hosting on a Linux host (the code uses no platform APIs; it was not run on Linux).

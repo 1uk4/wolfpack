@@ -28,7 +28,11 @@ export const ACTIVITY_VERBS = [
 ] as const;
 export type ActivityVerb = (typeof ACTIVITY_VERBS)[number];
 export const ACTIVITY_ACTOR_KINDS = ["wolf", "thread", "subagent", "owner", "hub"] as const;
-export const ACTIVITY_TARGET_KINDS = ["kb-entry", "kb-section", "work-item", "thread", "domain"] as const;
+export const ACTIVITY_TARGET_KINDS = [
+  "kb-entry", "kb-section", "work-item", "thread", "domain",
+  // F11: the graph's machine and workspace nodes. Added later: an older hub drops events with these targets per event.
+  "machine", "workspace",
+] as const;
 
 /** Trim and cut a display title to ACTIVITY_TITLE_MAX chars (over-long titles are trimmed, not rejected). */
 export function sanitizeActivityTitle(title: string): string {
@@ -149,6 +153,8 @@ export const ActivityStatsSchema = z.object({
   v: z.literal(ACTIVITY_VERSION),
   pack: z.string(),
   at: z.number().int().nonnegative(),
+  /** Size on disk of the persisted activity ledger (all monthly files), for Pack health. Absent from an older hub. */
+  ledgerBytes: z.number().int().nonnegative().optional(),
   wolves: z.record(z.string(), z.object({
     accepted: z.number().int().nonnegative(),
     rejected: z.record(z.string(), z.number().int().nonnegative()),

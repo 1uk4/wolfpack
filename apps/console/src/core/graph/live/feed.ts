@@ -62,6 +62,8 @@ function nodeIdOf(t: { kind: string; id: string } | undefined): string | undefin
 	if (!t) return undefined;
 	if (t.kind === "kb-entry") return `ent:${t.id}`;
 	if (t.kind === "kb-section") return `sec:${t.id}`;
+	if (t.kind === "machine") return `mach:${t.id}`;
+	if (t.kind === "workspace") return `ws:${t.id}`;
 	if (t.kind === "work-item") return `work:${/^work-[a-z0-9]+-(.+)$/i.exec(t.id)?.[1] ?? t.id}`;
 	return undefined;
 }

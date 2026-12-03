@@ -15,6 +15,7 @@ import { bearerOf } from "../../core/ui/hub-auth.ts";
 import { defaultDirectRoute, type DirectRoute } from "../pack/direct-path.ts";
 import { CONSOLE_CLIENT_ID } from "../client-id.ts";
 import { isRelayMode } from "./relay-mode.ts";
+import { isHttpsFor, signedTokenOf } from "./signed-cookie.ts";
 import { sessionWitness } from "./session-witness.ts";
 
 const KEY = Symbol.for("wolfpack.console.client");
@@ -61,6 +62,31 @@ export function makeRequestToken(getHeaders: () => Promise<Headers>): RequestTok
 		return bearerOf(h.get("authorization")) ?? null; // bearer only: the proxy (proxy.ts) turns a mirrored cookie into a bearer for GET/HEAD navigations
 	};
 }
+
+/**
+ * The hub-signed token kept by /api/pair (httpOnly cookie), for the direct fallback. Same outcomes as RequestToken: null = a request scope
+ * but no usable signed cookie (paired before it existed: re-pair), undefined = no request scope.
+ */
+export type SignedToken = () => Promise<string | null | undefined>;
+export function makeSignedToken(getHeaders: () => Promise<Headers>): SignedToken {
+	return async () => {
+		let h: Headers;
+		try {
+			h = await getHeaders();
+		} catch (e) {
+			return isOutsideRequestScope(e) ? undefined : null;
+		}
+		return signedTokenOf(h.get("cookie"), isHttpsFor(h)) ?? null;
+	};
+}
+export const nextSignedToken: SignedToken = async () => {
+	try {
+		const { headers } = await import("next/headers");
+		return makeSignedToken(async () => headers())();
+	} catch {
+		return null;
+	}
+};
 
 export const nextRequestToken: RequestToken = async () => {
 	let getHeaders: () => Promise<Headers>;
@@ -192,7 +218,7 @@ function relayClient(hub: { baseUrl: string; token?: string }, requestToken?: Re
 /** What the direct path can serve, by the argument that names the wolf: none (listWolves), the wolf name, or a `<wolf>/<rest>` thread id. */
 // Not here on purpose (direct-path.ts WHAT): putPrompt, resetPrompt, putWolfSettings, revealWolfSetting and putThreadSettings stay behind
 // the hub's live device check. restartWolf stays: restarting a local wolf is recovery, the point of the fallback.
-const DIRECT_BY_WOLF = new Set(["listThreads", "createThread", "listPrompts", "getWolfSettings", "restartWolf", "listCards", "watchMemory", "watchActivity", "consolidateMemory", "getMemoryStatus", "getMemoryObservations", "getMemoryTree", "getMemoryNodeObservations", "getMemoryTopic", "getFrameFile"]);
+const DIRECT_BY_WOLF = new Set(["listThreads", "createThread", "listPrompts", "getWolfSettings", "restartWolf", "listCards", "watchMemory", "watchActivity", "consolidateMemory", "getMemoryStatus", "getMemoryObservations", "getMemoryTree", "getMemoryNodeObservations", "getMemoryTopic", "getFrameFile", "getKbEntry", "getKbGraph"]);
 const DIRECT_BY_THREAD = new Set(["getThread", "listChildren", "getLedger", "getWorkspaceStatus", "submit", "uploadAttachment", "getAttachment", "answerCard", "saveCardPage", "submitCard", "putCardNote", "bindCardText", "getDiagram", "skipCard", "getThreadSettings", "getThreadContext", "compactThread", "closeThread", "reopenThread", "removeThread", "abort", "watch"]);
 /** Streams whose last argument is `{signal}`: a direct stream is ended when the route goes back to the hub, so its consumer reconnects through the hub. */
 const DIRECT_STREAMS_WITH_SIGNAL: Record<string, number> = { watch: 1, watchMemory: 1, watchActivity: 1 };
@@ -216,15 +242,18 @@ const unavailable = (what: string) => new ProtocolError("engine_error", `the hub
  * FALLBACK ONLY (work-wolfpack-Fy45EOA): `hub` (the relay client) stays the primary path. A call goes to the local workerd (`direct`)
  * when the monitor's route is "direct", or when the hub call fails WITHOUT an answer (network error, timeout) and a live monitor round
  * then finds hubd down while the direct link answers. A hub answer of any kind (401 included) is final. On the direct path:
- *   - the browser's bearer must be one the hub accepted through this console recently (the session witness, as pack-health restarts);
- *     otherwise 401 (HubAuthError), and the local workerd is not contacted;
+ *   - the browser's bearer goes to workerd, which verifies hub-signed `wpt1.` tokens offline (no console-side window); no bearer: 401;
  *   - only the wolves the local workerd lists are served (wolf- and thread-scoped chat routes); anything else, including every hub-only
  *     route (work, KB, devices, hub events), is ProtocolError engine_error retryable "the hub is unreachable": unavailable, not an error page.
  */
-export function withDirect(hub: ConsoleClient, direct: DirectRoute, requestToken: RequestToken): ConsoleClient {
-	const authorise = async (): Promise<void> => {
+export function withDirect(hub: ConsoleClient, direct: DirectRoute, requestToken: RequestToken, signedToken: SignedToken): ConsoleClient {
+	/** The request still needs its Authorization bearer (the cookie alone never authenticates). What goes to workerd is the hub-signed token from the pair cookie, which workerd verifies itself. Either missing: 401 without contacting workerd. */
+	const authorise = async (): Promise<string> => {
 		const t = await requestToken();
-		if (!t || !sessionWitness().isRecent(t, direct.sessionTtlMs)) throw new HubAuthError("the hub is unreachable and this browser has no recently verified hub session");
+		if (!t) throw new HubAuthError("the hub is unreachable and this request carries no bearer token");
+		const signed = await signedToken();
+		if (!signed) throw new HubAuthError("the hub is unreachable and this browser has no offline token: re-pair to use offline");
+		return signed;
 	};
 	const wolfOf = (prop: string, args: unknown[]): string | undefined | null => {
 		if (prop === "listWolves") return undefined;
@@ -239,13 +268,14 @@ export function withDirect(hub: ConsoleClient, direct: DirectRoute, requestToken
 	};
 	/** Checks auth and scope, then the direct client's bound method. */
 	const directMethod = async (prop: string, args: unknown[]): Promise<(...a: unknown[]) => unknown> => {
-		await authorise();
+		const bearer = await authorise();
 		const wolf = wolfOf(prop, args);
 		if (wolf === null) throw unavailable(prop);
 		if (wolf !== undefined && !direct.owns(wolf)) throw unavailable(`wolf ${wolf} is on another host`);
-		const fn = Reflect.get(direct.client, prop, direct.client) as unknown;
+		const dc = direct.clientFor(bearer);
+		const fn = Reflect.get(dc, prop, dc) as unknown;
 		if (typeof fn !== "function") throw unavailable(prop);
-		return (fn as (...a: unknown[]) => unknown).bind(direct.client);
+		return (fn as (...a: unknown[]) => unknown).bind(dc);
 	};
 	/** For a direct stream: end it when the route goes back to the hub (checked on every event and every few seconds). */
 	const untilHubBack = (prop: string, args: unknown[]): { args: unknown[]; stop: () => void } => {
@@ -319,7 +349,7 @@ export function withDirect(hub: ConsoleClient, direct: DirectRoute, requestToken
  *
  * `direct` (relay mode with a request-token resolver only): the fallback to the local workerd while the hub is unreachable (withDirect).
  */
-export function createConsoleClient(env: Record<string, string | undefined> = process.env, requestToken?: RequestToken, direct?: DirectRoute): ConsoleClient {
+export function createConsoleClient(env: Record<string, string | undefined> = process.env, requestToken?: RequestToken, direct?: DirectRoute, signedToken: SignedToken = nextSignedToken): ConsoleClient {
 	const baseUrl = env.WOLFPACK_API_URL?.trim();
 	const hubUrl = env.WOLFPACK_HUB_URL?.trim();
 	// With a per-request resolver the client holds NO hub token at all (no super-token by construction); WOLFPACK_HUB_TOKEN is read only for resolver-less
@@ -331,7 +361,7 @@ export function createConsoleClient(env: Record<string, string | undefined> = pr
 	const haveToken = !!requestToken || !!hub?.token;
 	if (hub && isRelayMode(env, haveToken)) {
 		const relay = relayClient(hub, requestToken);
-		return direct && requestToken ? withDirect(relay, direct, requestToken) : relay;
+		return direct && requestToken ? withDirect(relay, direct, requestToken, signedToken) : relay;
 	}
 	const withToken = (c: ConsoleClient): ConsoleClient => (hub && requestToken ? composeWorkReads(c, requestScopedWork(hub, requestToken)) : c);
 	if (baseUrl) return withToken(new HttpConsoleClient({ baseUrl, client: CONSOLE_CLIENT_ID, ...(hub ? { hub } : {}) }));

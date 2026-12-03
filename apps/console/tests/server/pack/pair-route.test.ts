@@ -43,4 +43,23 @@ describe("pair route", () => {
 		assert.equal(res.status, 415);
 		assert.equal(hubCalls, 0);
 	});
+
+	it("keeps the hub's signed token in an httpOnly cookie and strips it from the body", async () => {
+		globalThis.fetch = (async () => new Response(JSON.stringify({ token: "t", tokenId: "i", signedToken: "wpt1.abc.def" }), { status: 200 })) as typeof fetch;
+		const res = await attempt("203.0.113.20");
+		assert.deepEqual(await res.json(), { token: "t", tokenId: "i" });
+		assert.equal(res.headers.get("set-cookie"), "wolfpack_hub_signed=wpt1.abc.def; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000");
+	});
+
+	it("sets the __Host- Secure cookie when the public origin is https, and no cookie when the hub sends no signed token", async () => {
+		process.env.WOLFPACK_CONSOLE_PUBLIC_ORIGIN = "https://hub.example.test";
+		try {
+			globalThis.fetch = (async () => new Response(JSON.stringify({ token: "t", tokenId: "i", signedToken: "wpt1.abc.def" }), { status: 200 })) as typeof fetch;
+			assert.equal((await attempt("203.0.113.21")).headers.get("set-cookie"), "__Host-wolfpack_hub_signed=wpt1.abc.def; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000; Secure");
+			globalThis.fetch = (async () => new Response(JSON.stringify({ token: "t", tokenId: "i" }), { status: 200 })) as typeof fetch;
+			assert.equal((await attempt("203.0.113.22")).headers.get("set-cookie"), null);
+		} finally {
+			delete process.env.WOLFPACK_CONSOLE_PUBLIC_ORIGIN;
+		}
+	});
 });

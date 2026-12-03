@@ -21,7 +21,6 @@ Files: `deploy/console/{setup.sh,console.service,console.env.example}`, `tailsca
 | `WOLFPACK_HEALTH_SESSION_TTL_H` | optional; how long a device the hub accepted may restart units while the hub is down, default 72. While the hub is up it is not used: the hub is asked live (see Pack-health restarts) |
 | `WOLFPACK_WORKERD_DIRECT_URL` | optional; the local workerd's origin (http on loopback only) for the direct path (see Direct path). Unset: no fallback, the route stays on the hub |
 | `WOLFPACK_WORKERD_DIRECT_TOKEN_FILE` | optional; workerd's 0600 direct token. Default `$WORKERD_CONFIG_DIR/direct-token` (`~/.wolfpack/workerd/direct-token`) |
-| `WOLFPACK_DIRECT_SESSION_TTL_H` | optional; a browser may use the direct path only if the hub accepted it through this console within this many hours, default 24 |
 
 hubd's own `/etc/wolfpack/hubd.env` gets the same two public values: `HUBD_PUBLIC_URL=https://<host>.ts.net/hub` (pairing QR) and `HUBD_CONSOLE_URL=https://<host>.ts.net` (where the pairing page redirects with `#token=`), then `systemctl restart hubd`.
 

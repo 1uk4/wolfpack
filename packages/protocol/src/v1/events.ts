@@ -6,6 +6,7 @@
  * ids and the one or two fields a consumer needs to decide what to refetch. F1c may widen them.
  */
 import { z } from "zod";
+import { PackGraphNodeKindSchema } from "../graph.js";
 
 const Id = z.string().min(1);
 
@@ -82,6 +83,10 @@ const DATA = {
   "usage.summary": z
     .object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), machine: Id, wolf: Id.optional(), rows: z.number().int().nonnegative() })
     .strict(),
+  // activity (F11, 12-activity). One persisted activity record was appended. Content-light: id and verb; read the row from GET /v1/activity/history.
+  "activity.recorded": z.object({ recordId: Id, verb: Id, workspace: Id.optional() }).strict(),
+  // graph (F11, 11-graph). Structure changed for these node kinds: refetch GET /v1/graph. Live fields travel on pack.activity and presence.
+  "graph.changed": z.object({ kinds: z.array(PackGraphNodeKindSchema).min(1), revision: z.number().int().nonnegative().optional() }).strict(),
   // stream
   "stream.resync": z.object({ reason: z.string().optional() }).strict(),
 } as const;

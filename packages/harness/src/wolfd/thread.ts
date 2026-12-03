@@ -265,6 +265,11 @@ export class ThreadRuntime {
     return this.queuedInputs.size > 0;
   }
 
+  /** Messages the engine accepted at the submit entry and no turn has taken yet (a count only). */
+  get waitingCount(): number {
+    return this.queuedInputs.size;
+  }
+
   get isRunning(): boolean {
     return this.running !== null;
   }

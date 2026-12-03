@@ -1480,12 +1480,15 @@ export class LiveOverlay {
 			const t = s.threads[it.key];
 			const lines = [`Wolf: ${it.wolf}`, it.working ? "Working" : "Idle", `Subagents: ${it.subCount ?? 0}`];
 			if (it.nodeLabel && !p) lines.unshift(`Work item: ${it.nodeLabel}`);
+			if (t?.waiting) lines.push(`Queued: ${t.waiting}`);
+			if (t?.step) lines.push(`Step: ${t.step}`);
 			if (t?.needsYou) lines.push("Waiting for you");
 			return { title: redact(it.label, p), lines, action: { kind: t?.needsYou ? "answer" : "open-thread", label: t?.needsYou ? "Answer in chat" : "Open thread", wolf: it.wolf, threadId: it.threadId } };
 		}
 		if (it.kind === "thread") {
 			const t = s.threads[it.key];
-			const lines = [t?.active ? "Active" : "Idle"];
+			const lines = [t?.waiting ? `Queued: ${t.waiting}` : t?.active ? "Active" : "Idle"];
+			if (t?.step) lines.push(`Step: ${t.step}`);
 			if (t?.bound && !p) lines.push(`Working on: ${t.bound.title ?? t.bound.id}`);
 			if (t?.needsYou) return { title: redact(it.label, p), lines: [...lines, "Waiting for you"], action: { kind: "answer", label: "Answer in chat", wolf: it.wolf, threadId: it.threadId } };
 			return { title: redact(it.label, p), lines: [`Wolf: ${it.wolf}`, ...lines], action: { kind: "open-thread", label: "Open thread", wolf: it.wolf, threadId: it.threadId } };

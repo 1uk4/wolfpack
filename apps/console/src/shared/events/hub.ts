@@ -1,7 +1,8 @@
 // The one event connection of the console (13-console.md §2), fanned out by topic. Framework-free.
 // The SDK's `api.events.stream` already reconnects with Last-Event-ID and backs off, and the browser client re-pairs on a 401 (drops the
 // token, fires onRepair). This core adds fan-out by topic, the topic filter (`types` query of GET /v1/events: a comma list of exact
-// types or `group.*`), a restart with the last id when the wanted topics change, and `resync` delivery.
+// types or `group.*`), `resync` delivery, a fresh reopen (no cursor, then resync) when the wanted topics change, and a reopen with backoff
+// from the last id when the stream throws (a 401 pauses until `resume()`).
 
 /** One event as the hub sends it. `resync` means "the cursor was lost, re-read". */
 export interface HubFrameEvent {
@@ -51,7 +52,7 @@ export interface EventHubOptions {
 	retryBaseMs?: number;
 	/** Default 10000. */
 	retryMaxMs?: number;
-	/** The stream failed with an error the SDK does not retry (a 401 has already fired the client's re-pair). The connection stays closed until the topics change. */
+	/** The stream failed. A 401 pauses the connection until `resume()` (or the next subscribe); any other error reopens with backoff from the last id. */
 	onError?: (e: unknown) => void;
 }
 
@@ -67,12 +68,19 @@ export interface EventHub {
 	onResync(fn: () => void): () => void;
 	/** Restricts the topics asked of the hub (the result of enabledTopics). `null` lifts the restriction (start state). */
 	setAllowedTopics(topics: ReadonlySet<string> | null): void;
+	/** Reopens a connection paused by a 401 (call it once the token is back, e.g. after a pair). */
+	resume(): void;
 	/** The id of the last frame seen. */
 	lastEventId(): string | undefined;
 	/** The topics the connection currently asks for. */
 	activeTopics(): string[];
 	close(): void;
 }
+
+const isAuthError = (e: unknown): boolean => {
+	const x = e as { status?: unknown; code?: unknown } | null;
+	return x?.status === 401 || x?.code === "unauthenticated";
+};
 
 const matches = (pattern: string, type: string): boolean => (pattern.endsWith(".*") ? type.startsWith(pattern.slice(0, -1)) : pattern === type);
 
@@ -86,6 +94,7 @@ export function createEventHub(opts: EventHubOptions): EventHub {
 	let allowed: ReadonlySet<string> | null = null;
 	let last: string | undefined;
 	let closed = false;
+	let paused = false;
 	let running: { key: string; topics: string[]; ctl: AbortController } | undefined;
 
 	const wanted = (): string[] =>
@@ -120,8 +129,13 @@ export function createEventHub(opts: EventHubOptions): EventHub {
 					if (raw && typeof raw === "object" && typeof (raw as { type?: unknown }).type === "string") dispatch(raw as HubFrameEvent, cur.topics);
 				}
 			} catch (e) {
-				if (!cur.ctl.signal.aborted) opts.onError?.(e);
-				return;
+				if (cur.ctl.signal.aborted) return;
+				opts.onError?.(e);
+				if (isAuthError(e)) {
+					paused = true;
+					if (running === cur) running = undefined;
+					return;
+				}
 			}
 			if (cur.ctl.signal.aborted) return;
 			repeats++;
@@ -137,17 +151,25 @@ export function createEventHub(opts: EventHubOptions): EventHub {
 		const topics = wanted();
 		const key = typesOf(topics);
 		if (running && running.key === key) { running.topics = topics; return; }
-		running?.ctl.abort();
-		running = undefined;
-		if (topics.length === 0) return;
+		const changed = running !== undefined;
+		if (changed) {
+			running!.ctl.abort();
+			running = undefined;
+			// The new topics must not replay from a cursor of the old set: start fresh and have subscribers re-read.
+			last = undefined;
+		}
+		if (topics.length === 0) { last = undefined; return; }
+		if (paused) return;
 		const cur = { key, topics, ctl: new AbortController() };
 		running = cur;
 		void run(cur);
+		if (changed) dispatch({ type: "resync" }, topics);
 	}
 
 	return {
 		subscribe(topic, handler, o = {}) {
 			const entry: Entry = { handler, opts: o };
+			paused = false;
 			let set = subs.get(topic);
 			if (!set) subs.set(topic, (set = new Set()));
 			set.add(entry);
@@ -159,6 +181,7 @@ export function createEventHub(opts: EventHubOptions): EventHub {
 		},
 		onResync(fn) { resyncFns.add(fn); return () => { resyncFns.delete(fn); }; },
 		setAllowedTopics(t) { allowed = t; reconcile(); },
+		resume() { paused = false; reconcile(); },
 		lastEventId: () => last,
 		activeTopics: () => (running ? [...running.topics] : []),
 		close() { closed = true; running?.ctl.abort(); running = undefined; },

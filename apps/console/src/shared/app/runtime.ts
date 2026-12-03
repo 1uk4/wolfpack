@@ -75,7 +75,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 	return {
 		client, mode, hub, connection, snapshots,
 		drafts: createDrafts(snapshots),
-		auth: { get: () => auth, subscribe: (fn) => { authSubs.add(fn); return () => { authSubs.delete(fn); }; }, paired: () => setAuth({ paired: true, repair: false }) },
+		auth: { get: () => auth, subscribe: (fn) => { authSubs.add(fn); return () => { authSubs.delete(fn); }; }, paired: () => { setAuth({ paired: true, repair: false }); hub.resume(); } },
 		refresh,
 		dispose() {
 			clearInterval(timer);

@@ -93,8 +93,37 @@ describe("event hub", () => {
 		s.feeds[1]!.push("b:9", undefined);
 		hub.subscribe("pack.activity", () => {});
 		assert.equal(s.opens.length, 3);
-		assert.equal(s.opens[2]!.lastEventId, "b:9");
 		assert.equal(s.opens[2]!.types, "pack.activity,work-graduated,work-request-changed,work.changed");
+		hub.close();
+	});
+
+	it("reopens without a cursor and tells subscribers to re-read when the topics change", async () => {
+		const s = fakeStream();
+		const hub = createEventHub({ open: s.open });
+		let resyncs = 0;
+		hub.subscribe("work.items", () => {}, { onResync: () => resyncs++ });
+		s.feeds[0]!.push("b:9", { type: "work.changed" });
+		await tick();
+		hub.subscribe("pack.activity", () => {});
+		assert.equal(s.opens.length, 2);
+		assert.equal(s.opens[1]!.lastEventId, undefined);
+		assert.equal(resyncs, 1);
+		hub.close();
+	});
+
+	it("reconnects with the last id after the stream throws", async () => {
+		const s = fakeStream();
+		const errors: unknown[] = [];
+		const hub = createEventHub({ open: s.open, retryBaseMs: 1, onError: (e) => errors.push(e) });
+		hub.subscribe("work.items", () => {});
+		s.feeds[0]!.push("b:3", { type: "work.changed" });
+		await tick();
+		s.feeds[0]!.fail(new Error("gave up"));
+		await tick();
+		await tick();
+		assert.equal(errors.length, 1);
+		assert.equal(s.opens.length, 2);
+		assert.equal(s.opens[1]!.lastEventId, "b:3");
 		hub.close();
 	});
 
@@ -124,16 +153,21 @@ describe("event hub", () => {
 		hub.close();
 	});
 
-	it("reports a stream failure the SDK does not retry and stays closed", async () => {
+	it("pauses on a 401 and reopens with the last id when resume is called", async () => {
 		const s = fakeStream();
 		const errors: unknown[] = [];
-		const hub = createEventHub({ open: s.open, onError: (e) => errors.push(e) });
+		const hub = createEventHub({ open: s.open, retryBaseMs: 1, onError: (e) => errors.push(e) });
 		hub.subscribe("work.items", () => {});
-		s.feeds[0]!.fail(new Error("401"));
+		s.feeds[0]!.push("b:4", { type: "work.changed" });
+		await tick();
+		s.feeds[0]!.fail(Object.assign(new Error("401"), { status: 401 }));
+		await tick();
 		await tick();
 		assert.equal(errors.length, 1);
-		await tick();
 		assert.equal(s.opens.length, 1);
+		hub.resume();
+		assert.equal(s.opens.length, 2);
+		assert.equal(s.opens[1]!.lastEventId, "b:4");
 		hub.close();
 	});
 });

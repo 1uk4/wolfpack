@@ -12,7 +12,8 @@
  */
 import { z } from "zod";
 import { WORK_TIDY_SYSTEM, buildWorkTidyPrompt, parseWorkTidyOutput, type Engine } from "@wolfpack/engine";
-import { extractRecord, RECORD_HEADING, APPEND_CAP_FEATURE, WorkApiError, type WorkRecordStore } from "../work-record.js";
+import { recordOverCap } from "@wolfpack/protocol";
+import { extractRecord, RECORD_HEADING, WorkApiError, type WorkRecordStore } from "../work-record.js";
 import { outcomesText } from "./rollup.js";
 import { clip } from "../clip.js";
 import { appendCompacting } from "./compact.js";
@@ -128,7 +129,7 @@ async function finalPassOnce(opts: PassOpts): Promise<FinalPassResult | "conflic
       .filter(([, ls]) => ls.length)
       .map(([g, ls]) => `### ${g}\n\n${ls.map((l) => `- ${hhmm} [${opts.src}\u00b7${GROUP_KIND[g] ?? "change"}] ${l.text}${l.ids.length ? ` <!-- src:${l.ids.join(",")} -->` : ""}`).join("\n")}`);
     const record = [RECORD_HEADING, ...parts].join("\n\n");
-    if (record.length > APPEND_CAP_FEATURE) return markerOnly(before);
+    if (recordOverCap(record, "feature")) return markerOnly(before);
     // Compare-and-set on the re-read's etag: an append landing after it makes the hub answer 409 (the caller retries once).
     await store.setRecord(featureId, record, again.etag ? { ifMatch: again.etag } : {});
     return { ok: true, status: "tidied", before, after };

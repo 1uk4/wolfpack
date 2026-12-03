@@ -55,6 +55,18 @@ async function start(live: boolean): Promise<string> {
 }
 const get = (base: string, path: string) => fetch(`${base}/v1/wolves/w/memory/tree${path}`, { headers: H });
 
+describe("memory status without a memoryConfig", () => {
+  it("reports the engine's default thresholds", async () => {
+    actions = { isBusy: () => false } as unknown as MemoryActions;
+    registerMemoryActions(den, actions);
+    const s = new WolfServer({ name: "w", conversation: new ScriptedEngine({ delayMs: 1, id: "900" }), den, memoryExtension: true });
+    servers.push(s);
+    await s.attach();
+    const body = (await (await fetch(`${await s.listen()}/v1/wolves/w/memory`, { headers: H })).json()) as { pool: { consolidateAtTokens: number; poolTarget: number; trigger: string } };
+    expect(body.pool).toMatchObject({ consolidateAtTokens: 20000, poolTarget: 10000, trigger: "hybrid" });
+  });
+});
+
 describe("memory tree routes", () => {
   it("answers memory_unavailable (409) while memory is not running", async () => {
     const base = await start(false);

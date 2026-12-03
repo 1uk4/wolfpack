@@ -53,6 +53,7 @@ import {
 import {
   type EngineConversation,
 } from "../engine/index.js";
+import { DEFAULT_CONSOLIDATION } from "@wolfpack/engine";
 import { graduationActionsFor, memoryActionsFor, registerThreadRunningCheck, unregisterThreadRunningCheck, THREAD_RUNNING_MESSAGE, type MemoryActions, type ThreadRunningCheck } from "../memory/actions.js";
 import { runningReasonFor } from "./graduation-busy.js";
 import { disposeMemoryEvents, memoryEventsFor, type MemoryEventBus } from "../memory/events.js";
@@ -236,7 +237,7 @@ export class WolfServer {
       const mem = {
         wolf: opts.name,
         poolTokens: async () => (await getPoolStats(den)).tokens,
-        capacity: opts.memoryConfig?.consolidation.threshold ?? 20000,
+        capacity: opts.memoryConfig?.consolidation.threshold ?? DEFAULT_CONSOLIDATION.threshold,
       };
       const unsubBus = this.memoryBus.subscribe(memoryActivityListener(opts.activity, mem));
       // Report the pool size at startup and every few minutes, so the console has a bar for a wolf that is quiet.
@@ -1673,7 +1674,7 @@ export class WolfServer {
       den: this.opts.den,
       extensionInstalled: this.opts.memoryExtension,
       running: this.opts.den ? memoryActionsFor(this.opts.den) !== undefined : false,
-      config: this.opts.memoryConfig ?? { sandbox: false, consolidation: { threshold: 20000, poolTarget: 10000, trigger: "hybrid" as const, interval: "4h" } },
+      config: this.opts.memoryConfig ?? { sandbox: false, consolidation: { threshold: DEFAULT_CONSOLIDATION.threshold, poolTarget: DEFAULT_CONSOLIDATION.poolTarget, trigger: DEFAULT_CONSOLIDATION.trigger, interval: DEFAULT_CONSOLIDATION.interval } },
     };
   }
 

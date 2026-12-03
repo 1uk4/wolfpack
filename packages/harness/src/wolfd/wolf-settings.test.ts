@@ -86,11 +86,12 @@ describe("wolfd /settings", () => {
   it("writes a validated edit atomically, says a restart is needed and keeps comments out of the way of other keys", async () => {
     const { url, wolfHome, configFile } = await boot();
     const before = await (await send(url, "GET")).json();
-    const put = await send(url, "PUT", { set: { "subagents.maxRunning": 5, "compaction.enabled": null } }, { "If-Match": before.etag });
+    const put = await send(url, "PUT", { set: { "subagents.maxRunning": 5, "compaction.enabled": null, "memory.consolidation.timeoutMs": 600000 } }, { "If-Match": before.etag });
     expect(put.status).toBe(200);
     const after = await put.json();
     expect(after.restartNeeded).toBe(true);
     expect(after.config.subagents.maxRunning).toBe(5);
+    expect(after.config.memory.consolidation.timeoutMs).toBe(600000);
     expect(after.config.compaction).toBeUndefined();
     expect(readFileSync(configFile, "utf8")).toContain("maxRunning: 5");
     expect(readdirSync(wolfHome).filter((f) => f.endsWith(".tmp"))).toEqual([]);
@@ -102,6 +103,8 @@ describe("wolfd /settings", () => {
     const bad = await send(url, "PUT", { set: { "subagents.maxRunning": 0 } }, { "If-Match": v.etag });
     expect(bad.status).toBe(400);
     expect((await send(url, "PUT", { set: { "memory.live": true } }, { "If-Match": v.etag })).status).toBe(400);
+    expect((await send(url, "PUT", { set: { "memory.consolidation.timeoutMs": 1000 } }, { "If-Match": v.etag })).status).toBe(400);
+    expect((await send(url, "PUT", { set: { "memory.consolidation.timeoutMs": 2_000_000 } }, { "If-Match": v.etag })).status).toBe(400);
     expect((await send(url, "PUT", { set: { "subagents.maxRunning": 4 } }, { "If-Match": "stale" })).status).toBe(409);
     expect(readFileSync(configFile, "utf8")).toBe(YAML);
     expect(existsSync(configFile + ".tmp")).toBe(false);

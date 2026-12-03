@@ -19,6 +19,7 @@ import {
   createEngine,
   engineSteps,
   loadModelTable,
+  DEFAULT_CONSOLIDATION,
   CONSOLIDATE_SYSTEM,
   type Engine,
   type ModelTable,
@@ -386,7 +387,7 @@ export interface DrainWorkConfig {
   onRecord?: ConsolidationConfig["onRecord"];
   /** `memory.subagentMemory: on`: settle the pool under the cross-process pool lock. */
   poolLock?: boolean;
-  /** Gives up (and frees the pool lock) after this long; default 3 minutes. */
+  /** Gives up (and frees the pool lock) after this long; default `DEFAULT_CONSOLIDATION.timeoutMs` (wolf.yaml `memory.consolidation.timeoutMs`, 6 minutes). */
   timeoutMs?: number;
 }
 
@@ -398,7 +399,7 @@ export interface DrainWorkConfig {
  */
 export async function drainWorkObservations(config: DrainWorkConfig): Promise<{ folded: number; discarded: number }> {
   const { wolfDen, engine, workIds, onProgress } = config;
-  const ms = config.timeoutMs ?? 3 * 60 * 1000;
+  const ms = config.timeoutMs ?? DEFAULT_CONSOLIDATION.timeoutMs;
   return withPoolLock(wolfDen, () => {
     // A hung model or Work API must not hold the lock: after the timeout the late result is ignored.
     let timedOut = false;

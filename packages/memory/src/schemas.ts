@@ -29,7 +29,8 @@ export const TopicActionSchema = z.object({
     })
     .nullable()
     .optional(),
-  reasoning: z.string(),
+  /** Optional: the model sometimes omits it, and that must not fail an expensive consolidation. */
+  reasoning: z.string().optional().default(""),
   /** Durable consolidation: the [oN] numbers of the observations folded into this topic (provenance for the archive). */
   sources: z.array(z.string()).nullish().transform((s) => s ?? []),
 });

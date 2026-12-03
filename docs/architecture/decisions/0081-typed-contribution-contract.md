@@ -13,10 +13,10 @@ Status: accepted (work-wolfpack-5aNdMeV, F9b-3)
 - **Transition window: the old form is accepted for one release.** An update with its diff in `body` and no `diff` is mapped to `diff`. The parsed value carries both, `body` equal to `diff`, so storage, the file format and the intake are unchanged. The window ends when F9b-5 (the crawl client on `KbPort.submit`) and F14 (wolf tools on the SDK) both send `diff`; the next release after that drops the mapping. Until then, no deploy order is needed between hub and wolves.
 - **Reuse.** hubd (`storeContribution`, so the HTTP route and the link path), the v1 route table and the SDK type (`ContributionBody`) use it. The secret refusal and the `work:` refusal are unchanged and run after the shape check.
 
-## Deviation: the outbox body stays `unknown` at runtime
+## The outbox body is typed (F9b-5)
 
-The `contribution` outbox item keeps `body: z.unknown()`. The outbox callers (`enqueueContribution`, `HubLink.contribute`) are typed with `ContributionQueuedBody` (the strict field set, completeness left out). A runtime-strict queue was tried and refused by the existing tests: the feed queues file-derived bodies, and a deliberately incomplete write must reach the hub, be rejected there with a typed code and be dead-lettered and shown, not vanish at enqueue. The hub stays the one authority on completeness. Making the queue strict is possible once F9b-5 owns every producer.
+The `contribution` outbox item's `body` is `ContributionQueuedBodySchema`: the strict field set with every field optional (`ContributionInputSchema.partial()`). An unknown field or a wrong type is refused at enqueue, naming the field. Completeness is still the hub's call: an incomplete write is queued, rejected there with a typed `invalid_request`, dead-lettered and shown, not lost at enqueue. This is why the queue schema is the partial one and not the full body. Every producer now files a typed body: the feed (from the inbox lane), `HubLink.contribute`, the legacy migration, and the crawl, which reaches the queue through the inbox lane like everything else (decision 0084). The tests that queued arbitrary bodies (`{ n: 1 }`, `{ topic: "t" }`) were changed to a typed body; hub-level coverage of an incomplete write is unchanged.
 
 ## Not here
 
-Per-workspace receipts (F9b-4); the crawl client on `KbPort.submit` (F9b-5); the `SubmitInput` of `KbPort` is still the emit shape and moves onto this type in F9b-5.
+Per-workspace receipts are decision 0082. The crawl client on `KbPort.submit`, and `SubmitInput` on this type (it is `EmitDeltaInput` plus the protocol `ContributionInput` fields), are decision 0084.

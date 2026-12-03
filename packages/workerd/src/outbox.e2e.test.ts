@@ -1,9 +1,10 @@
 /** End to end: machine outbox -> real in-process hub, across a hub outage and a hub restart (work-wolfpack-4lfwT79, F1c paths work-wolfpack-VSkv97Y). */
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
+import { contentHash } from "@wolfpack/kb/shared";
 import { Outbox, flushOutbox, httpOutboxSender, type OutboxItem } from "./outbox.js";
 
 const temps: string[] = [];
@@ -49,7 +50,7 @@ async function rig() {
   const send = httpOutboxSender({ hubUrl: url, token: worker });
   const etagA = (await view(a)).etag;
   const etagB = (await view(b)).etag;
-  return { call, op: op.token, a, b, etagA, etagB, view, count, stop, start, outbox, send, outDir };
+  return { dataDir, call, op: op.token, a, b, etagA, etagB, view, count, stop, start, outbox, send, outDir };
 }
 
 describe("outbox end to end", () => {
@@ -101,5 +102,33 @@ describe("outbox end to end", () => {
     const etag = a.etag;
     expect(await flushOutbox(r.outbox, r.send, { now: () => t })).toEqual({ done: 0 });
     expect((await r.view(r.a)).etag).toBe(etag);
+  });
+
+  it("contributions queued while the hub is down are delivered once each, in order, after it returns; a second flush stores nothing", async () => {
+    const r = await rig();
+    const mk = (topic: string, body: string) => ({ from: "wa", denTopicId: topic, change: "create" as const, contentHash: contentHash(body), prevHash: null, domainHint: "personal", summary: `Summary ${topic}.`, submitted: "2026-12-01 10:00", body, origin: "crawl" as const });
+    await r.stop(); // hub down
+    r.outbox.enqueueContribution("wa", mk("topic-one", "first body"), "c1");
+    r.outbox.enqueueContribution("wa", mk("topic-two", "second body"), "c2");
+    let t = Date.now();
+    const down = await flushOutbox(r.outbox, r.send, { now: () => t });
+    expect(down.done).toBe(0);
+    expect(r.outbox.list().map((i) => i.id)).toEqual(["c1", "c2"]);
+
+    await r.start(); // hub back
+    let done = 0;
+    for (let pass = 0; pass < 3 && r.outbox.list().length; pass++) {
+      t += 10 * 60_000;
+      done += (await flushOutbox(r.outbox, r.send, { now: () => t, types: ["contribution"] })).done;
+    }
+    expect(done).toBe(2);
+    const stored = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? stored(join(dir, n)) : n.endsWith(".md") ? [join(dir, n)] : []));
+    const files = stored(r.dataDir).filter((f) => /first body|second body/.test(readFileSync(f, "utf-8")));
+    expect(files.filter((f) => readFileSync(f, "utf-8").includes("first body"))).toHaveLength(1);
+    expect(files.filter((f) => readFileSync(f, "utf-8").includes("second body"))).toHaveLength(1);
+    // in order: the hub names a file by its submit time, so the first topic's file sorts first within the lane
+    expect(readFileSync(files.sort()[0]!, "utf-8")).toContain("first body");
+    expect(await flushOutbox(r.outbox, r.send, { now: () => t })).toEqual({ done: 0 });
+    expect(stored(r.dataDir).filter((f) => /first body|second body/.test(readFileSync(f, "utf-8")))).toHaveLength(2);
   });
 });

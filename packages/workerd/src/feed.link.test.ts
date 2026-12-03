@@ -6,6 +6,8 @@ import { contributionFileName, emitDelta, renderContribution } from "@wolfpack/k
 import { contentHash, type Contribution } from "@wolfpack/kb/shared";
 import { chmodSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { parseContribution } from "@wolfpack/kb/librarian/intake";
+import { ContributionQueuedBodySchema } from "@wolfpack/protocol";
 import { feedContributions, feedDisabledReason, feedId } from "./feed.js";
 import { OutboxError } from "./outbox.js";
 import { Outbox } from "./outbox.js";
@@ -42,6 +44,21 @@ const outboxIds = (r: LinkRig) => new Outbox(r.outboxDir).list().map((i) => i.id
 const top = (r: LinkRig, wolf: string) => readdirSync(lane(r, wolf)).filter((f) => f.endsWith(".md"));
 
 describe("feeding emitDelta files into the link", () => {
+  it("every key the file parser returns is accepted by the strict queued-body schema, for a fully populated contribution", () => {
+    const dir = mkdtempSync(join(tmpdir(), "feed-keys-"));
+    cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+    const c = make("alpha", "topic-full", "Body text.", {
+      host: "box", session: "s1", sourceCreated: "2026-09-01", sourceUpdated: "2026-09-30", dateBasis: "git", dateConfidence: "high", currency: "archived",
+      sourcePath: "/src", origin: "crawl", anchor: "my-anchor", verbatim: true, group: "grp-1", groupDate: "2026-09-30", target: "kb-wolfpack-AbC1234",
+      source: { feature: "work-x-1", tasks: ["t1"] },
+    });
+    const file = join(dir, contributionFileName(c.denTopicId, c.contentHash));
+    writeFileSync(file, renderContribution(c));
+    const { filePath: _f, ...parsed } = parseContribution(file, "alpha");
+    const res = ContributionQueuedBodySchema.safeParse(parsed);
+    expect(res.success, JSON.stringify(res.success ? [] : res.error.issues)).toBe(true);
+  });
+
   it("a file goes end to end into the hub inbox, byte identical, and the original moves to sent/", async () => {
     const r = await rig({ linkOptions: {} });
     const c = make("alpha", "topic-a", "Body with\n\nparagraphs.", { anchor: "my-anchor", verbatim: true, host: "box", source: { feature: "work-x-1", tasks: ["t1", "t2"] } });

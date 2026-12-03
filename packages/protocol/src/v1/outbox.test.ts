@@ -6,12 +6,20 @@ const items = [
   { ...base, type: "work", method: "PATCH", path: "/v1/work/w1", ifMatch: 'aaaaaaaa.3', body: { note: "n" } },
   { ...base, type: "record", method: "POST", path: "/v1/work/w1/record", ifMatch: 'aaaaaaaa.3', body: { lines: [] } },
   { ...base, type: "activity", method: "POST", path: "/v1/activity", body: {} },
-  { ...base, type: "contribution", method: "POST", path: "/v1/contributions", body: { text: "t" } },
+  { ...base, type: "contribution", method: "POST", path: "/v1/contributions", body: { denTopicId: "t", change: "create" } },
 ];
 
 describe("outbox item", () => {
   it("accepts work, record, activity and contribution items", () => {
     for (const i of items) expect(OutboxItemSchema.safeParse(i).success, i.type).toBe(true);
+  });
+
+  it("a contribution item carries the typed queued body: a partial write is queued, an unknown field or a wrong type is not", () => {
+    const c = items[3]!;
+    expect(OutboxItemSchema.safeParse({ ...c, body: { denTopicId: "t" } }).success).toBe(true); // incomplete: the hub rejects it, typed, and it is dead-lettered
+    expect(OutboxItemSchema.safeParse({ ...c, body: { denTopicId: "t", extra: 1 } }).success).toBe(false);
+    expect(OutboxItemSchema.safeParse({ ...c, body: { denTopicId: 7 } }).success).toBe(false);
+    expect(OutboxItemSchema.safeParse({ ...c, body: "text" }).success).toBe(false);
   });
 
   it("cannot represent settings or secrets", () => {

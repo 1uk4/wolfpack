@@ -120,7 +120,7 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     outbox.enqueue({ type: "record", wolf: "wa", method: "POST", path: `/v1/work/${r.c}/record`, body: { lines: [{ kind: "decision", text: "rec-two" }] }, ifMatch: etagOf(r.c) }, "w2");
     const event = { v: 1, id: "ev-3", pack: "", ts: 1_700_000_000_000, ttlMs: 60_000, actor: { kind: "wolf", wolf: "wa" }, verb: "shipped" };
     outbox.enqueue({ type: "activity", wolf: "wa", method: "POST", path: "/v1/activity", body: { events: [event] } }, "ev-3");
-    outbox.enqueue({ type: "contribution", wolf: "wa", method: "POST", path: "/v1/contributions", body: { topic: "t" } }, "c4");
+    outbox.enqueue({ type: "contribution", wolf: "wa", method: "POST", path: "/v1/contributions", body: { denTopicId: "t" } }, "c4");
     let t = Date.now();
     const http = httpOutboxSender({ hubUrl: r.url, token: r.worker });
     expect((await flushOutbox(outbox, http, { now: () => t })).done).toBe(0); // nothing overtakes the head

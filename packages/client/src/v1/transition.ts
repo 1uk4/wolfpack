@@ -259,8 +259,27 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/kb/domains/:d": (a) => ({ call: { method: "GET", path: fill("/v1/registry/domains/:name", { name: a.path?.d ?? "" }), response: (d) => name(String(rec(rec(d).domain).name)) } }),
   "POST /v1/kb/admin/rebuild": same("POST", "/v1/admin/kb/rebuild/preview"),
   // memory and contributions. The typed contribution (protocol contribution.ts, decision 0081) is what the hub takes.
-  "POST /v1/contributions": unavailable("F9", "the SDK does not send contributions yet (F9b-5)"),
-  "GET /v1/contributions": unavailable("F9"),
+  // F9b-5: the hub serves the typed body itself, so the SDK posts it directly. The list is the hub's receipts (one item per contribution the KB decided on).
+  // The hub answers {id, wolf, duplicate}; the v1 answer is the id alone.
+  "POST /v1/contributions": same("POST", "/v1/contributions", { response: (d) => ({ id: String(rec(d).id) }) }),
+  // LOSSY: a receipt carries more (decision, target or reason); the list keeps its id and workspace. `workspace` filters HERE, after the hub
+  // paged (the hub has no such query), so a filtered page can be short or even empty while `next` is set: keep following `next` until it is null.
+  // An older hub has no receipts route (404): that answers a typed `unavailable`, never a crash.
+  "GET /v1/contributions": (a) => ({
+    multi: async (exec) => {
+      let d: unknown;
+      try {
+        d = await exec({ method: "GET", path: "/v1/contributions/receipts", ...(only(a, "limit", "cursor") ? { query: only(a, "limit", "cursor") } : {}) });
+      } catch (e) {
+        if (e instanceof V1ClientError && e.status === 404) throw new V1ClientError("unavailable", "this hub does not serve contribution receipts (GET /v1/contributions/receipts); update the hub", { owner: "F9b", route: "GET /v1/contributions" });
+        throw e;
+      }
+      const ws = a.query && typeof a.query.workspace === "string" ? a.query.workspace : undefined;
+      const items = pick(d, "receipts").map((r) => ({ id: String(rec(r).id), workspace: String(rec(r).workspace) })).filter((r) => !ws || r.workspace === ws);
+      const next = rec(d).next;
+      return { items, next: typeof next === "string" ? next : null };
+    },
+  }),
   "GET /v1/wolves/:name/memory/status": same("GET", "/v1/wolves/:name/memory"),
   // The v1 schema is not a page (protocol's MemoryTopicsSchema): the answer keeps its legacy shape plus an optional `next`. wolfd pages both reads from `limit` and `cursor` (F9a-5).
   "GET /v1/wolves/:name/memory/topics": (a) => ({ call: { method: "GET", path: fill("/v1/wolves/:name/memory/session-topics", a.path), ...(only(a, "limit", "cursor") ? { query: only(a, "limit", "cursor") } : {}) } }),

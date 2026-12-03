@@ -42,7 +42,8 @@ Built (`work-wolfpack-jpbE1NJ`; `packages/hubd/src/graph-snapshot.ts`, `server.t
 - **Route.** `GET /v1/graph[?workspace=<id>]`, response `PackGraph`. Structure only, no live fields. Owner and device tokens see every workspace and machine; a worker token sees only the workspaces its host's wolves subscribe to, the wolves on its own host and that host. A workspace the caller cannot see is a 404, identical to one that does not exist.
 - **Inputs.** Machines from the hub registry (hosts and `pack.yaml` machines; the worker's own host), wolves from the registry (not retired), workspaces from the KB domain directories and `pack.yaml`, KB entries from `buildKbGraph` on the hub's read-only KB copy.
 - **Cache.** Serialised snapshots, keyed on the token scope (all, or the worker's host), the visible workspaces, each domain's KB head (epoch and revision), the work revision and the pack revision. Hub option `graph`: `cacheMs` (default 5000), `cacheEntries` (16, oldest dropped first), `maxEntries` (KB entries drawn, newest first by `updated`, default 200; they are drawn as open because the hub keeps no per-entry touch state).
-- **F7 seam.** `loadGraphWorkItems(workspaces)` returns `[]` until F7 (hub work routes) lands; it is the one place to read open items and map them to `{id, domain, title, open, partOf, dependsOn}`.
+- **Work items (F7 seam closed, `work-wolfpack-jpbE1NJ`).** `loadGraphWorkItems(items, now, touchedDays)` maps the rows `queryWorkItems` returns (the same store and shaping `GET /v1/work` serves, read in process; archived and graduated rows are already left out) for the visible workspaces only, so a worker never sees another workspace's items. Shape only: `{id, domain, title, open, partOf, dependsOn}`; containers are skipped. Open means the stage is not complete (shipped, live, cancelled). Touched means a complete item whose `updated` day is within `touchedDays` days (hub option `graph.workTouchedDays`, default 0 = off, so only open items are drawn); touched items are drawn as open. `child-of` and `depends-on` edges join drawn items only. The cache key carries the work revision, which every landed work write bumps, so a work change shows at once, inside the 5 s window.
+- **Live.** The hub's work-append hook (the one that emits the typed `work.*` events) also calls `graphChanged(["work-item"])`; the bus coalesces it like the other kinds (`graphEventCoalesceMs`). `wolfpack graph --watch` already refetches on `graph.changed`. The console graph does not read `/v1/graph` yet (see gaps).
 - **Not on the hub snapshot.** `threads: []` (the hub keeps no thread inventory; thread nodes come from the client's live layer) and no `memory` (no hub memory-pipeline state).
 
 ## As built: the live overlay (task 6)
@@ -118,7 +119,6 @@ The seams, one behaviour each (`work-wolfpack-ezgDD3m`):
 
 ## Known gaps
 
-- **Work-item nodes wait on F7.** `loadGraphWorkItems` returns `[]`; `GET /v1/graph` has no work-item nodes until the hub work routes land. The overlay's `task` join works on the console's own work nodes.
 - **`/v1/kb/activity` is not on the merged reader.** It is the curator dashboard (lane, sweep state, decisions per domain), not a row list.
 - **Pack health size row is not rendered.** The hub exposes `ledgerBytes` on `GET /v1/activity/stats`; no console row shows it.
 - **The hub snapshot has no thread nodes and no memory pipeline.** The hub keeps no thread inventory and no memory-pipeline state, so `threads` and `memory` are never passed to `buildGraph` there.

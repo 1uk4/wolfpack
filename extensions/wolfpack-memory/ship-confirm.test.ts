@@ -25,7 +25,7 @@ let tw: TestWolf | undefined;
 
 const add = (o: Item) => {
   const id = `work-${++n}`;
-  items.set(id, { id, stage: "approved", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, ...o });
+  items.set(id, { id, stage: "approved", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, dependsOn: [], title: "t", kind: "task", ...o });
   return items.get(id)!;
 };
 

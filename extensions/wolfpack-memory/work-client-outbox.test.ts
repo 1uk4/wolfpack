@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { tryOutboxLock, WorkClient, WorkQueuedError, WorkStoreReadOnlyError } from "./work-client.js";
+import { tryOutboxLock, WorkClient, WorkQueuedError, WorkRefusedError, WorkStoreReadOnlyError } from "./work-client.js";
 import createTasksExtension from "./unified-tasks.js";
 
 const dirs: string[] = [];
@@ -49,11 +49,11 @@ function hub() {
       return await new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)));
     }
     const a = state.answer(r);
-    return new Response(JSON.stringify(a.body ?? { item: { id: "work-personal-abcd123" }, id: "work-personal-abcd123", items: [] }), { status: a.status });
+    return new Response(JSON.stringify(a.body ?? { item: { id: "work-personal-abcd123", title: "t", kind: "task", stage: "idea", domain: "personal" }}), { status: a.status });
   });
   return state;
 }
-const notes = (h: { sent: Req[] }) => h.sent.map((r) => (r.body as { note?: string }).note);
+const notes = (h: { sent: Req[] }) => h.sent.map((r) => (r.body as { title?: string }).title);
 const client = (dir: string, ms = 3000) => new WorkClient("http://hub/w", "tok", ms, dir);
 const rejected = (dir: string) => (existsSync(join(dir, "rejected")) ? readdirSync(join(dir, "rejected")).filter((f) => f.endsWith(".json")) : []);
 
@@ -62,19 +62,19 @@ describe("WorkClient outbox", () => {
     const h = hub();
     const dir = outbox();
     const c = client(dir);
-    await expect(c.note("work-personal-abcd123", "first")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(c.retitle("work-personal-abcd123", "first")).rejects.toBeInstanceOf(WorkQueuedError);
     await expect(c.create({ kind: "task", domain: "personal", title: "offline", assignee: "howler" } as never)).rejects.toBeInstanceOf(WorkQueuedError);
     await expect(c.stage("work-personal-abcd123", "shipped")).rejects.toThrow(/Queued, hub unreachable/);
     expect(h.sent).toEqual([]);
 
     h.up = true;
     const after = client(dir); // a restarted wolf: only the disk remembers
-    await after.note("work-personal-abcd123", "fourth");
+    await after.retitle("work-personal-abcd123", "fourth");
     expect(h.sent.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
-      { method: "PATCH", path: "/work-personal-abcd123", body: { note: "first" } },
+      { method: "PATCH", path: "/work-personal-abcd123", body: { title: "first" } },
       { method: "POST", path: "", body: { kind: "task", domain: "personal", title: "offline", assignee: "howler" } },
       { method: "PATCH", path: "/work-personal-abcd123", body: { stage: "shipped" } },
-      { method: "PATCH", path: "/work-personal-abcd123", body: { note: "fourth" } },
+      { method: "PATCH", path: "/work-personal-abcd123", body: { title: "fourth" } },
     ]);
     await after.flush();
     await client(dir).flush();
@@ -86,7 +86,7 @@ describe("WorkClient outbox", () => {
     h.up = true;
     h.hang = true;
     const dir = outbox();
-    await expect(client(dir, 50).note("work-personal-abcd123", "landed")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(client(dir, 50).retitle("work-personal-abcd123", "landed")).rejects.toBeInstanceOf(WorkQueuedError);
     h.hang = false;
     await client(dir).flush();
     expect(notes(h)).toEqual(["landed", "landed"]);
@@ -97,7 +97,7 @@ describe("WorkClient outbox", () => {
   it("a validation error from the hub fails at once and is not saved for later", async () => {
     const h = hub();
     h.up = true;
-    h.answer = () => ({ status: 400, body: { error: "stage: bogus is not a stage" } });
+    h.answer = () => ({ status: 400, body: { error: { code: "invalid_request", message: "stage: bogus is not a stage" } } });
     const c = client(outbox());
     const e = await c.stage("work-personal-abcd123", "bogus").catch((x) => x);
     expect(e).not.toBeInstanceOf(WorkQueuedError);
@@ -111,16 +111,16 @@ describe("WorkClient outbox", () => {
     const h = hub();
     h.up = true;
     const c = client(outbox());
-    h.answer = () => ({ status: 429, body: { error: "slow down" } });
-    await expect(c.note("work-personal-abcd123", "a")).rejects.toBeInstanceOf(WorkQueuedError);
+    h.answer = () => ({ status: 429, body: { error: { code: "rate_limited", message: "slow down" } } });
+    await expect(c.retitle("work-personal-abcd123", "a")).rejects.toBeInstanceOf(WorkQueuedError);
     h.answer = () => ({ status: 502 });
-    await expect(c.note("work-personal-abcd123", "b")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(c.retitle("work-personal-abcd123", "b")).rejects.toBeInstanceOf(WorkQueuedError);
     expect(c.queued).toBe(2);
 
     const d2 = outbox();
     const c2 = client(d2);
-    h.answer = () => ({ status: 503, body: { error: "read-only", code: "work_store_read_only" } });
-    await expect(c2.note("work-personal-abcd123", "c")).rejects.toBeInstanceOf(WorkStoreReadOnlyError);
+    h.answer = () => ({ status: 503, body: { error: { code: "internal", message: "read-only", details: { code: "work_store_read_only" } } } });
+    await expect(c2.retitle("work-personal-abcd123", "c")).rejects.toBeInstanceOf(WorkStoreReadOnlyError);
     expect(c2.queued).toBe(0);
   });
 
@@ -128,10 +128,10 @@ describe("WorkClient outbox", () => {
     const h = hub();
     const dir = outbox();
     const c = client(dir);
-    await expect(c.note("work-personal-abcd123", "older")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(c.retitle("work-personal-abcd123", "older")).rejects.toBeInstanceOf(WorkQueuedError);
     h.up = true;
-    h.answer = (r) => ((r.body as { note?: string }).note === "older" ? { status: 503 } : { status: 200 });
-    await expect(c.note("work-personal-abcd123", "newer")).rejects.toBeInstanceOf(WorkQueuedError);
+    h.answer = (r) => ((r.body as { title?: string }).title === "older" ? { status: 503 } : { status: 200 });
+    await expect(c.retitle("work-personal-abcd123", "newer")).rejects.toBeInstanceOf(WorkQueuedError);
     expect(notes(h)).toEqual(["older"]);
     h.answer = () => ({ status: 200 });
     await c.flush();
@@ -143,10 +143,10 @@ describe("WorkClient outbox", () => {
     const h = hub();
     const dir = outbox();
     const c = client(dir);
-    await expect(c.note("work-personal-abcd123", "one")).rejects.toBeInstanceOf(WorkQueuedError);
-    await expect(c.note("work-personal-abcd123", "two")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(c.retitle("work-personal-abcd123", "one")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(c.retitle("work-personal-abcd123", "two")).rejects.toBeInstanceOf(WorkQueuedError);
     h.up = true;
-    h.answer = () => ({ status: 401, body: { error: "unauthorized" } });
+    h.answer = () => ({ status: 401, body: { error: { code: "unauthenticated", message: "unauthorized" } } });
     await c.flush();
     expect(notes(h)).toEqual(["one"]);
     expect(c.queued).toBe(2);
@@ -160,10 +160,10 @@ describe("WorkClient outbox", () => {
     const h = hub();
     const dir = outbox();
     const c = client(dir);
-    await expect(c.note("work-personal-abcd123", "doomed")).rejects.toBeInstanceOf(WorkQueuedError);
-    await expect(c.note("work-personal-abcd123", "fine")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(c.retitle("work-personal-abcd123", "doomed")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(c.retitle("work-personal-abcd123", "fine")).rejects.toBeInstanceOf(WorkQueuedError);
     h.up = true;
-    h.answer = (r) => ((r.body as { note?: string }).note === "doomed" ? { status: 404, body: { error: "no such item" } } : { status: 200 });
+    h.answer = (r) => ((r.body as { title?: string }).title === "doomed" ? { status: 404, body: { error: { code: "not_found", message: "no such item" } } } : { status: 200 });
     vi.spyOn(console, "warn").mockImplementation(() => {});
     await c.flush();
     expect(notes(h)).toEqual(["doomed", "fine"]);
@@ -174,7 +174,7 @@ describe("WorkClient outbox", () => {
   it("clients sharing an outbox replay each write once, and a live holder of flush.lock blocks replay until it is stale", async () => {
     const h = hub();
     const dir = outbox();
-    for (const n of ["w1", "w2", "w3", "w4"]) await expect(client(dir).note("work-personal-abcd123", n)).rejects.toBeInstanceOf(WorkQueuedError);
+    for (const n of ["w1", "w2", "w3", "w4"]) await expect(client(dir).retitle("work-personal-abcd123", n)).rejects.toBeInstanceOf(WorkQueuedError);
     h.up = true;
     // Another process (alive: our parent) holds the lock: nobody here sends.
     const lock = join(dir, "flush.lock");
@@ -187,7 +187,7 @@ describe("WorkClient outbox", () => {
     expect(notes(h)).toEqual(["w1", "w2", "w3", "w4"]);
     // A live holder that has held it over 2 minutes is stale too.
     h.up = false;
-    await expect(client(dir).note("work-personal-abcd123", "w5")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(client(dir).retitle("work-personal-abcd123", "w5")).rejects.toBeInstanceOf(WorkQueuedError);
     h.up = true;
     writeFileSync(lock, `${process.ppid}\n`);
     const old = (Date.now() - 3 * 60_000) / 1000;
@@ -199,7 +199,7 @@ describe("WorkClient outbox", () => {
   it("an empty lock file (a holder still writing it, or torn) is only taken over once it is more than 5 s old", async () => {
     const h = hub();
     const dir = outbox();
-    await expect(client(dir).note("work-personal-abcd123", "w1")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(client(dir).retitle("work-personal-abcd123", "w1")).rejects.toBeInstanceOf(WorkQueuedError);
     h.up = true;
     const lock = join(dir, "flush.lock");
     writeFileSync(lock, "");
@@ -232,15 +232,15 @@ describe("WorkClient outbox", () => {
     vi.spyOn(Date, "now").mockImplementation(() => now);
     const h = hub();
     const dir = outbox();
-    await expect(client(dir).note("work-personal-abcd123", "poison")).rejects.toBeInstanceOf(WorkQueuedError);
-    await expect(client(dir).note("work-personal-abcd123", "behind")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(client(dir).retitle("work-personal-abcd123", "poison")).rejects.toBeInstanceOf(WorkQueuedError);
+    await expect(client(dir).retitle("work-personal-abcd123", "behind")).rejects.toBeInstanceOf(WorkQueuedError);
     vi.spyOn(console, "warn").mockImplementation(() => {});
     for (let i = 0; i < 30; i++) await client(dir).flush(); // hub down: no answer, never counted
     h.up = true;
     h.answer = () => ({ status: 503 });
     for (let i = 0; i < 30; i++) await client(dir).flush();
     expect(client(dir).queued).toBe(2);
-    h.answer = (r) => ((r.body as { note?: string }).note === "poison" ? { status: 500, body: { error: "boom" } } : { status: 200 });
+    h.answer = (r) => ((r.body as { title?: string }).title === "poison" ? { status: 500, body: { error: { code: "internal", message: "boom" } } } : { status: 200 });
     for (let i = 0; i < 25; i++) {
       await client(dir).flush(); // 25 failures within 30 s count as one
       now += 1000;
@@ -285,6 +285,36 @@ describe("WorkClient outbox", () => {
     const r = await note.execute({ id: "work-personal-abcd123", text: "while down" }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 } as never);
     expect(r.isError).toBeUndefined();
     expect(r.content[0].text).toMatch(/^Queued, hub unreachable/);
+  });
+});
+
+describe("WorkClient: an SDK error with no HTTP status", () => {
+  it("is not reported as a 400 and is not queued", async () => {
+    const h = hub();
+    h.up = true;
+    const c = client(outbox());
+    const e = await c.create({ kind: "nonsense" } as never).catch((x) => x); // the SDK refuses it locally: invalid_local, no HTTP status
+    expect(e).toBeInstanceOf(WorkRefusedError);
+    expect(e.code).toBe("invalid_local");
+    expect(e.status).not.toBe(400);
+    expect(c.queued).toBe(0);
+    expect(h.sent).toEqual([]);
+  });
+});
+
+describe("WorkClient outbox: a queued write the SDK has no op for", () => {
+  it("is moved to rejected/ on replay, never retried forever, and does not block the writes behind it", async () => {
+    const h = hub();
+    h.up = true;
+    const dir = outbox();
+    mkdirSync(dir, { recursive: true });
+    const old = "000000000000001-0000000001-000000-oldkey.json";
+    writeFileSync(join(dir, old), JSON.stringify({ key: "oldkey", method: "POST", path: "/work-personal-abcd123/observations", body: { text: "x" } }));
+    const c = client(dir);
+    await c.retitle("work-personal-abcd123", "after");
+    expect(rejected(dir)).toEqual([old]);
+    expect(c.queued).toBe(0);
+    expect(notes(h)).toEqual(["after"]);
   });
 });
 

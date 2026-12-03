@@ -17,7 +17,7 @@ import type {
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
-  AbortResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
+  AbortResponseSchema, ApprovalListResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
 import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackList, PackPatchBody, PackPutBody, PackRev, UpdatesView, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody } from "./wire.js";
 
@@ -101,6 +101,8 @@ export const ops = {
     graduationObservations: op<{ path: Id }, I<typeof GraduationObservationsSchema>>("GET", "/v1/work/:id/graduation/observations"),
     graduationStatus: op<{ path: Id }, I<typeof GraduationStatusSchema>>("GET", "/v1/work/:id/graduation"),
     confirmGraduation: op<{ path: Id; body: I<typeof GraduationConfirmBodySchema> }, I<typeof GraduationStatusSchema>>("POST", "/v1/work/:id/graduation/confirm"),
+    /** File an owner-approval request (archive, graduate, reassign): files only, never acts on the item. A repeat is 409 with `details.requestId`. */
+    fileRequest: op<{ path: Id; body: I<typeof CreateApprovalRequestBodySchema> }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/:id/requests"),
     listRequests: op<{ query?: PQ } | void, I<typeof ApprovalListResponseSchema>>("GET", "/v1/work/requests"),
     approveRequest: op<{ path: { rid: string } }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/requests/:rid/approve"),
     rejectRequest: op<{ path: { rid: string }; body: RejectRequestBody }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/requests/:rid/reject"),

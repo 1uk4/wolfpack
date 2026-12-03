@@ -287,7 +287,7 @@ describe("hub work reads: precedence, caching, errors", () => {
     const roots = rig();
     put(roots, "wolfpack", T3, md(T3, "wolfpack", { extra: [`dependsOn:\n  - ${T1}`, 'scheduledFor: "2026-04-01 09:00"', "standing: true"] }));
     const st = loadMergedWorkState(roots, "wolfpack").get(T3)!;
-    expect(st).toMatchObject({ dependsOn: [T1], scheduledFor: "2026-04-01 09:00", standing: true });
+    expect(st).toMatchObject({ dependsOn: [T1], scheduledFor: "2026-04-01 09:00", schedule: { at: "2026-04-01 09:00", minutes: null }, standing: true });
   });
 
   it("a ledger work.created for an id that also has a file replaces the file's item", () => {

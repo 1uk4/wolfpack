@@ -163,7 +163,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // Legacy answers 201 `{id, item}`, takes one item per call (no array form).
   "POST /v1/work": (a) => Array.isArray(a.body)
     ? { invalid: "work.create takes one item against today's hub (no array form)" }
-    : same("POST", "/v1/work", { response: (d) => ({ item: rec(d).item }) })(a),
+    : same("POST", "/v1/work", { response: (d) => ({ item: rec(d).item, ...(Array.isArray(rec(d).reassigned) ? { reassigned: rec(d).reassigned } : typeof rec(d).assignedTo === "string" ? { reassigned: [{ id: String(rec(rec(d).item).id), from: null, to: rec(d).assignedTo }] } : {}) }) })(a),
   "PATCH /v1/work": "direct", // F7-2: the batch is on the hub
   "GET /v1/work/:id": "direct",
   "PATCH /v1/work/:id": "direct",
@@ -181,6 +181,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/work/:id/graduation/preview": "direct",
   "GET /v1/work/:id/graduation/observations": "direct",
   "POST /v1/work/:id/graduation/confirm": "direct",
+  "POST /v1/work/:id/requests": "direct",
   "GET /v1/work/requests": same("GET", "/v1/work/requests"),
   "POST /v1/work/requests/:rid/approve": "direct",
   "POST /v1/work/requests/:rid/reject": same("POST", "/v1/work/requests/:rid/reject", { body: false }),

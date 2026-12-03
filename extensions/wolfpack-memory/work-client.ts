@@ -6,10 +6,16 @@
 
 import { type WorkItem, type CreateWorkInput, type WorkQuery, doneStageName, kindOfRole, roleOfWorkKind } from "@wolfpack/kb/client";
 import { WorkConflictError, turnActorHeaders, type RollupClient } from "@wolfpack/memory";
+import { createV1Client, V1ClientError } from "@wolfpack/client";
 import { randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { answerFromCopy, copyEtag, copyLine, loadCopy } from "./work-copy.js";
+
+/** This package's version, for the client id the SDK sends ("0" when package.json is not beside the bundle). */
+const CLIENT_VERSION: string = (() => {
+  try { return String((JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version?: string }).version ?? "0"); } catch { return "0"; }
+})();
 
 /** Every Work call gives up after this long: binding self-detection must never hang a prompt or a tool. */
 export const WORK_TIMEOUT_MS = 3000;
@@ -42,6 +48,17 @@ const REFUSAL_TEXT: Record<string, string> = {
   log_full: "Refused: this item's Record is full. Nothing was changed. Do not retry the same line; fold or shorten the Record first, or tell the owner.",
   record_closed: "Refused: the item is archived, so its Record is closed. Nothing was changed. Do not retry.",
 };
+
+/** A refusal the hub typed (not_assignee, log_full, ...): the same text the model always saw, plus the code and details (a filed request's id). */
+export class WorkRefusedError extends Error {
+  constructor(message: string, readonly code: string | undefined, readonly details?: Record<string, unknown>, readonly status?: number) {
+    super(message);
+    this.name = "WorkRefusedError";
+  }
+}
+
+/** A (method, path) the SDK has no op for: a caller bug or an old queued file. Never a hub fault, so never queued or replayed. */
+class NoSdkOpError extends Error {}
 
 /** What the model sees for a write that was saved for later instead of reaching the hub. */
 export const QUEUED_TEXT = "Queued, hub unreachable: the change is saved on this host and will be sent, in order, once the hub is back. Do not retry it.";
@@ -197,8 +214,9 @@ export class WorkClient {
    * `outboxDir`: where writes wait while the hub is unreachable (one file per write, sent oldest first with its Idempotency-Key, so a
    * resend never applies twice). Without it a write that cannot reach the hub throws as before.
    */
-  constructor(endpoint?: string, token?: string, timeoutMs: number = WORK_TIMEOUT_MS, outboxDir?: string, wolf?: string) {
-    this.wolf = wolf ?? process.env.WOLF_NAME;
+  /** `wolf`: sent as X-Wolf (shared token); `null`: the token is the wolf's own, send none (decision 0043); absent: WOLF_NAME. */
+  constructor(endpoint?: string, token?: string, timeoutMs: number = WORK_TIMEOUT_MS, outboxDir?: string, wolf?: string | null) {
+    this.wolf = wolf === null ? undefined : wolf ?? process.env.WOLF_NAME;
     this.outboxDir = outboxDir;
     this.timeoutMs = timeoutMs;
     this.endpoint = (endpoint ?? process.env.WORK_ENDPOINT ?? "").replace(/\/$/, "");
@@ -207,7 +225,7 @@ export class WorkClient {
 
   /** The same hub and token with another per-request limit (the default stays WORK_TIMEOUT_MS). */
   withTimeout(ms: number): WorkClient {
-    return new WorkClient(this.endpoint, this.token, ms, this.outboxDir, this.wolf);
+    return new WorkClient(this.endpoint, this.token, ms, this.outboxDir, this.wolf ?? null);
   }
 
   get configured(): boolean {
@@ -219,32 +237,61 @@ export class WorkClient {
    * (read-only / permission). Every other non-2xx is an answer: the hub refused the write and will refuse it again.
    */
   private async send(method: string, path: string, body: unknown, key?: string, extraHeaders: Record<string, string> = {}): Promise<Sent> {
-    let res: Response;
+    let data: Record<string, unknown>;
     try {
-      res = await fetch(`${this.endpoint}/v1/work${path}`, {
-        method,
-        headers: {
-          Authorization: `Bearer ${this.token}`,
-          ...(this.wolf ? { "X-Wolf": this.wolf } : {}),
-          ...(body ? { "Content-Type": "application/json" } : {}),
-          ...turnActorHeaders(),
-          ...(key ? { "Idempotency-Key": key } : {}),
-          ...extraHeaders,
-        },
-        body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
-    } catch (error) {
-      return { unreachable: true, error };
+      data = await this.viaSdk(method, path, body, key, extraHeaders);
+    } catch (e) {
+      if (e instanceof NoSdkOpError) return { ok: false, status: 400, data: { error: e.message, code: "no_sdk_op" } }; // a refusal: never queued, never replayed
+      if (!(e instanceof V1ClientError)) return { unreachable: true, error: e }; // no answer: a connection error
+      if (e.code === "timeout") return { unreachable: true, error: e };
+      // No status: the SDK gave up on the answer itself (e.g. malformed). Kept visible as status 0 with the SDK's code, not passed off as a 400.
+      const status = e.status ?? 0;
+      const code = typeof e.details?.code === "string" ? e.details.code : e.code;
+      const typed = code === "work_store_read_only" || code === "work_store_permission_denied";
+      if ((status >= 500 && !typed) || status === 408 || status === 429) return { unreachable: true, status, error: e };
+      return { ok: false, status, data: { error: e.message, code, ...(e.details ? { details: e.details } : {}) } };
     }
-    let data: Record<string, unknown> = {};
-    try { data = (await res.json()) as Record<string, unknown>; } catch { /* not JSON (a proxy's error page) */ }
-    if (res.ok) return { ok: true, data };
-    const code = typeof data.code === "string" ? data.code : (data.details as { code?: string } | undefined)?.code;
-    const typed = code === "work_store_read_only" || code === "work_store_permission_denied";
-    if (!res.ok && code) data = { ...data, code };
-    if ((res.status >= 500 && !typed) || res.status === 408 || res.status === 429) return { unreachable: true, status: res.status, error: new Error(String(data.error ?? data.message ?? `HTTP ${res.status}`)) };
-    return { ok: false, status: res.status, data };
+    return { ok: true, data };
+  }
+
+  private sdk(key: string | undefined, extra: Record<string, string>) {
+    return createV1Client({
+      baseUrl: this.endpoint,
+      token: this.token,
+      client: `wolf-tools/${CLIENT_VERSION}`,
+      requestTimeoutMs: this.timeoutMs,
+      fetch: (url, init) => fetch(url, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(this.wolf ? { "X-Wolf": this.wolf } : {}), ...turnActorHeaders(), ...(key ? { "Idempotency-Key": key } : {}), ...extra } }),
+    });
+  }
+
+  /**
+   * The one hub transport: every call is an SDK op under the wolf's Bearer token (the SDK adds Authorization and the client id).
+   * The queued write keeps its (method, path, body) form, so a file saved earlier replays the same. X-Wolf stays as the hub's
+   * hint for which wolf of a host is writing, only on the shared WORK_TOKEN (decision 0043); the turn headers and the Idempotency-Key
+   * (the SDK only keys POSTs) ride on the SDK's fetch.
+   */
+  private async viaSdk(method: string, path: string, body: unknown, key: string | undefined, extra: Record<string, string>): Promise<Record<string, unknown>> {
+    const api = this.sdk(key, extra);
+    const [pathname = "", qs = ""] = path.split("?");
+    const [id = "", tail] = pathname.slice(1).split("/");
+    const b = body as never;
+    const out = async (r: Promise<unknown>) => (await r) as Record<string, unknown>;
+    if (!id) {
+      if (method === "GET") {
+        const q = Object.fromEntries(new URLSearchParams(qs));
+        const { domain, ...rest } = q;
+        return out(api.work.list({ query: { ...rest, ...(domain ? { workspace: domain } : {}) } as never }));
+      }
+      return out(api.work.create({ body: b }));
+    }
+    const p = { path: { id } };
+    if (tail === "record") return out(api.work.appendRecord({ ...p, body: b }));
+    if (tail === "hold") return out(method === "PUT" ? api.work.hold(p) : api.work.unhold(p));
+    if (tail === "requests") return out(api.work.fileRequest({ ...p, body: b }));
+    if (tail !== undefined) throw new NoSdkOpError(`no SDK op for ${method} /${id}/${tail}`);
+    if (method === "GET") return out(api.work.get(p));
+    if (method === "DELETE") return out(api.work.delete(p));
+    return out(api.work.update({ ...p, body: b }));
   }
 
   private pending(): string[] {
@@ -430,11 +477,12 @@ export class WorkClient {
     return etag ? { ifMatch: etag } : {};
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async request<T>(method: string, path: string, body?: unknown, direct = false): Promise<T> {
     if (!this.configured) {
       throw new Error("Work API not configured (WORK_ENDPOINT / WORK_TOKEN missing)");
     }
-    const write = method !== "GET" && !!this.outboxDir;
+    // `direct`: a write that must reach the hub now (start, release, filing a request): never saved for later.
+    const write = method !== "GET" && !!this.outboxDir && !direct;
     // Sent on the live first attempt too: if the hub applies it but the answer is lost (a timeout), the queued resend carries the
     // same key and is not applied twice. Costs the hub one store line per write, bounded by its 7-day expiry.
     const key = write ? randomUUID() : undefined;
@@ -462,15 +510,17 @@ export class WorkClient {
       if (r.data.code === "work_store_permission_denied") throw new WorkStorePermissionError();
       const typed = (r.data.details as { code?: unknown } | undefined)?.code ?? r.data.code;
       const hubSaid = String(r.data.error ?? r.data.message ?? `HTTP ${r.status}`);
-      const plain = REFUSAL_TEXT[String(typed)];
-      throw new Error(plain ? `${plain} (hub: ${hubSaid})` : hubSaid);
+      const code = typeof typed === "string" ? typed : undefined;
+      const plain = code ? REFUSAL_TEXT[code] : undefined;
+      throw new WorkRefusedError(plain ? `${plain} (hub: ${hubSaid})` : hubSaid, code, r.data.details as Record<string, unknown> | undefined, r.status);
     }
     return r.data as T;
   }
 
   async create(input: CreateWorkInput): Promise<{ id: string; item: WorkItem; assignedTo?: string }> {
-    const res = await this.request<{ item: WorkItem; id?: string; assignedTo?: string }>("POST", "", input);
-    return { id: String(res.id ?? res.item.id), item: res.item, ...(res.assignedTo ? { assignedTo: res.assignedTo } : {}) };
+    const res = await this.request<{ item: WorkItem; reassigned?: Array<{ id: string; to: string }> }>("POST", "", input);
+    const moved = res.reassigned?.find((r) => r.id === res.item.id)?.to; // the hub names a reassignment (a feature's assignee wins) here
+    return { id: String(res.item.id), item: res.item, ...(moved ? { assignedTo: moved } : {}) };
   }
 
   async get(id: string): Promise<WorkItem> {
@@ -501,9 +551,35 @@ export class WorkClient {
     return res.item;
   }
 
-  async note(id: string, text: string): Promise<WorkItem> {
-    const res = await this.request<{ item: WorkItem }>("PATCH", `/${id}`, { note: text });
-    return res.item;
+  /** A progress note is a Record line of kind change (02 section 3). The id is unique per note, so a replay adds nothing but two notes never merge. */
+  async note(id: string, text: string): Promise<WorkItem | undefined> {
+    const line = { at: new Date().toISOString(), src: this.wolf || "wolf", kind: "change" as const, text: text.replace(/\s+/g, " ").trim().slice(0, 240), ids: [`note-${randomUUID()}`] };
+    await this.request("POST", `/${id}/record`, { lines: [line] });
+    try { return await this.get(id); } catch { return undefined; } // the note is on the Record; only the read-back failed
+  }
+
+  /** Start (hold) a unit: assignee-only. A non-assignee is refused with code not_assignee, and the hub files an assign request (details.requestId). Never queued. */
+  async start(id: string): Promise<WorkItem> {
+    return (await this.request<{ item: WorkItem }>("PUT", `/${id}/hold`, undefined, true)).item;
+  }
+
+  /** Release a started unit. Never queued. */
+  async release(id: string): Promise<WorkItem> {
+    return (await this.request<{ item: WorkItem }>("DELETE", `/${id}/hold`, undefined, true)).item;
+  }
+
+  /** File an owner-approval request. Files only; a request already open answers its id with existing: true. Never queued: only a request the hub holds counts. */
+  async fileRequest(id: string, body: { kind: "graduate" | "archive" | "reassign"; preview?: unknown; target?: string }): Promise<{ requestId: string; existing: boolean }> {
+    try {
+      const res = await this.withTimeout(WORK_TIMEOUT_MS * 5).request<{ request?: { id?: string } }>("POST", `/${id}/requests`, { ...body, ...(this.wolf ? { wolf: this.wolf } : {}) }, true);
+      if (res.request?.id) return { requestId: res.request.id, existing: false };
+      throw new Error("the hub answered without a request id");
+    } catch (err) {
+      // only the hub's 409 (request_pending) names an already-open request; a request id in any other refusal is just an error
+      const rid = err instanceof WorkRefusedError && err.status === 409 ? err.details?.requestId : undefined;
+      if (typeof rid === "string") return { requestId: rid, existing: true };
+      throw err;
+    }
   }
 
   async retitle(id: string, title: string): Promise<WorkItem> {
@@ -547,15 +623,12 @@ export class WorkClient {
     return res.item;
   }
 
-  /** Pin a task to a calendar slot. Pass scheduledFor=null to unschedule. */
+  /** Pin a task to a calendar slot. Pass null to unschedule; schedule.at is ISO 8601 with a zone offset. */
   async schedule(
     id: string,
-    scheduledFor: string | null,
-    durationMinutes?: number | null,
+    schedule: { at: string; minutes?: number | null } | null,
   ): Promise<WorkItem> {
-    const res = await this.request<{ item: WorkItem }>("PATCH", `/${id}`, {
-      schedule: { scheduledFor, durationMinutes },
-    });
+    const res = await this.request<{ item: WorkItem }>("PATCH", `/${id}`, { schedule });
     return res.item;
   }
 
@@ -573,7 +646,7 @@ export class WorkClient {
     const r = await this.send("PATCH", `/${id}`, { body }, undefined, { "If-Match": ifMatch });
     if ("unreachable" in r) throw r.error;
     if (r.ok) return;
-    if (r.status === 412 || (r.status === 409 && r.data.code === "conflict")) throw new WorkConflictError();
+    if (r.status === 412 || (r.status === 409 && (r.data.code === "conflict" || r.data.code === "precondition_failed"))) throw new WorkConflictError();
     throw new Error(String(r.data.error ?? r.data.message ?? `HTTP ${r.status}`));
   }
 

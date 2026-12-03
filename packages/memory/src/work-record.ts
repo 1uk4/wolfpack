@@ -444,9 +444,9 @@ export class HttpWorkRecordStore implements WorkRecordStore {
 
   private wolf: string | undefined;
 
-  /** `wolf`: the acting wolf sent as X-Wolf; defaults to WOLF_NAME (always set in a wolf's process, see wolf-manager writeEnv). */
-  constructor(endpoint?: string, token?: string, private fetchImpl: typeof fetch = fetch, wolf?: string) {
-    this.wolf = wolf ?? process.env.WOLF_NAME;
+  /** `wolf`: the acting wolf sent as X-Wolf on the shared token; defaults to WOLF_NAME. `null`: the token is the wolf's own, send none (decision 0043). */
+  constructor(endpoint?: string, token?: string, private fetchImpl: typeof fetch = fetch, wolf?: string | null) {
+    this.wolf = wolf === null ? undefined : wolf ?? process.env.WOLF_NAME;
     this.endpoint = (endpoint ?? process.env.WORK_ENDPOINT ?? "").replace(/\/+$/, "");
     this.token = token ?? process.env.WORK_TOKEN ?? "";
   }

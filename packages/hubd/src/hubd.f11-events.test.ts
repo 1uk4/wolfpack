@@ -104,6 +104,22 @@ describe("hubd F11 events on /v1/events", () => {
     expect(typeof all[1].data.revision).toBe("number");
   });
 
+  it("emits one graph.changed with the work-item kind for a burst of work writes", async () => {
+    const { h } = await fresh({ graphEventCoalesceMs: 400 });
+    await settle(450); // let the setup's registry changes flush
+    const s = await open(h, OP);
+    const make = (title: string) => fetch(h.url + "/v1/work", { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ kind: "feature", domain: FIXTURE_DOMAIN, title, assignee: "howler", body: "x" }) });
+    expect((await make("A")).status).toBe(201);
+    expect((await make("B")).status).toBe(201);
+    expect((await make("C")).status).toBe(201);
+    await settle(100);
+    expect(s.frames.filter((f) => f.type === "graph.changed").map((f) => f.data.kinds)).toEqual([["work-item"]]);
+    await settle(500); // the burst's trailing change
+    const all = s.frames.filter((f) => f.type === "graph.changed").map((f) => f.data.kinds);
+    s.close();
+    expect(all).toEqual([["work-item"], ["work-item"]]);
+  });
+
   it("never sends activity.recorded or graph.changed to a wolf-scope token", async () => {
     const { dir, h, w1 } = await fresh();
     const s = await open(h, bearer(mintWorkerToken(dir, "h1")));

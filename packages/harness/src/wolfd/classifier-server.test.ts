@@ -48,7 +48,8 @@ async function boot(verdicts: string[]): Promise<string> {
         return send(200, { id: item.id, item, body: "" });
       }
       const id = decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""));
-      if (req.method === "PATCH") return patched.push({ id, body }), send(200, { item: ITEMS[id] ?? ITEMS["work-wolfpack-task0001"], body: "" });
+      const rec = /^(.+)\/record$/.exec(id);
+      if (req.method === "POST" && rec) return patched.push({ id: rec[1]!, body }), send(200, { ok: true, etag: "1.1", added: 1 });
       const item = ITEMS[id];
       return item ? send(200, { item, body: "" }) : send(404, {});
     });
@@ -124,6 +125,6 @@ describe("the classifier through wolfd", () => {
     await say(url, "remember the demo flag"); // held: the card is pending
     await answer(url, raised.callId, "switch_focus", "yes");
     expect(readFocus(den!, HOME)?.itemId).toBe("work-wolfpack-task0002");
-    expect(patched).toEqual([{ id: "work-wolfpack-task0002", body: { note: "remember the demo flag" } }]);
+    expect(patched.map((p) => ({ id: p.id, text: (p.body.lines as Array<{ text: string }>)[0]?.text }))).toEqual([{ id: "work-wolfpack-task0002", text: "remember the demo flag" }]);
   });
 });

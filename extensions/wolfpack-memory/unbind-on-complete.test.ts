@@ -14,7 +14,7 @@ let items: Map<string, Item>;
 let n: number;
 const add = (o: Item) => {
   const id = `work-${++n}`;
-  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, ...o });
+  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, dependsOn: [], title: "t", kind: "task", ...o });
   return items.get(id)!;
 };
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
@@ -22,13 +22,18 @@ async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   const u = new URL(String(url));
   const m = u.pathname.replace(/^\/v1\/work\/?/, "");
   const body = init.body ? JSON.parse(String(init.body)) : {};
-  if (init.method === "POST" && m === "") { const it = add(body); return json({ id: it.id, item: it }); }
+  if (init.method === "POST" && m === "") { const it = add(body); return json({ item: it }); }
   if (init.method === "GET" && m === "") {
     const partOf = u.searchParams.get("partOf");
     return json({ items: [...items.values()].filter((i) => !partOf || i.partOf === partOf) });
   }
+  const rec = /^(.+)\/record$/.exec(m);
+  if (init.method === "POST" && rec && items.get(rec[1]!)) {
+    for (const l of body.lines) items.get(rec[1]!)!.log.push({ at: "now", text: l.text });
+    return json({ ok: true, etag: "1.1", added: body.lines.length });
+  }
   const it = items.get(m);
-  if (!it) return json({ error: "not found" }, 404);
+  if (!it) return json({ error: { code: "not_found", message: "not found" } }, 404);
   if (init.method === "GET") return json({ item: it, body: it.body });
   if (init.method === "PATCH") {
     if (body.stage) it.stage = body.stage;

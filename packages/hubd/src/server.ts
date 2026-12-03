@@ -551,6 +551,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     for (const e of events) if (typeof e.domain === "string") domainCache.set(e.id, e.domain);
     try {
       bus.workAppended(events);
+      bus.graphChanged(["work-item"]); // after the typed work.* frames (they keep their ids); the graph's work nodes changed, coalesced per kind
     } finally {
       for (const e of events) if (e.type === "work.deleted") domainCache.delete(e.id); // after emit: the event still reports its domain
     }
@@ -1078,7 +1079,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           wolves: wolves.map((w) => ({ name: w.name, machine: w.host as string, workspaces: (w.domains ?? []).filter((d) => shown.has(d)) })),
           threads: [], // the hub keeps no thread inventory; thread nodes arrive from the client's live layer
           kbEntries: graphKbEntries(entries, opts.graph?.maxEntries ?? DEFAULT_GRAPH_MAX_ENTRIES),
-          workItems: loadGraphWorkItems(visible),
+          workItems: loadGraphWorkItems(queryWorkItems(roots, visible, { includeArchived: false }).items, (opts.now ?? Date.now)(), opts.graph?.workTouchedDays),
         }));
       });
     }
@@ -1384,7 +1385,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, await mg.restore(actor, parseBody(KbRestoreRequestSchema, raw)));
         }
         case "hubKbHistory": {
-          ownerCaller(identity); // history is owner-only too
+          if (identity?.kind !== "worker") ownerCaller(identity); // history: an owner device, or a wolf token (the dispatch scope check admits wolf only)
           return send(res, 200, kbManage!.history(params.id));
         }
         case "hubKbCurationPlan": {
@@ -1732,8 +1733,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           }
         }
         case "hubKbActivity": {
-          // Named case: answered from the hub's own ledger and never relays. Not for workers. `domain` drops decisions with no entryId (see kb-activity.ts).
-          if (identity && identity.kind === "worker") throw new HubError("forbidden", "a worker token cannot read KB activity");
+          // the dispatch scope check (ROUTE_SCOPES) admits owner, device and wolf tokens only
           const q = url.searchParams;
           return send(res, 200, kbActivity!.read({ since: q.get("since"), before: q.get("before"), limit: q.get("limit"), domain: q.get("domain") }));
         }
@@ -1803,13 +1803,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 202, activityIngestFn(who, body));
         }
         case "hubUsage": {
-          deviceCaller(identity); // owner and device tokens only (403 for a worker token)
+          if (identity?.kind !== "worker") deviceCaller(identity); // owner, device and wolf tokens (the dispatch scope check refuses a machine token)
           const q = parseBody(UsageQuerySchema, Object.fromEntries(url.searchParams));
           const { limit, cursor, ...filters } = q;
           return send(res, 200, await usage.list(filters, limit, cursor));
         }
         case "hubUsageStats": {
-          deviceCaller(identity);
+          if (identity?.kind !== "worker") deviceCaller(identity);
           return send(res, 200, await usage.stats(parseBody(UsageStatsQuerySchema, Object.fromEntries(url.searchParams))));
         }
         case "hubUsagePost": {
@@ -1841,7 +1841,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           }));
         }
         case "hubActivityStats": {
-          deviceCaller(identity); // device or owner tokens only (403 for a worker token)
+          if (identity?.kind !== "worker") deviceCaller(identity); // owner, device and wolf tokens (the dispatch scope check refuses a machine token)
           return send(res, 200, { ...activityStats.snapshot(packOf(identity!), (opts.now ?? Date.now)()), ledgerBytes: activityStore.sizeBytes() });
         }
         case "hubActivityPresence": {

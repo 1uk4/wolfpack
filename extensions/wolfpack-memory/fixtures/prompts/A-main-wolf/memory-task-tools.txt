@@ -76,10 +76,10 @@ parameters:
   id*: Work item ID to release
 
 ===== task_schedule (wolfpack-tasks) =====
-Pin a task to a calendar slot. scheduledFor is 'YYYY-MM-DD HH:MM' (local time). durationMinutes defaults to 60 when omitted. Pass scheduledFor='' or clear=true to unschedule. Uses the active task if no id provided.
+Pin a task to a calendar slot. scheduledFor is 'YYYY-MM-DD HH:MM' (local time). durationMinutes keeps the item's stored length when omitted (60 if none). Pass scheduledFor='' or clear=true to unschedule. Uses the active task if no id provided.
 parameters:
   scheduledFor: YYYY-MM-DD HH:MM local time. Empty string unschedules.
-  durationMinutes: Block length in minutes (default 60)
+  durationMinutes: Block length in minutes (default: the stored length, else 60)
   clear: Unschedule the task (clears both fields)
   id: Work item ID (defaults to active task)
 

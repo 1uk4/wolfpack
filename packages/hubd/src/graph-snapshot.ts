@@ -4,6 +4,8 @@
  * state are layered by the client from /v1/events.
  */
 import type { GraphInput } from "@wolfpack/graph";
+import { isCompleteStage } from "@wolfpack/kb/client";
+import type { WorkListItem } from "@wolfpack/protocol";
 
 /** The snapshot is served from cache for this long unless a revision in its key changed. */
 export const DEFAULT_GRAPH_CACHE_MS = 5_000;
@@ -16,14 +18,21 @@ export interface GraphRouteSettings {
   cacheMs?: number;
   cacheEntries?: number;
   maxEntries?: number;
+  /** Complete (shipped) work items changed within this many days are still drawn. Default 0: open items only. */
+  workTouchedDays?: number;
 }
 
 /**
- * Work items for the graph. F7 (hub work routes) is not merged, so this is empty on purpose.
- * TODO(F7): read the open work items of `workspaces` from the hub work store and map them to `{ id, domain, title, open, partOf, dependsOn }`.
+ * Work items for the graph, from the rows the hub work store serves for `GET /v1/work` (archived and graduated rows are already left out).
+ * Open = the stage is not complete (shipped, live, cancelled). Touched = a complete item whose `updated` day is within `touchedDays` days of
+ * `now`; it is still drawn (as open) so a just-shipped item does not vanish at once. `touchedDays` 0 (default) draws open items only.
+ * Shape only: id, domain, title, open, partOf, dependsOn.
  */
-export function loadGraphWorkItems(_workspaces: readonly string[]): NonNullable<GraphInput["workItems"]> {
-  return [];
+export function loadGraphWorkItems(items: readonly WorkListItem[], now: number, touchedDays = 0): NonNullable<GraphInput["workItems"]> {
+  const since = now - touchedDays * 86_400_000;
+  return items
+    .filter((i) => i.container !== true && (!isCompleteStage(i.stage) || (touchedDays > 0 && i.updated !== undefined && Date.parse(i.updated) + 86_400_000 > since)))
+    .map((i) => ({ id: i.id, domain: i.domain, title: i.title, open: true, partOf: i.partOf ?? null, dependsOn: [...i.dependsOn] }));
 }
 
 export interface GraphKbEntry { id: string; domain: string; title: string; updated?: string }

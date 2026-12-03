@@ -109,10 +109,12 @@ describe("hubd /v1/events", () => {
     const patch = await fetch(h.url + `/v1/work/${id}`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ ops: [{ title: "renamed" }, { successCriteria: "done when x" }] }) });
     expect(patch.status).toBe(200);
     // The create and the batch's two ledger events, each followed by its typed twin (F7-7: work.created, then ONE work.updated for the batch).
-    const got = await s.next(5);
-    expect(got.map((f) => Number(String(f.id).split(":")[1]))).toEqual([1, 2, 3, 4, 5]);
+    // The first work write also announces graph.changed {work-item} (one frame: the burst after it is coalesced).
+    const got = await s.next(6);
+    expect(got.map((f) => Number(String(f.id).split(":")[1]))).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(got.filter((f) => f.data.type === "graph.changed").map((f) => f.data.data.kinds)).toEqual([["work-item"]]);
     expect(got.filter((f) => f.data.type === "work.changed").map((f) => f.data.itemId)).toEqual([id, id, id]);
-    expect(got.filter((f) => f.data.actor).map((f) => f.data.type)).toEqual(["work.created", "work.updated"]);
+    expect(got.filter((f) => f.data.actor && f.data.type !== "graph.changed").map((f) => f.data.type)).toEqual(["work.created", "work.updated"]);
     s.close();
   });
 

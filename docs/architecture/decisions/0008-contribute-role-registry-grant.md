@@ -10,7 +10,7 @@ Design 09 section 5 wants contributors checked against a workspace role from F1b
 
 `contributeRefusal` treats the registry grant (wolf active and subscribed to the domain) as the role. The 403 and `no_role` ack names the reason. When F6 lands, only `contribute-role.ts` changes.
 
-The link ack gets a new code `no_role` (additive). Receipts get `decision`, `target_id` and `reason` lines (additive; readers match lines by name).
+The link ack gets a new code `no_role` (additive): the hub acks `rejected` with it, and the worker holds the item in its outbox without counting a try, retries every 10 min and logs once per outage. It is not terminal: the owner may grant the role later. `knowledge_off` (knowledge.enabled off) is acked and handled the same way. Receipts get `decision`, `target_id` and `reason` lines (additive; readers match lines by name).
 
 ## Consequences
 

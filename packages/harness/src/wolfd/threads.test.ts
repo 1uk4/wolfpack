@@ -71,6 +71,26 @@ describe("feature threads on a real wolf", () => {
     ]);
   });
 
+  it("the thread list and show carry one id per thread and never the engine conversation id", async () => {
+    tw = await startTestWolf({ script: [] });
+    const feat = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
+    const bodies = [
+      await (await fetch(`${tw.url}/v1/wolves/testwolf/threads`)).json(),
+      await (await fetch(`${tw.url}/v1/threads/${encodeURIComponent(tw.home)}`)).json(),
+      await (await fetch(`${tw.url}/v1/threads/${encodeURIComponent(feat.id)}`)).json(),
+    ];
+    const leaks: string[] = [];
+    const walk = (v: unknown, path: string): void => {
+      if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { if (/conversation/i.test(k)) leaks.push(`${path}.${k}`); walk(x, `${path}.${k}`); }
+      else if (typeof v === "string" && /^(conv-)?\d+$/.test(v)) leaks.push(`${path}=${v}`);
+    };
+    bodies.forEach((b, i) => walk(b, `body${i}`));
+    expect(leaks).toEqual([]);
+    expect(bodies[0].threads.map((t: { id: string }) => t.id)).toEqual([tw.home, feat.id]);
+    expect(feat.id).toBe("testwolf/feature-work-wolfpack-feat0001");
+  });
+
   it("a feature thread's cards are listed with their own thread id; answering one leaves home alone", async () => {
     const { fauxToolCall } = await import("./scripted-model.js");
     const { askCall } = await import("./test-ask-call.js");

@@ -66,6 +66,30 @@ describe("browser entry", () => {
     expect(store.get()).toBeUndefined();
   });
 
+  it("in direct mode requests go to <origin>/direct with the hub-signed token, pairing still goes to the hub, and a 401 clears both tokens", async () => {
+    const calls: { url: string; auth: string | null }[] = [];
+    let status = 200;
+    const store = memoryTokenStore();
+    const fetchFn: typeof fetch = async (url, init) => {
+      calls.push({ url: String(url), auth: new Headers(init?.headers).get("Authorization") });
+      return String(url).endsWith("/v1/pair") ? json(200, { token: "tok-alpha", tokenId: "id1", signedToken: "wpt1.sig.alpha" }) : json(status, { items: [], next: null, wolves: [] });
+    };
+    const c = createBrowserClient({ baseUrl: "http://hub.test", mode: { mode: "direct", baseUrl: "http://127.0.0.1:7141/direct" }, store, fetch: fetchFn });
+    await c.pair("code-1", "ranger phone");
+    expect(store.get()).toBe("tok-alpha");
+    expect(store.getSigned?.()).toBe("wpt1.sig.alpha");
+    await c.api.wolves.list();
+    expect(calls.map((x) => [x.url.replace(/\?.*/, ""), x.auth])).toEqual([
+      ["http://hub.test/v1/pair", null],
+      ["http://127.0.0.1:7141/direct/v1/wolves", "Bearer wpt1.sig.alpha"],
+    ]);
+    let repaired = 0;
+    c.onRepair(() => { repaired++; });
+    status = 401;
+    await c.api.wolves.list().catch(() => undefined);
+    expect([repaired, store.get(), store.getSigned?.()]).toEqual([1, undefined, undefined]);
+  });
+
   it("the storage store reads, writes and clears through a localStorage-shaped object", () => {
     const m = new Map<string, string>();
     const s = storageTokenStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) });

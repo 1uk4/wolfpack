@@ -224,7 +224,7 @@ export function AskSheet({ target: host, session, queue, answering, setAnswering
 							</div>
 							<div className={cn(skipped && "opacity-50")}>
 							{f.description && (
-								<div data-testid="ask-context" className={cn("mb-2 text-[13px] leading-relaxed text-muted-foreground")}>
+								<div data-testid="ask-context" className={cn("mb-2 min-w-0 max-w-full text-[13px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere] [&_table]:min-w-max [&_table]:[overflow-wrap:normal]")}>
 									<MessageResponse components={SAFE_MD}>{escapeRawHtml(f.description)}</MessageResponse>
 								</div>
 							)}

@@ -212,6 +212,17 @@ describe("ask sheet", () => {
 		assert.equal(ctx.querySelector("img"), null);
 	});
 
+	it("keeps a wide table in the context inside its own horizontal scroller (work-wolfpack-EAK00jD)", async () => {
+		const wide = pending({ card: card({ fields: [{ id: "q1", kind: "free-text", label: "Q", optional: true, description: "| a | b |\n|---|---|\n| 1 | https://example.com/a/very/long/url/that/never/ends |" }], steps: [{ fields: ["q1"] }] }) });
+		await render(wide);
+		await settle();
+		const ctx = q('[data-testid="ask-context"]')!;
+		const scroller = ctx.querySelector("table")!.closest(".overflow-x-auto")!;
+		assert.ok(ctx.contains(scroller));
+		assert.ok(ctx.classList.contains("min-w-0") && ctx.classList.contains("max-w-full"));
+		assert.ok(scroller.parentElement!.classList.contains("max-w-full"));
+	});
+
 	it("loads a diagram only through the thread's diagram route by id", async () => {
 		await render(pending({ pageIndex: 1 }));
 		assert.equal(q('[data-testid="ask-diagram"]')!.getAttribute("src"), "/api/wolves/w/threads/a/diagrams/viz-flow-123.png");

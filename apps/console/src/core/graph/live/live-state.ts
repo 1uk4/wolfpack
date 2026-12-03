@@ -55,7 +55,13 @@ export interface LiveThread {
 	seeded?: true;
 	/** Thread key of the thread that handed this feature thread off (from the roster's openerThreadId). */
 	opener?: string;
+	/** F11, from the workerd presence report: messages waiting in the wolf's submit queue and the current step label. Absent until a report names the thread. */
+	waiting?: number;
+	step?: string;
 }
+
+/** A thread's fields from the hub's presence report, joined into a snapshot by the presence API (ids and counts only). */
+export interface ThreadReport { wolf: string; id: string; waiting?: number; step?: string; task?: string }
 export interface LiveSubagent {
 	key: string;
 	name: string;
@@ -102,7 +108,7 @@ export interface LiveState {
 
 export type LiveAction =
 	| { type: "event"; event: ActivityEvent; now: number }
-	| { type: "snapshot"; snapshot: PresenceSnapshot; now: number }
+	| { type: "snapshot"; snapshot: PresenceSnapshot; reports?: readonly ThreadReport[]; now: number }
 	| { type: "roster"; wolves: readonly string[]; now: number }
 	| { type: "threads"; threads: readonly RosterThread[]; now: number }
 	| { type: "resync"; now: number }
@@ -111,6 +117,19 @@ export type LiveAction =
 
 /** Fallback when the thread roster is unavailable: an idle feature thread stays on the map this long after it went idle (the hub keeps idle presence for only 60 s; there is no archive event). Roster-seeded features do not expire. */
 const FEATURE_IDLE_MS = 30 * 60_000;
+
+/** Put each report's waiting/step on its thread and, for a thread bound to nothing, its task as the bound work item (so the existing work tether finds it). Reports for unknown threads are ignored. */
+function joinReports(s: LiveState, reports: readonly ThreadReport[] | undefined): LiveState {
+	if (!reports?.length) return s;
+	let threads = s.threads;
+	for (const r of reports) {
+		const key = threadKey(r.wolf, r.id);
+		const t = threads[key];
+		if (!t) continue;
+		threads = { ...threads, [key]: { ...t, ...(r.waiting ? { waiting: r.waiting } : {}), ...(r.step ? { step: r.step } : {}), ...(r.task && !t.bound ? { bound: { kind: "work-item", id: r.task } } : {}) } };
+	}
+	return threads === s.threads ? s : { ...s, threads };
+}
 
 /**
  * The feature (full work id) a thread stands for: its slug `feature-work-<domain>-<id>`; else a `feature-*` slug bound to a work item.
@@ -445,7 +464,7 @@ export function reduceLive(s: LiveState, a: LiveAction, o: LiveOptions = DEFAULT
 					st = applyEvent(st, entry.event, a.now, o, life);
 				}
 			}
-			return st;
+			return joinReports(st, a.reports);
 		}
 	}
 }

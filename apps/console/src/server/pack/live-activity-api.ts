@@ -56,6 +56,9 @@ export function liveFrameTransform(): TransformStream<Uint8Array, Uint8Array> {
 	});
 }
 
+/** A thread's presence-report fields as the overlay joins them (ids and counts only). */
+export interface ThreadReport { wolf: string; id: string; waiting?: number; step?: string; task?: string }
+
 export interface LiveActivityDeps {
 	env?: Record<string, string | undefined>;
 	fetch?: typeof fetch;
@@ -96,6 +99,26 @@ export function createLiveActivityApi(d: LiveActivityDeps = {}) {
 		return r;
 	}
 
+	/** Every online wolf's threads that report waiting, step or task, from the hub's /v1/presence. Empty on any failure. */
+	async function threadReports(req: Request): Promise<ThreadReport[]> {
+		try {
+			const r = await call(req, "/v1/presence", { Accept: "application/json" }, AbortSignal.timeout(d.timeoutMs ?? 5000));
+			if (r.status !== 200) return [];
+			const wolves = ((await r.json()) as { wolves?: { name: string; threads?: Omit<ThreadReport, "wolf">[] }[] }).wolves;
+			if (!Array.isArray(wolves)) return [];
+			const out: ThreadReport[] = [];
+			for (const w of wolves) {
+				for (const t of w.threads ?? []) {
+					if (t.waiting === undefined && !t.step && !t.task) continue;
+					out.push({ wolf: w.name, id: t.id, ...(t.waiting !== undefined ? { waiting: t.waiting } : {}), ...(t.step ? { step: t.step } : {}), ...(t.task ? { task: t.task } : {}) });
+				}
+			}
+			return out;
+		} catch {
+			return [];
+		}
+	}
+
 	return {
 		async stream(req: Request): Promise<Response> {
 			const headers: Record<string, string> = { Accept: "text/event-stream" };
@@ -111,7 +134,15 @@ export function createLiveActivityApi(d: LiveActivityDeps = {}) {
 		async presence(req: Request): Promise<Response> {
 			const r = await call(req, "/v1/activity/presence", { Accept: "application/json" }, AbortSignal.timeout(d.timeoutMs ?? 5000));
 			if (r.status !== 200) return r;
-			return new Response(r.body, { status: 200, headers: { ...NO_STORE, "Content-Type": "application/json" } });
+			// F11: join each thread's waiting/step/task from the workerd report (GET /v1/presence). Best effort: any failure answers the snapshot as is.
+			const reports = await threadReports(req);
+			const json = { ...NO_STORE, "Content-Type": "application/json" };
+			if (reports.length === 0) return new Response(r.body, { status: 200, headers: json });
+			try {
+				return new Response(JSON.stringify({ ...(await r.json()), threadReports: reports }), { status: 200, headers: json });
+			} catch {
+				return new Response(null, { status: 502, headers: NO_STORE });
+			}
 		},
 	};
 }

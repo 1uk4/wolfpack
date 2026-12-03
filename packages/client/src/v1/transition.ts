@@ -98,11 +98,11 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/tokens/pairing-codes": "direct",
   // machines. The list is LOSSY: today's hub has no machine registry, so it is the distinct `machine` names in the pack inventory.
   "GET /v1/machines": "direct",
-  "POST /v1/machines": unavailable("F5"),
+  "POST /v1/machines": unavailable("F12", "F5 built no machine create: a machine is added by patching the pack (PATCH /v1/pack); enrolment rides the machine channel"),
   "GET /v1/machines/:id": "direct",
   "PATCH /v1/machines/:id": "direct",
-  "DELETE /v1/machines/:id": unavailable("F5"),
-  "POST /v1/machines/:id/commands": unavailable("F5"),
+  "DELETE /v1/machines/:id": unavailable("F12", "F5 built no machine delete: a machine is removed by patching the pack"),
+  "POST /v1/machines/:id/commands": unavailable("F12", "commands ride the F12 machine channel; createMachineOps uses the legacy POST directly until then"),
   // LOSSY: the legacy route lists the machines' hello public keys, not named key slots; a machine with a key answers one `pubkey` entry.
   "GET /v1/machines/:id/keys": same("GET", "/v1/machines/keys", {
     response: (d, a) => {
@@ -190,9 +190,9 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/attachments": unavailable("F15"),
   "GET /v1/attachments/:id": unavailable("F15"),
   // pack and presence (F5): served natively by hubd (presence: F5-5; the activity snapshot is GET /v1/activity/presence).
-  "GET /v1/pack": unavailable("F5"),
-  "PUT /v1/pack": unavailable("F5"),
-  "PATCH /v1/pack": unavailable("F5"),
+  "GET /v1/pack": "direct",
+  "PUT /v1/pack": "direct",
+  "PATCH /v1/pack": "direct",
   "GET /v1/presence": "direct",
   "PUT /v1/presence/consoles/:id": "direct",
   // kb
@@ -233,7 +233,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/events": { call: { method: "GET", path: "/v1/events", frame: eventFilter } },
   // settings, prefs, updates
   "GET /v1/settings": "direct",
-  "PATCH /v1/settings": unavailable("F5", "today's settings are read-only; the plan names no owner, pack-wide settings live in pack.yaml (F5)"),
+  "PATCH /v1/settings": unavailable("F12", "F5 built no settings write: pack-wide settings are pack.yaml (PATCH /v1/pack); hub settings stay read-only until the F12 settings view"),
   "GET /v1/prefs/:key": "direct",
   "PUT /v1/prefs/:key": "direct",
   "GET /v1/updates": unavailable("F12", "no hub route reports update state; the route note says F12 picks the wire view"),

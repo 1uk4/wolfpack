@@ -259,6 +259,9 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const owners: [() => Promise<unknown>, string][] = [
       [() => c.usage.list(), "F10"], [() => c.usage.stats(), "F10"], [() => c.kb.listCommits(), "F8"],
       [() => c.contributions.list(), "F9"], [() => c.updates.get(), "F12"],
+      // F5 built the pack routes, not these: machine add/remove are pack patches, commands ride the F12 channel, settings live in pack.yaml.
+      [() => c.machines.create({ body: { name: "alpha" } }), "F12"], [() => c.machines.delete({ path: { id: "alpha" } }), "F12"],
+      [() => c.machines.command({ path: { id: "alpha" }, body: { command: "logs.fetch" } }), "F12"], [() => c.settings.update({ body: {} as never }), "F12"],
     ];
     for (const [call, owner] of owners) await expect(call()).rejects.toMatchObject({ code: "unavailable", details: { owner } });
     expect(s.sent).toHaveLength(0);

@@ -194,17 +194,16 @@ describe("durable task tools: binding", () => {
 });
 
 describe("durable task tools: Outcomes on ship", () => {
-  it("task_done folds the shipped task into its feature's ## Outcomes; the Inbox gets none", async () => {
+  it("task_done folds the shipped task into its feature's ## Outcomes; a task with no parent (the Inbox view) gets none", async () => {
     const f = add({ kind: "feature", title: "F", body: "# F\n\n## Plan\n\nkeep\n" });
     const t = add({ kind: "task", title: "Do it", partOf: f.id, updated: "2026-10-22T09:00:00Z" });
     await run("task_bind", { id: t.id });
     await run("task_done", { confirm: false });
     expect(items.get(f.id)!.body).toMatch(/^# F\n\n## Plan\n\nkeep\n\n## Outcomes\n[\s\S]*- Do it, shipped 2026-10-22/);
 
-    const inbox = add({ kind: "feature", title: "Inbox", container: true, body: "# Inbox" });
-    const s = add({ kind: "task", title: "Stray", partOf: inbox.id });
+    const s = add({ kind: "task", title: "Stray" });
     await run("task_stage", { id: s.id, to: "shipped" });
-    expect(items.get(inbox.id)!.body).toBe("# Inbox");
+    expect([...items.values()].filter((i) => i.id !== f.id && String(i.body ?? "").includes("## Outcomes"))).toEqual([]);
   });
 });
 
@@ -268,9 +267,8 @@ describe("durable task tools: finishing the last task stays bound until graduate
   });
 
   it("a lone Inbox task is complete when shipped: the shipper is unbound and told, graduating stays the owner's call", async () => {
-    const inbox = add({ kind: "feature", title: "Inbox", container: true });
-    const s = add({ kind: "task", title: "Stray", partOf: inbox.id });
-    add({ kind: "task", title: "Another stray", partOf: inbox.id });
+    const s = add({ kind: "task", title: "Stray" });
+    add({ kind: "task", title: "Another stray" });
     await run("task_bind", { id: s.id });
     const r = await run("task_done", { confirm: false });
     expect(r).toContain(`Stray (${s.id}) is complete; you are no longer bound to it.`);

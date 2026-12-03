@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import type { WorkItem } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
-import { confirmGraduation, previewGraduation, type GraduationClient } from "./graduate.js";
+import { confirmGraduation, previewGraduation, type DirectGraduationClient } from "./graduate.js";
 import { consolidateWorkRecords, findRecordLine, replaceRecordSection, type WorkRecordStore } from "../work-record.js";
 import { appendArchive, findArchived } from "../work-pending.js";
 import { observationIds } from "../observation-id.js";
@@ -41,7 +41,7 @@ describe("graduated entries point back to the Record lines and the archived obse
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const client = (items: WorkItem[]): GraduationClient => ({
+  const client = (items: WorkItem[]): DirectGraduationClient => ({
     query: async () => items,
     getWithBody: async (id) => ({ item: items.find((i) => i.id === id)!, body: bodies[id] ?? null }),
     graduate: async (id) => items.find((i) => i.id === id)!,

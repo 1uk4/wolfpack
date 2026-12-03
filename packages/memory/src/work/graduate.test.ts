@@ -19,7 +19,7 @@ import {
   prepareGraduation,
   readyToGraduate,
   renderGraduationPreview,
-  type GraduationClient,
+  type DirectGraduationClient,
 } from "./graduate.js";
 import { finalFeaturePass } from "./final-pass.js";
 import { InMemoryWorkRecordStore } from "../work-record.js";
@@ -92,7 +92,7 @@ describe("buildGraduationInput", () => {
 
 function fakeClient(items: WorkItem[], bodies: Record<string, string>) {
   const calls: string[] = [];
-  const client: GraduationClient = {
+  const client: DirectGraduationClient = {
     query: async () => items,
     getWithBody: async (id) => ({ item: items.find((i) => i.id === id)!, body: bodies[id] ?? null }),
     graduate: async (id) => { calls.push(`graduate ${id}`); const it = items.find((i) => i.id === id)!; (it as any).graduated = "2026-10-22"; return it; },

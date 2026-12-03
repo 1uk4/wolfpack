@@ -254,9 +254,13 @@ const ARCHIVE_WIRE_STAGE = "archived";
 export interface GraduationClient {
   query(q?: WorkQuery): Promise<WorkItem[]>;
   getWithBody(id: string): Promise<{ item: WorkItem; body: string | null }>;
-  graduate(id: string): Promise<WorkItem>;
   stage(id: string, to: string): Promise<WorkItem>;
   note(id: string, text: string): Promise<WorkItem>;
+}
+
+/** The client of an owner's direct graduation (`confirmGraduation`): wolves file a request instead, so their `WorkClient` has no `graduate`. */
+export interface DirectGraduationClient extends GraduationClient {
+  graduate(id: string): Promise<WorkItem>;
 }
 
 /**
@@ -708,7 +712,7 @@ function finishDateOf(item: WorkItem): string {
  * the inbox. Throws on failure.
  */
 export async function confirmGraduation(opts: {
-  client: GraduationClient;
+  client: DirectGraduationClient;
   roots: KbRoots;
   wolf: string;
   preview: GraduationPreview;

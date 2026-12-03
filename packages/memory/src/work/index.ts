@@ -106,6 +106,7 @@ export {
   type DrainWork,
   type GraduationInput,
   type GraduationClient,
+  type DirectGraduationClient,
   type GraduationPreview,
   type PreviewContribution,
   type ConfirmedGraduation,

@@ -599,22 +599,6 @@ export class WorkClient {
     return [root, ...(await walk(rootId))];
   }
 
-  async ensureInbox(domain: string, assignee: string): Promise<WorkItem> {
-    const items = await this.query({ domain });
-    const inbox = items.find((i) => i.container && roleOfWorkKind(String(i.kind)) === "deliverable");
-    if (inbox) return inbox;
-    const result = await this.create({
-      kind: kindOfRole("deliverable") as CreateWorkInput["kind"],
-      domain,
-      title: "Inbox",
-      assignee,
-      // Without the flag this Inbox is an ordinary feature that the lookup
-      // above never finds, so every move-to-Inbox would create another one.
-      container: true,
-    });
-    return result.item;
-  }
-
   async delete(id: string): Promise<string[]> {
     const res = await this.request<{ deleted: string[] }>("DELETE", `/${id}`);
     return res.deleted;
@@ -636,7 +620,6 @@ export function rollupClientFor(client: WorkClient): RollupClient {
             partOf: (i.partOf as string | null) ?? null,
             updated: i.updated as string,
             successCriteria: i.successCriteria ?? null,
-            container: i.container === true,
           });
         } catch { /* gone: the rollup treats it as no parent */ }
       }

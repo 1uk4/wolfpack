@@ -186,17 +186,14 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/work/requests/:rid/approve": "direct",
   "POST /v1/work/requests/:rid/reject": same("POST", "/v1/work/requests/:rid/reject", { body: false }),
   // threads
-  "GET /v1/threads": (a) => {
-    const wolf = a.query?.wolf;
-    if (typeof wolf !== "string") return unavailable("F13", "listing every wolf's threads needs the hub to relay to all machines (F15)");
-    return { call: { method: "GET", path: "/v1/threads", query: { wolf }, response: (d) => page(pick(d, "threads")) } };
-  },
+  // Native since F15: no `wolf` lists every wolf's threads (the hub relays to each online machine). The answer is `{threads, unavailable?}`; the wolves it could not ask are not part of the v1 page.
+  "GET /v1/threads": (a) => ({ call: { method: "GET", path: "/v1/threads", ...(typeof a.query?.wolf === "string" ? { query: { wolf: a.query.wolf } } : {}), response: (d) => page(pick(d, "threads")) } }),
   "POST /v1/threads": (a) => {
     const { wolf, ...rest } = rec(a.body);
     return { call: { method: "POST", path: "/v1/threads", query: { wolf: String(wolf) }, body: rest } };
   },
-  // The legacy detail carries the transcript: ask for one message and keep the summary.
-  "GET /v1/threads/:id": (a) => ({ call: { method: "GET", path: fill("/v1/threads/:id", a.path), query: { limit: 1 }, response: summary } }),
+  // The detail is the thread with its transcript (ThreadDetailSchema); `limit` is the hub's own query.
+  "GET /v1/threads/:id": same("GET", "/v1/threads/:id", { query: true }),
   // Native since F13 task 4 (ADR 0036): settings, close and reopen in one PATCH; the answer is the thread summary.
   "PATCH /v1/threads/:id": same("PATCH", "/v1/threads/:id", { response: summary }),
   "DELETE /v1/threads/:id": "direct",

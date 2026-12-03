@@ -55,8 +55,8 @@ describe("transition table", () => {
 describe("v1 request core", () => {
   it("fills and encodes path params, serialises the query and sends Bearer, version and client headers", async () => {
     const s = stub(200, { items: [], next: null });
-    await make(s).threads.get({ path: { id: "a/b" } }).catch(() => undefined);
-    expect(s.sent[0]!.url).toBe("http://hub/v1/threads/a%2Fb?limit=1");
+    await make(s).threads.get({ path: { id: "a/b" }, query: { limit: 5 } }).catch(() => undefined);
+    expect(s.sent[0]!.url).toBe("http://hub/v1/threads/a%2Fb?limit=5");
     expect(s.sent[0]!.headers.Authorization).toBe("Bearer tok");
     expect(s.sent[0]!.headers["X-Protocol-Version"]).toBeDefined();
     expect(s.sent[0]!.headers["X-Wolfpack-Client"]).toMatch(/^wolfpack-client\//);
@@ -204,11 +204,11 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(await make(stub(200, { ok: true, service: "workerd", wolves: [1], kb: {} })).health.get()).toEqual({ ok: true, service: "workerd" });
   });
 
-  it("threads.get: the legacy thread detail becomes the summary", async () => {
+  it("threads.get: the hub's thread detail keeps its transcript, and no limit is invented", async () => {
     const detail = { id: "t1", wolf: "ranger", kind: "home", title: "Home", messages: [], busy: false, lastEventId: 0 };
     const s = stub(200, detail);
-    expect(await make(s).threads.get({ path: { id: "t1" } })).toEqual({ id: "t1", wolf: "ranger", kind: "home", title: "Home" });
-    expect(s.sent[0]!.url).toBe("http://hub/v1/threads/t1?limit=1");
+    expect(await make(s).threads.get({ path: { id: "t1" } })).toEqual(detail);
+    expect(s.sent[0]!.url).toBe("http://hub/v1/threads/t1");
   });
 
   it("threads.update: settings and closed go in one PATCH, the answer is the summary", async () => {

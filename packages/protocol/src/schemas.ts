@@ -1492,9 +1492,11 @@ export const MemoryTreeSchema = z.object({
     id: z.string(),
     title: z.string(),
     stage: z.string().optional(),
+    /** The item is archived (the flag; only present when true). */
+    itemArchived: z.boolean().optional(),
     /** Observations tagged to the feature itself (not to one of its tasks). */
     own: MemoryCounts,
-    tasks: z.array(z.object({ id: z.string(), title: z.string(), stage: z.string().optional(), pending: nn, archived: nn })),
+    tasks: z.array(z.object({ id: z.string(), title: z.string(), stage: z.string().optional(), itemArchived: z.boolean().optional(), pending: nn, archived: nn })),
   })),
   /** Tagged work whose item could not be fetched or has no feature. */
   other: z.array(z.object({ id: z.string(), pending: nn, archived: nn })),
@@ -1555,6 +1557,8 @@ export const WorkChildSchema = z.object({
   kind: z.string(),
   stage: z.string(),
   dependsOn: z.array(z.string()),
+  /** Only present when true: hidden from boards, Record closed. A flag, not a stage. */
+  archived: z.boolean().optional(),
 });
 export type WorkChild = z.infer<typeof WorkChildSchema>;
 
@@ -1573,6 +1577,8 @@ export const WorkRecordResponseSchema = z.object({
   dependsOn: z.array(z.string()).optional(),
   /** A holding container (a domain's Inbox). Only present when true. */
   container: z.boolean().optional(),
+  /** Only present when true: archived (a flag, not a stage). */
+  archived: z.boolean().optional(),
   /** The item's `successCriteria` frontmatter (the done-condition; may hold markdown bullets). Omitted when it has none. */
   successCriteria: z.string().optional(),
   plan: z.string(),
@@ -1612,6 +1618,8 @@ export const WorkListItemSchema = z.object({
   container: z.boolean().optional(),
   /** The date it graduated; only present on graduated items. */
   graduated: z.string().optional(),
+  /** Only present when true: archived but not necessarily graduated (a flag, not a stage). */
+  archived: z.boolean().optional(),
 });
 export type WorkListItem = z.infer<typeof WorkListItemSchema>;
 
@@ -1780,6 +1788,7 @@ export const KbGraphNodeSchema = z.object({
   authority: z.string().optional(),
   workKind: z.string().optional(),
   stage: z.string().optional(),
+  archived: z.boolean().optional(),
   assignee: z.string().optional(),
   wolf: z.string().optional(),
   promotable: z.boolean().optional(),

@@ -81,8 +81,10 @@ export interface TableRow {
 	notes: DepNote[];
 	/** The row as the conclusion of its dependency line; null for initiative groups. */
 	self: Chip | null;
-	/** Graduated or archived: shown greyed (only present with the toggle on). */
+	/** Graduated into the KB (shown greyed, only present with the toggle on). */
 	graduated: boolean;
+	/** Archived (the flag). Greyed like a graduated row; a graduated item is archived too, so `graduated` is what tells them apart. */
+	archived: boolean;
 	/** The Graduate button: shown on live features, enabled when ready (judged on ALL its tasks, whatever the search kept). */
 	graduate: GraduateState;
 	children: TableRow[];
@@ -115,7 +117,12 @@ const INBOX_TITLE = "Inbox";
 const isInboxContainer = (it: WorkListItem): boolean =>
 	it.container === true || (it.title.trim().toLowerCase() === "inbox" && (isContainerKind(it.kind) || isDeliverableKind(it.kind)));
 
-const isGraduated = (it: WorkListItem): boolean => it.graduated !== undefined || it.stage === "archived";
+/** Graduated into the KB: the item carries its graduation date. */
+const isGraduated = (it: WorkListItem): boolean => it.graduated !== undefined;
+/** Archived: the flag (graduation sets it, and so can an owner archive on its own). */
+const isArchived = (it: WorkListItem): boolean => it.archived === true;
+/** Out of the live board: graduated or archived. Hidden unless the toggle is on, greyed when shown. */
+const isRetired = (it: WorkListItem): boolean => isGraduated(it) || isArchived(it);
 
 export interface MoveOption {
 	/** The new parent's id; null = no parent. */
@@ -134,8 +141,8 @@ export function moveOptions(items: readonly WorkListItem[], id: string): MoveOpt
 	const it = items.find((x) => x.id === id);
 	// The Inbox is the container flag only: a real feature titled "Inbox" is an ordinary target.
 	const isBox = (x: WorkListItem): boolean => x.container === true;
-	if (!it || isGraduated(it) || isBox(it)) return [];
-	const live = (x: WorkListItem): boolean => !isGraduated(x) && !isBox(x);
+	if (!it || isRetired(it) || isBox(it)) return [];
+	const live = (x: WorkListItem): boolean => !isRetired(x) && !isBox(x);
 	const inboxId = items.find(isBox)?.id;
 	if (isUnitKind(it.kind)) {
 		const out: MoveOption[] = items.filter((x) => isDeliverableKind(x.kind) && live(x) && x.id !== it.partOf).map((x) => ({ to: x.id, label: x.title, inbox: false }));
@@ -155,8 +162,8 @@ export function moveOptions(items: readonly WorkListItem[], id: string): MoveOpt
 
 function chipOf(it: WorkListItem, blocked: ReadonlySet<string>): Chip {
 	let state: ChipState = "plain";
-	if (isDeliverableKind(it.kind) && isDoneStage(it.stage) && it.graduated === undefined) state = "ready";
-	else if (isCompleteStage(it.stage) || it.graduated !== undefined) state = "shipped";
+	if (isDeliverableKind(it.kind) && isDoneStage(it.stage) && !isRetired(it)) state = "ready";
+	else if (isCompleteStage(it.stage) || isRetired(it)) state = "shipped";
 	else if (blocked.has(it.id)) state = "blocked";
 	else if (isActiveStage(it.stage)) state = "building";
 	return { id: it.id, title: it.title, stage: it.stage, state };
@@ -171,10 +178,10 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 	const byId = new Map(items.map((it) => [it.id, it] as const));
 	// Hidden along with a graduated/archived ancestor (any depth); Inbox containers are not real parents.
 	const underGraduated = (it: WorkListItem): boolean => {
-		for (let p = it.partOf ? byId.get(it.partOf) : undefined, n = 0; p && !isInboxContainer(p) && n < 10; p = p.partOf ? byId.get(p.partOf) : undefined, n++) if (isGraduated(p)) return true;
+		for (let p = it.partOf ? byId.get(it.partOf) : undefined, n = 0; p && !isInboxContainer(p) && n < 10; p = p.partOf ? byId.get(p.partOf) : undefined, n++) if (isRetired(p)) return true;
 		return false;
 	};
-	const live = items.filter((it) => !isInboxContainer(it) && (showGraduated || (!isGraduated(it) && !underGraduated(it))));
+	const live = items.filter((it) => !isInboxContainer(it) && (showGraduated || (!isRetired(it) && !underGraduated(it))));
 	const liveIds = new Set(live.map((it) => it.id));
 
 	// A prerequisite that is not done blocks; one missing from the payload (hidden, other domain) does not.
@@ -182,7 +189,7 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 	for (const it of items) {
 		for (const d of it.dependsOn) {
 			const dep = byId.get(d);
-			if (dep && !isCompleteStage(dep.stage) && dep.graduated === undefined) blocked.add(it.id);
+			if (dep && !isCompleteStage(dep.stage) && !isRetired(dep)) blocked.add(it.id);
 		}
 	}
 
@@ -201,13 +208,13 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 		for (const d of it.dependsOn) {
 			if (sibIds.has(d)) continue;
 			const dep = byId.get(d);
-			if (dep && !showGraduated && isGraduated(dep)) continue;
+			if (dep && !showGraduated && isRetired(dep)) continue;
 			notes.push({ id: d, title: dep?.title ?? d });
 		}
 		const tasks = kind === "feature" ? kidsOf.get(it.id) ?? [] : [];
 		const taskIds = new Set(tasks.map((t) => t.id));
 		const kids = tasks.map((t) => rowOf(t, 2, "task", taskIds));
-		const shipped = tasks.filter((t) => isDoneStage(t.stage) || t.graduated !== undefined).length;
+		const shipped = tasks.filter((t) => isDoneStage(t.stage) || isRetired(t)).length;
 		return {
 			id: it.id,
 			key: it.id,
@@ -219,14 +226,15 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 			stageLabel: stageLabel(it.stage, it.kind),
 			assignee: it.assignee ?? "",
 			// The owner can reassign features, and tasks that belong to no feature; not issues/spikes/ideas, a task directly under an initiative, or finished items.
-			assignable: depth === 1 && (isDeliverableKind(it.kind) || (isUnitKind(it.kind) && !underInitiative)) && !isGraduated(it),
+			assignable: depth === 1 && (isDeliverableKind(it.kind) || (isUnitKind(it.kind) && !underInitiative)) && !isRetired(it),
 			created: it.created ?? "",
 			progress: kind === "feature" && tasks.length > 0 ? { shipped, total: tasks.length, label: `${shipped}/${tasks.length} shipped` } : null,
 			dependsOn,
 			notes,
 			self: chipOf(it, blocked),
 			graduated: isGraduated(it),
-			graduate: graduateState({ kind: it.kind, stage: it.stage, graduated: isGraduated(it), container: it.container }, kind === "feature" ? tasks.map((t) => ({ stage: t.stage })) : null, it.partOf ? byId.get(it.partOf) ?? null : null),
+			archived: isArchived(it),
+			graduate: graduateState({ kind: it.kind, stage: it.stage, graduated: isGraduated(it), archived: isArchived(it), container: it.container }, kind === "feature" ? tasks.map((t) => ({ stage: t.stage, archived: t.archived })) : null, it.partOf ? byId.get(it.partOf) ?? null : null),
 			children: kids,
 			autoExpand: false,
 		};
@@ -258,10 +266,10 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 
 function groupOf(allItems: readonly WorkListItem[], init: WorkListItem | null, rows: TableRow[], title: string, id: string, key: string): TableRow {
 	const features = rows.filter((r) => r.kind === "feature");
-	const shipped = features.filter((r) => isDoneStage(r.stage) || r.graduated).length;
+	const shipped = features.filter((r) => isDoneStage(r.stage) || r.graduated || r.archived).length;
 	// Judged on ALL its features, graduated ones included (the list hides them unless the toggle is on).
 	const graduate = init
-		? graduateState({ kind: init.kind, stage: init.stage, graduated: isGraduated(init), container: init.container, standing: init.standing }, allItems.filter((it) => it.partOf === init.id).map((it) => ({ stage: it.stage, kind: it.kind, graduated: it.graduated !== undefined })))
+		? graduateState({ kind: init.kind, stage: init.stage, graduated: isGraduated(init), archived: isArchived(init), container: init.container, standing: init.standing }, allItems.filter((it) => it.partOf === init.id).map((it) => ({ stage: it.stage, kind: it.kind, graduated: it.graduated !== undefined, archived: it.archived === true })))
 		: NO_GRADUATE;
 	return {
 		id,
@@ -280,6 +288,7 @@ function groupOf(allItems: readonly WorkListItem[], init: WorkListItem | null, r
 		notes: [],
 		self: null,
 		graduated: init ? isGraduated(init) : false,
+		archived: init ? isArchived(init) : false,
 		graduate,
 		children: rows,
 		autoExpand: false,

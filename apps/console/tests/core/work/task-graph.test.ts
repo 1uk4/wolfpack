@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { buildTaskGraph, featureIdFor, type WorkRecordResponse } from "../../../src/core/index.ts";
 
 type Child = NonNullable<WorkRecordResponse["children"]>[number];
-const child = (id: string, stage: string, dependsOn: string[] = [], kind = "task"): Child => ({ id, title: `T-${id}`, kind, stage, dependsOn });
+const child = (id: string, stage: string, dependsOn: string[] = [], kind = "task", archived = false): Child => ({ id, title: `T-${id}`, kind, stage, dependsOn, ...(archived ? { archived: true } : {}) });
 const rec = (o: Partial<WorkRecordResponse> & { id: string }): WorkRecordResponse => ({ title: o.id, kind: "task", stage: "idea", plan: "", record: "", ...o });
 const feature = (children: Child[], o: Partial<WorkRecordResponse> = {}) => rec({ id: "F", kind: "feature", title: "Feat", stage: "in_build", children, ...o });
 const task = (id = "b") => rec({ id, kind: "task", partOf: "F" });
@@ -42,13 +42,13 @@ describe("buildTaskGraph", () => {
 	});
 
 	it("archived children are hidden (no node, edge, progress) unless the feature is archived; a dep on one is satisfied", () => {
-		const kids = [child("a", "archived"), child("b", "idea", ["a"]), child("c", "shipped")];
+		const kids = [child("a", "shipped", [], "task", true), child("b", "idea", ["a"]), child("c", "shipped")];
 		const hidden = graph(task("b"), feature(kids));
 		assert.deepEqual(hidden.nodes.map((n) => n.id), ["b", "c"]);
 		assert.deepEqual(hidden.edges, []);
 		assert.equal(hidden.nodes[0]?.status, "ready");
 		assert.equal(hidden.label, "1/2 shipped");
-		const shown = graph(task("b"), feature(kids, { stage: "archived" }));
+		const shown = graph(task("b"), feature(kids, { archived: true }));
 		assert.equal(shown.nodes.length, 3);
 		assert.equal(statuses(shown).a, "archived");
 		assert.equal(statuses(shown).b, "ready");

@@ -178,7 +178,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       const pool = wanted.length ? wanted.flatMap((id) => { const it = state.get(id as WorkId); return it ? [it] : []; }) : [...state.values()];
       let items: readonly Record<string, unknown>[] = filterWork(pool, q).filter((i) => domainOk(i.domain));
       // `archived=0` drops archived items; `fields=summary` drops the heavy `log` and `successCriteria`. Without them the list is unchanged.
-      if (url.searchParams.get("archived") === "0") items = items.filter((i) => i.stage !== "archived");
+      if (url.searchParams.get("archived") === "0") items = items.filter((i) => !i.archived);
       if (url.searchParams.get("fields") === "summary") items = items.map(({ log: _log, successCriteria: _sc, ...slim }) => slim);
       return respond(res, 200, { items });
     }
@@ -227,7 +227,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       if (!parsed.success) throw new HubError("invalid_request", parsed.error.issues.map((i) => `${i.path.map(String).join(".") || "body"}: ${i.message}`).join("; "));
       const ifMatch = ifMatchOf(req.headers["if-match"]);
       const ops = normalisePatch(parsed.data as never);
-      if (worker && ops.some((o) => o.op === "assign" || (o.op === "stage" && o.to === "archived"))) needsApproval();
+      if (worker && ops.some((o) => o.op === "assign" || o.op === "archive")) needsApproval();
       const actor = actorOf();
       // The item, the gate and the handoff lookup run INSIDE the write queue: a reassignment that lands between check and write is seen.
       return await once(actor, 200, raw, (ctx) => {
@@ -262,7 +262,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
         // A request of only notes and Record-section writes is open to any item; anything else (plan, other sections, body, a mix) goes through the full gate.
         if (worker && !ops.every((o) => o.op === "note" || isRecordWrite(o))) gate(item, actor.id);
         // The Record of an archived item is closed to workers, held or not (the owner is unaffected).
-        if (worker && item.stage === "archived" && ops.some(isRecordWrite)) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
+        if (worker && item.archived && ops.some(isRecordWrite)) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
         // A worker's feature cascade is limited to the children it holds; the owner's reaches every open child.
         return applyPatchOps(d.roots, id, ops, { holder: worker ? actor.id : undefined, knownWolf, onRecordAppended: d.recordAppended });
       });

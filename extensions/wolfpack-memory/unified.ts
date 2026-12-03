@@ -46,6 +46,7 @@ import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, reso
 import { dailyPassDue, markDailyPass, type PassTrigger } from "@wolfpack/memory";
 import { runSessionPromotePass } from "@wolfpack/harness/memory";
 import { ledgerFile, vectorsDir, workLedgerFile } from "@wolfpack/kb/shared";
+import { STAGE_PHASES, roleOfWorkKind } from "@wolfpack/kb/client";
 import { DEFAULT_CONSOLIDATION, resolveMemorySettings, DEFAULT_CONSOLIDATION_INTERVAL_MS, parseConsolidationInterval, effectiveConsolidationInterval, assertLibrarianSandboxed, assertSandboxed, resolveDefaultDomain, createEngine, engineSteps, loadModelTable, type Engine, type EngineConfig, type ModelTable } from "@wolfpack/engine";
 
 // ─── Config ────────────────────────────────────────────────────────────────
@@ -300,8 +301,8 @@ const NAMED_WORK_ID = /(?<![A-Za-z0-9-])work-[a-z0-9]+-[0-9A-Za-z]{7}(?![A-Za-z0
 const proseOnly = (s: string): string =>
   s.replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]*`/g, " ").replace(/[A-Za-z][A-Za-z0-9+.-]*:\/\/\S+/g, " ").replace(/\S*\/\S*/g, " ");
 
-/** Stages at which an item still takes new talk; a done item counts as unknown. */
-const OPEN_STAGES = new Set(["idea", "plan", "feasibility", "approved", "in_build"]);
+/** Phases in which an item still takes new talk (read from the stage table, not stage names); a done, closed or waiting item counts as unknown. */
+const TALK_PHASES = new Set(["open", "ready", "active"]);
 const NAMED_HIT_TTL_MS = 5 * 60_000;
 const NAMED_MISS_TTL_MS = 30_000;
 const NAMED_LOOKUP_TIMEOUT_MS = 2000;
@@ -519,9 +520,10 @@ export default function createMemoryExtension(
         new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("lookup timed out")), NAMED_LOOKUP_TIMEOUT_MS); }),
       ]);
       const partOf = typeof item.partOf === "string" && item.partOf ? item.partOf : undefined;
-      if (!OPEN_STAGES.has(String(item.stage))) tag = null;
-      else if (item.kind === "feature") tag = { featureId: id };
-      else if (item.kind === "task" || item.kind === "issue" || item.kind === "spike") tag = { taskId: id, ...(partOf ? { featureId: partOf } : {}) };
+      const role = roleOfWorkKind(String(item.kind));
+      if ((item as { archived?: boolean }).archived || !TALK_PHASES.has(STAGE_PHASES[String(item.stage)] ?? "")) tag = null;
+      else if (role === "deliverable") tag = { featureId: id };
+      else if (role === "unit") tag = { taskId: id, ...(partOf ? { featureId: partOf } : {}) };
     } catch { tag = null; } finally { if (timer) clearTimeout(timer); }
     namedCache.set(id, { tag, until: Date.now() + (tag ? NAMED_HIT_TTL_MS : NAMED_MISS_TTL_MS) });
     return tag;

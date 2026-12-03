@@ -306,7 +306,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
     m.workStore.get = async (id: string) =>
       id === "work-f1" ? { id, title: "F", kind: "feature", stage: "in_build", body: "" }
       : id === "work-t1" ? { id, title: "T1", kind: "task", stage: "shipped", body: "" }
-      : id === "work-t2" ? { id, title: "T2", kind: "task", stage: "archived", body: "" }
+      : id === "work-t2" ? { id, title: "T2", kind: "task", stage: "shipped", archived: true, body: "" }
       : get(id);
     await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore });
     expect(m.writes.map((w) => w.id)).toEqual(["work-f1"]);
@@ -318,7 +318,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
     poolWith([o(0, { work: "work-arch" })]);
     const m = mocks();
     const get = m.workStore.get;
-    m.workStore.get = async (id: string) => (id === "work-arch" ? { id, title: "A", kind: "task", stage: "archived", body: "" } : get(id));
+    m.workStore.get = async (id: string) => (id === "work-arch" ? { id, title: "A", kind: "task", stage: "shipped", archived: true, body: "" } : get(id));
     await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore });
     expect(poolLines()).toEqual([]);
     expect(m.prompts.consolidate).toEqual([]);

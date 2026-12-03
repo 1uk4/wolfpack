@@ -100,6 +100,7 @@ export function seedEvents(it: Item, by?: string): WorkEvent[] {
   if (it.scheduledFor) raw.push({ type: "work.scheduled", id: it.id, at: day(it.updated), scheduledFor: it.scheduledFor, durationMinutes: it.durationMinutes ?? null });
   if (it.standing) raw.push({ type: "work.standing", id: it.id, at: day(it.updated), standing: true });
   if (it.graduated) raw.push({ type: "work.graduated", id: it.id, at: day(it.graduated) });
+  if (it.archived) raw.push({ type: "work.archived", id: it.id, at: day(it.updated) });
   const out: WorkEvent[] = [];
   for (const r of raw) {
     const e = parseWorkEvent(by ? { ...r, by } : r);

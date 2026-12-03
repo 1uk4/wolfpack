@@ -86,7 +86,7 @@ export async function appendWorkLog(opts: AppendWorkLogOptions): Promise<WorkLog
         outcomes.push({ work: target, target, ids, status: "pending", reason: "not found, in grace period", cause: "work-api-unavailable" });
         continue;
       }
-      if (!item || item.stage === "archived") {
+      if (!item || item.archived) {
         pending?.clear(target);
         outcomes.push({ work: target, target, ids, status: "discarded", reason: item ? "archived" : "deleted" });
         continue;

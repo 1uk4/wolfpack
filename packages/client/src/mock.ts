@@ -268,7 +268,7 @@ export class MockConsoleClient implements ConsoleClient {
   // --- end feature progress ---
 
   async listWork(_wolf: string, opts: { domain: string; graduated?: boolean }): Promise<WorkListResponse> {
-    return { items: FIXTURE_WORK.filter((w) => w.domain === opts.domain && (opts.graduated || (w.graduated === undefined && w.stage !== "archived"))).map((w) => ({ ...w })) };
+    return { items: FIXTURE_WORK.filter((w) => w.domain === opts.domain && (opts.graduated || (w.graduated === undefined && !(w as { archived?: boolean }).archived))).map((w) => ({ ...w })) };
   }
 
   // --- hub claim (in-memory; mirrors the hub's compare-and-set) ---

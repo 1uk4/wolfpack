@@ -17,7 +17,7 @@ describe("work-shape", () => {
     expect(t.at(-1)).toBe("**d11** — e11");
   });
   it("shapeWorkList filters graduated/archived unless asked, with defaults", () => {
-    const items = [{ id: "a" }, { id: "b", graduated: "2026-01-01" }, { id: "c", stage: "archived" }, { id: "d", graduated: true }];
+    const items = [{ id: "a" }, { id: "b", graduated: "2026-01-01" }, { id: "c", archived: true }, { id: "d", graduated: true }];
     expect(shapeWorkList(items, "dom", false).map((i) => i.id)).toEqual(["a"]);
     const all = shapeWorkList(items, "dom", true);
     expect(all.map((i) => i.id)).toEqual(["a", "b", "c", "d"]);

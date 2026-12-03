@@ -145,7 +145,7 @@ export const criteriaExcerpt = (s: string | undefined): string => {
 /** Features: "n/m shipped" over the non-archived children. */
 function shippedProgress(item: WorkRecordResponse): string | null {
 	if (item.kind !== "feature" || !item.children) return null;
-	const kids = item.stage === "archived" ? item.children : item.children.filter((c) => c.stage !== "archived");
+	const kids = item.archived ? item.children : item.children.filter((c) => !c.archived);
 	if (kids.length === 0) return null;
 	return `${kids.filter((c) => isDoneStage(c.stage)).length}/${kids.length} shipped`;
 }

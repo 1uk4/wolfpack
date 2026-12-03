@@ -11,9 +11,8 @@ import type { WorkRecordResponse } from "../kb/kb.ts";
 import { isCompleteStage, isDoneStage } from "./stage-phase.ts";
 import { isActiveStage, isDeliverableKind } from "./roles.ts";
 
-/** Hidden from the panel: the legacy archived stage (a closed-phase stage that is not a cancel; F6-11 moves this to the archived flag). */
-const isArchivedStage = (stage: string): boolean => stage === ARCHIVED_STAGE;
-const ARCHIVED_STAGE = "archived";
+/** Hidden from the panel: the archived flag (an item that was archived, graduated or not; not a cancel). */
+const isArchived = (it: { archived?: boolean }): boolean => it.archived === true;
 
 export type TaskStatus = "shipped" | "building" | "ready" | "blocked" | "archived";
 
@@ -72,8 +71,8 @@ export function buildTaskGraph(bound: WorkRecordResponse | null, feature: WorkRe
 	}
 	if (!feature.children) return { kind: "none" };
 
-	const showArchived = isArchivedStage(feature.stage);
-	const kids = feature.children.filter((c) => showArchived || !isArchivedStage(c.stage));
+	const showArchived = isArchived(feature);
+	const kids = feature.children.filter((c) => showArchived || !isArchived(c));
 	const ids = new Set(kids.map((c) => c.id));
 	// Links are same-feature only: an archived sibling counts as done; a dep missing from the list
 	// (unknown, out of the feature, or cut by the cap) conservatively blocks.
@@ -85,7 +84,7 @@ export function buildTaskGraph(bound: WorkRecordResponse | null, feature: WorkRe
 
 	const nodes: TaskNode[] = kids.map((c) => {
 		let status: TaskStatus;
-		if (isArchivedStage(c.stage)) status = "archived";
+		if (isArchived(c)) status = "archived";
 		else if (isDoneStage(c.stage)) status = "shipped";
 		else if (isActiveStage(c.stage)) status = "building";
 		else status = c.dependsOn.every(satisfied) ? "ready" : "blocked";

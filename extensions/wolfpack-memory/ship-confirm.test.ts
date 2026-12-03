@@ -523,7 +523,7 @@ describe("end-of-feature marker on task_done", () => {
     const only = add({ kind: "task", title: "Only", partOf: solo.id });
     expect(await shipBound(only.id, solo.id)).toContain(`Shipped: ${only.id}\n${DONE(solo.id)}`);
     const f = add({ kind: "feature", title: "F2" });
-    add({ kind: "task", title: "Dropped", partOf: f.id, stage: "archived" });
+    add({ kind: "task", title: "Dropped", partOf: f.id, stage: "shipped", archived: true });
     const t = add({ kind: "task", title: "T", partOf: f.id });
     expect(await shipBound(t.id, f.id)).toContain(`Shipped: ${t.id}\n${DONE(f.id)}`);
   });

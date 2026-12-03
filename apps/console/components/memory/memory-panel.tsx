@@ -202,7 +202,7 @@ export function MemoryPanel({ wolf, threadId, slug, embedded = false }: {
 			void fetchWorkRecord(wolf, key).then((r) => {
 				if (!r.ok) return;
 				const partOf = r.data.partOf || undefined;
-				setGroupInfo((m) => ({ ...m, [key]: { title: r.data.title || key, stage: r.data.stage || undefined, partOf } }));
+				setGroupInfo((m) => ({ ...m, [key]: { title: r.data.title || key, stage: r.data.stage || undefined, ...(r.data.archived ? { archived: true } : {}), partOf } }));
 				// the parent feature: its title and stage head the tree (a feature has no parent of its own to follow)
 				if (partOf && withParent) load(partOf, false);
 			});
@@ -475,7 +475,7 @@ export function ObservationsSection({ wolf, observations }: {
 	const { tree, pool, info, open } = observations;
 	const latest = Object.fromEntries((pool ? groupObservations(pool) : []).map((g) => [g.key, g.latest]));
 	const rows = tree ? buildMemoryTreeRows(tree, latest) : [];
-	const archivedStage = (id: string, stage?: string) => (stage ?? info[id]?.stage) === "archived";
+	const archivedItem = (id: string, flag?: boolean) => (flag ?? info[id]?.archived) === true;
 	const blocked = new Map((pool ? groupObservations(pool) : []).filter((g) => g.blocked).map((g) => [g.key, g]));
 	const blockedNote = (id: string) => {
 		const g = blocked.get(id);
@@ -515,12 +515,12 @@ export function ObservationsSection({ wolf, observations }: {
 	const den = rows.find((r) => r.kind === "den");
 	const featureRows = rows.flatMap((r) => {
 		if (r.kind !== "feature") return [];
-		const tasks = r.tasks.filter((t) => t.pending > 0 && !archivedStage(t.id, t.stage));
-		const notes = r.own.pending > 0 && !archivedStage(r.id, r.stage) ? r.own.pending : 0;
+		const tasks = r.tasks.filter((t) => t.pending > 0 && !archivedItem(t.id, t.itemArchived));
+		const notes = r.own.pending > 0 && !archivedItem(r.id, r.itemArchived) ? r.own.pending : 0;
 		if (tasks.length === 0 && notes === 0) return [];
 		return [{ f: r, tasks, notes, total: notes + tasks.reduce((n, t) => n + t.pending, 0) }];
 	});
-	const otherRows = rows.filter((r) => r.kind === "other" && r.pending > 0 && !archivedStage(r.id));
+	const otherRows = rows.filter((r) => r.kind === "other" && r.pending > 0 && !archivedItem(r.id));
 	const workCount = featureRows.length + otherRows.length;
 	const showDen = !!den && den.pending > 0;
 	const empty = !showDen && workCount === 0;

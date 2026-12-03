@@ -160,7 +160,6 @@ export const WORK_RING_WEIGHT: Readonly<Record<string, number>> = {
 	in_build: 0.4,
 	shipped: 0.5,
 	live: 0.6,
-	archived: 0.15,
 };
 const DEFAULT_RING_WEIGHT = 0.25;
 /** Outline weight of a shipped feature (ready to graduate). */
@@ -190,7 +189,7 @@ export function blockedWorkIds(graph: Pick<KbGraph, "nodes" | "edges">): Set<str
 /** Kind (and, for work, stage + blocked) → draw style. Work fill shows the
  *  stage: shipped a dim disc, in_build a bright disc, plan and the rest an
  *  outline (heavier as they progress); `blocked` adds the ring. */
-export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind">, blocked = false): NodeStyle {
+export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind" | "archived">, blocked = false): NodeStyle {
 	switch (node.kind) {
 		case "domain":
 			return { radius: 3.2, shape: "disc", ring: 0, dim: false, labelGate: 0.5, blocked: false };
@@ -205,7 +204,7 @@ export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind">
 			if (stage === "shipped" && node.workKind !== undefined && isDeliverableKind(node.workKind)) return { ...base, radius: 1.4, shape: "ring", ring: READY_RING_WEIGHT, dim: false };
 			if (isDoneStage(stage)) return { ...base, shape: "disc", ring: 0, dim: true };
 			if (stage === "in_build") return { ...base, shape: "disc", ring: 0, dim: false };
-			return { ...base, shape: "ring", ring: WORK_RING_WEIGHT[stage] ?? DEFAULT_RING_WEIGHT, dim: stage === "archived" };
+			return { ...base, shape: "ring", ring: WORK_RING_WEIGHT[stage] ?? DEFAULT_RING_WEIGHT, dim: node.archived === true };
 		}
 		case "den-topic":
 			return { radius: 0.6, shape: "disc", ring: 0, dim: true, labelGate: 0.7, blocked: false };

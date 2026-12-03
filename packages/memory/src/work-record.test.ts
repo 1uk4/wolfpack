@@ -249,7 +249,7 @@ describe("consolidateWorkRecords", () => {
   });
 
   it("archived and deleted items are discarded; having no store leaves them pending", async () => {
-    const { store } = fakeStore({ arch: { stage: "archived" } });
+    const { store } = fakeStore({ arch: { archived: true } });
     const lines: string[] = [];
     const out = await consolidateWorkRecords({ engine: fakeEngine([]), store, observations: [...obs("arch", "x"), ...obs("gone", "y")], onProgress: (m) => lines.push(m) });
     expect(out).toEqual([
@@ -357,7 +357,7 @@ describe("Record per feature", () => {
   });
 
   it("a deleted, archived or unreadable feature falls back to the item's own Record", async () => {
-    for (const items of [{ t: {} }, { f: { kind: "feature", stage: "archived" }, t: {} }]) {
+    for (const items of [{ t: {} }, { f: { kind: "feature", archived: true }, t: {} }]) {
       const { store, writes } = fakeStore(items as Record<string, Partial<WorkRecordItem>>);
       const out = await consolidateWorkRecords({ engine: fakeEngine([rec({ findings: ["a"] })]), store, observations: withFeature("f", "t", "x") });
       expect(out[0].work).toBe("t");
@@ -489,7 +489,7 @@ describe("the Record follows the item", () => {
 describe("renderFeatureView", () => {
   const logBody = (n: number, tag: string) =>
     `## Plan\n\np\n\n## Record\n\n${Array.from({ length: n }, (_, i) => `- 10:00 [w·note] ${tag} line ${i} some words here`).join("\n")}`;
-  const task = (i: number, stage = "in_build", body = logBody(30, `t${i}`)) => ({ id: `work-wolfpack-T${i}`, title: `Task ${i}`, stage, body });
+  const task = (i: number, stage = "in_build", body = logBody(30, `t${i}`), archived = false) => ({ id: `work-wolfpack-T${i}`, title: `Task ${i}`, stage, body, ...(archived ? { archived } : {}) });
   const feature = { title: "Feat", body: `## Record\n\n${Array.from({ length: 300 }, (_, i) => `- feature fact ${i} with padding words`).join("\n")}` };
 
   it("stays within the caps with a large Record and 8 open tasks, and counts the rest", () => {
@@ -508,7 +508,7 @@ describe("renderFeatureView", () => {
   });
 
   it("leaves out shipped and archived siblings", () => {
-    const out = renderFeatureView(feature, [task(1, "shipped"), task(2, "archived"), task(3)]);
+    const out = renderFeatureView(feature, [task(1, "shipped"), task(2, "in_build", undefined, true), task(3)]);
     expect(out).not.toContain("work-wolfpack-T1");
     expect(out).not.toContain("work-wolfpack-T2");
     expect(out).toContain("work-wolfpack-T3");
@@ -667,7 +667,7 @@ describe("pending entries do not outlive their observations", () => {
   });
 
   it("a discarded group clears the task entries too", async () => {
-    const { store } = fakeStore({ f1: { kind: "feature" }, t1: { stage: "archived" } });
+    const { store } = fakeStore({ f1: { kind: "feature" }, t1: { archived: true } });
     const state = new WorkPendingState(undefined);
     state.pending("t1", "work-api-unavailable");
     state.pending("t2", "work-api-unavailable");
@@ -729,7 +729,7 @@ describe("appendRecord", () => {
   it("the in-memory store appends, dedupes by line ids, and refuses past the cap and on archived items", async () => {
     const mem = new InMemoryWorkRecordStore({
       t: { id: "t", title: "T", kind: "task", stage: "in_build", body: "## Plan\n\np" },
-      a: { id: "a", title: "A", kind: "task", stage: "archived", body: "" },
+      a: { id: "a", title: "A", kind: "task", stage: "shipped", archived: true, body: "" },
     });
     expect(await mem.appendRecord("t", [line("o1", "first")])).toEqual({ ok: true });
     expect(await mem.appendRecord("t", [line("o1", "first"), line("o2", "second")])).toEqual({ ok: true });

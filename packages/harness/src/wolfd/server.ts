@@ -573,7 +573,7 @@ export class WolfServer {
       if (m?.workId === workItemId) return GRADUATED_MESSAGE;
     }
     const r = await fetchWorkItem(workItemId, this.opts.work ?? {});
-    if (r.kind === "ok" && (r.item.stage === "archived" || r.item.graduated)) return GRADUATED_MESSAGE;
+    if (r.kind === "ok" && (r.item.archived || r.item.graduated)) return GRADUATED_MESSAGE;
     return undefined;
   }
 
@@ -622,7 +622,7 @@ export class WolfServer {
       isArchived: async (key) => {
         const r = await fetchWorkItem(key, work);
         if (r.kind === "error" || r.kind === "unconfigured") throw new Error("work api unavailable");
-        return r.kind === "ok" && r.item.stage === "archived";
+        return r.kind === "ok" && r.item.archived === true;
       },
       retry: async () => { const a = memoryActionsFor(den); if (a) await a.consolidate(); },
       isBusy: () => memoryActionsFor(den)?.isBusy() ?? true,
@@ -655,7 +655,7 @@ export class WolfServer {
       for (let depth = 0; depth < 3 && level.length; depth++) {
         const next: string[] = [];
         for (const id of level) {
-          for (const k of await reader.children(domain, id).catch(() => [])) if (k.stage === "archived" && !archived.includes(k.id)) { archived.push(k.id); next.push(k.id); }
+          for (const k of await reader.children(domain, id).catch(() => [])) if (k.archived && !archived.includes(k.id)) { archived.push(k.id); next.push(k.id); }
         }
         level = next;
       }

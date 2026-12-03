@@ -82,7 +82,7 @@ export function createApprovalStore(d: ApprovalDeps) {
     afterSend?.();
     for (const id of toArchive) {
       try {
-        applyOps(d.roots, id, [{ op: "stage", to: "archived" }]);
+        applyOps(d.roots, id, [{ op: "archive" }]);
       } catch (e) {
         // A descendant that refuses (guard error) is skipped; the rest, and the item, still archive.
         if (id === workId) throw e;
@@ -125,7 +125,7 @@ export function createApprovalStore(d: ApprovalDeps) {
     try {
       const ops = normalisePatch(c.mine.body as never);
       // The Record audit line first (an archive would close the Record); an archived item has no open Record, so it is skipped there.
-      if (item.stage !== "archived") {
+      if (!item.archived) {
         const text = `Approved by ${by.actor} on device ${by.device} at ${at}: conflict (${req.id}), kept the queued write of ${req.requestedBy.wolf}`;
         applyOps(d.roots, req.workId, [{ op: "recordAppend", lines: [{ at, src: "approval", kind: "decision", text, ids: [req.id] }] }]);
       }
@@ -166,8 +166,8 @@ export function createApprovalStore(d: ApprovalDeps) {
         if (!body.target) throw new HubError("invalid_request", "a reassign request needs a target wolf");
         if (!d.knownWolf(body.target)) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(body.target).slice(0, 80)}: not an active wolf known to this hub`);
       }
-      if (body.kind === "graduate" && item.graduated && item.stage === "archived") throw new HubError("invalid_request", `${workId} is already graduated`);
-      if (body.kind === "archive" && item.stage === "archived") throw new HubError("invalid_request", `${workId} is already archived`);
+      if (body.kind === "graduate" && item.graduated && item.archived === true) throw new HubError("invalid_request", `${workId} is already graduated`);
+      if (body.kind === "archive" && item.archived === true) throw new HubError("invalid_request", `${workId} is already archived`);
       probeWorkStore(d.roots, String(item.domain));
       const req: ApprovalRequest = {
         id: `req-${randomBytes(4).toString("hex")}`,
@@ -201,9 +201,9 @@ export function createApprovalStore(d: ApprovalDeps) {
     graduateDirect(workId: string, body: DirectGraduateBody, by: Decider, fallbackWolf: string): { done: DirectGraduateResponse; closed: ApprovalRequest[] } {
       const item = itemOf(workId);
       // Graduated AND archived is done. Graduated but not archived is a half-finished earlier try (the archive failed): resume it.
-      const resume = !!item.graduated && item.stage !== "archived";
+      const resume = !!item.graduated && !item.archived;
       if (item.graduated && !resume) throw new HubError("invalid_request", `${workId} is already graduated`);
-      if (item.stage === "archived") throw new HubError("invalid_request", `${workId} is already archived`);
+      if (item.archived === true) throw new HubError("invalid_request", `${workId} is already archived`);
       probeWorkStore(d.roots, String(item.domain));
       const at = now().toISOString();
       const toArchive = archiveOrder(d.roots, workId);
@@ -235,16 +235,16 @@ export function createApprovalStore(d: ApprovalDeps) {
       const item = itemOf(req.workId);
       probeWorkStore(d.roots, String(item.domain));
       const at = now().toISOString();
-      if (req.kind === "graduate" && item.graduated && item.stage === "archived") {
+      if (req.kind === "graduate" && item.graduated && item.archived === true) {
         // A stale request: the item was graduated another way. Close it (kept rejected, with the reason) so it is not left pending, then refuse.
         save(all.map((r) => (r.id === rid ? { ...req, status: "rejected" as const, decidedAt: at, decidedBy: { device: by.device, actor: by.actor }, reason: "superseded: the item was already graduated" } : r)));
         throw new HubError("invalid_request", `${req.workId} is already graduated`);
       }
-      const resume = req.kind === "graduate" && !!item.graduated && item.stage !== "archived";
+      const resume = req.kind === "graduate" && !!item.graduated && !item.archived;
       const contributions: GraduationContribution[] = req.kind === "graduate" ? (req.preview?.contributions ?? []) : [];
       // Graduating archives the item and every descendant not archived yet (the retired direct path did the same). Deepest first, so a parent never archives before its children.
       const toArchive = req.kind === "graduate" ? archiveOrder(d.roots, req.workId) : [];
-      const outcome = req.kind === "graduate" ? (resume ? `the set was already sent, archived ${toArchive.length}` : `sent: ${contributions.length} contributions, archived ${toArchive.length}`) : req.kind === "archive" ? "stage archived" : `assignee ${req.target}`;
+      const outcome = req.kind === "graduate" ? (resume ? `the set was already sent, archived ${toArchive.length}` : `sent: ${contributions.length} contributions, archived ${toArchive.length}`) : req.kind === "archive" ? "archived" : `assignee ${req.target}`;
       const audit: ApprovalAuditLine = { requestId: rid, kind: req.kind, actor: by.actor, device: by.device, at, outcome };
       // (a) The audit line, BEFORE the action: archiving closes the Record.
       applyOps(d.roots, req.workId, [{
@@ -256,7 +256,7 @@ export function createApprovalStore(d: ApprovalDeps) {
         // The same retry guard as the direct path: marked graduated but never archived means the set already went out.
         sendAndArchive(req.workId, req.requestedBy.wolf, item, contributions, at, toArchive, rid, resume);
       } else if (req.kind === "archive") {
-        applyOps(d.roots, req.workId, [{ op: "stage", to: "archived" }]);
+        applyOps(d.roots, req.workId, [{ op: "archive" }]);
       } else {
         if (!d.knownWolf(req.target!)) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(req.target).slice(0, 80)}: not an active wolf known to this hub`);
         applyOps(d.roots, req.workId, [{ op: "assign", to: req.target! }]);
@@ -286,17 +286,17 @@ export function createApprovalStore(d: ApprovalDeps) {
 
 /** The item and its not-yet-archived descendants, children before parents (post-order). */
 function archiveOrder(roots: KbRoots, rootId: string): string[] {
-  const items = [...loadWorkState(roots).values()] as Array<{ id: unknown; partOf?: unknown; stage?: unknown }>;
+  const items = [...loadWorkState(roots).values()] as Array<{ id: unknown; partOf?: unknown; archived?: boolean }>;
   const childrenOf = new Map<string, string[]>();
   for (const c of items) if (c.partOf) childrenOf.set(String(c.partOf), [...(childrenOf.get(String(c.partOf)) ?? []), String(c.id)]);
-  const stageOf = new Map(items.map((i) => [String(i.id), i.stage]));
+  const archivedOf = new Map(items.map((i) => [String(i.id), i.archived === true]));
   const out: string[] = [];
   const seen = new Set<string>();
   const walk = (id: string): void => {
     if (seen.has(id)) return;
     seen.add(id);
     for (const c of childrenOf.get(id) ?? []) walk(c);
-    if (stageOf.get(id) !== "archived") out.push(id);
+    if (!archivedOf.get(id)) out.push(id);
   };
   walk(rootId);
   return out;

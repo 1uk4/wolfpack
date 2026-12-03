@@ -6,7 +6,9 @@
  * are side-effect-free building blocks.
  */
 import { shipDecision, type RuleItem, type WorkspaceShape } from "@wolfpack/work";
-import { type KbRoots, workDir } from "../shared/index.js";
+import { existsSync, readFileSync } from "node:fs";
+import { atomicWrite } from "@wolfpack/engine";
+import { type KbRoots, workDir, workLedgerFile } from "../shared/index.js";
 import { workId, now } from "../shared/ids.js";
 import {
   type WorkItem,
@@ -73,7 +75,7 @@ export class ParentClosedError extends Error {
 /** Refuse a parent that graduated or is archived (so its knowledge/closure is not orphaned). A container (the Inbox) is never closed. */
 function assertParentOpen(parent: WorkItem | null): void {
   if (!parent || parent.container) return;
-  const why = parent.graduated ? `has graduated (${parent.graduated})` : parent.stage === "archived" ? "is archived" : null;
+  const why = parent.graduated ? `has graduated (${parent.graduated})` : parent.archived ? "is archived" : null;
   if (why) throw new ParentClosedError(`${parent.id} "${parent.title}" ${why}; file this under an open feature or the Inbox`);
 }
 
@@ -238,6 +240,57 @@ export function graduateWork(roots: KbRoots, id: string): { event: WorkEvent | n
   const updated = loadWorkState(roots).get(item.id)!;
   commitWorkItem(roots, updated, resolveWorkItem(roots, item.domain as string, id)?.body);
   return { event, item: updated };
+}
+
+// ── archive (a flag, F6-11) ─────────────────────────────────────────────────
+
+/** Archive an item: hide it and close its Record. A flag; the stage stays where it was. No-op if already archived. */
+export function archiveWork(roots: KbRoots, id: string): { event: WorkEvent | null; item: WorkItem } {
+  const item = loadWorkState(roots).get(id as WorkId);
+  if (!item) throw new Error(`work item ${id} not found`);
+  if (item.archived) return { event: null, item };
+  const event: WorkEvent = { type: "work.archived", id: item.id, at: now() };
+  appendWorkLedger(roots, [event]);
+  const updated = loadWorkState(roots).get(item.id)!;
+  commitWorkItem(roots, updated, resolveWorkItem(roots, item.domain as string, id)?.body);
+  syncFeatureStage(roots, item.partOf);
+  return { event, item: updated };
+}
+
+/**
+ * F6-11 migration: turn the legacy `archived` stage into the flag. A `work.staged` line to `archived` becomes `work.archived` (the
+ * stage is then the last one before archiving, which the fold already holds); a `work.created` line at stage `archived` is created
+ * at `shipped` (the fallback: nothing came before) and followed by `work.archived`. Every other line is kept byte for byte, the
+ * ledger is replaced atomically, and the affected items' files are rewritten. Idempotent: a migrated ledger has no such line.
+ */
+export function migrateArchivedStages(roots: KbRoots, opts: { dryRun?: boolean } = {}): { migrated: string[] } {
+  const file = workLedgerFile(roots);
+  if (!existsSync(file)) return { migrated: [] };
+  const migrated = new Set<string>();
+  const out: string[] = [];
+  for (const line of readFileSync(file, "utf-8").split("\n")) {
+    if (!line.trim()) continue;
+    let ev: Record<string, unknown> | undefined;
+    try { ev = JSON.parse(line) as Record<string, unknown>; } catch { ev = undefined; }
+    if (ev && ev.type === "work.staged" && ev.to === "archived") {
+      const { to: _to, ...rest } = ev;
+      migrated.add(String(ev.id));
+      out.push(JSON.stringify({ ...rest, type: "work.archived" }));
+    } else if (ev && ev.type === "work.created" && ev.stage === "archived") {
+      migrated.add(String(ev.id));
+      out.push(JSON.stringify({ ...ev, stage: "shipped" }));
+      const { type: _t, kind: _k, domain: _d, title: _ti, assignee: _a, area: _ar, partOf: _p, successCriteria: _s, stage: _st, container: _c, ...attr } = ev;
+      out.push(JSON.stringify({ ...attr, type: "work.archived" }));
+    } else out.push(line);
+  }
+  if (migrated.size === 0 || opts.dryRun) return { migrated: opts.dryRun ? [...migrated] : [] };
+  atomicWrite(file, out.join("\n") + "\n");
+  const items = loadWorkState(roots);
+  for (const id of migrated) {
+    const item = items.get(id as WorkId);
+    if (item) commitWorkItem(roots, item, resolveWorkItem(roots, item.domain as string, id)?.body);
+  }
+  return { migrated: [...migrated] };
 }
 
 // ── stage ───────────────────────────────────────────────────────────────────

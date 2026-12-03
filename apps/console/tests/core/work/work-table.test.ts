@@ -15,8 +15,8 @@ const items: WorkListItem[] = [
 	item("f3", "feature", { stage: "plan", created: "2026-10-09", assignee: "alpha", title: "Loose feature" }),
 	item("f4", "feature", { stage: "idea", created: "2026-10-08", title: "Zeta" }),
 	item("inbox", "feature", { container: true, title: "Inbox" }),
-	item("old", "feature", { stage: "archived", graduated: "2026-10-03", created: "2026-09-01", title: "Old one" }),
-	item("oldt", "task", { partOf: "old", stage: "archived", created: "2026-09-01" }),
+	item("old", "feature", { stage: "shipped", archived: true, graduated: "2026-10-03", created: "2026-09-01", title: "Old one" }),
+	item("oldt", "task", { partOf: "old", stage: "shipped", archived: true, created: "2026-09-01" }),
 ];
 
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
@@ -197,6 +197,17 @@ describe("buildWorkTable: graduated toggle", () => {
 		const t = buildWorkTable(items);
 		assert.ok(!JSON.stringify(ids(t.groups.flatMap((g) => g.children))).includes("old"));
 	});
+	it("tells an archived-only item from a graduated one: both hidden, both greyed when shown, only one graduated (F6-11)", () => {
+		const fx = [
+			item("arc", "feature", { stage: "shipped", archived: true }),
+			item("grad", "feature", { stage: "shipped", archived: true, graduated: "2026-11-07" }),
+			item("live", "feature", { stage: "shipped" }),
+		];
+		const rows = (o?: { showGraduated: boolean }) => buildWorkTable(fx, o).groups.flatMap((g) => g.children);
+		assert.deepEqual(ids(rows()), ["live"]);
+		const shown = Object.fromEntries(rows({ showGraduated: true }).map((r) => [r.id, [r.graduated, r.archived]]));
+		assert.deepEqual(shown, { arc: [false, true], grad: [true, true], live: [false, false] });
+	});
 	it("shows them greyed when asked", () => {
 		const t = buildWorkTable(items, { showGraduated: true });
 		const none = t.groups.find((g) => g.key === NO_INITIATIVE_KEY)!;
@@ -208,9 +219,9 @@ describe("buildWorkTable: graduated toggle", () => {
 	describe("children of a graduated parent", () => {
 		const fx = [
 			item("gi", "initiative", { graduated: "2026-11-07" }),
-			item("gf", "feature", { partOf: "gi", stage: "archived", graduated: "2026-11-07" }),
+			item("gf", "feature", { partOf: "gi", stage: "shipped", archived: true, graduated: "2026-11-07" }),
 			item("gt", "task", { partOf: "gf", stage: "shipped" }),
-			item("lf", "feature", { stage: "archived", graduated: "2026-11-07" }),
+			item("lf", "feature", { stage: "shipped", archived: true, graduated: "2026-11-07" }),
 			item("lt", "task", { partOf: "lf", stage: "shipped" }),
 			item("inbox", "feature", { container: true, title: "Inbox" }),
 			item("it", "task", { partOf: "inbox", stage: "shipped" }),

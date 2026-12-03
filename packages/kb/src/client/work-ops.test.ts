@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import type { KbRoots } from "../shared/index.js";
+import { workLedgerFile, type KbRoots } from "../shared/index.js";
 import {
   createWork,
   stageWork,
@@ -19,6 +19,8 @@ import {
   unlinkWork,
   graduateWork,
   setStanding,
+  archiveWork,
+  migrateArchivedStages,
 } from "./work-ops.js";
 import { loadWorkState, readWorkLedger, resolveWorkItem, commitWorkItem } from "./work-store.js";
 
@@ -34,6 +36,45 @@ function makeRoots(): KbRoots {
 describe("work-ops", () => {
   let roots: KbRoots;
   beforeEach(() => { roots = makeRoots(); });
+
+  describe("archived flag (F6-11)", () => {
+    const mk = (stage: "plan" | "shipped" = "shipped") => createWork(roots, { kind: "feature", domain: "acme", title: "alpha", assignee: "owner", stage }).item;
+
+    it("archiveWork sets the flag and keeps the stage; archiving twice writes nothing", () => {
+      const f = mk();
+      const first = archiveWork(roots, f.id);
+      expect(first.item).toMatchObject({ archived: true, stage: "shipped" });
+      expect(first.event).toMatchObject({ type: "work.archived" });
+      expect(archiveWork(roots, f.id).event).toBeNull();
+      expect(readFileSync(resolveWorkItem(roots, "acme", f.id)!.filePath, "utf-8")).toContain("archived: true");
+      expect(resolveWorkItem(roots, "acme", f.id)!.item.archived).toBe(true);
+    });
+
+    it("stageWork refuses archived: it is not a stage", () => {
+      const f = mk();
+      expect(() => stageWork(roots, f.id, "archived")).toThrow(/not a stage/);
+    });
+
+    it("migrateArchivedStages rewrites legacy archived stage lines to the flag, keeps the last stage, falls back to shipped, and is idempotent", () => {
+      const a = mk("plan");
+      stageWork(roots, a.id, "feasibility");
+      const b = mk("plan");
+      const legacy = (o: object) => appendFileSync(workLedgerFile(roots), JSON.stringify(o) + "\n");
+      legacy({ type: "work.staged", id: a.id, at: "2026-11-20 09:00", to: "archived" });
+      legacy({ type: "work.created", id: "work-acme-Zzzzzzz", at: "2026-11-20 09:00", kind: "task", domain: "acme", title: "ranger", assignee: "owner", stage: "archived" });
+      const res = migrateArchivedStages(roots);
+      expect(res.migrated.sort()).toEqual([a.id, "work-acme-Zzzzzzz"].sort());
+      expect(readFileSync(workLedgerFile(roots), "utf-8")).not.toContain('"archived",');
+      const items = loadWorkState(roots);
+      expect(items.get(a.id as never)).toMatchObject({ archived: true, stage: "feasibility" });
+      expect(items.get("work-acme-Zzzzzzz" as never)).toMatchObject({ archived: true, stage: "shipped" });
+      expect(items.get(b.id as never)!.archived).toBeUndefined();
+      expect(resolveWorkItem(roots, "acme", a.id)!.item).toMatchObject({ archived: true, stage: "feasibility" });
+      const before = readFileSync(workLedgerFile(roots), "utf-8");
+      expect(migrateArchivedStages(roots).migrated).toEqual([]);
+      expect(readFileSync(workLedgerFile(roots), "utf-8")).toBe(before);
+    });
+  });
 
   it("createWork produces an item, event, and file", () => {
     const result = createWork(roots, {
@@ -369,7 +410,7 @@ describe("work-ops", () => {
 
     it("refuses to create under an archived feature", () => {
       const feat = mk("feature", "Old");
-      stageWork(roots, feat.id, "archived");
+      archiveWork(roots, feat.id);
       expect(() => createWork(roots, { kind: "task", domain: "wolfpack", title: "late", assignee: "owner", partOf: feat.id })).toThrow(/is archived/);
     });
 
@@ -504,7 +545,7 @@ describe("work-ops", () => {
     it("archiving counts as done; a feature at plan still ships when its tasks do", () => {
       const f = feat({ stage: "plan" });
       const a = task(f.id);
-      stageWork(roots, a.id, "archived");
+      archiveWork(roots, a.id);
       expect(stageOf(f.id)).toBe("shipped");
     });
 
@@ -532,9 +573,9 @@ describe("work-ops", () => {
       expect(stageOf(inbox.id)).toBe("in_build");
       const arch = feat();
       const t = task(arch.id);
-      stageWork(roots, arch.id, "archived");
+      archiveWork(roots, arch.id);
       stageWork(roots, t.id, "shipped");
-      expect(stageOf(arch.id)).toBe("archived");
+      expect(stageOf(arch.id)).toBe("in_build");
     });
 
     it("leaves a graduated feature alone", () => {

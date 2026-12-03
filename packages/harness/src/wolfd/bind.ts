@@ -33,7 +33,7 @@ export async function bindConversation(i: BindInput): Promise<{ previous?: strin
   const item = r.item;
   const own = i.threadFeature === i.workItemId;
   if (!own && !BINDABLE.includes(item.kind ?? "")) throw new HttpError("invalid_request", `${i.workItemId} is ${item.kind ? `a ${item.kind}, a workspace` : "not bindable"}: bind one of its tasks`);
-  if (item.stage === "archived" || item.graduated) throw new HttpError("invalid_request", `${i.workItemId} is archived or graduated and cannot be bound`);
+  if (item.archived || item.graduated) throw new HttpError("invalid_request", `${i.workItemId} is archived or graduated and cannot be bound`);
   if (i.threadFeature && !own && item.partOf !== i.threadFeature) throw new HttpError("invalid_request", `${i.workItemId} is not a task of this thread's feature (${i.threadFeature})`);
 
   const cid = Number(i.conversationId);

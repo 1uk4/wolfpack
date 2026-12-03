@@ -115,8 +115,8 @@ describe("completing a work item unbinds its conversations", () => {
     const t = add({ kind: "task", title: "Tk", partOf: f.id });
     bind(1, f.id, f.id);
     bind(2, t.id, f.id);
-    items.get(f.id)!.stage = "archived"; // graduated via the console / Work API
-    items.get(t.id)!.stage = "archived";
+    Object.assign(items.get(f.id)!, { stage: "shipped", archived: true }); // graduated via the console / Work API
+    Object.assign(items.get(t.id)!, { stage: "shipped", archived: true });
     expect(await readBoundTask(den)).toBeNull();
     expect(readBindingFile(den, 1)).toBeNull();
     const s1 = await sectionText("active_task", 1);
@@ -141,7 +141,7 @@ describe("completing a work item unbinds its conversations", () => {
     const t = add({ kind: "task", title: "T", partOf: f.id });
     bind(1, t.id, f.id);
     expect((await readBoundTask(den))?.taskId).toBe(t.id);
-    items.get(t.id)!.stage = "archived";
+    Object.assign(items.get(t.id)!, { stage: "shipped", archived: true });
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 30_000 }); // past the completion cache's TTL
     try {
       expect(await readBoundTask(den)).toBeNull();
@@ -225,8 +225,8 @@ describe("completing a work item unbinds its conversations", () => {
       bind(1, f.id, f.id);
       bind(2, t.id, f.id);
       expect((await readBoundTask(den))?.taskId).toBe(f.id); // not complete yet: the lookup is now cached
-      items.get(f.id)!.stage = "archived";
-      items.get(t.id)!.stage = "archived";
+      Object.assign(items.get(f.id)!, { stage: "shipped", archived: true });
+      Object.assign(items.get(t.id)!, { stage: "shipped", archived: true });
       await actions.onGraduationApproved!(f.id, [t.id]);
       expect(await readBoundTask(den)).toBeNull(); // re-read, not the cached "open" (no time has passed)
       expect(readBindingFile(den, 2)?.workId).toBe(t.id);

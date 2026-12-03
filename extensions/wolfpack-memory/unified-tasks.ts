@@ -374,7 +374,7 @@ export default function createTasksExtension(
    * (shipped, live or archived; a feature with no other child counts). Keep the format in step with FEATURE_COMPLETE_LINE.
    */
   const featureCompleteLine = (featureId: string) => `Feature-complete: ${featureId}`;
-  const othersDone = (all: WorkItem[], featureId: string, id: string) => all.filter((i) => i.partOf === featureId && i.id !== id).every((i) => isComplete(i));
+  const othersDone = (all: WorkItem[], featureId: string, id: string) => all.filter((i) => i.partOf === featureId && i.id !== id).every((i) => i.archived === true || isComplete(i));
 
   /** Single-id card: its one field label is the exact key; it carries the id and the title at ask time. */
   const shipLabel = (title: string, id: string) => `Ship "${title}" (${id})?`;
@@ -737,7 +737,7 @@ export default function createTasksExtension(
           const f = await client.getWithBody(parent.id as string);
           featureRecord = renderFeatureRecord(parent.title, f.body ?? "") || undefined;
           if (appendMode) try {
-          const open = (siblings ?? []).filter((k) => k.id !== task.id && !["shipped", "live", "archived"].includes(k.stage)).slice(0, 5);
+          const open = (siblings ?? []).filter((k) => k.id !== task.id && !(k as { archived?: boolean }).archived && !["shipped", "live"].includes(k.stage)).slice(0, 5);
           const tasks = await Promise.all(open.map(async (k) => ({ id: k.id as string, title: k.title, stage: k.stage as string, body: (await client.getWithBody(k.id as string).catch(() => null))?.body ?? "" })));
           const rest = (siblings ?? []).filter((k) => k.id !== task.id && !open.includes(k)).map((k) => ({ id: k.id as string, title: k.title, stage: k.stage as string }));
           featureRecord = renderFeatureView({ title: parent.title, body: f.body ?? "" }, [...tasks, ...rest], task.id as string) || undefined;
@@ -912,7 +912,7 @@ export default function createTasksExtension(
       try {
         const item = await client.get(id);
         // Archived/graduated, or a task/issue/spike that shipped: complete (a finished feature waits bound for graduation).
-        const title = item.stage === "archived" || item.graduated || (["task", "issue", "spike"].includes(item.kind) && isComplete(item)) ? item.title : null;
+        const title = (item as { archived?: boolean }).archived === true || item.graduated || (["task", "issue", "spike"].includes(item.kind) && isComplete(item)) ? item.title : null;
         completionCache.set(id, { at: Date.now(), title });
         return title;
       } catch {

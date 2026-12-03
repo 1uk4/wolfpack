@@ -52,7 +52,7 @@ describe("memory panel model", () => {
 		assert.equal(bindOffered(t, "other", true), true);
 		assert.equal(bindOffered(t, "t", true), false);
 		assert.equal(bindOffered(rec({ id: "f", kind: "feature" }), "other", true), false);
-		assert.equal(bindOffered(rec({ id: "x", stage: "archived" }), "other", true), false);
+		assert.equal(bindOffered(rec({ id: "x", archived: true }), "other", true), false);
 		assert.equal(bindOffered(rec({ id: "c", container: true }), "other", true), false);
 		assert.equal(bindOffered(t, "other", false), false);
 		assert.equal(bindOffered(null, "other", true), false);

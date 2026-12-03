@@ -12,6 +12,8 @@ export interface ShapeWorkItem {
   title?: string;
   kind?: string;
   stage?: string;
+  /** The archived flag (F6-11). */
+  archived?: boolean;
   graduated?: boolean | string | null;
   domain?: string;
   partOf?: string | null;
@@ -24,7 +26,7 @@ export interface ShapeWorkItem {
   standing?: boolean;
 }
 
-export interface ShapedWorkChild { id: string; title: string; kind: string; stage: string; dependsOn: string[] }
+export interface ShapedWorkChild { id: string; title: string; kind: string; stage: string; dependsOn: string[]; archived?: boolean }
 
 export interface ShapedWorkListItem {
   id: string;
@@ -39,6 +41,8 @@ export interface ShapedWorkListItem {
   standing?: boolean;
   container?: boolean;
   graduated?: string;
+  /** Only present when true. */
+  archived?: boolean;
 }
 
 export interface ShapedWorkRecord {
@@ -50,6 +54,7 @@ export interface ShapedWorkRecord {
   partOf?: string | null;
   dependsOn?: string[];
   container?: boolean;
+  archived?: boolean;
   successCriteria?: string;
   plan: string;
   record: string;
@@ -66,7 +71,7 @@ export const CHILDREN_CAP = 200;
 export const LOG_TAIL = 10;
 
 export function toWorkChild(c: ShapeWorkItem): ShapedWorkChild {
-  return { id: c.id, title: c.title ?? "", kind: c.kind ?? "", stage: c.stage ?? "", dependsOn: Array.isArray(c.dependsOn) ? [...c.dependsOn] : [] };
+  return { id: c.id, title: c.title ?? "", kind: c.kind ?? "", stage: c.stage ?? "", dependsOn: Array.isArray(c.dependsOn) ? [...c.dependsOn] : [], ...(c.archived ? { archived: true } : {}) };
 }
 
 /**
@@ -110,7 +115,7 @@ export function shapeWorkList(items: ShapeWorkItem[], domain: string, includeGra
   for (const w of items) {
     if (typeof w.id !== "string") continue;
     const graduated = typeof w.graduated === "string" && w.graduated ? w.graduated : w.graduated === true ? "graduated" : undefined;
-    if (!includeGraduated && (graduated !== undefined || w.stage === "archived")) continue;
+    if (!includeGraduated && (graduated !== undefined || w.archived === true)) continue;
     out.push({
       id: w.id,
       title: w.title ?? "",
@@ -124,6 +129,7 @@ export function shapeWorkList(items: ShapeWorkItem[], domain: string, includeGra
       ...(w.standing ? { standing: true } : {}),
       ...(w.container ? { container: true } : {}),
       ...(graduated !== undefined ? { graduated } : {}),
+      ...(w.archived ? { archived: true } : {}),
     });
   }
   return out;
@@ -147,6 +153,7 @@ export function shapeWorkRecord(item: ShapeWorkItem, body: string, listed: Shape
     ...(item.partOf !== undefined ? { partOf: item.partOf } : {}),
     ...(item.dependsOn !== undefined ? { dependsOn: item.dependsOn } : {}),
     ...(item.container ? { container: true } : {}),
+    ...(item.archived ? { archived: true } : {}),
     ...(children ? { children } : {}),
     ...(truncated ? { childrenTruncated: true } : {}),
     ...(childCount !== undefined ? { childCount } : {}),

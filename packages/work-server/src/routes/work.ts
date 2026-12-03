@@ -15,6 +15,7 @@ import {
   createWork,
   queryWork,
   stageWork,
+  archiveWork,
   noteWork,
   linkWork,
   unlinkWork,
@@ -115,7 +116,8 @@ export function workRouter(roots: KbRoots = defaultWorkRoots()): Router {
       let result: { item: unknown } | undefined;
 
       if (body.stage) {
-        const r = stageWork(roots, id, String(body.stage));
+        // archived is a flag (F6-11); the wire still archives with stage "archived" (routes are F7).
+        const r = body.stage === "archived" ? archiveWork(roots, id) : stageWork(roots, id, String(body.stage));
         result = { item: r.item };
       } else if (body.note) {
         const r = noteWork(roots, id, String(body.note));

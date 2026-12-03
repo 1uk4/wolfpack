@@ -327,7 +327,7 @@ export function GraphPane({
 		data.kind === "work"
 			? graduateState(
 					{ kind: data.item.kind, stage: data.item.stage, container: data.item.container },
-					data.item.children ? (data.item.kind === "feature" ? data.item.children.filter((c) => c.kind !== "feature") : data.item.children.map((c) => ({ ...c, graduated: c.stage === "archived" }))) : null,
+					data.item.children ? (data.item.kind === "feature" ? data.item.children.filter((c) => c.kind !== "feature") : data.item.children.map((c) => ({ ...c, graduated: c.archived === true }))) : null,
 					data.parent,
 				)
 			: NO_GRADUATE;

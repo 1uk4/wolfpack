@@ -29,6 +29,8 @@ export interface WorkItemLite {
   domain?: string;
   partOf?: string | null;
   container?: boolean;
+  /** The archived flag (F6-11). */
+  archived?: boolean;
 }
 
 /** What the notice needs from the Work API (injectable for tests). */
@@ -42,7 +44,7 @@ export function workApiReader(work: { endpoint?: string; token?: string }): Task
     async get(id) {
       const r = await fetchWorkItem(id, work);
       if (r.kind !== "ok") return undefined;
-      return { item: { id, stage: r.item.stage ?? "", kind: r.item.kind, domain: r.item.domain, partOf: r.item.partOf, container: r.item.container }, body: r.body };
+      return { item: { id, stage: r.item.stage ?? "", kind: r.item.kind, domain: r.item.domain, partOf: r.item.partOf, container: r.item.container, ...(r.item.archived ? { archived: true } : {}) }, body: r.body };
     },
     async children(domain, featureId) {
       const endpoint = (work.endpoint ?? "").replace(/\/$/, "");

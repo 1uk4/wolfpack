@@ -21,7 +21,7 @@ const items = [
   { id: "f1", title: "Feat", kind: "feature", stage: "in_build", domain: "d", partOf: "i1", dependsOn: ["f0"], assignee: "me", created: "2026-10-01", extra: 1 },
   { id: "i1", title: "Init", kind: "initiative", stage: "plan", domain: "d", standing: true, graduated: null },
   { id: "g1", title: "Done", kind: "feature", stage: "shipped", domain: "d", graduated: "2026-10-02" },
-  { id: "a1", title: "Old", kind: "task", stage: "archived", domain: "d" },
+  { id: "a1", title: "Old", kind: "task", stage: "shipped", archived: true, domain: "d" },
   { title: "no id" },
 ];
 

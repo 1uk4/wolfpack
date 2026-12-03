@@ -394,7 +394,7 @@ describe("graduation: preview then confirm", () => {
   });
 
   it("an initiative graduates with only its own contribution, under its own topic", async () => {
-    const g = { ...f, graduated: "2026-10-05", stage: "archived" } as WorkItem;
+    const g = { ...f, graduated: "2026-10-05", archived: true } as WorkItem;
     const { client } = fakeClient([init, g], { [init.id]: "# Dockerize\n\n## Plan\n\nContainerise.\n" });
     expect(readyToGraduate(init, [init, g])).toBe(true);
     const twoOfThem = { contributions: [{ ...answer("x").contributions[1], initiative: true }, answer("x").contributions[0]] };
@@ -404,7 +404,7 @@ describe("graduation: preview then confirm", () => {
   });
 
   it("the initiative's contribution gets a Delivered list built in code from the link-back notes", async () => {
-    const g = { ...f, id: "work-wp-GGGGGGG", title: "Base image", graduated: "2026-10-05", stage: "archived", log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }, { at: "x", text: "KB: updated kb-wp-DDDDDDD" }] } as WorkItem;
+    const g = { ...f, id: "work-wp-GGGGGGG", title: "Base image", graduated: "2026-10-05", archived: true, log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }, { at: "x", text: "KB: updated kb-wp-DDDDDDD" }] } as WorkItem;
     const { client } = fakeClient([init, g, f, t1, t2], { [f.id]: PLAN + RECORD });
     const p = await previewGraduation({ client, engine: engineOf(answer(f.id)).engine, id: f.id as string, today: "2026-10-22" });
     const ini = p.contributions.find((c) => c.initiative)!;
@@ -416,7 +416,7 @@ describe("graduation: preview then confirm", () => {
   });
 
   it("a model-written Delivered section is merged, not duplicated", async () => {
-    const g = { ...f, id: "work-wp-GGGGGGG", title: "Base image", graduated: "2026-10-05", stage: "archived", log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }] } as WorkItem;
+    const g = { ...f, id: "work-wp-GGGGGGG", title: "Base image", graduated: "2026-10-05", archived: true, log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }] } as WorkItem;
     const own = { contributions: [{ slug: "initiative", initiative: true, title: "Dockerize", summary: "Containers.", body: "## Scope\n\nContainers.\n\n## Delivered\n\n- Base image: [[kb-wp-EEEEEEE]]\n\n## History\n\n- 2026-10-22: done" }] };
     const { client } = fakeClient([init, g], { [init.id]: "# Dockerize\n\n## Plan\n\nContainerise.\n" });
     const p = await previewGraduation({ client, engine: engineOf(own).engine, id: init.id as string, today: "2026-10-22" });
@@ -501,7 +501,7 @@ describe("archiveSet", () => {
     const init = w("initiative", "I", null, { stage: "in_build" });
     const f = w("feature", "F", init.id);
     const t1 = w("task", "T1", f.id);
-    const t2 = w("task", "T2", f.id, { stage: "archived" });
+    const t2 = w("task", "T2", f.id, { archived: true });
     expect(archiveSet(f, [init, f, t1, t2]).map((i) => i.id)).toEqual([f.id, t1.id]);
     expect(archiveSet(init, [init, f, t1, t2]).map((i) => i.id)).toEqual([init.id, f.id, t1.id]);
   });

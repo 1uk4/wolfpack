@@ -148,7 +148,7 @@ async function compactOnce(opts: {
   try {
     const item = await store.get(id);
     if (!item) return { ok: false, reason: "not found" };
-    if (item.stage === "archived") return { ok: false, reason: "archived" };
+    if (item.archived) return { ok: false, reason: "archived" };
     const before = extractRecord(item.body);
     if (!before) return { ok: false, reason: "empty" };
     const lines = parse(before);

@@ -32,6 +32,7 @@ import {
   setCriteria,
   setStanding,
   stageWork,
+  archiveWork,
   unlinkWork,
   planStart,
   type CreateWorkInput,
@@ -58,6 +59,8 @@ export type LedgerEvent = Record<string, unknown> & { type: string; id: string }
 
 export type WorkOp =
   | { op: "stage"; to: string }
+  /** Set the archived flag (F6-11). The wire still takes `stage: "archived"`; it maps here. */
+  | { op: "archive" }
   | { op: "note"; text: string }
   | { op: "title"; title: string }
   | { op: "successCriteria"; text: string }
@@ -159,6 +162,9 @@ export const assertSectionText = (text: string): void => asHubError(() => assert
 export const replaceSection = (body: string, name: SectionName, text: string): string => asHubError(() => replaceSectionRaw(body, name, text));
 
 /** PATCH body -> ops. A single-op body has exactly one field; a batch is `{ ops: [...] }`, each element a single-field op. */
+/** The wire value that archives: archived is a flag now, but `PATCH { stage: "archived" }` stays the call that sets it (routes are F7's). */
+const ARCHIVE_WIRE_STAGE = "archived";
+
 export function normalisePatch(b: PatchWorkRequest): WorkOp[] {
   if ("ops" in b) {
     const ops = b.ops.flatMap(normaliseOne);
@@ -181,7 +187,10 @@ function normaliseOne(b: PatchWorkOp): WorkOp[] {
     b.lines.forEach(recordLineText); // validate now: a bad line is a 400 before the queue
     return [{ op: "recordAppend", lines: b.lines, group: b.group }];
   }
-  if (b.stage !== undefined) ops.push({ op: "stage", to: nonEmpty("stage", b.stage) });
+  if (b.stage !== undefined) {
+    const to = nonEmpty("stage", b.stage);
+    ops.push(to === ARCHIVE_WIRE_STAGE ? { op: "archive" } : { op: "stage", to });
+  }
   if (b.note !== undefined) ops.push({ op: "note", text: nonEmpty("note", b.note) });
   if (b.title !== undefined) ops.push({ op: "title", title: nonEmpty("title", b.title) });
   if (b.successCriteria !== undefined) ops.push({ op: "successCriteria", text: b.successCriteria });
@@ -321,7 +330,7 @@ export function applyOps(roots: KbRoots, id: string, ops: WorkOp[], hooks: Apply
       if (o.op === "body") body = o.text;
       else if (o.op === "section") body = replaceSection(body, o.name, o.text);
       else if (o.op === "recordAppend") {
-        if (cur0.stage === "archived") throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
+        if (cur0.archived === true) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
         const r = appendRecordLines(body, String(cur0.kind), o.lines, o.group);
         body = r.body;
         if (opts.recordAdded) opts.recordAdded.count += r.added;
@@ -408,6 +417,7 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
   for (const o of ops) {
     switch (o.op) {
       case "stage": item = stageWork(roots, id, o.to, opts.holder === undefined ? { id: "owner", owner: true } : { id: opts.holder, owner: false }).item; break;
+      case "archive": item = archiveWork(roots, id).item; break;
       case "note": item = noteWork(roots, id, o.text).item; break;
       case "title": item = retitleWork(roots, id, o.title).item; break;
       case "successCriteria": item = setCriteria(roots, id, o.text).item; break;
@@ -416,7 +426,7 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
         const self = before.get(id as never);
         // One snapshot of the open children, taken before any write: the actor's shortcut covers only those it may change.
         const kids = self && roleOfWorkKind(self.kind) === "deliverable"
-          ? [...before.values()].filter((c) => c.partOf === id && roleOfWorkKind(c.kind) === "unit" && !isCompleteStage(String(c.stage)) && c.assignee !== o.to && (opts.holder === undefined || c.assignee === opts.holder))
+          ? [...before.values()].filter((c) => c.partOf === id && roleOfWorkKind(c.kind) === "unit" && !c.archived && !isCompleteStage(String(c.stage)) && c.assignee !== o.to && (opts.holder === undefined || c.assignee === opts.holder))
           : [];
         item = assignWork(roots, id, o.to).item;
         // Each child gets its own logged event, in the same (staged) write.
@@ -439,7 +449,7 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
       case "recordAppend": {
         const cur = loadWorkState(roots).get(id as never);
         if (!cur) throw new Error(`work item ${id} not found`);
-        if (cur.stage === "archived") throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
+        if (cur.archived === true) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
         const r = appendRecordLines(resolveWorkItem(roots, cur.domain as string, id)?.body ?? "", String(cur.kind), o.lines, o.group);
         if (opts.recordAdded) opts.recordAdded.count += r.added;
         if (r.added > 0) commitWorkItem(roots, cur, r.body);

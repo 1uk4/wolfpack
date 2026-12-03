@@ -60,7 +60,7 @@ describe("appendWorkLog", () => {
   });
 
   it("discards observations of an archived item", async () => {
-    const store = new InMemoryWorkRecordStore({ a: item({ id: "a", stage: "archived" }) });
+    const store = new InMemoryWorkRecordStore({ a: item({ id: "a", archived: true }) });
     const out = await appendWorkLog({ engine: engineOf([]), store, src: "w", observations: [o("1", "a", "x")] });
     expect(out[0]).toMatchObject({ status: "discarded", reason: "archived" });
   });

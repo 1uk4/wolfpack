@@ -49,7 +49,7 @@ export type SelectorEffect =
   | { type: "unbind" }
   | { type: "open"; id: string }; // Enter on a task (opens it for iteration)
 
-const STAGE_RANK = ["in_build", "approved", "feasibility", "plan", "idea", "shipped", "live", "archived"];
+const STAGE_RANK = ["in_build", "approved", "feasibility", "plan", "idea", "shipped", "live"];
 const byStage = (a: WorkItem, b: WorkItem) => STAGE_RANK.indexOf(a.stage) - STAGE_RANK.indexOf(b.stage);
 
 /** Id prefix of the synthetic per-domain Ideas folder (UI-only, never in the ledger). */
@@ -117,7 +117,7 @@ export function isBlocked(item: WorkItem, all: WorkItem[]): boolean {
  *  then top-level items by stage — initiatives (with their features when
  *  expanded) and standalone features. */
 export function leftRows(all: WorkItem[], expanded: string[]): LeftRow[] {
-  const live = all.filter((i) => i.stage !== "archived");
+  const live = all.filter((i) => !i.archived);
   const rows: LeftRow[] = [];
   const row = (item: WorkItem, depth: 0 | 1 = 0): LeftRow => ({ item, depth, chain: 0, extra: 0 });
   const inboxes = live.filter((i) => i.container);
@@ -143,13 +143,13 @@ export function leftRows(all: WorkItem[], expanded: string[]): LeftRow[] {
 
 /** Number of ideas in a folder row. */
 export function ideaCount(folder: WorkItem, all: WorkItem[]): number {
-  return ideasOf(all.filter((i) => i.stage !== "archived"), folder.domain as string).length;
+  return ideasOf(all.filter((i) => !i.archived), folder.domain as string).length;
 }
 
 /** Right pane rows with chain info: open tasks in dependency order, shipped last. */
 export function rightTree(all: WorkItem[], openId: string | null): TaskRow[] {
   if (!openId) return [];
-  const units = all.filter((i) => i.partOf === openId && isBindable(i) && i.stage !== "archived");
+  const units = all.filter((i) => i.partOf === openId && isBindable(i) && !i.archived);
   const shipped = units.filter(isComplete).map((item) => ({ item, chain: 0, extra: 0 }));
   return [...dependencyTree(units.filter((i) => !isComplete(i)).sort(byStage)), ...shipped];
 }

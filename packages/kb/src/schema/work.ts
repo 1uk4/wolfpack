@@ -23,7 +23,7 @@
 import { z } from "zod";
 import {
   WORK_KINDS,
-  LEGACY_STAGE_PHASES,
+  DEFAULT_STAGE_PHASES,
   DEFAULT_WORKSPACE_SHAPE,
   isDone,
   isComplete as isCompletePhase,
@@ -46,11 +46,15 @@ import { DomainId, EntryId, IsoDate, Slug } from "./knowledge.js";
 
 /**
  * The stages kb accepts on parse and write today, in pipeline order. The one place kb lists them.
- * Same names as `LEGACY_STAGE_PHASES` in @wolfpack/work (`blocked` and `cancelled` included since F6-8).
- * `archived` stays until F6-11 migrates it to the flag.
+ * Same names as `STAGES` in @wolfpack/work. `archived` is a flag, not a stage (F6-11).
  */
-export const KB_STAGES = ["idea", "plan", "feasibility", "approved", "in_build", "blocked", "shipped", "live", "cancelled", "archived"] as const;
+export const KB_STAGES = ["idea", "plan", "feasibility", "approved", "in_build", "blocked", "shipped", "live", "cancelled"] as const;
 export const Stage = z.enum(KB_STAGES);
+/**
+ * Only for reading a ledger written before F6-11: a stage move to this value, or a created stage of it, folds to the archived
+ * flag (stage = the last stage before archiving, `shipped` when there was none). `migrateArchivedStages` rewrites such lines away.
+ */
+const LEGACY_ARCHIVED = z.literal("archived");
 export type Stage = z.infer<typeof Stage>;
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -108,8 +112,7 @@ export const WorkItem = z.object({
   /** Date it graduated into the KB, or null. Work never stores a KB entry id:
    *  the Factory publishes into the KB but nothing links the two. */
   graduated: IsoDate.nullable().default(null),
-  /** Hidden from boards. A flag, not a stage; absent = not archived. The legacy
-   *  `archived` stage still parses until F6 migrates stored data. */
+  /** Hidden from boards and closed to Record writes. A flag, not a stage; absent = not archived. Graduation sets it. */
   archived: z.boolean().optional(),
   /** A holding container (the per-domain Inbox): never ships or graduates. */
   container: z.boolean().default(false),
@@ -164,14 +167,16 @@ export const WorkEvent = z.discriminatedUnion("type", [
     area: Slug.nullable().default(null),
     partOf: WorkId.nullable().default(null),
     successCriteria: z.string().nullable().default(null),
-    stage: Stage.default("plan"),
+    stage: z.union([Stage, LEGACY_ARCHIVED]).default("plan"),
     container: z.boolean().default(false),
   }),
   /** The item graduated into the KB (publishes; links nothing). */
   z.object({ type: z.literal("work.graduated"), id: WorkId, at: z.string(), ...ATTR }),
   /** Re-parent an item (validated against the hierarchy by moveWork). */
   z.object({ type: z.literal("work.moved"), id: WorkId, at: z.string(), ...ATTR, partOf: WorkId.nullable() }),
-  z.object({ type: z.literal("work.staged"), id: WorkId, at: z.string(), ...ATTR, to: Stage }),
+  z.object({ type: z.literal("work.staged"), id: WorkId, at: z.string(), ...ATTR, to: z.union([Stage, LEGACY_ARCHIVED]) }),
+  /** The item was archived (hidden, Record closed). A flag: the stage stays where it was. Graduation writes it. */
+  z.object({ type: z.literal("work.archived"), id: WorkId, at: z.string(), ...ATTR }),
   z.object({ type: z.literal("work.assigned"), id: WorkId, at: z.string(), ...ATTR, assignee: WolfId }),
   z.object({
     type: z.literal("work.criteria"),
@@ -244,7 +249,8 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
           area: e.area ?? null,
           title: e.title,
           summary: null,
-          stage: e.stage ?? "plan",
+          stage: e.stage === "archived" ? "shipped" : (e.stage ?? "plan"),
+          ...(e.stage === "archived" ? { archived: true } : {}),
           assignee: e.assignee,
           successCriteria: e.successCriteria ?? null,
           partOf: e.partOf ?? null,
@@ -266,7 +272,14 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
 
     const next: WorkItem = { ...cur, updated: dateOf(e.at) };
     switch (e.type) {
+      case "work.archived":
+        next.archived = true;
+        break;
       case "work.staged":
+        if (e.to === "archived") {
+          next.archived = true; // legacy line: the flag; the stage stays the last one before archiving
+          break;
+        }
         next.stage = e.to;
         if (e.to === "shipped") next.shipped = dateOf(e.at);
         break;
@@ -355,25 +368,16 @@ export function projectWork(events: WorkEvent[], id: WorkId): WorkItem | null {
  *  use a subset; the machine is a superset. */
 export const STAGE_ORDER = KB_STAGES;
 
-/** Stages kept only for stored data: exempt from the container and criteria gates (graduation archives through the stage op). */
-export const LEGACY_ARCHIVE_STAGES = ["archived"] as const;
+/** The shape kb enforces until the hub serves each workspace's own (F7): the default shape. */
+export const KB_WORKSPACE: WorkspaceShape = DEFAULT_WORKSPACE_SHAPE;
 
-/**
- * The shape kb enforces until the hub serves each workspace's own (F7): the default shape plus the legacy `archived` stage
- * (closed phase). F6-11 removes the archived stage with the stage-to-flag migration.
- */
-export const KB_WORKSPACE: WorkspaceShape = {
-  ...DEFAULT_WORKSPACE_SHAPE,
-  stages: [...DEFAULT_WORKSPACE_SHAPE.stages, { name: LEGACY_ARCHIVE_STAGES[0], phase: "closed" }],
-};
+/** The stage → phase map of the shape kb enforces. */
+export const STAGE_PHASES: StagePhases = DEFAULT_STAGE_PHASES;
 
-/** The live stage → phase map. Stored data still carries the legacy `archived` stage until F6 migrates it to a flag. */
-export const STAGE_PHASES: StagePhases = LEGACY_STAGE_PHASES;
-
-/** Shipped or live: the stage's phase is `done` (archived and cancelled are closed, not done). */
+/** Shipped or live: the stage's phase is `done` (cancelled is closed, not done). */
 export const isDoneStage = (stage: string): boolean => isDone(stage, STAGE_PHASES);
 
-/** No more work: the stage's phase is `done` or `closed` (shipped, live, cancelled, legacy archived). */
+/** No more work: the stage's phase is `done` or `closed` (shipped, live, cancelled). */
 export const isCompleteStage = (stage: string): boolean => isCompletePhase(stage, STAGE_PHASES);
 
 /** True once a work item has shipped (or gone further). */
@@ -381,9 +385,9 @@ export function isComplete(item: Pick<WorkItem, "stage">): boolean {
   return isCompleteStage(item.stage);
 }
 
-/** Hidden from boards: the archived flag, or the legacy `archived` stage. Not the same as complete. */
-export function isHidden(item: Pick<WorkItem, "stage" | "archived">): boolean {
-  return item.archived === true || item.stage === "archived";
+/** Hidden from boards: the archived flag. Not the same as complete. */
+export function isHidden(item: Pick<WorkItem, "archived">): boolean {
+  return item.archived === true;
 }
 
 /**
@@ -392,7 +396,7 @@ export function isHidden(item: Pick<WorkItem, "stage" | "archived">): boolean {
  * leaving waiting for anything but the stage it came from, by the owner or the assignee. Returns an error string, or null.
  */
 export function assertAdvanceable(item: WorkItem, to: string, shape: WorkspaceShape = KB_WORKSPACE, ctx: TransitionContext = {}): string | null {
-  return transitionError(shape, item as unknown as RuleItem, to, { legacyStages: LEGACY_ARCHIVE_STAGES, ...ctx })?.message ?? null;
+  return transitionError(shape, item as unknown as RuleItem, to, ctx)?.message ?? null;
 }
 
 // ════════════════════════════════════════════════════════════════════════════

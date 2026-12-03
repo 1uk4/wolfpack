@@ -77,7 +77,7 @@ export function readinessOf(item: WorkItem | undefined, all: WorkItem[]): { read
 
 function whyNot(item: WorkItem, all: WorkItem[]): { ready: false; reason: string } {
   if (item.container) return { ready: false, reason: "a holding container never graduates" };
-  if (item.graduated || item.stage === "archived") return { ready: false, reason: "already graduated" };
+  if (item.graduated || item.archived) return { ready: false, reason: "already graduated" };
   const kids = all.filter((i) => i.partOf === item.id);
   const role = roleOfWorkKind(item.kind);
   if (role === "deliverable") {
@@ -111,7 +111,7 @@ export function canGraduate(item: WorkItem): boolean {
 export function archiveSet(item: WorkItem, all: WorkItem[]): WorkItem[] {
   const out: WorkItem[] = [];
   const walk = (i: WorkItem) => {
-    if (i.stage !== "archived") out.push(i);
+    if (!i.archived) out.push(i);
     for (const child of all.filter((c) => c.partOf === i.id)) walk(child);
   };
   walk(item);
@@ -244,6 +244,12 @@ export function renderFeatureEntry(item: WorkItem, tasks: WorkItem[], body: stri
 // ════════════════════════════════════════════════════════════════════════════
 // 3 · PREVIEW
 // ════════════════════════════════════════════════════════════════════════════
+
+/**
+ * The wire value that archives. Archived is an item flag since F6-11; the hub maps `PATCH { stage: "archived" }` to it
+ * (the /v1/work routes are F7's), so graduation still asks for it through the client's stage call.
+ */
+const ARCHIVE_WIRE_STAGE = "archived";
 
 /** The Work API as graduation needs it (the extensions' WorkClient fits). */
 export interface GraduationClient {
@@ -727,7 +733,7 @@ export async function confirmGraduation(opts: {
   await client.graduate(item.id as string);
   const archived: string[] = [];
   for (const a of archiveSet(item, all)) {
-    await client.stage(a.id as string, "archived");
+    await client.stage(a.id as string, ARCHIVE_WIRE_STAGE);
     archived.push(a.id as string);
   }
   const rest = archived.length - 1;

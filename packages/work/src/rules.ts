@@ -54,6 +54,9 @@ export const isBindable = (shape: WorkspaceShape, item: Pick<RuleItem, "kind">):
 /** Done or closed phase (shipped, live, cancelled…): the set that gates roll-up, graduation and "a container cannot complete". */
 export const isCompleteIn = (shape: WorkspaceShape, stage: string): boolean => phaseIsComplete(stage, stagePhases(shape));
 
+/** A child needs no more work: its stage is complete, or it was archived (a flag; archiving closes the item whatever stage it was in). */
+const childComplete = (shape: WorkspaceShape, k: RuleItem): boolean => k.archived === true || isCompleteIn(shape, k.stage);
+
 const kindNamesOf = (shape: WorkspaceShape, role: Role): string[] => shape.kinds.filter((k) => k.role === role).map((k) => k.name);
 const an = (word: string) => (/^[aeiou]/.test(word) ? `an ${word}` : `a ${word}`);
 const orList = (words: string[]) => (words.length <= 1 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`);
@@ -65,8 +68,6 @@ export interface TransitionContext {
   priorStage?: string;
   /** Who moves it. Absent = a system caller (no actor check). */
   actor?: { id: string; owner: boolean };
-  /** Stages exempt from the container and criteria rules: the legacy archive stage until F6-11 turns it into a flag. */
-  legacyStages?: readonly string[];
 }
 
 const PHASES_NEEDING_CRITERIA: readonly Phase[] = ["ready", "active", "waiting", "done"];
@@ -77,17 +78,16 @@ const PHASES_NEEDING_CRITERIA: readonly Phase[] = ["ready", "active", "waiting",
  * stage; waiting exits only to the stage it came from, by the owner or the assignee.
  */
 export function transitionError(shape: WorkspaceShape, item: RuleItem, to: string, ctx: TransitionContext = {}): RuleRefusal | null {
-  const legacy = ctx.legacyStages?.includes(to) ?? false;
   const toPhase = phaseOfStage(shape, to);
   if (!toPhase) return { code: "unknown_stage", message: `"${to}" is not a stage of this workspace` };
   const def = kindDef(shape, item.kind);
   if (def?.stages && !def.stages.includes(to)) {
     return { code: "stage_not_allowed", message: `${an(item.kind)} cannot be in stage "${to}" (allowed: ${def.stages.join(", ")})` };
   }
-  if (!legacy && (item.container || def?.role === "container") && (toPhase === "done" || toPhase === "closed")) {
+  if ((item.container || def?.role === "container") && (toPhase === "done" || toPhase === "closed")) {
     return { code: "container_complete", message: `${item.title ?? item.id} is a holding container and never ships` };
   }
-  if (!legacy && def?.needsCriteria && PHASES_NEEDING_CRITERIA.includes(toPhase) && !item.successCriteria?.trim()) {
+  if (def?.needsCriteria && PHASES_NEEDING_CRITERIA.includes(toPhase) && !item.successCriteria?.trim()) {
     const lastOpen = [...shape.stages].reverse().find((s) => s.phase === "open")?.name ?? "the open phase";
     return { code: "needs_criteria", message: `${item.kind} ${item.id} needs a success_criteria before advancing past "${lastOpen}"` };
   }
@@ -207,7 +207,7 @@ export function shipDecision(shape: WorkspaceShape, item: RuleItem, kids: readon
   if (item.container || item.standing || item.graduated || item.archived) return null;
   const phase = phaseOfStage(shape, item.stage);
   if (!phase || phase === "closed" || kids.length === 0) return null;
-  const allDone = kids.every((k) => isCompleteIn(shape, k.stage));
+  const allDone = kids.every((k) => childComplete(shape, k));
   const shipTo = stageOfPhase(shape, "done");
   const buildTo = stageOfPhase(shape, "active");
   if (allDone && phase !== "done" && shipTo) return { to: shipTo, text: "auto: all tasks shipped" };
@@ -226,7 +226,7 @@ export function followsIntoActive(shape: WorkspaceShape, ancestor: RuleItem): st
 /** Graduation can ever apply: not a note, not a holding container, complete and not graduated yet. */
 export function canGraduate(shape: WorkspaceShape, item: RuleItem): boolean {
   const role = roleOfKind(shape, item.kind);
-  if (item.container || !role || role === "note" || item.graduated) return false;
+  if (item.container || !role || role === "note" || item.graduated || item.archived) return false;
   return isCompleteIn(shape, item.stage);
 }
 
@@ -241,13 +241,13 @@ export function readyToGraduate(shape: WorkspaceShape, item: RuleItem | undefine
   if (!item || item.container || item.graduated || item.archived) return false;
   const role = roleOfKind(shape, item.kind);
   const kids = all.filter((i) => i.partOf === item.id);
-  if (role === "deliverable") return kids.length > 0 && kids.every((k) => isCompleteIn(shape, k.stage));
+  if (role === "deliverable") return kids.length > 0 && kids.every((k) => childComplete(shape, k));
   if (role === "container") {
     if (item.standing) return false;
     const deliverables = kids.filter((k) => roleOfKind(shape, k.kind) === "deliverable");
     if (deliverables.length > 0) return deliverables.every((d) => !!d.graduated);
     const units = kids.filter((k) => roleOfKind(shape, k.kind) === "unit");
-    return units.length > 0 && units.every((u) => isCompleteIn(shape, u.stage));
+    return units.length > 0 && units.every((u) => childComplete(shape, u));
   }
   if (role === "unit") {
     const parent = item.partOf ? all.find((p) => p.id === item.partOf) : undefined;

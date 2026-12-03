@@ -193,7 +193,7 @@ describe("id consistency and edge cases", () => {
     const work = [
       { id: "w-feat", domain: "alpha", title: "Feature", kind: "feature", stage: "in_build" },
       { id: "w-task", domain: "alpha", title: "Task", kind: "task", stage: "plan", partOf: "w-feat", dependsOn: ["w-feat"], assignee: "howler" },
-      { id: "w-old", domain: "alpha", title: "Old", stage: "archived" },
+      { id: "w-old", domain: "alpha", title: "Old", stage: "shipped", archived: true },
       { id: "w-beta", domain: "beta", title: "Beta thing", stage: "idea" },
       { id: "w-gone", domain: "nowhere", title: "Unknown domain" },
     ];
@@ -218,7 +218,7 @@ describe("id consistency and edge cases", () => {
     const work = [
       { id: "inbox", domain: "alpha", kind: "feature", container: true, stage: "in_build" },
       { id: "inbox-task", domain: "alpha", kind: "task", stage: "shipped", partOf: "inbox" },
-      { id: "arch", domain: "alpha", kind: "feature", stage: "archived" },
+      { id: "arch", domain: "alpha", kind: "feature", stage: "shipped", archived: true },
       { id: "arch-task", domain: "alpha", kind: "task", stage: "shipped", partOf: "arch" },
       { id: "grad", domain: "alpha", kind: "feature", stage: "shipped", graduated: "2026-01-01" },
       { id: "grad-sub", domain: "alpha", kind: "feature", stage: "shipped", partOf: "grad" },

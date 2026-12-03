@@ -10,7 +10,7 @@ import { WolfServer } from "./server.js";
 
 const ITEMS: Record<string, Record<string, unknown>> = {
   "work-wolfpack-feat0001": { id: "work-wolfpack-feat0001", kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack" },
-  "work-wolfpack-feat0003": { id: "work-wolfpack-feat0003", kind: "feature", title: "Old", stage: "archived", domain: "wolfpack" },
+  "work-wolfpack-feat0003": { id: "work-wolfpack-feat0003", kind: "feature", title: "Old", stage: "shipped", archived: true, domain: "wolfpack" },
 };
 
 let workApi: Server | undefined;

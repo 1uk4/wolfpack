@@ -1,8 +1,8 @@
 # Graph and Activity
 
-Status: stub, opened by F11 (`work-wolfpack-wj8jsEO`). F11's tasks fill in the "as built" sections as they land; task 12 turns the page into as built.
+Status: as built by F11 (`work-wolfpack-wj8jsEO`), one section per task. Known gaps are listed at the end.
 
-This page will describe, as built, the live systems graph (`GET /v1/graph`, `@wolfpack/graph`, `wolfpack graph`) and the persisted Activity history (`ledger/activity.jsonl`, `GET /v1/activity/history`, `wolfpack activity`, the console history page). The design lives in the restructure docs, which are frozen:
+This page describes, as built, the live systems graph (`GET /v1/graph`, `@wolfpack/graph`, `wolfpack graph`) and the persisted Activity history (`ledger/activity.jsonl`, `GET /v1/activity/history`, `wolfpack activity`, the console history page). The design lives in the restructure docs, which are frozen:
 
 - [11. Live systems graph](../design/restructure/11-graph.md): the snapshot and its cache, live fields, thread nodes, node ids.
 - [12. Activity](../design/restructure/12-activity.md): the record, the persisted verbs, the merged reader, retention and visibility.
@@ -11,30 +11,55 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [pa
 
 ## As built: contract (task 2, `work-wolfpack-MfQN0Ui`)
 
-To be filled in: `packages/protocol/src/graph.ts`, `activity-record.ts`, the thread presence fields in `presence.ts`, the `activity.*` and `graph.*` event payloads.
+Built in `packages/protocol/src/` (decisions 0050 to 0054). Schemas only; nothing here persists or builds anything.
+
+- **`graph.ts`.** `PackGraphSchema` `{v: 1, pack, at, nodes, edges}` (strict). Node kinds `PACK_GRAPH_NODE_KINDS`: `hub`, `machine`, `wolf`, `thread`, `workspace`, `kb-domain`, `kb-entry`, `work-item`, `den-topic`, `memory-pipeline`. Node status `PACK_GRAPH_NODE_STATUSES`: `active`, `idle`, `queued`, `offline`, `needs-you` (decision 0050). Edge kinds `hosts`, `runs`, `bound-to`, `child-of`, `depends-on`, `in`, `reads`, `writes`. A node carries `id`, `kind`, `label` (max 120), optional `status`, `workspace` and `counts` (non-negative integers; never content). `PACK_GRAPH_REFETCH_ONLY_KINDS` (`machine`, `workspace`, `memory-pipeline`) are kinds no event announces: a client refetches.
+- **Node ids** (`PACK_GRAPH_ID_PREFIXES`, decision 0052): `ent:`, `work:`, `den:<wolf>:<topic>` keep the console's existing ids; new are `mach:`, `ws:`, `thr:`, `dom:`; `hub`, `wolf:<name>` and `memory-pipeline` are fixed. `packGraphIdToActivityTarget(nodeId)` and `activityTargetToPackGraphId(target)` map between a node id and an Activity target `{kind, id}` (bare id); they return null for kinds with no target (den topics, wolves, hub, memory pipeline) and for `kb-section`.
+- **`activity.ts`.** `ACTIVITY_TARGET_KINDS` gains `machine` and `workspace`. The Activity stats body gains optional `ledgerBytes`.
+- **`activity-record.ts`.** `ActivityRecordSchema` (strict; the row of an activity ledger file, no content, no dollars), `ActivityRecordRef` `{itemId, revision}` (full work id plus revision; schema only, no writer yet), `ACTIVITY_PERSISTED_VERBS` (`bound`, `unbound`, `subagent-spawned`, `subagent-finished`, `contribution`, `shipped`, `needs-you`, `answered`, `work-handoff`, `work-reviewed`, `memory-observe`, `memory-consolidate`, `memory-promote`, `curate-start`, `curate-done`; decision 0054), `parseActivityRecordBatch` (keeps valid records, counts the rest), `ActivityHistoryQuerySchema` / `ActivityHistoryPageSchema`, `ActivityAnsweredSchema` (the owner "answered" event; schema only, no emitter until F13), and `ACTIVITY_PERSIST_CAPABILITY` (`activity.persist.v1`, decision 0053).
+- **`presence.ts`.** `PresenceThreadSchema` gains optional `waiting` (0 to 9999), `step` (max 32) and `task` (full work id, max 64), so an older wolf still parses.
+- **Events** (`v1/events.ts`, `parseHubEvent`). `activity.recorded` `{recordId, verb, workspace?}` and `graph.changed` `{kinds, revision}` (kinds non-empty); both strict. Routes `hubGraph` and `hubActivityHistory` in `routes.ts`.
 
 ## As built: messages-waiting emitter (task 3)
 
-To be filled in.
+Built (`work-wolfpack-HAOxSq6`; `packages/harness/src/wolfd/{thread,activity-tap,server}.ts`, `packages/workerd/src/presence.ts`; decision 0051).
+
+- **Source.** Each wolfd thread exposes `waitingCount`, the messages accepted at the submit entry that no turn has taken yet. The activity tap keeps a short fixed step label per busy thread (`running`, `tool`; never conversation text) and `presenceThreads()` returns `{id, waiting, step, task?}` for each busy thread (`task` is the bound work item's full id). Waiting is capped at 9999.
+- **Path.** wolfd serves those rows in the `/healthz` body when the activity lane is on (`WOLFPACK_ACTIVITY_LANE`). workerd probes `/healthz`, parses each thread row on its own with `PresenceThreadSchema` (unknown keys stripped, invalid rows dropped) and sends them in the presence report. Offline wolves carry no threads. The fields never enter the inventory entry.
+- **Hub.** `GET /v1/presence` returns them under each wolf's `threads` (existing route; ids and counts only).
 
 ## As built: `@wolfpack/graph` (task 4)
 
-To be filled in.
+Built (`work-wolfpack-NmjCr51`; `packages/graph`). Pure, no I/O, depends on `@wolfpack/protocol` only.
+
+- **`buildGraph(input): PackGraph`.** `GraphInput` is plain data: `pack`, `at`, `machines`, `workspaces`, `wolves` (name, machine, workspaces), `threads` (id, wolf, label, workspace, bound `task`), `kbEntries` (`state` `open` or `touched` drawn, `idle` dropped; optional `touchedBy` gives `reads`/`writes` edges), optional `workItems` (only `open` ones drawn; `child-of` and `depends-on` edges only between drawn items) and optional `memory` (a `memory-pipeline` node with a `pending` count, `den:` topic nodes with entry counts). Edges: hub `hosts` machine, machine `hosts` wolf, wolf `in` workspace, wolf `runs` thread, thread `in` workspace, thread `bound-to` work item, entry `in` domain. A `dom:` node carries the count of drawn entries. Nodes and edges are sorted by id, so the output is byte-stable. Live fields (presence, running, waiting) are not input.
+- **`applyDelta(graph, delta): {graph, refetch}`.** Deltas `upsert` (node plus edges), `patch` (status and counts), `remove` and `changed` (the `graph.changed` event). Pure: it returns a new graph. `refetch: true` means the delta could not be applied here: any `changed`, anything on a refetch-only kind, or a patch for an unknown node.
 
 ## As built: `GET /v1/graph` (task 5)
 
-To be filled in.
+Built (`work-wolfpack-jpbE1NJ`; `packages/hubd/src/graph-snapshot.ts`, `server.ts` `graphBody`; SDK `getGraph`).
+
+- **Route.** `GET /v1/graph[?workspace=<id>]`, response `PackGraph`. Structure only, no live fields. Owner and device tokens see every workspace and machine; a worker token sees only the workspaces its host's wolves subscribe to, the wolves on its own host and that host. A workspace the caller cannot see is a 404, identical to one that does not exist.
+- **Inputs.** Machines from the hub registry (hosts and `pack.yaml` machines; the worker's own host), wolves from the registry (not retired), workspaces from the KB domain directories and `pack.yaml`, KB entries from `buildKbGraph` on the hub's read-only KB copy.
+- **Cache.** Serialised snapshots, keyed on the token scope (all, or the worker's host), the visible workspaces, each domain's KB head (epoch and revision), the work revision and the pack revision. Hub option `graph`: `cacheMs` (default 5000), `cacheEntries` (16, oldest dropped first), `maxEntries` (KB entries drawn, newest first by `updated`, default 200; they are drawn as open because the hub keeps no per-entry touch state).
+- **F7 seam.** `loadGraphWorkItems(workspaces)` returns `[]` until F7 (hub work routes) lands; it is the one place to read open items and map them to `{id, domain, title, open, partOf, dependsOn}`.
+- **Not on the hub snapshot.** `threads: []` (the hub keeps no thread inventory; thread nodes come from the client's live layer) and no `memory` (no hub memory-pipeline state).
 
 ## As built: the live overlay (task 6)
 
-To be filled in.
+Built (`work-wolfpack-co8Tvn9`; `apps/console/src/core/graph/live/`, `src/server/pack/live-activity-api.ts`).
+
+- **Targets.** `live-targets.ts` maps `machine` and `workspace` Activity targets to `mach:` and `ws:` node ids, so pulses reach those nodes.
+- **Presence join.** The console's presence snapshot route calls `GET /v1/presence` best effort (5 s timeout; any failure answers the snapshot as is) and adds `threadReports` (`{wolf, id, waiting?, step?, task?}`, only threads that report something). `live-state` joins each report onto its live thread: `waiting` and `step` onto the thread, and `task` as its bound work item when the thread is bound to nothing (so the existing work tether finds it). Reports for unknown threads are ignored.
+- **`presenceThreadOverlay`** (`pack-presence.ts`, pure) turns thread presence into what the overlay draws: status from the closed set (`needs-you`, else `queued` when `waiting > 0`, else `active`, else `idle`), `waiting`, `step`, and a `work:` node id only when that node is on the map.
+- The overlay still draws from `/api/activity/*` and the console's own graph data; it does not yet consume `GET /v1/graph` (see gaps).
 
 ## As built: activity store and merged reader (task 7)
 
 Built (`work-wolfpack-vZRXUDF`; `packages/hubd/src/activity/store.ts`, `history.ts`).
 
 - **Files.** `<dataDir>/ledger/activity-YYYY-MM.jsonl` (`activityLedgerFile` in `@wolfpack/kb/shared`, beside the work and KB ledger paths). One `ActivityRecord` per line, append only, never deleted. The month is the UTC month of the hub clock at append, not the record's `ts`, so a record replayed after an outage still lands in a file the start-up scan covers.
-- **Store.** `createActivityStore({dataDir, now?, recentMax?, tailRows?})`: `append(record)` returns `stored`, `duplicate` (same `id`) or `invalid` (not a persisted verb or not an `ActivityRecord`); the write is synchronous. `readAll()`, `sizeBytes()` (total bytes, for a Pack health row; no Pack health size-row mechanism exists yet, so it is not wired).
+- **Store.** `createActivityStore({dataDir, now?, recentMax?, tailRows?})`: `append(record)` returns `stored`, `duplicate` (same `id`) or `invalid` (not a persisted verb or not an `ActivityRecord`); the write is synchronous. `readAll()`, `sizeBytes()` (total bytes; `GET /v1/activity/stats` returns it as `ledgerBytes`, see gaps).
 - **Reader.** `createActivityHistory({roots, store, workspaceOf, workDomainOf?, entryDomainOf?, workRows?}).read(query)` merges activity, work-ledger and KB-ledger rows, newest first by (ts, id). Query: `workspaces` (set; an empty set matches nothing), `verb`, `actor` (wolf name, else actor kind), `target` ({kind?, id}), `since`/`until` (epoch ms, inclusive), `limit` (default 50, max 200), `cursor` (opaque). Result `{rows, nextCursor?}`. The work and KB ledgers carry no workspace stamp: `workspace` and `domain` are resolved at read time through the resolvers. An unreadable ledger contributes nothing. KB rows are `kb.entry_written`, `kb.entry_retired`, `kb.entry_managed`; work rows use the work event type as verb and the event's `by` as actor.
 
 ## As built: `POST /v1/activity` (task 8)
@@ -65,12 +90,38 @@ Built (`work-wolfpack-qzIQfSc`; `server.ts` case `hubActivityHistory`, `routes.t
 
 ## As built: console Activity history page (task 10)
 
-To be filled in.
+Built (`work-wolfpack-vIPcNeB`; `apps/console/app/activity/page.tsx`, `components/activity/`, `src/core/activity/history-query.ts`, `src/server/pack/activity-history-api.ts`, `app/api/activity/history/route.ts`).
+
+- **Page.** `/activity`, reached by URL and from the "History" button on a graph pane card (the new navigation is F16's). The API route proxies `GET /v1/activity/history`.
+- **URL contract.** Filters live in the query string: `verb`, `actor`, `workspace`, `target`, `since`, `until` (the form takes dates; `until` runs to the end of that UTC day). `target` accepts a graph node id (`work:`, `ent:`, `mach:`, `ws:`), a bare full work id (`work-demo-Abc1234`) or `kind:id` (`thread:t9`); the console maps it to the hub's `targetKind` and `targetId` with the shared protocol mapping, and drops a value that maps to nothing.
+- **View.** Rows show relative time (`12m ago`, the full time in the `title`, ISO in `dateTime`), actor, verb, target (linked back to its graph node, `/?focus=<node id>`, where the map has one) and workspace. Labelled filter fields, "Load more" on the cursor, empty, loading and error (Retry) states. Controls are 44px targets; the History and Open buttons on the graph pane reach 44px on touch and on phone width.
 
 ## As built: CLI `graph` and `activity` (task 11)
 
-To be filled in.
+Built (`work-wolfpack-d5FCc48`; `packages/cli/src/commands/graph-activity.ts`, `cli/table.ts`; reference in [cli-commands.md](cli-commands.md), summary in [cli.md](cli.md)).
+
+- `wolfpack graph [--workspace <id>] [--json] [--watch]`: the snapshot as nodes by kind with counts and edges. `--scope` is an alias of `--workspace`; the route has only `workspace`.
+- `wolfpack activity [--verb] [--actor] [--target <graph-id|kind:id>] [--workspace] [--since] [--until] [--limit] [--json] [--follow]`: history newest first, paged by cursor. `--since` and `--until` take an ISO time or an age (`1h`, `2d`).
+- Both go through the SDK only (`getGraph`, `getActivityHistory`, `watchHubEvents`). `--watch` refetches on `graph.changed`, `--follow` on `activity.recorded`; both also refetch on `stream.resync`, and on `work.changed` / `kb.changed` so an older hub without the F11 events still works. The protocol hub event parser yields the two new events.
 
 ## As built: tests (task 12)
 
-To be filled in.
+The seams, one behaviour each (`work-wolfpack-ezgDD3m`):
+
+- **Contract** (`packages/protocol/src/f11-contract.test.ts`, `v1/events.test.ts`): schema literals, the id mapping, tolerant batch parsing, the event parser. `activity.test.ts` stays the seam for the older `ActivityEvent` batch; the record batch is a different parser.
+- **`@wolfpack/graph`** (`build.test.ts`, `delta.test.ts`): fixtures to literal nodes and edges, refetch-only deltas.
+- **Hub** (`hubd.graph`, `hubd.activity-persist`, `hubd.activity-history`, `hubd.activity-stats`, `hubd.f11-events`, `activity/history.test.ts`): scoping and cache of the snapshot, append before publish and dedupe, visibility and filters of history, event emission and coalescing, the scope split.
+- **wolfd and workerd** (`activity-tap`, `healthz`, `presence`, `activity-feed` with the real-hub dedupe test): counts and step without content, thread rows through the report.
+- **Console** (`tests/core/graph/pack-presence*.test.ts`, `tests/core/activity/history-query.test.ts`, `tests/server/pack/activity-history-api.test.ts`, `tests/components/activity/activity-history-view.test.tsx`) and **CLI** (`graph-activity.test.ts`).
+- The plan-graph tests (`tests/components/work/render-task-graph.test.tsx`, `tests/core/work/task-graph*.test.ts`) cover the work-item dependency graph on the work board. F11's graph is the Pack graph with its own types and ids, so they are not superseded and are unchanged.
+
+## Known gaps
+
+- **Work-item nodes wait on F7.** `loadGraphWorkItems` returns `[]`; `GET /v1/graph` has no work-item nodes until the hub work routes land. The overlay's `task` join works on the console's own work nodes.
+- **`/v1/kb/activity` is not on the merged reader.** It is the curator dashboard (lane, sweep state, decisions per domain), not a row list.
+- **Pack health size row is not rendered.** The hub exposes `ledgerBytes` on `GET /v1/activity/stats`; no console row shows it.
+- **The hub snapshot has no thread nodes and no memory pipeline.** The hub keeps no thread inventory and no memory-pipeline state, so `threads` and `memory` are never passed to `buildGraph` there.
+- **KB "open" is the newest `maxEntries`.** No per-entry touch state exists on the hub, so every drawn entry is `open`.
+- **No `scope=` parameter.** Scoping is by token and the single `workspace` filter.
+- **The persisted-verb capability is not advertised.** `ACTIVITY_PERSIST_CAPABILITY` is defined (decision 0053); no hub advertises it in the pack yet.
+- **The console graph does not consume `GET /v1/graph` yet.** It still builds from its own data paths; the route, `@wolfpack/graph` and the CLI use it.

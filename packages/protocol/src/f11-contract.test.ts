@@ -8,7 +8,6 @@ import {
 } from "./graph.js";
 import { parseHubEvent } from "./schemas.js";
 import { PresenceWolfReportSchema } from "./presence.js";
-import { V1_EVENT_SCHEMAS } from "./v1/events.js";
 
 const rec = { v: 1, id: "r1", ts: 1700000000000, verb: "curate-done", actor: { kind: "hub" } };
 
@@ -20,6 +19,7 @@ describe("F11 contract", () => {
     const a = parseHubEvent({ ...env, type: "activity.recorded", workspace: "acme", data: { recordId: "r1", verb: "bound" } });
     expect(a.kind === "event" && a.event.type === "activity.recorded" && a.event.data).toEqual({ recordId: "r1", verb: "bound" });
     expect(parseHubEvent({ ...env, type: "graph.changed", data: { kinds: [] } }).kind).toBe("invalid");
+    expect(parseHubEvent({ ...env, type: "activity.recorded", data: { recordId: "r1", verb: "x", text: "no" } }).kind).toBe("invalid");
     expect(parseHubEvent({ ...env, type: "future.thing", data: {} }).kind).toBe("unknown");
   });
 
@@ -90,13 +90,5 @@ describe("F11 contract", () => {
     const g = { v: 1, pack: "demo", at: 1, nodes: [{ id: "mach:alpha", kind: "machine", label: "alpha", status: "offline" }], edges: [{ from: "mach:alpha", to: "ws:acme", kind: "hosts" }] };
     expect(PackGraphSchema.parse(g)).toEqual(g);
     expect(PackGraphSchema.safeParse({ ...g, nodes: [{ id: "x", kind: "wolf", label: "x", status: "running" }] }).success).toBe(false);
-  });
-
-  it("validates the activity and graph event payloads strictly", () => {
-    const env = { id: "ev1", at: "2026-12-02T10:00:00Z", actor: { kind: "system", id: "hub" } };
-    expect(V1_EVENT_SCHEMAS["activity.recorded"].safeParse({ ...env, type: "activity.recorded", data: { recordId: "r1", verb: "curate-done", workspace: "acme" } }).success).toBe(true);
-    expect(V1_EVENT_SCHEMAS["graph.changed"].safeParse({ ...env, type: "graph.changed", data: { kinds: ["machine"], revision: 4 } }).success).toBe(true);
-    expect(V1_EVENT_SCHEMAS["graph.changed"].safeParse({ ...env, type: "graph.changed", data: { kinds: [] } }).success).toBe(false);
-    expect(V1_EVENT_SCHEMAS["activity.recorded"].safeParse({ ...env, type: "activity.recorded", data: { recordId: "r1", verb: "x", text: "no" } }).success).toBe(false);
   });
 });

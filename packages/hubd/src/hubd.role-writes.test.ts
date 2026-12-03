@@ -1,4 +1,4 @@
-/** A wolf's write access is decided by its role (work-wolfpack-5VtaFVx F6-2, decision 0027): reader reads, contributor writes items, owner-assistant approves. */
+/** A wolf's write access is decided by its role (work-wolfpack-5VtaFVx F6-2, decision 0027): reader reads, contributor writes items, deciding requests stays owner-only. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -86,7 +86,7 @@ describe("approvals follow the wolf's role", () => {
     expect((await decide()).status).toBe(200);
   });
 
-  it("a reader cannot file a request, a contributor can; only an owner-assistant on the workspace can decide it, never its own request", async () => {
+  it("a reader cannot file a request, a contributor can; no wolf role decides it, even an owner-assistant (owner-only)", async () => {
     const r = await rig();
     await r.setRole("wa", "reader");
     expect((await fileArchive(r)).status).toBe(403);
@@ -94,14 +94,13 @@ describe("approvals follow the wolf's role", () => {
     const filed = await fileArchive(r);
     expect(filed.status).toBe(201);
     const rid = ((await filed.json()) as { request: { id: string } }).request.id;
-    const approve = (wolf: string) => r.as(wolf, "POST", `/v1/work/requests/${rid}/approve`);
-    await r.setRole("wb", "contributor");
-    expect((await approve("wb")).status).toBe(403);
-    await r.setRole("wa", "owner-assistant");
-    expect((await approve("wa")).status).toBe(403); // its own request
     await r.setRole("wb", "owner-assistant");
-    const done = await approve("wb");
-    expect(done.status).toBe(200);
-    expect(((await done.json()) as { request: { status: string } }).request.status).toBe("approved");
+    for (const verb of ["approve", "reject"]) {
+      const res = await r.as("wb", "POST", `/v1/work/requests/${rid}/${verb}`);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "request_forbidden" });
+    }
+    const owner = await fetch(`${r.url}/v1/work/requests/${rid}/approve`, { method: "POST", headers: OP });
+    expect(owner.status).toBe(200);
   });
 });

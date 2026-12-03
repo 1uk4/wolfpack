@@ -17,12 +17,12 @@ F5 kept an interim `reads` allow-list per wolf in `pack.yaml` beside an optional
 6. **Writes are decided by `roleCan` at the existing check points** (no route shape or storage change; owner and console tokens are never asked):
    - the contribute check (`contribute-role.ts`, used by the route, the link frames and the curator's intake) needs `write-items` on the workspace;
    - the Work proxy (`work-proxy.ts`) needs `write-items` on the item's workspace for a worker's create and for every patch, notes included. A reader, or a wolf with no role there, gets 403. The assignee gate and the approval-only rule for assign, archive and graduate are unchanged and still apply after the role check;
-   - filing an approval request needs `write-items`; deciding one (approve or reject) is no longer owner-only: a wolf token may decide when its role on the item's workspace has `approve` (owner-assistant, librarian), never its own request. Any other wolf, an unknown wolf, request or item keeps the old `request_forbidden`.
+   - filing an approval request needs `write-items`; deciding one (approve or reject) stays owner-only by owner decision (3 Dec), matching F14's signed default (wolf token: every verb except approve, reject, gates, pack edit). A wolf token gets `request_forbidden` whatever its role; nothing consults the `approve` permission yet. Any widening comes later through the workspace gates.
    The lookup is `registry.rolesOf(wolf)`, the pack's map as last read or written.
 
 ## Not done here
 
-- The workspace gates (`graduate`, `archive`, `reassign`: `owner` or `none`) are not consulted by the approve check; an owner-assistant may decide any request on its workspace. Wiring the gate values in belongs with F10.
+- The workspace gates (`graduate`, `archive`, `reassign`: `owner` or `none`) are not consulted when deciding requests, which is owner-only. Any widening goes through the gates later (F10).
 - `assign` is still approval-only for every wolf (the proxy refuses a direct assign with `request_forbidden`); direct assign by an owner-assistant waits for F7's `/hold`.
 - `curate-kb` has no hub route to guard yet (the curator runs inside hubd); the librarian permission is in the table for the KB store (F8).
 - The desktop `setup.test.ts` pins were changed to roles; they were not run here (the desktop runtime is not built in this checkout).

@@ -27,7 +27,7 @@ Roles are defined once, per wolf, in `pack.yaml` (`roles.<workspace>`). No role 
 | owner-assistant | read, write-items, assign, approve |
 | librarian | all of the above, curate-kb |
 
-The checks sit at the contribute check, the Work proxy (worker create and patch need write-items) and the approval routes (a wolf may decide a request only with `approve`, never its own). Owner and console tokens are never asked. `reads` was removed from `pack.yaml`; an old file loads each entry as `contributor`, what it granted before, with a warning per wolf (0027).
+The checks sit at the contribute check, the Work proxy (worker create and patch need write-items) and the approval routes (deciding a request is owner-only; no wolf role decides, the `approve` permission is not consulted yet). Owner and console tokens are never asked. `reads` was removed from `pack.yaml`; an old file loads each entry as `contributor`, what it granted before, with a warning per wolf (0027).
 
 ## Routes, SDK, CLI
 

@@ -1509,21 +1509,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubApproveApproval":
         case "hubRejectApproval": {
-          let actor = writeActor(req);
-          if (identity?.kind === "worker") {
-            // A wolf decides only when its role on the item's workspace carries `approve` (owner-assistant, librarian), and never its own request.
-            const ownerOnly = () => new HubError("request_forbidden", "only the owner can decide an approval request");
-            let req0: ReturnType<typeof approvals.get>;
-            let item: ReturnType<ReturnType<typeof loadWorkState>["get"]>;
-            try { // a wolf that cannot be named, or a request or item that is not there, gets the owner-only refusal it always got
-              actor = wolfActorFor(actor, typeof req.headers["x-wolf"] === "string" ? req.headers["x-wolf"] : undefined);
-              req0 = approvals.get(params.rid);
-              item = loadWorkState(roots).get(req0.workId as never);
-            } catch { throw ownerOnly(); }
-            if (!item) throw ownerOnly();
-            requireRole(actor.id, String(item.domain), "approve", "decide an approval request");
-            if (req0.requestedBy.wolf === actor.id) throw new HubError("request_forbidden", "a wolf cannot decide its own approval request");
-          } else ownerCaller(identity);
+          // Owner-only by owner decision (3 Dec, decision 0027): no wolf role decides a request; the `approve` permission is not consulted here.
+          if (identity?.kind === "worker") throw new HubError("request_forbidden", "only the owner can decide an approval request");
+          ownerCaller(identity);
+          const actor = writeActor(req);
           if (m.name === "hubApproveApproval") {
             // A reassign lands only on a wolf that may write items on the workspace (owner-reserved `owner` excepted).
             const pending = approvals.get(params.rid);

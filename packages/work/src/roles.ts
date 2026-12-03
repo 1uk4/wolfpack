@@ -8,6 +8,7 @@
 export const WOLF_ROLES = ["reader", "contributor", "owner-assistant", "librarian"] as const;
 export type WolfRole = (typeof WOLF_ROLES)[number];
 
+// `approve` is kept for later: nothing consults it yet. Deciding requests is owner-only (decision 0027, owner decision 3 Dec).
 export const WORKSPACE_PERMISSIONS = ["read", "write-items", "assign", "approve", "curate-kb"] as const;
 export type WorkspacePermission = (typeof WORKSPACE_PERMISSIONS)[number];
 

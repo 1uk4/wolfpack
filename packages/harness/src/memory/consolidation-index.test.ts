@@ -113,6 +113,19 @@ describe("consolidation sends changed topics in full and the rest as index lines
     expect(readTopics(topicsRoot).find((t) => t.id === "beta")!.body).toBe("beta body");
   });
 
+  it("observations whose write was dropped as blind stay in the pool; a clean run settles them", async () => {
+    topic("alpha", "About alpha", "alpha original body");
+    topic("beta", "About beta", "beta body");
+    pool(6);
+    await run(scripted([[]]).engine);
+    pool(6);
+    const m = (id: string, body: string): Action => ({ sessionTopicId: id, action: "merge", reasoning: "r", result: { id, title: id.toUpperCase(), summary: "s", body } });
+    await run(scripted([[m("alpha", "blind")], [m("alpha", "alpha + fact"), m("beta", "blind beta")]]).engine);
+    expect((await readPool(den)).length).toBe(6);
+    await run(scripted([[m("alpha", "a")], [m("alpha", "alpha + fact 2")]]).engine);
+    expect((await readPool(den)).length).toBe(0);
+  });
+
   it("a split part aimed at an index-only topic never overwrites its body", async () => {
     topic("alpha", "About alpha", "alpha original body");
     pool(6);

@@ -70,8 +70,8 @@ import {
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
 import { buildConsolidationPrompt, type BuiltConsolidationPrompt } from "./consolidation-prompt.js";
 
-const callOnce = (engine: Engine, built: BuiltConsolidationPrompt, extra: { maxRetries?: number }) =>
-  engine.call("consolidate", ConsolidationResultSchema, { system: built.system, prompt: built.prompt, ...extra });
+const callOnce = (engine: Engine, built: BuiltConsolidationPrompt) =>
+  engine.call("consolidate", ConsolidationResultSchema, { system: built.system, prompt: built.prompt });
 type ConsolidationResultOut = Awaited<ReturnType<typeof callOnce>>;
 
 /** Observation stored in pool JSONL */
@@ -567,9 +567,12 @@ async function consolidatePoolInner(
 
   if (config.sessionTopics) {
     const folded = await consolidateToSessionTopics({ ...config, sessionTopics: config.sessionTopics }, engine, denObs, domainCtx);
-    await settlePool(wolfDen, [...handled, ...denHandled("den")], onProgress, config.poolLock);
+    // A write dropped as blind leaves its observations in the pool (the model gets them again next run), as on the legacy path.
+    const kept = folded.blindDropped > 0;
+    if (kept) onProgress?.(`${denObs.length} observation(s) stay in the pool: ${folded.blindDropped} write(s) were dropped as blind`);
+    await settlePool(wolfDen, [...handled, ...(kept ? [] : denHandled("den"))], onProgress, config.poolLock);
     return {
-      observationsProcessed: handled.length + denObs.length,
+      observationsProcessed: handled.length + (kept ? 0 : denObs.length),
       topicsCreated: folded.created,
       topicsMerged: folded.merged,
       topicsSkipped: folded.skipped,
@@ -750,23 +753,22 @@ async function callWithMergeSafety(
   engine: Engine,
   build: (forceFull?: ReadonlySet<string>) => BuiltConsolidationPrompt,
   onProgress?: (msg: string) => void,
-  extra: { maxRetries?: number } = {},
-): Promise<ConsolidationResultOut> {
+): Promise<ConsolidationResultOut & { blindDropped: string[] }> {
   let built = build();
-  let result = await callOnce(engine, built, extra);
+  let result = await callOnce(engine, built);
   const aimed = (r: ConsolidationResultOut, index: readonly string[]): string[] => {
     const ids = r.actions.flatMap((a) => (a.action === "skip" ? [] : [a.result?.id, a.mergeTargetId ?? undefined]));
     return [...new Set(ids.filter((id): id is string => !!id && index.includes(id)))];
   };
   const targets = aimed(result, built.index);
-  if (targets.length === 0) return result;
+  if (targets.length === 0) return { ...result, blindDropped: [] };
   onProgress?.(`Re-sending ${targets.length} index-only topic(s) in full: ${targets.join(", ")}`);
   built = build(new Set(targets));
-  result = await callOnce(engine, built, extra);
+  result = await callOnce(engine, built);
   const blind = aimed(result, built.index);
-  if (blind.length === 0) return result;
+  if (blind.length === 0) return { ...result, blindDropped: [] };
   onProgress?.(`  dropped writes to topics the model never saw in full: ${blind.join(", ")}`);
-  return { ...result, actions: result.actions.filter((a) => a.action === "skip" || ![a.result?.id, a.mergeTargetId ?? undefined].some((id) => !!id && blind.includes(id))) };
+  return { ...result, blindDropped: blind, actions: result.actions.filter((a) => a.action === "skip" || ![a.result?.id, a.mergeTargetId ?? undefined].some((id) => !!id && blind.includes(id))) };
 }
 
 /** Pi's session consolidation (orchestrator.consolidatePool) over durable pool observations. */
@@ -775,7 +777,7 @@ async function consolidateToSessionTopics(
   engine: Engine,
   observations: PoolObservation[],
   domainCtx: string,
-): Promise<{ created: number; merged: number; skipped: number }> {
+): Promise<{ created: number; merged: number; skipped: number; blindDropped: number }> {
   const { onProgress } = config;
   // Defense in depth: anything still tied to a work item never becomes a session topic (promote would carry it to the KB).
   observations = refuseTagged(observations, onProgress);
@@ -868,7 +870,7 @@ async function consolidateToSessionTopics(
   renderIndex(root);
   await writeConsolidateState(config.wolfDen, readTopics(root));
   onProgress?.(`Done: ${created} session topic(s) created, ${merged} updated, ${skipped} skipped`);
-  return { created, merged, skipped };
+  return { created, merged, skipped, blindDropped: result.blindDropped.length };
 }
 
 export interface PromoteSessionConfig {

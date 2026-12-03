@@ -28,7 +28,8 @@ const DATA: Record<string, unknown> = {
   "kb.committed": { domain: "wolfpack", commit: "abc" },
   "kb.curated": { domain: "wolfpack" },
   "update.state-changed": { state: "ready" },
-  "usage.budget-warning": { subject: "wolf-a", percent: 90 },
+  "usage.budget-warning": { wolf: "wolf-a", mode: "soft", percent: 80, perDay: 5, spentUsd: 4.1, day: "2026-12-01" },
+  "usage.summary": { day: "2026-12-01", machine: "m", wolf: "wolf-a", rows: 12 },
   "stream.resync": {},
 };
 const ev = (type: string) => ({ id: "1", type, at: "2026-12-01T10:00:00Z", actor: { kind: "owner", id: "o" }, data: DATA[type] });
@@ -52,6 +53,28 @@ describe("v1 event envelope", () => {
     expect(V1EventSchema.safeParse({ ...ev("work.created"), type: "work.bound" }).success).toBe(false);
     expect(V1EventSchema.safeParse({ ...ev("work.created"), extra: 1 }).success).toBe(false);
     expect(V1EventSchema.safeParse({ ...ev("work.created"), data: { itemId: "a", revision: "r", x: 1 } }).success).toBe(false);
+  });
+});
+
+describe("usage event payloads", () => {
+  it("are strict: unknown keys, off-ladder percent and bad days are rejected", () => {
+    const bad = (type: string, data: unknown) => V1EventSchema.safeParse({ ...ev(type), data }).success;
+    expect(bad("usage.budget-warning", { ...(DATA["usage.budget-warning"] as object), x: 1 })).toBe(false);
+    expect(bad("usage.budget-warning", { ...(DATA["usage.budget-warning"] as object), percent: 90 })).toBe(false);
+    expect(bad("usage.budget-warning", { ...(DATA["usage.budget-warning"] as object), mode: "none" })).toBe(false);
+    expect(bad("usage.summary", { ...(DATA["usage.summary"] as object), costUsd: 1 })).toBe(false);
+    expect(bad("usage.summary", { day: "yesterday", machine: "m", rows: 1 })).toBe(false);
+    expect(bad("usage.summary", { day: "2026-12-01", machine: "m", rows: 1 })).toBe(true);
+  });
+
+  it("reach owner and device scopes only", () => {
+    for (const type of ["usage.budget-warning", "usage.summary"]) {
+      expect(eventVisibleToScope({ kind: "owner" }, { type })).toBe(true);
+      expect(eventVisibleToScope({ kind: "device" }, { type })).toBe(true);
+      expect(eventVisibleToScope({ kind: "wolf" }, { type })).toBe(false);
+      expect(eventVisibleToScope({ kind: "machine" }, { type })).toBe(false);
+      expect(eventVisibleToScope({ kind: "wolf", workspaces: ["w"] }, { type, workspace: "w" })).toBe(false);
+    }
   });
 });
 

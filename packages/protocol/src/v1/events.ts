@@ -51,7 +51,21 @@ const DATA = {
   // update
   "update.state-changed": z.object({ state: Id }).strict(),
   // usage
-  "usage.budget-warning": z.object({ subject: Id, percent: z.number() }).strict(),
+  // 10-usage §6: a soft budget warns at 80% and 100% of the wolf's perDay (notional USD); `day` is the UTC calendar day.
+  "usage.budget-warning": z
+    .object({
+      wolf: Id,
+      mode: z.enum(["soft", "hard"]),
+      percent: z.union([z.literal(80), z.literal(100)]),
+      perDay: z.number().nonnegative(),
+      spentUsd: z.number().nonnegative(),
+      day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    })
+    .strict(),
+  // 10-usage §7: a daily summary was accepted by POST /v1/usage. Content-light: counts only, no rows or costs.
+  "usage.summary": z
+    .object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), machine: Id, wolf: Id.optional(), rows: z.number().int().nonnegative() })
+    .strict(),
   // stream
   "stream.resync": z.object({ reason: z.string().optional() }).strict(),
 } as const;

@@ -4,7 +4,8 @@
  *
  *   add     "add to this feature"  create a task under the focused feature
  *   file    "file elsewhere"       create the item at a target the owner picks (default: the inbox)
- *   detour  "detour"               work it now in a child/detour; the focus does not change
+ *   detour  "detour"               same-thread detour: create the item and steer THIS thread to work it now (no child
+ *                                  thread); the focus does not change
  *
  * Two settings (in `<den>/wolfd/home-settings.json`, both off by default) skip the card: `autoFile` (a target) files
  * new work there, `autoDetour` takes the detour. autoFile wins when both are on.
@@ -19,6 +20,7 @@ import { join } from "node:path";
 import { readFocus } from "@wolfpack/memory";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import { ClassifierSlots } from "./classifier-slots.js";
+import { isWorkId } from "./memory-read.js";
 import { writeHomeSettingsKeys } from "./threads.js";
 
 export interface MidBuildProposal {
@@ -36,7 +38,7 @@ export interface MidBuildDeps {
   /** The one classifier-card slot per thread, shared with the switch card (classifier.ts). Default: its own. */
   slots?: ClassifierSlots;
   work: MidBuildWork;
-  /** Start the detour: work the proposal now in a child, focus unchanged. */
+  /** Start the detour: create the item and steer the same thread to work it now (no child), focus unchanged. */
   detour?(threadId: string, proposal: MidBuildProposal): Promise<void>;
 }
 
@@ -87,7 +89,7 @@ export function midBuildCard(proposal: MidBuildProposal): Card {
         options: [
           { label: "Add to this feature", value: "add" },
           { label: "File elsewhere", value: "file" },
-          { label: "Detour (keep this focus)", value: "detour" },
+          { label: "Same-thread detour (keep this focus)", value: "detour" },
         ],
       },
       { id: "target", kind: "free-text", label: "Where should it be filed? (a work item id; blank = the inbox)", optional: true, showIf: { field: "choice", equals: "file" } },
@@ -151,7 +153,9 @@ export class MidBuildCards {
       const { id } = await this.deps.work.createItem({ ...base, ...(parent ? { parent } : {}) }, { threadId, workspace: f?.workspace ?? "" });
       return { choice: "add", itemId: id };
     }
-    const { id } = await this.deps.work.createItem({ ...base, target: target ?? INBOX_TARGET }, { threadId, workspace: readFocus(this.deps.den, threadId)?.workspace ?? "" });
+    const to = target ?? INBOX_TARGET;
+    if (to !== INBOX_TARGET && !isWorkId(to)) throw new Error(`the target must be a work item id or "${INBOX_TARGET}"`);
+    const { id } = await this.deps.work.createItem({ ...base, target: to }, { threadId, workspace: readFocus(this.deps.den, threadId)?.workspace ?? "" });
     return { choice: "file", itemId: id };
   }
 }

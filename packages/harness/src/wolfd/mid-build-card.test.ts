@@ -70,6 +70,14 @@ describe("the mid-build card", () => {
     expect(created[0]).toMatchObject({ target: "inbox" });
   });
 
+  it("refuses a file target that is not a work id or the inbox, and the card stays pending", async () => {
+    const { cards, created } = setup();
+    await cards.raise(THREAD, PROPOSAL);
+    await expect(cards.settle(THREAD, { choice: { value: "file" }, target: { value: "the backlog please" } })).rejects.toThrow(/work item id/);
+    expect(created).toEqual([]);
+    expect(cards.pending(THREAD)).toEqual(PROPOSAL);
+  });
+
   it("detour: creates nothing and leaves the focus unchanged", async () => {
     const { den, cards, created, detours } = setup();
     const before = readFocus(den, THREAD);

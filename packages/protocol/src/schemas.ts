@@ -73,6 +73,10 @@ export const ErrorCodeSchema = z.enum([
   "precondition_required",
   /** knowledge.enabled is off on the hub: contributions and graduation are refused; reads keep working. */
   "knowledge_disabled",
+  /** Graduation (F7-9): the assignee's live thread on the item is running; wait until it is idle. */
+  "assignee_busy",
+  /** Graduation (F7-9): the model calls of one graduation reached the per-graduation `maxCostUsd` cap; nothing was written. */
+  "cost_cap_exceeded",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
@@ -118,6 +122,8 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   rate_limited: 429,
   precondition_required: 428,
   knowledge_disabled: 409,
+  assignee_busy: 409,
+  cost_cap_exceeded: 422,
 };
 
 // ---------------------------------------------------------------- cards
@@ -1723,6 +1729,13 @@ export type GraduationResult = z.infer<typeof GraduationResultSchema>;
  * it. A start while a job for the same item is running returns that running job instead of refusing. Poll
  * `GET .../graduate/status` for the outcome.
  */
+/** `POST /v1/work/:id/graduation/preview` (hub, F7-9): 202 with the job id; poll `GET /v1/work/:id/graduation`. */
+export const GraduationStartSchema = z.object({ jobId: z.string().min(1) });
+export type GraduationStart = z.infer<typeof GraduationStartSchema>;
+/** `POST /v1/work/:id/graduation/preview` body: `flush: true` asks the assignee's machine to push its observation pool first (30 s at most). */
+export const GraduationPreviewBodySchema = z.object({ flush: z.boolean().optional() });
+export type GraduationPreviewBody = z.infer<typeof GraduationPreviewBodySchema>;
+
 export const GraduationJobKindSchema = z.enum(["preview", "confirm"]);
 export type GraduationJobKind = z.infer<typeof GraduationJobKindSchema>;
 
@@ -1750,6 +1763,10 @@ export const GraduationStatusSchema = z.discriminatedUnion("state", [
     state: z.literal("preview_ready"),
     jobId: z.string().optional(),
     preview: GraduationPreviewSchema,
+    /** Hub-run previews (F7-9): the stored preview stops being confirmable at this time. */
+    expiresAt: IsoSchema.optional(),
+    /** Non-blocking things the job noted (the assignee's machine could not say whether its thread is busy; pending observations stayed on an offline wolf). */
+    warnings: z.array(z.string()).optional(),
     /** Set when this is the fallback after a failed confirm: the preview is still valid, but the send failed and must not look like a fresh preview. */
     lastError: z.object({ kind: GraduationJobKindSchema, code: ErrorCodeSchema, message: z.string() }).optional(),
   }),

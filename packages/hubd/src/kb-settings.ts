@@ -38,6 +38,7 @@ export function kbSettingsDefaults(): KbSettingsValues {
     },
     rebuild: { auto: false },
     knowledge: { enabled: true },
+    graduation: { tier: "smart", maxCostUsd: 2 },
   };
 }
 
@@ -58,6 +59,7 @@ function merged(base: KbSettingsValues, p: KbSettingsPatch): KbSettingsValues {
     merge: { ...base.merge, ...p.merge },
     rebuild: { ...base.rebuild, ...p.rebuild },
     knowledge: { ...base.knowledge, ...p.knowledge },
+    graduation: { ...base.graduation, ...p.graduation },
   };
 }
 
@@ -75,7 +77,9 @@ export function createKbSettingsStore(dataDir: string, o: { modelsFile?: string 
   const models = (): Record<string, string> => {
     try {
       const t = loadModelTable(o.modelsFile ? { file: o.modelsFile } : {}).table;
-      return Object.fromEntries(Object.entries(t.tiers).map(([tier, v]) => [tier, v.model]));
+      const out: Record<string, string> = Object.fromEntries(Object.entries(t.tiers).map(([tier, v]) => [tier, v.model]));
+      out.graduation = t.tiers[cache.graduation.tier].model; // the graduation tier is its own row: the model of the tier the settings pick
+      return out;
     } catch {
       return {};
     }
@@ -123,6 +127,7 @@ export function createKbSettingsStore(dataDir: string, o: { modelsFile?: string 
           ...(p.merge ? { merge: { ...stored.merge, ...p.merge } } : {}),
           ...(p.rebuild ? { rebuild: { ...stored.rebuild, ...p.rebuild } } : {}),
           ...(p.knowledge ? { knowledge: { ...stored.knowledge, ...p.knowledge } } : {}),
+          ...(p.graduation ? { graduation: { ...stored.graduation, ...p.graduation } } : {}),
         };
         const next = merged(kbSettingsDefaults(), nextStored);
         const bad = validateKbSettings(next);

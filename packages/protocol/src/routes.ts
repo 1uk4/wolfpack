@@ -49,6 +49,8 @@ import {
   WorkRecordResponseSchema,
   WorkListResponseSchema,
   GraduationConfirmBodySchema,
+  GraduationPreviewBodySchema,
+  GraduationStartSchema,
   GraduationJobSchema,
   GraduationObservationsSchema,
   GraduationStatusSchema,
@@ -65,7 +67,7 @@ import { HubSettingsSchema } from "./hub-settings.js";
 import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "./kb-manage.js";
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "./kb-settings.js";
 import { CommandRequestSchema, CommandResponseSchema } from "./command.js";
-import { WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "./work-observations.js";
+import { WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "./work-observations.js";
 import { MachineKeyAckBodySchema } from "./inventory.js";
 import { ConsolePresenceBodySchema, PresenceResponseSchema } from "./presence.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "./wolf-settings.js";
@@ -438,6 +440,15 @@ export const ROUTES = {
     status: [200],
     error: err,
   },
+  /** F7-9: is this wolf's live feature thread on `workId` busy (a turn or a running sub-agent)? workerd calls it for the `graduation.busy` link command. */
+  graduationBusy: {
+    method: "POST",
+    path: "/v1/wolves/:name/work/graduation/busy",
+    body: WolfGraduationBusyBodySchema,
+    response: { kind: "json", schema: WolfGraduationBusyResponseSchema },
+    status: [200],
+    error: err,
+  },
   consolidateMemory: {
     method: "POST",
     path: "/v1/wolves/:name/memory/consolidate",
@@ -600,6 +611,17 @@ export const ROUTES = {
   hubPostWorkObservations: { scope: "hub", method: "POST", path: "/v1/work/:id/observations", body: PostWorkObservationsBodySchema, response: { kind: "json", schema: PostWorkObservationsResponseSchema }, status: [200], error: err },
   hubGetWorkObservations: { scope: "hub", method: "GET", path: "/v1/work/:id/observations", response: { kind: "json", schema: WorkObservationsResponseSchema }, status: [200], error: err },
   hubFlushWorkObservations: { scope: "hub", method: "POST", path: "/v1/work/:id/observations/flush", response: { kind: "json", schema: FlushWorkObservationsResponseSchema }, status: [200], error: err },
+  /**
+   * F7-9 graduation job on the hub (decision 0069). `hubPreviewGraduation`: 202 `{jobId}`; the job (one at a time, on the curator's lane) distills the item on the hub's `graduation` model
+   * and stores the preview with an expiry. 409 `assignee_busy` while the assignee's live thread on the item runs; 422 `not_ready`; body `{flush:true}` drains the assignee's pool first. Owner, or the assignee wolf.
+   * `hubGraduationStatus`: the one status resource. `hubConfirmGraduation` `{token}`: an owner graduates now; the assignee wolf files the approval (or graduates when the workspace gate is `none`).
+   * `hubGraduateWorkNow` (POST /graduation): owner only, confirms the stored preview without a token. `hubGraduationObservations`: what the hub's observation store holds for the item and its descendants.
+   */
+  hubPreviewGraduation: { scope: "hub", method: "POST", path: "/v1/work/:id/graduation/preview", body: GraduationPreviewBodySchema, response: { kind: "json", schema: GraduationStartSchema }, status: [202], error: err },
+  hubGraduationStatus: { scope: "hub", method: "GET", path: "/v1/work/:id/graduation", response: { kind: "json", schema: GraduationStatusSchema }, status: [200], error: err },
+  hubConfirmGraduation: { scope: "hub", method: "POST", path: "/v1/work/:id/graduation/confirm", body: GraduationConfirmBodySchema, response: { kind: "json", schema: GraduationStatusSchema }, status: [200], error: err },
+  hubGraduateWorkNow: { scope: "hub", method: "POST", path: "/v1/work/:id/graduation", response: { kind: "json", schema: GraduationStatusSchema }, status: [200], error: err },
+  hubGraduationObservations: { scope: "hub", method: "GET", path: "/v1/work/:id/graduation/observations", response: { kind: "json", schema: GraduationObservationsSchema }, status: [200], error: err },
   /**
    * Owner approvals (hubd): graduate, archive and reassign by an agent need the owner. A worker token files a request (POST) and may read one;
    * only a non-worker token lists, approves or rejects (worker: 403 `request_forbidden`). One pending request per item: a second POST is

@@ -1,0 +1,225 @@
+/**
+ * The graduation job on the hub (F7-9, decision 0069 "F7-9"; design 01 "Graduation on the hub").
+ *
+ *   preview   `start()` checks the item (exists, ready, assignee not busy) and returns a job id at once. The job runs on a one-at-a-time lane
+ *             (a promise chain here, and the curator paused while the model call runs, so a sweep and a graduation never share the 1-CPU host).
+ *             It reads the item and its Record, optionally asks the assignee's machine to flush its observation pool first, distills on the hub's
+ *             `graduation` model tier under the per-graduation `maxCostUsd` cap, and stores the preview with an expiry in `<dataDir>/graduation/<id>.json`.
+ *   write     The work write queue is never held: reads are plain file reads, the model call is awaited outside any queue, and the result is stored
+ *             by one atomic file write. Confirming (a different request) takes the write queue for its short ledger writes only.
+ *   status    one resource: none | running | preview_ready (with `expiresAt`) | graduated | error.
+ *
+ * The model call lives here, not in memory's graduate module: that module keeps the pure helpers (input, assembly, readiness).
+ */
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { createLibrarianEngine } from "@wolfpack/kb/librarian";
+import type { WorkItem } from "@wolfpack/kb/client";
+import type { KbRoots } from "@wolfpack/kb/shared";
+import { loadModelTable, type Engine } from "@wolfpack/engine";
+import { assembleGraduationPreview, distillTopic, existingFor, graduationDistillInput, graduationExistingQuery, readinessOf, writeFileAtomic } from "@wolfpack/memory";
+import { GraduationPreviewSchema, type ErrorCode, type FlushWorkObservationsResponse, type GraduationObservations, type GraduationPreview, type GraduationResult, type GraduationStatus, type KbSettingsValues, type WorkObservation } from "@wolfpack/protocol";
+import { HubError } from "./errors.js";
+import { loadMergedWorkState, readWorkRecordFor } from "./work-reads.js";
+
+/** A stored preview stops being confirmable after this long (the wolf-side preview used the same 6 hours). */
+export const GRADUATION_PREVIEW_TTL_MS = 6 * 60 * 60 * 1000;
+const OBSERVATION_LINES = 20;
+const OBSERVATION_CHARS = 300;
+
+export class CostCapError extends Error {
+  readonly code: ErrorCode = "cost_cap_exceeded";
+  constructor(spent: number, cap: number) {
+    super(`this graduation's model calls cost $${spent.toFixed(2)}, over the $${cap.toFixed(2)} cap (kb settings graduation.maxCostUsd); nothing was stored`);
+  }
+}
+
+/** The engine for one graduation, wrapped so the calls stop at `cap` dollars: refuses a call once spent, and aborts when a call overshoots. Spend is read from the engine's own usage records. */
+export function withCostCap(engine: Engine, cap: number): Engine {
+  const spent = () => engine.usage.getRecords().reduce((n, r) => n + (r.costUsd ?? 0), 0);
+  const base = spent(); // an injected engine may carry earlier calls: only this graduation's count
+  return {
+    ...engine,
+    usage: engine.usage,
+    call: async (...args: Parameters<Engine["call"]>) => {
+      if (spent() - base >= cap) throw new CostCapError(spent() - base, cap);
+      const out = await engine.call(...args);
+      if (spent() - base > cap) throw new CostCapError(spent() - base, cap);
+      return out;
+    },
+  } as Engine;
+}
+
+/** The real engine on the `graduation` tier: the librarian engine built on the model table, with the chosen tier standing in for `smart` (the tier distill reads). */
+export function graduationEngine(tier: KbSettingsValues["graduation"]["tier"], modelsFile?: string): Engine {
+  const table = loadModelTable(modelsFile ? { file: modelsFile } : {}).table;
+  return createLibrarianEngine({ ...table, tiers: { ...table.tiers, smart: table.tiers[tier] } });
+}
+
+interface StoredRow {
+  jobId: string;
+  state: "preview_ready" | "graduated" | "error";
+  preview?: GraduationPreview;
+  expiresAt?: string;
+  warnings?: string[];
+  result?: GraduationResult;
+  error?: { kind: "preview" | "confirm"; code: ErrorCode; message: string };
+}
+
+export interface GraduationJobsDeps {
+  roots: KbRoots;
+  dataDir: string;
+  now: () => Date;
+  settings: () => KbSettingsValues["graduation"];
+  /** The engine for a tier (a fresh one per job). */
+  engine: (tier: KbSettingsValues["graduation"]["tier"]) => Engine;
+  /** Take the curator's lane for the model call; resolves to the release function. */
+  lane: () => Promise<() => void>;
+  /** Ask the assignee's machine whether its live thread on the item runs. Never rejects: offline, unsupported or silent is `{busy:false, warning}`. */
+  busy: (itemId: string, assignee: string) => Promise<{ busy: boolean; reason?: string; warning?: string }>;
+  /** Drain the assignee's pool into the hub store (observations.flush, 30 s). */
+  flush: (itemId: string) => Promise<FlushWorkObservationsResponse>;
+  observations: { read(itemId: string): Promise<{ observations: WorkObservation[]; pending: number | null }> };
+  ttlMs?: number;
+}
+
+export function createGraduationJobs(d: GraduationJobsDeps) {
+  const dir = join(d.dataDir, "graduation");
+  const file = (id: string) => join(dir, `${id}.json`);
+  const ttl = d.ttlMs ?? GRADUATION_PREVIEW_TTL_MS;
+  const running = new Map<string, { jobId: string; startedAt: string }>();
+  let lane: Promise<unknown> = Promise.resolve();
+
+  const load = async (id: string): Promise<StoredRow | undefined> => {
+    try { return JSON.parse(await readFile(file(id), "utf8")) as StoredRow; } catch { return undefined; }
+  };
+  const save = async (id: string, row: StoredRow) => {
+    await mkdir(dir, { recursive: true });
+    await writeFileAtomic(file(id), JSON.stringify(row));
+  };
+  const domainOf = (id: string) => /^work-([a-z0-9]+)-/.exec(id)?.[1];
+  const scope = (id: string): { item: WorkItem; all: WorkItem[] } => {
+    const domain = domainOf(id);
+    const state = domain ? loadMergedWorkState(d.roots, domain) : undefined;
+    const item = state?.get(id) as WorkItem | undefined;
+    if (!state || !item) throw new HubError("not_found", `no work item ${id}`);
+    return { item, all: [...state.values()] as WorkItem[] };
+  };
+  /** The item's document as graduation reads it: the plan and the Record (the hub keeps no other body). */
+  const bodyOf = (item: WorkItem): string => {
+    const rec = readWorkRecordFor(d.roots, item.id as string);
+    return [`# ${item.title}`, rec?.plan ?? "", rec?.record ? `## Record\n\n${rec.record}` : ""].filter(Boolean).join("\n\n");
+  };
+  const descendantIds = (item: WorkItem, all: WorkItem[]): WorkItem[] => {
+    const out: WorkItem[] = [];
+    const walk = (i: WorkItem) => { out.push(i); for (const c of all.filter((x) => x.partOf === i.id)) walk(c); };
+    walk(item);
+    return out;
+  };
+
+  async function run(itemId: string, jobId: string, o: { flush: boolean; warnings: string[] }): Promise<void> {
+    const warnings = [...o.warnings];
+    try {
+      if (o.flush) {
+        const f = await d.flush(itemId).catch((e: unknown) => ({ flushed: 0, stored: 0, warning: { code: "flush_failed" as const, message: (e as Error).message, pending: null } }));
+        if (f.warning) warnings.push(`${f.warning.message}${f.warning.pending ? ` (${f.warning.pending} observations pending on the wolf)` : ""}`);
+      }
+      const { item, all } = scope(itemId); // read after the flush: the Record is whatever it is now
+      const ready = readinessOf(item, all);
+      if (!ready.ready) throw new HubError("not_ready", `${item.title} is not ready to graduate${ready.reason ? `: ${ready.reason}` : ""}`);
+      const rawBody = bodyOf(item);
+      const today = d.now().toISOString().slice(0, 10);
+      const req = graduationDistillInput({ item, all, rawBody, roots: d.roots, today });
+      // The hub's observation store feeds the summary: what the wolf pushed about this item and its tasks, newest last.
+      const stored = await d.observations.read(itemId);
+      const ids = new Set(descendantIds(item, all).map((i) => i.id as string));
+      const obs = stored.observations.filter((x) => x.work && ids.has(x.work));
+      if (obs.length) {
+        req.distill.body += `\n\nOBSERVATIONS (pending, not yet in the Record):\n${obs.slice(-OBSERVATION_LINES).map((x) => `- ${x.content.replace(/\s+/g, " ").slice(0, OBSERVATION_CHARS)}`).join("\n")}`;
+      }
+      const existing = await existingFor(d.roots, item.domain as string, graduationExistingQuery(item, req.graduation.text));
+      const cfg = d.settings();
+      let distilled;
+      // One at a time: `run` starts only after the earlier job (the `lane` chain in `start`), and never waits for a write.
+      const release = await d.lane(); // the curator's lane: no sweep tick runs while the model call does
+      try {
+        distilled = await distillTopic(withCostCap(d.engine(cfg.tier), cfg.maxCostUsd), { ...req.distill, ...(existing.length ? { existing } : {}) });
+      } finally {
+        release();
+      }
+      const preview = assembleGraduationPreview({ item, all, rawBody, req, r: distilled, roots: d.roots, folded: 0 });
+      const withReady = GraduationPreviewSchema.parse({ ...preview, foldedObservations: obs.length, readiness: { ready: true } });
+      await save(itemId, { jobId, state: "preview_ready", preview: withReady, expiresAt: new Date(d.now().getTime() + ttl).toISOString(), ...(warnings.length ? { warnings } : {}) });
+    } catch (e) {
+      const code: ErrorCode = e instanceof CostCapError ? "cost_cap_exceeded" : e instanceof HubError ? e.code : "engine_error";
+      await save(itemId, { jobId, state: "error", ...(warnings.length ? { warnings } : {}), error: { kind: "preview", code, message: (e as Error).message.split("\n")[0]!.slice(0, 300) } }).catch(() => undefined);
+    } finally {
+      running.delete(itemId);
+    }
+  }
+
+  return {
+    /** Check the item and start the job; answers with the job id. Throws not_found, not_ready, assignee_busy. A start while one runs for the item returns that job. */
+    async start(itemId: string, o: { flush?: boolean } = {}): Promise<{ jobId: string }> {
+      const live = running.get(itemId);
+      if (live) return { jobId: live.jobId };
+      const { item, all } = scope(itemId);
+      const ready = readinessOf(item, all);
+      if (!ready.ready) throw new HubError("not_ready", `${item.title} is not ready to graduate${ready.reason ? `: ${ready.reason}` : ""}`);
+      const warnings: string[] = [];
+      const assignee = String((item as { assignee?: unknown }).assignee ?? "");
+      if (assignee) {
+        const b = await d.busy(itemId, assignee);
+        if (b.busy) throw new HubError("assignee_busy", `${assignee}'s thread on ${item.title} is running${b.reason ? ` (${b.reason})` : ""}; try again when it is idle`);
+        if (b.warning) warnings.push(b.warning);
+      }
+      const jobId = `grad-${randomBytes(4).toString("hex")}`;
+      running.set(itemId, { jobId, startedAt: d.now().toISOString() });
+      const job = lane.then(() => run(itemId, jobId, { flush: o.flush === true, warnings }));
+      lane = job.catch(() => undefined);
+      return { jobId };
+    },
+
+    async status(itemId: string): Promise<GraduationStatus> {
+      const live = running.get(itemId);
+      if (live) return { jobId: live.jobId, kind: "preview", state: "running", startedAt: live.startedAt };
+      const row = await load(itemId);
+      if (!row) return { state: "none" };
+      if (row.state === "preview_ready") {
+        if (row.expiresAt && Date.parse(row.expiresAt) <= d.now().getTime()) {
+          await rm(file(itemId), { force: true });
+          return { state: "none" };
+        }
+        return { state: "preview_ready", jobId: row.jobId, preview: row.preview!, ...(row.expiresAt ? { expiresAt: row.expiresAt } : {}), ...(row.warnings ? { warnings: row.warnings } : {}) };
+      }
+      if (row.state === "graduated") return { state: "graduated", jobId: row.jobId, result: row.result! };
+      return { state: "error", jobId: row.jobId, kind: row.error!.kind, code: row.error!.code, message: row.error!.message };
+    },
+
+    /** The stored, unexpired preview when `token` matches (or any, when no token is given); 409 preview_stale otherwise. */
+    async take(itemId: string, token?: string): Promise<{ jobId: string; preview: GraduationPreview }> {
+      const s = await this.status(itemId);
+      if (s.state !== "preview_ready") throw new HubError("preview_stale", "there is no ready preview for this item (it expired or none was made): preview again");
+      if (token !== undefined && s.preview.token !== token) throw new HubError("preview_stale", "the preview token is unknown, used or for another preview: preview again");
+      return { jobId: s.jobId ?? "", preview: s.preview };
+    },
+
+    /** Record what confirm did: the status then reads `graduated` with the result. */
+    async finish(itemId: string, jobId: string, result: GraduationResult): Promise<void> {
+      await save(itemId, { jobId, state: "graduated", result });
+    },
+
+    /** What the hub's store holds for the item and everything under it, per work item. */
+    async observations(itemId: string): Promise<GraduationObservations> {
+      const { item, all } = scope(itemId);
+      const byWork: GraduationObservations["byWork"] = [];
+      for (const i of descendantIds(item, all)) {
+        const n = (await d.observations.read(i.id as string)).observations.length;
+        if (n) byWork.push({ id: i.id as string, title: i.title, count: n });
+      }
+      return { total: byWork.reduce((t, w) => t + w.count, 0), byWork };
+    },
+  };
+}
+export type GraduationJobs = ReturnType<typeof createGraduationJobs>;

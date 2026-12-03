@@ -90,7 +90,7 @@ export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "hubGetApproval", "hubKbGraph", "hubKbEntry", "hubEvents", "hubActivityIngest",
   // handler-refused for a wolf or machine token with their own error codes (request_forbidden, the key-ack and domain-write messages) or, for the
   // KB manifest, diff and changes, a per-domain grant check that lets a granted worker sync
-  "hubKbManifest", "hubKbManifestDiff", "hubKbChanges", "hubKbCommit", "hubKbCommitList", "hubKbSearch", "hubUsagePost", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect",
+  "hubKbManifest", "hubKbManifestDiff", "hubKbChanges", "hubKbCommit", "hubKbCommitList", "hubKbSearch", "hubUsagePost", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect", "hubPreviewGraduation", "hubGraduationStatus", "hubGraduationObservations", "hubConfirmGraduation", "hubGraduateWorkNow",
   "hubMachineKeyAck", "hubMachineCommand", "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain",
   // the registry collection reads
   "registryListHosts", "registryGetHost", "registryListWolves", "registryGetWolf", "registryListDomains", "registryGetDomain",

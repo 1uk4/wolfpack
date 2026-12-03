@@ -80,6 +80,8 @@ import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
 import { REPLAY_HEADER, PostWorkObservationsBodySchema, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { createWorkObservationStore } from "./work-observations.js";
+import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
+import { GraduationConfirmBodySchema, GraduationPreviewBodySchema, type GraduationResult } from "@wolfpack/protocol";
 import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { gateAssignee, gateRole } from "./work-write-gate.js";
 import { IssueTokenRequestSchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
@@ -195,6 +197,8 @@ export interface HubOptions {
   commandTimeoutMs?: number;
   /** Cap of stored work observations per item (default `WORK_OBSERVATIONS_CAP_DEFAULT`, 200); the oldest are dropped past it. */
   workObservationsCap?: number;
+  /** @internal TEST-ONLY: how long a stored graduation preview stays confirmable, ms (default 6 h). */
+  graduationPreviewTtlMs?: number;
   /** @internal TEST-ONLY: shrink the worker-link heartbeat / dead / hello timers. */
   linkTimers?: Partial<LinkTimers>;
   /** @internal TEST-ONLY: how often the presence store expires stale rows and fires presence.changed (ms). Default 5000. */
@@ -811,6 +815,28 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       }
     }
     revokeListeners.add((id) => link.closeByToken(id));
+    /** F7-9: the graduation job. Busy detection asks the assignee's machine; anything but a clear yes is "not busy", with a warning on the status. */
+    const graduationJobs = createGraduationJobs({
+      roots, dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), ttlMs: opts.graduationPreviewTtlMs,
+      settings: () => kbSettings.effective().graduation,
+      engine: (tier) => (opts.curator?.createEngine ? opts.curator.createEngine() : graduationEngine(tier, opts.curator?.modelsFile)),
+      lane: async () => (curator ? curator.pause() : () => undefined),
+      flush: (id) => flushObservations(id),
+      observations: workObservations,
+      busy: async (itemId, wolf) => {
+        if (wolf === OWNER_ASSIGNEE) return { busy: false };
+        const host = (registry.list("wolves") as { name: string; host?: string }[]).find((w) => w.name === wolf)?.host;
+        if (!host) return { busy: false, warning: `wolf ${wolf} is offline (no machine): its live thread was not checked` };
+        const out = await commandHub.run(host, { kind: "graduation.busy", args: { workId: itemId, wolf } });
+        if (out.body.ok) { const r = out.body.data as { busy?: boolean; reason?: string } | undefined; return { busy: r?.busy === true, ...(r?.reason ? { reason: r.reason } : {}) }; }
+        switch (out.body.code) {
+          case "not_sent_offline": return { busy: false, warning: `the machine of wolf ${wolf} is offline: its live thread was not checked` };
+          case "timeout": return { busy: false, warning: `the machine of wolf ${wolf} did not answer the busy check in time` };
+          case "not_sent_unsupported": return { busy: false, warning: `the machine of wolf ${wolf} cannot report a busy thread (update its workerd)` };
+          default: return { busy: false, warning: `busy check failed: ${out.body.message ?? "unknown"}` };
+        }
+      },
+    });
     async function registryDispatch(req: IncomingMessage, res: ServerResponse, r: RegRoute, params: Record<string, string>, identity?: AuthIdentity): Promise<void> {
       if (r.op === "list") return send(res, 200, { [r.c]: registry.list(r.c) });
       if (r.op === "get") return send(res, 200, { [singular(r.c)]: registry.get(r.c, params.name!) });
@@ -1698,6 +1724,55 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
           const item = await writeWork(actor, () => graduateItem(roots, params.id));
           return send(res, 200, { item });
+        }
+        case "hubPreviewGraduation":
+        case "hubGraduationStatus":
+        case "hubGraduationObservations":
+        case "hubConfirmGraduation":
+        case "hubGraduateWorkNow": {
+          if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
+          const item = loadWorkState(roots).get(params.id as never) as { assignee?: string; domain?: string } | undefined;
+          if (!item) throw new HubError("not_found", `no work item ${params.id}`);
+          const worker = identity?.kind === "worker";
+          if (m.name === "hubGraduateWorkNow") {
+            if (worker) throw new HubError("request_forbidden", "only the owner can graduate a work item directly");
+            ownerCaller(identity);
+          }
+          const tokenActor = writeActor(req);
+          const actor = worker ? wolfActorFor(tokenActor, url.searchParams.get("wolf") ?? undefined) : tokenActor;
+          if (worker && m.name !== "hubGraduationStatus" && m.name !== "hubGraduationObservations") {
+            requireRole(actor.id, String(item.domain ?? ""), "write-items", "graduate");
+            if (item.assignee !== actor.id) throw new HubError("forbidden", `${params.id} is assigned to ${String(item.assignee ?? "nobody")}; only that wolf or the owner can graduate it`);
+          }
+          if (m.name === "hubGraduationStatus") return send(res, 200, await graduationJobs.status(params.id));
+          if (m.name === "hubGraduationObservations") return send(res, 200, await graduationJobs.observations(params.id));
+          requireKnowledge("graduation");
+          if (m.name === "hubPreviewGraduation") {
+            const body = parseBody(GraduationPreviewBodySchema, await readBody(req).catch(() => ({})));
+            return send(res, 202, await graduationJobs.start(params.id, body));
+          }
+          const token = m.name === "hubConfirmGraduation" ? parseBody(GraduationConfirmBodySchema, await readBody(req)).token : undefined;
+          const { jobId, preview } = await graduationJobs.take(params.id, token);
+          const domain = String(item.domain ?? "");
+          const gates = (await readWorkspaceShape(opts.dataDir, domain).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
+          const direct = !worker || gates.graduate === "none";
+          let result: GraduationResult;
+          if (direct) {
+            const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
+            const body = { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), via: "work" as const, wolf: String(item.assignee ?? "") || actor.id };
+            const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id));
+            for (const c of closed) { bus.emit({ type: "work-request-changed", requestId: c.id, itemId: c.workId, kind: c.kind, status: c.status }); bus.requestDecided(c, done.domain); }
+            bus.emit({ type: "work-graduated", itemId: params.id, domain: done.domain, via: done.via });
+            bus.workGraduated({ itemId: params.id, contributionIds: preview.contributions.map((c) => c.id) }, done.domain);
+            result = { graduated: true, entries: preview.contributions.map((c) => c.id), archived: preview.archive.map((a) => a.id), lateFolded: 0, unbound: 0, closedThreads: [] };
+          } else {
+            const made = await writeWork(actor, () => approvals.create(params.id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), previewId: jobId } as never } as never, { wolf: actor.id }));
+            bus.emit({ type: "work-request-changed", requestId: made.id, itemId: made.workId, kind: made.kind, status: "pending" });
+            bus.requestFiled(made, itemDomain(made.workId));
+            result = { graduated: false, requestId: made.id, status: "filed", entries: [], archived: [], lateFolded: 0, unbound: 0, closedThreads: [] };
+          }
+          await graduationJobs.finish(params.id, jobId, result);
+          return send(res, 200, await graduationJobs.status(params.id));
         }
         case "hubCreateApproval": {
           const tokenActor = writeActor(req);

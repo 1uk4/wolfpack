@@ -35,6 +35,7 @@ import {
   KeepLocalBodySchema,
   PromoteBodySchema,
   WolfFlushObservationsBodySchema,
+  WolfGraduationBusyBodySchema,
   CompactBodySchema,
   matchRoute,
   type ThreadSettings,
@@ -1675,6 +1676,14 @@ export class WolfServer {
           throw new HttpError("memory_unavailable", "the hub did not take the observations");
         });
         return this.json(res, 200, pushed);
+      }
+      case "graduationBusy": {
+        // F7-9: workerd's graduation.busy command lands here. The hub refuses a graduation preview while the assignee's feature thread runs.
+        this.checkWolf(params.name);
+        const bb = WolfGraduationBusyBodySchema.safeParse(await readJson(req));
+        if (!bb.success) throw new HttpError("invalid_request", "body must be {workId}");
+        const reason = this.threadRunningReason(bb.data.workId);
+        return this.json(res, 200, { busy: reason !== undefined, ...(reason ? { reason } : {}) });
       }
       case "promoteMemory": {
         this.checkWolf(params.name);

@@ -58,3 +58,11 @@ export type FlushWorkObservationsResponse = z.infer<typeof FlushWorkObservations
 export const WolfFlushObservationsBodySchema = z.object({ workId: z.string().min(1).max(100) });
 export const WolfFlushObservationsResponseSchema = z.object({ pushed: z.number().int(), pending: z.number().int() });
 export type WolfFlushObservationsResponse = z.infer<typeof WolfFlushObservationsResponseSchema>;
+
+/**
+ * wolfd side of the busy check (`POST /v1/wolves/:name/work/graduation/busy`, called by workerd for the `graduation.busy` link command, F7-9): is the wolf's
+ * live feature thread on this item running a turn or holding a running sub-agent? `reason` is a short phrase when busy.
+ */
+export const WolfGraduationBusyBodySchema = z.object({ workId: z.string().min(1).max(100) });
+export const WolfGraduationBusyResponseSchema = z.object({ busy: z.boolean(), reason: z.string().optional() });
+export type WolfGraduationBusyResponse = z.infer<typeof WolfGraduationBusyResponseSchema>;

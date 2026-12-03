@@ -113,7 +113,6 @@ export function conformance(name: string, make: () => Harness): void {
       const cases: [() => Promise<unknown>, string][] = [
         [() => h.client.contributions.list(), "F9"],
         [() => h.client.threads.list(), "F13"],
-        [() => h.client.work.graduate({ path: { id: "w1" } }), "F7"],
       ];
       for (const [call, owner] of cases) await expect(call()).rejects.toMatchObject({ code: "unavailable", details: { owner } });
       expect(h.hubCalls()).toBe(0);

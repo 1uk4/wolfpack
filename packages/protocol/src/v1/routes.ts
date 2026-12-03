@@ -22,7 +22,7 @@ import { EventsQuerySchema } from "./events.js";
 import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
 import {
   AbortRequestSchema, AnswerCardRequestSchema, AttachmentSchema, CloseThreadResponseSchema, CompactAckSchema, CompactBodySchema,
-  ConsolidateResponseSchema, CreateThreadBodyVariantsSchema, GraduationConfirmBodySchema, GraduationPreviewSchema, GraduationStatusSchema,
+  ConsolidateResponseSchema, CreateThreadBodyVariantsSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   ThreadSettingsPatchSchema, ThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
@@ -201,9 +201,11 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/work/:id/observations", { response: WorkObservationsResponseSchema }),
   r("POST", "/v1/work/:id/observations", { query: z.object({ wolf: z.string().optional() }), body: PostWorkObservationsBodySchema, response: PostWorkObservationsResponseSchema }),
   r("POST", "/v1/work/:id/observations/flush", { response: FlushWorkObservationsResponseSchema }),
-  r("POST", "/v1/work/:id/graduation", { response: GraduationPreviewSchema, extra: ["gate_required", "not_ready", ...machineErrs] }),
+  r("POST", "/v1/work/:id/graduation", { response: GraduationStatusSchema, extra: ["gate_required", "not_ready", "preview_stale", ...machineErrs], note: "Owner: confirms the stored preview now (no token)." }),
+  r("POST", "/v1/work/:id/graduation/preview", { body: GraduationPreviewBodySchema, response: GraduationStartSchema, extra: ["gate_required", "not_ready", "assignee_busy"], note: "202 {jobId}; poll GET /graduation." }),
+  r("GET", "/v1/work/:id/graduation/observations", { response: GraduationObservationsSchema }),
   r("GET", "/v1/work/:id/graduation", { response: GraduationStatusSchema }),
-  r("POST", "/v1/work/:id/graduation/confirm", { body: GraduationConfirmBodySchema, response: GraduationStatusSchema, extra: ["not_ready", "conflict"] }),
+  r("POST", "/v1/work/:id/graduation/confirm", { body: GraduationConfirmBodySchema, response: GraduationStatusSchema, extra: ["not_ready", "conflict", "preview_stale"] }),
   r("GET", "/v1/work/requests", { query: ListQ, response: ApprovalListResponseSchema }),
   r("POST", "/v1/work/requests/:rid/approve", { response: ApprovalResponseSchema, extra: ["conflict"] }),
   r("POST", "/v1/work/requests/:rid/reject", { body: obj({ reason: z.string().optional() }), response: ApprovalResponseSchema, extra: ["conflict"], minimal: true }),

@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 
-export const COMMAND_KINDS = ["key.set", "key.remove", "wolves.restart", "workerd.restart", "logs.fetch", "update.run", "update.apply", "update.rollback", "rotate", "observations.flush"] as const;
+export const COMMAND_KINDS = ["key.set", "key.remove", "wolves.restart", "workerd.restart", "logs.fetch", "update.run", "update.apply", "update.rollback", "rotate", "observations.flush", "graduation.busy"] as const;
 // Decision 0033: the F3 command table names are canonical (`update.apply`, `update.rollback`, `rotate`); `key.set`, `key.remove` and `update.run` stay accepted aliases until F18.
 /** The components update.run may name (units wolfpack-auto-update-{now,retry}@<component>.service on the machine). */
 export const UPDATE_COMPONENTS = ["console", "hubd", "wolfd", "workerd"] as const;
@@ -30,6 +30,8 @@ export const COMMAND_TIMEOUT_MS: Record<CommandKind, number> = {
   rotate: 8_000,
   /** F7-8: the wolf pushes its pending tagged observations to the hub, then answers. */
   "observations.flush": 30_000,
+  /** F7-9: the hub asks the assignee's machine whether its live thread on the item is running (answer is a flag, so short). */
+  "graduation.busy": 10_000,
 };
 
 export const COMMAND_LOGS_DEFAULT_LINES = 200;
@@ -49,11 +51,12 @@ export const CommandArgsSchemas = {
   rotate: z.object({}).strict(),
   "logs.fetch": z.object({ service: z.string().regex(/^[a-z0-9][a-z0-9._@-]*$/).max(64), lines: z.number().int().min(1).max(COMMAND_LOGS_MAX_LINES) }).strict(),
   "observations.flush": z.object({ workId: z.string().min(1).max(100), wolf: z.string().min(1).max(64) }).strict(),
+  "graduation.busy": z.object({ workId: z.string().min(1).max(100), wolf: z.string().min(1).max(64) }).strict(),
   "key.set": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
   "key.remove": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
 } as const;
 
-const AnyArgs = z.union([CommandArgsSchemas["logs.fetch"], CommandArgsSchemas["key.set"], CommandArgsSchemas["wolves.restart"], CommandArgsSchemas["workerd.restart"], CommandArgsSchemas["update.run"], CommandArgsSchemas["update.apply"], CommandArgsSchemas["update.rollback"], CommandArgsSchemas.rotate, CommandArgsSchemas["observations.flush"]]);
+const AnyArgs = z.union([CommandArgsSchemas["logs.fetch"], CommandArgsSchemas["key.set"], CommandArgsSchemas["wolves.restart"], CommandArgsSchemas["workerd.restart"], CommandArgsSchemas["update.run"], CommandArgsSchemas["update.apply"], CommandArgsSchemas["update.rollback"], CommandArgsSchemas.rotate, CommandArgsSchemas["observations.flush"], CommandArgsSchemas["graduation.busy"]]);
 
 const CmdBase = z.object({
     kind: CommandKindSchema,

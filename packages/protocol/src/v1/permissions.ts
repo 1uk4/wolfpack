@@ -48,9 +48,11 @@ export const WORK_ROUTE_PERMISSIONS = {
   "POST /v1/work/:id/observations/flush": { permission: "work.graduate" },
   "PUT /v1/work/:id/hold": { permission: "work.start" },
   "DELETE /v1/work/:id/hold": { permission: "work.start" },
-  "POST /v1/work/:id/graduation": { permission: "work.request" },
+  "POST /v1/work/:id/graduation": { permission: "work.graduate" },
+  "POST /v1/work/:id/graduation/preview": { permission: "work.request" },
+  "GET /v1/work/:id/graduation/observations": { permission: "work.read" },
   "GET /v1/work/:id/graduation": { permission: "work.read" },
-  "POST /v1/work/:id/graduation/confirm": { permission: "work.graduate" },
+  "POST /v1/work/:id/graduation/confirm": { permission: "work.request" }, // the owner graduates now; an assignee wolf files the approval (the handler decides)
   "GET /v1/work/requests": { permission: "work.read" },
   "POST /v1/work/requests/:rid/approve": { permission: "work.decide-request" },
   "POST /v1/work/requests/:rid/reject": { permission: "work.decide-request" },

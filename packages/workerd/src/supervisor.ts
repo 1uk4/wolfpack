@@ -457,6 +457,14 @@ export class Supervisor implements WolfRegistry {
     return { pushed: Number(r.pushed) || 0, pending: Number(r.pending) || 0 };
   }
 
+  /** F7-9: ask this wolf's wolfd whether the live thread on `workId` is running (its graduationBusy route). Rejects when the wolf is not online. */
+  async graduationBusy(name: string, workId: string): Promise<{ busy: boolean; reason?: string }> {
+    const url = this.children.get(name)?.url;
+    if (!url) throw new Error(`wolf ${name} is not online`);
+    const r = (await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/work/graduation/busy`, { workId }, 8_000)) as { busy?: boolean; reason?: string };
+    return { busy: r.busy === true, ...(r.reason ? { reason: r.reason } : {}) };
+  }
+
   private stopChild(c: Child): Promise<void> {
     if (c.timer) clearTimeout(c.timer);
     c.timer = null;

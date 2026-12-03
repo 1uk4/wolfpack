@@ -28,6 +28,8 @@ export const KbSettingsValuesSchema = z.strictObject({
   }),
   rebuild: z.strictObject({ auto: z.boolean() }),
   knowledge: z.strictObject({ enabled: z.boolean() }),
+  /** F7-9: the hub's graduation job. `tier` picks the model (main, smart or fast of the model table; default smart); `maxCostUsd` caps ONE graduation's model calls (no monthly cap). */
+  graduation: z.strictObject({ tier: z.enum(["main", "smart", "fast"]), maxCostUsd: z.number().gt(0).max(100) }),
 });
 export type KbSettingsValues = z.infer<typeof KbSettingsValuesSchema>;
 
@@ -37,6 +39,7 @@ export const KbSettingsPatchSchema = z.strictObject({
   merge: KbSettingsValuesSchema.shape.merge.partial().optional(),
   rebuild: KbSettingsValuesSchema.shape.rebuild.partial().optional(),
   knowledge: KbSettingsValuesSchema.shape.knowledge.partial().optional(),
+  graduation: KbSettingsValuesSchema.shape.graduation.partial().optional(),
 });
 export type KbSettingsPatch = DeepPartial<KbSettingsValues>;
 

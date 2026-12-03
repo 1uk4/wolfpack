@@ -36,10 +36,24 @@ describe("KB settings", () => {
   it("serves today's tuning values as the defaults, with the split rules", async () => {
     const { hub } = await start();
     const body = (await (await call(hub, OP, "GET", "/v1/kb/settings")).json()) as any;
-    const want = { curator: { enabled: true }, merge: { low: 0.69, high: 0.9, margin: 0.03, nearMiss: 0.8, candidates: 3, sizeLimit: 12000 }, rebuild: { auto: false }, knowledge: { enabled: true } };
+    const want = { curator: { enabled: true }, merge: { low: 0.69, high: 0.9, margin: 0.03, nearMiss: 0.8, candidates: 3, sizeLimit: 12000 }, rebuild: { auto: false }, knowledge: { enabled: true }, graduation: { tier: "smart", maxCostUsd: 2 } };
     expect(body.settings).toEqual(want);
     expect(body.defaults).toEqual(want);
     expect(body.rules.splitAt).toEqual({ oversizedChars: 6000, shardDivisor: 7500, maxShards: 8 });
+    // the graduation tier shows next to the curator's tiers, and defaults to the smart model
+    expect(body.rules.models.graduation).toBe(body.rules.models.smart);
+  });
+
+  it("the graduation tier and per-graduation cap are settable; a cap of zero or a tier outside main|smart|fast is refused", async () => {
+    const { hub, dir } = await start();
+    const owner = consoleHeaders(dir, true);
+    expect((await call(hub, owner, "PATCH", "/v1/kb/settings", { graduation: { maxCostUsd: 0 } })).status).toBe(400);
+    expect((await call(hub, owner, "PATCH", "/v1/kb/settings", { graduation: { tier: "huge" } })).status).toBe(400);
+    const ok = await call(hub, owner, "PATCH", "/v1/kb/settings", { graduation: { tier: "fast", maxCostUsd: 0.5 } });
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as any).settings.graduation).toEqual({ tier: "fast", maxCostUsd: 0.5 });
+    const view = (await (await call(hub, OP, "GET", "/v1/kb/settings")).json()) as any;
+    expect(view.rules.models.graduation).toBe(view.rules.models.fast);
   });
 
   it("PATCH is owner-only, validates low < nearMiss < high, and persists across a restart", async () => {

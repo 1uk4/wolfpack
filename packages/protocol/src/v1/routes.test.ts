@@ -21,7 +21,8 @@ const EXPECTED = [
   "GET /v1/work", "POST /v1/work", "PATCH /v1/work", "GET /v1/work/:id", "PATCH /v1/work/:id", "DELETE /v1/work/:id",
   "GET /v1/work/:id/record", "POST /v1/work/:id/record", "PUT /v1/work/:id/hold", "DELETE /v1/work/:id/hold",
   "GET /v1/work/:id/observations", "POST /v1/work/:id/observations", "POST /v1/work/:id/observations/flush", // F7-8, decision 0069
-  "POST /v1/work/:id/graduation", "GET /v1/work/:id/graduation", "POST /v1/work/:id/graduation/confirm",
+  "POST /v1/work/:id/graduation", "GET /v1/work/:id/graduation", "POST /v1/work/:id/graduation/confirm", "POST /v1/work/:id/graduation/preview", "GET /v1/work/:id/graduation/observations", // F7-9, decision 0069
+ 
   "GET /v1/work/requests", "POST /v1/work/requests/:rid/approve", "POST /v1/work/requests/:rid/reject",
   // Threads
   "GET /v1/threads", "POST /v1/threads", "GET /v1/threads/:id", "PATCH /v1/threads/:id", "DELETE /v1/threads/:id",

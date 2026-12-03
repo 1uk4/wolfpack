@@ -103,6 +103,8 @@ export interface CommandRunnerOptions {
   update?: { systemctl: (argv: string[]) => Promise<{ code: number; stdout: string }>; /** Per-read limit for the busy check (default 2000 ms; the hub gives a command 8 s to ack). */ showTimeoutMs?: number };
   /** Enables observations.flush (F7-8): ask the named wolf's wolfd to push its pooled observations for `workId` to the hub. Rejects when the wolf cannot. */
   observations?: { flush(wolf: string, workId: string): Promise<{ pushed: number; pending: number }> };
+  /** Enables graduation.busy (F7-9): ask the named wolf's wolfd whether the live thread on `workId` is running. Rejects when the wolf cannot answer. */
+  graduation?: { busy(wolf: string, workId: string): Promise<{ busy: boolean; reason?: string }> };
   /** The wolves this workerd supervises. Absent (link-only: it supervises none) = wolves.restart is not advertised. */
   wolves?: WolfControl;
   platform?: NodeJS.Platform;
@@ -267,7 +269,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
   }
 
   return {
-    supported: () => ["logs.fetch", ...(o.wolves ? (["wolves.restart"] as const) : []), ...(o.restartSelf ? (["workerd.restart"] as const) : []), ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []), ...(o.update ? (["update.run", "update.apply"] as const) : []), ...(o.observations ? (["observations.flush"] as const) : [])],
+    supported: () => ["logs.fetch", ...(o.wolves ? (["wolves.restart"] as const) : []), ...(o.restartSelf ? (["workerd.restart"] as const) : []), ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []), ...(o.update ? (["update.run", "update.apply"] as const) : []), ...(o.observations ? (["observations.flush"] as const) : []), ...(o.graduation ? (["graduation.busy"] as const) : [])],
     afterSend(cmd, result) {
       if (cmd.kind === "workerd.restart" && result.ok && o.restartSelf) {
         const { stop, exit, fallbackMs = 10_000 } = o.restartSelf;
@@ -312,6 +314,15 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
           } catch (e) {
             log(`observations.flush ${a.workId} for ${a.wolf} failed: ${(e as Error).message.split("\n")[0]}`);
             return fail(cmd.id, "internal", "the wolf could not push its observations");
+          }
+        }
+        if (cmd.kind === "graduation.busy" && o.graduation) {
+          const a = cmd.args as { workId: string; wolf: string };
+          try {
+            return ok(cmd.id, await o.graduation.busy(a.wolf, a.workId));
+          } catch (e) {
+            log(`graduation.busy ${a.workId} for ${a.wolf} failed: ${(e as Error).message.split("\n")[0]}`);
+            return fail(cmd.id, "internal", "the wolf could not say whether its thread is busy");
           }
         }
         if ((cmd.kind === "update.run" || cmd.kind === "update.apply") && o.update) return await runUpdate(cmd.id, cmd.args as { component?: unknown; clearFailed?: boolean }, o.update);

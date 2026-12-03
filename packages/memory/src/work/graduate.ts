@@ -33,7 +33,7 @@ import { createHash } from "node:crypto";
 import type { Engine } from "@wolfpack/engine";
 import { isComplete, isReadyToGraduate, isGraduatable, roleOfWorkKind, tryEmitDelta, type WorkItem, type WorkQuery } from "@wolfpack/kb/client";
 import { deliveredBullets, mergeDelivered, parseKbNotes, resolveRetiredIds, type DeliveredBullet, type KbRoots } from "@wolfpack/kb/shared";
-import { distillTopic, existingFor, type DistilledContribution } from "../distill.js";
+import { distillTopic, existingFor, type DistilledContribution, type DistillInput, type DistillResult } from "../distill.js";
 import { hubTargetFromEnv } from "../crawl/hub.js";
 import { extractRecord, recordLines as recordLinesOf, withoutRecord } from "../work-record.js";
 import { numberRecordLines, stripSources } from "../record-sources.js";
@@ -474,31 +474,66 @@ async function distillPreview(opts: {
   roots?: KbRoots;
   onProgress?: (msg: string) => void;
 }, item: WorkItem, all: WorkItem[], folded: number): Promise<GraduationPreview> {
+  // Legacy wolf-side path (the extension's preview, until F7-11/F18 delete it): the model call is the hub's now (hubd graduation-job.ts); this glue only runs the same two halves.
   const { client, engine, id } = opts;
   const { body: rawBody } = await client.getWithBody(id);
+  const req = graduationDistillInput({ item, all, rawBody, roots: opts.roots, today: opts.today });
+  opts.onProgress?.(`distilling ${req.graduation.text.length} chars…`);
+  const r = await distillTopic(engine, {
+    ...req.distill,
+    ...(opts.roots ? { existing: await existingFor(opts.roots, item.domain as string, graduationExistingQuery(item, req.graduation.text), hubTargetFromEnv(process.env)) } : {}),
+  });
+  return assembleGraduationPreview({ item, all, rawBody, req, r, roots: opts.roots, folded });
+}
+
+/** What the distill step is shown for one graduation (pure: no model call, no KB search), and the graduation input it was built from. */
+export interface GraduationDistillRequest {
+  distill: DistillInput;
+  graduation: GraduationInput;
+}
+
+export function graduationDistillInput(o: { item: WorkItem; all: WorkItem[]; rawBody: string | null; roots?: KbRoots; today?: string }): GraduationDistillRequest {
+  const { item, all } = o;
   // The sources in the Record's comments are for audit: the model and the entries never see them.
-  const body = rawBody === null ? null : stripSources(rawBody);
-  const source = sourceOf(item, all, rawBody ?? "");
-  const input = buildGraduationInput({ item, all, body: body ?? "", roots: opts.roots });
+  const body = o.rawBody === null ? null : stripSources(o.rawBody);
+  const input = buildGraduationInput({ item, all, body: body ?? "", roots: o.roots });
   const isInitiative = isContainerRole(item);
   const standing = isStanding(item, all);
-  opts.onProgress?.(`distilling ${input.text.length} chars…`);
-  const r = await distillTopic(engine, {
-    id: item.id as string,
-    title: item.title,
-    summary: item.successCriteria || item.title,
-    body: input.text,
-    domain: item.domain as string,
-    date: opts.today ?? new Date().toISOString().slice(0, 10),
-    ...(opts.roots ? { existing: await existingFor(opts.roots, item.domain as string, { title: item.title, summary: `${item.successCriteria || ""}\n${input.text.slice(0, 1500)}` }, hubTargetFromEnv(process.env)) } : {}),
-    graduation: {
-      workId: input.workId,
-      ...(input.initiative ? { initiativeTopicId: input.initiative.id as string, initiativeTitle: input.initiative.title } : {}),
-      totals: input.totals,
-      ...(isInitiative ? { only: "initiative" as const } : {}),
-      ...(standing ? { standingFeature: { title: item.title } } : {}),
+  return {
+    graduation: input,
+    distill: {
+      id: item.id as string,
+      title: item.title,
+      summary: item.successCriteria || item.title,
+      body: input.text,
+      domain: item.domain as string,
+      date: o.today ?? new Date().toISOString().slice(0, 10),
+      graduation: {
+        workId: input.workId,
+        ...(input.initiative ? { initiativeTopicId: input.initiative.id as string, initiativeTitle: input.initiative.title } : {}),
+        totals: input.totals,
+        ...(isInitiative ? { only: "initiative" as const } : {}),
+        ...(standing ? { standingFeature: { title: item.title } } : {}),
+      },
     },
-  });
+  };
+}
+
+/** The query the nearest existing entries are looked up with. */
+export function graduationExistingQuery(item: WorkItem, inputText: string): { title: string; summary: string } {
+  return { title: item.title, summary: `${item.successCriteria || ""}\n${inputText.slice(0, 1500)}` };
+}
+
+/** The preview from the distill output (pure: no model call). */
+export function assembleGraduationPreview(o: { item: WorkItem; all: WorkItem[]; rawBody: string | null; req: GraduationDistillRequest; r: DistillResult; roots?: KbRoots; folded: number }): GraduationPreview {
+  const { item, all, r, req, folded } = o;
+  const id = item.id as string;
+  const rawBody = o.rawBody;
+  const body = rawBody === null ? null : stripSources(rawBody);
+  const source = sourceOf(item, all, rawBody ?? "");
+  const input = req.graduation;
+  const standing = isStanding(item, all);
+  const opts = { roots: o.roots };
 
   const delivered = input.initiative ? deliveredFor(input.initiative, item, all, opts.roots) : [];
   const featureWarnings: string[] = [];

@@ -268,11 +268,11 @@ export function createEventBus(opts: EventBusOptions = {}) {
       typedWork(events, domains);
     },
     /** F7-7: a request was filed (`request.created`; a graduate request also `work.graduation-requested`). */
-    requestFiled(r: { id: string; workId: string; kind: string }, domain?: string): void {
+    requestFiled(r: { id: string; workId: string; kind: string; preview?: unknown }, domain?: string): void {
       const actor = opts.actorNow?.() ?? SYSTEM_ACTOR;
       emitV1("request.created", { requestId: r.id, itemId: r.workId, kind: r.kind }, actor, domain);
       // `previewId`: the stored preview is the request's own, so its id is the request id until F7-9 makes previews jobs.
-      if (r.kind === "graduate") emitV1("work.graduation-requested", { itemId: r.workId, requestId: r.id, previewId: r.id }, actor, domain);
+      if (r.kind === "graduate") emitV1("work.graduation-requested", { itemId: r.workId, requestId: r.id, previewId: (r.preview as { previewId?: string } | null | undefined)?.previewId ?? r.id }, actor, domain);
     },
     /** F7-7: a request was approved or rejected. */
     requestDecided(r: { id: string; workId: string; kind: string; status: string }, domain?: string): void {

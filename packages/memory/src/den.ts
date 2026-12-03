@@ -58,6 +58,20 @@ export function ensureDenDirs(denRoot: string): void {
   mkdirSync(join(denRoot, "memory", "items"), { recursive: true });
 }
 
+/** An `updated` stamp as a time: "YYYY-MM-DD HH:MM" (UTC) or a bare date (that day at 00:00); unreadable counts as the oldest. */
+function updatedMs(s: string): number {
+  const t = Date.parse(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?$/.test(s) ? `${s.replace(" ", "T")}Z` : s);
+  return Number.isNaN(t) ? -Infinity : t;
+}
+
+/** One id in two places (a crash between a move's copy and removal): the newest copy wins, else the one that is not in the inbox. */
+function preferCopy(candidate: { updated: string; place?: Place }, had: { updated: string; place?: Place } | undefined): boolean {
+  if (!had) return true;
+  const a = updatedMs(candidate.updated);
+  const b = updatedMs(had.updated);
+  return a > b || (a === b && had.place?.kind === "inbox" && candidate.place?.kind !== "inbox");
+}
+
 /**
  * Every den topic: the one reader of the den's topic files. A legacy den reads `memory/topics`; a focus den reads
  * every place (pack, inbox, workspaces) and tags each topic with its place. Ids are unique across places.
@@ -71,7 +85,7 @@ export function readDenTopics(denRoot: string): DenTopic[] {
     for (const f of readTopicFiles(placeDir(denRoot, place))) {
       const topic = { ...f.topic, place };
       const had = byId.get(topic.id);
-      if (!had || topic.updated > had.updated || (topic.updated === had.updated && had.place?.kind === "inbox")) byId.set(topic.id, topic);
+      if (preferCopy(topic, had)) byId.set(topic.id, topic);
     }
   }
   return [...byId.values()];
@@ -331,6 +345,7 @@ export function readDenTopicStates(denRoot: string): Map<string, DenTopicState> 
     ? listPlaces(denRoot).map((place) => ({ dir: placeDir(denRoot, place), place }))
     : [{ dir: denTopicsDir(denRoot) }];
   for (const { topic, fields, mtimeMs, place } of dirs.flatMap((d) => readTopicFiles(d.dir).map((f) => ({ ...f, place: d.place })))) {
+    if (!preferCopy({ updated: topic.updated, place }, out.get(topic.id))) continue;
     out.set(topic.id, {
       ...(place ? { place } : {}),
       sessionHash: fields.session_hash ? String(fields.session_hash) : null,

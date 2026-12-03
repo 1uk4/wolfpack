@@ -83,6 +83,14 @@ describe("a focus den", () => {
     expect(same.map((t) => t.place)).toEqual([{ kind: "workspace", workspace: "alpha" }]);
     dup("2026-11-05 10:00");
     expect(readDenTopics(focus).filter((t) => t.id === "t-work").map((t) => t.place)).toEqual([{ kind: "inbox" }]);
+    expect(readDenTopicStates(focus).get("t-work")?.place).toEqual({ kind: "inbox" }); // the state read picks the same copy
+  });
+
+  it("compares the updated stamps as times, not strings", () => {
+    dup("2026-11-02T09:00"); // 09:00 is earlier than 10:00, though \T\ sorts after a space
+    expect(readDenTopics(focus).filter((t) => t.id === "t-work").map((t) => t.place)).toEqual([{ kind: "workspace", workspace: "alpha" }]);
+    dup("2026-11-03"); // a bare date is that day at 00:00
+    expect(readDenTopics(focus).filter((t) => t.id === "t-work").map((t) => t.place)).toEqual([{ kind: "inbox" }]);
   });
 
   it("writes a topic given no place to its existing place, else to the inbox", () => {

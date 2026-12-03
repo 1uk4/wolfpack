@@ -1,4 +1,4 @@
-export { ConnectionBadge, type WatchState } from "./ConnectionBadge";
+export { ConnectionBadge } from "./ConnectionBadge";
 export { CardStack } from "./CardStack";
 export { ThreadList } from "./ThreadList";
 export { ThreadView } from "./ThreadView";

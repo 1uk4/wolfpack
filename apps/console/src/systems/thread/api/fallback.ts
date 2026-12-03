@@ -1,6 +1,7 @@
 // REMOVABLE IN F17c: the read-only adapter for the old console's /api thread routes, behind the hub pref `console.thread-source` = "api".
 // It is the only file of the thread system that may name /api/. It reads; it never writes.
 import type { AnyThreadSummary, ThreadDetail, ThreadEvent } from "@wolfpack/protocol";
+import { backoffMs, sleep as realSleep } from "./sleep";
 import type { ResyncSignal, ThreadApi, ThreadFocus, WatchOptions } from "./types";
 
 const enc = encodeURIComponent;
@@ -10,14 +11,9 @@ async function readJson<T>(res: Response): Promise<T> {
 	return (await res.json()) as T;
 }
 
-const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
-	new Promise((done) => {
-		const t = setTimeout(done, ms);
-		signal?.addEventListener("abort", () => { clearTimeout(t); done(); }, { once: true });
-	});
-
-export function createApiThreadApi(fetchFn: typeof fetch = (...a) => fetch(...a), reopenDelayMs = 1000): ThreadApi {
+export function createApiThreadApi(fetchFn: typeof fetch = (...a) => fetch(...a), reopenDelayMs = 1000, sleep: (ms: number, signal?: AbortSignal) => Promise<void> = realSleep): ThreadApi {
 	return {
+		snapshotFirst: false,
 		async listThreads(wolf) {
 			if (!wolf) throw new Error("the /api source lists one wolf's threads: pass ?wolf=<name>");
 			const body = await readJson<{ threads?: AnyThreadSummary[] } | AnyThreadSummary[]>(await fetchFn(`/api/threads?wolf=${enc(wolf)}`));
@@ -28,12 +24,16 @@ export function createApiThreadApi(fetchFn: typeof fetch = (...a) => fetch(...a)
 		},
 		// The old console has no focus route: nothing is focused.
 		getThreadFocus: async (): Promise<ThreadFocus> => ({ workspace: null, itemId: null }),
+		/** The frames of the old stream route. A drop or clean close reopens from the last id with backoff; 8 empty tries in a row give up. */
 		async *watchThread(id, opts: WatchOptions = {}): AsyncGenerator<ThreadEvent | ResyncSignal> {
 			let cursor = opts.cursor;
+			let failures = 0;
 			while (!opts.signal?.aborted) {
+				let frames = 0;
 				try {
 					const res = await fetchFn(`/api/threads/${enc(id)}/stream`, { headers: { Accept: "text/event-stream", ...(cursor !== undefined ? { "Last-Event-ID": cursor } : {}) }, ...(opts.signal ? { signal: opts.signal } : {}) });
 					if (!res.ok || !res.body) throw Object.assign(new Error(`stream refused (${res.status})`), { status: res.status });
+					opts.onState?.("live");
 					const reader = res.body.getReader();
 					const dec = new TextDecoder();
 					let buf = "";
@@ -51,15 +51,21 @@ export function createApiThreadApi(fetchFn: typeof fetch = (...a) => fetch(...a)
 								else if (line.startsWith("data:")) data += line.slice(5).trim();
 							}
 							if (data === "" || data === "[DONE]") continue;
-							try { yield JSON.parse(data) as ThreadEvent | ResyncSignal; } catch { /* not a frame */ }
+							let frame: ThreadEvent | ResyncSignal;
+							try { frame = JSON.parse(data) as ThreadEvent | ResyncSignal; } catch { continue; /* not a frame */ }
+							frames++;
+							yield frame;
 						}
 					}
+					failures = frames > 0 ? 0 : failures + 1;
 				} catch (e) {
 					if (opts.signal?.aborted) return;
 					const st = (e as { status?: unknown })?.status;
-					if (typeof st === "number" && st < 500) throw e;
+					if ((typeof st === "number" && st < 500) || ++failures > 8) throw e;
 				}
-				await sleep(reopenDelayMs, opts.signal);
+				if (opts.signal?.aborted) return;
+				opts.onState?.("reconnecting");
+				await sleep(backoffMs(Math.max(0, failures - 1), reopenDelayMs), opts.signal);
 			}
 		},
 	};

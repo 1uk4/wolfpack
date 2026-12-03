@@ -1,56 +1,47 @@
 // The thread reads over the SDK's typed /v1 client (shared/sdk). Resumes with `cursor` only: the SDK client sends it as Last-Event-ID.
-import type { AnyThreadSummary, ThreadDetail, ThreadEvent } from "@wolfpack/protocol";
-import type { ResyncSignal, ThreadApi, ThreadFocus, WatchOptions } from "./types";
+import type { V1Api } from "@wolfpack/client";
+import type { ThreadEvent } from "@wolfpack/protocol";
+import { backoffMs, sleep as realSleep } from "./sleep";
+import type { ResyncSignal, ThreadApi, WatchOptions } from "./types";
 
-/** The slice of the V1 client this wrapper uses (a fake stands in for it in tests). */
-export interface SdkThreads {
-	threads: {
-		list(args?: { query?: { wolf?: string; limit?: number } }): Promise<{ items: unknown[] }>;
-		get(args: { path: { id: string }; query?: { limit?: number } }): Promise<unknown>;
-		getFocus(args: { path: { id: string } }): Promise<ThreadFocus>;
-		stream(args: { path: { id: string } }, opts?: { signal?: AbortSignal; lastEventId?: string; onEventId?: (id: string) => void }): AsyncIterable<unknown>;
-	};
-}
+/** The slice of the V1 client this wrapper uses. */
+export type SdkClient = Pick<V1Api, "threads">;
 
 export interface SdkOptions {
-	/** Pause before a closed or dropped stream is reopened. */
+	/** First delay before a cleanly closed stream is reopened; doubles while closes are empty, up to 30 s. */
 	reopenDelayMs?: number;
+	/** The wait between reopens (tests pass a recorder). */
+	sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
-const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
-	new Promise((done) => {
-		const t = setTimeout(done, ms);
-		signal?.addEventListener("abort", () => { clearTimeout(t); done(); }, { once: true });
-	});
-
-export function createSdkThreadApi(client: SdkThreads, options: SdkOptions = {}): ThreadApi {
-	const delay = options.reopenDelayMs ?? 1000;
+export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}): ThreadApi {
+	const base = options.reopenDelayMs ?? 1000;
+	const sleep = options.sleep ?? realSleep;
 	return {
-		async listThreads(wolf) {
-			const page = await client.threads.list(wolf ? { query: { wolf } } : undefined);
-			return page.items as AnyThreadSummary[];
-		},
-		async getThread(id, opts) {
-			return (await client.threads.get({ path: { id }, ...(opts?.limit ? { query: { limit: opts.limit } } : {}) })) as ThreadDetail;
-		},
+		snapshotFirst: true,
+		listThreads: async (wolf) => (await client.threads.list(wolf ? { query: { wolf } } : undefined)).items,
+		getThread: (id, opts) => client.threads.get({ path: { id }, ...(opts?.limit ? { query: { limit: opts.limit } } : {}) }),
 		getThreadFocus: (id) => client.threads.getFocus({ path: { id } }),
 		/**
-		 * Events of one thread. The stream ends at each turn-end and on a drop; both reopen from the last cursor seen, until `signal` aborts.
-		 * A stale cursor is answered by the server with a snapshot (or resync), which comes through as an event.
+		 * Events of one thread. The SDK stream already reconnects with backoff on a drop and throws once it gives up: that failure is
+		 * surfaced here, not retried. This wrapper only reopens from the cursor after a clean close ([DONE] at turn-end, or an idle close).
+		 * No cursor on the first open: the server answers with a snapshot. A `resync` drops the cursor so the reopen gets one.
 		 */
 		async *watchThread(id, opts: WatchOptions = {}): AsyncGenerator<ThreadEvent | ResyncSignal> {
 			let cursor = opts.cursor;
+			let idle = 0;
 			while (!opts.signal?.aborted) {
-				try {
-					for await (const e of client.threads.stream({ path: { id } }, { ...(opts.signal ? { signal: opts.signal } : {}), ...(cursor !== undefined ? { lastEventId: cursor } : {}), onEventId: (c) => { cursor = c; } })) {
-						yield e as ThreadEvent | ResyncSignal;
-					}
-				} catch (e) {
-					if (opts.signal?.aborted) return;
-					// A refusal (4xx) is the caller's to show; a dropped connection reopens.
-					if (typeof (e as { status?: unknown })?.status === "number" && (e as { status: number }).status < 500) throw e;
+				let frames = 0;
+				let lost = false;
+				for await (const e of client.threads.stream({ path: { id } }, { ...(opts.signal ? { signal: opts.signal } : {}), ...(cursor !== undefined ? { lastEventId: cursor } : {}), onEventId: (c) => { cursor = c; } })) {
+					if (frames++ === 0) opts.onState?.("live");
+					if ((e as { type?: string }).type === "resync") { cursor = undefined; lost = true; break; }
+					yield e as ThreadEvent;
 				}
-				await sleep(delay, opts.signal);
+				if (opts.signal?.aborted) return;
+				idle = frames > 0 || lost ? 0 : idle + 1;
+				opts.onState?.("reconnecting");
+				await sleep(backoffMs(Math.max(0, idle - 1), base), opts.signal);
 			}
 		},
 	};

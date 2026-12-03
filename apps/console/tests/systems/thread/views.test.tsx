@@ -28,10 +28,11 @@ const detail = {
 	pendingCards: [{ callId: "k1", threadId: "howler/f1", card: { tool: "ask", title: "Which lamp?", fields: [] } }],
 };
 const api: Api = {
+	snapshotFirst: false,
 	listThreads: async () => [{ id: "howler/f1", wolf: "howler", kind: "feature", title: "Fix the lamp", status: "needs-you" }] as never,
 	getThread: async () => detail as never,
 	getThreadFocus: async () => ({ workspace: null, itemId: null }),
-	async *watchThread() { await new Promise(() => {}); },
+	async *watchThread(_id, o) { o?.onState?.("live"); await new Promise(() => {}); },
 };
 
 async function show(hash: string): Promise<string> {

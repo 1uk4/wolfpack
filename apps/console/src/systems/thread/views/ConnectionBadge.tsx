@@ -1,15 +1,14 @@
 import { Loader2, Wifi, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
+import type { WatchState } from "../api";
 
-export type WatchState = "loading" | "live" | "reconnecting" | "failed";
-
-/** Whether the thread is being followed live. */
+/** Whether the thread is being followed live: "Live" only once the stream is open. */
 export function ConnectionBadge({ state }: { state: WatchState }): ReactNode {
-	const label = { loading: "Loading", live: "Live", reconnecting: "Reconnecting", failed: "Not connected" }[state];
-	const Icon = state === "live" ? Wifi : state === "failed" ? WifiOff : Loader2;
+	const label = { connecting: "Connecting", live: "Live", reconnecting: "Reconnecting", offline: "Not connected" }[state];
+	const Icon = state === "live" ? Wifi : state === "offline" ? WifiOff : Loader2;
 	return (
 		<span role="status" className="inline-flex min-h-6 items-center gap-1 rounded-full border border-neutral-500/30 px-2 text-xs text-neutral-600 dark:text-neutral-300">
-			<Icon className={`size-3 ${state === "loading" || state === "reconnecting" ? "animate-spin" : ""}`} aria-hidden="true" />
+			<Icon className={`size-3 ${state === "connecting" || state === "reconnecting" ? "animate-spin" : ""}`} aria-hidden="true" />
 			{label}
 		</span>
 	);

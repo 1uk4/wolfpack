@@ -35,7 +35,7 @@ export function ThreadsPage(): ReactNode {
 		return () => { gone = true; };
 	}, [rt]);
 	const api = useMemo(
-		() => (source === null ? null : selectThreadApi(source, { sdk: createSdkThreadApi(rt.client.api as never), api: createApiThreadApi() })),
+		() => (source === null ? null : selectThreadApi(source, { sdk: createSdkThreadApi(rt.client.api), api: createApiThreadApi() })),
 		[rt, source],
 	);
 	if (!api) return <p className="p-4 text-sm text-neutral-500">Loading.</p>;

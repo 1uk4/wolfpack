@@ -28,10 +28,13 @@ export const emptyThreadView: ThreadView = { thread: null, messages: [], live: n
 /** A thread read through getThread: the same rebuild a snapshot does. */
 export function viewFromDetail(detail: ThreadDetail, inFlight?: { turnId: string; text: string; thinking?: string }): ThreadView {
 	const { messages, pendingCards, ...thread } = detail;
+	// The detail may carry the turn in flight as its trailing assistant message: its tools belong to the live turn, not the transcript.
+	const tail = messages[messages.length - 1];
+	const partial = inFlight && detail.busy && tail?.role === "assistant" && tail.tools && tail.tools.length > 0 ? tail : undefined;
 	return {
 		thread,
-		messages,
-		live: inFlight ? { turnId: inFlight.turnId, text: inFlight.text, thinking: inFlight.thinking ?? "", tools: [] } : null,
+		messages: partial ? messages.slice(0, -1) : messages,
+		live: inFlight ? { turnId: inFlight.turnId, text: inFlight.text, thinking: inFlight.thinking ?? "", tools: partial?.tools ?? [] } : null,
 		cards: pendingCards ?? [],
 		busy: detail.busy,
 		lastEventId: detail.lastEventId,
@@ -45,10 +48,9 @@ const upsertTool = (tools: ToolCall[], callId: string, patch: (t: ToolCall | und
 	return tools.map((t, j) => (j === i ? patch(t) : t));
 };
 
-const withLive = (s: ThreadView, turnId: string, f: (l: LiveTurn) => LiveTurn): ThreadView => {
-	const live = s.live && s.live.turnId === turnId ? s.live : { turnId, text: "", thinking: "", tools: [] };
-	return { ...s, live: f(live), busy: true };
-};
+/** Folds into the turn in flight. Only turn-start (or a snapshot's inFlight) opens a turn: an event with no matching turn is ignored. */
+const withLive = (s: ThreadView, turnId: string, f: (l: LiveTurn) => LiveTurn): ThreadView =>
+	s.live && s.live.turnId === turnId ? { ...s, live: f(s.live), busy: true } : s;
 
 export function reduceThread(state: ThreadView, event: ThreadEvent): ThreadView {
 	if (event.type === "snapshot") return viewFromDetail({ ...event.thread, lastEventId: event.upToId }, event.inFlight);

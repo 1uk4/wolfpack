@@ -55,6 +55,34 @@ describe("reduceThread", () => {
 		assert.equal(next.live?.text, "new");
 	});
 
+	it("a snapshot with a turn in flight keeps the tools the detail carries for that turn", () => {
+		const running = { id: "live-t2", role: "assistant", text: "", at: "2026-12-03T09:30:00.000Z", tools: [{ callId: "c9", name: "bash", args: { cmd: "ls" } }] };
+		let s = reduceThread(emptyThreadView, ev(1, { type: "snapshot", upToId: 9, thread: { ...detail, busy: true, lastEventId: 9, messages: [...detail.messages, running] }, inFlight: { turnId: "t2", text: "so far" } }));
+		assert.deepEqual(s.live?.tools, running.tools);
+		assert.equal(s.messages.length, 1); // the partial turn is the live one, not also a message
+		s = reduceThread(s, ev(10, { type: "tool-end", turnId: "t2", callId: "c9", result: "done", isError: false }));
+		assert.deepEqual(s.live?.tools, [{ callId: "c9", name: "bash", args: { cmd: "ls" }, result: "done", isError: false }]);
+	});
+
+	it("a late tool or text event after turn-end does not open a ghost busy turn", () => {
+		let s = reduceThread(emptyThreadView, ev(1, { type: "snapshot", upToId: 4, thread: detail }));
+		s = reduceThread(s, ev(5, { type: "turn-start", turnId: "t1" }));
+		s = reduceThread(s, ev(6, { type: "turn-end", turnId: "t1", reason: "complete" }));
+		s = reduceThread(s, ev(7, { type: "text-delta", turnId: "t1", text: "late" }));
+		s = reduceThread(s, ev(8, { type: "tool-start", turnId: "t1", callId: "c1", name: "bash", args: {} }));
+		assert.equal(s.busy, false);
+		assert.equal(s.live, null);
+		assert.equal(s.lastEventId, 8);
+	});
+
+	it("tool-update shows the output so far on the running tool", () => {
+		let s = reduceThread(emptyThreadView, ev(1, { type: "snapshot", upToId: 4, thread: detail }));
+		s = reduceThread(s, ev(5, { type: "turn-start", turnId: "t1" }));
+		s = reduceThread(s, ev(6, { type: "tool-start", turnId: "t1", callId: "c1", name: "bash", args: { cmd: "ls" } }));
+		s = reduceThread(s, ev(7, { type: "tool-update", turnId: "t1", callId: "c1", output: "a.txt" }));
+		assert.deepEqual(s.live?.tools, [{ callId: "c1", name: "bash", args: { cmd: "ls" }, result: "a.txt" }]);
+	});
+
 	it("shows an error and ends the running state", () => {
 		let s = reduceThread(emptyThreadView, ev(1, { type: "snapshot", upToId: 4, thread: detail }));
 		s = reduceThread(s, ev(5, { type: "turn-start", turnId: "t1" }));

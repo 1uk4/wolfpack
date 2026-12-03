@@ -124,6 +124,27 @@ describe("hub work reads from the KB copy", () => {
   });
 });
 
+describe("GET /v1/work narrows by ids, partOf and stage without a domain (F7-11)", () => {
+  it("answers ids in request order across domains, children of a feature, and a stage filter", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "hubd-wlist-"));
+    tmp.push(dataDir);
+    seedTokens(dataDir, []);
+    const roots = hubRoots(dataDir);
+    put(roots, "wolfpack", F, md(F, "wolfpack", { kind: "feature" }));
+    put(roots, "wolfpack", T1, md(T1, "wolfpack", { partOf: F }));
+    put(roots, "wolfpack", T2, md(T2, "wolfpack", { partOf: F, stage: "shipped" }));
+    put(roots, "personal", P, md(P, "personal"));
+    const hub = await createHubServer({ dataDir });
+    servers.push(hub);
+    const list = (qs: string) => fetch(`${hub.url}/v1/work?${qs}`, { headers: OP }).then(async (r) => ({ status: r.status, body: (await r.json()) as { items: { id: string; updated?: string }[] } }));
+    expect((await list(`ids=${P},${T1},work-wolfpack-ZZZZZZZ&fields=summary`)).body.items.map((i) => i.id)).toEqual([P, T1]);
+    expect(ids((await list(`partOf=${F}`)).body)).toEqual([T1, T2]);
+    expect(ids((await list(`domain=wolfpack&stage=shipped`)).body)).toEqual([T2]);
+    expect((await list("stage=shipped")).status).toBe(400);
+    expect((await list(`ids=${T1}`)).body.items[0]!.updated).toBe("2026-01-03");
+  });
+});
+
 const at = "2026-03-01 10:00";
 const T3 = "work-wolfpack-FFFFFFF";
 

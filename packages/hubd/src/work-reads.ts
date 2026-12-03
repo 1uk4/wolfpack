@@ -177,6 +177,29 @@ export function listWorkItems(roots: KbRoots, domain: string, includeGraduated: 
   return { items: shapeWorkList([...loadMergedWorkState(roots, domain).values()], domain, includeGraduated) };
 }
 
+export interface WorkListQuery {
+  /** Narrow to these ids (full work ids), answered in this order; unknown ids are skipped. */
+  ids?: readonly string[];
+  stage?: string;
+  assignee?: string;
+  partOf?: string;
+  /** Keep archived and graduated items (the default list leaves them out). */
+  includeArchived: boolean;
+}
+/** Most ids one `GET /v1/work?ids=` may name. */
+export const WORK_LIST_MAX_IDS = 200;
+
+/** The list over several domains with the item filters of `GET /v1/work` (ids, stage, assignee, partOf, archived). */
+export function queryWorkItems(roots: KbRoots, domains: readonly string[], q: WorkListQuery): WorkListResponse {
+  let items = domains.flatMap((d) => listWorkItems(roots, d, q.includeArchived).items);
+  if (q.ids) {
+    const byId = new Map(items.map((i) => [i.id, i]));
+    items = [...new Set(q.ids)].flatMap((id) => { const it = byId.get(id); return it ? [it] : []; });
+  }
+  items = items.filter((i) => (q.stage === undefined || i.stage === q.stage) && (q.assignee === undefined || i.assignee === q.assignee) && (q.partOf === undefined || i.partOf === q.partOf));
+  return { items };
+}
+
 /** The item's revision: folded from the ledger (never read from the .md copy). An item the ledger has no events for (a seed or legacy .md) is at 1 until its first write. */
 function ledgerRevision(roots: KbRoots, item: Item): number {
   return readWorkRevisions(roots).get(item.id as string) ?? 1;

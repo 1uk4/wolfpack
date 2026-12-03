@@ -155,15 +155,26 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(many.sent).toHaveLength(0);
   });
 
-  it("work.list: workspace becomes the legacy domain query and stage filters the answer", async () => {
+  it("work.list: workspace becomes the legacy domain query and the hub filters by stage", async () => {
     const a = { ...item, id: "a", dependsOn: [] };
-    const b = { ...item, id: "b", dependsOn: [], stage: "done" };
-    const s = stub(200, { items: [a, b] });
+    const s = stub(200, { items: [a] });
     const out = (await make(s).work.list({ query: { workspace: "wolfpack", stage: "todo", limit: 5 } })) as { items: { id: string }[]; next: null };
-    expect(s.sent[0]!.url).toBe("http://hub/v1/work?domain=wolfpack");
+    expect(s.sent[0]!.url).toBe("http://hub/v1/work?domain=wolfpack&stage=todo");
     expect(out.items.map((i) => i.id)).toEqual(["a"]);
     expect(out.next).toBeNull();
     await expect(make(stub(200, {})).work.list()).rejects.toMatchObject({ code: "invalid_local" });
+  });
+
+  it("work.list: ids, partOf, fields and archived reach the hub, and limit and cursor page its answer", async () => {
+    const items = ["a", "b", "c"].map((id) => ({ ...item, id, dependsOn: [] }));
+    const s = stub(200, { items });
+    const first = (await make(s).work.list({ query: { ids: "a,b,c", fields: "summary", archived: "0", limit: 2 } })) as { items: { id: string }[]; next: string | null };
+    expect(s.sent[0]!.url).toBe("http://hub/v1/work?fields=summary&archived=0&ids=a%2Cb%2Cc");
+    expect(first.items.map((i) => i.id)).toEqual(["a", "b"]);
+    expect(first.next).toBe("2");
+    const last = (await make(stub(200, { items })).work.list({ query: { partOf: "f", limit: 2, cursor: "2" } })) as { items: { id: string }[]; next: string | null };
+    expect(last.items.map((i) => i.id)).toEqual(["c"]);
+    expect(last.next).toBeNull();
   });
 
   it("pack writes send If-Match; a stale pack etag surfaces as a PreconditionFailedError carrying the current etag", async () => {

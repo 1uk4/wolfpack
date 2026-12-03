@@ -38,6 +38,8 @@ export interface ShapedWorkListItem {
   dependsOn: string[];
   assignee?: string;
   created?: string;
+  /** YYYY-MM-DD of the last write. */
+  updated?: string;
   standing?: boolean;
   container?: boolean;
   graduated?: string;
@@ -126,6 +128,7 @@ export function shapeWorkList(items: ShapeWorkItem[], domain: string, includeGra
       dependsOn: Array.isArray(w.dependsOn) ? [...w.dependsOn] : [],
       ...(w.assignee ? { assignee: w.assignee } : {}),
       ...(w.created ? { created: w.created } : {}),
+      ...(w.updated ? { updated: w.updated } : {}),
       ...(w.standing ? { standing: true } : {}),
       ...(w.container ? { container: true } : {}),
       ...(graduated !== undefined ? { graduated } : {}),

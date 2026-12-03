@@ -188,7 +188,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PUT", "/v1/workspaces/:id/shape", { body: WorkspaceShapePutBodySchema, response: WorkspaceShapePutResponseSchema, extra: ["precondition_failed", "conflict"], note: "Owner. A push from workspace.yaml: 409 conflict when basedOnRevision is stale, 400 when the shape is invalid." }),
 
   // Work (permissions come from WORK_ROUTE_PERMISSIONS)
-  r("GET", "/v1/work", { query: PageQuerySchema.extend({ workspace: Id.optional(), stage: z.string().optional(), assignee: z.string().optional(), partOf: z.string().optional() }), response: Items(WorkListItemSchema), extra: ["not_found"] }),
+  r("GET", "/v1/work", { query: PageQuerySchema.extend({ workspace: Id.optional(), stage: z.string().optional(), assignee: z.string().optional(), partOf: z.string().optional(), fields: z.literal("summary").optional(), archived: z.enum(["0", "1"]).optional(), ids: z.string().optional() }), response: Items(WorkListItemSchema), extra: ["not_found"], note: "F7-11: `ids` is comma-separated full ids (at most 200, answered in that order); `archived=1` keeps archived and graduated items; `fields=summary` is the list shape. `workspace` may be left out when `ids` or `partOf` is given." }),
   r("POST", "/v1/work", { body: z.union([CreateWorkRequestSchema.strict(), z.array(CreateWorkRequestSchema.strict()).min(1)]), response: WorkItemResponseSchema, extra: WRITE_EXTRA }),
   r("PATCH", "/v1/work", { body: BatchPatchRequestSchema, response: BatchPatchResponseSchema, extra: ["precondition_failed", "gate_required", ...idem] }),
   r("GET", "/v1/work/:id", { response: WorkItemResponseSchema }),

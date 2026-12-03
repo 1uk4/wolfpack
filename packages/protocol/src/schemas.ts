@@ -1618,6 +1618,8 @@ export const WorkListItemSchema = z.object({
   assignee: z.string().optional(),
   /** YYYY-MM-DD. */
   created: z.string().optional(),
+  /** YYYY-MM-DD of the last write. */
+  updated: z.string().optional(),
   /** A standing initiative never completes. Only present when true. */
   standing: z.boolean().optional(),
   /** A holding container (a domain's Inbox). Only present when true. */

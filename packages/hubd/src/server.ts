@@ -119,7 +119,7 @@ import { createKbSettingsStore } from "./kb-settings.js";
 import { KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
 import { createRelay, type Relay } from "./relay.js";
-import { assertIfMatch, DOMAIN_RE, etagOfItem, ifMatchOf, listWorkItems, readWorkRecordFor, workEtag } from "./work-reads.js";
+import { assertIfMatch, DOMAIN_RE, etagOfItem, ifMatchOf, queryWorkItems, readWorkRecordFor, WORK_LIST_MAX_IDS, workEtag } from "./work-reads.js";
 import { handleWorkProxy, isWorkProxyPath } from "./work-proxy.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, legacyScopeOf, requestHash } from "./work-idempotency.js";
 import { buildHubSettings } from "./settings.js";
@@ -1238,12 +1238,22 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, { items, next: null, wolves });
         }
         case "hubListWork": {
-          const domain = url.searchParams.get("domain");
-          if (!domain) throw new HubError("invalid_request", "domain is required");
-          if (!DOMAIN_RE.test(domain)) throw new HubError("invalid_request", "domain must be lower-case letters, digits and hyphens");
-          const flag = url.searchParams.get("graduated");
+          const q = url.searchParams;
+          const domain = q.get("domain");
+          const wanted = (q.get("ids") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+          if (wanted.length > WORK_LIST_MAX_IDS) throw new HubError("invalid_request", `ids: at most ${WORK_LIST_MAX_IDS} ids per request`);
+          const partOf = q.get("partOf") ?? undefined;
+          if (!domain && wanted.length === 0 && !partOf) throw new HubError("invalid_request", "domain is required");
+          if (domain && !DOMAIN_RE.test(domain)) throw new HubError("invalid_request", "domain must be lower-case letters, digits and hyphens");
+          const flag = q.get("graduated");
           if (flag !== null && flag !== "true" && flag !== "false") throw new HubError("invalid_request", "graduated must be true or false");
-          return send(res, 200, listWorkItems(roots, domain, flag === "true"));
+          const archived = q.get("archived");
+          if (archived !== null && archived !== "0" && archived !== "1") throw new HubError("invalid_request", "archived must be 0 or 1");
+          if (q.get("fields") !== null && q.get("fields") !== "summary") throw new HubError("invalid_request", "fields must be summary");
+          if (domain) requireKbDomain(identity, domain);
+          // Without a domain (ids or partOf only) the answer spans the domains this caller may read.
+          const domains = domain ? [domain] : readableKbDomains(identity);
+          return send(res, 200, queryWorkItems(roots, domains, { ...(wanted.length ? { ids: wanted } : {}), ...(q.get("stage") ? { stage: q.get("stage")! } : {}), ...(q.get("assignee") ? { assignee: q.get("assignee")! } : {}), ...(partOf ? { partOf } : {}), includeArchived: flag === "true" || archived === "1" }));
         }
         case "hubGetWorkRecord": {
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");

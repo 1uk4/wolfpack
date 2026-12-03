@@ -81,7 +81,7 @@ export const ops = {
     putShape: op<{ path: Id; body: WorkspaceShapePutBody }, I<typeof WorkspaceShapePutResponseSchema>>("PUT", "/v1/workspaces/:id/shape"),
   },
   work: {
-    list: op<{ query?: PQ & { workspace?: string; stage?: string; assignee?: string; partOf?: string } } | void, Page<I<typeof WorkListItemSchema>>>("GET", "/v1/work"),
+    list: op<{ query?: PQ & { workspace?: string; stage?: string; assignee?: string; partOf?: string; fields?: "summary"; archived?: "0" | "1"; ids?: string } } | void, Page<I<typeof WorkListItemSchema>>>("GET", "/v1/work"),
     create: op<{ body: I<typeof CreateWorkRequestSchema> | I<typeof CreateWorkRequestSchema>[] }, I<typeof WorkItemResponseSchema>>("POST", "/v1/work"),
     patchBatch: op<{ body: I<typeof BatchPatchRequestSchema> }, I<typeof BatchPatchResponseSchema>>("PATCH", "/v1/work"),
     get: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("GET", "/v1/work/:id"),

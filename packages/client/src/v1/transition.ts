@@ -148,9 +148,17 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // work. Legacy GET /v1/work needs `domain` (v1 `workspace`) and has no stage/assignee/partOf filter or paging: those apply to the answer.
   "GET /v1/work": (a) => {
     const q = a.query ?? {};
-    if (typeof q.workspace !== "string") return { invalid: "work.list needs `workspace` against today's hub (it lists one domain at a time)" };
-    const keep = (i: unknown): boolean => (["stage", "assignee", "partOf"] as const).every((k) => q[k] === undefined || rec(i)[k] === q[k]);
-    return { call: { method: "GET", path: "/v1/work", query: { domain: q.workspace }, response: (d) => page(pick(d, "items").filter(keep)) } };
+    if (typeof q.workspace !== "string" && q.ids === undefined && q.partOf === undefined) return { invalid: "work.list needs `workspace`, `ids` or `partOf` against today's hub" };
+    // The hub applies the filters; it has no paging, so `limit` and `cursor` (an offset) slice its answer here.
+    const hubQuery: Record<string, unknown> = {};
+    for (const [from, to] of [["workspace", "domain"], ["stage", "stage"], ["assignee", "assignee"], ["partOf", "partOf"], ["fields", "fields"], ["archived", "archived"], ["ids", "ids"]] as const) if (q[from] !== undefined) hubQuery[to] = q[from];
+    const limit = q.limit === undefined ? undefined : Number(q.limit);
+    const start = typeof q.cursor === "string" && /^\d+$/.test(q.cursor) ? Number(q.cursor) : 0;
+    return { call: { method: "GET", path: "/v1/work", query: hubQuery, response: (d) => {
+      const items = pick(d, "items");
+      if (limit === undefined) return page(items);
+      return { items: items.slice(start, start + limit), next: start + limit < items.length ? String(start + limit) : null };
+    } } };
   },
   // Legacy answers 201 `{id, item}`, takes one item per call (no array form).
   "POST /v1/work": (a) => Array.isArray(a.body)

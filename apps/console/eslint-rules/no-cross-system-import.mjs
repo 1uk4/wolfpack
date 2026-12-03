@@ -5,7 +5,7 @@ const MARK = "/src/systems/";
 /**
  * A file under src/systems/<a>/ may import only its own folder and src/shared/ (plus bare package names).
  * Another system is reached through its manifest's route helpers, never by import.
- * Resolved: relative paths and the "@/" alias (the console root). Dynamic import() and require are not checked.
+ * Resolved: relative paths and the "@/" alias (the console root). Dynamic import() with a string literal is checked too; require and computed specifiers are not.
  */
 /** @type {import("eslint").Rule.RuleModule} */
 export default {
@@ -42,6 +42,6 @@ export default {
 			}
 			context.report({ node, messageId: "outside", data: { source } });
 		};
-		return { ImportDeclaration: check, ExportNamedDeclaration: check, ExportAllDeclaration: check };
+		return { ImportDeclaration: check, ExportNamedDeclaration: check, ExportAllDeclaration: check, ImportExpression: check };
 	},
 };

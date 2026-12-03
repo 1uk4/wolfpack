@@ -1241,6 +1241,16 @@ export const PromoteFailedEventSchema = memoryBase.extend({
   message: z.string(),
 });
 
+/** A manual consolidate (the Consolidate button) began as a background job. */
+export const ConsolidateStartedEventSchema = memoryBase.extend({ type: z.literal("consolidate_started"), jobId: z.string() });
+/** A manual consolidate ended: `result` is the counts on success, or `error` (one line) when it failed. */
+export const ConsolidateFinishedEventSchema = memoryBase.extend({
+  type: z.literal("consolidate_finished"),
+  jobId: z.string(),
+  result: z.lazy(() => ConsolidateResponseSchema).optional(),
+  error: z.string().optional(),
+});
+
 /** A bound consolidate folded observations into the work item's Record (target = the work item). */
 export const RecordWrittenEventSchema = memoryBase.extend({
   type: z.literal("record_written"),
@@ -1291,6 +1301,8 @@ export const MemoryEventSchema = z.discriminatedUnion("type", [
   PromoteStartedEventSchema,
   PromoteFinishedEventSchema,
   PromoteFailedEventSchema,
+  ConsolidateStartedEventSchema,
+  ConsolidateFinishedEventSchema,
   RecordWrittenEventSchema,
   TopicArchivedEventSchema,
   SweepStartedEventSchema,
@@ -1337,6 +1349,16 @@ export const ConsolidateResponseSchema = z.object({
   topicIds: z.array(z.string()),
 });
 export type ConsolidateResponse = z.infer<typeof ConsolidateResponseSchema>;
+
+/**
+ * 202 answer of `POST .../memory/consolidate`: the consolidation runs in the background; its outcome arrives as a
+ * `consolidate_finished` MemoryEvent with this `jobId` (and as `lastConsolidate` in the memory status).
+ */
+export const ConsolidateStartedResponseSchema = z.object({ jobId: z.string() });
+export type ConsolidateStartedResponse = z.infer<typeof ConsolidateStartedResponseSchema>;
+/** Old wolfds answer 200 with the counts; new ones 202 with the job. */
+export const ConsolidateAnswerSchema = z.union([ConsolidateResponseSchema, ConsolidateStartedResponseSchema]);
+export type ConsolidateAnswer = z.infer<typeof ConsolidateAnswerSchema>;
 
 /**
  * Result of `POST /v1/wolves/:name/memory/promote`. The job runs in the background; its outcome is reported as
@@ -1395,6 +1417,17 @@ export const LastPromoteSchema = z.object({
 });
 export type LastPromote = z.infer<typeof LastPromoteSchema>;
 
+/** The last manual consolidation this wolfd ran (in memory: null after a restart). */
+export const LastConsolidateSchema = z.object({
+  jobId: z.string(),
+  at: IsoSchema,
+  result: z.enum(["finished", "failed"]),
+  counts: ConsolidateResponseSchema.optional(),
+  /** One line; present when `result` is failed. */
+  message: z.string().optional(),
+});
+export type LastConsolidate = z.infer<typeof LastConsolidateSchema>;
+
 /** The work item a thread (its conversation family) is bound to. Title and kind are best effort (the Work API may be down). */
 export const BoundWorkSchema = z.object({ workId: z.string(), title: z.string().optional(), kind: z.string().optional() });
 export type BoundWork = z.infer<typeof BoundWorkSchema>;
@@ -1410,6 +1443,10 @@ export const MemoryStatusSchema = z.object({
   lastPromote: LastPromoteSchema.nullable(),
   /** The promote job running in wolfd right now (absent: none). Lets a page that mounts mid-run show it. */
   promoting: z.object({ jobId: z.string() }).optional(),
+  /** The manual consolidation running right now (absent: none). */
+  consolidating: z.object({ jobId: z.string() }).optional(),
+  /** The last manual consolidation (null/absent: none since start, or an older wolfd). */
+  lastConsolidate: LastConsolidateSchema.nullable().optional(),
   /** `?thread=<id>`: that thread's bound work item; without it the home thread's. null = unbound. Absent on older servers. */
   bound: BoundWorkSchema.nullable().optional(),
   /** Saves that keep failing (consolidation or the Work API): how many groups, the oldest wait, the retry and the first message. Absent: none stuck, or an older wolfd. */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	FEED_CAP, PROMOTE_IDLE, latestOnly, focusRefetchDue, actionBlock, feedItemOf, pushFeed, refreshPlan, settlePromotePost, applyPromoteEvent, bannerOf, destinationLabel, parentToFetch, parseOpen, parseView, serializeView, MEMORY_PANEL_VIEW_KEY, parseSection, serializeSection, MEMORY_PANEL_SECTION_KEY, poolSummary, triggerText,
-	bindOffered, promoteBusy, promoteLine, recordStale, recordView, serializeOpen, groupObservations, blockedLabel, buildMemoryTreeRows, consolidateMessage, reconcilePromote, type MemoryEventFrame, type MemoryStatus, type WorkRecordResponse,
+	bindOffered, promoteBusy, promoteLine, recordStale, recordView, serializeOpen, groupObservations, blockedLabel, buildMemoryTreeRows, consolidateMessage, reconcilePromote, consolidateAnswerState, consolidateLine, consolidateBusy, applyConsolidateEvent, reconcileConsolidate, consolidatePolling, CONSOLIDATE_IDLE, type MemoryEventFrame, type MemoryStatus, type WorkRecordResponse,
 } from "../../../src/core/index.ts";
 
 const base = { wolf: "w", timestamp: "2026-10-26T00:00:00Z", domain: "d" };
@@ -194,6 +194,31 @@ describe("memory panel model", () => {
 		const r = { observationsProcessed: 4, topicsCreated: 1, topicsMerged: 2, topicsSkipped: 0, claimsSubmitted: 0, topicIds: [] };
 		assert.equal(consolidateMessage({ ...r, recordsWritten: 1, observationsPending: 3 }), "Consolidated 4 observations → 1 new, 2 merged topics, 1 Record written, 3 still pending");
 		assert.match(consolidateMessage({ ...r, observationsPending: 3, retryAt: Date.now() + 600_000 }), /3 still pending, retrying at \d\d:\d\d$/);
+	});
+	it("a consolidation job shows Consolidating… until its finished event, then the counts or the error; an old wolfd's 200 body shows the counts at once", () => {
+		const counts = { observationsProcessed: 4, topicsCreated: 1, topicsMerged: 2, topicsSkipped: 0, claimsSubmitted: 0, topicIds: [] };
+		const running = consolidateAnswerState({ jobId: "c1" });
+		assert.equal(consolidateLine(running), "Consolidating…");
+		assert.equal(consolidateBusy(running), true);
+		const done = applyConsolidateEvent(running, { type: "consolidate_finished", jobId: "c1", result: counts } as MemoryEventFrame);
+		assert.equal(consolidateLine(done), "Consolidated 4 observations → 1 new, 2 merged topics");
+		const failed = applyConsolidateEvent(running, { type: "consolidate_finished", jobId: "c1", error: "consolidation failed" } as MemoryEventFrame);
+		assert.equal(consolidateLine(failed), "Consolidate failed: consolidation failed");
+		assert.equal(consolidateLine(consolidateAnswerState(counts)), "Consolidated 4 observations → 1 new, 2 merged topics");
+		// mounted mid-run, then the status reports it as last
+		const mid = reconcileConsolidate(CONSOLIDATE_IDLE, { ...st("live"), consolidating: { jobId: "c1" } });
+		assert.equal(consolidateLine(mid), "Consolidating…");
+		assert.equal(consolidateLine(reconcileConsolidate(mid, { ...st("live"), lastConsolidate: { jobId: "c1", at: "2026-12-02T10:00:00.000Z", result: "finished", counts } })), "Consolidated 4 observations → 1 new, 2 merged topics");
+	});
+	it("a running consolidation resets to idle when wolfd reports no job and no result for it (restarted), and polling stops", () => {
+		const running = consolidateAnswerState({ jobId: "c1" });
+		assert.equal(consolidatePolling(running), true);
+		const after = reconcileConsolidate(running, st("live"));
+		assert.deepEqual(after, CONSOLIDATE_IDLE);
+		assert.equal(consolidatePolling(after), false);
+		// an older result for another job does not count
+		assert.deepEqual(reconcileConsolidate(running, { ...st("live"), lastConsolidate: { jobId: "c0", at: "2026-12-02T09:00:00.000Z", result: "finished" } }), CONSOLIDATE_IDLE);
+		assert.equal(consolidatePolling({ phase: "finished", jobId: "c1", message: "x" }), false);
 	});
 	it("a promote running in wolfd shows as running on mount, and its result when it ends", () => {
 		const running = { ...st("live"), promoting: { jobId: "j1" } };

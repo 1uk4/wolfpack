@@ -36,7 +36,7 @@ import {
   type CardAnswers,
   type CreateThreadBody,
   type ConsoleClient,
-  type ConsolidateResponse,
+  type ConsolidateAnswer,
   type KbEntryDetail,
   type KbGraph,
   type MemoryStatus,
@@ -483,8 +483,8 @@ export class HttpConsoleClient implements ConsoleClient {
     }
   }
 
-  async consolidateMemory(wolf: string): Promise<ConsolidateResponse> {
-    return (await this.json("consolidateMemory", { name: wolf }, ROUTES.consolidateMemory.response.schema, undefined, wolf)) as ConsolidateResponse;
+  async consolidateMemory(wolf: string): Promise<ConsolidateAnswer> {
+    return (await this.json("consolidateMemory", { name: wolf }, ROUTES.consolidateMemory.response.schema, undefined, wolf)) as ConsolidateAnswer;
   }
 
   /** Never waits for the job. `already_running` (the running job's id) is a normal 202 answer, not an error. */

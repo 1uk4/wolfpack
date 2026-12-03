@@ -38,11 +38,11 @@ Event `id`s are per-thread monotonic positive integers minted by the *serving pr
 
 ## Memory actions
 
-`POST /v1/wolves/:name/memory/consolidate` -> 200 `ConsolidateResponse` (counts + `topicIds`, no text). `POST /v1/wolves/:name/memory/promote` -> 202 `PromoteResponse {jobId, status:"started"}`; the job's outcome arrives as `promote_finished|failed` MemoryEvents with that `jobId` (the routes emit nothing themselves).
+`POST /v1/wolves/:name/memory/consolidate` -> 202 `{jobId}` at once (a consolidation takes minutes); the counts arrive as a `consolidate_finished` MemoryEvent (`result` or `error`, after `consolidate_started`) and in the memory status (`consolidating` while it runs, `lastConsolidate` after). Older wolfds answered 200 `ConsolidateResponse` (counts + `topicIds`, no text); clients accept both. 409 `memory_busy` while a promote or any consolidation runs. `POST /v1/wolves/:name/memory/promote` -> 202 `PromoteResponse {jobId, status:"started"}`; the job's outcome arrives as `promote_finished|failed` MemoryEvents with that `jobId` (the routes emit nothing themselves).
 
 | Case | Status | Body |
 |---|---|---|
-| consolidate ok | 200 | `ConsolidateResponse` |
+| consolidate started | 202 | `{jobId}` (older wolfd: 200 `ConsolidateResponse`) |
 | promote started | 202 | `{jobId, status:"started"}` |
 | promote while one runs | 202 | `{jobId, status:"already_running"}` (the running job; nothing started) |
 | consolidate while a promote runs | 409 | envelope `memory_busy` (retryable; not queued) |

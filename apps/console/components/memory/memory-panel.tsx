@@ -19,7 +19,16 @@ import {
 	applyPromoteEvent,
 	bannerOf,
 	blockedLabel,
-	consolidateMessage,
+	CONSOLIDATE_IDLE,
+	applyConsolidateEvent,
+	consolidateAnswerState,
+	CONSOLIDATE_POLL_MS,
+	consolidateBusy,
+	consolidatePolling,
+	consolidateLine,
+	reconcileConsolidate,
+	settleConsolidatePost,
+	type ConsolidateState,
 	reconcilePromote,
 	pendingWarning,
 	workApiWarning,
@@ -136,7 +145,7 @@ export function MemoryPanel({ wolf, threadId, slug, embedded = false }: {
 	/** The group whose observations are open: DEN_GROUP or a work id; null = the list. */
 	const [openGroup, setOpenGroup] = useState<string | null>(null);
 	const [promote, setPromote] = useState<PromoteState>(PROMOTE_IDLE);
-	const [consolidating, setConsolidating] = useState(false);
+	const [consolidate, setConsolidate] = useState<ConsolidateState>(CONSOLIDATE_IDLE);
 	const [note, setNote] = useState<string | null>(null);
 	/** The pack keys state, fetched once on mount (never polled). Null until it answers, or when the request fails: the buttons then stay. */
 	const [keys, setKeys] = useState<{ machines?: KeyMachine[] } | null>(null);
@@ -164,6 +173,7 @@ export function MemoryPanel({ wolf, threadId, slug, embedded = false }: {
 			setStatus(r.data);
 			// wolfd knows whether a promote runs: a page that mounts mid-run shows it, and a finished one shows its result
 			setPromote((s) => reconcilePromote(s, r.data));
+			setConsolidate((s) => reconcileConsolidate(s, r.data));
 			setStatusError(null);
 		} else setStatusError(r.message);
 	}, [wolf, threadId]);
@@ -241,6 +251,7 @@ export function MemoryPanel({ wolf, threadId, slug, embedded = false }: {
 		infoAt.current.clear();
 		setOpenGroup(null);
 		setPromote(PROMOTE_IDLE);
+		setConsolidate(CONSOLIDATE_IDLE);
 		void refreshStatus();
 		void refreshPool();
 	}, [refreshStatus, refreshPool]);
@@ -270,21 +281,38 @@ export function MemoryPanel({ wolf, threadId, slug, embedded = false }: {
 		wolf,
 		(e) => {
 			if (e.type.startsWith("promote_")) setPromote((s) => applyPromoteEvent(s, e));
+			if (e.type.startsWith("consolidate_")) {
+				setConsolidate((s) => applyConsolidateEvent(s, e));
+				setNote(null); // a stale "memory is busy" note must not hide the job's line
+			}
 			if (refreshPlan(e, []).status) schedule();
 		},
 		() => flush(),
 	);
 
 	const pline = promoteLine(promote);
+	// While a job runs, re-read the status every 5 s (stops when it is no longer running or the panel unmounts).
+	const polling = consolidatePolling(consolidate);
+	useEffect(() => {
+		if (!polling) return;
+		const t = setInterval(() => { void refreshStatus(0); }, CONSOLIDATE_POLL_MS);
+		return () => clearInterval(t);
+	}, [polling, refreshStatus]);
+	const consolidating = consolidateBusy(consolidate);
+	const cline = consolidateLine(consolidate);
 	const block = actionBlock({ status, promote, consolidating });
 
-	const consolidate = async () => {
-		setConsolidating(true);
+	// The wolf answers at once with a job (a long consolidation must not time the request out); the result arrives as
+	// a consolidate_finished event or in the status. An old wolfd answers with the counts: shown straight away.
+	const startConsolidate = async () => {
 		setNote(null);
+		setConsolidate({ phase: "starting" });
 		const r = await postConsolidate(wolf);
-		setConsolidating(false);
-		if (r.ok) setNote(consolidateMessage(r.data));
-		else setNote(r.code === "memory_busy" ? BUSY_TEXT : r.message);
+		if (r.ok) setConsolidate((s) => settleConsolidatePost(s, consolidateAnswerState(r.data)));
+		else {
+			setConsolidate((s) => settleConsolidatePost(s, CONSOLIDATE_IDLE));
+			setNote(r.code === "memory_busy" ? BUSY_TEXT : r.message);
+		}
 		void refreshStatus(0);
 		void refreshPool(0);
 	};
@@ -322,7 +350,7 @@ export function MemoryPanel({ wolf, threadId, slug, embedded = false }: {
 								<span className="text-xs text-muted-foreground" data-testid="memory-needs-key">{actions.note}</span>
 							) : (
 								<>
-									<Button size="xs" variant="ghost" disabled={block !== null} onClick={consolidate}>
+									<Button size="xs" variant="ghost" disabled={block !== null} onClick={startConsolidate}>
 										{consolidating ? "Consolidating…" : "Consolidate"}
 									</Button>
 									<Button size="xs" variant="ghost" disabled={block !== null} onClick={startPromote}>
@@ -339,7 +367,7 @@ export function MemoryPanel({ wolf, threadId, slug, embedded = false }: {
 						<span title={pool.observationsText} data-testid="memory-observations">{pool.tokensText}</span>
 					</p>
 					{pline ? <p className="text-xs text-muted-foreground" data-testid="memory-promote">{pline}</p> : null}
-					{note ? <p className="text-xs text-muted-foreground" data-testid="memory-note">{note}</p> : null}
+					{note ?? cline ? <p className="text-xs text-muted-foreground" data-testid="memory-note">{note ?? cline}</p> : null}
 				</section>
 			) : (
 				<div data-testid="memory-actions-fallback">

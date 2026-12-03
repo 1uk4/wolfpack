@@ -56,6 +56,7 @@ import { hubEventsTargetFrom } from "./hub-approvals.js";
 import { ActivityPublisher } from "./activity-publisher.js";
 import { hubKbFromEnv, startHubKb, type RunningHubKb } from "./hub-kb.js";
 import { prepareSocketPath } from "./socket.js";
+import { removeLegacyUsageSchedule } from "./legacy-usage-schedule.js";
 import { createUsageIngester, type UsageIngestCall } from "./usage-ingest.js";
 import { loadHomeSettings, loadThreads, setThreadWorkspace, settingsOfSaved } from "./threads.js";
 
@@ -93,6 +94,8 @@ export interface StartWolfOptions {
   usageIngestDebounceMs?: number;
   /** @internal test seam: the ledger dir (default ~/.wolfpack/usage). */
   usageLedgerDir?: string;
+  /** @internal test seam: replaces the one-time removal of the retired hourly usage job (default: the real ~/Library/LaunchAgents cleanup). */
+  legacyUsageCleanup?: () => Promise<unknown>;
   /** @internal test seam: runs before a handoff records the opener on a feature thread; a throw fails only that save. */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
 }
@@ -298,6 +301,8 @@ async function startConfigured(
     await reconcile(conversation, withTier(desired, homeTier), dropProviderSession(conversation));
 
     const stallEnv = Number(env.WOLFPACK_STALL_TIMEOUT_MS);
+    // One-time, fire-and-forget: drop the retired hourly usage launchd job on an old Mac. Never throws.
+    void (opts.legacyUsageCleanup ?? (() => removeLegacyUsageSchedule({ log })))().catch(() => {});
     // Finished turns feed the usage ledger (nothing else does since wolfd replaced the pi launcher).
     const ingester = createUsageIngester({
       den: config.den,

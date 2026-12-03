@@ -2,7 +2,6 @@
  * wolfpack usage [wolf] [--since 7d|30d|24h|YYYY-MM-DD|all] [--by wolf|model|billing|source|use|day] [--json] [--no-ingest]
  * wolfpack usage context [--since 7d] [--json]
  * wolfpack usage ingest
- * wolfpack usage install-schedule | uninstall-schedule
  *
  * Totals model calls, tokens and cost for every wolf. Ingest copies new calls
  * from the logs on this machine — local wolves' pi session files, VPS wolves'
@@ -22,10 +21,8 @@ import { aggregate, isGroupBy, parseSince, GROUP_BYS, type UsageReport, type Usa
 import type { SourceReport } from "../usage/collect.js";
 import type { ContextGroup } from "../usage/context.js";
 import { collectContext } from "../usage/context-read.js";
-import { appendIngestLog } from "@wolfpack/engine";
 import { formatIngest, ingestUsage, type IngestResult } from "../usage/ingest.js";
 import { defaultLedgerDir, readLedger } from "../usage/ledger.js";
-import { installUsageSchedule, uninstallUsageSchedule } from "../usage-schedule.js";
 
 export interface UsageOptions {
   since?: string;
@@ -99,22 +96,6 @@ async function ingest(ledgerDir: string): Promise<IngestResult> {
   });
 }
 
-/**
- * Ingest new usage into the ledger as a side step of another command (launch,
- * sync) — the ledger stays current without a background job. Never fails or
- * delays the caller beyond the ingest itself (~0.3s when nothing changed).
- */
-export async function ingestUsageQuietly(): Promise<void> {
-  try {
-    const r = await ingest(defaultLedgerDir());
-    console.log(c.dim(`  ${formatIngest(r).split("\n")[0]}`));
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.log(c.dim(`  usage ingest skipped: ${msg} (see ~/.wolfpack/logs/usage-ingest.log)`));
-    appendIngestLog(msg);
-  }
-}
-
 export function formatContextGroup(title: string, g: ContextGroup, top = 15): string {
   const head = `${title}: ${g.sessions} session file(s), ${g.toolCalls} tool calls (${g.spawns} subagent spawns), ${shortNumber(g.resultChars)} chars of tool output`;
   if (g.tools.length === 0) return c.bold(head);
@@ -154,13 +135,6 @@ export async function usageCmd(arg: string | undefined, opts: UsageOptions): Pro
     }
     case "context":
       return contextCmd(opts);
-    case "install-schedule":
-    case "uninstall-schedule": {
-      const notes = arg === "install-schedule" ? installUsageSchedule() : uninstallUsageSchedule();
-      if (opts.json) process.stdout.write(JSON.stringify({ notes }, null, 2) + "\n");
-      else for (const note of notes) console.log(`  ${note}`);
-      return;
-    }
   }
   const wolf = arg;
   const by = opts.by ?? "wolf";

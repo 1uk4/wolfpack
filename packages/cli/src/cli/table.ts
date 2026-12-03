@@ -128,7 +128,7 @@ export const COMMANDS: Command[] = [
     run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfPrompt(g.deps(ctx), io(ctx, flags), args[0]!, { put: b(flags.put) ? "1" : undefined, file: s(flags.file) }); },
   },
   {
-    group: "usage", summary: "Model calls, tokens and cost; `usage context|ingest|install-schedule|uninstall-schedule` for the sub-reports",
+    group: "usage", summary: "Model calls, tokens and cost; `usage context|ingest` for the sub-reports",
     args: [{ name: "wolf-or-subcommand" }],
     flags: [
       { name: "since", type: "string", summary: "7d | 30d | 24h | YYYY-MM-DD | all" },

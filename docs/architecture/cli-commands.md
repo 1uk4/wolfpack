@@ -79,7 +79,7 @@ List a wolf's prompts, or replace one from a file (wolves.listPrompts, putPrompt
 
 ### `usage [wolf-or-subcommand]`
 
-Model calls, tokens and cost; `usage context|ingest|install-schedule|uninstall-schedule` for the sub-reports
+Model calls, tokens and cost; `usage context|ingest` for the sub-reports
 
 - `--since <value>`: 7d | 30d | 24h | YYYY-MM-DD | all
 - `--by <value>`: wolf | model | billing | source | use | day

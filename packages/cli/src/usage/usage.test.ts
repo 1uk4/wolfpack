@@ -9,7 +9,6 @@ import { collectUsage } from "./collect.js";
 import { ingestUsage, readState, statePath } from "./ingest.js";
 import { readLedger } from "./ledger.js";
 import { engineEventId, readEngineLog } from "./read-engine.js";
-import { usagePlist } from "../usage-schedule.js";
 import { catalogModel, priceEvent, priceLoggedEvent } from "./pricing.js";
 import { readDurableStore } from "./read-durable.js";
 import { findSessionFiles, readPiSessionFile } from "./read-pi.js";
@@ -310,14 +309,5 @@ describe("parseSince", () => {
   it("rejects anything else", () => {
     expect(() => parseSince("7w", now)).toThrow(/--since/);
     expect(() => parseSince("2026-02-31", now)).toThrow(/--since/);
-  });
-});
-
-describe("usage schedule plist", () => {
-  it("pins the installing node and puts it first on PATH", () => {
-    const plist = usagePlist("/opt/nvm/v22.23.3/bin/node", "/repo/packages/cli/dist/bin/wolfpack.js");
-    expect(plist).toContain("<string>/opt/nvm/v22.23.3/bin/node</string><string>/repo/packages/cli/dist/bin/wolfpack.js</string><string>usage</string><string>ingest</string>");
-    expect(plist).toContain("<key>PATH</key><string>/opt/nvm/v22.23.3/bin:");
-    expect(plist).toContain("<integer>3600</integer>");
   });
 });

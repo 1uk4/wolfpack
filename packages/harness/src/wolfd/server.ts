@@ -34,6 +34,8 @@ import {
   ThreadSettingsPatchSchema,
   KeepLocalBodySchema,
   PromoteBodySchema,
+  WolfFlushObservationsBodySchema,
+  WolfGraduationBusyBodySchema,
   CompactBodySchema,
   matchRoute,
   type ThreadSettings,
@@ -63,6 +65,7 @@ import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@
 import { readDenTopics, recordOwnerMessage } from "@wolfpack/memory";
 import { startPendingRetry } from "./pending-retry.js";
 import { readPool } from "../memory/consolidation.js";
+import { workHub } from "./work-hub.js";
 import { pooledKeys, fetchWorkItem, fetchWorkSources, isTopicId, isWorkId, memoryState, readBound, readMemoryNode, readMemoryObservations, readMemoryStatus, readMemoryTree, readMemoryTopic, readSessionTopics, setTopicKeepLocal, readWorkList, readWorkRecord, type MemoryReadConfig } from "./memory-read.js";
 import { bindConversation } from "./bind.js";
 import { prepareSocketPath } from "./socket.js";
@@ -85,6 +88,7 @@ import { GraduationJobs } from "./graduation-jobs.js";
 import { ActivityTap } from "./activity-tap.js";
 import type { ActivityPublisher } from "./activity-publisher.js";
 import { watchApprovals, type ApprovedRequest, type HubEventsTarget } from "./hub-approvals.js";
+import { flushWorkObservations } from "./hub-observations.js";
 import { GitInfo } from "./workspace-info.js";
 import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
@@ -806,16 +810,11 @@ export class WolfServer {
 
   /** Append a progress note to a work item through the Work API; false when it could not be written. */
   private async noteOnFeature(workId: string, note: string): Promise<boolean> {
-    const { endpoint, token } = this.opts.work ?? {};
-    if (!endpoint || !token) return false;
+    const hub = workHub(this.opts.work ?? {}, 3000, this.name);
+    if (!hub) return false;
     try {
-      const res = await fetch(`${endpoint.replace(/\/$/, "")}/work/${encodeURIComponent(workId)}`, {
-        method: "PATCH",
-        headers: { "X-API-Key": token, "content-type": "application/json" },
-        body: JSON.stringify({ note }),
-        signal: AbortSignal.timeout(3000),
-      });
-      return res.ok;
+      await hub.work.update({ path: { id: workId }, body: { note } });
+      return true;
     } catch {
       return false;
     }
@@ -1661,6 +1660,26 @@ export class WolfServer {
         const entry = readKbEntry(roots, params.id);
         if (!entry) throw new HttpError("not_found", `entry ${params.id}`);
         return this.json(res, 200, entry);
+      }
+      case "flushWorkObservations": {
+        // F7-8: workerd's observations.flush command lands here. Pushes this item's pooled tagged observations to the hub.
+        this.checkWolf(params.name);
+        const fb = WolfFlushObservationsBodySchema.safeParse(await readJson(req));
+        if (!fb.success) throw new HttpError("invalid_request", "body must be {workId}");
+        if (!this.opts.den || !this.opts.hubEvents) throw new HttpError("memory_unavailable", "this wolf has no den or hub to push observations to");
+        const pushed = await flushWorkObservations({ den: this.opts.den, workId: fb.data.workId, wolf: params.name, target: this.opts.hubEvents }).catch((e: unknown) => {
+          console.error(`[wolfd] observation flush failed: ${firstLine(e)}`);
+          throw new HttpError("memory_unavailable", "the hub did not take the observations");
+        });
+        return this.json(res, 200, pushed);
+      }
+      case "graduationBusy": {
+        // F7-9: workerd's graduation.busy command lands here. The hub refuses a graduation preview while the assignee's feature thread runs.
+        this.checkWolf(params.name);
+        const bb = WolfGraduationBusyBodySchema.safeParse(await readJson(req));
+        if (!bb.success) throw new HttpError("invalid_request", "body must be {workId}");
+        const reason = this.threadRunningReason(bb.data.workId);
+        return this.json(res, 200, { busy: reason !== undefined, ...(reason ? { reason } : {}) });
       }
       case "promoteMemory": {
         this.checkWolf(params.name);

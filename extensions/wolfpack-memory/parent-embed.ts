@@ -1,6 +1,6 @@
 /**
  * Where the updated parent-feature body goes after a task ships. With WORK_ENDPOINT set the KB tree belongs to the hub/the librarian (a worker's
- * KB_BASE is a read-only mirror), so the body is sent through the Work API (PATCH /work/:id {body}, packages/agent routes/work.ts).
+ * KB_BASE is a read-only mirror), so the body is sent through the Work API (PATCH /v1/work/:id {body}).
  * Without an endpoint (librarian, sandbox) the local write stays. An HTTP failure is logged, the user is notified, and the body is spilled to
  * $WOLF_DEN/work-spill/<parentId>-<ts>.md (outside KB_BASE) so it can be replayed; it never falls back to a write into the mirror.
  */
@@ -58,7 +58,7 @@ export async function writeParentBody(
     const msg =
       `Parent ${parent.id} summary NOT saved: Work API update failed (${error}); not writing into the KB mirror.` +
       (tokenMissing ? " WORK_TOKEN is missing." : "") +
-      (spillPath ? ` Body saved to ${spillPath}; replay with PATCH /work/${parent.id} {"body": <file contents>}.` : "");
+      (spillPath ? ` Body saved to ${spillPath}; replay with PATCH /v1/work/${parent.id} {"body": <file contents>}.` : "");
     log(`[work] ${msg}`);
     notify(msg, "error");
     return { status: "failed", spillPath, error };

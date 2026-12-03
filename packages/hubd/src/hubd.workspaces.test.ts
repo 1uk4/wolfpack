@@ -94,7 +94,7 @@ describe("workspace routes", () => {
     expect((await call("POST", "/v1/workspaces", { name: "ranger" })).status).toBe(409);
 
     const list = await json(await call("GET", "/v1/workspaces"));
-    expect(list).toMatchObject({ next: null, items: [{ id: "ranger", revision: 1 }] });
+    expect(list).toMatchObject({ next: null, items: [{ id: "ranger", name: "ranger", revision: 1 }] });
     expect((await json(await call("GET", "/v1/workspaces/ranger"))).shape.revision).toBe(1);
 
     expect(await json(await call("DELETE", "/v1/workspaces/ranger"))).toEqual({ deleted: "ranger" });

@@ -1,8 +1,7 @@
 /**
  * Where an outbox item is SENT. The stored item keeps its contract path (`/v1/work/:id`, `/v1/work/:id/record`, ...); this table
- * maps it to the route the hub serves TODAY with the right semantics (needs-you card on a stale If-Match, Idempotency-Key dedupe).
- * Flipping an op to the contract route later is a one-line edit here (docs/architecture/decisions/0032-outbox-sidecar-fields.md,
- * "hub follow-ups (F5/F7)"): delete the entry once the hub serves it on /v1 with the same semantics. F18 removes the legacy paths.
+ * maps it to what the hub wants on the wire. Work writes go to /v1/work as stored since F7-3 (docs/architecture/decisions/0066-hub-conflict-card-and-outbox-flip.md;
+ * before that they went to /v1/workapi, decision 0032).
  *
  * Contributions travel on the worker link and activity already posts to `/v1/activity`: both are sent as stored.
  */
@@ -23,7 +22,7 @@ interface RouteRule {
   to: (item: OutboxItem, id: string | undefined) => WireRequest;
 }
 
-/** A Record line as the hub's work proxy takes it: `at`, `src`, `kind`, `text`, `ids`. The contract body carries only `kind` and `text`; the rest is filled from the item. */
+/** A Record line as the hub takes it: `at`, `src`, `kind`, `text`, `ids`. The contract body carries only `kind` and `text`; the rest is filled from the item. */
 function recordLines(item: OutboxItem, workId: string): unknown {
   const lines = (item.body as { lines?: unknown } | null)?.lines;
   if (!Array.isArray(lines)) return lines;
@@ -34,20 +33,17 @@ function recordLines(item: OutboxItem, workId: string): unknown {
 }
 
 /**
- * The routing table. One row per (type, method, stored path).
- * Hub gaps this covers (0032): /v1/work/:id raises no needs-you card and does not dedupe by Idempotency-Key; POST /v1/work/:id/record
- * and batch PATCH /v1/work are 405; the legacy proxy raises the card on a stale replay and dedupes by key.
- * Not mapped (no legacy equivalent, sent as stored and refused by the hub today): DELETE /v1/work/:id, PUT and DELETE /v1/work/:id/hold,
- * batch PATCH /v1/work.
+ * The routing table. F7-3 flipped it: /v1/work now answers a stale replay with the conflict card, dedupes every write by Idempotency-Key and
+ * serves batch PATCH and the Record route, so create, PATCH, batch PATCH and DELETE are sent as stored (decision 0066). The one row left fills
+ * the Record lines the contract body leaves out. F18 removes the legacy paths.
+ * Not served yet (sent as stored, refused by the hub): PUT and DELETE /v1/work/:id/hold (F7-5).
  */
 export const OUTBOX_WIRE_ROUTES: readonly RouteRule[] = [
-  { type: "work", method: "POST", pattern: "/v1/work", to: (i) => ({ method: "POST", path: "/v1/workapi/work", body: i.body }) },
-  { type: "work", method: "PATCH", pattern: "/v1/work/:id", to: (i, id) => ({ method: "PATCH", path: `/v1/workapi/work/${id}`, body: i.body }) },
   {
     type: "record",
     method: "POST",
     pattern: "/v1/work/:id/record",
-    to: (i, id) => ({ method: "PATCH", path: `/v1/workapi/work/${id}`, body: { op: "recordAppend", lines: recordLines(i, id!) } }),
+    to: (i, id) => ({ method: "POST", path: i.path, body: { ...(i.body as object), lines: recordLines(i, id!) } }),
   },
 ];
 

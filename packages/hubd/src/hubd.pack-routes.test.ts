@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PackFile } from "@wolfpack/protocol";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
-import { appendWorkLedger, createWork, ensureInbox, loadWorkState } from "@wolfpack/kb/client";
+import { appendWorkLedger, createWork, loadWorkState } from "@wolfpack/kb/client";
 import { hubRoots, tokensFile } from "./layout.js";
 import { writePack } from "./pack-file.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
@@ -297,7 +297,6 @@ describe("retire", () => {
     tmp.push(dir);
     { const k = loadOrCreateSigningKey(dir); await writePack(dir, { ...basePack(), signing: { alg: "ed25519", publicKey: k.publicKeyPem, kid: k.kid } }, { expectRevision: 0 }); } // published already: see start()
     const roots = hubRoots(dir);
-    ensureInbox(roots, "demo", "owner");
     const a = createWork(roots, { kind: "feature", domain: "demo", title: "First", assignee: "alpha" });
     const b = createWork(roots, { kind: "feature", domain: "demo", title: "Second", assignee: "alpha" });
     seedAllTokens(dir);
@@ -351,27 +350,6 @@ describe("retire", () => {
     const ok = await call("POST", "/v1/wolves/alpha/retire", { reassignTo: "ranger" }, { "If-Match": tag });
     expect(ok.status).toBe(200);
     for (const id of ids) expect(loadWorkState(roots).get(id as never)?.assignee).toBe("ranger");
-  });
-
-  it("releases a claim-only item and a claim on a finished item, so DELETE is not wedged afterwards", async () => {
-    const { roots, call, etag } = await withItems();
-    const claimOnly = createWork(roots, { kind: "feature", domain: "demo", title: "Held", assignee: "owner" });
-    const finished = createWork(roots, { kind: "feature", domain: "demo", title: "Done", assignee: "alpha" });
-    const at = "2026-10-09 11:00";
-    appendWorkLedger(roots, [
-      { type: "work.bound", id: claimOnly.id, at, wolf: "alpha" },
-      { type: "work.staged", id: finished.id, at, to: "shipped" },
-      { type: "work.bound", id: finished.id, at, wolf: "alpha" },
-    ] as never);
-    const r = await call("POST", "/v1/wolves/alpha/retire", undefined, { "If-Match": await etag() });
-    expect(r.status).toBe(200);
-    expect((await json(r)).released.sort()).toEqual([claimOnly.id, finished.id].sort());
-    const state = loadWorkState(roots);
-    expect(state.get(claimOnly.id as never)?.boundBy).toBeFalsy();
-    expect(state.get(finished.id as never)?.boundBy).toBeFalsy();
-    expect(state.get(finished.id as never)?.assignee).toBe("alpha"); // a finished item keeps its history
-    const del = await call("DELETE", "/v1/wolves/alpha", undefined, { "If-Match": r.headers.get("etag")! });
-    expect(del.status).toBe(200);
   });
 
   it("an empty chunked body reads as {} (default reassignee owner)", async () => {

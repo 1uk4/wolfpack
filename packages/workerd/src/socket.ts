@@ -17,6 +17,32 @@ export function probeSocket(path: string, timeoutMs = 1000): Promise<boolean> {
   });
 }
 
+/** POST a JSON body to <path> on an upstream (TCP or unix) and parse the JSON answer. A status of 400 or more rejects with the status in the message. */
+export function postJson(upstream: string, path: string, body: unknown, timeoutMs: number): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const sock = socketOf(upstream);
+    const target = sock ? { socketPath: sock } : { hostname: new URL(upstream).hostname, port: new URL(upstream).port };
+    const payload = JSON.stringify(body);
+    const req = request({ ...target, path, method: "POST", timeout: timeoutMs, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) } }, (res) => {
+      let buf = "";
+      res.setEncoding("utf8");
+      res.on("data", (d) => (buf += d));
+      res.on("end", () => {
+        if ((res.statusCode ?? 500) >= 400) return reject(new Error(`wolfd answered ${res.statusCode}`));
+        try {
+          resolve(JSON.parse(buf));
+        } catch (e) {
+          reject(e);
+        }
+      });
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
+
 /** GET <path> on an upstream (TCP or unix) and parse the JSON body. */
 export function getJson(upstream: string, path: string, timeoutMs: number): Promise<unknown> {
   return new Promise((resolve, reject) => {

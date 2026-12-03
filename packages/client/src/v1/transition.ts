@@ -148,25 +148,39 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // work. Legacy GET /v1/work needs `domain` (v1 `workspace`) and has no stage/assignee/partOf filter or paging: those apply to the answer.
   "GET /v1/work": (a) => {
     const q = a.query ?? {};
-    if (typeof q.workspace !== "string") return { invalid: "work.list needs `workspace` against today's hub (it lists one domain at a time)" };
-    const keep = (i: unknown): boolean => (["stage", "assignee", "partOf"] as const).every((k) => q[k] === undefined || rec(i)[k] === q[k]);
-    return { call: { method: "GET", path: "/v1/work", query: { domain: q.workspace }, response: (d) => page(pick(d, "items").filter(keep)) } };
+    if (typeof q.workspace !== "string" && q.ids === undefined && q.partOf === undefined) return { invalid: "work.list needs `workspace`, `ids` or `partOf` against today's hub" };
+    // The hub applies the filters; it has no paging, so `limit` and `cursor` (an offset) slice its answer here.
+    const hubQuery: Record<string, unknown> = {};
+    for (const [from, to] of [["workspace", "domain"], ["stage", "stage"], ["assignee", "assignee"], ["partOf", "partOf"], ["fields", "fields"], ["archived", "archived"], ["ids", "ids"]] as const) if (q[from] !== undefined) hubQuery[to] = q[from];
+    const limit = q.limit === undefined ? undefined : Number(q.limit);
+    const start = typeof q.cursor === "string" && /^\d+$/.test(q.cursor) ? Number(q.cursor) : 0;
+    return { call: { method: "GET", path: "/v1/work", query: hubQuery, response: (d) => {
+      const items = pick(d, "items");
+      if (limit === undefined) return page(items);
+      return { items: items.slice(start, start + limit), next: start + limit < items.length ? String(start + limit) : null };
+    } } };
   },
   // Legacy answers 201 `{id, item}`, takes one item per call (no array form).
   "POST /v1/work": (a) => Array.isArray(a.body)
     ? { invalid: "work.create takes one item against today's hub (no array form)" }
     : same("POST", "/v1/work", { response: (d) => ({ item: rec(d).item }) })(a),
-  "PATCH /v1/work": unavailable("F7"),
-  "GET /v1/work/:id": unavailable("F7"),
+  "PATCH /v1/work": "direct", // F7-2: the batch is on the hub
+  "GET /v1/work/:id": "direct",
   "PATCH /v1/work/:id": "direct",
   "DELETE /v1/work/:id": "direct",
   "GET /v1/work/:id/record": same("GET", "/v1/work/:id/record"),
-  "POST /v1/work/:id/record": unavailable("F7"),
-  "PUT /v1/work/:id/hold": unavailable("F7"),
-  "DELETE /v1/work/:id/hold": unavailable("F7"),
-  "POST /v1/work/:id/graduation": unavailable("F7"),
-  "GET /v1/work/:id/graduation": unavailable("F7"),
-  "POST /v1/work/:id/graduation/confirm": unavailable("F7"),
+  "POST /v1/work/:id/record": "direct",
+  "GET /v1/work/:id/observations": "direct",
+  "POST /v1/work/:id/observations": same("POST", "/v1/work/:id/observations", { query: true }),
+  "POST /v1/work/:id/observations/flush": "direct",
+  "PUT /v1/work/:id/hold": "direct",
+  "DELETE /v1/work/:id/hold": "direct",
+  // F7-9: the graduation job is on the hub
+  "POST /v1/work/:id/graduation": "direct",
+  "GET /v1/work/:id/graduation": "direct",
+  "POST /v1/work/:id/graduation/preview": "direct",
+  "GET /v1/work/:id/graduation/observations": "direct",
+  "POST /v1/work/:id/graduation/confirm": "direct",
   "GET /v1/work/requests": same("GET", "/v1/work/requests"),
   "POST /v1/work/requests/:rid/approve": "direct",
   "POST /v1/work/requests/:rid/reject": same("POST", "/v1/work/requests/:rid/reject", { body: false }),

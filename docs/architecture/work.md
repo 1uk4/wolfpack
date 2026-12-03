@@ -64,3 +64,7 @@ The engine no longer defines or exports kinds or stages. kb lists the stages it 
 - `WorkItem` and `WorkEvent` exist twice: kb's zod schemas (with kb's branded ids) are the validating source, and `@wolfpack/work` has plain interfaces. Moving the schemas would pull kb types into `@wolfpack/work`; F7 settles one definition.
 - Kind roles (`DEFAULT_KIND_ROLES`) are exported but not yet read: `BINDABLE_KINDS` in kb is still a kind list. F6 replaces kind checks with role checks.
 - Graduation archives through a stage operation today: `sendAndArchive` (the shared graduate action) and `approve` (the queued path) in `packages/hubd/src/work-approvals.ts` apply `{ op: "stage", to: "archived" }`, and the guards in `create` (including its direct path), `approve` and `archiveOrder` read `item.stage === "archived"` rather than the flag.
+
+## Events
+
+The hub emits typed v1 work.* and request.* events (payloads: decision 0069, packages/protocol/src/v1/events.ts). A local work copy (F12) can subscribe instead of polling; work.created and work.updated carry the item revision.

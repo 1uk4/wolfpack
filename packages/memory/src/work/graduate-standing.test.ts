@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import type { WorkItem } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
-import { confirmGraduation, deliveredFor, FEATURE_ENTRY_CAP, isStanding, previewGraduation, renderFeatureEntry, type GraduationClient } from "./graduate.js";
+import { confirmGraduation, deliveredFor, FEATURE_ENTRY_CAP, isStanding, previewGraduation, renderFeatureEntry, type DirectGraduationClient } from "./graduate.js";
 import { scanSecrets } from "./secrets.js";
 
 let n = 0;
@@ -31,7 +31,7 @@ const DOC = [
 
 function fakeClient(items: WorkItem[], bodies: Record<string, string>) {
   const calls: string[] = [];
-  const client: GraduationClient = {
+  const client: DirectGraduationClient = {
     query: async () => items,
     getWithBody: async (id) => ({ item: items.find((i) => i.id === id)!, body: bodies[id] ?? null }),
     graduate: async (id) => { calls.push(`graduate ${id}`); return items.find((i) => i.id === id)!; },

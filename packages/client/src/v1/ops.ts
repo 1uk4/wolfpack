@@ -7,15 +7,16 @@
  */
 import type {
   AnswerCardRequestSchema, BatchPatchRequestSchema, CompactAckSchema, CompactBodySchema, CreateThreadBodyVariantsSchema, DeviceSchema,
-  CreateWorkRequestSchema, DeleteWorkResponseSchema, GraduationConfirmBodySchema, GraduationPreviewSchema, GraduationStatusSchema,
+  CreateWorkRequestSchema, DeleteWorkResponseSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   ListPromptsResponseSchema, MachineKeyAckBodySchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PageOf, PairRequestSchema,
-  PairResponseSchema, PatchWorkOpSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
+  PairResponseSchema, SinglePatchWorkOpSchema, RecordAppendBodySchema, RecordAppendResponseSchema, BatchPatchResponseSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
   RestartResponseSchema, RetireWolfResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
   ConsolidateResponseSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
   MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
+  FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
   AbortResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
 import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackList, PackPatchBody, PackPutBody, PackRev, UpdatesView, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody } from "./wire.js";
@@ -80,17 +81,24 @@ export const ops = {
     putShape: op<{ path: Id; body: WorkspaceShapePutBody }, I<typeof WorkspaceShapePutResponseSchema>>("PUT", "/v1/workspaces/:id/shape"),
   },
   work: {
-    list: op<{ query?: PQ & { workspace?: string; stage?: string; assignee?: string; partOf?: string } } | void, Page<I<typeof WorkListItemSchema>>>("GET", "/v1/work"),
+    list: op<{ query?: PQ & { workspace?: string; stage?: string; assignee?: string; partOf?: string; fields?: "summary"; archived?: "0" | "1"; ids?: string } } | void, Page<I<typeof WorkListItemSchema>>>("GET", "/v1/work"),
     create: op<{ body: I<typeof CreateWorkRequestSchema> | I<typeof CreateWorkRequestSchema>[] }, I<typeof WorkItemResponseSchema>>("POST", "/v1/work"),
-    patchBatch: op<{ body: I<typeof BatchPatchRequestSchema> }, { items: I<typeof WorkWriteItemSchema>[] }>("PATCH", "/v1/work"),
+    patchBatch: op<{ body: I<typeof BatchPatchRequestSchema> }, I<typeof BatchPatchResponseSchema>>("PATCH", "/v1/work"),
     get: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("GET", "/v1/work/:id"),
-    update: op<{ path: Id; body: I<typeof PatchWorkOpSchema> }, I<typeof WorkItemResponseSchema>>("PATCH", "/v1/work/:id"),
+    update: op<{ path: Id; body: I<typeof SinglePatchWorkOpSchema> }, I<typeof WorkItemResponseSchema>>("PATCH", "/v1/work/:id"),
     delete: op<{ path: Id }, I<typeof DeleteWorkResponseSchema>>("DELETE", "/v1/work/:id"),
     getRecord: op<{ path: Id; query?: PQ }, I<typeof WorkRecordResponseSchema>>("GET", "/v1/work/:id/record"),
-    appendRecord: op<{ path: Id; body: AppendRecordBody }, Ok>("POST", "/v1/work/:id/record"),
+    appendRecord: op<{ path: Id; body: I<typeof RecordAppendBodySchema> }, I<typeof RecordAppendResponseSchema>>("POST", "/v1/work/:id/record"),
+    observations: op<{ path: Id }, I<typeof WorkObservationsResponseSchema>>("GET", "/v1/work/:id/observations"),
+    postObservations: op<{ path: Id; query?: { wolf?: string }; body: I<typeof PostWorkObservationsBodySchema> }, I<typeof PostWorkObservationsResponseSchema>>("POST", "/v1/work/:id/observations"),
+    flushObservations: op<{ path: Id }, I<typeof FlushWorkObservationsResponseSchema>>("POST", "/v1/work/:id/observations/flush"),
     hold: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("PUT", "/v1/work/:id/hold"),
     unhold: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("DELETE", "/v1/work/:id/hold"),
-    graduate: op<{ path: Id }, I<typeof GraduationPreviewSchema>>("POST", "/v1/work/:id/graduation"),
+    /** Owner only: graduate now with the stored preview (F7-9). */
+    graduate: op<{ path: Id }, I<typeof GraduationStatusSchema>>("POST", "/v1/work/:id/graduation"),
+    /** Start the graduation job: 202 with the job id; poll `graduationStatus`. */
+    previewGraduation: op<{ path: Id; body?: I<typeof GraduationPreviewBodySchema> }, I<typeof GraduationStartSchema>>("POST", "/v1/work/:id/graduation/preview"),
+    graduationObservations: op<{ path: Id }, I<typeof GraduationObservationsSchema>>("GET", "/v1/work/:id/graduation/observations"),
     graduationStatus: op<{ path: Id }, I<typeof GraduationStatusSchema>>("GET", "/v1/work/:id/graduation"),
     confirmGraduation: op<{ path: Id; body: I<typeof GraduationConfirmBodySchema> }, I<typeof GraduationStatusSchema>>("POST", "/v1/work/:id/graduation/confirm"),
     listRequests: op<{ query?: PQ } | void, I<typeof ApprovalListResponseSchema>>("GET", "/v1/work/requests"),

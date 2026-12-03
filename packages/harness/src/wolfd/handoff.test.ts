@@ -94,7 +94,7 @@ describe("handoff to a feature thread", () => {
     let body = "# Plan\nautoship: tasks\n";
     const work = createServer((_req, res) => {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ item: { id: FEATURE, title: "F", kind: "feature", domain: "wolfpack" }, body }));
+      res.end(JSON.stringify({ item: { id: FEATURE, title: "F", kind: "feature", stage: "plan", dependsOn: [], domain: "wolfpack" }, body }));
     });
     await new Promise<void>((r) => work.listen(0, "127.0.0.1", r));
     try {
@@ -119,11 +119,11 @@ describe("handoff to a feature thread", () => {
     let failing = false;
     const serve = async () => {
       const bodies: Record<string, { item: Record<string, unknown>; body: string }> = {
-        [FEATURE]: { item: { id: FEATURE, title: "F", kind: "feature", domain: "wolfpack", partOf: INIT }, body: "# Plan\nno directive" },
-        [INIT]: { item: { id: INIT, title: "I", kind: "initiative", domain: "wolfpack" }, body: "branch-base: rel" },
+        [FEATURE]: { item: { id: FEATURE, title: "F", kind: "feature", stage: "plan", dependsOn: [], domain: "wolfpack", partOf: INIT }, body: "# Plan\nno directive" },
+        [INIT]: { item: { id: INIT, title: "I", kind: "initiative", stage: "plan", dependsOn: [], domain: "wolfpack" }, body: "branch-base: rel" },
       };
       const work = createServer((req, res) => {
-        const id = decodeURIComponent((req.url ?? "").replace(/^\/work\//, ""));
+        const id = decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""));
         if (failing) return void res.writeHead(500).end("boom");
         const found = bodies[id];
         if (!found) return void res.writeHead(404).end();

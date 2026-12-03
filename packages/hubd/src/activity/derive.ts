@@ -173,7 +173,8 @@ export function createActivityDeriver(o: ActivityDeriverOptions) {
       try {
         const ctx = als.getStore();
         if (!ctx || batch.actor.kind === "system") return;
-        const actor = actorOf(batch.actor.kind === "operator" ? "owner" : "wolf", batch.actor.id, ctx);
+        // A worker request acts as the wolf its token resolves to (set by setWorker); the ledger actor of a /v1/work write is the host token.
+        const actor = actorOf(batch.actor.kind === "operator" ? "owner" : "wolf", ctx.worker && ctx.wolf ? ctx.wolf : batch.actor.id, ctx);
         if (!actor) return;
         const seen = new Set<string>();
         let derived = 0;

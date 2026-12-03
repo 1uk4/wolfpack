@@ -9,6 +9,7 @@ import { createTokenStore, PAIRING_TTL_MS, tryBreakStaleLock } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { loadOrCreateSigningKey, signingKeyFile } from "./signing-key.js";
 import { signToken } from "./signed-token.js";
+import { mintOperatorToken, registerWolfOnHost } from "./testing/tokens.js";
 
 let dir = "";
 let clock = Date.now();
@@ -279,6 +280,8 @@ describe("hubd token auth", () => {
 
   it("a worker token's tokenId and hostId land on the ledger event", async () => {
     const w = await mint("worker", { hostId: "my-hub" });
+    // A worker token acts only as a registered wolf with a write role: howler (the fixture's assignee) lives on my-hub.
+    await registerWolfOnHost(hub, bearer(mintOperatorToken(dir)), "howler", "my-hub");
     expect((await createWork(bearer(w.token))).status).toBe(201);
     expect(lastLedgerEvent()).toMatchObject({ tokenId: w.tokenId, hostId: "my-hub", by: "my-hub" });
   });

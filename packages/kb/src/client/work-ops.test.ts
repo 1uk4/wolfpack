@@ -7,14 +7,12 @@ import {
   createWork,
   stageWork,
   assignWork,
-  noteWork,
   linkWork,
   setCriteria,
   retitleWork,
   deleteWork,
   queryWork,
   getWorkTree,
-  ensureInbox,
   moveWork,
   unlinkWork,
   graduateWork,
@@ -102,12 +100,10 @@ describe("work-ops", () => {
     expect(result.item.stage).toBe("plan");
     expect(result.item.assignee).toBe("owner");
 
-    // A parentless task is filed in the domain's Inbox (created on first use).
-    const events = readWorkLedger(roots);
-    expect(events.map((e) => e.type)).toEqual(["work.created", "work.created"]);
-    const inbox = loadWorkState(roots).get(result.item.partOf!)!;
-    expect(inbox).toMatchObject({ kind: "feature", title: "Inbox", container: true, domain: "acme" });
-    expect(loadWorkState(roots).size).toBe(2);
+    // A parentless task stays at the top level: no Inbox container is created.
+    expect(readWorkLedger(roots).map((e) => e.type)).toEqual(["work.created"]);
+    expect(result.item.partOf).toBeNull();
+    expect(loadWorkState(roots).size).toBe(1);
   });
 
   it("createWork treats a blank partOf as a root item", () => {
@@ -134,13 +130,7 @@ describe("work-ops", () => {
       createWork(roots, { kind: "task", domain: "wolfpack", title: "", assignee: "owner" })
     ).toThrow(/title/);
 
-    expect(readWorkLedger(roots)).toHaveLength(2); // Inbox + "ok"
-  });
-
-  it("noteWork rejects empty text without touching the ledger", () => {
-    const { id } = createWork(roots, { kind: "task", domain: "wolfpack", title: "t", assignee: "owner" });
-    expect(() => noteWork(roots, id, "")).toThrow(/Invalid work\.noted event/);
-    expect(readWorkLedger(roots)).toHaveLength(2); // Inbox + "t"
+    expect(readWorkLedger(roots)).toHaveLength(1); // only "ok"
   });
 
   it("stageWork advances the stage", () => {
@@ -208,20 +198,6 @@ describe("work-ops", () => {
 
     const { item } = assignWork(roots, id, "alpha");
     expect(item.assignee).toBe("alpha");
-  });
-
-  it("noteWork appends to the log", () => {
-    const { id } = createWork(roots, {
-      kind: "task",
-      domain: "acme",
-      title: "test",
-      assignee: "owner",
-    });
-
-    noteWork(roots, id, "started working on it");
-    const { item } = noteWork(roots, id, "halfway done");
-    expect(item.log).toHaveLength(2);
-    expect(item.log[1].text).toBe("halfway done");
   });
 
   it("linkWork refuses links to KB entries", () => {
@@ -372,21 +348,28 @@ describe("work-ops", () => {
     });
   });
 
+  it("regenerates the .md frontmatter from the ledger; a hand-edited file is never read back as input", () => {
+    const { id, item } = createWork(roots, { kind: "task", domain: "acme", title: "alpha", assignee: "owner" });
+    const file = resolveWorkItem(roots, "acme", id)!.filePath;
+    writeFileSync(file, readFileSync(file, "utf-8").replace('title: "alpha"', 'title: "tampered"').replace("stage: plan", "stage: shipped").replace("assignee: owner", "assignee: mallory"));
+    expect(loadWorkState(roots).get(id)).toMatchObject({ title: "alpha", stage: item.stage, assignee: "owner" });
+    assignWork(roots, id, "alpha");
+    const text = readFileSync(file, "utf-8");
+    expect(text).toContain('title: "alpha"');
+    expect(text).toContain(`stage: ${item.stage}`);
+    expect(text).toContain("assignee: alpha");
+    expect(text).not.toContain("tampered");
+  });
+
   describe("inbox", () => {
-    it("is one container per domain, created on first use", () => {
-      const a = createWork(roots, { kind: "task", domain: "wolfpack", title: "a", assignee: "owner" }).item;
-      const b = createWork(roots, { kind: "spike", domain: "wolfpack", title: "b", assignee: "owner" }).item;
-      const c = createWork(roots, { kind: "issue", domain: "personal", title: "c", assignee: "owner" }).item;
-
-      expect(a.partOf).toBe(b.partOf);
-      expect(c.partOf).not.toBe(a.partOf);
-      expect(ensureInbox(roots, "wolfpack", "owner").id).toBe(a.partOf);
-      expect([...loadWorkState(roots).values()].filter((i) => i.container)).toHaveLength(2);
-    });
-
-    it("never ships", () => {
-      const inbox = ensureInbox(roots, "wolfpack", "owner");
-      expect(() => stageWork(roots, inbox.id, "shipped")).toThrow(/never ships/);
+    it("is the null-parent items: no container is ever created", () => {
+      const items = [
+        createWork(roots, { kind: "task", domain: "wolfpack", title: "a", assignee: "owner" }).item,
+        createWork(roots, { kind: "spike", domain: "wolfpack", title: "b", assignee: "owner" }).item,
+        createWork(roots, { kind: "issue", domain: "personal", title: "c", assignee: "owner" }).item,
+      ];
+      expect(items.map((i) => i.partOf)).toEqual([null, null, null]);
+      expect(loadWorkState(roots).size).toBe(3);
     });
   });
 
@@ -417,7 +400,7 @@ describe("work-ops", () => {
       const feat = mk("feature", "Floating bar");
       graduateWork(roots, feat.id);
       const make = () => createWork(roots, { kind: "task", domain: "wolfpack", title: "late", assignee: "owner", partOf: feat.id });
-      expect(make).toThrow(/has graduated \(\d{4}-\d{2}-\d{2}\); file this under an open feature or the Inbox/);
+      expect(make).toThrow(/has graduated \(\d{4}-\d{2}-\d{2}\); file this under an open feature or at the top level/);
       expect(make).toThrow(feat.id);
       try { make(); } catch (e) { expect((e as { code?: string }).code).toBe("parent_closed"); }
     });
@@ -435,13 +418,11 @@ describe("work-ops", () => {
       expect(() => moveWork(roots, task.id, feat.id)).toThrow(/has graduated/);
     });
 
-    it("still allows an open parent, the Inbox, and un-parenting", () => {
+    it("still allows an open parent and un-parenting", () => {
       const feat = mk("feature", "Open");
       const t = createWork(roots, { kind: "task", domain: "wolfpack", title: "a", assignee: "owner", partOf: feat.id }).item;
       expect(t.partOf).toBe(feat.id);
-      const inbox = mk("task", "b").partOf!;
-      expect(moveWork(roots, t.id, inbox).item.partOf).toBe(inbox);
-      expect(createWork(roots, { kind: "task", domain: "wolfpack", title: "c", assignee: "owner", partOf: inbox }).item.partOf).toBe(inbox);
+      expect(moveWork(roots, t.id, null).item.partOf).toBeNull();
       const spike = createWork(roots, { kind: "feature", domain: "wolfpack", title: "g", assignee: "owner" }).item;
       expect(moveWork(roots, spike.id, null).item.partOf).toBeNull();
     });
@@ -461,14 +442,14 @@ describe("work-ops", () => {
       expect(moveWork(roots, task.id, feat.id).event).toBeNull(); // already there
     });
 
-    it("validates the target and refuses to move the Inbox", () => {
+    it("validates the target", () => {
       const init = createWork(roots, { kind: "initiative", domain: "wolfpack", title: "i", assignee: "owner" }).item;
       const task = createWork(roots, { kind: "task", domain: "wolfpack", title: "t", assignee: "owner" }).item;
       const before = readWorkLedger(roots).length;
 
-      expect(() => moveWork(roots, task.id, null)).toThrow(/needs a feature/);
-      expect(() => moveWork(roots, task.partOf!, init.id)).toThrow(/cannot be moved/);
+      expect(() => moveWork(roots, task.id, "work-wolfpack-Nope000")).toThrow(/not found/);
       expect(readWorkLedger(roots)).toHaveLength(before);
+      void init;
     });
 
     it("moves a feature under an initiative and back to standalone", () => {
@@ -539,9 +520,9 @@ describe("work-ops", () => {
       return t;
     };
     const stageOf = (id: string) => loadWorkState(roots).get(id as never)!.stage;
-    const autoEvents = (id: string) => readWorkLedger(roots).filter((e) => e.id === id && e.type === "work.noted" && (e as { text: string }).text.startsWith("auto:"));
+    const stagedEvents = (id: string) => readWorkLedger(roots).filter((e) => e.id === id && e.type === "work.staged");
 
-    it("the last task shipping moves the feature to shipped, with staged + noted events", () => {
+    it("the last task shipping moves the feature to shipped with one staged event and no noted event", () => {
       const f = feat();
       const a = task(f.id), b = task(f.id);
       stageWork(roots, a.id, "shipped");
@@ -549,11 +530,11 @@ describe("work-ops", () => {
       stageWork(roots, b.id, "live");
       expect(stageOf(f.id)).toBe("shipped");
       const evs = readWorkLedger(roots).filter((e) => e.id === f.id);
-      expect(evs.at(-2)).toMatchObject({ type: "work.staged", to: "shipped" });
-      expect(evs.at(-1)).toMatchObject({ type: "work.noted", text: "auto: all tasks shipped" });
+      expect(evs.at(-1)).toMatchObject({ type: "work.staged", to: "shipped" });
+      expect(evs.some((e) => e.type === "work.noted")).toBe(false);
       // shipping again / another no-op call adds nothing
       stageWork(roots, b.id, "live");
-      expect(autoEvents(f.id)).toHaveLength(1);
+      expect(stagedEvents(f.id).filter((e) => (e as { to: string }).to === "shipped")).toHaveLength(1);
     });
 
     it("archiving counts as done; a feature at plan still ships when its tasks do", () => {
@@ -569,22 +550,17 @@ describe("work-ops", () => {
       expect(stageOf(f.id)).toBe("shipped");
       stageWork(roots, a.id, "in_build");
       expect(stageOf(f.id)).toBe("in_build");
-      expect(readWorkLedger(roots).filter((e) => e.id === f.id).at(-1)).toMatchObject({ type: "work.noted", text: "auto: task reopened" });
+      expect(readWorkLedger(roots).filter((e) => e.id === f.id).at(-1)).toMatchObject({ type: "work.staged", to: "in_build" });
       stageWork(roots, a.id, "shipped");
       expect(stageOf(f.id)).toBe("shipped");
       task(f.id);
       expect(stageOf(f.id)).toBe("in_build");
-      expect(autoEvents(f.id).map((e) => (e as { text: string }).text)).toEqual([
-        "auto: all tasks shipped", "auto: task reopened", "auto: all tasks shipped", "auto: task reopened",
-      ]);
+      expect(stagedEvents(f.id).map((e) => (e as { to: string }).to).slice(-4)).toEqual(["shipped", "in_build", "shipped", "in_build"]);
     });
 
-    it("leaves no-task, standing, container, graduated and archived features alone", () => {
+    it("leaves no-task, standing, graduated and archived features alone", () => {
       const empty = feat();
       expect(stageOf(empty.id)).toBe("in_build");
-      const inbox = ensureInbox(roots, "wolfpack", "owner");
-      task(inbox.id, "shipped");
-      expect(stageOf(inbox.id)).toBe("in_build");
       const arch = feat();
       const t = task(arch.id);
       archiveWork(roots, arch.id);

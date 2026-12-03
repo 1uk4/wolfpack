@@ -14,7 +14,7 @@ const slowHub = (ms: number) =>
 describe("WorkClient timeout", () => {
   it("a slow hub answer aborts under the default limit and succeeds under a longer one", async () => {
     slowHub(3500);
-    await expect(new WorkClient("http://hub/v1/workapi", "tok").query({})).rejects.toThrow();
-    await expect(new WorkClient("http://hub/v1/workapi", "tok").withTimeout(60_000).query({})).resolves.toEqual([]);
+    await expect(new WorkClient("http://hub", "tok").query({})).rejects.toThrow();
+    await expect(new WorkClient("http://hub", "tok").withTimeout(60_000).query({})).resolves.toEqual([]);
   }, 15_000);
 });

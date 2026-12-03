@@ -19,7 +19,7 @@ import {
   prepareGraduation,
   readyToGraduate,
   renderGraduationPreview,
-  type GraduationClient,
+  type DirectGraduationClient,
 } from "./graduate.js";
 import { finalFeaturePass } from "./final-pass.js";
 import { InMemoryWorkRecordStore } from "../work-record.js";
@@ -71,7 +71,7 @@ describe("buildGraduationInput", () => {
     const r = buildGraduationInput({ item: f, all, body });
     expect(r.totals).toEqual([{ key: "Sessions", value: "2" }, { key: "Sets", value: "44" }, { key: "Volume", value: "34,843 lb" }]);
     expect(r.text).toContain("- Volume: 34,843 lb");
-    const inbox = w("feature", "Inbox", null, { container: true });
+    const inbox = w("feature", "Inbox", null, {});
     const stray = w("task", "Fix typo", inbox.id);
     const s = buildGraduationInput({ item: stray, all: [inbox, stray], body: "# T\n\nx\n\n" + RECORD });
     expect(s.initiative).toBeUndefined();
@@ -80,7 +80,7 @@ describe("buildGraduationInput", () => {
   });
 
   it("an initiative's own input lists its delivered features with their entries and says THIS ITEM", () => {
-    const g = { ...f, graduated: "2026-10-05", log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }] } as WorkItem;
+    const g = { ...f, graduated: "2026-10-05", log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }] } as unknown as WorkItem;
     const r = buildGraduationInput({ item: init, all: [init, earlier, g], body: "# Dockerize\n\n## Plan\n\nContainerise.\n" });
     expect(r.text).toContain("INITIATIVE (THIS ITEM: write ONLY the initiative contribution) (COMPLETE): Dockerize");
     expect(r.text).toContain("- Base image");
@@ -92,7 +92,7 @@ describe("buildGraduationInput", () => {
 
 function fakeClient(items: WorkItem[], bodies: Record<string, string>) {
   const calls: string[] = [];
-  const client: GraduationClient = {
+  const client: DirectGraduationClient = {
     query: async () => items,
     getWithBody: async (id) => ({ item: items.find((i) => i.id === id)!, body: bodies[id] ?? null }),
     graduate: async (id) => { calls.push(`graduate ${id}`); const it = items.find((i) => i.id === id)!; (it as any).graduated = "2026-10-22"; return it; },
@@ -366,11 +366,10 @@ describe("graduation: preview then confirm", () => {
     expect(stillNone.warnings).toContain("no initiative entry was produced");
   });
 
-  it("an Inbox task graduates alone: no initiative contribution", async () => {
-    const inboxItem = w("feature", "Inbox", null, { container: true });
-    const stray = w("task", "Fix the typo", inboxItem.id, { successCriteria: "typo fixed" });
-    const { client } = fakeClient([inboxItem, stray], { [stray.id]: "# Fix the typo\n\nplan\n\n" + RECORD });
-    expect(readyToGraduate(stray, [inboxItem, stray])).toBe(true);
+  it("an Inbox task (no parent) graduates alone: no initiative contribution", async () => {
+    const stray = w("task", "Fix the typo", null, { successCriteria: "typo fixed" });
+    const { client } = fakeClient([stray], { [stray.id]: "# Fix the typo\n\nplan\n\n" + RECORD });
+    expect(readyToGraduate(stray, [stray])).toBe(true);
     const single = { contributions: [answer(stray.id as string).contributions[0]] };
     const { engine, call } = engineOf(single);
     const p = await previewGraduation({ client, engine, id: stray.id as string, today: "2026-10-22" });
@@ -404,7 +403,7 @@ describe("graduation: preview then confirm", () => {
   });
 
   it("the initiative's contribution gets a Delivered list built in code from the link-back notes", async () => {
-    const g = { ...f, id: "work-wp-GGGGGGG", title: "Base image", graduated: "2026-10-05", archived: true, log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }, { at: "x", text: "KB: updated kb-wp-DDDDDDD" }] } as WorkItem;
+    const g = { ...f, id: "work-wp-GGGGGGG", title: "Base image", graduated: "2026-10-05", archived: true, log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }, { at: "x", text: "KB: updated kb-wp-DDDDDDD" }] } as unknown as WorkItem;
     const { client } = fakeClient([init, g, f, t1, t2], { [f.id]: PLAN + RECORD });
     const p = await previewGraduation({ client, engine: engineOf(answer(f.id)).engine, id: f.id as string, today: "2026-10-22" });
     const ini = p.contributions.find((c) => c.initiative)!;
@@ -416,7 +415,7 @@ describe("graduation: preview then confirm", () => {
   });
 
   it("a model-written Delivered section is merged, not duplicated", async () => {
-    const g = { ...f, id: "work-wp-GGGGGGG", title: "Base image", graduated: "2026-10-05", archived: true, log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }] } as WorkItem;
+    const g = { ...f, id: "work-wp-GGGGGGG", title: "Base image", graduated: "2026-10-05", archived: true, log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }] } as unknown as WorkItem;
     const own = { contributions: [{ slug: "initiative", initiative: true, title: "Dockerize", summary: "Containers.", body: "## Scope\n\nContainers.\n\n## Delivered\n\n- Base image: [[kb-wp-EEEEEEE]]\n\n## History\n\n- 2026-10-22: done" }] };
     const { client } = fakeClient([init, g], { [init.id]: "# Dockerize\n\n## Plan\n\nContainerise.\n" });
     const p = await previewGraduation({ client, engine: engineOf(own).engine, id: init.id as string, today: "2026-10-22" });
@@ -530,7 +529,7 @@ describe("Delivered follows retired entries (the Ss47OBh case)", () => {
   });
   it("with the mirror, the retired id is replaced by its survivor and nothing is duplicated", () => {
     expect(deliveredFor(init, ss47, [init, ss47], roots)[0].links).toEqual(["kb-wp-340zBGW", "kb-wp-bWGgKqJ"]);
-    const withFix = { ...ss47, log: [...ss47.log, { at: "z", text: "KB: updated kb-wp-340zBGW" }] } as WorkItem;
+    const withFix = { ...ss47, log: [...((ss47 as any).log as unknown[]), { at: "z", text: "KB: updated kb-wp-340zBGW" }] } as WorkItem;
     expect(linksOf(withFix, roots)).toEqual(["kb-wp-bWGgKqJ", "kb-wp-340zBGW"]);
   });
   it("the graduation input offers distill the live entries only", () => {

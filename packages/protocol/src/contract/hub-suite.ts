@@ -133,7 +133,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       });
 
       it("PATCH stage / note / title change the item", async () => {
-        const c = await create({ successCriteria: "done when done" });
+        const c = await create({ successCriteria: "done when done", assignee: "w1" }); // a wolf changes only the items it holds
         const id = c.id;
         const patch = (body: unknown, actor?: Record<string, string>) => send("PATCH", buildPath("hubPatchWork", { id }), body, actor);
         const st = await patch({ stage: "in_build" });
@@ -189,21 +189,21 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         expect((await send("PATCH", buildPath("hubPatchWork", { id: c.id }), { assignee: "w1" })).status).toBe(200);
       });
 
-      it("claim starts the assignee's ready item (no hold); another wolf is refused by the reassign gate", async () => {
+      it("hold starts the assignee's ready item (never sets an assignee); another wolf is refused and asked to request an assign", async () => {
         const w2 = options.wolf2;
         const c = await create({ assignee: "w1", successCriteria: "claimed in the suite" });
         const stage = (to: string) => send("PATCH", buildPath("hubPatchWork", { id: c.id }), { stage: to });
-        const claim = (actor: Record<string, string>) => send("POST", buildPath("hubClaimWork", { id: c.id }), undefined, actor);
+        const claim = (actor: Record<string, string>) => send("PUT", buildPath("hubHoldWork", { id: c.id }), undefined, actor);
         expect((await stage("approved")).status).toBe(200);
         await expectError(await claim(w2), "forbidden");
         expect((await record(c.id)).stage).toBe("approved");
         const ok = await claim(wolf);
         expect(ok.status).toBe(200);
-        const body = ROUTES.hubClaimWork.response.schema.parse(await ok.json());
+        const body = ROUTES.hubHoldWork.response.schema.parse(await ok.json());
         expect(body.item.stage).toBe("in_build");
         expect(body.item.assignee).toBe("w1");
         expect((await claim(wolf)).status).toBe(200); // already active: idempotent
-        await expectError(await send("POST", buildPath("hubClaimWork", { id: c.id }), undefined, {}), "unauthorized");
+        await expectError(await send("PUT", buildPath("hubHoldWork", { id: c.id }), undefined, {}), "unauthorized");
       });
 
       it("DELETE removes the item; POST graduate marks it graduated", async () => {
@@ -285,7 +285,9 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
             buf = buf.slice(i + 2);
             const data = /^data: (.*)$/m.exec(chunk);
             if (!data) continue; // comment / keepalive
-            out.push({ id: /^id: (.*)$/m.exec(chunk)?.[1], event: HubEventSchema.parse(JSON.parse(data[1])) as Frame["event"] });
+            const json = JSON.parse(data[1]!);
+            if (json && typeof json === "object" && "actor" in json) continue; // a typed v1 envelope (F7-7): this suite checks the legacy frames
+            out.push({ id: /^id: (.*)$/m.exec(chunk)?.[1], event: HubEventSchema.parse(json) as Frame["event"] });
           }
           return out;
         };

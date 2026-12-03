@@ -37,7 +37,7 @@ async function rig(wrap?: (b: ActivityBus) => ActivityBus) {
   await reg("/v1/registry/wolves", { name: "wa", host: "hA", domains: ["personal"] });
   const A = workerTokenFor("hA");
   const wolf = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
-    fetch(`${hub.url}/v1/workapi/work${path}`, { method, headers: { "X-API-Key": A, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${hub.url}/v1/work${path}`, { method, headers: { Authorization: `Bearer ${A}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
   const owner = (method: string, path: string, body?: unknown) =>
     fetch(`${hub.url}/v1/work${path}`, { method, headers: { ...OP, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const settle = () => new Promise((r) => setTimeout(r, 50));
@@ -45,7 +45,7 @@ async function rig(wrap?: (b: ActivityBus) => ActivityBus) {
 }
 const feature = { kind: "feature", domain: "personal", title: "Derive me", assignee: "wa", body: "x" };
 const create = async (r: Awaited<ReturnType<typeof rig>>, headers: Record<string, string> = {}) =>
-  ((await (await r.wolf("POST", "", feature, headers)).json()) as { id: string }).id;
+  ((await (await r.wolf("POST", "", feature, headers)).json()) as { item: { id: string } }).item.id;
 
 describe("derive actor trust", () => {
   const mk = () => {
@@ -196,7 +196,7 @@ describe("hub-derived activity", () => {
   it("without headers the actor is the wolf alone, and an owner write is an owner actor", async () => {
     const r = await rig();
     const id = await create(r);
-    await r.owner("PATCH", `/${id}`, { ops: [{ note: "hi" }] });
+    await r.owner("PATCH", `/${id}`, { ops: [{ title: "hi" }] });
     expect(r.seen.map((e) => e.actor)).toEqual([{ kind: "wolf", wolf: "wa" }, { kind: "owner" }]);
   });
 

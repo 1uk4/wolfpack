@@ -54,6 +54,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubKbSettings: DEVICE_UP,
   hubKbCurationPlan: DEVICE_UP,
   hubKbSettingsPatch: OWNER,
+  hubFlushWorkObservations: OWNER, // F7-8 (the handler also needs an owner device)
   hubKbRetire: OWNER,
   hubKbMove: OWNER,
   hubKbDelete: OWNER,
@@ -85,11 +86,11 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
  */
 export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "listWolves", "hubListWork", "hubGetWorkRecord", "submitContribution", "hubContributionReceipts", "hubContributionCheck", "hubKbMatch",
-  "hubCreateWork", "hubPatchWork", "hubDeleteWork", "hubClaimWork", "hubUnclaimWork", "hubGraduateWork", "hubCreateApproval",
+  "hubCreateWork", "hubPatchWork", "hubPatchWorkBatch", "hubGetWork", "hubRecordWork", "hubDeleteWork", "hubHoldWork", "hubUnholdWork", "hubGraduateWork", "hubPostWorkObservations", "hubGetWorkObservations", "hubCreateApproval",
   "hubGetApproval", "hubKbGraph", "hubGraph", "hubKbEntry", "hubEvents", "hubActivityIngest", "hubActivityHistory",
   // handler-refused for a wolf or machine token with their own error codes (request_forbidden, the key-ack and domain-write messages) or, for the
   // KB manifest, diff and changes, a per-domain grant check that lets a granted worker sync
-  "hubKbManifest", "hubKbManifestDiff", "hubKbChanges", "hubKbCommit", "hubKbCommitList", "hubKbSearch", "hubUsagePost", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect",
+  "hubKbManifest", "hubKbManifestDiff", "hubKbChanges", "hubKbCommit", "hubKbCommitList", "hubKbSearch", "hubUsagePost", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect", "hubPreviewGraduation", "hubGraduationStatus", "hubGraduationObservations", "hubConfirmGraduation", "hubGraduateWorkNow",
   "hubMachineKeyAck", "hubMachineCommand", "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain",
   // the registry collection reads
   "registryListHosts", "registryGetHost", "registryListWolves", "registryGetWolf", "registryListDomains", "registryGetDomain",

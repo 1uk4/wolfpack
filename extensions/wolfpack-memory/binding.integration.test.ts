@@ -121,9 +121,9 @@ async function setup(script = 8): Promise<Setup> {
   });
   const sb = tw.wolf.sandbox!;
   const http = async (method: string, path: string, body?: unknown) =>
-    (await fetch(`${sb.resolved.workEndpoint}/work${path}`, {
+    (await fetch(`${sb.resolved.workEndpoint}/v1/work${path}`, {
       method,
-      headers: { "Content-Type": "application/json", "X-API-Key": sb.env.WORK_TOKEN },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
       body: body === undefined ? undefined : JSON.stringify(body),
     })).json() as Promise<any>;
   const feature = await http("POST", "", { kind: "feature", domain: "wolfpack", title: "rec feature", assignee: "owner" });

@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
+import { createWork } from "@wolfpack/kb/client";
 import { createHubServer, type HubServer } from "./server.js";
 import { hubRoots } from "./layout.js";
 import { listWorkItems, loadMergedWorkState, readWorkRecordFor } from "./work-reads.js";
-import { OP, seedTokens } from "./testing/tokens.js";
+import { OP, seedTokens, wolfCast } from "./testing/tokens.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -53,6 +54,21 @@ describe("hub work reads from the KB copy", () => {
     expect(ids(listWorkItems(roots, "wolfpack", false))).toEqual([F, T1, T2].sort());
     expect(ids(listWorkItems(roots, "personal", false))).toEqual([P]);
     expect(ids(listWorkItems(roots, "acme", false))).toEqual([]);
+  });
+
+  it("an old Inbox container (file or ledger) is not listed and its children read as top level", () => {
+    const roots = rig();
+    const INBOX = "work-wolfpack-IIIIIII";
+    const LEDGER_INBOX = "work-wolfpack-JJJJJJJ";
+    const LATE = "work-wolfpack-KKKKKKK";
+    put(roots, "wolfpack", INBOX, md(INBOX, "wolfpack", { kind: "feature", title: "Inbox", extra: ["container: true"] }));
+    put(roots, "wolfpack", "work-wolfpack-LLLLLLL", md("work-wolfpack-LLLLLLL", "wolfpack", { partOf: INBOX, title: "Stray" }));
+    ledger(roots,
+      { type: "work.created", id: LEDGER_INBOX, at: "2026-02-01 10:00", kind: "feature", domain: "wolfpack", title: "Inbox", assignee: "owner", container: true },
+      { type: "work.created", id: LATE, at: "2026-02-01 10:01", kind: "task", domain: "wolfpack", title: "Late", assignee: "owner", partOf: LEDGER_INBOX });
+    const list = listWorkItems(roots, "wolfpack", false).items as { id: string; title: string; partOf: string | null }[];
+    expect(list.map((i) => i.title).sort()).toEqual(["Feat", "Late", "One", "Stray", "Two"]);
+    expect(list.filter((i) => ["Stray", "Late"].includes(i.title)).map((i) => i.partOf ?? null)).toEqual([null, null]);
   });
 
   it("a ledger event overrides the KB stage; other items keep the file's", () => {
@@ -109,6 +125,48 @@ describe("hub work reads from the KB copy", () => {
   });
 });
 
+describe("GET /v1/work narrows by ids, partOf and stage without a domain (F7-11)", () => {
+  it("answers ids in request order across domains, children of a feature, and a stage filter", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "hubd-wlist-"));
+    tmp.push(dataDir);
+    seedTokens(dataDir, []);
+    const roots = hubRoots(dataDir);
+    put(roots, "wolfpack", F, md(F, "wolfpack", { kind: "feature" }));
+    put(roots, "wolfpack", T1, md(T1, "wolfpack", { partOf: F, extra: ["area: infra"] }));
+    put(roots, "wolfpack", T2, md(T2, "wolfpack", { partOf: F, stage: "shipped" }));
+    put(roots, "personal", P, md(P, "personal"));
+    const hub = await createHubServer({ dataDir });
+    servers.push(hub);
+    const list = (qs: string) => fetch(`${hub.url}/v1/work?${qs}`, { headers: OP }).then(async (r) => ({ status: r.status, body: (await r.json()) as { items: { id: string; updated?: string }[] } }));
+    expect((await list(`ids=${P},${T1},work-wolfpack-ZZZZZZZ&fields=summary`)).body.items.map((i) => i.id)).toEqual([P, T1]);
+    expect(ids((await list(`partOf=${F}`)).body)).toEqual([T1, T2]);
+    expect(ids((await list(`domain=wolfpack&stage=shipped`)).body)).toEqual([T2]);
+    expect((await list("stage=shipped")).status).toBe(400);
+    expect(ids((await list(`domain=wolfpack&kind=feature`)).body)).toEqual([F]);
+    expect(ids((await list(`domain=wolfpack&area=infra`)).body)).toEqual([T1]);
+    expect((await list(`domain=wolfpack&colour=red`)).status).toBe(400); // an unknown filter is refused, never silently ignored
+    expect((await list(`ids=${T1}`)).body.items[0]!.updated).toBe("2026-01-03");
+  });
+});
+
+describe("GET /v1/work/:id carries the working document (F7-11)", () => {
+  it("answers the item, its etag and the plan body the memory readers need", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "hubd-wbody-"));
+    tmp.push(dataDir);
+    seedTokens(dataDir, []);
+    const roots = hubRoots(dataDir);
+    const made = createWork(roots, { kind: "task", domain: "wolfpack", title: "Doc task", assignee: "ranger", successCriteria: "ok" } as never);
+    const hub = await createHubServer({ dataDir });
+    servers.push(hub);
+    const res = await fetch(`${hub.url}/v1/work/${made.id}`, { headers: OP });
+    const out = (await res.json()) as { item: { id: string; assignee: string }; etag: string; body: string | null };
+    expect(res.status).toBe(200);
+    expect(out.item).toMatchObject({ id: made.id, assignee: "ranger" });
+    expect(out.body).toContain("Doc task");
+    expect(out.etag).toMatch(/^[0-9a-f]{8}\.\d+$/);
+  });
+});
+
 const at = "2026-03-01 10:00";
 const T3 = "work-wolfpack-FFFFFFF";
 
@@ -159,6 +217,40 @@ describe("hub work reads: precedence, caching, errors", () => {
     const none = await fetch(`${hub.url}/v1/work?domain=nothing`, { headers: OP });
     expect(none.status).toBe(200);
     expect(await none.json()).toEqual({ items: [] });
+  });
+
+  it("a retired wolf's domain is not readable by its host's worker token on GET /v1/work", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "hubd-wreads-ret-"));
+    tmp.push(dataDir);
+    const roots = hubRoots(dataDir);
+    put(roots, "wolfpack", T1, md(T1, "wolfpack"));
+    const hub = await createHubServer({ dataDir });
+    servers.push(hub);
+    const cast = await wolfCast(hub, ["alpha"], "wolfpack");
+    const read = () => fetch(`${hub.url}/v1/work?domain=wolfpack`, { headers: cast.wolves.alpha! });
+    expect((await read()).status).toBe(200);
+    expect((await fetch(`${hub.url}/v1/registry/wolves/alpha/retire`, { method: "POST", headers: cast.operator })).status).toBe(200);
+    expect((await read()).status).toBe(403);
+    const noDomain = await fetch(`${hub.url}/v1/work?ids=${T1}`, { headers: cast.wolves.alpha! });
+    expect(await noDomain.json()).toEqual({ items: [] });
+  });
+
+  it("pages with limit and cursor in id order and ends with next null", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "hubd-wreads-page-"));
+    tmp.push(dataDir);
+    seedTokens(dataDir, []);
+    const roots = hubRoots(dataDir);
+    for (const id of [T2, T1, F]) put(roots, "wolfpack", id, md(id, "wolfpack"));
+    const hub = await createHubServer({ dataDir });
+    servers.push(hub);
+    const page = async (qs: string) => (await (await fetch(`${hub.url}/v1/work?domain=wolfpack${qs}`, { headers: OP })).json()) as { items: { id: string }[]; next: string | null };
+    const first = await page("&limit=2");
+    expect(first).toMatchObject({ next: T1 });
+    expect(ids(first)).toEqual([F, T1]);
+    const second = await page(`&limit=2&cursor=${T1}`);
+    expect(ids(second)).toEqual([T2]);
+    expect(second.next).toBeNull();
+    expect((await fetch(`${hub.url}/v1/work?domain=wolfpack&limit=0`, { headers: OP })).status).toBe(400);
   });
 
   it("graduated filtering holds for a file-graduated and a ledger-graduated item", () => {

@@ -11,6 +11,8 @@
  */
 import { existsSync, readFileSync, readdirSync, mkdirSync, appendFileSync, unlinkSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
+import { randomBytes } from "node:crypto";
+import { now } from "../shared/ids.js";
 import { atomicWrite, parseFrontmatter } from "@wolfpack/engine";
 import { type KbRoots, workDir, workLedgerFile, assertNotHubMirror } from "../shared/index.js";
 import {
@@ -40,9 +42,17 @@ export function stripGeneratedLog(body: string): string {
   return m ? body.slice(0, m.index).trimEnd() : body;
 }
 
+const isLegacyInboxFields = (fields: Record<string, unknown>): boolean => fields.container === true || fields.container === "true";
+
+/** True for a work file's text that is an old Inbox container (`container: true`). Such a file is not an item any more; its children read as top level. */
+export function isLegacyInboxFile(raw: string): boolean {
+  return isLegacyInboxFields(parseFrontmatter(raw).fields);
+}
+
 function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem | null {
   const { fields, body } = parseFrontmatter(raw);
   if (!fields.id || fields.nodeType !== "work") return null;
+  if (isLegacyInboxFields(fields)) return null; // the old Inbox container no longer exists (F7-4)
 
   const item: WorkItem = {
     id: fields.id as WorkItem["id"],
@@ -60,7 +70,6 @@ function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem |
     dependsOn: asStringArray(fields.dependsOn) as WorkItem["dependsOn"],
     blocks: asStringArray(fields.blocks) as WorkItem["blocks"],
     graduated: (fields.graduated as WorkItem["graduated"]) ?? null,
-    container: fields.container === true || fields.container === "true",
     standing: fields.standing === true || fields.standing === "true",
     ...(fields.archived === true || fields.archived === "true" || fields.stage === "archived" ? { archived: true } : {}),
     scheduledFor: (fields.scheduledFor as string) ?? null,
@@ -70,7 +79,6 @@ function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem |
         : (typeof fields.durationMinutes === "string" && fields.durationMinutes !== ""
             ? Number(fields.durationMinutes)
             : null),
-    log: Array.isArray(fields.log) ? (fields.log as WorkItem["log"]) : [],
     created: fields.created as WorkItem["created"],
     updated: fields.updated as WorkItem["updated"],
   };
@@ -96,8 +104,14 @@ export function resolveWorkItem(
 ): ResolvedWorkItem | null {
   const dir = workDir(roots, domain);
   const path = join(dir, `${id}.md`);
-  if (!existsSync(path)) return null;
-  return parseWorkFrontmatter(readFileSync(path, "utf-8"), path);
+  const pending = txFor(roots)?.bodies.get(id);
+  if (!existsSync(path)) {
+    if (pending === undefined) return null;
+    const item = loadWorkState(roots).get(id as WorkId);
+    return item ? { item, body: pending, filePath: path } : null;
+  }
+  const disk = parseWorkFrontmatter(readFileSync(path, "utf-8"), path);
+  return disk && pending !== undefined ? { ...disk, body: pending } : disk;
 }
 
 export function listWorkItems(roots: KbRoots, domain: string): string[] {
@@ -128,7 +142,6 @@ function renderWorkItem(item: WorkItem, body: string, revision: number): string 
   lines.push(`assignee: ${item.assignee}`);
   if (item.successCriteria) lines.push(`successCriteria: ${yamlStr(item.successCriteria)}`);
   if (item.partOf) lines.push(`partOf: ${item.partOf}`);
-  if (item.container) lines.push(`container: true`);
   if (item.standing) lines.push(`standing: true`);
   if (item.archived) lines.push(`archived: true`);
 
@@ -165,15 +178,6 @@ function renderWorkItem(item: WorkItem, body: string, revision: number): string 
     lines.push("");
   }
 
-  if (item.log.length > 0) {
-    lines.push("");
-    lines.push("## Log");
-    lines.push("");
-    for (const entry of item.log) {
-      lines.push(`- **${entry.at}** — ${entry.text}`);
-    }
-  }
-
   return lines.join("\n") + "\n";
 }
 
@@ -189,21 +193,63 @@ export function parseWorkRevision(raw: string): number {
 }
 
 /**
- * Writes the item's .md atomically. The `revision` frontmatter key is bumped IN THIS SAME write: a new file starts at 1, an
- * existing one gets its current revision + 1 (a file with no key counts as 1, so its first write makes it 2). Every hub write
- * path that changes an item ends in a call here, so the bump and the content land together or not at all.
+ * The revision of every item in `events`: the number of distinct WRITES that touched it (F7-4). A write is the set of events sharing one `w`;
+ * a line with no `w` (written before this) is a write of its own. A created item is at 1. Pure; the .md never enters.
+ */
+export function countWorkRevisions(events: readonly WorkEvent[]): Map<string, number> {
+  const writes = new Map<string, Set<string>>();
+  const created = new Set<string>();
+  let anonymous = 0;
+  for (const e of events) {
+    const id = e.id as string;
+    if (e.type === "work.created") created.add(id);
+    let set = writes.get(id);
+    if (!set) writes.set(id, (set = new Set()));
+    set.add(e.w ?? `~${anonymous++}`);
+  }
+  // An item the ledger never created (a seed or legacy .md) stands at 1 before its first ledger write, so that write makes 2 and moves the ETag.
+  return new Map([...writes].map(([id, set]) => [id, set.size + (created.has(id) ? 0 : 1)]));
+}
+
+/**
+ * Revision of every item, folded from the ledger (cached with the parsed ledger). An item the ledger does not know (a seed or legacy .md
+ * with no events) has no entry: callers read it as 1 until its first write. Inside an open transaction the pending events count too.
+ */
+export function readWorkRevisions(roots: KbRoots): Map<string, number> {
+  if (txFor(roots)) return countWorkRevisions(readWorkLedger(roots));
+  const file = workLedgerFile(roots);
+  const events = readWorkLedgerFile(roots); // refreshes the cache entry (empty and uncached when there is no ledger)
+  const hit = ledgerCache.get(file);
+  if (!hit || !ledgerCacheOn) return countWorkRevisions(events);
+  return (hit.revisions ??= countWorkRevisions(hit.events));
+}
+
+/** The ledger trace of a content write (Record lines, body, section): the .md holds the content, this line makes the write count in the revision. */
+export function recordWorkContent(roots: KbRoots, id: WorkId, what: "record" | "body" | "section"): void {
+  appendWorkLedger(roots, [{ type: "work.content", id, at: now(), what }]);
+}
+
+/**
+ * Writes the item's .md atomically. The `revision` frontmatter key is a rendered COPY of the ledger's count (F7-4): never read as input,
+ * so a crash between the ledger append and this render leaves a stale copy that the next write or read overrides. `revision` is passed by
+ * a caller that renders BEFORE its append (a content-only write); otherwise the ledger's count is used.
  */
 export function commitWorkItem(
   roots: KbRoots,
   item: WorkItem,
   body: string = "",
+  revision?: number,
 ): void {
+  const open = txFor(roots);
+  if (open) {
+    open.bodies.set(item.id as string, body);
+    return;
+  }
   const dir = workDir(roots, item.domain as string);
   assertNotHubMirror(dir);
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${item.id}.md`);
-  const revision = existsSync(path) ? parseWorkRevision(readFileSync(path, "utf-8")) + 1 : 1;
-  atomicWrite(path, renderWorkItem(item, body, revision));
+  atomicWrite(path, renderWorkItem(item, body, revision ?? readWorkRevisions(roots).get(item.id as string) ?? 1));
 }
 
 export function deleteWorkItemFile(roots: KbRoots, item: WorkItem): void {
@@ -218,7 +264,7 @@ export function deleteWorkItemFile(roots: KbRoots, item: WorkItem): void {
  * rewrite (tmp + rename, e.g. `hubd work-import`) changes the inode, so every write invalidates it. The events are shared between
  * callers (treated read-only: foldWork builds fresh items); the returned ARRAY is a copy.
  */
-const ledgerCache = new Map<string, { sig: string; events: WorkEvent[] }>();
+const ledgerCache = new Map<string, { sig: string; events: WorkEvent[]; revisions?: Map<string, number> }>();
 let ledgerCacheOn = true;
 /** Test/benchmark seam: turn the cache off or on (and clear it). */
 export function setWorkLedgerCache(on: boolean): void {
@@ -227,6 +273,11 @@ export function setWorkLedgerCache(on: boolean): void {
 }
 
 export function readWorkLedger(roots: KbRoots): WorkEvent[] {
+  const open = txFor(roots);
+  return open ? [...readWorkLedgerFile(roots), ...open.events] : readWorkLedgerFile(roots);
+}
+
+function readWorkLedgerFile(roots: KbRoots): WorkEvent[] {
   const file = workLedgerFile(roots);
   let sig: string | undefined;
   try {
@@ -292,8 +343,10 @@ export function withLedgerAttribution<T>(attr: LedgerAttribution | undefined, fn
 export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
   if (events.length === 0) return;
   const attr = ambientAttribution;
+  // One write id per call: its events are one write to the revision count. In a transaction the flush stamps the whole write instead.
+  const w = txFor(roots) ? undefined : randomBytes(8).toString("hex");
   const valid = events.map((e) => {
-    const stamped = attr ? { ...Object.fromEntries(Object.entries(attr).filter(([, v]) => v !== undefined)), ...e } : e;
+    const stamped = { ...(attr ? Object.fromEntries(Object.entries(attr).filter(([, v]) => v !== undefined)) : {}), ...(w ? { w } : {}), ...e };
     const r = WorkEvent.safeParse(stamped);
     if (!r.success) {
       const issues = r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
@@ -301,9 +354,86 @@ export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
     }
     return r.data;
   });
+  const open = txFor(roots);
+  if (open) {
+    open.events.push(...valid);
+    return;
+  }
   const file = workLedgerFile(roots);
   mkdirSync(dirname(file), { recursive: true });
   appendFileSync(file, valid.map((e) => JSON.stringify(e)).join("\n") + "\n");
+}
+
+// ── write transaction (in memory) ───────────────────────────────────────────
+
+/**
+ * A work write transaction: work-ops run against the real ledger PLUS the events they have appended so far and the bodies they
+ * wrote, all held in memory. Nothing reaches the disk until `flushWorkTransaction`, so a failing op throws with the ledger and the
+ * `.md` files untouched, and a batch is validated by folding it, not by copying the store. The hub runs it inside its write queue.
+ */
+export interface WorkTransaction {
+  readonly roots: KbRoots;
+  /** Validated, attribution-stamped events appended by the ops, in order. */
+  readonly events: WorkEvent[];
+  /** Item id -> the body its `.md` must hold after the flush (every item an op committed). */
+  readonly bodies: Map<string, string>;
+}
+let openTx: WorkTransaction | undefined;
+function txFor(roots: KbRoots): WorkTransaction | undefined {
+  return openTx && workLedgerFile(openTx.roots) === workLedgerFile(roots) ? openTx : undefined;
+}
+
+/** Run a SYNCHRONOUS `fn` of work-ops in a transaction; returns its value and the pending writes. Nothing is written. Not reentrant. */
+export function runWorkTransaction<T>(roots: KbRoots, fn: () => T): { value: T; tx: WorkTransaction } {
+  if (openTx) throw new Error("runWorkTransaction: a transaction is already open");
+  const tx: WorkTransaction = { roots, events: [], bodies: new Map() };
+  openTx = tx;
+  try {
+    const value = fn();
+    if (value && typeof (value as { then?: unknown }).then === "function") throw new Error("runWorkTransaction: fn must be synchronous");
+    return { value, tx };
+  } finally {
+    openTx = undefined;
+  }
+}
+
+/**
+ * Land a transaction: ONE ledger append of every event (the commit point), then the `.md` of every item the ops touched, rendered
+ * from the folded state (its revision bumps once per item). A render failure after the append is returned in `renderError`, not
+ * thrown: the ledger holds the whole batch and the next write to the item repairs the file.
+ */
+export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?: () => void } = {}): { touched: string[]; renderError?: unknown } {
+  const touched = new Set<string>([...tx.events.map((e) => e.id as string), ...tx.bodies.keys()]);
+  const w = randomBytes(8).toString("hex");
+  const events = tx.events.map((e) => (e.w ? e : { ...e, w }));
+  // The revision each touched item will have once the events land: a pure count over the ledger plus this write.
+  const projected = countWorkRevisions([...readWorkLedgerFile(tx.roots), ...events]);
+  const render = (): void => {
+    const state = loadWorkState(tx.roots);
+    for (const id of touched) {
+      const item = state.get(id as WorkId);
+      if (!item) continue;
+      const body = tx.bodies.get(id) ?? resolveWorkItem(tx.roots, item.domain as string, id)?.body ?? "";
+      commitWorkItem(tx.roots, item, body, projected.get(id) ?? readWorkRevisions(tx.roots).get(id) ?? 1);
+    }
+  };
+  // A write of content only (Record lines, body, a section) renders FIRST: the content is the payload, the ledger line only counts it, so a crash
+  // in between keeps the content (a retry is harmless: Record lines dedupe by id) and the ETag stays the old one. A render failure then fails the call.
+  if (events.length > 0 && events.every((e) => e.type === "work.content")) {
+    render();
+    appendWorkLedger(tx.roots, events);
+    hooks.afterAppend?.();
+    return { touched: [...touched] };
+  }
+  if (events.length > 0) appendWorkLedger(tx.roots, events);
+  let renderError: unknown;
+  try {
+    hooks.afterAppend?.();
+    render();
+  } catch (e) {
+    renderError = e;
+  }
+  return { touched: [...touched], ...(renderError !== undefined ? { renderError } : {}) };
 }
 
 export function loadWorkState(roots: KbRoots): Map<WorkId, WorkItem> {

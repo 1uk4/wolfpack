@@ -22,12 +22,13 @@ import { EventsQuerySchema } from "./events.js";
 import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
 import {
   AbortRequestSchema, AnswerCardRequestSchema, AttachmentSchema, CloseThreadResponseSchema, CompactAckSchema, CompactBodySchema,
-  ConsolidateResponseSchema, CreateThreadBodyVariantsSchema, GraduationConfirmBodySchema, GraduationPreviewSchema, GraduationStatusSchema,
+  ConsolidateResponseSchema, CreateThreadBodyVariantsSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   ThreadSettingsPatchSchema, ThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
 } from "../schemas.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema } from "../work-approvals.js";
+import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../work-observations.js";
 import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../pairing.js";
 import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./workspace.js";
 import { HubSettingsSchema } from "../hub-settings.js";
@@ -40,9 +41,9 @@ import { RestartResponseSchema } from "../wolf-settings.js";
 import { MachineKeyAckBodySchema } from "../inventory.js";
 import { RebuildPreviewRequestSchema, RebuildPreviewResponseSchema } from "../kb-rebuild.js";
 import {
-  CreateWorkRequestSchema, DeleteWorkResponseSchema, PatchWorkOpSchema, WorkItemResponseSchema, WorkWriteItemSchema,
+  CreateWorkRequestSchema, DeleteWorkResponseSchema, RecordAppendBodySchema, RecordAppendResponseSchema, SinglePatchWorkOpSchema, WorkItemResponseSchema,
 } from "../work-writes.js";
-import { BatchPatchRequestSchema } from "./batch.js";
+import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./batch.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
 import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";
 
@@ -187,19 +188,24 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PUT", "/v1/workspaces/:id/shape", { body: WorkspaceShapePutBodySchema, response: WorkspaceShapePutResponseSchema, extra: ["precondition_failed", "conflict"], note: "Owner. A push from workspace.yaml: 409 conflict when basedOnRevision is stale, 400 when the shape is invalid." }),
 
   // Work (permissions come from WORK_ROUTE_PERMISSIONS)
-  r("GET", "/v1/work", { query: PageQuerySchema.extend({ workspace: Id.optional(), stage: z.string().optional(), assignee: z.string().optional(), partOf: z.string().optional() }), response: Items(WorkListItemSchema), extra: ["not_found"] }),
+  r("GET", "/v1/work", { query: PageQuerySchema.extend({ workspace: Id.optional(), stage: z.string().optional(), assignee: z.string().optional(), partOf: z.string().optional(), fields: z.literal("summary").optional(), archived: z.enum(["0", "1"]).optional(), ids: z.string().optional() }), response: Items(WorkListItemSchema), extra: ["not_found"], note: "F7-11: `ids` is comma-separated full ids (at most 200, answered in that order); `archived=1` keeps archived and graduated items; `fields=summary` is the list shape. `workspace` may be left out when `ids` or `partOf` is given." }),
   r("POST", "/v1/work", { body: z.union([CreateWorkRequestSchema.strict(), z.array(CreateWorkRequestSchema.strict()).min(1)]), response: WorkItemResponseSchema, extra: WRITE_EXTRA }),
-  r("PATCH", "/v1/work", { body: BatchPatchRequestSchema, response: obj({ items: z.array(WorkWriteItemSchema.strict()) }), minimal: true, extra: ["precondition_failed", "gate_required", ...idem] }),
+  r("PATCH", "/v1/work", { body: BatchPatchRequestSchema, response: BatchPatchResponseSchema, extra: ["precondition_failed", "gate_required", ...idem] }),
   r("GET", "/v1/work/:id", { response: WorkItemResponseSchema }),
-  r("PATCH", "/v1/work/:id", { body: PatchWorkOpSchema, response: WorkItemResponseSchema, extra: ["gate_required", "not_ready", "conflict"], note: "One op per item; If-Match is a header. Cross-item batches use PATCH /v1/work." }),
+  r("PATCH", "/v1/work/:id", { body: SinglePatchWorkOpSchema, response: WorkItemResponseSchema, extra: ["gate_required", "not_ready", "conflict"], note: "One op per item; If-Match is a header. Cross-item batches use PATCH /v1/work." }),
   r("DELETE", "/v1/work/:id", { response: DeleteWorkResponseSchema, extra: ["gate_required"] }),
   r("GET", "/v1/work/:id/record", { query: ListQ, response: WorkRecordResponseSchema }),
-  r("POST", "/v1/work/:id/record", { body: obj({ lines: z.array(obj({ kind: z.enum(["decision", "change", "finding", "problem"]), text: Id })).min(1) }), response: Ok, extra: ["conflict", ...idem], minimal: true }),
+  r("POST", "/v1/work/:id/record", { body: RecordAppendBodySchema, response: RecordAppendResponseSchema, extra: ["conflict", ...idem] }),
   r("PUT", "/v1/work/:id/hold", { response: WorkItemResponseSchema, extra: ["assignee_busy", "not_ready", "gate_required"] }),
   r("DELETE", "/v1/work/:id/hold", { response: WorkItemResponseSchema }),
-  r("POST", "/v1/work/:id/graduation", { response: GraduationPreviewSchema, extra: ["gate_required", "not_ready", ...machineErrs] }),
+  r("GET", "/v1/work/:id/observations", { response: WorkObservationsResponseSchema }),
+  r("POST", "/v1/work/:id/observations", { query: z.object({ wolf: z.string().optional() }), body: PostWorkObservationsBodySchema, response: PostWorkObservationsResponseSchema }),
+  r("POST", "/v1/work/:id/observations/flush", { response: FlushWorkObservationsResponseSchema }),
+  r("POST", "/v1/work/:id/graduation", { response: GraduationStatusSchema, extra: ["gate_required", "not_ready", "preview_stale", ...machineErrs], note: "Owner: confirms the stored preview now (no token)." }),
+  r("POST", "/v1/work/:id/graduation/preview", { body: GraduationPreviewBodySchema, response: GraduationStartSchema, extra: ["gate_required", "not_ready", "assignee_busy"], note: "202 {jobId}; poll GET /graduation." }),
+  r("GET", "/v1/work/:id/graduation/observations", { response: GraduationObservationsSchema }),
   r("GET", "/v1/work/:id/graduation", { response: GraduationStatusSchema }),
-  r("POST", "/v1/work/:id/graduation/confirm", { body: GraduationConfirmBodySchema, response: GraduationStatusSchema, extra: ["not_ready", "conflict"] }),
+  r("POST", "/v1/work/:id/graduation/confirm", { body: GraduationConfirmBodySchema, response: GraduationStatusSchema, extra: ["not_ready", "conflict", "preview_stale"] }),
   r("GET", "/v1/work/requests", { query: ListQ, response: ApprovalListResponseSchema }),
   r("POST", "/v1/work/requests/:rid/approve", { response: ApprovalResponseSchema, extra: ["conflict"] }),
   r("POST", "/v1/work/requests/:rid/reject", { body: obj({ reason: z.string().optional() }), response: ApprovalResponseSchema, extra: ["conflict"], minimal: true }),

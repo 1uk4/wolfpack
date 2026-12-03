@@ -5,6 +5,7 @@ import {
   StaleRevisionError,
   assertValidShape,
   mergeShapePush,
+  recordLimits,
   validateShape,
   type PushedShape,
   type WorkspaceShape,
@@ -89,5 +90,32 @@ describe("mergeShapePush", () => {
 
   it("refuses a push that makes the shape invalid", () => {
     expect(() => mergeShapePush(hub, { ...file, stages: [{ name: "todo", phase: "open" }] }, 3)).toThrow(ShapeError);
+  });
+});
+
+describe("recordLimits", () => {
+  const withRecord = (record: WorkspaceShape["record"]): WorkspaceShape => ({ ...DEFAULT_WORKSPACE_SHAPE, record });
+
+  it("defaults to 240/20/6000 for a unit and 4000 total for a deliverable", () => {
+    expect(recordLimits(DEFAULT_WORKSPACE_SHAPE, "task")).toEqual({ lineMax: 240, linesPerCall: 20, totalMax: 6000 });
+    expect(recordLimits(DEFAULT_WORKSPACE_SHAPE, "feature")).toEqual({ lineMax: 240, linesPerCall: 20, totalMax: 4000 });
+  });
+
+  it("a workspace setting beats the role default and a per-kind override beats the workspace setting", () => {
+    const shape = withRecord({ totalMax: 9000, linesPerCall: 5, kinds: { feature: { totalMax: 2500 } } });
+    expect(recordLimits(shape, "task")).toEqual({ lineMax: 240, linesPerCall: 5, totalMax: 9000 });
+    expect(recordLimits(shape, "feature")).toEqual({ lineMax: 240, linesPerCall: 5, totalMax: 2500 });
+  });
+
+  it("rejects a record limit that is not a positive integer or names an unknown kind", () => {
+    expect(codes(withRecord({ totalMax: 0 }))).toContain("bad_record_limit");
+    expect(codes(withRecord({ kinds: { ghost: { totalMax: 100 } } }))).toContain("bad_record_limit");
+    expect(codes(withRecord({ totalMax: 8000, kinds: { task: { lineMax: 100 } } }))).toEqual([]);
+  });
+
+  it("keeps the file's record limits on a push (they are not hub-owned)", () => {
+    const base = { ...DEFAULT_WORKSPACE_SHAPE, revision: 3, record: { totalMax: 7000 } };
+    const { revision: _r, roles: _ro, ...file } = { ...DEFAULT_WORKSPACE_SHAPE, record: { totalMax: 8000 } };
+    expect(mergeShapePush(base, file, 3).record).toEqual({ totalMax: 8000 });
   });
 });

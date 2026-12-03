@@ -29,6 +29,7 @@ describe("graduation job schemas", () => {
       { state: "running", jobId: "j", kind: "confirm", startedAt: "2026-10-28T10:00:00.000Z" },
       { state: "preview_ready", preview },
       { state: "preview_ready", jobId: "j", preview },
+      { state: "preview_ready", jobId: "j", preview, expiresAt: "2026-10-28T11:00:00.000Z", warnings: ["wolf alpha is offline; 3 observations stay with it"] },
       { state: "preview_ready", preview, lastError: { kind: "confirm", code: "engine_error", message: "model exploded" } },
       { state: "graduated", jobId: "j", result: { graduated: true, entries: ["a"], archived: ["x"], lateFolded: 0, unbound: 1, closedThreads: [] } },
       { state: "error", jobId: "j", kind: "preview", code: "preview_stale", message: "gone" },

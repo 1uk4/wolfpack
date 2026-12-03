@@ -103,14 +103,16 @@ describe("hubd /v1/events", () => {
   });
 
   it("one write that appends several ledger events yields consecutive ids, in ledger order", async () => {
-    const h = await start({}, mk(), false); // empty ledger: creating a task also files its Inbox
+    const h = await start({}, mk(), false);
     const s = await open(h);
     const { id } = await create(h, "fresh");
-    const got: Frame[] = [];
-    while (!got.some((f) => f.data.itemId === id)) got.push(...(await s.next(1)));
-    expect(got.length).toBeGreaterThanOrEqual(2);
-    got.forEach((f, i) => expect(f.data.id).toBe(i + 1));
-    expect(got[got.length - 1].data.itemId).toBe(id); // the item's own create is last
+    const patch = await fetch(h.url + `/v1/work/${id}`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ ops: [{ title: "renamed" }, { successCriteria: "done when x" }] }) });
+    expect(patch.status).toBe(200);
+    // The create and the batch's two ledger events, each followed by its typed twin (F7-7: work.created, then ONE work.updated for the batch).
+    const got = await s.next(5);
+    expect(got.map((f) => Number(String(f.id).split(":")[1]))).toEqual([1, 2, 3, 4, 5]);
+    expect(got.filter((f) => f.data.type === "work.changed").map((f) => f.data.itemId)).toEqual([id, id, id]);
+    expect(got.filter((f) => f.data.actor).map((f) => f.data.type)).toEqual(["work.created", "work.updated"]);
     s.close();
   });
 
@@ -344,6 +346,18 @@ describe("event bus filters", () => {
     const wolf = attach(bus, {}, undefined, { kind: "wolf" });
     bus.emit({ type: "brand-new" } as never);
     expect(types(wolf)).toEqual([]);
+  });
+
+  it("typed work and request events reach a wolf scope bound to their workspace and never a machine scope", () => {
+    const bus = createEventBus();
+    const wolf = attach(bus, {}, undefined, { kind: "wolf", workspaces: ["d1"] });
+    const machine = attach(bus, {}, undefined, { kind: "machine" });
+    bus.requestFiled({ id: "r1", workId: "i", kind: "graduate" }, "d1");
+    bus.requestFiled({ id: "r2", workId: "j", kind: "archive" }, "d2");
+    bus.requestDecided({ id: "r1", workId: "i", kind: "graduate", status: "approved" }, "d1");
+    bus.workGraduated({ itemId: "i", contributionIds: ["t1"] }, "d1");
+    expect(types(wolf)).toEqual(["request.created", "work.graduation-requested", "request.decided", "work.graduated"]);
+    expect(types(machine)).toEqual([]);
   });
 
   it("a workspace-bound scope drops other workspaces and domainless work events", () => {

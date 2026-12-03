@@ -54,12 +54,12 @@ async function rig() {
   const call = (token: string, method: string, path: string, body?: unknown) =>
     fetch(url + path, { method, headers: { Authorization: `Bearer ${token}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   for (const [p, b] of [["/v1/registry/domains", { name: "personal" }], ["/v1/registry/hosts", { name: "ha" }], ["/v1/registry/wolves", { name: "wa", host: "ha", domains: ["personal"] }]] as const) await call(op.token, "POST", p, b);
-  const mk = async (title: string) => ((await (await call(op.token, "POST", "/v1/workapi/work", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { id: string }).id;
+  const mk = async (title: string) => ((await (await call(op.token, "POST", "/v1/work", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { id: string }).id;
   const a = await mk("Alpha plan");
   const b = await mk("Howler plan");
   const c = await mk("Ranger plan");
   const text = async (id: string) => {
-    const j = (await (await call(op.token, "GET", `/v1/workapi/work/${id}`)).json()) as { item: unknown; body: string };
+    const j = (await (await call(op.token, "GET", `/v1/work/${id}`)).json()) as { item: unknown; body: string };
     return JSON.stringify(j.item) + j.body;
   };
   const count = (s: string, needle: string) => s.split(needle).length - 1;
@@ -102,7 +102,7 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     vi.stubEnv("WORKERD_WORK_COPY_DIR", r.copyDir);
     vi.stubEnv("PI_SUBAGENT_AGENT", "");
     const den = tmp("offline-den-");
-    const env = { WORK_ENDPOINT: `${r.url}/v1/workapi`, WORK_TOKEN: r.worker } as never;
+    const env = { WORK_ENDPOINT: r.url, WORK_TOKEN: r.worker } as never;
     const tasks = createTasksExtension({}, { wolfDen: den, wolfName: "wa", domains: ["personal"], wolfConfig: {}, env });
     const query = await tasks.tools!.find((t) => t.name === "task_query")!.execute({ domain: "personal" }, { cwd: den, wolfDen: den, wolfName: "wa", conversationId: 1 } as never);
     const answer = query.content[0].text as string;
@@ -111,7 +111,7 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
 
     // Writes with the hub down. The wolf's own work client queues a note carrying the copy's etag...
     const wolfBox = join(tmp("offline-wolfbox-"), "ob");
-    const wolfClient = new WorkClient(`${r.url}/v1/workapi`, r.worker, 3000, wolfBox);
+    const wolfClient = new WorkClient(r.url, r.worker, 3000, wolfBox);
     await expect(wolfClient.note(r.a, "wolf-note")).rejects.toBeInstanceOf(WorkQueuedError);
     // ... and workerd's outbox holds a work update, a Record append, an activity event and a contribution, in that order.
     const etagOf = (id: string) => readWorkCopy(r.copyDir)!.entries.find((e) => e.id === id)!.etag; // what a wolf reading the copy offline would send
@@ -189,8 +189,7 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     expect(calls).toHaveLength(1); // no change callback, so no restart
   });
 
+  // The work and Record writes above replay on /v1/work (F7-3): the lost ack above is the Idempotency-Key dedupe, and outbox.conflict.test.ts covers the card.
   // The real hub cannot dedupe a replayed activity batch until F11 adds it; the stand-in hub test in activity-feed.test.ts covers the outbox side.
   it.todo("real hub: an activity event replayed after a lost ack is stored once (waits on F11 activity dedupe)");
-  // The work and Record writes above travel the legacy /v1/workapi routes via the routing table (decision 0032).
-  it.todo("real hub: the same writes replay on /v1/work/:id with the conflict card and Idempotency-Key dedupe (waits on F7 /v1/work routes)");
 });

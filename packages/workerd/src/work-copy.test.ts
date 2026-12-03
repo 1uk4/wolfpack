@@ -28,7 +28,7 @@ async function rig() {
   const call = (token: string, method: string, path: string, body?: unknown) =>
     fetch(hub.url + path, { method, headers: { Authorization: `Bearer ${token}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   for (const [p, b] of [["/v1/registry/domains", { name: "personal" }], ["/v1/registry/hosts", { name: "ha" }], ["/v1/registry/wolves", { name: "wa", host: "ha", domains: ["personal"] }]] as const) await call(op.token, "POST", p, b);
-  const id = ((await (await call(op.token, "POST", "/v1/workapi/work", { kind: "feature", domain: "personal", title: "Alpha", assignee: "wa", body: "x" })).json()) as { id: string }).id;
+  const id = ((await (await call(op.token, "POST", "/v1/work", { kind: "feature", domain: "personal", title: "Alpha", assignee: "wa", body: "x" })).json()) as { id: string }).id;
   return { hub, call, op: op.token, worker, copyDir, outDir, id };
 }
 
@@ -44,7 +44,7 @@ describe("local work copy", () => {
     expect(await sync(2_000)).toMatchObject({ fetched: 0, unchanged: 1 });
     expect(readWorkCopy(r.copyDir)!.syncedAt).toBe(2_000);
 
-    await r.call(r.op, "PATCH", `/v1/workapi/work/${r.id}`, { note: "n" });
+    await r.call(r.op, "PATCH", `/v1/work/${r.id}`, { note: "n" });
     expect(await sync(3_000)).toMatchObject({ fetched: 1, unchanged: 0 });
   });
 
@@ -58,17 +58,32 @@ describe("local work copy", () => {
     expect(readdirSync(r.copyDir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
   });
 
+  it("a 5xx listing one workspace skips it with a warning and keeps every copy, the others still sync", async () => {
+    const r = await rig();
+    for (const [p, b] of [["/v1/registry/domains", { name: "acme" }], ["/v1/registry/wolves", { name: "wb", host: "ha", domains: ["acme"] }]] as const) await r.call(r.op, "POST", p, b);
+    const other = ((await (await r.call(r.op, "POST", "/v1/work", { kind: "feature", domain: "acme", title: "Beta", assignee: "wb", body: "x" })).json()) as { id: string }).id;
+    const base = { hubUrl: r.hub.url, token: r.worker, wolf: "wa", dir: r.copyDir };
+    expect(await syncWorkCopy({ ...base, now: () => 1_000 })).toMatchObject({ fetched: 2 });
+    await r.call(r.op, "PATCH", `/v1/work/${other}`, { note: "n" });
+    const warnings: string[] = [];
+    const flaky: typeof fetch = async (url, init) => (String(url).includes("/v1/work?domain=personal") ? new Response("boom", { status: 503 }) : fetch(url, init));
+    const res = await syncWorkCopy({ ...base, now: () => 2_000, fetch: flaky, log: (m) => warnings.push(m) });
+    expect(res).toMatchObject({ fetched: 1, removed: 0, skipped: ["personal"] });
+    expect(warnings[0]).toContain("personal");
+    expect(readWorkCopy(r.copyDir)!.entries.map((e) => e.item.title).sort()).toEqual(["Alpha", "Beta"]);
+  });
+
   it("a write queued against the copy's etag, replayed after the item moved on, raises the hub's conflict card and overwrites nothing", async () => {
     const r = await rig();
     await syncWorkCopy({ hubUrl: r.hub.url, token: r.worker, wolf: "wa", dir: r.copyDir, now: () => 1_000 });
     const etag = readWorkCopy(r.copyDir)!.entries[0]!.etag;
-    await r.call(r.op, "PATCH", `/v1/workapi/work/${r.id}`, { note: "theirs-note" });
+    await r.call(r.op, "PATCH", `/v1/work/${r.id}`, { note: "theirs-note" });
     const outbox = new Outbox(r.outDir);
     outbox.enqueue({ type: "work", wolf: "wa", method: "PATCH", path: `/v1/work/${r.id}`, body: { note: "mine-note" }, ifMatch: etag }, "w1");
     await flushOutbox(outbox, httpOutboxSender({ hubUrl: r.hub.url, token: r.worker }), { now: () => 5_000 });
     const cards = ((await (await r.call(r.op, "GET", "/v1/work/requests?status=pending")).json()) as { requests: Array<{ kind: string }> }).requests;
     expect(cards.map((c) => c.kind)).toEqual(["conflict"]);
-    const item = JSON.stringify(await (await r.call(r.op, "GET", `/v1/workapi/work/${r.id}`)).json());
+    const item = JSON.stringify(await (await r.call(r.op, "GET", `/v1/work/${r.id}`)).json());
     expect(item).toContain("theirs-note");
     expect(item).not.toContain("mine-note");
   });

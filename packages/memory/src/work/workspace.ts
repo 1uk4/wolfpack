@@ -22,7 +22,7 @@ export function workspaceHeader(featureId: string | null | undefined, all: WorkI
   const initiative = feature.partOf ? all.find((i) => i.id === feature.partOf) : undefined;
   const lines = ["## Workspace (read-only)"];
   lines.push(
-    `Feature: ${feature.container ? "Inbox (holding area for unfiled work)" : feature.title} [${feature.stage}] · ${done}/${total} tasks done · id ${feature.id}`
+    `Feature: ${feature.title} [${feature.stage}] · ${done}/${total} tasks done · id ${feature.id}`
   );
   if (initiative) lines.push(`Initiative: ${initiative.title}`);
   if (feature.successCriteria) lines.push(`Feature done when: ${clip(feature.successCriteria, 300)}`);

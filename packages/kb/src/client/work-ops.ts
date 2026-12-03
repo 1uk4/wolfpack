@@ -22,7 +22,6 @@ import {
   isBindable,
   placementError,
   dependencyError,
-  INBOX_TITLE,
   kindOfRole,
   activeStageName,
   doneStageName,
@@ -46,7 +45,7 @@ import {
  * Keep a deliverable's stage honest about its children (the one ship rule, `shipDecision` in @wolfpack/work): when every
  * child is done or cancelled the deliverable moves to the done phase (ready to graduate); when a shipped deliverable has an
  * open child again it goes back to the active phase. The roll-up climbs: a deliverable that ships or reopens re-checks its own
- * parent, so nested deliverables reach the top. Emits ordinary staged + noted events (auditable) and only when the stage
+ * parent, so nested deliverables reach the top. Emits an ordinary staged event (auditable) and only when the stage
  * actually changes, so repeated calls never duplicate events.
  */
 export function syncFeatureStage(roots: KbRoots, featureId: string | null | undefined, shape: WorkspaceShape = KB_WORKSPACE): WorkEvent[] {
@@ -61,7 +60,6 @@ export function syncFeatureStage(roots: KbRoots, featureId: string | null | unde
   const at = now();
   const events: WorkEvent[] = [
     { type: "work.staged", id: feature.id, at, to: move.to as WorkItem["stage"] },
-    { type: "work.noted", id: feature.id, at, text: move.text },
   ];
   appendWorkLedger(roots, events);
   const updated = loadWorkState(roots).get(feature.id)!;
@@ -77,11 +75,11 @@ export class ParentClosedError extends Error {
   constructor(message: string) { super(message); this.name = "ParentClosedError"; }
 }
 
-/** Refuse a parent that graduated or is archived (so its knowledge/closure is not orphaned). A container (the Inbox) is never closed. */
+/** Refuse a parent that graduated or is archived (so its knowledge/closure is not orphaned). */
 function assertParentOpen(parent: WorkItem | null): void {
-  if (!parent || parent.container) return;
+  if (!parent) return;
   const why = parent.graduated ? `has graduated (${parent.graduated})` : parent.archived ? "is archived" : null;
-  if (why) throw new ParentClosedError(`${parent.id} "${parent.title}" ${why}; file this under an open feature or the Inbox`);
+  if (why) throw new ParentClosedError(`${parent.id} "${parent.title}" ${why}; file this under an open feature or at the top level`);
 }
 
 // ── create ──────────────────────────────────────────────────────────────────
@@ -95,8 +93,6 @@ export interface CreateWorkInput {
   partOf?: string | null;
   successCriteria?: string | null;
   stage?: WorkItem["stage"];
-  /** Holding container (the per-domain Inbox). Use ensureInbox, not this. */
-  container?: boolean;
   /** Initiatives only: never completes (see WorkItem.standing). */
   standing?: boolean;
 }
@@ -115,19 +111,16 @@ function slugifyArea(s: string | null | undefined): Slug | null {
 
 /**
  * Create a work item. The hierarchy is enforced here, so every caller (TUI,
- * wizard, agent tools) follows it: a task/issue/spike with no parent is filed
- * in its domain's Inbox; anything else that breaks the hierarchy throws.
+ * wizard, agent tools) follows it. A task with no parent stays at the top level (the Inbox is the null-parent items);
+ * anything that breaks the hierarchy throws.
  */
 export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkResult {
-  let partOf = input.partOf?.trim() || null; // blank means "no parent"
-  if (!partOf && isBindable({ kind: input.kind })) {
-    partOf = ensureInbox(roots, input.domain, input.assignee).id;
-  }
+  const partOf = input.partOf?.trim() || null; // blank means "no parent"
   const parent = partOf ? loadWorkState(roots).get(partOf as WorkId) ?? null : null;
   if (partOf && !parent) throw new Error(`parent work item ${partOf} not found`);
   assertParentOpen(parent);
   const err = placementError(
-    { kind: input.kind, domain: input.domain as DomainId, container: input.container },
+    { kind: input.kind, domain: input.domain as DomainId },
     parent,
     KB_WORKSPACE,
     (pid) => loadWorkState(roots).get(pid as WorkId)
@@ -152,7 +145,6 @@ export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkRe
     partOf: partOf as WorkId | null,
     successCriteria: input.successCriteria ?? null,
     stage: (input.stage ?? stageNameOfPhase("open", input.kind, KB_WORKSPACE, "last")) as WorkItem["stage"],
-    container: input.container ?? false,
   };
 
   if (input.standing && roleOfWorkKind(input.kind) !== "container") {
@@ -194,23 +186,6 @@ export function setStanding(
   return { event, item: updated };
 }
 
-// ── inbox ───────────────────────────────────────────────────────────────────
-
-/** The domain's Inbox (a container feature for strays), created on first use. */
-export function ensureInbox(roots: KbRoots, domain: string, assignee: string): WorkItem {
-  for (const item of loadWorkState(roots).values()) {
-    if (item.container && item.domain === domain) return item;
-  }
-  return createWork(roots, {
-    kind: kindOfRole("deliverable") as WorkItem["kind"],
-    domain,
-    title: INBOX_TITLE,
-    assignee,
-    container: true,
-    stage: activeStageName() as WorkItem["stage"],
-  }).item;
-}
-
 // ── move ────────────────────────────────────────────────────────────────────
 
 /** Re-parent an item (null = no parent), validated against the hierarchy. */
@@ -222,7 +197,6 @@ export function moveWork(
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
-  if (item.container) throw new Error(`${item.title} is a holding container and cannot be moved`);
   const target = partOf?.trim() || null;
   if (target === item.id) throw new Error("an item cannot be its own parent");
   if ((item.partOf ?? null) === target) return { event: null, item };
@@ -389,30 +363,6 @@ export function assignWork(
     id: id as WorkId,
     at: now(),
     assignee: assignee as WolfId,
-  };
-
-  appendWorkLedger(roots, [event]);
-  const updated = loadWorkState(roots).get(id as WorkId)!;
-  commitWorkItem(roots, updated, resolveWorkItem(roots, item.domain as string, id)?.body);
-  return { event, item: updated };
-}
-
-// ── note ────────────────────────────────────────────────────────────────────
-
-export function noteWork(
-  roots: KbRoots,
-  id: string,
-  text: string,
-): { event: WorkEvent; item: WorkItem } {
-  const items = loadWorkState(roots);
-  const item = items.get(id as WorkId);
-  if (!item) throw new Error(`work item ${id} not found`);
-
-  const event: WorkEvent = {
-    type: "work.noted",
-    id: id as WorkId,
-    at: now(),
-    text,
   };
 
   appendWorkLedger(roots, [event]);

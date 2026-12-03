@@ -18,7 +18,10 @@ import {
   PairRequestSchema,
   MintPairingCodeRequestSchema,
   PatchWorkBatchSchema,
-  PatchWorkOpSchema,
+  SinglePatchWorkOpSchema,
+  BatchPatchRequestSchema,
+  RecordAppendBodySchema,
+  ifNoneMatchHits,
   KbCommitRequestSchema,
   KbCommitListQuerySchema,
   KbSectionRemoveRequestSchema,
@@ -57,8 +60,11 @@ import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
 import { ContributionError, readJsonObject, storeContribution } from "./contributions.js";
 import {
   applyOps,
-  claimItem,
-  unclaimItem,
+  applyPatchOps,
+  applyBatch,
+  holdItem,
+  holdTarget,
+  NOT_ASSIGNEE,
   createItem,
   createWorkWriter,
   deleteItem,
@@ -66,14 +72,19 @@ import {
   isOwnerOnlyOp,
   normalisePatch,
   parseWolfId,
-  stageRoot,
-  sweepStageDirs,
   sweepProbeFiles,
   type WorkAppendedListener,
+  setRecordLimitsProvider,
 } from "./work-writes.js";
 import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
+import { REPLAY_HEADER, PostWorkObservationsBodySchema, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
+import { createWorkObservationStore } from "./work-observations.js";
+import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
+import { GraduationConfirmBodySchema, GraduationPreviewBodySchema, type GraduationResult } from "@wolfpack/protocol";
+import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
+import { gateAssignee, gateRole } from "./work-write-gate.js";
 import { IssueTokenRequestSchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { createEventBus } from "./events.js";
 import { createPresenceEvents } from "./presence-events.js";
@@ -91,7 +102,8 @@ import { createKbWriter, type KbCommitFaults } from "./kb-commits.js";
 import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import { searchKb } from "./kb-search.js";
 import { createKbRevisions, type KbRetention } from "./kb-revisions.js";
-import { loadWorkState } from "@wolfpack/kb/client";
+import { loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
+import { cachedWorkState } from "./work-state.js";
 import { buildGraph } from "@wolfpack/graph";
 import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES, type GraphRouteSettings } from "./graph-snapshot.js";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
@@ -101,8 +113,8 @@ import { createLiveState } from "./live-state.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
-import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type WorkspacePermission } from "@wolfpack/protocol";
-import { readWorkspaceShape } from "./workspace-shapes.js";
+import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type ApprovalRequest, type WorkspacePermission } from "@wolfpack/protocol";
+import { readWorkspaceShape, recordLimitsOf, shapeOfSync } from "./workspace-shapes.js";
 import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
@@ -115,9 +127,8 @@ import { createKbManage } from "./kb-manage.js";
 import { createRelay, type Relay } from "./relay.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
 import { isStaticPublicPath } from "./scope-policy.js";
-import { assertIfMatch, DOMAIN_RE, ifMatchOf, listWorkItems, readWorkRecordFor } from "./work-reads.js";
-import { handleWorkProxy, isWorkProxyPath } from "./work-proxy.js";
-import { WorkIdempotency } from "./work-idempotency.js";
+import { assertIfMatch, DOMAIN_RE, etagOfItem, ifMatchOf, queryWorkItems, readWorkRecordFor, WORK_LIST_MAX_IDS, workEtag } from "./work-reads.js";
+import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, legacyScopeOf, requestHash } from "./work-idempotency.js";
 import { buildHubSettings } from "./settings.js";
 
 const singular = (c: Collection) => (c === "wolves" ? "wolf" : c.slice(0, -1));
@@ -203,6 +214,14 @@ export interface HubOptions {
   linkFaults?: { beforeSeenAdd?: () => void };
   /** @internal TEST-ONLY: one command-channel timeout for every kind, ms. */
   commandTimeoutMs?: number;
+  /** Cap of stored work observations per item (default `WORK_OBSERVATIONS_CAP_DEFAULT`, 200); the oldest are dropped past it. */
+  workObservationsCap?: number;
+  /** @internal TEST-ONLY: how many items may hold an observation pool at once (default 500). */
+  workObservationsMaxItems?: number;
+  /** @internal TEST-ONLY: how long a stored graduation preview stays confirmable, ms (default 6 h). */
+  graduationPreviewTtlMs?: number;
+  /** @internal TEST-ONLY: how many graduation previews may be queued or running at once (default 4). */
+  graduationMaxQueued?: number;
   /** @internal TEST-ONLY: shrink the worker-link heartbeat / dead / hello timers. */
   linkTimers?: Partial<LinkTimers>;
   /** @internal TEST-ONLY: how often the presence store expires stale rows and fires presence.changed (ms). Default 5000. */
@@ -362,6 +381,14 @@ function parseBody<T>(schema: { safeParse(v: unknown): { success: true; data: T 
 /** A day summary: 5000 rows of about 250 bytes, with headroom. */
 const USAGE_BODY_LIMIT = 2 * 1024 * 1024;
 
+/** An answer of a keyed /v1/work write: an item-shaped body carries its `etag`, which is also the `ETag` header (quoted). */
+function sendWork(res: ServerResponse, status: number, body: unknown): void {
+  const etag = (body as { etag?: unknown } | null)?.etag;
+  const text = JSON.stringify(body);
+  res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text), ...(typeof etag === "string" ? { ETag: `"${etag}"` } : {}) });
+  res.end(text);
+}
+
 function send(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });
@@ -372,6 +399,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   if (opts.socketPath !== undefined && (opts.port !== undefined || opts.host !== undefined)) throw new Error("socketPath cannot be combined with port/host");
   const consoleUrl = opts.consoleUrl ? normalizeConsoleUrl(opts.consoleUrl) : undefined; // throws on a bad URL before anything starts
   const roots = hubRoots(opts.dataDir);
+  setRecordLimitsProvider(roots, (workspace, kind) => recordLimitsOf(opts.dataDir, workspace, kind)); // Record caps are workspace settings (F7-5)
   mkdirSync(`${opts.dataDir}/ledger`, { recursive: true });
   // hubd is the ONLY writer of the work ledger. Take the cross-process lock before anything listens; a live second hubd on this
   // dataDir throws here (SandboxError, with a clear message).
@@ -379,7 +407,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   // The write probe never climbs above <kb>/domains, so a fresh hub needs it to exist. Best effort (a read-only store already has it).
   try { mkdirSync(`${roots.kbBase}/domains`, { recursive: true }); } catch { /* read-only: nothing to create */ }
   { const n = sweepProbeFiles(roots); if (n > 0) console.error(`hubd: removed ${n} stale .probe-* file(s) from the work dirs`); } // stale .probe-* files of a crashed write probe
-  sweepStageDirs(stageRoot(roots)); // scratch dirs orphaned by a crashed hubd (hub-owned <dataDir>/tmp, own prefix, dead pid)
   const revisions = createKbRevisions({
     dataDir: opts.dataDir,
     roots,
@@ -481,6 +508,24 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     bufferSize: opts.eventBufferSize,
     graphCoalesceMs: opts.graphEventCoalesceMs,
     maxStreams: opts.maxEventStreams,
+    // F7-7 typed work events: the item's revision after the write, the stage before the first write, and the token that caused it.
+    workInfo: (ids) => {
+      const out = new Map<string, { revision: string; stage: string }>();
+      try {
+        const all = loadWorkState(roots);
+        for (const id of ids) {
+          const item = all.get(id as never);
+          if (item) out.set(id, { revision: String(etagOfItem(roots, item).revision), stage: String(item.stage) });
+        }
+      } catch (e) {
+        console.error("hubd: revision lookup for events failed:", e);
+      }
+      return out;
+    },
+    initialStages: (() => {
+      try { return new Map([...loadWorkState(roots)].map(([id, it]) => [id as string, String(it.stage)] as const)); } catch { return new Map<string, string>(); }
+    })(),
+    actorNow: () => writerActor.getStore()?.actor,
     domainOf: (ids) => {
       const out = new Map<string, string>();
       const miss = ids.filter((id) => !domainCache.has(id));
@@ -514,9 +559,59 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   writer.onAppendFailed(() => bus.broadcastResync());
   const readBody = (req: IncomingMessage) => readJson(req, { maxBytes: WORK_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
   const writeWork = writer.write;
+  let wolfActorLate: ((actor: Actor, named?: string) => Actor) | undefined; // set once the request handler (and its wolfActorFor) exists
   const workIdempotency = new WorkIdempotency(join(opts.dataDir, "link", "work-idempotency.jsonl"), { now: opts.now, keepMs: opts.idempotencyKeepMs });
+  /**
+   * A /v1/work write that honours `Idempotency-Key` (create, single PATCH, batch, Record). Runs `fn` in the write queue: a key already seen replays the
+   * FIRST answer (before If-Match is checked, so a resend after a lost ack is not a false 409); the same key with another body is 422. Only a
+   * success is stored. Scope is the acting identity, as for the legacy proxy, so keys survive an export/import.
+   */
+  const keyedWrite = async (req: IncomingMessage, pathname: string, actor: Actor, status: number, raw: unknown, fn: (ctx: ConflictCtx) => unknown, gate?: () => Promise<void>): Promise<{ status: number; body: unknown }> => {
+    const rawKey = idempotencyKeyOf(req.headers["idempotency-key"]);
+    // A worker token acts as a wolf: the key is scoped by that wolf, not the token, so a re-paired token replays and another wolf does not.
+    let scope: Actor = actor;
+    if (rawKey && TOKEN_INFO.get(actor)?.hostId) { const named = req.headers["x-wolf"]; scope = wolfActorLate!(actor, typeof named === "string" ? named : undefined); } // a wolf that cannot be resolved refuses the write: never fall back to the token's scope
+    const key = rawKey ? JSON.stringify([scope.kind, scope.id, rawKey]) : undefined;
+    const hash = key ? requestHash(req.method ?? "", pathname, raw) : undefined;
+    // Records written by the proxy before F7-11 hashed its own route (/v1/workapi/work/...): the same request after the upgrade still replays.
+    const legacyHashes = key ? [requestHash(req.method ?? "", pathname.replace(/^\/v1\/work(?=\/|$)/, "/v1/workapi/work"), raw), requestHash(req.method ?? "", pathname.replace(/^\/v1\/work(?=\/|$)/, "/work"), raw)] : [];
+    const legacyScope = key ? legacyScopeOf(key) : undefined;
+    const replayed = key !== undefined && (workIdempotency.get(key) !== undefined || (legacyScope !== undefined && workIdempotency.get(legacyScope) !== undefined));
+    if (gate && !replayed) await gate(); // a replayed answer is returned as first given, before any gate is asked again
+    return writeWork(actor, () => {
+      const legacy = legacyScope;
+      const seen = key ? workIdempotency.get(key) ?? (legacy ? workIdempotency.get(legacy) : undefined) : undefined;
+      if (seen && seen.hash && seen.hash !== hash && !legacyHashes.includes(seen.hash)) return { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
+      if (seen) return { status: seen.status, body: seen.body };
+      const ctx: ConflictCtx = { scope: key, hash };
+      const body = fn(ctx);
+      if (ctx.unstored) return ctx.unstored; // a pending conflict card: returned, not stored
+      if (key) workIdempotency.add(key, { status, body, hash });
+      return { status, body };
+    }) as Promise<{ status: number; body: unknown }>;
+  };
   let registry: ReturnType<typeof createRegistry>;
-  const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, onRecordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
+  const workObservations = createWorkObservationStore({ dir: join(opts.dataDir, "work-observations"), cap: opts.workObservationsCap, maxItems: opts.workObservationsMaxItems });
+  const knownWolfOrThrow = (n: string): void => {
+    if (n !== OWNER_ASSIGNEE && !(registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active")) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`);
+  };
+  const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
+  /** The domain of a work item for the typed request events (cache first, one fold otherwise). */
+  const itemDomain = (id: string): string | undefined => {
+    const hit = domainCache.get(id);
+    if (hit) return hit;
+    try { const d = loadWorkState(roots).get(id as never)?.domain; return typeof d === "string" ? d : undefined; } catch { return undefined; }
+  };
+  /** The hub files a conflict card (and tells the console) for a replayed stale write; one per idempotency scope. */
+  const mismatchAnswer = { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
+  /** What `fileStaleWrite` needs for a /v1/work write: a replay is an outbox resend (Wolfpack-Replay) by a worker token; a live write keeps the plain 409. */
+  const filingFor = (req: IncomingMessage, actor: Actor, worker: boolean) => ({ roots, replay: worker && req.headers[REPLAY_HEADER.toLowerCase()] === "1", fileConflict: fileConflictCard, actorId: actor.id, key: idempotencyKeyOf(req.headers["idempotency-key"]) });
+  const fileConflictCard = (wid: string, c: ConflictPayload, wolf: string) => {
+    const had = approvals.list({ status: "pending" }).some((r) => r.conflict?.scope === c.scope);
+    const r = approvals.fileConflict(wid, c, { wolf });
+    if (!had) { bus.emit({ type: "work-request-changed", requestId: r.id, itemId: r.workId, kind: r.kind, status: "pending" }); bus.requestFiled(r, itemDomain(r.workId)); }
+    return r;
+  };
   try {
     registry = createRegistry({
       dataDir: opts.dataDir,
@@ -530,7 +625,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         const k = loadOrCreateSigningKey(opts.dataDir);
         return { alg: "ed25519" as const, publicKey: k.publicKeyPem, kid: k.kid };
       },
-      heldBy: (wolf) => [...loadWorkState(roots).values()].filter((i) => i.boundBy === wolf).map((i) => i.id as string),
       handOff: (wolf, to, by) => writeWork(by ? { id: by, kind: "operator" } : { id: "system", kind: "system" }, () => handOffWolfWork(roots, wolf, to, by)),
     });
   } catch (e) {
@@ -754,7 +848,52 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     }
     commandHub = createCommandHub({ presence: (h) => link.presence(h), advertised: (h) => link.commands(h), epoch: (h) => link.epoch(h), send: (h, f) => link.sendToHost(h, f), timeoutMs: opts.commandTimeoutMs });
     relay = createRelay({ link, registry, bodyTimeoutMs: opts.bodyTimeoutMs });
+    /** F7-8: ask the assignee's machine to push its pooled observations for `itemId`, then report what the hub holds. A machine that cannot answer is a warning, never an error. */
+    async function flushObservations(itemId: string): Promise<FlushWorkObservationsResponse> {
+      const item = loadWorkState(roots).get(itemId as never) as { assignee?: string } | undefined;
+      if (!item) throw new HubError("not_found", `no work item ${itemId}`);
+      const before = await workObservations.read(itemId);
+      const warn = (code: FlushWarning["code"], message: string): FlushWorkObservationsResponse => ({ flushed: 0, stored: before.observations.length, warning: { code, message, pending: before.pending } });
+      const wolf = item.assignee;
+      if (!wolf || wolf === OWNER_ASSIGNEE) return warn("no_assignee", "the item has no wolf assignee to flush");
+      const host = (registry.list("wolves") as { name: string; host?: string }[]).find((w) => w.name === wolf)?.host;
+      if (!host) return warn("wolf_offline", `wolf ${wolf} is not on a connected machine; its pending observations stay with it`);
+      const out = await commandHub.run(host, { kind: "observations.flush", args: { workId: itemId, wolf } });
+      const after = await workObservations.read(itemId);
+      const done = (flushed: number): FlushWorkObservationsResponse => ({ flushed, stored: after.observations.length });
+      if (out.body.ok) return done(Math.max(0, Number((out.body.data as { pushed?: unknown } | undefined)?.pushed) || 0));
+      const w = (code: FlushWarning["code"], message: string): FlushWorkObservationsResponse => ({ flushed: 0, stored: after.observations.length, warning: { code, message, pending: after.pending } });
+      switch (out.body.code) {
+        case "not_sent_offline": return w("wolf_offline", `the machine of wolf ${wolf} is offline; its pending observations stay with it`);
+        case "timeout": return w("flush_timeout", `the machine of wolf ${wolf} did not answer in time; the flush may still land`);
+        case "not_sent_unsupported": return w("flush_unsupported", `the machine of wolf ${wolf} cannot flush observations (update its workerd)`);
+        default: return w("flush_failed", out.body.message ?? "the flush failed");
+      }
+    }
     revokeListeners.add((id) => link.closeByToken(id));
+    /** F7-9: the graduation job. Busy detection asks the assignee's machine; anything but a clear yes is "not busy", with a warning on the status. */
+    const graduationJobs = createGraduationJobs({
+      roots, dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), ttlMs: opts.graduationPreviewTtlMs, maxQueued: opts.graduationMaxQueued,
+      clearObservations: async (ids) => { for (const i of ids) await workObservations.clear(i); },
+      settings: () => kbSettings.effective().graduation,
+      engine: (tier) => (opts.curator?.createEngine ? opts.curator.createEngine() : graduationEngine(tier, opts.curator?.modelsFile)),
+      lane: async () => (curator ? curator.pause() : () => undefined),
+      flush: (id) => flushObservations(id),
+      observations: workObservations,
+      busy: async (itemId, wolf) => {
+        if (wolf === OWNER_ASSIGNEE) return { busy: false };
+        const host = (registry.list("wolves") as { name: string; host?: string }[]).find((w) => w.name === wolf)?.host;
+        if (!host) return { busy: false, warning: `wolf ${wolf} is offline (no machine): its live thread was not checked` };
+        const out = await commandHub.run(host, { kind: "graduation.busy", args: { workId: itemId, wolf } });
+        if (out.body.ok) { const r = out.body.data as { busy?: boolean; reason?: string } | undefined; return { busy: r?.busy === true, ...(r?.reason ? { reason: r.reason } : {}) }; }
+        switch (out.body.code) {
+          case "not_sent_offline": return { busy: false, warning: `the machine of wolf ${wolf} is offline: its live thread was not checked` };
+          case "timeout": return { busy: false, warning: `the machine of wolf ${wolf} did not answer the busy check in time` };
+          case "not_sent_unsupported": return { busy: false, warning: `the machine of wolf ${wolf} cannot report a busy thread (update its workerd)` };
+          default: return { busy: false, warning: `busy check failed: ${out.body.message ?? "unknown"}` };
+        }
+      },
+    });
     async function registryDispatch(req: IncomingMessage, res: ServerResponse, r: RegRoute, params: Record<string, string>, identity?: AuthIdentity): Promise<void> {
       if (r.op === "list") return send(res, 200, { [r.c]: registry.list(r.c) });
       if (r.op === "get") return send(res, 200, { [singular(r.c)]: registry.get(r.c, params.name!) });
@@ -785,6 +924,33 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const role = roles && Object.hasOwn(roles, workspace) ? roles[workspace] : undefined;
       if (role === undefined || !roleCan(role, permission)) throw new HubError("request_forbidden", `${role ? `the ${role} role` : "no role"} on workspace ${JSON.stringify(workspace.slice(0, 60))} cannot ${what}`);
     }
+    /**
+     * A worker token's item write on /v1/work (work-wolfpack-AuW1yc4): the same rules as the legacy proxy (work-write-gate.ts), per item touched.
+     * The wolf is X-Wolf or the host's only active wolf. Called inside the write queue after the idempotency replay check, so a refusal is not stored.
+     * Owner/console tokens pass untouched. An item that does not exist is left to the handler's not_found.
+     */
+    function gateWorkerWrites(req: IncomingMessage, tokenActor: Actor, entries: { id: string; ops: Parameters<typeof gateAssignee>[2] }[]): void {
+      if (!TOKEN_INFO.get(tokenActor)?.hostId) return; // a worker token (host-bound); owner and console tokens are never asked
+      const named = req.headers["x-wolf"];
+      const wolf = wolfActorFor(tokenActor, typeof named === "string" ? named : undefined).id;
+      for (const e of entries) {
+        const item = loadWorkState(roots).get(e.id as never);
+        if (!item) continue;
+        gateRole(registry.rolesOf(wolf), wolf, item.domain, "write-items");
+        gateAssignee(item, wolf, e.ops);
+      }
+    }
+    /** A worker's archive follows the workspace gate: `owner` means file a request, not write (as on the proxy). Before the queue: reads the shape file. */
+    async function gateWorkerArchive(tokenActor: Actor, entries: { id: string; ops: { op: string }[] }[]): Promise<void> {
+      if (!TOKEN_INFO.get(tokenActor)?.hostId) return;
+      for (const e of entries) {
+        if (!e.ops.some((o) => o.op === "archive")) continue;
+        const item = loadWorkState(roots).get(e.id as never);
+        if (!item) continue;
+        const gates = (await readWorkspaceShape(opts.dataDir, String(item.domain)).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
+        if (gates.archive === "owner") throw new HubError("request_forbidden", "this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
+      }
+    }
     function wolfActorFor(actor: Actor, named?: string): Actor {
       const info = TOKEN_INFO.get(actor);
       if (!info?.hostId) return actor;
@@ -805,6 +971,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       TOKEN_INFO.set(out, info);
       return out;
     }
+    wolfActorLate = wolfActorFor;
     /** The optional `{wolf}` a worker token's claim/unclaim names. Read whenever a body is present (Content-Length > 0 or Transfer-Encoding set; same cap as other JSON bodies); invalid JSON is 400. */
     async function namedWolf(req: IncomingMessage, actor: Actor): Promise<string | undefined> {
       if (!TOKEN_INFO.get(actor)?.hostId) return undefined;
@@ -837,18 +1004,19 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (id.kind !== "worker") return undefined;
       const out = new Set<string>();
       for (const w of registry.list("wolves") as { host?: string; domains?: string[]; status?: string }[]) {
-        if (id.hostId !== undefined && w.host === id.hostId && w.status !== "retired") for (const d of w.domains ?? []) out.add(d);
+        if (id.hostId !== undefined && w.host === id.hostId && w.status === "active") for (const d of w.domains ?? []) out.add(d);
       }
       return out;
     }
     const kbMatchCache = createEmbeddingCache();
+    /** The query parameters GET /v1/work knows (`workspace` is the v1 name of `domain`); anything else is a 400. */
+    const WORK_LIST_PARAMS: ReadonlySet<string> = new Set(["domain", "workspace", "ids", "stage", "assignee", "partOf", "kind", "area", "fields", "archived", "graduated", "limit", "cursor"]);
 
     /** KB sync reads: a worker token sees only the domains its host's wolves subscribe to; console/browser tokens see all. */
     function requireKbDomain(id: AuthIdentity | undefined, domain: string): void {
       if (!id || id.kind !== "worker") return;
-      const hostId = id.hostId;
-      const allowed = hostId !== undefined && (registry.list("wolves") as { host?: string; domains?: string[]; status?: string }[]).some((w) => w.host === hostId && w.status !== "retired" && (w.domains ?? []).includes(domain));
-      if (!allowed) throw new HubError("forbidden", `this worker is not subscribed to KB domain ${domain.slice(0, 60)}`);
+      // Active wolves only, the same set as readableDomains: a paused or retired wolf's domain is not readable.
+      if (!readableDomains(id)?.has(domain)) throw new HubError("forbidden", `this worker is not subscribed to KB domain ${domain.slice(0, 60)}`);
     }
 
     /** Domains this caller may read: every domain of the hub's KB copy for console/browser/owner tokens; a worker token only its host's subscribed ones. */
@@ -963,18 +1131,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const url = new URL(req.url ?? "/", "http://hubd");
       res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
       if (url.pathname === "/healthz" && req.method === "GET") return send(res, 200, health!.body()); // no auth, no KB/disk (health.ts)
-      // Hub-proxied Work API for VPS wolves (work-proxy.ts): the wolf's own hub token arrives as X-API-Key (what the Work clients send).
-      // Mapped to a bearer for THIS prefix only; everything else still needs Authorization: Bearer.
-      if (isWorkProxyPath(url.pathname)) {
-        const key = req.headers["x-api-key"];
-        if (typeof key === "string" && key.trim() && typeof req.headers.authorization !== "string") req.headers.authorization = `Bearer ${key.trim()}`;
-        const id = authenticate(req);
-        if (!id) throw new HubError("unauthorized", "missing or invalid token");
-        return handleWorkProxy(
-          { roots, wolves: () => registry.list("wolves") as never, rolesOf: (w) => registry.rolesOf(w), gatesOf: async (ws) => (await readWorkspaceShape(opts.dataDir, ws).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates, readBody, writeWork, wolfActor: (a, n) => wolfActorFor(a, n), idempotency: workIdempotency, recordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), fileConflict: (wid, c, wolf) => { const had = approvals.list({ status: "pending" }).some((r) => r.conflict?.scope === c.scope); const r = approvals.fileConflict(wid, c, { wolf }); if (!had) bus.emit({ type: "work-request-changed", requestId: r.id, itemId: r.workId, kind: r.kind, status: "pending" }); return r; } },
-          req, res, url, id, writeActor(req),
-        );
-      }
       const m = matchRoute(req.method ?? "GET", url.pathname);
       // Static console at `/`: only a GET/HEAD no protocol route owns, never under /v1 (scope-policy.ts isStaticPublicPath). No token.
       if (staticHost && m === undefined && isStaticPublicPath(req.method ?? "GET", url.pathname) && staticHost.handle(req, res, url.pathname)) return;
@@ -1171,12 +1327,33 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, { items, next: null, wolves });
         }
         case "hubListWork": {
-          const domain = url.searchParams.get("domain");
-          if (!domain) throw new HubError("invalid_request", "domain is required");
-          if (!DOMAIN_RE.test(domain)) throw new HubError("invalid_request", "domain must be lower-case letters, digits and hyphens");
-          const flag = url.searchParams.get("graduated");
+          const q = url.searchParams;
+          for (const k of q.keys()) if (!WORK_LIST_PARAMS.has(k)) throw new HubError("invalid_request", `unknown filter ${JSON.stringify(k.slice(0, 40))}; GET /v1/work takes ${[...WORK_LIST_PARAMS].join(", ")}`);
+          const domain = q.get("domain");
+          const wanted = (q.get("ids") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+          if (wanted.length > WORK_LIST_MAX_IDS) throw new HubError("invalid_request", `ids: at most ${WORK_LIST_MAX_IDS} ids per request`);
+          const partOf = q.get("partOf") ?? undefined;
+          if (!domain && wanted.length === 0 && !partOf) throw new HubError("invalid_request", "domain is required");
+          if (domain && !DOMAIN_RE.test(domain)) throw new HubError("invalid_request", "domain must be lower-case letters, digits and hyphens");
+          const flag = q.get("graduated");
           if (flag !== null && flag !== "true" && flag !== "false") throw new HubError("invalid_request", "graduated must be true or false");
-          return send(res, 200, listWorkItems(roots, domain, flag === "true"));
+          const archived = q.get("archived");
+          if (archived !== null && archived !== "0" && archived !== "1") throw new HubError("invalid_request", "archived must be 0 or 1");
+          if (q.get("fields") !== null && q.get("fields") !== "summary") throw new HubError("invalid_request", "fields must be summary");
+          if (domain) requireKbDomain(identity, domain);
+          // Without a domain (ids or partOf only) the answer spans the domains this caller may read.
+          const domains = domain ? [domain] : readableKbDomains(identity);
+          const limitRaw = q.get("limit");
+          if (limitRaw !== null && (!/^\d+$/.test(limitRaw) || Number(limitRaw) < 1 || Number(limitRaw) > 500)) throw new HubError("invalid_request", "limit must be 1 to 500");
+          const cursor = q.get("cursor");
+          const answer = queryWorkItems(roots, domains, { ...(wanted.length ? { ids: wanted } : {}), ...(q.get("stage") ? { stage: q.get("stage")! } : {}), ...(q.get("assignee") ? { assignee: q.get("assignee")! } : {}), ...(partOf ? { partOf } : {}), ...(q.get("kind") ? { kind: q.get("kind")! } : {}), ...(q.get("area") ? { area: q.get("area")! } : {}), includeArchived: flag === "true" || archived === "1" });
+          if (limitRaw === null && cursor === null) return send(res, 200, answer);
+          // Paging: items in id order, the cursor is the last id of the previous page; `next` is null on the last page.
+          const sorted = [...answer.items].sort((a, b) => ((a.id as string) < (b.id as string) ? -1 : 1));
+          const rest = cursor === null ? sorted : sorted.filter((i) => (i.id as string) > cursor);
+          const size = limitRaw === null ? 100 : Number(limitRaw);
+          const page = rest.slice(0, size);
+          return send(res, 200, { items: page, next: rest.length > size ? (page[page.length - 1]!.id as string) : null });
         }
         case "hubGetWorkRecord": {
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
@@ -1254,8 +1431,74 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubCreateWork": {
           const actor = writeActor(req);
           const body = parseBody(CreateWorkRequestSchema, await readBody(req));
-          const out = await writeWork(actor, () => createItem(roots, body));
-          return send(res, 201, out);
+          const out = await keyedWrite(req, url.pathname, actor, 201, body, () => {
+            if (identity?.kind === "worker") {
+              // Same as the proxy: the write-items role on the workspace; the new item is the wolf's own (or under a feature, that feature's wolf).
+              const named = req.headers["x-wolf"];
+              const wolf = wolfActorFor(actor, typeof named === "string" ? named : undefined).id;
+              gateRole(registry.rolesOf(wolf), wolf, body.domain, "write-items");
+              if (body.assignee !== wolf) {
+                const parent = body.partOf ? loadWorkState(roots).get(body.partOf as never) : undefined;
+                if (!parent || String(parent.assignee ?? "") !== body.assignee) throw new HubError("forbidden", "a wolf can only create a loose item for itself; only the owner can assign one to another wolf");
+              }
+            }
+            return createItem(roots, body);
+          });
+          return sendWork(res, out.status, out.body);
+        }
+        case "hubGetWork": {
+          if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
+          const item = cachedWorkState(roots).get(params.id as never);
+          const etag = item ? workEtag(roots, params.id) : undefined;
+          if (!item || !etag) throw new HubError("not_found", `work item ${params.id}`);
+          const readable = readableDomains(identity!);
+          if (readable && !readable.has(String(item.domain))) throw new HubError("not_found", `work item ${params.id}`); // a worker host's foreign domain looks absent
+          const inm = req.headers["if-none-match"];
+          if (ifNoneMatchHits(typeof inm === "string" ? inm : undefined, `"${etag}"`)) {
+            res.writeHead(304, { ETag: `"${etag}"` });
+            return void res.end();
+          }
+          return sendWork(res, 200, { item, etag, body: resolveWorkItem(roots, String(item.domain), String(item.id))?.body ?? null });
+        }
+        case "hubPatchWorkBatch": {
+          let actor = writeActor(req);
+          const raw = await readBody(req);
+          const body = parseBody(BatchPatchRequestSchema, raw);
+          const entries = body.ops.map(({ id, if_match, ...fields }) => {
+            if (!WORK_ID.test(id)) throw new HubError("invalid_request", "malformed work item id");
+            return { id, ifMatch: if_match, ops: normalisePatch(fields as never) };
+          });
+          if (entries.some((e) => e.ops.some(isOwnerOnlyOp))) actor = writeActor(req, { ownerOnly: true });
+          const out = await keyedWrite(req, url.pathname, actor, 200, raw, (ctx) => {
+            gateWorkerWrites(req, actor, entries); // every item first: one forbidden item refuses the whole batch
+            // Validate every op's target and If-Match first (nothing is applied until all hold). On a replay the first stale op files ONE conflict card
+            // (that op alone as a single PATCH of its item) and the whole batch applies nothing; live, it is a plain 409 naming the op (F18: 412).
+            const filing = filingFor(req, actor, identity?.kind === "worker");
+            for (const [index, e] of entries.entries()) {
+              if (!loadWorkState(roots).get(e.id as never)) throw new HubError("not_found", `work item ${e.id} not found (op ${index})`, { index: String(index), id: e.id });
+              const { id: _id, if_match: _im, ...fields } = body.ops[index]!;
+              if (fileStaleWrite(filing, ctx, e.id, { method: "PATCH", path: `/v1/work/${e.id}`, body: fields, outboxType: "work" }, mismatchAnswer, e.ifMatch, index)) return null;
+            }
+            applyBatch(roots, entries.map((e) => ({ id: e.id, ops: e.ops })));
+            return { results: entries.map((e) => ({ id: e.id, etag: workEtag(roots, e.id)! })) };
+          }, () => gateWorkerArchive(actor, entries));
+          return sendWork(res, out.status, out.body);
+        }
+        case "hubRecordWork": {
+          const actor = writeActor(req);
+          if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
+          const raw = await readBody(req);
+          const body = parseBody(RecordAppendBodySchema, raw);
+          const ops = normalisePatch({ op: "recordAppend", lines: body.lines, group: body.group } as never);
+          const ifMatchRaw = ifMatchOf(req.headers["if-match"]);
+          const out = await keyedWrite(req, url.pathname, actor, 200, raw, (ctx) => {
+            gateWorkerWrites(req, actor, [{ id: params.id, ops }]);
+            if (fileStaleWrite(filingFor(req, actor, identity?.kind === "worker"), ctx, params.id, { method: "POST", path: url.pathname, body, outboxType: "record" }, mismatchAnswer, ifMatchRaw)) return null;
+            const recordAdded = { count: 0 };
+            applyOps(roots, params.id, ops, {}, { recordAdded });
+            return { ok: true as const, etag: workEtag(roots, params.id)!, added: recordAdded.count };
+          });
+          return sendWork(res, out.status, out.body);
         }
         case "hubPatchWork": {
           let actor = writeActor(req);
@@ -1263,46 +1506,94 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // Pick the arm by shape so a malformed body reports the real issue, not a bare "invalid_union".
           const raw = await readBody(req);
           const isBatch = typeof raw === "object" && raw !== null && "ops" in raw;
-          const ops = normalisePatch(isBatch ? parseBody(PatchWorkBatchSchema, raw) : parseBody(PatchWorkOpSchema, raw));
+          const ops = normalisePatch(isBatch ? parseBody(PatchWorkBatchSchema, raw) : parseBody(SinglePatchWorkOpSchema, raw));
           if (ops.some(isOwnerOnlyOp)) actor = writeActor(req, { ownerOnly: true });
           const ifMatch = ifMatchOf(req.headers["if-match"]);
-          const item = await writeWork(actor, () => {
-            assertIfMatch(roots, params.id, ifMatch);
-            return applyOps(roots, params.id, ops);
-          });
-          return send(res, 200, { item });
+          const out = await keyedWrite(req, url.pathname, actor, 200, raw, (ctx) => {
+            gateWorkerWrites(req, actor, [{ id: params.id, ops }]);
+            if (fileStaleWrite(filingFor(req, actor, identity?.kind === "worker"), ctx, params.id, { method: "PATCH", path: url.pathname, body: raw, outboxType: "work" }, mismatchAnswer, ifMatch)) return null;
+            // The old proxy's write half: a move under another wolf's feature is a handoff (the task takes that feature's assignee); an unknown assignee is a 400.
+            const { item, reassigned } = applyPatchOps(roots, params.id, ops, { knownWolf: knownWolfOrThrow });
+            return { item, etag: workEtag(roots, params.id), ...(reassigned ? { reassigned } : {}) };
+          }, () => gateWorkerArchive(actor, [{ id: params.id, ops }]));
+          return sendWork(res, out.status, out.body);
         }
         case "hubDeleteWork": {
           const actor = writeActor(req);
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
+          if (identity?.kind === "worker") throw new HubError("forbidden", "a worker token cannot delete work items; only the owner can"); // the proxy has no DELETE either
           const deleted = await writeWork(actor, () => deleteItem(roots, params.id));
           return send(res, 200, { deleted });
         }
-        case "hubClaimWork": {
+        case "hubHoldWork":
+        case "hubUnholdWork": {
+          // F7-5: start / release. Assignee-only; a wolf that is not the assignee is refused and an assign request is filed for the owner.
+          const release = m.name === "hubUnholdWork";
           const tokenActor = writeActor(req);
           const actor = wolfActorFor(tokenActor, await namedWolf(req, tokenActor));
-          const wolf = parseWolfId(actor);
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
-          // Checked inside the queue, so it is ordered against a retire. A wolf with no registry entry is not refused (registry optional until cutover).
-          const item = await writeWork(actor, () => {
-            if (registry.isRetired(wolf)) throw new HubError("forbidden", `wolf ${wolf} is retired and cannot claim work`);
-            const target = loadWorkState(roots).get(params.id as never);
-            if (target && identity?.kind === "worker") requireRole(wolf, String(target.domain), "write-items", "claim work");
-            return claimItem(roots, params.id, wolf);
-          });
-          return send(res, 200, { item });
+          const ifMatch = ifMatchOf(req.headers["if-match"]);
+          const worker = identity?.kind === "worker";
+          const asWolf = worker || actor.kind === "wolf";
+          let filed: ApprovalRequest | undefined;
+          let out: { status: number; body: unknown };
+          try {
+            // Checked inside the queue, so it is ordered against a retire. A wolf with no registry entry is not refused (registry optional until cutover).
+            out = await keyedWrite(req, url.pathname, actor, 200, null, (ctx) => {
+              if (registry.isRetired(actor.id as never)) throw new HubError("forbidden", `wolf ${actor.id} is retired and cannot start or release work`);
+              const target = loadWorkState(roots).get(params.id as never);
+              if (target && worker) gateRole(registry.rolesOf(actor.id), actor.id, target.domain, "write-items"); // the PATCH gate's code (forbidden)
+              // A start the hub would refuse or that writes nothing (no target stage) files no card: it runs the hold path below and answers its real 4xx or no-op.
+              const to = release ? undefined : holdTarget(roots, params.id, shapeOfSync(opts.dataDir, String(target?.domain ?? "")));
+              if (release || to !== undefined) {
+                const queued = { method: release ? ("DELETE" as const) : ("PUT" as const), path: url.pathname, body: (release ? {} : { stage: to }) as Record<string, unknown>, outboxType: "work" as const };
+                if (fileStaleWrite(filingFor(req, actor, worker), ctx, params.id, queued, mismatchAnswer, ifMatch)) return null;
+              }
+              try {
+                const item = holdItem(roots, params.id, actor.id, shapeOfSync(opts.dataDir, String(target?.domain ?? "")), release);
+                return { item, etag: workEtag(roots, params.id) };
+              } catch (e) {
+                if (!(e instanceof HubError) || e.details?.code !== NOT_ASSIGNEE || release || !asWolf) throw e;
+                // Not the assignee: ask the owner to assign it to this wolf. One pending request per item: a repeat names the same one.
+                let requestId: string | undefined;
+                try {
+                  filed = approvals.create(params.id, { kind: "reassign", target: actor.id, wolf: actor.id }, { wolf: actor.id });
+                  requestId = filed.id;
+                } catch (f) {
+                  if (!(f instanceof HubError)) throw f;
+                  if (f.code === "request_pending") requestId = f.details?.requestId;
+                }
+                throw new HubError("forbidden", e.message, { code: NOT_ASSIGNEE, ...(requestId ? { requestId } : {}) });
+              }
+            });
+          } finally {
+            if (filed) { bus.emit({ type: "work-request-changed", requestId: filed.id, itemId: filed.workId, kind: filed.kind, status: "pending" }); bus.requestFiled(filed, itemDomain(filed.workId)); }
+          }
+          return sendWork(res, out.status, out.body);
         }
-        case "hubUnclaimWork": {
-          const tokenActor = writeActor(req);
-          const actor = wolfActorFor(tokenActor, await namedWolf(req, tokenActor));
-          parseWolfId(actor);
+        case "hubPostWorkObservations":
+        case "hubGetWorkObservations":
+        case "hubFlushWorkObservations": {
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
-          const item = await writeWork(actor, () => {
-            const target = loadWorkState(roots).get(params.id as never);
-            if (target && identity?.kind === "worker") requireRole(actor.id, String(target.domain), "write-items", "release work");
-            return unclaimItem(roots, params.id, actor);
-          });
-          return send(res, 200, { item });
+          const item = loadWorkState(roots).get(params.id as never) as { assignee?: string } | undefined;
+          if (!item) throw new HubError("not_found", `no work item ${params.id}`);
+          if (m.name === "hubFlushWorkObservations") {
+            ownerCaller(identity);
+            return send(res, 200, await flushObservations(params.id));
+          }
+          if (m.name === "hubGetWorkObservations") return send(res, 200, await workObservations.read(params.id));
+          // Post: the assignee wolf (its own token), or the operator. A wolf that is not the assignee is refused.
+          const tokenActor = writeActor(req);
+          const actor = wolfActorFor(tokenActor, url.searchParams.get("wolf") ?? undefined); // the wolf is named in the query: the body is the observations
+          if (identity?.kind === "worker" || actor.kind === "wolf") {
+            // Explicit worker gate (the /v1/work PATCH and Record handlers have none): the role on the item's workspace, then the assignee.
+            requireRole(actor.id, String((item as { domain?: string }).domain ?? ""), "write-items", "push observations");
+            if (item.assignee !== actor.id) throw new HubError("forbidden", `${params.id} is assigned to another wolf`, { code: NOT_ASSIGNEE });
+          }
+          const body = parseBody(PostWorkObservationsBodySchema, await readBody(req));
+          const untagged = body.observations.filter((o) => o.work !== params.id).map((o) => o.id);
+          if (untagged.length) throw new HubError("invalid_request", `observations must be tagged with ${params.id}`, { code: "untagged_observation", ids: untagged.slice(0, 20).join(",") });
+          return send(res, 200, await workObservations.add(params.id, body.observations, body.pending));
         }
         case "hubKbCommit": {
           const actor = writeActor(req); // `system` cannot be asserted, so over HTTP this is the operator; a wolf is 403 below
@@ -1565,11 +1856,78 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, snap);
         }
         case "hubGraduateWork": {
-          const actor = writeActor(req);
+          const tokenActor = writeActor(req);
           requireKnowledge("graduation");
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
+          let actor = tokenActor;
+          if (identity?.kind === "worker") {
+            // The old proxy's gate: write-items role and the assignee, and the workspace gate must be none (owner means file a request).
+            const named = req.headers["x-wolf"];
+            actor = wolfActorFor(tokenActor, typeof named === "string" ? named : undefined);
+            const target = loadWorkState(roots).get(params.id as never);
+            if (target) {
+              gateRole(registry.rolesOf(actor.id), actor.id, target.domain, "write-items");
+              gateAssignee(target, actor.id, [{ op: "stage", to: "shipped" }]);
+              const gates = (await readWorkspaceShape(opts.dataDir, String(target.domain)).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
+              if (gates.graduate !== "none") throw new HubError("request_forbidden", "this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
+            }
+          } else ownerCaller(identity);
           const item = await writeWork(actor, () => graduateItem(roots, params.id));
           return send(res, 200, { item });
+        }
+        case "hubPreviewGraduation":
+        case "hubGraduationStatus":
+        case "hubGraduationObservations":
+        case "hubConfirmGraduation":
+        case "hubGraduateWorkNow": {
+          if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
+          const item = loadWorkState(roots).get(params.id as never) as { assignee?: string; domain?: string } | undefined;
+          if (!item) throw new HubError("not_found", `no work item ${params.id}`);
+          const worker = identity?.kind === "worker";
+          if (m.name === "hubGraduateWorkNow") {
+            if (worker) throw new HubError("request_forbidden", "only the owner can graduate a work item directly");
+            ownerCaller(identity);
+          }
+          const tokenActor = writeActor(req);
+          const actor = worker ? wolfActorFor(tokenActor, url.searchParams.get("wolf") ?? undefined) : tokenActor;
+          const mutating = m.name !== "hubGraduationStatus" && m.name !== "hubGraduationObservations";
+          // Only a wolf (checked below) or an owner device may start or confirm a graduation: a paired non-owner device is neither.
+          if (!worker && mutating) ownerCaller(identity);
+          if (worker && mutating) {
+            requireRole(actor.id, String(item.domain ?? ""), "write-items", "graduate");
+            if (item.assignee !== actor.id) throw new HubError("forbidden", `${params.id} is assigned to ${String(item.assignee ?? "nobody")}; only that wolf or the owner can graduate it`);
+          }
+          if (m.name === "hubGraduationStatus") return send(res, 200, await graduationJobs.status(params.id));
+          if (m.name === "hubGraduationObservations") return send(res, 200, await graduationJobs.observations(params.id));
+          requireKnowledge("graduation");
+          if (m.name === "hubPreviewGraduation") {
+            const body = parseBody(GraduationPreviewBodySchema, await readBody(req).catch(() => ({})));
+            return send(res, 202, await graduationJobs.start(params.id, body));
+          }
+          const token = m.name === "hubConfirmGraduation" ? parseBody(GraduationConfirmBodySchema, await readBody(req)).token : undefined;
+          const { jobId, preview } = await graduationJobs.take(params.id, token);
+          try {
+          const domain = String(item.domain ?? "");
+          const gates = (await readWorkspaceShape(opts.dataDir, domain).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
+          const direct = !worker || gates.graduate === "none"; // a non-worker caller passed ownerCaller above
+          let result: GraduationResult;
+          if (direct) {
+            const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
+            const body = { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), via: "work" as const, wolf: String(item.assignee ?? "") || actor.id };
+            const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id));
+            for (const c of closed) { bus.emit({ type: "work-request-changed", requestId: c.id, itemId: c.workId, kind: c.kind, status: c.status }); bus.requestDecided(c, done.domain); }
+            bus.emit({ type: "work-graduated", itemId: params.id, domain: done.domain, via: done.via });
+            bus.workGraduated({ itemId: params.id, contributionIds: preview.contributions.map((c) => c.id) }, done.domain);
+            result = { graduated: true, entries: preview.contributions.map((c) => c.id), archived: preview.archive.map((a) => a.id), lateFolded: 0, unbound: 0, closedThreads: [] };
+          } else {
+            const made = await writeWork(actor, () => approvals.create(params.id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), previewId: jobId } as never } as never, { wolf: actor.id }));
+            bus.emit({ type: "work-request-changed", requestId: made.id, itemId: made.workId, kind: made.kind, status: "pending" });
+            bus.requestFiled(made, itemDomain(made.workId));
+            result = { graduated: false, requestId: made.id, status: "filed", entries: [], archived: [], lateFolded: 0, unbound: 0, closedThreads: [] };
+          }
+          await graduationJobs.finish(params.id, jobId, result);
+          } catch (e) { graduationJobs.release(params.id); throw e; }
+          return send(res, 200, await graduationJobs.status(params.id));
         }
         case "hubCreateApproval": {
           const tokenActor = writeActor(req);
@@ -1586,6 +1944,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             return approvals.create(params.id, body, { wolf: body.wolf ?? actor.id, ...(body.thread ? { thread: body.thread } : {}) });
           });
           bus.emit({ type: "work-request-changed", requestId: made.id, itemId: made.workId, kind: made.kind, status: "pending" });
+          bus.requestFiled(made, itemDomain(made.workId));
           return send(res, 201, { request: made });
         }
         case "hubGraduateDirect": {
@@ -1599,8 +1958,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const body = parseBody(DirectGraduateBodySchema, await readBody(req));
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
           const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id));
-          for (const c of closed) bus.emit({ type: "work-request-changed", requestId: c.id, itemId: c.workId, kind: c.kind, status: c.status });
+          for (const c of closed) { bus.emit({ type: "work-request-changed", requestId: c.id, itemId: c.workId, kind: c.kind, status: c.status }); bus.requestDecided(c, done.domain); }
           bus.emit({ type: "work-graduated", itemId: params.id, domain: done.domain, via: done.via });
+          bus.workGraduated({ itemId: params.id, contributionIds: body.contributions.map((c) => c.id) }, done.domain);
           return send(res, 200, done);
         }
         case "hubListApprovals": {
@@ -1633,6 +1993,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
           const done = await writeWork(actor, () => (m.name === "hubApproveApproval" ? approvals.approve(params.rid, by) : approvals.reject(params.rid, by)));
           bus.emit({ type: "work-request-changed", requestId: done.id, itemId: done.workId, kind: done.kind, status: done.status });
+          const doneDomain = itemDomain(done.workId);
+          bus.requestDecided(done, doneDomain);
+          if (done.kind === "graduate" && done.status === "approved") bus.workGraduated({ itemId: done.workId, contributionIds: (done.preview?.contributions ?? []).map((c) => c.id) }, doneDomain);
           return send(res, 200, { request: done });
         }
         default: {

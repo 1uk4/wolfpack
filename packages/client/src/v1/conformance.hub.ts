@@ -114,7 +114,7 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
   return {
     sent,
     client: createV1Client({ baseUrl: "http://hub", token: "tok", fetch: fetchFn, streamRetryBaseMs: 1 }),
-    cursors: false,
+    cursors: true,
     failNext: (f) => { failures.push(f); },
     hubCalls: () => sent.length,
     openStreams: () => open,

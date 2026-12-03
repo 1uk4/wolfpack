@@ -331,6 +331,8 @@ export class StubServer {
       }
       case "streamThread":
         return this.stream(this.thread(params.id), req, res, url);
+      case "flushWorkObservations":
+      case "graduationBusy":
       case "consolidateMemory":
       case "promoteMemory":
         this.wolf(params.name);

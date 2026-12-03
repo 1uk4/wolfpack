@@ -334,7 +334,7 @@ export default function createTasksExtension(
    */
   async function fileRequest(id: string, body: { kind: "graduate" | "archive" | "reassign"; preview?: unknown; target?: string }): Promise<{ requestId: string; existing: boolean }> {
     const target = hubTargetFromEnv(env as Record<string, string | undefined>, { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN });
-    if (!target) throw new Error("No hub configured (set WOLFPACK_HUB_URL/WOLFPACK_HUB_TOKEN, or WORK_ENDPOINT ending in /v1/workapi with WORK_TOKEN): the owner cannot be asked.");
+    if (!target) throw new Error("No hub configured (set WOLFPACK_HUB_URL/WOLFPACK_HUB_TOKEN, or WORK_ENDPOINT (the hub base URL) with WORK_TOKEN): the owner cannot be asked.");
     let res: Response;
     try {
       res = await fetch(`${target.baseUrl.replace(/\/$/, "")}/v1/work/${encodeURIComponent(id)}/requests`, {
@@ -741,7 +741,7 @@ export default function createTasksExtension(
       try {
         parent = await client.get(task.partOf as string);
         siblings = await client.query({ domain: task.domain as string, partOf: task.partOf as string });
-        if (isDeliverable(parent.kind) && !parent.container) {
+        if (isDeliverable(parent.kind)) {
           const f = await client.getWithBody(parent.id as string);
           featureRecord = renderFeatureRecord(parent.title, f.body ?? "") || undefined;
           if (appendMode) try {
@@ -958,7 +958,7 @@ export default function createTasksExtension(
               if (parentId) {
                 const all = await client.query({ domain: shippedOther.domain as string });
                 const parent = all.find((i) => i.id === parentId);
-                if (parent && isDeliverable(parent.kind) && !parent.container && othersDone(all, parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
+                if (parent && isDeliverable(parent.kind) && othersDone(all, parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
               }
               return {
                 content: [{ type: "text", text: heads(shippedLine(id) + marker, { id: id, title: shippedOther.title }, boundRef(binding)) + unbindNote }],
@@ -981,7 +981,7 @@ export default function createTasksExtension(
             
             const all = await client.query({ domain: binding.domain });
             const parentItem = found?.item.partOf ? all.find((i) => i.id === found.item.partOf) : undefined;
-            const realFeature = parentItem && isDeliverable(parentItem.kind) && !parentItem.container ? parentItem : undefined;
+            const realFeature = parentItem && isDeliverable(parentItem.kind) ? parentItem : undefined;
             const shippedItem = await client.get(binding.taskId);
             const unbindNote = await unbindOthersOf(ctx, binding.taskId, shippedItem.title);
             if (unbindNote) result.push(unbindNote.trim());

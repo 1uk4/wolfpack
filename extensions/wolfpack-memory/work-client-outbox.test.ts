@@ -40,7 +40,7 @@ function hub() {
     if (!state.up) throw new TypeError("fetch failed");
     const r: Req = {
       method: init.method ?? "GET",
-      path: new URL(url).pathname.replace(/^\/w\/work/, ""),
+      path: new URL(url).pathname.replace(/^\/w\/v1\/work/, ""),
       body: init.body ? JSON.parse(String(init.body)) : undefined,
       key: (init.headers as Record<string, string>)["Idempotency-Key"],
     };

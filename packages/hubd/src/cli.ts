@@ -8,6 +8,7 @@ import { formatReport, importWork } from "./work-import.js";
 import { formatBackfillReport, kbBackfill } from "./kb-backfill.js";
 import { formatAliasBackfillReport, kbBackfillAliases } from "./kb-backfill-aliases.js";
 import { formatWorkMigrateArchived, workMigrateArchived } from "./work-migrate-archived.js";
+import { formatWorkCompact, workCompact } from "./work-compact.js";
 import { formatKbMigrateRetired, kbMigrateRetired } from "./kb-migrate-retired.js";
 import { formatKbRetireReport, kbRetire, KbRetirePartialError } from "./kb-retire.js";
 import { exportHub, importHub } from "./export.js";
@@ -21,7 +22,7 @@ import { startSdNotify } from "./sd-notify.js";
 import { assertNotLiveMirror, assertSafeDevDataDir, defaultDevDataDir, snapshotState, takeSnapshot } from "./snapshot.js";
 
 export interface CliArgs {
-  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-retire" | "kb-migrate-retired" | "work-migrate-archived" | "rebuild";
+  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-retire" | "kb-migrate-retired" | "work-migrate-archived" | "work-compact" | "rebuild";
   /** rebuild: the parsed sub-command (see rebuild-cli.ts). */
   rebuild?: RebuildCliArgs;
   fromDomains?: string;
@@ -104,6 +105,7 @@ const USAGE = `usage:
                                                               copy the librarian's aliased + entry_retired events (bf- ids, idempotent) so the curator routes known den topics by alias. Skips keys the hub curator already aliased. hubd must be STOPPED (takes the KB writer lock). Safe on a ledger with curator events (no --force). Dry run lists skipped keys and unresolved targets.
   hubd kb-backfill --receipts <dir> --inbox <dir> --librarian-ledger <file> --data-dir <dir> [--tz <IANA, default UTC>] [--dry-run] [--force]
                                                               one-off, idempotent: append the librarian's past curation decisions (receipts + _processed, kb-repair via the librarian ledger's aliased events) to the hub KB ledger so /kb-activity shows history. Run as the hubd user (file ownership); stop hubd or rely on the KB writer lock. Events carry ids starting "bf-".
+  hubd work-compact --data-dir <dir> [--dry-run]   (hub stopped: rewrite old work.noted lines as Record lines and drop the note, bound and unbound lines; idempotent, ledger backed up first)
   hubd work-migrate-archived --data-dir <dir> [--dry-run]   (hub stopped: turn the legacy archived stage into the archived flag; idempotent, ledger backed up first)
   hubd kb-migrate-retired --data-dir <dir> [--dry-run]   (hub stopped: index entries retired before retired/ existed)
   hubd kb-retire --data-dir <dir> --id <entryId> ... [--dry-run] [--force] [--port 3142] [--host 127.0.0.1]
@@ -124,7 +126,7 @@ env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; defau
 export function parseArgs(argv: string[]): CliArgs {
   const [command, ...rest0] = argv;
   if (command === "rebuild") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], rebuild: parseRebuildArgs(rest0) };
-  if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "work-import" && command !== "kb-backfill" && command !== "kb-retire" && command !== "kb-migrate-retired" && command !== "work-migrate-archived") throw new Error(USAGE);
+  if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "work-import" && command !== "kb-backfill" && command !== "kb-retire" && command !== "kb-migrate-retired" && command !== "work-migrate-archived" && command !== "work-compact") throw new Error(USAGE);
   let rest = rest0;
   let sub: CliArgs["sub"];
   let tokenId: string | undefined;
@@ -163,7 +165,7 @@ export function parseArgs(argv: string[]): CliArgs {
       if (flag === "--force") { out.force = true; continue; }
       if (flag === "--aliases") { out.aliases = true; continue; }
     }
-    if ((command === "kb-migrate-retired" || command === "work-migrate-archived") && flag === "--dry-run") { out.dryRun = true; continue; }
+    if ((command === "kb-migrate-retired" || command === "work-migrate-archived" || command === "work-compact") && flag === "--dry-run") { out.dryRun = true; continue; }
     if (command === "kb-retire") {
       if (flag === "--dry-run") { out.dryRun = true; continue; }
       if (flag === "--id") { (out.retireIds ??= []).push(val0()); continue; }
@@ -228,7 +230,7 @@ export function parseArgs(argv: string[]): CliArgs {
     if (out.kind !== "worker" && out.hostId) throw new Error("--host-id is only for --kind worker");
     if (out.kind === "worker" && out.owner) throw new Error("--owner is not for --kind worker");
   }
-  if ((command === "pair" || command === "tokens" || command === "work-orphans" || command === "work-import" || command === "kb-backfill" || command === "kb-retire" || command === "kb-migrate-retired" || command === "work-migrate-archived") && !out.dataDir) throw new Error(`${command} requires --data-dir`);
+  if ((command === "pair" || command === "tokens" || command === "work-orphans" || command === "work-import" || command === "kb-backfill" || command === "kb-retire" || command === "kb-migrate-retired" || command === "work-migrate-archived" || command === "work-compact") && !out.dataDir) throw new Error(`${command} requires --data-dir`);
   if (command === "work-import" && (!out.fromDomains || !out.fromLedger)) throw new Error("work-import requires --from-domains and --from-ledger");
   if (command === "kb-retire" && !out.retireIds?.length) throw new Error("kb-retire needs at least one --id");
   if (command === "kb-backfill" && !out.aliases && (!out.receipts || !out.inbox)) throw new Error("kb-backfill requires --receipts and --inbox");
@@ -281,6 +283,16 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   }
   if (args.command === "work-migrate-archived") {
     for (const l of formatWorkMigrateArchived(workMigrateArchived({ dataDir: args.dataDir!, dryRun: !!args.dryRun }), !!args.dryRun)) log(l);
+    return;
+  }
+  if (args.command === "work-compact") {
+    const compacted = workCompact({ dataDir: args.dataDir!, dryRun: !!args.dryRun });
+    for (const l of formatWorkCompact(compacted, !!args.dryRun)) log(l);
+    if (compacted.kept.length) {
+      // Notes that did not fit stay in the ledger: say so loudly and fail, so a script does not treat the migration as complete.
+      log(`warning: ${compacted.kept.length} item(s) kept notes in the ledger because their Record is full; compact or archive them and run work-compact again`);
+      process.exitCode = 1;
+    }
     return;
   }
   if (args.command === "kb-migrate-retired") {

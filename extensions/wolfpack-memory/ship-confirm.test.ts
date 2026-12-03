@@ -37,7 +37,7 @@ beforeEach(async () => {
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
       const u = new URL(req.url ?? "/", "http://x");
-      const id = u.pathname.replace(/^\/work\/?/, "");
+      const id = u.pathname.replace(/^\/v1\/work\/?/, "");
       const body = raw ? JSON.parse(raw) : {};
       const send = (data: unknown, status = 200) => {
         res.writeHead(status, { "content-type": "application/json" });

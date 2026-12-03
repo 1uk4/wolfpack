@@ -33,12 +33,12 @@ describe("hubd work reads", () => {
     expect(rec.children.map((c) => c.id).sort()).toEqual([...seeded.tasks, seeded.graduated].sort());
   });
 
-  it("lists the feature, its open tasks and the Inbox container; graduated items are hidden by default", async () => {
+  it("lists the feature, its open tasks and no Inbox container; graduated items are hidden by default", async () => {
     const l = (await (await get(`/v1/work?domain=${FIXTURE_DOMAIN}`)).json()) as { items: Row[] };
     const ids = l.items.map((i) => i.id);
     expect(ids).toEqual(expect.arrayContaining([seeded.feature.id, ...seeded.tasks]));
     expect(ids).not.toContain(seeded.graduated);
-    expect(l.items.filter((i) => i.container)).toHaveLength(1); // the domain Inbox createWork made
+    expect(l.items.filter((i) => i.container)).toHaveLength(0); // the Inbox container is gone (F7-4)
   });
 
   it("graduated=true includes graduated items, with their date", async () => {

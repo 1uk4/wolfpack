@@ -76,10 +76,10 @@ export function createWorkspaceRoutes(opts: WorkspaceRoutesOptions) {
     },
 
     /** Registry settings through the registry; gates through the hub-owned shape update. Roles are not settable here (derived from pack.yaml, decision 0027). */
-    async update(id: string, settings: { label?: string; description?: string; color?: string; gates?: WorkspaceShape["gates"] }): Promise<WorkspaceView> {
+    async update(id: string, settings: { label?: string; description?: string; color?: string; gates?: WorkspaceShape["gates"]; record?: WorkspaceShape["record"] }): Promise<WorkspaceView> {
       domain(id);
-      const { gates, ...reg } = settings;
-      const owned = strip({ gates });
+      const { gates, record, ...reg } = settings;
+      const owned = strip({ gates, record });
       const wantsGates = Object.keys(owned).length > 0;
       // Validate the stored shape first (a corrupt file throws here), apply the registry change, and only then the gates and the event: a
       // failure on either side leaves no event behind and no half-applied settings from a later step.

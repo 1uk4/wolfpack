@@ -17,11 +17,12 @@ import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { loadWorkState, type WorkItem } from "@wolfpack/kb/client";
 import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
-import { capSummary, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
+import { capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
 import { ContributionError, storeContribution } from "./contributions.js";
 import { HubError } from "./errors.js";
 import { applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
 import { legacyScopeOf, type WorkIdempotency } from "./work-idempotency.js";
+import { workEtag } from "./work-reads.js";
 
 export const approvalsFile = (dataDir: string): string => join(dataDir, "link", "work-approvals.json");
 
@@ -34,7 +35,6 @@ export interface ApprovalDeps {
   /** Where a conflict card stores the final answer of the held write (approve: the applied result, reject: a terminal 409). */
   idempotency?: WorkIdempotency;
   /** A Record line was added to this item by an approved conflict card (the console is told, as for a live PATCH). */
-  onRecordAppended?: (id: string) => void;
   /** Is this an active wolf the hub knows (reassign target)? */
   knownWolf: (name: string) => boolean;
   /** A graduation set was delivered to the curator inbox (the live map flies it from the feature to Home). Best effort. */
@@ -53,7 +53,8 @@ export function createApprovalStore(d: ApprovalDeps) {
   const load = (): ApprovalRequest[] => {
     if (!existsSync(file)) return [];
     const parsed = JSON.parse(readFileSync(file, "utf8")) as { requests?: ApprovalRequest[] };
-    return parsed.requests ?? [];
+    // A conflict card stored in the pre-F7-3 shape is read as the current one (the file keeps the old shape until the next save).
+    return (parsed.requests ?? []).map((r) => (r.kind === "conflict" && r.conflict ? { ...r, conflict: migrateConflictPayload(r.conflict, { wolf: r.requestedBy.wolf, workId: r.workId, raisedAt: r.requestedAt }) } : r));
   };
   const save = (requests: ApprovalRequest[]): void => {
     mkdirSync(dirname(file), { recursive: true });
@@ -122,20 +123,35 @@ export function createApprovalStore(d: ApprovalDeps) {
     if (!item) return terminal(404, `Work item not found: ${req.workId}`, "not_found");
     probeWorkStore(d.roots, String(item.domain)); // transient: throws, nothing stored, the card stays pending
     save(all.map((r) => (r.id === req.id ? { ...req, applying: true } : r)));
+    let auditedFirst = false;
+    const audit = (text: string): void => {
+      if (!loadWorkState(d.roots).get(req.workId as never)?.archived) applyOps(d.roots, req.workId, [{ op: "recordAppend", lines: [{ at, src: "approval", kind: "decision", text, ids: [req.id] }] }]);
+    };
     try {
-      const ops = normalisePatch(c.mine.body as never);
-      // The Record audit line first (an archive would close the Record); an archived item has no open Record, so it is skipped there.
-      if (!item.archived) {
-        const text = `Approved by ${by.actor} on device ${by.device} at ${at}: conflict (${req.id}), kept the queued write of ${req.requestedBy.wolf}`;
-        applyOps(d.roots, req.workId, [{ op: "recordAppend", lines: [{ at, src: "approval", kind: "decision", text, ids: [req.id] }] }]);
-      }
-      const answer = applyPatchOps(d.roots, req.workId, ops, { holder: req.requestedBy.wolf, knownWolf: (n) => { if (!d.knownWolf(n)) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`); }, onRecordAppended: d.onRecordAppended });
-      d.onRecordAppended?.(req.workId); // the audit line
+      const q = c.card.queued;
+      const isRecord = c.card.outboxType === "record";
+      const ops = normalisePatch((isRecord ? { op: "recordAppend", lines: (q.body as { lines: never }).lines, group: (q.body as { group?: never }).group } : q.body) as never);
+      // The Record audit line is written AFTER the queued write succeeded, so a refused write never leaves an "Approved" line. The exception is an archive,
+      // which closes the Record: its line goes first, and a failure appends "did not apply" (an archived item has no open Record, so it is skipped there).
+      const auditText = `Approved by ${by.actor} on device ${by.device} at ${at}: conflict (${req.id}), kept the queued write of ${req.requestedBy.wolf}`;
+      const archives = ops.some((o) => o.op === "archive");
+      auditedFirst = archives;
+      if (archives) audit(auditText);
+      const v1 = q.path.startsWith("/v1/work/");
+      const recordAdded = { count: 0 };
+      const applied = isRecord ? undefined : applyPatchOps(d.roots, req.workId, ops, { holder: req.requestedBy.wolf, knownWolf: (n) => { if (!d.knownWolf(n)) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`); } });
+      if (isRecord) applyOps(d.roots, req.workId, ops, {}, { recordAdded });
+      if (!archives) audit(auditText);
+      // The stored answer has the shape of the live route it replays: /v1/work answers `{item, etag}` or `{ok, etag, added}`; the legacy proxy answers the apply result.
+      const answer = isRecord ? { ok: true as const, etag: workEtag(d.roots, req.workId)!, added: recordAdded.count } : v1 ? { item: applied!.item, etag: workEtag(d.roots, req.workId) } : applied!;
       d.idempotency?.add(c.scope, { status: 200, body: answer, hash: c.hash });
       return decided("approved");
     } catch (e) {
       const err = e instanceof HubError ? e : mapWorkError(e, { write: true });
       const typed = err.details?.code;
+      if (auditedFirst && typed !== WORK_STORE_READ_ONLY && typed !== WORK_STORE_PERMISSION_DENIED) {
+        try { audit(`Approval ${req.id} did not apply: ${err.message.slice(0, 160)}`); } catch { /* best effort: the card is rejected either way */ }
+      }
       if (typed === WORK_STORE_READ_ONLY || typed === WORK_STORE_PERMISSION_DENIED) {
         save(all); // nothing was written: back to plain pending
         throw err;

@@ -75,8 +75,6 @@ export interface ImportReport {
   backupDir?: string;
   mismatches: string[];
   checked: number;
-  /** After the import (also in dry-run, simulated): items with boundBy set, grouped by wolf. */
-  bound: Record<string, number>;
   ownershipNotes: string[];
 }
 
@@ -214,7 +212,7 @@ function collapseDuplicates(lines: Line[], exempt: Set<string>): { kept: Line[];
 }
 
 /** The folded fields that must be identical with and without the collapse (only log lengths may shrink). */
-const FOLD_FIELDS = ["stage", "title", "assignee", "partOf", "graduated", "kind", "domain", "area", "successCriteria", "summary", "container", "standing", "scheduledFor", "durationMinutes", "boundBy", "dependsOn", "blocks"] as const;
+const FOLD_FIELDS = ["stage", "title", "assignee", "partOf", "graduated", "kind", "domain", "area", "successCriteria", "summary", "standing", "scheduledFor", "durationMinutes", "dependsOn", "blocks"] as const;
 function foldDifferences(a: Line[], b: Line[]): string[] {
   const fa = foldWork(a.map((l) => l.event));
   const fb = foldWork(b.map((l) => l.event));
@@ -246,7 +244,7 @@ export function importWork(opts: ImportOptions): ImportReport {
     const inScope = (id: string) => domains.includes(domainOfId(id) ?? "");
     const report: ImportReport = {
       dryRun: dry, domains, eventsToAppend: 0, eventsOutOfScope: 0, filesToAdd: [], filesToUpdate: [], decisions: [], conflicts: [],
-      skippedMalformedLines: 0, dedupe: { before: 0, after: 0, dropped: { exact: 0, note: 0, adjacent: 0, "noop-stage": 0 }, fellBack: [], differences: [] }, skippedFiles: [], seedEvents: 0, seedItems: {}, seedSkipped: [], mismatches: [], checked: 0, bound: {}, ownershipNotes: [],
+      skippedMalformedLines: 0, dedupe: { before: 0, after: 0, dropped: { exact: 0, note: 0, adjacent: 0, "noop-stage": 0 }, fellBack: [], differences: [] }, skippedFiles: [], seedEvents: 0, seedItems: {}, seedSkipped: [], mismatches: [], checked: 0, ownershipNotes: [],
     };
 
     // ── ledger: legacy events hubd lacks, merged in ──
@@ -376,7 +374,6 @@ export function importWork(opts: ImportOptions): ImportReport {
     const finalEntries = mergeStreams<Entry>([merged, seeds]);
     const finalEvents = finalEntries.flatMap((e) => (e.line ? [e.line.event] : []));
     const finalFold = foldWork(finalEvents);
-    for (const it of finalFold.values()) if (it.boundBy) report.bound[it.boundBy as string] = (report.bound[it.boundBy as string] ?? 0) + 1;
 
     const stampNow = (opts.now?.() ?? new Date()).toISOString().replace(/[:.]/g, "-");
     const listDropped = (): string => dropped.map((d) => `${d.rule}\t${d.line.id}\t${d.line.event.type}\t${d.line.event.at}\t${String((d.line.event as { text?: string }).text ?? (d.line.event as { to?: string }).to ?? "").replace(/\s+/g, " ").slice(0, 60)}`).join("\n") + "\n";
@@ -428,9 +425,6 @@ export function importWork(opts: ImportOptions): ImportReport {
  */
 function check(report: ImportReport, roots: ReturnType<typeof hubRoots>, domains: string[], legacyStages: Map<string, { domain: string; stage: string }>): ImportReport {
   const ledgerOnly = foldWork(readLedger(workLedgerFile(roots)).lines.map((l) => l.event));
-  for (const it of ledgerOnly.values()) if (it.boundBy) report.bound[it.boundBy as string] = 0; // recount from the written ledger
-  report.bound = {};
-  for (const it of ledgerOnly.values()) if (it.boundBy) report.bound[it.boundBy as string] = (report.bound[it.boundBy as string] ?? 0) + 1;
   for (const d of domains) {
     const dir = workDir(roots, d);
     if (!existsSync(dir)) continue;
@@ -482,8 +476,6 @@ export function formatReport(r: ImportReport): string[] {
   for (const f of r.seedSkipped) out.push(`  not seeded ${f}`);
   for (const d of r.decisions) out.push(`  both stores ${d.id}: legacy ${d.legacyStage} (${d.legacyUpdated}) vs hubd ${d.hubdStage} (${d.hubdUpdated}) -> ${d.decision}`);
   for (const u of r.filesToUpdate) out.push(`  update ${u.id}: ${u.from} -> ${u.to} (${u.reason})`);
-  const bound = Object.entries(r.bound);
-  out.push(`items bound (boundBy set) after the import: ${bound.reduce((a, [, n]) => a + n, 0)}${bound.length ? ` (${bound.map(([w, n]) => `${w}: ${n}`).join(", ")})` : ""}`);
   if (r.backupDir) out.push(`backup: ${r.backupDir}`);
   for (const n of r.ownershipNotes.slice(0, 20)) out.push(`  note: ${n}`);
   if (!r.dryRun) {

@@ -13,8 +13,8 @@ import { ThreadBridge, createThreadTools } from "./thread-tools.js";
 const LIVE = "work-wolfpack-feat0001";
 const OLD = "work-wolfpack-feat0003";
 const ITEMS: Record<string, Record<string, unknown>> = {
-  [LIVE]: { id: LIVE, kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack" },
-  [OLD]: { id: OLD, kind: "feature", title: "Old", stage: "shipped", archived: true, domain: "wolfpack" },
+  [LIVE]: { id: LIVE, kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack", dependsOn: [] },
+  [OLD]: { id: OLD, kind: "feature", title: "Old", stage: "shipped", archived: true, domain: "wolfpack", dependsOn: [] },
 };
 
 /** An engine that records the text of every submit, so a test sees what a thread was told. */
@@ -39,7 +39,7 @@ afterEach(async () => {
 async function boot() {
   const notes: Array<{ id: string; note: string }> = [];
   workApi = createServer((req, res) => {
-    const id = decodeURIComponent((req.url ?? "").replace(/^\/work\//, ""));
+    const id = decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""));
     if (req.method === "PATCH") {
       let b = "";
       req.on("data", (c) => (b += c));

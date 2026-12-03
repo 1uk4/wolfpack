@@ -27,7 +27,7 @@ export interface ContractOptions {
    * memory, KB, ...) and keeps the transport-level checks (unknown routes, protocol version). Default true.
    */
   wolfRuntime?: boolean;
-  /** Extra headers sent on every request (e.g. the hub's X-API-Key). */
+  /** Extra headers sent on every request (e.g. an extra client header). */
   headers?: Record<string, string>;
 }
 

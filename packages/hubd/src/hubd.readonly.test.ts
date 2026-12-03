@@ -8,11 +8,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer as createRaw, type HubServer } from "./server.js";
 import { OP, seedTokens, workerTokenFor } from "./testing/tokens.js";
+import { DEFAULT_WORKSPACE_SHAPE } from "@wolfpack/protocol";
 import { hubRoots } from "./layout.js";
 import { cleanOrphans, overLimit } from "./work-orphans.js";
 import { main } from "./cli.js";
-import { claimItem, deleteItem, mapWorkError, probeWorkStore, setWorkStoreProbe, sweepProbeFiles, unclaimItem } from "./work-writes.js";
-import { releaseWolfClaims } from "./registry.js";
+import { holdItem, deleteItem, mapWorkError, probeWorkStore, setWorkStoreProbe, sweepProbeFiles } from "./work-writes.js";
 import { appendWorkLedger, createWork } from "@wolfpack/kb/client";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { workDir } from "@wolfpack/kb/shared";
@@ -46,7 +46,7 @@ async function rig() {
   await reg("/v1/registry/hosts", { name: "hA" });
   await reg("/v1/registry/wolves", { name: "wa", host: "hA", domains: ["personal"] });
   const call = (method: string, path: string, body?: unknown) =>
-    fetch(`${hub.url}/v1/workapi/work${path}`, { method, headers: { "X-API-Key": workerTokenFor("hA"), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${hub.url}/v1/work${path}`, { method, headers: { Authorization: `Bearer ${workerTokenFor("hA")}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { hub, dataDir, call };
 }
 const feature = { kind: "feature", domain: "personal", title: "RO feature", assignee: "wa" };
@@ -54,30 +54,30 @@ const feature = { kind: "feature", domain: "personal", title: "RO feature", assi
 describe("probe: EROFS leaves the ledger untouched", () => {
   it("probe: create, patch and graduate answer 503 work_store_read_only and no ledger byte changes; reads still work; writable again, create works", async () => {
     const { dataDir, call, hub } = await rig();
-    const made = (await (await call("POST", "", feature)).json()) as { id: string };
+    const made = { id: ((await (await call("POST", "", feature)).json()) as { item: { id: string } }).item.id };
     const before = ledgerOf(dataDir);
     const restore = setWorkStoreProbe(() => { throw errno("EROFS"); });
     const r = await call("POST", "", { ...feature, title: "will fail" });
-    expect(r.status).toBe(503);
-    const rb = (await r.json()) as { error: string; code?: string };
-    expect(rb.code).toBe("work_store_read_only");
-    expect(rb.error).toMatch(/work store is read-only/);
-    expect(rb.error).toMatch(/turned off/);
+    expect(r.status).toBe(502); // engine_error carries the typed code in details.code
+    const rb = (await r.json()) as { message: string; details?: { code?: string } };
+    expect(rb.details?.code).toBe("work_store_read_only");
+    expect(rb.message).toMatch(/work store is read-only/);
+    expect(rb.message).toMatch(/turned off/);
     // graduate is the owner's now (a worker token files a request instead): the owner's direct route is refused the same way
     const patch = await call("PATCH", `/${made.id}`, { note: "x" });
     const grad = await fetch(`${hub.url}/v1/work/${made.id}/graduate`, { method: "POST", headers: OP });
-    expect(patch.status).toBe(503);
-    expect(((await patch.json()) as { code?: string }).code).toBe("work_store_read_only");
+    expect(patch.status).toBe(502);
+    expect(((await patch.json()) as { details?: { code?: string } }).details?.code).toBe("work_store_read_only");
     expect(grad.status).toBeGreaterThanOrEqual(500); // the owner's direct route has no typed-error mapping (502 engine_error); the ledger check below is the contract
     expect(ledgerOf(dataDir)).toBe(before); // byte-identical: nothing was appended
-    const list = (await (await call("GET", "?domain=personal")).json()) as { items: Array<{ title: string }> };
+    const list = (await (await call("GET", "?domain=personal&limit=100")).json()) as { items: Array<{ title: string }> };
     expect(list.items.map((i) => i.title)).toEqual(["RO feature"]);
     restore();
     expect((await call("POST", "", { ...feature, title: "now ok" })).status).toBe(201);
   });
   it("probe: a cascade delete (multi-file op) is refused before it appends anything", async () => {
     const { hub, dataDir, call } = await rig();
-    const a = (await (await call("POST", "", feature)).json()) as { id: string };
+    const a = { id: ((await (await call("POST", "", feature)).json()) as { item: { id: string } }).item.id };
     await call("POST", "", { kind: "task", domain: "personal", title: "T", assignee: "wa", partOf: a.id, successCriteria: "ok" });
     await hub.close();
     servers.pop();
@@ -95,11 +95,11 @@ describe("probe: EROFS leaves the ledger untouched", () => {
     chmodSync(dir, 0o555);
     roDirs.push(dir);
     const r = await call("POST", "", { ...feature, title: "denied" });
-    expect(r.status).toBe(500);
-    const rb = (await r.json()) as { error: string; code?: string };
-    expect(rb.code).toBe("work_store_permission_denied");
-    expect(rb.error).toMatch(/permission fault/);
-    expect(rb.error).not.toMatch(/turned off|read-only/);
+    expect(r.status).toBe(502);
+    const rb = (await r.json()) as { message: string; details?: { code?: string } };
+    expect(rb.details?.code).toBe("work_store_permission_denied");
+    expect(rb.message).toMatch(/permission fault/);
+    expect(rb.message).not.toMatch(/turned off|read-only/);
     expect(ledgerOf(dataDir)).toBe(before);
   });
 });
@@ -177,9 +177,7 @@ describe("probe confinement, file and sweep", () => {
   });
 });
 
-const bind = (r: ReturnType<typeof roots>, id: string) => appendWorkLedger(r, [{ type: "work.bound", id: id as never, at: "2026-09-01 10:00", wolf: "wa" as never }]);
-
-describe("claim / unclaim on a read-only store", () => {
+describe("claim on a read-only store", () => {
   const held = () => {
     const dataDir = mkdtempSync(join(tmpdir(), "hubd-claim-"));
     tmp.push(dataDir);
@@ -187,7 +185,7 @@ describe("claim / unclaim on a read-only store", () => {
     const f = createWork(r, { kind: "task", domain: "personal", title: "claimable", assignee: "wa", successCriteria: "ok", stage: "approved" } as never);
     return { dataDir, r, id: f.id as string };
   };
-  it.skipIf(isRoot())("claim and unclaim only append to the ledger (the .md render is best effort), so they work with an unwritable work dir and never probe", () => {
+  it.skipIf(isRoot())("hold only appends to the ledger (the .md render is best effort), so it works with an unwritable work dir and never probe", () => {
     const { dataDir, r, id } = held();
     let probes = 0;
     restores.push(setWorkStoreProbe(() => { probes++; throw errno("EROFS"); }));
@@ -195,60 +193,9 @@ describe("claim / unclaim on a read-only store", () => {
     chmodSync(dir, 0o555);
     roDirs.push(dir);
     const before = ledgerOf(dataDir);
-    claimItem(r, id, "wa" as never);
+    holdItem(r, id, "wa", DEFAULT_WORKSPACE_SHAPE);
     expect(ledgerOf(dataDir).slice(before.length)).toContain('"work.staged"');
-    appendWorkLedger(r, [{ type: "work.bound", id: id as never, at: "2026-09-01 10:00", wolf: "wa" as never }]);
-    const mid = ledgerOf(dataDir);
-    unclaimItem(r, id, { id: "system", kind: "operator" });
-    expect(ledgerOf(dataDir).slice(mid.length)).toContain('"work.unbound"');
     expect(probes).toBe(0);
-  });
-  it.skipIf(isRoot())("releaseWolfClaims on a read-only store releases every claim (ledger shows work.unbound) and returns the ids", () => {
-    const { dataDir, r, id } = held();
-    const g = createWork(r, { kind: "task", domain: "personal", title: "second", assignee: "wa", successCriteria: "ok", stage: "approved" } as never);
-    bind(r, id);
-    bind(r, g.id as string);
-    const dir = workDir(r, "personal");
-    chmodSync(dir, 0o555);
-    roDirs.push(dir);
-    const before = ledgerOf(dataDir);
-    expect(releaseWolfClaims(r, "wa").sort()).toEqual([id, g.id as string].sort());
-    const added = ledgerOf(dataDir).slice(before.length);
-    expect(added.match(/"work\.unbound"/g)).toHaveLength(2);
-    expect([...loadWorkState(r).values()].filter((i) => i.boundBy === "wa")).toEqual([]);
-  });
-});
-
-describe("releaseWolfClaims keeps going", () => {
-  it("releaseWolfClaims: the first unclaim throws (non-fs error after the append) and the remaining claims are still released; the failed id is reported and logged", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "hubd-rel-"));
-    tmp.push(dataDir);
-    const r = roots(dataDir);
-    const a = createWork(r, { kind: "task", domain: "personal", title: "A", assignee: "wa", successCriteria: "ok", stage: "approved" } as never).id as string;
-    const b = createWork(r, { kind: "task", domain: "personal", title: "B", assignee: "wa", successCriteria: "ok", stage: "approved" } as never).id as string;
-    bind(r, a);
-    bind(r, b);
-    // A's unclaim appends work.unbound and THEN throws a plain (non-fs) error, like a bug after the append would.
-    const flaky: typeof unclaimItem = (rr, id, actor) => {
-      const out = unclaimItem(rr, id, actor);
-      if (id === a) throw new Error("boom after the append");
-      return out;
-    };
-    const before = ledgerOf(dataDir);
-    const errs: string[] = [];
-    const spy = (await import("vitest")).vi.spyOn(console, "error").mockImplementation((...x: unknown[]) => void errs.push(x.map(String).join(" ")));
-    let released: string[];
-    try {
-      released = releaseWolfClaims(r, "wa", flaky);
-    } finally {
-      spy.mockRestore();
-    }
-    const unbound = (ledgerOf(dataDir).slice(before.length).match(/"work\.unbound"/g) ?? []).length;
-    expect(released).toEqual([b]);
-    expect(unbound).toBe(2); // A's unbound WAS appended before its render threw: reported as failed, but the ledger shows it released
-    expect([...loadWorkState(r).values()].filter((i) => i.boundBy === "wa")).toEqual([]);
-    expect(errs.join("\n")).toContain(a);
-    expect(errs.join("\n")).toMatch(/reported as not released/);
   });
 });
 

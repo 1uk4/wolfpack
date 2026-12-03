@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer as createRaw, type HubServer } from "./server.js";
+import { requestHash } from "./work-idempotency.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
 import { signToken } from "./signed-token.js";
 import { OP, OP_TOKEN, seedTokens, workerTokenFor } from "./testing/tokens.js";
@@ -15,7 +16,7 @@ afterEach(async () => {
   while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
 });
 
-type Card = { id: string; kind: string; workId: string; status: string; conflict?: { theirs: { etag: string }; mine: { body: unknown; ifMatch: string } } };
+type Card = { id: string; kind: string; workId: string; status: string; conflict?: { currentEtag: string; queuedIfMatch: string; card: { queued: { body: unknown } } } };
 
 async function rig(before?: (dataDir: string) => void) {
   const dataDir = mkdtempSync(join(tmpdir(), "hubd-conflict-"));
@@ -30,10 +31,10 @@ async function rig(before?: (dataDir: string) => void) {
   await reg("/v1/registry/wolves", { name: "wa", host: "hA", domains: ["personal"] });
   const W = workerTokenFor("hA");
   const work = (key: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
-    fetch(`${hub.url}/v1/workapi/work${path}`, { method, headers: { "X-API-Key": key, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${hub.url}/v1/work${path}`, { method, headers: { Authorization: `Bearer ${key}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
   const api = (method: string, path: string, key = OP_TOKEN, body?: unknown) =>
     fetch(`${hub.url}${path}`, { method, headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  const id = ((await (await work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { id: string }).id;
+  const id = ((await (await work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { item: { id: string } }).item.id;
   const read = async () => (await (await work(OP_TOKEN, "GET", `/${id}`)).json()) as { etag: string; item: Record<string, unknown> };
   const staleEtag = (await read()).etag;
   await work(OP_TOKEN, "PATCH", `/${id}`, { note: "theirs-note" }); // someone else moves the item on
@@ -41,9 +42,9 @@ async function rig(before?: (dataDir: string) => void) {
   const send = (key: string, replay = true, token = W) => work(token, "PATCH", `/${id}`, { note: "mine-note" }, { "Idempotency-Key": key, "If-Match": `"${staleEtag}"`, ...(replay ? { "Wolfpack-Replay": "1" } : {}) });
   const cards = async () => ((await (await api("GET", "/v1/work/requests?status=pending")).json()) as { requests: Card[] }).requests;
   /** How many times the queued note is on the item. */
-  const mine = async () => ((await read()).item.log as Array<{ text?: string }>).filter((l) => l.text === "mine-note").length;
+  const mine = async () => (JSON.stringify(await read()).split("mine-note").length - 1); // a note is a Record line now (F7-4)
   const filed = async (key: string) => ((await (await send(key)).json()) as { details: { requestId: string } }).details.requestId;
-  return { dataDir, W, id, api, work, send, cards, mine, staleEtag, filed };
+  return { url: hub.url, dataDir, W, id, api, work, send, cards, mine, staleEtag, filed };
 }
 
 describe("replay conflict card", () => {
@@ -57,7 +58,7 @@ describe("replay conflict card", () => {
     expect(again.details.requestId).toBe(body.details.requestId);
     const cards = await r.cards();
     expect(cards).toHaveLength(1);
-    expect(cards[0]).toMatchObject({ id: body.details.requestId, kind: "conflict", workId: r.id, conflict: { theirs: { etag: body.details.etag }, mine: { body: { note: "mine-note" }, ifMatch: r.staleEtag } } });
+    expect(cards[0]).toMatchObject({ id: body.details.requestId, kind: "conflict", workId: r.id, conflict: { currentEtag: body.details.etag, queuedIfMatch: r.staleEtag, card: { queued: { body: { note: "mine-note" } } } } });
     expect(await r.mine()).toBe(0);
   });
 
@@ -134,7 +135,7 @@ describe("replay conflict card", () => {
     const r = await rig();
     const signed = signToken(loadOrCreateSigningKey(r.dataDir), { iss: "default", sub: "tok-test-hA", scope: "machine:hA", jti: "j-same-device" }).token;
     const write = (token: string) => r.work(token, "PATCH", `/${r.id}`, { note: "device-note" }, { "Idempotency-Key": "k12" });
-    const logged = async () => ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).json()) as { item: { log: Array<{ text?: string }> } }).item.log.filter((l) => l.text === "device-note").length;
+    const logged = async () => ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).text()).split("device-note").length - 1);
     expect((await write(r.W)).status).toBe(200);
     expect((await write(signed)).status).toBe(200);
     expect(await logged()).toBe(1);
@@ -149,10 +150,24 @@ describe("replay conflict card", () => {
     const replay = await r.work(r.W, "PATCH", `/${r.id}`, { note: "legacy-note" }, { "Idempotency-Key": "old1" });
     expect(replay.status).toBe(200);
     expect(await replay.json()).toEqual({ stored: "old1" });
-    const logged = ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).json()) as { item: { log: Array<{ text?: string }> } }).item.log.filter((l) => l.text === "legacy-note").length;
+    const logged = ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).text()).split("legacy-note").length - 1);
     expect(logged).toBe(0);
     const clash = await r.work(r.W, "PATCH", `/${r.id}`, { note: "legacy-note" }, { "Idempotency-Key": "old2" });
     expect(clash.status).toBe(422);
+  });
+
+  it("a record hashed under the old /v1/workapi route replays the same request on /v1/work; a worker token naming an unknown wolf is refused on a keyed write", async () => {
+    const make = { kind: "task", domain: "personal", title: "T", assignee: "wa" };
+    const r = await rig((dir) => {
+      mkdirSync(join(dir, "link"), { recursive: true });
+      writeFileSync(join(dir, "link", "work-idempotency.jsonl"), JSON.stringify({ k: JSON.stringify(["wa", "old3"]), s: 201, b: { stored: "first" }, t: Date.now(), bodyHash: requestHash("POST", "/v1/workapi/work", make) }) + "\n");
+    });
+    const replay = await r.work(r.W, "POST", "", make, { "Idempotency-Key": "old3" });
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toEqual({ stored: "first" });
+    const ghost = await fetch(`${r.url}/v1/work`, { method: "POST", headers: { Authorization: `Bearer ${r.W}`, "X-Wolf": "ghost", "Content-Type": "application/json", "Idempotency-Key": "k-ghost" }, body: JSON.stringify(make) });
+    expect(ghost.status).toBeGreaterThanOrEqual(400);
+    expect(ghost.status).toBeLessThan(500);
   });
 
   it("a second key gets its own card, and an archive request is not blocked by pending cards", async () => {

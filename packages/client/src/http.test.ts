@@ -454,7 +454,7 @@ describe("HttpConsoleClient hub work reads", () => {
     const c = new HttpConsoleClient({ baseUrl: "http://wolf.invalid", hub: { baseUrl: "http://hub.invalid" }, fetch: f });
     await expect(c.getWorkRecord("any", "work-x-1234567")).rejects.toBeInstanceOf(NotFoundError);
   });
-  it("hub claim posts to /claim and a conflict envelope keeps its details on the ProtocolError", async () => {
+  it("hub start is PUT /hold and release is DELETE /hold, and a conflict envelope keeps its details on the ProtocolError", async () => {
     const seen: string[] = [];
     const f: typeof fetch = async (u, init) => {
       seen.push(`${init?.method} ${String(u)}`);
@@ -466,7 +466,7 @@ describe("HttpConsoleClient hub work reads", () => {
     expect((e as ProtocolError).code).toBe("conflict");
     expect((e as ProtocolError).details).toEqual({ holder: "w1" });
     await c.releaseWork("work-x-1234567").catch(() => undefined);
-    expect(seen).toEqual(["POST http://hub.invalid/v1/work/work-x-1234567/claim", "POST http://hub.invalid/v1/work/work-x-1234567/unclaim"]);
+    expect(seen).toEqual(["PUT http://hub.invalid/v1/work/work-x-1234567/hold", "DELETE http://hub.invalid/v1/work/work-x-1234567/hold"]);
   });
   it("claimWork / releaseWork send {wolf} as a JSON body when given, and no body otherwise", async () => {
     const seen: { url: string; body: unknown; ct: string | null }[] = [];
@@ -479,9 +479,9 @@ describe("HttpConsoleClient hub work reads", () => {
     await c.releaseWork("work-x-1234567", "wolf-a").catch(() => undefined);
     await c.claimWork("work-x-1234567").catch(() => undefined);
     expect(seen.map((s) => [s.url.split("/").pop(), s.body, s.ct])).toEqual([
-      ["claim", '{"wolf":"wolf-a"}', "application/json"],
-      ["unclaim", '{"wolf":"wolf-a"}', "application/json"],
-      ["claim", undefined, null],
+      ["hold", '{"wolf":"wolf-a"}', "application/json"],
+      ["hold", '{"wolf":"wolf-a"}', "application/json"],
+      ["hold", undefined, null],
     ]);
   });
   it("without a hub, work reads still use the wolf-scoped routes", async () => {

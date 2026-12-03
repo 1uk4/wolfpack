@@ -1,6 +1,8 @@
 /** Owner-approval requests for graduate, archive and reassign (hubd). A worker token files a request; only a non-worker token decides it. */
 import { z } from "zod";
 import { GraduationContributionSchema } from "./schemas.js";
+import { ConflictCardSchema } from "./v1/conflict-card.js";
+import { parseEtag } from "./v1/revision.js";
 
 export const APPROVAL_KINDS = ["graduate", "archive", "reassign", "conflict"] as const;
 export const ApprovalKindSchema = z.enum(APPROVAL_KINDS);
@@ -16,20 +18,64 @@ export const ApprovalPreviewSchema = z.object({
 
 /**
  * A `conflict` request: a machine's replayed write carried a stale If-Match. The hub applied nothing and holds both versions for the owner.
- * F1c's `ConflictCardSchema` differs (revisions, no bookkeeping); see docs/architecture/reliability.md, Divergence, for why this shape stays.
- * Only the hub files it (a worker cannot POST kind "conflict"). approve = keep mine (apply on the current revision), reject = keep theirs.
+ * The payload wraps F1c's `ConflictCard` (queued write, the item as it is now, both revisions, resolutions reapply/discard) with the hub's
+ * bookkeeping. Only the hub files it (a worker cannot POST kind "conflict"). approve = reapply the queued write on the current revision,
+ * reject = discard it. There is no last-write-wins.
  */
 export const ConflictPayloadSchema = z.object({
-  /** The item as it is now. */
-  theirs: z.object({ etag: z.string(), revision: z.number().int(), item: z.record(z.string(), z.unknown()), body: z.string().nullable() }),
-  /** The queued write that was not applied. */
-  mine: z.object({ method: z.string(), path: z.string(), body: z.unknown(), ifMatch: z.string() }),
+  card: ConflictCardSchema,
+  /** The ETag the queued write carried (`If-Match`), verbatim. */
+  queuedIfMatch: z.string(),
+  /** The item's ETag when the card was filed, and its body then (the card's `current` holds the item fields). */
+  currentEtag: z.string(),
+  currentBody: z.string().nullable(),
   idempotencyKey: z.string(),
-  /** Hub bookkeeping: the idempotency scope (JSON [actor, key]) and request hash the final answer is stored under. */
+  /** Hub bookkeeping: the idempotency scope (JSON [kind, actor, key]) and request hash the final answer is stored under. */
   scope: z.string(),
   hash: z.string(),
 });
 export type ConflictPayload = z.infer<typeof ConflictPayloadSchema>;
+
+/** The pre-F7-3 stored shape (etag strings, `theirs` and `mine`). Read only by `migrateConflictPayload`. */
+export const LegacyConflictPayloadSchema = z.object({
+  theirs: z.object({ etag: z.string(), revision: z.number().int(), item: z.record(z.string(), z.unknown()), body: z.string().nullable() }),
+  mine: z.object({ method: z.string(), path: z.string(), body: z.unknown(), ifMatch: z.string() }),
+  idempotencyKey: z.string(),
+  scope: z.string(),
+  hash: z.string(),
+});
+
+/**
+ * A stored conflict payload in either shape, as the current one. A legacy payload had no machine or outbox type: the machine is the
+ * requesting wolf (`ctx.wolf`), the type is `record` for a `/record` path and `work` otherwise. An `If-Match` that is not an ETag
+ * (the 16-hex body-hash fallback) leaves the expected revision unknown: it is stored as one below the current revision (one above at 0).
+ */
+export function migrateConflictPayload(raw: unknown, ctx: { wolf: string; workId: string; raisedAt: string }): ConflictPayload {
+  if (typeof raw === "object" && raw !== null && "card" in raw) return raw as ConflictPayload;
+  const old = LegacyConflictPayloadSchema.parse(raw);
+  const expected = parseEtag(old.mine.ifMatch)?.revision ?? (old.theirs.revision > 0 ? old.theirs.revision - 1 : 1);
+  return {
+    card: {
+      kind: "conflict",
+      outboxId: old.idempotencyKey,
+      outboxType: /\/record\/?$/.test(old.mine.path) ? "record" : "work",
+      itemId: ctx.workId,
+      expectedRevision: expected,
+      currentRevision: old.theirs.revision,
+      queued: { method: old.mine.method as "PATCH", path: old.mine.path, body: old.mine.body },
+      current: old.theirs.item,
+      machine: ctx.wolf,
+      raisedAt: ctx.raisedAt,
+      resolutions: ["reapply", "discard"],
+    },
+    queuedIfMatch: old.mine.ifMatch,
+    currentEtag: old.theirs.etag,
+    currentBody: old.theirs.body,
+    idempotencyKey: old.idempotencyKey,
+    scope: old.scope,
+    hash: old.hash,
+  };
+}
 
 export const ApprovalRequestSchema = z.object({
   id: z.string(),

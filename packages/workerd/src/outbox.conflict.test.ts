@@ -26,13 +26,13 @@ async function rig() {
   const call = (token: string, method: string, path: string, body?: unknown) =>
     fetch(hub.url + path, { method, headers: { Authorization: `Bearer ${token}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   for (const [p, b] of [["/v1/registry/domains", { name: "personal" }], ["/v1/registry/hosts", { name: "ha" }], ["/v1/registry/wolves", { name: "wa", host: "ha", domains: ["personal"] }]] as const) await call(op.token, "POST", p, b);
-  const id = ((await (await call(op.token, "POST", "/v1/workapi/work", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { id: string }).id;
-  const stale = ((await (await call(op.token, "GET", `/v1/workapi/work/${id}`)).json()) as { etag: string }).etag;
-  await call(op.token, "PATCH", `/v1/workapi/work/${id}`, { note: "theirs-note" });
+  const id = ((await (await call(op.token, "POST", "/v1/work", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { id: string }).id;
+  const stale = ((await (await call(op.token, "GET", `/v1/work/${id}`)).json()) as { etag: string }).etag;
+  await call(op.token, "PATCH", `/v1/work/${id}`, { note: "theirs-note" });
   const outbox = new Outbox(outDir);
   outbox.enqueue({ type: "work", wolf: "wa", method: "PATCH", path: `/v1/work/${id}`, body: { note: "mine-note" }, ifMatch: stale }, "w1");
   const send = httpOutboxSender({ hubUrl: hub.url, token: worker });
-  const item = async () => JSON.stringify(((await (await call(op.token, "GET", `/v1/workapi/work/${id}`)).json()) as { item: unknown }).item);
+  const item = async () => (await (await call(op.token, "GET", `/v1/work/${id}`)).text()); // a note is a Record line now (F7-4): read the whole record
   const pending = async () => ((await (await call(op.token, "GET", "/v1/work/requests?status=pending")).json()) as { requests: Array<{ id: string; kind: string }> }).requests;
   return { call, op: op.token, outbox, send, outDir, item, pending };
 }

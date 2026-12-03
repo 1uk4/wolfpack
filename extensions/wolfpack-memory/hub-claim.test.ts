@@ -24,7 +24,7 @@ const LOCAL = "http://127.0.0.1:1";
 /** The wolf's local Work API (fake) for /work on LOCAL; everything else (the hub) goes over the real network. */
 async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   if (!String(url).startsWith(LOCAL)) return realFetch(url, init);
-  const m = new URL(String(url)).pathname.replace(/^\/work\/?/, "");
+  const m = new URL(String(url)).pathname.replace(/^\/v1\/work\/?/, "");
   if (init.method === "GET" && m === "") return json({ items: [...local.values()] });
   const it = local.get(m);
   if (!it) return json({ error: "not found" }, 404);
@@ -84,7 +84,7 @@ describe("hub claim tools", () => {
     const b = wolf("wolf-b", cfg("wolf-b"));
     const refused = await b.run("task_claim", { id: taskId });
     expect(refused.isError).toBe(true);
-    expect(refused.text).toContain("reassign gate");
+    expect(refused.text).toContain("only the assignee can start it");
     expect(refused.text).not.toContain(KEY);
     const c = await a.run("task_claim", { id: taskId });
     expect(c).toMatchObject({ isError: false });

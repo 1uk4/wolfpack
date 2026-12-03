@@ -42,12 +42,11 @@ describe("hubTargetFromEnv", () => {
 });
 
 describe("hubTargetFromEnv with the Work endpoint fallback", () => {
-  it("falls back to WORK_ENDPOINT minus /v1/workapi with the Work token; the hub env wins; other endpoints give no hub", () => {
-    const work = { endpoint: "http://100.1.2.3:3150/v1/workapi", token: "wk" };
+  it("falls back to WORK_ENDPOINT (the hub's base URL) with the Work token; the hub env wins; no token gives no hub", () => {
+    const work = { endpoint: "http://100.1.2.3:3150", token: "wk" };
     expect(hubTargetFromEnv({}, work)).toEqual({ baseUrl: "http://100.1.2.3:3150", token: "wk" });
     expect(hubTargetFromEnv({}, { ...work, endpoint: `${work.endpoint}/` })).toEqual({ baseUrl: "http://100.1.2.3:3150", token: "wk" });
     expect(hubTargetFromEnv({ WOLFPACK_HUB_URL: "http://h:1", WOLFPACK_HUB_TOKEN: "k" }, work)).toEqual({ baseUrl: "http://h:1", token: "k" });
-    expect(hubTargetFromEnv({}, { endpoint: "http://127.0.0.1:1", token: "wk" })).toBeUndefined();
     expect(hubTargetFromEnv({}, { endpoint: work.endpoint })).toBeUndefined();
   });
 });
@@ -68,7 +67,6 @@ describe("emitCrawlToHub", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].url).toBe("http://hub.test/v1/contributions");
     expect(sent[0].headers.Authorization).toBe("Bearer K");
-    expect(sent[0].headers["X-API-Key"]).toBeUndefined();
     expect(sent[0].headers["X-Wolfpack-Actor"]).toBeUndefined();
     expect(sent[0].body).toMatchObject({ from: "w", origin: "crawl" });
     expect(existsSync(join(opsRoot, "inbox"))).toBe(false); // the opsRoot is untouched

@@ -20,10 +20,10 @@ beforeEach(() => {
   writeFileSync(join(den, ".memory", "pool", "observations.jsonl"), JSON.stringify(row) + "\n");
   vi.stubGlobal("fetch", ((real) => async (url: string | URL, init?: RequestInit) => {
     const u = String(url);
-    if (!u.includes("/work?")) return real(url, init);
+    if (!u.includes("/v1/work?")) return real(url, init);
     const items = [
-      { id: "work-d-FEAT", title: "Feature", kind: "feature", stage: "build" },
-      { id: "work-d-TASK", title: "Task", kind: "task", stage: "plan", partOf: "work-d-FEAT" },
+      { id: "work-d-FEAT", title: "Feature", kind: "feature", stage: "build", domain: "d", dependsOn: [] },
+      { id: "work-d-TASK", title: "Task", kind: "task", stage: "plan", domain: "d", dependsOn: [], partOf: "work-d-FEAT" },
     ];
     return new Response(JSON.stringify({ items }), { status: 200 });
   })(globalThis.fetch));

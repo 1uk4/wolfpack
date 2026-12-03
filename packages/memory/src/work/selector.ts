@@ -74,7 +74,7 @@ export const isIdeasFolder = (i: WorkItem | undefined): boolean => !!i && String
 function ideasFolder(domain: string, shape: WorkspaceShape): WorkItem {
   return {
     id: `${IDEAS_FOLDER_PREFIX}${domain}`, kind: stageKindOf(shape), stage: stageNameOfPhase("active", undefined, shape), partOf: null, title: "Ideas",
-    domain, dependsOn: [], container: true, log: [],
+    domain, dependsOn: [], container: true,
   } as unknown as WorkItem;
 }
 
@@ -83,7 +83,7 @@ const stageKindOf = (shape: WorkspaceShape): string => shape.kinds.find((k) => k
 
 /** Top-level items with the note role in a domain. */
 const ideasOf = (live: WorkItem[], domain: string, shape: WorkspaceShape) =>
-  live.filter((i) => roleOfWorkKind(i.kind, shape) === "note" && !i.partOf && !i.container && i.domain === domain).sort(byStage(shape));
+  live.filter((i) => roleOfWorkKind(i.kind, shape) === "note" && !i.partOf && i.domain === domain).sort(byStage(shape));
 
 const isWorkspace = (i: WorkItem, shape: WorkspaceShape) => roleOfWorkKind(i.kind, shape) === "deliverable" || roleOfWorkKind(i.kind, shape) === "container";
 
@@ -129,24 +129,22 @@ export function isBlocked(item: WorkItem, all: WorkItem[], shape: WorkspaceShape
   });
 }
 
-/** Left pane rows: each domain's Inbox then its Ideas folder (ideas when expanded),
+/** Left pane rows: each domain's Ideas folder (ideas when expanded),
  *  then top-level items by stage — initiatives (with their features when
  *  expanded) and standalone features. */
 export function leftRows(all: WorkItem[], expanded: string[], shape: WorkspaceShape = KB_WORKSPACE): LeftRow[] {
   const live = all.filter((i) => !i.archived);
   const rows: LeftRow[] = [];
   const row = (item: WorkItem, depth: 0 | 1 = 0): LeftRow => ({ item, depth, chain: 0, extra: 0 });
-  const inboxes = live.filter((i) => i.container);
-  const domains = [...new Set([...inboxes.map((i) => i.domain as string), ...live.filter((i) => roleOfWorkKind(i.kind, shape) === "note").map((i) => i.domain as string)])];
+  const domains = [...new Set(live.filter((i) => roleOfWorkKind(i.kind, shape) === "note").map((i) => i.domain as string))];
   for (const domain of domains) {
-    for (const inbox of inboxes.filter((i) => i.domain === domain)) rows.push(row(inbox));
     const ideas = ideasOf(live, domain, shape);
     if (ideas.length === 0) continue;
     const folder = ideasFolder(domain, shape);
     rows.push(row(folder));
     if (expanded.includes(folder.id as string)) for (const idea of ideas) rows.push(row(idea, 1));
   }
-  const tops = live.filter((i) => !i.container && !i.partOf && isWorkspace(i, shape)).sort(byStage(shape));
+  const tops = live.filter((i) => !i.partOf && isWorkspace(i, shape)).sort(byStage(shape));
   for (const top of tops) {
     rows.push(row(top));
     if (roleOfWorkKind(top.kind, shape) === "container" && expanded.includes(top.id as string)) {

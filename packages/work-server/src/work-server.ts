@@ -21,7 +21,7 @@ export interface LocalWorkServerOptions {
   ledgerDir: string;
   /** 0 picks an ephemeral port. Default 0. */
   port?: number;
-  /** Required X-API-Key value. */
+  /** Required Bearer token. */
   token: string;
   /** Interface to bind. Default 127.0.0.1. */
   host?: string;
@@ -56,14 +56,15 @@ export async function startLocalWorkServer(opts: LocalWorkServerOptions): Promis
     res.json({ status: "ok" });
   });
   app.use((req, res, next) => {
-    const provided = Buffer.from(String(req.headers["x-api-key"] ?? ""));
+    const provided = Buffer.from(String(req.headers.authorization ?? "").replace(/^Bearer /, ""));
     if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
       res.status(401).json({ error: "Unauthorized" });
       return;
     }
     next();
   });
-  app.use("/work", workRouter(roots));
+  // Legacy-only local ledger server (deleted in F18): it answers the hub's path and Bearer auth so callers speak one API.
+  app.use("/v1/work", workRouter(roots));
 
   const host = opts.host ?? "127.0.0.1";
   const server = createServer(app);

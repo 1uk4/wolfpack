@@ -7,18 +7,11 @@
  * An op naming an item that does not exist fails the batch with 404 `not_found` (same `details`, no `etag`).
  */
 import { z } from "zod";
-import { PATCH_BATCH_MAX, PatchWorkOpSchema } from "../work-writes.js";
+import { PATCH_BATCH_MAX, PatchWorkOpSchema, patchFieldCount } from "../work-writes.js";
 import { V1ErrorEnvelopeSchema, v1ErrorStatus } from "./errors.js";
 import { ifMatchHolds, parseEtag, parseIfMatch, type PreconditionFailedDetails } from "./revision.js";
 
 export const BATCH_MAX_OPS = PATCH_BATCH_MAX;
-
-/** `recordAppend` is one field made of `op`, `lines` and `group`; every other key counts once. */
-function patchFieldCount(op: Record<string, unknown>): number {
-  const keys = Object.keys(op).filter((k) => k !== "id" && k !== "if_match" && op[k] !== undefined);
-  const append = keys.filter((k) => k === "op" || k === "lines" || k === "group").length;
-  return keys.length - append + (append > 0 ? 1 : 0);
-}
 
 /**
  * One op: the single-item patch fields (strict, the same keys as `PatchWorkOpSchema`) plus the target `id` and its `if_match`

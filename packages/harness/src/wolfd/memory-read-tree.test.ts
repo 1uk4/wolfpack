@@ -11,6 +11,9 @@ const ITEMS: Record<string, object> = {
   "work-d-TASK": { id: "work-d-TASK", title: "Task", kind: "task", stage: "plan", partOf: "work-d-FEAT" },
   "work-d-KIDS": { id: "work-d-KIDS", title: "Kid", kind: "task", stage: "plan", partOf: "work-d-FEAT" },
 };
+/** The hub's list answer: the SDK parses a real Response whose items carry domain and dependsOn. */
+const reply = (items: object[]) => new Response(JSON.stringify({ items: items.map((i) => ({ domain: /^work-(.+)-[^-]+$/.exec((i as { id: string }).id)?.[1] ?? "d", dependsOn: [], ...i })) }), { status: 200 });
+const fail = (status: number) => new Response(JSON.stringify({ code: "server_error", message: "no" }), { status });
 let den: string;
 const jl = (xs: object[]) => xs.map((x) => JSON.stringify(x)).join("\n") + "\n";
 const obs = (content: string, tags: object = {}) => ({ timestamp: "t", recordedAt: "2026-11-09T10:00:00Z", content, ...tags });
@@ -23,7 +26,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string) => {
     const d = new URL(String(url)).searchParams.get("domain");
     const items = Object.values(ITEMS).filter((i) => (i as { id: string }).id.startsWith(`work-${d}-`));
-    return { ok: true, status: 200, json: async () => ({ items }) };
+    return reply(items);
   });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -105,15 +108,15 @@ describe("work lookups cost at most one Work API request per domain (work-wolfpa
     vi.stubGlobal("fetch", async (url: string) => {
       urls.push(String(url));
       if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
-      if (opts.fail) return { ok: false, status: 503 };
+      if (opts.fail) return fail(503);
       const d = new URL(String(url)).searchParams.get("domain");
-      if (!d) return { ok: false, status: 404 };
+      if (!d) return fail(404);
       const want = opts.oldHub ? undefined : new URL(String(url)).searchParams.get("ids")?.split(",");
       const items = [
         { id: `work-${d}-FEAT`, title: `Feature ${d}`, kind: "feature", stage: "build" },
         ...Array.from({ length: 20 }, (_, i) => ({ id: tid(d, i), title: `Task ${d}${i}`, kind: "task", stage: "plan", partOf: `work-${d}-FEAT` })),
       ].filter((i) => !want || want.includes(i.id));
-      return { ok: true, status: 200, json: async () => ({ items }) };
+      return reply(items);
     });
     return urls;
   };
@@ -146,7 +149,7 @@ describe("work lookups cost at most one Work API request per domain (work-wolfpa
     const urls: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
       urls.push(String(url));
-      return { ok: true, status: 200, json: async () => ({ items: idsOf(String(url)).map((id) => ({ id, title: id, kind: "task", stage: "plan" })) }) };
+      return reply(idsOf(String(url)).map((id) => ({ id, title: id, kind: "task", stage: "plan" })));
     });
     pool([...Array.from({ length: 150 }, (_, i) => obs(`o${i}`, { work: tid("a", i) })), obs("x", { work: "work-a-ab" }), obs("y", { work: "nonsense" })]);
     await readMemoryTree(den, work, NOW);

@@ -101,7 +101,7 @@ async function sandboxRoot(): Promise<{ dev: string; kb: string }> {
   const root = tmp("live");
   const work = join(root, "work");
   const srv = await startLocalWorkServer({ ledgerDir: work, token: "fixture" });
-  await (await fetch(`${srv.url}/work`, { method: "POST", headers: { "Content-Type": "application/json", "X-API-Key": "fixture" }, body: JSON.stringify({ kind: "feature", domain: "wolfpack", title: "f", assignee: "owner" }) })).json();
+  await (await fetch(`${srv.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${"fixture"}` }, body: JSON.stringify({ kind: "feature", domain: "wolfpack", title: "f", assignee: "owner" }) })).json();
   await srv.close();
   mkdirSync(join(root, "ops", "inbox", "boot"), { recursive: true });
   mkdirSync(join(root, "den"), { recursive: true });

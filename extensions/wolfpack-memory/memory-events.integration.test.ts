@@ -72,7 +72,8 @@ async function startWolf(memoryYaml: string, opts: { failDistill?: boolean } = {
   const kbBase = tmp("kb"); // KB_BASE + the sandbox's KB_OPS make promote enabled
   tw = await startTestWolf({
     script: [fauxAssistantMessage(REPLY)],
-    yaml: `sandbox:\n  root: ${dev}\n${memoryYaml}`,
+    // The sandbox's Work endpoint is a local ledger server, not a hub: no live-map publishing from it.
+    yaml: `sandbox:\n  root: ${dev}\nactivity:\n  publish: false\n${memoryYaml}`,
     hooks: {
       extensions: ({ config, den, env }) => [
         adaptToDurable(
@@ -184,7 +185,7 @@ describe("MemoryEvents on the wolf stream", { timeout: 30_000 }, () => {
     const t = await startWolf("memory:\n  consolidation:\n    threshold: 20\n    poolTarget: 1\n");
     const sb = t.wolf.sandbox!;
     const http = async (body: unknown) =>
-      (await (await fetch(`${sb.resolved.workEndpoint}/work`, { method: "POST", headers: { "Content-Type": "application/json", "X-API-Key": sb.env.WORK_TOKEN }, body: JSON.stringify(body) })).json()) as { id: string };
+      (await (await fetch(`${sb.resolved.workEndpoint}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` }, body: JSON.stringify(body) })).json()) as { id: string };
     const feature = await http({ kind: "feature", domain: "wolfpack", title: "rec feature", assignee: "owner" });
     const task = await http({ kind: "task", domain: "wolfpack", title: "rec task", assignee: "testwolf", successCriteria: "ok", partOf: feature.id });
     writeBindingFile(t.wolf.config.den, 1, { workId: task.id, domain: "wolfpack", boundAt: new Date().toISOString(), featureId: feature.id });

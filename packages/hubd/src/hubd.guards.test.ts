@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorEnvelopeSchema } from "@wolfpack/protocol";
-import { appendWorkLedger, createWork, linkWork, loadWorkState, moveWork, setStanding, stageWork } from "@wolfpack/kb/client";
+import { appendWorkLedger, createWork, linkWork, moveWork, setStanding, stageWork } from "@wolfpack/kb/client";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { hubRoots } from "./layout.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
@@ -54,12 +54,11 @@ function thrown(fn: () => unknown): Error {
 function world(dir: string) {
   const f = seedFixture(dir);
   const roots = hubRoots(dir);
-  const inbox = [...loadWorkState(roots).values()].find((w) => w.container)!.id as string;
   const init = createWork(roots, { kind: "initiative", domain: FIXTURE_DOMAIN, title: "Init", assignee: "howler" }).id as string;
   const feat2 = createWork(roots, { kind: "feature", domain: FIXTURE_DOMAIN, title: "Feat under init", assignee: "howler", partOf: init }).id as string;
   const bare = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "No criteria", assignee: "howler", partOf: f.feature.id }).id as string;
   const idea = createWork(roots, { kind: "idea", domain: FIXTURE_DOMAIN, title: "Idea", assignee: "howler" }).id as string;
-  return { roots, ...f, inbox, init, feat2, bare, idea, t1: f.tasks[0]!, t2: f.tasks[1]! };
+  return { roots, ...f, init, feat2, bare, idea, t1: f.tasks[0]!, t2: f.tasks[1]! };
 }
 
 describe("guard-message whitelist (one case per kb message; a reword in kb fails here)", () => {
@@ -69,7 +68,6 @@ describe("guard-message whitelist (one case per kb message; a reword in kb fails
     ["unknown parent", "invalid_request", "unknown parent", (w) => createWork(w.roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "x", assignee: "a", partOf: NOPE })],
     ["placement (create/move)", "invalid_request", "placement (create/move)", (w) => createWork(w.roots, { kind: "initiative", domain: FIXTURE_DOMAIN, title: "x", assignee: "a", partOf: w.feature.id })],
     ["placement (create/move)", "invalid_request", "placement (create/move)", (w) => moveWork(w.roots, w.t1, w.t2)],
-    ["container cannot be moved", "invalid_request", "container cannot be moved", (w) => moveWork(w.roots, w.inbox, w.feature.id)],
     ["own parent", "invalid_request", "own parent", (w) => moveWork(w.roots, w.t1, w.t1)],
     ["standing (non-initiative)", "invalid_request", "standing (non-initiative)", (w) => setStanding(w.roots, w.feature.id, true)],
     ["standing at create", "invalid_request", "placement (create/move)", (w) => createWork(w.roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "x", assignee: "a", partOf: w.feature.id, standing: true })],
@@ -88,7 +86,7 @@ describe("guard-message whitelist (one case per kb message; a reword in kb fails
       stageWork(w.roots, w.t1, "cancelled");
     }],
     ["not advanceable (criteria)", "not_ready", "not advanceable (criteria)", (w) => stageWork(w.roots, w.bare, "in_build")],
-    ["never ships", "not_ready", "never ships", (w) => stageWork(w.roots, w.inbox, "shipped")],
+    ["never ships", "not_ready", "never ships", (w) => stageWork(w.roots, w.init, "shipped")],
   ];
   it.each(cases)("%s -> %s", (_label, code, guard, trigger) => {
     const w = world(mk());

@@ -34,6 +34,7 @@ describe("collection etag", () => {
     expect(ifNoneMatchHits('"abc"', e)).toBe(true);
     expect(ifNoneMatchHits('"zzz", W/"abc"', e)).toBe(true);
     expect(ifNoneMatchHits("*", e)).toBe(true);
+    expect(ifNoneMatchHits("abc", e)).toBe(true); // the old proxy accepted an unquoted tag
     expect(ifNoneMatchHits('"other"', e)).toBe(false);
     expect(ifNoneMatchHits(undefined, e)).toBe(false);
   });

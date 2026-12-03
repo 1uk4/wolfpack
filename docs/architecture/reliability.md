@@ -38,8 +38,8 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 
 - **Stale `If-Match`.** F1c: 412 `precondition_failed`. Hub: 409 `conflict` with `details.etag` until F18, because the memory package's Record compaction retries on 409 today.
 - **Revision start.** F1c: a non-negative integer. Hub: items without the frontmatter key read as 1.
-- **Outbox item.** F1c: `OutboxItemSchema` (strict union, `seq`, v1 paths such as `/v1/work/:id`). workerd keeps the local `outbox-item.ts`: its on-disk files carry `order` from the file name, legacy hub paths (`/contributions`, `/work/...`), `wolf`, `idempotencyKey`, `queuedAt` and replay bookkeeping, so the swap needs an on-disk migration and a path move to `/v1`; it waits for F12.
-- **Conflict card.** F1c: `ConflictCardSchema` (revisions, `queued`, `current`, `machine`). Hub: approval kind `conflict` with `ConflictPayloadSchema` (`packages/protocol/src/work-approvals.ts`: etag strings, `mine`, and the `scope` and `hash` bookkeeping); approve is reapply, reject is discard. Stored approvals would need a migration; it waits for F7.
+- **Outbox item.** Resolved by F12 (decision 0032): the F1c item plus sidecar fields; work writes go to /v1/work since F7-3 (decision 0066).
+- **Conflict card.** Resolved by F7-3 (decision 0066): the stored payload wraps the F1c `ConflictCard`; stored old cards migrate on load.
 
 ## Idempotency store
 
@@ -75,6 +75,7 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 
   A null scope, unknown kind or unknown group is denied. A wolf or machine token bound to workspaces also sees only events of those workspaces.
 - Legacy hub events are mapped to v1 types for filtering only (payloads are not changed): `work.changed` becomes `work.created|deleted|archived|assigned|stage-changed` or else `work.updated`; `work-request-changed` becomes `request.created` (pending) or `request.decided`; `work-graduated` becomes `work.graduated`; `kb.changed` becomes `kb.committed`; `sweep_*` become `kb.curated`; anything new is `unknown.event`. The workspace is the event's `domain`.
+- The hub also emits native typed `work.*` and `request.*` events next to the legacy frames (F7-7, decision 0069); the legacy frames go in F7-11.
 - Typed v1 events (`pack.revision`, `machine.online`, `machine.offline`, `wolf.state-changed`, `presence.changed`) are emitted with their real payloads and the full envelope (`{id: "<boot>:<seq>", type, at, actor, data}`); `data` is validated against the protocol schema before it is minted (an invalid payload is logged and dropped). `wolf.presence` is gone.
 - Pack-wide events: those five and `kb.curated` without a domain pass every workspace filter and bound. Any other event without a domain is dropped by a workspace filter or bound.
 - Wire: `id: <boot>:<seq>` plus `data:`. When a filtered stream skips events, the keepalive tick writes an id-only frame (`id: <boot>:<seq>`, no data) so a reconnect with `Last-Event-ID` does not trigger a needless resync; `: ka` comment frames otherwise.

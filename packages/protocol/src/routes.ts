@@ -50,6 +50,8 @@ import {
   WorkRecordResponseSchema,
   WorkListResponseSchema,
   GraduationConfirmBodySchema,
+  GraduationPreviewBodySchema,
+  GraduationStartSchema,
   GraduationJobSchema,
   GraduationObservationsSchema,
   GraduationStatusSchema,
@@ -67,6 +69,7 @@ import { HubSettingsSchema } from "./hub-settings.js";
 import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "./kb-manage.js";
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "./kb-settings.js";
 import { CommandRequestSchema, CommandResponseSchema } from "./command.js";
+import { WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "./work-observations.js";
 import { MachineKeyAckBodySchema } from "./inventory.js";
 import { ConsolePresenceBodySchema, PresenceResponseSchema } from "./presence.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "./wolf-settings.js";
@@ -77,7 +80,8 @@ import { KbCommitListResponseSchema, KbCommitRequestSchema, KbCommitResponseSche
 import { RebuildApplyRequestSchema, RebuildApplyResponseSchema, RebuildListResponseSchema, RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, RebuildRestoreRequestSchema, RebuildRestoreResponseSchema } from "./kb-rebuild.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "./work-approvals.js";
 import { UsagePageSchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./v1/usage.js";
-import { CreateWorkRequestSchema, CreateWorkResponseSchema, DeleteWorkResponseSchema, PatchWorkRequestSchema, WorkItemResponseSchema } from "./work-writes.js";
+import { CreateWorkRequestSchema, CreateWorkResponseSchema, DeleteWorkResponseSchema, PatchWorkRequestSchema, RecordAppendBodySchema, RecordAppendResponseSchema, WorkItemResponseSchema } from "./work-writes.js";
+import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./v1/batch.js";
 
 export { ATTACHMENT_NAME_HEADER } from "./attachments.js";
 /** Request header carrying the client's protocol version (single integer). */
@@ -108,8 +112,8 @@ export const ListCardsResponseSchema = z.object({ cards: z.array(PendingCardSche
  * prevHash, domainHint, summary, submitted, body, + optional provenance) as JSON. The protocol only requires an object; hubd validates
  * it against the kb schema and quarantines a non-conforming one.
  */
-/** Optional body of hubClaimWork / hubUnclaimWork: the wolf a worker token acts for (see the route docs). */
-export const ClaimWorkBodySchema = z.object({ wolf: z.string().optional() });
+/** Optional body of hubHoldWork / hubUnholdWork: the wolf a worker token acts for (see the route docs). */
+export const HoldWorkBodySchema = z.object({ wolf: z.string().optional() });
 export const SubmitContributionBodySchema = z.record(z.string(), z.unknown());
 export const SubmitContributionResponseSchema = z.object({
   /** The stored file name, `<denTopicId>-<10 hex of contentHash>.md`. */
@@ -429,6 +433,24 @@ export const ROUTES = {
    * Fold the observation pool into session topics; answers with the counts. 409 `memory_unavailable` when the wolf's
    * memory is inert or not loaded; 409 `memory_busy` (retryable) while a promote runs.
    */
+  /** F7-8: push this wolf's pooled observations tagged for `workId` to the hub (`POST /v1/work/:id/observations`). workerd calls it for the `observations.flush` link command; a hub that cannot be reached is 409 `memory_unavailable`. */
+  flushWorkObservations: {
+    method: "POST",
+    path: "/v1/wolves/:name/work/observations/flush",
+    body: WolfFlushObservationsBodySchema,
+    response: { kind: "json", schema: WolfFlushObservationsResponseSchema },
+    status: [200],
+    error: err,
+  },
+  /** F7-9: is this wolf's live feature thread on `workId` busy (a turn or a running sub-agent)? workerd calls it for the `graduation.busy` link command. */
+  graduationBusy: {
+    method: "POST",
+    path: "/v1/wolves/:name/work/graduation/busy",
+    body: WolfGraduationBusyBodySchema,
+    response: { kind: "json", schema: WolfGraduationBusyResponseSchema },
+    status: [200],
+    error: err,
+  },
   consolidateMemory: {
     method: "POST",
     path: "/v1/wolves/:name/memory/consolidate",
@@ -559,26 +581,49 @@ export const ROUTES = {
    */
   hubCreateWork: { scope: "hub", method: "POST", path: "/v1/work", body: CreateWorkRequestSchema, response: { kind: "json", schema: CreateWorkResponseSchema }, status: [201], error: err },
   hubPatchWork: { scope: "hub", method: "PATCH", path: "/v1/work/:id", body: PatchWorkRequestSchema, response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
+  /**
+   * `hubPatchWorkBatch` (F7-2): PATCH /v1/work, 1..50 ops on distinct items, each with its own `if_match` (an ETag, or `*`); all or nothing.
+   * Every op is run against an in-memory fold and the ledger is appended once; a failing op appends nothing. A stale `if_match` is 409 `conflict`
+   * (412 at F18) with `details {index, id, etag}` of the first failing op; an unknown item is 404 `not_found` with `details {index, id}`. Content ops
+   * (`body`, `section`, `recordAppend`) cannot share a batch with ledger ops (400). Answers `{results: [{id, etag}]}` in request order.
+   * `hubGetWork`: one item `{item, etag}`; the `ETag` header is the etag, and `If-None-Match` on it answers 304.
+   * `hubRecordWork`: POST /v1/work/:id/record appends Record lines (see `RecordAppendBodySchema`); `added: 0` for a replay (no revision bump).
+   * Every /v1/work write (create, PATCH, batch, record) honours `Idempotency-Key`: a resend gets the first answer, another body is 422.
+   */
+  hubPatchWorkBatch: { scope: "hub", method: "PATCH", path: "/v1/work", body: BatchPatchRequestSchema, response: { kind: "json", schema: BatchPatchResponseSchema }, status: [200], error: err },
+  hubRecordWork: { scope: "hub", method: "POST", path: "/v1/work/:id/record", body: RecordAppendBodySchema, response: { kind: "json", schema: RecordAppendResponseSchema }, status: [200], error: err },
   hubDeleteWork: { scope: "hub", method: "DELETE", path: "/v1/work/:id", response: { kind: "json", schema: DeleteWorkResponseSchema }, status: [200], error: err },
   /**
-   * `hubClaimWork`: compare-and-set under the writer queue. The actor (a wolf, or the operator) becomes the holder: appends
-   * work.assigned + work.bound (and work.staged approved -> in_build in the same append). Idempotent for the same holder.
-   * Targets: features and bindable tasks/issues/spikes (loose Inbox items or feature children). 409 `conflict` (`details.holder`)
-   * when held by another wolf, or when the item's feature is; 400 `invalid_request` for idea/initiative/container items or items
-   * not in stage approved or in_build (idea, plan, feasibility and the terminal stages are refused). Inheritance runs both ways: a
-   * child of a held feature, and a feature with a held child, are 409. An actor id that is not a valid wolf id is 400.
-   * Optional JSON body `{ wolf?: string }` (read for worker tokens only; operator/console tokens act as themselves): a worker token's actor is
-   * its host, so it names the active wolf on its host that claims. With no body the host's single active wolf is used: 400 `invalid_request`
-   * when the host has several, 403 `forbidden` when it has none. A named wolf that is unregistered, retired or on another host is 403.
-   * A body that is not valid JSON is 400.
-   * LEGACY: an old work.bound with no matching work.unbound reads as held (last writer wins, no origin filter); an operator clears it
-   * with unclaim. task_bind outside the hub can displace a hub claim until wolves are repointed (JPhfaEL / cutover).
-   * `hubUnclaimWork`: the holder or an operator appends work.unbound; the stage is left alone. Takes the same optional `{ wolf }` body and wolf resolution as claim.
-   * 409 `conflict` for any other actor. No timeout or presence expiry.
+   * `hubHoldWork` (PUT) is START (F7-5): ASSIGNEE-ONLY. It moves a unit from a ready-phase stage to an active-phase stage (placement and transition
+   * rules of the workspace shape) and answers `{item, etag}`. It never sets an assignee or a holder (there is no holder). Already active: 200, nothing
+   * written. Honours `If-Match` and `Idempotency-Key`; an outbox replay (Wolfpack-Replay) with a stale `If-Match` files a conflict card.
+   * A caller that is not the assignee gets 403 `forbidden` with `details.code: "not_assignee"`, and (for a wolf) an assign request is filed for the
+   * owner to decide, `details.requestId` names it (one pending request per item: a repeat names the same one). Not a startable kind: 400
+   * `invalid_request`; not in the ready or active phase: 409 `not_ready`; unknown id 404. Optional JSON body `{ wolf?: string }` (worker tokens only):
+   * the active wolf on the host that acts. `hubUnholdWork` (DELETE) is RELEASE: the same assignee check, writes nothing (nothing is held).
    */
-  hubClaimWork: { scope: "hub", method: "POST", path: "/v1/work/:id/claim", body: ClaimWorkBodySchema, response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
-  hubUnclaimWork: { scope: "hub", method: "POST", path: "/v1/work/:id/unclaim", body: ClaimWorkBodySchema, response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
+  hubHoldWork: { scope: "hub", method: "PUT", path: "/v1/work/:id/hold", body: HoldWorkBodySchema, response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
+  hubUnholdWork: { scope: "hub", method: "DELETE", path: "/v1/work/:id/hold", body: HoldWorkBodySchema, response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
   hubGraduateWork: { scope: "hub", method: "POST", path: "/v1/work/:id/graduate", response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
+  /**
+   * F7-8 observations. `hubPostWorkObservations`: the assignee wolf (or the operator) pushes tagged observations; an untagged one, or one tagged for another item, is 400 `invalid_request`
+   * with `details.code: "untagged_observation"` and nothing is stored. The store is capped per item (oldest dropped). `hubGetWorkObservations`: what the hub holds. `hubFlushWorkObservations`:
+   * owner only; sends `observations.flush` to the assignee's machine and waits up to 30 s; an offline or silent machine is a 200 with `warning` (and the last known pending count).
+   */
+  hubPostWorkObservations: { scope: "hub", method: "POST", path: "/v1/work/:id/observations", body: PostWorkObservationsBodySchema, response: { kind: "json", schema: PostWorkObservationsResponseSchema }, status: [200], error: err },
+  hubGetWorkObservations: { scope: "hub", method: "GET", path: "/v1/work/:id/observations", response: { kind: "json", schema: WorkObservationsResponseSchema }, status: [200], error: err },
+  hubFlushWorkObservations: { scope: "hub", method: "POST", path: "/v1/work/:id/observations/flush", response: { kind: "json", schema: FlushWorkObservationsResponseSchema }, status: [200], error: err },
+  /**
+   * F7-9 graduation job on the hub (decision 0069). `hubPreviewGraduation`: 202 `{jobId}`; the job (one at a time, on the curator's lane) distills the item on the hub's `graduation` model
+   * and stores the preview with an expiry. 409 `assignee_busy` while the assignee's live thread on the item runs; 422 `not_ready`; body `{flush:true}` drains the assignee's pool first. Owner, or the assignee wolf.
+   * `hubGraduationStatus`: the one status resource. `hubConfirmGraduation` `{token}`: an owner graduates now; the assignee wolf files the approval (or graduates when the workspace gate is `none`).
+   * `hubGraduateWorkNow` (POST /graduation): owner only, confirms the stored preview without a token. `hubGraduationObservations`: what the hub's observation store holds for the item and its descendants.
+   */
+  hubPreviewGraduation: { scope: "hub", method: "POST", path: "/v1/work/:id/graduation/preview", body: GraduationPreviewBodySchema, response: { kind: "json", schema: GraduationStartSchema }, status: [202], error: err },
+  hubGraduationStatus: { scope: "hub", method: "GET", path: "/v1/work/:id/graduation", response: { kind: "json", schema: GraduationStatusSchema }, status: [200], error: err },
+  hubConfirmGraduation: { scope: "hub", method: "POST", path: "/v1/work/:id/graduation/confirm", body: GraduationConfirmBodySchema, response: { kind: "json", schema: GraduationStatusSchema }, status: [200], error: err },
+  hubGraduateWorkNow: { scope: "hub", method: "POST", path: "/v1/work/:id/graduation", response: { kind: "json", schema: GraduationStatusSchema }, status: [200], error: err },
+  hubGraduationObservations: { scope: "hub", method: "GET", path: "/v1/work/:id/graduation/observations", response: { kind: "json", schema: GraduationObservationsSchema }, status: [200], error: err },
   /**
    * Owner approvals (hubd): graduate, archive and reassign by an agent need the owner. A worker token files a request (POST) and may read one;
    * only a non-worker token lists, approves or rejects (worker: 403 `request_forbidden`). One pending request per item: a second POST is
@@ -592,6 +637,8 @@ export const ROUTES = {
   hubGetApproval: { scope: "hub", method: "GET", path: "/v1/work/requests/:rid", response: { kind: "json", schema: ApprovalResponseSchema }, status: [200], error: err },
   hubApproveApproval: { scope: "hub", method: "POST", path: "/v1/work/requests/:rid/approve", response: { kind: "json", schema: ApprovalResponseSchema }, status: [200], error: err },
   hubRejectApproval: { scope: "hub", method: "POST", path: "/v1/work/requests/:rid/reject", response: { kind: "json", schema: ApprovalResponseSchema }, status: [200], error: err },
+  // After the /v1/work/requests routes: matchRoute takes the first match and `:id` would swallow `requests`.
+  hubGetWork: { scope: "hub", method: "GET", path: "/v1/work/:id", response: { kind: "json", schema: WorkItemResponseSchema }, status: [200, 304], error: err },
   /**
    * KB commit (hubd): a batch of create/update/delete changes to entries/*.md, _registry.md, _digest.json and INDEX.md of declared
    * domains, each with contentHash and prevHash. All-or-nothing under the KB writer lock: entry schema, declared domain (domains.yaml),
@@ -814,7 +861,7 @@ export const ROUTES = {
    * `registryRetireWolf` sets status retired and releases every claim the wolf holds (work.unbound); `released` lists the item ids.
    * Retire order: the registry entry is written FIRST (status retired), the claims are released SECOND. If the release fails the
    * answer is an error saying the wolf is retired but claims remain; retrying retire is safe (it releases what is still held).
-   * A retired wolf's `hubClaimWork` is 403 `forbidden`; a wolf with no registry entry is unaffected. Creating a wolf with a `status`
+   * A retired wolf's `hubHoldWork` is 403 `forbidden`; a wolf with no registry entry is unaffected. Creating a wolf with a `status`
    * field is 400; deleting a wolf that holds claims is 409 `conflict` (retire it first).
    * Every write regenerates domains.yaml in the hub data dir. 404 unknown name, 409 `conflict` on a duplicate create.
    */

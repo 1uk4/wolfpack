@@ -101,9 +101,9 @@ function boot(dev: string, script: FauxResponseStep[], engine: Engine = stubEngi
 
 async function newFeature(t: TestWolf): Promise<string> {
   const sb = t.wolf.sandbox!;
-  const res = await fetch(`${sb.resolved.workEndpoint}/work`, {
+  const res = await fetch(`${sb.resolved.workEndpoint}/v1/work`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-API-Key": sb.env.WORK_TOKEN },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
     body: JSON.stringify({ kind: "feature", domain: "wolfpack", title: "multi feature", assignee: "owner" }),
   });
   return ((await res.json()) as { id: string }).id;
@@ -133,9 +133,9 @@ const noteEngine = (): Engine =>
 
 async function newItem(t: TestWolf, body: Record<string, unknown>): Promise<string> {
   const sb = t.wolf.sandbox!;
-  const res = await fetch(`${sb.resolved.workEndpoint}/work`, {
+  const res = await fetch(`${sb.resolved.workEndpoint}/v1/work`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-API-Key": sb.env.WORK_TOKEN },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
     body: JSON.stringify({ domain: "wolfpack", assignee: "owner", ...body }),
   });
   return ((await res.json()) as { id: string }).id;
@@ -177,9 +177,9 @@ describe("unbound talk that names exactly one work item", () => {
 
 async function patchItem(t: TestWolf, id: string, body: Record<string, unknown>): Promise<void> {
   const sb = t.wolf.sandbox!;
-  const res = await fetch(`${sb.resolved.workEndpoint}/work/${id}`, {
+  const res = await fetch(`${sb.resolved.workEndpoint}/v1/work/${id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", "X-API-Key": sb.env.WORK_TOKEN },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`PATCH ${id}: ${res.status} ${await res.text()}`);

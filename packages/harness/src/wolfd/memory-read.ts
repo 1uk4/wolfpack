@@ -9,7 +9,9 @@ import { join } from "node:path";
 import { readPromoteState, setKeepLocal, readDenTopics, readTopics, readPendingSummary, observationIds, shapeWorkList, shapeWorkRecord, toWorkChild, CHILDREN_CAP, LOG_TAIL, type ShapeWorkItem } from "@wolfpack/memory";
 import type { MemoryTopicRow, MemoryTopics, MemoryTree, MemoryNodeObservations, WorkListItem, BoundWork, LastPromote, MemoryObservation, MemoryObservations, MemoryState, MemoryStatus, MemoryTopic, MemoryTopicRef, WorkChild, WorkRecordResponse } from "@wolfpack/protocol";
 import type { KbWorkSource } from "@wolfpack/kb/graph";
+import { isV1Error } from "@wolfpack/client";
 import { HttpError } from "./http-error.js";
+import { workHub } from "./work-hub.js";
 import { DURABLE_SESSION_ID, getPoolStats, readPool } from "../memory/consolidation.js";
 
 /** What wolfd knows of this wolf's memory configuration (wolf.yaml, after the sandbox redirect). */
@@ -240,18 +242,17 @@ type WorkFetch = { kind: "ok"; item: ApiWorkItem; body: string } | { kind: "not_
 
 const WORK_TIMEOUT_MS = 3000;
 
-/** GET <endpoint>/work/:id (the same call the memory extension's Work clients make). */
+/** `work.get` on the hub (`GET /v1/work/:id`): the item and its plan body. */
 export async function fetchWorkItem(id: string, work: { endpoint?: string; token?: string }): Promise<WorkFetch> {
-  const endpoint = (work.endpoint ?? "").replace(/\/$/, "");
-  if (!endpoint || !work.token) return { kind: "unconfigured" };
+  const hub = workHub(work, WORK_TIMEOUT_MS);
+  if (!hub) return { kind: "unconfigured" };
   try {
-    const res = await fetch(`${endpoint}/work/${encodeURIComponent(id)}`, { headers: { "X-API-Key": work.token }, signal: AbortSignal.timeout(WORK_TIMEOUT_MS) });
-    if (res.status === 404) return { kind: "not_found" };
-    if (!res.ok) return { kind: "error", message: `GET ${id}: HTTP ${res.status}` };
-    const data = (await res.json()) as { item?: ApiWorkItem; body?: string | null };
+    const data = (await hub.work.get({ path: { id } })) as { item?: ApiWorkItem; body?: string | null };
     if (!data.item) return { kind: "error", message: `GET ${id}: no item in response` };
     return { kind: "ok", item: data.item, body: data.body ?? "" };
   } catch (e) {
+    if (isV1Error(e, "not_found")) return { kind: "not_found" };
+    if (isV1Error(e) && e.status !== undefined) return { kind: "error", message: `GET ${id}: HTTP ${e.status}` };
     return { kind: "error", message: (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200) };
   }
 }
@@ -262,13 +263,11 @@ export async function fetchWorkItem(id: string, work: { endpoint?: string; token
  * Undefined when the API is unconfigured or unreachable, so the caller falls back to the KB work files.
  */
 export async function fetchWorkSources(endpoint: string | undefined, token: string | undefined, domains: string[]): Promise<KbWorkSource[] | undefined> {
-  const base = (endpoint ?? "").replace(/\/$/, "");
-  if (!base || !token) return undefined;
+  const hub = workHub({ endpoint, token }, WORK_TIMEOUT_MS);
+  if (!hub) return undefined;
   try {
     const pages = await Promise.all(domains.map(async (d) => {
-      const res = await fetch(`${base}/work?domain=${encodeURIComponent(d)}&fields=summary`, { headers: { "X-API-Key": token }, signal: AbortSignal.timeout(WORK_TIMEOUT_MS) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { items?: Array<ApiWorkItem & { assignee?: string }> };
+      const data = (await hub.work.list({ query: { workspace: d, fields: "summary", archived: "1" } })) as { items?: Array<ApiWorkItem & { assignee?: string }> };
       if (!Array.isArray(data.items)) throw new Error("no items");
       return data.items;
     }));
@@ -296,14 +295,12 @@ export async function fetchWorkSources(endpoint: string | undefined, token: stri
 /** Re-exported: the shaping constants live in @wolfpack/memory (shared with hubd). */
 export { CHILDREN_CAP, LOG_TAIL };
 
-/** GET <endpoint>/work?partOf=:id: the items directly under a feature. Undefined on any failure (children are best effort). */
+/** `work.list` with `partOf`: the items directly under a feature (archived included). Undefined on any failure (children are best effort). */
 async function fetchChildren(id: string, work: { endpoint?: string; token?: string }): Promise<WorkChild[] | undefined> {
-  const endpoint = (work.endpoint ?? "").replace(/\/$/, "");
-  if (!endpoint || !work.token) return undefined;
+  const hub = workHub(work, WORK_TIMEOUT_MS);
+  if (!hub) return undefined;
   try {
-    const res = await fetch(`${endpoint}/work?partOf=${encodeURIComponent(id)}`, { headers: { "X-API-Key": work.token }, signal: AbortSignal.timeout(WORK_TIMEOUT_MS) });
-    if (!res.ok) return undefined;
-    const data = (await res.json()) as { items?: ApiWorkItem[] };
+    const data = (await hub.work.list({ query: { partOf: id, archived: "1" } })) as { items?: ApiWorkItem[] };
     if (!Array.isArray(data.items)) return undefined;
     return data.items
       .filter((c) => typeof c.id === "string")
@@ -322,12 +319,10 @@ export type WorkListResult = { kind: "ok"; items: WorkListItem[] } | { kind: "un
  * unless `includeGraduated`. Unlike the best-effort readers this reports failures, so the view can say why it is empty.
  */
 export async function readWorkList(domain: string, includeGraduated: boolean, work: { endpoint?: string; token?: string }): Promise<WorkListResult> {
-  const endpoint = (work.endpoint ?? "").replace(/\/$/, "");
-  if (!endpoint || !work.token) return { kind: "unconfigured" };
+  const hub = workHub(work, WORK_TIMEOUT_MS);
+  if (!hub) return { kind: "unconfigured" };
   try {
-    const res = await fetch(`${endpoint}/work?domain=${encodeURIComponent(domain)}&fields=summary${includeGraduated ? "" : "&archived=0"}`, { headers: { "X-API-Key": work.token }, signal: AbortSignal.timeout(WORK_TIMEOUT_MS) });
-    if (!res.ok) return { kind: "error", message: `HTTP ${res.status}` };
-    const data = (await res.json()) as { items?: ApiWorkItem[] };
+    const data = (await hub.work.list({ query: { workspace: domain, fields: "summary", archived: includeGraduated ? "1" : "0" } })) as { items?: ApiWorkItem[] };
     if (!Array.isArray(data.items)) return { kind: "error", message: "unexpected response" };
     const items: WorkListItem[] = shapeWorkList(data.items, domain, includeGraduated);
     return { kind: "ok", items };
@@ -378,7 +373,7 @@ const FAILURE_TTL_MS = 15_000;
 const LIST_TIMEOUT_MS = 10_000;
 /** Ids per `GET /work?domain=&ids=` request (keeps the URL short). */
 const IDS_CHUNK = 100;
-/** The hub's work id pattern (work-proxy.ts); anything else is never sent. */
+/** The hub's work id pattern (hubd WORK_ID); anything else is never sent. */
 const HUB_WORK_ID = /^work-[a-z0-9-]+-[a-z0-9]{4,}$/i;
 /** Past this many cached ids, expired entries are dropped, and everything if that is not enough. */
 const ITEM_CACHE_MAX = 5000;
@@ -403,14 +398,12 @@ function boundItemCache(): void {
 async function fetchChunk(base: string, token: string, domain: string, ids: string[]): Promise<void> {
   let found: Map<string, LookedUp> | null = null;
   try {
-    const res = await fetch(`${base}/work?domain=${encodeURIComponent(domain)}&fields=summary&ids=${ids.map(encodeURIComponent).join(",")}`, { headers: { "X-API-Key": token }, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
-    if (res.ok) {
-      const data = (await res.json()) as { items?: ApiWorkItem[] };
-      if (Array.isArray(data.items)) {
-        found = new Map();
-        for (const w of data.items) {
-          if (typeof w.id === "string") found.set(w.id, { title: w.title ?? w.id, ...(w.stage ? { stage: w.stage } : {}), ...(w.archived ? { archived: true } : {}), ...(w.partOf ? { partOf: w.partOf } : {}) });
-        }
+    const hub = workHub({ endpoint: base, token }, LIST_TIMEOUT_MS);
+    const data = hub ? ((await hub.work.list({ query: { workspace: domain, fields: "summary", archived: "1", ids: ids.join(",") } })) as { items?: ApiWorkItem[] }) : undefined;
+    if (data && Array.isArray(data.items)) {
+      found = new Map();
+      for (const w of data.items) {
+        if (typeof w.id === "string") found.set(w.id, { title: w.title ?? w.id, ...(w.stage ? { stage: w.stage } : {}), ...(w.archived ? { archived: true } : {}), ...(w.partOf ? { partOf: w.partOf } : {}) });
       }
     }
   } catch { /* cached as a failure below */ }

@@ -216,12 +216,11 @@ describe("hubd work-import", () => {
     expect(fold.get(P as never)?.dependsOn).toEqual([E]);
   });
 
-  it("counts legacy events of other domains as out of scope and binds are reported", () => {
+  it("counts legacy events of other domains as out of scope", () => {
     const r = rig();
     writeFileSync(r.ledger, readFileSync(r.ledger, "utf8") + jl([{ ...created("work-acme-SSSSSSS", "2026-10-02 10:00"), domain: "acme" }, { type: "work.bound", id: A, at: "2026-10-05 10:00", wolf: "old-alpha" }]));
     const rep = importWork({ ...r.opts, dryRun: true, ...quiet });
     expect(rep.eventsOutOfScope).toBe(1);
-    expect(rep.bound).toEqual({ "old-alpha": 1 });
   });
 
   it("ledger cache: a repeated read is served from the cache and any append or rewrite invalidates it", () => {
@@ -229,8 +228,8 @@ describe("hubd work-import", () => {
     const roots = hubRoots(r.data);
     importWork({ ...r.opts, ...quiet });
     expect(loadWorkState(roots).get(A as never)?.stage).toBe("plan");
-    applyOps(roots, A, [{ op: "note", text: "n1" }]);
-    expect(loadWorkState(roots).get(A as never)?.log.some((l) => l.text === "n1")).toBe(true);
+    applyOps(roots, A, [{ op: "title", title: "n1" }]);
+    expect(loadWorkState(roots).get(A as never)?.title).toBe("n1");
     writeFileSync(r.ledger, readFileSync(r.ledger, "utf8") + jl([staged(A, "2026-11-03 08:00", "shipped")]));
     importWork({ ...r.opts, ...quiet }); // atomic rewrite: new inode
     expect(loadWorkState(roots).get(A as never)?.stage).toBe("shipped");

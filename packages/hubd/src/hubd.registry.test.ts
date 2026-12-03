@@ -194,7 +194,7 @@ describe("hub registry", () => {
     expect(((await (await call("GET", "/v1/registry/wolves/newbie")).json()) as { wolf: { status: string } }).wolf.status).toBe("active");
   });
 
-  it("retire marks the wolf retired and releases every claim it holds (work.unbound), leaving other holders alone", async () => {
+  it("retire marks the wolf retired; there are no claims to release any more (F7-4)", async () => {
     const dir = mkdir();
     seedFixture(dir);
     const roots = hubRoots(dir);
@@ -203,23 +203,14 @@ describe("hub registry", () => {
       stageWork(roots, id, "approved");
       return id;
     };
-    const [a, b, c] = [mk(), mk(), mk()];
+    mk();
     const { call, place } = await start(dir);
     await place("w1");
-    await place("w2");
-    // holds come only from legacy work.bound events now (claim no longer binds)
-    for (const [id, w] of [[a, "w1"], [b, "w1"], [c, "w2"]] as const) appendWorkLedger(roots, [{ type: "work.bound", id: id as never, at: "2026-09-01 10:00", wolf: w as never }]);
     const res = await call("POST", "/v1/registry/wolves/w1/retire");
     expect(res.status).toBe(200);
     const body = (await res.json()) as { wolf: { status: string }; released: string[] };
     expect(body.wolf.status).toBe("retired");
-    expect(body.released.sort()).toEqual([a, b].sort());
-    const state = loadWorkState(roots);
-    expect(state.get(a as never)!.boundBy).toBeFalsy();
-    expect(state.get(b as never)!.boundBy).toBeFalsy();
-    expect(state.get(c as never)!.boundBy).toBe("w2");
-    const ledger = readFileSync(join(dir, "ledger", "work-events.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
-    expect(ledger.filter((e) => e.type === "work.unbound" && e.wolf === "w1")).toHaveLength(2);
+    expect(body.released).toEqual([]);
     // a retired wolf's entry stays; a second retire is a no-op
     expect(((await (await call("POST", "/v1/registry/wolves/w1/retire")).json()) as { released: string[] }).released).toEqual([]);
     expect((await call("POST", "/v1/registry/wolves/ghost/retire")).status).toBe(404);
@@ -319,7 +310,7 @@ describe("hub registry", () => {
     await start(dir);
   });
 
-  it("create wolf rejects a status field; delete wolf is 409 while it holds claims", async () => {
+  it("create wolf rejects a status field; a wolf with no work can be deleted", async () => {
     const dir = mkdir();
     seedFixture(dir);
     const roots = hubRoots(dir);
@@ -328,10 +319,6 @@ describe("hub registry", () => {
     const { call, place } = await start(dir);
     expect((await call("POST", "/v1/registry/wolves", { name: "w1", status: "retired" })).status).toBe(400);
     expect((await place("w1")).status).toBe(201);
-    appendWorkLedger(roots, [{ type: "work.bound", id: id as never, at: "2026-09-01 10:00", wolf: "w1" as never }]);
-    const del = await call("DELETE", "/v1/registry/wolves/w1");
-    expect(del.status).toBe(409);
-    expect(((await del.json()) as { message: string }).message).toMatch(/retire it first/);
     await call("POST", "/v1/registry/wolves/w1/retire");
     expect((await call("DELETE", "/v1/registry/wolves/w1")).status).toBe(200);
   });
@@ -349,13 +336,11 @@ describe("hub registry", () => {
     const { call, place } = await start(dir);
     await place("wolf-a");
     await call("POST", "/v1/registry/wolves/wolf-a/retire");
-    const res = await call("POST", `/v1/work/${a}/claim`, undefined, as("wolf-a", "wolf"));
+    const res = await call("PUT", `/v1/work/${a}/hold`, undefined, as("wolf-a", "wolf"));
     expect(res.status).toBe(403);
     expect(((await res.json()) as { code: string }).code).toBe("forbidden");
-    expect(loadWorkState(roots).get(a as never)!.boundBy).toBeFalsy();
-    expect((await call("POST", `/v1/work/${b}/claim`, undefined, as("unregistered", "wolf"))).status).toBe(403);
-    expect(loadWorkState(roots).get(b as never)!.boundBy).toBeFalsy();
-    expect((await call("POST", `/v1/work/${b}/claim`, undefined, OP)).status).toBe(403); // the operator token claims as itself: not the assignee, so the reassign gate refuses
+    expect((await call("PUT", `/v1/work/${b}/hold`, undefined, as("unregistered", "wolf"))).status).toBe(403);
+    expect((await call("PUT", `/v1/work/${b}/hold`, undefined, OP)).status).toBe(403); // the operator token claims as itself: not the assignee, so the reassign gate refuses
   });
 
   it("a hand-off failure on retire leaves the wolf active (the pack is the commit point), and a retry works", async () => {

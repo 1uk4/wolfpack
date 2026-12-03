@@ -4,7 +4,7 @@ import { workspaceHeader } from "./workspace.js";
 
 let n = 0;
 const w = (kind: string, stage: string, partOf: string | null = null, extra: Partial<WorkItem> = {}) =>
-  ({ id: `w${++n}`, kind, stage, partOf, title: `${kind}${n}`, dependsOn: [], container: false, ...extra }) as unknown as WorkItem;
+  ({ id: `w${++n}`, kind, stage, partOf, title: `${kind}${n}`, dependsOn: [], ...extra }) as unknown as WorkItem;
 
 describe("workspaceHeader", () => {
   const init = w("initiative", "in_build", null, { title: "Memory Extension Polish" });
@@ -24,10 +24,8 @@ describe("workspaceHeader", () => {
     expect(h).not.toContain("docs");
   });
 
-  it("is null for no workspace or a non-feature; labels the Inbox", () => {
+  it("is null for no workspace or a non-feature", () => {
     expect(workspaceHeader(null, all)).toBeNull();
     expect(workspaceHeader(init.id, all)).toBeNull();
-    const inbox = w("feature", "in_build", null, { container: true, title: "Inbox" });
-    expect(workspaceHeader(inbox.id, [inbox])).toContain("Inbox (holding area for unfiled work)");
   });
 });

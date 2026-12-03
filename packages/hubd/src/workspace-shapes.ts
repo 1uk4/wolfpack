@@ -3,6 +3,7 @@
  * Shape only: no paths, branch names or content. Every write is atomic and goes through the push merge, so a stale push is
  * refused and the hub keeps its gates and roles. Routes (F6-4) build on these functions.
  */
+import { readFileSync } from "node:fs";
 import { mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
@@ -12,7 +13,9 @@ import {
   StaleRevisionError,
   WorkspaceShapeSchema,
   mergeShapePush,
+  recordLimits,
   type PushedShape,
+  type RecordLimits,
   type WorkspaceShape,
 } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
@@ -41,6 +44,27 @@ export async function readWorkspaceShape(dataDir: string, name: string): Promise
   const r = WorkspaceShapeSchema.safeParse(JSON.parse(text));
   if (!r.success) throw new HubError("invalid_request", `shape of workspace "${name}" is invalid: ${r.error.issues[0]?.message ?? "unknown"}`);
   return r.data;
+}
+
+/**
+ * The shape of a workspace, read synchronously (the work write path is sync, inside the write queue). A missing, unreadable or invalid shape
+ * file gives the default shape: a bad settings file never blocks a work write.
+ */
+export function shapeOfSync(dataDir: string, name: string): WorkspaceShape {
+  try {
+    if (NAME_RE.test(name)) {
+      const r = WorkspaceShapeSchema.safeParse(JSON.parse(readFileSync(workspaceShapeFile(dataDir, name), "utf8")));
+      if (r.success) return r.data;
+    }
+  } catch {
+    /* defaults */
+  }
+  return DEFAULT_WORKSPACE_SHAPE;
+}
+
+/** The Record limits of a kind in a workspace (per-kind override, workspace setting, role default). */
+export function recordLimitsOf(dataDir: string, name: string, kind: string): RecordLimits {
+  return recordLimits(shapeOfSync(dataDir, name), kind);
 }
 
 /** Names of every workspace that has a stored shape, sorted. */
@@ -107,7 +131,7 @@ export async function pushWorkspaceShape(
 export async function updateHubOwnedShape(
   dataDir: string,
   name: string,
-  patch: Partial<Pick<WorkspaceShape, "gates">>,
+  patch: Partial<Pick<WorkspaceShape, "gates" | "record">>,
 ): Promise<{ shape: WorkspaceShape; previous: number }> {
   const current = await readWorkspaceShape(dataDir, name);
   if (!current) throw new HubError("not_found", `workspace "${name}" has no shape`);

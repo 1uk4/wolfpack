@@ -9,8 +9,8 @@ import { ScriptedEngine } from "./scripted-engine.js";
 import { WolfServer } from "./server.js";
 
 const ITEMS: Record<string, Record<string, unknown>> = {
-  "work-wolfpack-feat0001": { id: "work-wolfpack-feat0001", kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack" },
-  "work-wolfpack-feat0003": { id: "work-wolfpack-feat0003", kind: "feature", title: "Old", stage: "shipped", archived: true, domain: "wolfpack" },
+  "work-wolfpack-feat0001": { id: "work-wolfpack-feat0001", kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack", dependsOn: [] },
+  "work-wolfpack-feat0003": { id: "work-wolfpack-feat0003", kind: "feature", title: "Old", stage: "shipped", archived: true, domain: "wolfpack", dependsOn: [] },
 };
 
 let workApi: Server | undefined;
@@ -28,7 +28,7 @@ async function boot(): Promise<string> {
   workHits = 0;
   workApi = createServer((req, res) => {
     if (req.method !== "GET") workHits += 1000; // any write to the Work API would show here
-    const item = ITEMS[decodeURIComponent((req.url ?? "").replace(/^\/work\//, ""))];
+    const item = ITEMS[decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""))];
     if (!item) return void res.writeHead(404).end();
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ item, body: "" }));
   });

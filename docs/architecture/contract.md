@@ -52,7 +52,7 @@ Compat table `V1_COMPAT` (today's hub to v1; everything lands at the F18 cutover
 | `not_ready` 409 | `not_ready` 422 | status change |
 | `conflict` on If-Match mismatch (`details.etag`) | `precondition_failed` 412 | a claim conflict stays 409 `conflict` |
 | `stale_revision` | dropped | a stale If-Match is 412 |
-| `X-API-Key` header | removed | Bearer only; `/v1/workapi` accepts X-API-Key until F18 |
+| `X-API-Key` header | removed | Bearer only; `/v1/workapi` is deleted (F7-11) |
 | `holder_busy` | `assignee_busy` | never existed in code |
 
 ## CLI exit mapping

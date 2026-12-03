@@ -121,7 +121,7 @@ async function buildLive(): Promise<Live> {
   const work = join(root, "work");
   const srv = await startLocalWorkServer({ ledgerDir: work, token: "live-fixture" });
   const http = async (body: unknown) =>
-    (await (await fetch(`${srv.url}/work`, { method: "POST", headers: { "Content-Type": "application/json", "X-API-Key": "live-fixture" }, body: JSON.stringify(body) })).json()) as { id: string };
+    (await (await fetch(`${srv.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer live-fixture` }, body: JSON.stringify(body) })).json()) as { id: string };
   const feature = await http({ kind: "feature", domain: "wolfpack", title: "acceptance feature", assignee: "owner" });
   const task = await http({ kind: "task", domain: "wolfpack", title: "acceptance task", assignee: "howler", successCriteria: "ok", partOf: feature.id });
   await srv.close();
@@ -275,7 +275,7 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     expect(readdirSync(sessions)).toContain("caching.md");
 
     // [D2] the bound task's feature Record (the Record lives on the feature; read through the sandbox work server) has bound + fork content, not the subagent's
-    const item = await (await fetch(`${sb.resolved.workEndpoint}/work/${live.featureId}`, { headers: { "X-API-Key": sb.env.WORK_TOKEN } })).json();
+    const item = await (await fetch(`${sb.resolved.workEndpoint}/v1/work/${live.featureId}`, { headers: { Authorization: `Bearer ${sb.env.WORK_TOKEN}` } })).json();
     const body = JSON.stringify(item);
     expect(body).toContain("MARK_BOUND");
     expect(body).toContain("MARK_FORK");

@@ -28,6 +28,7 @@
  */
 import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
 import { createHash } from "node:crypto";
+import { createV1Client, isV1Error, type V1Api } from "@wolfpack/client";
 import { turnActorHeaders } from "./turn-context.js";
 import { z } from "zod";
 import type { RECORD_LINE_KINDS } from "@wolfpack/protocol";
@@ -432,18 +433,21 @@ export interface WorkRecordStore {
   /** The Work API answers a list call. Absent: a successful get is taken as proof of health. */
   healthy?(): Promise<boolean>;
 }
-
-/** The Work API over HTTP (WORK_ENDPOINT / WORK_TOKEN, like the extensions' client). */
+/**
+ * The hub's work items over the SDK (WORK_ENDPOINT = the hub's base URL, WORK_TOKEN = this host's token). The wolf is named with the
+ * `X-Wolf` hint (a host may run several wolves; the hub checks it against the token's host) and the turn's thread headers ride along.
+ */
 export class HttpWorkRecordStore implements WorkRecordStore {
   private endpoint: string;
   private token: string;
+  private client: V1Api | undefined;
 
   private wolf: string | undefined;
 
   /** `wolf`: the acting wolf sent as X-Wolf; defaults to WOLF_NAME (always set in a wolf's process, see wolf-manager writeEnv). */
   constructor(endpoint?: string, token?: string, private fetchImpl: typeof fetch = fetch, wolf?: string) {
     this.wolf = wolf ?? process.env.WOLF_NAME;
-    this.endpoint = (endpoint ?? process.env.WORK_ENDPOINT ?? "").replace(/\/$/, "");
+    this.endpoint = (endpoint ?? process.env.WORK_ENDPOINT ?? "").replace(/\/+$/, "");
     this.token = token ?? process.env.WORK_TOKEN ?? "";
   }
 
@@ -451,30 +455,36 @@ export class HttpWorkRecordStore implements WorkRecordStore {
     return !!(this.endpoint && this.token);
   }
 
-  private async call(method: string, id: string, body?: unknown, extra: Record<string, string> = {}): Promise<Response> {
+  private api(): V1Api {
     if (!this.configured) throw new Error("Work API not configured (WORK_ENDPOINT / WORK_TOKEN missing)");
-    return this.fetchImpl(`${this.endpoint}/work/${encodeURIComponent(id)}`, {
-      method,
-      headers: { "X-API-Key": this.token, ...(this.wolf ? { "X-Wolf": this.wolf } : {}), ...turnActorHeaders(), ...(body ? { "Content-Type": "application/json" } : {}), ...extra },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    // The turn headers are read per call (the turn context is per async chain), so the wrapper adds them when the request is sent.
+    return (this.client ??= createV1Client({
+      baseUrl: this.endpoint,
+      token: this.token,
+      client: "memory/1.0.0",
+      fetch: (url, init) => this.fetchImpl(url, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(this.wolf ? { "X-Wolf": this.wolf } : {}), ...turnActorHeaders() } }),
+    }));
   }
 
   async healthy(): Promise<boolean> {
     if (!this.configured) return false;
     try {
-      const res = await this.fetchImpl(`${this.endpoint}/work?partOf=${encodeURIComponent("work-health-probe")}`, { headers: { "X-API-Key": this.token }, signal: AbortSignal.timeout(5000) });
-      return res.ok;
+      await this.api().work.list({ query: { ids: "work-health-probe" } }, { signal: AbortSignal.timeout(5000) });
+      return true;
     } catch {
       return false;
     }
   }
 
   async get(id: string): Promise<WorkRecordItem | null> {
-    const res = await this.call("GET", id);
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`Work API GET ${id}: HTTP ${res.status}`);
-    const data = (await res.json()) as { item: Record<string, unknown>; body: string | null; etag?: string };
+    let data: { item: Record<string, unknown>; body?: string | null; etag?: string };
+    try {
+      data = (await this.api().work.get({ path: { id } })) as never;
+    } catch (e) {
+      if (isV1Error(e, "not_found")) return null;
+      if (isV1Error(e)) throw new Error(`Work API GET ${id}: HTTP ${e.status ?? e.code}`);
+      throw e;
+    }
     const it = data.item;
     return {
       id: String(it.id),
@@ -482,6 +492,7 @@ export class HttpWorkRecordStore implements WorkRecordStore {
       kind: String(it.kind ?? ""),
       stage: String(it.stage ?? ""),
       container: it.container === true,
+      ...(it.archived === true ? { archived: true } : {}),
       ...(typeof it.assignee === "string" && it.assignee ? { assignee: it.assignee } : {}),
       successCriteria: typeof it.successCriteria === "string" ? it.successCriteria : undefined,
       partOf: typeof it.partOf === "string" ? it.partOf : it.partOf === null ? null : undefined,
@@ -492,39 +503,30 @@ export class HttpWorkRecordStore implements WorkRecordStore {
 
   async appendRecord(id: string, lines: RecordAppendLine[], opts: { idempotencyKey?: string; group?: string } = {}): Promise<AppendRecordResult> {
     const key = opts.idempotencyKey ?? appendKey(id, lines);
-    let res: Response;
     try {
-      res = await this.call("PATCH", id, { op: "recordAppend", lines, ...(opts.group ? { group: opts.group } : {}) }, { "Idempotency-Key": key });
+      await this.api().work.appendRecord({ path: { id }, body: { lines: lines as never, ...(opts.group ? { group: opts.group } : {}) } }, { idempotencyKey: key });
+      return { ok: true };
     } catch (err) {
-      return { ok: false, code: "error", message: err instanceof Error ? err.message : String(err) };
+      if (!isV1Error(err)) return { ok: false, code: "error", message: err instanceof Error ? err.message : String(err) };
+      const typed = typeof err.details?.code === "string" ? err.details.code : undefined;
+      if (err.status === 409 && typed === "log_full") return { ok: false, code: "log_full" };
+      if (err.status === 409 && typed === RECORD_CLOSED_CODE) return { ok: false, code: "archived", message: err.message };
+      if (err.status === 403) return { ok: false, code: "forbidden", message: err.message };
+      return { ok: false, code: "error", message: err.message };
     }
-    if (res.ok) return { ok: true };
-    let message = `Work API PATCH ${id}: HTTP ${res.status}`;
-    let code: string | undefined;
-    try {
-      const j = (await res.json()) as { error?: unknown; code?: unknown };
-      if (typeof j.error === "string" && j.error) message = j.error;
-      if (typeof j.code === "string") code = j.code;
-    } catch { /* keep the generic message */ }
-    if (res.status === 409 && code === "log_full") return { ok: false, code: "log_full" };
-    if (res.status === 409 && code === RECORD_CLOSED_CODE) return { ok: false, code: "archived", message };
-    if (res.status === 403) return { ok: false, code: "forbidden", message };
-    return { ok: false, code: "error", message };
   }
 
   async setRecord(id: string, record: string, opts: { ifMatch?: string } = {}): Promise<void> {
     // The hub adds the `## Record` heading itself; the text must not hold a level-2 heading.
     const text = record.startsWith(RECORD_HEADING) ? record.slice(RECORD_HEADING.length).replace(/^\s+/, "") : record;
-    const res = await this.call("PATCH", id, { section: { name: "Record", text } }, opts.ifMatch ? { "If-Match": opts.ifMatch } : {});
-    if (res.ok) return;
-    let message = `Work API PATCH ${id}: HTTP ${res.status}`;
-    let code: string | undefined;
     try {
-      const j = (await res.json()) as { error?: unknown; code?: unknown };
-      if (typeof j.error === "string" && j.error) message = j.error;
-      if (typeof j.code === "string") code = j.code;
-    } catch { /* keep the generic message */ }
-    throw new WorkApiError(res.status, message, code);
+      await this.api().work.update({ path: { id }, body: { section: { name: "Record", text } } as never }, opts.ifMatch ? { ifMatch: opts.ifMatch } : {});
+    } catch (e) {
+      if (!isV1Error(e)) throw e;
+      const typed = typeof e.details?.code === "string" ? e.details.code : undefined;
+      // A stale If-Match is 409 `conflict` (412 `precondition_failed` after F18); the caller sees "conflict" either way.
+      throw new WorkApiError(e.status ?? 500, e.message, typed ?? (e.code === "precondition_failed" ? "conflict" : e.code));
+    }
   }
 }
 

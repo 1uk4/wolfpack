@@ -23,6 +23,11 @@ export const GatesSchema = z.object({ graduate: z.enum(GATE_VALUES), archive: z.
 
 export const CapabilitiesSchema = z.object(Object.fromEntries(CAPABILITIES.map((c) => [c, z.boolean()])) as Record<(typeof CAPABILITIES)[number], z.ZodBoolean>).strict();
 
+const Limit = z.number().int().min(1);
+const LimitsSchema = z.object({ lineMax: Limit.optional(), linesPerCall: Limit.optional(), totalMax: Limit.optional() }).strict();
+/** Record caps (02 section 3): workspace-wide limits plus a per-kind override. Set by workspace.yaml and by PATCH settings. */
+export const RecordSettingsSchema = LimitsSchema.extend({ kinds: z.record(Name, LimitsSchema).optional() }).strict();
+
 const AdapterShapeSchema = z.object({ kind: z.enum(ADAPTER_KINDS), capabilities: CapabilitiesSchema }).strict();
 const PlacementSchema = z.object({ maxDeliverableDepth: z.number().int().min(1).max(10) }).strict();
 
@@ -32,6 +37,7 @@ const shapeFields = {
   stages: z.array(StageDefSchema).min(1),
   placement: PlacementSchema,
   gates: GatesSchema,
+  record: RecordSettingsSchema.optional(),
   adapter: AdapterShapeSchema,
 };
 
@@ -79,6 +85,7 @@ export const WorkspaceSettingsSchema = z
     description: z.string().optional(),
     color: z.string().optional(),
     gates: GatesSchema.optional(),
+    record: RecordSettingsSchema.optional(),
   })
   .strict();
 export const WorkspaceUpdateBodySchema = z.object({ settings: WorkspaceSettingsSchema }).strict();
@@ -116,6 +123,11 @@ export {
   assertValidShape,
   mergeShapePush,
   validateShape,
+  recordLimits,
+  LOG_FULL,
+  RECORD_DEFAULTS,
+  type RecordLimits,
+  type RecordSettings,
   type PushedShape,
   type ShapeIssue,
   type WorkspaceShape,

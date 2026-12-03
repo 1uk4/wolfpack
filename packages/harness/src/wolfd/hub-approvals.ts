@@ -1,5 +1,5 @@
 /**
- * Follows the hub's `GET /v1/events` for `work-request-changed` and hands approved ones to the caller, and likewise for `work-graduated`
+ * Follows the hub's `GET /v1/events` for `request.decided` and hands approved ones to the caller, and likewise for `work.graduated`
  * (the owner graduated an item directly, no request). The hub performs the
  * graduation itself on owner approval; wolfd only has to close the feature thread and unbind the other holders live.
  * Reconnects with backoff; an event missed while offline is caught by `closedReasonOf` (the item is graduated/archived).
@@ -22,7 +22,7 @@ export interface HubEventsTarget {
   token: string;
 }
 
-/** The hub behind this wolf: WOLFPACK_HUB_URL/TOKEN, else the Work endpoint (`<hub>/v1/workapi`) with the Work token. */
+/** The hub behind this wolf: WOLFPACK_HUB_URL/TOKEN, else the Work endpoint (the hub base URL) with the Work token. */
 export function hubEventsTargetFrom(env: NodeJS.ProcessEnv, work?: { endpoint?: string; token?: string }): HubEventsTarget | undefined {
   // A hub URL without a token does not count (the event stream needs one): fall through to the Work endpoint.
   const hubEnv = env.WOLFPACK_HUB_URL?.trim() && env.WOLFPACK_HUB_TOKEN?.trim() ? env : {};
@@ -45,15 +45,26 @@ export function watchApprovals(
   void (async () => {
     let fails = 0;
     let rejected = false;
+    /** Approvals already handed over: a replayed frame after a reconnect is not handled twice. */
+    const handled = new Set<string>();
     while (!ctl.signal.aborted) {
       try {
         for await (const frame of client.events.stream(undefined, { signal: ctl.signal })) {
           // A frame means the hub is up and the token works: the next failure starts a fresh backoff and is logged again.
           fails = 0;
           rejected = false;
-          let ev = frame as Partial<ApprovedRequest> & { type?: string };
-          if (ev.type === "work-graduated" && typeof ev.itemId === "string") ev = { itemId: ev.itemId, kind: "graduate", status: "approved", ...(typeof ev.domain === "string" ? { domain: ev.domain } : {}) };
-          else if (ev.type !== "work-request-changed" || ev.status !== "approved" || typeof ev.itemId !== "string") continue;
+          const f = frame as { type?: string; workspace?: string; data?: Record<string, unknown> };
+          let ev: Partial<ApprovedRequest> & { type?: string };
+          if (f.type === "work.graduated" && typeof f.data?.itemId === "string") {
+            // Typed (F7-7): an approved graduate request and a direct graduation both end here. `request.decided` for graduate is skipped for that reason.
+            ev = { itemId: f.data.itemId, kind: "graduate", status: "approved", ...(f.workspace ? { domain: f.workspace } : {}) };
+          } else if (f.type === "request.decided" && f.data?.decision === "approved" && typeof f.data.itemId === "string" && (f.data.kind === "archive" || f.data.kind === "reassign")) {
+            ev = { requestId: String(f.data.requestId), itemId: f.data.itemId, kind: f.data.kind, status: "approved", ...(f.workspace ? { domain: f.workspace } : {}) };
+          } else continue;
+          const key = ev.kind === "graduate" ? `graduate:${ev.itemId}` : `request:${ev.requestId ?? `${ev.kind}:${ev.itemId}`}`;
+          if (handled.has(key)) continue;
+          handled.add(key);
+          if (handled.size > 500) handled.delete(handled.values().next().value as string);
           try { await onApproved(ev as ApprovedRequest); } catch (e) { log(`approval ${ev.requestId ?? ev.itemId}: ${e instanceof Error ? e.message : String(e)}`); }
         }
       } catch (e) {

@@ -2,19 +2,21 @@
  * Work writes for hubd, ported from the agent Work API router (packages/agent/src/routes/work.ts) onto the kb work-ops, in-process.
  *
  * - A PATCH request (one op, or a batch `{ops:[...]}`) is normalised into a list of ops (`normalisePatch`) and applied by ONE
- *   function (`applyOps`) that the server runs under the write queue. A batch is all-or-nothing: it is staged in a scratch copy and
- *   only appended to the real ledger (one appendFileSync) when every op succeeded.
+ *   function (`applyBatch`) that the server runs under the write queue. A batch is all-or-nothing: every op runs against an in-memory
+ *   fold, and the ledger is appended once (one appendFileSync) only when every op succeeded; no scratch copy.
  * - `body` and `section` ops append NO ledger event (they rewrite the .md body only), so they neither bump `updated` nor fire a
  *   work.changed event. Known gap, tracked as a follow-up; no new event type is added here.
  * - The write queue serialises every mutation in this process (hubd also holds the work-writer lock across processes).
  * - Guard failures thrown by work-ops are mapped to protocol error codes (`mapWorkError`); messages carry no absolute paths.
  */
 import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
-import { appendFileSync, closeSync, cpSync, writeFileSync, unlinkSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, readFileSync, rmSync, statSync } from "node:fs";
+import { closeSync, writeFileSync, unlinkSync, lstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, isAbsolute } from "node:path";
 import {
   appendWorkLedger,
+  runWorkTransaction,
+  flushWorkTransaction,
   withLedgerAttribution,
   type LedgerAttribution,
   assignWork,
@@ -25,7 +27,6 @@ import {
   linkWork,
   loadWorkState,
   moveWork,
-  noteWork,
   resolveWorkItem,
   retitleWork,
   scheduleWork,
@@ -33,8 +34,8 @@ import {
   setStanding,
   stageWork,
   archiveWork,
+  recordWorkContent,
   unlinkWork,
-  planStart,
   type CreateWorkInput,
   WolfIdSchema,
   type WolfId,
@@ -52,7 +53,7 @@ import {
   type SectionName,
 } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
-import type { Actor, CreateWorkRequest, ErrorCode, PatchWorkOp, PatchWorkRequest } from "@wolfpack/protocol";
+import { DEFAULT_WORKSPACE_SHAPE, LOG_FULL, recordLimits, startPlan, type WorkspaceShape, type Actor, type CreateWorkRequest, type ErrorCode, type PatchWorkOp, type PatchWorkRequest, type RecordLimits } from "@wolfpack/protocol";
 
 /** One ledger line appended by a write, as parsed JSON (the WorkEvent shape; opaque here). */
 export type LedgerEvent = Record<string, unknown> & { type: string; id: string };
@@ -76,19 +77,27 @@ export type WorkOp =
 
 
 export interface RecordLine { at: string; src: string; kind: string; text: string; ids: string[] }
-export const RECORD_MAX_LINES = 20;
-export const RECORD_MAX_TEXT = 240;
-export const RECORD_CAP_TASK = 6000;
-export const RECORD_CAP_FEATURE = 4000;
-/** The Record is full: 409 `log_full` (typed code in details). */
-export const LOG_FULL = "log_full";
+/**
+ * Record limits are workspace settings (`record` in the shape, per-kind override; F7-5). The hub registers one resolver per roots object
+ * (`setRecordLimitsProvider`); with none (a bare roots in a unit test) the defaults apply. The defaults are `RECORD_DEFAULTS` in @wolfpack/work.
+ */
+const limitProviders = new WeakMap<KbRoots, (domain: string, kind: string) => RecordLimits>();
+export function setRecordLimitsProvider(roots: KbRoots, fn: (domain: string, kind: string) => RecordLimits): void {
+  limitProviders.set(roots, fn);
+}
+export function recordLimitsFor(roots: KbRoots, domain: string, kind: string): RecordLimits {
+  return limitProviders.get(roots)?.(domain, kind) ?? recordLimits(DEFAULT_WORKSPACE_SHAPE, kind);
+}
+/** Structural bounds for the early (pre-queue) check of a line: the real limits are applied inside the write, per workspace. */
+const EARLY_LIMITS: RecordLimits = { lineMax: 10_000, linesPerCall: 1_000, totalMax: Number.MAX_SAFE_INTEGER };
+export { LOG_FULL };
 export const RECORD_GROUPS = ["Decisions", "Changes", "Findings", "Problems & fixes"] as const;
 
 /** The stored line: `- HH:MM [src·kind] text <!-- src:id1,id2 -->` (HH:MM is the UTC time of `at`). */
-function recordLineText(l: RecordLine): string {
+function recordLineText(l: RecordLine, limits: RecordLimits = EARLY_LIMITS): string {
   const m = /T(\d\d:\d\d)/.exec(l.at);
   if (!m) throw new HubError("invalid_request", "recordAppend line: at must be an ISO timestamp");
-  if (/[\r\n]/.test(l.text) || l.text.length > RECORD_MAX_TEXT) throw new HubError("invalid_request", `recordAppend line: text must be one line of at most ${RECORD_MAX_TEXT} characters`);
+  if (/[\r\n]/.test(l.text) || l.text.length > limits.lineMax) throw new HubError("invalid_request", `recordAppend line: text must be one line of at most ${limits.lineMax} characters`);
   if (l.text.includes("<!--") || l.text.includes("-->")) throw new HubError("invalid_request", "recordAppend line: text must not contain comment markers");
   if (/[\s\]\u00b7<>]/.test(l.src)) throw new HubError("invalid_request", "recordAppend line: src must be a plain label");
   if (l.ids.some((i) => !/^[^\s,<>]+$/.test(i))) throw new HubError("invalid_request", "recordAppend line: ids must be plain tokens");
@@ -110,10 +119,10 @@ function recordSectionText(body: string): string {
  * Append lines to the Record of `body` (pure). Skips a line whose ids are all already in the Record. Returns the new body and how many lines
  * were added; throws `log_full` (409) when the Record would pass the cap, `invalid_request` for bad lines or an unknown group.
  */
-export function appendRecordLines(body: string, kind: string, lines: RecordLine[], group?: string): { body: string; added: number } {
-  if (lines.length > RECORD_MAX_LINES) throw new HubError("invalid_request", `recordAppend takes at most ${RECORD_MAX_LINES} lines per call`);
+export function appendRecordLines(body: string, kind: string, lines: RecordLine[], group?: string, limits: RecordLimits = recordLimits(DEFAULT_WORKSPACE_SHAPE, kind)): { body: string; added: number } {
+  if (lines.length > limits.linesPerCall) throw new HubError("invalid_request", `recordAppend takes at most ${limits.linesPerCall} lines per call`);
   if (group !== undefined && !(RECORD_GROUPS as readonly string[]).includes(group)) throw new HubError("invalid_request", `group must be one of ${RECORD_GROUPS.join(", ")}`);
-  const stored = lines.map((l) => ({ l, text: recordLineText(l) }));
+  const stored = lines.map((l) => ({ l, text: recordLineText(l, limits) }));
   let rec = recordSectionText(body);
   const seen = new Set<string>();
   for (const m of rec.matchAll(/<!-- src:([^>]*?) -->/g)) for (const i of m[1]!.split(",")) seen.add(i);
@@ -137,8 +146,7 @@ export function appendRecordLines(body: string, kind: string, lines: RecordLine[
     }
     rec = rl.join("\n");
   } else rec = rec ? `${rec}\n${fresh.join("\n")}` : fresh.join("\n");
-  const cap = roleOfWorkKind(kind) === "deliverable" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK;
-  if (rec.length > cap) throw new HubError("invalid_request", `the Record is full (limit ${cap} characters)`, { code: LOG_FULL });
+  if (rec.length > limits.totalMax) throw new HubError("conflict", `the Record is full (limit ${limits.totalMax} characters)`, { code: LOG_FULL });
   return { body: replaceSection(body, "record", rec), added: fresh.length };
 }
 
@@ -183,8 +191,8 @@ function normaliseOne(b: PatchWorkOp): WorkOp[] {
   if (b.op !== undefined || b.lines !== undefined || b.group !== undefined) {
     if (b.op !== "recordAppend" || b.lines === undefined) throw new HubError("invalid_request", "recordAppend needs op: \"recordAppend\" and lines");
     if (Object.keys(b).some((k) => k !== "op" && k !== "lines" && k !== "group")) throw new HubError("invalid_request", "one field per op");
-    if (b.lines.length > RECORD_MAX_LINES) throw new HubError("invalid_request", `recordAppend takes at most ${RECORD_MAX_LINES} lines per call`);
-    b.lines.forEach(recordLineText); // validate now: a bad line is a 400 before the queue
+    if (b.lines.length > EARLY_LIMITS.linesPerCall) throw new HubError("invalid_request", `recordAppend takes at most ${EARLY_LIMITS.linesPerCall} lines per call`);
+    b.lines.forEach((l) => recordLineText(l)); // validate now: a bad line is a 400 before the queue
     return [{ op: "recordAppend", lines: b.lines, group: b.group }];
   }
   if (b.stage !== undefined) {
@@ -239,170 +247,80 @@ function assertNotMixed(ops: WorkOp[]): void {
   }
 }
 
-/** Dir-name prefix of staging scratch dirs: `hubd-stage-<pid>-<random>`. The pid lets a later hubd tell orphans from live ones. */
-const STAGE_PREFIX = "hubd-stage-";
-
-/** The hub-owned scratch root: `<dataDir>/tmp` (`roots.denLocal` is the hub dataDir). Nothing else lives there. */
-export function stageRoot(roots: KbRoots): string {
-  return join(roots.denLocal, "tmp");
-}
-
-/** Is `pid` a live process? EPERM means it exists but is not ours, so alive. */
-export function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
 /**
- * Remove scratch dirs left by a hubd that crashed mid-batch. Scans only the hub-owned `tmpRoot` (`<dataDir>/tmp`), only names
- * `hubd-stage-<pid>-<random>`. Rule: pid <= 0 is not a real hubd pid, so the dir is deleted; otherwise it is deleted only if the
- * pid is dead. `isAlive` is injectable for tests.
+ * A content-only batch (Record lines, body, section) may touch ONE item. Its .md write is the payload and the ledger line only counts it, so
+ * several items would need several file writes with no common commit point: a failure halfway would leave some applied. One item is atomic.
  */
-export function sweepStageDirs(tmpRoot: string, isAlive: (pid: number) => boolean = pidAlive): number {
-  let n = 0;
-  let names: string[];
-  try {
-    names = readdirSync(tmpRoot);
-  } catch {
-    return 0;
+function assertContentOneItem(entries: BatchEntry[]): void {
+  const content = entries.filter((e) => e.ops.some(isContentOp));
+  if (entries.length > 1 && content.length > 0 && entries.every((e) => e.ops.every(isContentOp))) {
+    throw new HubError("invalid_request", "a batch of Record, body or section writes can touch one item; send one request per item");
   }
-  for (const name of names) {
-    const m = /^hubd-stage-(\d+)-[A-Za-z0-9]+$/.exec(name);
-    if (!m) continue;
-    const pid = Number(m[1]);
-    if (pid > 0 && isAlive(pid)) continue;
-    try {
-      rmSync(join(tmpRoot, name), { recursive: true, force: true });
-      n++;
-    } catch {
-      /* best effort */
-    }
-  }
-  return n;
 }
 
 type Item = ReturnType<typeof createWork>["item"];
 
-/** TEST SEAM (failure injection): called inside a batch at the named stage; a throw simulates a crash/failure there. */
+/** TEST SEAM (failure injection): a throw at a hook simulates a failure at that point. */
 export interface ApplyHooks {
-  /** After every op succeeded in the scratch copy, before anything touches the real ledger. */
+  /** After every op ran against the in-memory fold, before anything touches the disk. */
   afterStaged?: () => void;
-  /** After the single real ledger append, before the .md files are rendered. */
+  /** After the single ledger append, before the .md files are rendered. */
   afterAppend?: () => void;
-  /** Where scratch dirs are made (default `<dataDir>/tmp`, see stageRoot). */
-  tmpRoot?: string;
-  /** TEST SEAM: runs where the final fold happens, after the render; a throw simulates the fold failing after the append. */
+  /** Where the final fold happens, after the render; a throw simulates the fold failing after the append. */
   beforeResult?: () => void;
 }
 
-/**
- * Apply ops in order to one item. MUST be called inside the write queue (hubd is the sole ledger writer).
- *
- * One op runs directly (the kb op's own behaviour). A BATCH is staged: the item's domain work dir and the ledger are copied into
- * a mkdtemp scratch root and ALL ops run there through the unchanged kb ops. Only if every op succeeded are the newly appended
- * ledger bytes appended to the real ledger with ONE appendFileSync, then the .md of every touched item is rendered from the real
- * folded state. A failing op just discards the scratch root: the real ledger and files were never touched, so nothing can be
- * left half-done, even by a crash (a crash before the append leaves nothing; after it, the ledger, the source of truth, holds
- * the whole batch and a stale .md is re-rendered by the next write to that item).
- * Once the append succeeded the batch IS committed: a render failure afterwards is logged and the call still succeeds (the .md
- * is derived; the next write to that item repairs it). A failure of the append itself is `engine_error`, never the op's 4xx.
- * A batch of only content ops (`body` / `section`) is one atomic .md write with no ledger involved; mixing is refused.
- * Cost: a batch copies the ledger and the item's domain `work/` dir under the write queue.
- * NOTE: `body` / `section` append no ledger event, so they bump no `updated` and fire no work.changed (known gap, follow-up).
- * WRITES: probe file in the item's work dir; ledger append (one event per op, batch appended once); re-render of the touched items' .md files (body/section ops: the .md only).
- */
-export function applyOps(roots: KbRoots, id: string, ops: WorkOp[], hooks: ApplyHooks = {}, opts: ApplyOptions = {}): Item {
-  assertNotMixed(ops);
-  probeItemDomains(roots, [id]);
-  // An assign can cascade to child tasks: it must be all-or-nothing, so it takes the staged path even as a single op.
-  if (ops.length <= 1 && ops[0]?.op !== "assign") return applyOpsUnchecked(roots, id, ops, opts);
-  const cur0 = loadWorkState(roots).get(id as never);
-  if (!cur0) throw new Error(`work item ${id} not found`);
-  const domain = cur0.domain as string;
-  if (ops.every(isContentOp)) {
-    // Fold every edit over the body first (any failure throws before a write), then ONE atomic .md write.
-    let body = resolveWorkItem(roots, domain, id)?.body ?? "";
-    for (const o of ops) {
-      if (o.op === "body") body = o.text;
-      else if (o.op === "section") body = replaceSection(body, o.name, o.text);
-      else if (o.op === "recordAppend") {
-        if (cur0.archived === true) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
-        const r = appendRecordLines(body, String(cur0.kind), o.lines, o.group);
-        body = r.body;
-        if (opts.recordAdded) opts.recordAdded.count += r.added;
-      }
-    }
-    commitWorkItem(roots, cur0, body);
-    return cur0;
-  }
-  const stageDir = hooks.tmpRoot ?? stageRoot(roots);
-  mkdirSync(stageDir, { recursive: true });
-  const scratchDir = mkdtempSync(join(stageDir, `${STAGE_PREFIX}${process.pid}-`));
-  try {
-    const scratch: KbRoots = { kbBase: join(scratchDir, "kb", "base"), opsRoot: join(scratchDir, "kb", "ops"), denLocal: scratchDir };
-    const realLedger = workLedgerFile(roots);
-    const realSize = ledgerSize(roots);
-    if (existsSync(realLedger)) {
-      mkdirSync(dirname(workLedgerFile(scratch)), { recursive: true });
-      cpSync(realLedger, workLedgerFile(scratch));
-    }
-    if (existsSync(workDir(roots, domain))) cpSync(workDir(roots, domain), workDir(scratch, domain), { recursive: true });
-    // Placement forbids a parent in another domain (placementError in kb schema/work.ts: `parent.domain !== child.domain`), so
-    // every item a batch can touch, an auto-shipped parent feature included, lives in this one domain's work/ dir.
-    // The kb ops read only the ledger and the item .md files, and write only those (see report): scratch is a faithful sandbox.
-    const item = applyOpsUnchecked(scratch, id, ops, opts);
-    hooks.afterStaged?.();
+/** One item's ops inside a batch. */
+export interface BatchEntry {
+  id: string;
+  ops: WorkOp[];
+}
 
-    const bytes = readNewBytes(workLedgerFile(scratch), realSize);
-    // Every event id is "touched": the target, plus anything an op changed as a side effect (an auto-shipped parent feature).
-    const touched = new Set<string>([id]);
-    for (const ev of readLedgerSince(scratch, realSize).events) touched.add(ev.id);
-    try {
-      if (bytes.length > 0) {
-        mkdirSync(dirname(realLedger), { recursive: true });
-        appendFileSync(realLedger, bytes);
-      }
-    } catch (e) {
-      console.error("hubd: batch ledger append failed:", e);
-      throw new HubError("engine_error", "internal hub error");
-    }
-    // COMMITTED from here on: the ledger holds the whole batch. Rendering is best effort.
-    try {
-      hooks.afterAppend?.();
-      const state = loadWorkState(roots);
-      for (const t of touched) {
-        const real = state.get(t as never);
-        if (!real) continue;
-        const fresh = resolveWorkItem(scratch, real.domain as string, t);
-        if (!fresh) {
-          // The staged copy had no readable body: keep the existing real file if there is one, never render an undefined body.
-          if (resolveWorkItem(roots, real.domain as string, t) || existsSync(join(workDir(roots, real.domain as string), `${t}.md`))) continue;
-        }
-        commitWorkItem(roots, real, fresh?.body ?? "");
-      }
-    } catch (e) {
-      console.error("hubd: batch committed to the ledger but rendering the .md failed (next write repairs it):", e);
-    }
-    // The batch is committed; a failing fold must not turn it into a 500. Fall back to the item the staged run produced.
-    try {
-      hooks.beforeResult?.();
-      return loadWorkState(roots).get(id as never) ?? item;
-    } catch (e) {
-      console.error("hubd: batch committed but the final fold failed; answering with the staged item:", e);
-      return item;
-    }
-  } finally {
-    rmSync(scratchDir, { recursive: true, force: true });
+/**
+ * Apply the ops of one or several items, in order, all or nothing. MUST be called inside the write queue (hubd is the sole ledger writer).
+ *
+ * Every op runs through the kb work-ops against an IN-MEMORY transaction (`runWorkTransaction`): they read the real ledger plus the
+ * events earlier ops appended, so each op is validated against the fold of everything before it, and a failing op throws with the ledger
+ * and the .md files untouched. Nothing is copied and no scratch directory exists. Only when every op succeeded is the new ledger content
+ * appended to the real ledger with ONE appendFileSync (the commit point), then the .md of every touched item is rendered from the folded
+ * state (its `revision` bumps once per item per batch). A crash before the append leaves nothing; after it, the ledger (the source of
+ * truth) holds the whole batch and a stale .md is re-rendered by the next write to that item.
+ * Once the append succeeded the batch IS committed: a render failure afterwards is logged and the call still succeeds (the .md is derived).
+ * A batch of only content ops (`body` / `section` / `recordAppend`) touches one item, renders the .md first and appends its `work.content`
+ * trace second (see flushWorkTransaction): the render failing fails the call. Content ops and ledger ops are not mixed (assertNotMixed): the content
+ * lives only in the .md, so no single write could commit both (decision 0065). The trace makes the write count in the revision and fire events.
+ * WRITES: probe file in the items' work dirs; ledger append (batch appended once); re-render of the touched items' .md files.
+ */
+export function applyBatch(roots: KbRoots, entries: BatchEntry[], hooks: ApplyHooks = {}, opts: ApplyOptions = {}): Item[] {
+  assertNotMixed(entries.flatMap((e) => e.ops));
+  assertContentOneItem(entries);
+  probeItemDomains(roots, entries.map((e) => e.id));
+  const { value: staged, tx } = runWorkTransaction(roots, () =>
+    entries.map((e) => {
+      if (!loadWorkState(roots).get(e.id as never)) throw new HubError("not_found", `work item ${e.id} not found`);
+      return applyOpsUnchecked(roots, e.id, e.ops, opts);
+    }),
+  );
+  hooks.afterStaged?.();
+  const { renderError } = flushWorkTransaction(tx, { afterAppend: hooks.afterAppend });
+  if (renderError !== undefined) {
+    if (tx.events.length === 0) throw renderError; // a content-only write: the .md IS the write
+    console.error("hubd: batch committed to the ledger but rendering the .md failed (next write repairs it):", renderError);
+  }
+  // The batch is committed; a failing fold must not turn it into a 500. Fall back to the item the staged run produced.
+  try {
+    hooks.beforeResult?.();
+    const state = loadWorkState(roots);
+    return entries.map((e, i) => state.get(e.id as never) ?? staged[i]!);
+  } catch (e) {
+    console.error("hubd: batch committed but the final fold failed; answering with the staged items:", e);
+    return staged;
   }
 }
 
-function readNewBytes(file: string, offset: number): Buffer {
-  const all = readFileSync(file);
-  return all.subarray(offset);
+/** One item's ops, atomically (a batch of one). */
+export function applyOps(roots: KbRoots, id: string, ops: WorkOp[], hooks: ApplyHooks = {}, opts: ApplyOptions = {}): Item {
+  return applyBatch(roots, [{ id, ops }], hooks, opts)[0]!;
 }
 
 /** Who is applying the ops: a worker's wolf (`holder`) cascades a feature assign only to the children it holds; unset (the owner) cascades to all open children. */
@@ -412,13 +330,35 @@ export interface ApplyOptions {
   recordAdded?: { count: number };
 }
 
+/** The one Record write path (recordAppend and note): closed once archived, limits from the workspace, a line skipped only when all its ids are present, a revision bump when anything was added. */
+function appendToRecord(roots: KbRoots, cur: Item, lines: RecordLine[], group: string | undefined, opts: ApplyOptions): Item {
+  if (cur.archived === true) throw new HubError("conflict", "item is archived; its Record is closed", { code: RECORD_CLOSED });
+  const kind = String(cur.kind);
+  const r = appendRecordLines(resolveWorkItem(roots, cur.domain as string, cur.id as string)?.body ?? "", kind, lines, group, recordLimitsFor(roots, String(cur.domain), kind));
+  if (opts.recordAdded) opts.recordAdded.count += r.added;
+  if (r.added > 0) {
+    commitWorkItem(roots, cur, r.body);
+    recordWorkContent(roots, cur.id as WorkId, "record"); // the ledger trace that counts the write in the revision
+  }
+  return cur;
+}
+
 function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: ApplyOptions = {}): Item {
   let item: Item | undefined;
   for (const o of ops) {
     switch (o.op) {
       case "stage": item = stageWork(roots, id, o.to, opts.holder === undefined ? { id: "owner", owner: true } : { id: opts.holder, owner: false }).item; break;
       case "archive": item = archiveWork(roots, id).item; break;
-      case "note": item = noteWork(roots, id, o.text).item; break;
+      case "note": {
+        // F7-4/F7-5: a note is a Record line through the same path as recordAppend (same limits, same closed-Record refusal, revision bump). One line, no ids (never deduped), clipped to the line limit.
+        const cur = loadWorkState(roots).get(id as never);
+        if (!cur) throw new HubError("not_found", `work item ${id} not found`);
+        const lineMax = recordLimitsFor(roots, String(cur.domain), String(cur.kind)).lineMax;
+        const text = o.text.replace(/<!--|-->/g, " ").replace(/\s+/g, " ").trim();
+        const clipped = text.length > lineMax ? `${text.slice(0, lineMax - 1)}…` : text;
+        item = appendToRecord(roots, cur, [{ at: new Date().toISOString(), src: "hub", kind: "note", text: clipped, ids: [] }], undefined, opts);
+        break;
+      }
       case "title": item = retitleWork(roots, id, o.title).item; break;
       case "successCriteria": item = setCriteria(roots, id, o.text).item; break;
       case "assign": {
@@ -441,32 +381,30 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
       case "schedule": item = scheduleWork(roots, id, { scheduledFor: o.scheduledFor, durationMinutes: o.durationMinutes }).item; break;
       case "body": {
         const cur = loadWorkState(roots).get(id as never);
-        if (!cur) throw new Error(`work item ${id} not found`);
+        if (!cur) throw new HubError("not_found", `work item ${id} not found`);
         commitWorkItem(roots, cur, o.text);
+        recordWorkContent(roots, cur.id as WorkId, "body");
         item = cur;
         break;
       }
       case "recordAppend": {
         const cur = loadWorkState(roots).get(id as never);
-        if (!cur) throw new Error(`work item ${id} not found`);
-        if (cur.archived === true) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
-        const r = appendRecordLines(resolveWorkItem(roots, cur.domain as string, id)?.body ?? "", String(cur.kind), o.lines, o.group);
-        if (opts.recordAdded) opts.recordAdded.count += r.added;
-        if (r.added > 0) commitWorkItem(roots, cur, r.body);
-        item = cur;
+        if (!cur) throw new HubError("not_found", `work item ${id} not found`);
+        item = appendToRecord(roots, cur, o.lines, o.group, opts);
         break;
       }
       case "section": {
         const cur = loadWorkState(roots).get(id as never);
-        if (!cur) throw new Error(`work item ${id} not found`);
+        if (!cur) throw new HubError("not_found", `work item ${id} not found`);
         const body = resolveWorkItem(roots, cur.domain as string, id)?.body ?? "";
         commitWorkItem(roots, cur, replaceSection(body, o.name, o.text));
+        recordWorkContent(roots, cur.id as WorkId, "section");
         item = cur;
         break;
       }
     }
   }
-  if (!item) throw new Error(`work item ${id} not found`);
+  if (!item) throw new HubError("not_found", `work item ${id} not found`);
   return item;
 }
 
@@ -505,42 +443,37 @@ function commitFoldedBestEffort(roots: KbRoots, item: Item): void {
 }
 
 /**
- * Claim = start: the assignee begins work on a unit. It goes through the placement rules, the transition rules and the
- * assign (reassign) gate (planStart in @wolfpack/work), and puts NO hold on the item: no work.bound, no conflict check, no
- * inheritance. Exclusive ownership is the assignment itself: only the assignee starts an item (another wolf's item needs
- * the owner unless the workspace's reassign gate is none). Appends work.staged (ready -> active phase) and, when the gate is
- * open and the item was another wolf's, work.assigned, in ONE ledger append. F7 replaces this with PUT /v1/work/:id/hold.
- * MUST run inside the write queue. Unclaim stays only to clear a legacy work.bound already in a ledger.
- * WRITES: one ledger append (work.assigned/staged); then best-effort re-render of <domain>/work/<id>.md. No probe.
+ * Hold = start (PUT /v1/work/:id/hold, F7-5): the ASSIGNEE begins work on a unit. It goes through the placement rules and the transition rules
+ * (startPlan in @wolfpack/work) and moves the item from a ready-phase stage to an active-phase one. It NEVER sets an assignee or a holder: a wolf
+ * that is not the assignee is refused with `forbidden` (`details.code: "not_assignee"`) and the caller files an assign request (the owner decides).
+ * Already active: a no-op. `release` (DELETE) is the same assignee check and changes nothing: nothing is held any more.
+ * MUST run inside the write queue.
+ * WRITES: one ledger append (work.staged); then best-effort re-render of <domain>/work/<id>.md. No probe.
  */
-export function claimItem(roots: KbRoots, id: string, wolf: WolfId): Item {
+export const NOT_ASSIGNEE = "not_assignee";
+
+/** The stage a start would move the item to now, or undefined when it would write nothing or be refused. A conflict card queues it as a stage patch. */
+export function holdTarget(roots: KbRoots, id: string, shape: WorkspaceShape): string | undefined {
+  const items = loadWorkState(roots);
+  const item = items.get(id as WorkId);
+  if (!item) return undefined;
+  const parent = item.partOf ? items.get(item.partOf) ?? null : null;
+  const plan = startPlan(shape, item as never, parent as never, String(item.assignee ?? ""), ((pid: string) => items.get(pid as WorkId)) as never);
+  return plan.ok ? (plan.to as string | undefined) : undefined;
+}
+export function holdItem(roots: KbRoots, id: string, wolf: string, shape: WorkspaceShape, release = false): Item {
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new HubError("not_found", `work item ${id} not found`);
+  if (String(item.assignee ?? "") !== wolf) {
+    throw new HubError("forbidden", `${id} is assigned to ${String(item.assignee ?? "") || "nobody"}; only the assignee can ${release ? "release" : "start"} it. Ask the owner to assign it to ${wolf}`, { code: NOT_ASSIGNEE });
+  }
+  if (release) return item;
   const parent = item.partOf ? items.get(item.partOf) ?? null : null;
-  const plan = planStart(item, parent, wolf, (pid) => items.get(pid as WorkId));
-  if (!plan.ok) throw new HubError(plan.code === "assign_gate" ? "forbidden" : "invalid_request", plan.message);
-  const at = now();
-  const events: WorkEvent[] = [];
-  if (plan.assign) events.push({ type: "work.assigned", id: item.id, at, assignee: wolf });
-  if (plan.to) events.push({ type: "work.staged", id: item.id, at, to: plan.to as Item["stage"] });
-  if (events.length === 0) return item;
-  appendWorkLedger(roots, events);
-  const updated = loadWorkState(roots).get(item.id)!;
-  commitFoldedBestEffort(roots, updated);
-  return updated;
-}
-
-/**
- * Unclaim: the holder or an operator appends work.unbound (anyone else gets 403 `forbidden`); the stage and assignee stay. Inside the write queue.
- * WRITES: one ledger append (work.unbound); then best-effort re-render of <domain>/work/<id>.md. No probe.
- */
-export function unclaimItem(roots: KbRoots, id: string, actor: Actor): Item {
-  const item = loadWorkState(roots).get(id as WorkId);
-  if (!item) throw new HubError("not_found", `work item ${id} not found`);
-  if (!item.boundBy) return item;
-  if (actor.kind !== "operator" && actor.id !== item.boundBy) throw new HubError("forbidden", `only the holder or the owner can release: ${id} is held by ${item.boundBy}`, { holder: item.boundBy });
-  appendWorkLedger(roots, [{ type: "work.unbound", id: item.id, at: now(), wolf: item.boundBy }]);
+  const plan = startPlan(shape, item as never, parent as never, wolf, ((pid: string) => items.get(pid as WorkId)) as never);
+  if (!plan.ok) throw new HubError(plan.code === "not_ready" ? "not_ready" : "invalid_request", plan.message);
+  if (!plan.to) return item;
+  appendWorkLedger(roots, [{ type: "work.staged", id: item.id, at: now(), to: plan.to as Item["stage"] }]);
   const updated = loadWorkState(roots).get(item.id)!;
   commitFoldedBestEffort(roots, updated);
   return updated;
@@ -581,7 +514,6 @@ export const GUARD_MESSAGES: readonly { name: string; re: RegExp; code: ErrorCod
   { name: "not found", re: /^work item \S+ not found$/, code: "not_found" },
   { name: "unknown parent", re: /^parent work item \S+ not found$/, code: "invalid_request" },
   { name: "placement (create/move)", re: /^Cannot (?:create|move) "[\s\S]*": [\s\S]+$/, code: "invalid_request" },
-  { name: "container cannot be moved", re: /^[\s\S]+ is a holding container and cannot be moved$/, code: "invalid_request" },
   { name: "own parent", re: /^an item cannot be its own parent$/, code: "invalid_request" },
   { name: "standing (non-initiative)", re: /^[\s\S]+ is an? \w+; only an initiative can be standing$/, code: "invalid_request" },
   { name: "dependency scope/cycle", re: /^Cannot add dependency: [\s\S]+$/, code: "invalid_request" },
@@ -615,7 +547,7 @@ export function applyPatchOps(roots: KbRoots, id: string, ops: WorkOp[], o: { ho
     } else if (op.op === "moveTo" && roleOfWorkKind(item.kind) === "unit" && op.partOf) {
       // A move under a feature held by another wolf is a handoff: the task goes to that wolf in the same write.
       const target = state.get(op.partOf.trim() as never);
-      if (target && roleOfWorkKind(target.kind) === "deliverable" && !target.container && target.assignee && String(target.assignee) !== current) {
+      if (target && roleOfWorkKind(target.kind) === "deliverable" && target.assignee && String(target.assignee) !== current) {
         const to = String(target.assignee);
         o.knownWolf(to);
         finalOps.push({ op: "assign", to });
@@ -627,7 +559,6 @@ export function applyPatchOps(roots: KbRoots, id: string, ops: WorkOp[], o: { ho
   const recordAdded = { count: 0 };
   const applied = applyOps(roots, id, finalOps, {}, { holder: o.holder, recordAdded });
   // A replay that deduped to nothing changed no file: no work.changed.
-  if (recordAdded.count > 0) o.onRecordAppended?.(id);
   return { item: applied, ...(reassigned.length ? { reassigned } : {}) };
 }
 
@@ -780,7 +711,7 @@ function probeItemDomains(roots: KbRoots, ids: string[], descendants = false): v
  */
 export function mapWorkError(e: unknown, opts: { write?: boolean } = {}): HubError {
   if (e instanceof HubError) return e;
-  if (e instanceof Error && (e as { code?: unknown }).code === PARENT_CLOSED) return new HubError("invalid_request", e.message, { code: PARENT_CLOSED });
+  if (e instanceof Error && (e as { code?: unknown }).code === PARENT_CLOSED) return new HubError("conflict", e.message, { code: PARENT_CLOSED });
   const errno = e instanceof Error ? (e as NodeJS.ErrnoException).code : undefined;
   const typed = opts.write && typeof errno === "string" ? ERRNO_TABLE[errno] : undefined;
   if (typed) {

@@ -701,6 +701,9 @@ importers:
 
   packages/kb:
     dependencies:
+      '@wolfpack/client':
+        specifier: '*'
+        version: link:../client
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
@@ -736,6 +739,9 @@ importers:
 
   packages/memory:
     dependencies:
+      '@wolfpack/client':
+        specifier: '*'
+        version: link:../client
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine

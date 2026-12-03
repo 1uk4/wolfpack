@@ -19,7 +19,7 @@ describe("placeholder wire types stay in step with the route schemas", () => {
     accepts<{ command: string; args?: Record<string, unknown> }>("POST /v1/machines/:id/commands", "body", { command: "c", args: {} });
     accepts<{ keys: { name: string; set: boolean }[] }>("GET /v1/machines/:id/keys", "response", { keys: [{ name: "k", set: true }] });
     accepts<{ name: string; machine: string }>("POST /v1/wolves", "body", { name: "w", machine: "m" });
-    accepts<{ lines: { kind: "decision" | "change" | "finding" | "problem"; text: string }[] }>("POST /v1/work/:id/record", "body", { lines: [{ kind: "change", text: "x" }] });
+    accepts<{ lines: { kind: "decision" | "change" | "finding" | "problem"; text: string }[] }>("POST /v1/work/:id/record", "body", { lines: [{ at: "2026-12-01T10:00:00.000Z", src: "ranger", kind: "change", text: "x", ids: ["obs-1"] }] });
     accepts<{ reason?: string }>("POST /v1/work/requests/:rid/reject", "body", { reason: "no" });
     accepts<PackDoc>("GET /v1/pack", "response", { revision: 3, etag: "\"e.3\"", pack: {} });
     accepts<PackPutBody>("PUT /v1/pack", "body", { pack: {} });

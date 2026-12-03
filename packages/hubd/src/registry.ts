@@ -24,7 +24,7 @@ import { RegistryFileSchema, RegistrySubscriptionSchema, RegistryHostSchema, Reg
 import { isCompleteStage, loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
-import { applyPatchOps, unclaimItem } from "./work-writes.js";
+import { applyPatchOps } from "./work-writes.js";
 import { domainsYamlFile, hubRoots, packFile, registryFile } from "./layout.js";
 import { parsePack, readPack, writePack } from "./pack-file.js";
 import { importRegistryToPack } from "./pack-import.js";
@@ -657,46 +657,21 @@ export function createRegistry(opts: RegistryOptions): Registry {
 }
 
 /**
- * Release every claim `wolf` holds: one work.unbound per item with boundBy === wolf, via `unclaimItem` (operator actor).
- * Run it INSIDE the hub work writer queue (`writeWork(actor, () => releaseWolfClaims(roots, wolf))`). Returns the item ids.
- */
-export function releaseWolfClaims(roots: KbRoots, wolf: string, unclaim: typeof unclaimItem = unclaimItem): string[] {
-  const held = [...loadWorkState(roots).values()].filter((i) => i.boundBy === wolf).map((i) => i.id as string);
-  const released: string[] = [];
-  for (const id of held) {
-    // One failing item must not leave the remaining claims held: log and continue (unclaimItem is ledger-first and tolerates a read-only .md).
-    try {
-      unclaim(roots, id, { id: "system", kind: "operator" });
-      released.push(id);
-    } catch (e) {
-      // A non-filesystem error may have appended work.unbound before throwing: the id is reported as failed though the ledger may show it released.
-      console.error(`hubd: could not release ${wolf}'s claim on ${id} (reported as not released; check the ledger):`, e);
-    }
-  }
-  return released;
-}
-
-/**
  * Retire hand-over, run INSIDE the hub work writer queue. LOCK ORDER: pack queue (registry.mutatePack) first, then the work writer queue
  * (this runs in `writeWork`); nothing takes them in the other order, so they cannot deadlock.
- *  - every claim the wolf holds is released (work.unbound), including claims on completed or graduated items, so a retired wolf holds
- *    nothing and DELETE cannot wedge on a finished item;
+ *  - there are no claims to release (the holder is gone, F7-4); `released` is always empty and stays on the wire for compatibility;
  *  - every OPEN item assigned to the wolf goes to `to` (the reserved assignee `owner` by default; work.assigned). Finished items keep their assignee.
  * Both steps use one actor, `by`: the operator who called retire (`system` when none). An item that fails aborts with an engine_error
  * naming it; items already handed over stay handed over and a retry skips them.
  */
 export function handOffWolfWork(roots: KbRoots, wolf: string, to: string, by = "system"): { reassigned: string[]; released: string[] } {
-  const mine = [...loadWorkState(roots).values()].filter((i) => i.assignee === wolf || i.boundBy === wolf);
+  const mine = [...loadWorkState(roots).values()].filter((i) => i.assignee === wolf);
   const reassigned: string[] = [];
   const released: string[] = [];
   for (const item of mine) {
     const id = item.id as string;
     const open = !item.graduated && !isCompleteStage(String(item.stage));
     try {
-      if (item.boundBy === wolf) {
-        unclaimItem(roots, id, { id: by, kind: "operator" });
-        released.push(id);
-      }
       if (open && item.assignee === wolf) {
         applyPatchOps(roots, id, [{ op: "assign", to }], { knownWolf: () => {} });
         reassigned.push(id);

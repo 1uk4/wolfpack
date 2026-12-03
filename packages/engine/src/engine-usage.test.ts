@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createEngine, ENGINE_STEP_TO_STEP } from "./engine.js";
 import { ENGINE_STEPS } from "./models.js";
-import { readUsageLog, STEPS } from "./usage-log.js";
+import { readUsageLog, STEPS } from "@wolfpack/usage";
 
 /** A streamed Messages API reply with usage incl. cache tokens. */
 function sse(text: string): Response {

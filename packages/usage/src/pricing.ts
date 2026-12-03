@@ -5,7 +5,7 @@
  */
 import { calculateCost, type Usage } from "@earendil-works/pi-ai";
 import { getModels } from "@earendil-works/pi-ai/compat";
-import type { UsageEvent } from "../usage-log.js";
+import type { UsageEvent } from "./usage-log.js";
 
 type CatalogModel = Parameters<typeof calculateCost>[0];
 

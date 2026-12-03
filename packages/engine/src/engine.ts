@@ -26,7 +26,7 @@ import {
 } from "./config.js";
 import { UsageTracker } from "./usage.js";
 import * as path from "node:path";
-import { appendUsageEvent, billingFor, type Step, type UsageEvent } from "./usage-log.js";
+import { appendUsageEvent, billingFor, type Step, type UsageEvent } from "@wolfpack/usage";
 
 export interface Engine {
   /** The underlying adapter (for advanced use) */

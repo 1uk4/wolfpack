@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse as yamlParse } from "yaml";
-import type { UsageEvent, UsageSource } from "../usage-log.js";
+import type { UsageEvent, UsageSource } from "./usage-log.js";
 import { readDurableStore } from "./read-durable.js";
 import { engineLogFiles, readEngineLog } from "./read-engine.js";
 import { findSessionFiles, readPiSessionFile, sessionUse } from "./read-pi.js";

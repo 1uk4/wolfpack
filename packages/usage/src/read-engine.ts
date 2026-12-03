@@ -1,12 +1,12 @@
 /**
  * Usage from an engine usage log (<den>/usage/<YYYY-MM>.jsonl, written by
- * @wolfpack/engine's appendUsageEvent). Engine events carry no id, so the
+ * appendUsageEvent). Engine events carry no id, so the
  * ledger id is `engine:<wolf>:<sha256 of the raw line>`.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { parseUsageEvent, type UsageEvent } from "../usage-log.js";
+import { parseUsageEvent, type UsageEvent } from "./usage-log.js";
 import { priceLoggedEvent } from "./pricing.js";
 
 /** The usage log files in a den, oldest month first. */

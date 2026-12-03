@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseUsageEvent, type UsageEvent } from "../usage-log.js";
+import { parseUsageEvent, type UsageEvent } from "./usage-log.js";
 
 export function defaultLedgerDir(): string {
   return path.join(os.homedir(), ".wolfpack", "usage");

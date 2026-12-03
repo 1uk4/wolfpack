@@ -2,7 +2,7 @@
  * One pi assistant message (as pi session files and pi-durable stores both
  * record it) → one UsageEvent.
  */
-import { billingFor, type UsageEvent, type UsageSource } from "../usage-log.js";
+import { billingFor, type UsageEvent, type UsageSource } from "./usage-log.js";
 import { priceEvent } from "./pricing.js";
 
 /** The fields of a pi AssistantMessage this reads. */

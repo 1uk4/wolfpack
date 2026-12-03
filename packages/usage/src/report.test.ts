@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { UsageEvent } from "@wolfpack/engine";
+import type { UsageEvent } from "./usage-log.js";
 import { aggregate, localDay, parseSince } from "./aggregate.js";
 import { collectUsage } from "./collect.js";
 import { ingestUsage, readState, statePath } from "./ingest.js";

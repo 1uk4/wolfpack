@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { UsageEvent } from "@wolfpack/engine";
+import type { UsageEvent } from "./usage-log.js";
 import { aggregate } from "./aggregate.js";
 import { collectUsage } from "./collect.js";
 import { collectContext } from "./context-read.js";

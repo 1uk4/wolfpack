@@ -15,7 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import type { UsageEvent } from "../usage-log.js";
+import type { UsageEvent } from "./usage-log.js";
 import { eventFromMessage, type PiAssistantMessage } from "./message.js";
 
 type Sqlite = typeof import("node:sqlite");

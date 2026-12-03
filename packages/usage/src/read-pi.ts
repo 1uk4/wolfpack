@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
-import type { UsageEvent } from "../usage-log.js";
+import type { UsageEvent } from "./usage-log.js";
 import { eventFromMessage, type PiAssistantMessage } from "./message.js";
 
 export interface SessionFiles {

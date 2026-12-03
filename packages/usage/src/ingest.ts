@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { UsageEvent, UsageSource } from "../usage-log.js";
+import type { UsageEvent, UsageSource } from "./usage-log.js";
 import { listSources, readSource, reportSources, type CollectOptions, type SourceReport } from "./collect.js";
 import { readLiveDurableStore, type DurableMark } from "./read-durable.js";
 import { appendLedger, readLedger } from "./ledger.js";

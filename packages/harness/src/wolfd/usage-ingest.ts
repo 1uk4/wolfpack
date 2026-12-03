@@ -4,7 +4,7 @@
  * finished turn; it debounces (trailing) and runs one fire-and-forget ingest of this wolf's den.
  * The ingest honours the ledger's .ingest.lock, so a concurrent `wolfpack usage` is safe.
  */
-import { appendIngestLog, defaultLedgerDir, ingestUsage } from "@wolfpack/engine";
+import { appendIngestLog, defaultLedgerDir, ingestUsage } from "@wolfpack/usage";
 
 export interface UsageIngestCall {
   den: string;

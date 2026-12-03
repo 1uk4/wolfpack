@@ -2,7 +2,7 @@
  * Usage aggregation — events in, grouped rows out. Pure, so a dashboard can
  * reuse it on the same events the CLI prints.
  */
-import type { UsageEvent } from "@wolfpack/engine";
+import type { UsageEvent } from "./usage-log.js";
 
 export const GROUP_BYS = ["wolf", "model", "billing", "source", "use", "day"] as const;
 export type GroupBy = (typeof GROUP_BYS)[number];

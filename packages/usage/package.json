@@ -1,0 +1,23 @@
+{
+  "name": "@wolfpack/usage",
+  "license": "AGPL-3.0-only",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"no lint configured for @wolfpack/usage\"",
+    "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/usage/src"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "^1.1.0",
+    "yaml": "^2.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

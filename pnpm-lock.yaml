@@ -485,6 +485,9 @@ importers:
       '@wolfpack/usage':
         specifier: '*'
         version: link:../usage
+      '@wolfpack/workspaces':
+        specifier: '*'
+        version: link:../workspaces
       esbuild:
         specifier: ^0.28.0
         version: 0.28.2
@@ -850,6 +853,13 @@ importers:
         version: 5.9.3
 
   packages/workspaces:
+    dependencies:
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
+      yaml:
+        specifier: ^2.6.0
+        version: 2.9.1
     devDependencies:
       '@types/node':
         specifier: ^22.0.0

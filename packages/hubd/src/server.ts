@@ -1737,9 +1737,22 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, snap);
         }
         case "hubGraduateWork": {
-          const actor = writeActor(req);
+          const tokenActor = writeActor(req);
           requireKnowledge("graduation");
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
+          let actor = tokenActor;
+          if (identity?.kind === "worker") {
+            // The old proxy's gate: write-items role and the assignee, and the workspace gate must be none (owner means file a request).
+            const named = req.headers["x-wolf"];
+            actor = wolfActorFor(tokenActor, typeof named === "string" ? named : undefined);
+            const target = loadWorkState(roots).get(params.id as never);
+            if (target) {
+              gateRole(registry.rolesOf(actor.id), actor.id, target.domain, "write-items");
+              gateAssignee(target, actor.id, [{ op: "stage", to: "shipped" }]);
+              const gates = (await readWorkspaceShape(opts.dataDir, String(target.domain)).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
+              if (gates.graduate !== "none") throw new HubError("request_forbidden", "file an approval request (POST /work/:id/requests)");
+            }
+          } else ownerCaller(identity);
           const item = await writeWork(actor, () => graduateItem(roots, params.id));
           return send(res, 200, { item });
         }

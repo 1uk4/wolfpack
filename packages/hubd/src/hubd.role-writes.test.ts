@@ -152,6 +152,18 @@ describe("/v1/work gates a worker token by role and assignee", () => {
     expect(await again.text()).toBe(firstBody);
   });
 
+  it("graduate by a non-assignee wolf is refused, and the assignee needs the graduate gate to be none", async () => {
+    const r = await rig();
+    await r.setRole("wa", "contributor");
+    await r.setRole("wb", "contributor");
+    const stranger = await r.as("wb", "POST", `/v1/work/${r.id}/graduate`);
+    expect(stranger.status).toBe(403);
+    const assignee = await r.as("wa", "POST", `/v1/work/${r.id}/graduate`); // the default gate is owner: file a request instead
+    expect(assignee.status).toBe(403);
+    expect(await assignee.json()).toMatchObject({ code: "request_forbidden" });
+    expect(((await (await r.owner("GET", `/v1/work/${r.id}`)).json()) as { item: { graduated?: unknown } }).item.graduated).toBeFalsy();
+  });
+
   it("a refused write is not stored under its Idempotency-Key", async () => {
     const r = await rig();
     await r.setRole("wb", "contributor");

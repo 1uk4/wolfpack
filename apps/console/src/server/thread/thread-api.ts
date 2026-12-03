@@ -16,7 +16,7 @@
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_PER_SUBMIT, ATTACHMENT_NAME_HEADER, NotFoundError, type AttachmentRef, type CardAnswers, type ConsoleClient, type SnapshotEvent, type ThreadEvent, type WhenBusy } from "@wolfpack/client";
 import { DIAGRAM_ID_RE } from "@wolfpack/protocol";
 import { ATTACHMENT_IMAGE_TYPES } from "@wolfpack/protocol/attachments";
-import { HUB_AUTH_HEADER } from "../../core/ui/hub-auth.ts";
+import { bearerOf, HUB_AUTH_HEADER } from "../../core/ui/hub-auth.ts";
 import { workspaceGraph } from "./branch-graph.ts";
 import { getConsoleClient } from "./console-client.ts";
 
@@ -121,7 +121,29 @@ const DONE = encoder.encode("data: [DONE]\n\n");
 const KEEPALIVE = encoder.encode(": ka\n\n");
 const STREAM_KEEPALIVE_MS = 15_000;
 
-export function createThreadApi(source: ClientSource) {
+export interface ThreadApiDeps {
+	env?: Record<string, string | undefined>;
+	fetch?: typeof fetch;
+}
+
+/**
+ * Tell the hub the owner answered a card (ActivityEvent verb `answered`, 12-activity.md): the console posts it with the caller's own
+ * bearer, like owner-viewing. Fire and forget: a missing hub or bearer, or any failure, never touches the answer itself.
+ */
+function postAnswered(deps: ThreadApiDeps, req: Request, threadId: string): void {
+	const base = (deps.env ?? process.env).WOLFPACK_HUB_URL?.trim().replace(/\/+$/, "");
+	const token = bearerOf(req.headers.get("authorization"));
+	if (!base || !token) return;
+	const event = { v: 1, id: crypto.randomUUID(), pack: "-", ts: Date.now(), ttlMs: 60_000, actor: { kind: "owner" }, verb: "answered", target: { kind: "thread", id: threadId } };
+	void (deps.fetch ?? fetch)(`${base}/v1/activity`, {
+		method: "POST",
+		headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+		body: JSON.stringify({ v: 1, events: [event] }),
+		signal: AbortSignal.timeout(2000),
+	}).then((r) => r.body?.cancel(), () => {});
+}
+
+export function createThreadApi(source: ClientSource, deps: ThreadApiDeps = {}) {
 	return {
 		async wolves(): Promise<Response> {
 			try {
@@ -322,7 +344,9 @@ export function createThreadApi(source: ClientSource) {
 				}
 				const client = source();
 				if (!client.answerCard) return json({ error: "this client has no cards" }, 501);
-				return json(await client.answerCard(await resolve(client, ref), callId, body.answers as CardAnswers, typeof body.tool === "string" ? body.tool : undefined));
+				const out = await client.answerCard(await resolve(client, ref), callId, body.answers as CardAnswers, typeof body.tool === "string" ? body.tool : undefined);
+				postAnswered(deps, req, ref.id);
+				return json(out);
 			} catch (err) {
 				return failure(err);
 			}
@@ -357,7 +381,9 @@ export function createThreadApi(source: ClientSource) {
 				if (body.stepsKey !== undefined && typeof body.stepsKey !== "string") return json({ error: "stepsKey must be a string" }, 400);
 				const client = source();
 				if (!client.submitCard) return json({ error: "this client has no paged cards" }, 501);
-				return json(await client.submitCard(await resolve(client, ref), callId, { ...(body.answers !== undefined ? { answers: body.answers as CardAnswers } : {}), ...(typeof body.tool === "string" ? { tool: body.tool } : {}), ...(note ? { note } : {}), ...(body.stepsKey !== undefined ? { stepsKey: body.stepsKey as string } : {}) }));
+				const out = await client.submitCard(await resolve(client, ref), callId, { ...(body.answers !== undefined ? { answers: body.answers as CardAnswers } : {}), ...(typeof body.tool === "string" ? { tool: body.tool } : {}), ...(note ? { note } : {}), ...(body.stepsKey !== undefined ? { stepsKey: body.stepsKey as string } : {}) });
+				postAnswered(deps, req, ref.id);
+				return json(out);
 			} catch (err) {
 				return failure(err);
 			}

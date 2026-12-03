@@ -69,6 +69,14 @@ describe("pack routes", () => {
     expect((await call("GET", "/v1/pack", undefined, { "If-None-Match": tag })).status).toBe(304);
   });
 
+  it("GET /v1/wolves answers pack-backed items and the legacy wolves array for the same active wolves", async () => {
+    const { call } = await start();
+    const body = await json(await call("GET", "/v1/wolves"));
+    expect(body.next).toBeNull();
+    expect(body.items).toEqual([{ id: "alpha", name: "alpha", machine: "acme", host: "acme", state: "offline", status: "offline", budget: { mode: "none" }, reads: [], plugins: [], librarian: false, kbReadable: false }]);
+    expect(body.wolves.map((w: any) => [w.name, w.host, w.status])).toEqual(body.items.map((w: any) => [w.name, w.host, w.status]));
+  });
+
   it("a write without If-Match is 428; a stale one is 409 with the current etag", async () => {
     const { call, etag } = await start();
     const tag = await etag();

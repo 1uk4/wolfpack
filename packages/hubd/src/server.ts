@@ -1018,14 +1018,23 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // An empty body (no Content-Length, 0, or an empty chunked body) reads as {}: readBody does that for any empty text.
           return sendPack(req, res, await packRoutes.retireWolf(params.name!, await readBody(req), ifMatchOf(req.headers["if-match"]), by));
         }
-        case "listWolves":
+        case "listWolves": {
           // The pack's wolf list from the registry: online when the owning host's link is online (asleep/offline hosts show offline; the relay names the state).
           // A worker token sees only its own host's wolves (it must not enumerate other hosts).
-          return send(res, 200, { wolves: (registry.wolvesView() as { name: string; host?: string; status?: string }[]).filter((w) => w.status !== "retired" && (!identity || identity.kind !== "worker" || w.host === identity.hostId)).map((w) => {
+          const wolves = (registry.wolvesView() as { name: string; host?: string; status?: string }[]).filter((w) => w.status !== "retired" && (!identity || identity.kind !== "worker" || w.host === identity.hostId)).map((w) => {
             const online = liveState.wolfState(w.host, w.name) === "online";
             const f: { librarian: boolean; kbReadable: boolean; color?: string } = online ? registry.kbFlags(w.name) : { librarian: false, kbReadable: false }; // flags only from a live link: an offline host claims nothing
             return { id: w.name, name: w.name, host: w.host ?? "", status: online ? "online" : "offline", librarian: f.librarian, kbReadable: f.kbReadable, ...(f.color && (THREAD_COLOR_KEYS as readonly string[]).includes(f.color) ? { color: f.color } : {}) }; // an unknown key is dropped: the client schema is an enum and one bad value would fail the whole roster
-          }) });
+          });
+          // v1 `items`: the same wolves as pack-backed rows (pack fields + state) carrying the legacy fields. `wolves` stays for the console and harness until F17.
+          const pack = await registry.readPack();
+          const items = wolves.map((w) => {
+            const { status: _s, ...pw } = (pack?.wolves[w.name] ?? {}) as Record<string, unknown>;
+            // The registry host wins over the pack machine until F17, when `wolves`/`host` go.
+            return { ...pw, ...w, ...(w.host ? { machine: w.host } : {}), state: w.status };
+          });
+          return send(res, 200, { items, next: null, wolves });
+        }
         case "hubListWork": {
           const domain = url.searchParams.get("domain");
           if (!domain) throw new HubError("invalid_request", "domain is required");

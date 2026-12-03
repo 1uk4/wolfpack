@@ -51,7 +51,7 @@ describe("wolf ls", () => {
   it("under --json prints exactly what wolves.list returned", async () => {
     const { d, out } = deps();
     await wolfLs(d, { json: true, yes: false });
-    expect(JSON.parse(out.join(""))).toEqual({ items: [{ id: "ranger", name: "ranger" }, { id: "lu", name: "lu" }], next: null });
+    expect(JSON.parse(out.join(""))).toEqual({ items: [{ id: "ranger", name: "ranger", state: "online", status: "online" }, { id: "lu", name: "lu", state: "online", status: "online" }], next: null });
   });
 });
 

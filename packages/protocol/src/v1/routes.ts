@@ -88,6 +88,13 @@ const PackWolfRes = obj({ revision: PackNum, etag: Id, wolf: Bag });
 const ListQ = PageQuerySchema;
 const Items = <T extends z.ZodTypeAny>(item: T) => pageSchema(item);
 const NameRef = obj({ id: Id, name: z.string().optional() });
+/** A wolf list row (F5-10): the pack entry plus live state, with the legacy roster fields (id, host, status, color, librarian, kbReadable) kept until F17. */
+const WolfRow = obj({
+  id: Id, name: Id, machine: Id.optional(), host: z.string().optional(), state: z.string(), status: z.string(),
+  budget: Bag.optional(), reads: z.array(z.string()).optional(), plugins: z.array(z.string()).optional(), roles: Bag.optional(), tools: z.array(z.string()).optional(),
+  persona: Bag.optional(), models: Bag.optional(), tiers: Bag.optional(), runtime: Bag.optional(),
+  color: z.string().optional(), librarian: z.boolean().optional(), kbReadable: z.boolean().optional(),
+});
 
 function paramsOf(path: string): z.ZodType {
   const names = [...path.matchAll(/:([A-Za-z]+)/g)].map((m) => m[1]!);
@@ -153,7 +160,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/machines/:id/key/ack", { body: MachineKeyAckBodySchema, response: Ok }),
 
   // Wolves
-  r("GET", "/v1/wolves", { query: ListQ, response: Items(NameRef), minimal: true }),
+  r("GET", "/v1/wolves", { query: ListQ, response: Items(WolfRow).extend({ wolves: z.array(Bag).optional() }), minimal: true, note: "F5-10: pack-backed rows; `wolves` is the legacy roster array, kept until F17." }),
   r("POST", "/v1/wolves", { body: Bag, response: PackWolfRes, minimal: true, extra: WRITE_EXTRA }),
   r("GET", "/v1/wolves/:name", { response: PackWolfRes, minimal: true, note: "F5-4: the pack entry of the wolf plus state; the wolf-host settings view is GET /v1/wolves/:name/settings." }),
   r("PATCH", "/v1/wolves/:name", { body: Bag, response: PackWolfRes, minimal: true, extra: ["precondition_failed", "precondition_required"] }),

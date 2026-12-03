@@ -58,7 +58,7 @@ export function createMockV1Client(): MockV1Client {
 
   const impl: Impl = {
     wolves: {
-      list: async (args) => paged(wolves.map((w) => ({ id: w, name: w })), args?.query),
+      list: async (args) => paged(wolves.map((w) => ({ id: w, name: w, state: "online", status: "online" })), args?.query),
     },
     work: {
       create: async ({ body }) => {

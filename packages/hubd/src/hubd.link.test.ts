@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame, type LinkPresence } from "@wolfpack/protocol";
+import { LINK_PROTOCOL_VERSION, findV1Route, parseLinkFrame, type LinkFrame, type LinkPresence } from "@wolfpack/protocol";
 import { createTokenStore } from "./auth.js";
 import { packFile } from "./layout.js";
 import { createHubServer, type HubServer } from "./server.js";
@@ -155,6 +155,24 @@ describe("hubd worker link: hello and registration", () => {
     c.ws.close();
     await c.until(async () => (await flags()).librarian[0] === "offline", "offline");
     expect((await flags()).librarian).toEqual(["offline", false, false]);
+  });
+
+  it("GET /v1/wolves answers rows the protocol v1 response schema accepts: registry-only, online with flags, and pack-backed", async () => {
+    await register("reg");
+    await register("blu");
+    await register("pk");
+    const tag = (await fetch(`${hub.url}/v1/pack`, { headers: OP })).headers.get("etag")!;
+    const patch = await fetch(`${hub.url}/v1/pack`, {
+      method: "PATCH", headers: { ...OP, "If-Match": tag },
+      body: JSON.stringify({ patch: { machines: { box: { roles: ["worker"], channel: "stable" } }, wolves: { pk: { machine: "box", status: "active", persona: { color: "blue" }, tiers: { fast: { model: "haiku" } }, runtime: { subagents: 2 } } } } }),
+    });
+    expect(patch.status, await patch.clone().text()).toBe(200);
+    await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "blu", domains: [], color: "blue", librarian: true, kbReadable: true }, { name: "pk", domains: [] }] });
+    const body = await (await fetch(`${hub.url}/v1/wolves`, { headers: OP })).json();
+    const parsed = findV1Route("GET", "/v1/wolves")!.response!.safeParse(body);
+    expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
+    const items = (body as { items: { name: string; host: string; machine?: string; state: string }[] }).items;
+    expect(items.map((w) => [w.name, w.host, w.machine, w.state])).toEqual([["reg", "", undefined, "offline"], ["blu", "box", "box", "online"], ["pk", "box", "box", "online"]]);
   });
 
   it("GET /v1/wolves carries the color the worker reported; a wolf without one has none; a later wolf.add updates it; offline drops it", async () => {

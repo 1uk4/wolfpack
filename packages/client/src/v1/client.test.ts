@@ -73,9 +73,13 @@ describe("v1 request core", () => {
     await expect(make(s).identity.revokeToken({ path: { id: "d1" } })).rejects.toMatchObject({ code: "bad_response" });
   });
 
+  it("wolves.list reads the hub's rich pack-backed items directly; the legacy wolves array rides along", async () => {
+    const row = { id: "ranger", name: "ranger", machine: "acme", host: "acme", state: "online", status: "online", budget: { mode: "none" }, reads: ["demo"], librarian: false, kbReadable: true };
+    const wolves = stub(200, { items: [row], next: null, wolves: [{ id: "ranger", name: "ranger", host: "acme", status: "online" }] });
+    expect((await make(wolves).wolves.list()).items).toEqual([row]);
+  });
+
   it("shim (a): a legacy {items} list without next answers {items, next: null}; a legacy named list is mapped to items", async () => {
-    const wolves = stub(200, { wolves: [{ name: "ranger", host: "x" }] });
-    expect(await make(wolves).wolves.list()).toEqual({ items: [{ id: "ranger", name: "ranger" }], next: null });
     const devices = stub(200, { devices: [] });
     expect(await make(devices).identity.listTokens()).toEqual({ items: [], next: null });
   });

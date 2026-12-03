@@ -113,7 +113,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   }),
   "POST /v1/machines/:id/key/ack": "direct",
   // wolves
-  "GET /v1/wolves": same("GET", "/v1/wolves", { response: (d) => page(pick(d, "wolves").map((w) => name(String(rec(w).name)))) }),
+  "GET /v1/wolves": "direct", // hubd answers v1 rows in `items` (F5-10); `wolves` is the legacy array, left on the wire for the console until F17
   "POST /v1/wolves": "direct",
   "DELETE /v1/wolves/:name": "direct",
   "GET /v1/wolves/:name": "direct",

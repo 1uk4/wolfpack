@@ -126,7 +126,7 @@ export const KbMatchResponseSchema = z.object({
   results: z.array(z.object({ title: z.string(), label: z.enum(["new", "update", "duplicate"]), matches: z.array(KbMatchSchema) })),
 });
 
-export const ListWolvesResponseSchema = z.object({ wolves: z.array(WolfSummarySchema) });
+export const ListWolvesResponseSchema = z.object({ wolves: z.array(WolfSummarySchema), items: z.array(z.unknown()).optional(), next: z.string().nullable().optional() });
 export const ListThreadsResponseSchema = z.object({ threads: z.array(ThreadSummarySchema) });
 export const ListChildrenResponseSchema = z.object({ threads: z.array(ThreadSummarySchema) });
 export const LedgerResponseSchema = z.object({ entries: z.array(LedgerEntrySchema) });

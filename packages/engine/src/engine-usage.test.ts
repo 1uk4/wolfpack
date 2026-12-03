@@ -3,8 +3,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { createEngine } from "./engine.js";
-import { readUsageLog } from "./usage-log.js";
+import { createEngine, ENGINE_STEP_TO_STEP } from "./engine.js";
+import { ENGINE_STEPS } from "./models.js";
+import { readUsageLog, STEPS } from "@wolfpack/usage";
 
 /** A streamed Messages API reply with usage incl. cache tokens. */
 function sse(text: string): Response {
@@ -23,6 +24,14 @@ function sse(text: string): Response {
 
 const schema = z.object({ ok: z.boolean() });
 const call = (engine: ReturnType<typeof createEngine>) => engine.call("classify", schema, { system: "s", prompt: "p" });
+
+describe("engine step mapping", () => {
+  it("maps every engine step to one of the doc's step values", () => {
+    for (const s of ENGINE_STEPS) expect(STEPS).toContain(ENGINE_STEP_TO_STEP[s]);
+    expect(ENGINE_STEP_TO_STEP.workRecord).toBe("consolidate");
+    expect(ENGINE_STEP_TO_STEP.workDistill).toBe("graduation");
+  });
+});
 
 describe("engine usage log", () => {
   afterEach(() => {
@@ -46,6 +55,7 @@ describe("engine usage log", () => {
       wolf: "alpha",
       source: "engine",
       use: "step:classify",
+      step: "observe",
       provider: "anthropic",
       billing: "api",
       model: "claude-haiku-5-5",
@@ -55,6 +65,19 @@ describe("engine usage log", () => {
       cacheWrite: 40,
       costSource: "unknown",
     });
+  });
+
+  it("stamps machine and workspace from the provider and keeps the step; machine falls back to WOLFPACK_MACHINE_ID", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse('{"ok": true}')));
+    const den = fs.mkdtempSync(path.join(os.tmpdir(), "usage-den-"));
+    await call(createEngine({ provider: "anthropic", apiKey: "k", defaultModel: "m", usageLog: { den, wolf: "alpha" }, usageStamp: () => ({ machine: "mac-1", workspace: "/w/a" }) }));
+    vi.stubEnv("WOLFPACK_MACHINE_ID", "mac-2");
+    await call(createEngine({ provider: "anthropic", apiKey: "k", defaultModel: "m", usageLog: { den, wolf: "alpha" } }));
+    const [a, b] = readUsageLog(den);
+    expect(a).toMatchObject({ machine: "mac-1", workspace: "/w/a", step: "observe" });
+    expect(a?.item).toBeUndefined();
+    expect(b).toMatchObject({ machine: "mac-2", step: "observe" });
+    expect(b?.workspace).toBeUndefined();
   });
 
   it("defaults to WOLF_DEN / WOLF_NAME and can be turned off", async () => {

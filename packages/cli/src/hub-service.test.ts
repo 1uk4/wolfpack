@@ -28,6 +28,20 @@ describe("hub service", () => {
     expect(f.calls).toContainEqual(["launchctl", "bootstrap", "gui/501", path]);
   });
 
+  it("an all-local install passes the ledger dir and machine id to the hub, on launchd and systemd", () => {
+    const local = { ...spec, localLedgerDir: "/home/u/.wolfpack/usage", localMachine: "alpha" };
+    const mac = fake("darwin");
+    hubServiceBackend(mac.deps).install(local);
+    const plist = [...mac.files.values()][0]!;
+    expect(plist).toContain("<key>HUBD_LOCAL_LEDGER_DIR</key>\n\t\t<string>/home/u/.wolfpack/usage</string>");
+    expect(plist).toContain("<key>HUBD_LOCAL_MACHINE</key>\n\t\t<string>alpha</string>");
+    const lin = fake("linux");
+    hubServiceBackend(lin.deps).install(local);
+    const unit = [...lin.files.values()][0]!;
+    expect(unit).toContain('Environment="HUBD_LOCAL_LEDGER_DIR=/home/u/.wolfpack/usage"');
+    expect(unit).toContain('Environment="HUBD_LOCAL_MACHINE=alpha"');
+  });
+
   it("linux install writes a systemd user unit with the installed ExecStart and uninstall removes it", () => {
     const f = fake("linux");
     const b = hubServiceBackend(f.deps);

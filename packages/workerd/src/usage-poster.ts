@@ -1,0 +1,138 @@
+/**
+ * The daily usage summary poster (ADR 0019, work-wolfpack-Q0Niqc5). Runs in workerd, with the machine token.
+ *
+ * Several wolfds share one machine ledger and a post replaces the machine's day, so one poster per machine summarises the WHOLE
+ * ledger for each UTC day (all wolves; rows stamped with this machine, or unstamped) and posts it with `usage.record`.
+ * Past days are posted once, and again only if their summary changed (a late ingest or backfill). Today is re-posted every tick.
+ * Posted days live in a small state file under the workerd data dir. A failed post is logged and retried at the next tick; the
+ * poster never throws into workerd.
+ */
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { dirname, join } from "node:path";
+import type { V1Api } from "@wolfpack/client";
+import { readLedger, summarizeMachineDays } from "@wolfpack/usage";
+
+/**
+ * The per-machine switch `usage.hubSummaries` (default on). F5's pack.yaml schema is not merged yet, so for now the only way off is
+ * the env WOLFPACK_USAGE_HUB_SUMMARIES=0. After F5 this reads pack.yaml `machines.<id>.usage.hubSummaries` through the same seam.
+ */
+export function hubSummariesEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !/^(0|false|no|off)$/i.test((env.WOLFPACK_USAGE_HUB_SUMMARIES ?? "").trim());
+}
+
+/**
+ * Whether (and how) workerd runs the poster. Explicit `usage: {…}` always wins; `usage: false` is off. With no `usage` option the
+ * poster runs only for the production entry: no `hub` and no `configDir` override, so a test that injects either never reads
+ * the real ledger.
+ */
+export function usagePosterConfig(o: { usage?: { ledgerDir?: string; intervalMs?: number } | false; hub?: unknown; configDir?: string }): { ledgerDir?: string; intervalMs?: number } | undefined {
+  if (o.usage === false) return undefined;
+  if (o.usage) return o.usage;
+  return o.hub === undefined && o.configDir === undefined ? {} : undefined;
+}
+
+const DEFAULT_TIMEOUT_MS = 10_000;
+
+export interface UsagePosterOptions {
+  /** Longest wait for one hub post and for stop() (default 10 s). */
+  timeoutMs?: number;
+  /** The machine ledger (defaultLedgerDir()). */
+  ledgerDir: string;
+  /** The hub host id: the machine token may post only this machine. */
+  machine: string;
+  client: Pick<V1Api, "usage">;
+  /** Where posted days are remembered, e.g. <workerd data dir>/usage-posted.json. */
+  stateFile: string;
+  log: (line: string) => void;
+  /** Default hubSummariesEnabled(); read on every tick, so the switch takes effect without a restart. */
+  enabled?: () => boolean;
+  /** Gap between ticks, ms (default one hour). */
+  intervalMs?: number;
+  now?: () => Date;
+}
+
+export interface UsagePoster {
+  /** Post every day that needs it, now. Resolves to the days posted. Never rejects. */
+  tick(): Promise<string[]>;
+  /** Tick now, then every interval. */
+  start(): void;
+  stop(): Promise<void>;
+}
+
+type State = { days: Record<string, string> };
+
+function readState(file: string): State {
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<State>;
+    if (raw.days && typeof raw.days === "object") return { days: raw.days };
+  } catch {
+    /* none yet, or unreadable: every day counts as unposted */
+  }
+  return { days: {} };
+}
+
+function writeState(file: string, state: State): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = join(dirname(file), `.usage-posted.${process.pid}.tmp`);
+  writeFileSync(tmp, JSON.stringify(state));
+  renameSync(tmp, file);
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let t: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<never>((_, rej) => { t = setTimeout(() => rej(new Error(message)), ms); })]).finally(() => clearTimeout(t));
+}
+
+const digest = (rows: unknown): string => createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 16);
+
+export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
+  const enabled = o.enabled ?? (() => hubSummariesEnabled());
+  const now = o.now ?? (() => new Date());
+  const timeoutMs = o.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let running: Promise<string[]> | undefined;
+
+  async function pass(): Promise<string[]> {
+    const posted: string[] = [];
+    if (!enabled()) return posted;
+    try {
+      const today = now().toISOString().slice(0, 10);
+      const days = summarizeMachineDays(readLedger(o.ledgerDir), o.machine);
+      const state = readState(o.stateFile);
+      for (const [day, rows] of [...days].sort(([a], [b]) => a.localeCompare(b))) {
+        const d = digest(rows);
+        if (day !== today && state.days[day] === d) continue;
+        try {
+          await withTimeout(o.client.usage.record({ body: { machine: o.machine, day, rows } }), timeoutMs, `post for ${day} timed out after ${timeoutMs} ms`);
+          state.days[day] = d;
+          posted.push(day);
+          writeState(o.stateFile, state);
+        } catch (e) {
+          o.log(`[workerd] usage: post for ${day} failed, will retry: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+    } catch (e) {
+      o.log(`[workerd] usage: summary pass failed, will retry: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    return posted;
+  }
+
+  const tick = (): Promise<string[]> => (running ??= pass().finally(() => { running = undefined; }));
+
+  return {
+    tick,
+    start() {
+      if (timer) return;
+      void tick();
+      timer = setInterval(() => void tick(), o.intervalMs ?? 3_600_000);
+      timer.unref?.();
+    },
+    async stop() {
+      if (timer) clearInterval(timer);
+      timer = undefined;
+      // bounded: a pass stuck on an unreachable hub must not hold workerd's shutdown
+      if (running) await withTimeout(running, timeoutMs, "usage poster stop timed out").catch(() => undefined);
+    },
+  };
+}

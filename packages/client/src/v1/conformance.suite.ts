@@ -111,7 +111,6 @@ export function conformance(name: string, make: () => Harness): void {
       const h = make();
       const cases: [() => Promise<unknown>, string][] = [
         [() => h.client.workspaces.list(), "F6"],
-        [() => h.client.usage.stats(), "F10"],
         [() => h.client.threads.list(), "F13"],
         [() => h.client.work.get({ path: { id: "w1" } }), "F7"],
       ];

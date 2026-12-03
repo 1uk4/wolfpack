@@ -14,7 +14,7 @@
  * configured with its tier's model at boot/resume (reconcile) and on a tier change (ThreadConversations.setTier).
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fenceRoot, safeReadRoots } from "../engine/fence.js";
 import { frameProblem, frameWriteProblem, framesRoot } from "./frames.js";
@@ -56,7 +56,8 @@ import { hubEventsTargetFrom } from "./hub-approvals.js";
 import { ActivityPublisher } from "./activity-publisher.js";
 import { hubKbFromEnv, startHubKb, type RunningHubKb } from "./hub-kb.js";
 import { prepareSocketPath } from "./socket.js";
-import { createUsageIngester, type UsageIngestCall } from "./usage-ingest.js";
+import { createUsageIngester, mirroredHosts, type UsageIngestCall } from "./usage-ingest.js";
+import { createWolfStamper } from "./usage-stamp.js";
 import { loadHomeSettings, loadThreads, setThreadWorkspace, settingsOfSaved } from "./threads.js";
 
 export interface StartWolfOptions {
@@ -91,8 +92,12 @@ export interface StartWolfOptions {
   usageIngest?: (call: UsageIngestCall) => Promise<unknown>;
   /** @internal test seam: the ingest debounce (default 5000 ms). */
   usageIngestDebounceMs?: number;
-  /** @internal test seam: the ledger dir (default ~/.wolfpack/usage). */
+  /** @internal test seam: where the backfill looks for this wolf's legacy sources (default: derived from the wolf's home). */
+  usageBackfill?: import("./usage-ingest.js").UsageBackfillSource | false;
+  /** The machine ledger dir. The wolfd bin passes defaultLedgerDir(); without it the ledger stays in <den>/usage-ledger, so nothing under $HOME is written. */
   usageLedgerDir?: string;
+  /** @internal test seam: replaces the one-time removal of the retired hourly usage job (default: nothing; only the wolfd bin passes the real ~/Library/LaunchAgents cleanup). */
+  legacyUsageCleanup?: () => Promise<unknown>;
   /** @internal test seam: runs before a handoff records the opener on a feature thread; a throw fails only that save. */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
 }
@@ -298,18 +303,32 @@ async function startConfigured(
     await reconcile(conversation, withTier(desired, homeTier), dropProviderSession(conversation));
 
     const stallEnv = Number(env.WOLFPACK_STALL_TIMEOUT_MS);
+    // One-time, fire-and-forget: drop the retired hourly usage launchd job on an old Mac. Never throws.
+    void (opts.legacyUsageCleanup ?? (async () => {}))().catch(() => {});
     // Finished turns feed the usage ledger (nothing else does since wolfd replaced the pi launcher).
+    // Rows are stamped with machine/workspace/item as of the turn boundary (ADR 0018), not as of the ingest.
+    const stamper = createWolfStamper({ den: config.den, workspace: cwd, env });
+    // Legacy readers for backfill: <wolvesRoot>/local/<wolf> is the wolf's home, mirrors of VPS hosts sit next to local.
+    const backfill = opts.usageBackfill === undefined ? backfillSourceFor(config.file) : opts.usageBackfill || undefined;
     const ingester = createUsageIngester({
       den: config.den,
+      stamp: stamper.registry.apply,
       wolf: config.identity.name,
       log,
       ...(opts.usageIngest ? { ingest: opts.usageIngest } : {}),
       ...(opts.usageIngestDebounceMs !== undefined ? { debounceMs: opts.usageIngestDebounceMs } : {}),
-      ...(opts.usageLedgerDir ? { ledgerDir: opts.usageLedgerDir } : {}),
+      // The machine ledger comes only from the caller (the wolfd bin); otherwise it stays inside this wolf's den, never under $HOME.
+      ledgerDir: opts.usageLedgerDir ?? join(config.den, "usage-ledger"),
+      ...(opts.usageLedgerDir ? {} : { logDir: join(config.den, "usage-ledger") }), // the bin keeps the default ~/.wolfpack/logs
+      ...(backfill ? { backfill } : {}),
     });
+    ingester.start();
     const server = new WolfServer({
       ...(opts.beforeOpenerSave ? { beforeOpenerSave: opts.beforeOpenerSave } : {}),
-      onTurnEnd: () => ingester.trigger(),
+      onTurnEnd: (cid) => {
+        stamper.turnEnd(cid);
+        ingester.trigger();
+      },
       name: config.identity.name,
       wolfHome: dirname(config.file),
       ...(config.identity.file ? { identityFile: config.identity.file } : {}),
@@ -353,6 +372,7 @@ async function startConfigured(
         workspace: cwd,
         instructionsFor: (at) => contextFor(at).instructions,
         workspacesRoot: resolveWorkspacesRoot(dirname(config.file), readWorkspacesConfig(config.file)),
+        onChildStarted: (cid, item, at) => stamper.childStarted(cid, item, at),
         autosquash: resolveAutosquash(readWorkspacesConfig(config.file)),
         ...(config.subagents?.maxRunning !== undefined ? { maxRunning: config.subagents.maxRunning } : {}),
         // Per-host cap and slot directory: shared by every wolfd on the host (env WOLFPACK_SUBAGENT_HOST_MAX / _SLOTS).
@@ -535,4 +555,13 @@ export function readWorkspacesConfig(file: string): { workspaces?: { root?: stri
   } catch {
     return null;
   }
+}
+
+/** wolfd's wolf home is <wolvesRoot>/local/<wolf>; the mirrored hosts are the other directories of wolvesRoot. Undefined when the home is elsewhere. */
+function backfillSourceFor(wolfYaml: string): import("./usage-ingest.js").UsageBackfillSource | undefined {
+  const home = dirname(wolfYaml);
+  const localRoot = dirname(home);
+  if (basename(localRoot) !== "local") return undefined;
+  const wolvesRoot = dirname(localRoot);
+  return { wolvesRoot, hosts: mirroredHosts(wolvesRoot) };
 }

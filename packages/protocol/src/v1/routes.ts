@@ -43,6 +43,7 @@ import {
   CreateWorkRequestSchema, DeleteWorkResponseSchema, PatchWorkOpSchema, WorkItemResponseSchema, WorkWriteItemSchema,
 } from "../work-writes.js";
 import { BatchPatchRequestSchema } from "./batch.js";
+import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";
 
 export type V1HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -240,9 +241,9 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/wolves/:name/memory/promote", { body: PromoteBodySchema, response: PromoteResponseSchema, extra: [...machineErrs, "busy"] }),
 
   // Usage
-  r("GET", "/v1/usage", { query: PageQuerySchema.extend({ from: z.string().optional(), to: z.string().optional(), wolf: z.string().optional() }), response: Items(obj({ at: z.string(), wolf: Id, model: Id, tokens: z.number() })), minimal: true, note: "F10 owns the usage shapes." }),
-  r("GET", "/v1/usage/stats", { query: obj({ from: z.string().optional(), to: z.string().optional() }), response: obj({ totals: Bag }), minimal: true }),
-  r("POST", "/v1/usage", { body: obj({ wolf: Id, model: Id, tokens: z.number() }), response: Ok, minimal: true, extra: [...idem] }),
+  r("GET", "/v1/usage", { query: UsageQuerySchema, response: UsagePageSchema, note: "Daily summary rows (10-usage §7). Owner and device tokens." }),
+  r("GET", "/v1/usage/stats", { query: UsageStatsQuerySchema, response: UsageStatsSchema, note: "Grouped totals; by=feature waits for the work parent chain (10-usage §4)." }),
+  r("POST", "/v1/usage", { body: UsageSummaryBodySchema, response: UsageSummaryAckSchema, extra: [...idem], note: "Replaces the (machine, day) summary. Owner, device, or the machine own token." }),
 
   // Events
   r("GET", "/v1/events", { query: EventsQuerySchema, response: null, stream: "sse", note: "Last-Event-ID resume; `stream.resync` when the cursor is stale (events.ts)." }),

@@ -4,7 +4,7 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "references": [{ "path": "../protocol" }, { "path": "../kb" }, { "path": "../memory" }, { "path": "../engine" }],
+  "references": [{ "path": "../protocol" }, { "path": "../kb" }, { "path": "../memory" }, { "path": "../engine" }, { "path": "../usage" }],
   "include": ["src"],
   "exclude": ["**/*.test.ts", "src/testing/**"]
 }

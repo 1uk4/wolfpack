@@ -166,6 +166,8 @@ export interface ConsolidationConfig {
   maxTopics?: number;
   /** Engine override (tests); built from the table when omitted. */
   engine?: Engine;
+  /** Stamp for the step rows of the engine built here (EngineConfig.usageStamp): wolfd supplies the wolf's workspace and the bound item. */
+  usageStamp?: () => { machine?: string; workspace?: string; item?: string };
   /** Where work Records are written (default: the Work API from WORK_ENDPOINT / WORK_TOKEN, when set). */
   workStore?: WorkRecordStore;
   /** `memory.workLog`: "append" (default when absent) appends a few log lines per task, batched by `shouldFlushWorkLog`; "fold" rewrites the whole Record. */
@@ -495,7 +497,7 @@ async function consolidatePoolInner(
 
   onProgress?.(`Consolidating ${observations.length} observations (~${totalTokens} tokens)`);
 
-  const engine = config.engine ?? createConsolidationEngine(config.table ?? loadModelTable().table, config.apiKey);
+  const engine = config.engine ?? createConsolidationEngine(config.table ?? loadModelTable().table, config.apiKey, config.usageStamp);
 
   // Observations tagged with a work item feed that item's Record, not the den.
   // written → consumed; discarded (item archived/deleted) → logged and consumed, never the den;
@@ -746,13 +748,14 @@ Domain tags [domain] appear on observations. When creating or merging topics, se
 }
 
 /** Consolidation engine from the table: the consolidate step on its tier (smart). */
-function createConsolidationEngine(table: ModelTable, apiKey: string | undefined): Engine {
+function createConsolidationEngine(table: ModelTable, apiKey: string | undefined, usageStamp?: () => { machine?: string; workspace?: string; item?: string }): Engine {
   const steps = engineSteps(table);
   const tier = table.tiers[table.steps.consolidate.tier];
   return createEngine({
     provider: tier.provider,
     apiKey,
     defaultModel: steps.consolidate.model,
+    ...(usageStamp ? { usageStamp } : {}),
     steps: { consolidate: steps.consolidate, distill: steps.distill, workRecord: steps.workRecord, workLog: steps.workLog, workDistill: steps.workDistill, workCompact: steps.workCompact },
   });
 }

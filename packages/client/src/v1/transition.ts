@@ -235,9 +235,10 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/wolves/:name/memory/consolidate": "direct",
   "POST /v1/wolves/:name/memory/promote": "direct",
   // usage (F10)
-  "GET /v1/usage": unavailable("F10"),
-  "GET /v1/usage/stats": unavailable("F10"),
-  "POST /v1/usage": unavailable("F10"),
+  // hubd already serves the strict /v1/usage routes: the query (since, until, filters, by, limit, cursor) goes through as is.
+  "GET /v1/usage": same("GET", "/v1/usage", { query: true }),
+  "GET /v1/usage/stats": same("GET", "/v1/usage/stats", { query: true }),
+  "POST /v1/usage": "direct",
   // events: today's hub ignores `types` and `workspace` (F4 adds them), so the shim filters each frame itself. Frames are the hub's legacy HubEvents.
   "GET /v1/events": { call: { method: "GET", path: "/v1/events", frame: eventFilter } },
   // settings, prefs, updates

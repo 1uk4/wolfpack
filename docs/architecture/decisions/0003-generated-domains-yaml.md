@@ -14,7 +14,7 @@ Status: accepted (owner decision, work-wolfpack-t7rDE3p, feature F5). Amends [03
 4. `registry.json` is imported once into `pack.yaml` (`importRegistryToPack`) and never written again. It stays on disk until F18.
 5. A wolf's `workspace` path is machine-local and is not in the pack. Until `local.yaml` has readers (F5-4) hubd keeps it in `pack/wolf-cwd.json`.
 
-6. The CLI writers that can reach `<kbBase>/domains.yaml` (`domain add` scaffold, `domain rm`, the LOCAL branch of the librarian deploy) call `assertNotGeneratedDomainsYaml` and refuse to overwrite a file that starts with `GENERATED_DOMAINS_HEADER` (`@wolfpack/protocol`, used by hubd's renderer too). Two legacy no-hub paths stay as they are and go away with the `domain` command (F3/F18): the CLI's own `~/.wolfpack/domains.yaml` (`saveRegistry`) and the remote-librarian scp in `librarian-registry.ts`, which is NOT guarded (legacy; it writes another machine's KB base). Neither can reach the hub's `<kbBase>/domains.yaml`.
+6. F3 (CLI core) removed the CLI writers that could reach `<kbBase>/domains.yaml` (the `domain` command and the remote-librarian scp in `librarian-registry.ts`). `assertNotGeneratedDomainsYaml` stays in `@wolfpack/kb` as a guard for any future writer and refuses a file that starts with `GENERATED_DOMAINS_HEADER` (`@wolfpack/protocol`, used by hubd's renderer too). The CLI's own `~/.wolfpack/domains.yaml` is now only read, through the fallback in point 2, until F12.
 7. `PackWolfSchema.tiers` allows the same extra keys as the registry tier schema, so a live `registry.json` still imports; the secret-key check still applies to them.
 
 ## Consequences

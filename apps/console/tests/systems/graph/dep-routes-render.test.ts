@@ -69,8 +69,13 @@ describe("work node style", () => {
 			domains: [{ name: "d", label: "d" }],
 		}) as unknown as KbGraph;
 	it("blocked = any dependsOn prerequisite (task or feature) not shipped or archived", () => {
-		const g = graph({ t1: "plan", t2: "shipped", t3: "archived", t4: "in_build", t5: "plan", f: "plan" }, [["t1", "t2"], ["t1", "t4"], ["t5", "t2"], ["t5", "t3"], ["f", "t1"]]);
+		const g = graph({ t1: "plan", t2: "shipped", t3: "plan", t4: "in_build", t5: "plan", f: "plan" }, [["t1", "t2"], ["t1", "t4"], ["t5", "t2"], ["t5", "t3"], ["f", "t1"]]);
+		g.nodes.find((x) => x.id === "t3")!.archived = true; // archived is a flag: an archived prerequisite does not block
 		assert.deepEqual([...blockedWorkIds(g)].sort(), ["f", "t1"]);
+	});
+	it("a live or cancelled prerequisite no longer blocks (phase-based, not stage names)", () => {
+		const g = graph({ a: "plan", b: "plan", live: "live", gone: "cancelled" }, [["a", "live"], ["b", "gone"]]);
+		assert.deepEqual([...blockedWorkIds(g)], []);
 	});
 	it("toCanvasData carries blocked on nodes and depEdges prerequisite -> dependent", () => {
 		const g = graph({ a: "plan", b: "plan" }, [["b", "a"]]);

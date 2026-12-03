@@ -6,6 +6,7 @@
  */
 
 import type { DepRouteSelection } from "./dep-draw-list.ts";
+import { isContainerKind, isDeliverableKind, kindOfRole, plannedStage } from "./roles.ts";
 import type { KbGraph } from "./kb-types.ts";
 import { buildTaskGraph, type TaskGraphModel } from "./task-graph.ts";
 import { ROUTE_PARENT_MODE, computeWorkRoute, startCursor, type RouteCursor, type WorkNode, type WorkRoute, type RouteParentMode as WorkRouteParentMode } from "./work-route.ts";
@@ -19,7 +20,7 @@ export function workNodesFromGraph(graph: Pick<KbGraph, "nodes" | "edges">): Wor
 	const nodes = new Map<string, WorkNode>();
 	for (const n of graph.nodes) {
 		const id = n.kind === "work" ? rawWorkId(n.id) : null;
-		if (id && !nodes.has(id)) nodes.set(id, { id, kind: n.workKind ?? "task", stage: n.stage ?? "plan", parent: null, dependsOn: [] });
+		if (id && !nodes.has(id)) nodes.set(id, { id, kind: n.workKind ?? kindOfRole("unit"), stage: n.stage ?? plannedStage(), parent: null, dependsOn: [] });
 	}
 	for (const e of graph.edges) {
 		const s = rawWorkId(e.source);
@@ -41,7 +42,7 @@ export function routeForNode(
 	const id = rawWorkId(graphId);
 	const node = graph.nodes.find((n) => n.id === graphId);
 	const parentMode = opts.parentMode ?? ROUTE_PARENT_MODE;
-	if (!id || node?.kind !== "work" || (node.workKind === "initiative" && parentMode !== "exit")) return null;
+	if (!id || node?.kind !== "work" || (isContainerKind(node.workKind ?? "") && parentMode !== "exit")) return null;
 	const route = computeWorkRoute(workNodesFromGraph(graph), id, { collapseDoneFeatures: true, expanded: opts.expanded, parentMode });
 	return route.steps.length > 0 ? route : null;
 }
@@ -82,13 +83,13 @@ export function toRouteSelection(route: WorkRoute, cursor: RouteCursor | null, d
 export function featureTaskModel(graph: KbGraph, graphId: string): Extract<TaskGraphModel, { kind: "graph" }> | null {
 	const id = rawWorkId(graphId);
 	const feature = graph.nodes.find((n) => n.id === graphId);
-	if (!id || feature?.kind !== "work" || feature.workKind !== "feature") return null;
+	if (!id || feature?.kind !== "work" || !isDeliverableKind(feature.workKind ?? "")) return null;
 	const work = workNodesFromGraph(graph);
 	const titles = new Map(graph.nodes.map((n) => [n.id, n.label] as const));
 	const children = work
 		.filter((w) => w.parent === id)
 		.map((w) => ({ id: w.id, kind: w.kind, stage: w.stage, title: titles.get(`${WORK}${w.id}`) ?? w.id, dependsOn: [...(w.dependsOn ?? [])] }));
-	const record = { id, kind: "feature", title: feature.label, stage: feature.stage ?? "plan", dependsOn: [], children } as unknown as Parameters<typeof buildTaskGraph>[0];
+	const record = { id, kind: kindOfRole("deliverable"), title: feature.label, stage: feature.stage ?? plannedStage(), dependsOn: [], children } as unknown as Parameters<typeof buildTaskGraph>[0];
 	const model = buildTaskGraph(record, record);
 	return model.kind === "graph" ? model : null;
 }

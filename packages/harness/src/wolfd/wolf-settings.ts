@@ -25,6 +25,10 @@ export const EDITABLE_KEYS: readonly string[] = [
   "memory.consolidation.maxTopics",
   "memory.consolidation.trigger",
   "memory.consolidation.interval",
+  "memory.observe",
+  "memory.record.mode",
+  "memory.promote.auto",
+  "memory.extract.onThreadEnd",
 ];
 
 /** Environment variables wolfd reads, by name. */
@@ -90,6 +94,11 @@ export class WolfSettingsStore {
       restartable,
       restartAvailableInSeconds,
     };
+  }
+
+  /** The wolf.yaml as parsed now (unmasked; the memory settings reader takes only the `memory` block) and its etag. */
+  rawDoc(): { doc: Record<string, unknown>; etag: string } {
+    return { doc: this.doc(), etag: etagOf(this.text()) };
   }
 
   /** The wolf's chosen color (a palette key) read live from wolf.yaml, or undefined (automatic). */

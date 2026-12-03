@@ -45,7 +45,7 @@ import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, reso
 import { dailyPassDue, markDailyPass, type PassTrigger } from "@wolfpack/memory";
 import { runSessionPromotePass } from "@wolfpack/harness/memory";
 import { ledgerFile, vectorsDir, workLedgerFile } from "@wolfpack/kb/shared";
-import { DEFAULT_CONSOLIDATION_INTERVAL_MS, parseConsolidationInterval, effectiveConsolidationInterval, assertLibrarianSandboxed, assertSandboxed, resolveDefaultDomain, createEngine, engineSteps, loadModelTable, type Engine, type EngineConfig, type ModelTable } from "@wolfpack/engine";
+import { DEFAULT_CONSOLIDATION, resolveMemorySettings, DEFAULT_CONSOLIDATION_INTERVAL_MS, parseConsolidationInterval, effectiveConsolidationInterval, assertLibrarianSandboxed, assertSandboxed, resolveDefaultDomain, createEngine, engineSteps, loadModelTable, type Engine, type EngineConfig, type ModelTable } from "@wolfpack/engine";
 
 // ─── Config ────────────────────────────────────────────────────────────────
 
@@ -138,8 +138,8 @@ export function memoryGate(config: MemoryConfig, context: ExtensionContext): Mem
 const COMMIT_WAITS_MS = [10, 20, 40, 80, 160, 160, 160, 160, 160];
 
 /** Pi's defaults (the former pi memory extension). */
-export const DEFAULT_CONSOLIDATE_AT = 20000;
-export const DEFAULT_POOL_TARGET = 10000;
+export const DEFAULT_CONSOLIDATE_AT = DEFAULT_CONSOLIDATION.threshold;
+export const DEFAULT_POOL_TARGET = DEFAULT_CONSOLIDATION.poolTarget;
 
 // ─── Watermarks ────────────────────────────────────────────────────────────
 
@@ -402,11 +402,12 @@ export default function createMemoryExtension(
     );
   }
 
-  const consolidationThreshold = consolidation?.threshold ?? DEFAULT_CONSOLIDATE_AT;
-  const poolTarget = consolidation?.poolTarget ?? DEFAULT_POOL_TARGET;
-  const consolidationTrigger = consolidation?.trigger ?? "hybrid";
+  const settings = resolveMemorySettings({ memory: config });
+  const consolidationThreshold = settings.threshold.value;
+  const poolTarget = settings.poolTarget.value;
+  const consolidationTrigger = settings.trigger.value;
   // A bad interval string warns once and falls back to 4h; it never stops the wolf starting.
-  const intervalText = consolidation?.interval ?? "4h";
+  const intervalText = settings.interval.value;
   const parsedMs = parseConsolidationInterval(intervalText);
   if (parsedMs === undefined && (consolidationTrigger === "timer" || consolidationTrigger === "hybrid")) {
     console.warn(`[memory] invalid memory.consolidation.interval "${intervalText}": using ${effectiveConsolidationInterval(undefined)}`);
@@ -556,6 +557,7 @@ export default function createMemoryExtension(
    * den topics. The binding is the conversation's lineage binding, re-read each chunk.
    */
   async function observeConversation(message: AssistantMessage, ctx: HookContext, opts: { flush?: boolean; planning?: boolean; final?: boolean } = {}): Promise<void> {
+    if (!settings.observe.value) return; // memory.observe: false skips the observer (default true)
     const reads = ctx.conversation;
     if (!reads) {
       if (!warnedNoReads) {
@@ -782,7 +784,7 @@ export default function createMemoryExtension(
       apiKey: apiKeyFor(getTable()),
       kbRoots: kbRoots ?? undefined,
       workStore: recordStore(),
-      ...(config.workLog ? { workLog: config.workLog } : {}),
+      ...(settings.recordMode.source === "wolf.yaml" ? { workLog: settings.recordMode.value } : {}),
       ...(config.subagentMemory === "on" ? { poolLock: true } : {}),
       ...(config.engine ? { engine: config.engine } : {}),
       defaultDomain,

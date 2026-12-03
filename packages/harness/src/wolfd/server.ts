@@ -71,6 +71,8 @@ import { diagramPath } from "../diagrams.js";
 import { AttachmentError, loadAttachment, storeAttachment } from "./attachments.js";
 import { pendingNotices, workApiReader } from "./task-notice.js";
 import { WolfSettingsStore, SettingsError } from "./wolf-settings.js";
+import { patchMemorySettings, readMemorySettingsView } from "./memory-settings.js";
+import { DEFAULT_CONSOLIDATION } from "@wolfpack/engine";
 import { PutWolfSettingsBodySchema, RevealBodySchema } from "@wolfpack/protocol";
 import { postStartRejectionCount } from "../crash-guard.js";
 import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/protocol/health-lag";
@@ -235,7 +237,7 @@ export class WolfServer {
       const mem = {
         wolf: opts.name,
         poolTokens: async () => (await getPoolStats(den)).tokens,
-        capacity: opts.memoryConfig?.consolidation.threshold ?? 20000,
+        capacity: opts.memoryConfig?.consolidation.threshold ?? DEFAULT_CONSOLIDATION.threshold,
       };
       const unsubBus = this.memoryBus.subscribe(memoryActivityListener(opts.activity, mem));
       // Report the pool size at startup and every few minutes, so the console has a bar for a wolf that is quiet.
@@ -1429,6 +1431,15 @@ export class WolfServer {
         };
         return this.json(res, 200, body);
       }
+      case "getMemorySettings":
+      case "patchMemorySettings": {
+        this.checkWolf(params.name);
+        if (!this.opts.configFile) throw new HttpError("not_found", "this wolf has no wolf.yaml to configure");
+        const store = (this.settingsStore ??= new WolfSettingsStore(this.opts.configFile, this.opts.env, this.opts.wolfHome));
+        if (m.name === "getMemorySettings") return this.json(res, 200, await readMemorySettingsView(store, this.opts.den));
+        const ifMatch = typeof req.headers["if-match"] === "string" ? req.headers["if-match"].replace(/^"|"$/g, "") : undefined;
+        return this.json(res, 200, await patchMemorySettings(store, this.opts.den, await readJson(req), ifMatch));
+      }
       case "getMemoryStatus": {
         this.checkWolf(params.name);
         const thread = url.searchParams.get("thread");
@@ -1672,7 +1683,7 @@ export class WolfServer {
       den: this.opts.den,
       extensionInstalled: this.opts.memoryExtension,
       running: this.opts.den ? memoryActionsFor(this.opts.den) !== undefined : false,
-      config: this.opts.memoryConfig ?? { sandbox: false, consolidation: { threshold: 20000, poolTarget: 10000, trigger: "hybrid" as const, interval: "4h" } },
+      config: this.opts.memoryConfig ?? { sandbox: false, consolidation: { threshold: DEFAULT_CONSOLIDATION.threshold, poolTarget: DEFAULT_CONSOLIDATION.poolTarget, trigger: DEFAULT_CONSOLIDATION.trigger, interval: DEFAULT_CONSOLIDATION.interval } },
     };
   }
 

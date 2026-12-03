@@ -128,6 +128,14 @@ export const WolfFileSchema = z.object({
       generalToDen: z.boolean().optional(),
       subagentMemory: z.enum(["on", "off"]).optional(),
       workLog: z.enum(["fold", "append"]).optional(),
+      /** F9a: the observer hook runs (default true). */
+      observe: z.boolean().optional(),
+      /** F9a: `record.mode` is the settings-surface name of `workLog`; when both are set, `record.mode` wins. */
+      record: z.object({ mode: z.enum(["append", "fold"]).optional() }).passthrough().optional(),
+      /** F9a: `auto` is stored and shown; the daily promote pass is not controlled by it (ADR 0020). */
+      promote: z.object({ auto: z.boolean().optional() }).passthrough().optional(),
+      /** F9a: stored only; nothing reads it until the extract pass exists. */
+      extract: z.object({ onThreadEnd: z.boolean().optional() }).passthrough().optional(),
       defaultDomain: z.string().min(1).optional(),
       /** The model the wolf's memory engine steps (observe, consolidate, ...) use, in place of the smart and fast tiers' models. */
       model: z.string().min(1).optional(),

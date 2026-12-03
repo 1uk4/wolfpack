@@ -54,6 +54,7 @@ import {
   GraduationResultSchema,
   KbActivityResponseSchema,
 } from "./schemas.js";
+import { MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./v1/memory.js";
 import { ActivityBatchSchema, ActivityIngestResponseSchema, ActivityStatsSchema, PresenceSnapshotSchema } from "./activity.js";
 import { KbChangesResponseSchema, KbManifestResponseSchema, KbManifestDiffRequestSchema, KbManifestDiffResponseSchema } from "./kb-sync.js";
 
@@ -450,6 +451,9 @@ export const ROUTES = {
    * item (`bound`); an unknown thread is 404 `not_found`.
    */
   getMemoryStatus: { method: "GET", path: "/v1/wolves/:name/memory", response: { kind: "json", schema: MemoryStatusSchema }, status: [200], error: err },
+  /** F9a: the six memory settings with value, default, source and live size; `If-Match` as for PUT settings. See ADR 0020. */
+  getMemorySettings: { method: "GET", path: "/v1/wolves/:name/memory/settings", response: { kind: "json", schema: MemorySettingsViewSchema }, status: [200], error: err },
+  patchMemorySettings: { method: "PATCH", path: "/v1/wolves/:name/memory/settings", body: MemorySettingsPatchSchema, response: { kind: "json", schema: MemorySettingsUpdateSchema }, status: [200], error: err },
   /**
    * Read one frame file: a self-contained HTML file the wolf wrote under its per-wolf frames directory (outside any git
    * checkout). `?path=<relative>` is relative to that directory. Raw bytes as `text/html; charset=utf-8`, with

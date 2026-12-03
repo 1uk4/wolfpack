@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter, atomicWrite } from "@wolfpack/engine";
+import { readDenTopics } from "./den.js";
 
 interface DenTopicMeta {
   id: string;
@@ -18,10 +19,11 @@ interface DenTopicMeta {
  * Render and write INDEX.md for a wolf's den memory.
  */
 export function renderDenIndex(denRoot: string): void {
-  const topicsDir = join(denRoot, "memory", "topics");
   const itemsDir = join(denRoot, "memory", "items");
 
-  const topics = scanDir(topicsDir);
+  const topics: DenTopicMeta[] = readDenTopics(denRoot)
+    .map((t) => ({ id: t.id, title: t.title, summary: t.summary, updated: t.updated, related: t.related }))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const items = scanDir(itemsDir);
 
   const lines: string[] = [

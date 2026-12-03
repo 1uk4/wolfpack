@@ -638,7 +638,6 @@ async function consolidatePoolInner(
   let held = 0;
   let trivialSkipped = 0;
 
-  const topicsDir = join(wolfDen, "memory", "topics");
   const updatedTopics: Array<{
     id: string;
     title: string;
@@ -667,8 +666,8 @@ async function consolidatePoolInner(
     }
 
     const focusDen = denLayout(wolfDen) === "focus";
-    const prior = focusDen ? readDenTopicStates(wolfDen).get(action.result.id) : undefined;
-    const isUpdate = focusDen ? !!prior : existsSync(join(topicsDir, `${action.result.id}.md`));
+    const prior = readDenTopicStates(wolfDen).get(action.result.id);
+    const isUpdate = !!prior;
     const change: "create" | "merge" = isUpdate ? "merge" : "create";
     const place = focusDen ? placeForCited(action.sources, denObs, prior?.place) : undefined;
 

@@ -208,7 +208,6 @@ export async function consolidateSession(
   // No data is lost by not merging den-side: emitDelta records every body as a
   // hash-chained contribution in the librarian inbox, so the KB retains full
   // history and produces the merged canonical entry.
-  const topicsDir = join(den.denRoot, "memory", "topics");
   onProgress?.(`promoting ${sessionTopics.length} session topic(s) to den:`);
 
   let merged = 0;

@@ -60,20 +60,16 @@ export function ensureDenDirs(denRoot: string): void {
 }
 
 /**
- * Every den topic across places: a focus den reads each place's folder (pack, inbox, workspaces) and tags each topic
- * with its place; a legacy den is readDenTopics, unchanged.
+ * Every den topic: the one reader of the den's topic files. A legacy den reads `memory/topics`; a focus den reads
+ * every place (pack, inbox, workspaces) and tags each topic with its place. Ids are unique across places.
  */
-export function readPlacedDenTopics(denRoot: string): DenTopic[] {
-  if (denLayout(denRoot) === "legacy") return readDenTopics(denRoot);
+export function readDenTopics(denRoot: string): DenTopic[] {
+  if (denLayout(denRoot) === "legacy") return readTopicFiles(denTopicsDir(denRoot)).map((f) => f.topic);
   return listPlaces(denRoot).flatMap((place) => readTopicFiles(placeDir(denRoot, place)).map((f) => ({ ...f.topic, place })));
 }
 
-/**
- * Read all existing topic files from the den.
- */
-export function readDenTopics(denRoot: string): DenTopic[] {
-  return readTopicFiles(denTopicsDir(denRoot)).map((f) => f.topic);
-}
+/** Same read as readDenTopics, under the name callers of the placed read use. */
+export const readPlacedDenTopics = readDenTopics;
 
 /** A den topic that reconcile moved to memory/archive/ once the KB absorbed it. */
 export interface ArchivedDenTopic extends DenTopic {
@@ -213,7 +209,7 @@ export function writeDenTopic(
   if (targetDir) mkdirSync(targetDir, { recursive: true });
   const filePath = targetDir
     ? existingPath && dirname(existingPath) === targetDir ? existingPath : join(targetDir, `${topic.id}.md`)
-    : existingPath ?? join(denRoot, "memory", "topics", `${topic.id}.md`);
+    : existingPath ?? join(denTopicsDir(denRoot), `${topic.id}.md`);
   writeTopicFile(topic, existingPath, existing?.refreshMeta, filePath, placed);
   if (!placed) return;
   // Never filed twice: only now that the new copy is written, drop the old one(s).
@@ -320,7 +316,7 @@ export function readDenTopicStates(denRoot: string): Map<string, DenTopicState> 
   const out = new Map<string, DenTopicState>();
   const dirs: Array<{ dir: string; place?: Place }> = denLayout(denRoot) === "focus"
     ? listPlaces(denRoot).map((place) => ({ dir: placeDir(denRoot, place), place }))
-    : [{ dir: join(denRoot, "memory", "topics") }];
+    : [{ dir: denTopicsDir(denRoot) }];
   for (const { topic, fields, mtimeMs, place } of dirs.flatMap((d) => readTopicFiles(d.dir).map((f) => ({ ...f, place: d.place })))) {
     out.set(topic.id, {
       ...(place ? { place } : {}),

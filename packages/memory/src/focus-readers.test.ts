@@ -1,0 +1,95 @@
+/**
+ * F9c-5: every den-topic reader answers the same for a migrated (focus) den as for the legacy den it came from,
+ * and no source outside den.ts reaches into memory/topics itself.
+ */
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readDenTopics, readDenTopicStates } from "./den.js";
+import { renderDenIndex } from "./den-index.js";
+import { denTopicStates } from "./den-reconcile.js";
+import { denLayout } from "./layout.js";
+import { applyMigration } from "./migrate.js";
+import { renderDenContext } from "./prompt-context.js";
+import { runPromotePass } from "./promote-pass.js";
+
+let base: string;
+let legacy: string;
+let focus: string;
+beforeEach(async () => {
+  base = mkdtempSync(join(tmpdir(), "focus-readers-"));
+  legacy = join(base, "legacy");
+  mkdirSync(join(legacy, "memory", "topics"), { recursive: true });
+  const t = (id: string, extra = "") =>
+    writeFileSync(join(legacy, "memory", "topics", `${id}.md`), `---\nid: ${id}\ntitle: T ${id}\nsummary: sum ${id}\nupdated: 2026-11-02 10:00\npromotable: true\n${extra}related: []\n---\n\nbody of ${id}\n`);
+  t("t-work", "work: work-wolfpack-Aaa1111\n");
+  t("t-pack", "domain: pack\n");
+  t("t-plain");
+  focus = join(base, "focus");
+  cpSync(legacy, focus, { recursive: true });
+  await applyMigration(focus, { isLive: async () => false, resolveWorkspace: async (id) => (id === "work-wolfpack-Aaa1111" ? "alpha" : undefined), now: () => new Date("2026-12-03T10:00:00Z") });
+});
+afterEach(() => rmSync(base, { recursive: true, force: true }));
+
+const brief = (den: string) =>
+  readDenTopics(den).map((t) => [t.id, t.title, t.summary, t.updated, t.body, t.promotable, t.work]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+
+describe("den topic readers over the three places", () => {
+  it("the fixture really migrated", () => {
+    expect(denLayout(focus)).toBe("focus");
+    expect(readdirSync(join(focus, "alpha", "topics"))).toEqual(["t-work.md"]);
+  });
+
+  it("topic list, status, index and prompt context answer the same as the legacy den", () => {
+    expect(readDenTopics(focus)).toHaveLength(3);
+    expect(brief(focus)).toEqual(brief(legacy));
+    const status = (den: string) => denTopicStates(den, undefined, "w").map((s) => [s.topic.id, s.status.kind]).sort();
+    expect(status(focus)).toEqual(status(legacy));
+    expect([...readDenTopicStates(focus).keys()].sort()).toEqual([...readDenTopicStates(legacy).keys()].sort());
+    renderDenIndex(legacy);
+    renderDenIndex(focus);
+    expect(readFileSync(join(focus, "memory", "INDEX.md"), "utf-8")).toBe(readFileSync(join(legacy, "memory", "INDEX.md"), "utf-8"));
+    const ctx = (den: string) => (renderDenContext(den, "w") ?? "").split("\n").filter((l) => l.startsWith("- ")).map((l) => l.replace(/^- \S*\//, "- ")).sort();
+    expect(ctx(focus)).toHaveLength(3);
+    expect(ctx(focus)).toEqual(ctx(legacy));
+  });
+
+  it("the promote pass selects the same topics", async () => {
+    const run = async (den: string) => {
+      const sent: string[] = [];
+      await runPromotePass({
+        den, root: join(den, ".memory", "sessions", "durable"), trigger: { kind: "owner" }, now: new Date("2026-12-03T10:00:00Z"),
+        promote: async (ts) => { sent.push(...ts.map((x) => x.id)); },
+        outcomeOf: () => ({ kind: "promoted" }) as never, resolveEntry: () => null, rewriteHeld: async () => false,
+      });
+      return sent.sort();
+    };
+    const a = await run(legacy);
+    expect(a.length).toBeGreaterThan(0);
+    expect(await run(focus)).toEqual(a);
+  });
+});
+
+describe("one reader of memory/topics", () => {
+  it("no source outside the den helpers joins a den path with \"memory\", \"topics\"", () => {
+    const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+    const SKIP = new Set(["node_modules", "dist", ".next", ".git", "fixtures", "docs"]);
+    const walk = (d: string): string[] => readdirSync(d).flatMap((n) => {
+      if (SKIP.has(n)) return [];
+      const p = join(d, n);
+      let dir = false;
+      try { dir = statSync(p).isDirectory(); } catch { return []; }
+      if (dir) return walk(p);
+      return /\.(ts|tsx|mjs)$/.test(n) && !/\.(test|spec)\.[a-z]+$/.test(n) && !n.endsWith(".d.ts") ? [p] : [];
+    });
+    const files = ["packages", "extensions", "apps"].flatMap((d) => walk(join(REPO, d)));
+    const allowed = [join("packages", "memory", "src", "den.ts"), join("packages", "memory", "src", "layout.ts"), join("packages", "memory", "src", "migrate.ts")];
+    const bad = files
+      .map((f) => relative(REPO, f))
+      .filter((f) => !allowed.includes(f))
+      .filter((f) => /["']memory["']\s*,\s*["']topics["']/.test(readFileSync(join(REPO, f), "utf-8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")));
+    expect(bad).toEqual([]);
+  });
+});

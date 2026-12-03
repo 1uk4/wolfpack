@@ -3,7 +3,8 @@
  * or graduates directly, status and observations are read routes, and the assignee's busy thread refuses with 409 assignee_busy. A fake engine and a fake
  * machine (playing workerd) stand in for the network.
  */
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { contentHash } from "@wolfpack/kb/shared";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -12,7 +13,7 @@ import type { Engine } from "@wolfpack/engine";
 import { createWork } from "@wolfpack/kb/client";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "./server.js";
-import { hubRoots } from "./layout.js";
+import { contributionsDir, hubRoots } from "./layout.js";
 import { FIXTURE_DOMAIN } from "./testing/fixture.js";
 import { bearer, wolfCast } from "./testing/tokens.js";
 import { createTokenStore } from "./auth.js";
@@ -66,12 +67,12 @@ function fakeEngine(o: { costUsd?: number } = {}) {
   return { engine, state };
 }
 
-async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number; maxQueued?: number } = {}) {
+async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number; maxQueued?: number; sweeping?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "hubd-grad-"));
   tmp.push(dir);
   const roots = hubRoots(dir);
   const fake = fakeEngine({ costUsd: o.cost });
-  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, commandTimeoutMs: o.busyTimeoutMs, graduationPreviewTtlMs: o.ttlMs, graduationMaxQueued: o.maxQueued, curator: { enabled: false, createEngine: () => fake.engine } });
+  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, commandTimeoutMs: o.busyTimeoutMs, graduationPreviewTtlMs: o.ttlMs, graduationMaxQueued: o.maxQueued, curator: o.sweeping ? { enabled: true, pollMs: 0, closeWaitMs: 50, createEngine: () => fake.engine, getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as never } : { enabled: false, createEngine: () => fake.engine } });
   servers.push(hub);
   const cast = await wolfCast(hub, ["alpha", "ranger"], FIXTURE_DOMAIN);
   const json = { "Content-Type": "application/json" };
@@ -146,6 +147,26 @@ describe("graduation job on the hub", () => {
     await s.ready(b);
     expect(s.fake.state.maxInFlight).toBe(1);
     expect(s.fake.state.calls).toBe(2);
+  });
+
+  it("a preview that cannot pause a still-running sweep ends as a retryable busy error, not engine_error", async () => {
+    const s = await setup({ sweeping: true });
+    const id = s.item();
+    const laneDir = contributionsDir(s.dir, "alpha");
+    mkdirSync(laneDir, { recursive: true });
+    const body = "# Title\n\nbody";
+    writeFileSync(join(laneDir, "topic-1-aaaaaaaaa1.md"), `---\nfrom: alpha\nden_topic_id: topic-1\ncontent_hash: ${contentHash(body)}\nprev_hash: null\ndomain_hint: ${FIXTURE_DOMAIN}\n---\n\n${body}\n`);
+    let release!: () => void;
+    s.fake.state.hold = new Promise<void>((r) => (release = r));
+    const entered = new Promise<void>((r) => (s.fake.state.entered = r));
+    const tick = s.hub.runCuratorOnce();
+    await entered;
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    expect(done).toMatchObject({ state: "error", kind: "preview", code: "busy" });
+    expect(done.message).toContain("preview again shortly");
+    release();
+    await tick;
   });
 
   it("a graduation over its maxCostUsd ends as a cost_cap_exceeded error and stores no preview", async () => {

@@ -173,7 +173,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       await save(itemId, { jobId, state: "preview_ready", preview: withReady, expiresAt: new Date(d.now().getTime() + ttl).toISOString(), ...(warnings.length ? { warnings } : {}) });
     } catch (e) {
       const code: ErrorCode = e instanceof CostCapError ? "cost_cap_exceeded" : e instanceof HubError ? e.code : "engine_error";
-      await save(itemId, { jobId, state: "error", ...(warnings.length ? { warnings } : {}), error: { kind: "preview", code, message: (e as Error).message.split("\n")[0]!.slice(0, 300) } }).catch(() => undefined);
+      await save(itemId, { jobId, state: "error", ...(warnings.length ? { warnings } : {}), error: { kind: "preview", code, message: `${(e as Error).message.split("\n")[0]!.slice(0, 280)}${code === "busy" ? " (the curator is mid-sweep; preview again shortly)" : ""}` } }).catch(() => undefined);
     } finally {
       running.delete(itemId);
     }

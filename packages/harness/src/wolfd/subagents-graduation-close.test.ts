@@ -335,6 +335,47 @@ describe("an approved hub request closes the feature thread live", () => {
     expect(readFocusOfConversation(den, 4242)).toBeNull();
   });
 
+  it("closes the feature thread on a typed work.archived and announces thread.closed once", async () => {
+    hub = createServer((req, res) => {
+      if (!(req.url ?? "").startsWith("/v1/events")) { res.statusCode = 404; return void res.end(); }
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(": open\n\n");
+      streams.add(res);
+    });
+    work = createServer((req, res) => {
+      const id = decodeURIComponent((req.url ?? "").split("?")[0]!.split("/").pop() ?? "");
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ item: { id, stage: "build", domain: "wolfpack", title: "T" }, items: [], body: "" }));
+    });
+    await new Promise<void>((r) => hub!.listen(0, "127.0.0.1", r));
+    await new Promise<void>((r) => work!.listen(0, "127.0.0.1", r));
+    const { w } = await boot(undefined, {
+      WOLFPACK_HUB_URL: `http://127.0.0.1:${(hub.address() as AddressInfo).port}`,
+      WOLFPACK_HUB_TOKEN: "h",
+      WORK_ENDPOINT: `http://127.0.0.1:${(work.address() as AddressInfo).port}`,
+      WORK_TOKEN: "t",
+    });
+    const a = await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-arch0001" });
+    await vi.waitFor(() => expect(streams.size).toBe(1), { timeout: 5000 });
+    const ac = new AbortController();
+    const live = await fetch(`${w.url}/v1/wolves/testwolf/activity`, { signal: ac.signal });
+    const reader = live.body!.getReader();
+    let text = "";
+    const until = async (needle: string) => {
+      while (!text.includes(needle)) { const r = await reader.read(); if (r.done) throw new Error("stream ended"); text += new TextDecoder().decode(r.value); }
+    };
+    await until("connected");
+
+    push(frame(1, "work.archived", { itemId: "work-wolfpack-arch0001" }));
+    await until("thread.closed");
+    ac.abort();
+    const closedEvents = text.split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)) as { type: string; data?: { threadId: string; reason: string; itemId?: string } }).filter((e) => e.type === "thread.closed");
+    expect(closedEvents).toHaveLength(1);
+    expect(closedEvents[0]!.data).toMatchObject({ threadId: a.id, itemId: "work-wolfpack-arch0001" });
+    expect(closedEvents[0]!.data!.reason).toMatch(/archived/);
+    expect((await w.client.getThread(a.id)).closed).toBe(true);
+  });
+
   it("tells the memory extension once per approval (replays ignored), and a throwing hook doesn't stop the close", async () => {
     hub = createServer((req, res) => {
       if (!(req.url ?? "").startsWith("/v1/events")) { res.statusCode = 404; return void res.end(); }

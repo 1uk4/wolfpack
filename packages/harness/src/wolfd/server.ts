@@ -201,6 +201,7 @@ const MEMORY_KEEPALIVE_MS = 20_000;
 const MEMORY_STREAM_MAX_BUFFER = 1_000_000;
 
 const GRADUATED_MESSAGE = "This feature has graduated; its thread is read-only history. Start a new feature or use home.";
+const ARCHIVED_MESSAGE = "This feature was archived; its thread is read-only history. Start a new feature or use home.";
 /** The reason a thread the owner closed by hand carries (the console tells it from GRADUATED_MESSAGE by this text). */
 export const CLOSED_BY_OWNER = "Closed by you";
 
@@ -619,11 +620,11 @@ export class WolfServer {
   }
 
   /** Close the feature threads of these work items (a graduation happened). Returns the thread ids closed. */
-  closeFeatureThreads(workItemIds: string[]): string[] {
+  closeFeatureThreads(workItemIds: string[], reason = GRADUATED_MESSAGE): string[] {
     const closed: string[] = [];
     for (const t of this.threads.values()) {
       if (t.summary.kind === "feature" && t.summary.boundWorkItem && workItemIds.includes(t.summary.boundWorkItem)) {
-        const children = this.markClosed(t, GRADUATED_MESSAGE);
+        const children = this.markClosed(t, reason);
         closed.push(t.summary.id, ...children);
       }
     }
@@ -705,7 +706,8 @@ export class WolfServer {
       const title = rec.kind === "ok" ? rec.item.title ?? r.itemId : r.itemId;
       try { unfocusOnGraduation(this.opts.den, { id: r.itemId, title, archived: [r.itemId, ...archived] }); } catch (e) { this.opts.onError?.(e); }
     }
-    this.closeFeatureThreads([r.itemId, ...archived]);
+    // A direct archive (no request: the typed work.archived frame) says so; approved requests keep the graduation text.
+    this.closeFeatureThreads([r.itemId, ...archived], r.kind === "archive" && !r.requestId ? ARCHIVED_MESSAGE : GRADUATED_MESSAGE);
     if (r.kind !== "graduate") return;
     // The hub may replay the event on reconnect: tell memory once per item within the window.
     const now = Date.now();

@@ -58,10 +58,13 @@ export function watchApprovals(
           if (f.type === "work.graduated" && typeof f.data?.itemId === "string") {
             // Typed (F7-7): an approved graduate request and a direct graduation both end here. `request.decided` for graduate is skipped for that reason.
             ev = { itemId: f.data.itemId, kind: "graduate", status: "approved", ...(f.workspace ? { domain: f.workspace } : {}) };
+          } else if (f.type === "work.archived" && typeof f.data?.itemId === "string") {
+            // Typed (F6: archived is a flag): the item was archived, by an approved request or directly. No request id; the key dedupes it against `request.decided`.
+            ev = { itemId: f.data.itemId, kind: "archive", status: "approved", ...(f.workspace ? { domain: f.workspace } : {}) };
           } else if (f.type === "request.decided" && f.data?.decision === "approved" && typeof f.data.itemId === "string" && (f.data.kind === "archive" || f.data.kind === "reassign")) {
             ev = { requestId: String(f.data.requestId), itemId: f.data.itemId, kind: f.data.kind, status: "approved", ...(f.workspace ? { domain: f.workspace } : {}) };
           } else continue;
-          const key = ev.kind === "graduate" ? `graduate:${ev.itemId}` : `request:${ev.requestId ?? `${ev.kind}:${ev.itemId}`}`;
+          const key = ev.kind === "graduate" ? `graduate:${ev.itemId}` : ev.kind === "archive" && !ev.requestId ? `archive:${ev.itemId}` : `request:${ev.requestId ?? `${ev.kind}:${ev.itemId}`}`;
           if (handled.has(key)) continue;
           handled.add(key);
           if (handled.size > 500) handled.delete(handled.values().next().value as string);

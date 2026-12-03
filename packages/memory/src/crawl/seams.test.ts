@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emitCrawl } from "./emit.js";
+import { kbFor } from "../testing/kb.js";
 import { loadPublishedDigest } from "./run.js";
 import { planCrawl, readPlan } from "./plan.js";
 
@@ -36,7 +37,7 @@ describe("emitCrawl roots", () => {
     writeFileSync(join(runDir, "topics.json"), JSON.stringify([[topic, { title: "T", summary: "s", body: "body text", events: [] }]]));
     const ops = tmp("ops");
     const denLocal = join(tmp("den"), "kb");
-    const r = emitCrawl(runDir, { wolf: "w", sinkBase: tmp("emit-sink"), quiet: true, roots: { opsRoot: ops, kbBase: "", denLocal } });
+    const r = emitCrawl(runDir, { kb: kbFor({ opsRoot: ops, kbBase: "", denLocal }), wolf: "w", sinkBase: tmp("emit-sink"), quiet: true, roots: { opsRoot: ops, kbBase: "", denLocal } });
     expect(r.emitted).toBe(1);
     expect(r.dest).toBe(`${ops}/inbox/w`);
     expect(readdirSync(join(ops, "inbox", "w")).length).toBeGreaterThan(0);

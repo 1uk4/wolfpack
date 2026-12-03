@@ -1,7 +1,7 @@
 /**
- * The hub-side secret check on incoming contributions.
+ * The secret check on contributions: the hub applies it on arrival and the crawl release before submit.
  *
- * SEAM (work-wolfpack-VO2wX3I): today this reuses the work-item scanner with its stricter crawl credential-assignment rule (`scanSecretsForCrawl` from @wolfpack/memory; work-item redaction keeps the over-eager `scanSecrets`). The crawl hard-400 and the non-crawl warning both use the crawl rule; the shared secret-block
+ * SEAM (work-wolfpack-VO2wX3I): this uses the work-item scanner with its stricter crawl credential-assignment rule (`scanSecretsForCrawl`, "./secrets.ts", shared by the crawl release and the hub so the two cannot drift; work-item redaction keeps the over-eager `scanSecrets`). The crawl hard-400 and the non-crawl warning both use the crawl rule; the shared secret-block
  * module will replace `patternsIn` and nothing else here. Results are pattern NAMES and field paths, never matched text.
  *
  * Enforcement note: the hard refusal applies to contributions that SAY `origin: "crawl"` (sender-set), so it is an accident guard, not a security boundary.
@@ -11,7 +11,7 @@
  * the length, each window bounded), and a field past MAX_SCAN_CHARS is not scanned at all but reported as `unscanned (too long)`, which
  * a strict caller treats as a finding (fail closed).
  */
-import { scanSecretsForCrawl } from "@wolfpack/memory";
+import { scanSecretsForCrawl } from "./secrets.js";
 
 /** Window and overlap, chars. The overlap exceeds the longest minimal span any pattern needs, so a secret cut by a window edge is whole in the next. */
 export const SCAN_WINDOW = 2048;

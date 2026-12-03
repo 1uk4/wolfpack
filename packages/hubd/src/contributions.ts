@@ -10,11 +10,10 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, ren
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { ContributionBodySchema, SECRET_REFUSAL_REASON, describeContributionIssues, type Actor } from "@wolfpack/protocol";
-import { ContributionSchema, contentHash, isSafeSegment, type Contribution } from "@wolfpack/kb/shared";
+import { ContributionSchema, contentHash, isSafeSegment, safeToKeep, secretFindings, type Contribution } from "@wolfpack/kb/shared";
 import { contributionFileName, renderContribution } from "@wolfpack/kb/client";
 import { parseContribution } from "@wolfpack/kb/librarian";
 import { contributionsRoot } from "./layout.js";
-import { safeToKeep, secretFindings } from "./secret-check.js";
 
 /** Largest accepted request body. */
 export const MAX_BODY_BYTES = 8 * 1024 * 1024;

@@ -14,10 +14,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { wolvesRoot } from "@wolfpack/protocol/runtime-home";
-import { emitDelta } from "@wolfpack/kb/client";
-import type { Contribution, KbRoots } from "@wolfpack/kb/shared";
+import { secretFindings, type KbRoots } from "@wolfpack/kb/shared";
+import type { KbPort, SubmitInput, SubmitReceipt } from "../kb-port.js";
 import { CRAWL } from "@wolfpack/engine";
 import { readPlan } from "./plan.js";
+import { entryRef } from "./hub.js";
 import { discoverSources } from "./discover.js";
 import { resolveDates, isGitRepo } from "./dates.js";
 import {
@@ -30,6 +31,8 @@ import { createSink } from "./sink.js";
 import type { DatedFile } from "./schemas.js";
 
 export interface EmitCrawlOptions {
+  /** The one door to the KB (decision 0084): every contribution is filed through `kb.submit`; the machine outbox delivers it. */
+  kb: KbPort;
   /** Render to <sink>/inbox/ instead of the real KB_OPS inbox. */
   dryRun?: boolean;
   /**
@@ -79,15 +82,18 @@ export interface EmitCrawlResult {
   dir: string;
   /** Per-contribution detail, in plan order (history last). */
   contributions: EmitContribution[];
-  /** The contributions actually written (status "emit"), in order: what a hub release posts. */
-  delta: Contribution[];
-  /** Hub releases only: contributions the hub refused (400, e.g. a possible secret). NOT counted in `emitted`, NOT marked sent; they stay refused until the entry is edited or left out of the release. */
+  /** What the port filed (status "emit"), in order. */
+  delta: SubmitReceipt[];
+  /** Contributions refused before submit because they may hold a secret (the same scan the hub applies on arrival, decision 0084). NOT counted in `emitted`, NOT submitted; they stay refused until the entry is edited or left out of the release. */
   rejected?: { denTopicId: string; message: string }[];
 }
 
+/** What filing one contribution did: sent, left out as already sent, or refused (a possible secret). */
+type Filed = { kind: "filed"; receipt: SubmitReceipt } | { kind: "unchanged" } | { kind: "refused" };
+
 export function emitCrawl(
   runDir: string,
-  opts: EmitCrawlOptions = {}
+  opts: EmitCrawlOptions
 ): EmitCrawlResult {
   const wolf = opts.wolf ?? process.env.WOLF_NAME ?? "scribe";
   const plan = readPlan(join(runDir, "plan.yaml"));
@@ -132,7 +138,25 @@ export function emitCrawl(
   let emitted = 0;
   let skipped = 0;
   const contributions: EmitContribution[] = [];
-  const delta: Contribution[] = [];
+  const delta: SubmitReceipt[] = [];
+  const rejected: { denTopicId: string; message: string }[] = [];
+  /** File one contribution through the port. A real release scans for secrets first (a refused entry is never submitted and never recorded as sent). */
+  const file = (input: SubmitInput): Filed => {
+    // The scan runs on a dry run too, so the preview shows what a release would refuse.
+    const { roots: _r, update: _u, allowedDomains: _a, ...fields } = input;
+    const found = secretFindings(fields);
+    if (found.length) {
+      const list = found.map((f) => `${f.field} (${f.pattern})`).join(", ").slice(0, 300);
+      rejected.push({ denTopicId: input.denTopicId, message: `contribution rejected: possible secret in ${list}. Edit the entry or leave it out of the release.` });
+      console.error(`crawl: entry ${entryRef(input.denTopicId)} not submitted: possible secret in ${list}`);
+      return { kind: "refused" };
+    }
+    // A write error aborts the release as it always did (the port reports it through onSkip and never throws).
+    const receipt = opts.kb.submit(input, (why) => {
+      throw new Error(why);
+    });
+    return receipt ? { kind: "filed", receipt } : { kind: "unchanged" };
+  };
 
   for (const b of plan.batches) {
     const topic = topics.get(b.topic);
@@ -144,7 +168,7 @@ export function emitCrawl(
     const currency = b.currency ?? plan.currency;
     const body = `${topic.body}${renderDecisions(topic.events ?? [])}`;
 
-    const result = emitDelta({
+    const result = file({
       roots,
       wolf,
       denTopicId: `crawl-${plan.domain}-${b.topic}`,
@@ -170,8 +194,8 @@ export function emitCrawl(
       sourceCreated: temporal.sourceCreated,
       sourceUpdated: temporal.sourceUpdated,
       currency,
-      status: result ? "emit" : "skip",
-      contentHash: result?.contentHash,
+      status: result.kind === "filed" ? "emit" : "skip",
+      contentHash: result.kind === "filed" ? result.receipt.contentHash : undefined,
     });
     if (body.length > CRAWL.bodyTargetChars) {
       sink.log(
@@ -179,11 +203,11 @@ export function emitCrawl(
           `(cap ${CRAWL.bodyMaxChars}) — consider splitting this batch`
       );
     }
-    if (result) {
-      delta.push(result);
+    if (result.kind === "filed") {
+      delta.push(result.receipt);
       emitted++;
-      sink.log(`emit: ${b.topic} → ${result.denTopicId}`);
-    } else {
+      sink.log(`emit: ${b.topic} → ${result.receipt.denTopicId}`);
+    } else if (result.kind === "unchanged") {
       skipped++;
       sink.log(`emit: ${b.topic} unchanged — skipped`);
     }
@@ -195,7 +219,7 @@ export function emitCrawl(
       readFileSync(join(runDir, "history.json"), "utf-8")
     ) as JourneyResult;
     if (jr.journey && jr.journey.trim()) {
-      const result = emitDelta({
+      const result = file({
         roots,
         wolf,
         denTopicId: `crawl-${plan.domain}-history`,
@@ -221,14 +245,14 @@ export function emitCrawl(
         sourceCreated: jr.from,
         sourceUpdated: jr.to,
         currency: "archived",
-        status: result ? "emit" : "skip",
-        contentHash: result?.contentHash,
+        status: result.kind === "filed" ? "emit" : "skip",
+        contentHash: result.kind === "filed" ? result.receipt.contentHash : undefined,
       });
-      if (result) {
-        delta.push(result);
+      if (result.kind === "filed") {
+        delta.push(result.receipt);
         emitted++;
-        sink.log(`emit: history → ${result.denTopicId}`);
-      } else {
+        sink.log(`emit: history → ${result.receipt.denTopicId}`);
+      } else if (result.kind === "unchanged") {
         skipped++;
       }
     }
@@ -244,5 +268,5 @@ export function emitCrawl(
         `\nLog: ${sink.dir}`
     );
   }
-  return { emitted, skipped, dest, dir: sink.dir, contributions, delta };
+  return { emitted, skipped, dest, dir: sink.dir, contributions, delta, ...(rejected.length ? { rejected } : {}) };
 }

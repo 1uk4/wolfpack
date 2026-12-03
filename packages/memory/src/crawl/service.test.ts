@@ -6,7 +6,9 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { emitCrawlToHub } from "./hub.js";
+import { kbFor } from "../testing/kb.js";
+import { emitCrawl } from "./emit.js";
+import { hubTargetFromEnv } from "./hub.js";
 import { acquireLock } from "./lock.js";
 import { planCrawl, readPlan } from "./plan.js";
 import { readReleaseState } from "./runs.js";
@@ -65,7 +67,7 @@ const holdRunner = (opts: { sink?: boolean } = {}) => {
 };
 const ID = { host: "h1", boot: "b1" };
 const svcOf = (f: ReturnType<typeof fixture>, o: Partial<CrawlServiceOptions> = {}) =>
-  createCrawlService({ crawlHome: f.crawlHome, env: {}, runner: holdRunner().runner, identity: ID, heartbeatMs: 0, ...o });
+  createCrawlService({ crawlHome: f.crawlHome, env: {}, kb: kbFor(undefined, hubTargetFromEnv((o.env ?? {}) as Record<string, string | undefined>)), runner: holdRunner().runner, identity: ID, heartbeatMs: 0, ...o });
 const emitStub = (extra: Partial<CrawlRunner> = {}): CrawlRunner => ({
   run: holdRunner().runner.run,
   emit: () => ({ emitted: 2, skipped: 0, dest: "inbox", dir: "", contributions: [], delta: [] }) as never,
@@ -291,9 +293,19 @@ describe("cross-process reservation", () => {
 
 describe("release target + guards", () => {
   it("hub first, then KB_OPS, else none", () => {
-    expect(releaseTarget({ WOLFPACK_HUB_URL: "http://h", KB_OPS: "/ops" }).kind).toBe("hub");
+    expect(releaseTarget({ WOLFPACK_HUB_URL: "http://h", KB_OPS: "/ops" })).toMatchObject({ kind: "hub", opsRoot: "/ops" });
     expect(releaseTarget({ KB_OPS: "/ops" })).toEqual({ kind: "inbox", opsRoot: "/ops" });
     expect(releaseTarget({})).toEqual({ kind: "none" });
+  });
+
+  it("a hub URL without KB_OPS has no inbox lane: preview and release both refuse as no-target before anything is emitted", async () => {
+    const f = fixture();
+    writeFileSync(join(f.runDir, "history.json"), "{}");
+    let emits = 0;
+    const svc = svcOf(f, { runner: emitStub({ emit: () => (emits++, undefined as never) }), env: { WOLFPACK_HUB_URL: "http://hub", WOLFPACK_HUB_TOKEN: "t" } });
+    await expect(svc.previewRelease(f.runDir, { wolf: "w" })).rejects.toMatchObject({ code: "no-target", message: expect.stringMatching(/KB_OPS/) });
+    await expect(svc.release(f.runDir, { wolf: "w", confirmed: true })).rejects.toMatchObject({ code: "no-target" });
+    expect(emits).toBe(0);
   });
 
   it("a real release with neither hub nor KB_OPS is refused before anything is emitted; it also needs confirmed: true", async () => {
@@ -384,7 +396,7 @@ describe("release target + guards", () => {
     const f = fixture();
     const { runner, gates } = holdRunner();
     let emitted = 2;
-    const env = { WOLFPACK_HUB_URL: "https://u:p@hub.example", WOLFPACK_HUB_TOKEN: "tok-secret" };
+    const env = { WOLFPACK_HUB_URL: "https://u:p@hub.example", WOLFPACK_HUB_TOKEN: "tok-secret", KB_OPS: tmp("ops") };
     vi.stubGlobal("fetch", async () => Response.json({ domains: [{ name: "wolfpack" }] }));
     const svc = svcOf(f, { runner: { ...runner, emit: () => ({ emitted, skipped: 1, dest: "https://hub.example/v1/contributions", dir: f.runDir, contributions: [], delta: [] }) as never }, env });
     const { runDir } = await svc.startRun({ planPath: f.planPath, wolf: "w" });
@@ -392,7 +404,7 @@ describe("release target + guards", () => {
     await svc.idle();
     writeFileSync(join(runDir, "history.json"), "{}");
     const r1 = await svc.release(runDir, { wolf: "w", confirmed: true });
-    expect(r1).toMatchObject({ via: "hub", warnings: [] });
+    expect(r1).toMatchObject({ via: "hub" }); expect(r1.warnings.join(" ")).toMatch(/NOT yet at the hub/);
     emitted = 0;
     await svc.release(runDir, { wolf: "w", confirmed: true });
     const rec = readRunRecord(runDir)!;
@@ -421,10 +433,10 @@ describe("a release where the hub refuses every entry", () => {
     const f = fixture();
     writeFileSync(join(f.runDir, "history.json"), "{}");
     const refusedAll = emitStub({ emit: () => ({ emitted: 0, skipped: 0, dest: "http://hub/v1/contributions", dir: "", contributions: [], delta: [], rejected: [{ denTopicId: "crawl-wolfpack-secretish", message: "hub rejected the contribution (400): possible secret" }] }) as never });
-    const svc = svcOf(f, { runner: refusedAll, env: { WOLFPACK_HUB_URL: "http://hub" } });
+    const svc = svcOf(f, { runner: refusedAll, env: { WOLFPACK_HUB_URL: "http://hub", KB_OPS: tmp("ops") } });
     const r = await svc.release(f.runDir, { wolf: "w", confirmed: true });
     expect(r.emitted).toBe(0);
-    expect(r.warnings.join(" ")).toMatch(/NOT released: the hub refused entry [0-9a-f]{8}/);
+    expect(r.warnings.join(" ")).toMatch(/NOT released: entry [0-9a-f]{8} was refused/);
     expect(r.warnings.join(" ")).not.toContain("crawl-wolfpack-secretish");
     expect(existsSync(join(f.runDir, "emitted.json"))).toBe(false);
     const pv = await svc.previewRelease(f.runDir, { wolf: "w" }).catch(() => undefined);
@@ -450,7 +462,7 @@ describe("a release where the hub refuses every entry", () => {
     const refused = emitStub({
       emit: ((_d: string, o: { dryRun?: boolean }) => (o.dryRun ? { emitted: 1, skipped: 0, dest: "x", dir: "", contributions: items, delta: [] } : { emitted: 0, skipped: 0, dest: "x", dir: "", contributions: items, delta: [], rejected: [{ denTopicId: "crawl-wolfpack-live", message: "m" }] })) as never,
     });
-    const svc = svcOf(f, { runner: refused, env: { WOLFPACK_HUB_URL: "http://hub" } });
+    const svc = svcOf(f, { runner: refused, env: { WOLFPACK_HUB_URL: "http://hub", KB_OPS: tmp("ops") } });
     await svc.release(f.runDir, { wolf: "w", confirmed: true });
     expect(existsSync(join(f.runDir, "release-refused.json"))).toBe(true);
     expect((await svc.previewRelease(f.runDir, { wolf: "w" })).release.refused?.count).toBe(1);
@@ -465,7 +477,7 @@ describe("a release where the hub refuses every entry", () => {
     const f = fixture();
     writeFileSync(join(f.runDir, "history.json"), "{}");
     const partial = emitStub({ emit: () => ({ emitted: 1, skipped: 0, dest: "x", dir: "", contributions: [], delta: [], rejected: [{ denTopicId: "t1", message: "m" }] }) as never });
-    const svc = svcOf(f, { runner: partial, env: { WOLFPACK_HUB_URL: "http://hub" } });
+    const svc = svcOf(f, { runner: partial, env: { WOLFPACK_HUB_URL: "http://hub", KB_OPS: tmp("ops") } });
     await svc.release(f.runDir, { wolf: "w", confirmed: true });
     const em = JSON.parse(readFileSync(join(f.runDir, "emitted.json"), "utf-8"));
     expect(em).toMatchObject({ emitted: 1, refused: 1 });
@@ -474,34 +486,33 @@ describe("a release where the hub refuses every entry", () => {
   });
 });
 
-describe("hub release failures (real emitCrawlToHub)", () => {
-  it("partial failure (second post fails): the one already posted is recorded in the wolf's dedup, no run-level emitted.json, and the retry sends only the rest", async () => {
+describe("a real release through the port", () => {
+  it("a secret refuses that entry only; the others are filed and recorded, and the retry files just the entry that was left out", async () => {
     const f = fixture(3);
     finish(f);
+    const topics = JSON.parse(readFileSync(join(f.runDir, "topics.json"), "utf-8")) as [string, { body: string }][];
+    const leaked = `leaked sk-${"a".repeat(24)} key`;
+    const clean = topics[1]![1].body;
+    topics[1]![1].body = leaked;
+    writeFileSync(join(f.runDir, "topics.json"), JSON.stringify(topics));
+    const ops = tmp("ops");
     const den = join(tmp("den"), "kb");
-    mkdirSync(den, { recursive: true });
-    writeFileSync(join(den, "emitted.json"), '{"older":"sha256:1"}');
-    let call = 0;
-    const stored = new Set<string>();
-    const flaky = (async (_u: string, init: RequestInit) => {
-      const b = JSON.parse(String(init.body)) as { denTopicId: string };
-      if (++call === 2) return Response.json({ message: "try later Bearer tok-secret" }, { status: 409 });
-      const dup = stored.has(b.denTopicId);
-      stored.add(b.denTopicId);
-      return Response.json({ id: `${b.denTopicId}.md`, wolf: "w", duplicate: dup }, { status: dup ? 200 : 201 });
-    }) as unknown as typeof fetch;
-    const hub = { baseUrl: "https://hub.example", token: "tok-secret", fetch: flaky };
-    const svc = svcOf(f, { runner: { run: holdRunner().runner.run, emit: (d, o) => emitCrawlToHub(d, hub, o as never) }, env: { WOLFPACK_HUB_URL: "https://hub.example", WOLFPACK_HUB_TOKEN: "tok-secret" } });
-    const err = (await svc.release(f.runDir, { wolf: "w", confirmed: true, roots: { denLocal: den } }).catch((e: Error) => e)) as Error;
-    expect(err.message).toMatch(/409/);
-    expect(err.message).not.toContain("tok-secret");
-    expect(Object.keys(JSON.parse(readFileSync(join(den, "emitted.json"), "utf-8"))).length).toBe(1 + 1); // older + the one the hub took before the abort
-    expect(existsSync(join(f.runDir, "emitted.json"))).toBe(false); // the run is not "released"
-    const ok = await svc.release(f.runDir, { wolf: "w", confirmed: true, roots: { denLocal: den } });
-    expect(ok.emitted).toBe(2); // only what was not yet recorded
-    expect(Object.keys(JSON.parse(readFileSync(join(den, "emitted.json"), "utf-8"))).length).toBe(1 + 3); // older + all three
-    expect(existsSync(join(f.runDir, "emitted.json"))).toBe(true);
-    expect(stored.size).toBe(3);
+    const kb = kbFor({ kbBase: "", opsRoot: ops, denLocal: den });
+    const svc = svcOf(f, { kb, runner: { run: holdRunner().runner.run, emit: (d, o) => emitCrawl(d, o) }, env: { KB_OPS: ops } });
+    const first = await svc.release(f.runDir, { wolf: "w", confirmed: true, roots: { denLocal: den } });
+    expect(first.emitted).toBe(2);
+    expect(first.rejected).toHaveLength(1);
+    expect(first.warnings.join(" ")).toMatch(/NOT released: entry [0-9a-f]{8} was refused/);
+    expect(first.warnings.join(" ")).not.toContain("sk-aaaa");
+    expect(readdirSync(join(ops, "inbox", "w")).filter((n) => n.endsWith(".md"))).toHaveLength(2);
+    expect(Object.keys(JSON.parse(readFileSync(join(den, "emitted.json"), "utf-8")))).toHaveLength(2); // the refused entry is never recorded as sent
+    // the entry is edited; a retry files only what is not yet recorded
+    topics[1]![1].body = clean;
+    writeFileSync(join(f.runDir, "topics.json"), JSON.stringify(topics));
+    const second = await svc.release(f.runDir, { wolf: "w", confirmed: true, roots: { denLocal: den } });
+    expect(second.emitted).toBe(1);
+    expect(second.rejected).toBeUndefined();
+    expect(readdirSync(join(ops, "inbox", "w")).filter((n) => n.endsWith(".md"))).toHaveLength(3);
   });
 });
 
@@ -553,13 +564,13 @@ describe("hub seams, domains", () => {
     expect(() => svc.requireDomains()).not.toThrow();
   });
 
-  it("the receipts / check seams feature-detect: a hub without the routes yields undefined; with them the ids come back", async () => {
-    const { readHubReceipts, checkHubContributions } = await import("./hub.js");
-    const none = { baseUrl: "http://hub", fetch: jsonFetch({}) };
-    expect(await readHubReceipts(none)).toBeUndefined();
-    expect(await checkHubContributions(none, [{ denTopicId: "t" }])).toBeUndefined();
-    const some = { baseUrl: "http://hub", fetch: jsonFetch({ "/v1/contributions/receipts": { status: 200, body: { curated: ["crawl-wolfpack-docs"] } } }) };
-    expect([...(await readHubReceipts(some))!]).toEqual(["crawl-wolfpack-docs"]);
+  it("the receipts / check seams feature-detect through the port: a hub without the routes is unknown; with them the answer comes back", async () => {
+    const none = kbFor(undefined, { baseUrl: "http://hub", fetch: jsonFetch({}) });
+    expect(await none.receipts({ wolf: "w" })).toBeNull();
+    expect((await none.check({ wolf: "w", items: [{ denTopicId: "t" }] })).unchanged).toBeUndefined();
+    const some = kbFor(undefined, { baseUrl: "http://hub", fetch: jsonFetch({ "/v1/contributions/receipts": { status: 200, body: { curated: ["crawl-wolfpack-docs"] } }, "/v1/contributions/check": { status: 200, body: { unchanged: ["t"] } } }) });
+    expect(await some.receipts({ wolf: "w" })).toMatchObject({ receipts: [], curated: ["crawl-wolfpack-docs"], source: "hub" });
+    expect((await some.check({ wolf: "w", items: [{ denTopicId: "t", contentHash: "h" }] })).unchanged).toEqual(["t"]);
   });
 
   it("preview with an unreachable hub reports hubState unknown (and ok when the hub answers); the registry being down does not block the preview", async () => {
@@ -567,7 +578,7 @@ describe("hub seams, domains", () => {
     writeFileSync(join(f.runDir, "history.json"), "{}");
     const items = [{ kind: "topic", topic: "docs0", denTopicId: "crawl-wolfpack-docs0", title: "T", summary: "s", bodyChars: 5, currency: "current", status: "emit" }];
     const runner = emitStub({ emit: () => ({ emitted: 0, skipped: 0, dest: "x", dir: f.runDir, contributions: items, delta: [] }) as never });
-    const svc = svcOf(f, { runner, env: hubEnv });
+    const svc = svcOf(f, { runner, env: { ...hubEnv, KB_OPS: tmp("ops") } });
     vi.stubGlobal("fetch", jsonFetch({}));
     expect(await svc.previewRelease(f.runDir, { wolf: "w" })).toMatchObject({ hubState: "unknown", toEmit: 1 });
     vi.stubGlobal("fetch", jsonFetch({ "/v1/contributions/receipts": { status: 200, body: { curated: ["crawl-wolfpack-docs0"] } } }));

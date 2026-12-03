@@ -8,7 +8,7 @@ Status: accepted for the port; the helper-import part is a **deviation, not sett
 
 ## Decision
 
-- **Port types** live in memory: `packages/memory/src/kb-port.ts` (`KbPort`, `NearestQuery`, `NearestHit`, `LintInput`, `SubmitInput`, `SubmitReceipt`, `nearestHits`), exported from `@wolfpack/memory`. The port has exactly three methods; no helper goes through it.
+- **Port types** live in memory: `packages/memory/src/kb-port.ts` (`KbPort`, `NearestQuery`, `NearestHit`, `LintInput`, `SubmitInput`, `SubmitReceipt`, `nearestHits`), exported from `@wolfpack/memory`. The port started with three methods (`nearest`, `lint`, `submit`); `receipts` (F9b-4, decision 0082) and `check` (F9b-5, decision 0084) were added. No helper goes through it.
   - `nearest(q): Promise<NearestHit[]>`: a hint. `nearestHits` turns a throw into an empty list, so a failing or empty `nearest` never blocks a submit.
   - `lint(input): LintFinding[]`: the KB's contribution lint.
   - `submit(input, onSkip): SubmitReceipt | null`: wraps today's emit path (an inbox file the hub feeder delivers). `SubmitInput` is still the KB emit shape; F9b-3 types the body and F9b-5 moves the crawl client onto `submit`.
@@ -31,9 +31,9 @@ Status: accepted for the port; the helper-import part is a **deviation, not sett
 | `consolidate.ts` | `isSafeSegment` |
 | `schemas.ts` | `toTopicId` |
 | `observer/domain-context.ts` | `readDomainRegistry` |
-| `crawl/hub.ts` | `safeSegment` |
-| `crawl/emit.ts` | `emitDelta` (a KB service call; F9b-5 moves it onto `KbPort.submit`) |
-| `cli.ts` | `createKbPort` (composition root) |
+| `crawl/emit.ts` | `secretFindings` (the secret scan, added in F9b-5: a refused entry is never submitted; one function shared with hubd, which moved with it into `@wolfpack/kb/shared`) |
+| `index.ts`, `work/graduate.ts` | `scanSecrets`, `scanSecretsForCrawl`, `looksSecretForCrawl` (the same scan; memory re-exports them) |
+| `cli.ts`, `crawl/cli.ts` | `createKbPort` (composition roots of the two standalone CLIs) |
 | `work-memory.ts` | `isComplete`, `roleOfWorkKind`, `phaseOfWorkStage` |
 | `work-record.ts` | `isCompleteStage`, `roleOfWorkKind` |
 | `work/graduate.ts` | `isComplete`, `isReadyToGraduate`, `isGraduatable`, `roleOfWorkKind`, `deliveredBullets`, `mergeDelivered`, `parseKbNotes`, `resolveRetiredIds` |
@@ -47,7 +47,9 @@ Status: accepted for the port; the helper-import part is a **deviation, not sett
 | `work/selector.ts` | `isBindable`, `KB_WORKSPACE`, `phaseOfWorkStage`, `roleOfWorkKind`, `stageNameOfPhase` |
 | `work/rollup.ts` | `roleOfWorkKind`, `demoteHeadings` |
 
-Type-only imports (allowed until F9b-5 removes them): `kb-port.ts` (`EmitDeltaInput`, `LintFinding`), `orchestrator.ts`, `cli.ts`, `prompt-context.ts`, `crawl/emit.ts` (`KbRoots`, `Contribution`), `crawl/consolidate.ts` and `crawl/run.ts` (digest types), and `WorkItem`, `WorkEvent`, `WorkId`, `WolfId`, `WorkQuery`, `Phase`, `WorkspaceShape`, `DeliveredBullet` in `work-memory.ts`, `work/*.ts`.
+Type-only imports (allowed until F9b-6): `kb-port.ts` (`EmitDeltaInput`, `LintFinding`, `CheckQuery`, `CheckResult`), `orchestrator.ts`, `cli.ts`, `prompt-context.ts`, `crawl/emit.ts` (`KbRoots`, `Contribution`), `crawl/consolidate.ts` and `crawl/run.ts` (digest types), and `WorkItem`, `WorkEvent`, `WorkId`, `WolfId`, `WorkQuery`, `Phase`, `WorkspaceShape`, `DeliveredBullet` in `work-memory.ts`, `work/*.ts`.
+
+The scan rows are the F9b-5 addition to the list; F9b-6 removes them with the rest. What F9b-5 does pin, in `packages/memory/src/kb-boundary.test.ts`: memory imports no delivery symbol (`emitDelta`, `tryEmitDelta`, `readReceipts`, `checkContributions`, `renderContribution`, `contributionFileName`, `postContribution`), and builds a port only in the two CLI entry files.
 
 Because of this, `@wolfpack/kb` stays in memory's runtime `dependencies` for now; the lockfiles are unchanged.
 

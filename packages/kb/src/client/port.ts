@@ -4,13 +4,16 @@
  *
  *  nearest  hub search first (POST /v1/kb/search), the mirror's lexical search when the hub cannot be reached or none is set.
  *  lint     the KB's contribution lint.
- *  submit   today's emit path (tryEmitDelta: a contribution file in the wolf's inbox lane; the hub feeder delivers it).
+ *  submit   today's emit path (tryEmitDelta: a contribution file in the wolf's inbox lane; workerd's feed queues it in the machine outbox).
+ *  receipts what the KB decided, per contribution.
+ *  check    which topics the hub already holds with the same hash (a dry-run review hint).
  */
 import type { KbRoots, LintFinding } from "../shared/index.js";
 import { lintKnowledge } from "../shared/index.js";
 import { tryEmitDelta, type EmitDeltaInput } from "./emitDelta.js";
 import { kbSearch, type KbHubTarget } from "./search.js";
 import { readReceipts, type ReceiptsQuery, type ReceiptsResult } from "./receipts.js";
+import { checkContributions, type CheckQuery, type CheckResult } from "./check.js";
 
 export interface KbPortOptions {
   roots: KbRoots;
@@ -23,6 +26,7 @@ export function createKbPort(opts: KbPortOptions): {
   lint(input: { title?: string; summary?: string; body: string; workIds?: "none" | "history" }): LintFinding[];
   submit(input: EmitDeltaInput, onSkip: (reason: string) => void): { denTopicId: string; contentHash: string; domainHint: string } | null;
   receipts(q: ReceiptsQuery): Promise<ReceiptsResult | null>;
+  check(q: CheckQuery): Promise<CheckResult>;
 } {
   return {
     async nearest(q) {
@@ -32,5 +36,6 @@ export function createKbPort(opts: KbPortOptions): {
     lint: (input) => lintKnowledge(input),
     submit: (input, onSkip) => tryEmitDelta(input, onSkip),
     receipts: (q) => readReceipts(opts.roots, opts.hub, q),
+    check: (q) => checkContributions(opts.hub, q),
   };
 }

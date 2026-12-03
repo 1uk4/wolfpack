@@ -1,8 +1,9 @@
-/** A crawl released through the crawl service against a real hubd: hub-first target, the contribution lands in the hub's lane, run.json records it, a retry is idempotent. */
+/** A crawl released through the crawl service with a real hubd configured: the release is filed in the wolf's inbox lane through the port (the machine outbox delivers it, so the hub is not posted to here); the preview reads the hub's check and receipts routes; a retry is idempotent. */
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createKbPort } from "@wolfpack/kb/client";
 import { createCrawlService, planCrawl, readPlan, readRunRecord, defaultEmit, runCrawl } from "@wolfpack/memory";
 import { createHubServer, type HubServer } from "./server.js";
 import { wolfCast } from "./testing/tokens.js";
@@ -23,8 +24,8 @@ afterAll(async () => {
   for (const d of [dataDir, ...extra]) rmSync(d, { recursive: true, force: true });
 });
 
-describe("crawl service release against a real hubd", () => {
-  it("releases to the hub when WOLFPACK_HUB_URL is set; a second release re-sends nothing new; no inbox is written", async () => {
+describe("crawl service release with a real hubd configured", () => {
+  it("previews against the hub's check route, files the release in the inbox lane without posting to the hub, and a second release re-sends nothing", async () => {
     const src = tmp("src");
     writeFileSync(join(src, "a.md"), "# A\nalpha\n");
     const crawlHome = tmp("home");
@@ -34,46 +35,30 @@ describe("crawl service release against a real hubd", () => {
     writeFileSync(join(runDir, "topics.json"), JSON.stringify([[plan.batches[0].topic, { title: "T", summary: "s", body: "body text", events: [] }]]));
     writeFileSync(join(runDir, "history.json"), JSON.stringify({ title: "H", summary: "s", body: "history body", events: [] }));
 
-    const env = { WOLFPACK_HUB_URL: hub.url, WOLFPACK_HUB_TOKEN: token };
-    const svc = createCrawlService({ crawlHome, env, runner: { run: runCrawl as never, emit: defaultEmit(env) } });
+    const ops = tmp("ops");
+    const env = { WOLFPACK_HUB_URL: hub.url, WOLFPACK_HUB_TOKEN: token, KB_OPS: ops };
+    const kb = createKbPort({ roots: { kbBase: "", opsRoot: ops, denLocal: "" }, hub: { baseUrl: hub.url, token } });
+    const svc = createCrawlService({ crawlHome, env, kb, runner: { run: runCrawl as never, emit: defaultEmit() } });
     expect(svc.releaseTarget().kind).toBe("hub");
     const roots = { denLocal: join(tmp("den"), "kb") };
 
     const pv = await svc.previewRelease(runDir, { wolf: "crawler", roots });
     expect(pv.target.kind).toBe("hub");
     expect(pv.toEmit).toBeGreaterThan(0);
-    expect(existsSync(contributionsDir(dataDir, "crawler"))).toBe(false); // a preview posts nothing
     // the hub answers the check route: nothing is held yet, so nothing is unchanged (an answer, not "unknown")
     expect(pv.hubUnchanged).toEqual(new Set());
     expect(pv.hubState).toBe("ok");
 
     const r = await svc.release(runDir, { wolf: "crawler", roots, confirmed: true });
-    expect(r.via).toBe("hub");
-    expect(r.dest).toBe(`${hub.url}/v1/contributions`);
-    const landed = readdirSync(contributionsDir(dataDir, "crawler")).filter((f) => f.endsWith(".md"));
-    expect(landed).toHaveLength(r.emitted);
-    expect(readFileSync(join(contributionsDir(dataDir, "crawler"), landed[0]), "utf-8")).toContain("from: crawler");
+    const filed = readdirSync(join(ops, "inbox", "crawler")).filter((f) => f.endsWith(".md"));
+    expect(filed).toHaveLength(r.emitted);
+    expect(readFileSync(join(ops, "inbox", "crawler", filed[0]), "utf-8")).toContain("from: crawler");
+    expect(existsSync(contributionsDir(dataDir, "crawler"))).toBe(false); // no direct POST: delivery is the outbox's job
     expect(readRunRecord(runDir)).toBeUndefined(); // released without a run in this process: no record to amend
-    expect(JSON.parse(readFileSync(join(runDir, "emitted.json"), "utf-8"))).toMatchObject({ via: "hub", emitted: r.emitted });
+    expect(JSON.parse(readFileSync(join(runDir, "emitted.json"), "utf-8"))).toMatchObject({ emitted: r.emitted });
 
     const again = await svc.release(runDir, { wolf: "crawler", roots, confirmed: true });
     expect(again.emitted).toBe(0);
-    expect(readdirSync(contributionsDir(dataDir, "crawler")).filter((f) => f.endsWith(".md"))).toHaveLength(landed.length);
-  });
-
-  it("a wrong token fails the release loudly and leaves nothing marked as sent", async () => {
-    const src = tmp("src2");
-    writeFileSync(join(src, "b.md"), "# B\nbeta\n");
-    const crawlHome = tmp("home2");
-    const { sink } = planCrawl({ source: src, domain: "wolfpack", strategy: "by-folder", sinkBase: crawlHome });
-    const plan = readPlan(join(sink.dir, "plan.yaml"));
-    writeFileSync(join(sink.dir, "topics.json"), JSON.stringify([[plan.batches[0].topic, { title: "T", summary: "s", body: "body", events: [] }]]));
-    writeFileSync(join(sink.dir, "history.json"), JSON.stringify({ title: "H", summary: "s", body: "h", events: [] }));
-    const env = { WOLFPACK_HUB_URL: hub.url, WOLFPACK_HUB_TOKEN: "not-a-token" };
-    const svc = createCrawlService({ crawlHome, env, runner: { run: runCrawl as never, emit: defaultEmit(env) } });
-    const err = await svc.release(sink.dir, { wolf: "crawler", confirmed: true, roots: { denLocal: join(tmp("den2"), "kb") } }).catch((e: Error) => e);
-    expect(err).toBeInstanceOf(Error);
-    expect((err as Error).message).not.toContain("not-a-token");
-    expect(() => readFileSync(join(sink.dir, "emitted.json"))).toThrow();
+    expect(readdirSync(join(ops, "inbox", "crawler")).filter((f) => f.endsWith(".md"))).toHaveLength(filed.length);
   });
 });

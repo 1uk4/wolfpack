@@ -41,7 +41,7 @@ export async function readReceipts(roots: KbRoots | undefined, hub: KbHubTarget 
     const parsed = ReadShape.safeParse(await res.json().catch(() => undefined));
     if (!parsed.success) return null;
     const { receipts, next, curated } = parsed.data;
-    return receipts ? { receipts, ...(next ? { next } : {}), source: "hub" } : { receipts: [], source: "hub", curated };
+    return { receipts: receipts ?? [], ...(next ? { next } : {}), source: "hub", ...(curated ? { curated } : {}) };
   } catch {
     return null;
   }

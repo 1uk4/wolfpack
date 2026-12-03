@@ -10,7 +10,7 @@ import type { Engine } from "@wolfpack/engine";
 import type { WorkItem } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { confirmGraduation, deliveredFor, FEATURE_ENTRY_CAP, isStanding, previewGraduation, renderFeatureEntry, type DirectGraduationClient } from "./graduate.js";
-import { scanSecrets } from "./secrets.js";
+import { scanSecrets } from "@wolfpack/kb/shared";
 import { kbFor } from "../testing/kb.js";
 
 let n = 0;

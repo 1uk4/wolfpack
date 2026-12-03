@@ -39,7 +39,7 @@ import { extractRecord, recordLines as recordLinesOf, withoutRecord } from "../w
 import { numberRecordLines, stripSources } from "../record-sources.js";
 import { staleBuildWarning } from "./build-stamp.js";
 import { hasRollupZone, outcomesText, stripRollupMarkers, totalsText, totalsValues, withoutRollup } from "./rollup.js";
-import { scanSecrets } from "./secrets.js";
+import { scanSecrets } from "@wolfpack/kb/shared";
 import { capSummary } from "@wolfpack/protocol";
 
 /** Roles, not kind names: a workspace that renames its kinds graduates the same way. */

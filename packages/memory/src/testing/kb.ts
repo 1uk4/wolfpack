@@ -24,6 +24,7 @@ export function memoryKb(opts: { nearest?: NearestHit[] | (() => Promise<Nearest
     nearest: async () => (typeof opts.nearest === "function" ? opts.nearest() : (opts.nearest ?? [])),
     lint: (input) => lintKnowledge(input),
     receipts: async () => ({ receipts: [], source: "local" }),
+    check: async () => ({}),
     submit: (input) => {
       submitted.push(input);
       return { denTopicId: input.denTopicId, contentHash: "0".repeat(12), domainHint: input.domainHint };

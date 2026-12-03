@@ -19,4 +19,6 @@ export * from "./retired.js";
 export * from "./last-sweep.js";
 export * from "./mirror-guard.js";
 export * from "./receipts.js";
+export * from "./secrets.js";
+export * from "./secret-scan.js";
 export * from "./section-edit.js";

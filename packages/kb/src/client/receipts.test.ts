@@ -15,7 +15,7 @@ describe("readReceipts", () => {
     const seen: string[] = [];
     const receipt = { id: "alpha-aaaaaaaaaa", denTopicId: "alpha", hashTag: "aaaaaaaaaa", workspace: "demo", decision: "merge", targetId: "kb-demo-a1b2c3d" };
     const r = await readReceipts(undefined, hubWith(() => Response.json({ curated: ["alpha"], receipts: [receipt], next: "alpha-aaaaaaaaaa" }), seen), { wolf: "ranger", limit: 1 });
-    expect(r).toEqual({ receipts: [receipt], next: "alpha-aaaaaaaaaa", source: "hub" });
+    expect(r).toEqual({ receipts: [receipt], next: "alpha-aaaaaaaaaa", source: "hub", curated: ["alpha"] }); // the first page keeps the old curated list (the crawl preview reads it)
     expect(seen).toEqual(["http://hub.invalid/v1/contributions/receipts?wolf=ranger&limit=1"]);
   });
 

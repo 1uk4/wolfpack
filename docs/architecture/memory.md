@@ -56,11 +56,18 @@ The promote pass runs once per UTC day, only after an auto-consolidate (threshol
 | Consolidate, promote | `client.memory.consolidate`, `client.memory.promote` |
 | Prompt templates | the existing prompt ops (`PUT /v1/wolves/:name/prompts`) |
 
-The console's memory handlers (`apps/console/src/server/kb/memory-api.ts`) already go through the client, and nothing in the console, CLI or harness reads settings or the plan over raw HTTP, so F9a-7 moved no caller. Direct HTTP callers that stay: the crawl client (`packages/memory/src/crawl/hub.ts`, F9b), filing, den and graduation (F9c, F9d), and the `/work` reads in `memory-read.ts` and `work-record.ts` (F7, F5).
+The console's memory handlers (`apps/console/src/server/kb/memory-api.ts`) already go through the client, and nothing in the console, CLI or harness reads settings or the plan over raw HTTP, so F9a-7 moved no caller. The crawl client moved onto `KbPort` in F9b-5. Direct callers that stay: filing, den and graduation (F9c, F9d), and the `/work` reads in `memory-read.ts` and `work-record.ts` (F7, F5).
 
 ## `KbPort` and the contribution contract
 
-Not yet built; F9b (`work-wolfpack-vi9JhSr`). The design is [08. Memory §2 and §7](../design/restructure/08-memory.md), the KB side of the boundary is [09. Knowledge](../design/restructure/09-knowledge.md), and the checks against code are in [verify/08.md](../design/restructure/verify/08.md). F9b gives `@wolfpack/memory` an injected `KbPort { nearest, lint, submit }` in place of its direct KB imports, a typed contribution body with `diff` as a named field, receipts per workspace, and moves the crawl client and graduation onto `KbPort.submit`. Until then distill imports from the KB package and the crawl client calls `/v1/contributions` directly. F9b's deviations are recorded as decisions 0080 to 0084.
+Built in F9b (`work-wolfpack-vi9JhSr`). The design is [08. Memory §2 and §7](../design/restructure/08-memory.md), the KB side of the boundary is [09. Knowledge](../design/restructure/09-knowledge.md), and the checks against code are in [verify/08.md](../design/restructure/verify/08.md).
+
+- **The port.** `@wolfpack/memory` takes an injected `KbPort { nearest, lint, submit, receipts, check }` (types in `packages/memory/src/kb-port.ts`; the KB-backed build is `createKbPort` in `@wolfpack/kb/client`, and the harness's `kbPortFor` is the host adapter; `packages/memory/src/testing/kb.ts` has an in-memory one). `submit` files a typed contribution into the wolf's inbox lane; `receipts` and `check` are reads (decisions 0080, 0082, 0084).
+- **The contract.** One strict typed body, `ContributionInputSchema` in `@wolfpack/protocol`, with `diff` as a named field and the outbox item typed by its partial form (decision 0081). The hub still decides completeness.
+- **Receipts.** One typed receipt per contribution: `workspace`, `decision` (`create`, `merge`, `reject`, `parked`), and the target or reason. `GET /v1/contributions/receipts` pages them; the old `curated` list rides the first page. A reject or parked receipt never retires a topic (decisions 0082 and 0083).
+- **Who files.** Distill, graduation, the promote pass and the crawl all file through `KbPort.submit`. The crawl scans each entry for secrets first, so a refused entry shows in the release result and is never submitted. Delivery is the machine outbox, plus the wolfd feeder for a wolf with no workerd; those two are the only senders to `/v1/contributions` (decision 0084), and `packages/memory/src/kb-boundary.test.ts` fails on a third.
+- **A release is queued, not sent.** A crawl release (and the dry-run preview) needs an inbox lane: with `WOLFPACK_HUB_URL` set but no `KB_OPS` it is refused before the user confirms. A released entry is queued in `<KB_OPS>/inbox/<wolf>`; it reaches the hub only when this machine's feeder runs (a wolf with `WOLFPACK_HUB_KB=1`, or workerd with `WORKERD_FEED=1`, which is off by default for link-only workerd). The release warns `NOT yet at the hub` and the release record carries `queued: true`; `via: "hub"` names the route, not a delivery.
+- **Open deviation.** Memory still imports about 30 pure helpers (and the secret scan) from `@wolfpack/kb` at runtime, so "no runtime KB import" is not met yet; F9b-6 (`work-wolfpack-5m3Iw1E`) removes them (decision 0080). Docs 08 §3, §9 and §11 to §12 are later features.
 
 ## Waiting on other features
 
@@ -71,14 +78,14 @@ Not yet built; F9b (`work-wolfpack-vi9JhSr`). The design is [08. Memory §2 and 
 | Doc 08 section | State |
 |---|---|
 | 1. Today (observe, consolidate, work record, promote, distill, graduation) | Exists; daily pass pinned (above). |
-| 2. The library and `KbPort` | Not built; F9b (stub above). |
+| 2. The library and `KbPort` | Built (F9b); the helper imports remain until F9b-6. |
 | 3. Data model and filing | Not built; F9c. |
 | 4. Machine and hub | Settings and plan answer `machine_offline`; the rest is later. |
 | 5. Settings, plan preview, index lines | Built (above). |
 | 6. Prompts as editable templates | Built; reset is `DELETE /v1/wolves/:name/prompts/:id` (SDK `wolves.resetPrompt`). Thread end: F13. |
-| 7. Memory and KB contract | Not built; F9b (stub above). |
+| 7. Memory and KB contract | Built (F9b): typed body, receipts per workspace, port reads. |
 | 8. The work-topic rule | Exists; the `work:` refusal is unchanged. |
-| 9. Curator merge findings | Not built; F9b (stub above) and later. |
+| 9. Curator merge findings | Receipts carry the decision and reason (F9b-4); the rest is later. |
 | 10. The topic index | Built as index lines (above). |
 | 11. Record tidy at graduation | Not built; F9d. |
 | 12. Graduation flow and offline behaviour | Not built; F9c and F9d. |

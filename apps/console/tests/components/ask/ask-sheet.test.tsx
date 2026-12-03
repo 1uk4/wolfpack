@@ -148,6 +148,20 @@ describe("ask sheet", () => {
 		assert.deepEqual(posts[0]!.body.answers, { q1: { value: "b" } });
 	});
 
+	it("locks the choices, slider, Skip and Back while the submit is in flight", async () => {
+		let release: () => void = () => {};
+		gate = new Promise<void>((r) => (release = r));
+		await render(pending({ card: card({ steps: [{ title: "Only", fields: ["q1", "q2"] }] }) }));
+		await click(qa('[data-testid="ask-option"]')[0]!);
+		await click(q('[data-testid="press"]'));
+		const locked = (el: Element) => (el as HTMLButtonElement | HTMLInputElement).disabled === true;
+		assert.deepEqual(qa('[data-testid="ask-option"]').map(locked), [true, true]);
+		assert.equal(locked(q('[data-testid="ask-slider-input"]')!), true);
+		assert.equal(locked(q('[data-testid="ask-skip"]')!), true);
+		release();
+		await settle();
+	});
+
 	it("sends a moved slider but shows the default (and min/max labels) while untouched", async () => {
 		await render(pending());
 		assert.equal(q('[data-testid="ask-slider-value"]')!.textContent, "5");

@@ -126,6 +126,25 @@ describe("consolidation sends changed topics in full and the rest as index lines
     expect((await readPool(den)).length).toBe(0);
   });
 
+  it("one session's marker never hides topics from another session or from legacy mode", async () => {
+    topic("alpha", "About alpha", "alpha body text");
+    pool(6);
+    await run(scripted([[]]).engine); // durable session: marker written
+    const other = { memoryRoot: join(den, ".memory", "sessions"), sessionId: "other" };
+    writeTopic(join(other.memoryRoot, other.sessionId), { id: "omega", title: "OMEGA", summary: "About omega", updated: "2026-10-01 10:00", body: "omega body text" });
+    pool(6);
+    const s = scripted([[]]);
+    await consolidatePool({ wolfDen: den, wolfName: "w1", engine: s.engine, skipClaims: true, workLog: "fold", sessionTopics: other });
+    expect(s.prompts[0]).toContain("omega body text");
+    expect(s.prompts[0]).not.toContain("UNCHANGED TOPICS");
+    // the other session's run did not disturb the durable session's marker
+    pool(6);
+    const d = scripted([[]]);
+    await run(d.engine);
+    expect(d.prompts[0]).not.toContain("alpha body text");
+    expect(d.prompts[0]).toContain("- alpha — ALPHA: About alpha");
+  });
+
   it("a split part aimed at an index-only topic never overwrites its body", async () => {
     topic("alpha", "About alpha", "alpha original body");
     pool(6);

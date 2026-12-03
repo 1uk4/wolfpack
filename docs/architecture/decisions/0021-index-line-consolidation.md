@@ -17,10 +17,14 @@ tests (pi parity); it now uses the shared renderer with every topic in full.
 
 - **One renderer.** `renderExistingSection(topics, changed, emptyText)` in `@wolfpack/memory` is the only place the section is built.
   `changed === null` renders every topic in full, byte-identical to the old prompt.
-- **Marker.** `<den>/memory/consolidate-state.json` is `{at, hashes: {<topic id>: sha256}}`, written atomically only after a consolidation
-  succeeded, from the topic state after the run (our own writes included). The hash covers every parsed field of the topic (frontmatter and
-  body). A topic is *changed* when it is not in the marker or its hash differs.
-- **No marker (first run, unreadable file) means every topic in full**, today's prompt. A failed run writes nothing, so the old marker stays.
+- **Marker.** `<den>/memory/consolidate-state.json` is `{scopes: {<scope>: {at, hashes: {<topic id>: sha256}}}}`, written atomically only
+  after a consolidation succeeded (on the legacy path, after the pool was settled), from the topic state after the run (our own writes
+  included). The scope is `den` for the legacy pool to den path and `session:<sessionId>` for a session's topics, so one session's run never
+  hides topics from another session or from the legacy path. A write replaces only its own scope. The hash covers every parsed field of the
+  topic (frontmatter and body), keys sorted at every depth. A topic is *changed* when it is not in its scope's marker or its hash differs.
+- **No marker for the scope (first run, unreadable file, old file shape) means every topic in full**, today's prompt. A failed run writes nothing, so the old marker stays.
+- **Observations behind a dropped write stay in the pool.** In session mode a run that dropped a write as blind keeps its den-bound
+  observations in the pool for the next run (there is no per-observation mapping there); the legacy path keeps them through its `[oN]` sources.
 - **Index line:** `- <id> — <title>: <summary>`, sorted by id. A topic without a summary uses its first non-empty body line cut to 160
   characters, else `(no summary)`. The index block opens with a header saying these topics exist, are unchanged, have their bodies omitted,
   must not be duplicated, and that a merge into one is re-sent in full.

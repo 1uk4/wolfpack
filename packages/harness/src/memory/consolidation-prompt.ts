@@ -38,6 +38,9 @@ export interface BuiltConsolidationPrompt {
   tokens: { system: number; prompt: number; index: number; total: number };
 }
 
+/** The marker scope of a consolidation: the session's topics, or the den's for the legacy path. */
+export const markerScope = (loc?: SessionTopicsLocation): string => (loc ? `session:${loc.sessionId}` : "den");
+
 const tokensOf = (s: string): number => Math.ceil(s.length / 4);
 
 const DOMAIN_RULE = (domainCtx: string): string =>
@@ -52,7 +55,7 @@ export function buildConsolidationPrompt(input: BuildConsolidationPromptInput): 
   const templates = resolveMemoryTemplates(input.wolfHome);
   const root = sessionTopics ? join(sessionTopics.memoryRoot, sessionTopics.sessionId) : undefined;
   const topics = root ? readTopics(root) : readDenTopics(wolfDen);
-  const changed = changedSince(readConsolidateState(wolfDen), topics);
+  const changed = changedSince(readConsolidateState(wolfDen, markerScope(sessionTopics)), topics);
   if (changed) for (const id of input.forceFull ?? []) changed.add(id);
 
   let system: string;

@@ -68,7 +68,7 @@ import {
   type ArchiveOutcome,
 } from "@wolfpack/memory";
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
-import { buildConsolidationPrompt, type BuiltConsolidationPrompt } from "./consolidation-prompt.js";
+import { buildConsolidationPrompt, markerScope, type BuiltConsolidationPrompt } from "./consolidation-prompt.js";
 
 const callOnce = (engine: Engine, built: BuiltConsolidationPrompt) =>
   engine.call("consolidate", ConsolidationResultSchema, { system: built.system, prompt: built.prompt });
@@ -707,10 +707,10 @@ async function consolidatePoolInner(
 
   // Regenerate den index
   renderDenIndex(wolfDen);
-  await writeConsolidateState(wolfDen, readDenTopics(wolfDen));
-
   // Archive processed observations (move to .memory/archive/)
   await settlePool(wolfDen, [...handled, ...denOutcomes()], onProgress, config.poolLock);
+  // The marker comes last: if settling the pool failed, the run did not finish and the old marker stays.
+  await writeConsolidateState(wolfDen, readDenTopics(wolfDen), markerScope());
 
   onProgress?.(`Done: ${created} created, ${merged} updated, ${skipped} skipped, ${held} held back, ${trivialSkipped} trivial, ${claimsSubmitted} emitted to KB`);
 
@@ -868,7 +868,7 @@ async function consolidateToSessionTopics(
   const capped = enforceByteCap({ den: config.wolfDen, root });
   if (capped.retired.length || capped.evicted.length) onProgress?.(`  180 KB cap: ${capped.retired.length} retired, ${capped.evicted.length} moved to evicted/`);
   renderIndex(root);
-  await writeConsolidateState(config.wolfDen, readTopics(root));
+  await writeConsolidateState(config.wolfDen, readTopics(root), markerScope(config.sessionTopics));
   onProgress?.(`Done: ${created} session topic(s) created, ${merged} updated, ${skipped} skipped`);
   return { created, merged, skipped, blindDropped: result.blindDropped.length };
 }

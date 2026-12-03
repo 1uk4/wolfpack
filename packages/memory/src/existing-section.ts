@@ -47,41 +47,73 @@ export function renderExistingSection(topics: readonly SectionTopic[], changed: 
   return { text, full: fullTopics.map((t) => t.id), index: indexTopics.map((t) => t.id) };
 }
 
+/** One scope's marker: the topic hashes after its last successful run. */
 export interface ConsolidateState {
   at: string;
   hashes: Record<string, string>;
+}
+
+/** The marker file: one ConsolidateState per scope ("den" for the legacy pool to den path, "session:<id>" for a session's topics). */
+interface ConsolidateFile {
+  scopes: Record<string, ConsolidateState>;
 }
 
 export function consolidateStatePath(den: string): string {
   return join(den, "memory", "consolidate-state.json");
 }
 
-/** sha256 over every field of the topic (frontmatter and body), keys sorted. */
-export function topicHash(topic: object): string {
-  const entries = Object.entries(topic).filter(([k, v]) => k !== "filename" && v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1));
-  return createHash("sha256").update(JSON.stringify(entries)).digest("hex");
+/** JSON with object keys sorted at every depth, so equal topics always hash equal. */
+function stableJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(",")}]`;
+  if (v && typeof v === "object") {
+    const parts = Object.entries(v as Record<string, unknown>)
+      .filter(([, x]) => x !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([k, x]) => `${JSON.stringify(k)}:${stableJson(x)}`);
+    return `{${parts.join(",")}}`;
+  }
+  return JSON.stringify(v) ?? "null";
 }
 
-/** The marker of the last successful consolidation, or null (missing or unreadable: every topic goes in full). */
-export function readConsolidateState(den: string): ConsolidateState | null {
+/** sha256 over every field of the topic (frontmatter and body), keys sorted at every depth. */
+export function topicHash(topic: object): string {
+  const { filename: _filename, ...rest } = topic as Record<string, unknown>;
+  return createHash("sha256").update(stableJson(rest)).digest("hex");
+}
+
+function readFileState(den: string): ConsolidateFile | null {
   const file = consolidateStatePath(den);
   if (!existsSync(file)) return null;
   try {
-    const raw = JSON.parse(readFileSync(file, "utf8")) as ConsolidateState;
-    if (raw && typeof raw.at === "string" && raw.hashes && typeof raw.hashes === "object") return raw;
+    const raw = JSON.parse(readFileSync(file, "utf8")) as ConsolidateFile;
+    if (raw && raw.scopes && typeof raw.scopes === "object") return raw;
   } catch {
     /* unreadable marker = no marker */
   }
   return null;
 }
 
-/** Write the marker, atomically, from the topic state after a successful run. */
-export async function writeConsolidateState(den: string, topics: readonly (SectionTopic & object)[], now: Date = new Date()): Promise<void> {
+/**
+ * The marker of one scope's last successful consolidation, or null (missing, unreadable, or never run in this
+ * scope: every topic goes in full). Without a scope: the most recent marker of any scope, for "is there one" checks.
+ */
+export function readConsolidateState(den: string, scope?: string): ConsolidateState | null {
+  const file = readFileState(den);
+  if (!file) return null;
+  if (scope !== undefined) {
+    const st = file.scopes[scope];
+    return st && typeof st.at === "string" && st.hashes && typeof st.hashes === "object" ? st : null;
+  }
+  return Object.values(file.scopes).sort((a, b) => (a.at < b.at ? 1 : -1))[0] ?? null;
+}
+
+/** Write one scope's marker, atomically, from the topic state after a successful run. Other scopes' markers stay. */
+export async function writeConsolidateState(den: string, topics: readonly (SectionTopic & object)[], scope = "den", now: Date = new Date()): Promise<void> {
   await mkdir(join(den, "memory"), { recursive: true });
   const hashes: Record<string, string> = {};
   for (const t of topics) hashes[t.id] = topicHash(t);
-  const state: ConsolidateState = { at: now.toISOString(), hashes };
-  await writeFileAtomic(consolidateStatePath(den), `${JSON.stringify(state, null, 2)}\n`);
+  const file: ConsolidateFile = { scopes: { ...(readFileState(den)?.scopes ?? {}), [scope]: { at: now.toISOString(), hashes } } };
+  await writeFileAtomic(consolidateStatePath(den), `${JSON.stringify(file, null, 2)}\n`);
 }
 
 /** Ids that changed since the marker: not in it, or a different hash. `null` when there is no marker (send everything). */
@@ -89,3 +121,4 @@ export function changedSince(state: ConsolidateState | null, topics: readonly (S
   if (!state) return null;
   return new Set(topics.filter((t) => state.hashes[t.id] !== topicHash(t)).map((t) => t.id));
 }
+

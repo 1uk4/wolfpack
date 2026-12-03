@@ -80,6 +80,7 @@ async function fakeWorkerd(token: string) {
 		bearers.push(req.headers.authorization ?? "");
 		if (req.url === "/direct/v1/wolves") return json(res, 200, { wolves: [{ id: "w-alpha", name: "alpha", host: "mac", status: "online" }] });
 		if (req.url === "/direct/v1/threads?wolf=alpha") return json(res, 200, { threads: [{ id: "alpha/home", wolf: "alpha", kind: "home", title: "Home (local)" }] });
+		if (req.method === "PATCH" && req.url === "/direct/v1/threads/alpha%2Fhome") return json(res, 200, { id: "alpha/home", wolf: "alpha", kind: "home", title: "Home (local)", closed: true });
 		if (req.url === `/direct/v1${STREAM}`) {
 			res.writeHead(200, { "Content-Type": "text/event-stream" });
 			return res.end(ev(1, "turn-start", "local") + ev(2, "turn-end", "local") + "data: [DONE]\n\n");
@@ -149,6 +150,15 @@ describe("direct path to the local workerd", () => {
 		await assert.rejects(s.client.resetPrompt!("alpha", "orchestrator-rules", "etag"), isRetryableUnavailable);
 		await assert.rejects(s.client.patchThread!("alpha/home", { tier: "fast" }), isRetryableUnavailable);
 		assert.deepEqual(s.workerd.direct.filter((p) => p !== "/direct/v1/wolves"), []);
+	});
+
+	it("while direct, closing a thread goes to the local workerd, while a settings change in the same PATCH still does not", async () => {
+		const s = await setup();
+		await s.hubGoesDown();
+		await s.client.listWolves();
+		assert.equal((await s.client.patchThread!("alpha/home", { closed: true })).closed, true);
+		assert.ok(s.workerd.direct.includes("/direct/v1/threads/alpha%2Fhome"));
+		await assert.rejects(s.client.patchThread!("alpha/home", { closed: true, tier: "fast" }), isRetryableUnavailable);
 	});
 
 	it("an unverified browser is refused (401) on the direct path and its call never reaches the workerd", async () => {

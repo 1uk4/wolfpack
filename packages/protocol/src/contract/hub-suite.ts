@@ -133,7 +133,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       });
 
       it("PATCH stage / note / title change the item", async () => {
-        const c = await create({ successCriteria: "done when done" });
+        const c = await create({ successCriteria: "done when done", assignee: "w1" }); // a wolf changes only the items it holds
         const id = c.id;
         const patch = (body: unknown, actor?: Record<string, string>) => send("PATCH", buildPath("hubPatchWork", { id }), body, actor);
         const st = await patch({ stage: "in_build" });

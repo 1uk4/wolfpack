@@ -36,6 +36,7 @@ import { HubError } from "./errors.js";
 import { cachedWorkState } from "./work-state.js";
 import { fileStaleWrite } from "./work-conflict.js";
 import { etagOfItem, ifMatchOf } from "./work-reads.js";
+import { gateAssignee, gateRole, NO_ASSIGNEE } from "./work-write-gate.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, idempotencyKeyOf, legacyScopeOf, requestHash, type WorkIdempotency } from "./work-idempotency.js";
 import { createItem, graduateItem, mapWorkError, applyPatchOps, normalisePatch, applyOps, type WorkOp, WORK_STORE_PERMISSION_DENIED, PARENT_CLOSED, WORK_STORE_READ_ONLY, RECORD_CLOSED, LOG_FULL } from "./work-writes.js";
 
@@ -109,10 +110,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
     const needPermission = (domain: unknown, permission: WorkspacePermission): void => {
       if (!worker) return;
       const wolf = actorOf().id;
-      const roles = d.rolesOf(wolf);
-      const ws = String(domain);
-      const role = roles && Object.hasOwn(roles, ws) ? roles[ws] : undefined;
-      if (role === undefined || !roleCan(role, permission)) forbid(`wolf ${JSON.stringify(wolf.slice(0, 40))} has ${role ? `the ${role} role` : "no role"} on workspace ${JSON.stringify(ws.slice(0, 60))}, which does not allow ${permission}`);
+      gateRole(d.rolesOf(wolf), wolf, domain, permission); // shared with /v1/work (work-write-gate.ts)
     };
     /** A worker's graduate, archive or reassign: gate `owner` means file a request; gate `none` means the role acts directly (write-items; assign for a reassign). */
     const gatedAction = async (domain: unknown, name: "graduate" | "archive" | "reassign"): Promise<void> => {
@@ -120,11 +118,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       if (gates[name] === "owner") needsApproval();
       needPermission(domain, name === "reassign" ? "assign" : "write-items");
     };
-    const NO_ASSIGNEE = "this item has no assignee; only the owner can change it";
-    const gate = (item: { assignee?: unknown }, w: string): void => {
-      if (!item.assignee) forbid(NO_ASSIGNEE);
-      if (String(item.assignee) !== w) forbid(`assigned to ${String(item.assignee)}; only ${String(item.assignee)} or the owner can change it`);
-    };
+    const gate = (item: { assignee?: unknown }, w: string): void => gateAssignee(item, w, []);
     // An assign target (and a handoff target) must be an active wolf the hub knows; applies to the owner too.
     const knownWolf = (name: string): void => {
       if (name !== OWNER_ASSIGNEE && !d.wolves().some((w) => w.name === name && w.status === "active")) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(name).slice(0, 80)}: not an active wolf known to this hub`);
@@ -253,12 +247,8 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
         const state = loadWorkState(d.roots);
         const item = state.get(id as never);
         if (!item) throw new HubError("not_found", `Work item not found: ${id}`);
-        // normaliseOne maps ONLY the literal "Record" to the internal name "record", so this exemption cannot be reached with another spelling.
-        const isRecordWrite = (o: WorkOp): boolean => (o.op === "section" && o.name === "record") || o.op === "recordAppend";
-        // A request of only notes and Record-section writes is open to any item; anything else (plan, other sections, body, a mix) goes through the full gate.
-        if (worker && !ops.every((o) => o.op === "note" || isRecordWrite(o))) gate(item, actor.id);
-        // The Record of an archived item is closed to workers, held or not (the owner is unaffected).
-        if (worker && item.archived && ops.some(isRecordWrite)) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
+        // Notes and Record writes are open to any item; anything else goes through the assignee gate; an archived Record is closed to workers (work-write-gate.ts).
+        if (worker) gateAssignee(item, actor.id, ops);
         // A worker's feature cascade is limited to the children it holds; the owner's reaches every open child.
         return applyPatchOps(d.roots, id, ops, { holder: worker ? actor.id : undefined, knownWolf, onRecordAppended: d.recordAppended });
       });

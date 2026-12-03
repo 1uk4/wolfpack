@@ -81,6 +81,7 @@ import { loadOrCreateSigningKey } from "./signing-key.js";
 import { REPLAY_HEADER, PostWorkObservationsBodySchema, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { createWorkObservationStore } from "./work-observations.js";
 import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
+import { gateAssignee, gateRole } from "./work-write-gate.js";
 import { IssueTokenRequestSchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { createEventBus } from "./events.js";
 import { createPresenceEvents } from "./presence-events.js";
@@ -840,6 +841,33 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const role = roles && Object.hasOwn(roles, workspace) ? roles[workspace] : undefined;
       if (role === undefined || !roleCan(role, permission)) throw new HubError("request_forbidden", `${role ? `the ${role} role` : "no role"} on workspace ${JSON.stringify(workspace.slice(0, 60))} cannot ${what}`);
     }
+    /**
+     * A worker token's item write on /v1/work (work-wolfpack-AuW1yc4): the same rules as the legacy proxy (work-write-gate.ts), per item touched.
+     * The wolf is X-Wolf or the host's only active wolf. Called inside the write queue after the idempotency replay check, so a refusal is not stored.
+     * Owner/console tokens pass untouched. An item that does not exist is left to the handler's not_found.
+     */
+    function gateWorkerWrites(req: IncomingMessage, tokenActor: Actor, entries: { id: string; ops: Parameters<typeof gateAssignee>[2] }[]): void {
+      if (!TOKEN_INFO.get(tokenActor)?.hostId) return; // a worker token (host-bound); owner and console tokens are never asked
+      const named = req.headers["x-wolf"];
+      const wolf = wolfActorFor(tokenActor, typeof named === "string" ? named : undefined).id;
+      for (const e of entries) {
+        const item = loadWorkState(roots).get(e.id as never);
+        if (!item) continue;
+        gateRole(registry.rolesOf(wolf), wolf, item.domain, "write-items");
+        gateAssignee(item, wolf, e.ops);
+      }
+    }
+    /** A worker's archive follows the workspace gate: `owner` means file a request, not write (as on the proxy). Before the queue: reads the shape file. */
+    async function gateWorkerArchive(tokenActor: Actor, entries: { id: string; ops: { op: string }[] }[]): Promise<void> {
+      if (!TOKEN_INFO.get(tokenActor)?.hostId) return;
+      for (const e of entries) {
+        if (!e.ops.some((o) => o.op === "archive")) continue;
+        const item = loadWorkState(roots).get(e.id as never);
+        if (!item) continue;
+        const gates = (await readWorkspaceShape(opts.dataDir, String(item.domain)).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
+        if (gates.archive === "owner") throw new HubError("request_forbidden", "file an approval request (POST /work/:id/requests)");
+      }
+    }
     function wolfActorFor(actor: Actor, named?: string): Actor {
       const info = TOKEN_INFO.get(actor);
       if (!info?.hostId) return actor;
@@ -1267,7 +1295,19 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubCreateWork": {
           const actor = writeActor(req);
           const body = parseBody(CreateWorkRequestSchema, await readBody(req));
-          const out = await keyedWrite(req, url.pathname, actor, 201, body, () => createItem(roots, body));
+          const out = await keyedWrite(req, url.pathname, actor, 201, body, () => {
+            if (identity?.kind === "worker") {
+              // Same as the proxy: the write-items role on the workspace; the new item is the wolf's own (or under a feature, that feature's wolf).
+              const named = req.headers["x-wolf"];
+              const wolf = wolfActorFor(actor, typeof named === "string" ? named : undefined).id;
+              gateRole(registry.rolesOf(wolf), wolf, body.domain, "write-items");
+              if (body.assignee !== wolf) {
+                const parent = body.partOf ? loadWorkState(roots).get(body.partOf as never) : undefined;
+                if (!parent || String(parent.assignee ?? "") !== body.assignee) throw new HubError("forbidden", "a wolf can only create a loose item for itself; only the owner can assign one to another wolf");
+              }
+            }
+            return createItem(roots, body);
+          });
           return sendWork(res, out.status, out.body);
         }
         case "hubGetWork": {
@@ -1291,7 +1331,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             return { id, ifMatch: if_match, ops: normalisePatch(fields as never) };
           });
           if (entries.some((e) => e.ops.some(isOwnerOnlyOp))) actor = writeActor(req, { ownerOnly: true });
+          await gateWorkerArchive(actor, entries);
           const out = await keyedWrite(req, url.pathname, actor, 200, raw, (ctx) => {
+            gateWorkerWrites(req, actor, entries); // every item first: one forbidden item refuses the whole batch
             // Validate every op's target and If-Match first (nothing is applied until all hold). On a replay the first stale op files ONE conflict card
             // (that op alone as a single PATCH of its item) and the whole batch applies nothing; live, it is a plain 409 naming the op (F18: 412).
             const filing = filingFor(req, actor, identity?.kind === "worker");
@@ -1313,6 +1355,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const ops = normalisePatch({ op: "recordAppend", lines: body.lines, group: body.group } as never);
           const ifMatchRaw = ifMatchOf(req.headers["if-match"]);
           const out = await keyedWrite(req, url.pathname, actor, 200, raw, (ctx) => {
+            gateWorkerWrites(req, actor, [{ id: params.id, ops }]);
             if (fileStaleWrite(filingFor(req, actor, identity?.kind === "worker"), ctx, params.id, { method: "POST", path: url.pathname, body, outboxType: "record" }, mismatchAnswer, ifMatchRaw)) return null;
             const recordAdded = { count: 0 };
             applyOps(roots, params.id, ops, {}, { recordAdded });
@@ -1330,7 +1373,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const ops = normalisePatch(isBatch ? parseBody(PatchWorkBatchSchema, raw) : parseBody(SinglePatchWorkOpSchema, raw));
           if (ops.some(isOwnerOnlyOp)) actor = writeActor(req, { ownerOnly: true });
           const ifMatch = ifMatchOf(req.headers["if-match"]);
+          await gateWorkerArchive(actor, [{ id: params.id, ops }]);
           const out = await keyedWrite(req, url.pathname, actor, 200, raw, (ctx) => {
+            gateWorkerWrites(req, actor, [{ id: params.id, ops }]);
             if (fileStaleWrite(filingFor(req, actor, identity?.kind === "worker"), ctx, params.id, { method: "PATCH", path: url.pathname, body: raw, outboxType: "work" }, mismatchAnswer, ifMatch)) return null;
             const item = applyOps(roots, params.id, ops);
             return { item, etag: workEtag(roots, params.id) };
@@ -1340,6 +1385,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubDeleteWork": {
           const actor = writeActor(req);
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
+          if (identity?.kind === "worker") throw new HubError("forbidden", "a worker token cannot delete work items; only the owner can"); // the proxy has no DELETE either
           const deleted = await writeWork(actor, () => deleteItem(roots, params.id));
           return send(res, 200, { deleted });
         }

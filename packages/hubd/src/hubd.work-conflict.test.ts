@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer as createRaw, type HubServer } from "./server.js";
-import { OP_TOKEN, seedTokens, workerTokenFor } from "./testing/tokens.js";
+import { OP_TOKEN, bearer, registerWolfOnHost, seedTokens, workerTokenFor } from "./testing/tokens.js";
 import { seedFixture } from "./testing/fixture.js";
 
 const tmp: string[] = [];
@@ -20,11 +20,13 @@ async function rig(before?: (dataDir: string, tasks: string[]) => void) {
   const dataDir = mkdtempSync(join(tmpdir(), "hubd-wconflict-"));
   tmp.push(dataDir);
   const seeded = seedFixture(dataDir);
-  seedTokens(dataDir, ["hA"]);
+  seedTokens(dataDir, ["ha"]);
   before?.(dataDir, seeded.tasks);
   const hub = await createRaw({ dataDir });
   servers.push(hub);
-  const W = workerTokenFor("hA");
+  // The fixture tasks are howler's: a worker token acts only as a registered wolf holding a write role (work-wolfpack-AuW1yc4).
+  await registerWolfOnHost(hub, bearer(OP_TOKEN), "howler", "ha");
+  const W = workerTokenFor("ha");
   const call = (token: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
     fetch(hub.url + path, { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
   const [a, b] = seeded.tasks as [string, string];

@@ -104,3 +104,42 @@ describe("approvals follow the wolf's role", () => {
     expect(owner.status).toBe(200);
   });
 });
+
+describe("/v1/work gives a worker token the same gate as /v1/workapi", () => {
+  const ledgerOf = (url: string) => fetch(`${url}/v1/work?fields=summary`, { headers: OP }).then((x) => x.text());
+
+  it("same allow/deny over both routes: role, assignee, note exemption, record, create", async () => {
+    const r = await rig();
+    const patch = (route: string, wolf: string, body: unknown) => r.as(wolf, "PATCH", `${route}/${r.id}`, body);
+    await r.setRole("wa", "reader");
+    for (const route of ["/v1/workapi/work", "/v1/work"]) expect((await patch(route, "wa", { title: "T1" })).status).toBe(403);
+    await r.setRole("wa", "contributor");
+    await r.setRole("wb", "contributor");
+    for (const route of ["/v1/workapi/work", "/v1/work"]) {
+      expect((await patch(route, "wb", { title: "T2" })).status).toBe(403); // not the assignee
+      expect((await patch(route, "wb", { note: "hi" })).status).toBe(200); // a note is open to any writer
+      expect((await patch(route, "wa", { title: "T3" })).status).toBe(200);
+    }
+    await r.setRole("wa", "reader");
+    expect((await r.as("wa", "POST", `/v1/work/${r.id}/record`, { lines: [{ at: "2026-12-01T10:00:00Z", src: "wa", kind: "change", text: "x", ids: ["n1"] }] })).status).toBe(403);
+    expect((await r.as("wa", "POST", "/v1/work", { kind: "feature", domain: "personal", title: "Mine", assignee: "wa", body: "x" })).status).toBe(403);
+  });
+
+  it("a batch touching a forbidden item refuses the whole batch and leaves the items unchanged", async () => {
+    const r = await rig();
+    await r.setRole("wa", "contributor");
+    const other = ((await (await r.owner("POST", "/v1/workapi/work", { kind: "feature", domain: "personal", title: "O", assignee: "wb", body: "x" })).json()) as { id: string }).id;
+    const before = await ledgerOf(r.url);
+    const res = await r.as("wa", "PATCH", "/v1/work", { ops: [{ id: r.id, if_match: "*", title: "ok" }, { id: other, if_match: "*", title: "no" }] });
+    expect(res.status).toBe(403);
+    expect(await ledgerOf(r.url)).toBe(before);
+  });
+
+  it("a refused write is not stored under its Idempotency-Key", async () => {
+    const r = await rig();
+    await r.setRole("wb", "contributor");
+    const send = () => fetch(`${r.url}/v1/work/${r.id}`, { method: "PATCH", headers: { Authorization: `Bearer ${workerTokenFor("hA")}`, "X-Wolf": "wb", "Content-Type": "application/json", "Idempotency-Key": "k-1" }, body: JSON.stringify({ title: "no" }) });
+    expect((await send()).status).toBe(403);
+    expect((await send()).status).toBe(403);
+  });
+});

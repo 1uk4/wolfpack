@@ -394,7 +394,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       laptop: opts.laptop,
       wolves: () => (linkOnly ? announce.map((name): LinkWolf => ({ name, domains: [] })) : supervisor.configs().map(linkWolf)),
       log,
-      onRelay: (f) => (f.t === "req" ? relay.handle(f) : f.t === "cancel" ? relay.cancel(f.id) : relay.hubPause(f.id, f.t === "pause")),
+      onRelay: (f) => (f.t === "req" ? relay.handle(f) : f.t === "cancel" ? relay.cancel(f.id) : f.t === "chunk" || f.t === "end" ? relay.body(f) : relay.hubPause(f.id, f.t === "pause")),
       onLinkDown: () => {
         presenceOn = false;
         relay.abortAll();

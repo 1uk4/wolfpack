@@ -1,5 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { LINK_RELAY_CHUNK_BYTES, LINK_RELAY_HARD_SLACK, LINK_RELAY_PAUSE_HIGH, encodeLinkFrame, parseLinkFrame, LinkWolfSchema } from "./link.js";
+import { LINK_RELAY_CHUNK_BYTES, LINK_RELAY_HARD_SLACK, LINK_RELAY_PAUSE_HIGH, encodeLinkFrame, parseLinkFrame, parseThreadFrame, LinkWolfSchema } from "./link.js";
+import { ERROR_HTTP_STATUS } from "./schemas.js";
+
+describe("thread frames inside relay chunks", () => {
+  const block = (id: string | undefined, data: string) => `${id ? `id: ${id}\n` : ""}data: ${data}\n\n`;
+
+  it("accepts a cursor-tagged event, a snapshot, an error and the done marker, keeping cursor and data", () => {
+    const ev = parseThreadFrame(block("b1:7", JSON.stringify({ type: "text-delta", id: 7, text: "hi" })));
+    expect(ev).toEqual({ ok: true, frame: { cursor: "b1:7", kind: "event", data: { type: "text-delta", id: 7, text: "hi" } } });
+    const snap = parseThreadFrame(block("b1:9", JSON.stringify({ type: "snapshot", upToId: 9 })));
+    expect(snap.ok && snap.frame.kind).toBe("snapshot");
+    const err = parseThreadFrame(block("b1:10", JSON.stringify({ type: "error", message: "x" })));
+    expect(err.ok && err.frame.kind).toBe("error");
+    expect(parseThreadFrame(block(undefined, "[DONE]"))).toEqual({ ok: true, frame: { kind: "done" } });
+  });
+
+  it("rejects a malformed cursor, a missing cursor on an event, non-JSON data and data without a type", () => {
+    expect(parseThreadFrame(block("b1:x", '{"type":"text-delta"}')).ok).toBe(false);
+    expect(parseThreadFrame(block("nocolon", '{"type":"text-delta"}')).ok).toBe(false);
+    expect(parseThreadFrame(block(undefined, '{"type":"text-delta"}')).ok).toBe(false);
+    expect(parseThreadFrame(block("b1:1", "not json")).ok).toBe(false);
+    expect(parseThreadFrame(block("b1:1", '{"nokind":1}')).ok).toBe(false);
+  });
+
+  it("maps machine_timeout to 504 and request_timeout to 408 on the wire", () => {
+    expect(ERROR_HTTP_STATUS.machine_timeout).toBe(504);
+    expect(ERROR_HTTP_STATUS.request_timeout).toBe(408);
+  });
+});
 
 describe("relay flow-control frames", () => {
   it("pause and resume round-trip and need a non-empty id", () => {

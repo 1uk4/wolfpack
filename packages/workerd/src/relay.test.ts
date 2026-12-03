@@ -79,7 +79,7 @@ describe("console relay through the hub", () => {
     let text = "";
     const dec = new TextDecoder();
     for await (const c of a.body as unknown as AsyncIterable<Uint8Array>) (at.push(Date.now() - t0), (text += dec.decode(c)));
-    expect(text.startsWith('id: 1\ndata: {"lastEventId":"7"}')).toBe(true);
+    expect(text.startsWith('id: b1:1\ndata: {"type":"text-delta"')).toBe(true);
     expect(text.endsWith("data: [DONE]\n\n")).toBe(true);
     expect(at.length).toBeGreaterThanOrEqual(3);
     expect(at[0]).toBeLessThan(120);
@@ -95,8 +95,41 @@ describe("console relay through the hub", () => {
     expect((await c.listThreads("alpha")).map((t) => t.id)).toEqual(["alpha/home"]);
   });
 
-  it("client abort cancels the worker's request", async () => {
-    const { r, get } = await rig();
+  it("the SDK's thread watch survives a dropped connection through the hub: resumes by cursor, no gap, no duplicate", async () => {
+    const { r, token } = await rig();
+    let dropped = false;
+    const sent: Array<string | null> = [];
+    const dropAfterThree: typeof fetch = async (input, init) => {
+      const res = await fetch(input, init);
+      if (!String(input).endsWith("/stream")) return res;
+      sent.push(new Request(input as string, init).headers.get("last-event-id"));
+      if (dropped || !res.body) return res;
+      dropped = true;
+      const reader = res.body.getReader();
+      let seen = 0;
+      const dec = new TextDecoder();
+      const body = new ReadableStream<Uint8Array>({
+        async pull(c) {
+          if (seen >= 3) return (await reader.cancel(), c.error(new TypeError("terminated")));
+          const { done, value } = await reader.read();
+          if (done) return c.close();
+          seen += (dec.decode(value, { stream: true }).match(/\n\n/g) ?? []).length;
+          c.enqueue(value);
+        },
+      });
+      return new Response(body, { status: res.status, headers: res.headers });
+    };
+    const c = new HttpConsoleClient({ baseUrl: r.hub.url, hub: { baseUrl: r.hub.url, token, relay: true }, fetch: dropAfterThree, retryDelayMs: 1 });
+    const got: Array<[string, number]> = [];
+    for await (const e of c.watch("alpha/resume")) got.push([e.type, e.id]);
+    expect(got).toEqual([["turn-start", 1], ["text-delta", 2], ["text-delta", 3], ["text-delta", 4], ["text-delta", 5], ["turn-end", 6]]);
+    expect(sent[0]).toBeNull();
+    expect(sent[1]).toMatch(/^b1:[1-5]$/);
+  });
+
+  it("client abort of the last subscriber cancels the worker's request once the idle grace is over", async () => {
+    // The hub keeps a thread's upstream idleCloseMs after its last subscriber leaves (a reconnect finds its ring); a short grace makes the close prompt here.
+    const { r, get } = await rig({ hubOptions: { threadRelay: { idleCloseMs: 50 } } });
     const ctl = new AbortController();
     const res = await get(`/v1/threads/${encodeURIComponent("alpha/forever")}/stream`, undefined, { signal: ctl.signal });
     const reader = res.body!.getReader();
@@ -107,13 +140,20 @@ describe("console relay through the hub", () => {
     expect(r.workerd.link).toBeDefined();
   });
 
-  it("a link drop mid-stream ends the client's stream; the hub forgets the request", async () => {
+  it("a link drop mid-stream ends the client's stream with an error frame; the hub forgets the request", async () => {
     const { r, get } = await rig();
     const res = await get(`/v1/threads/${encodeURIComponent("alpha/forever")}/stream`);
     const reader = res.body!.getReader();
     await reader.read();
     r.hub.link.closeByHost("box");
-    await expect((async () => { for (;;) { const { done } = await reader.read(); if (done) return "done"; } })()).rejects.toThrow();
+    let text = "";
+    const dec = new TextDecoder();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += dec.decode(value, { stream: true });
+    }
+    expect(text).toContain('"type":"error"');
     await r.eventually(async () => (await openStreams(r)) === 0, "worker aborted its local request");
   });
 

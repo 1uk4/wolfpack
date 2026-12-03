@@ -225,6 +225,15 @@ describe("scoped tokens", () => {
     expect(Object.keys(WOLF_VERBS ?? {}).filter((name) => !hub.includes(name))).toEqual([]);
   });
 
+  it("every thread relay route has a scope entry: reads for owner, device and wolf; writes for owner and device only", () => {
+    const thread = Object.entries(ROUTES).filter(([, r]) => (r as { path: string }).path.startsWith("/v1/threads"));
+    expect(thread.length).toBeGreaterThan(20);
+    expect(thread.filter(([name]) => !(name in ROUTE_SCOPES)).map(([name]) => name)).toEqual([]);
+    for (const [name, r] of thread) {
+      expect([name, ROUTE_SCOPES[name]]).toEqual([name, (r as { method: string }).method === "GET" ? ["owner", "device", "wolf"] : ["owner", "device"]]);
+    }
+  });
+
   it("a wolf token reads usage, usage stats, KB history, KB activity and activity stats; a machine token still cannot", async () => {
     const s = await start();
     const w = s.as(await s.issue("wolf:alpha@demo-mac"));

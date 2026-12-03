@@ -77,6 +77,10 @@ export const ErrorCodeSchema = z.enum([
   "assignee_busy",
   /** Graduation (F7-9): the model calls of one graduation reached the per-graduation `maxCostUsd` cap; nothing was written. */
   "cost_cap_exceeded",
+  /** A relayed machine did not answer in time (no response head, or its link missed its heartbeats). Retryable. */
+  "machine_timeout",
+  /** A client stalled mid-upload: the hub stopped waiting for the rest of the body (408). Retryable. */
+  "request_timeout",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
@@ -124,6 +128,8 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   knowledge_disabled: 409,
   assignee_busy: 409,
   cost_cap_exceeded: 422,
+  machine_timeout: 504,
+  request_timeout: 408,
 };
 
 // ---------------------------------------------------------------- cards

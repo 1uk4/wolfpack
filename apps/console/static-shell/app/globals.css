@@ -8,6 +8,11 @@
 	--safe-right: env(safe-area-inset-right);
 	--safe-bottom: env(safe-area-inset-bottom);
 	--safe-left: env(safe-area-inset-left);
+	--dvh: 100dvh;
+}
+/* One full dynamic viewport height (same name as the old console's primitive; the lint rule bans spelling h-dvh). */
+@utility h-app {
+	height: var(--dvh);
 }
 @custom-variant dark (@media (prefers-color-scheme: dark));
 html,

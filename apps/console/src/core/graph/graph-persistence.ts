@@ -29,8 +29,8 @@ export type PositionMap = Record<string, Position>;
 /** The KB graph's node id shape: `dom:` / `sec:` / `ent:` / `work:` / `den:`
  *  prefixed. Nothing in this namespace can alias a prototype key. */
 export const NODE_ID_PATTERN = /^(dom|sec|ent|work|den):.+/;
-/** Ids whose positions are remembered: the KB namespace plus Factory nodes (`fac:<domain>`), which are real graph nodes too. */
-const STORABLE_ID_PATTERN = /^(dom|sec|ent|work|den|fac):.+/;
+/** Ids whose positions are remembered: the KB namespace plus Factory nodes (`fac:<domain>`) and floating wolves (`home:<wolf>`, `feature:<workId>`). */
+const STORABLE_ID_PATTERN = /^(dom|sec|ent|work|den|fac|home|feature):.+/;
 
 function isStorableId(id: string): boolean {
 	return id.length <= MAX_ID_LENGTH && STORABLE_ID_PATTERN.test(id);

@@ -60,6 +60,8 @@ export function LiveGraphLayer({ renderer, settings }: { renderer: GraphCanvasRe
 		if (!renderer) return;
 		const o = new LiveOverlay(() => renderer.requestRedraw());
 		o.configure(liveRef.current);
+		o.setSavedPositions(renderer.savedWolfPositions());
+		o.onPersist = (p) => renderer.commitWolfPositions(p);
 		overlayRef.current = o;
 		const width = () => wrapRef.current?.clientWidth ?? 600;
 		renderer.setOverlay(o, {

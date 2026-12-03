@@ -135,6 +135,42 @@ describe("live map model v2", () => {
 		assert.deepEqual(replacedCalls, [["work:ELzLSkV"], []], "archived: the normal dot comes back");
 	});
 
+	it("a feature wolf stays exactly on its work node through wolf trips, chat events and subagent pulls", () => {
+		send("thread-active", feature);
+		send("thread-active", home);
+		send("subagent-spawned", subTap);
+		send("kb-read", home, ENT);
+		send("kb-read", feature, ENT);
+		send("kb-read", subTap, ENT);
+		for (let i = 0; i < 6; i++) {
+			run(10);
+			assert.deepEqual([of("feature").x, of("feature").y], [-250, 200], `tick ${i}`);
+		}
+	});
+
+	it("a dragged home wolf is saved as home:<wolf> on drop, floats on from there, and starts at its saved spot after a reload", () => {
+		send("thread-active", home);
+		run(1);
+		const saves: Record<string, { x: number; y: number }>[] = [];
+		o.onPersist = (p) => void saves.push(p);
+		const wolf = of("wolf");
+		assert.equal(o.grab(wolf), true);
+		o.dragTo(700, -500);
+		run(2);
+		assert.ok(dist(of("wolf"), { x: 700, y: -500 }) < 12, "held under the pointer");
+		o.drop();
+		assert.ok(saves.length === 1 && dist(saves[0]!["home:howler"]!, { x: 700, y: -500 }) < 1, "saved under home:howler at the drop point");
+		run(3);
+		assert.ok(dist(of("wolf"), { x: 700, y: -500 }) > 30, "the forces resume and it floats back toward the balance of its pulls");
+		const again = new LiveOverlay(() => {});
+		again.configure(LIVE_DEFAULTS);
+		again.setSavedPositions(new Map([["home:howler", { x: 700, y: -500 }]]));
+		send("thread-active", home, undefined, again);
+		run(0.1, host, again);
+		assert.ok(dist(of("wolf", again), { x: 700, y: -500 }) < 40, "a reloaded wolf starts at its saved position");
+		again.stop();
+	});
+
 	it("the camera target of a feature thread is its hub's work node, and of a home thread the wolf's domain", () => {
 		send("thread-active", feature);
 		send("kb-read", home, ENT); // the wolf's home domain comes from its events
@@ -294,7 +330,7 @@ describe("live map model v2", () => {
 		assert.equal(items().some((i) => i.kind === "feature"), false);
 	});
 
-	it("the chat's own event pulls the whole feature group strongly toward the target, its subagents riding on the ring, and the trail starts at the centre", () => {
+	it("the chat's own event leaves the feature wolf exactly on its work node, its subagents riding on the ring, and the trail starts at the node", () => {
 		send("thread-active", feature);
 		send("subagent-spawned", subTap);
 		run(0.1);
@@ -309,10 +345,8 @@ describe("live map model v2", () => {
 		run(22);
 		const hub = of("feature");
 		const moved = dist(hub, hub0);
-		assert.ok(moved > 0.45 * d && moved < 0.62 * d, `about 0.56 of the way (${moved} of ${d})`);
-		assert.ok(Math.abs(dist(of("subagent"), hub) - 11) < 1.65, "the subagent went with it, still on the ring");
-		run(40);
-		assert.ok(dist(of("feature"), hub0) < 5, "and it returns home when the hold ends");
+		assert.ok(moved < 0.01 && d > 50, `a feature wolf is its work node: it never leaves it (${moved}; target ${d} away)`);
+		assert.ok(Math.abs(dist(of("subagent"), hub) - 11) < 1.65, "the subagent still rides the ring round it");
 	});
 
 	it("a wolf's own kb-read sends it to the entry; its thread dots, its subagents and its trail move with it every frame, with the layout frozen", () => {

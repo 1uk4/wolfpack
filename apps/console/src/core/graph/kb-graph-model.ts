@@ -494,6 +494,25 @@ export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: 
 	};
 }
 
+/**
+ * What the graph view hands the renderer: the canvas data with each node's position added. Every field the renderer reads must be
+ * listed here (a field left out silently disappears, e.g. the feature wolves' progress ring).
+ */
+export function rendererFeed(data: KbCanvasData, positions: ReadonlyMap<string, { x: number; y: number }>) {
+	return {
+		nodes: data.nodes.map((n) => ({ ...n, x: positions.get(n.id)!.x, y: positions.get(n.id)!.y })),
+		edges: data.edges,
+		depEdges: data.depEdges,
+		depSprings: data.depSprings,
+		linkLengths: data.linkLengths,
+		clusters: data.clusters,
+		subClusters: data.subClusters,
+		groups: data.groups,
+		depths: data.depths,
+		featureProgress: data.featureProgress,
+	};
+}
+
 // ─── Search ─────────────────────────────────────────────────────────────────
 
 type SearchFields = Pick<KbGraphNode, "id" | "label" | "summary" | "domain" | "stage" | "entryKind"> &

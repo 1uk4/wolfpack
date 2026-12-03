@@ -759,6 +759,8 @@ export class GraphCanvasRenderer {
 	private lastLabelZe = 0;
 	private readonly badgeObstacles: LabelObstacle[] = [];
 	private overlayDown: OverlayHit | null = null;
+	/** A press on a wolf that may become a drag (mouse / pen): where it began and whether it passed the click slop. */
+	private overlayDrag: { item: OverlayHit["item"]; origin: Pt; moved: boolean } | null = null;
 	private lastDrawAt = 0;
 
 	// ── Cached world geometry ─────────────────────────────────────────────
@@ -1282,6 +1284,20 @@ export class GraphCanvasRenderer {
 		}
 	}
 
+	/** The saved wolf positions (`home:<wolf>`, `feature:<workId>`) from the store; handed to the overlay, which starts each wolf there. */
+	private savedWolves: ReadonlyMap<string, Pt> = new Map();
+	/** What the overlay's owner hands the overlay on attach: the saved wolf positions, and the writer for new ones (the same store as the nodes). */
+	savedWolfPositions(): ReadonlyMap<string, Pt> {
+		return this.savedWolves;
+	}
+	commitWolfPositions(p: Record<string, Pt>): void {
+		this.callbacks.onCommit(p);
+	}
+	setSavedWolves(p: ReadonlyMap<string, Pt>): void {
+		this.savedWolves = p;
+		this.overlay?.setSavedPositions(p);
+	}
+
 	/** Attach (or detach with null) the live overlay. The caller owns its lifetime; the renderer only draws and hit-tests it. */
 	setOverlay(o: LiveOverlay | null, cbs?: Pick<RendererCallbacks, "onOverlayHover" | "onOverlaySelect">): void {
 		this.overlay = o;
@@ -1448,6 +1464,18 @@ export class GraphCanvasRenderer {
 			}
 			return;
 		}
+		const od = this.overlayDrag;
+		if (od) {
+			if (!od.moved && Math.hypot(pos.x - od.origin.x, pos.y - od.origin.y) > CLICK_SLOP) {
+				od.moved = this.guardOverlay((o) => o.grab(od.item), false);
+				if (od.moved) this.canvas.style.cursor = "grabbing";
+			}
+			if (od.moved) {
+				const { x: tx, y: ty, k } = this.transform;
+				this.guardOverlay((o) => o.dragTo((pos.x - tx) / k, (pos.y - ty) / k), undefined);
+			}
+			return;
+		}
 		if (e.pointerType !== "touch") {
 			const oh = this.overlayHit(pos, e.pointerType);
 			this.setOverlayHover(oh);
@@ -1473,6 +1501,21 @@ export class GraphCanvasRenderer {
 		// A hub that replaces a graph node is that node: the press goes to the node, as before the hub existed.
 		const oh = this.overlayHit(pos, e.pointerType);
 		this.overlayDown = oh?.item.nodeId ? null : oh;
+		// A wolf can be grabbed and moved (mouse / pen; a finger keeps panning): the press is ours, a click still opens it.
+		if (oh && e.pointerType !== "touch" && this.guardOverlay((o) => o.canGrab(oh.item), false)) {
+			this.overlayDown = oh;
+			this.overlayDrag = { item: oh.item, origin: pos, moved: false };
+			e.preventDefault();
+			try {
+				this.canvas.setPointerCapture(e.pointerId);
+			} catch {
+				/* capture is best-effort */
+			}
+			this.downPos = pos;
+			this.zoomTarget = null;
+			this.flight = null;
+			return;
+		}
 		const node = this.overlayDown ? null : this.pickAt(pos.x, pos.y);
 		if (node && this.sim) {
 			// Node press: pin the node (at ITS OWN position — the cursor
@@ -1532,6 +1575,24 @@ export class GraphCanvasRenderer {
 			}
 			return;
 		}
+		const drag = this.overlayDrag;
+		if (drag) {
+			this.overlayDrag = null;
+			try {
+				this.canvas.releasePointerCapture(e.pointerId);
+			} catch {
+				/* already released */
+			}
+			this.canvas.style.cursor = "";
+			if (drag.moved) {
+				// Dropped: forces resume from here and the position is saved.
+				this.guardOverlay((o) => o.drop(), undefined);
+				this.downPos = null;
+				this.overlayDown = null;
+				this.markDirty();
+				return;
+			}
+		}
 		if (!this.downPos) return;
 		const pos = this.eventPos(e);
 		const moved = Math.hypot(pos.x - this.downPos.x, pos.y - this.downPos.y);
@@ -1567,7 +1628,7 @@ export class GraphCanvasRenderer {
 	};
 
 	private onPointerLeave = () => {
-		if (this.dragId) return; // pointer capture keeps the drag alive
+		if (this.dragId || this.overlayDrag) return; // pointer capture keeps the drag alive
 		this.downPos = null;
 		this.setOverlayHover(null);
 		this.setHover(null);

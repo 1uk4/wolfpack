@@ -37,6 +37,7 @@ import {
 	GRAPH_CAMERA_KEY,
 	describeNode,
 	parseCamera,
+	rendererFeed,
 	resolvePositions,
 	sanitizePositions,
 	toCanvasData,
@@ -417,6 +418,8 @@ export function GraphView({
 		if (!renderer || isEmpty || !storedLoaded) return;
 		const known = renderer.positions();
 		for (const [id, p] of storedRef.current) if (!known.has(id)) known.set(id, p);
+		// Floating wolves start where they were last left (home:<wolf>, feature:<workId>); the overlay reads them once per wolf.
+		renderer.setSavedWolves(new Map([...storedRef.current].filter(([id]) => id.startsWith("home:"))));
 		const { positions, added } = resolvePositions(canvasData.nodes, canvasData.edges, known, { clusters: canvasData.clusters, groups: canvasData.groups, depSprings: { edges: canvasData.depSprings }, linkLengths: canvasData.linkLengths });
 		if (added.length > 0) {
 			const batch: Record<string, Position> = {};
@@ -428,15 +431,7 @@ export function GraphView({
 			commitPositions(batch);
 		}
 		renderer.setData({
-			nodes: canvasData.nodes.map((n) => ({ ...n, x: positions.get(n.id)!.x, y: positions.get(n.id)!.y })),
-			edges: canvasData.edges,
-			depEdges: canvasData.depEdges,
-			depSprings: canvasData.depSprings,
-			linkLengths: canvasData.linkLengths,
-			clusters: canvasData.clusters,
-			subClusters: canvasData.subClusters,
-			groups: canvasData.groups,
-			depths: canvasData.depths,
+			...rendererFeed(canvasData, positions),
 			colors: {
 				node: tokenHex(NODE_COLOR_TOKEN),
 				edge: tokenHex("--ring"),

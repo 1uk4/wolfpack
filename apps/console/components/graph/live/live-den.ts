@@ -4,6 +4,7 @@
  * at the target (lingering, the den tether strengthening). It goes home `returnAfterEventSec` after its last event, or `returnAfterIdleSec`
  * after its thread went idle; never while it has a needs-you question. Times are wall ms, motion is dt seconds.
  */
+import { floatStep } from "./live-wolf-float";
 import type { LiveTuning } from "./live-tuning";
 
 export interface Pt { x: number; y: number }
@@ -21,6 +22,10 @@ export interface WolfMotion {
 	/** When the wolf's threads and subagents went idle (null while any is working). */
 	idleSince: number | null;
 	arrivedAt?: number;
+	/** Floating: the velocity while resting (the spring glide) and whether the pointer holds the wolf. */
+	vx: number;
+	vy: number;
+	pinned: boolean;
 }
 export interface WolfCtx {
 	den: Pt;
@@ -33,7 +38,7 @@ export interface WolfCtx {
 	tuning: LiveTuning;
 }
 
-export const newMotion = (x: number, y: number): WolfMotion => ({ phase: "resting", x, y, path: [], len: 0, pr: 0, back: [], lastEventAt: 0, idleSince: null });
+export const newMotion = (x: number, y: number): WolfMotion => ({ phase: "resting", x, y, path: [], len: 0, pr: 0, back: [], lastEventAt: 0, idleSince: null, vx: 0, vy: 0, pinned: false });
 
 const lengthOf = (p: readonly Pt[]): number => {
 	let s = 0;
@@ -120,6 +125,7 @@ export function wolfStep(m: WolfMotion, now: number, dtSec: number, c: WolfCtx):
 	const dt = Math.min(Math.max(dtSec, 0), 0.25);
 	if (c.working) m.idleSince = null;
 	else if (m.idleSince === null) m.idleSince = now;
+	if (m.pinned) return; // grabbed: the pointer holds it
 	if (m.phase === "working" || m.phase === "returning") {
 		const speedCap = c.tuning.maxWolfSpeedPx / 1.875; // the eased path peaks at 1.875x its mean speed
 		m.pr += c.reduced ? 1 : dt * Math.min(1 / c.tuning.paceSec, speedCap / Math.max(m.len, 1));
@@ -137,7 +143,7 @@ export function wolfStep(m: WolfMotion, now: number, dtSec: number, c: WolfCtx):
 	}
 	if (m.phase === "lingering") {
 		if (returnDue(m, now, c)) {
-			m.path = [{ x: m.x, y: m.y }, ...m.back, c.den];
+			m.path = [{ x: m.x, y: m.y }, ...m.back, c.rest];
 			m.len = lengthOf(m.path);
 			m.pr = 0;
 			m.phase = "returning";
@@ -145,7 +151,6 @@ export function wolfStep(m: WolfMotion, now: number, dtSec: number, c: WolfCtx):
 		}
 		return;
 	}
-	const k = c.reduced ? 1 : Math.min(1, dt * 0.6);
-	m.x += (c.rest.x - m.x) * k;
-	m.y += (c.rest.y - m.y) * k;
+	// Resting: the wolf floats toward the balance of its pulls (`rest`) on a critically damped spring; a grabbed wolf holds still.
+	floatStep(m, c.rest, dt, c.tuning.floatOmega, c.reduced);
 }

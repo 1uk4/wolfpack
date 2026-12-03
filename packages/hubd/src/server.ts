@@ -1444,7 +1444,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             out = await keyedWrite(req, url.pathname, actor, 200, null, (ctx) => {
               if (registry.isRetired(actor.id as never)) throw new HubError("forbidden", `wolf ${actor.id} is retired and cannot start or release work`);
               const target = loadWorkState(roots).get(params.id as never);
-              if (target && worker) requireRole(actor.id, String(target.domain), "write-items", release ? "release work" : "start work");
+              if (target && worker) gateRole(registry.rolesOf(actor.id), actor.id, target.domain, "write-items"); // the PATCH gate's code (forbidden)
               // A start the hub would refuse or that writes nothing (no target stage) files no card: it runs the hold path below and answers its real 4xx or no-op.
               const to = release ? undefined : holdTarget(roots, params.id, shapeOfSync(opts.dataDir, String(target?.domain ?? "")));
               if (release || to !== undefined) {

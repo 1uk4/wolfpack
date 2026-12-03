@@ -113,6 +113,17 @@ describe("consolidation sends changed topics in full and the rest as index lines
     expect(readTopics(topicsRoot).find((t) => t.id === "beta")!.body).toBe("beta body");
   });
 
+  it("a split part aimed at an index-only topic never overwrites its body", async () => {
+    topic("alpha", "About alpha", "alpha original body");
+    pool(6);
+    await run(scripted([[]]).engine);
+    pool(6);
+    const part = (id: string): Action => ({ sessionTopicId: id, action: "create", reasoning: "r", result: { id, title: id.toUpperCase(), summary: "s", body: `part ${id}` } });
+    const big: Action = { sessionTopicId: "gamma", action: "create", reasoning: "r", result: { id: "gamma", title: "GAMMA", summary: "s", body: "x".repeat(8001) } };
+    await run(scripted([[big], [part("gamma-a"), part("alpha")]]).engine);
+    expect(readTopics(topicsRoot).find((t) => t.id === "alpha")!.body).toBe("alpha original body");
+  });
+
   it("a failed run writes no marker and leaves the old one", async () => {
     topic("alpha", "About alpha", "alpha body text");
     pool(6);

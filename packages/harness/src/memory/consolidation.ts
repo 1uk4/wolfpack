@@ -816,7 +816,10 @@ async function consolidateToSessionTopics(
         prompt: `The topic below is ${big.body.length} characters, over the ${TOPIC_CHAR_CAP}-character cap. Please split it by subject into separate topics, each body under ${TOPIC_CHAR_CAP} characters, losing no facts. Return one create action per part, each with its own id.\n\n### ${big.id} — ${big.title}\nSummary: ${big.summary}\n\n${big.body}`,
       });
       const ok = split.actions.length > 1 && split.actions.every((a) => a.action !== "skip" && a.result && a.result.body.length <= TOPIC_CHAR_CAP && isSafeSegment(a.result.id));
-      if (ok) parts = split.actions;
+      // Merge-safety: a part may only carry the original id or a genuinely new one. One aimed at another existing
+      // topic would overwrite a body the model never saw, so the whole split is refused and the original stays.
+      const safe = split.actions.every((a) => !a.result || a.result.id === big.id || !existing.some((t) => t.id === a.result!.id));
+      if (ok && safe) parts = split.actions;
     } catch {
       parts = undefined;
     }

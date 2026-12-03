@@ -1444,7 +1444,7 @@ export class WolfServer {
           res.setHeader("ETag", `"${store.rawDoc().etag}"`); // the etag PATCH needs as If-Match, the wolf.yaml hash PUT /settings uses
           return this.json(res, 200, await readMemorySettingsView(store, this.opts.den, this.planContext()));
         }
-        const ifMatch = typeof req.headers["if-match"] === "string" ? req.headers["if-match"].replace(/^"|"$/g, "") : undefined;
+        const ifMatch = typeof req.headers["if-match"] === "string" ? req.headers["if-match"].replace(/^W\//, "").replace(/^"|"$/g, "") : undefined;
         return this.json(res, 200, await patchMemorySettings(store, this.opts.den, await readJson(req), ifMatch, this.planContext()));
       }
       case "getMemoryPlan": {

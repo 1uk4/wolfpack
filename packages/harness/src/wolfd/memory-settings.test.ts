@@ -88,4 +88,16 @@ describe("memory settings route", () => {
     expect(written.etag).not.toBe(loaded.etag);
     expect(readFileSync(configFile, "utf8")).toContain("observe: false");
   });
+
+  it("checks the etag on an empty patch too, and accepts a weak etag a proxy made of it", async () => {
+    const { url, configFile } = await boot("name: w\n");
+    const etag = (await fetch(url)).headers.get("etag")!;
+    const stale = await patch(url, {}, "\"0000000000000000\"");
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).code).toBe("conflict");
+    expect((await patch(url, {}, etag)).status).toBe(200);
+    const weak = await patch(url, { observe: false }, `W/${etag}`);
+    expect(weak.status).toBe(200);
+    expect(readFileSync(configFile, "utf8")).toContain("observe: false");
+  });
 });

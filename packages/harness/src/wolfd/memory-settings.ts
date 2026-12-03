@@ -89,6 +89,7 @@ export async function patchMemorySettings(store: WolfSettingsStore, den: string 
     // As PUT /settings: the etag from the GET (the wolf.yaml hash) is required; missing is invalid_request, stale is conflict.
     if (ifMatch === undefined) throw new SettingsError("invalid_request", "If-Match is required: send the etag from the settings you loaded");
     if (Object.keys(set).length > 0) store.write(set, ifMatch);
+    else if (ifMatch !== store.rawDoc().etag) throw new SettingsError("conflict", "wolf.yaml changed since you loaded it"); // an empty patch still checks the etag
   } catch (e) {
     if (e instanceof SettingsError) throw new HttpError(e.code, e.message);
     throw e;

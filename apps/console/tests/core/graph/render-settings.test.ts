@@ -126,6 +126,7 @@ describe("sanitizeRenderSettings", () => {
 			labelSize: 4,
 			clusterLabels: false,
 			clusterLabelSize: 20,
+			depArrows: false,
 			regions: DEFAULT_REGION_TUNING,
 			physics: DEFAULT_PHYSICS_TUNING,
 			live: { enabled: false, subagentFadeSec: 30, trailSec: 20, intensity: 3, motion: "always", memory: false, homeSpring: 2, subPull: 0.5 },

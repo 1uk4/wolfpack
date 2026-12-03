@@ -35,7 +35,6 @@ export interface ApprovalDeps {
   /** Where a conflict card stores the final answer of the held write (approve: the applied result, reject: a terminal 409). */
   idempotency?: WorkIdempotency;
   /** A Record line was added to this item by an approved conflict card (the console is told, as for a live PATCH). */
-  onRecordAppended?: (id: string) => void;
   /** Is this an active wolf the hub knows (reassign target)? */
   knownWolf: (name: string) => boolean;
   /** A graduation set was delivered to the curator inbox (the live map flies it from the feature to Home). Best effort. */
@@ -135,11 +134,10 @@ export function createApprovalStore(d: ApprovalDeps) {
       }
       const v1 = q.path.startsWith("/v1/work/");
       const recordAdded = { count: 0 };
-      const applied = isRecord ? undefined : applyPatchOps(d.roots, req.workId, ops, { holder: req.requestedBy.wolf, knownWolf: (n) => { if (!d.knownWolf(n)) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`); }, onRecordAppended: d.onRecordAppended });
+      const applied = isRecord ? undefined : applyPatchOps(d.roots, req.workId, ops, { holder: req.requestedBy.wolf, knownWolf: (n) => { if (!d.knownWolf(n)) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`); } });
       if (isRecord) applyOps(d.roots, req.workId, ops, {}, { recordAdded });
       // The stored answer has the shape of the live route it replays: /v1/work answers `{item, etag}` or `{ok, etag, added}`; the legacy proxy answers the apply result.
       const answer = isRecord ? { ok: true as const, etag: workEtag(d.roots, req.workId)!, added: recordAdded.count } : v1 ? { item: applied!.item, etag: workEtag(d.roots, req.workId) } : applied!;
-      d.onRecordAppended?.(req.workId); // the audit line
       d.idempotency?.add(c.scope, { status: 200, body: answer, hash: c.hash });
       return decided("approved");
     } catch (e) {

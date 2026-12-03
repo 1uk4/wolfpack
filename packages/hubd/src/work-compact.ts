@@ -11,7 +11,7 @@
  * such lines. A note the Record cannot take (the cap) stays in the ledger and is reported; the next run retries it.
  */
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { acquireWorkWriterLock, atomicWrite } from "@wolfpack/engine";
 import { commitWorkItem, loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
@@ -109,6 +109,8 @@ export function workCompact(o: { dataDir: string; dryRun?: boolean; now?: () => 
     result.backup = backup;
     for (const { item, body } of bodies.values()) commitWorkItem(roots, item, body); // the .md first
     atomicWrite(file, out.join("\n") + (out.length ? "\n" : "")); // the ledger last
+    // Dropped lines lower item revisions (a revision counts ledger writes): a new epoch makes every older ETag stop matching (decision 0065).
+    rmSync(join(roots.denLocal, "work-epoch"), { force: true });
     return result;
   } finally {
     lock.release();

@@ -142,7 +142,7 @@ export const WORK_LINK_RELS = ["depends_on", "blocks"] as const;
 export type LinkRel = z.infer<typeof LinkRel>;
 
 /** Optional attribution stamped by the hub on its writes: who (actor id), and for token-authenticated writes the token and host. */
-const ATTR = { by: z.string().max(128).optional(), tokenId: z.string().max(128).optional(), hostId: z.string().max(64).optional() };
+const ATTR = { by: z.string().max(128).optional(), tokenId: z.string().max(128).optional(), hostId: z.string().max(64).optional(), /** Write id: every event of one write carries the same one; the item revision counts distinct write ids (see `countWorkRevisions`). Absent on lines written before F7-4: each counts as its own write. */ w: z.string().max(40).optional() };
 
 export const WorkEvent = z.discriminatedUnion("type", [
   z.object({
@@ -187,6 +187,8 @@ export const WorkEvent = z.discriminatedUnion("type", [
   /** Legacy (F7-4): ignored by the fold and dropped by compaction. The holder is gone. */
   z.object({ type: z.literal("work.bound"), id: WorkId, at: z.string(), ...ATTR, wolf: WolfId }),
   z.object({ type: z.literal("work.unbound"), id: WorkId, at: z.string(), ...ATTR, wolf: WolfId }),
+  /** A content write (Record lines, body, a section): the content lives in the .md, this line is its ledger trace so the revision counts it. The fold ignores it (F7-4, decision 0065). */
+  z.object({ type: z.literal("work.content"), id: WorkId, at: z.string(), ...ATTR, what: z.enum(["record", "body", "section"]) }),
   /** Summary generated (typically on completion or graduation) */
   z.object({ type: z.literal("work.summarized"), id: WorkId, at: z.string(), ...ATTR, summary: z.string().max(140) }),
   /** Pin the task to a calendar slot. Both fields nullable so a single event
@@ -258,7 +260,7 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
       continue;
     }
 
-    if (e.type === "work.noted" || e.type === "work.bound" || e.type === "work.unbound") continue; // legacy: no fold effect
+    if (e.type === "work.noted" || e.type === "work.bound" || e.type === "work.unbound" || e.type === "work.content") continue; // legacy lines, and the content trace: no fold effect
     const cur = items.get(e.id);
     if (!cur) continue; // event for an unknown item — skip
 

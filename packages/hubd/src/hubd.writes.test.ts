@@ -39,7 +39,8 @@ function normalise(text: string): string[] {
   return text
     .split("\n")
     .filter(Boolean)
-    .map((l) => l.replace(/,"(by|tokenId|hostId)":"[^"]*"/g, "") /* the hub stamps attribution; work-ops do not */.replace(/"at":"[^"]*"/g, '"at":"<at>"').replace(/work-[a-z0-9-]+-[a-z0-9]{4,}/gi, (m) => idOf(m)));
+    .filter((l) => !l.includes('"type":"work.content"')) // the hub's trace of a Record/body/section write; direct work-ops on a copy have the same content write
+    .map((l) => l.replace(/,"(by|tokenId|hostId|w)":"[^"]*"/g, "") /* the hub stamps attribution; work-ops do not */.replace(/"at":"[^"]*"/g, '"at":"<at>"').replace(/work-[a-z0-9-]+-[a-z0-9]{4,}/gi, (m) => idOf(m)));
 }
 
 describe("ledger byte compatibility", () => {
@@ -339,7 +340,7 @@ describe("mixed batches, orphan sweep, setext and fences", () => {
   const patch = (h: HubServer, id: string, body: unknown) =>
     fetch(h.url + `/v1/work/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify(body) });
 
-  it("section/body ops can't be mixed with ledger ops; a content-only batch is one .md write with no ledger change", async () => {
+  it("section/body ops can't be mixed with ledger ops; a content-only batch is one .md write with only a content trace in the ledger", async () => {
     const dir = mk();
     const t = seedFixture(dir).tasks[0];
     const hub = await start(dir);
@@ -354,7 +355,10 @@ describe("mixed batches, orphan sweep, setext and fences", () => {
     expect(ledger(dir)).toBe(before);
     const ok = await patch(hub, t, { ops: [{ section: { name: "plan", text: "P" } }, { section: { name: "notes", text: "N" } }] });
     expect(ok.status).toBe(200);
-    expect(ledger(dir)).toBe(before);
+    // the content is in the .md; the ledger only gets its trace, one write (one write id) per batch, nothing else
+    const traced = ledger(dir).slice(before.length).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { type: string; id: string; w: string });
+    expect(traced.map((e) => [e.type, e.id])).toEqual([["work.content", t], ["work.content", t]]);
+    expect(traced[0]!.w).toBe(traced[1]!.w);
     const md = readFileSync(join(dir, "kb", "base", "domains", FIXTURE_DOMAIN, "work", `${t}.md`), "utf8");
     expect(md).toContain("## Plan\n\nP");
     expect(md).toContain("## Notes\n\nN");

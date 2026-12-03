@@ -542,7 +542,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   };
   let registry: ReturnType<typeof createRegistry>;
   const workObservations = createWorkObservationStore({ dir: join(opts.dataDir, "work-observations"), cap: opts.workObservationsCap });
-  const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, onRecordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
+  const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
   /** The domain of a work item for the typed request events (cache first, one fold otherwise). */
   const itemDomain = (id: string): string | undefined => {
     const hit = domainCache.get(id);
@@ -1014,7 +1014,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         const id = authenticate(req);
         if (!id) throw new HubError("unauthorized", "missing or invalid token");
         return handleWorkProxy(
-          { roots, wolves: () => registry.list("wolves") as never, rolesOf: (w) => registry.rolesOf(w), gatesOf: async (ws) => (await readWorkspaceShape(opts.dataDir, ws).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates, readBody, writeWork, wolfActor: (a, n) => wolfActorFor(a, n), idempotency: workIdempotency, recordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), fileConflict: fileConflictCard },
+          { roots, wolves: () => registry.list("wolves") as never, rolesOf: (w) => registry.rolesOf(w), gatesOf: async (ws) => (await readWorkspaceShape(opts.dataDir, ws).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates, readBody, writeWork, wolfActor: (a, n) => wolfActorFor(a, n), idempotency: workIdempotency, fileConflict: fileConflictCard },
           req, res, url, id, writeActor(req),
         );
       }
@@ -1359,7 +1359,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             if (fileStaleWrite(filingFor(req, actor, identity?.kind === "worker"), ctx, params.id, { method: "POST", path: url.pathname, body, outboxType: "record" }, mismatchAnswer, ifMatchRaw)) return null;
             const recordAdded = { count: 0 };
             applyOps(roots, params.id, ops, {}, { recordAdded });
-            if (recordAdded.count > 0) bus.workAppended([{ type: "work.record", id: params.id }]);
             return { ok: true as const, etag: workEtag(roots, params.id)!, added: recordAdded.count };
           });
           return sendWork(res, out.status, out.body);

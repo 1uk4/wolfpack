@@ -34,6 +34,7 @@ import {
   setStanding,
   stageWork,
   archiveWork,
+  recordWorkContent,
   unlinkWork,
   type CreateWorkInput,
   WolfIdSchema,
@@ -246,6 +247,17 @@ function assertNotMixed(ops: WorkOp[]): void {
   }
 }
 
+/**
+ * A content-only batch (Record lines, body, section) may touch ONE item. Its .md write is the payload and the ledger line only counts it, so
+ * several items would need several file writes with no common commit point: a failure halfway would leave some applied. One item is atomic.
+ */
+function assertContentOneItem(entries: BatchEntry[]): void {
+  const content = entries.filter((e) => e.ops.some(isContentOp));
+  if (entries.length > 1 && content.length > 0 && entries.every((e) => e.ops.every(isContentOp))) {
+    throw new HubError("invalid_request", "a batch of Record, body or section writes can touch one item; send one request per item");
+  }
+}
+
 type Item = ReturnType<typeof createWork>["item"];
 
 /** TEST SEAM (failure injection): a throw at a hook simulates a failure at that point. */
@@ -274,14 +286,14 @@ export interface BatchEntry {
  * state (its `revision` bumps once per item per batch). A crash before the append leaves nothing; after it, the ledger (the source of
  * truth) holds the whole batch and a stale .md is re-rendered by the next write to that item.
  * Once the append succeeded the batch IS committed: a render failure afterwards is logged and the call still succeeds (the .md is derived).
- * A batch of only content ops (`body` / `section` / `recordAppend`) has no ledger events: the .md write IS the commit, so its failure fails
- * the call. Content ops and ledger ops are not mixed (assertNotMixed): the content lives only in the .md until the Record moves into
- * the ledger (F7-4/F7-5), so there is no single write that could commit both.
- * NOTE: `body` / `section` append no ledger event, so they bump no `updated` and fire no work.changed (known gap, follow-up).
+ * A batch of only content ops (`body` / `section` / `recordAppend`) touches one item, renders the .md first and appends its `work.content`
+ * trace second (see flushWorkTransaction): the render failing fails the call. Content ops and ledger ops are not mixed (assertNotMixed): the content
+ * lives only in the .md, so no single write could commit both (decision 0065). The trace makes the write count in the revision and fire events.
  * WRITES: probe file in the items' work dirs; ledger append (batch appended once); re-render of the touched items' .md files.
  */
 export function applyBatch(roots: KbRoots, entries: BatchEntry[], hooks: ApplyHooks = {}, opts: ApplyOptions = {}): Item[] {
   assertNotMixed(entries.flatMap((e) => e.ops));
+  assertContentOneItem(entries);
   probeItemDomains(roots, entries.map((e) => e.id));
   const { value: staged, tx } = runWorkTransaction(roots, () =>
     entries.map((e) => {
@@ -324,7 +336,10 @@ function appendToRecord(roots: KbRoots, cur: Item, lines: RecordLine[], group: s
   const kind = String(cur.kind);
   const r = appendRecordLines(resolveWorkItem(roots, cur.domain as string, cur.id as string)?.body ?? "", kind, lines, group, recordLimitsFor(roots, String(cur.domain), kind));
   if (opts.recordAdded) opts.recordAdded.count += r.added;
-  if (r.added > 0) commitWorkItem(roots, cur, r.body);
+  if (r.added > 0) {
+    commitWorkItem(roots, cur, r.body);
+    recordWorkContent(roots, cur.id as WorkId, "record"); // the ledger trace that counts the write in the revision
+  }
   return cur;
 }
 
@@ -368,6 +383,7 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
         const cur = loadWorkState(roots).get(id as never);
         if (!cur) throw new HubError("not_found", `work item ${id} not found`);
         commitWorkItem(roots, cur, o.text);
+        recordWorkContent(roots, cur.id as WorkId, "body");
         item = cur;
         break;
       }
@@ -382,6 +398,7 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
         if (!cur) throw new HubError("not_found", `work item ${id} not found`);
         const body = resolveWorkItem(roots, cur.domain as string, id)?.body ?? "";
         commitWorkItem(roots, cur, replaceSection(body, o.name, o.text));
+        recordWorkContent(roots, cur.id as WorkId, "section");
         item = cur;
         break;
       }
@@ -542,7 +559,6 @@ export function applyPatchOps(roots: KbRoots, id: string, ops: WorkOp[], o: { ho
   const recordAdded = { count: 0 };
   const applied = applyOps(roots, id, finalOps, {}, { holder: o.holder, recordAdded });
   // A replay that deduped to nothing changed no file: no work.changed.
-  if (recordAdded.count > 0) o.onRecordAppended?.(id);
   return { item: applied, ...(reassigned.length ? { reassigned } : {}) };
 }
 

@@ -68,7 +68,6 @@ export interface WorkProxyDeps {
   /** First answers by `Idempotency-Key`: a resent write (a wolf's outbox replay) gets that answer and is not applied again. */
   idempotency?: WorkIdempotency;
   /** A recordAppend was applied to this item (it appends no ledger event, so the console is told here: work.changed). */
-  recordAppended?: (id: string) => void;
   /** Files (or finds) the needs-you card for a replayed write with a stale If-Match (work-wolfpack-QH2OaKS). Absent: a stale replay is a plain 409. */
   fileConflict?: (workId: string, conflict: ConflictPayload, wolf: string) => { id: string; conflict?: { hash?: string } };
 }
@@ -250,7 +249,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
         // Notes and Record writes are open to any item; anything else goes through the assignee gate; an archived Record is closed to workers (work-write-gate.ts).
         if (worker) gateAssignee(item, actor.id, ops);
         // A worker's feature cascade is limited to the children it holds; the owner's reaches every open child.
-        return applyPatchOps(d.roots, id, ops, { holder: worker ? actor.id : undefined, knownWolf, onRecordAppended: d.recordAppended });
+        return applyPatchOps(d.roots, id, ops, { holder: worker ? actor.id : undefined, knownWolf });
       });
     }
     if (rest.length === 2 && rest[1] === "graduate" && method === "POST") {

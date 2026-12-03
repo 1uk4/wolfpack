@@ -37,3 +37,6 @@ F12 follow-up: the local work copy can now subscribe to `work.*` and `request.*`
 **F7-8 (observations and flush).** `POST /v1/work/:id/observations` lands tagged observations in a per-item store capped at 200 (`workObservationsCap`); untagged ones are 400 `untagged_observation` and nothing is stored. `GET` reads them with the wolf's last reported `pending`. `POST .../observations/flush` (owner) sends the `observations.flush` link command (30 s) to the assignee's machine; workerd asks wolfd, which pushes its tagged pool lines through the SDK. An offline or silent machine is a 200 with a `warning` carrying the last known pending count. A wolf token may post only for its own items (role plus assignee). Decision 0069 "F7-8".
 
 (Later tasks fill in below.)
+
+**F7 review round 1.** (a) Worker tokens are gated on every `/v1/work` write like the proxy (`work-write-gate.ts`, decision 0065). (b) Revision and ETag come from the ledger: events carry a write id `w`, content writes append `work.content`, the `.md` revision is a rendered copy; `work-compact` starts a new epoch. A content-only batch may touch one item. F12's work copy keeps the `<epoch>.<revision>` shape; revision values changed once at the upgrade.
+

@@ -11,6 +11,7 @@ import {
   readWorkLedger,
   loadWorkState,
   withLedgerAttribution,
+  readWorkRevisions,
 } from "./work-store.js";
 import { WorkId, WolfId, type WorkItem, type WorkEvent } from "../schema/work.js";
 import { DomainId, Slug, IsoDate } from "../schema/knowledge.js";
@@ -158,16 +159,23 @@ describe("generated log section", () => {
     expect(stripGeneratedLog("## Plan\n\n## Logistics\n\ntext")).toBe("## Plan\n\n## Logistics\n\ntext");
   });
 
-  it("re-rendering a file is idempotent apart from the revision, which moves by one per write", () => {
+  it("re-rendering is idempotent; the rendered revision is the ledger's count of writes, not a counter in the file", () => {
     const roots = makeRoots();
     const item = { ...testItem } as any;
+    const id = item.id as WorkId;
+    // two ledger writes: the first holds two events (one write), the second one event
+    appendWorkLedger(roots, [
+      { type: "work.created", id, at: "2026-01-01 10:00", kind: "feature", domain: item.domain, title: "t", assignee: item.assignee, area: null, partOf: null, successCriteria: null, stage: "plan" },
+      { type: "work.staged", id, at: "2026-01-01 10:00", to: "approved" },
+    ]);
+    appendWorkLedger(roots, [{ type: "work.content", id, at: "2026-01-01 10:01", what: "record" }]);
+    expect(readWorkRevisions(roots).get(id)).toBe(2);
     commitWorkItem(roots, item, "## Plan\n\nbody");
     const once = readFileSync(resolveWorkItem(roots, item.domain, item.id)!.filePath, "utf8");
     commitWorkItem(roots, item, resolveWorkItem(roots, item.domain, item.id)!.body);
     const twice = readFileSync(resolveWorkItem(roots, item.domain, item.id)!.filePath, "utf8");
-    expect(once).toContain("\nrevision: 1\n");
-    expect(twice).toContain("\nrevision: 2\n");
-    expect(twice.replace("revision: 2", "revision: 1")).toBe(once);
+    expect(once).toContain("\nrevision: 2\n");
+    expect(twice).toBe(once); // re-rendering moves nothing: the ledger did not change
     expect(once).not.toContain("## Log"); // the generated Log section is gone (F7-4): notes are Record lines
   });
 });

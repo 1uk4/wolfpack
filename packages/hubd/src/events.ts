@@ -233,9 +233,11 @@ export function createEventBus(opts: EventBusOptions = {}) {
             stages.delete(e.id);
             emitV1("work.deleted", { itemId: e.id }, actor, d);
             break;
-          case "work.record":
-            // A Record append writes no ledger line; the entry id is the item revision the append produced.
-            if (rev) emitV1("work.record-appended", { itemId: e.id, entryId: rev }, actor, d);
+          case "work.content":
+            // A content write's ledger trace (F7-4): Record lines make a record-appended event whose entry id is the item revision they produced; body and section edits are an update.
+            if (!rev) break;
+            if (e.what === "record") emitV1("work.record-appended", { itemId: e.id, entryId: rev }, actor, d);
+            else if (!updated.has(e.id)) { updated.add(e.id); emitV1("work.updated", { itemId: e.id, revision: rev }, actor, d); }
             break;
           default:
             if (FIELD_EVENTS.has(e.type) && rev && !updated.has(e.id)) {

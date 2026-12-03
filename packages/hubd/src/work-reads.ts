@@ -8,7 +8,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
-import { foldWork, isLegacyInboxFile, loadWorkState, readWorkLedger, resolveWorkItem, parseWorkEvent, parseWorkRevision, type WorkEvent, type WorkItem, roleOfWorkKind } from "@wolfpack/kb/client";
+import { foldWork, isLegacyInboxFile, loadWorkState, readWorkLedger, resolveWorkItem, parseWorkEvent, readWorkRevisions, type WorkEvent, type WorkItem, roleOfWorkKind } from "@wolfpack/kb/client";
 import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import { shapeWorkList, shapeWorkRecord, toWorkChild } from "@wolfpack/memory";
 import { formatEtag, ifMatchHolds, parseIfMatch, type WorkListResponse, type WorkRecordResponse } from "@wolfpack/protocol";
@@ -177,16 +177,21 @@ export function listWorkItems(roots: KbRoots, domain: string, includeGraduated: 
   return { items: shapeWorkList([...loadMergedWorkState(roots, domain).values()], domain, includeGraduated) };
 }
 
+/** The item's revision: folded from the ledger (never read from the .md copy). An item the ledger has no events for (a seed or legacy .md) is at 1 until its first write. */
+function ledgerRevision(roots: KbRoots, item: Item): number {
+  return readWorkRevisions(roots).get(item.id as string) ?? 1;
+}
+
 /**
  * One read of the item's file: the body with its generated `## Log` section kept (resolveWorkItem strips it, and the record's log
- * tail needs it) and the `revision` frontmatter counter (1 when the file has none). Both come from the same bytes.
+ * tail needs it) and the item's revision, which comes from the LEDGER (never from the file's frontmatter copy).
  */
 function readItemFile(roots: KbRoots, item: Item): { body: string; revision: number } {
   try {
     const raw = readFileSync(join(workDir(roots, item.domain as string), `${item.id}.md`), "utf-8");
-    return { body: parseFrontmatter(raw).body.trim(), revision: parseWorkRevision(raw) };
+    return { body: parseFrontmatter(raw).body.trim(), revision: ledgerRevision(roots, item) };
   } catch {
-    return { body: resolveWorkItem(roots, item.domain as string, item.id as string)?.body ?? "", revision: 1 };
+    return { body: resolveWorkItem(roots, item.domain as string, item.id as string)?.body ?? "", revision: ledgerRevision(roots, item) };
   }
 }
 

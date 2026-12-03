@@ -195,15 +195,18 @@ describe("hub work proxy", () => {
     expect(hit.status).toBe(304);
     expect(await hit.text()).toBe("");
     expect((await cond(`"${epoch}.7"`)).status).toBe(200);
-    // a pre-change file (no revision key) reads as revision 1
+    // the .md revision is a rendered copy, never input (F7-4): forging or stripping it changes neither etag nor revision
     await servers.pop()!.close();
     const file = join(hubRoots(dataDir).kbBase, "domains", "personal", "work", `${id}.md`);
-    writeFileSync(file, readFileSync(file, "utf-8").replace(/^revision: .*\n/m, ""));
+    writeFileSync(file, readFileSync(file, "utf-8").replace(/^revision: .*\n/m, "revision: 99\n"));
     const hub3 = await createRaw({ dataDir });
     servers.push(hub3);
-    const old = (await (await fetch(`${hub3.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { etag: string; revision: number };
-    expect(old.etag).toBe(`${epoch}.1`);
-    expect(old.revision).toBe(1);
+    const forged = (await (await fetch(`${hub3.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { etag: string; revision: number };
+    expect(forged.etag).toBe(`${epoch}.8`);
+    expect(forged.revision).toBe(8);
+    writeFileSync(file, readFileSync(file, "utf-8").replace(/^revision: .*\n/m, ""));
+    const stripped = (await (await fetch(`${hub3.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { etag: string };
+    expect(stripped.etag).toBe(`${epoch}.8`);
   });
 
   it("a write that rewrites several items bumps each: shipping the last task auto-ships its parent feature", async () => {

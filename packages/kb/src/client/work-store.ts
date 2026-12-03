@@ -11,6 +11,8 @@
  */
 import { existsSync, readFileSync, readdirSync, mkdirSync, appendFileSync, unlinkSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
+import { randomBytes } from "node:crypto";
+import { now } from "../shared/ids.js";
 import { atomicWrite, parseFrontmatter } from "@wolfpack/engine";
 import { type KbRoots, workDir, workLedgerFile, assertNotHubMirror } from "../shared/index.js";
 import {
@@ -191,14 +193,49 @@ export function parseWorkRevision(raw: string): number {
 }
 
 /**
- * Writes the item's .md atomically. The `revision` frontmatter key is bumped IN THIS SAME write: a new file starts at 1, an
- * existing one gets its current revision + 1 (a file with no key counts as 1, so its first write makes it 2). Every hub write
- * path that changes an item ends in a call here, so the bump and the content land together or not at all.
+ * The revision of every item in `events`: the number of distinct WRITES that touched it (F7-4). A write is the set of events sharing one `w`;
+ * a line with no `w` (written before this) is a write of its own. A created item is at 1. Pure; the .md never enters.
+ */
+export function countWorkRevisions(events: readonly WorkEvent[]): Map<string, number> {
+  const writes = new Map<string, Set<string>>();
+  let anonymous = 0;
+  for (const e of events) {
+    const id = e.id as string;
+    let set = writes.get(id);
+    if (!set) writes.set(id, (set = new Set()));
+    set.add(e.w ?? `~${anonymous++}`);
+  }
+  return new Map([...writes].map(([id, set]) => [id, set.size]));
+}
+
+/**
+ * Revision of every item, folded from the ledger (cached with the parsed ledger). An item the ledger does not know (a seed or legacy .md
+ * with no events) has no entry: callers read it as 1 until its first write. Inside an open transaction the pending events count too.
+ */
+export function readWorkRevisions(roots: KbRoots): Map<string, number> {
+  if (txFor(roots)) return countWorkRevisions(readWorkLedger(roots));
+  const file = workLedgerFile(roots);
+  const events = readWorkLedgerFile(roots); // refreshes the cache entry (empty and uncached when there is no ledger)
+  const hit = ledgerCache.get(file);
+  if (!hit || !ledgerCacheOn) return countWorkRevisions(events);
+  return (hit.revisions ??= countWorkRevisions(hit.events));
+}
+
+/** The ledger trace of a content write (Record lines, body, section): the .md holds the content, this line makes the write count in the revision. */
+export function recordWorkContent(roots: KbRoots, id: WorkId, what: "record" | "body" | "section"): void {
+  appendWorkLedger(roots, [{ type: "work.content", id, at: now(), what }]);
+}
+
+/**
+ * Writes the item's .md atomically. The `revision` frontmatter key is a rendered COPY of the ledger's count (F7-4): never read as input,
+ * so a crash between the ledger append and this render leaves a stale copy that the next write or read overrides. `revision` is passed by
+ * a caller that renders BEFORE its append (a content-only write); otherwise the ledger's count is used.
  */
 export function commitWorkItem(
   roots: KbRoots,
   item: WorkItem,
   body: string = "",
+  revision?: number,
 ): void {
   const open = txFor(roots);
   if (open) {
@@ -209,8 +246,7 @@ export function commitWorkItem(
   assertNotHubMirror(dir);
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${item.id}.md`);
-  const revision = existsSync(path) ? parseWorkRevision(readFileSync(path, "utf-8")) + 1 : 1;
-  atomicWrite(path, renderWorkItem(item, body, revision));
+  atomicWrite(path, renderWorkItem(item, body, revision ?? readWorkRevisions(roots).get(item.id as string) ?? 1));
 }
 
 export function deleteWorkItemFile(roots: KbRoots, item: WorkItem): void {
@@ -225,7 +261,7 @@ export function deleteWorkItemFile(roots: KbRoots, item: WorkItem): void {
  * rewrite (tmp + rename, e.g. `hubd work-import`) changes the inode, so every write invalidates it. The events are shared between
  * callers (treated read-only: foldWork builds fresh items); the returned ARRAY is a copy.
  */
-const ledgerCache = new Map<string, { sig: string; events: WorkEvent[] }>();
+const ledgerCache = new Map<string, { sig: string; events: WorkEvent[]; revisions?: Map<string, number> }>();
 let ledgerCacheOn = true;
 /** Test/benchmark seam: turn the cache off or on (and clear it). */
 export function setWorkLedgerCache(on: boolean): void {
@@ -304,8 +340,10 @@ export function withLedgerAttribution<T>(attr: LedgerAttribution | undefined, fn
 export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
   if (events.length === 0) return;
   const attr = ambientAttribution;
+  // One write id per call: its events are one write to the revision count. In a transaction the flush stamps the whole write instead.
+  const w = txFor(roots) ? undefined : randomBytes(8).toString("hex");
   const valid = events.map((e) => {
-    const stamped = attr ? { ...Object.fromEntries(Object.entries(attr).filter(([, v]) => v !== undefined)), ...e } : e;
+    const stamped = { ...(attr ? Object.fromEntries(Object.entries(attr).filter(([, v]) => v !== undefined)) : {}), ...(w ? { w } : {}), ...e };
     const r = WorkEvent.safeParse(stamped);
     if (!r.success) {
       const issues = r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
@@ -363,17 +401,32 @@ export function runWorkTransaction<T>(roots: KbRoots, fn: () => T): { value: T; 
  */
 export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?: () => void } = {}): { touched: string[]; renderError?: unknown } {
   const touched = new Set<string>([...tx.events.map((e) => e.id as string), ...tx.bodies.keys()]);
-  if (tx.events.length > 0) appendWorkLedger(tx.roots, tx.events);
-  let renderError: unknown;
-  try {
-    hooks.afterAppend?.();
+  const w = randomBytes(8).toString("hex");
+  const events = tx.events.map((e) => (e.w ? e : { ...e, w }));
+  // The revision each touched item will have once the events land: a pure count over the ledger plus this write.
+  const projected = countWorkRevisions([...readWorkLedgerFile(tx.roots), ...events]);
+  const render = (): void => {
     const state = loadWorkState(tx.roots);
     for (const id of touched) {
       const item = state.get(id as WorkId);
       if (!item) continue;
       const body = tx.bodies.get(id) ?? resolveWorkItem(tx.roots, item.domain as string, id)?.body ?? "";
-      commitWorkItem(tx.roots, item, body);
+      commitWorkItem(tx.roots, item, body, projected.get(id) ?? readWorkRevisions(tx.roots).get(id) ?? 1);
     }
+  };
+  // A write of content only (Record lines, body, a section) renders FIRST: the content is the payload, the ledger line only counts it, so a crash
+  // in between keeps the content (a retry is harmless: Record lines dedupe by id) and the ETag stays the old one. A render failure then fails the call.
+  if (events.length > 0 && events.every((e) => e.type === "work.content")) {
+    render();
+    appendWorkLedger(tx.roots, events);
+    hooks.afterAppend?.();
+    return { touched: [...touched] };
+  }
+  if (events.length > 0) appendWorkLedger(tx.roots, events);
+  let renderError: unknown;
+  try {
+    hooks.afterAppend?.();
+    render();
   } catch (e) {
     renderError = e;
   }

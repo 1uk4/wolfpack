@@ -71,7 +71,15 @@ Built in F9b (`work-wolfpack-vi9JhSr`). The design is [08. Memory §2 and §7](.
 
 ## Filing by focus
 
-Not built yet: this is F9c (`work-wolfpack-AznICeG`). The design is [08. Memory §3 and §12](../design/restructure/08-memory.md), the checks are in [verify/08.md](../design/restructure/verify/08.md) and the feature is F9c in [14. Plan](../design/restructure/14-plan.md). Observations will be filed by the focus of the thread that produced them: into `den/<workspace>/topics` (for example `den/alpha/topics`), `den/pack/topics` or `den/inbox`. Anything unclear lands in the inbox, and there is still one observation pool per wolf. An existing den migrates opt-in. Name collision: here "inbox" is a den folder for topics with no workspace, not the contribution lane named `inbox` in `packages/harness/src/memory/actions.ts`.
+As built in F9c (`work-wolfpack-4Yi8V9O`; docs task `work-wolfpack-BRC1R5q`). The design is [08. Memory §3 and §12](../design/restructure/08-memory.md), the checks are in [verify/08.md](../design/restructure/verify/08.md). Decisions: [0055](decisions/0055-session-topics-tier-left-as-is.md), [0056](decisions/0056-work-log-and-work-memory-kept-keyed-to-focus.md), [0057](decisions/0057-den-layout-marker-and-filing-rule.md), [0058](decisions/0058-focus-stamped-at-capture.md), [0059](decisions/0059-den-migration-command.md). Everything here is additive and unused until F18: a den without the marker behaves exactly as before, and there is still one observation pool per wolf.
+
+- **Layout and marker** (`packages/memory/src/layout.ts`). A den is `focus` only when `<den>/memory/layout.json` says `focus-v1`; anything else (no file, bad JSON, another value) reads as `legacy`, the old `<den>/memory/topics`. In the focus layout topics live in `<den>/<workspace>/topics` (for example `den/alpha/topics`), `<den>/pack/topics` and `<den>/inbox` (flat). A workspace name is one safe path segment that is not a reserved directory (`RESERVED_DIRS`: the directories code already keeps at a den root, plus `pack` and `inbox`); `isValidWorkspaceName` checks it and `placeDir` throws on a bad one.
+- **The focus stamp** (`packages/memory/src/focus-stamps.ts`). F13 gives a message no focus, so the memory extension records one in `<den>/.memory/stamps/<thread>.jsonl`: one `{entryId, focus, at}` line per message, first write wins, so a replay never overwrites. The stamp is taken at the start of the next response hook and before a focus move, and it is held while a switch card is pending. Observer chunks are split per focus, and each `Observation` carries `focus` (the stamp of its source messages, not the thread's focus when the observer ran).
+- **The filing rule** (`packages/memory/src/filing.ts`, `placeFor`). All sources `pack`: pack is checked first. Any source with no focus: the existing place, else the inbox. Exactly one valid workspace among the sources: that workspace. A topic already in a workspace is never moved automatically (inbox to workspace is the only automatic move). Anything else (mixed, invalid): the existing place, else the inbox. The model cites sources and code decides the place; consolidation is still one model call (`focus-file.ts` applies it). `work:` topics still never promote.
+- **Consumers.** wolfd stamps before a focus move and calls `holdStamps(threadId, on)` when a switch card opens and closes: Yes files later messages under the new focus, Stay or Dismiss under the old. `thread.closed` calls the flush once; the observation watermark makes a repeat a no-op. All of it goes through the `MemoryActions` registry (`packages/harness/src/memory/actions.ts`). The hold is in memory and is lost on a wolfd restart.
+- **Read paths.** `readDenTopics` (`packages/memory/src/den.ts`) reads by layout: legacy reads `memory/topics`, focus reads every place. `focus-readers.test.ts` fails when another den-topic reader bypasses it.
+- **Migration.** `wolfpack memory migrate [--dry-run]` runs `packages/memory/src/migrate.ts`. It refuses a live wolf (it asks the wolfd socket), copies the old topics to `.memory/backup/migrate-<time>`, files each topic, rewrites the pool, writes the marker last and removes the old files. A crash before the marker leaves the den legacy and a rerun gives the same result. The workspace of a work item is its domain, read from the id, the same as a focus (`packages/harness/src/wolfd/focus.ts`); an id that does not resolve files to the inbox.
+- **Name collision.** Here "inbox" is a den folder for topics with no workspace, not the contribution lane named `inbox` (see `packages/harness/src/memory/actions.ts` and the `KbPort` section above).
 
 ## Waiting on other features
 
@@ -83,7 +91,7 @@ Not built yet: this is F9c (`work-wolfpack-AznICeG`). The design is [08. Memory 
 |---|---|
 | 1. Today (observe, consolidate, work record, promote, distill, graduation) | Exists; daily pass pinned (above). |
 | 2. The library and `KbPort` | Built (F9b); memory imports no KB helper: they live in `@wolfpack/kb-core` (ADR 0080, closed in F9b-6). |
-| 3. Data model and filing | Not built; F9c. |
+| 3. Data model and filing | Built (F9c, above); unused until F18. |
 | 4. Machine and hub | Settings and plan answer `machine_offline`; the rest is later. |
 | 5. Settings, plan preview, index lines | Built (above). |
 | 6. Prompts as editable templates | Built; reset is `DELETE /v1/wolves/:name/prompts/:id` (SDK `wolves.resetPrompt`). Thread end: F13. |
@@ -92,5 +100,5 @@ Not built yet: this is F9c (`work-wolfpack-AznICeG`). The design is [08. Memory 
 | 9. Curator merge findings | Receipts carry the decision and reason (F9b-4); the rest is later. |
 | 10. The topic index | Built as index lines (above). |
 | 11. Record tidy at graduation | Not built; F9d. |
-| 12. Graduation flow and offline behaviour | Not built; F9c and F9d. |
+| 12. Graduation flow and offline behaviour | F9c part built (filing and migration, above); the graduation side is F9d. |
 | 13. Decisions | Design only. |

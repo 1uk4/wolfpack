@@ -84,7 +84,8 @@ Change wolf settings as a merge patch; null deletes a key (wolves.update, If-Mat
 Model calls, tokens and cost; `usage context` (session context sizes, not ledger ingest) and `usage hub [wolf]` (hub summaries, usage.stats) are the sub-reports
 
 - `--since <value>`: 7d | 30d | 24h | YYYY-MM-DD | all
-- `--by <value>`: wolf | model | billing | source | use | day
+- `--by <value>`: wolf | model | billing | source | use | day | thread
+- `--thread <value>`: only rows of this thread id (<wolf>/<kind>-<item>)
 
 ## graph
 

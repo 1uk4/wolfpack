@@ -50,6 +50,8 @@ export interface ProbeResult {
   lagMs?: number;
   checkedAt: string;
   error?: string;
+  /** True only when this probe's own timeout aborted the request (a hung peer); never for a refusal or other network error. */
+  timedOut?: true;
   /** The parsed body when the service answered. */
   body?: HealthBody;
 }
@@ -100,7 +102,7 @@ export async function probeHealth(url: string, opts: ProbeOptions = {}): Promise
     const slow = end - start > (opts.degradedResponseMs ?? DEGRADED_RESPONSE_MS) || (lagMs ?? 0) > (opts.degradedLagMs ?? DEGRADED_LAG_MS) || body.ok === false;
     return done({ status: slow ? "degraded" : "ok", ...(lagMs === undefined ? {} : { lagMs }), body }, end);
   } catch (e) {
-    if (ctl.signal.aborted) return done({ status: "down", error: `no answer within ${timeoutMs}ms` });
+    if (ctl.signal.aborted) return done({ status: "down", error: `no answer within ${timeoutMs}ms`, timedOut: true });
     const cause = (e as { cause?: { code?: string } }).cause?.code;
     return done({ status: "down", error: cause ?? (e instanceof Error ? e.message : String(e)) });
   } finally {

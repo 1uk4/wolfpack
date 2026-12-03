@@ -70,6 +70,8 @@ export const OLD_PAGES: readonly OldPage[] = [
 	{ pattern: "/chat/new", to: () => "/threads" },
 	{ pattern: "/graph", to: (_p, q) => address("/graph", carry(q)) },
 	{ pattern: "/pipeline", to: () => "/graph" },
+	// F11's Activity history page (?target=, ?kind= filters ride along).
+	{ pattern: "/activity", to: (_p, q) => address("/activity", carry(q)) },
 	// next.config activityRedirects: the old KB Activity page opens the graph's Activity panel on the KB tab (a domain rides along).
 	{ pattern: "/kb-activity", to: (_p, q) => address("/graph", [["activity", "kb"], ...carry(q, ["activity"])]) },
 	{ pattern: "/settings", to: (_p, q) => packTarget("wolves", null, q) },

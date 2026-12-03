@@ -30,7 +30,7 @@ const basePack = (): PackFile => ({
   keys: {},
   plugins: {},
   channels: {},
-  wolves: { alpha: { machine: "acme", status: "active", budget: { mode: "none" }, reads: [], plugins: [] } },
+  wolves: { alpha: { machine: "acme", status: "active", budget: { mode: "none" }, plugins: [] } },
 });
 
 const BROWSER = { Authorization: "Bearer test-browser-token" };
@@ -73,7 +73,7 @@ describe("pack routes", () => {
     const { call } = await start();
     const body = await json(await call("GET", "/v1/wolves"));
     expect(body.next).toBeNull();
-    expect(body.items).toEqual([{ id: "alpha", name: "alpha", machine: "acme", host: "acme", state: "offline", status: "offline", budget: { mode: "none" }, reads: [], plugins: [], librarian: false, kbReadable: false }]);
+    expect(body.items).toEqual([{ id: "alpha", name: "alpha", machine: "acme", host: "acme", state: "offline", status: "offline", budget: { mode: "none" }, plugins: [], librarian: false, kbReadable: false }]);
     expect(body.wolves.map((w: any) => [w.name, w.host, w.status])).toEqual(body.items.map((w: any) => [w.name, w.host, w.status]));
   });
 
@@ -91,12 +91,12 @@ describe("pack routes", () => {
 
   it("PATCH is a merge patch: null deletes a key, one revision per call, and revision is not patchable", async () => {
     const { call, etag } = await start();
-    const r = await call("PATCH", "/v1/pack", { patch: { machines: { acme: { notes: "rack 1" }, beta: { roles: [], channel: "main" } }, wolves: { alpha: { reads: ["demo"] } } } }, { "If-Match": await etag() });
+    const r = await call("PATCH", "/v1/pack", { patch: { machines: { acme: { notes: "rack 1" }, beta: { roles: [], channel: "main" } }, wolves: { alpha: { roles: { demo: "reader" } } } } }, { "If-Match": await etag() });
     expect(r.status).toBe(200);
     const body = await json(r);
     expect(body.revision).toBe(2);
     expect(body.pack.machines.acme).toEqual({ roles: ["worker"], channel: "stable", notes: "rack 1" });
-    expect(body.pack.wolves.alpha.reads).toEqual(["demo"]);
+    expect(body.pack.wolves.alpha.roles).toEqual({ demo: "reader" });
     const del = await call("PATCH", "/v1/pack", { patch: { machines: { beta: null } } }, { "If-Match": r.headers.get("etag")! });
     expect((await json(del)).revision).toBe(3);
     expect((await json(await call("GET", "/v1/pack"))).pack.machines.beta).toBeUndefined();
@@ -128,20 +128,27 @@ describe("pack routes", () => {
     expect((await call("GET", "/v1/pack", undefined, {}, BROWSER)).status).toBe(200);
   });
 
+  it("refuses the retired `reads` key and an unknown role name", async () => {
+    const { call, etag } = await start();
+    const tag = await etag();
+    expect((await call("PATCH", "/v1/pack", { patch: { wolves: { alpha: { reads: ["demo"] } } } }, { "If-Match": tag })).status).toBe(400);
+    expect((await call("PATCH", "/v1/pack", { patch: { wolves: { alpha: { roles: { demo: "admin" } } } } }, { "If-Match": tag })).status).toBe(400);
+  });
+
   it("a patch with __proto__, constructor or prototype at any depth is 400, and nested null deletes while an array replaces", async () => {
     const { hub, call, etag } = await start();
     const tag = await etag();
-    for (const bad of [{ pack: { constructor: 1 } }, { wolves: { alpha: { prototype: {} } } }, { wolves: { alpha: { reads: [{ constructor: 1 }] } } }]) {
+    for (const bad of [{ pack: { constructor: 1 } }, { wolves: { alpha: { prototype: {} } } }, { wolves: { alpha: { roles: { demo: { constructor: 1 } } } } }]) {
       expect((await call("PATCH", "/v1/pack", { patch: bad }, { "If-Match": tag })).status).toBe(400);
     }
     const raw = await fetch(hub.url + "/v1/pack", { method: "PATCH", headers: { "Content-Type": "application/json", ...OP, "If-Match": tag }, body: '{"patch":{"__proto__":{"polluted":1}}}' });
     expect(raw.status).toBe(400);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-    const first = await call("PATCH", "/v1/pack", { patch: { wolves: { alpha: { reads: ["a", "b"], budget: { mode: "none" } } } } }, { "If-Match": tag });
-    const second = await call("PATCH", "/v1/pack", { patch: { wolves: { alpha: { reads: ["c"] }, }, machines: { acme: { notes: "n" } } } }, { "If-Match": first.headers.get("etag")! });
+    const first = await call("PATCH", "/v1/pack", { patch: { wolves: { alpha: { roles: { a: "reader", b: "reader" }, budget: { mode: "none" } } } } }, { "If-Match": tag });
+    const second = await call("PATCH", "/v1/pack", { patch: { wolves: { alpha: { roles: { b: null, c: "contributor" } } }, machines: { acme: { notes: "n" } } } }, { "If-Match": first.headers.get("etag")! });
     const third = await call("PATCH", "/v1/pack", { patch: { machines: { acme: { notes: null } } } }, { "If-Match": second.headers.get("etag")! });
     const pack = (await json(third)).pack;
-    expect(pack.wolves.alpha.reads).toEqual(["c"]);
+    expect(pack.wolves.alpha.roles).toEqual({ a: "reader", c: "contributor" });
     expect(pack.machines.acme).toEqual({ roles: ["worker"], channel: "stable" });
   });
 
@@ -197,7 +204,7 @@ describe("machine and wolf routes", () => {
     const { call, etag } = await start();
     const tag = await etag();
     expect((await call("GET", "/v1/wolves/constructor")).status).toBe(404);
-    expect((await call("PATCH", "/v1/wolves/__proto__", { reads: [] }, { "If-Match": tag })).status).toBe(404);
+    expect((await call("PATCH", "/v1/wolves/__proto__", { roles: {} }, { "If-Match": tag })).status).toBe(404);
     expect((await call("PATCH", "/v1/machines/constructor", { notes: "x" }, { "If-Match": tag })).status).toBe(404);
     expect((await call("DELETE", "/v1/wolves/toString", undefined, { "If-Match": tag })).status).toBe(404);
     expect((await call("POST", "/v1/wolves", { name: "constructor", machine: "acme" }, { "If-Match": tag })).status).toBe(400);
@@ -209,7 +216,7 @@ describe("machine and wolf routes", () => {
     const noMatch = await call("POST", "/v1/wolves", { name: "ranger", machine: "acme" });
     expect(noMatch.status).toBe(428);
     expect((await json(noMatch)).code).toBe("precondition_required");
-    const created = await call("POST", "/v1/wolves", { name: "ranger", machine: "acme", reads: ["demo"] }, { "If-Match": await etag() });
+    const created = await call("POST", "/v1/wolves", { name: "ranger", machine: "acme", roles: { demo: "reader" } }, { "If-Match": await etag() });
     expect(created.status).toBe(201);
     expect(created.headers.get("etag")).toMatch(/\.2"?$/);
     const patched = await call("PATCH", "/v1/wolves/ranger", { tools: ["coding"] }, { "If-Match": created.headers.get("etag")! });

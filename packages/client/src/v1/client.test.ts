@@ -74,7 +74,7 @@ describe("v1 request core", () => {
   });
 
   it("wolves.list reads the hub's rich pack-backed items directly; the legacy wolves array rides along", async () => {
-    const row = { id: "ranger", name: "ranger", machine: "acme", host: "acme", state: "online", status: "online", budget: { mode: "none" }, reads: ["demo"], librarian: false, kbReadable: true };
+    const row = { id: "ranger", name: "ranger", machine: "acme", host: "acme", state: "online", status: "online", budget: { mode: "none" }, roles: { demo: "reader" }, librarian: false, kbReadable: true };
     const wolves = stub(200, { items: [row], next: null, wolves: [{ id: "ranger", name: "ranger", host: "acme", status: "online" }] });
     expect((await make(wolves).wolves.list()).items).toEqual([row]);
   });
@@ -168,7 +168,7 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
 
   it("pack writes send If-Match; a stale pack etag surfaces as a PreconditionFailedError carrying the current etag", async () => {
     const s = stub(409, { code: "conflict", message: "stale", details: { etag: "\"e.4\"" } });
-    const err = await make(s).wolves.update({ path: { name: "alpha" }, body: { reads: [] } }, { ifMatch: "\"e.3\"" }).catch((e: unknown) => e);
+    const err = await make(s).wolves.update({ path: { name: "alpha" }, body: { roles: {} } }, { ifMatch: "\"e.3\"" }).catch((e: unknown) => e);
     expect(err).toMatchObject({ code: "precondition_failed", details: { etag: "\"e.4\"" } });
     expect(s.sent[0]).toMatchObject({ method: "PATCH", url: "http://hub/v1/wolves/alpha", headers: { "If-Match": "\"e.3\"" } });
   });

@@ -28,7 +28,7 @@ const pack = (): PackFile => ({
   keys: {},
   plugins: {},
   channels: {},
-  wolves: { alpha: { machine: "acme", status: "active", budget: { mode: "none" }, reads: [], plugins: [] } },
+  wolves: { alpha: { machine: "acme", status: "active", budget: { mode: "none" }, plugins: [] } },
 });
 
 beforeEach(async () => {

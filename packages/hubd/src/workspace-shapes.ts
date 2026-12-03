@@ -103,11 +103,11 @@ export async function pushWorkspaceShape(
   }
 }
 
-/** Set the hub-owned fields (gates, derived roles) directly, e.g. from `PATCH /v1/workspaces/:id`. Bumps the revision. */
+/** Set the hub-owned gates directly, e.g. from `PATCH /v1/workspaces/:id`. Bumps the revision. Roles are never stored here (derived from pack.yaml). */
 export async function updateHubOwnedShape(
   dataDir: string,
   name: string,
-  patch: Partial<Pick<WorkspaceShape, "gates" | "roles">>,
+  patch: Partial<Pick<WorkspaceShape, "gates">>,
 ): Promise<{ shape: WorkspaceShape; previous: number }> {
   const current = await readWorkspaceShape(dataDir, name);
   if (!current) throw new HubError("not_found", `workspace "${name}" has no shape`);

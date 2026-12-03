@@ -432,18 +432,20 @@ describe("registry over pack.yaml", () => {
     expect(existsSync(packFile(dir))).toBe(false);
   });
 
-  it("keeps roles for workspaces the wolf does not read (a librarian) and for a wolf with no reads; drops roles of a deleted workspace", async () => {
+  it("a role is the grant: a librarian role survives a registry write, a workspace with role holders cannot be deleted, and dropping the grant drops the role", async () => {
     const dir = withOldRegistry();
     const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {} });
     await reg.idle();
     await reg.create("domains", { name: "ranger" });
     await reg.create("wolves", { name: "howler", host: "h1" });
-    const p = (await readPack(dir))!;
-    await writePack(dir, { ...p, wolves: { ...p.wolves, alpha: { ...p.wolves.alpha!, roles: { acme: "contributor", ranger: "librarian" } }, howler: { ...p.wolves.howler!, roles: { ranger: "librarian" } } } });
+    await reg.mutatePack((p) => ({ next: { ...p, wolves: { ...p.wolves, alpha: { ...p.wolves.alpha!, roles: { acme: "contributor", ranger: "librarian" } }, howler: { ...p.wolves.howler!, roles: { ranger: "librarian" } } } }, out: undefined }));
     await reg.update("wolves", "alpha", { tools: ["coding"] });
     let now = (await readPack(dir))!;
     expect(now.wolves.alpha!.roles).toEqual({ acme: "contributor", ranger: "librarian" });
     expect(now.wolves.howler!.roles).toEqual({ ranger: "librarian" });
+    await expect(reg.remove("domains", "ranger")).rejects.toThrow(/subscribers/);
+    await reg.update("wolves", "alpha", { domains: ["acme"] });
+    await reg.update("wolves", "howler", { domains: [] });
     await reg.remove("domains", "ranger");
     now = (await readPack(dir))!;
     expect(now.wolves.alpha!.roles).toEqual({ acme: "contributor" });

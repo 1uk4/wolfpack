@@ -2,7 +2,7 @@
  * The workspace shape on the wire (design 01, 05 §5). Strict: no paths, branch names or content, extra keys refused.
  * Vocabulary and the semantic checks (unit kind, done and closed stages) live in @wolfpack/work; this is the wire schema.
  */
-import { ADAPTER_KINDS, CAPABILITIES, GATE_VALUES, PHASES, ROLES, SHAPE_VERSION, validateShape, type WorkspaceShape } from "@wolfpack/work";
+import { ADAPTER_KINDS, CAPABILITIES, GATE_VALUES, PHASES, ROLES, SHAPE_VERSION, WOLF_ROLES, validateShape, type WorkspaceShape } from "@wolfpack/work";
 import { z } from "zod";
 
 const Name = z.string().min(1).max(64);
@@ -41,7 +41,7 @@ function semantic(s: WorkspaceShape, ctx: z.RefinementCtx): void {
 
 /** The shape the hub holds and serves: carries the hub-owned revision and the derived roles map (wolf -> role). */
 export const WorkspaceShapeSchema = z
-  .object({ ...shapeFields, revision: z.number().int().nonnegative(), roles: z.record(Name, z.string().min(1)).default({}) })
+  .object({ ...shapeFields, revision: z.number().int().nonnegative(), roles: z.record(Name, z.enum(WOLF_ROLES)).default({}) })
   .strict()
   .superRefine((s, ctx) => semantic(s as WorkspaceShape, ctx));
 
@@ -72,14 +72,13 @@ export const WorkspaceCreateBodySchema = z
   .object({ name: Name, label: z.string().optional(), description: z.string().optional(), color: z.string().optional() })
   .strict();
 
-/** `PATCH /v1/workspaces/:id`: registry settings, and the hub-owned shape fields (gates, roles). Owner only. */
+/** `PATCH /v1/workspaces/:id`: registry settings and the hub-owned gates. Owner only. There is no `roles` here: roles are derived from pack.yaml (decision 0027). */
 export const WorkspaceSettingsSchema = z
   .object({
     label: z.string().optional(),
     description: z.string().optional(),
     color: z.string().optional(),
     gates: GatesSchema.optional(),
-    roles: z.record(Name, z.string().min(1)).optional(),
   })
   .strict();
 export const WorkspaceUpdateBodySchema = z.object({ settings: WorkspaceSettingsSchema }).strict();
@@ -103,6 +102,14 @@ export type WorkspaceShapePush = z.infer<typeof WorkspaceShapePushSchema>;
 // Re-exported so consumers that depend on the protocol (hubd, the SDK) need no second dependency.
 export {
   DEFAULT_WORKSPACE_SHAPE,
+  ROLE_PERMISSIONS,
+  WOLF_ROLES,
+  readableWorkspaces,
+  roleCan,
+  wolfWorkspaceAccess,
+  workspaceRolesOf,
+  type WolfRole,
+  type WorkspacePermission,
   ShapeError,
   StaleRevisionError,
   assertValidShape,

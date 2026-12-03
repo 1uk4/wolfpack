@@ -97,7 +97,7 @@ const NameRef = obj({ id: Id, name: z.string().optional() });
 /** A wolf list row (F5-10): the pack entry plus live state, with the legacy roster fields (id, host, status, color, librarian, kbReadable) kept until F17. */
 const WolfRow = obj({
   id: Id, name: Id, machine: Id.optional(), host: z.string().optional(), state: z.string(), status: z.string(),
-  budget: Bag.optional(), reads: z.array(z.string()).optional(), plugins: z.array(z.string()).optional(), roles: Bag.optional(), tools: z.array(z.string()).optional(),
+  budget: Bag.optional(), plugins: z.array(z.string()).optional(), roles: Bag.optional(), tools: z.array(z.string()).optional(),
   persona: Bag.optional(), models: Bag.optional(), tiers: Bag.optional(), runtime: Bag.optional(),
   color: z.string().optional(), librarian: z.boolean().optional(), kbReadable: z.boolean().optional(),
 });

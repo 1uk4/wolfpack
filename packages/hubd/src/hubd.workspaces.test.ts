@@ -22,7 +22,7 @@ const pack = (): PackFile => ({
   keys: {},
   plugins: {},
   channels: {},
-  wolves: { alpha: { machine: "acme", status: "active", budget: { mode: "none" }, reads: [], plugins: [] } },
+  wolves: { alpha: { machine: "acme", status: "active", budget: { mode: "none" }, plugins: [] } },
 });
 
 beforeEach(async () => {
@@ -122,6 +122,18 @@ describe("workspace routes", () => {
     const bad = await call("PUT", "/v1/workspaces/ranger/shape", noUnit);
     expect(bad.status).toBe(400);
     expect((await json(await call("GET", "/v1/workspaces/ranger"))).revision).toBe(2);
+  });
+
+  it("serves roles derived from pack.yaml, follows a pack change at once, and refuses a hand-edited roles map", async () => {
+    await call("POST", "/v1/workspaces", { name: "ranger" });
+    expect((await json(await call("GET", "/v1/workspaces/ranger"))).shape.roles).toEqual({});
+    const tag = (await call("GET", "/v1/pack")).headers.get("etag")!;
+    const patched = await call("PATCH", "/v1/pack", { patch: { wolves: { alpha: { roles: { ranger: "librarian" } } } } }, { ...OP, "If-Match": tag });
+    expect(patched.status).toBe(200);
+    expect((await json(await call("GET", "/v1/workspaces/ranger"))).shape.roles).toEqual({ alpha: "librarian" });
+    const hand = await call("PATCH", "/v1/workspaces/ranger", { settings: { roles: { alpha: "reader" } } });
+    expect(hand.status).toBe(400);
+    expect((await json(await call("GET", "/v1/workspaces/ranger"))).shape.roles).toEqual({ alpha: "librarian" });
   });
 
   it("changes gates and settings for the owner only, and a worker token cannot write", async () => {

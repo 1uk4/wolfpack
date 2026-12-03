@@ -4,7 +4,7 @@
  */
 import { isAbsolute, join, resolve } from "node:path";
 import { WolfFileSchema } from "@wolfpack/engine";
-import type { LocalFile, PackFile } from "@wolfpack/protocol";
+import { readableWorkspaces, type LocalFile, type PackFile } from "@wolfpack/protocol";
 import { stringify } from "yaml";
 
 /** `<stateDir>/local.yaml`: the machine's own file, next to the other per-machine state. */
@@ -34,6 +34,7 @@ export function generateWolfYaml(pack: PackFile, local: LocalFile, wolfName: str
     throw new Error(`wolf "${wolfName}" belongs to machine "${wolf.machine}", not "${local.machine}"`);
   }
   const tools = wolf.runtime?.tools ?? wolf.tools;
+  const readable = readableWorkspaces(wolf.roles);
   const librarian = Object.values(wolf.roles ?? {}).includes("librarian");
   const memory = { ...(wolf.runtime?.memory ?? {}), ...(librarian ? { librarian: true } : {}) };
   const port = local.ports?.[wolfName];
@@ -44,7 +45,7 @@ export function generateWolfYaml(pack: PackFile, local: LocalFile, wolfName: str
     name: wolfName,
     // NOTE: wolf.yaml `workspaces:` is overloaded (list = KB workspaces, mapping = worktree config {root, autosquash}).
     // This writes the list, leaving no room for the worktree block; F12 must move that block before generated files replace hand-written ones.
-    ...(wolf.reads.length ? { workspaces: wolf.reads } : {}),
+    ...(readable.length ? { workspaces: readable } : {}),
     ...(tools ? { tools } : {}),
     ...(wolf.tiers ? { tiers: wolf.tiers } : {}),
     ...(wolf.models ? { models: wolf.models } : {}),

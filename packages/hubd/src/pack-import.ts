@@ -6,7 +6,7 @@
  * have one winner. registry.json is never modified or deleted (F18).
  * Fields registry.json has no source for take defaults: no signing key, devices, keys, plugins, channels or models; no librarian role.
  * The registry's subscriptions mirror each wolf's `domains`, so they are not read separately: every domain a wolf lists becomes
- * a `contributor` role plus a `reads` entry.
+ * a `contributor` role.
  */
 import { randomBytes } from "node:crypto";
 import { access, link, mkdir, open, readFile, unlink } from "node:fs/promises";
@@ -114,7 +114,6 @@ export async function importRegistryToPack(dataDir: string, opts: PackImportOpti
       status: w.status,
       tools: w.tools.length ? w.tools : undefined,
       tiers: w.tiers,
-      reads: w.domains,
       roles: w.domains.length ? Object.fromEntries(w.domains.map((d) => [d, "contributor"])) : undefined,
     });
     if (w.workspace) localCwd[w.name] = w.workspace;

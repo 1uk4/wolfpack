@@ -4,6 +4,7 @@
  * Code reads roles and phases, never kind or stage names; names appear only in the default-shape data below.
  */
 import { PHASES, ROLES, type Phase, type Role } from "./phase.js";
+import type { WolfRole } from "./roles.js";
 
 export const SHAPE_VERSION = 1 as const;
 
@@ -51,7 +52,7 @@ export interface WorkspaceShape {
   gates: Gates;
   adapter: { kind: AdapterKind; capabilities: Capabilities };
   /** Wolf roles, derived from pack.yaml and written by the hub only; never taken from a pushed file (01). */
-  roles: Readonly<Record<string, string>>;
+  roles: Readonly<Record<string, WolfRole>>;
 }
 
 export const DEFAULT_MAX_DELIVERABLE_DEPTH = 2;

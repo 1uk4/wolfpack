@@ -25,7 +25,7 @@ afterEach(async () => {
   while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
 });
 
-const wolf = (machine: string, status: "active" | "retired" = "active") => ({ machine, status, budget: { mode: "none" as const }, reads: [] as string[], plugins: [] as string[] });
+const wolf = (machine: string, status: "active" | "retired" = "active") => ({ machine, status, budget: { mode: "none" as const }, plugins: [] as string[] });
 const basePack = (): PackFile => ({
   version: 1, revision: 0, pack: { id: "demo", name: "demo", owner: "owner" }, devices: [],
   machines: { "demo-mac": { roles: ["worker"], channel: "stable" }, "other-mac": { roles: ["worker"], channel: "stable" } },

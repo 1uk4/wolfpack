@@ -503,7 +503,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   onPresenceChange = createPresenceEvents(presenceStore, bus);
   const liveState = createLiveState(presenceStore); // the only liveness the machine and wolf routes read
   const packRoutes = createPackRoutes(registry, opts.dataDir, liveState);
-  const workspaceRoutes = createWorkspaceRoutes({ dataDir: opts.dataDir, registry, onShapeChanged: (e) => bus.emitV1("workspace.shape-changed", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, e.workspace) });
+  const workspaceRoutes = createWorkspaceRoutes({ dataDir: opts.dataDir, registry, wolves: async () => (await registry.readPack())?.wolves ?? {}, onShapeChanged: (e) => bus.emitV1("workspace.shape-changed", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, e.workspace) });
   await registry.idle(); // the one-shot registry.json import / seed into pack.yaml, and the generated domains.yaml, are done before serving
   let server!: Server;
   let port = 0;

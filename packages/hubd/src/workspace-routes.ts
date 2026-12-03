@@ -3,7 +3,7 @@
  * `workspaces`) plus a hub-held shape (workspace-shapes.ts). Create and delete go through the registry, so `<kbBase>/domains.yaml` stays a
  * generated file kept in step by the registry's own write path (decisions 0003, 0014). Shape writes emit `workspace.shape-changed`.
  */
-import { DEFAULT_WORKSPACE_SHAPE, WorkspaceShapePushSchema, type PushedShape, type WorkspaceShape, type WorkspaceSummary, type WorkspaceView } from "@wolfpack/protocol";
+import { DEFAULT_WORKSPACE_SHAPE, WorkspaceShapePushSchema, workspaceRolesOf, type WolfRole, type PushedShape, type WorkspaceShape, type WorkspaceSummary, type WorkspaceView } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 import type { createRegistry } from "./registry.js";
 import {
@@ -21,6 +21,8 @@ interface Domain { name: string; label?: string; description?: string; color?: s
 export interface WorkspaceRoutesOptions {
   dataDir: string;
   registry: Registry;
+  /** The pack's per-wolf role maps (pack.yaml): the source of the shape's derived, read-only `roles`. */
+  wolves: () => Promise<Record<string, { roles?: Record<string, WolfRole> }>>;
   /** Called after a shape write landed. `previous` is null for a first revision. Never throws into the write. */
   onShapeChanged: (e: { workspace: string; revision: number; previous: number | null }) => void;
 }
@@ -41,8 +43,10 @@ export function createWorkspaceRoutes(opts: WorkspaceRoutesOptions) {
   const view = async (id: string): Promise<WorkspaceView> => {
     const d = domain(id);
     const shape = await readWorkspaceShape(dataDir, id);
-    return { ...summary(d, shape), shape: (shape ?? null) as WorkspaceView["shape"] };
+    return { ...summary(d, shape), shape: (shape ? await withRoles(id, shape) : null) as WorkspaceView["shape"] };
   };
+  /** A shape as served: `roles` is read from pack.yaml every time, never from what the shape file holds. */
+  const withRoles = async (id: string, shape: WorkspaceShape): Promise<WorkspaceShape> => ({ ...shape, roles: workspaceRolesOf(await opts.wolves(), id) });
   const changed = (workspace: string, revision: number, previous: number | null) => {
     try {
       opts.onShapeChanged({ workspace, revision, previous });
@@ -71,11 +75,11 @@ export function createWorkspaceRoutes(opts: WorkspaceRoutesOptions) {
       return view(body.name);
     },
 
-    /** Registry settings through the registry; gates and roles through the hub-owned shape update. */
-    async update(id: string, settings: { label?: string; description?: string; color?: string; gates?: WorkspaceShape["gates"]; roles?: WorkspaceShape["roles"] }): Promise<WorkspaceView> {
+    /** Registry settings through the registry; gates through the hub-owned shape update. Roles are not settable here (derived from pack.yaml, decision 0027). */
+    async update(id: string, settings: { label?: string; description?: string; color?: string; gates?: WorkspaceShape["gates"] }): Promise<WorkspaceView> {
       domain(id);
-      const { gates, roles, ...reg } = settings;
-      const owned = strip({ gates, roles });
+      const { gates, ...reg } = settings;
+      const owned = strip({ gates });
       if (Object.keys(owned).length) {
         if ((await readWorkspaceShape(dataDir, id)) === undefined) await createWorkspaceShape(dataDir, id, DEFAULT_WORKSPACE_SHAPE);
         const { shape, previous } = await updateHubOwnedShape(dataDir, id, owned);
@@ -103,11 +107,11 @@ export function createWorkspaceRoutes(opts: WorkspaceRoutesOptions) {
         if (basedOnRevision !== 0) throw new HubError("conflict", `workspace "${id}" has no shape yet: push with basedOnRevision 0`, { revision: "0" });
         const shape = await createWorkspaceShape(dataDir, id, file as PushedShape);
         changed(id, shape.revision, null);
-        return { revision: shape.revision, shape };
+        return { revision: shape.revision, shape: await withRoles(id, shape) };
       }
       const { shape, previous } = await pushWorkspaceShape(dataDir, id, file as PushedShape, basedOnRevision);
       changed(id, shape.revision, previous);
-      return { revision: shape.revision, shape };
+      return { revision: shape.revision, shape: await withRoles(id, shape) };
     },
   };
 }

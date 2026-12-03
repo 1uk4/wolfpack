@@ -166,7 +166,6 @@ describe("first-run setup", () => {
     const pack = readPackFile(stateDir);
     delete pack.workspaces!.upgrade;
     const w = pack.wolves.upgrade;
-    w.reads = w.reads.filter((d) => d !== "upgrade");
     delete w.roles!.upgrade;
     writeFileSync(packPath(stateDir), stringify(pack));
     rmSync(join(wolvesDir, "upgrade", ".env"), { force: true });
@@ -175,7 +174,7 @@ describe("first-run setup", () => {
     try {
       await sup.start();
       expect(domainNames(stateDir)).toContain("upgrade");
-      expect(readPackFile(stateDir).wolves.upgrade.reads).toContain("upgrade");
+      expect(Object.keys(readPackFile(stateDir).wolves.upgrade.roles ?? {})).toContain("upgrade");
       expect(readFileSync(join(wolvesDir, "upgrade", ".env"), "utf8")).toMatch(/^WORK_TOKEN=.{10,}$/m);
     } finally {
       await sup.stop();
@@ -300,7 +299,7 @@ describe("first-run setup", () => {
       // Side-channel read: the hub API needs a token this test does not have (the supervisor keeps its own), so read the seeded pack file.
       const pack = readPackFile(stateDir);
       expect(Object.entries(pack.workspaces ?? {}).map(([n, d]) => [n, d.description])).toEqual([["personal", undefined], ["recipes", "Family dinners"]]);
-      expect(pack.wolves["mayas-wolf"].reads).toEqual(["personal", "recipes"]);
+      expect(Object.keys(pack.wolves["mayas-wolf"].roles ?? {}).sort()).toEqual(["personal", "recipes"]);
     } finally {
       await sup.stop();
     }

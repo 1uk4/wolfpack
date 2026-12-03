@@ -32,7 +32,7 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 
 - A wolf's `budget` defaults to `{ mode: "none" }` and is shown by `GET /v1/wolves/:name`. Nothing enforces it until F10.
 - `runtime.subagents` (the subagent cap) reaches wolfd through the generated wolf.yaml once the F12 fetch loop runs.
-- `reads` is the interim allow-list for the Work proxy and KB sync (it replaces the old `domains` subscription, same effect) until F6 roles. A `PATCH /v1/pack` that changes it applies at once, without a restart.
+- A wolf's access to a workspace is decided only by its `roles` map (workspace -> reader, contributor, owner-assistant or librarian); the one role-to-permission table is `packages/work/src/roles.ts`. The Work proxy, KB sync and the generated wolf.yaml `workspaces` list read the workspaces a wolf holds a role in. A `PATCH /v1/pack` that changes roles applies at once. A pack.yaml that still has `reads` loads with each listed workspace as `reader` (decision [0027](decisions/0027-roles-and-permission-table.md)).
 - Reporting a key-location mismatch is F12.
 
 ## As built: presence (F5-5)

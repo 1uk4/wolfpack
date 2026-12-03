@@ -55,7 +55,7 @@ describe("floating wolves in the overlay", () => {
 	});
 	const wolfAt = (t: number) => o.items(host, 1, t).find((i) => i.kind === "wolf")!;
 
-	it("the wolf drifts within ~3.5 reference px of its body, and its thread dot, link anchor and hit-test follow the floated position", () => {
+	it("the wolf drifts within ~3.5 reference px of its body, and its thread anchor, link anchor and hit-test follow the floated position", () => {
 		const t0 = wolfAt(5_000_000_000_000);
 		const t1 = wolfAt(5_000_000_002_000);
 		assert.ok(Math.hypot(t1.x - t0.x, t1.y - t0.y) > 0.3, "it moved");
@@ -65,7 +65,8 @@ describe("floating wolves in the overlay", () => {
 		const items = o.items(host, 1, 5_000_000_002_000);
 		const dot = items.find((i) => i.kind === "thread")!;
 		const wolf = items.find((i) => i.kind === "wolf")!;
-		assert.ok(Math.abs(Math.hypot(dot.x - wolf.x, dot.y - wolf.y) - 25 * 0.55) < 1e-6, "the dot orbits the floated wolf");
+		assert.ok(Math.hypot(dot.x - wolf.x, dot.y - wolf.y) < 1e-9, "the thread anchor sits on the floated wolf icon, no separate dot");
+		assert.equal(dot.anchor, true);
 		const hit = o.hitTest(wolf.x, wolf.y, { x: 0, y: 0, k: 1 }, 1);
 		assert.equal(hit?.item.kind, "wolf");
 		assert.ok(Math.hypot(hit!.sx - wolf.x, hit!.sy - wolf.y) < 1e-9, "the hit is reported at the floated position");

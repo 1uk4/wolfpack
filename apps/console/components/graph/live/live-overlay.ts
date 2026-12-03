@@ -89,7 +89,6 @@ const WOLF_COMPACT_PX = 3;
 const EVENT_MAX_AGE_MS = 20_000;
 /** Dot radius, orbits and offsets are in reference px (drawn for a 26 px wolf); they keep that proportion at every zoom. */
 const THREAD_DOT_R = 3.2;
-const SAT_ORBIT = 25;
 /** A feature group with no node of its own sits this far (ref px) from its domain node. */
 const HUB_FALLBACK_OFFSET = 34;
 /** Idle float amplitude of a wolf in reference px (through scaleFor(k).m). */
@@ -197,6 +196,8 @@ export interface OverlayItem {
 	working?: boolean;
 	color: string;
 	label: string;
+	/** Thread: an invisible anchor at its wolf's centre (not drawn, not pickable); the wolf's interaction lines start from the wolf icon itself. */
+	anchor?: boolean;
 	/** Feature: running subagents it has launched. */
 	subCount?: number;
 	/** Feature: the graph node this hub IS (its work node) and that node's label; absent for a fallback hub near the domain. */
@@ -354,6 +355,7 @@ export class LiveOverlay {
 		let n = 0;
 		let sig = 0;
 		for (const it of this.cachedItems) {
+			if (it.anchor) continue;
 			if (it.kind !== "wolf" && it.kind !== "feature") continue;
 			const o = (out[n] ??= { sx: 0, sy: 0, r: 0 });
 			o.sx = it.x * tr.k + tr.x;
@@ -983,17 +985,16 @@ export class LiveOverlay {
 			out.push(wolfItem);
 			this.wolfItems.set(w.name, wolfItem);
 			const all = threadsByWolf.get(w.name) ?? [];
-			// Non-feature threads orbit the wolf as small dots (hidden when zoomed far out).
+			// Non-feature threads anchor at the wolf icon itself (no separate dot; hidden when zoomed far out).
 			const dots = sc.compact ? [] : all.filter((x) => !x.t.feature).sort((a, c) => (a.t.id < c.t.id ? -1 : 1));
-			dots.forEach(({ t, alpha }, i) => {
-				const ang = -Math.PI / 2 + (i - (dots.length - 1) / 2) * 0.75 + 0.35;
+			dots.forEach(({ t, alpha }) => {
 				// A thread bound to a task whose node is on the map sits on that node; otherwise it orbits its wolf.
 				const onTask = t.bound ? (hubWorkNodeId({ bound: t.bound }, (n) => host.hasNode(n), this.wolfMeta.get(t.wolf)?.dom) ?? null) : null;
 				const taskPos = onTask ? host.nodePos(onTask) : null;
-				const tx = taskPos ? taskPos.x : wx + Math.cos(ang) * SAT_ORBIT * m;
-				const ty = taskPos ? taskPos.y : wy + Math.sin(ang) * SAT_ORBIT * m;
+				const tx = taskPos ? taskPos.x : wx;
+				const ty = taskPos ? taskPos.y : wy;
 				const tkey = threadKey(t.wolf, t.id);
-				const threadItem: OverlayItem = { kind: "thread", key: tkey, wolf: t.wolf, threadId: t.id, x: tx, y: ty, r: THREAD_DOT_R * m, alpha: (t.active ? 1 : 0.45) * alpha, needsYou: t.needsYou, online: w.online, working: t.active, color, label: t.title ?? threadSlugOf(t.wolf, t.id) };
+				const threadItem: OverlayItem = { kind: "thread", key: tkey, wolf: t.wolf, threadId: t.id, x: tx, y: ty, r: THREAD_DOT_R * m, alpha: (t.active ? 1 : 0.45) * alpha, needsYou: t.needsYou, online: w.online, working: t.active, color, label: t.title ?? threadSlugOf(t.wolf, t.id), anchor: !taskPos };
 				out.push(threadItem);
 				this.threadItems.set(tkey, threadItem);
 			});
@@ -1098,7 +1099,7 @@ export class LiveOverlay {
 				// A dot sitting on its feature's hub has the wolf's own link to that hub already: no second line over it.
 				const feat = t?.feature ? this.featureByWork.get(workShortId(t.feature)) : t?.bound?.kind === "work-item" ? this.featureByWork.get(workShortId(t.bound.id)) : undefined;
 				const onHub = !!feat && Math.abs(feat.x - it.x) < 0.5 && Math.abs(feat.y - it.y) < 0.5;
-				if (wolf && !onHub) this.line(ctx, wolf, it, rgba(it.color, 0.25 * it.alpha));
+				if (wolf && !onHub && !it.anchor) this.line(ctx, wolf, it, rgba(it.color, 0.25 * it.alpha));
 				if (t?.bound) {
 					const p = this.resolveTo(t.bound, true, host);
 					if (p) {
@@ -1156,7 +1157,7 @@ export class LiveOverlay {
 			ctx.globalAlpha = it.alpha;
 			if (it.kind === "wolf" || it.kind === "feature") {
 				this.drawBadge(ctx, it, k, now, reduced);
-			} else if (it.kind === "thread") {
+			} else if (it.kind === "thread" && !it.anchor) {
 				ctx.beginPath();
 				safeArc(ctx, it.x, it.y, it.r, 0, Math.PI * 2);
 				ctx.fillStyle = rgba(it.color, it.working ? 1 : 0.7);
@@ -1183,7 +1184,7 @@ export class LiveOverlay {
 				ctx.restore();
 			}
 			ctx.globalAlpha = 1;
-			if (it.needsYou && it.kind === "thread") {
+			if (it.needsYou && it.kind === "thread" && !it.anchor) {
 				EFFECTS.ring!({ ctx, x: it.x, y: it.y, r: it.r, k, t: 0, color: AMBER, intensity: I, reduced, time: now, alpha: it.alpha });
 			}
 		}
@@ -1425,6 +1426,7 @@ export class LiveOverlay {
 		let bestD = Infinity;
 		const prio: Record<OverlayKind, number> = { subagent: 0, thread: 1, feature: 1, wolf: 3, kb: 4 };
 		for (const it of this.cachedItems) {
+			if (it.anchor) continue;
 			const px = it.x * tr.k + tr.x;
 			const py = it.y * tr.k + tr.y;
 			const d = Math.hypot(px - sx, py - sy) - it.r * tr.k;

@@ -327,7 +327,7 @@ describe("live map model v2", () => {
 			run(0.05);
 			const wolf = of("wolf");
 			const dot = of("thread");
-			assert.ok(Math.abs(dist(dot, wolf) - 13.75) < 0.55, `thread dot beside the wolf at frame ${i} (${dist(dot, wolf)})`);
+			assert.ok(dist(dot, wolf) < 1e-6 && dot.anchor === true, `thread anchor on the wolf icon at frame ${i} (${dist(dot, wolf)})`);
 			const sub = of("subagent");
 			assert.ok(Math.abs(dist(sub, wolf) - 13.75) < 5, `subagent on its ring about the wolf at frame ${i} (${dist(sub, wolf)})`);
 			if (i === 100) {

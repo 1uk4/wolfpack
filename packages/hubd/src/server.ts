@@ -965,11 +965,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (id.kind !== "worker") return undefined;
       const out = new Set<string>();
       for (const w of registry.list("wolves") as { host?: string; domains?: string[]; status?: string }[]) {
-        if (id.hostId !== undefined && w.host === id.hostId && w.status !== "retired") for (const d of w.domains ?? []) out.add(d);
+        if (id.hostId !== undefined && w.host === id.hostId && w.status === "active") for (const d of w.domains ?? []) out.add(d);
       }
       return out;
     }
     const kbMatchCache = createEmbeddingCache();
+    /** The query parameters GET /v1/work knows (`workspace` is the v1 name of `domain`); anything else is a 400. */
+    const WORK_LIST_PARAMS: ReadonlySet<string> = new Set(["domain", "workspace", "ids", "stage", "assignee", "partOf", "kind", "area", "fields", "archived", "graduated", "limit", "cursor"]);
 
     /** KB sync reads: a worker token sees only the domains its host's wolves subscribe to; console/browser tokens see all. */
     function requireKbDomain(id: AuthIdentity | undefined, domain: string): void {
@@ -1246,6 +1248,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubListWork": {
           const q = url.searchParams;
+          for (const k of q.keys()) if (!WORK_LIST_PARAMS.has(k)) throw new HubError("invalid_request", `unknown filter ${JSON.stringify(k.slice(0, 40))}; GET /v1/work takes ${[...WORK_LIST_PARAMS].join(", ")}`);
           const domain = q.get("domain");
           const wanted = (q.get("ids") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
           if (wanted.length > WORK_LIST_MAX_IDS) throw new HubError("invalid_request", `ids: at most ${WORK_LIST_MAX_IDS} ids per request`);
@@ -1260,7 +1263,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (domain) requireKbDomain(identity, domain);
           // Without a domain (ids or partOf only) the answer spans the domains this caller may read.
           const domains = domain ? [domain] : readableKbDomains(identity);
-          return send(res, 200, queryWorkItems(roots, domains, { ...(wanted.length ? { ids: wanted } : {}), ...(q.get("stage") ? { stage: q.get("stage")! } : {}), ...(q.get("assignee") ? { assignee: q.get("assignee")! } : {}), ...(partOf ? { partOf } : {}), includeArchived: flag === "true" || archived === "1" }));
+          return send(res, 200, queryWorkItems(roots, domains, { ...(wanted.length ? { ids: wanted } : {}), ...(q.get("stage") ? { stage: q.get("stage")! } : {}), ...(q.get("assignee") ? { assignee: q.get("assignee")! } : {}), ...(partOf ? { partOf } : {}), ...(q.get("kind") ? { kind: q.get("kind")! } : {}), ...(q.get("area") ? { area: q.get("area")! } : {}), includeArchived: flag === "true" || archived === "1" }));
         }
         case "hubGetWorkRecord": {
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");

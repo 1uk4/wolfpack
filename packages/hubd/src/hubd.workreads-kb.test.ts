@@ -132,7 +132,7 @@ describe("GET /v1/work narrows by ids, partOf and stage without a domain (F7-11)
     seedTokens(dataDir, []);
     const roots = hubRoots(dataDir);
     put(roots, "wolfpack", F, md(F, "wolfpack", { kind: "feature" }));
-    put(roots, "wolfpack", T1, md(T1, "wolfpack", { partOf: F }));
+    put(roots, "wolfpack", T1, md(T1, "wolfpack", { partOf: F, extra: ["area: infra"] }));
     put(roots, "wolfpack", T2, md(T2, "wolfpack", { partOf: F, stage: "shipped" }));
     put(roots, "personal", P, md(P, "personal"));
     const hub = await createHubServer({ dataDir });
@@ -142,6 +142,9 @@ describe("GET /v1/work narrows by ids, partOf and stage without a domain (F7-11)
     expect(ids((await list(`partOf=${F}`)).body)).toEqual([T1, T2]);
     expect(ids((await list(`domain=wolfpack&stage=shipped`)).body)).toEqual([T2]);
     expect((await list("stage=shipped")).status).toBe(400);
+    expect(ids((await list(`domain=wolfpack&kind=feature`)).body)).toEqual([F]);
+    expect(ids((await list(`domain=wolfpack&area=infra`)).body)).toEqual([T1]);
+    expect((await list(`domain=wolfpack&colour=red`)).status).toBe(400); // an unknown filter is refused, never silently ignored
     expect((await list(`ids=${T1}`)).body.items[0]!.updated).toBe("2026-01-03");
   });
 });

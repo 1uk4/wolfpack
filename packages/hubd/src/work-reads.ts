@@ -174,8 +174,8 @@ export function loadMergedWorkState(roots: KbRoots, domain: string): Map<string,
   return state;
 }
 
-export function listWorkItems(roots: KbRoots, domain: string, includeGraduated: boolean): WorkListResponse {
-  return { items: shapeWorkList([...loadMergedWorkState(roots, domain).values()], domain, includeGraduated) };
+export function listWorkItems(roots: KbRoots, domain: string, includeGraduated: boolean, keep: (i: Item) => boolean = () => true): WorkListResponse {
+  return { items: shapeWorkList([...loadMergedWorkState(roots, domain).values()].filter(keep), domain, includeGraduated) };
 }
 
 export interface WorkListQuery {
@@ -184,6 +184,9 @@ export interface WorkListQuery {
   stage?: string;
   assignee?: string;
   partOf?: string;
+  kind?: string;
+  /** The item's `area` field (the list shape does not carry it, so it narrows before shaping). */
+  area?: string;
   /** Keep archived and graduated items (the default list leaves them out). */
   includeArchived: boolean;
 }
@@ -192,7 +195,8 @@ export const WORK_LIST_MAX_IDS = 200;
 
 /** The list over several domains with the item filters of `GET /v1/work` (ids, stage, assignee, partOf, archived). */
 export function queryWorkItems(roots: KbRoots, domains: readonly string[], q: WorkListQuery): WorkListResponse {
-  let items = domains.flatMap((d) => listWorkItems(roots, d, q.includeArchived).items);
+  const keep = (i: Item) => (q.kind === undefined || i.kind === q.kind) && (q.area === undefined || (i as { area?: string | null }).area === q.area);
+  let items = domains.flatMap((d) => listWorkItems(roots, d, q.includeArchived, keep).items);
   if (q.ids) {
     const byId = new Map(items.map((i) => [i.id, i]));
     items = [...new Set(q.ids)].flatMap((id) => { const it = byId.get(id); return it ? [it] : []; });

@@ -39,7 +39,7 @@ export function readPackBudget(): Record<string, unknown> | null {
 const s = <T>(r: ResolvedSetting<T>, live: Live) => ({ value: r.value, default: r.default, source: r.source, live });
 
 export async function readMemorySettingsView(store: WolfSettingsStore, den: string | undefined, ctx: PlanContext = { wolf: "wolf" }): Promise<MemorySettingsView> {
-  const doc = store.rawDoc().doc;
+  const { doc, etag } = store.rawDoc();
   const r = resolveMemorySettings(doc);
   const pool = den ? await getPoolStats(den) : { count: 0, tokens: 0 };
   const topics = den ? readDenTopics(den) : [];
@@ -47,6 +47,7 @@ export async function readMemorySettingsView(store: WolfSettingsStore, den: stri
   const promotable = topics.filter((t) => t.promotable && !t.work).reduce((n, t) => n + tokensOf(t.body), 0);
   const consolidate = await liveConsolidate(den, doc, ctx);
   return {
+    etag,
     observe: s(r.observe, { tokens: pool.tokens, costUsd: null, costState: "ok" }),
     consolidate: {
       trigger: s(r.trigger, none),

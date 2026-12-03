@@ -31,6 +31,8 @@ function setting<T extends z.ZodTypeAny>(value: T) {
 }
 
 export const MemorySettingsViewSchema = z.strictObject({
+  /** The wolf.yaml etag (also the `ETag` header): send it as `If-Match` on PATCH. In the body so the SDK keeps it. */
+  etag: z.string().min(1),
   observe: setting(z.boolean()),
   consolidate: z.strictObject({
     trigger: setting(MemoryTriggerSchema),

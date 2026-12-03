@@ -67,8 +67,12 @@ describe("memory settings route", () => {
 
   it("refuses a patch with no If-Match or a stale one, writing nothing; the etag from GET writes", async () => {
     const { url, configFile } = await boot("name: w\n");
-    const etag = (await fetch(url)).headers.get("etag")!;
+    const first = await fetch(url);
+    const etag = first.headers.get("etag")!;
     expect(etag).toMatch(/^"[0-9a-f]{16}"$/);
+    // The SDK keeps only bodies: the view carries the same etag, unquoted.
+    const loaded = (await first.json()) as { etag: string };
+    expect(`"${loaded.etag}"`).toBe(etag);
     const missing = await patch(url, { observe: false }, null);
     expect(missing.status).toBe(400);
     expect((await missing.json()).code).toBe("invalid_request");
@@ -78,6 +82,10 @@ describe("memory settings route", () => {
     expect(readFileSync(configFile, "utf8")).toBe("name: w\n");
     const ok = await patch(url, { observe: false }, etag);
     expect(ok.status).toBe(200);
+    // The PATCH answer carries the etag of the file it just wrote, the one the next PATCH needs.
+    const written = (await ok.json()) as { etag: string };
+    expect(`"${written.etag}"`).toBe((await fetch(url)).headers.get("etag"));
+    expect(written.etag).not.toBe(loaded.etag);
     expect(readFileSync(configFile, "utf8")).toContain("observe: false");
   });
 });

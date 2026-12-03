@@ -15,6 +15,7 @@ describe("memory settings and plan shapes", () => {
 
   it("parses a settings view with today's defaults and a null budget", () => {
     const view = {
+      etag: "0123456789abcdef",
       observe: s(true),
       consolidate: { trigger: s("hybrid"), threshold: s(20000), interval: s("4h"), poolTarget: s(10000), maxTopics: s(40), send: s("changed+index") },
       record: { mode: s("append") },

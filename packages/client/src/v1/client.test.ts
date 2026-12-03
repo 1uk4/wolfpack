@@ -250,6 +250,7 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const live = { tokens: null, costUsd: null, costState: "ok" };
     const st = (value: unknown) => ({ value, default: value, source: "default", live });
     const view = {
+      etag: "abc",
       observe: st(true),
       consolidate: { trigger: st("hybrid"), threshold: st(20000), interval: st("4h"), poolTarget: st(10000), maxTopics: st(40), send: st("changed+index") },
       record: { mode: st("append") }, promote: { auto: st(false), dailyPass: true }, extract: { onThreadEnd: st(false) }, budget: { value: null, source: "pack" },
@@ -278,6 +279,46 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(JSON.parse(s.sent[2]!.body!)).toEqual({ consolidate: { threshold: 30000 } });
     // wolfd cannot read pack.yaml: the shim overlays the pack's budget (F5) on the view.
     expect(got.budget).toEqual({ value: { mode: "soft", perDay: 5 }, source: "pack" });
+  });
+
+  it("memory settings: the view carries the etag the PATCH needs as If-Match (missing is invalid_request, stale is conflict)", async () => {
+    const live = { tokens: null, costUsd: null, costState: "ok" };
+    const st = (value: unknown) => ({ value, default: value, source: "default", live });
+    const view = (etag: string) => ({
+      etag,
+      observe: st(true),
+      consolidate: { trigger: st("hybrid"), threshold: st(20000), interval: st("4h"), poolTarget: st(10000), maxTopics: st(40), send: st("changed+index") },
+      record: { mode: st("append") }, promote: { auto: st(false), dailyPass: true }, extract: { onThreadEnd: st(false) }, budget: { value: null, source: "pack" },
+    });
+    // A stand-in for wolfd's rule: PATCH needs If-Match, and it must equal the etag of the last view wolfd answered.
+    let current = "abc";
+    const sent: Sent[] = [];
+    const fake = (async (input: unknown, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      sent.push({ url: String(input), method, headers });
+      const reply = (status: number, body: unknown) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => body }) as unknown as Response;
+      if (String(input).endsWith("/memory/settings") && method === "PATCH") {
+        const m = headers["If-Match"];
+        if (m === undefined) return reply(400, { code: "invalid_request", message: "If-Match is required" });
+        if (m !== current) return reply(409, { code: "conflict", message: "stale" });
+        current = "def";
+        return reply(200, { ...view(current), appliesOn: "restart" });
+      }
+      if (String(input).endsWith("/memory/settings")) return reply(200, view(current));
+      return reply(200, { revision: 1, etag: "p", wolf: {} });
+    }) as unknown as typeof fetch;
+    const c = createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: fake });
+    const path = { name: "ranger" };
+    const body = { observe: false };
+
+    const v = await c.memory.settings({ path });
+    expect(v.etag).toBe("abc");
+    await expect(c.memory.updateSettings({ path, body })).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(c.memory.updateSettings({ path, body }, { ifMatch: "old" })).rejects.toMatchObject({ code: "conflict" });
+    const done = await c.memory.updateSettings({ path, body }, { ifMatch: v.etag });
+    expect(done.etag).toBe("def");
+    expect(sent.filter((x) => x.method === "PATCH").at(-1)!.headers["If-Match"]).toBe("abc");
   });
 
   it("kb.match turns one text into a candidate and answers the best matches as {id, score}", async () => {

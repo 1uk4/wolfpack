@@ -1,4 +1,4 @@
-# 0003 - Den-local KB files go through the writer queue as pseudo-domain `_den`
+# 0007 - Den-local KB files go through the writer queue as pseudo-domain `_den`
 
 Status: accepted (work-wolfpack-jKEeTJ6, F8-4)
 

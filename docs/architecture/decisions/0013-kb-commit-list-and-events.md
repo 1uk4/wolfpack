@@ -1,4 +1,4 @@
-# 0009. The KB commit list and the typed kb events
+# 0013. The KB commit list and the typed kb events
 
 Status: accepted (work-wolfpack-oaAwox1, feature F8).
 

@@ -1,6 +1,6 @@
-# 0007. Owner KB management: preview, one batch, audited, restorable
+# 0011. Owner KB management: preview, one batch, audited, restorable
 
-Status: accepted (task `work-wolfpack-O8OuSQ8`, feature F8). Follows 0006.
+Status: accepted (task `work-wolfpack-O8OuSQ8`, feature F8). Follows 0010.
 
 ## Context
 

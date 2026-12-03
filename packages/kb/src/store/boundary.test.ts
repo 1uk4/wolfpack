@@ -1,5 +1,5 @@
 /**
- * The store boundary (docs/architecture/decisions/0004-kb-store-boundary.md):
+ * The store boundary (docs/architecture/decisions/0008-kb-store-boundary.md):
  * curate (src/librarian) and read (src/graph, src/sync) reach knowledge storage
  * only through store/index.js. A file that touches the filesystem or git on its
  * own says why in a header marker, and the marked files are pinned below.

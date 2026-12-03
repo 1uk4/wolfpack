@@ -1,4 +1,4 @@
-# 0008 Contribute role is the registry grant until F6
+# 0012 Contribute role is the registry grant until F6
 
 Status: accepted (work-wolfpack-IpSnn6G)
 

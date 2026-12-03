@@ -1,5 +1,5 @@
 /**
- * store/retired-entries — retired-but-searchable storage (F8-9, ADR 0006).
+ * store/retired-entries — retired-but-searchable storage (F8-9, ADR 0010).
  *
  *   <kbBase>/domains/<d>/retired/<id>.md   the retired entry: frontmatter `status: retired`, `retiredAt`, `reason` (+ `retiredInto`)
  *   <kbBase>/domains/<d>/RETIRED.md        its index, same row format as INDEX.md (the lexical search reads it)

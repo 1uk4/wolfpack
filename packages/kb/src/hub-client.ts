@@ -1,5 +1,5 @@
 /**
- * A small hub client for the wolfpack-kb CLI, used only when a running hub owns the store (work-wolfpack-O8OuSQ8, ADR 0007).
+ * A small hub client for the wolfpack-kb CLI, used only when a running hub owns the store (work-wolfpack-O8OuSQ8, ADR 0011).
  *
  * Credentials (nothing new is stored):
  *   url    KB_HUB_URL, else `hubUrl` of workerd's hub.json (`$WORKERD_CONFIG_DIR` or `~/.wolfpack/workerd/hub.json`, the file `workerd pair` writes).

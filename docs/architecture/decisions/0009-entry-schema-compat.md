@@ -1,6 +1,6 @@
-# 0005. Entry schema: workspace, status, no section, and what stays compatible
+# 0009. Entry schema: workspace, status, no section, and what stays compatible
 
-Status: accepted (task `work-wolfpack-Cm4Qv38`, feature F8). The number follows 0004; reconcile if another task takes 0005.
+Status: accepted (task `work-wolfpack-Cm4Qv38`, feature F8).
 
 ## Context
 

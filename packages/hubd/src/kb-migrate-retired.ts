@@ -1,5 +1,5 @@
 /**
- * `hubd kb-migrate-retired --data-dir <dir> [--dry-run]` (F8-8, ADR 0007): index the entries retired before retired/ existed.
+ * `hubd kb-migrate-retired --data-dir <dir> [--dry-run]` (F8-8, ADR 0011): index the entries retired before retired/ existed.
  *
  * Owner-run, never at startup. Dry run reads only. A real run needs the hub STOPPED: it takes the KB writer lock (refuses with the
  * lock's message while a hub holds it), recovers an interrupted commit, then runs migrateRetiredFromVersions for every declared domain.

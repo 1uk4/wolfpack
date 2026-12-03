@@ -1,6 +1,6 @@
-# 0004. `@wolfpack/kb` store boundary
+# 0008. `@wolfpack/kb` store boundary
 
-Status: accepted (task `work-wolfpack-SwN5EGJ`, feature F8). Number 0004 chosen because F8-4 may add 0003; reconcile on merge.
+Status: accepted (task `work-wolfpack-SwN5EGJ`, feature F8). F8 uses decision numbers 0007-0013.
 
 ## Context
 

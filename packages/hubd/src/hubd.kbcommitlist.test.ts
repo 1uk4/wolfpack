@@ -1,4 +1,4 @@
-/** GET /v1/kb/commits: the commit list built from the revision log and the ledger (work-wolfpack-oaAwox1; ADR 0009). */
+/** GET /v1/kb/commits: the commit list built from the revision log and the ledger (work-wolfpack-oaAwox1; ADR 0013). */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -1,6 +1,6 @@
-# 0006. Retired entries: an indexed `retired/` folder, synced to the mirror
+# 0010. Retired entries: an indexed `retired/` folder, synced to the mirror
 
-Status: accepted (task `work-wolfpack-U94V704`, feature F8). Follows 0005; reconcile if another task takes 0006.
+Status: accepted (task `work-wolfpack-U94V704`, feature F8). Follows 0009.
 
 ## Context
 

@@ -69,6 +69,23 @@ describe("WorkClient with a per-wolf token", () => {
   });
 });
 
+describe("WorkClient filing a request", () => {
+  const bodies = () => {
+    const sent: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, init: { body: string }) => {
+      sent.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ request: { id: "rq1", workId: "work-d-abcd", kind: "archive", requestedBy: { wolf: "alpha" }, requestedAt: "2026-12-01T10:00:00Z", preview: null, target: null, status: "pending" } }), { status: 201, headers: { "Content-Type": "application/json" } });
+    }));
+    return sent;
+  };
+  it("names the wolf in the body on the shared token and omits it with a per-wolf token", async () => {
+    const sent = bodies();
+    await new WorkClient("http://hub", "shared", undefined, undefined, "alpha").fileRequest("work-d-abcd", { kind: "archive" });
+    await new WorkClient("http://hub", "own-tok", undefined, undefined, null).fileRequest("work-d-abcd", { kind: "archive" });
+    expect(sent).toEqual([{ kind: "archive", wolf: "alpha" }, { kind: "archive" }]);
+  });
+});
+
 describe("WorkClient acting wolf", () => {
   it("sends X-Wolf on reads and writes, and surfaces the handoff of a move", async () => {
     const seen: Record<string, string>[] = [];

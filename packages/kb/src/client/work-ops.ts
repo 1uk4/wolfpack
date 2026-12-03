@@ -23,6 +23,9 @@ import {
   placementError,
   dependencyError,
   INBOX_TITLE,
+  kindOfRole,
+  activeStageName,
+  roleOfWorkKind,
   WORK_LINK_RELS,
 } from "../schema/work.js";
 import { type DomainId, type Slug, type IsoDate } from "../schema/knowledge.js";
@@ -128,6 +131,11 @@ export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkRe
     (pid) => loadWorkState(roots).get(pid as WorkId)
   );
   if (err) throw new Error(`Cannot create "${input.title}": ${err}`);
+  // a kind with its own stage set (the note kind) can only start in one of them
+  const allowed = KB_WORKSPACE.kinds.find((k) => k.name === input.kind)?.stages;
+  if (input.stage && allowed && !allowed.includes(input.stage)) {
+    throw new Error(`Cannot create "${input.title}": ${aKind(input.kind)} cannot be in stage "${input.stage}" (allowed: ${allowed.join(", ")})`);
+  }
 
   const id = workId(input.domain) as WorkId;
   const event: WorkEvent = {
@@ -145,8 +153,8 @@ export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkRe
     container: input.container ?? false,
   };
 
-  if (input.standing && input.kind !== "initiative") {
-    throw new Error(`Cannot create "${input.title}": only an initiative can be standing`);
+  if (input.standing && roleOfWorkKind(input.kind) !== "container") {
+    throw new Error(`Cannot create "${input.title}": only ${standingKindPhrase()} can be standing`);
   }
   const events: WorkEvent[] = [event];
   if (input.standing) events.push({ type: "work.standing", id, at: event.at, standing: true });
@@ -162,6 +170,10 @@ export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkRe
 
 // ── standing ──────────────────────────────────────────────────────────────────────
 
+const aKind = (kind: string): string => `${/^[aeiou]/i.test(kind) ? "an" : "a"} ${kind}`;
+/** Only a container-role kind can be standing; the message names it from the shape. */
+const standingKindPhrase = (): string => aKind(kindOfRole("container"));
+
 /** Mark or unmark an initiative as standing: it never completes, its
  *  features keep updating its entry as they graduate. */
 export function setStanding(
@@ -171,7 +183,7 @@ export function setStanding(
 ): { event: WorkEvent; item: WorkItem } {
   const item = loadWorkState(roots).get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
-  if (item.kind !== "initiative") throw new Error(`${item.title} is ${item.kind === "idea" ? "an" : "a"} ${item.kind}; only an initiative can be standing`);
+  if (roleOfWorkKind(item.kind) !== "container") throw new Error(`${item.title} is ${aKind(item.kind)}; only ${standingKindPhrase()} can be standing`);
 
   const event: WorkEvent = { type: "work.standing", id: id as WorkId, at: now(), standing };
   appendWorkLedger(roots, [event]);
@@ -188,12 +200,12 @@ export function ensureInbox(roots: KbRoots, domain: string, assignee: string): W
     if (item.container && item.domain === domain) return item;
   }
   return createWork(roots, {
-    kind: "feature",
+    kind: kindOfRole("deliverable") as WorkItem["kind"],
     domain,
     title: INBOX_TITLE,
     assignee,
     container: true,
-    stage: "in_build",
+    stage: activeStageName() as WorkItem["stage"],
   }).item;
 }
 

@@ -10,7 +10,7 @@
  */
 import { z } from "zod";
 import type { Engine } from "@wolfpack/engine";
-import { isComplete, type WorkItem, type WorkId, type WorkEvent, type WolfId } from "@wolfpack/kb/client";
+import { isComplete, type WorkItem, type WorkId, type WorkEvent, type WolfId, roleOfWorkKind } from "@wolfpack/kb/client";
 import {
   ACTIVE_WORK_CONTEXT_HEADER,
   SUCCESS_CRITERIA_LINE,
@@ -282,7 +282,7 @@ export async function processWorkEvent(
         if (!task) return null;
 
         // Only summarize tasks (not features/initiatives)
-        if (task.kind === "task") {
+        if (roleOfWorkKind(String(task.kind)) === "unit") {
           const session = getWorkSession(event.id);
           const taskBody = ctx.getBody(event.id);
           

@@ -173,6 +173,9 @@ describe("work-ops", () => {
     expect(() => stageWork(roots, id, "nowhere")).toThrow(/not a stage of this workspace/);
     const note = createWork(roots, { kind: "idea", domain: "acme", title: "just a note", assignee: "owner", stage: "idea" });
     expect(() => stageWork(roots, note.id, "in_build")).toThrow(/cannot be in stage/);
+    // the note kind's own table: open at idea, closed at cancelled
+    expect(stageWork(roots, note.id, "cancelled").item.stage).toBe("cancelled");
+    expect(() => createWork(roots, { kind: "idea", domain: "acme", title: "misfiled", assignee: "owner", stage: "shipped" })).toThrow(/cannot be in stage/);
   });
 
   it("stageWork lets waiting exit only to the stage it came from, by the owner or the assignee", () => {

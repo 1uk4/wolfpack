@@ -18,6 +18,7 @@
  *
  * Never throws.
  */
+import { roleOfWorkKind } from "@wolfpack/kb/client";
 import { z } from "zod";
 import { WORK_COMPACT_SYSTEM, buildWorkCompactPrompt, parseWorkCompactOutput, type Engine } from "@wolfpack/engine";
 import { APPEND_CAP_FEATURE, APPEND_CAP_TASK, RECORD_HEADING, WorkApiError, extractRecord, type AppendRecordResult, type RecordAppendLine, type WorkRecordStore } from "../work-record.js";
@@ -25,7 +26,7 @@ import { noComments } from "../record-sources.js";
 
 export type CompactResult = { ok: true; before: number; after: number; mode: "model" | "trim" } | { ok: false; reason: string };
 
-export const recordCap = (kind: string): number => (kind === "feature" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK);
+export const recordCap = (kind: string): number => (roleOfWorkKind(kind) === "deliverable" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK);
 
 const COMPACTED = "earlier lines compacted";
 const GROUP_KIND: Record<string, string> = { Decisions: "decision", Changes: "change", Findings: "finding", "Problems & fixes": "problem" };

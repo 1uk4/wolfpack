@@ -10,6 +10,7 @@
  * When the model fails, returns nothing usable, or the answer is not shorter, only a marker line is appended so
  * the pass is not retried. Never throws.
  */
+import { roleOfWorkKind } from "@wolfpack/kb/client";
 import { z } from "zod";
 import { WORK_TIDY_SYSTEM, buildWorkTidyPrompt, parseWorkTidyOutput, type Engine } from "@wolfpack/engine";
 import { extractRecord, RECORD_HEADING, APPEND_CAP_FEATURE, WorkApiError, type WorkRecordStore } from "../work-record.js";
@@ -69,7 +70,7 @@ async function finalPassOnce(opts: PassOpts): Promise<FinalPassResult | "conflic
   const { store, engine, featureId } = opts;
   try {
     const feature = await store.get(featureId);
-    if (!feature || feature.kind !== "feature" || feature.container) return { ok: true, status: "skipped", before: 0, after: 0 };
+    if (!feature || roleOfWorkKind(String(feature.kind)) !== "deliverable" || feature.container) return { ok: true, status: "skipped", before: 0, after: 0 };
     const snapshot = feature.body; // stores may hand back the live object
     const input = parseRecord(snapshot);
     if (!input.length) return { ok: true, status: "skipped", before: 0, after: 0 };

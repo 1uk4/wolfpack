@@ -39,6 +39,7 @@
  *   "duration" / "time".
  */
 
+import { roleOfWorkKind } from "@wolfpack/kb/client";
 import { demoteHeadings } from "@wolfpack/kb/shared";
 import { findSection } from "../work-record.js";
 
@@ -526,7 +527,7 @@ export async function rollupToParent(
 
   const parents = await client.query({ ids: [task.partOf] });
   const parent = parents[0];
-  if (!parent || parent.kind !== "feature" || parent.container) return "no-parent";
+  if (!parent || roleOfWorkKind(String(parent.kind)) !== "deliverable" || parent.container) return "no-parent";
 
   const taskBody = await client.getBody(task.id);
   const when = (task.updated || "").slice(0, 10) || new Date().toISOString().slice(0, 10);

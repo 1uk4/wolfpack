@@ -30,6 +30,8 @@ import {
   STAGE_ORDER,
   isComplete,
   roleOfWorkKind,
+  isDoneStage,
+  STAGE_PHASES,
 } from "@wolfpack/kb/client";
 import { listSubscribedDomains, formatDomainChoices } from "@wolfpack/kb";
 import {
@@ -87,7 +89,13 @@ import { WorkClient, WorkQueuedError, handoffText, overrideNote, GRADUATION_TIME
 import { createGraduation } from "./graduation.js";
 import { registerGraduationActions, unregisterGraduationActions, threadRunningCheckFor, THREAD_RUNNING_MESSAGE } from "./memory-actions.js";
 
-type WorkItemKind = "initiative" | "feature" | "task" | "issue" | "spike";
+type WorkItemKind = CreateWorkInput["kind"];
+
+// Roles and phases, never kind or stage names: the workspace shape decides which kind is a deliverable, a container or a unit.
+const isDeliverable = (kind: unknown): boolean => roleOfWorkKind(String(kind)) === "deliverable";
+const isContainer = (kind: unknown): boolean => roleOfWorkKind(String(kind)) === "container";
+const isUnit = (kind: unknown): boolean => roleOfWorkKind(String(kind)) === "unit";
+const isActive = (stage: unknown): boolean => STAGE_PHASES[String(stage)] === "active";
 type WorkItemStage = typeof STAGE_ORDER[number];
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -222,7 +230,7 @@ const STAYS_BOUND = "It stays bound in the owner thread: task conversations don'
 
 function stageIcon(item: WorkItem): string {
   if (isComplete(item)) return "☑️";
-  if (item.stage === "in_build") return "→";
+  if (isActive(item.stage)) return "→";
   return "○";
 }
 
@@ -522,14 +530,13 @@ export default function createTasksExtension(
   // pendingPreview reads), then raises ONE multi-select card. The owner's console graduates the picked ones; this wolf
   // never graduates anything. Without a card surface it files one approval request per eligible item.
   const GRAD_PREVIEW_PARALLEL = 3;
-  const kindRank = (k: string): number => (k === "feature" ? 0 : k === "initiative" ? 1 : 2);
+  const kindRank = (k: string): number => (isDeliverable(k) ? 0 : isContainer(k) ? 1 : 2);
   /** When the item finished, as a timestamp (shipped date, else last update); the dates are compared as instants, not as text. Unparseable = oldest. */
   const finishedAt = (i: WorkItem): number => {
     const t = Date.parse(String((i as { shipped?: string }).shipped ?? i.updated ?? ""));
     return Number.isNaN(t) ? 0 : t;
   };
   const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
-  const LOOSE_KINDS = ["task", "issue", "spike"];
 
   /** After the owner answered: per id, graduated / picked but not graduated / not picked / could not be checked. Reads the hub and the card answer; claims nothing it cannot see. */
   async function reconcileGraduation(ctx: ToolContext, ids: string[]): Promise<ToolResult> {
@@ -576,7 +583,7 @@ export default function createTasksExtension(
     for (const id of ids.filter((x) => byId.has(x))) {
       const item = byId.get(id)!;
       // Gathering offers features and initiatives; a loose task graduates only when the owner named it.
-      if (LOOSE_KINDS.includes(item.kind) && !named.has(id)) { lines.push(`${id}: not eligible (a loose task graduates only when the owner names it)`); continue; }
+      if (isUnit(item.kind) && !named.has(id)) { lines.push(`${id}: not eligible (a loose task graduates only when the owner names it)`); continue; }
       const r = readinessOf(item, domains.get(item.domain as string) ?? []);
       const running = r.ready ? threadRunningCheckFor(wolfDen)?.(id, ctx.conversationId) : undefined;
       if (running) { lines.push(`${id}: not eligible (${THREAD_RUNNING_MESSAGE}: ${running}); offer it again once the thread is idle`); continue; }
@@ -733,11 +740,11 @@ export default function createTasksExtension(
       try {
         parent = await client.get(task.partOf as string);
         siblings = await client.query({ domain: task.domain as string, partOf: task.partOf as string });
-        if (parent.kind === "feature" && !parent.container) {
+        if (isDeliverable(parent.kind) && !parent.container) {
           const f = await client.getWithBody(parent.id as string);
           featureRecord = renderFeatureRecord(parent.title, f.body ?? "") || undefined;
           if (appendMode) try {
-          const open = (siblings ?? []).filter((k) => k.id !== task.id && !(k as { archived?: boolean }).archived && !["shipped", "live"].includes(k.stage)).slice(0, 5);
+          const open = (siblings ?? []).filter((k) => k.id !== task.id && !(k as { archived?: boolean }).archived && !isDoneStage(k.stage)).slice(0, 5);
           const tasks = await Promise.all(open.map(async (k) => ({ id: k.id as string, title: k.title, stage: k.stage as string, body: (await client.getWithBody(k.id as string).catch(() => null))?.body ?? "" })));
           const rest = (siblings ?? []).filter((k) => k.id !== task.id && !open.includes(k)).map((k) => ({ id: k.id as string, title: k.title, stage: k.stage as string }));
           featureRecord = renderFeatureView({ title: parent.title, body: f.body ?? "" }, [...tasks, ...rest], task.id as string) || undefined;
@@ -747,7 +754,7 @@ export default function createTasksExtension(
     }
     let ready = false;
     try {
-      const all = task.kind === "feature" ? [task, ...(await client.query({ domain: task.domain as string, partOf: task.id as string }))] : [task, ...(parent ? [parent] : [])];
+      const all = isDeliverable(task.kind) ? [task, ...(await client.query({ domain: task.domain as string, partOf: task.id as string }))] : [task, ...(parent ? [parent] : [])];
       ready = readyToGraduate(task, all);
     } catch { /* advisory */ }
     if (generationOf(task.id as string) !== generation) return; // unbound while we were fetching
@@ -885,7 +892,7 @@ export default function createTasksExtension(
     await flushLog(id);
     const item = await shipAndRollup(client, id, rollupToParent);
     await distillTask(id, item.kind);
-    if (item.kind === "feature") await finalPass(id);
+    if (isDeliverable(item.kind)) await finalPass(id);
     return item;
   };
   /** Move an item to a stage. Archiving is the owner's call: it only flushes and distills (as before), the caller files the request. */
@@ -912,7 +919,7 @@ export default function createTasksExtension(
       try {
         const item = await client.get(id);
         // Archived/graduated, or a task/issue/spike that shipped: complete (a finished feature waits bound for graduation).
-        const title = (item as { archived?: boolean }).archived === true || item.graduated || (["task", "issue", "spike"].includes(item.kind) && isComplete(item)) ? item.title : null;
+        const title = (item as { archived?: boolean }).archived === true || item.graduated || (isUnit(item.kind) && isComplete(item)) ? item.title : null;
         completionCache.set(id, { at: Date.now(), title });
         return title;
       } catch {
@@ -950,7 +957,7 @@ export default function createTasksExtension(
               if (parentId) {
                 const all = await client.query({ domain: shippedOther.domain as string });
                 const parent = all.find((i) => i.id === parentId);
-                if (parent && parent.kind === "feature" && !parent.container && othersDone(all, parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
+                if (parent && isDeliverable(parent.kind) && !parent.container && othersDone(all, parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
               }
               return {
                 content: [{ type: "text", text: heads(shippedLine(id) + marker, { id: id, title: shippedOther.title }, boundRef(binding)) + unbindNote }],
@@ -973,7 +980,7 @@ export default function createTasksExtension(
             
             const all = await client.query({ domain: binding.domain });
             const parentItem = found?.item.partOf ? all.find((i) => i.id === found.item.partOf) : undefined;
-            const realFeature = parentItem && parentItem.kind === "feature" && !parentItem.container ? parentItem : undefined;
+            const realFeature = parentItem && isDeliverable(parentItem.kind) && !parentItem.container ? parentItem : undefined;
             const shippedItem = await client.get(binding.taskId);
             const unbindNote = await unbindOthersOf(ctx, binding.taskId, shippedItem.title);
             if (unbindNote) result.push(unbindNote.trim());
@@ -1038,8 +1045,8 @@ export default function createTasksExtension(
   /** The system-prompt section of a bound item: identical for as long as the binding is, whatever happens to the item. */
   function renderStableHeader(task: WorkItem, parent?: WorkItem): string {
     const lines: string[] = ["## Active Task", ""];
-    lines.push(`**${task.kind === "feature" ? "Feature" : "Task"}:** [${task.id}] ${task.title} (kind: ${task.kind})`);
-    if (task.kind !== "feature" && parent && (parent.kind === "feature" || parent.kind === "initiative")) lines.push(`**Part of ${parent.kind}:** [${parent.id}] ${parent.title}`);
+    lines.push(`**${isDeliverable(task.kind) ? "Feature" : "Task"}:** [${task.id}] ${task.title} (kind: ${task.kind})`);
+    if (!isDeliverable(task.kind) && parent && (isDeliverable(parent.kind) || isContainer(parent.kind))) lines.push(`**Part of ${parent.kind}:** [${parent.id}] ${parent.title}`);
     if (task.successCriteria) lines.push("", `**Success Criteria:** ${task.successCriteria}`);
     lines.push("", "Call task_query {current: true} for the plan, notes and current stage.");
     return lines.join("\n");
@@ -1050,10 +1057,10 @@ export default function createTasksExtension(
     const { task, parent, siblings } = cached;
     const lines: string[] = [];
     if (cached.ready) lines.push(readyBoundContext(task), "");
-    if (task.kind === "feature") {
+    if (isDeliverable(task.kind)) {
       lines.push(`**Feature:** [${task.id}] ${task.title}`);
       lines.push(`  Stage: ${task.stage}`);
-    } else if (parent && (parent.kind === "feature" || parent.kind === "initiative") && siblings) {
+    } else if (parent && (isDeliverable(parent.kind) || isContainer(parent.kind)) && siblings) {
       lines.push(formatHierarchy(parent, siblings, task.id));
     } else {
       lines.push(`**Task:** [${task.id}] ${task.title}`);
@@ -1066,7 +1073,7 @@ export default function createTasksExtension(
       lines.push("", "## Working Document (plan + Record)", doc);
       lines.push("The Record is kept up to date by memory from this session's observations; task_update never replaces it. If the document above ends in […] it is clipped: do not write it back with task_update.");
     }
-    if (cached.featureRecord && task.kind !== "feature") lines.push("", cached.featureRecord);
+    if (cached.featureRecord && !isDeliverable(task.kind)) lines.push("", cached.featureRecord);
     return lines.join("\n");
   }
 
@@ -1434,7 +1441,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
 
           // Default partOf to bound task's workspace (its feature) for tasks/issues/spikes.
           let partOf = args.partOf;
-          if (!partOf && ["task", "issue", "spike"].includes(args.kind)) {
+          if (!partOf && isUnit(args.kind)) {
             const binding = await readBinding(ctx);
             if (binding) {
               const boundTask = await findItem(binding.taskId);
@@ -1622,9 +1629,9 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               return text(queuedText(requestId, existing, target, "archive"));
             }
             const moved = args.to === "shipped" ? await ship(target) : await stageItem(target, args.to);
-            if (moved.stage === "in_build") await syncFeatureStage(client, moved).catch(() => {});
+            if (isActive(moved.stage)) await syncFeatureStage(client, moved).catch(() => {});
             let reply = `${target} → ${args.to}`;
-            if (moved.stage === "in_build" && !binding && !isSubagent() && !(await resolveBindingRoot(ctx)).readOnly && ["task", "issue", "spike"].includes(moved.kind)) {
+            if (isActive(moved.stage) && !binding && !isSubagent() && !(await resolveBindingRoot(ctx)).readOnly && isUnit(moved.kind)) {
               const refused = await writeBinding(ctx, moved.id, moved.domain as string, await recordFeatureId(client, moved));
               if (!refused) {
                 await writeCache(moved);

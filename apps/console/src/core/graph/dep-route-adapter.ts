@@ -6,6 +6,7 @@
  */
 
 import type { DepRouteSelection } from "./dep-draw-list.ts";
+import { isContainerKind } from "../work/roles.ts";
 import type { KbGraph } from "../kb/kb.ts";
 import { buildTaskGraph, type TaskGraphModel } from "../work/task-graph.ts";
 import { ROUTE_PARENT_MODE, computeWorkRoute, startCursor, type RouteCursor, type WorkNode, type WorkRoute, type RouteParentMode as WorkRouteParentMode } from "../work/work-route.ts";
@@ -41,7 +42,7 @@ export function routeForNode(
 	const id = rawWorkId(graphId);
 	const node = graph.nodes.find((n) => n.id === graphId);
 	const parentMode = opts.parentMode ?? ROUTE_PARENT_MODE;
-	if (!id || node?.kind !== "work" || (node.workKind === "initiative" && parentMode !== "exit")) return null;
+	if (!id || node?.kind !== "work" || (isContainerKind(node.workKind ?? "") && parentMode !== "exit")) return null;
 	const route = computeWorkRoute(workNodesFromGraph(graph), id, { collapseDoneFeatures: true, expanded: opts.expanded, parentMode });
 	return route.steps.length > 0 ? route : null;
 }

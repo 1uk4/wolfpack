@@ -450,6 +450,31 @@ export function dependencyError(item: DepNode, target: DepNode, all: DepNode[], 
 /** The role of a kind in the workspace: container, deliverable, unit or note. */
 export const roleOfWorkKind = (kind: string, shape: WorkspaceShape = KB_WORKSPACE) => roleOfKind(shape, kind);
 
+/** The kind names that hold a role in the workspace, in shape order. */
+export const kindsOfRole = (role: "container" | "deliverable" | "unit" | "note", shape: WorkspaceShape = KB_WORKSPACE): string[] =>
+  shape.kinds.filter((k) => k.role === role).map((k) => k.name);
+
+/** The first kind with the role (what code creates when it needs one, e.g. the Inbox is a deliverable). Throws when the shape has none. */
+export function kindOfRole(role: "container" | "deliverable" | "unit" | "note", shape: WorkspaceShape = KB_WORKSPACE): string {
+  const k = kindsOfRole(role, shape)[0];
+  if (!k) throw new Error(`the workspace has no ${role} kind`);
+  return k;
+}
+
+/** The first stage of the active phase (where started work sits). Throws when the shape has none. */
+export function activeStageName(shape: WorkspaceShape = KB_WORKSPACE): string {
+  const s = shape.stages.find((x) => x.phase === "active");
+  if (!s) throw new Error("the workspace has no active stage");
+  return s.name;
+}
+
+/** The first stage of the done phase (what shipping moves an item to). Throws when the shape has none. */
+export function doneStageName(shape: WorkspaceShape = KB_WORKSPACE): string {
+  const s = shape.stages.find((x) => x.phase === "done");
+  if (!s) throw new Error("the workspace has no done stage");
+  return s.name;
+}
+
 /** The active-phase stage an ancestor moves to when work below it starts, or null when it is not before that phase. */
 export const followsIntoActiveStage = (item: Pick<WorkItem, "id" | "kind" | "stage" | "container">, shape: WorkspaceShape = KB_WORKSPACE): string | null =>
   followsIntoActive(shape, item as unknown as RuleItem);

@@ -8,7 +8,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
-import { foldWork, loadWorkState, readWorkLedger, resolveWorkItem, parseWorkEvent, parseWorkRevision, type WorkEvent, type WorkItem } from "@wolfpack/kb/client";
+import { foldWork, loadWorkState, readWorkLedger, resolveWorkItem, parseWorkEvent, parseWorkRevision, type WorkEvent, type WorkItem, roleOfWorkKind } from "@wolfpack/kb/client";
 import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import { shapeWorkList, shapeWorkRecord, toWorkChild } from "@wolfpack/memory";
 import { formatEtag, ifMatchHolds, parseIfMatch, type WorkListResponse, type WorkRecordResponse } from "@wolfpack/protocol";
@@ -258,7 +258,7 @@ export function readWorkRecordFor(roots: KbRoots, id: string): WorkRecordRespons
   const all = loadMergedWorkState(roots, domain);
   const item = all.get(id);
   if (!item) return undefined;
-  const listed = item.kind === "feature" || item.container ? [...all.values()].filter((c) => c.partOf === item.id).map(toWorkChild) : undefined;
+  const listed = roleOfWorkKind(String(item.kind)) === "deliverable" || item.container ? [...all.values()].filter((c) => c.partOf === item.id).map(toWorkChild) : undefined;
   const { body, revision } = readItemFile(roots, item);
   return { ...shapeWorkRecord(item, body, listed), etag: etagOf(roots, revision), revision };
 }

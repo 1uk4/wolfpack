@@ -5,7 +5,7 @@
  * endpoint on the wolfpack agent (the VPS host:3141/work).
  */
 
-import type { WorkItem, CreateWorkInput, WorkQuery } from "@wolfpack/kb/client";
+import { type WorkItem, type CreateWorkInput, type WorkQuery, doneStageName, kindOfRole, roleOfWorkKind } from "@wolfpack/kb/client";
 import { WorkConflictError, turnActorHeaders, type RollupClient } from "@wolfpack/memory";
 import { randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
@@ -572,10 +572,10 @@ export class WorkClient {
 
   async ensureInbox(domain: string, assignee: string): Promise<WorkItem> {
     const items = await this.query({ domain });
-    const inbox = items.find((i) => i.container && i.kind === "feature");
+    const inbox = items.find((i) => i.container && roleOfWorkKind(String(i.kind)) === "deliverable");
     if (inbox) return inbox;
     const result = await this.create({
-      kind: "feature" as any,
+      kind: kindOfRole("deliverable") as CreateWorkInput["kind"],
       domain,
       title: "Inbox",
       assignee,
@@ -634,7 +634,7 @@ export async function shipAndRollup(
   rollup: (client: RollupClient, id: string) => Promise<unknown>,
   onError?: (err: unknown) => void,
 ): Promise<WorkItem> {
-  const item = await client.stage(id, "shipped");
+  const item = await client.stage(id, doneStageName());
   try {
     await rollup(rollupClientFor(client), id);
   } catch (err) {

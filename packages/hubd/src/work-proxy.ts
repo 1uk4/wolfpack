@@ -27,7 +27,7 @@
  * Console/operator tokens can do anything (same whitelist). Errors are `{error: string}` like the agent's.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { filterWork, loadWorkState, resolveWorkItem, type CreateWorkInput, type WorkId, type WorkQuery } from "@wolfpack/kb/client";
+import { filterWork, loadWorkState, resolveWorkItem, type CreateWorkInput, type WorkId, type WorkQuery, roleOfWorkKind } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { OWNER_ASSIGNEE, roleCan, type WolfRole, type WorkspacePermission } from "@wolfpack/protocol";
 import { REPLAY_HEADER, type ConflictPayload, CreateWorkRequestSchema, ifNoneMatchHits, PatchWorkBatchSchema, PatchWorkOpSchema, type Actor } from "@wolfpack/protocol";
@@ -191,7 +191,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
         if (!domainOk(body.data.domain)) forbid(`this worker host has no wolf subscribed to domain ${JSON.stringify(body.data.domain).slice(0, 60)}`);
         const parent = body.data.partOf ? loadWorkState(d.roots).get(body.data.partOf as never) : undefined;
         const w = actorOf().id;
-        if (parent && parent.kind === "feature" && !parent.container) {
+        if (parent && roleOfWorkKind(String(parent.kind)) === "deliverable" && !parent.container) {
           // Under any feature the new item takes that feature's assignee (the same rule as a move-handoff).
           if (!parent.assignee) forbid(NO_ASSIGNEE);
           knownWolf(String(parent.assignee)); // a retired or unknown wolf cannot be given new work

@@ -12,7 +12,7 @@
  * Only a bounded slice of the feature goes to the model: Outcomes one-liners, Record headings, last 6 bullets.
  * Never throws: a failure is `{ok:false, reason}`.
  */
-import { isCompleteStage } from "@wolfpack/kb/client";
+import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
 import { z } from "zod";
 import { WORK_DISTILL_SYSTEM, buildWorkDistillPrompt, parseWorkDistillOutput, type Engine } from "@wolfpack/engine";
 import { extractRecord, RECORD_HEADING, type WorkRecordStore, type RecordAppendLine, type RecordLineKind } from "../work-record.js";
@@ -53,7 +53,7 @@ export async function distillTaskToFeature(opts: {
     const log = recordLines(task.body).filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     if (!log.length) return { ok: true, status: "skipped", lines: 0 };
     const feature = await store.get(task.partOf);
-    if (!feature || feature.kind !== "feature" || feature.container) return { ok: true, status: "skipped", lines: 0 };
+    if (!feature || roleOfWorkKind(String(feature.kind)) !== "deliverable" || feature.container) return { ok: true, status: "skipped", lines: 0 };
 
     const marker = distilledId(taskId);
     const rec = extractRecord(feature.body) ?? "";

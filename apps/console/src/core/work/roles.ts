@@ -12,6 +12,9 @@ export const isContainerKind = (kind: string): boolean => roleOf(kind) === "cont
 export const isDeliverableKind = (kind: string): boolean => roleOf(kind) === "deliverable";
 export const isUnitKind = (kind: string): boolean => roleOf(kind) === "unit";
 
+/** The first kind name with the role in the default shape (for the rare place that must name one, e.g. a synthetic group row). */
+export const kindOfRole = (role: Role): string => SHAPE.kinds.find((k) => k.role === role)?.name ?? "";
+
 /** The stage's phase in the default shape. */
 export const phaseOf = (stage: string): Phase | undefined => phaseOfStage(SHAPE, stage);
 

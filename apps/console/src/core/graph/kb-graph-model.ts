@@ -176,12 +176,13 @@ export function stageLabel(stage: string, workKind?: string): string {
  *  archived work left out of the view) does not block. */
 export function blockedWorkIds(graph: Pick<KbGraph, "nodes" | "edges">): Set<string> {
 	const stageOf = new Map<string, string>();
-	for (const n of graph.nodes) if (n.kind === "work") stageOf.set(n.id, n.stage ?? "plan");
+	const archived = new Set<string>();
+	for (const n of graph.nodes) if (n.kind === "work") { stageOf.set(n.id, n.stage ?? "plan"); if (n.archived) archived.add(n.id); }
 	const out = new Set<string>();
 	for (const e of graph.edges) {
 		if (e.kind !== "dependsOn") continue;
 		const dep = stageOf.get(e.target);
-		if (stageOf.has(e.source) && dep !== undefined && !isCompleteStage(dep)) out.add(e.source);
+		if (stageOf.has(e.source) && dep !== undefined && !isCompleteStage(dep) && !archived.has(e.target)) out.add(e.source);
 	}
 	return out;
 }

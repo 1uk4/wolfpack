@@ -8,7 +8,7 @@
 
 import { fuzzyScore } from "../ui/fuzzy.ts";
 import { isCompleteStage, isDoneStage } from "./stage-phase.ts";
-import { isActiveStage, isContainerKind, isDeliverableKind, isUnitKind, stageRank } from "./roles.ts";
+import { isActiveStage, isContainerKind, isDeliverableKind, isUnitKind, kindOfRole, stageRank } from "./roles.ts";
 import { stageLabel } from "../graph/kb-graph-model.ts";
 import { graduateState, NO_GRADUATE, type GraduateState } from "../kb/graduate.ts";
 import type { WorkListItem } from "../kb/kb.ts";
@@ -55,7 +55,14 @@ interface ProgressCell {
 	label: string;
 }
 
-type RowKind = "initiative" | "feature" | "task";
+/**
+ * The table's own row vocabulary (the row's data-kind and its styling hook): one word per ROLE, never read off a kind name.
+ * container → a group row, deliverable → a feature-like row, unit → a task-like row.
+ */
+const ROW_OF_ROLE = { container: "initiative", deliverable: "feature", unit: "task" } as const;
+type RowKind = (typeof ROW_OF_ROLE)[keyof typeof ROW_OF_ROLE];
+const DELIVERABLE_ROW: RowKind = ROW_OF_ROLE.deliverable;
+const UNIT_ROW: RowKind = ROW_OF_ROLE.unit;
 
 export interface TableRow {
 	/** The work id; "" for the synthetic Inbox group. */
@@ -111,11 +118,10 @@ export const NO_INITIATIVE_KEY = INBOX_KEY;
 const INBOX_TITLE = "Inbox";
 
 /**
- * A domain's Inbox container: the container flag or kind first, falling back to the title "Inbox" on a non-leaf kind
- * (initiative / feature / container). Its children are flattened into the Inbox group; it never becomes a row itself.
+ * A domain's Inbox container: the container FLAG, nothing else (never the title or the kind; a real feature titled Inbox is an
+ * ordinary item). Its children are flattened into the Inbox group; it never becomes a row itself.
  */
-const isInboxContainer = (it: WorkListItem): boolean =>
-	it.container === true || (it.title.trim().toLowerCase() === "inbox" && (isContainerKind(it.kind) || isDeliverableKind(it.kind)));
+const isInboxContainer = (it: WorkListItem): boolean => it.container === true;
 
 /** Graduated into the KB: the item carries its graduation date. */
 const isGraduated = (it: WorkListItem): boolean => it.graduated !== undefined;
@@ -211,9 +217,9 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 			if (dep && !showGraduated && isRetired(dep)) continue;
 			notes.push({ id: d, title: dep?.title ?? d });
 		}
-		const tasks = kind === "feature" ? kidsOf.get(it.id) ?? [] : [];
+		const tasks = kind === DELIVERABLE_ROW ? kidsOf.get(it.id) ?? [] : [];
 		const taskIds = new Set(tasks.map((t) => t.id));
-		const kids = tasks.map((t) => rowOf(t, 2, "task", taskIds));
+		const kids = tasks.map((t) => rowOf(t, 2, UNIT_ROW, taskIds));
 		const shipped = tasks.filter((t) => isDoneStage(t.stage) || isRetired(t)).length;
 		return {
 			id: it.id,
@@ -228,13 +234,13 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 			// The owner can reassign features, and tasks that belong to no feature; not issues/spikes/ideas, a task directly under an initiative, or finished items.
 			assignable: depth === 1 && (isDeliverableKind(it.kind) || (isUnitKind(it.kind) && !underInitiative)) && !isRetired(it),
 			created: it.created ?? "",
-			progress: kind === "feature" && tasks.length > 0 ? { shipped, total: tasks.length, label: `${shipped}/${tasks.length} shipped` } : null,
+			progress: kind === DELIVERABLE_ROW && tasks.length > 0 ? { shipped, total: tasks.length, label: `${shipped}/${tasks.length} shipped` } : null,
 			dependsOn,
 			notes,
 			self: chipOf(it, blocked),
 			graduated: isGraduated(it),
 			archived: isArchived(it),
-			graduate: graduateState({ kind: it.kind, stage: it.stage, graduated: isGraduated(it), archived: isArchived(it), container: it.container }, kind === "feature" ? tasks.map((t) => ({ stage: t.stage, archived: t.archived })) : null, it.partOf ? byId.get(it.partOf) ?? null : null),
+			graduate: graduateState({ kind: it.kind, stage: it.stage, graduated: isGraduated(it), archived: isArchived(it), container: it.container }, kind === DELIVERABLE_ROW ? tasks.map((t) => ({ stage: t.stage, archived: t.archived })) : null, it.partOf ? byId.get(it.partOf) ?? null : null),
 			children: kids,
 			autoExpand: false,
 		};
@@ -242,7 +248,7 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 
 	const featureRows = (list: WorkListItem[], underInitiative = false): TableRow[] => {
 		const sibIds = new Set(list.map((f) => f.id));
-		return list.map((f) => rowOf(f, 1, isDeliverableKind(f.kind) ? "feature" : "task", sibIds, underInitiative));
+		return list.map((f) => rowOf(f, 1, isDeliverableKind(f.kind) ? DELIVERABLE_ROW : UNIT_ROW, sibIds, underInitiative));
 	};
 
 	const groups: TableRow[] = [];
@@ -265,7 +271,7 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 }
 
 function groupOf(allItems: readonly WorkListItem[], init: WorkListItem | null, rows: TableRow[], title: string, id: string, key: string): TableRow {
-	const features = rows.filter((r) => r.kind === "feature");
+	const features = rows.filter((r) => r.kind === DELIVERABLE_ROW);
 	const shipped = features.filter((r) => isDoneStage(r.stage) || r.graduated || r.archived).length;
 	// Judged on ALL its features, graduated ones included (the list hides them unless the toggle is on).
 	const graduate = init
@@ -274,8 +280,8 @@ function groupOf(allItems: readonly WorkListItem[], init: WorkListItem | null, r
 	return {
 		id,
 		key,
-		kind: "initiative",
-		workKind: "initiative",
+		kind: ROW_OF_ROLE.container,
+		workKind: init?.kind ?? kindOfRole("container"),
 		depth: 0,
 		title,
 		stage: init?.stage ?? "",
@@ -328,7 +334,7 @@ function compareBy(col: WorkSortCol, a: TableRow, b: TableRow): number {
 
 /** A group ranks by its most active row (its own stage when it has none). */
 const rankOf = (r: TableRow): number =>
-	r.kind === "initiative" && r.children.length > 0 ? Math.min(...r.children.map(rankOf)) : stageRank(r.stage);
+	r.kind === ROW_OF_ROLE.container && r.children.length > 0 ? Math.min(...r.children.map(rankOf)) : stageRank(r.stage);
 const ratio = (r: TableRow): number => (r.progress && r.progress.total > 0 ? r.progress.shipped / r.progress.total : -1);
 
 /**

@@ -151,12 +151,13 @@ describe("buildWorkTable: Inbox group", () => {
 		assert.ok(!inbox.children.some((r) => r.title === "Inbox"));
 		assert.deepEqual(ids(inbox.children.find((r) => r.id === "f")!.children), ["ft"]);
 	});
-	it("detects the container by flag, falling back to the title; a task titled Inbox is not one", () => {
-		for (const box of [item("kb", "feature", { container: true, title: "Holding" }), item("kb", "initiative", { title: "Inbox" })]) {
-			const t = buildWorkTable([box, item("a", "task", { partOf: "kb" })]);
-			assert.deepEqual(t.groups.map((g) => g.key), [NO_INITIATIVE_KEY]);
-			assert.deepEqual(ids(t.groups[0]!.children), ["a"]);
-		}
+	it("detects the container by the flag alone: a feature or initiative titled Inbox without it is an ordinary row, and so is a task titled Inbox (F6-12)", () => {
+		const box = item("kb", "feature", { container: true, title: "Holding" });
+		const t0 = buildWorkTable([box, item("a", "task", { partOf: "kb" })]);
+		assert.deepEqual(t0.groups.map((g) => g.key), [NO_INITIATIVE_KEY]);
+		assert.deepEqual(ids(t0.groups[0]!.children), ["a"]);
+		const titled = buildWorkTable([item("init", "initiative", { title: "Inbox" }), item("b", "task", { partOf: "init" })]);
+		assert.deepEqual(titled.groups.map((g) => g.key), ["init"]);
 		const t = buildWorkTable([item("tk", "task", { title: "Inbox" })]);
 		assert.deepEqual(ids(t.groups[0]!.children), ["tk"]);
 	});

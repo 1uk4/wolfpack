@@ -26,7 +26,7 @@
  * observations pending for the next run; an item that is archived, deleted or
  * unreachable-by-config falls back to den consolidation.
  */
-import { isCompleteStage } from "@wolfpack/kb/client";
+import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
 import { createHash } from "node:crypto";
 import { turnActorHeaders } from "./turn-context.js";
 import { z } from "zod";
@@ -569,7 +569,7 @@ export class InMemoryWorkRecordStore implements WorkRecordStore {
     }
     if (!fresh.length) return { ok: true };
     let next: string;
-    if (opts.group && it.kind === "feature") {
+    if (opts.group && roleOfWorkKind(String(it.kind)) === "deliverable") {
       const rl = rec ? rec.split("\n") : [];
       const h = rl.findIndex((x) => x.trim() === `### ${opts.group}`);
       if (h < 0) rl.push(...(rl.length ? [""] : []), `### ${opts.group}`, "", ...fresh);
@@ -582,7 +582,7 @@ export class InMemoryWorkRecordStore implements WorkRecordStore {
       }
       next = rl.join("\n");
     } else next = rec ? `${rec}\n${fresh.join("\n")}` : fresh.join("\n");
-    if (next.length > (it.kind === "feature" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK)) return { ok: false, code: "log_full" };
+    if (next.length > (roleOfWorkKind(String(it.kind)) === "deliverable" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK)) return { ok: false, code: "log_full" };
     it.body = replaceRecordSection(it.body, `${RECORD_HEADING}\n\n${next}`);
     return { ok: true };
   }
@@ -604,7 +604,7 @@ export interface WorkObservation {
 
 /** A real feature can hold a shared Record; the Inbox and other containers cannot. */
 export const isRecordFeature = (it: WorkRecordItem | null): it is WorkRecordItem =>
-  !!it && it.kind === "feature" && !it.container && !it.archived;
+  !!it && roleOfWorkKind(String(it.kind)) === "deliverable" && !it.container && !it.archived;
 
 export type WorkRecordOutcome =
   /** Record written: the observations are consumed. */

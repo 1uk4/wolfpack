@@ -27,7 +27,7 @@ export type ConsolePresenceBody = { machine: string; version?: string; channel?:
 export type { KbCommitRefV1 as KbCommitRef } from "@wolfpack/protocol";
 export type KbMatchBody = { text: string; domain?: string };
 export type KbMatchResult = { matches: { id: string; score: number }[] };
-export type ContributionBody = { workspace: string; kind: string; text: string };
+export type { ContributionInput as ContributionBody } from "@wolfpack/protocol";
 export type ContributionRef = { id: string; workspace: string };
 export type UsageRow = { day: string; machine: string; wolf: string; workspace?: string; step: string; item?: string; model?: string; calls: number; input: number; output: number; cacheRead: number; cacheWrite: number; apiUsd: number; notionalUsd: number; otherUsd: number; unpriced: number };
 export type UsageStats = { by: string; groups: ({ key: string } & Omit<UsageRow, "day" | "machine" | "wolf" | "workspace" | "step" | "item" | "model">)[]; total: Omit<UsageRow, "day" | "machine" | "wolf" | "workspace" | "step" | "item" | "model"> };

@@ -258,8 +258,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/kb/domains": same("GET", "/v1/registry/domains", { response: (d) => page(pick(d, "domains").map((x) => name(String(rec(x).name)))) }),
   "GET /v1/kb/domains/:d": (a) => ({ call: { method: "GET", path: fill("/v1/registry/domains/:name", { name: a.path?.d ?? "" }), response: (d) => name(String(rec(rec(d).domain).name)) } }),
   "POST /v1/kb/admin/rebuild": same("POST", "/v1/admin/kb/rebuild/preview"),
-  // memory and contributions. Legacy contributions take the full kb Contribution (denTopicId, change, contentHash), not text.
-  "POST /v1/contributions": unavailable("F9", "the hub takes a full kb Contribution today, not {workspace, kind, text}"),
+  // memory and contributions. The typed contribution (protocol contribution.ts, decision 0081) is what the hub takes.
+  "POST /v1/contributions": unavailable("F9", "the SDK does not send contributions yet (F9b-5)"),
   "GET /v1/contributions": unavailable("F9"),
   "GET /v1/wolves/:name/memory/status": same("GET", "/v1/wolves/:name/memory"),
   // The v1 schema is not a page (protocol's MemoryTopicsSchema): the answer keeps its legacy shape plus an optional `next`. wolfd pages both reads from `limit` and `cursor` (F9a-5).

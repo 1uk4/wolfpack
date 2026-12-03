@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ContributionBodySchema } from "./contribution.js";
 import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
 import { pageSchema } from "./v1/pagination.js";
 import { PackGraphSchema } from "./graph.js";
@@ -114,7 +115,7 @@ export const ListCardsResponseSchema = z.object({ cards: z.array(PendingCardSche
  */
 /** Optional body of hubHoldWork / hubUnholdWork: the wolf a worker token acts for (see the route docs). */
 export const HoldWorkBodySchema = z.object({ wolf: z.string().optional() });
-export const SubmitContributionBodySchema = z.record(z.string(), z.unknown());
+export const SubmitContributionBodySchema = ContributionBodySchema;
 export const SubmitContributionResponseSchema = z.object({
   /** The stored file name, `<denTopicId>-<10 hex of contentHash>.md`. */
   id: z.string(),

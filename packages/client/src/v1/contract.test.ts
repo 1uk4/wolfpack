@@ -28,7 +28,7 @@ describe("placeholder wire types stay in step with the route schemas", () => {
     accepts<KbCommitRef>("GET /v1/kb/commits", "response", { items: [{ commit: "alpha:1", domain: "alpha", at: "2026-12-01T10:00:00.000Z", message: "m", revisions: { from: 1, to: 1 }, files: [{ path: "entries/a.md", op: "create" }] }], next: null } as { items: KbCommitRef[]; next: null });
     accepts<KbMatchBody>("POST /v1/kb/match", "body", { text: "t", domain: "d" });
     accepts<KbMatchResult>("POST /v1/kb/match", "response", { matches: [{ id: "e", score: 1 }] });
-    accepts<ContributionBody>("POST /v1/contributions", "body", { workspace: "w", kind: "k", text: "t" });
+    accepts<ContributionBody>("POST /v1/contributions", "body", { from: "ranger", denTopicId: "alpha", change: "create", contentHash: "h", prevHash: null, domainHint: "demo", summary: "s", submitted: "2026-12-01 10:00", body: "b" });
     accepts<{ items: ContributionRef[]; next: null }>("GET /v1/contributions", "response", { items: [{ id: "i", workspace: "w" }], next: null });
     accepts<{ items: UsageRow[]; next: null }>("GET /v1/usage", "response", { items: [{ day: "2026-12-01", machine: "alpha", wolf: "ranger", step: "chat", calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 }], next: null });
     accepts<UsageStats>("GET /v1/usage/stats", "response", { by: "wolf", groups: [{ key: "ranger", calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 }], total: { calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 } });

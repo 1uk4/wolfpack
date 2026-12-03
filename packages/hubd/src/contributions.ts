@@ -9,7 +9,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
-import { SECRET_REFUSAL_REASON, type Actor } from "@wolfpack/protocol";
+import { ContributionBodySchema, SECRET_REFUSAL_REASON, describeContributionIssues, type Actor } from "@wolfpack/protocol";
 import { ContributionSchema, contentHash, isSafeSegment, type Contribution } from "@wolfpack/kb/shared";
 import { contributionFileName, renderContribution } from "@wolfpack/kb/client";
 import { parseContribution } from "@wolfpack/kb/librarian";
@@ -142,7 +142,12 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
     throw new ContributionError("invalid_request", `malformed contribution: ${reason}`);
   };
 
-  const parsed = ContributionSchema.safeParse(raw);
+  // One strict schema shared with the SDK and the outbox (protocol). An update's diff in `body` (the old form) is mapped to `diff`; the stored `body` of an update stays the diff.
+  const typed = ContributionBodySchema.safeParse(raw);
+  if (!typed.success) return reject(describeContributionIssues(typed.error).slice(0, REASON_MAX));
+  // `submitter` is accepted (the file feeders send it) and dropped: the hub derives it from the acting identity below.
+  const { submitter: _ignored, ...typedFields } = typed.data;
+  const parsed = ContributionSchema.safeParse(typedFields);
   if (!parsed.success) return reject(parsed.error.issues.map((i) => `${i.path.join(".") || "(body)"}: ${i.message}`).join("; ").slice(0, REASON_MAX));
   const c = parsed.data;
   if (c.from !== wolf) return reject(`from ${shorten(c.from)} does not match the lane ${shorten(wolf)}`);

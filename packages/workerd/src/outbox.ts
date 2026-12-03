@@ -14,7 +14,7 @@
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { LINK_CONTRIBUTION_MAX_BYTES, REPLAY_HEADER } from "@wolfpack/protocol";
+import { LINK_CONTRIBUTION_MAX_BYTES, REPLAY_HEADER, type ContributionQueuedBody } from "@wolfpack/protocol";
 import { compareOutbox, idempotencyKeyOf, outboxRefusal, parseStoredItem, type OutboxEnqueue, type OutboxItem } from "./outbox-item.js";
 import { migrateLegacyItem } from "./outbox-migrate.js";
 import { wireRequestOf } from "./outbox-routes.js";
@@ -190,7 +190,7 @@ export class Outbox {
   }
 
   /** The contribution lane. */
-  enqueueContribution(wolf: string, contribution: Record<string, unknown>, id?: string): OutboxItem {
+  enqueueContribution(wolf: string, contribution: ContributionQueuedBody, id?: string): OutboxItem {
     return this.enqueue({ type: "contribution", wolf, method: "POST", path: "/v1/contributions", body: contribution }, id);
   }
 

@@ -811,6 +811,9 @@ importers:
 
   packages/workerd:
     dependencies:
+      '@wolfpack/client':
+        specifier: '*'
+        version: link:../client
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
@@ -823,6 +826,9 @@ importers:
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
+      '@wolfpack/usage':
+        specifier: '*'
+        version: link:../usage
       ws:
         specifier: ~8.22.0
         version: 8.22.0
@@ -833,9 +839,6 @@ importers:
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
-      '@wolfpack/client':
-        specifier: '*'
-        version: link:../client
       '@wolfpack/hubd':
         specifier: '*'
         version: link:../hubd

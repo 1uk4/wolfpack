@@ -1,0 +1,79 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { V1Api } from "@wolfpack/client";
+import { appendLedger, type UsageEvent } from "@wolfpack/usage";
+import { createUsagePoster, hubSummariesEnabled } from "./usage-poster.js";
+
+const temps: string[] = [];
+afterEach(() => { while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true }); });
+
+const ev = (o: Partial<UsageEvent>): UsageEvent => ({
+  id: "x", ts: "2026-12-01T10:00:00Z", wolf: "ranger", source: "engine", use: "main", provider: "anthropic", billing: "api", model: "m1",
+  input: 100, output: 50, cacheRead: 10, cacheWrite: 5, costUsd: 0.5, costSource: "reported", ...o,
+} as UsageEvent);
+
+function rig(opts: { enabled?: boolean; failFirst?: number } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "usage-poster-"));
+  temps.push(dir);
+  const ledgerDir = join(dir, "usage");
+  const posts: { machine: string; day: string; rows: { wolf: string; calls: number }[] }[] = [];
+  let fails = opts.failFirst ?? 0;
+  const client = {
+    usage: {
+      record: async (a: { body: (typeof posts)[number] }) => {
+        if (fails-- > 0) throw new Error("hub down");
+        posts.push(a.body);
+        return { rows: a.body.rows.length, replaced: false };
+      },
+    },
+  } as unknown as V1Api;
+  const logs: string[] = [];
+  let at = new Date("2026-12-03T08:00:00Z");
+  const poster = createUsagePoster({ ledgerDir, machine: "alpha", client, stateFile: join(dir, "workerd", "usage-posted.json"), log: (l) => logs.push(l), enabled: () => opts.enabled ?? true, now: () => at });
+  return { ledgerDir, posts, logs, poster, setNow: (d: string) => { at = new Date(d); } };
+}
+
+describe("usage poster", () => {
+  it("posts each machine day once for all wolves, re-posts today every tick, and re-posts a past day only when it changed", async () => {
+    const r = rig();
+    appendLedger(r.ledgerDir, [
+      ev({ id: "1", ts: "2026-12-01T10:00:00Z" }), ev({ id: "2", ts: "2026-12-01T11:00:00Z", wolf: "howler" }),
+      ev({ id: "3", ts: "2026-12-02T10:00:00Z" }), ev({ id: "4", ts: "2026-12-03T07:00:00Z" }),
+      ev({ id: "5", ts: "2026-12-01T12:00:00Z", machine: "bravo" }), // another machine's row: not ours
+    ]);
+    expect(await r.poster.tick()).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
+    expect(r.posts[0]).toMatchObject({ machine: "alpha", day: "2026-12-01" });
+    expect(r.posts[0]!.rows.map((x) => `${x.wolf}:${x.calls}`).sort()).toEqual(["howler:1", "ranger:1"]);
+
+    expect(await r.poster.tick()).toEqual(["2026-12-03"]); // past days unchanged: not re-sent; today is
+    appendLedger(r.ledgerDir, [ev({ id: "6", ts: "2026-12-02T12:00:00Z" })]); // a late row for a past day
+    expect(await r.poster.tick()).toEqual(["2026-12-02", "2026-12-03"]);
+    expect(r.posts.filter((p) => p.day === "2026-12-02").at(-1)!.rows[0]!.calls).toBe(2);
+  });
+
+  it("sends nothing when the hub-summaries switch is off", async () => {
+    const r = rig({ enabled: false });
+    appendLedger(r.ledgerDir, [ev({ id: "1" })]);
+    expect(await r.poster.tick()).toEqual([]);
+    expect(r.posts).toEqual([]);
+  });
+
+  it("survives a failing hub: logs it, never throws, and retries the day at the next tick", async () => {
+    const r = rig({ failFirst: 1 });
+    appendLedger(r.ledgerDir, [ev({ id: "1" })]);
+    expect(await r.poster.tick()).toEqual([]);
+    expect(r.logs.join("\n")).toContain("hub down");
+    expect(await r.poster.tick()).toEqual(["2026-12-01"]);
+    expect(r.posts).toHaveLength(1);
+  });
+});
+
+describe("hubSummariesEnabled", () => {
+  it("is on by default and WOLFPACK_USAGE_HUB_SUMMARIES=0 turns it off", () => {
+    expect(hubSummariesEnabled({})).toBe(true);
+    expect(hubSummariesEnabled({ WOLFPACK_USAGE_HUB_SUMMARIES: "1" })).toBe(true);
+    expect(hubSummariesEnabled({ WOLFPACK_USAGE_HUB_SUMMARIES: "0" })).toBe(false);
+  });
+});

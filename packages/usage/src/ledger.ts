@@ -9,7 +9,10 @@ import os from "node:os";
 import path from "node:path";
 import { parseUsageEvent, type UsageEvent } from "./usage-log.js";
 
-export function defaultLedgerDir(): string {
+/** The ledger directory: WOLFPACK_USAGE_DIR when set, else ~/.wolfpack/usage. wolfd, workerd and the CLI all use it. */
+export function defaultLedgerDir(env: NodeJS.ProcessEnv = process.env): string {
+  const set = env.WOLFPACK_USAGE_DIR?.trim();
+  if (set) return set;
   return path.join(os.homedir(), ".wolfpack", "usage");
 }
 

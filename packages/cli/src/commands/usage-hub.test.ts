@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { V1Api } from "@wolfpack/client";
+import { COMMANDS } from "../cli/table.js";
+import { usageCmd } from "./usage.js";
 import { usageHubCmd } from "./usage-hub.js";
 
 const M = { calls: 2, input: 1500, output: 50, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 };
@@ -25,5 +27,13 @@ describe("usage hub", () => {
     const { client, queries } = stub();
     await expect(usageHubCmd(client, undefined, { by: "billing" }, () => {})).rejects.toThrow(/--by/);
     expect(queries).toEqual([]);
+  });
+});
+
+describe("usage ingest is gone", () => {
+  it("the usage command has no --no-ingest flag, and \`usage ingest\` fails pointing at wolfd instead of reading any source", async () => {
+    const usage = COMMANDS.find((c) => c.group === "usage")!;
+    expect(usage.flags.map((f) => f.name)).toEqual(["since", "by"]);
+    await expect(usageCmd("ingest", {})).rejects.toThrow(/wolfd ingests/);
   });
 });

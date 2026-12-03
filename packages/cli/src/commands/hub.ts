@@ -13,6 +13,7 @@ import { UsageError } from "../cli/parse.js";
 import { realDeps, resolveClient, type ResolveDeps } from "../cli/resolve.js";
 import type { Ctx, Flags } from "../cli/table.js";
 import { callMaintenance } from "../hub-maintenance.js";
+import { defaultLedgerDir, machineId } from "@wolfpack/usage";
 import { hubServiceBackend, type ServiceBackend } from "../hub-service.js";
 
 type Write = (chunk: string) => void;
@@ -95,7 +96,8 @@ export async function hubService(ctx: Ctx, action: string, flags: Flags, backend
   const done = (data: Record<string, unknown>, human: string) => emit(ctx, write, { data, human });
   switch (action) {
     case "install": {
-      backend.install({ dataDir: await hubDataDir(flags), port: num(flags.port) ?? DEFAULT_HUBD_PORT });
+      // All-local: the hub also reads this machine's own usage ledger (ADR 0008).
+      backend.install({ dataDir: await hubDataDir(flags), port: num(flags.port) ?? DEFAULT_HUBD_PORT, localLedgerDir: defaultLedgerDir(), localMachine: machineId() });
       return done({ action, ok: true, backend: backend.name }, `hub service installed (${backend.name}); start it with: wolfpack hub service start`);
     }
     case "start": backend.start(); return done({ action, ok: true }, "hub service started");

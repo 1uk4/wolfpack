@@ -13,10 +13,10 @@ import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
 import {
-  USAGE_STEPS, UsageSummaryBodySchema, UsageSummaryRowSchema,
+  UsageSummaryBodySchema, UsageSummaryRowSchema,
   type UsageStats, type UsageStatsQuery, type UsageSummaryBody, type UsageSummaryRow,
 } from "@wolfpack/protocol";
-import { readLedger, type UsageEvent } from "@wolfpack/usage";
+import { readLedger, summarizeEvents } from "@wolfpack/usage";
 import { HubError } from "./errors.js";
 
 type Measures = Pick<UsageSummaryRow, "calls" | "input" | "output" | "cacheRead" | "cacheWrite" | "apiUsd" | "notionalUsd" | "otherUsd" | "unpriced">;
@@ -43,38 +43,6 @@ export interface UsageStoreOptions {
 }
 
 const rowKey = (r: UsageSummaryRow): string => [r.day, r.machine, r.wolf, r.workspace ?? "", r.step, r.item ?? "", r.model ?? ""].join("\u0001");
-
-/** The step of a ledger event; old rows carry only `use` (`main`, `subagent`, `step:<name>`). */
-function stepOf(e: UsageEvent): UsageSummaryRow["step"] {
-  if (e.step) return e.step;
-  if (e.use === "main") return "chat";
-  if (e.use === "subagent") return "subagent";
-  const named = e.use.startsWith("step:") ? e.use.slice(5) : "";
-  return (USAGE_STEPS as readonly string[]).includes(named) ? (named as UsageSummaryRow["step"]) : "other";
-}
-
-/** Group ledger events into summary rows by UTC day. Content-free: no session, thread or provider. */
-export function summarizeEvents(events: UsageEvent[], localMachine: string): UsageSummaryRow[] {
-  const groups = new Map<string, UsageSummaryRow>();
-  for (const e of events) {
-    const d = new Date(e.ts);
-    if (Number.isNaN(d.getTime())) continue;
-    const key = { day: d.toISOString().slice(0, 10), machine: e.machine || localMachine, wolf: e.wolf, ...(e.workspace ? { workspace: e.workspace } : {}), step: stepOf(e), ...(e.item ? { item: e.item } : {}), ...(e.model ? { model: e.model } : {}) };
-    const k = rowKey({ ...zero(), ...key });
-    let row = groups.get(k);
-    if (!row) groups.set(k, (row = { ...key, ...zero() }));
-    row.calls++;
-    row.input += e.input;
-    row.output += e.output;
-    row.cacheRead += e.cacheRead;
-    row.cacheWrite += e.cacheWrite;
-    if (e.costUsd === undefined || e.costSource === "unknown") row.unpriced++;
-    else if (e.billing === "api") row.apiUsd += e.costUsd;
-    else if (e.billing === "subscription") row.notionalUsd += e.costUsd;
-    else row.otherUsd += e.costUsd;
-  }
-  return [...groups.values()];
-}
 
 export function createUsageStore(opts: UsageStoreOptions) {
   const localMachine = opts.localMachine ?? "local";
@@ -121,7 +89,7 @@ export function createUsageStore(opts: UsageStoreOptions) {
     }
     if (opts.localLedgerDir) {
       const since = f.since ? new Date(`${f.since}T00:00:00Z`) : undefined;
-      const local = summarizeEvents(readLedger(opts.localLedgerDir, since), localMachine);
+      const local: UsageSummaryRow[] = summarizeEvents(readLedger(opts.localLedgerDir, since), localMachine);
       for (const r of local) if (!stored.has(`${r.machine}\u0001${r.day}`) && matches(r, f)) out.push(r);
     }
     return out.sort((a, b) => rowKey(a).localeCompare(rowKey(b)));

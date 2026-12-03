@@ -1,14 +1,11 @@
 /**
- * wolfpack usage [wolf] [--since 7d|30d|24h|YYYY-MM-DD|all] [--by wolf|model|billing|source|use|day] [--json] [--no-ingest]
+ * wolfpack usage [wolf] [--since 7d|30d|24h|YYYY-MM-DD|all] [--by wolf|model|billing|source|use|day] [--json]
  * wolfpack usage context [--since 7d] [--json]
- * wolfpack usage ingest
+ * wolfpack usage hub [wolf] ...   (usage-hub.ts)
  *
- * Totals model calls, tokens and cost for every wolf. Ingest copies new calls
- * from the logs on this machine — local wolves' pi session files, VPS wolves'
- * mirrored pi-durable stores, engine usage logs in each den — into the usage
- * ledger (~/.wolfpack/usage); the report reads only the ledger, so deleted
- * sessions never shrink history. Reading, ingest and grouping live in
- * ../usage/; this file only prints.
+ * Totals model calls, tokens and cost for every wolf, from the usage ledger (WOLFPACK_USAGE_DIR, else ~/.wolfpack/usage).
+ * The report only reads the ledger: wolfd is the one process that ingests into it (F10-5), so deleted sessions never shrink
+ * history. Grouping lives in @wolfpack/usage; this file only prints.
  *
  * --by use splits main / subagent[:<agent>] / step:<step>. The ledger keeps old
  * events as ingested (plain "subagent"); only new ingests carry the agent name.
@@ -21,17 +18,11 @@ import {
   aggregate,
   collectContext,
   defaultLedgerDir,
-  formatIngest,
   GROUP_BYS,
-  ingestUsage,
   isGroupBy,
-  loadPriceOverride,
   parseSince,
   readLedger,
   type ContextGroup,
-  type IngestResult,
-  type PriceTable,
-  type SourceReport,
   type UsageReport,
   type UsageRow,
 } from "@wolfpack/usage";
@@ -40,8 +31,6 @@ export interface UsageOptions {
   since?: string;
   by?: string;
   json?: boolean;
-  /** Report from the ledger as it stands, without ingesting first. */
-  noIngest?: boolean;
   /** Ledger location (tests). */
   ledgerDir?: string;
 }
@@ -86,34 +75,6 @@ export function formatReport(report: UsageReport): string {
   return [c.bold(line(headers)), ...body.map(line), rule, c.bold(line(total))].join("\n");
 }
 
-export function formatSources(s: SourceReport): string {
-  const parts: string[] = [];
-  const piFiles = Object.values(s.pi).reduce((a, b) => a + b, 0);
-  const piWolves = Object.keys(s.pi);
-  parts.push(`pi: ${piFiles} session file${piFiles === 1 ? "" : "s"}${piWolves.length ? ` (${piWolves.join(", ")})` : ""}`);
-  parts.push(`durable: ${s.durable.length ? s.durable.join(", ") : "none"}`);
-  parts.push(`engine: ${s.engineDens.length} den${s.engineDens.length === 1 ? "" : "s"}`);
-  const lines = [parts.join(" · ")];
-  for (const skip of s.skipped) lines.push(`skipped: ${skip}`);
-  return lines.join("\n");
-}
-
-/** Pack-level price override; none until the pack file carries usage.prices. */
-function packPriceOverride(): PriceTable | undefined {
-  return loadPriceOverride(undefined);
-}
-
-async function ingest(ledgerDir: string): Promise<IngestResult> {
-  const config = loadConfig();
-  return ingestUsage({
-    wolvesRoot: config.wolvesRoot,
-    hosts: Object.keys(config.hosts),
-    localHost: LOCAL_HOST,
-    ledgerDir,
-    priceOverride: packPriceOverride(),
-  });
-}
-
 export function formatContextGroup(title: string, g: ContextGroup, top = 15): string {
   const head = `${title}: ${g.sessions} session file(s), ${g.toolCalls} tool calls (${g.spawns} subagent spawns), ${shortNumber(g.resultChars)} chars of tool output`;
   if (g.tools.length === 0) return c.bold(head);
@@ -145,14 +106,10 @@ async function contextCmd(opts: UsageOptions): Promise<void> {
 export async function usageCmd(arg: string | undefined, opts: UsageOptions): Promise<void> {
   const ledgerDir = opts.ledgerDir ?? defaultLedgerDir();
   switch (arg) {
-    case "ingest": {
-      const r = await ingest(ledgerDir);
-      if (opts.json) process.stdout.write(JSON.stringify(r, null, 2) + "\n");
-      else console.log(`${new Date().toISOString()} ${formatIngest(r)}`);
-      return;
-    }
     case "context":
       return contextCmd(opts);
+    case "ingest":
+      throw new Error("usage ingest is gone: wolfd ingests into the ledger after each turn (nothing else reads the session sources)");
   }
   const wolf = arg;
   const by = opts.by ?? "wolf";
@@ -160,11 +117,10 @@ export async function usageCmd(arg: string | undefined, opts: UsageOptions): Pro
   const sinceArg = opts.since ?? "7d";
   const since = parseSince(sinceArg);
 
-  const ingested = opts.noIngest ? undefined : await ingest(ledgerDir);
   const report = aggregate(readLedger(ledgerDir, since), by, { since, wolf });
 
   if (opts.json) {
-    process.stdout.write(JSON.stringify({ ...report, ingest: ingested }, null, 2) + "\n");
+    process.stdout.write(JSON.stringify(report, null, 2) + "\n");
     return;
   }
 
@@ -176,12 +132,6 @@ export async function usageCmd(arg: string | undefined, opts: UsageOptions): Pro
   const unpriced = report.total.unpriced;
   console.log();
   if (unpriced > 0) console.log(c.yellow(`  ${unpriced} call(s) unpriced (model not in the pi-ai catalog)`));
-  if (ingested) {
-    console.log(c.dim(`  ${formatIngest(ingested)}`));
-    console.log(c.dim(formatSources(ingested.sources).replace(/^/gm, "  ")));
-  } else {
-    console.log(c.dim("  ledger only (--no-ingest)"));
-  }
   console.log(c.dim(`  ledger: ${ledgerDir}`));
   console.log(c.dim("  API $ = metered spend · notional $ = API-equivalent of subscription calls") + "\n");
 }

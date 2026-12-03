@@ -13,8 +13,8 @@
  * Tiers: each thread has a saved model tier (main/smart/fast; composer controls, see threads.ts). A thread's conversation is
  * configured with its tier's model at boot/resume (reconcile) and on a tier change (ThreadConversations.setTier).
  */
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fenceRoot, safeReadRoots } from "../engine/fence.js";
 import { frameProblem, frameWriteProblem, framesRoot } from "./frames.js";
@@ -93,6 +93,8 @@ export interface StartWolfOptions {
   usageIngest?: (call: UsageIngestCall) => Promise<unknown>;
   /** @internal test seam: the ingest debounce (default 5000 ms). */
   usageIngestDebounceMs?: number;
+  /** @internal test seam: where the backfill looks for this wolf's legacy sources (default: derived from the wolf's home). */
+  usageBackfill?: import("./usage-ingest.js").UsageBackfillSource | false;
   /** @internal test seam: the ledger dir (default ~/.wolfpack/usage). */
   usageLedgerDir?: string;
   /** @internal test seam: replaces the one-time removal of the retired hourly usage job (default: the real ~/Library/LaunchAgents cleanup). */
@@ -307,6 +309,8 @@ async function startConfigured(
     // Finished turns feed the usage ledger (nothing else does since wolfd replaced the pi launcher).
     // Rows are stamped with machine/workspace/item as of the turn boundary (ADR 0007), not as of the ingest.
     const stamper = createWolfStamper({ den: config.den, workspace: cwd, env });
+    // Legacy readers for backfill: <wolvesRoot>/local/<wolf> is the wolf's home, mirrors of VPS hosts sit next to local.
+    const backfill = opts.usageBackfill === undefined ? backfillSourceFor(config.file) : opts.usageBackfill || undefined;
     const ingester = createUsageIngester({
       den: config.den,
       stamp: stamper.registry.apply,
@@ -315,7 +319,9 @@ async function startConfigured(
       ...(opts.usageIngest ? { ingest: opts.usageIngest } : {}),
       ...(opts.usageIngestDebounceMs !== undefined ? { debounceMs: opts.usageIngestDebounceMs } : {}),
       ...(opts.usageLedgerDir ? { ledgerDir: opts.usageLedgerDir } : {}),
+      ...(backfill ? { backfill } : {}),
     });
+    ingester.start();
     const server = new WolfServer({
       ...(opts.beforeOpenerSave ? { beforeOpenerSave: opts.beforeOpenerSave } : {}),
       onTurnEnd: (cid) => {
@@ -547,5 +553,19 @@ export function readWorkspacesConfig(file: string): { workspaces?: { root?: stri
     };
   } catch {
     return null;
+  }
+}
+
+/** wolfd's wolf home is <wolvesRoot>/local/<wolf>; the mirrored hosts are the other directories of wolvesRoot. Undefined when the home is elsewhere. */
+function backfillSourceFor(wolfYaml: string): import("./usage-ingest.js").UsageBackfillSource | undefined {
+  const home = dirname(wolfYaml);
+  const localRoot = dirname(home);
+  if (basename(localRoot) !== "local") return undefined;
+  const wolvesRoot = dirname(localRoot);
+  try {
+    const hosts = readdirSync(wolvesRoot, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith(".") && d.name !== "local").map((d) => d.name);
+    return { wolvesRoot, hosts };
+  } catch {
+    return undefined;
   }
 }

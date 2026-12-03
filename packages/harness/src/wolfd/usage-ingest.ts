@@ -12,6 +12,14 @@ export interface UsageIngestCall {
   ledgerDir: string;
 }
 
+/** Where this wolf's legacy sources live: pi session files at <wolvesRoot>/local/<wolf>, mirrored stores at <wolvesRoot>/<host>/<wolf>. */
+export interface UsageBackfillSource {
+  wolvesRoot: string;
+  /** Mirrored VPS hosts to look in (the local host is never listed). */
+  hosts: string[];
+  localHost?: string;
+}
+
 export interface UsageIngesterOptions {
   den: string;
   wolf: string;
@@ -27,10 +35,21 @@ export interface UsageIngesterOptions {
   ingest?: (call: UsageIngestCall) => Promise<unknown>;
   /** Pack-level price override (loadPriceOverride(pack usage.prices)); default none. */
   priceOverride?: PriceTable;
+  /**
+   * Backfill (F10-5): the legacy readers (pi sessions, mirrored stores), filtered to this wolf. wolfd is the only process that runs them:
+   * once at start() and then at most every backfillIntervalMs (default one hour) on a turn, never on every turn. Absent = no backfill.
+   */
+  backfill?: UsageBackfillSource;
+  backfillIntervalMs?: number;
+  /** Default: ingestUsage over the backfill sources, filtered to this wolf. */
+  runBackfill?: (call: UsageBackfillSource & { wolf: string; ledgerDir: string }) => Promise<unknown>;
+  now?: () => number;
   log: (line: string) => void;
 }
 
 export interface UsageIngester {
+  /** Run the backfill now (fire-and-forget). Call once when wolfd starts. */
+  start(): void;
   trigger(): void;
   stop(): void;
 }
@@ -41,6 +60,12 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
     o.ingest ??
     ((c: UsageIngestCall) =>
       ingestUsage({ ledgerDir: c.ledgerDir, wolvesRoot: "", hosts: [], dens: [{ den: c.den, wolf: c.wolf, host: o.host ?? "local" }], priceOverride: o.priceOverride, ...(o.stamp ? { stamp: o.stamp } : {}) }));
+  const now = o.now ?? Date.now;
+  const runBackfill =
+    o.runBackfill ??
+    ((c: UsageBackfillSource & { wolf: string; ledgerDir: string }) =>
+      ingestUsage({ ledgerDir: c.ledgerDir, wolvesRoot: c.wolvesRoot, hosts: c.hosts, localHost: c.localHost, wolf: c.wolf, priceOverride: o.priceOverride, ...(o.stamp ? { stamp: o.stamp } : {}) }));
+  let lastBackfill: number | undefined;
   let timer: NodeJS.Timeout | undefined;
   let running = false;
   let again = false;
@@ -57,6 +82,10 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
       const r = await run({ den: o.den, wolf: o.wolf, ledgerDir });
       if ((r as { locked?: boolean } | undefined)?.locked) appendIngestLog(`wolfd ${o.wolf}: locked, skipped`, o.logDir);
       lastError = undefined;
+      if (o.backfill && (lastBackfill === undefined || now() - lastBackfill >= (o.backfillIntervalMs ?? 3_600_000))) {
+        lastBackfill = now();
+        await runBackfill({ ...o.backfill, wolf: o.wolf, ledgerDir });
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg !== lastError) {
@@ -74,6 +103,9 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
   };
 
   return {
+    start() {
+      if (!stopped && o.backfill) void fire(); // without a backfill the first ingest is the first finished turn
+    },
     trigger() {
       if (stopped) return;
       clearTimeout(timer);

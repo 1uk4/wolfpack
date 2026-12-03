@@ -24,6 +24,9 @@ import { KbSync, type KbSyncOptions } from "./kb-sync.js";
 import { Supervisor, type SupervisorOptions } from "./supervisor.js";
 import { ensureDirectToken } from "./direct-token.js";
 import { loadOrCreateMachineKey } from "./machine-key.js";
+import { createUsagePoster, type UsagePoster } from "./usage-poster.js";
+import { createV1Client } from "@wolfpack/client";
+import { defaultLedgerDir } from "@wolfpack/usage";
 import { apiWolfNames, wolfTransport } from "./wolf-transport.js";
 
 export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
@@ -84,6 +87,11 @@ export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   linkOnly?: boolean;
   /** Link-only: the wolf names announced in hello (env WORKERD_ANNOUNCE, comma separated). Domains are sent empty: the hub registry is the source. */
   announce?: string[];
+  /**
+   * The daily usage summary poster (ADR 0008). Default: on when the hub config is loaded from disk (the normal start), off when a test passes
+   * `hub` explicitly, so a test never reads the real ledger. `false` = off. ledgerDir defaults to defaultLedgerDir() (env WOLFPACK_USAGE_DIR).
+   */
+  usage?: { ledgerDir?: string; intervalMs?: number } | false;
 }
 
 /** Link-only may only listen on loopback. */
@@ -210,7 +218,19 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   const relay = new WorkerRelay({ baseUrl: () => serverUrl, send: (f, written) => link?.sendFrame(f, written) ?? false });
   let feed: ReturnType<typeof setInterval> | undefined;
   let outboxFlusher: OutboxFlusher | undefined;
+  let usagePoster: UsagePoster | undefined;
   if (hubCfg) {
+    const usageOpts = opts.usage ?? (opts.hub === undefined ? {} : false);
+    if (usageOpts) {
+      usagePoster = createUsagePoster({
+        ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir(),
+        machine: hubCfg.hostId,
+        client: createV1Client({ baseUrl: hubCfg.hubUrl, token: hubCfg.token }),
+        stateFile: join(opts.configDir ?? workerdConfigDir(), "usage-posted.json"),
+        log,
+        intervalMs: usageOpts.intervalMs,
+      });
+    }
     const warning = insecureHubWarning(hubCfg.hubUrl);
     if (warning) log(`[workerd] ${warning}`);
     const kbOps = resolveKbOps(opts);
@@ -394,6 +414,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   if (!linkOnly) supervisor.start(); // link-only: never spawn
   link?.start();
   outboxFlusher?.start();
+  usagePoster?.start();
   /** The normal stop sequence; also what workerd.restart runs before it exits 75. */
   let stopping: Promise<void> | undefined;
   /** Memoized: close(), a SIGTERM and workerd.restart may all ask for it; the sequence runs once and every caller awaits the same run. */
@@ -404,6 +425,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     kbSync?.stop();
     if (feed) clearInterval(feed);
     await outboxFlusher?.stop();
+    await usagePoster?.stop();
     await link?.stop();
     await server.close();
     await supervisor.stop();

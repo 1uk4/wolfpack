@@ -18,7 +18,12 @@ export interface ServiceDeps {
   fs: { mkdirp: (path: string) => void; write: (path: string, content: string) => void; remove: (path: string) => void; exists: (path: string) => boolean };
 }
 
-export interface ServiceSpec { dataDir: string; port: number }
+/** localLedgerDir / localMachine make the hub all-local: GET /v1/usage also reads this machine's own ledger (HUBD_LOCAL_LEDGER_DIR, HUBD_LOCAL_MACHINE). */
+export interface ServiceSpec { dataDir: string; port: number; localLedgerDir?: string; localMachine?: string }
+const localEnv = (spec: ServiceSpec): [string, string][] => [
+  ...(spec.localLedgerDir ? [["HUBD_LOCAL_LEDGER_DIR", spec.localLedgerDir] as [string, string]] : []),
+  ...(spec.localMachine ? [["HUBD_LOCAL_MACHINE", spec.localMachine] as [string, string]] : []),
+];
 export type ServiceState = "running" | "stopped";
 
 export interface ServiceBackend {
@@ -70,7 +75,7 @@ ${items}\t</array>
 \t<dict>
 \t\t<key>HOME</key>
 \t\t<string>${esc(d.home)}</string>
-\t\t<key>PATH</key>
+${localEnv(spec).map(([k, v]) => `\t\t<key>${k}</key>\n\t\t<string>${esc(v)}</string>\n`).join("")}\t\t<key>PATH</key>
 \t\t<string>${esc(d.nodePath.replace(/\/[^/]*$/, ""))}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
 \t</dict>
 \t<key>RunAtLoad</key>
@@ -118,7 +123,7 @@ Description=Wolfpack hub
 After=network-online.target
 
 [Service]
-ExecStart=${serveArgs(d, spec).map(systemdWord).join(" ")}
+${localEnv(spec).map(([k, v]) => `Environment=${systemdQuote(`${k}=${v}`)}\n`).join("")}ExecStart=${serveArgs(d, spec).map(systemdWord).join(" ")}
 Restart=always
 RestartSec=15
 

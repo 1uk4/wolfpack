@@ -128,12 +128,11 @@ export const COMMANDS: Command[] = [
     run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfPrompt(g.deps(ctx), io(ctx, flags), args[0]!, { put: b(flags.put) ? "1" : undefined, file: s(flags.file) }); },
   },
   {
-    group: "usage", summary: "Model calls, tokens and cost; `usage context` and `usage hub [wolf]` (hub summaries, usage.stats) are the sub-reports",
+    group: "usage", summary: "Model calls, tokens and cost; `usage context` (session context sizes, not ledger ingest) and `usage hub [wolf]` (hub summaries, usage.stats) are the sub-reports",
     args: [{ name: "wolf-or-subcommand" }, { name: "wolf" }],
     flags: [
       { name: "since", type: "string", summary: "7d | 30d | 24h | YYYY-MM-DD | all" },
       { name: "by", type: "string", summary: "wolf | model | billing | source | use | day" },
-      { name: "no-ingest", type: "boolean", summary: "Read the ledger without ingesting first" },
     ],
     run: async ({ ctx, args, flags }) => {
       if (args[0] === "hub") {
@@ -141,7 +140,7 @@ export const COMMANDS: Command[] = [
         await usageHubCmd((await realDeps(ctx)).client, args[1], { since: s(flags.since), by: s(flags.by), json: ctx.json || b(flags.json) });
         return;
       }
-      await (await import("../commands/usage.js")).usageCmd(args[0], { since: s(flags.since), by: s(flags.by), json: b(flags.json), noIngest: b(flags["no-ingest"]) });
+      await (await import("../commands/usage.js")).usageCmd(args[0], { since: s(flags.since), by: s(flags.by), json: b(flags.json) });
     },
   },
   { group: "machine", verb: "add", summary: "Register a machine and print a pairing code (machines.create, identity.mintPairingCode)", args: [{ name: "name", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await mu(); await g.machineAdd(await realDeps(ctx), io(ctx, flags), args[0]!); } },

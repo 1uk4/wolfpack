@@ -43,7 +43,7 @@ async function run(opts: Parameters<typeof usageCmd>[1]): Promise<string> {
   let out = "";
   vi.spyOn(console, "log").mockImplementation((...a) => void (out += a.join(" ") + "\n"));
   vi.spyOn(process.stdout, "write").mockImplementation((s) => ((out += String(s)), true));
-  await usageCmd(undefined, { since: "all", noIngest: true, ledgerDir: dir, ...opts });
+  await usageCmd(undefined, { since: "all", ledgerDir: dir, ...opts });
   // eslint-disable-next-line no-control-regex
   return out.replaceAll(dir, "<ledger>").replace(/\x1b\[[0-9;]*m/g, "");
 }
@@ -61,7 +61,6 @@ describe("wolfpack usage report", () => {
         TOTAL       4   2.3k    3.1k          4k           40   9.5k  $0.50       $1.25    $0.10
 
         1 call(s) unpriced (model not in the pi-ai catalog)
-        ledger only (--no-ingest)
         ledger: <ledger>
         API $ = metered spend · notional $ = API-equivalent of subscription calls
 
@@ -81,7 +80,6 @@ describe("wolfpack usage report", () => {
         TOTAL        4   2.3k    3.1k          4k           40   9.5k  $0.50       $1.25    $0.10
 
         1 call(s) unpriced (model not in the pi-ai catalog)
-        ledger only (--no-ingest)
         ledger: <ledger>
         API $ = metered spend · notional $ = API-equivalent of subscription calls
 

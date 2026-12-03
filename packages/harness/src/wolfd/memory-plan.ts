@@ -71,15 +71,20 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
   const batch = byThreshold ? overflowAbove(untagged, s.poolTarget.value) : untagged;
   const denObs = refuseTagged(batch);
 
+  const sessionTopics = durableSessionTopics(input.den);
+  const scope = markerScope(sessionTopics);
+  const marker = readConsolidateState(input.den, scope);
   const built = buildConsolidationPrompt({
     wolfDen: input.den,
-    sessionTopics: durableSessionTopics(input.den),
+    sessionTopics,
     observations: denObs,
     domainCtx,
+    // As the live call: after a recorded blind drop the topics the model aimed at go in full.
+    forceFull: new Set(marker?.aimed ?? []),
     ...(input.wolfHome ? { wolfHome: input.wolfHome } : {}),
   });
 
-  const topicsById = new Map(readTopics(join(durableSessionTopics(input.den).memoryRoot, durableSessionTopics(input.den).sessionId)).map((t) => [t.id, t]));
+  const topicsById = new Map(readTopics(join(sessionTopics.memoryRoot, sessionTopics.sessionId)).map((t) => [t.id, t]));
   const rows = [
     ...built.full.map((id) => ({ id, title: topicsById.get(id)?.title ?? "", mode: "full" as const, tokens: tokensOf(topicsById.get(id)?.body ?? "") })),
     ...built.index.map((id) => ({ id, title: topicsById.get(id)?.title ?? "", mode: "index" as const, tokens: tokensOf(topicsById.has(id) ? indexLine(topicsById.get(id)!) : "") })),
@@ -113,7 +118,7 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
         observationTokens,
         fullTokens,
         indexTokens,
-        marker: readConsolidateState(input.den, markerScope(durableSessionTopics(input.den))) !== null ? "snapshot" : "none",
+        marker: marker !== null ? "snapshot" : "none",
       },
       cost,
       topics: { items: page, next },

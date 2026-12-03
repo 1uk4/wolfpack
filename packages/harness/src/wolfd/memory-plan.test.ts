@@ -94,6 +94,24 @@ describe("memory plan route", () => {
     expect(p.consolidate.input.tokens).toBe(2024);
   });
 
+  it("after a recorded blind drop the plan sends the blindly aimed topic in full, and its size equals the live retry's", async () => {
+    const { den, root, plan } = await boot();
+    put(root, "alpha", "alpha body ".repeat(40));
+    put(root, "beta", "beta body ".repeat(40));
+    pool(den, 6);
+    await realCall(den); // marker written: both topics are index-only on the next run
+    pool(den, 6);
+    // First call aims at index-only alpha; the rerun (alpha now in full) aims at index-only beta: blind, so the batch is kept.
+    const aims = ["alpha", "beta"];
+    const aimAtAlpha = { call: async (_s: string, schema: { parse: (v: unknown) => unknown }) => { const id = aims.shift() ?? "beta"; return schema.parse({ actions: [{ sessionTopicId: id, action: "merge", reasoning: "r", result: { id, title: id.toUpperCase(), summary: "s", body: "blind" } }] }); } } as unknown as Engine;
+    await consolidatePool({ wolfDen: den, wolfName: "w", engine: aimAtAlpha, skipClaims: true, workLog: "fold", sessionTopics: durableSessionTopics(den) });
+
+    const p = await plan();
+    expect(p.consolidate.topics.items.map((t) => [t.id, t.mode])).toEqual([["alpha", "index"], ["beta", "full"]]); // beta was the blind write
+    const { sent } = await realCall(den);
+    expect(p.consolidate.input.tokens).toBe(sent);
+  });
+
   it("reads the marker of the scope the live call uses: a den-scope marker does not make a session run a snapshot", async () => {
     const { den, root, plan } = await boot();
     put(root, "alpha", "alpha body ".repeat(40));

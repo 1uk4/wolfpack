@@ -251,7 +251,7 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const s = stub(200, {});
     const c = make(s);
     const owners: [() => Promise<unknown>, string][] = [
-      [() => c.pack.get(), "F5"], [() => c.usage.list(), "F10"], [() => c.usage.stats(), "F10"], [() => c.kb.listCommits(), "F8"],
+      [() => c.pack.get(), "F5"], [() => c.kb.listCommits(), "F8"],
       [() => c.contributions.list(), "F9"], [() => c.updates.get(), "F12"],
     ];
     for (const [call, owner] of owners) await expect(call()).rejects.toMatchObject({ code: "unavailable", details: { owner } });

@@ -30,6 +30,8 @@ export type ContributionBody = { workspace: string; kind: string; text: string }
 export type ContributionRef = { id: string; workspace: string };
 export type UsageRow = { day: string; machine: string; wolf: string; workspace?: string; step: string; item?: string; model?: string; calls: number; input: number; output: number; cacheRead: number; cacheWrite: number; apiUsd: number; notionalUsd: number; otherUsd: number; unpriced: number };
 export type UsageStats = { by: string; groups: ({ key: string } & Omit<UsageRow, "day" | "machine" | "wolf" | "workspace" | "step" | "item" | "model">)[]; total: Omit<UsageRow, "day" | "machine" | "wolf" | "workspace" | "step" | "item" | "model"> };
+/** since/until are UTC days, both inclusive. */
+export type UsageFilterQuery = { since?: string; until?: string; wolf?: string; machine?: string; workspace?: string; item?: string; step?: string };
 export type UsageRecordBody = { machine: string; day: string; rows: Omit<UsageRow, "day" | "machine">[] };
 export type UpdatesView = { channel: string; components: { name: string; current: string; available: string | null }[] };
 /** `GET /v1/events` query as the caller writes it: `types` is a comma list of exact types or `group.*` wildcards. */

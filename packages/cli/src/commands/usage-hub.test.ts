@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import type { V1Api } from "@wolfpack/client";
+import { usageHubCmd } from "./usage-hub.js";
+
+const M = { calls: 2, input: 1500, output: 50, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 };
+
+function stub() {
+  const queries: unknown[] = [];
+  const client = { usage: { stats: async (a: { query: unknown }) => (queries.push(a.query), { by: "machine", groups: [{ key: "alpha", ...M }], total: M }) } } as unknown as V1Api;
+  return { client, queries };
+}
+
+describe("usage hub", () => {
+  it("reads usage.stats with the window as a UTC day, the wolf filter and the grouping, and prints the groups", async () => {
+    const { client, queries } = stub();
+    let out = "";
+    await usageHubCmd(client, "ranger", { since: "2026-12-01", by: "machine" }, (s) => (out += s));
+    expect(queries).toEqual([{ by: "machine", since: "2026-12-01", wolf: "ranger" }]);
+    expect(out).toContain("alpha");
+    expect(out).toContain("$1.50");
+    expect(out).toContain("1.5k");
+  });
+
+  it("rejects a grouping the hub does not know, before any call", async () => {
+    const { client, queries } = stub();
+    await expect(usageHubCmd(client, undefined, { by: "billing" }, () => {})).rejects.toThrow(/--by/);
+    expect(queries).toEqual([]);
+  });
+});

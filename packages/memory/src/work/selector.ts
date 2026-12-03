@@ -67,7 +67,7 @@ function ideasFolder(domain: string): WorkItem {
 
 /** Top-level items of kind `idea` (kind, not stage `idea`) in a domain. */
 const ideasOf = (live: WorkItem[], domain: string) =>
-  live.filter((i) => i.kind === "idea" && !i.partOf && !i.container && i.domain === domain).sort(byStage);
+  live.filter((i) => roleOfWorkKind(i.kind) === "note" && !i.partOf && !i.container && i.domain === domain).sort(byStage);
 
 const isWorkspace = (i: WorkItem) => roleOfWorkKind(i.kind) === "deliverable" || roleOfWorkKind(i.kind) === "container";
 
@@ -121,7 +121,7 @@ export function leftRows(all: WorkItem[], expanded: string[]): LeftRow[] {
   const rows: LeftRow[] = [];
   const row = (item: WorkItem, depth: 0 | 1 = 0): LeftRow => ({ item, depth, chain: 0, extra: 0 });
   const inboxes = live.filter((i) => i.container);
-  const domains = [...new Set([...inboxes.map((i) => i.domain as string), ...live.filter((i) => i.kind === "idea").map((i) => i.domain as string)])];
+  const domains = [...new Set([...inboxes.map((i) => i.domain as string), ...live.filter((i) => roleOfWorkKind(i.kind) === "note").map((i) => i.domain as string)])];
   for (const domain of domains) {
     for (const inbox of inboxes.filter((i) => i.domain === domain)) rows.push(row(inbox));
     const ideas = ideasOf(live, domain);
@@ -133,8 +133,8 @@ export function leftRows(all: WorkItem[], expanded: string[]): LeftRow[] {
   const tops = live.filter((i) => !i.container && !i.partOf && isWorkspace(i)).sort(byStage);
   for (const top of tops) {
     rows.push(row(top));
-    if (top.kind === "initiative" && expanded.includes(top.id as string)) {
-      const features = live.filter((i) => i.partOf === top.id && i.kind === "feature").sort(byStage);
+    if (roleOfWorkKind(top.kind) === "container" && expanded.includes(top.id as string)) {
+      const features = live.filter((i) => i.partOf === top.id && roleOfWorkKind(i.kind) === "deliverable").sort(byStage);
       for (const r of dependencyTree(features)) rows.push({ ...r, depth: 1 });
     }
   }
@@ -240,8 +240,8 @@ export function reduce(
     case "left": {
       if (!row) return { state: s };
       const initiativeId =
-        row.item.kind === "initiative" || isIdeasFolder(row.item) ? (row.item.id as string)
-        : row.depth === 1 ? (row.item.kind === "idea" ? `${IDEAS_FOLDER_PREFIX}${row.item.domain}` : (row.item.partOf as string)) : null;
+        roleOfWorkKind(row.item.kind) === "container" || isIdeasFolder(row.item) ? (row.item.id as string)
+        : row.depth === 1 ? (roleOfWorkKind(row.item.kind) === "note" ? `${IDEAS_FOLDER_PREFIX}${row.item.domain}` : (row.item.partOf as string)) : null;
       if (!initiativeId || !s.expanded.includes(initiativeId)) return { state: s };
       const expanded = s.expanded.filter((e) => e !== initiativeId);
       const leftIdx = Math.max(0, leftRows(all, expanded).findIndex((r) => r.item.id === initiativeId));
@@ -251,12 +251,12 @@ export function reduce(
     case "enter": {
       if (!row) return { state: s };
       const id = row.item.id as string;
-      if (row.item.kind === "initiative" || isIdeasFolder(row.item)) {
+      if (roleOfWorkKind(row.item.kind) === "container" || isIdeasFolder(row.item)) {
         return s.expanded.includes(id)
           ? { state: { ...s, leftIdx: clamp(s.leftIdx + 1, leftRows(all, s.expanded).length) } }
           : { state: { ...s, expanded: [...s.expanded, id] } };
       }
-      if (row.item.kind !== "feature") return { state: s };
+      if (roleOfWorkKind(row.item.kind) !== "deliverable") return { state: s };
       const tasks = rightRows(all, id);
       const boundHere = tasks.findIndex((t) => t.id === boundId);
       const first = firstTask(tasks, all);

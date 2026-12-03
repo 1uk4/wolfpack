@@ -9,7 +9,7 @@
  * - The write queue serialises every mutation in this process (hubd also holds the work-writer lock across processes).
  * - Guard failures thrown by work-ops are mapped to protocol error codes (`mapWorkError`); messages carry no absolute paths.
  */
-import { isCompleteStage } from "@wolfpack/kb/client";
+import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
 import { appendFileSync, closeSync, cpSync, writeFileSync, unlinkSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, readFileSync, rmSync, statSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, isAbsolute } from "node:path";
@@ -121,7 +121,7 @@ export function appendRecordLines(body: string, kind: string, lines: RecordLine[
     fresh.push(text);
   }
   if (fresh.length === 0) return { body, added: 0 };
-  if (group && kind === "feature") {
+  if (group && roleOfWorkKind(kind) === "deliverable") {
     const rl = rec ? rec.split("\n") : [];
     const h = rl.findIndex((x) => x.trim() === `### ${group}`);
     if (h < 0) rl.push(...(rl.length ? [""] : []), `### ${group}`, "", ...fresh);
@@ -134,7 +134,7 @@ export function appendRecordLines(body: string, kind: string, lines: RecordLine[
     }
     rec = rl.join("\n");
   } else rec = rec ? `${rec}\n${fresh.join("\n")}` : fresh.join("\n");
-  const cap = kind === "feature" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK;
+  const cap = roleOfWorkKind(kind) === "deliverable" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK;
   if (rec.length > cap) throw new HubError("invalid_request", `the Record is full (limit ${cap} characters)`, { code: LOG_FULL });
   return { body: replaceSection(body, "record", rec), added: fresh.length };
 }
@@ -415,8 +415,8 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
         const before = loadWorkState(roots);
         const self = before.get(id as never);
         // One snapshot of the open children, taken before any write: the actor's shortcut covers only those it may change.
-        const kids = self?.kind === "feature"
-          ? [...before.values()].filter((c) => c.partOf === id && c.kind === "task" && !isCompleteStage(String(c.stage)) && c.assignee !== o.to && (opts.holder === undefined || c.assignee === opts.holder))
+        const kids = self && roleOfWorkKind(self.kind) === "deliverable"
+          ? [...before.values()].filter((c) => c.partOf === id && roleOfWorkKind(c.kind) === "unit" && !isCompleteStage(String(c.stage)) && c.assignee !== o.to && (opts.holder === undefined || c.assignee === opts.holder))
           : [];
         item = assignWork(roots, id, o.to).item;
         // Each child gets its own logged event, in the same (staged) write.
@@ -602,10 +602,10 @@ export function applyPatchOps(roots: KbRoots, id: string, ops: WorkOp[], o: { ho
     if (op.op === "assign") {
       o.knownWolf(op.to);
       current = op.to;
-    } else if (op.op === "moveTo" && item.kind === "task" && op.partOf) {
+    } else if (op.op === "moveTo" && roleOfWorkKind(item.kind) === "unit" && op.partOf) {
       // A move under a feature held by another wolf is a handoff: the task goes to that wolf in the same write.
       const target = state.get(op.partOf.trim() as never);
-      if (target && target.kind === "feature" && !target.container && target.assignee && String(target.assignee) !== current) {
+      if (target && roleOfWorkKind(target.kind) === "deliverable" && !target.container && target.assignee && String(target.assignee) !== current) {
         const to = String(target.assignee);
         o.knownWolf(to);
         finalOps.push({ op: "assign", to });

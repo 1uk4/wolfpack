@@ -1,7 +1,7 @@
 /** Owner-approval requests for graduate, archive and reassign (hubd). A worker token files a request; only a non-worker token decides it. */
 import { z } from "zod";
 import { GraduationContributionSchema } from "./schemas.js";
-import { ConflictCardSchema } from "./v1/outbox.js";
+import { ConflictCardSchema } from "./v1/conflict-card.js";
 import { parseEtag } from "./v1/revision.js";
 
 export const APPROVAL_KINDS = ["graduate", "archive", "reassign", "conflict"] as const;
@@ -20,10 +20,10 @@ export const ApprovalPreviewSchema = z.object({
  * A `conflict` request: a machine's replayed write carried a stale If-Match. The hub applied nothing and holds both versions for the owner.
  * The payload wraps F1c's `ConflictCard` (queued write, the item as it is now, both revisions, resolutions reapply/discard) with the hub's
  * bookkeeping. Only the hub files it (a worker cannot POST kind "conflict"). approve = reapply the queued write on the current revision,
- * reject = discard it. There is no last-write-wins. `z.lazy`: v1/outbox imports the route table, which imports this file.
+ * reject = discard it. There is no last-write-wins.
  */
 export const ConflictPayloadSchema = z.object({
-  card: z.lazy(() => ConflictCardSchema),
+  card: ConflictCardSchema,
   /** The ETag the queued write carried (`If-Match`), verbatim. */
   queuedIfMatch: z.string(),
   /** The item's ETag when the card was filed, and its body then (the card's `current` holds the item fields). */

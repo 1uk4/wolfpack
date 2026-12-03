@@ -2,6 +2,7 @@
  * F9c-5: every den-topic reader answers the same for a migrated (focus) den as for the legacy den it came from,
  * and no source outside den.ts reaches into memory/topics itself.
  */
+import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -138,7 +139,16 @@ describe("one reader of memory/topics", () => {
       if (dir) return walk(p);
       return /\.(ts|tsx|mjs)$/.test(n) && !/\.(test|spec)\.[a-z]+$/.test(n) && !n.endsWith(".d.ts") ? [p] : [];
     });
-    const files = ["packages", "extensions", "apps"].flatMap((d) => walk(join(REPO, d)));
+    // Only checked-in sources: build output (e.g. the desktop runtime bundle CI builds before the tests) bundles the den helpers and is not a reader.
+    let tracked: Set<string> | null = null;
+    try {
+      tracked = new Set(execFileSync("git", ["ls-files", "packages", "apps", "extensions"], { cwd: REPO, encoding: "utf-8" }).split("\n").filter(Boolean));
+    } catch {
+      tracked = null; // no git: fall back to the walk
+    }
+    const files = ["packages", "extensions", "apps"]
+      .flatMap((d) => walk(join(REPO, d)))
+      .filter((f) => tracked === null || tracked.has(relative(REPO, f).split("\\").join("/")));
     // Allowed: the den helpers themselves. The crawl's own store (packages/memory/src/crawl) keeps its topics elsewhere, so none of it matches.
     const allowed = [join("packages", "memory", "src", "den.ts"), join("packages", "memory", "src", "layout.ts"), join("packages", "memory", "src", "migrate.ts")];
     // "memory/topics" as a string path, a template literal or a join("memory", "topics") call (comments stripped first).

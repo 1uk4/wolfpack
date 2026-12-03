@@ -81,6 +81,12 @@ describe("typed work and request events (F7-7)", () => {
     expect(recorded.map((e) => e.type)).toEqual(["work.record-appended"]);
     expect(recorded[0]!.data).toMatchObject({ itemId: id, entryId: "5" }); // the revision the append produced: create, title, stage, assign, then this write
 
+    const done = await r.typed(() => r.api(OP_TOKEN, "PATCH", `/v1/work/${id}`, { stage: "shipped" }), OP_TOKEN, "", 2);
+    expect(done.map((e) => e.type)).toEqual(["work.stage-changed", "work.done"]);
+    expect(done[1]!.data).toEqual({ itemId: id, stage: "shipped" });
+    const stillDone = await r.typed(() => r.api(OP_TOKEN, "PATCH", `/v1/work/${id}`, { stage: "live" }));
+    expect(stillDone.map((e) => e.type)).toEqual(["work.stage-changed"]); // done to done is not reaching done again
+
     const archived = await r.typed(() => r.api(OP_TOKEN, "PATCH", `/v1/work/${id}`, { stage: "archived" }));
     expect(archived.map((e) => e.type)).toEqual(["work.archived"]);
     expect(archived[0]!.data).toEqual({ itemId: id });

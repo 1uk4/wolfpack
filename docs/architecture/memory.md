@@ -75,6 +75,8 @@ As built (F9d, decision 0085): the hub's graduation preview job runs drain, tidy
 
 **Machine discovery** (decision 0086). `graduationHolders` (`packages/hubd/src/graduation-holders.ts`) names the machine of the item's assignee wolf and nothing else; an owner-assigned item has none. The busy check uses it. This deviates from 08 §12 ("machine or machines"): other machines whose den holds topics for the item are not asked, a follow-up.
 
+**Done event** (decision 0087). When an item moves into a done stage (`shipped`, `live`) from a stage that is not done, the hub emits `work.done {itemId, stage}` next to `work.stage-changed`. The "promote related topics?" card of 08 §6 is not built: it is deferred to the console work (F17), and nothing acts on the event.
+
 **Knowledge off** (decision 0089). The hub KB setting `knowledge.enabled` (default on, absent means on; `PATCH /v1/kb/settings`) off makes the preview start and confirm routes answer `409 knowledge_disabled` before the job exists, so no tidy or distill call is made and nothing is stored. The legacy wolf-side `previewGraduation` does not read hub settings.
 
 The design is [08. Memory §11 and §12](../design/restructure/08-memory.md) (Record tidy at graduation; graduation flow and offline behaviour), and the checks against code are in [verify/08.md](../design/restructure/verify/08.md). Feature F9d (`work-wolfpack-HB90nJp`) fills this section in as its tasks land.

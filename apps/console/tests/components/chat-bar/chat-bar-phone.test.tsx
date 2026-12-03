@@ -798,6 +798,22 @@ describe("the phone dock and questionnaire use the full width; typing folds the 
 		assert.ok(q('[data-testid="ask-sheet-reopen"]'), "stays folded");
 	});
 
+	it("with an open questionnaire the phone composer's button reads Submit and its placeholder is about the answers; without one it is Send / Message <wolf> (work-wolfpack-oiI4Y5X)", async () => {
+		const ONE = { ...ASK2, card: { ...ASK2.card, steps: [{ title: "Only", fields: ["q2"] }] } };
+		bodies.a = { messages: [], pendingCards: [ONE] };
+		await mount();
+		await until(() => q('[data-testid="ask-sheet"]'), "the ask sheet");
+		const submit = () => q('[data-chat-composer] button[type="submit"]')!;
+		assert.equal(submit().getAttribute("aria-label"), "Submit");
+		assert.equal(submit().textContent, "Submit");
+		assert.equal(ta().getAttribute("placeholder"), "Add a note to your answers…");
+		bodies.a = { messages: [], pendingCards: [] };
+		await emit("thread-updated", { wolf: "w", thread: { id: "w/a", status: "idle" } });
+		await until(() => !q('[data-testid="ask-sheet"]'), "the sheet gone");
+		assert.equal(submit().getAttribute("aria-label"), "Start dictation"); // the empty voice-first dock: the big button is the mic, no longer Submit
+		assert.match(ta().getAttribute("placeholder")!, /^Message /);
+	});
+
 	it("desktop: the bar has no focus-fold and keeps its 'Questions waiting' header", async () => {
 		bodies.a = { messages: [], pendingCards: [ASK2] };
 		await mount();

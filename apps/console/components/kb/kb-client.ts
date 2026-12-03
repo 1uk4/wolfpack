@@ -185,7 +185,7 @@ export function fetchKbEntry(id: string): Promise<KbResult<KbEntryDetail>> {
 	return request(`/api/kb/entries/${seg(id)}`);
 }
 
-export function postConsolidate(wolf: string): Promise<KbResult<ConsolidateResponse>> {
+export function postConsolidate(wolf: string): Promise<KbResult<ConsolidateResponse | { jobId: string }>> {
 	return request(`/api/wolves/${seg(wolf)}/memory/consolidate`, { method: "POST" });
 }
 

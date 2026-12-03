@@ -886,6 +886,7 @@ export default function createMemoryExtension(
     promoteEnabled: kbRoots !== null,
     isBusy: () => promoting !== null,
     promotingJob: () => promoting,
+    isConsolidating: () => consolidating !== null,
     // A manual Consolidate ignores the retry backoff; the timer/threshold path keeps it.
     consolidate: () => consolidateToSessions({ minObservations: 1, ignoreBackoff: true }),
     // The in-agent confirm (onGraduated) and the hub's approval event (onGraduationApproved) can both name the same feature: promote it once per 10 min.

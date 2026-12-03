@@ -306,6 +306,11 @@ describe("memory actions", () => {
     const c = make({ fetch: (async () => json(200, body)) as typeof fetch });
     expect(await c.consolidateMemory("w")).toEqual(body);
   });
+
+  it("consolidate accepts the 202 job answer of a new wolfd", async () => {
+    const c = make({ fetch: (async () => json(202, { jobId: "consolidate-1" })) as typeof fetch });
+    expect(await c.consolidateMemory("w")).toEqual({ jobId: "consolidate-1" });
+  });
 });
 
 describe("unknown error codes", () => {

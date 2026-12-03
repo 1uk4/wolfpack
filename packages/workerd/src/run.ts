@@ -10,7 +10,7 @@ import { autoUpdateStatusFile, readHostUpdateState } from "./host-update.js";
 import { createKeyStore, readKeyPresence } from "./key-store.js";
 import { migrateKeys, type MigrateOptions } from "./key-migrate.js";
 import { KeyChecker, type FetchLike } from "@wolfpack/protocol";
-import { insecureHubWarning, loadHubConfig, withMachineId, workerdConfigDir, type HubConfig } from "./hub-config.js";
+import { insecureHubWarning, loadHubConfig, withMachineId, withUsagePrices, workerdConfigDir, type HubConfig } from "./hub-config.js";
 import { feedContributions, feedDisabledReason } from "./feed.js";
 import { Outbox, httpOutboxSender, writeReceiptFile } from "./outbox.js";
 import { createOutboxFlusher, type OutboxFlusher } from "./outbox-flusher.js";
@@ -198,8 +198,18 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   }
   // Link-only never spawns; a placeholder command also keeps the Supervisor from resolving @wolfpack/harness (absent in the single-file bundle).
   const hubCfg = opts.hub === false ? undefined : (opts.hub ?? loadHubConfig(opts.configDir));
+  // The pack's usage.prices reaches each wolfd through its env (wolfd has no hub access). Best effort: an unreachable hub means no override.
+  let spawnEnv = withMachineId(opts.env ?? process.env, hubCfg);
+  if (hubCfg && usagePosterConfig(opts)) {
+    try {
+      const doc = await Promise.race([createV1Client({ baseUrl: hubCfg.hubUrl, token: hubCfg.token }).pack.get(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timed out")), 5_000).unref())]);
+      spawnEnv = withUsagePrices(spawnEnv, doc.pack);
+    } catch (e) {
+      log(`[workerd] usage: no pack price override: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   // Each wolfd learns this machine's id from the hub host id (usage stamping, ADR 0018).
-  const supervisor = new Supervisor({ ...opts, env: withMachineId(opts.env ?? process.env, hubCfg), ...(linkOnly ? { command: ["/bin/false"] } : {}), wolves, log });
+  const supervisor = new Supervisor({ ...opts, env: spawnEnv, ...(linkOnly ? { command: ["/bin/false"] } : {}), wolves, log });
   if (linkOnly) {
     // Unreachable by construction: nothing in workerd calls these in link-only, and a stray call must throw rather than spawn.
     const refuse = (): never => {
@@ -222,12 +232,14 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   if (hubCfg) {
     const usageOpts = usagePosterConfig(opts);
     if (usageOpts) {
+      const usageClient = createV1Client({ baseUrl: hubCfg.hubUrl, token: hubCfg.token });
       usagePoster = createUsagePoster({
         ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir(),
         machine: hubCfg.hostId,
-        client: createV1Client({ baseUrl: hubCfg.hubUrl, token: hubCfg.token }),
+        client: usageClient,
         stateFile: join(opts.configDir ?? workerdConfigDir(), "usage-posted.json"),
         log,
+        readPack: async () => (await usageClient.pack.get()).pack,
         intervalMs: usageOpts.intervalMs,
       });
     }

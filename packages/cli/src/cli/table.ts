@@ -148,7 +148,7 @@ export const COMMANDS: Command[] = [
   { group: "presence", summary: "Who is up: machines (link, last seen), wolves (state, focus) and consoles (presence.get)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.presenceShow(g.deps(ctx), io(ctx, flags)); } },
   { group: "machine", verb: "key-ack", summary: "Acknowledge a machine's key (machines.ackKey)", args: [{ name: "machine", required: true }, { name: "fingerprint", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.machineKeyAck(g.deps(ctx), io(ctx, flags), args[0]!, args[1]!); } },
   {
-    group: "machine", verb: "logs", summary: "Tail a service or wolf log on a machine",
+    group: "machine", verb: "logs", summary: "Tail a service or wolf log on a machine (machine command logs.fetch)",
     args: [{ name: "machine", required: true }, { name: "target", required: true }],
     flags: [{ name: "follow", type: "boolean", short: "f", summary: "Keep streaming" }, { name: "lines", type: "number", summary: "Tail size (default 200)" }],
     run: async ({ ctx, flags, args }) => {

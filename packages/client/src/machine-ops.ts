@@ -1,14 +1,11 @@
 /**
- * `status` and `logs` (with follow) for machines and wolves (work-wolfpack-dTOU1ga, design 07-cli §4).
+ * `status` and `logs` (with follow) for machines and wolves (design 07-cli §4, 03-pack §4).
  *
- * TRANSITION CODE, removed at F12 (logs move to the channel). Today a machine's logs and a wolf's status reach the caller by one of two
- * transports, and the SDK picks, never the caller (see `pickTransport`):
- *   agent: the client was given a direct agent (`agents[machine]`): `GET /logs/:target?lines=N`, `GET /wolves` on the host, X-API-Key.
- *   hub:   otherwise through the hub: the `logs.fetch` machine command (`POST /v1/machines/:id/commands`, the synchronous legacy
- *          route, answers 200/409/504 with a CommandResponse) and `GET /v1/wolves` for status.
- * Both transports return the same values and throw the same V1ClientError codes; nothing in a result says which one ran.
+ * Everything goes through the hub: `logs.fetch` is a machine command (`POST /v1/machines/:id/commands`, answers 200/409/504 with a
+ * CommandResponse) and wolf state is `GET /v1/wolves`. There is no per-host agent and no SSH. An offline machine fails at once with
+ * `machine_offline` (the hub answers 409 `not_sent_offline`); nothing waits or queues.
  *
- * Follow is POLLING on both transports: the only primitive is a tail of N lines. Each poll's tail is compared with the previous one and
+ * Follow is POLLING: the only primitive is a tail of N lines. Each poll's tail is compared with the previous one and
  * only the lines after their longest overlap are yielded. Limits: a line repeated verbatim across a poll boundary can be dropped when
  * the whole window is identical repeats; more than `window` new lines between two polls lose the oldest of them; there is no timestamp
  * cursor because logs.fetch returns bare lines. `window` defaults to 200 (the command's default; max 1000).
@@ -16,21 +13,18 @@
 import { COMMAND_LOGS_DEFAULT_LINES, COMMAND_LOGS_MAX_LINES, type CommandResponse } from "@wolfpack/protocol";
 import { buildHeaders, resolveClientId } from "./headers.js";
 import { V1ClientError, errorFromBody } from "./v1/errors.js";
-import { legacyAgentHeaders, normaliseError } from "./v1/transition.js";
+import { normaliseError } from "./v1/transition.js";
 
-export interface AgentTarget { baseUrl: string; apiKey: string }
 export interface MachineOpsOptions {
-  /** The hub's origin and token; every machine without a direct agent goes through it. */
+  /** The hub's origin and token. */
   hub?: { baseUrl: string; token?: string };
-  /** Direct per-host agents by machine name. A machine listed here uses its agent. */
-  agents?: Record<string, AgentTarget>;
   client?: string;
   fetch?: typeof fetch;
   /** Ms between follow polls. Default 1000. */
   pollMs?: number;
 }
 export interface StatusArgs { machine?: string; wolf?: string }
-/** A wolf's state as the pack shows it; the agent's `active` maps to online/offline. */
+/** A wolf's state as the pack shows it; as the hub reports it. */
 export interface WolfState { name: string; state: "online" | "offline" | "busy" }
 export interface StatusResult { wolves: WolfState[] }
 export interface LogsArgs {
@@ -44,11 +38,6 @@ export interface LogsArgs {
   follow?: boolean;
 }
 export interface MachineCallOptions { signal?: AbortSignal }
-
-/** The one rule: a direct agent for the machine, else the hub. */
-export function pickTransport(machine: string | undefined, agents: Record<string, AgentTarget> | undefined): "agent" | "hub" {
-  return machine !== undefined && agents !== undefined && Object.hasOwn(agents, machine) ? "agent" : "hub";
-}
 
 /** Lines of `next` that come after its longest prefix equal to a suffix of `prev` (the overlap of two tails). */
 function fresh(prev: string[], next: string[]): string[] {
@@ -89,22 +78,13 @@ export function createMachineOps(opts: MachineOpsOptions) {
 
   const hubHeaders = (own: Record<string, string> = {}) => buildHeaders(opts.hub?.token, clientId, own);
   const hubBase = (): string => {
-    if (!opts.hub) throw new V1ClientError("invalid_local", "no hub and no direct agent for this machine");
+    if (!opts.hub) throw new V1ClientError("invalid_local", "no hub configured");
     return base(opts.hub.baseUrl);
   };
-  // The agent has its own auth scheme (see legacyAgentHeaders), plus the standard client headers.
-  const agentHeaders = (a: AgentTarget, own: Record<string, string> = {}) => buildHeaders(undefined, clientId, { ...own, ...legacyAgentHeaders(a.apiKey) });
 
   async function tail(args: LogsArgs, n: number, signal?: AbortSignal): Promise<string[]> {
     const target = args.service ?? args.wolf;
     if (!target) throw new V1ClientError("invalid_local", "logs needs a service or a wolf");
-    const agent = pickTransport(args.machine, opts.agents) === "agent" ? opts.agents![args.machine]! : undefined;
-    if (agent) {
-      const r = await send(`${base(agent.baseUrl)}/logs/${encodeURIComponent(target)}?lines=${n}`, { method: "GET", headers: agentHeaders(agent) }, signal);
-      const lines = rec(r.body).lines;
-      if (!Array.isArray(lines)) throw new V1ClientError("bad_response", "agent logs answer has no lines");
-      return lines.map(String);
-    }
     const r = await send(`${hubBase()}/v1/machines/${encodeURIComponent(args.machine)}/commands`, { method: "POST", headers: hubHeaders({ "Content-Type": "application/json" }), body: { kind: "logs.fetch", args: { service: target, lines: n } } }, signal, [409, 504]);
     const cr = r.body as CommandResponse;
     if (typeof cr?.ok !== "boolean") throw new V1ClientError("bad_response", "machine command answer is not a CommandResponse", undefined, undefined, r.status);
@@ -124,17 +104,10 @@ export function createMachineOps(opts: MachineOpsOptions) {
   return {
     /** Wolf states on a machine (or the whole pack through the hub when no machine is given). A named wolf that is not there is `not_found`. */
     async status(args: StatusArgs = {}, o: MachineCallOptions = {}): Promise<StatusResult> {
-      let wolves: WolfState[];
-      const agent = pickTransport(args.machine, opts.agents) === "agent" ? opts.agents![args.machine!]! : undefined;
-      if (agent) {
-        const r = await send(`${base(agent.baseUrl)}/wolves`, { method: "GET", headers: agentHeaders(agent) }, o.signal);
-        wolves = (rec(r.body).wolves as unknown[] ?? []).map((w) => ({ name: String(rec(w).name), state: rec(w).active ? "online" : "offline" }));
-      } else {
-        const r = await send(`${hubBase()}/v1/wolves`, { method: "GET", headers: hubHeaders() }, o.signal);
-        wolves = (rec(r.body).wolves as unknown[] ?? [])
-          .filter((w) => args.machine === undefined || rec(w).host === args.machine)
-          .map((w) => ({ name: String(rec(w).name), state: rec(w).status as WolfState["state"] }));
-      }
+      const r = await send(`${hubBase()}/v1/wolves`, { method: "GET", headers: hubHeaders() }, o.signal);
+      let wolves = (rec(r.body).wolves as unknown[] ?? [])
+        .filter((w) => args.machine === undefined || rec(w).host === args.machine)
+        .map((w) => ({ name: String(rec(w).name), state: rec(w).status as WolfState["state"] }));
       if (args.wolf !== undefined) {
         wolves = wolves.filter((w) => w.name === args.wolf);
         if (!wolves.length) throw new V1ClientError("not_found", `no wolf ${args.wolf}${args.machine ? ` on ${args.machine}` : ""}`);

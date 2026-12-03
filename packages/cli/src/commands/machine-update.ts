@@ -42,8 +42,9 @@ export async function machineAdd(d: SdkDeps, io: Io, name: string, opts: { roles
     human: [
       c.green(`✓ machine ${name} added to the pack (roles ${roles.join(",")}, channel ${channel})`),
       `pairing code: ${c.bold(pairing.code)} (expires ${pairing.expiresAt})`,
-      "run on the new machine:",
-      "  # one-liner arrives with F12 (the machine bootstrap is not defined yet)",
+      "on the new machine, run the Wolfpack installer and give it this pairing code (no SSH, no agent):",
+      `  installer --pair machine:${name} --code ${pairing.code}`,
+      c.dim("  (the installer's published URL arrives with the hub's install route; the command above is the shape it takes)"),
     ].join("\n"),
   });
 }

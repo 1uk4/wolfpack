@@ -43,7 +43,13 @@ Not yet built (F12 task 8). Today `proxy.ts` serves `/direct/v1` and `direct-tok
 
 ### Machine channel and bootstrap
 
-Not yet built (F12 task 9). Today `commands.ts` handles `logs.fetch`, `wolves.restart`, `workerd.restart`, `key.set`, `key.remove` and `update.run`, and the per-host agent in `cli/src/agent-client.ts` still serves logs and restart over plain HTTP.
+Built (F12 task 9). Logs and restarts reach a machine through the machine command channel; the per-host agent is gone from the CLI and SDK, and there is no SSH. `commands.ts` handles `logs.fetch`, `wolves.restart`, `workerd.restart`, `key.set`, `key.remove` and `update.run`.
+
+- `machine logs` and `machine status` go through the SDK's `createMachineOps`: `logs.fetch` as a hub machine command, wolf state from `GET /v1/wolves`. Follow polls the tail.
+- An offline machine fails at once with `machine_offline` (exit 8). Nothing waits or queues.
+- `machine add <name>` writes the machine into the pack and mints a pairing code; the owner runs the installer on the new machine with `machine:<name>` and the code. The installer's published URL waits on a hub install route (not in the CLI).
+- `wolf add <name> <machine>` checks the machine is online, then writes the wolf into the pack. The paired machine starts it when it syncs the new pack revision; no command is sent, because `wolves.restart` only accepts wolves the machine already knows.
+- Open: the CLI sends `rotate`, `update.apply` and `update.rollback` to `POST /v1/machines/:id/commands`; workerd's kinds for those are `key.*` and `update.run`. The hub maps the names (F5).
 
 ### Offline behaviour
 

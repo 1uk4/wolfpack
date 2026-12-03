@@ -105,7 +105,7 @@ Acknowledge a machine's key (machines.ackKey)
 
 ### `machine logs <machine> <target>`
 
-Tail a service or wolf log on a machine
+Tail a service or wolf log on a machine (machine command logs.fetch)
 
 - `-f, --follow`: Keep streaming
 - `--lines <n>`: Tail size (default 200)

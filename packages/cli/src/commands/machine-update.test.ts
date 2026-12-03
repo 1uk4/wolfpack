@@ -47,12 +47,12 @@ describe("update apply", () => {
 });
 
 describe("machine add", () => {
-  it("prints the pairing code and the one-liner placeholder, never a token", async () => {
+  it("prints the pairing code and the installer line with the machine:<name> code, never a token", async () => {
     const { d, out } = deps();
     await machineAdd(d, io, "ranger");
     const text = out.join("");
     expect(text).toContain("ABCD-1234");
-    expect(text).toContain("one-liner arrives with F12");
+    expect(text).toContain("--pair machine:ranger --code ABCD-1234");
     expect(text).not.toContain("SECRET-TOKEN");
   });
   it("writes the machine into the pack with If-Match, defaults worker and stable, and honours --roles and --channel", async () => {

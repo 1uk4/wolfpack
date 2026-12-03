@@ -54,3 +54,4 @@ export { UsageTracker, type UsageSummary } from "./usage.js";
 // Pipeline — parse, search, commit, index
 export * from "./pipeline/index.js";
 export * from "./work-tidy.js";
+export * from "./focus-verdict.js";

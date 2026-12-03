@@ -45,6 +45,7 @@ import { composeProjectContext } from "./context.js";
 import { loadPlugins } from "../plugins.js";
 import { buildWolfModels, storedProviderIds } from "./models.js";
 import { WolfServer } from "./server.js";
+import { buildClassifierModel } from "./classifier-model.js";
 import { ThreadBridge, createThreadToolsExtension } from "./thread-tools.js";
 import { SubagentBridge, createSubagentExtension } from "./subagent-tools.js";
 import { ThreadReviewBridge, createThreadReviewExtension } from "./thread-review-tool.js";
@@ -77,6 +78,8 @@ export interface StartWolfOptions {
   models?: Models;
   /** @internal test seam: replaces the model provider's per-conversation release (default: the registry's generic forget). */
   modelRelease?: (sessionId: string) => void;
+  /** @internal test seam: replaces the focus classifier's model call (default: the fast tier through the engine, none under a scripted `models`). */
+  classifierModel?: ConstructorParameters<typeof WolfServer>[0]["classifierModel"];
   /**
    * @internal test seam: extra engine extensions installed beside the configured tools (e.g. generation hooks).
    * Additive, except that one named like a configured wolf.yaml extension (`wolfpack-memory`) replaces it.
@@ -330,7 +333,10 @@ async function startConfigured(
       ...(backfill ? { backfill } : {}),
     });
     ingester.start();
+    // The classifier's fast-tier call (classifier-model.ts). A scripted `models` registry has no real provider: none then.
+    const classifierModel = opts.classifierModel ?? (opts.models ? undefined : buildClassifierModel(table));
     const server = new WolfServer({
+      ...(classifierModel ? { classifierModel } : {}),
       ...(opts.beforeOpenerSave ? { beforeOpenerSave: opts.beforeOpenerSave } : {}),
       onTurnEnd: (cid) => {
         stamper.turnEnd(cid);

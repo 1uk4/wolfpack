@@ -16,4 +16,6 @@ Status: accepted (work-wolfpack-pg7Obfe, feature F13 task 8). Follows `docs/arch
 
 ## Left for later
 
-- The production fast-model call behind `classifierModel`; hub-side inbox placement; a UI for the classifier and auto settings (F17).
+- Hub-side inbox placement; a UI for the classifier and auto settings (F17).
+
+- Production classifier call (classifier-model.ts): reuses `engine.call("classify", ...)`, the memory pipeline's one-shot path, whose step STEP_TIERS pins to the fast tier. Deviation: the verdict schema lives in packages/engine (focus-verdict.ts) because engine calls need the engine's zod 3 and harness uses zod 4. 20 s timeout, 300 output tokens, no retries; any failure is an empty reply = stay.

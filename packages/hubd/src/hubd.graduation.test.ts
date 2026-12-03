@@ -197,6 +197,19 @@ describe("graduation job on the hub", () => {
     expect(s.fake.state.calls).toBe(0);
   });
 
+  it("knowledge off: the preview is refused 409 knowledge_disabled before any model call and stores nothing", async () => {
+    const s = await setup();
+    const id = s.item();
+    const patch = await fetch(`${s.hub.url}/v1/kb/settings`, { method: "PATCH", headers: { "Content-Type": "application/json", ...s.cast.operator }, body: JSON.stringify({ knowledge: { enabled: false } }) });
+    expect(patch.status).toBe(200);
+    const res = await s.call(s.cast.operator, "POST", id, "/preview", {});
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "knowledge_disabled" });
+    await sleep(100);
+    expect(s.fake.state.steps).toEqual([]); // no tidy and no distill call
+    expect((await s.status(id)).state).toBe("none");
+  });
+
   it("an offline or silent machine is not busy: the preview runs and the status carries a warning", async () => {
     const s = await setup({ busyTimeoutMs: 150 });
     const id = s.item();

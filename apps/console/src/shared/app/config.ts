@@ -15,14 +15,17 @@ export interface RuntimeConfig {
 	probePath?: string;
 	/** Failures lasting this long turn "Reconnecting" into "Unreachable since" (default 15 s). */
 	unreachableAfterMs?: number;
-	/** How often to check the hub again while it is not answering (default 30 s). */
+	/** How often to check the hub while it is answering (default 30 s). */
 	probeIntervalMs?: number;
+	/** How often to check the hub while it is Reconnecting or Unreachable (default 5 s). */
+	retryProbeMs?: number;
 	serviceWorker?: Partial<ServiceWorkerSettings>;
 	snapshots?: { maxAgeMs?: number; maxEntries?: number };
 }
 
 export const DEFAULT_SW_SETTINGS: ServiceWorkerSettings = { maxEntries: 100, maxAgeDays: 30 };
 export const DEFAULT_PROBE_INTERVAL_MS = 30_000;
+export const DEFAULT_RETRY_PROBE_MS = 5_000;
 
 export function readRuntimeConfig(): RuntimeConfig {
 	const injected = (globalThis as { __WOLFPACK_CONSOLE__?: Partial<RuntimeConfig> }).__WOLFPACK_CONSOLE__;

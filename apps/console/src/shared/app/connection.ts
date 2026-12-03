@@ -32,15 +32,50 @@ export function createConnectionStore(opts: { unreachableAfterMs?: number; now?:
 	const after = opts.unreachableAfterMs ?? DEFAULT_UNREACHABLE_AFTER_MS;
 	const now = opts.now ?? Date.now;
 	let state: ConnectionState = { status: "connecting" };
+	let flip: ReturnType<typeof setTimeout> | undefined;
 	const subs = new Set<() => void>();
+	const apply = (next: ConnectionState) => {
+		if (next === state) return;
+		state = next;
+		// "Unreachable" arrives on its own clock, `since + after`, not on the next failure; recovery cancels it.
+		if (flip !== undefined) { clearTimeout(flip); flip = undefined; }
+		if (state.status === "reconnecting") {
+			const left = Math.max(0, Date.parse(state.since) + after - now());
+			flip = setTimeout(() => {
+				flip = undefined;
+				if (state.status === "reconnecting") apply({ status: "unreachable", since: state.since });
+			}, left);
+		}
+		for (const f of [...subs]) f();
+	};
 	return {
 		get: () => state,
 		subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
-		report(type) {
-			const next = nextConnection(state, { type, at: now() }, after);
-			if (next === state) return;
-			state = next;
-			for (const f of [...subs]) f();
-		},
+		report(type) { apply(nextConnection(state, { type, at: now() }, after)); },
 	};
+}
+
+/**
+ * The hub probe: every `intervalMs` while connected, every `retryMs` while reconnecting or unreachable, so recovery shows within seconds.
+ * `probe` is one light request; its answer feeds the store through the runtime's reporting fetch. Returns a stop function.
+ */
+export function startProbeLoop(o: { connection: ConnectionStore; probe: () => Promise<void> | void; intervalMs: number; retryMs: number; visible?: () => boolean }): () => void {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let stopped = false;
+	let wasDown = false;
+	const isDown = () => { const s = o.connection.get().status; return s === "reconnecting" || s === "unreachable"; };
+	const schedule = () => {
+		if (stopped) return;
+		if (timer !== undefined) clearTimeout(timer);
+		wasDown = isDown();
+		timer = setTimeout(async () => {
+			timer = undefined;
+			if (o.visible?.() !== false) { try { await o.probe(); } catch { /* the store already heard */ } }
+			schedule();
+		}, wasDown ? o.retryMs : o.intervalMs);
+	};
+	// A failure seen by another request moves the next probe to the fast beat; recovery returns it to the slow one.
+	const unsub = o.connection.subscribe(() => { if (isDown() !== wasDown) schedule(); });
+	schedule();
+	return () => { stopped = true; unsub(); if (timer !== undefined) clearTimeout(timer); };
 }

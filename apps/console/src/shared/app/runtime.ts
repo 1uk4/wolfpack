@@ -6,8 +6,8 @@ import { createEventHub, enabledTopics, type EventHub } from "../events";
 import type { SystemId, SystemManifest } from "../manifest";
 import { detectMode, type DetectedMode } from "../modes";
 import { PREF_KEYS } from "../prefs/keys";
-import { DEFAULT_PROBE_INTERVAL_MS, modeSettings, type RuntimeConfig } from "./config";
-import { createConnectionStore, type ConnectionStore } from "./connection";
+import { DEFAULT_PROBE_INTERVAL_MS, DEFAULT_RETRY_PROBE_MS, modeSettings, type RuntimeConfig } from "./config";
+import { createConnectionStore, startProbeLoop, type ConnectionStore } from "./connection";
 import { idbBackend } from "./idb-backend";
 import { createDrafts, createSnapshotStore, snapshotPrefsCache, type SnapshotStore } from "./snapshots";
 
@@ -71,10 +71,14 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 	window.addEventListener("offline", onOffline);
 	// A light probe at an editable interval while paired and the tab is visible: with no event stream open (no system subscribes yet) it is
 	// the only way an outage shows, and while the hub is down it is how recovery shows. It is one pref read; every answer feeds the store.
-	const timer = setInterval(() => {
-		if (document.visibilityState === "hidden") return;
-		void refresh();
-	}, config.probeIntervalMs ?? DEFAULT_PROBE_INTERVAL_MS);
+	// Slow beat while connected, fast beat (retryProbeMs) while Reconnecting or Unreachable.
+	const stopProbe = startProbeLoop({
+		connection,
+		probe: refresh,
+		intervalMs: config.probeIntervalMs ?? DEFAULT_PROBE_INTERVAL_MS,
+		retryMs: config.retryProbeMs ?? DEFAULT_RETRY_PROBE_MS,
+		visible: () => document.visibilityState !== "hidden",
+	});
 
 	return {
 		client, mode, hub, connection, snapshots,
@@ -82,7 +86,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 		auth: { get: () => auth, subscribe: (fn) => { authSubs.add(fn); return () => { authSubs.delete(fn); }; }, paired: () => { setAuth({ paired: true, repair: false }); hub.resume(); } },
 		refresh,
 		dispose() {
-			clearInterval(timer);
+			stopProbe();
 			window.removeEventListener("online", onOnline);
 			window.removeEventListener("offline", onOffline);
 			hub.close();

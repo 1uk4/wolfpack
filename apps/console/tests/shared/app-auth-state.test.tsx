@@ -67,7 +67,7 @@ describe("an outage with no event subscribers", () => {
 			if (!up) throw new TypeError("Failed to fetch");
 			return json(200, { value: null });
 		}) as typeof fetch;
-		const rt = await createRuntime([], { desktopBundle: false, probeIntervalMs: 15, unreachableAfterMs: 40 });
+		const rt = await createRuntime([], { desktopBundle: false, probeIntervalMs: 15, retryProbeMs: 15, unreachableAfterMs: 40 });
 		await wait(40);
 		assert.equal(rt.connection.get().status, "connected");
 		up = false;

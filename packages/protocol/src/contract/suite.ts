@@ -150,20 +150,20 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     });
 
     itW("POST threads creates the home thread idempotently", async () => {
-      const path = buildPath("createThread", { name: wolf });
+      const path = (buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf));
       const first = await expectJson(await post(path, { kind: "home" }), ROUTES.createThread.response.schema, [200, 201]);
       expect(first.kind).toBe("home");
       expect(first.wolf).toBe(wolf);
       const second = await expectJson(await post(path, { kind: "home" }), ROUTES.createThread.response.schema, [200]);
       expect(second).toEqual(first);
       threadId = first.id;
-      const list = await expectJson(await call(buildPath("listThreads", { name: wolf })), ROUTES.listThreads.response.schema);
+      const list = await expectJson(await call((buildPath("listThreads") + "?wolf=" + encodeURIComponent(wolf))), ROUTES.listThreads.response.schema);
       expect(list.threads.filter((t) => t.kind === "home")).toHaveLength(1);
       expect(list.threads.map((t) => t.id)).toContain(threadId);
     });
 
     itW("POST threads {feature, workItemId} opens a feature thread, idempotently, listed beside home", async () => {
-      const path = buildPath("createThread", { name: wolf });
+      const path = (buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf));
       const first = await expectJson(await post(path, { kind: "feature", workItemId: "work-contract-feat1" }), ROUTES.createThread.response.schema, [201]);
       expect(first.kind).toBe("feature");
       expect(first.boundWorkItem).toBe("work-contract-feat1");
@@ -172,14 +172,14 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       expect(again.id).toBe(first.id);
       const other = await expectJson(await post(path, { kind: "feature", workItemId: "work-contract-feat2" }), ROUTES.createThread.response.schema, [201]);
       expect(other.id).not.toBe(first.id);
-      const list = await expectJson(await call(buildPath("listThreads", { name: wolf })), ROUTES.listThreads.response.schema);
+      const list = await expectJson(await call((buildPath("listThreads") + "?wolf=" + encodeURIComponent(wolf))), ROUTES.listThreads.response.schema);
       expect(list.threads.filter((t) => t.kind === "home")).toHaveLength(1);
       expect(list.threads.filter((t) => t.kind === "feature").map((t) => t.id).sort()).toEqual([first.id, other.id].sort());
       expect((await getThread(first.id)).kind).toBe("feature");
     });
 
     itW("a feature thread runs turns on its own, apart from home", async () => {
-      const f = await expectJson(await post(buildPath("createThread", { name: wolf }), { kind: "feature", workItemId: "work-contract-feat1" }), ROUTES.createThread.response.schema, [200]);
+      const f = await expectJson(await post((buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf)), { kind: "feature", workItemId: "work-contract-feat1" }), ROUTES.createThread.response.schema, [200]);
       const events = await runTurn(f.id, "from the feature");
       expect(events.every((e) => e.threadId === f.id)).toBe(true);
       expect(events.at(-1)?.type).toBe("turn-end");
@@ -189,7 +189,7 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     });
 
     it.runIf(wolfRuntime && !!options.closeFeatureThread)("a closed feature thread stays readable and refuses sends with 409 thread_closed", async () => {
-      const f = await expectJson(await post(buildPath("createThread", { name: wolf }), { kind: "feature", workItemId: "work-contract-closed" }), ROUTES.createThread.response.schema, [200, 201]);
+      const f = await expectJson(await post((buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf)), { kind: "feature", workItemId: "work-contract-closed" }), ROUTES.createThread.response.schema, [200, 201]);
       await options.closeFeatureThread!("work-contract-closed");
       const detail = await getThread(f.id);
       expect(detail.closed).toBe(true);
@@ -199,11 +199,16 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     });
 
     itW("create rejects bad bodies, a feature without a work item, subagents and unknown wolves", async () => {
-      await expectError(await post(buildPath("createThread", { name: wolf }), { kind: "feature" }), "invalid_request");
-      await expectError(await post(buildPath("createThread", { name: wolf }), { kind: "subagent", workItemId: "w" }), "invalid_request");
-      await expectError(await post(buildPath("createThread", { name: wolf }), "not json"), "invalid_request");
-      await expectError(await post(buildPath("createThread", { name: "no-such-wolf" }), { kind: "home" }), "not_found");
-      await expectError(await call(buildPath("listThreads", { name: "no-such-wolf" })), "not_found");
+      await expectError(await post((buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf)), { kind: "feature" }), "invalid_request");
+      await expectError(await post((buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf)), { kind: "subagent", workItemId: "w" }), "invalid_request");
+      await expectError(await post((buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf)), "not json"), "invalid_request");
+      await expectError(await post((buildPath("createThread") + "?wolf=" + encodeURIComponent("no-such-wolf")), { kind: "home" }), "not_found");
+      await expectError(await call((buildPath("listThreads") + "?wolf=" + encodeURIComponent("no-such-wolf"))), "not_found");
+    });
+
+    itW("the old /v1/wolves/:name/threads routes are gone: 404 not_found", async () => {
+      await expectError(await call(`/v1/wolves/${encodeURIComponent(wolf)}/threads`), "not_found");
+      await expectError(await post(`/v1/wolves/${encodeURIComponent(wolf)}/threads`, { kind: "home" }), "not_found");
     });
 
     itW("children and ledger: a thread with no subagents lists none; a non-subagent has no ledger; unknown threads are not_found", async () => {

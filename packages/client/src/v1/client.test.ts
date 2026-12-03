@@ -99,10 +99,10 @@ describe("v1 request core", () => {
     expect(get.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/wolves/ranger/settings/restart" });
     const list = stub(200, { threads: [] });
     expect(await make(list).threads.list({ query: { wolf: "ranger" } })).toEqual({ items: [], next: null });
-    expect(list.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/threads");
+    expect(list.sent[0]!.url).toBe("http://hub/v1/threads?wolf=ranger");
     const create = stub(500, {});
     await make(create).threads.create({ body: { kind: "feature", wolf: "ranger", workItemId: "w1" } }).catch(() => undefined);
-    expect(create.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/wolves/ranger/threads" });
+    expect(create.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/threads?wolf=ranger" });
     expect(JSON.parse(create.sent[0]!.body!)).not.toHaveProperty("wolf");
   });
 

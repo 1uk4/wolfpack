@@ -179,11 +179,11 @@ export class StubServer {
       case "listWolves":
         return this.json(res, 200, { wolves: this.wolves });
       case "listThreads": {
-        this.wolf(params.name);
-        return this.json(res, 200, { threads: [...this.threads.values()].filter((t) => t.summary.wolf === params.name).map((t) => t.summary) });
+        const listed = this.wolf(url.searchParams.get("wolf") ?? this.wolves[0]!.name);
+        return this.json(res, 200, { threads: [...this.threads.values()].filter((t) => t.summary.wolf === listed.id).map((t) => t.summary) });
       }
       case "createThread": {
-        const wolf = this.wolf(params.name);
+        const wolf = this.wolf(url.searchParams.get("wolf") ?? this.wolves[0]!.name);
         const body = CreateThreadBodySchema.safeParse(await readJson(req));
         if (!body.success) throw new HttpError("invalid_request", 'body must be {kind:"home"} or {kind:"feature", workItemId}');
         if (body.data.kind === "feature") {

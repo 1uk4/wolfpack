@@ -1110,7 +1110,7 @@ export class WolfServer {
       case "listWolves":
         return this.json(res, 200, { wolves: [this.wolfSummary()] });
       case "listThreads":
-        this.checkWolf(params.name);
+        this.checkWolf(url.searchParams.get("wolf") ?? this.name);
         {
           // The sidebar draws parents and running subagents only; settled subagents (done/failed/stopped) are most of a long-lived
           // wolf's threads, so they come only with `?all=1`, and without the per-thread workspace lookup.
@@ -1166,7 +1166,7 @@ export class WolfServer {
         return this.json(res, 200, await t.skipCard(params.callId));
       }
       case "createThread": {
-        this.checkWolf(params.name);
+        this.checkWolf(url.searchParams.get("wolf") ?? this.name);
         const body = CreateThreadBodySchema.safeParse(await readJson(req));
         if (!body.success) throw new HttpError("invalid_request", 'body must be {kind:"home"} or {kind:"feature", workItemId, firstPrompt?, openerThreadId?}');
         if (body.data.kind === "feature") {

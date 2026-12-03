@@ -46,7 +46,7 @@ const newDen = () => {
   dens.push(d);
   return d;
 };
-const feature = (url: string) => fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) }).then((r) => r.json());
+const feature = (url: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) }).then((r) => r.json());
 
 describe("thread color", () => {
   it("is saved through the settings route, read back, kept across a restart, and reset with null", async () => {
@@ -98,7 +98,7 @@ describe("thread settings", () => {
     await put(url, f.id, { autoShip: false });
     expect(h.engines.get("101")!.configured).toHaveLength(1);
     // the list and the detail carry the settings
-    const list = await (await fetch(`${url}/v1/wolves/w/threads`)).json();
+    const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
     expect(list.threads.map((t: { settings: unknown }) => t.settings)).toEqual([{ tier: "smart", autoShip: false }, { tier: "fast", autoShip: false }]);
   });
 

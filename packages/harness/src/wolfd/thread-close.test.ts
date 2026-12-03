@@ -49,7 +49,7 @@ async function boot(): Promise<string> {
   await server.attach();
   return await server.listen();
 }
-const feature = (url: string, workItemId: string) => fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) }).then((r) => r.json());
+const feature = (url: string, workItemId: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) }).then((r) => r.json());
 const act = (url: string, id: string, what: "close" | "reopen") => fetch(`${url}/v1/threads/${encodeURIComponent(id)}/${what}`, { method: "POST", body: "{}" });
 const remove = (url: string, id: string) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}`, { method: "DELETE" });
 const get = (url: string, id: string) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}`);
@@ -100,14 +100,14 @@ describe("close, reopen and remove a feature thread", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ removed: true });
     expect((await get(url, t.id)).status).toBe(404);
-    const list = await (await fetch(`${url}/v1/wolves/w/threads`)).json();
+    const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
     expect(JSON.stringify(list)).not.toContain(t.id);
     expect(workHits).toBeLessThan(1000);
   });
 
   it("refuses close and remove on the home thread (400) and an unknown thread (404)", async () => {
     const url = await boot();
-    const list = await (await fetch(`${url}/v1/wolves/w/threads`)).json();
+    const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
     const home = (Array.isArray(list) ? list : list.threads).find((x: { kind: string }) => x.kind === "home");
     expect((await act(url, home.id, "close")).status).toBe(400);
     expect((await remove(url, home.id)).status).toBe(400);

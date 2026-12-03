@@ -4,7 +4,8 @@ import { ROUTES, buildPath, matchRoute } from "./index.js";
 describe("route table", () => {
   it("matches every route and decodes params", () => {
     expect(matchRoute("GET", "/v1/wolves")).toMatchObject({ name: "listWolves" });
-    expect(matchRoute("POST", "/v1/wolves/howler/threads")).toMatchObject({ name: "createThread", params: { name: "howler" } });
+    expect(matchRoute("POST", "/v1/threads")).toMatchObject({ name: "createThread" });
+    expect(matchRoute("GET", "/v1/wolves/howler/threads")).toBeUndefined();
     expect(matchRoute("GET", "/v1/threads/howler%2Fhome/stream")).toMatchObject({ name: "streamThread", params: { id: "howler/home" } });
   });
   it("distinguishes unknown path from wrong method", () => {

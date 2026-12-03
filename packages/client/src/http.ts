@@ -139,12 +139,12 @@ export class HttpConsoleClient implements ConsoleClient {
   }
 
   async listThreads(wolf: string, opts: { all?: boolean } = {}): Promise<ThreadSummary[]> {
-    const r = await this.json("listThreads", { name: wolf }, ROUTES.listThreads.response.schema, undefined, undefined, opts.all ? "?all=1" : "");
+    const r = await this.json("listThreads", {}, ROUTES.listThreads.response.schema, undefined, undefined, `?wolf=${encodeURIComponent(wolf)}${opts.all ? "&all=1" : ""}`);
     return (r as { threads: ThreadSummary[] }).threads;
   }
 
   async createThread(wolf: string, body: CreateThreadBody): Promise<ThreadSummary> {
-    return (await this.json("createThread", { name: wolf }, ROUTES.createThread.response.schema, body, undefined)) as ThreadSummary;
+    return (await this.json("createThread", {}, ROUTES.createThread.response.schema, body, undefined, `?wolf=${encodeURIComponent(wolf)}`)) as ThreadSummary;
   }
 
   async getThread(threadId: string, opts: { limit?: number; before?: string } = {}): Promise<ThreadDetail> {

@@ -51,7 +51,7 @@ async function boot(): Promise<{ url: string; den: string }> {
   await server.attach();
   return { url: await server.listen(), den };
 }
-const feature = (url: string, workItemId: string) => fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) }).then((r) => r.json());
+const feature = (url: string, workItemId: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) }).then((r) => r.json());
 const bind = (url: string, threadId: string, workItemId: string) => fetch(`${url}/v1/threads/${encodeURIComponent(threadId)}/bind`, { method: "POST", body: JSON.stringify({ workItemId }) });
 
 describe("bindThread", () => {

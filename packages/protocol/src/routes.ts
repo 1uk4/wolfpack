@@ -171,11 +171,11 @@ const err = ErrorEnvelopeSchema;
 
 export const ROUTES = {
   listWolves: { method: "GET", path: "/v1/wolves", response: { kind: "json", schema: ListWolvesResponseSchema }, status: [200], error: err },
-  listThreads: { method: "GET", path: "/v1/wolves/:name/threads", response: { kind: "json", schema: ListThreadsResponseSchema }, status: [200], error: err },
+  listThreads: { method: "GET", path: "/v1/threads", response: { kind: "json", schema: ListThreadsResponseSchema }, status: [200], error: err },
   /** Home-only and idempotent: 201 when created, 200 when the existing home thread is returned. */
   createThread: {
     method: "POST",
-    path: "/v1/wolves/:name/threads",
+    path: "/v1/threads",
     body: CreateThreadBodySchema,
     response: { kind: "json", schema: CreateThreadResponseSchema },
     status: [200, 201],
@@ -932,8 +932,10 @@ export function buildPath(name: RouteName, params: Record<string, string> = {}):
 }
 
 /** Which wolf a wolf-scoped /v1 request belongs to (hub and workerd both use this, so both decode the thread id identically via matchRoute's decodeURIComponent): the name in `wolves/:name/*`, or the prefix of the thread id `<wolf>/<rest>`. */
-export function wolfForRoute(params: Record<string, string>): string | undefined {
+export function wolfForRoute(params: Record<string, string>, query?: URLSearchParams): string | undefined {
   if (params.name !== undefined) return params.name;
+  const q = query?.get("wolf");
+  if (q) return q;
   if (params.id !== undefined) {
     const i = params.id.indexOf("/");
     return i > 0 ? params.id.slice(0, i) : undefined;

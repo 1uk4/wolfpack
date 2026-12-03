@@ -107,15 +107,15 @@ describe("direct path with signed tokens and the KB mirror", () => {
   it("scopes machine and wolf tokens: other machine 403 everywhere; a wolf token sees only its own wolf and no KB", async () => {
     const r = await rig();
     const other = mint(r.hub, { scope: "machine:ranger" });
-    for (const p of ["/wolves", "/wolves/alpha/threads", "/kb/domains"]) expect((await get(`${r.url}/direct/v1${p}`, other)).status).toBe(403);
+    for (const p of ["/wolves", "/threads?wolf=alpha", "/kb/domains"]) expect((await get(`${r.url}/direct/v1${p}`, other)).status).toBe(403);
     expect((await get(`${r.url}/direct/v1/wolves`, mint(r.hub, { scope: "machine:howler" }))).status).toBe(200);
     const w = mint(r.hub, { scope: "wolf:alpha@howler" });
     const list = (await (await get(`${r.url}/direct/v1/wolves`, w)).json()) as { wolves: { name: string }[] };
     expect(list.wolves.map((x) => x.name)).toEqual(["alpha"]);
-    expect((await get(`${r.url}/direct/v1/wolves/alpha/threads`, w)).status).toBe(200);
-    expect((await get(`${r.url}/direct/v1/wolves/beta/threads`, w)).status).toBe(403);
+    expect((await get(`${r.url}/direct/v1/threads?wolf=alpha`, w)).status).toBe(200);
+    expect((await get(`${r.url}/direct/v1/threads?wolf=beta`, w)).status).toBe(403);
     expect((await get(`${r.url}/direct/v1/kb/domains`, w)).status).toBe(403);
-    expect((await get(`${r.url}/direct/v1/wolves/alpha/threads`, mint(r.hub, { scope: "wolf:alpha@ranger" }))).status).toBe(403);
+    expect((await get(`${r.url}/direct/v1/threads?wolf=alpha`, mint(r.hub, { scope: "wolf:alpha@ranger" }))).status).toBe(403);
   });
 
   it("lets a device token write only the allowlisted thread routes: every other non-GET route is 403, owner is not restricted", async () => {
@@ -138,9 +138,9 @@ describe("direct path with signed tokens and the KB mirror", () => {
   it("never forwards a hub bearer to the wolf, with the local token alone or beside a bearer", async () => {
     const r = await rig();
     const signed = mint(r.hub);
-    expect((await fetch(`${r.url}/direct/v1/wolves/alpha/threads`, { headers: { [DIRECT_TOKEN_HEADER]: r.localToken } })).status).toBe(200);
-    expect((await fetch(`${r.url}/direct/v1/wolves/alpha/threads`, { headers: { [DIRECT_TOKEN_HEADER]: r.localToken, authorization: `Bearer ${signed}` } })).status).toBe(200);
-    expect((await get(`${r.url}/direct/v1/wolves/alpha/threads`, signed)).status).toBe(200);
+    expect((await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: r.localToken } })).status).toBe(200);
+    expect((await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: r.localToken, authorization: `Bearer ${signed}` } })).status).toBe(200);
+    expect((await get(`${r.url}/direct/v1/threads?wolf=alpha`, signed)).status).toBe(200);
     expect(r.seen).toHaveLength(3);
     for (const h of r.seen) expect(h.authorization).toBeUndefined();
   });

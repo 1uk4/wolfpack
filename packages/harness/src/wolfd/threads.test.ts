@@ -75,7 +75,7 @@ describe("feature threads on a real wolf", () => {
     tw = await startTestWolf({ script: [] });
     const feat = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
     const bodies = [
-      await (await fetch(`${tw.url}/v1/wolves/testwolf/threads`)).json(),
+      await (await fetch(`${tw.url}/v1/threads?wolf=testwolf`)).json(),
       await (await fetch(`${tw.url}/v1/threads/${encodeURIComponent(tw.home)}`)).json(),
       await (await fetch(`${tw.url}/v1/threads/${encodeURIComponent(feat.id)}`)).json(),
     ];
@@ -202,7 +202,7 @@ describe("feature threads survive a restart", () => {
     };
     try {
       const first = await boot();
-      const post = (url: string) => fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) });
+      const post = (url: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) });
       const created = await post(first.url);
       expect(created.status).toBe(201);
       const summary = await created.json();
@@ -210,7 +210,7 @@ describe("feature threads survive a restart", () => {
       expect(JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads).toHaveLength(1);
 
       const second = await boot();
-      const list = await (await fetch(`${second.url}/v1/wolves/w/threads`)).json();
+      const list = await (await fetch(`${second.url}/v1/threads?wolf=w`)).json();
       expect(list.threads.map((t: { id: string }) => t.id)).toEqual(["w/home", summary.id]);
       expect((await post(second.url)).status).toBe(200); // idempotent across the restart
       await second.s.close();
@@ -245,7 +245,7 @@ describe("feature thread robustness", () => {
     const server = () => new WolfServer({ name: "w", den, conversation: new ScriptedEngine({ delayMs: 1 }), conversations, onError: (e) => errors.push(String(e)) });
     return { server, errors, engines };
   };
-  const post = (url: string, workItemId: string) => fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) });
+  const post = (url: string, workItemId: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) });
 
   it("a corrupt registry is moved aside and reported; earlier threads are not lost to the next save", async () => {
     await withDen(async (den) => {
@@ -290,7 +290,7 @@ describe("feature thread robustness", () => {
       await s.attach();
       const url = await s.listen();
       try {
-        const list = await (await fetch(`${url}/v1/wolves/w/threads`)).json();
+        const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
         expect(list.threads.map((t: { id: string }) => t.id)).toEqual(["w/home", "w/feature-work-wolfpack-feat0002"]);
         expect(f2.errors.join("\n")).toMatch(/feature-work-wolfpack-feat0001 not attached: reconcile blew up/);
       } finally {
@@ -311,7 +311,7 @@ describe("feature thread robustness", () => {
         expect(existsSync(join(den, "wolfd", "threads.json")) ? JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads : []).toEqual([]);
         const cid = [...f.engines.keys()][0];
         expect(existsSync(join(den, "factory", "conversations", cid, "active-task.json")) ? readFileSync(join(den, "factory", "conversations", cid, "active-task.json"), "utf8") : "null").toBe("null");
-        expect((await (await fetch(`${url}/v1/wolves/w/threads`)).json()).threads).toHaveLength(1); // home only
+        expect((await (await fetch(`${url}/v1/threads?wolf=w`)).json()).threads).toHaveLength(1); // home only
       } finally {
         await s.close();
       }

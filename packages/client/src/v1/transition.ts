@@ -188,11 +188,11 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/threads": (a) => {
     const wolf = a.query?.wolf;
     if (typeof wolf !== "string") return unavailable("F13", "listing every wolf's threads needs the hub to relay to all machines (F15)");
-    return { call: { method: "GET", path: `/v1/wolves/${encodeURIComponent(wolf)}/threads`, response: (d) => page(pick(d, "threads")) } };
+    return { call: { method: "GET", path: "/v1/threads", query: { wolf }, response: (d) => page(pick(d, "threads")) } };
   },
   "POST /v1/threads": (a) => {
     const { wolf, ...rest } = rec(a.body);
-    return { call: { method: "POST", path: `/v1/wolves/${encodeURIComponent(String(wolf))}/threads`, body: rest } };
+    return { call: { method: "POST", path: "/v1/threads", query: { wolf: String(wolf) }, body: rest } };
   },
   // The legacy detail carries the transcript: ask for one message and keep the summary.
   "GET /v1/threads/:id": (a) => ({ call: { method: "GET", path: fill("/v1/threads/:id", a.path), query: { limit: 1 }, response: summary } }),

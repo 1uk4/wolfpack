@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { SystemManifest } from "../manifest";
 import { parseHash, resolveHash, type Resolved } from "./hash-router";
 import { oldLocationTarget } from "./old-paths";
@@ -18,6 +18,16 @@ export function useHashPath(): string {
 		() => hashPath(window.location.hash),
 		() => "/",
 	);
+}
+
+/** The query of the current hash (`#/pack?section=keys` gives section=keys). Views read their query-route parameters here. */
+export function useHashQuery(): URLSearchParams {
+	const hash = useSyncExternalStore(
+		subscribe,
+		() => window.location.hash,
+		() => "",
+	);
+	return useMemo(() => parseHash(hash).query, [hash]);
 }
 
 /** The current hash resolved against the manifests. The shell re-renders on every hashchange. */

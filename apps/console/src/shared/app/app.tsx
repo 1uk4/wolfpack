@@ -13,7 +13,7 @@ import { routeGate } from "./pair-flow";
 import { registerServiceWorker } from "./register-sw";
 import { createRuntime, type Runtime } from "./runtime";
 
-const RuntimeContext = createContext<Runtime | null>(null);
+export const RuntimeContext = createContext<Runtime | null>(null);
 
 /** The app runtime for views: client, hub, connection, snapshots and drafts. */
 export function useRuntime(): Runtime {

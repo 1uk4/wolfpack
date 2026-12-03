@@ -7,7 +7,7 @@
  *     1. the default domain, named after the wolf, exists on the app's hubd and the wolf is subscribed to it (registry API);
  *        the wolf's wolf.yaml `domains: [..]` line gets it too, so the wolf and the hub agree
  *     2. a work token: the one already in .env if hubd still accepts it, else a new one from mintToken()
- *     3. `.env` gets WORK_ENDPOINT=<hub>/v1/workapi and WORK_TOKEN=<token>; every other line stays as it is
+ *     3. `.env` gets WORK_ENDPOINT=<hub> (the hub base URL; /v1/work is the work API) and WORK_TOKEN=<token>; every other line stays as it is
  *   Idempotent: safe on every start, on a first run and on an upgrade from 0.4.0. Returns { endpoint, token }. The token is never logged.
  */
 const fs = require("node:fs");
@@ -125,7 +125,7 @@ async function ensureWorkAccess({ wolfDir, wolfId, hubUrl, hubToken, mintToken, 
 	const accepted = async (t) => {
 		if (!t) return false;
 		try {
-			return (await call("GET", "/v1/workapi/work?limit=1", undefined, { "x-api-key": t })).ok;
+			return (await call("GET", `/v1/work?domain=${encodeURIComponent(wolfId)}&limit=1`, undefined, { authorization: `Bearer ${t}` })).ok;
 		} catch {
 			return false;
 		}
@@ -137,7 +137,7 @@ async function ensureWorkAccess({ wolfDir, wolfId, hubUrl, hubToken, mintToken, 
 	}
 
 	// 3. .env
-	const endpoint = `${hubUrl}/v1/workapi`;
+	const endpoint = hubUrl;
 	const next = mergeEnv(envText, { WORK_ENDPOINT: endpoint, WORK_TOKEN: token });
 	if (next !== envText || (fs.statSync(envFile).mode & 0o777) !== 0o600) writeEnvAtomic(envFile, next);
 	return { endpoint, token };

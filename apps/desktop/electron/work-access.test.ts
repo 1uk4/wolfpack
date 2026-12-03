@@ -1,7 +1,7 @@
 /**
  * Seam: ensureWorkAccess (electron/work-access.cjs), driven against a fake hubd on 127.0.0.1 and a temp wolf folder.
  * Catches: what lands in the wolf's .env, the default domain and subscription, re-minting a refused token.
- * Misses: that real hubd accepts the console token on /v1/workapi (the supervisor integration test needs apps/desktop/runtime built).
+ * Misses: that real hubd accepts the console token on /v1/work (the supervisor integration test needs apps/desktop/runtime built).
  */
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -33,7 +33,7 @@ beforeEach(async () => {
 		req.on("end", () => {
 			const json = (s: number, o: unknown) => res.writeHead(s, { "content-type": "application/json" }).end(JSON.stringify(o));
 			const u = new URL(req.url ?? "/", "http://x");
-			if (u.pathname === "/v1/workapi/work") return validTokens.has(String(req.headers["x-api-key"])) ? json(200, { items: [] }) : json(401, { error: "no" });
+			if (u.pathname === "/v1/work") return validTokens.has(String(req.headers.authorization).replace(/^Bearer /, "")) ? json(200, { items: [] }) : json(401, { code: "unauthenticated", message: "no" });
 			if (req.headers.authorization !== "Bearer hub-token") return json(401, { error: "no" });
 			const dm = /^\/v1\/registry\/domains\/(.+)$/.exec(u.pathname);
 			if (dm) return domains.has(dm[1]) ? json(200, { domain: { name: dm[1] } }) : json(404, { error: "nf" });
@@ -57,7 +57,7 @@ const run = () =>
 describe("work access for the app's wolf", () => {
 	it("first launch: mints a token, writes WORK_* to a 0600 .env, creates the wolf-named domain and subscribes the wolf", async () => {
 		await run();
-		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`WORK_ENDPOINT=${hubUrl}/v1/workapi\nWORK_TOKEN=fresh-token\n`);
+		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`WORK_ENDPOINT=${hubUrl}\nWORK_TOKEN=fresh-token\n`);
 		expect(statSync(join(wolfDir, ".env")).mode & 0o777).toBe(0o600);
 		expect(domains.has("luka")).toBe(true);
 		expect(wolfDomains).toEqual(["personal", "luka"]);
@@ -67,7 +67,7 @@ describe("work access for the app's wolf", () => {
 	it("upgrade: an existing .env without WORK_* gets them added and its other lines stay", async () => {
 		writeFileSync(join(wolfDir, ".env"), "CLAUDE_CODE_OAUTH_TOKEN=abc\n# keep me\nFOO=bar\n", { mode: 0o644 });
 		await run();
-		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`CLAUDE_CODE_OAUTH_TOKEN=abc\n# keep me\nFOO=bar\nWORK_ENDPOINT=${hubUrl}/v1/workapi\nWORK_TOKEN=fresh-token\n`);
+		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`CLAUDE_CODE_OAUTH_TOKEN=abc\n# keep me\nFOO=bar\nWORK_ENDPOINT=${hubUrl}\nWORK_TOKEN=fresh-token\n`);
 		expect(statSync(join(wolfDir, ".env")).mode & 0o777).toBe(0o600);
 	});
 
@@ -76,15 +76,15 @@ describe("work access for the app's wolf", () => {
 		await run();
 		await run();
 		expect(minted).toBe(0);
-		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`WORK_TOKEN=good-token\nWORK_ENDPOINT=${hubUrl}/v1/workapi\n`);
+		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`WORK_TOKEN=good-token\nWORK_ENDPOINT=${hubUrl}\n`);
 		expect(wolfDomains).toEqual(["personal", "luka"]);
 	});
 
 	it("re-mints when hubd rejects the stored token, replacing it in place (a new port updates the endpoint too)", async () => {
-		writeFileSync(join(wolfDir, ".env"), "WORK_ENDPOINT=http://127.0.0.1:1/v1/workapi\nWORK_TOKEN=revoked\nFOO=bar\n");
+		writeFileSync(join(wolfDir, ".env"), "WORK_ENDPOINT=http://127.0.0.1:1\nWORK_TOKEN=revoked\nFOO=bar\n");
 		await run();
 		expect(minted).toBe(1);
-		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`WORK_ENDPOINT=${hubUrl}/v1/workapi\nWORK_TOKEN=fresh-token\nFOO=bar\n`);
+		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`WORK_ENDPOINT=${hubUrl}\nWORK_TOKEN=fresh-token\nFOO=bar\n`);
 	});
 
 	it("upgrade: a wolf.yaml exactly as 0.4.0 setup wrote it gets the domain, other keys kept", async () => {

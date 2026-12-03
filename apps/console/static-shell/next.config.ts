@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
@@ -9,8 +10,12 @@ import type { NextConfig } from "next";
 // The pnpm store lives at the repo root, so Turbopack needs the repo as its root to resolve next and react.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
+// The console package version, for the X-Wolfpack-Client header (src/shared/app/client-id.ts); the browser reads no package.json.
+const consoleVersion = (JSON.parse(readFileSync(path.join(repoRoot, "apps/console/package.json"), "utf8")) as { version?: string }).version;
+
 const nextConfig: NextConfig = {
 	output: "export",
+	...(consoleVersion ? { env: { NEXT_PUBLIC_CONSOLE_VERSION: consoleVersion } } : {}),
 	images: { unoptimized: true },
 	turbopack: { root: repoRoot },
 };

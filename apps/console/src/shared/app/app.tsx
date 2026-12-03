@@ -6,6 +6,7 @@ import { EmptyPage } from "../ui/empty-page";
 import { Shell } from "../shell/shell";
 import { useHashPath } from "../shell/route-seam";
 import { readRuntimeConfig } from "./config";
+import { BootBoundary, BootError } from "./boot-error";
 import { ConnectionBanner } from "./connection-banner";
 import { PairView } from "./pair-view";
 import { routeGate } from "./pair-flow";
@@ -47,19 +48,27 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 }
 
 /** The static console: creates the runtime once in the browser, registers the service worker, and mounts the shell. */
-export function App({ systems }: { systems: readonly SystemManifest[] }): ReactNode {
+export function App({ systems, create = createRuntime }: { systems: readonly SystemManifest[]; /** Test seam: the runtime factory. */ create?: typeof createRuntime }): ReactNode {
 	const [runtime, setRuntime] = useState<Runtime | null>(null);
+	const [failure, setFailure] = useState<{ error: unknown } | null>(null);
+	const [attempt, setAttempt] = useState(0);
 	useEffect(() => {
-		const config = readRuntimeConfig();
-		registerServiceWorker(config.serviceWorker);
 		let made: Runtime | undefined;
 		let gone = false;
-		void createRuntime(systems, config).then((r) => {
-			if (gone) r.dispose();
-			else { made = r; setRuntime(r); }
-		});
+		const fail = (error: unknown) => { if (!gone) setFailure({ error }); };
+		try {
+			const config = readRuntimeConfig();
+			registerServiceWorker(config.serviceWorker);
+			create(systems, config).then((r) => {
+				if (gone) r.dispose();
+				else { made = r; setRuntime(r); }
+			}, fail);
+		} catch (e) {
+			fail(e);
+		}
 		return () => { gone = true; made?.dispose(); };
-	}, [systems]);
+	}, [systems, create, attempt]);
+	if (failure) return <BootError error={failure.error} onRetry={() => { setFailure(null); setAttempt((n) => n + 1); }} />;
 	if (!runtime) return <EmptyPage title="Wolfpack Console" note="Loading." />;
-	return <Ready runtime={runtime} systems={systems} />;
+	return <BootBoundary><Ready runtime={runtime} systems={systems} /></BootBoundary>;
 }

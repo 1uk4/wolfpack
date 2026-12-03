@@ -1,6 +1,7 @@
 // The app runtime, created once in the browser: the SDK client (mode from detectMode), the connection store, the event hub with topics
 // following the hidden-systems pref, and the device snapshots. Views get it through useRuntime (app.tsx).
 import { createBrowserClient, type BrowserClient } from "@wolfpack/client/browser";
+import { consoleClientId } from "./client-id";
 import { createEventHub, enabledTopics, type EventHub } from "../events";
 import type { SystemId, SystemManifest } from "../manifest";
 import { detectMode, type DetectedMode } from "../modes";
@@ -42,7 +43,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 			throw e;
 		}
 	};
-	const client = createBrowserClient({ mode, prefsCache: snapshotPrefsCache(snapshots), fetch: reporting, client: "wolfpack-console/0" });
+	const client = createBrowserClient({ mode, prefsCache: snapshotPrefsCache(snapshots), fetch: reporting, client: consoleClientId() });
 
 	let auth: AuthState = { paired: client.isPaired(), repair: false };
 	const authSubs = new Set<() => void>();

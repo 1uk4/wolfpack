@@ -39,3 +39,31 @@ export function createLatest() {
 
 export const formatUsd = (n: number) => `$${n.toFixed(n >= 100 ? 0 : 2)}`;
 export const formatCount = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-11-29" -> "29 Nov"; any other key is returned as it is. */
+export function shortDate(key: string): string {
+	const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(key);
+	const month = m ? MONTHS[Number(m[1]) - 1] : undefined;
+	return m && month ? `${Number(m[2])} ${month}` : key;
+}
+
+/** Which of `count` bars get a label when at most `max` fit: evenly spaced, the first bar always included. */
+export function labelIndexes(count: number, max: number): number[] {
+	const all = Array.from({ length: count }, (_, i) => i);
+	if (count <= max) return all;
+	const step = Math.ceil((count - 1) / Math.max(1, max - 1));
+	return all.filter((i) => i % step === 0);
+}
+
+const CHIP_ORDER = [["since", "Since"], ["until", "Until"], ["wolf", "Wolf"], ["machine", "Machine"], ["workspace", "Workspace"], ["item", "Item"], ["step", "Step"]] as const;
+export type ChipKey = (typeof CHIP_ORDER)[number][0];
+/** One removable chip per filter that has a value. */
+export function activeChips(f: Partial<Record<string, string | undefined>>): { key: ChipKey; text: string }[] {
+	const out: { key: ChipKey; text: string }[] = [];
+	for (const [key, name] of CHIP_ORDER) {
+		const v = f[key]?.trim();
+		if (v) out.push({ key, text: key === "since" || key === "until" ? `${name} ${v}` : `${name}: ${v}` });
+	}
+	return out;
+}

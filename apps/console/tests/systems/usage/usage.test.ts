@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { UsageStats } from "@wolfpack/client";
 import { fetchUsagePage, fetchUsageStats, type UsageApi } from "../../../src/systems/usage/api/usage-api.ts";
-import { createLatest, summarize } from "../../../src/systems/usage/model/usage-model.ts";
+import { activeChips, createLatest, labelIndexes, shortDate, summarize } from "../../../src/systems/usage/model/usage-model.ts";
 
 const m = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0, calls: 0 };
 const stats: UsageStats = {
@@ -52,6 +52,29 @@ describe("usage model", () => {
 		const fast = latest.next();
 		assert.equal(latest.isCurrent(slow), false);
 		assert.equal(latest.isCurrent(fast), true);
+	});
+});
+
+describe("usage chart and chips", () => {
+	it("shortens a UTC day key to day and month and leaves other keys alone", () => {
+		assert.equal(shortDate("2026-11-29"), "29 Nov");
+		assert.equal(shortDate("2026-12-01"), "1 Dec");
+		assert.equal(shortDate("(none)"), "(none)");
+	});
+
+	it("thins bar labels evenly, always keeping the first bar", () => {
+		assert.deepEqual(labelIndexes(5, 8), [0, 1, 2, 3, 4]);
+		assert.deepEqual(labelIndexes(10, 4), [0, 3, 6, 9]);
+		assert.deepEqual(labelIndexes(0, 4), []);
+	});
+
+	it("lists only the filters that are set, in a fixed order, as removable chips", () => {
+		assert.deepEqual(activeChips({ wolf: "scout", since: "2026-11-01", item: " ", step: "chat" }), [
+			{ key: "since", text: "Since 2026-11-01" },
+			{ key: "wolf", text: "Wolf: scout" },
+			{ key: "step", text: "Step: chat" },
+		]);
+		assert.deepEqual(activeChips({}), []);
 	});
 });
 

@@ -46,6 +46,17 @@ describe("GET /v1/activity/stats", () => {
   });
 });
 
+describe("GET /v1/activity/stats ledgerBytes", () => {
+  it("reports the persisted activity ledger's size for Pack health: 0 until a persisted verb is stored", async () => {
+    const { h, w1 } = await start();
+    const bytes = async () => ((await (await fetch(h.url + "/v1/activity/stats", { headers: OP })).json()) as { ledgerBytes: number }).ledgerBytes;
+    await post(h, w1, [ev("w1")]); // wolf-online: not persisted
+    expect(await bytes()).toBe(0);
+    await post(h, w1, [ev("w1", { verb: "needs-you" })]);
+    expect(await bytes()).toBeGreaterThan(0);
+  });
+});
+
 describe("activity stats", () => {
   it("keeps at most 200 wolves, folding the rest into one overflow row without losing the totals", () => {
     const st = createActivityStats({ maxWolves: 200 });

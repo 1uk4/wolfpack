@@ -153,6 +153,8 @@ export const ActivityStatsSchema = z.object({
   v: z.literal(ACTIVITY_VERSION),
   pack: z.string(),
   at: z.number().int().nonnegative(),
+  /** Size on disk of the persisted activity ledger (all monthly files), for Pack health. Absent from an older hub. */
+  ledgerBytes: z.number().int().nonnegative().optional(),
   wolves: z.record(z.string(), z.object({
     accepted: z.number().int().nonnegative(),
     rejected: z.record(z.string(), z.number().int().nonnegative()),

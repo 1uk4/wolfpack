@@ -1528,7 +1528,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubActivityStats": {
           deviceCaller(identity); // device or owner tokens only (403 for a worker token)
-          return send(res, 200, activityStats.snapshot(packOf(identity!), (opts.now ?? Date.now)()));
+          return send(res, 200, { ...activityStats.snapshot(packOf(identity!), (opts.now ?? Date.now)()), ledgerBytes: activityStore.sizeBytes() });
         }
         case "hubActivityPresence": {
           deviceCaller(identity); // device or owner tokens only (403 for a worker token)

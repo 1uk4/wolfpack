@@ -269,6 +269,22 @@ describe("hubd presence", () => {
     expect((await fetch(hub.url + "/v1/pack/health")).status).toBe(401);
   });
 
+  it("GET /v1/pack/health: a worker-scope token reads it, no thread task leaks, an offline wolf on an up machine is down, and lag 250 ms is the degraded boundary", async () => {
+    const asWorker = { ...bearer(mintWorkerToken(dir, "acme")) };
+    const health = async () => (await (await fetch(hub.url + "/v1/pack/health", { headers: asWorker })).json()) as any;
+    const w = await worker("acme", "acme");
+    w.report([{ ...workerdEntry, lagMs: 249 }], [wolfEntry("online", [{ id: "t1", task: "work-demo-secret1", step: "running" }])]);
+    await until(async () => (await health()).machines[0]?.status === "ok", "machine ok at 249 ms");
+    const res = await fetch(hub.url + "/v1/pack/health", { headers: asWorker });
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(await res.json())).not.toContain("task");
+    w.report([{ ...workerdEntry, lagMs: 250 }], [wolfEntry("offline")]);
+    await until(async () => (await health()).machines[0]?.status === "degraded", "machine degraded at 250 ms");
+    const h = await health();
+    expect(h.machines[0]).toMatchObject({ status: "degraded", reason: "slow" });
+    expect(h.wolves[0]).toMatchObject({ name: "alpha", status: "down", reason: "offline" });
+  });
+
   it("GET /v1/presence needs a token (any paired scope may read it); /healthz carries no presence; the inventory routes are gone", async () => {
     expect((await fetch(hub.url + "/v1/presence")).status).toBe(401);
     expect((await fetch(hub.url + "/v1/presence", { headers: bearer(mintWorkerToken(dir, "w1")) })).status).toBe(200); // pack-wide read for machine scope too

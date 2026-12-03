@@ -324,6 +324,8 @@ export class HttpConsoleClient implements ConsoleClient {
   async *watch(threadId: string, opts: WatchOptions = {}): AsyncGenerator<ThreadEvent> {
     // lastId: highest id yielded (or the snapshot baseline); events <= it are dropped.
     let lastId: number | undefined = opts.from;
+    // cursor: the opaque `<boot>:<seq>` id of the last frame (resume after a wolfd restart is the server's call: another boot answers with a snapshot).
+    let cursor: string | undefined = opts.from !== undefined ? String(opts.from) : undefined;
     let failures = 0;
     const idleMs = opts.idleMs ?? 60_000; // wolfd sends a keepalive every 15s
 
@@ -331,7 +333,7 @@ export class HttpConsoleClient implements ConsoleClient {
       const ctl = new AbortController();
       try {
         const headers: Record<string, string> = { Accept: "text/event-stream" };
-        if (lastId !== undefined) headers[LAST_EVENT_ID_HEADER] = String(lastId);
+        if (cursor !== undefined) headers[LAST_EVENT_ID_HEADER] = cursor;
         const res = await this.request("streamThread", { id: threadId }, { headers, signal: ctl.signal }, threadId);
         if (!res.body) throw new TypeError("stream response has no body");
 
@@ -355,6 +357,7 @@ export class HttpConsoleClient implements ConsoleClient {
           if (parsed.kind === "unknown") continue;
           if (parsed.kind === "invalid") throw new ProtocolError("invalid_request", `invalid stream event: ${parsed.error.message}`, false);
           const ev = parsed.event;
+          if (frame.id) cursor = frame.id;
           if (ev.type === "snapshot") {
             opts.onSnapshot?.(ev);
             lastId = ev.upToId;

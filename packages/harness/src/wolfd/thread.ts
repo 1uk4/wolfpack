@@ -1155,15 +1155,20 @@ export class ThreadRuntime {
     };
   }
 
-  stream(req: IncomingMessage, res: ServerResponse, url: URL): void {
-    const from = resumeCursor(req, url);
+  /**
+   * SSE ids are `<boot>:<seq>` (boot = the wolfd process epoch, as on the wolf activity stream). A cursor from another boot, or a
+   * malformed one, is stale: the stream opens with a snapshot (the thread stream's resync) instead of replaying across a restart.
+   * A bare number (the `lastEventId` of a transcript read) is taken as this boot's seq.
+   */
+  stream(req: IncomingMessage, res: ServerResponse, url: URL, boot: string): void {
+    const from = resumeCursor(req, url, boot);
 
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
     });
-    const frame = (ev: ThreadEvent) => res.write(`id: ${ev.id}\ndata: ${JSON.stringify(ev)}\n\n`);
+    const frame = (ev: ThreadEvent) => res.write(`id: ${boot}:${ev.type === "snapshot" ? ev.upToId : ev.id}\ndata: ${JSON.stringify(ev)}\n\n`);
     let ka: ReturnType<typeof setInterval> | undefined;
     const stopKa = () => {
       if (ka) clearInterval(ka);
@@ -1182,7 +1187,7 @@ export class ThreadRuntime {
       replay = [...this.buffer];
     } else {
       // The buffer covers ids [firstId, seq]. Resuming at firstId-1 or later is gap-free.
-      const stale = from > this.seq || (firstId === undefined ? from < this.seq : from < firstId - 1);
+      const stale = from === "stale" || from > this.seq || (firstId === undefined ? from < this.seq : from < firstId - 1);
       if (stale) {
         replay = [];
         snapshot = this.snapshotEvent();
@@ -1217,12 +1222,14 @@ export class ThreadRuntime {
   }
 }
 
-/** `Last-Event-ID` header, else `?from=`; anything non-numeric is no cursor. */
-function resumeCursor(req: IncomingMessage, url: URL): number | undefined {
+/** `Last-Event-ID` header, else `?from=`: `<boot>:<seq>` or a bare seq. No cursor: undefined; another boot or malformed: "stale". */
+function resumeCursor(req: IncomingMessage, url: URL, boot: string): number | "stale" | undefined {
   const raw = req.headers["last-event-id"] ?? url.searchParams.get("from");
-  const rawStr = Array.isArray(raw) ? raw[0] : raw;
-  const n = rawStr == null || rawStr.trim() === "" ? NaN : Number(rawStr);
-  return Number.isInteger(n) && n >= 0 ? n : undefined;
+  const rawStr = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  if (!rawStr) return undefined;
+  const m = /^(?:([0-9a-f]+):)?(\d+)$/.exec(rawStr);
+  if (!m || (m[1] !== undefined && m[1] !== boot)) return "stale";
+  return Number(m[2]);
 }
 
 function textOf(message: unknown): string {

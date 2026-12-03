@@ -93,7 +93,7 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
         buf = buf.slice(i + 2);
         const frame: Frame = { data: "" };
         for (const line of block.split("\n")) {
-          if (line.startsWith("id: ")) frame.id = Number(line.slice(4));
+          if (line.startsWith("id: ")) frame.id = Number(line.slice(4).split(":").pop()); // wolfd ids are `<boot>:<seq>`, the stub's a bare seq: the seq is what the suite compares
           else if (line.startsWith("data: ")) frame.data += line.slice(6);
         }
         frames.push(frame);

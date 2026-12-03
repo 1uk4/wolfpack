@@ -1468,7 +1468,7 @@ export class WolfServer {
         return this.json(res, 200, { ok: true });
       }
       case "streamThread":
-        return this.checkThread(params.id).stream(req, res, url);
+        return this.checkThread(params.id).stream(req, res, url, this.boot);
       case "streamWolfActivity":
         this.checkWolf(params.name);
         return this.activityStream(req, res, url);

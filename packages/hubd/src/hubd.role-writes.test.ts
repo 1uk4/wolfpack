@@ -135,6 +135,21 @@ describe("/v1/work gates a worker token by role and assignee", () => {
     expect(await ledgerOf(r.url)).toBe(before);
   });
 
+  it("a replayed accepted archive returns its first answer even after the gate turns to owner", async () => {
+    const r = await rig();
+    await r.setRole("wa", "contributor");
+    const gates = (archive: string) => fetch(`${r.url}/v1/workspaces/personal`, { method: "PATCH", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify({ settings: { gates: { graduate: "owner", archive, reassign: "owner" } } }) });
+    expect((await gates("none")).status).toBe(200);
+    const send = () => fetch(`${r.url}/v1/work/${r.id}`, { method: "PATCH", headers: { Authorization: `Bearer ${workerTokenFor("hA")}`, "X-Wolf": "wa", "Content-Type": "application/json", "Idempotency-Key": "k-arch" }, body: JSON.stringify({ stage: "archived" }) });
+    const first = await send();
+    expect(first.status).toBe(200);
+    const firstBody = await first.text();
+    expect((await gates("owner")).status).toBe(200);
+    const again = await send();
+    expect(again.status).toBe(200);
+    expect(await again.text()).toBe(firstBody);
+  });
+
   it("a refused write is not stored under its Idempotency-Key", async () => {
     const r = await rig();
     await r.setRole("wb", "contributor");

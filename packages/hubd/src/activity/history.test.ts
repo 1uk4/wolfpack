@@ -82,6 +82,23 @@ describe("activity history reader", () => {
     expect(p2.nextCursor).toBeUndefined();
   });
 
+  it("reads the sources once while nothing changed, and again after an append or a ledger write", () => {
+    const { dir, store, roots } = setup();
+    let reads = 0;
+    const counting = { append: store.append, sizeBytes: store.sizeBytes, readAll: () => (reads++, store.readAll()) };
+    store.append(rec("a", 10));
+    const h = createActivityHistory({ roots, store: counting, workspaceOf: () => undefined });
+    expect(h.read({}).rows.map((r) => r.id)).toEqual(["a"]);
+    h.read({ limit: 1 });
+    expect(reads).toBe(1);
+    store.append(rec("b", 20));
+    expect(h.read({}).rows.map((r) => r.id)).toEqual(["b", "a"]);
+    expect(reads).toBe(2);
+    appendFileSync(join(dir, "ledger", "events.jsonl"), JSON.stringify({ t: "entry_retired", id: "k1", at: new Date(30).toISOString(), entryId: "kb-acme-E1" }) + "\n");
+    expect(h.read({}).rows.map((r) => r.id)).toEqual(["k1", "b", "a"]);
+    expect(reads).toBe(3);
+  });
+
   it("resolves workspace at read time and filters by workspace set", () => {
     const { store, roots } = setup();
     store.append(rec("a", 10, { domain: "acme" }));
@@ -101,6 +118,8 @@ describe("activity history reader", () => {
     const h = createActivityHistory({ roots, store, workspaceOf: () => undefined });
     expect(h.read({ verb: "shipped" }).rows.map((r) => r.id)).toEqual(["a"]);
     expect(h.read({ actor: "ranger" }).rows.map((r) => r.id)).toEqual(["b"]);
+    expect(h.read({ actor: "wolf" }).rows.map((r) => r.id)).toEqual(["b", "a"]); // actor kind matches too
+    expect(h.read({ actor: "hub" }).rows.map((r) => r.id)).toEqual(["c"]);
     expect(h.read({ target: { kind: "work-item", id: "work-acme-Xk3Lm9Q" } }).rows.map((r) => r.id)).toEqual(["a"]);
     expect(h.read({ since: 15, until: 25 }).rows.map((r) => r.id)).toEqual(["b"]);
   });

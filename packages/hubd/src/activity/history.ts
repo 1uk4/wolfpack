@@ -8,9 +8,10 @@
  * Order is newest first by (ts desc, id desc). `cursor` is opaque (base64url of the last returned position); pass `nextCursor` back
  * to continue. Rows are content-free: ids, verbs, actors, targets.
  */
+import { statSync } from "node:fs";
 import { readWorkLedger } from "@wolfpack/kb/client";
 import { readLedger } from "@wolfpack/kb/librarian";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import { ledgerFile, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import { parseLedgerTime } from "@wolfpack/protocol/ledger-time";
 import type { ActivityActor, ActivityDetail, ActivityTarget } from "@wolfpack/protocol";
 import type { ActivityStore } from "./store.js";
@@ -125,24 +126,43 @@ export function createActivityHistory(o: ActivityHistoryOptions): ActivityHistor
     }
   };
 
+  // Merged, sorted rows are cached under a signature of the three sources (activity bytes, work ledger and KB ledger mtime+size), so a
+  // request with nothing new pages the cached array instead of re-parsing every file. A custom `workRows` seam has no signature: no cache.
+  const statSig = (file: string): string => {
+    try {
+      const s = statSync(file);
+      return `${s.mtimeMs}:${s.size}`;
+    } catch {
+      return "-";
+    }
+  };
+  let cache: { sig: string; rows: ActivityHistoryRow[] } | undefined;
+  const merged = (): ActivityHistoryRow[] => {
+    const sig = o.workRows ? undefined : `${o.store.sizeBytes()}|${statSig(workLedgerFile(o.roots))}|${statSig(ledgerFile(o.roots))}`;
+    if (sig !== undefined && cache?.sig === sig) return cache.rows;
+    const rows = [...activityRows(), ...(o.workRows ? o.workRows() : defaultWorkRows()), ...kbRows()].sort(newer);
+    cache = sig !== undefined ? { sig, rows } : undefined;
+    return rows;
+  };
+
   return {
     read(q) {
       const limit = Math.min(Math.max(1, Math.floor(q.limit ?? o.defaultLimit ?? DEFAULT_HISTORY_LIMIT)), o.maxLimit ?? MAX_HISTORY_LIMIT);
       const after = q.cursor ? decode(q.cursor) : undefined;
       const rows: ActivityHistoryRow[] = [];
-      for (const r of [...activityRows(), ...(o.workRows ? o.workRows() : defaultWorkRows()), ...kbRows()]) {
+      for (const r of merged()) {
         const workspace = r.workspace ?? (r.domain ? o.workspaceOf(r.domain) : undefined);
         const row = workspace ? { ...r, workspace } : r;
         if (q.workspaces && (!row.workspace || !q.workspaces.has(row.workspace))) continue;
         if (q.verb && row.verb !== q.verb) continue;
-        if (q.actor && (row.actor?.wolf ?? row.actor?.kind) !== q.actor) continue;
+        if (q.actor && row.actor?.wolf !== q.actor && row.actor?.kind !== q.actor) continue;
         if (q.target && (row.target?.id !== q.target.id || (q.target.kind && row.target.kind !== q.target.kind))) continue;
         if (q.since !== undefined && row.ts < q.since) continue;
         if (q.until !== undefined && row.ts > q.until) continue;
         if (after && newer(row, { ts: after[0], id: after[1] }) <= 0) continue;
         rows.push(row);
+        if (rows.length > limit) break; // newest first: one row past the page already says there is a next page
       }
-      rows.sort(newer);
       const page = rows.slice(0, limit);
       const last = page[page.length - 1];
       return { rows: page, ...(rows.length > limit && last ? { nextCursor: encode(last.ts, last.id) } : {}) };

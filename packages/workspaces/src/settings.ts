@@ -33,7 +33,7 @@ export interface LoadSettingsOptions {
 }
 
 export const WOLF_YAML_FALLBACK_WARNING =
-  "wolf.yaml `workspaces:` (root, autosquash) is a fallback for one release: no workspace.yaml was found, so it is used. Move the values to adapter.config (worktrees, autosquash) in workspace.yaml.";
+  "wolf.yaml `worktree:` (or the legacy `workspaces:` mapping; root, autosquash) is a fallback for one release: no workspace.yaml was found, so it is used. Move the values to adapter.config (worktrees, autosquash) in workspace.yaml.";
 
 /** The capabilities of an adapter kind. A missing capability turns that feature off cleanly (01). */
 export function capabilitiesOf(kind: AdapterKind): Capabilities {

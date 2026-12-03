@@ -18,4 +18,5 @@ Status: accepted (work-wolfpack-5VtaFVx F6-6 and F6-7, feature F6). Frozen docs:
 ## Consequences
 
 - The seam tests that used `workspace doctor` as a vehicle for the raw-request error mapping now use `hub rebuild ls`, which still makes a raw request.
+- The wolf.yaml fallback is the top-level `worktree:` block that workerd generates (decision 0031), then the legacy `workspaces:` mapping; `workspace.yaml` `adapter.config` always wins, and one warning is logged when the fallback is used.
 - Deferred: the wolf.yaml fallback removal (next release), `graduation`, `systems` and `area` keys are accepted but unused, the GitHub `review` capability has no consumer yet.

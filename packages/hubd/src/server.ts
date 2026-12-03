@@ -83,6 +83,7 @@ import { loadOrCreateSigningKey } from "./signing-key.js";
 import { REPLAY_HEADER, PostWorkObservationsBodySchema, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { createWorkObservationStore } from "./work-observations.js";
 import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
+import { graduationHolders } from "./graduation-holders.js";
 import { GraduationConfirmBodySchema, GraduationPreviewBodySchema, type GraduationResult } from "@wolfpack/protocol";
 import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { gateAssignee, gateRole } from "./work-write-gate.js";
@@ -884,7 +885,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       observations: workObservations,
       busy: async (itemId, wolf) => {
         if (wolf === OWNER_ASSIGNEE) return { busy: false };
-        const host = (registry.list("wolves") as { name: string; host?: string }[]).find((w) => w.name === wolf)?.host;
+        const host = graduationHolders(wolf, OWNER_ASSIGNEE, registry.list("wolves") as { name: string; host?: string }[])[0]?.host;
         if (!host) return { busy: false, warning: `wolf ${wolf} is offline (no machine): its live thread was not checked` };
         const out = await commandHub.run(host, { kind: "graduation.busy", args: { workId: itemId, wolf } });
         if (out.body.ok) { const r = out.body.data as { busy?: boolean; reason?: string } | undefined; return { busy: r?.busy === true, ...(r?.reason ? { reason: r.reason } : {}) }; }

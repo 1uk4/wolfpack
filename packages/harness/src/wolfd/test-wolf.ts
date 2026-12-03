@@ -100,8 +100,6 @@ export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
       ...(opts.usageIngest ? { usageIngest: opts.usageIngest } : {}),
       ...(opts.usageIngestDebounceMs !== undefined ? { usageIngestDebounceMs: opts.usageIngestDebounceMs } : {}),
       ...(opts.usageLedgerDir ? { usageLedgerDir: opts.usageLedgerDir } : {}),
-      // Never touch the real ~/Library/LaunchAgents from a test.
-      legacyUsageCleanup: async () => {},
       ...(opts.log ? { log: opts.log } : {}),
       ...(opts.hooks?.beforeOpenerSave ? { beforeOpenerSave: opts.hooks.beforeOpenerSave } : {}),
       extraExtensions: (rt) => {

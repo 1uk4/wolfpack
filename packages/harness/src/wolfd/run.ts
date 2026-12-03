@@ -94,7 +94,7 @@ export interface StartWolfOptions {
   usageIngestDebounceMs?: number;
   /** @internal test seam: where the backfill looks for this wolf's legacy sources (default: derived from the wolf's home). */
   usageBackfill?: import("./usage-ingest.js").UsageBackfillSource | false;
-  /** @internal test seam: the ledger dir (default ~/.wolfpack/usage). */
+  /** The machine ledger dir. The wolfd bin passes defaultLedgerDir(); without it the ledger stays in <den>/usage-ledger, so nothing under $HOME is written. */
   usageLedgerDir?: string;
   /** @internal test seam: replaces the one-time removal of the retired hourly usage job (default: nothing; only the wolfd bin passes the real ~/Library/LaunchAgents cleanup). */
   legacyUsageCleanup?: () => Promise<unknown>;
@@ -317,7 +317,9 @@ async function startConfigured(
       log,
       ...(opts.usageIngest ? { ingest: opts.usageIngest } : {}),
       ...(opts.usageIngestDebounceMs !== undefined ? { debounceMs: opts.usageIngestDebounceMs } : {}),
-      ...(opts.usageLedgerDir ? { ledgerDir: opts.usageLedgerDir } : {}),
+      // The machine ledger comes only from the caller (the wolfd bin); otherwise it stays inside this wolf's den, never under $HOME.
+      ledgerDir: opts.usageLedgerDir ?? join(config.den, "usage-ledger"),
+      ...(opts.usageLedgerDir ? {} : { logDir: join(config.den, "usage-ledger") }), // the bin keeps the default ~/.wolfpack/logs
       ...(backfill ? { backfill } : {}),
     });
     ingester.start();

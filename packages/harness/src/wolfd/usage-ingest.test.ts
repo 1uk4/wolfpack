@@ -16,6 +16,23 @@ afterEach(async () => {
 const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("wolfd usage ingest", () => {
+  it("never writes $HOME/.wolfpack/usage when the caller names no ledger dir", async () => {
+    const fakeHome = fs.mkdtempSync(join(os.tmpdir(), "usage-home-"));
+    const saved = { home: process.env.HOME, dir: process.env.WOLFPACK_USAGE_DIR };
+    process.env.HOME = fakeHome;
+    delete process.env.WOLFPACK_USAGE_DIR;
+    try {
+      tw = await startTestWolf({ script: [fauxAssistantMessage("one")], usageIngestDebounceMs: 20 });
+      await tw.submit("a");
+      await settle(500);
+      expect(fs.existsSync(join(fakeHome, ".wolfpack"))).toBe(false);
+    } finally {
+      if (saved.home === undefined) delete process.env.HOME; else process.env.HOME = saved.home;
+      if (saved.dir !== undefined) process.env.WOLFPACK_USAGE_DIR = saved.dir;
+      fs.rmSync(fakeHome, { recursive: true, force: true });
+    }
+  });
+
   it("ingests this wolf's den once after finished turns, debounced", async () => {
     const calls: Array<{ den: string; wolf: string; ledgerDir: string }> = [];
     tw = await startTestWolf({

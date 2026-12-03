@@ -96,6 +96,8 @@ export interface StartWolfOptions {
   usageBackfill?: import("./usage-ingest.js").UsageBackfillSource | false;
   /** The machine ledger dir. The wolfd bin passes defaultLedgerDir(); without it the ledger stays in <den>/usage-ledger, so nothing under $HOME is written. */
   usageLedgerDir?: string;
+  /** The pack's price override (usage.prices); the wolfd bin reads it from WOLFPACK_USAGE_PRICES. */
+  usagePriceOverride?: import("@wolfpack/usage").PriceTable;
   /** @internal test seam: replaces the one-time removal of the retired hourly usage job (default: nothing; only the wolfd bin passes the real ~/Library/LaunchAgents cleanup). */
   legacyUsageCleanup?: () => Promise<unknown>;
   /** @internal test seam: runs before a handoff records the opener on a feature thread; a throw fails only that save. */
@@ -314,6 +316,7 @@ async function startConfigured(
       den: config.den,
       stamp: stamper.registry.apply,
       wolf: config.identity.name,
+      ...(opts.usagePriceOverride ? { priceOverride: opts.usagePriceOverride } : {}),
       log,
       ...(opts.usageIngest ? { ingest: opts.usageIngest } : {}),
       ...(opts.usageIngestDebounceMs !== undefined ? { debounceMs: opts.usageIngestDebounceMs } : {}),

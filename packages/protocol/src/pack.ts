@@ -96,12 +96,18 @@ export const PackWolfSchema = z
   .strict();
 export type PackWolf = z.infer<typeof PackWolfSchema>;
 
+/** USD per million tokens, keyed `provider/model` or bare `model`. Same shape as @wolfpack/usage PriceTable (which cannot import protocol; a test pins the two together). */
+const PriceRates = z.object({ input: z.number().min(0), output: z.number().min(0), cacheRead: z.number().min(0), cacheWrite: z.number().min(0) }).strict();
+export const PackPriceTableSchema = z.object({ version: z.string().min(1), models: z.record(z.string(), PriceRates) }).strict();
+
 export const PackMachineSchema = z
   .object({
     roles: z.array(z.string().min(1)).default([]),
     channel: z.enum(["stable", "main"]).default("stable"),
     address: z.string().optional(),
     notes: z.string().optional(),
+    /** `hubSummaries`: post this machine's daily usage summaries to the hub (default on, ADR 0019). */
+    usage: z.object({ hubSummaries: z.boolean().default(true) }).strict().optional(),
   })
   .strict();
 
@@ -129,6 +135,8 @@ export const PackFileSchema = z
     plugins: z.record(z.string(), z.object({ source: z.string().min(1) }).strict()).default({}),
     channels: z.record(z.string(), z.object({ enabled: z.boolean() }).strict()).default({}),
     workspaces: z.record(Name, PackWorkspaceSchema).optional(),
+    /** Pack-level usage settings. `prices`: the owner's price override (ADR 0017); entries replace the shipped table. */
+    usage: z.object({ prices: PackPriceTableSchema.optional() }).strict().optional(),
     wolves: z.record(z.string(), PackWolfSchema).default({}),
   })
   .strict()

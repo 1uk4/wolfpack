@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { V1Api } from "@wolfpack/client";
 import { appendLedger, type UsageEvent } from "@wolfpack/usage";
-import { createUsagePoster, hubSummariesEnabled, usagePosterConfig } from "./usage-poster.js";
+import { createUsagePoster, usagePosterConfig } from "./usage-poster.js";
 
 const temps: string[] = [];
 afterEach(() => { while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true }); });
@@ -14,7 +14,7 @@ const ev = (o: Partial<UsageEvent>): UsageEvent => ({
   input: 100, output: 50, cacheRead: 10, cacheWrite: 5, costUsd: 0.5, costSource: "reported", ...o,
 } as UsageEvent);
 
-function rig(opts: { enabled?: boolean; failFirst?: number } = {}) {
+function rig(opts: { pack?: unknown; packFails?: boolean; failFirst?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "usage-poster-"));
   temps.push(dir);
   const ledgerDir = join(dir, "usage");
@@ -31,7 +31,7 @@ function rig(opts: { enabled?: boolean; failFirst?: number } = {}) {
   } as unknown as V1Api;
   const logs: string[] = [];
   let at = new Date("2026-12-03T08:00:00Z");
-  const poster = createUsagePoster({ ledgerDir, machine: "alpha", client, stateFile: join(dir, "workerd", "usage-posted.json"), log: (l) => logs.push(l), enabled: () => opts.enabled ?? true, now: () => at });
+  const poster = createUsagePoster({ ledgerDir, machine: "alpha", client, stateFile: join(dir, "workerd", "usage-posted.json"), log: (l) => logs.push(l), readPack: async () => { if (opts.packFails) throw new Error("hub unreachable"); return opts.pack; }, now: () => at });
   return { ledgerDir, posts, logs, poster, setNow: (d: string) => { at = new Date(d); } };
 }
 
@@ -53,11 +53,24 @@ describe("usage poster", () => {
     expect(r.posts.filter((p) => p.day === "2026-12-02").at(-1)!.rows[0]!.calls).toBe(2);
   });
 
-  it("sends nothing when the hub-summaries switch is off", async () => {
-    const r = rig({ enabled: false });
+  it("sends nothing when this machine's pack entry has hubSummaries false, and sends when another machine is off or the key is absent", async () => {
+    const r = rig({ pack: { machines: { alpha: { usage: { hubSummaries: false } } } } });
     appendLedger(r.ledgerDir, [ev({ id: "1" })]);
     expect(await r.poster.tick()).toEqual([]);
     expect(r.posts).toEqual([]);
+    for (const pack of [{ machines: { alpha: {}, bravo: { usage: { hubSummaries: false } } } }, { machines: {} }]) {
+      const on = rig({ pack });
+      appendLedger(on.ledgerDir, [ev({ id: "1" })]);
+      expect(await on.poster.tick()).toEqual(["2026-12-01"]);
+    }
+  });
+
+  it("keeps the default (on) when the pack cannot be read, and says so once", async () => {
+    const r = rig({ packFails: true });
+    appendLedger(r.ledgerDir, [ev({ id: "1" })]);
+    expect(await r.poster.tick()).toEqual(["2026-12-01"]);
+    await r.poster.tick();
+    expect(r.logs.filter((l) => l.includes("hub unreachable"))).toHaveLength(1);
   });
 
   it("survives a failing hub: logs it, never throws, and retries the day at the next tick", async () => {
@@ -98,10 +111,3 @@ describe("usage poster against a hub that never answers", () => {
   });
 });
 
-describe("hubSummariesEnabled", () => {
-  it("is on by default and WOLFPACK_USAGE_HUB_SUMMARIES=0 turns it off", () => {
-    expect(hubSummariesEnabled({})).toBe(true);
-    expect(hubSummariesEnabled({ WOLFPACK_USAGE_HUB_SUMMARIES: "1" })).toBe(true);
-    expect(hubSummariesEnabled({ WOLFPACK_USAGE_HUB_SUMMARIES: "0" })).toBe(false);
-  });
-});

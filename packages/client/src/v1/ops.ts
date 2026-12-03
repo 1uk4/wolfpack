@@ -13,13 +13,13 @@ import type {
   RestartResponseSchema, RetireWolfResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
   ConsolidateResponseSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
-  MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PackHealthSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
+  MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PackHealthSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
   AbortResponseSchema, ApprovalListResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
-import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UpdatesView, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody } from "./wire.js";
+import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody } from "./wire.js";
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
 export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> { readonly method: string; readonly path: string; readonly kind: K; readonly _a?: A; readonly _r?: R }
@@ -186,7 +186,9 @@ export const ops = {
     put: op<{ path: { key: string }; body: I<typeof PrefBodySchema> }, I<typeof PrefResponseSchema>>("PUT", "/v1/prefs/:key"),
   },
   updates: {
-    get: op<void, UpdatesView>("GET", "/v1/updates"),
+    get: op<void, I<typeof UpdatesViewSchema>>("GET", "/v1/updates"),
+    /** Release notes of one release, fetched by the hub; `status: "unavailable"` when GitHub did not answer. */
+    notes: op<{ query: I<typeof UpdateNotesQuerySchema> }, I<typeof UpdateNotesSchema>>("GET", "/v1/updates/notes"),
   },
   attachments: {
     upload: op<{ body: UploadBody }, I<typeof AttachmentSchema>>("POST", "/v1/attachments"),

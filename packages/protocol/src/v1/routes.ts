@@ -37,6 +37,7 @@ import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema,
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "../kb-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
 import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "../presence.js";
+import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../hub-updates.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
 import { RestartResponseSchema } from "../wolf-settings.js";
 import { MachineKeyAckBodySchema } from "../inventory.js";
@@ -282,7 +283,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PUT", "/v1/prefs/:key", { body: PrefBodySchema, response: PrefResponseSchema }),
 
   // Updates
-  r("GET", "/v1/updates", { response: obj({ channel: Id, components: z.array(obj({ name: Id, current: Id, available: Id.nullable() })) }), minimal: true, note: "UpdateState lives in update-state.ts; F12 picks the wire view." }),
+  r("GET", "/v1/updates", { response: UpdatesViewSchema, minimal: true, note: "Decision 0071: the hub and each machine with what they run and the newer release, from presence and the release manifest." }),
+  r("GET", "/v1/updates/notes", { query: UpdateNotesQuerySchema, response: UpdateNotesSchema, minimal: true, note: "Decision 0071: release notes fetched by the hub (cached, time-limited); an unreachable GitHub answers status unavailable, not an error." }),
 
   // Identity
   r("POST", "/v1/pair", { body: PairRequestSchema, response: PairResponseSchema, extra: ["unauthenticated"] }),

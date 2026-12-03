@@ -77,6 +77,7 @@ import { CommandRequestSchema, CommandResponseSchema } from "./command.js";
 import { WolfGraduationPromoteBodySchema, WolfGraduationPromoteResponseSchema, WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "./work-observations.js";
 import { MachineKeyAckBodySchema } from "./inventory.js";
 import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "./presence.js";
+import { UpdateNotesSchema, UpdatesViewSchema } from "./hub-updates.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "./wolf-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "./prefs.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "./prompts.js";
@@ -710,6 +711,10 @@ export const ROUTES = {
   hubPresence: { scope: "hub", method: "GET", path: "/v1/presence", response: { kind: "json", schema: PresenceResponseSchema }, status: [200], error: err },
   /** Pack health (work-wolfpack-cHKagLW): the hub, every machine and every wolf graded ok/degraded/down from the presence store (no probes, in memory). Any paired scope may read it. */
   hubPackHealth: { scope: "hub", method: "GET", path: "/v1/pack/health", response: { kind: "json", schema: PackHealthSchema }, status: [200], error: err },
+  /** Updates (decision 0071): the hub and each machine with what they run and the newer release. Any paired scope may read it. */
+  hubUpdates: { scope: "hub", method: "GET", path: "/v1/updates", response: { kind: "json", schema: UpdatesViewSchema }, status: [200], error: err },
+  /** Release notes of one release (`?component=&version=`), fetched by the hub with a cache and a timeout; an unreachable GitHub answers status unavailable. */
+  hubUpdateNotes: { scope: "hub", method: "GET", path: "/v1/updates/notes", response: { kind: "json", schema: UpdateNotesSchema }, status: [200], error: err },
   /** A console's heartbeat `{machine, version?, channel?, uptimeS?, lagMs?}` (body <= 4 KB). The row is bound to the token that wrote it (403 for another token, 409 busy when the store is full). Replaces POST /v1/inventory/report. */
   hubPutConsolePresence: { scope: "hub", method: "PUT", path: "/v1/presence/consoles/:id", body: ConsolePresenceBodySchema, response: { kind: "json", schema: z.object({ ok: z.literal(true) }) }, status: [200], error: err },
   /** Command channel (work-wolfpack-8jLJ4on): run one command on a connected machine and wait for its result. Console/browser tokens only. 200 = the machine answered (ok true/false), 409 = not sent (not_sent_offline / not_sent_unsupported), 504 = timeout (outcome unknown; never retry automatically). Nothing is stored; the body (key bytes) is never logged. */

@@ -38,6 +38,5 @@ export type UsageStats = { by: string; groups: ({ key: string } & Omit<UsageRow,
 /** since/until are UTC days, both inclusive. */
 export type UsageFilterQuery = { since?: string; until?: string; wolf?: string; machine?: string; workspace?: string; item?: string; step?: string };
 export type UsageRecordBody = { machine: string; day: string; rows: Omit<UsageRow, "day" | "machine">[] };
-export type UpdatesView = { channel: string; components: { name: string; current: string; available: string | null }[] };
 /** `GET /v1/events` query as the caller writes it: `types` is a comma list of exact types or `group.*` wildcards. */
 export type EventsQueryIn = { types?: string; workspace?: string };

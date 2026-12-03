@@ -61,12 +61,18 @@ import {
   appendArchive,
   withPoolLock as withPoolFileLock,
   writeFileAtomic,
+  writeConsolidateState,
   observationIds,
   shouldFlushWorkLog,
   type ArchiveItem,
   type ArchiveOutcome,
 } from "@wolfpack/memory";
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
+import { buildConsolidationPrompt, type BuiltConsolidationPrompt } from "./consolidation-prompt.js";
+
+const callOnce = (engine: Engine, built: BuiltConsolidationPrompt, extra: { maxRetries?: number }) =>
+  engine.call("consolidate", ConsolidationResultSchema, { system: built.system, prompt: built.prompt, ...extra });
+type ConsolidationResultOut = Awaited<ReturnType<typeof callOnce>>;
 
 /** Observation stored in pool JSONL */
 export interface PoolObservation {
@@ -590,44 +596,13 @@ async function consolidatePoolInner(
   }
 
   // Read the remaining (unabsorbed) den topics for context
-  const existingTopics = readDenTopics(wolfDen);
-  const existingSection =
-    existingTopics.length > 0
-      ? existingTopics
-          .map((t) => `### ${t.id} — ${t.title}\nSummary: ${t.summary}\n\n${t.body}`)
-          .join("\n\n---\n\n")
-      : "(empty — no topics yet)";
-
-  // Build prompt (same format as Pi-CLI orchestrator)
-  const obsLines = denObs
-    .map((o, i) => {
-      const domainTag = o.domain ? ` [${o.domain}]` : "";
-      return `[o${i + 1}] ${o.timestamp}${domainTag}  ${o.content}`;
-    })
-    .join("\n");
-
-  const prompt = `===== OBSERVATIONS TO CONSOLIDATE =====
-${obsLines}
-===== END OBSERVATIONS =====
-
-===== EXISTING TOPICS =====
-${existingSection}
-===== END TOPICS =====
-
-Fold the observations into topics. For each group of related observations, decide MERGE (into existing topic), CREATE (new topic), or SKIP (not worth persisting).
-
-Domain tags [domain] appear on observations. When creating or merging topics, set the domain field to the dominant domain of the observations in that group. NEVER merge observations from different domains into the same topic.`;
-
+  // The prompt (same format as Pi-CLI orchestrator) comes from the pure builder the plan route also calls.
   onProgress?.("Running LLM consolidation...");
-  let consolidateSystem = `${CONSOLIDATE_SYSTEM}\n\nEach observation line starts with its number [oN]. For every action that writes a topic (merge or create), also return "sources": the numbers of the observations folded into it, e.g. ["o1","o4"].`;
-  if (domainCtx) {
-    consolidateSystem += `\n\nObservations carry domain tags [domain]. When creating or merging topics, set the domain field to match the dominant domain of the observations in that group. NEVER merge observations from different domains into the same topic.\n\n${domainCtx}`;
-  }
-
-  const result = await engine.call("consolidate", ConsolidationResultSchema, {
-    system: consolidateSystem,
-    prompt,
-  });
+  const result = await callWithMergeSafety(
+    engine,
+    (forceFull) => buildConsolidationPrompt({ wolfDen, observations: denObs, domainCtx, ...(forceFull ? { forceFull } : {}) }),
+    onProgress,
+  );
 
   // Write results directly to den (same as Pi-CLI promote step)
   const now = new Date().toISOString().replace("T", " ").slice(0, 16);
@@ -727,6 +702,7 @@ Domain tags [domain] appear on observations. When creating or merging topics, se
 
   // Regenerate den index
   renderDenIndex(wolfDen);
+  await writeConsolidateState(wolfDen, readDenTopics(wolfDen));
 
   // Archive processed observations (move to .memory/archive/)
   await settlePool(wolfDen, [...handled, ...denOutcomes()], onProgress, config.poolLock);
@@ -763,6 +739,34 @@ function defaultWorkStore(): WorkRecordStore | undefined {
   return store.configured ? store : undefined;
 }
 
+/**
+ * One consolidation call. A topic sent as an index line only is never overwritten blind: when the model merges
+ * into one, the call is repeated once with those topics' full bodies, and the repeat's answer replaces the first.
+ * A write still aimed at an index-only topic after that is dropped, so a body the model never saw is never replaced.
+ */
+async function callWithMergeSafety(
+  engine: Engine,
+  build: (forceFull?: ReadonlySet<string>) => BuiltConsolidationPrompt,
+  onProgress?: (msg: string) => void,
+  extra: { maxRetries?: number } = {},
+): Promise<ConsolidationResultOut> {
+  let built = build();
+  let result = await callOnce(engine, built, extra);
+  const aimed = (r: ConsolidationResultOut, index: readonly string[]): string[] => {
+    const ids = r.actions.flatMap((a) => (a.action === "skip" ? [] : [a.result?.id, a.mergeTargetId ?? undefined]));
+    return [...new Set(ids.filter((id): id is string => !!id && index.includes(id)))];
+  };
+  const targets = aimed(result, built.index);
+  if (targets.length === 0) return result;
+  onProgress?.(`Re-sending ${targets.length} index-only topic(s) in full: ${targets.join(", ")}`);
+  built = build(new Set(targets));
+  result = await callOnce(engine, built, extra);
+  const blind = aimed(result, built.index);
+  if (blind.length === 0) return result;
+  onProgress?.(`  dropped writes to topics the model never saw in full: ${blind.join(", ")}`);
+  return { ...result, actions: result.actions.filter((a) => a.action === "skip" || ![a.result?.id, a.mergeTargetId ?? undefined].some((id) => !!id && blind.includes(id))) };
+}
+
 /** Pi's session consolidation (orchestrator.consolidatePool) over durable pool observations. */
 async function consolidateToSessionTopics(
   config: ConsolidationConfig & { sessionTopics: SessionTopicsLocation },
@@ -774,33 +778,14 @@ async function consolidateToSessionTopics(
   // Defense in depth: anything still tied to a work item never becomes a session topic (promote would carry it to the KB).
   observations = refuseTagged(observations, onProgress);
   const root = join(config.sessionTopics.memoryRoot, config.sessionTopics.sessionId);
-  const obsLines = observations
-    .map((o) => `${o.timestamp}${o.domain ? ` [${o.domain}]` : ""}  ${o.content}`)
-    .join("\n");
-  // No count-based eviction before the call: the model sees every topic. The 180 KB cap is enforced after the run.
+  // No count-based eviction before the call: the model sees every topic (changed ones in full, the rest as index lines). The 180 KB cap is enforced after the run.
   const existing = readTopics(root);
-  const journey = readJourney(root);
-  const existingSection =
-    existing.length > 0
-      ? existing.map((t) => `### ${t.id} — ${t.title}\nSummary: ${t.summary}\n\n${t.body}`).join("\n\n---\n\n")
-      : "(empty — no session memory yet)";
-  const prompt = fillPromptTemplate(SESSION_CONSOLIDATION_USER_PROMPT, {
-    obsLines,
-    existingSection,
-    journeyBlock: journey ? `===== CURRENT JOURNEY =====\n${journey}\n===== END JOURNEY =====\n` : "",
-  });
-  let system = CONSOLIDATE_SYSTEM;
-  if (domainCtx) {
-    system += `\n\nObservations carry domain tags [domain]. When creating or merging topics, set the domain field to match the dominant domain of the observations in that group. NEVER merge observations from different domains into the same topic.\n\n${domainCtx}`;
-  }
+  const build = (forceFull?: ReadonlySet<string>) =>
+    buildConsolidationPrompt({ wolfDen: config.wolfDen, sessionTopics: config.sessionTopics, observations, domainCtx, ...(forceFull ? { forceFull } : {}) });
+  const system = build().system;
 
   onProgress?.("Running LLM consolidation into session topics...");
-  let result;
-  try {
-    result = await engine.call("consolidate", ConsolidationResultSchema, { system, prompt });
-  } catch (err) {
-    throw err;
-  }
+  const result = await callWithMergeSafety(engine, build, onProgress);
 
   const now = new Date().toISOString().replace("T", " ").slice(0, 16);
   // As pi: a dropped topic domain falls back to the batch's domain when the batch has exactly one.
@@ -876,6 +861,7 @@ async function consolidateToSessionTopics(
   const capped = enforceByteCap({ den: config.wolfDen, root });
   if (capped.retired.length || capped.evicted.length) onProgress?.(`  180 KB cap: ${capped.retired.length} retired, ${capped.evicted.length} moved to evicted/`);
   renderIndex(root);
+  await writeConsolidateState(config.wolfDen, readTopics(root));
   onProgress?.(`Done: ${created} session topic(s) created, ${merged} updated, ${skipped} skipped`);
   return { created, merged, skipped };
 }

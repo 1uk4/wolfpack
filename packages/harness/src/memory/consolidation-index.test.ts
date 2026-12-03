@@ -1,0 +1,142 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import type { Engine } from "@wolfpack/engine";
+import { writeTopic, readTopics } from "@wolfpack/memory";
+import { consolidatePool, durableSessionTopics, readPool } from "./consolidation.js";
+import { buildConsolidationPrompt } from "./consolidation-prompt.js";
+
+let den: string;
+let topicsRoot: string;
+
+function pool(n: number): void {
+  const dir = join(den, ".memory", "pool");
+  mkdirSync(dir, { recursive: true });
+  const lines = Array.from({ length: n }, (_, i) => JSON.stringify({ timestamp: `2026-10-20T10:0${i}:00Z`, content: `observation ${i} `.repeat(60) }));
+  writeFileSync(join(dir, "observations.jsonl"), lines.join("\n") + "\n");
+}
+function topic(id: string, summary: string, body: string): void {
+  writeTopic(topicsRoot, { id, title: id.toUpperCase(), summary, updated: "2026-10-01 10:00", body });
+}
+const statePath = () => join(den, "memory", "consolidate-state.json");
+
+type Action = { sessionTopicId: string; action: "merge" | "create" | "skip"; reasoning: string; result?: { id: string; title: string; summary: string; body: string } };
+/** Records every prompt; answers from `answers` in order (empty actions when it runs out). */
+function scripted(answers: Action[][]): { engine: Engine; prompts: string[] } {
+  const prompts: string[] = [];
+  const engine = {
+    call: async (_s: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) => {
+      prompts.push(opts.prompt);
+      return schema.parse({ actions: answers.shift() ?? [] });
+    },
+  } as unknown as Engine;
+  return { engine, prompts };
+}
+const run = (engine: Engine) =>
+  consolidatePool({ wolfDen: den, wolfName: "w1", engine, skipClaims: true, workLog: "fold", sessionTopics: durableSessionTopics(den) });
+
+beforeEach(() => {
+  den = mkdtempSync(join(tmpdir(), "consolidate-index-"));
+  topicsRoot = join(den, ".memory", "sessions", "durable");
+});
+afterEach(() => rmSync(den, { recursive: true, force: true }));
+
+describe("consolidation sends changed topics in full and the rest as index lines", () => {
+  it("with no marker sends every topic in full, no index section", async () => {
+    topic("alpha", "About alpha", "alpha body text");
+    topic("beta", "About beta", "beta body text");
+    pool(6);
+    const { engine, prompts } = scripted([[]]);
+    await run(engine);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain("alpha body text");
+    expect(prompts[0]).toContain("beta body text");
+    expect(prompts[0]).not.toContain("UNCHANGED TOPICS");
+  });
+
+  it("after an edit sends the edited topic in full and the others as one line each, with a fallback for a topic with no summary", async () => {
+    topic("alpha", "About alpha", "alpha body text");
+    topic("beta", "About beta", "beta body text");
+    topic("gamma", "", "\n\nFirst real line of gamma.\nsecond line");
+    pool(6);
+    await run(scripted([[]]).engine); // first run: marker written
+    expect(existsSync(statePath())).toBe(true);
+
+    topic("beta", "About beta", "beta body text EDITED");
+    pool(6);
+    const { engine, prompts } = scripted([[]]);
+    await run(engine);
+    const p = prompts[0]!;
+    expect(p).toContain("beta body text EDITED");
+    expect(p).not.toContain("alpha body text");
+    expect(p).not.toContain("second line");
+    expect(p).toContain("- alpha — ALPHA: About alpha");
+    expect(p).toContain("- gamma — GAMMA: First real line of gamma.");
+    expect(p.indexOf("- alpha —")).toBeLessThan(p.indexOf("- gamma —"));
+  });
+
+  it("an unchanged den is never resent in full", async () => {
+    topic("alpha", "About alpha", "alpha body text");
+    pool(6);
+    await run(scripted([[]]).engine);
+    pool(6);
+    const { engine, prompts } = scripted([[]]);
+    await run(engine);
+    expect(prompts[0]).not.toContain("alpha body text");
+    expect(prompts[0]).toContain("- alpha — ALPHA: About alpha");
+  });
+
+  it("merging into an index-only topic re-sends it in full once and keeps its body", async () => {
+    topic("alpha", "About alpha", "alpha original body");
+    pool(6);
+    await run(scripted([[]]).engine);
+    pool(6);
+    const merge = (body: string): Action => ({ sessionTopicId: "alpha", action: "merge", reasoning: "r", result: { id: "alpha", title: "ALPHA", summary: "About alpha", body } });
+    const { engine, prompts } = scripted([[merge("blind overwrite")], [merge("alpha original body + new fact")]]);
+    await run(engine);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).not.toContain("alpha original body");
+    expect(prompts[1]).toContain("alpha original body");
+    expect(readTopics(topicsRoot).find((t) => t.id === "alpha")!.body).toBe("alpha original body + new fact");
+  });
+
+  it("a write still aimed at an index-only topic after the rerun is dropped, never applied blind", async () => {
+    topic("alpha", "About alpha", "alpha original body");
+    topic("beta", "About beta", "beta body");
+    pool(6);
+    await run(scripted([[]]).engine);
+    pool(6);
+    const m = (id: string): Action => ({ sessionTopicId: id, action: "merge", reasoning: "r", result: { id, title: id.toUpperCase(), summary: "s", body: `rewritten ${id}` } });
+    await run(scripted([[m("alpha")], [m("alpha"), m("beta")]]).engine);
+    expect(readTopics(topicsRoot).find((t) => t.id === "alpha")!.body).toBe("rewritten alpha");
+    expect(readTopics(topicsRoot).find((t) => t.id === "beta")!.body).toBe("beta body");
+  });
+
+  it("a failed run writes no marker and leaves the old one", async () => {
+    topic("alpha", "About alpha", "alpha body text");
+    pool(6);
+    const failing = { call: async () => { throw new Error("model down"); } } as unknown as Engine;
+    await expect(run(failing)).rejects.toThrow("model down");
+    expect(existsSync(statePath())).toBe(false);
+    expect((await readPool(den)).length).toBe(6);
+  });
+
+  it("the pure builder returns exactly the prompt the call carries, and lists full and index ids", async () => {
+    topic("alpha", "About alpha", "alpha body text");
+    topic("beta", "About beta", "beta body text");
+    pool(6);
+    await run(scripted([[]]).engine);
+    topic("beta", "About beta", "beta EDITED");
+    pool(6);
+    const observations = await readPool(den);
+    const built = buildConsolidationPrompt({ wolfDen: den, sessionTopics: durableSessionTopics(den), observations });
+    const { engine, prompts } = scripted([[]]);
+    await run(engine);
+    expect(built.prompt).toBe(prompts[0]);
+    expect(built.full).toEqual(["beta"]);
+    expect(built.index).toEqual(["alpha"]);
+    expect(built.tokens.total).toBe(built.tokens.system + built.tokens.prompt);
+    expect(readFileSync(statePath(), "utf8")).toContain("\"hashes\"");
+  });
+});

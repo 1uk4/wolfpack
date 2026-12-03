@@ -1,0 +1,40 @@
+# 0021. Index-line consolidation
+
+Status: accepted (work-wolfpack-uHwtXea, feature F9a; design 08-memory.md section 5).
+
+## Context
+
+Every consolidation call resent the whole topic store as its "existing topics" section (55-75% of the memory pipeline's spend). Design 08
+says the call sends changed topics in full plus one index line per untouched topic, so the den cannot gain duplicates. Nothing recorded
+what had changed since the last run.
+
+Two code paths build that section. The live one is the daemon's `consolidatePool` (`packages/harness/src/memory/consolidation.ts`): session
+mode (`consolidateToSessionTopics`, what `extensions/wolfpack-memory/unified.ts` runs) and the legacy pool-to-den mode (the fallback in
+`packages/harness/src/index.ts`). The third copy, `createOrchestrator` in `packages/memory/src/orchestrator.ts`, has no caller outside
+tests (pi parity); it now uses the shared renderer with every topic in full.
+
+## Decision
+
+- **One renderer.** `renderExistingSection(topics, changed, emptyText)` in `@wolfpack/memory` is the only place the section is built.
+  `changed === null` renders every topic in full, byte-identical to the old prompt.
+- **Marker.** `<den>/memory/consolidate-state.json` is `{at, hashes: {<topic id>: sha256}}`, written atomically only after a consolidation
+  succeeded, from the topic state after the run (our own writes included). The hash covers every parsed field of the topic (frontmatter and
+  body). A topic is *changed* when it is not in the marker or its hash differs.
+- **No marker (first run, unreadable file) means every topic in full**, today's prompt. A failed run writes nothing, so the old marker stays.
+- **Index line:** `- <id> — <title>: <summary>`, sorted by id. A topic without a summary uses its first non-empty body line cut to 160
+  characters, else `(no summary)`. The index block opens with a header saying these topics exist, are unchanged, have their bodies omitted,
+  must not be duplicated, and that a merge into one is re-sent in full.
+- **Index-only merge rule.** If the model's answer writes (update, merge or create with that id, or `mergeTargetId`) a topic that was sent
+  index-only, the call is repeated once with those topics in full and the second answer replaces the first. A write still aimed at an
+  index-only topic after that is dropped and reported through progress; a body the model never saw is never overwritten.
+- **Pure builder.** `buildConsolidationPrompt({wolfDen, sessionTopics?, observations, domainCtx?, forceFull?})` returns
+  `{system, prompt, full, index, tokens}` with no model call and no write, and is what the call uses. The plan route (F9a-5) calls it to
+  count the same tokens (chars / 4, as the pool counts them).
+- Filing, promote and the `work:` refusal are untouched.
+
+## Consequences
+
+- A rerun costs a second call; it only happens when the model merges into an untouched topic.
+- Hashing reads the topic files each run (cheap next to the model call).
+- Legacy mode plans from the den as it is on disk; its reconcile step (absorbed topics archived) runs just before the real call, so a plan
+  may list a topic the call then drops.

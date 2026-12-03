@@ -358,7 +358,7 @@ describe("hubd /healthz pack summary", () => {
     const pair = (hostId: string, label: string) => store.redeem(store.mintPairingCode({ kind: "worker", hostId }).code, label, "worker", hostId).token;
     const box = await join_(pair("sfo", "my-hub"), "sfo", { machine: "my-hub", commands: ["key.set", "wolves.restart", "workerd.restart", "key.remove", "logs.fetch", "update.run"], wolves: [{ name: "beta", domains: [] }, { name: "alpha", domains: [] }, { name: "old", domains: [] }] });
     expect((await fetch(`${hub.url}/v1/registry/wolves/old/retire`, { method: "POST", headers: OP })).status).toBe(200);
-    const lap = await join_(pair("mac", "Lukas MBP"), "mac", { laptop: true, wolves: [{ name: "lappy", domains: [] }] });
+    const lap = await join_(pair("mac", "Alpha MBP"), "mac", { laptop: true, wolves: [{ name: "lappy", domains: [] }] });
     lap.send({ t: "sleep" });
     await lap.until(() => hub.link.presence("mac") === "asleep", "asleep");
     expect((await fetch(`${hub.url}/v1/registry/hosts`, { method: "POST", headers: OP, body: JSON.stringify({ name: "cron" }) })).status).toBe(201);

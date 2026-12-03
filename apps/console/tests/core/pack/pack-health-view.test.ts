@@ -71,7 +71,7 @@ describe("service rows per machine (the inventory panel)", () => {
 	});
 
 	it("shows each wolf once when hub-presence links and inventory entries both name it (Mac: no workerd link), with the inventory version and the link's status", () => {
-		const card = { console: false, hub: null, workerds: [{ link: link("hub-link@mac-howler", "ok", { kind: "hublink", version: null, host: "lukas-macbook-pro" }), wolves: [] }], wolves: [link("wolfd@howler", "degraded", { version: null }), link("wolfd@ranger", "ok", { version: null })] };
+		const card = { console: false, hub: null, workerds: [{ link: link("hub-link@mac-howler", "ok", { kind: "hublink", version: null, host: "alpha-laptop" }), wolves: [] }], wolves: [link("wolfd@howler", "degraded", { version: null }), link("wolfd@ranger", "ok", { version: null })] };
 		const rows = machineServices(card, [
 			inv("workerd", "mac-howler", { version: "0.1.19-main.5" }),
 			inv("wolfd", "howler", { parent: "mac-howler", version: "0.1.19-main.5" }),
@@ -82,8 +82,8 @@ describe("service rows per machine (the inventory panel)", () => {
 	});
 
 	it("folds the console's local workerd probe into the one inventory workerd on its machine (ids differ), one row per wolf", () => {
-		const card = { console: true, hub: null, wolves: [], workerds: [{ link: link("workerd", "ok", { version: "0.1.10-main.5", host: "lukas-macbook-pro" }), wolves: [link("wolfd@howler", "ok", { via: "workerd", version: null }), link("wolfd@ranger", "degraded", { via: "workerd", version: null })] }] };
-		const m = { machine: "lukas-macbook-pro" };
+		const card = { console: true, hub: null, wolves: [], workerds: [{ link: link("workerd", "ok", { version: "0.1.10-main.5", host: "alpha-laptop" }), wolves: [link("wolfd@howler", "ok", { via: "workerd", version: null }), link("wolfd@ranger", "degraded", { via: "workerd", version: null })] }] };
+		const m = { machine: "alpha-laptop" };
 		const rows = machineServices(card, [
 			inv("workerd", "mac-howler", { ...m, version: "0.1.10-main.5", channel: "main" }),
 			inv("wolfd", "howler", { ...m, parent: "mac-howler", version: "0.1.19-main.5" }),

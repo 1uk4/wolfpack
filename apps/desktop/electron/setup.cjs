@@ -86,7 +86,7 @@ function writeAtomic(file, text, mode) {
 	fs.renameSync(tmp, file);
 }
 
-/** "Luka's wolf" -> "lukas-wolf". Empty when nothing usable is left. */
+/** "Alex's wolf" -> "alexs-wolf". Empty when nothing usable is left. */
 function wolfIdFor(displayName) {
 	return String(displayName ?? "")
 		.toLowerCase()

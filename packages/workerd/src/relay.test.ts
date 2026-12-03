@@ -127,8 +127,9 @@ describe("console relay through the hub", () => {
     expect(sent[1]).toMatch(/^b1:[1-5]$/);
   });
 
-  it("client abort cancels the worker's request", async () => {
-    const { r, get } = await rig();
+  it("client abort of the last subscriber cancels the worker's request once the idle grace is over", async () => {
+    // The hub keeps a thread's upstream idleCloseMs after its last subscriber leaves (a reconnect finds its ring); a short grace makes the close prompt here.
+    const { r, get } = await rig({ hubOptions: { threadRelay: { idleCloseMs: 50 } } });
     const ctl = new AbortController();
     const res = await get(`/v1/threads/${encodeURIComponent("alpha/forever")}/stream`, undefined, { signal: ctl.signal });
     const reader = res.body!.getReader();
@@ -139,13 +140,20 @@ describe("console relay through the hub", () => {
     expect(r.workerd.link).toBeDefined();
   });
 
-  it("a link drop mid-stream ends the client's stream; the hub forgets the request", async () => {
+  it("a link drop mid-stream ends the client's stream with an error frame; the hub forgets the request", async () => {
     const { r, get } = await rig();
     const res = await get(`/v1/threads/${encodeURIComponent("alpha/forever")}/stream`);
     const reader = res.body!.getReader();
     await reader.read();
     r.hub.link.closeByHost("box");
-    await expect((async () => { for (;;) { const { done } = await reader.read(); if (done) return "done"; } })()).rejects.toThrow();
+    let text = "";
+    const dec = new TextDecoder();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += dec.decode(value, { stream: true });
+    }
+    expect(text).toContain('"type":"error"');
     await r.eventually(async () => (await openStreams(r)) === 0, "worker aborted its local request");
   });
 

@@ -448,6 +448,24 @@ describe("HttpConsoleClient watchHubEvents", () => {
   });
 });
 
+describe("HttpConsoleClient watch through the hub", () => {
+  it("the hub's closing error frame (link dropped) is a lost connection: watch reconnects from the last cursor instead of failing", async () => {
+    const sse = (frames: string) => new Response(new TextEncoder().encode(frames), { headers: { "Content-Type": "text/event-stream" } });
+    const ev = (id: number, type: string) => `id: b1:${id}\ndata: ${JSON.stringify({ type, id, threadId: "alpha/home", at: "2026-12-01T00:00:00.000Z", actor: { id: "alpha", kind: "wolf" }, turnId: "a", ...(type === "turn-end" ? { reason: "complete" } : {}), ...(type === "text-delta" ? { text: "x" } : {}) })}\n\n`;
+    const cursors: Array<string | null> = [];
+    const f: typeof fetch = async (input, init) => {
+      cursors.push(new Request(input as string, init).headers.get("last-event-id"));
+      if (cursors.length === 1) return sse(ev(1, "text-delta") + 'data: {"type":"error","code":"engine_error","message":"the link to host box dropped"}\n\n');
+      return sse(ev(2, "turn-end"));
+    };
+    const c = new HttpConsoleClient({ baseUrl: "http://hub.invalid", hub: { baseUrl: "http://hub.invalid", token: "t", relay: true }, fetch: f, retryDelayMs: 1 });
+    const got: number[] = [];
+    for await (const e of c.watch("alpha/home")) got.push(e.id);
+    expect(got).toEqual([1, 2]);
+    expect(cursors).toEqual([null, "b1:1"]);
+  });
+});
+
 describe("HttpConsoleClient hub work reads", () => {
   it("goes to the hub's /v1/work routes with the API key; other calls keep using baseUrl", async () => {
     const seen: { url: string; key: string | null }[] = [];

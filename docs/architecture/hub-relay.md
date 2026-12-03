@@ -58,7 +58,7 @@ The defaults are `THREAD_RELAY_DEFAULTS` in `packages/protocol/src/link.ts`. All
 
 ## SDK watch
 
-`HttpConsoleClient.watch(threadId, opts)` works against a machine or the hub (same route, `hub.relay`). The `<boot>:<seq>` id of the last frame is its only resume state: it is sent as `Last-Event-ID` on every reconnect, id-only pings advance it, a snapshot goes to `onSnapshot` and is otherwise just a frame, and the client keeps no numeric id and drops nothing. `opts.cursor` seeds the first request; `opts.from` (a bare seq) is deprecated and only seeds the first `Last-Event-ID`.
+`HttpConsoleClient.watch(threadId, opts)` works against a machine or the hub (same route, `hub.relay`). The hub's closing `error` frame (a link drop after the head) counts as a lost connection: the client reconnects from its cursor. The `<boot>:<seq>` id of the last frame is its only resume state: it is sent as `Last-Event-ID` on every reconnect, id-only pings advance it, a snapshot goes to `onSnapshot` and is otherwise just a frame, and the client keeps no numeric id and drops nothing. `opts.cursor` seeds the first request; `opts.from` (a bare seq) is deprecated and only seeds the first `Last-Event-ID`.
 
 ## Tests
 

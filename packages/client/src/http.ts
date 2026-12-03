@@ -360,6 +360,8 @@ export class HttpConsoleClient implements ConsoleClient {
           } catch {
             throw new ProtocolError("invalid_request", "stream frame is not JSON", false);
           }
+          // The hub's closing frame when the machine's link drops mid-stream (no envelope, no id): a lost connection, so reconnect from the cursor.
+          if ((json as { type?: unknown } | null)?.type === "error" && typeof (json as { code?: unknown }).code === "string") throw new TypeError(`stream error: ${String((json as { message?: unknown }).message ?? "").slice(0, 200)}`);
           const parsed = parseThreadEvent(json);
           if (parsed.kind === "unknown") continue;
           if (parsed.kind === "invalid") throw new ProtocolError("invalid_request", `invalid stream event: ${parsed.error.message}`, false);

@@ -44,7 +44,7 @@ import { KbMarkdown } from "@/components/kb/kb-markdown";
 import { fetchKbEntry, fetchWolves, fetchWorkRecord } from "@/components/kb/kb-client";
 import { EntryBody } from "@/components/kb/entry-reader";
 import { Field, KIND_LABEL, LinkList } from "./graph-card.tsx";
-import { redactCard } from "@/src/core";
+import { activityHrefForGraphId, redactCard } from "@/src/core";
 import { createGraduateClient, type GraduateClient } from "../kb/graduate-client";
 import { GraduateButton } from "../work/graduate-button";
 import { useGraduated } from "../kb/graduation-signal";
@@ -387,8 +387,13 @@ export function GraphPane({
 						))}
 				</div>
 
-				{(card.openHref || card.focusIds) && (
+				{(card.openHref || card.focusIds || activityHrefForGraphId(card.id)) && (
 					<div className="mt-3 flex flex-wrap items-center gap-2">
+						{!privateView && activityHrefForGraphId(card.id) && (
+							<Link href={activityHrefForGraphId(card.id)!} className={BTN} data-testid="pane-history">
+								History
+							</Link>
+						)}
 						{card.openHref && (
 							<Link href={card.openHref} className={BTN} data-testid="pane-open" onClick={(e) => {
 								const v = viewFromHref(card.openHref!);

@@ -1,0 +1,24 @@
+/** The Activity page's URL contract: filters as query params, and a graph node id as ?target=. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { activityHrefForGraphId, graphHrefForTarget, historyQueryFromParams } from "../../../src/core/activity/history-query.ts";
+
+describe("activity history query", () => {
+	it("maps a graph node id to targetKind and targetId, keeping the other filters", () => {
+		const q = historyQueryFromParams(new URLSearchParams("target=work:Ab12&verb=shipped&actor=ranger&workspace=alpha&since=100&until=200&cursor=c1"));
+		assert.deepEqual(q, { targetKind: "work-item", targetId: "Ab12", verb: "shipped", actor: "ranger", workspace: "alpha", since: "100", until: "200", cursor: "c1" });
+	});
+	it("maps machine and workspace ids, and drops an id with no target and blank values", () => {
+		assert.deepEqual(historyQueryFromParams(new URLSearchParams("target=mach:mac-1")), { targetKind: "machine", targetId: "mac-1" });
+		assert.deepEqual(historyQueryFromParams(new URLSearchParams("target=ws:alpha")), { targetKind: "workspace", targetId: "alpha" });
+		assert.deepEqual(historyQueryFromParams(new URLSearchParams("target=den:t1&verb=")), {});
+	});
+	it("builds the History link for a node id, and null where no target maps", () => {
+		assert.equal(activityHrefForGraphId("ent:abc"), "/activity?target=ent%3Aabc");
+		assert.equal(activityHrefForGraphId("den:t1"), null);
+	});
+	it("links a row target back to its graph node, and null where the map has none", () => {
+		assert.equal(graphHrefForTarget({ kind: "work-item", id: "Ab12" }), "/?focus=work%3AAb12");
+		assert.equal(graphHrefForTarget({ kind: "kb-section", id: "s1" }), null);
+	});
+});

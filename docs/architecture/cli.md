@@ -8,7 +8,7 @@ The CLI is a thin client of the `/v1` API through the SDK ([sdk.md](sdk.md)). So
 
 By group (verbs in cli-commands.md):
 
-- `pack` (init, show, edit, apply), `wolf` (add, ls, status, restart, retire, models, set, prompt), `machine` (add, ls, rm, key-ack, logs, status, rotate), `workspace` (ls, show, set, doctor), `usage`: SDK calls.
+- `pack` (init, show, edit, apply), `wolf` (add, ls, status, restart, retire, models, set, prompt), `machine` (add, ls, rm, key-ack, logs, status, rotate), `workspace` (ls, show, set, doctor), `usage`, `graph` (`getGraph`; `--scope` is an alias of `--workspace`, the route has only `workspace`), `activity` (`getActivityHistory`, paged by cursor up to `--limit`; `--since`/`--until` take ISO or ages like `1h`, `2d`): SDK calls. `graph --watch` and `activity --follow` read `watchHubEvents`, which today yields only the legacy hub events: they refetch on `work.changed`, `kb.changed` and `resync` (and on `graph.changed` / `activity.recorded` once the SDK passes them through).
 - `update` (apply, rollback, status): machine updates through the machine channel, no SSH.
 - `login`, `whoami`, `profile` (ls, use, rm): profiles and tokens.
 - `hub` (serve, service, export, import, work-orphans, work-import, kb-backfill, kb-retire, rebuild) and `device` (pair, ls, revoke, owner): the folded `hubd` binary (decision 0003).

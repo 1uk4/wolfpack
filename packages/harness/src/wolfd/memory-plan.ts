@@ -117,7 +117,7 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
       },
       cost,
       topics: { items: page, next },
-      attemptsMax: 1,
+      attemptsMax: 2, // callWithMergeSafety can make a second call (ADR 0022)
     },
     extract: null,
   };

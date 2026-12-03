@@ -55,16 +55,18 @@ const treeOf = (dir: string): Record<string, string> => {
   return out;
 };
 /** Runs a real consolidation with an engine that records the system and user prompt it was sent. */
-async function realCall(den: string): Promise<{ sent: number }> {
+async function realCall(den: string, poolTarget?: number): Promise<{ sent: number; calls: number }> {
   let sent = 0;
+  let calls = 0;
   const engine = {
     call: async (_s: string, schema: { parse: (v: unknown) => unknown }, o: { system: string; prompt: string }) => {
+      calls++;
       sent += Math.ceil(o.system.length / 4) + Math.ceil(o.prompt.length / 4);
       return schema.parse({ actions: [] });
     },
   } as unknown as Engine;
-  await consolidatePool({ wolfDen: den, wolfName: "w", engine, skipClaims: true, workLog: "fold", sessionTopics: durableSessionTopics(den) });
-  return { sent };
+  await consolidatePool({ wolfDen: den, wolfName: "w", engine, skipClaims: true, workLog: "fold", sessionTopics: durableSessionTopics(den), ...(poolTarget !== undefined ? { poolTarget } : {}) });
+  return { sent, calls };
 }
 
 describe("memory plan route", () => {
@@ -85,10 +87,25 @@ describe("memory plan route", () => {
     expect(p.consolidate.cost.state).toBe("ok");
     expect(p.consolidate.cost.usd).toBeGreaterThan(0);
     expect(p.extract).toBeNull();
-    expect(p.consolidate.attemptsMax).toBe(1);
+    expect(p.consolidate.attemptsMax).toBe(2); // the index-only merge rerun can make a second call
 
     const { sent } = await realCall(den);
-    expect(p.consolidate.input.tokens).toBe(sent);
+    expect(sent).toBe(2024);
+    expect(p.consolidate.input.tokens).toBe(2024);
+  });
+
+  it("sizes a threshold run with tagged observations in the pool like the real call: only the overflow above the pool target, never the tagged ones", async () => {
+    const { den, plan } = await boot({ yaml: "name: w\nmemory:\n  consolidation:\n    threshold: 500\n    poolTarget: 400\n" });
+    const dir = join(den, ".memory", "pool");
+    mkdirSync(dir, { recursive: true });
+    const lines = Array.from({ length: 14 }, (_, i) => JSON.stringify({ timestamp: `2026-10-20T10:${String(i).padStart(2, "0")}:00Z`, content: `observation ${i} `.repeat(60), ...(i % 4 === 0 ? { work: "work-w-abc1234" } : {}) }));
+    writeFileSync(join(dir, "observations.jsonl"), lines.join("\n") + "\n");
+    const p = await plan();
+    expect(p.consolidate.trigger.state).toBe("due");
+    const { sent, calls } = await realCall(den, 400);
+    expect(calls).toBe(1);
+    expect(sent).toBe(2658);
+    expect(p.consolidate.input.tokens).toBe(2658);
   });
 
   it("changes nothing: the den is byte-identical after a plan", async () => {

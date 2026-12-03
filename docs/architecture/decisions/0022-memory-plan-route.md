@@ -36,7 +36,7 @@ lines and the trigger state, before anything runs. It must call no model, change
 - **Offline.** The route is served by the wolf's machine; the hub does not cache a plan, so a machine that is down answers
   `machine_offline` (the `machineErrs` set on the v1 route).
 - **Async consolidate job.** The coming consolidate job (202 `{jobId}`, `consolidating`/`lastConsolidate` status, `timeoutMs`, one automatic
-  retry) fits without a change of shape: `running` comes from the serializer flag, and `attemptsMax` is 1 today, 2 once the retry lands.
+  retry) fits without a change of shape: `running` comes from the serializer flag, and `attemptsMax` is 2: the index-only merge rerun (ADR 0021) can make a second call. `input.tokens` and `cost` size the first call only, so the worst case is up to twice that.
 
 ## Consequences
 

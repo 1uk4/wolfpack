@@ -1,9 +1,10 @@
 "use client";
 import { Menu } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { NavEntry, SystemManifest } from "../manifest";
 import { EmptyPage } from "../ui/empty-page";
+import { nextMoreOpen, type MoreEvent } from "./more-sheet";
 import { applyOldLocation, useRoute } from "./route-seam";
 
 interface NavItem extends NavEntry {
@@ -43,6 +44,28 @@ export function Shell({ systems }: { systems: readonly SystemManifest[] }): Reac
 		applyOldLocation();
 	}, []);
 	const [more, setMore] = useState(false);
+	const send = useCallback((e: MoreEvent) => setMore((o) => nextMoreOpen(o, e)), []);
+	const sheet = useRef<HTMLDivElement>(null);
+	const moreButton = useRef<HTMLButtonElement>(null);
+	const wasOpen = useRef(false);
+	useEffect(() => {
+		if (more) sheet.current?.focus();
+		else if (wasOpen.current) moreButton.current?.focus();
+		wasOpen.current = more;
+	}, [more]);
+	useEffect(() => {
+		if (!more) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape") send("escape");
+		};
+		const onHash = () => send("navigate");
+		window.addEventListener("keydown", onKey);
+		window.addEventListener("hashchange", onHash);
+		return () => {
+			window.removeEventListener("keydown", onKey);
+			window.removeEventListener("hashchange", onHash);
+		};
+	}, [more, send]);
 	const items = navItems(systems);
 	const bar = items.filter((i) => i.phone === "bar");
 	const rest = items.filter((i) => i.phone !== "bar");
@@ -57,27 +80,38 @@ export function Shell({ systems }: { systems: readonly SystemManifest[] }): Reac
 					</a>
 				))}
 			</nav>
-			<main className="flex-1 pb-16 md:pb-0">
+			<main className="flex-1 md:pb-0!" style={{ paddingBottom: "calc(4rem + var(--safe-bottom))" }}>
 				<Page systems={systems} />
 			</main>
 			{more && (
-				<div role="dialog" aria-label="More" className="fixed inset-x-0 bottom-14 flex flex-col gap-1 border-t border-neutral-500/20 bg-white p-2 md:hidden dark:bg-neutral-900">
-					{rest.map((i) => (
-						<a key={i.href} href={i.href} aria-current={current(i)} className={link} onClick={() => setMore(false)}>
-							<i.icon className="size-4" />
-							{i.label}
-						</a>
-					))}
-				</div>
+				<>
+					<div aria-hidden="true" className="fixed inset-0 z-10 md:hidden" onClick={() => send("outside")} />
+					<div
+						ref={sheet}
+						role="dialog"
+						aria-modal="true"
+						aria-label="More"
+						tabIndex={-1}
+						style={{ bottom: "calc(3.5rem + var(--safe-bottom))", paddingLeft: "max(0.5rem, var(--safe-left))", paddingRight: "max(0.5rem, var(--safe-right))" }}
+						className="fixed inset-x-0 z-20 flex flex-col gap-1 border-t border-neutral-500/20 bg-white py-2 outline-none md:hidden dark:bg-neutral-900"
+					>
+						{rest.map((i) => (
+							<a key={i.href} href={i.href} aria-current={current(i)} className={link} onClick={() => send("choose")}>
+								<i.icon className="size-4" />
+								{i.label}
+							</a>
+						))}
+					</div>
+				</>
 			)}
-			<nav aria-label="Phone" className="fixed inset-x-0 bottom-0 flex h-14 items-stretch justify-around border-t border-neutral-500/20 bg-white md:hidden dark:bg-neutral-900">
+			<nav aria-label="Phone" style={{ height: "calc(3.5rem + var(--safe-bottom))", paddingBottom: "var(--safe-bottom)", paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)" }} className="fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-neutral-500/20 bg-white md:hidden dark:bg-neutral-900">
 				{bar.map((i) => (
 					<a key={i.href} href={i.href} aria-current={current(i)} className={barLink}>
 						<i.icon className="size-5" />
 						{i.label}
 					</a>
 				))}
-				<button type="button" aria-label="More" aria-expanded={more} onClick={() => setMore((v) => !v)} className={barLink}>
+				<button ref={moreButton} type="button" aria-label="More" aria-expanded={more} onClick={() => send("toggle")} className={barLink}>
 					<Menu className="size-5" />
 					More
 				</button>

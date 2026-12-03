@@ -4,6 +4,10 @@
 /* Light and dark follow the device; the shell has no theme switch yet. */
 :root {
 	color-scheme: light dark;
+	--safe-top: env(safe-area-inset-top);
+	--safe-right: env(safe-area-inset-right);
+	--safe-bottom: env(safe-area-inset-bottom);
+	--safe-left: env(safe-area-inset-left);
 }
 @custom-variant dark (@media (prefers-color-scheme: dark));
 html,

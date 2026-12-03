@@ -67,6 +67,7 @@ import {
   buildEntryVectors,
 } from "./librarian/index.js";
 import { retireEntries } from "./librarian/retire.js";
+import { HubCallError, hubPost, resolveHubCreds } from "./hub-client.js";
 import { listVersions, readVersion } from "./librarian/versions.js";
 import { EntryId } from "./schema/knowledge.js";
 import { ledgeredByDomain, driftOf } from "./librarian/drift.js";
@@ -76,8 +77,19 @@ import { restoreAndRender, badJournalNote, recoveryPausedNote } from "./libraria
 import { unpark, listParked } from "./librarian/park.js";
 import { acquireKbLock, kbLockFile, pidAlive, releaseOwnedLock } from "./librarian/lock.js";
 import { countPending } from "./librarian/intake.js";
-import { assertNoLiveHub } from "./librarian/curator-lease.js";
+import { assertNoLiveHub, hubOwnership } from "./store/index.js";
 import { readCurrent, oldestInbox, formatAge } from "./librarian/progress.js";
+
+/**
+ * A hub owns this store (live kb-writer.lock or fresh curator lease): a direct write would bypass its writer queue. Refuse, write
+ * nothing, and name what to use instead. Stores no hub owns (legacy VPS librarian, Mac launchd sweep) pass through untouched.
+ */
+function refuseIfHubOwned(roots: KbRoots, verb: string, use: string): void {
+  const o = hubOwnership(roots);
+  if (!o.owned) return;
+  console.error(`${verb}: a running hubd owns this KB (${o.by}); a direct write would bypass its writer queue. ${use}. Nothing written.`);
+  process.exit(1);
+}
 
 /** Roots of this run, so the signal handler can drop the lock it holds. */
 let activeRoots: KbRoots | null = null;
@@ -145,6 +157,7 @@ async function tg(text: string): Promise<void> {
 
 async function cmdSweep(opts: { drain: boolean } = { drain: false }): Promise<void> {
   const roots = resolveRoots();
+  refuseIfHubOwned(roots, "sweep", "The hub curator sweeps this KB; no standalone sweep is needed");
   // One engine for every tick of this run, so usage adds up.
   let engine: Engine | undefined;
   const createEngine = () => (engine ??= makeEngine());
@@ -357,6 +370,25 @@ async function cmdStatus(): Promise<void> {
     console.log(`\n  ✓ files and ledger agree across all domains.`);
 }
 
+/** Print a hub refusal plainly and exit 1 (nothing was written by this process). */
+function hubFail(verb: string, e: unknown): never {
+  console.error(`${verb}: ${e instanceof Error ? e.message : e}. Nothing written here.`);
+  process.exit(1);
+}
+
+/** retire on a hub-owned store: the hub's owner route applies it as one atomic batch with actor and reason. */
+async function retireThroughHub(ids: string[], reason: string | undefined, force: boolean): Promise<void> {
+  try {
+    const creds = resolveHubCreds();
+    const body = { ids, reason: reason ?? "kb retire (cli)", ...(force ? { force: true } : {}) };
+    const pv = await hubPost<{ entries: Array<{ id: string; hash?: string }> }>(creds, "/v1/kb/entries/retire", body);
+    const out = await hubPost<{ entries: Array<{ id: string; restoreFrom?: string }> }>(creds, "/v1/kb/entries/retire", { ...body, confirm: true, expect: Object.fromEntries(pv.entries.map((e) => [e.id, e.hash])) });
+    for (const e of out.entries) console.log(`retired ${e.id} through the hub (restore from ${e.restoreFrom ?? "retired/"})`);
+  } catch (e) {
+    hubFail("retire", e instanceof HubCallError ? e : e);
+  }
+}
+
 /**
  * `reindex` — re-render the read-only projections (per-domain `_registry.md` and
  * `INDEX.md`) from the current ledger, without running a sweep or any LLM. Pure
@@ -365,6 +397,7 @@ async function cmdStatus(): Promise<void> {
  */
 async function cmdReindex(): Promise<void> {
   const roots = resolveRoots();
+  refuseIfHubOwned(roots, "reindex", "The hub re-renders the registry, INDEX and digest after each of its own writes; reindex has no hub route yet");
   const reg = foldRegistry(readLedger(roots));
   const regDomains = renderRegistry(roots, reg);
   const domainsRoot = join(roots.kbBase, "domains");
@@ -407,6 +440,7 @@ async function cmdReorg(): Promise<void> {
   const domainFilter = argv.find((a) => !a.startsWith("--") && a !== "reorg") ?? null;
   const dryRun = argv.includes("--dry-run");
   const resummarizeAll = argv.includes("--resummarize-all");
+  if (!dryRun) refuseIfHubOwned(roots, "reorg", "The hub curator reorganises this KB; use it instead");
 
   // A real reorg rewrites sections and the ledger: it must not overlap a sweep.
   const release = dryRun ? () => {} : acquireKbLock(roots);
@@ -549,6 +583,7 @@ async function cmdRetire(): Promise<void> {
     console.error("usage: retire <entryId...> [--reason=<text>] [--dry-run] [--force]");
     process.exit(1);
   }
+  if (!dryRun && hubOwnership(roots).owned) return retireThroughHub(ids, reason, force);
   const release = dryRun ? () => {} : acquireKbLock(roots);
   if (!release) {
     console.error("a sweep is running (sweep.lock held); retry when it finishes");

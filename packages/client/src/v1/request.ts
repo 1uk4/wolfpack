@@ -1,4 +1,4 @@
-import { findV1Route, type V1Route } from "@wolfpack/protocol";
+import { findV1Route, type KbSearchBody, type KbSearchHit, type V1Route } from "@wolfpack/protocol";
 import { buildHeaders, resolveClientId } from "../headers.js";
 import { V1ClientError, errorFromBody } from "./errors.js";
 import { fixList, normaliseError, resolve, type LegacyArgs, type LegacyCall, type Outcome } from "./transition.js";
@@ -15,6 +15,8 @@ export interface V1ClientOptions {
   requestTimeoutMs?: number;
   /** First wait (ms) before a stream reconnects; doubles per failed attempt up to 10 s. Default 500. */
   streamRetryBaseMs?: number;
+  /** The offline fallback for `kb.nearest`: the mirror's lexical search (`mirrorSearch` of @wolfpack/kb/client). The SDK does not depend on the KB package. */
+  mirror?: (req: KbSearchBody) => KbSearchHit[];
 }
 
 /**

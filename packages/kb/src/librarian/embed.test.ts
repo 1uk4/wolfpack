@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createEmbedder, currentEntryHashes, embedInput, entrySummary, resolveEmbedConfig, EMBED_INPUT_VERSION } from "./embed.js";
+import { buildEntryVectors, createEmbedder, currentEntryHashes, embedInput, entrySummary, resolveEmbedConfig, EMBED_INPUT_VERSION } from "./embed.js";
 import { InfraError } from "./backoff.js";
 import { contentHash, vectorsDir, type KbRoots } from "../shared/index.js";
 
@@ -24,6 +24,20 @@ describe("vector cache", () => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     rmSync(base, { recursive: true, force: true });
+  });
+
+  it("a cache-only vector build returns cached entries and skips the rest without calling the model", async () => {
+    const dir = join(roots.kbBase, "domains", "d", "entries");
+    mkdirSync(dir, { recursive: true });
+    for (const id of ["e1", "e2"]) writeFileSync(join(dir, id + ".md"), "---\nid: " + id + "\ndomain: d\ntitle: T " + id + "\n---\nbody " + id + "\n");
+    const e = createEmbedder(roots);
+    const model = resolveEmbedConfig().model;
+    await buildEntryVectors(roots, new Map(), e, model); // embeds both (one fetch each)
+    writeFileSync(join(dir, "e2.md"), "---\nid: e2\ndomain: d\ntitle: Other title\n---\nbody e2\n"); // no cached vector for this text now
+    fetchMock.mockClear();
+    const got = await buildEntryVectors(roots, new Map(), e, model, undefined, true);
+    expect(got.map((v) => v.entryId)).toEqual(["e1"]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("compact keeps only the listed hashes, rewrites the file atomically, and prunes memory", async () => {

@@ -24,7 +24,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readF
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
-import { KB_COMMIT_BODY_LIMIT, KB_SYNC_PATH, type KbChangesResponse, type KbCommitResponse, type KbManifestDiffResponse, type KbManifestResponse, type KbSyncFile } from "@wolfpack/protocol";
+import { KB_COMMIT_BODY_LIMIT, KB_DEN_DOMAIN, KB_SYNC_PATH, type KbChangesResponse, type KbCommitResponse, type KbManifestDiffResponse, type KbManifestResponse, type KbSyncFile } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 import { fsyncDir, writeDurable } from "./kb-commits.js";
 
@@ -45,6 +45,8 @@ interface Row {
   path: string;
   op: "create" | "update" | "delete";
   contentHash: string | null;
+  /** First revision of the batch this row was recorded with (one `apply`). Absent on older rows: such a row is its own commit. */
+  c?: number;
 }
 /** ns-resolution stat (bigint) incl. ctime: a same-size rewrite with a restored mtime still moves ctime. */
 type Stat = { mtimeNs: bigint; ctimeNs: bigint; size: bigint; ino: bigint };
@@ -120,12 +122,12 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     };
     for (const e of list(base)) {
       if (e.isFile() && ok(e.name, e.name)) out.push(e.name);
-      else if (e.isDirectory() && (e.name === "entries" || e.name === "versions")) {
+      else if (e.isDirectory() && (e.name === "entries" || e.name === "retired" || e.name === "versions")) {
         const d1 = join(base, e.name);
         if (!isRealDir(d1)) continue;
         for (const f of list(d1)) {
-          if (e.name === "entries") {
-            if (f.isFile() && ok(`entries/${f.name}`, f.name)) out.push(`entries/${f.name}`);
+          if (e.name === "entries" || e.name === "retired") {
+            if (f.isFile() && ok(`${e.name}/${f.name}`, f.name)) out.push(`${e.name}/${f.name}`);
           } else if (f.isDirectory() && !f.name.startsWith(".")) {
             const d2 = join(d1, f.name);
             if (!isRealDir(d2)) continue;
@@ -300,12 +302,13 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     const s = dom(d);
     const rows: Row[] = [];
     const ts = now();
+    const first = s.rev + 1;
     for (const c of changes) {
       const have = s.files.get(c.path);
       if (c.hash === null ? have === undefined : have === c.hash) continue; // not a change
       const op = c.hash === null ? "delete" : have === undefined ? "create" : "update";
       s.rev++;
-      rows.push({ rev: s.rev, ts, path: c.path, op, contentHash: c.hash });
+      rows.push({ rev: s.rev, ts, path: c.path, op, contentHash: c.hash, c: first });
       if (c.hash === null) {
         s.files.delete(c.path);
         s.stat.delete(c.path);
@@ -338,7 +341,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     const by = new Map<string, { path: string; hash: string | null }[]>();
     const stats = new Map<string, Map<string, Stat>>();
     for (const f of out.files) {
-      if (!DOMAIN.test(f.domain) || !KB_SYNC_PATH.test(f.path)) continue;
+      if (f.domain === KB_DEN_DOMAIN || !DOMAIN.test(f.domain) || !KB_SYNC_PATH.test(f.path)) continue; // `_den` files are den-local: never a revision
       let hash: string | null = null;
       if (f.op !== "delete") {
         // Hash and stat come from ONE read of the file as it is now (not the committed hash): if the librarian overwrote it since the commit,
@@ -565,6 +568,18 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     scan({ settle: false, prune: true, log: true });
   }
 
-  return { head, record, scan, prune, changesSince, manifest, diff, start, stop, init };
+  /** The recorded batches of a domain, oldest first (rows that share `c` are one batch). */
+  function commits(d: string): { c: number; ts: number; rows: Row[] }[] {
+    const out: { c: number; ts: number; rows: Row[] }[] = [];
+    for (const r of need(d).rows) {
+      const c = r.c ?? r.rev;
+      const last = out[out.length - 1];
+      if (last && last.c === c) last.rows.push(r);
+      else out.push({ c, ts: r.ts, rows: [r] });
+    }
+    return out;
+  }
+
+  return { head, commits, record, scan, prune, changesSince, manifest, diff, start, stop, init };
 }
 export type KbRevisions = ReturnType<typeof createKbRevisions>;

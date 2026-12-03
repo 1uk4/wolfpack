@@ -43,12 +43,12 @@ describe("GET /v1/kb/activity", () => {
   it("an empty hub answers the empty shape (no relay: no wolf needed)", async () => {
     const { get } = await setup();
     const body = await parse(await get("/v1/kb/activity"));
-    expect(body.source).toEqual({ lane: "hub", hasDecisions: false, curator: "off" });
+    expect(body.source).toEqual({ lane: "hub", hasDecisions: false, curator: "on" }); // default on (F8)
     expect(body.incoming).toEqual({ total: 0, wolves: [], bad: [] });
     expect(body.domains).toEqual([]);
     expect(body.decisions).toMatchObject({ items: [], total: 0 });
     expect(body.changes.domains).toEqual([]);
-    expect(body.sweep).toBeUndefined();
+    expect(body.sweep).toEqual({ running: false }); // curator on by default (F8), nothing has run
   });
 
   it("summarises every domain, tags decisions with a domain, lists bad contributions", async () => {

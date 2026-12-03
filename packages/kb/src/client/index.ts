@@ -69,3 +69,4 @@ export {
   WorkId as WorkIdSchema,
   WolfId as WolfIdSchema,
 } from "../schema/work.js";
+export { kbSearch, mirrorSearch, type KbHubTarget, type KbSearchRequest } from "./search.js";

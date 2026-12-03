@@ -3,7 +3,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pruneEmptySections } from "./retire.js";
-import { readSections } from "./sections.js";
+import { readSections } from "../store/index.js";
 import { buildFlatKb } from "./flat-fixture.js";
 import { entriesDir, type KbRoots } from "../shared/index.js";
 

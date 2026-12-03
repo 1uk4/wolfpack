@@ -6,12 +6,12 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { EMBED } from "@wolfpack/engine";
 import { runSweepTick } from "./tick.js";
-import { appendLedger } from "./ledger.js";
+import { appendLedger } from "../store/index.js";
 import { defaultSweepWriter } from "./sweep-writer.js";
 import { noteInfraFailure, noteSweepSuccess, readBackoff } from "./backoff.js";
 import { ev, vectorsDir, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
-import { readSections, writeSections, sectionsFile, readSectionIndex } from "./sections.js";
+import { readSections, writeSections, sectionsFile, readSectionIndex } from "../store/index.js";
 
 const reorgCalls = vi.hoisted(() => [] as Array<{ domains?: string[]; embedder?: unknown }>);
 vi.mock("./reorg.js", () => ({
@@ -150,6 +150,21 @@ describe("runSweepTick", () => {
     expect(getEmbedder).not.toHaveBeenCalled();
   });
 
+  it("a host-opted idle tick reports overlap for one domain only; a wolf-side idle tick writes no report", async () => {
+    for (const d of ["wp", "wq"]) {
+      mkdirSync(join(roots.kbBase, "domains", d, "entries"), { recursive: true });
+      for (let i = 0; i < 3; i++) writeFileSync(join(roots.kbBase, "domains", d, "entries", `${d}${i}.md`), `---\nid: ${d}${i}\ndomain: ${d}\ntitle: ${d}${i}\n---\nbody\n`);
+    }
+    const sec = (id: string, domain: string) => ({ id, domain, parent: null, depth: 0, label: id, title: id, centroid: [], memberCount: 3, childIds: [], entryIds: [0, 1, 2].map((i) => `${domain}${i}`), summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 3, created: "2026-10-01", updated: "2026-10-01" }) as unknown as Section;
+    writeSections(roots, [sec("sec-wp-aaaaaa", "wp"), sec("sec-wq-bbbbbb", "wq")]);
+    const getEmbedder = () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as never;
+    const report = join(roots.denLocal, "sections", "_overlap-report.json");
+    await runSweepTick({ roots, createEngine, getEmbedder, notify: () => {}, budgetMs: 1000 });
+    expect(existsSync(report)).toBe(false);
+    await runSweepTick({ roots, idleBacklog: true, createEngine, getEmbedder, notify: () => {}, budgetMs: 1000 });
+    expect(Object.keys(JSON.parse(readFileSync(report, "utf-8")).domains)).toEqual(["wp"]);
+  });
+
   /** Four idle backlog ticks on the oversized KB whose writer throws `err` when the new tree is written; the backoff is cleared between ticks so each one really runs. */
   const failingIdleTicks = async (err: Error) => {
     const { splitEngine, getEmbedder } = oversizedKb();
@@ -254,6 +269,24 @@ describe("runSweepTick", () => {
     expect(reorgCalls[0].domains).toEqual(["wp"]);
     expect(reorgCalls[0].embedder).toBeDefined();
     expect(t.reorg).toBeDefined();
+  });
+
+  it("a working tick runs the overlap step after the item: the swept domain lands in the den-local report", async () => {
+    drop("only");
+    const t = await tick();
+    expect(t.outcome).toBe("ran");
+    const report = join(roots.denLocal, "sections", "_overlap-report.json");
+    expect(Object.keys(JSON.parse(readFileSync(report, "utf-8")).domains)).toEqual(["wp"]);
+  });
+
+  it("an overlap step that fails leaves the tick outcome unchanged and only logs", async () => {
+    drop("only");
+    mkdirSync(join(roots.denLocal, "sections", "_overlap-report.json"), { recursive: true }); // the report path is a directory: the write fails
+    const lines: string[] = [];
+    const t = await runSweepTick({ roots, createEngine, notify: (m) => void lines.push(m), alert: () => {}, budgetMs: 1000 });
+    expect(t.outcome).toBe("ran");
+    expect(t.sweep).toMatchObject({ processed: 1, created: 1 });
+    expect(lines.some((l) => l.startsWith("overlap:"))).toBe(true);
   });
 
   it("logs exactly one timings line per working tick", async () => {

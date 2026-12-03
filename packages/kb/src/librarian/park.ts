@@ -1,3 +1,4 @@
+// boundary-allow: paths: <opsRoot>/inbox/<wolf>/ to <opsRoot>/parked/<wolf>/ (lane moves, receipts); never <kbBase>/domains.
 /**
  * park — keep one bad contribution from blocking the sweep.
  *
@@ -10,7 +11,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { type KbRoots, type ParsedContribution, inboxDir, parkedDir } from "../shared/index.js";
-import { atomicWrite } from "@wolfpack/engine";
+import { writeStateAtomic } from "./curator-state.js";
 import { writeReceipt } from "./commit.js";
 
 /** Thrown when a contribution runs past its time budget. */
@@ -72,8 +73,7 @@ function readAttempts(roots: KbRoots): Attempts {
 }
 
 function writeAttempts(roots: KbRoots, a: Attempts): void {
-  mkdirSync(dirname(attemptsFile(roots)), { recursive: true });
-  atomicWrite(attemptsFile(roots), JSON.stringify(a, null, 2));
+  writeStateAtomic(attemptsFile(roots), JSON.stringify(a, null, 2));
 }
 
 /** Record a failed attempt; returns the attempt count so far. */
@@ -112,7 +112,7 @@ export function park(roots: KbRoots, c: ParsedContribution, reason: string): voi
     mkdirSync(dir, { recursive: true });
     renameSync(c.filePath, join(dir, basename(c.filePath)));
   }
-  writeReceipt(roots, c.from, c, "parked", `${reason}. Re-run with: wolfpack-kb unpark ${c.from}/${basename(c.filePath)}`);
+  writeReceipt(roots, c.from, c, "parked", `${reason}. Re-run with: wolfpack-kb unpark ${c.from}/${basename(c.filePath)}`, undefined, reason);
   clearAttempts(roots, c.contentHash);
 }
 

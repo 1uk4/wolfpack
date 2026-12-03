@@ -48,6 +48,8 @@ const DATA = {
   // kb
   "kb.committed": z.object({ domain: Id, commit: Id }).strict(),
   "kb.curated": z.object({ domain: Id }).strict(),
+  // An owner management action on one entry (09 §11): the same facts as the ledger's `entry_managed` line. `reason` stays in the ledger and the commit list.
+  "kb.entry-managed": z.object({ domain: Id, entryId: Id, action: z.enum(["retire", "move", "delete", "restore"]), actor: Id, revision: Id.optional() }).strict(),
   // update
   "update.state-changed": z.object({ state: Id }).strict(),
   // usage

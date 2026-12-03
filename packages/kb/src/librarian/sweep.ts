@@ -13,25 +13,22 @@
  * reachability. See docs/kb-implementation.md §Phase 5.
  */
 import { patchSourceProperties, sourceDiffers, withSourceProperties } from "./source-props.js";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { atomicWrite } from "@wolfpack/engine";
-import { basename, dirname, join } from "node:path";
+import { listDomainDirs, listEntryIds } from "../store/index.js";
+import { dirname, join } from "node:path";
 import { parseFrontmatter, SWEEP } from "@wolfpack/engine";
 import { type KbEvent, type ParsedContribution, ev, now, contentHash } from "../shared/index.js";
-import { writeIntent, clearIntent, replayIntent, intentDigest, intentWrittenCount } from "./intent.js";
+import { writeIntent, clearIntent, replayIntent, intentDigest, intentWrittenCount } from "../store/index.js";
 import { renderEntry } from "./commit.js";
-import { readLedger, readLedgerAsync, appendLedger, seenHashes, foldRegistry } from "./ledger.js";
-import { drainInbox, countPending, DEFAULT_LANE } from "./intake.js";
+import { readLedger, readLedgerAsync, seenHashes, foldRegistry } from "../store/index.js";
+import { drainInbox, countPending, DEFAULT_LANE, requeueOverflow } from "./intake.js";
 import { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 import { createEmbedder, embedInput, entrySummary, cosine, type Embedder } from "./embed.js";
-import { renderRegistry } from "./registry.js";
-import { anchorIndex, anchorOf, groupOf, oldHubFor } from "./anchors.js";
-import { syncDelivered } from "./groups.js";
+import { anchorIndex, anchorOf, oldHubFor } from "../store/index.js";
 import { type EntryVector } from "./route.js";
 import { placeEntry } from "./section-tree.js";
 import { computeCentroid, type EntryWithVector as EWV } from "./hierarchy.js";
 import { createOracles } from "./oracles.js";
-import { survivorOf } from "./alias.js";
+import { survivorOf } from "../store/index.js";
 import { lookupAlias, applyAliasRoute, aliasClaim, claimHashes } from "./sweep-alias.js";
 import { maxMergeTargetCharsFor, mergeSizeLimit, exemptFromSizeGuard, notifyKeptOversize, shouldRoutePlacement } from "./sweep-size.js";
 import { replaceMisfits, type SplitDueHook } from "./sweep-replace.js";
@@ -39,26 +36,18 @@ import { settleBacklog } from "./sweep-backlog.js";
 import type { TreeRules } from "./tree-rules.js";
 import { engineNamer, type Namer } from "./rebuild.js";
 import { enginePartitioner, fileSplitCache, type Partitioner, type SplitCache } from "./llm-split.js";
-import { splitOneSection } from "./sweep-split.js";
 import { placeUnplaced } from "./sweep-unplaced.js";
 import { stripSectionLines } from "./sweep-strip.js";
 import { ancestorRepairEnabled, repairAncestorsAfterSweep } from "./sweep-ancestors.js";
 import { produceEntry, produceVerbatim, type ProduceEntryInput } from "./produce.js";
 import { type VerbatimResult } from "./produce-verbatim.js";
-import { historyChildIdOf, withDetail, writeHistoryChild } from "./history-child.js";
+import { historyChildIdOf, withDetail, writeHistoryChild } from "../store/index.js";
 import { supersededIds } from "./preserve.js";
-import { withKbLock, KbLockBusy } from "./lock.js";
+import { withKbLock, KbLockBusy } from "../store/index.js";
 import { tryRecoverAndRender, badJournalNote } from "./rebuild-recover.js";
-import {
-  commitEntry,
-  readEntryMarkdown,
-  writeReceipt,
-  markProcessed,
-  gitCommit,
-  quarantine,
-} from "./commit.js";
-import { renderDomainIndex, renderDomainDigest, readDeclaredDomains, describeGateSource, isDeclared } from "./domains.js";
-import { readSections, writeSections, ensureEntryIds, applyPlacedEvents, reconcileEntryIds, sectionIndexOf, membershipOf } from "./sections.js";
+import { readEntryMarkdown } from "./commit.js";
+import { readDeclaredDomains, describeGateSource, isDeclared } from "./domains.js";
+import { readSections, ensureEntryIds, applyPlacedEvents, reconcileEntryIds, sectionIndexOf, membershipOf } from "../store/index.js";
 import { isGenericSectionLabel, hasGenericSplitSuffix } from "./section-labels.js";
 import { withBudget, BudgetExceeded, recordFailure, recordOverrun, clearAttempts, park } from "./park.js";
 import { classifyError, shouldParkNow, backoffRemainingMs, noteInfraFailure, noteSweepSuccess, type Alert } from "./backoff.js";
@@ -66,7 +55,6 @@ import { writeCurrent, clearCurrent } from "./progress.js";
 import { queueWorkLink, workIdOfTopic } from "./work-links.js";
 import {
   DomainId,
-  EntryId,
   SectionId,
   Slug,
   IsoDate,
@@ -84,14 +72,28 @@ function domainSectionsByFit(sections: Section[], domain: string, vec: number[])
     .filter((s) => s.domain === domain && Array.isArray(s.centroid) && s.centroid.length === vec.length)
     .sort((a, b) => cosine(vec, b.centroid as number[]) - cosine(vec, a.centroid as number[]));
 }
-import { entriesDir, type KbRoots, type DecisionSummary, type DecisionRouting } from "../shared/index.js";
+import { type KbRoots, type DecisionSummary, type DecisionRouting } from "../shared/index.js";
+export { requeueOverflow };
 
 /** Structured sweep progress for hosts that surface it (wolfd's event stream). Metadata only. */
 export type SweepEvent =
   | { type: "started"; pending: number }
   | { type: "item"; from: string; denTopicId: string; outcome: "create" | "merge" | "reject" | "parked"; entryId?: string; decision?: DecisionSummary };
 
+/** The merge tuning a host may override per tick (the hub's KB settings); each absent value falls back to SWEEP. */
+export interface SweepTuning {
+  mergeLow: number;
+  mergeHigh: number;
+  mergeMargin: number;
+  nearMissScore: number;
+  mergeCandidates: number;
+  /** Merge-target size limit in chars (default: the sweep's own guard, 2x BODY_CAP or KB_MAX_MERGE_TARGET_CHARS). */
+  mergeSizeLimit?: number;
+}
+
 export interface SweepContext {
+  /** Effective merge tuning (default: SWEEP). */
+  tuning?: Partial<SweepTuning>;
   engine: Engine;
   roots: KbRoots;
   /** Load current entry vectors (from cache). Injected for testability. */
@@ -111,6 +113,8 @@ export interface SweepContext {
   /** Called when the run starts real work ("started", once) and when a contribution ends in create/merge/reject/parked
    *  ("item"). Never called for an empty inbox. A throwing callback is ignored. */
   onEvent?: (event: SweepEvent) => void;
+  /** Intake role re-check: a reason when the contributor may no longer contribute (the item is parked with it), else undefined. */
+  contributeGate?: (c: ParsedContribution) => string | undefined;
   /** The lane under the ops root holding `<wolf>/*.md` (default `inbox`; hubd's is `contributions`). */
   lane?: string;
   /** Where the sweep's writes go (default: straight to disk; see sweep-writer.ts). */
@@ -218,11 +222,11 @@ export type MergeBand =
  * create; clearly the same with a clear lead over the runner-up → merge; else
  * ask the LLM. `ranked` is best first.
  */
-export function mergeBand(ranked: Array<{ id: string; score: number }>): MergeBand {
+export function mergeBand(ranked: Array<{ id: string; score: number }>, t: Pick<SweepTuning, "mergeLow" | "mergeHigh" | "mergeMargin"> = SWEEP): MergeBand {
   const top = ranked[0];
-  if (!top || top.score < SWEEP.mergeLow) return { kind: "create" };
+  if (!top || top.score < t.mergeLow) return { kind: "create" };
   const lead = top.score - (ranked[1]?.score ?? 0);
-  if (top.score >= SWEEP.mergeHigh && lead >= SWEEP.mergeMargin) return { kind: "merge", id: top.id };
+  if (top.score >= t.mergeHigh && lead >= t.mergeMargin) return { kind: "merge", id: top.id };
   return { kind: "ask" };
 }
 
@@ -275,14 +279,7 @@ export function routingSummary(r: RoutingRecord, target?: string): DecisionRouti
 /** Ids of every live entry in every domain (a directory listing). */
 export function liveEntryIds(roots: KbRoots): Set<string> {
   const ids = new Set<string>();
-  const domains = join(roots.kbBase, "domains");
-  if (!existsSync(domains)) return ids;
-  for (const d of readdirSync(domains, { withFileTypes: true })) {
-    if (!d.isDirectory()) continue;
-    const dir = entriesDir(roots, d.name);
-    if (!existsSync(dir)) continue;
-    for (const f of readdirSync(dir)) if (f.endsWith(".md")) ids.add(f.slice(0, -3));
-  }
+  for (const d of listDomainDirs(roots)) for (const id of listEntryIds(roots, d)) ids.add(id);
   return ids;
 }
 
@@ -319,27 +316,6 @@ export function overflowContribution(
   };
 }
 
-/** Put the overflow contribution in the sender's inbox so the next tick routes it as its own item. */
-export function requeueOverflow(roots: KbRoots, o: ParsedContribution, lane: string = DEFAULT_LANE): void {
-  const dir = join(roots.opsRoot, lane, o.from);
-  mkdirSync(dir, { recursive: true });
-  const fm = [
-    "---",
-    `from: ${o.from}`,
-    `den_topic_id: ${o.denTopicId}`,
-    `content_hash: ${o.contentHash}`,
-    "prev_hash: null",
-    `domain_hint: ${o.domainHint}`,
-    ...(o.sourceUpdated ? [`source_updated: ${o.sourceUpdated}`] : []),
-    `summary: ${JSON.stringify(o.summary)}`,
-    `submitted: ${now()}`,
-    "---",
-    "",
-    o.body,
-    "",
-  ].join("\n");
-  writeFileSync(join(dir, basename(o.filePath)), fm);
-}
 
 /** Clamp a routing score into the Placement.fit [0,1] range. Guards against a
  *  cosine FP overshoot (>1) or a reused _unplaced score (<0) hard-failing the
@@ -571,6 +547,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   // The contribution gets the whole run budget. The merge target limit is a fixed 2x BODY_CAP (sweep-size.ts).
   const itemBudgetMs = budgetMs;
   const maxMergeTargetChars = maxMergeTargetCharsFor();
+  const tune = { ...SWEEP, ...ctx.tuning } as SweepTuning;
 
   for (const c of contributions) {
     if (ctx.signal?.aborted) {
@@ -614,6 +591,10 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     };
 
     try {
+      // Intake re-check (design 09 §5): the contributor's role is checked again when the curator takes the item. A role lost since submit
+      // parks the item (kept in parked/, visible, never applied or dropped) with the reason.
+      const refusal = c.submitter === "operator" ? undefined : ctx.contributeGate?.(c); // an operator is the owner: never gated
+      if (refusal) throw Object.assign(new Error(refusal), { parkNow: true, parkReason: refusal });
       await withBudget(itemBudgetMs, async (signal) => {
       // Every LLM call for this contribution is cancelled when its budget ends.
       const itemEngine: Engine = {
@@ -744,7 +725,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       }
       // The size limit also keeps an oversized entry out of the candidates:
       // the merge rewrites the whole entry.
-      const sizeLimit = mergeSizeLimit(maxMergeTargetChars);
+      const sizeLimit = tune.mergeSizeLimit ?? mergeSizeLimit(maxMergeTargetChars);
       if (!targetId && !c.anchor) {
         const ranked: Array<{ id: string; score: number; title: string; summary: string }> = [];
         for (const e of entryVectors) {
@@ -763,7 +744,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           });
         }
         ranked.sort((x, y) => y.score - x.score);
-        let top = ranked.slice(0, SWEEP.mergeCandidates);
+        let top = ranked.slice(0, tune.mergeCandidates);
         routing.candidates = top.slice(0, 3).map((r) => ({ id: r.id, score: Number(r.score.toFixed(3)) }));
         // Distill's target hint is a strong prior: it leads the candidate list.
         // The subject check still decides (a hint is never a bypass).
@@ -774,7 +755,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
             const f = parseFrontmatter(tmd).fields;
             const tv = entryVectors.find((e) => e.domain === domain && e.entryId === c.target);
             const lead = { id: c.target, score: tv ? cosine(vec, tv.vector) : 0, title: String(f.title ?? c.target), summary: entrySummary(tmd) };
-            top = [lead, ...top.filter((r) => r.id !== c.target)].slice(0, SWEEP.mergeCandidates);
+            top = [lead, ...top.filter((r) => r.id !== c.target)].slice(0, tune.mergeCandidates);
             routing.candidates = top.slice(0, 3).map((r) => ({ id: r.id, score: Number(r.score.toFixed(3)) }));
             routing.targetHint = c.target;
             hinted = true;
@@ -782,7 +763,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
             routing.targetHint = `${c.target} (not found)`;
           }
         }
-        const band = hinted ? ({ kind: "ask" } as const) : mergeBand(top);
+        const band = hinted ? ({ kind: "ask" } as const) : mergeBand(top, tune);
         routing.band = hinted ? "ask (target hint)" : band.kind;
         const scores = top.map((r) => r.score.toFixed(3)).join("/");
         if (band.kind === "merge") {
@@ -802,7 +783,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           // scored high (or distill named it). One more look with both FULL
           // texts; only "different" creates.
           const near = top[0];
-          if (!targetId && near && (hinted || near.score >= SWEEP.nearMissScore)) {
+          if (!targetId && near && (hinted || near.score >= tune.nearMissScore)) {
             const nmd = readEntryMarkdown(roots, domain, near.id);
             if (nmd) {
               const second = await oracles.confirmSubject({ title, summary: c.summary, body: c.body }, { id: near.id, markdown: nmd });
@@ -1021,7 +1002,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       // Anchor History fold: the child is written first; if that fails the parent keeps its History (no dangling pointer).
       if (historyChild) {
         try {
-          await append(writeHistoryChild(roots, { parentId: entry.id, domain, section: entry.section, placement: entry.placement, date: entry.updated, ...historyChild }));
+          await append(writeHistoryChild(roots, { parentId: entry.id, domain, section: entry.section ?? "", placement: entry.placement, date: entry.updated, ...historyChild }));
         } catch (err) {
           entry = withDetail(entry, fullDetail ?? entry.detail, !existingMarkdown || !historyChildIdOf(existingMarkdown));
           ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → History fold of ${entry.id} not written, kept in place: ${cleanError(err)}`);
@@ -1205,7 +1186,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       const parkNow = shouldParkNow(err);
       const overrun = err instanceof BudgetExceeded;
       const overruns = overrun ? recordOverrun(roots, c, reason) : 0;
-      const attempts = overrun ? 0 : recordFailure(roots, c, reason);
+      const attempts = overrun || parkNow ? 0 : recordFailure(roots, c, reason);
       if (parkNow || (overrun ? overruns > SWEEP.budgetRetries : attempts >= SWEEP.maxAttempts)) {
         // Unretryable, over budget twice, or out of attempts: park it.
         const why = parkNow

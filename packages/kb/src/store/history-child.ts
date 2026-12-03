@@ -13,7 +13,7 @@ import { type KbRoots, entriesDir, ev, type KbEvent } from "../shared/index.js";
 import { contentHash } from "../shared/hash.js";
 import { splitHistory } from "../shared/knowledgeLint.js";
 import { entryHashText } from "./entry-hash.js";
-import { historyLines } from "./preserve.js";
+import { historyLines } from "./history-lines.js";
 import { recordEntryMoves } from "./sections.js";
 import type { Entry } from "../schema/knowledge.js";
 

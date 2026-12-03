@@ -16,7 +16,7 @@ import {
   now,
 } from "../shared/index.js";
 import { anchorOf } from "./anchors.js";
-import { readEntryMarkdown } from "./commit.js";
+import { readEntryMarkdown } from "./entry-read.js";
 
 /** The domain a topic belongs to. The `domain` field is only populated once a
  *  topic crystallizes, so fall back to the canonical id prefix (kb-<domain>-). */

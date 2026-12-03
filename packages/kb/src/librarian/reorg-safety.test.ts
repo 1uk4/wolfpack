@@ -6,9 +6,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { KbRoots } from "../shared/index.js";
-import { withKbLock, KbLockBusy, kbLockFile } from "./lock.js";
+import { withKbLock, KbLockBusy, kbLockFile } from "../store/index.js";
 import { persistDomains } from "./reorg.js";
-import { readSections, writeSections } from "./sections.js";
+import { readSections, writeSections } from "../store/index.js";
 import { buildFlatKb } from "./flat-fixture.js";
 import { sweep } from "./sweep.js";
 

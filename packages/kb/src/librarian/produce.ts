@@ -27,8 +27,8 @@ import {
   DEFAULT_BODY_CAP,
   type LintFinding,
 } from "../shared/knowledgeLint.js";
-import { anchorOf, groupDateOf, groupOf } from "./anchors.js";
-import { entryHashText } from "./entry-hash.js";
+import { anchorOf, groupDateOf, groupOf } from "../store/index.js";
+import { entryHashText } from "../store/index.js";
 import { deliveredBullets, mapDeliveredLinks, mergeDelivered } from "../shared/index.js";
 import { addCitedHistory, dedupeDetail, existingRelations, foldIntro, historyLines, normalizeDetail, preserveHistory } from "./preserve.js";
 

@@ -9,9 +9,9 @@
  * is pure and re-run each time.)
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { atomicWrite, SECTION_TREE } from "@wolfpack/engine";
+import { SECTION_TREE } from "@wolfpack/engine";
+import { writeStateAtomic, readState } from "./curator-state.js";
 import type { Engine } from "@wolfpack/engine";
 import { proposeSplit, type SplitMember, type SplitProposal } from "./summarize.js";
 import {
@@ -33,10 +33,10 @@ export function memorySplitCache(): SplitCache {
 /** A cache that survives processes (for the sweep's insert path): one JSON file, rewritten atomically on set. */
 export function fileSplitCache(path: string): SplitCache {
   let data: Record<string, SplitProposal> = {};
-  if (existsSync(path)) { try { data = JSON.parse(readFileSync(path, "utf-8")); } catch { data = {}; } }
+  { try { data = JSON.parse(readState(path) ?? "{}"); } catch { data = {}; } }
   return {
     get: (k) => data[k],
-    set: (k, v) => { data[k] = v; mkdirSync(dirname(path), { recursive: true }); atomicWrite(path, JSON.stringify(data)); },
+    set: (k, v) => { data[k] = v; writeStateAtomic(path, JSON.stringify(data)); },
   };
 }
 /**

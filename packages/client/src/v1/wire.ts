@@ -23,7 +23,7 @@ export type PackDoc = { revision: string; pack: Record<string, unknown> };
 export type PackPutBody = { pack: Record<string, unknown> };
 export type PackPatchBody = { patch: Record<string, unknown> };
 export type ConsolePresenceBody = { focus?: { threadId: string | null } };
-export type KbCommitRef = { commit: string; at: string; message: string };
+export type { KbCommitRefV1 as KbCommitRef } from "@wolfpack/protocol";
 export type KbMatchBody = { text: string; domain?: string };
 export type KbMatchResult = { matches: { id: string; score: number }[] };
 export type ContributionBody = { workspace: string; kind: string; text: string };

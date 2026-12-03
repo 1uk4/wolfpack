@@ -11,7 +11,7 @@ import { readFileSync, readdirSync, statSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import { anchorOf, groupDateOf, groupOf } from "./anchors.js";
-import { entrySummary } from "./embed.js";
+import { entrySummary } from "./entry-summary.js";
 
 export interface CachedEntry {
   raw: string;

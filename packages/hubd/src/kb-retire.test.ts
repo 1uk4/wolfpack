@@ -9,6 +9,7 @@ import { acquireKbWriterLock, kbLockFile } from "./kb-commits.js";
 import { kbRetire, KbRetirePartialError } from "./kb-retire.js";
 import { hubRoots } from "./layout.js";
 import { createHubServer, type HubServer } from "./server.js";
+import { kbMigrateRetired } from "./kb-migrate-retired.js";
 import { seedTokens } from "./testing/tokens.js";
 
 const tmp: string[] = [];
@@ -46,6 +47,8 @@ function fixture() {
   return { dataDir, roots, ep, versions };
 }
 const tokenCount = (dataDir: string) => createTokenStore(dataDir).list().length;
+
+const H = "sha256:" + "b".repeat(64);
 
 describe("hubd kb-retire", () => {
   it("dry run says what would be retired and which sections go, and writes nothing (even with a hub holding the lock)", async () => {
@@ -106,14 +109,14 @@ describe("hubd kb-retire", () => {
     expect(existsSync(f.ep(P))).toBe(false);
   });
 
-  it("with the hub running, keeps a copy under versions/ before the delete and revokes the token on success and on a failed commit", async () => {
+  it("with the hub running, goes through the owner retire route in one confirmed call and revokes the token on success and on a failed call", async () => {
     const f = fixture();
     const before = tokenCount(f.dataDir);
     let status = 200;
-    const calls: Array<{ url: string; body: any; copies: number }> = [];
+    const calls: Array<{ url: string; body: any }> = [];
     vi.stubGlobal("fetch", async (u: string, init: { body?: string }) => {
-      calls.push({ url: new URL(String(u)).pathname, body: JSON.parse(init.body!), copies: f.versions(A).length });
-      return new Response("{}", { status });
+      calls.push({ url: new URL(String(u)).pathname, body: JSON.parse(init.body!) });
+      return new Response(JSON.stringify({ entries: [{ id: A, hash: H }] }), { status });
     });
     const lock = acquireKbWriterLock(f.dataDir);
     try {
@@ -123,12 +126,12 @@ describe("hubd kb-retire", () => {
       expect(r.sectionsRemoved).toEqual([]);
       expect(r.sectionsKept).toEqual(["sec-wolfpack-solo"]);
       expect(tokenCount(f.dataDir)).toBe(before);
-      expect(calls.map((c) => c.url)).toEqual(["/v1/kb/commits"]); // no sections/remove call
-      expect(calls[0]!.copies).toBe(1); // the copy existed when the delete went out
-      expect(calls[0]!.body.changes).toEqual([{ op: "delete", domain: "wolfpack", path: `entries/${A}.md`, contentHash: null, prevHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/) }]);
-      expect(f.versions(A)[0]).toMatch(/-retired\.md$/);
-      expect(readFileSync(join(f.roots.kbBase, "domains", "wolfpack", "versions", A, f.versions(A)[0]!), "utf-8")).toBe(entry(A, "sec-wolfpack-solo"));
-      expect(existsSync(f.ep(A))).toBe(true); // copy, not move: the hub does the delete
+      expect(calls).toEqual([
+        { url: "/v1/kb/entries/retire", body: { ids: [A], reason: "kb-retire" } },
+        { url: "/v1/kb/entries/retire", body: { ids: [A], reason: "kb-retire", confirm: true, expect: { [A]: H } } },
+      ]);
+      expect(existsSync(f.ep(A))).toBe(true); // this process wrote nothing: the hub does it all in one batch
+      expect(f.versions(A)).toEqual([]);
 
       status = 500;
       await expect(kbRetire({ dataDir: f.dataDir, ids: [A], port: 3999 })).rejects.toThrow(/500/);
@@ -149,35 +152,20 @@ describe("hubd kb-retire", () => {
     expect(r.sectionsKept).toEqual([]);
     expect(existsSync(f.ep(A))).toBe(false);
     expect(f.versions(A).length).toBe(1);
+    expect(readFileSync(join(f.roots.kbBase, "domains", "wolfpack", "retired", `${A}.md`), "utf-8")).toMatch(/^status: retired$/m);
+    expect(readFileSync(join(f.roots.kbBase, "domains", "wolfpack", "RETIRED.md"), "utf-8")).toContain(`[[${A}|`);
     expect(readSections(f.roots).map((s) => s.id)).toEqual(["sec-wolfpack-shared"]);
     const ev = readLedger(f.roots).map((e) => `${e.t}:${"entryId" in e ? e.entryId : "sectionId" in e ? e.sectionId : ""}`);
     expect(ev).toContain(`entry_retired:${A}`);
+    expect(ev).toContain(`entry_managed:${A}`);
     expect(ev).toContain("section_removed:sec-wolfpack-solo");
-  });
-
-  it("an edit made after the copy and before the commit makes the hub refuse the delete, and nothing is lost", async () => {
-    const f = fixture();
-    seedTokens(f.dataDir);
-    const hub = await createHubServer({ dataDir: f.dataDir, port: 0 });
-    servers.push(hub);
-    const realFetch = globalThis.fetch;
-    const edited = entry(A, "sec-wolfpack-solo", "summary: curator edit\n");
-    vi.stubGlobal("fetch", (u: string, init: RequestInit) => {
-      writeFileSync(f.ep(A), edited); // a curator write between the copy and the commit
-      return realFetch(u, init);
-    });
-    await expect(kbRetire({ dataDir: f.dataDir, ids: [A], port: Number(new URL(hub.url).port) })).rejects.toThrow(/409|conflict|stale/i);
-    expect(readFileSync(f.ep(A), "utf-8")).toBe(edited); // the edit survives
-    expect(f.versions(A).length).toBe(1); // the copy holds the text that was read, the pre-edit one
-    expect(readFileSync(join(f.roots.kbBase, "domains", "wolfpack", "versions", A, f.versions(A)[0]!), "utf-8")).toBe(entry(A, "sec-wolfpack-solo"));
-    expect(readSections(f.roots).map((s) => s.id)).toContain("sec-wolfpack-solo");
   });
 
   it("an unreadable _sections.json after the commit is a partial failure, not 'every section removed'", async () => {
     const f = fixture();
     vi.stubGlobal("fetch", async () => {
       writeFileSync(sectionsFile(f.roots), "{ not json");
-      return new Response("{}", { status: 200 });
+      return new Response(JSON.stringify({ entries: [{ id: A, hash: H }] }), { status: 200 });
     });
     const lock = acquireKbWriterLock(f.dataDir);
     try {
@@ -188,6 +176,23 @@ describe("hubd kb-retire", () => {
     } finally {
       lock.release();
     }
+  });
+
+  it("kb-migrate-retired: a dry run writes nothing, a real run indexes the old retired snapshot, and a running hub is refused", () => {
+    const f = fixture();
+    const snap = join(f.roots.kbBase, "domains", "wolfpack", "versions", "kb-wolfpack-OOOOOOO");
+    put(join(snap, "2026-10-01T10-00-00.000Z-retired.md"), entry("kb-wolfpack-OOOOOOO", "sec-wolfpack-solo"));
+    const retiredFile = join(f.roots.kbBase, "domains", "wolfpack", "retired", "kb-wolfpack-OOOOOOO.md");
+    expect(kbMigrateRetired({ dataDir: f.dataDir, dryRun: true }).map((r) => r.entryId)).toEqual(["kb-wolfpack-OOOOOOO"]);
+    expect(existsSync(retiredFile)).toBe(false);
+    const lock = acquireKbWriterLock(f.dataDir);
+    try {
+      expect(() => kbMigrateRetired({ dataDir: f.dataDir })).toThrow(/already has a writer/);
+    } finally {
+      lock.release();
+    }
+    expect(kbMigrateRetired({ dataDir: f.dataDir }).map((r) => r.written)).toEqual([true]);
+    expect(readFileSync(retiredFile, "utf-8")).toMatch(/^status: retired$/m);
   });
 
   it("parses --id (repeatable), --dry-run and --force", () => {

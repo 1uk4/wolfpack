@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { entriesDir, type KbRoots } from "../shared/index.js";
 import { buildFlatKb, writeFlatEntry } from "./flat-fixture.js";
-import { sectionsFile } from "./sections.js";
-import { readEntryCached } from "./entry-cache.js";
+import { sectionsFile } from "../store/index.js";
+import { readEntryCached } from "../store/index.js";
 
-vi.mock("./entry-cache.js", async (orig) => {
-  const m = await orig<typeof import("./entry-cache.js")>();
+vi.mock("../store/index.js", async (orig) => {
+  const m = await orig<typeof import("../store/index.js")>();
   return { ...m, readEntryCached: vi.fn(m.readEntryCached) };
 });
 import { stripSectionLines, STRIP_BACKUP_DIR, STRIP_MARKER } from "./sweep-strip.js";

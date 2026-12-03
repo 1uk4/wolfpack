@@ -3,8 +3,8 @@ import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, readdirSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { retireEntries, removeEmptySection } from "./retire.js";
-import { readSections, writeSections } from "./sections.js";
-import { readLedger, appendLedger, foldRegistry } from "./ledger.js";
+import { readSections, writeSections } from "../store/index.js";
+import { readLedger, appendLedger, foldRegistry } from "../store/index.js";
 import { ev, resolveRetiredIds, type KbRoots } from "../shared/index.js";
 
 describe("removeEmptySection (live operator removal)", () => {
@@ -84,6 +84,37 @@ describe("retireEntries", () => {
     expect(registry).toContain("# fit — topic registry");
     expect(registry).not.toContain("kb-fit-aaaaaaa");
     expect(readFileSync(d("INDEX.md"), "utf-8")).toContain("0 entries");
+  });
+
+  it("moves the entry to retired/ as status retired, indexes it in RETIRED.md, and keeps it out of INDEX.md and sections", () => {
+    seed({ "kb-fit-aaaaaaa": ["kb-fit-aaaaaaa"], "kb-fit-bbbbbbb": ["kb-fit-bbbbbbb"] });
+    writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: Pizza dough\nsummary: hydration of dough\nsection: sec-fit-aaaaaa\n---\nbody");
+    writeSections(roots, [{ id: "sec-fit-aaaaaa", domain: "fit", parent: null, depth: 0, label: "x", title: "x", centroid: [], memberCount: 1, childIds: [], summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 1, created: "2026-11-01", updated: "2026-11-01" } as never]);
+
+    retireEntries(roots, ["kb-fit-aaaaaaa"], { reason: "user deleted" });
+
+    const file = readFileSync(d("retired", "kb-fit-aaaaaaa.md"), "utf-8");
+    expect(file).toMatch(/^status: retired$/m);
+    expect(file).toMatch(/^retiredAt: \d{4}-\d\d-\d\dT/m);
+    expect(file).toContain('retiredReason: "user deleted"');
+    expect(file).toContain("hydration of dough");
+    expect(readFileSync(d("RETIRED.md"), "utf-8")).toContain("- [[kb-fit-aaaaaaa|Pizza dough]] — hydration of dough");
+    expect(readFileSync(d("INDEX.md"), "utf-8")).not.toContain("kb-fit-aaaaaaa");
+    expect(readFileSync(d("INDEX.md"), "utf-8")).toContain("kb-fit-bbbbbbb");
+    expect(readSections(roots)).toEqual([]);
+    expect(readdirSync(d("versions", "kb-fit-aaaaaaa")).some((n) => n.endsWith("-retired.md"))).toBe(true);
+  });
+
+  it("a retire run heals a stale RETIRED.md even for ids that are already gone, and finishes a move that left both files", () => {
+    seed({ "kb-fit-aaaaaaa": ["kb-fit-aaaaaaa"] });
+    retireEntries(roots, ["kb-fit-aaaaaaa"], { reason: "user deleted" });
+    writeFileSync(d("RETIRED.md"), "# fit\n\n0 retired entries.\n"); // stale index
+    expect(retireEntries(roots, ["kb-fit-aaaaaaa"]).notFound).toEqual(["kb-fit-aaaaaaa"]);
+    expect(readFileSync(d("RETIRED.md"), "utf-8")).toContain("[[kb-fit-aaaaaaa|kb-fit-aaaaaaa]]");
+    // both files present (crash between the retired write and the live removal)
+    writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: kb-fit-aaaaaaa\nsummary: s\n---\nbody");
+    expect(retireEntries(roots, ["kb-fit-aaaaaaa"]).retired).toHaveLength(1);
+    expect(existsSync(d("entries", "kb-fit-aaaaaaa.md"))).toBe(false);
   });
 
   it("removes a section left empty by the retire, and keeps the ones that still hold entries", () => {

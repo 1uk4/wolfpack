@@ -4,8 +4,8 @@ import { createServer as netServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type KbChange } from "@wolfpack/protocol";
-import { contentHash, ledgerFile } from "@wolfpack/kb/shared";
+import { KbChangeSchema, type KbChange } from "@wolfpack/protocol";
+import { contentHash, ev, ledgerFile } from "@wolfpack/kb/shared";
 import { readLedger, readSections, writeSections } from "@wolfpack/kb/librarian";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { hubRoots } from "./layout.js";
@@ -203,6 +203,117 @@ describe("POST /v1/kb/commits", () => {
     expect(s.ledger().equals(before.led)).toBe(true);
     // creating over an existing file (prevHash null) is stale too
     expect((await s.post({ changes: [create("alpha", ID1)] }, OP)).status).toBe(409);
+  });
+
+  const den = (path: string, content: string, prev: string | null = null): KbChange => ({ op: prev === null ? "create" : "update", domain: "_den", path, content, contentHash: contentHash(content), prevHash: prev === null ? null : contentHash(prev) }) as KbChange;
+  const append = (...lines: string[]): KbChange => ({ op: "append", domain: "_den", path: "ledger/events.jsonl", lines }) as unknown as KbChange;
+  const ver = (id: string, content = "snapshot\n"): KbChange => ({ op: "create", domain: "alpha", path: `versions/${id}/2026-12-01T00-00-00Z.md`, content, contentHash: contentHash(content), prevHash: null });
+  const lines = new Map<string, string>();
+  const evLine = (id: string) => lines.get(id) ?? (lines.set(id, JSON.stringify(ev.entryRetired(id, "test"))), lines.get(id)!);
+  const revOf = async (s: Awaited<ReturnType<typeof setup>>, d: string) => ((await (await fetch(`${s.hub.url}/v1/kb/domains/${d}/changes?since=0`, { headers: OP_HEADERS })).json()) as { revision: number }).revision;
+  const kbEvents = async (s: Awaited<ReturnType<typeof setup>>) => {
+    const events: { type: string }[] = [];
+    const ctl = new AbortController();
+    const reader = (await fetch(s.hub.url + "/v1/events", { headers: OP_HEADERS, signal: ctl.signal })).body!.getReader();
+    const pump = (async () => {
+      const dec = new TextDecoder();
+      try {
+        for (;;) {
+          const r = await reader.read();
+          if (r.done) return;
+          for (const m of dec.decode(r.value).matchAll(/^data: (.*)$/gm)) events.push(JSON.parse(m[1]));
+        }
+      } catch { /* aborted */ }
+    })();
+    return { kb: async () => { await new Promise((r) => setTimeout(r, 200)); return events.filter((e) => e.type === "kb.changed"); }, stop: async () => { ctl.abort(); await pump; } };
+  };
+
+  it("a den-only batch (sections + ledger append) creates no revision and no kb.changed, and moves no domain's revision", async () => {
+    const s = await setup();
+    await s.post({ changes: [create("alpha", ID1)] }, OP);
+    const rev = await revOf(s, "alpha");
+    const watch = await kbEvents(s);
+    const res = await s.post({ changes: [den("sections/_sections.json", "[]"), append(evLine(ID1))] }, OP);
+    expect(res.status).toBe(200);
+    expect(readFileSync(join(s.dir, "sections", "_sections.json"), "utf8")).toBe("[]");
+    expect(readFileSync(join(s.dir, "ledger", "events.jsonl"), "utf8").trim().split("\n").pop()).toBe(evLine(ID1));
+    expect(existsSync(join(s.dir, "kb-rev", "_den"))).toBe(false);
+    expect(await revOf(s, "alpha")).toBe(rev);
+    expect(await watch.kb()).toEqual([]);
+    await watch.stop();
+  });
+
+  it("a mixed batch (entry + versions snapshot + ledger append) commits atomically, moves the domain revision by its synced files only, and writes the entry's own event before the appended lines", async () => {
+    const s = await setup();
+    await s.post({ changes: [create("alpha", ID2)] }, OP);
+    const before = await revOf(s, "alpha");
+    const res = await s.post({ changes: [create("alpha", ID1), ver(ID1), append(evLine("kb-alpha-zzzzzzz"), evLine("kb-alpha-yyyyyyy"))] }, OP);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ domains: ["alpha"], entryIds: [ID1] });
+    expect(await revOf(s, "alpha")).toBe(before + 2); // the entry and the versions file; the ledger append adds none
+    expect(existsSync(s.file("alpha", `versions/${ID1}/2026-12-01T00-00-00Z.md`))).toBe(true);
+    expect(readLedger(s.hub.roots).slice(-3).map((e) => `${e.t}:${(e as { entryId: string }).entryId}`)).toEqual([`entry_written:${ID1}`, "entry_retired:kb-alpha-zzzzzzz", "entry_retired:kb-alpha-yyyyyyy"]);
+  });
+
+  it("rejects a whole-file write or delete of the ledger, and an append with a line that is not a ledger event", async () => {
+    const s = await setup();
+    expect((await s.post({ changes: [den("ledger/events.jsonl", evLine(ID1) + "\n")] }, OP)).status).toBe(400);
+    await s.post({ changes: [append(evLine(ID1))] }, OP);
+    const cur = readFileSync(join(s.dir, "ledger", "events.jsonl"), "utf8");
+    expect((await s.post({ changes: [den("ledger/events.jsonl", "", cur)] }, OP)).status).toBe(400);
+    expect((await s.post({ changes: [{ op: "delete", domain: "_den", path: "ledger/events.jsonl", contentHash: null, prevHash: contentHash(cur) }] }, OP)).status).toBe(400);
+    for (const lines of [["not json"], ['{"t":"x"}'], [evLine(ID1) + "\n" + evLine(ID1)]]) expect((await s.post({ changes: [append(...lines)] }, OP)).status, lines[0]).toBe(400);
+    expect(readFileSync(join(s.dir, "ledger", "events.jsonl"), "utf8")).toBe(cur);
+  });
+
+  it("sections: a stale prevHash is 409 and non-array content is 400, both leaving the file as it was", async () => {
+    const s = await setup();
+    expect((await s.post({ changes: [den("sections/_sections.json", "[]")] }, OP)).status).toBe(200);
+    expect((await s.post({ changes: [den("sections/_sections.json", '["a"]', "[1]")] }, OP)).status).toBe(409);
+    expect((await s.post({ changes: [den("sections/_sections.json", "{}", "[]")] }, OP)).status).toBe(400);
+    expect(readFileSync(join(s.dir, "sections", "_sections.json"), "utf8")).toBe("[]");
+  });
+
+  it("refuses a symlinked sections/ or ledger/ directory", async () => {
+    const s = await setup();
+    const out = mkdtempSync(join(tmpdir(), "hubd-kb-out-"));
+    tmp.push(out);
+    rmSync(join(s.dir, "sections"), { recursive: true, force: true });
+    rmSync(join(s.dir, "ledger"), { recursive: true, force: true });
+    symlinkSync(out, join(s.dir, "sections"));
+    symlinkSync(out, join(s.dir, "ledger"));
+    expect((await s.post({ changes: [den("sections/_sections.json", "[]")] }, OP)).status).toBe(400);
+    expect((await s.post({ changes: [append(evLine(ID1))] }, OP)).status).toBe(400);
+    expect(readdirSync(out)).toEqual([]);
+  });
+
+  it("an appended ledger line is rolled back with the batch on a crash, and recovery restores a journalled den file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hubd-kb-den-crash-"));
+    tmp.push(dir);
+    const roots = hubRoots(dir);
+    mkdirSync(roots.kbBase, { recursive: true });
+    writeFileSync(join(roots.kbBase, "domains.yaml"), "domains:\n  alpha: {}\n");
+    mkdirSync(join(dir, "sections"), { recursive: true });
+    writeFileSync(join(dir, "sections", "_sections.json"), "[]");
+    applyKbCommit(roots, dir, { changes: [append(evLine("kb-alpha-xxxxxxx"))] });
+    const snap = () => ({ led: readFileSync(ledgerFile(roots), "utf8"), sec: readFileSync(join(dir, "sections", "_sections.json"), "utf8"), e: existsSync(join(roots.kbBase, "domains/alpha/entries", `${ID1}.md`)) });
+    const before = snap();
+    expect(() => applyKbCommit(roots, dir, { changes: [create("alpha", ID1), den("sections/_sections.json", '["x"]', "[]"), append(evLine("kb-alpha-wwwwwww"))] }, { crash: true, at: (st) => { if (st === "journal-drop") throw new Error("crash"); } })).toThrow();
+    expect(snap()).not.toEqual(before);
+    expect(recoverKbCommit(roots, dir)).toBe(true);
+    expect(snap()).toEqual(before);
+  });
+
+  it("rejects den paths under a real domain, real paths under _den and an append outside _den (the per-change schema, for every parser)", async () => {
+    const s = await setup();
+    const before = s.snapshot();
+    const c = (domain: string, path: string): KbChange => ({ op: "create", domain, path, content: "x", contentHash: contentHash("x"), prevHash: null });
+    for (const bad of [c("alpha", "versions/../../x.md"), c("alpha", "versions/../x/y.md"), c("alpha", "versions//y.md"), c("alpha", "/versions/a/b.md"), c("alpha", "sections/_sections.json"), c("_den", "entries/kb-alpha-aaaaaaa.md"), c("_den", "versions/a/b.md"), c("_den", "INDEX.md"), c("_den", "ledger/../x"), c("_den", "/etc/passwd"), c("_den", "ledger/work-events.jsonl"), { ...append(evLine(ID1)), domain: "alpha" } as KbChange]) {
+      expect((await s.post({ changes: [bad] }, OP)).status, bad.path).toBe(400);
+      expect(KbChangeSchema.safeParse(bad).success, `schema ${bad.domain}/${bad.path}`).toBe(false);
+    }
+    expect(s.snapshot()).toEqual(before);
+    expect(existsSync(join(s.dir, "x.md"))).toBe(false);
   });
 
   it("rejects an invalid entry, an undeclared domain, a bad contentHash and escaping paths, leaving everything untouched", async () => {

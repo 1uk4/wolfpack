@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { entriesDir, type KbRoots } from "../shared/index.js";
 import { sweep } from "./sweep.js";
-import { readSections } from "./sections.js";
+import { readSections } from "../store/index.js";
 import { buildFlatKb } from "./flat-fixture.js";
 import type { Namer } from "./rebuild.js";
 import type { Partitioner } from "./llm-split.js";

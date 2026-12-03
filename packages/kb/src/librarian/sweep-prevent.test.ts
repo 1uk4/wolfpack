@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { sweep, overflowContribution, liveEntryIds } from "./sweep.js";
-import { readLedger, foldRegistry } from "./ledger.js";
+import { readLedger, foldRegistry } from "../store/index.js";
 import type { KbRoots } from "../shared/index.js";
 
 /** A unit vector whose cosine to [1,0,0] is `score`. */

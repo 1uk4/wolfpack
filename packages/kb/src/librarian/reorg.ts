@@ -3,17 +3,17 @@
  * 
  * Extracted from cli.ts for reuse by the harness sweep worker.
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import type { Engine } from "@wolfpack/engine";
 import type { KbRoots } from "../shared/index.js";
 import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
-import { readSections, writeSections, foldSections, syncEntryIds, readSectionIndex, recordEntryMoves, writeDomainMerged } from "./sections.js";
-import { readLedger, appendLedger, foldRegistry } from "./ledger.js";
+import { readSections, writeSections, foldSections, syncEntryIds, readSectionIndex, recordEntryMoves, writeDomainMerged } from "../store/index.js";
+import { readLedger, appendLedger, foldRegistry } from "../store/index.js";
 import { renderDomainDigest, renderDomainIndex } from "./domains.js";
-import { renderRegistry } from "./registry.js";
-import { anchorIndex, groupOf } from "./anchors.js";
+import { renderRegistry } from "../store/index.js";
+import { anchorIndex, groupOf, hasDomainsDir, listDomainDirs, listEntryIdsIn, readEntryFileIn } from "../store/index.js";
+import { writeState } from "./curator-state.js";
 import {
   shouldMerge,
   type EntryWithVector,
@@ -24,9 +24,9 @@ import { SECTION_TREE } from "@wolfpack/engine";
 import { createEmbedder, buildEntryVectors, cosine, type Embedder, type EntryVector } from "./embed.js";
 import { computeCentroid } from "./hierarchy.js";
 import { ev, type KbEvent } from "../shared/index.js";
-import { withKbLock } from "./lock.js";
+import { withKbLock } from "../store/index.js";
 import { planRebuild, renderProposal, loadRebuildEntries, loadGrouped, listEntryIds, currentTreeStart, fillMissingCentroids, engineNamer, type RebuildPlan } from "./rebuild.js";
-import { commitRebuild } from "./rebuild-commit.js";
+import { commitRebuild } from "../store/index.js";
 import { recoverAndRender } from "./rebuild-recover.js";
 import { enginePartitioner, fileSplitCache, freshOrCached, readOnlyOverlay, type SplitCache } from "./llm-split.js";
 
@@ -129,7 +129,7 @@ export function writeEntrySection(
   dryRun?: boolean,
 ): boolean {
   if (dryRun) return false;
-  if (!existsSync(join(eDir, `${entryId}.md`))) return false;
+  if (readEntryFileIn(eDir, entryId) === null) return false;
   movedNow.set(entryId, String(sectionId));
   return true;
 }
@@ -142,12 +142,13 @@ export function writeEntrySection(
  * `memberCount` can lie (stale after mutations), but the disk never lies.
  */
 function entriesPointingAt(eDir: string, sectionId: SectionId | string): string[] {
-  if (!existsSync(eDir)) return [];
   const matches: string[] = [];
-  for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
-    const { fields } = parseFrontmatter(readFileSync(join(eDir, f), "utf-8"));
-    if (secOf(f.replace(/\.md$/, ""), fields) === String(sectionId)) {
-      matches.push(f.replace(/\.md$/, ""));
+  for (const id of listEntryIdsIn(eDir)) {
+    const raw = readEntryFileIn(eDir, id);
+    if (raw === null) continue;
+    const { fields } = parseFrontmatter(raw);
+    if (secOf(id, fields) === String(sectionId)) {
+      matches.push(id);
     }
   }
   return matches;
@@ -166,16 +167,16 @@ export function repinGroups(roots: KbRoots, domains: string[], dryRun?: boolean)
     const eDir = join(roots.kbBase, "domains", domain, "entries");
     const { byKey, grouped } = anchorIndex(roots, domain);
     for (const id of grouped) {
-      const file = join(eDir, `${id}.md`);
-      if (!existsSync(file)) continue;
-      const key = groupOf(readFileSync(file, "utf-8"));
+      const mine = readEntryFileIn(eDir, id);
+      if (mine === null) continue;
+      const key = groupOf(mine);
       const holder = key ? byKey.get(key) : undefined;
       if (!holder || holder === id) continue;
-      const holderFile = join(eDir, `${holder}.md`);
-      if (!existsSync(holderFile)) continue;
-      const section = secOf(holder, parseFrontmatter(readFileSync(holderFile, "utf-8")).fields);
+      const holderRaw = readEntryFileIn(eDir, holder);
+      if (holderRaw === null) continue;
+      const section = secOf(holder, parseFrontmatter(holderRaw).fields);
       if (!section) continue;
-      const have = secOf(id, parseFrontmatter(readFileSync(file, "utf-8")).fields);
+      const have = secOf(id, parseFrontmatter(mine).fields);
       if (have === section) continue;
       writeEntrySection(eDir, id, section);
       moved.push(id);
@@ -196,13 +197,13 @@ export function repinGroups(roots: KbRoots, domains: string[], dryRun?: boolean)
 /** Exported for tests. */
 export function readSectionCounts(eDir: string): Map<string, number> {
   const counts = new Map<string, number>();
-  if (!existsSync(eDir)) return counts;
-  for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
-    const raw = readFileSync(join(eDir, f), "utf-8");
+  for (const id of listEntryIdsIn(eDir)) {
+    const raw = readEntryFileIn(eDir, id);
+    if (raw === null) continue;
     // A grouped entry follows its holder; it is not a member of the section's tree.
     if (groupOf(raw)) continue;
     const { fields } = parseFrontmatter(raw);
-    const sec = secOf(f.replace(/\.md$/, ""), fields);
+    const sec = secOf(id, fields);
     if (sec) counts.set(sec, (counts.get(sec) ?? 0) + 1);
   }
   return counts;
@@ -229,10 +230,10 @@ function reconcileMemberCounts(
  * fine for the collapse passes.
  */
 function sectionHasEntriesOnDisk(eDir: string, sectionId: SectionId | string): boolean {
-  if (!existsSync(eDir)) return false;
-  for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
-    const raw = readFileSync(join(eDir, f), "utf-8");
-    if (secOf(f.replace(/\.md$/, ""), parseFrontmatter(raw).fields) === String(sectionId)) return true;
+  for (const id of listEntryIdsIn(eDir)) {
+    const raw = readEntryFileIn(eDir, id);
+    if (raw === null) continue;
+    if (secOf(id, parseFrontmatter(raw).fields) === String(sectionId)) return true;
   }
   return false;
 }
@@ -388,13 +389,14 @@ function readDirectMembersFromDisk(
   sectionId: SectionId | string,
 ): SectionMember[] {
   const members: SectionMember[] = [];
-  if (!existsSync(eDir)) return members;
-  for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
-    const { fields } = parseFrontmatter(readFileSync(join(eDir, f), "utf-8"));
+  for (const id of listEntryIdsIn(eDir)) {
+    const raw = readEntryFileIn(eDir, id);
+    if (raw === null) continue;
+    const { fields } = parseFrontmatter(raw);
     if (fields.group) continue; // grouped entries do not describe their section
-    if (secOf(f.replace(/\.md$/, ""), fields) === String(sectionId)) {
+    if (secOf(id, fields) === String(sectionId)) {
       members.push({
-        title: String(fields.title ?? f.replace(/\.md$/, "")),
+        title: String(fields.title ?? id),
         summary: fields.summary ? String(fields.summary) : undefined,
       });
     }
@@ -507,13 +509,11 @@ async function reorgUnlocked(opts: ReorgOptions): Promise<ReorgResult> {
 async function reorgRun(opts: ReorgOptions): Promise<ReorgResult> {
   const { engine, roots, notify } = opts;
   const domainsRoot = join(roots.kbBase, "domains");
-  if (!existsSync(domainsRoot)) {
+  if (!hasDomainsDir(roots)) {
     return { splits: 0, merges: 0, crystallized: 0, placements: 0, labelsUpdated: 0, domains: [] };
   }
 
-  const allDomains = readdirSync(domainsRoot, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name);
+  const allDomains = listDomainDirs(roots);
   const domains = opts.domains
     ? allDomains.filter((d) => opts.domains!.includes(d))
     : allDomains;
@@ -539,9 +539,9 @@ async function reorgRun(opts: ReorgOptions): Promise<ReorgResult> {
     const secMembers = new Map<string, typeof allVectors>();
     for (const v of allVectors) {
       const eDir = join(domainsRoot, v.domain, "entries");
-      const file = join(eDir, `${v.entryId}.md`);
-      if (!existsSync(file)) continue;
-      const { fields } = parseFrontmatter(readFileSync(file, "utf-8"));
+      const raw = readEntryFileIn(eDir, v.entryId);
+      if (raw === null) continue;
+      const { fields } = parseFrontmatter(raw);
       const sec = secOf(v.entryId, fields);
       if (!sec) continue;
       if (!secMembers.has(sec)) secMembers.set(sec, []);
@@ -644,7 +644,7 @@ async function reorgRun(opts: ReorgOptions): Promise<ReorgResult> {
       }
     }
     if (opts.dryRun) {
-      if (opts.proposalPath && result.proposal) writeFileSync(opts.proposalPath, result.proposal);
+      if (opts.proposalPath && result.proposal) writeState(opts.proposalPath, result.proposal);
       notify?.(`rebuild dry-run: ${result.placements} entries planned; no entry, sections or ledger file was written (LLM label calls were made and the vector cache may have been warmed)`);
       return result;
     }
@@ -873,10 +873,12 @@ notify?.(`  ${domainVectors.length} entries with vectors`);
 const eDir = join(domainsRoot, domain, "entries");
 
 const entrySectionMap = new Map<string, string>();
-if (existsSync(eDir)) {
-  for (const f of readdirSync(eDir).filter((x) => x.endsWith(".md"))) {
-    const { fields } = parseFrontmatter(readFileSync(join(eDir, f), "utf-8"));
-    const eid = String(fields.id ?? f.replace(/\.md$/, ""));
+{
+  for (const id of listEntryIdsIn(eDir)) {
+    const raw = readEntryFileIn(eDir, id);
+    if (raw === null) continue;
+    const { fields } = parseFrontmatter(raw);
+    const eid = String(fields.id ?? id);
     const sec = secOf(eid, fields);
     if (sec) entrySectionMap.set(eid, sec);
   }
@@ -987,10 +989,10 @@ if (!opts.touchedSections && unplaced.length > 0) {
   notify?.(`  placing ${unplaced.length} unplaced entries`);
   for (const entry of unplaced) {
     // Read entry metadata for abstraction scoring
-    const entryFile = join(eDir, `${entry.entryId}.md`);
+    const entryRaw = readEntryFileIn(eDir, entry.entryId);
     let meta: { kind?: string; maturity?: string } = {};
-    if (existsSync(entryFile)) {
-      const { fields } = parseFrontmatter(readFileSync(entryFile, "utf-8"));
+    if (entryRaw !== null) {
+      const { fields } = parseFrontmatter(entryRaw);
       meta = { kind: fields.kind ? String(fields.kind) : undefined, maturity: fields.maturity ? String(fields.maturity) : undefined };
     }
     // Live filter: splits above may have added sections to this domain's tree.
@@ -1136,9 +1138,9 @@ for (const sec of dirty) {
   const members = sectionMembers.get(sec.id) ?? [];
   const memberInfo: SectionMember[] = [];
   for (const m of members) {
-    const file = join(eDir, `${m.entryId}.md`);
-    if (existsSync(file)) {
-      const { fields } = parseFrontmatter(readFileSync(file, "utf-8"));
+    const raw = readEntryFileIn(eDir, m.entryId);
+    if (raw !== null) {
+      const { fields } = parseFrontmatter(raw);
       memberInfo.push({
         title: String(fields.title ?? m.entryId),
         summary: fields.summary ? String(fields.summary) : undefined,
@@ -1152,9 +1154,9 @@ for (const sec of dirty) {
       const childMembers = sectionMembers.get(parentId as string) ?? [];
       for (const m of childMembers) {
         if (result.length >= max) break;
-        const file = join(eDir, `${m.entryId}.md`);
-        if (existsSync(file)) {
-          const { fields } = parseFrontmatter(readFileSync(file, "utf-8"));
+        const raw = readEntryFileIn(eDir, m.entryId);
+        if (raw !== null) {
+          const { fields } = parseFrontmatter(raw);
           result.push({ title: String(fields.title ?? m.entryId), summary: fields.summary ? String(fields.summary) : undefined });
         }
       }

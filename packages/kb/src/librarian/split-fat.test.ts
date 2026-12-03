@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Engine } from "@wolfpack/engine";
 import { scanFat, splitFatEntry, splitFatAuto, SPLIT_FAT } from "./split-fat.js";
 import type { KbRoots } from "../shared/index.js";
-import { readLedger, foldRegistry } from "./ledger.js";
+import { readLedger, foldRegistry } from "../store/index.js";
 import { ledgeredByDomain, driftOf } from "./drift.js";
 
 let tmp: string;

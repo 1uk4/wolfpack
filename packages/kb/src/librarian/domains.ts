@@ -1,3 +1,4 @@
+// boundary-debt: renders INDEX.md and _digest.json straight to disk; moves behind store once F5 is done with this file and domain-registry.ts.
 /**
  * Declared-domain gate + per-domain INDEX generation (the librarian side).
  *
@@ -22,8 +23,8 @@ import {
   type DigestSection,
 } from "../shared/index.js";
 import { resolveGateDomainsFile } from "../shared/domain-registry.js";
-import { listEntryFiles, readEntryCached } from "./entry-cache.js";
-import { readSections, getRoots, buildParentIndex, membershipOf } from "./sections.js";
+import { listEntryFiles, readEntryCached } from "../store/index.js";
+import { readSections, getRoots, buildParentIndex, membershipOf } from "../store/index.js";
 import type { Section, SectionId, Currency } from "../schema/knowledge.js";
 
 /**

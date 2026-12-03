@@ -7,7 +7,7 @@
  * tally, the message goes out through the `alert` callback and the file is
  * removed. An idle tick with nothing accumulated does nothing at all.
  */
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { writeJsonState, removeState, readState } from "./curator-state.js";
 import { join } from "node:path";
 import type { KbRoots } from "../shared/index.js";
 import type { SweepResult } from "./sweep.js";
@@ -34,7 +34,7 @@ const COUNTS = ["merged", "created", "parked", "failed", "unclassified", "reject
 
 export function readDrain(roots: KbRoots): DrainState | null {
   try {
-    const s = JSON.parse(readFileSync(drainFile(roots), "utf-8")) as DrainState;
+    const s = JSON.parse(readState(drainFile(roots)) ?? "") as DrainState;
     if (typeof s.since !== "string") return null;
     for (const k of COUNTS) if (typeof s[k] !== "number") s[k] = 0;
     return s;
@@ -44,10 +44,7 @@ export function readDrain(roots: KbRoots): DrainState | null {
 }
 
 function writeDrain(roots: KbRoots, s: DrainState): void {
-  mkdirSync(roots.opsRoot, { recursive: true });
-  const tmp = `${drainFile(roots)}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(s, null, 2));
-  renameSync(tmp, drainFile(roots));
+  writeJsonState(drainFile(roots), s);
 }
 
 /** Items that left the inbox. Failed attempts are retries of an item that is
@@ -89,7 +86,7 @@ export function noteDrainProgress(roots: KbRoots, r: SweepResult, nowMs = Date.n
 export async function flushDrain(roots: KbRoots, alert?: Alert): Promise<boolean> {
   const s = readDrain(roots);
   if (!s) return false;
-  rmSync(drainFile(roots), { force: true });
+  removeState(drainFile(roots));
   if (total(s) === 0) return false; // only failed attempts so far: wait for the item to finish
   try {
     await alert?.(formatDrain(s));

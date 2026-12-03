@@ -2,11 +2,12 @@
  * POST /v1/activity core: per-token rate limit, actor ownership checks, pack stamping, then publish on the bus.
  * Never throws for bad input (it counts a drop) and never lets a bus/presence failure escape.
  */
-import { parseActivityBatch, parseActivityEvent, type ActivityEvent, type ActivityIngestResponse } from "@wolfpack/protocol";
+import { isPersistedActivityVerb, parseActivityBatch, parseActivityEvent, type ActivityEvent, type ActivityIngestResponse } from "@wolfpack/protocol";
 import { HubError } from "../errors.js";
 import type { ActivityBus } from "./bus.js";
 import type { PresenceStore } from "./presence.js";
 import type { ActivityStatsStore } from "./stats.js";
+import { eventToRecord, type ActivityStore } from "./store.js";
 
 export const ACTIVITY_BODY_LIMIT = 64 * 1024;
 export const DEFAULT_RATE_PER_SEC = 20;
@@ -26,6 +27,8 @@ export interface IngestOptions {
   presence: PresenceStore;
   /** Optional per-wolf counters. */
   stats?: ActivityStatsStore;
+  /** Where persisted verbs are appended BEFORE they are published (write, then fan out). Unset: nothing is persisted. */
+  store?: ActivityStore;
   /** The hub's pack id: every accepted event is stamped with it, whatever the client sent. */
   pack: string;
   /** Is `wolf` an active wolf registered on `hostId`? */
@@ -95,8 +98,17 @@ export function createActivityIngest(o: IngestOptions) {
         } catch {
           /* presence is best effort */
         }
-        bus.publish(ev);
         accepted++;
+        if (o.store && isPersistedActivityVerb(ev.verb)) {
+          // Write, then fan out: a crash between the two leaves the row on disk. A replayed id (outbox retry, hub restart) is stored once
+          // and is not shown live a second time. A failing disk write is logged and the event is still shown live (best effort).
+          try {
+            if (o.store.append(eventToRecord(ev)) === "duplicate") continue;
+          } catch (e) {
+            console.error("hubd: activity store append failed:", (e as Error)?.message);
+          }
+        }
+        bus.publish(ev);
       }
       return { accepted, dropped: total - accepted };
     },

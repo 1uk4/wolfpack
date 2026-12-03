@@ -82,6 +82,7 @@ import { createUsageStore } from "./usage.js";
 import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
 import { createActivityStats } from "./activity/stats.js";
+import { createActivityStore } from "./activity/store.js";
 import { createActivityDeriver } from "./activity/derive.js";
 import { ACTIVITY_BODY_LIMIT, createActivityIngest } from "./activity/ingest.js";
 import { listKbCommits } from "./kb-commit-list.js";
@@ -167,6 +168,9 @@ export interface HubOptions {
   /** Per-token activity ingest rate limit: sustained events/s (default 20) and burst (default 100). */
   activityRatePerSec?: number;
   activityBurst?: number;
+  /** Activity store limits (settings): ids kept for dedupe (default 20000), and trailing rows of the two newest monthly files that seed that set on start (default 5000). */
+  activityRecentIds?: number;
+  activityTailRows?: number;
   /** Where daily usage summaries live (one file per UTC day). Default <dataDir>/usage. */
   usageDir?: string;
   /** All-local hub: also read this machine ledger (e.g. ~/.wolfpack/usage) for GET /v1/usage. Unset = stored summaries only. */
@@ -445,7 +449,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const activityBus = guardBus(opts.activityBus ?? createMemoryBus()); // every user of the bus (ingest, SSE attach) goes through the guard
   const presence = createPresenceStore({ now: opts.now });
   const activityStats = createActivityStats();
-  const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats });
+  const activityStore = createActivityStore({ dataDir: opts.dataDir, now: opts.now, recentMax: opts.activityRecentIds, tailRows: opts.activityTailRows });
+  const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore });
   const bus = createEventBus({
     bufferSize: opts.eventBufferSize,
     maxStreams: opts.maxEventStreams,
@@ -642,6 +647,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       bus: activityBus,
       presence,
       stats: activityStats,
+      store: activityStore,
       pack: packId,
       wolfOnHost: (wolf, hostId) => hostOf(wolf) === hostId,
       now: opts.now,

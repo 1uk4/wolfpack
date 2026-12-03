@@ -1,9 +1,10 @@
-/** Activity lane -> outbox -> hub (work-wolfpack-XtkCZpn, F12 task 6). The hub here is a stub that dedupes by Idempotency-Key, as F11's will. */
+/** Activity lane -> outbox -> hub (work-wolfpack-XtkCZpn, F12 task 6). Most tests use a stub hub that dedupes by Idempotency-Key; the last one runs the real hubd (F11 dedupe by event id). */
 import { createServer, type Server } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createHubServer, createTokenStore } from "@wolfpack/hubd";
 import { feedActivity } from "./activity-feed.js";
 import { Outbox, flushOutbox, httpOutboxSender } from "./outbox.js";
 
@@ -99,6 +100,33 @@ describe("activity feed", () => {
     expect(new Outbox(boxDir).list()).toEqual([]);
   });
 
-  // The real hub cannot do this until F11 adds append-then-publish and dedupe by event id on POST /v1/activity.
-  it.skip("real hub: a replayed activity batch is stored once (waits on F11 activity dedupe, work-wolfpack-XtkCZpn)", () => {});
+  it("real hub: a replayed activity batch is stored once, also across a hub restart", async () => {
+    const dataDir = tmp("act-hub-");
+    let hub = await createHubServer({ dataDir, port: 0, authPollMs: 30, kbPollMs: 0, kbSettleMs: -1 });
+    try {
+      const tokens = createTokenStore(dataDir);
+      const tok = tokens.redeem(tokens.mintPairingCode({ kind: "console" }).code, "it-console", "console");
+      const kbOps = tmp("act-ops-");
+      const owner = { ...ev("ev-1"), actor: { kind: "owner" } };
+      const deliver = async () => {
+        const box = new Outbox(tmp("act-box-"));
+        drop(kbOps, "ev-1", owner); // the same lane file again: a retry whose ack was lost
+        feedActivity(kbOps, ["alpha"], box);
+        await flushOutbox(box, httpOutboxSender({ hubUrl: hub.url, token: tok.token }), { now: () => Date.now() });
+        expect(box.list()).toEqual([]);
+      };
+      const stored = () => {
+        const dir = join(dataDir, "ledger");
+        return readdirSync(dir).filter((n) => /^activity-\d{4}-\d{2}\.jsonl$/.test(n)).flatMap((n) => readFileSync(join(dir, n), "utf8").split("\n").filter(Boolean).map((l) => (JSON.parse(l) as { id: string }).id));
+      };
+      await deliver();
+      await deliver();
+      await hub.close();
+      hub = await createHubServer({ dataDir, port: 0, authPollMs: 30, kbPollMs: 0, kbSettleMs: -1 });
+      await deliver();
+      expect(stored()).toEqual(["ev-1"]);
+    } finally {
+      await hub.close();
+    }
+  });
 });

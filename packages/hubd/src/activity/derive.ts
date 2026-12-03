@@ -14,6 +14,7 @@ import { sanitizeActivityTitle, type ActivityActor, type ActivityDetail, type Ac
 import type { ActivityBus } from "./bus.js";
 import type { PresenceStore } from "./presence.js";
 import type { ActivityStatsStore } from "./stats.js";
+import { eventToRecord, type ActivityStore } from "./store.js";
 
 export const THREAD_HEADER = "x-wolfpack-thread-id";
 export const SUBAGENT_HEADER = "x-wolfpack-subagent";
@@ -53,6 +54,8 @@ export interface ActivityDeriverOptions {
   domainOf?: (workId: string) => string | undefined;
   stats?: ActivityStatsStore;
   queueMax?: number;
+  /** The hub's own persisted verbs (curate-start / curate-done) are appended here before they are queued for fan-out. */
+  store?: ActivityStore;
 }
 
 export function createActivityDeriver(o: ActivityDeriverOptions) {
@@ -74,11 +77,18 @@ export function createActivityDeriver(o: ActivityDeriverOptions) {
     }
   };
 
-  const emit = (actor: ActivityActor, verb: ActivityVerb, target: ActivityEvent["target"], domain?: string, detail?: ActivityDetail): void => {
+  const emit = (actor: ActivityActor, verb: ActivityVerb, target: ActivityEvent["target"], domain?: string, detail?: ActivityDetail, persist = false): void => {
     const ev: ActivityEvent = {
       v: 1, id: randomUUID(), pack: o.pack, ts: now(), ttlMs: TTL_MS, actor, verb,
       ...(target ? { target } : {}), ...(domain ? { domain } : {}), ...(detail ? { detail } : {}),
     };
+    if (persist && o.store) {
+      try {
+        o.store.append(eventToRecord(ev)); // write, then fan out
+      } catch (e) {
+        console.error("hubd: activity store append failed:", (e as Error)?.message);
+      }
+    }
     try {
       if (actor.kind !== "hub") o.presence.set(ev); // hub trails are transient: no presence slot
     } catch {
@@ -122,7 +132,7 @@ export function createActivityDeriver(o: ActivityDeriverOptions) {
           if (curating.has(key)) return; // the route-known update of an item already announced
           if (curating.size >= CURATING_MAX) curating.delete(curating.keys().next().value as string); // evict the oldest, never the lot
           curating.set(key, typeof d.startedAt === "number" ? d.startedAt : now());
-          emit(CURATOR_ACTOR, "curate-start", undefined, undefined, { ref: d.denTopicId, topicIds: [d.denTopicId] });
+          emit(CURATOR_ACTOR, "curate-start", undefined, undefined, { ref: d.denTopicId, topicIds: [d.denTopicId] }, true);
           return;
         }
         const startedAt = curating.get(key);
@@ -136,7 +146,7 @@ export function createActivityDeriver(o: ActivityDeriverOptions) {
           ...(startedAt !== undefined ? { ms: Math.max(0, now() - startedAt) } : {}),
         };
         const target = d.entryId ? { kind: "kb-entry" as const, id: d.entryId, ...(d.domain ? { domain: d.domain } : {}) } : undefined;
-        emit(CURATOR_ACTOR, "curate-done", target, d.domain, detail);
+        emit(CURATOR_ACTOR, "curate-done", target, d.domain, detail, true);
       } catch (e) {
         console.error("hubd: activity derive (sweep) failed:", (e as Error)?.message);
       }

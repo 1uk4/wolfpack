@@ -31,11 +31,20 @@ To be filled in.
 
 ## As built: activity store and merged reader (task 7)
 
-To be filled in.
+Built (`work-wolfpack-vZRXUDF`; `packages/hubd/src/activity/store.ts`, `history.ts`).
+
+- **Files.** `<dataDir>/ledger/activity-YYYY-MM.jsonl` (`activityLedgerFile` in `@wolfpack/kb/shared`, beside the work and KB ledger paths). One `ActivityRecord` per line, append only, never deleted. The month is the UTC month of the hub clock at append, not the record's `ts`, so a record replayed after an outage still lands in a file the start-up scan covers.
+- **Store.** `createActivityStore({dataDir, now?, recentMax?, tailRows?})`: `append(record)` returns `stored`, `duplicate` (same `id`) or `invalid` (not a persisted verb or not an `ActivityRecord`); the write is synchronous. `readAll()`, `sizeBytes()` (total bytes, for a Pack health row; no Pack health size-row mechanism exists yet, so it is not wired).
+- **Reader.** `createActivityHistory({roots, store, workspaceOf, workDomainOf?, entryDomainOf?, workRows?}).read(query)` merges activity, work-ledger and KB-ledger rows, newest first by (ts, id). Query: `workspaces` (set; an empty set matches nothing), `verb`, `actor` (wolf name, else actor kind), `target` ({kind?, id}), `since`/`until` (epoch ms, inclusive), `limit` (default 50, max 200), `cursor` (opaque). Result `{rows, nextCursor?}`. The work and KB ledgers carry no workspace stamp: `workspace` and `domain` are resolved at read time through the resolvers. An unreadable ledger contributes nothing. KB rows are `kb.entry_written`, `kb.entry_retired`, `kb.entry_managed`; work rows use the work event type as verb and the event's `by` as actor.
 
 ## As built: `POST /v1/activity` (task 8)
 
-To be filled in.
+Built (`work-wolfpack-fvy3F6b`; `activity/ingest.ts`, `derive.ts`, `server.ts`).
+
+- A persisted verb (`ACTIVITY_PERSISTED_VERBS`) is appended to the store before it is published; a crash between the two leaves the row on disk. If the disk write fails the error is logged and the event is still shown live. Active/idle flips, KB reads and the other non-persisted verbs only publish.
+- Dedupe is on the record `id` (the outbox sender also sends it as `Idempotency-Key`). The store holds a bounded set of recent ids, rebuilt on start from the last rows of the current and previous month's files. A replayed id is stored once and not published a second time; it still counts as accepted, so the sender stops retrying. Settings (hub options): `activityRecentIds` (default 20000), `activityTailRows` (default 5000). Nothing new is switchable: persistence is always on, and the throttle and counted drops are unchanged.
+- `curate-start` and `curate-done` from the hub curator are appended by the deriver (`onSweep`) before they are queued for fan-out. Work-derived `contribution`/`shipped` and `kb-write` are not persisted: the work and KB ledgers cover them.
+- The real-hub dedupe test in `packages/workerd/src/activity-feed.test.ts` is live.
 
 ## As built: `GET /v1/activity/history` (task 9)
 

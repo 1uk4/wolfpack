@@ -12,12 +12,18 @@
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { activityLedgerDir, activityLedgerFile } from "@wolfpack/kb/shared";
-import { ActivityRecordSchema, type ActivityRecord } from "@wolfpack/protocol";
+import { ActivityRecordSchema, type ActivityEvent, type ActivityRecord } from "@wolfpack/protocol";
 import { hubRoots } from "../layout.js";
 
 /** Settings (HubOptions `activityRecentIds`, `activityTailRows`): how many recent ids the dedupe set holds, and how many trailing rows of each of the two newest monthly files seed it on start. */
 export const DEFAULT_ACTIVITY_RECENT_IDS = 20_000;
 export const DEFAULT_ACTIVITY_TAIL_ROWS = 5_000;
+
+/** The stored form of a live event: no pack, no ttl; `detail` becomes `data`; `domain` is the event's, else its target's. The verb is not checked here (the store does). */
+export function eventToRecord(e: ActivityEvent): ActivityRecord {
+  const domain = e.domain ?? e.target?.domain;
+  return { v: 1, id: e.id, ts: e.ts, verb: e.verb as ActivityRecord["verb"], actor: e.actor, ...(e.target ? { target: e.target } : {}), ...(domain ? { domain } : {}), ...(e.detail ? { data: e.detail } : {}) };
+}
 
 export interface ActivityStoreOptions {
   dataDir: string;

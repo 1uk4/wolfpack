@@ -265,7 +265,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
   }
 
   return {
-    supported: () => ["logs.fetch", ...(o.wolves ? (["wolves.restart"] as const) : []), ...(o.restartSelf ? (["workerd.restart"] as const) : []), ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []), ...(o.update ? (["update.run"] as const) : [])],
+    supported: () => ["logs.fetch", ...(o.wolves ? (["wolves.restart"] as const) : []), ...(o.restartSelf ? (["workerd.restart"] as const) : []), ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []), ...(o.update ? (["update.run", "update.apply"] as const) : [])],
     afterSend(cmd, result) {
       if (cmd.kind === "workerd.restart" && result.ok && o.restartSelf) {
         const { stop, exit, fallbackMs = 10_000 } = o.restartSelf;
@@ -303,7 +303,8 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
           return r.ok ? ok(cmd.id, r.data) : fail(cmd.id, r.code, r.message ?? r.code);
         }
         if (cmd.kind === "workerd.restart" && o.restartSelf) return ok(cmd.id);
-        if (cmd.kind === "update.run" && o.update) return await runUpdate(cmd.id, cmd.args as { component?: unknown; clearFailed?: boolean }, o.update);
+        if ((cmd.kind === "update.run" || cmd.kind === "update.apply") && o.update) return await runUpdate(cmd.id, cmd.args as { component?: unknown; clearFailed?: boolean }, o.update);
+        if (cmd.kind === "rotate" || cmd.kind === "update.rollback") return fail(cmd.id, "unsupported", `${cmd.kind} is not implemented on this machine`);
         return fail(cmd.id, "internal", "command not supported on this machine");
       } catch (e) {
         log(`command ${cmd.kind} ${cmd.id} failed: ${(e as Error).message}`);

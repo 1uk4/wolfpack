@@ -9,7 +9,8 @@
  */
 import { z } from "zod";
 
-export const COMMAND_KINDS = ["key.set", "key.remove", "wolves.restart", "workerd.restart", "logs.fetch", "update.run"] as const;
+export const COMMAND_KINDS = ["key.set", "key.remove", "wolves.restart", "workerd.restart", "logs.fetch", "update.run", "update.apply", "update.rollback", "rotate"] as const;
+// Decision 0033: the F3 command table names are canonical (`update.apply`, `update.rollback`, `rotate`); `key.set`, `key.remove` and `update.run` stay accepted aliases until F18.
 /** The components update.run may name (units wolfpack-auto-update-{now,retry}@<component>.service on the machine). */
 export const UPDATE_COMPONENTS = ["console", "hubd", "wolfd", "workerd"] as const;
 export const CommandKindSchema = z.enum(COMMAND_KINDS);
@@ -24,6 +25,9 @@ export const COMMAND_TIMEOUT_MS: Record<CommandKind, number> = {
   "workerd.restart": 5_000,
   /** update.run answers once the update unit is started, not when it finishes. */
   "update.run": 8_000,
+  "update.apply": 8_000,
+  "update.rollback": 8_000,
+  rotate: 8_000,
 };
 
 export const COMMAND_LOGS_DEFAULT_LINES = 200;
@@ -38,12 +42,15 @@ export const CommandArgsSchemas = {
   "wolves.restart": z.object({ wolf: z.string().min(1).max(64).optional() }).strict(),
   "workerd.restart": z.object({}).strict(),
   "update.run": z.object({ component: z.enum(UPDATE_COMPONENTS).optional(), clearFailed: z.boolean().optional() }).strict(),
+  "update.apply": z.object({ component: z.enum(UPDATE_COMPONENTS).optional(), clearFailed: z.boolean().optional(), version: z.string().max(64).optional() }).strict(),
+  "update.rollback": z.object({}).strict(),
+  rotate: z.object({}).strict(),
   "logs.fetch": z.object({ service: z.string().regex(/^[a-z0-9][a-z0-9._@-]*$/).max(64), lines: z.number().int().min(1).max(COMMAND_LOGS_MAX_LINES) }).strict(),
   "key.set": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
   "key.remove": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
 } as const;
 
-const AnyArgs = z.union([CommandArgsSchemas["logs.fetch"], CommandArgsSchemas["key.set"], CommandArgsSchemas["wolves.restart"], CommandArgsSchemas["workerd.restart"], CommandArgsSchemas["update.run"]]);
+const AnyArgs = z.union([CommandArgsSchemas["logs.fetch"], CommandArgsSchemas["key.set"], CommandArgsSchemas["wolves.restart"], CommandArgsSchemas["workerd.restart"], CommandArgsSchemas["update.run"], CommandArgsSchemas["update.apply"], CommandArgsSchemas["update.rollback"], CommandArgsSchemas.rotate]);
 
 const CmdBase = z.object({
     kind: CommandKindSchema,
@@ -64,6 +71,7 @@ export const CommandResultCodeSchema = z.enum([
   "internal",
   "unknown_service",
   "not_found",
+  "unsupported",
   "rejected_key",
   "bad_seal",
   "replay",

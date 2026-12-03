@@ -16,7 +16,9 @@ export const MACHINE_DEFAULTS = { roles: ["worker"], channel: "stable" } as cons
  * Writes the machine into the pack (pack.patch with If-Match, as a merge patch) and mints a pairing code. Real registration and
  * provisioning of the machine itself stays with F12. The new machine pairs itself with the code; no token is ever printed.
  */
-export async function machineAdd(d: SdkDeps, io: Io, name: string, opts: { roles?: string[]; channel?: string } = {}): Promise<void> {
+export async function machineAdd(d: SdkDeps, io: Io, name: string, opts: { roles?: string[]; channel?: string; installer?: string } = {}): Promise<void> {
+  // The installer command is configuration (WOLFPACK_INSTALLER_CMD); until a hub install route publishes one, the line shows a placeholder.
+  const installer = opts.installer ?? process.env.WOLFPACK_INSTALLER_CMD ?? "<installer-command>";
   const channel = opts.channel ?? MACHINE_DEFAULTS.channel;
   if (channel !== "stable" && channel !== "main") throw new UsageError(`--channel is stable or main, got "${channel}"`);
   const roles = opts.roles?.length ? opts.roles : [...MACHINE_DEFAULTS.roles];
@@ -43,8 +45,8 @@ export async function machineAdd(d: SdkDeps, io: Io, name: string, opts: { roles
       c.green(`✓ machine ${name} added to the pack (roles ${roles.join(",")}, channel ${channel})`),
       `pairing code: ${c.bold(pairing.code)} (expires ${pairing.expiresAt})`,
       "on the new machine, run the Wolfpack installer and give it this pairing code (no SSH, no agent):",
-      `  installer --pair machine:${name} --code ${pairing.code}`,
-      c.dim("  (the installer's published URL arrives with the hub's install route; the command above is the shape it takes)"),
+      `  ${installer} --pair machine:${name} --code ${pairing.code}`,
+      ...(opts.installer ?? process.env.WOLFPACK_INSTALLER_CMD ? [] : [c.dim("  (placeholder: set WOLFPACK_INSTALLER_CMD; the published installer arrives with the hub's install route)")]),
     ].join("\n"),
   });
 }

@@ -52,7 +52,12 @@ describe("machine add", () => {
     await machineAdd(d, io, "ranger");
     const text = out.join("");
     expect(text).toContain("ABCD-1234");
-    expect(text).toContain("--pair machine:ranger --code ABCD-1234");
+    expect(text).toContain("<installer-command> --pair machine:ranger --code ABCD-1234");
+    expect(text).toContain("placeholder");
+    const { d: d2, out: out2 } = deps();
+    await machineAdd(d2, io, "howler", { installer: "acme-install" });
+    expect(out2.join("")).toContain("acme-install --pair machine:howler --code ABCD-1234");
+    expect(out2.join("")).not.toContain("placeholder");
     expect(text).not.toContain("SECRET-TOKEN");
   });
   it("writes the machine into the pack with If-Match, defaults worker and stable, and honours --roles and --channel", async () => {

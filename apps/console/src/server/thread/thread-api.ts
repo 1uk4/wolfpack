@@ -4,8 +4,8 @@
  * routes come through the server barrel; tests drive the handlers directly
  * with a MockConsoleClient — that seam is the point).
  *
- * Thread URLs carry a SLUG (core/thread-adapter.ts threadSlug), not the
- * client's raw id; every handler resolves slug → id through listThreads.
+ * Thread URLs carry the full thread id (URL-encoded: it contains a slash);
+ * every handler checks it against the wolf's thread list first (404 before anything streams).
  *
  * The SSE stream bridges client.watch(): each ThreadEvent is one frame
  * (`id: <event id>` + `data: <json>`), terminated by `data: [DONE]`. A
@@ -17,16 +17,17 @@ import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_PER_SUBMIT, ATTACHMENT_NAME_HEADER
 import { DIAGRAM_ID_RE } from "@wolfpack/protocol";
 import { ATTACHMENT_IMAGE_TYPES } from "@wolfpack/protocol/attachments";
 import { HUB_AUTH_HEADER } from "../../core/ui/hub-auth.ts";
-import { resolveThreadId } from "../../core/thread/thread-adapter.ts";
 import { workspaceGraph } from "./branch-graph.ts";
 import { getConsoleClient } from "./console-client.ts";
 
 export type ClientSource = () => ConsoleClient;
 
+/** A thread on the wire: its full id (`<wolf>/<rest>`), URL-encoded when it sits in a path. */
 export interface ThreadRef {
-	wolf: string;
-	slug: string;
+	id: string;
 }
+
+const wolfOfRef = (ref: ThreadRef): string => ref.id.split("/")[0] ?? "";
 
 class TooLarge extends Error {}
 
@@ -96,10 +97,9 @@ function failure(err: unknown): Response {
 }
 
 async function resolve(client: ConsoleClient, ref: ThreadRef): Promise<string> {
-	const threads = await client.listThreads(ref.wolf);
-	const id = resolveThreadId(ref.wolf, ref.slug, threads);
-	if (!id) throw new NotFoundError(`thread ${ref.slug}`);
-	return id;
+	const threads = await client.listThreads(wolfOfRef(ref));
+	if (!threads.some((t) => t.id === ref.id)) throw new NotFoundError(`thread ${ref.id}`);
+	return ref.id;
 }
 
 /** `Last-Event-ID` header, else `?from=`; anything non-numeric is ignored. */
@@ -554,9 +554,9 @@ export function createThreadApi(source: ClientSource) {
 			try {
 				const client = source();
 				const id = await resolve(client, ref);
-				const ws = (await client.listThreads(ref.wolf)).find((t) => t.id === id)?.workspace;
+				const ws = (await client.listThreads(wolfOfRef(ref))).find((t) => t.id === id)?.workspace;
 				if (!ws) return json({ error: "this thread has no git workspace" }, 404);
-				return json(await workspaceGraph(ws, ref.wolf));
+				return json(await workspaceGraph(ws, wolfOfRef(ref)));
 			} catch (err) {
 				return failure(err);
 			}

@@ -44,7 +44,7 @@ describe("kb-client writes", () => {
 		await warm();
 		await postConsolidate("alpha");
 		calls = [];
-		assert.deepEqual((await reread()).sort(), ["GET /api/kb/graph", "GET /api/wolves", "GET /api/wolves/alpha/threads", "GET /api/wolves/alpha/work?domain=d&graduated=true"]);
+		assert.deepEqual((await reread()).sort(), ["GET /api/kb/graph", "GET /api/threads?wolf=alpha", "GET /api/wolves", "GET /api/wolves/alpha/work?domain=d&graduated=true"]);
 	});
 
 	it("a failed POST leaves the stored reads alone", async () => {

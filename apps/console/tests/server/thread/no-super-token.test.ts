@@ -97,7 +97,7 @@ describe("no browser token = 401, never the console's own token", () => {
 			assert.deepEqual(seen, []);
 			const paired = createConsoleClient(env, makeRequestToken(async () => new Headers({ authorization: "Bearer browser-tok" })));
 			await paired.listThreads("alpha");
-			assert.deepEqual(seen, ["/v1/wolves/alpha/threads Bearer browser-tok"]);
+			assert.deepEqual(seen, ["/v1/threads?wolf=alpha Bearer browser-tok"]);
 		} finally {
 			hub.closeAllConnections();
 			hub.close();

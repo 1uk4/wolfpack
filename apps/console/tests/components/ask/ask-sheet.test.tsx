@@ -185,7 +185,7 @@ describe("ask sheet", () => {
 
 	it("loads a diagram only through the thread's diagram route by id", async () => {
 		await render(pending({ pageIndex: 1 }));
-		assert.equal(q('[data-testid="ask-diagram"]')!.getAttribute("src"), "/api/wolves/w/threads/a/diagrams/viz-flow-123.png");
+		assert.equal(q('[data-testid="ask-diagram"]')!.getAttribute("src"), "/api/threads/w%2Fa/diagrams/viz-flow-123.png");
 		const bad = pending({ card: card({ fields: [{ id: "q3", kind: "free-text", label: "Why", optional: true, diagram: "https://evil.example/x.png" }], steps: [{ fields: ["q3"] }], paged: true }) });
 		await render(bad);
 		assert.equal(q('[data-testid="ask-diagram"]'), null);
@@ -418,7 +418,7 @@ describe("ask sheet image answers", () => {
 		await render(pending({ card: card({ fields: req, steps: [{ fields: ["q1", "q2"] }] }), draft: { q1: { value: "", attachments: ["i1", "i2"] }, q2: { value: "a", attachments: ["i3"] } } as never }));
 		assert.equal(q('[data-testid="ask-missing"]'), null);
 		assert.deepEqual(qa('[data-testid="ask-images"]').map((e) => e.textContent), ["2 images", "1 image"]);
-		assert.deepEqual(qa('[data-testid="ask-images"] img').map((i) => i.getAttribute("src")), ["/api/wolves/w/threads/a/attachments/i1", "/api/wolves/w/threads/a/attachments/i2", "/api/wolves/w/threads/a/attachments/i3"]);
+		assert.deepEqual(qa('[data-testid="ask-images"] img').map((i) => i.getAttribute("src")), ["/api/threads/w%2Fa/attachments/i1", "/api/threads/w%2Fa/attachments/i2", "/api/threads/w%2Fa/attachments/i3"]);
 		await click(q('[data-testid="press"]'));
 		await settle();
 		assert.deepEqual(posts[0]!.body.answers, { q2: { value: "a" } });
@@ -669,7 +669,7 @@ describe("queued questionnaires", () => {
 		await click(q('[data-testid="press"]'));
 		await settle();
 		const sub = posts.find((p) => p.url.endsWith("/submit"))!;
-		assert.equal(sub.url, "/api/wolves/w/threads/kid/cards/c2/submit");
+		assert.equal(sub.url, "/api/threads/w%2Fkid/cards/c2/submit");
 		assert.equal(sub.body.note.text, "for the child");
 		assert.equal(q('[data-testid="ask-queue"]') === null, true); // one left: no counter
 		assert.equal(q('[data-testid="ask-sheet"]')!.getAttribute("data-call-id"), "c1");
@@ -695,7 +695,7 @@ describe("queued questionnaires", () => {
 		await wait(480);
 		assert.equal(q('[data-testid="ask-sheet"]')!.getAttribute("data-call-id"), "c1"); // c2 settled, c1 is what is left
 		assert.equal((q('[data-testid="note"]') as HTMLTextAreaElement).value, "mine only");
-		assert.equal(posts.some((p) => p.url.includes("/threads/kid/") && p.url.endsWith("/note")), false);
+		assert.equal(posts.some((p) => p.url.includes("%2Fkid/") && p.url.endsWith("/note")), false);
 		assert.deepEqual(posts.filter((p) => p.url.endsWith("/cards/c1/note")).map((p) => p.body), [{ text: "mine only" }]);
 		assert.notEqual(q('[data-testid="press"]')!.textContent, "Sending\u2026"); // not stuck busy
 	});
@@ -722,7 +722,7 @@ describe("queued questionnaires", () => {
 		release();
 		await settle();
 		const d = posts.find((p) => p.url.endsWith("/draft"))!;
-		assert.equal(d.url, "/api/wolves/w/threads/kid/cards/c2/pages/0/draft");
+		assert.equal(d.url, "/api/threads/w%2Fkid/cards/c2/pages/0/draft");
 		assert.equal(q('[data-testid="host-error"]') === null, true);
 		assert.equal(q('[data-testid="ask-sheet"]')!.getAttribute("data-call-id"), "c1");
 		assert.notEqual(q('[data-testid="press"]')!.textContent, "Sending\u2026");
@@ -753,7 +753,7 @@ describe("queued questionnaires", () => {
 		await settle();
 		await click(q('[data-testid="ask-queue-prev"]'));
 		await wait(480);
-		const saved = posts.filter((p) => p.url === "/api/wolves/w/threads/kid/cards/c2/note");
+		const saved = posts.filter((p) => p.url === "/api/threads/w%2Fkid/cards/c2/note");
 		assert.deepEqual(saved.map((p) => p.body), [{ text: "late thought" }]);
 		assert.equal(PUTS().length > 0, true);
 	});
@@ -762,7 +762,7 @@ describe("queued questionnaires", () => {
 		await show([kid, mine]);
 		await click(q('[data-testid="attach-note"]'));
 		await settle();
-		assert.deepEqual(uploads, ["/api/wolves/w/threads/kid/attachments"]);
+		assert.deepEqual(uploads, ["/api/threads/w%2Fkid/attachments"]);
 	});
 
 	it("a late older card does not take the sheet from the one the owner is on", async () => {

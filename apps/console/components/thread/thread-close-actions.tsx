@@ -11,6 +11,7 @@ import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useBackdropDismiss } from "@/components/shell/backdrop-dismiss";
 import { ZC } from "@/lib/z-layers";
+import { threadIdOf } from "@/src/core";
 
 /** The reason text the wolf gives a thread the owner closed (wolfd CLOSED_BY_OWNER); anything else is a graduation. */
 const CLOSED_BY_OWNER = "Closed by you";
@@ -20,7 +21,7 @@ export interface ThreadRef {
 	slug: string;
 }
 
-const base = (r: ThreadRef) => `/api/wolves/${encodeURIComponent(r.wolf)}/threads/${encodeURIComponent(r.slug)}`;
+const base = (r: ThreadRef) => `/api/threads/${encodeURIComponent(threadIdOf(r.wolf, r.slug))}`;
 
 async function call(url: string, method: "POST" | "DELETE"): Promise<void> {
 	const res = await fetch(url, { method });

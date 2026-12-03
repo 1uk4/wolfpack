@@ -17,7 +17,7 @@ export interface NeedsYouItem {
 	threadTitle: string;
 	/** The title of the thread whose sheet answers it, when that is not the asker (a subagent's card). */
 	hostTitle?: string;
-	/** URL slug of the thread: the answer route is /api/wolves/:wolf/threads/:slug/cards/:callId/answer. */
+	/** URL slug of the thread: the answer route is /api/threads/:id/cards/:callId/answer. */
 	slug: string;
 	/** The page that opens the thread. */
 	href: string;

@@ -53,14 +53,14 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	const url = String(input);
 	if (init?.method === "POST") {
 		calls.push({ url, body: init.body ? JSON.parse(String(init.body)) : undefined });
-		if (holdSubmit && url.endsWith("/threads/a/submit")) await holdSubmit;
+		if (holdSubmit && url.endsWith("%2Fa/submit")) await holdSubmit;
 		return new Response("{}", { status: 200 });
 	}
 	if (init?.method !== "POST") gets.push(url);
-	if (url.endsWith("/threads/a/children")) return Response.json({ threads: kids });
+	if (url.endsWith("%2Fa/children")) return Response.json({ threads: kids });
 	if (url === "/api/wolves") return Response.json({ wolves: [{ name: "w" }, ...(secondWolfDown ? [{ name: "v" }] : [])] });
-	if (url === "/api/wolves/v/threads") return secondWolfDown ? new Response("{}", { status: 503 }) : Response.json({ threads: [] });
-	if (url === "/api/wolves/w/threads") return Response.json({ threads: [...(noHome ? [] : [th("w/home", { kind: "home" })]), th("w/a", archived ? { closed: true } : {}), th("w/b", bNeedsYou ? { status: "needs-you" } : {})] });
+	if (url === "/api/threads?wolf=v") return secondWolfDown ? new Response("{}", { status: 503 }) : Response.json({ threads: [] });
+	if (url === "/api/threads?wolf=w") return Response.json({ threads: [...(noHome ? [] : [th("w/home", { kind: "home" })]), th("w/a", archived ? { closed: true } : {}), th("w/b", bNeedsYou ? { status: "needs-you" } : {})] });
 	return new Response("{}", { status: 404 });
 }) as typeof fetch;
 
@@ -169,7 +169,7 @@ describe("ChatBar", () => {
 		try {
 			await mount("/kb", A);
 			assert.ok(q('[data-testid="chat-bar"]'));
-			assert.deepEqual(gets.filter((u) => /\/threads\/a(\?|$)|needs-you/.test(u)), []);
+			assert.deepEqual(gets.filter((u) => /\/threads\/w%2Fa(\?|$)|needs-you/.test(u)), []);
 			assert.equal(q('[data-testid="chat-bar-card-surface"]')?.children.length ?? 0, 0);
 			assert.equal(q('[data-testid="chat-bar-needs-you"]'), null);
 		} finally {
@@ -322,7 +322,7 @@ describe("ChatBar", () => {
 		await type("hello");
 		await submit();
 		await wait();
-		const sub = calls.find((c) => c.url.endsWith("/threads/a/submit"))!;
+		const sub = calls.find((c) => c.url.endsWith("%2Fa/submit"))!;
 		assert.equal(sub.body.whenBusy, "reject");
 		assert.equal(sub.body.input, "hello");
 		assert.ok(q('[data-testid="chat-bar-working"]'), "working shown after send");
@@ -336,7 +336,7 @@ describe("ChatBar", () => {
 		assert.ok(stop);
 		await submit();
 		await wait();
-		assert.ok(calls.some((c) => c.url.endsWith("/threads/a/abort")));
+		assert.ok(calls.some((c) => c.url.endsWith("%2Fa/abort")));
 	});
 
 	it("minimized state persists", async () => {
@@ -428,7 +428,7 @@ describe("a close while the popped-out thread's turn runs", () => {
 		assert.match(q('[data-testid="chat-bar-closed"]')!.textContent ?? "", /This feature has graduated\./);
 		calls = [];
 		await click(q('[data-testid="chat-bar-closed-stop"]'));
-		assert.ok(calls.some((c) => c.url.endsWith("/threads/a/abort")), "Stop reaches the abort route");
+		assert.ok(calls.some((c) => c.url.endsWith("%2Fa/abort")), "Stop reaches the abort route");
 		status = "idle";
 		await emit("needs-you-changed", { wolf: "w", threadId: "w/a", status: "idle" });
 		await wait();

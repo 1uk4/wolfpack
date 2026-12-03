@@ -8,7 +8,7 @@ import { featureThreadWolves, foldWolfThreads, resolveThreadId, threadHref } fro
 import { createThreadApi } from "../../../src/server/thread/thread-api.ts";
 
 const feat = { id: "work-x-F", title: "Feat", kind: "feature", stage: "in_build", domain: "wolfpack", partOf: null, dependsOn: [], plan: "the plan", record: "", children: [] };
-const post = (body: unknown) => new Request("http://t/api/wolves/howler/threads", { method: "POST", body: JSON.stringify(body) });
+const post = (body: unknown) => new Request("http://t/api/threads?wolf=howler", { method: "POST", body: JSON.stringify(body) });
 
 describe("opening a feature thread", () => {
 	it("POST creates the feature thread, bound to the feature; the same feature returns the same thread", async () => {
@@ -54,7 +54,7 @@ describe("opening a feature thread", () => {
 		const t = await client.createThread!("howler", { kind: "feature", workItemId: "work-x-F" });
 		await client.submit(t.id, "hello");
 		for await (const _ of client.watch(t.id));
-		const detail = (await (await api.thread({ wolf: "howler", slug: "feature-work-x-F" })).json()) as { messages: { role: string }[] };
+		const detail = (await (await api.thread({ id: "howler/feature-work-x-F" })).json()) as { messages: { role: string }[] };
 		assert.deepEqual(detail.messages.map((m) => m.role), ["user", "assistant"]);
 	});
 });

@@ -11,7 +11,7 @@ import { createThreadApi, resumeCursor } from "../../../src/server/thread/thread
 import { createConsoleClient, getConsoleClient, setConsoleClient } from "../../../src/server/thread/console-client.ts";
 import { HUB_AUTH_HEADER } from "../../../src/core/ui/hub-auth.ts";
 
-const ref = { wolf: "howler", slug: "home" };
+const ref = { id: "howler/home" };
 
 interface Frame {
 	id?: number;
@@ -137,8 +137,8 @@ describe("thread API: SSE stream", () => {
 
 	it("404s an unknown thread or wolf", async () => {
 		const api = createThreadApi(() => new MockConsoleClient({ delayMs: 0 }));
-		assert.equal((await api.stream({ wolf: "howler", slug: "nope" }, new Request("http://t/s"))).status, 404);
-		assert.equal((await api.stream({ wolf: "ghost", slug: "home" }, new Request("http://t/s"))).status, 404);
+		assert.equal((await api.stream({ id: "howler/nope" }, new Request("http://t/s"))).status, 404);
+		assert.equal((await api.stream({ id: "ghost/home" }, new Request("http://t/s"))).status, 404);
 	});
 });
 
@@ -334,7 +334,7 @@ describe("frame file proxy", () => {
 					getThreadSettings: async () => ({}),
 					listThreads: async () => { throw named("ProtocolError", code); },
 				}),
-			).getSettings({ wolf: "howler", slug: "x" });
+			).getSettings({ id: "howler/x" });
 		assert.equal((await other("forbidden")).status, 500);
 		assert.equal((await other("too_large")).status, 500);
 	});
@@ -355,7 +355,7 @@ describe("hub-auth failures (relay mode, unpaired or revoked browser)", () => {
 		assert401(await api().threads("howler"));
 	});
 	it("the stream route answers 401 as a normal response, not an opened event stream", async () => {
-		const res = await api().stream(ref, new Request("http://x/api/wolves/howler/threads/home/stream"));
+		const res = await api().stream(ref, new Request("http://x/api/threads/howler%2Fhome/stream"));
 		assert401(res);
 		assert.notEqual(res.headers.get("content-type"), "text/event-stream");
 	});

@@ -46,7 +46,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 		return Response.json({ id: "up-1", name: "a.png", mimeType: "image/png", size: 3 }, { status: 201 });
 	}
 	if (url === "/api/wolves") return Response.json({ wolves: [{ name: "w" }] });
-	if (url === "/api/wolves/w/threads") return Response.json({ threads: [{ id: "w/home", title: "home", kind: "home", status: "idle" }, { id: "w/a", title: "a", kind: "feature", status: "idle" }] });
+	if (url === "/api/threads?wolf=w") return Response.json({ threads: [{ id: "w/home", title: "home", kind: "home", status: "idle" }, { id: "w/a", title: "a", kind: "feature", status: "idle" }] });
 	return new Response("{}", { status: 404 });
 }) as typeof fetch;
 

@@ -90,7 +90,7 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
 	const rec = /\/work\/([^/]+)\/record$/.exec(url);
 	if (rec) return workRecords[rec[1]!] ? json(200, workRecords[rec[1]!]) : json(404, { error: "nope" });
 	if (/\/kb\/entries\/x$/.test(url)) return json(200, { id: "x", title: "Entry X", domain: "d", body: "Entry body text **here**.", frontmatter: { maturity: "stable" }, wikilinks: [], backlinks: [] });
-	if (/\/threads$/.test(url) && method === "POST") return threadResult.ok ? json(200, { id: "t1", title: "T" }) : json(500, { error: "boom" });
+	if (/^\/api\/threads\?wolf=/.test(url) && method === "POST") return threadResult.ok ? json(200, { id: "t1", title: "T" }) : json(500, { error: "boom" });
 	return json(404, { error: "unmocked " + url });
 }) as typeof fetch;
 
@@ -349,7 +349,7 @@ describe("feature actions", () => {
 		threadResult = { ok: true };
 		await act(async () => { btns[0]!.click(); await new Promise((r) => setTimeout(r, 10)); });
 		const post = calls.find((c) => c.method === "POST");
-		assert.equal(post!.url, "/api/wolves/alpha/threads");
+		assert.equal(post!.url, "/api/threads?wolf=alpha");
 		assert.equal(s.navigated.length, 1);
 		assert.ok(String(s.navigated[0]).startsWith("/wolf/alpha/thread/"));
 	});

@@ -39,6 +39,7 @@ const seg = encodeURIComponent;
 
 function invalidateAfterWrite() {
 	dataStore.invalidate("/api/wolves");
+	dataStore.invalidate("/api/threads");
 	dataStore.invalidate("/api/kb/");
 }
 
@@ -90,12 +91,12 @@ export function fetchWolves(maxAgeMs = 10_000): Promise<KbResult<{ wolves: { id:
 /** A wolf's thread list through the store: readers that open together (sidebar, palette, needs-you…) share one request; `maxAgeMs` 0 forces a revalidate. */
 export const THREADS_MOUNT_MAX_AGE_MS = 5_000;
 export function fetchWolfThreads<T = { threads?: { id: string; title: string; [k: string]: unknown }[] }>(wolf: string, maxAgeMs = THREADS_MOUNT_MAX_AGE_MS): Promise<KbResult<T>> {
-	return cachedRequest<T>(`/api/wolves/${seg(wolf)}/threads`, maxAgeMs);
+	return cachedRequest<T>(`/api/threads?wolf=${seg(wolf)}`, maxAgeMs);
 }
 
 /** For call sites that create, archive or rename a thread with their own fetch: the next list read goes to the server. */
 export function invalidateThreads(wolf: string) {
-	dataStore.invalidate(`/api/wolves/${seg(wolf)}/threads`);
+	dataStore.invalidate(`/api/threads?wolf=${seg(wolf)}`);
 }
 
 /** Memory reads go through the store: opening the panel reuses an answer under 5 s old; live refreshes pass 0 to revalidate. */
@@ -159,7 +160,7 @@ export function peekWolves(): { name: string; status: string; librarian?: boolea
 
 /** Open (or reopen) the feature's thread on a wolf: `{id, title, ...}` of the ThreadSummary. */
 export function openFeatureThread(wolf: string, workItemId: string): Promise<KbResult<{ id: string; title: string }>> {
-	return request(`/api/wolves/${seg(wolf)}/threads`, {
+	return request(`/api/threads?wolf=${seg(wolf)}`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ kind: "feature", workItemId }),

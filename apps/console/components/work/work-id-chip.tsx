@@ -4,9 +4,9 @@
  * Work item chips: a full `work-<domain>-<id>` id in a message renders as a compact chip (the short id); hover
  * (small delay), keyboard focus or a tap opens a card with the item's facts and two actions:
  *  - Open thread: the item's feature thread (a task → its parent feature's). An existing one is found in the wolves'
- *    GET /api/wolves/<wolf>/threads lists (a thread whose boundItem/boundWorkItem is the feature; the current wolf
+ *    GET /api/threads?wolf=<wolf> lists (a thread whose boundItem/boundWorkItem is the feature; the current wolf
  *    first) and opened at /wolf/<wolf>/thread/<slug>. With none the button reads "Start thread" and creates it on the
- *    CURRENT wolf only (POST /api/wolves/<wolf>/threads {kind:"feature", workItemId}); no fallback to other wolves.
+ *    CURRENT wolf only (POST /api/threads?wolf=<wolf> {kind:"feature", workItemId}); no fallback to other wolves.
  *    Disabled when the item has no feature.
  *  - Open: the Work view (WorkViewContext open + select).
  * Lookup: GET /api/wolves/<wolf>/work/<id>/record (fetchWorkRecord) over the librarian then other online wolves,

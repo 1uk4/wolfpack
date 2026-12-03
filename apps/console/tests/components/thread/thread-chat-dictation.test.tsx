@@ -516,7 +516,7 @@ describe("ThreadChat dictation", () => {
 		await settle();
 		const submit = posts.find((p) => p.url.endsWith("/cards/" + CALL + "/submit"));
 		assert.equal(submit?.body.note.text, "first words and the tail");
-		assert.equal(posts.some((p) => p.url.endsWith("/threads/home/submit")), false, "no separate chat message");
+		assert.equal(posts.some((p) => p.url.endsWith("%2Fhome/submit")), false, "no separate chat message");
 		assert.equal(DRAFT() ?? "", "");
 	});
 

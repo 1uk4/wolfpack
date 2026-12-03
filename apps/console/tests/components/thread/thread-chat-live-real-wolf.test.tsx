@@ -123,13 +123,13 @@ describe("ThreadChat on a real wolf", () => {
 		setConsoleClient(tw.client);
 
 		const api = createThreadApi(() => tw!.client);
-		const ref = { wolf: "testwolf", slug: "home" };
+		const ref = { id: "testwolf/home" };
 		globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = new URL(String(input), "http://t");
 			if (url.origin !== "http://t") return realFetch(input, init); // the wolf itself
 			const req = new Request(url, init);
 			if (url.pathname.endsWith("/stream")) return api.stream(ref, req);
-			if (url.pathname.endsWith("/threads/home")) return api.thread(ref);
+			if (url.pathname.endsWith("%2Fhome")) return api.thread(ref);
 			return new Response("{}", { status: 404 });
 		}) as typeof fetch;
 

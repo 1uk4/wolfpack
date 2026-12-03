@@ -560,13 +560,13 @@ describe("subagent modal", () => {
 		});
 		await act(async () => open("pfx/sub-9", "given"));
 		await settle();
-		assert.ok(urls.some((u) => u.includes("/api/wolves/given/threads/")), urls.join());
+		assert.ok(urls.some((u) => u.includes("/api/threads/given%2F")), urls.join());
 		assert.ok(!urls.some((u) => u.includes("/api/wolves/pfx/")));
 		await key("Escape");
 		urls.length = 0;
 		await act(async () => open("pfx/sub-9"));
 		await settle();
-		assert.ok(urls.some((u) => u.includes("/api/wolves/pfx/threads/sub-9")), urls.join());
+		assert.ok(urls.some((u) => u.includes("/api/threads/pfx%2Fsub-9")), urls.join());
 	});
 
 	it("the provider opens the modal from anywhere over the current page and closes it", async () => {

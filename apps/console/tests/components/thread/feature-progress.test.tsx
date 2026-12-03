@@ -223,7 +223,7 @@ describe("useFeatureProgress: events refetch", () => {
 		(async (input: RequestInfo | URL) => {
 			const url = new URL(String(input), "http://t");
 			requested.push(url.pathname);
-			if (url.pathname === "/api/wolves/w/threads") return Response.json({ threads: [{ id: "w/t", boundWorkItem: "b" }] });
+			if (url.pathname === "/api/threads" && url.searchParams.get("wolf") === "w") return Response.json({ threads: [{ id: "w/t", boundWorkItem: "b" }] });
 			const rec = url.pathname.match(/\/work\/([^/]+)\/record$/);
 			if (rec) {
 				recordFetches++;
@@ -310,7 +310,7 @@ describe("console bind API", () => {
 		const { createThreadApi } = await import("../../../src/server/thread/thread-api.ts");
 		const client = new MockConsoleClient({ delayMs: 0, script: [] });
 		const api = createThreadApi(() => client);
-		const ref = { wolf: "howler", slug: "home" };
+		const ref = { id: "howler/home" };
 		const ok = await api.bind(ref, new Request("http://t/x", { method: "POST", body: JSON.stringify({ workItemId: "work-x-1" }) }));
 		assert.equal(ok.status, 200);
 		assert.deepEqual(client.binds, [{ threadId: FIXTURE_THREAD.id, workItemId: "work-x-1" }]);
@@ -333,7 +333,7 @@ function serverFetch(boundWorkItem: string | undefined, boundItem?: string): typ
 	return (async (input: RequestInfo | URL) => {
 		const url = new URL(String(input), "http://t");
 		chatRequests.push(url.pathname);
-		if (url.pathname === "/api/wolves/howler/threads") return Response.json({ threads: [{ id: FIXTURE_THREAD.id, wolf: "howler", kind: "feature", title: "T", ...(boundWorkItem ? { boundWorkItem } : {}), ...(boundItem ? { boundItem } : {}) }] });
+		if (url.pathname === "/api/threads" && url.searchParams.get("wolf") === "howler") return Response.json({ threads: [{ id: FIXTURE_THREAD.id, wolf: "howler", kind: "feature", title: "T", ...(boundWorkItem ? { boundWorkItem } : {}), ...(boundItem ? { boundItem } : {}) }] });
 		const rec = url.pathname.match(/\/work\/([^/]+)\/record$/);
 		if (rec) return Response.json(rec[1] === "F" ? feature() : task(rec[1]!));
 		return new Response("{}", { status: 404 });

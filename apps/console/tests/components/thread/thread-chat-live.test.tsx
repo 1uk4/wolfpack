@@ -99,13 +99,13 @@ let posts: string[] = [];
 
 function routeFetch(client: ServerTurnClient): typeof fetch {
 	const api = createThreadApi(() => client);
-	const ref = { wolf: "howler", slug: "home" };
+	const ref = { id: "howler/home" };
 	return (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = new URL(String(input), "http://t");
 		if (init?.method === "POST") posts.push(url.pathname);
 		const req = new Request(url, init);
 		if (url.pathname.endsWith("/stream")) return api.stream(ref, req);
-		if (url.pathname.endsWith("/threads/home")) return api.thread(ref);
+		if (url.pathname.endsWith("%2Fhome")) return api.thread(ref);
 		return new Response("{}", { status: 404 });
 	}) as typeof fetch;
 }
@@ -266,7 +266,7 @@ describe("ThreadChat follows a server-started turn", () => {
 		const stop = q('[data-testid="thread-closed-stop"]')!;
 		assert.ok(stop, "Stop stays reachable");
 		await act(async () => void (stop as any)[Object.keys(stop).find((k) => k.startsWith("__reactProps$"))!].onClick());
-		assert.deepEqual(posts, ["/api/wolves/howler/threads/home/abort"]);
+		assert.deepEqual(posts, ["/api/threads/howler%2Fhome/abort"]);
 	});
 });
 

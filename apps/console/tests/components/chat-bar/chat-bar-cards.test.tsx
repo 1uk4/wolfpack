@@ -63,7 +63,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	if (init?.method === "POST") {
 		calls.push({ url, body: init.body ? JSON.parse(String(init.body)) : undefined });
 		if (failPost?.test(url)) return Response.json({ error: "nope" }, { status: 500 });
-		const slug = /\/threads\/([^/]+)\//.exec(url)![1]!;
+		const slug = /\/threads\/w%2F([^/]+)\//.exec(url)![1]!;
 		if (url.endsWith("/submit")) body(slug).pendingCards = []; // the wolf closes every pending card as superseded
 		const m = /\/cards\/([^/]+)\//.exec(url);
 		if (m && !url.endsWith("/text")) body(slug).pendingCards = body(slug).pendingCards.filter((p) => p.callId !== m[1]);
@@ -71,8 +71,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	}
 	if (url === "/api/needs-you") return needsYou ? Response.json({ items: needsYou }) : new Response("{}", { status: 500 });
 	if (url === "/api/wolves") return Response.json({ wolves: [{ name: "w" }] });
-	if (url === "/api/wolves/w/threads") return Response.json({ threads: [th("w/home", { kind: "home" }), th("w/a"), th("w/b"), th("w/c"), ...extraThreads] });
-	const g = /^\/api\/wolves\/w\/threads\/([^/?]+)\?/.exec(url);
+	if (url === "/api/threads?wolf=w") return Response.json({ threads: [th("w/home", { kind: "home" }), th("w/a"), th("w/b"), th("w/c"), ...extraThreads] });
+	const g = /^\/api\/threads\/w%2F([^/?]+)\?/.exec(url);
 	if (g) {
 		const slug = g[1]!;
 		threadGets.push(slug);
@@ -171,7 +171,7 @@ describe("ChatBar cards", () => {
 		await click(byText("button", "Blue"));
 		await click(q('[data-testid="card-submit"]'));
 		await until(() => !q('[data-testid="bar-card"]'), "the answered card to leave");
-		const post = calls.find((c) => c.url.endsWith("/threads/a/cards/c1/answer"))!;
+		const post = calls.find((c) => c.url.endsWith("%2Fa/cards/c1/answer"))!;
 		assert.deepEqual(post.body, { answers: { c: { value: "blue" } }, tool: "ask_user_question" });
 	});
 
@@ -179,7 +179,7 @@ describe("ChatBar cards", () => {
 		raise("a", q1("c1"));
 		await mount();
 		await click(q('[data-testid="card-skip"]'));
-		await until(() => calls.some((c) => c.url.endsWith("/threads/a/cards/c1/skip")), "the skip POST");
+		await until(() => calls.some((c) => c.url.endsWith("%2Fa/cards/c1/skip")), "the skip POST");
 	});
 
 	it("a failed answer POST keeps the card and shows the error, which survives the card going away", async () => {
@@ -270,7 +270,7 @@ describe("ChatBar cards", () => {
 		assert.equal(q('[data-testid="ask-sheet-reopen"]')!.textContent!.includes("Questions waiting (2)"), true);
 		await type("never mind");
 		await submit();
-		await until(() => calls.some((c) => c.url.endsWith("/threads/a/submit")), "the plain message");
+		await until(() => calls.some((c) => c.url.endsWith("%2Fa/submit")), "the plain message");
 		await flush();
 		assert.equal(q('[data-testid="ask-sheet-reopen"]')!.textContent!.includes("Questions waiting"), true);
 		assert.equal(q('[data-testid="ask-sheet-reopen"]')!.textContent!.includes("("), false); // only the child's is left: no count
@@ -385,7 +385,7 @@ describe("ChatBar cards", () => {
 		assert.equal(sendBtn().textContent, "Reply instead");
 		await submit();
 		await until(() => q('[data-testid="card-closed-badge"]'), "the superseded badge");
-		assert.equal(calls.find((c) => c.url.endsWith("/threads/a/submit"))!.body.input, "never mind");
+		assert.equal(calls.find((c) => c.url.endsWith("%2Fa/submit"))!.body.input, "never mind");
 		assert.equal(q('[data-testid="card-closed-badge"]')!.getAttribute("data-closed"), "superseded");
 		assert.equal(q('[data-testid="bar-card"]'), null);
 	});
@@ -501,7 +501,7 @@ describe("ChatBar cards", () => {
 			await click(q('[data-testid="ask-collapse"]'));
 			await type("never mind");
 			await submit();
-			await until(() => calls.some((c) => c.url.endsWith("/threads/a/submit")), "the plain message");
+			await until(() => calls.some((c) => c.url.endsWith("%2Fa/submit")), "the plain message");
 			await flush();
 			// The tool card is gone; the child's stays and a new card opens expanded.
 			assert.equal(q('[data-testid="ask-sheet"]')!.getAttribute("data-call-id"), "k1");

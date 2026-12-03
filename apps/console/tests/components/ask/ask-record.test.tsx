@@ -221,12 +221,12 @@ describe("ThreadChat renders the record", () => {
 		assert.deepEqual(lines().slice(0, 2), ["Which DB? → sqlite", "Why? → skipped"]);
 		assert.match(document.body.textContent!, /never mind, ship it/);
 		await click(q('[data-testid="ask-record-expand"]')!);
-		assert.equal(q("img")!.getAttribute("src"), "/api/wolves/howler/threads/home/diagrams/dg-1");
+		assert.equal(q("img")!.getAttribute("src"), "/api/threads/howler%2Fhome/diagrams/dg-1");
 	});
 });
 
 describe("console diagram relay", () => {
-	const ref = { wolf: "howler", slug: "home" };
+	const ref = { id: "howler/home" };
 	class DiagramClient extends MockConsoleClient {
 		async getDiagram(_t: string, id: string) {
 			if (id === "viz-gone-1.png") throw new (await import("@wolfpack/client")).NotFoundError("diagram");

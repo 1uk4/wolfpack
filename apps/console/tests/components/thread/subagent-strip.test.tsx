@@ -109,10 +109,10 @@ function routeFetch(client: SubClient): typeof fetch {
 	const api = createThreadApi(() => client);
 	return (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = new URL(String(input), "http://t");
-		const m = url.pathname.match(/\/api\/wolves\/([^/]+)\/threads\/([^/]+)\/(children|abort)$/);
+		const m = url.pathname.match(/\/api\/threads\/([^/]+)\/(children|abort)$/);
 		if (!m) return new Response("{}", { status: 404 });
-		const ref = { wolf: decodeURIComponent(m[1]!), slug: decodeURIComponent(m[2]!) };
-		return m[3] === "children" ? api.children(ref) : api.abort(ref);
+		const ref = { id: decodeURIComponent(m[1]!) };
+		return m[2] === "children" ? api.children(ref) : api.abort(ref);
 	}) as typeof fetch;
 }
 
@@ -535,7 +535,7 @@ describe("subagent openers: the modal opens over the page, with the wolf the cal
 			const u = new URL(String(input), "http://t");
 			urls.push(u.pathname);
 			if (u.pathname === "/api/wolves") return Response.json({ wolves: [{ name: "howler" }] });
-			if (u.pathname === "/api/wolves/howler/threads") return Response.json({ threads: threads ?? [{ id: PARENT, title: "Home" }, wire(1)] });
+			if (u.pathname === "/api/threads" && u.searchParams.get("wolf") === "howler") return Response.json({ threads: threads ?? [{ id: PARENT, title: "Home" }, wire(1)] });
 			return new Response("{}", { status: 404 });
 		}) as typeof fetch;
 		const host = document.createElement("div");
@@ -567,7 +567,7 @@ describe("subagent openers: the modal opens over the page, with the wolf the cal
 		await settle();
 		assert.equal(q('[data-testid="subagent-view"]')!.getAttribute("data-child"), "howler/sub-1");
 		assert.deepEqual(pushed, []);
-		assert.ok(urls.some((u) => u.startsWith("/api/wolves/howler/threads/sub-1")));
+		assert.ok(urls.some((u) => u.startsWith("/api/threads/howler%2Fsub-1")));
 	});
 
 	it("a normal sidebar row still navigates", async () => {

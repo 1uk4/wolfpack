@@ -96,7 +96,7 @@ Neither has a `/v1` route, so `createMachineOps({ hub?, agents?, client?, fetch?
 
 ## Thread methods added by F13
 
-On the v1 client (`threads`): `getFocus`, `setFocus` (body `{workspace?, itemId?}`) and `clearFocus` for `/v1/threads/:id/focus`, and `update` for `PATCH /v1/threads/:id`. On `ConsoleClient` and `HttpConsoleClient`: `patchThread(threadId, patch)` (`{tier, autoShip, color, closed}`), `archiveThread(threadId)`, `getSessionSizes(wolf)` (size per thread type), and `listChildren(threadId, {all?})`, which answers `SubagentSummary` (ADR 0038). `watch(threadId, opts)` keeps the opaque `<boot>:<seq>` id of the last frame and sends it on reconnect; a stale cursor yields a snapshot to `onSnapshot` (ADR 0037). The focus routes and the cross-wolf list stay `unavailable` through the shim until the hub serves them (F15).
+On the v1 client (`threads`): `getFocus`, `setFocus` (body `{workspace?, itemId?}`) and `clearFocus` for `/v1/threads/:id/focus`, and `update` for `PATCH /v1/threads/:id`. On `ConsoleClient` and `HttpConsoleClient`: `patchThread(threadId, patch)` (`{tier, autoShip, color, closed}`), `archiveThread(threadId)`, `getSessionSizes(wolf)` (size per thread type), and `listChildren(threadId, {all?})`, which answers `SubagentSummary` (ADR 0038). `watch(threadId, opts)` keeps the opaque `<boot>:<seq>` id of the last frame and sends it on reconnect; a stale cursor yields a snapshot to `onSnapshot` (ADR 0037). The hub serves the focus routes and the cross-wolf list now ([hub-relay.md](hub-relay.md)). `watch` takes `cursor` (the `<boot>:<seq>` id); `from` (a bare seq) is deprecated.
 
 ## Browser safety and what is not built
 

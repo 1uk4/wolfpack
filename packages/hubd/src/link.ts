@@ -65,7 +65,7 @@ export interface LinkOptions {
   onHello?: (hostId: string, hello: LinkHello) => void;
   /** A host's current link closed (not a replaced one). */
   onHostGone?: (hostId: string) => void;
-  /** A relay frame (res/chunk/end/rerr) arrived from a registered host's live link. */
+  /** A relay frame (res/chunk/end/rerr, and the pause/resume flow control for request-body uploads) arrived from a registered host's live link. */
   onRelayFrame?: (hostId: string, epoch: number, frame: LinkFrame) => void;
   /** A cmd.result frame arrived from a registered host's live link. */
   onCommandResult?: (hostId: string, epoch: number, frame: Extract<LinkFrame, { t: "cmd.result" }>) => void;

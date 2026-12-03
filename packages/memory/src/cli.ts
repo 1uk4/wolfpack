@@ -16,7 +16,7 @@
  *   WOLFPACK_DOMAIN       — default domain for claims (default: wolfpack)
  */
 import { createEngine, engineSteps, loadModelTable, type ModelTable } from "@wolfpack/engine";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { KbRoots } from "@wolfpack/kb-core";
 import { createKbPort } from "@wolfpack/kb/client";
 import { hubTargetFromEnv } from "./crawl/hub.js";
 import { consolidateSession } from "./consolidate.js";

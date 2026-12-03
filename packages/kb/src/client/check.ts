@@ -9,15 +9,8 @@
 import { CONTRIBUTION_CHECK_MAX_ITEMS } from "@wolfpack/protocol";
 import type { KbHubTarget } from "./search.js";
 
-export interface CheckQuery {
-  wolf: string;
-  items: { denTopicId: string; contentHash?: string }[];
-}
-
-export interface CheckResult {
-  unchanged?: string[];
-  reason?: string;
-}
+import type { CheckQuery, CheckResult } from "@wolfpack/kb-core/contracts";
+export type { CheckQuery, CheckResult };
 
 /** Why a hub read is "unknown", without a URL or token (safe to show). */
 export function hubReadReason(what: string, r: { status: number; message?: unknown } | { error: string }): string {

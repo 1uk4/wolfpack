@@ -2,7 +2,8 @@
  * summarize — confined section-summary LLM call for crystallize + digest.
  */
 import type { Engine } from "@wolfpack/engine";
-import { SECTION_SUMMARY_SYSTEM, LABEL_SECTION_SYSTEM, SPLIT_SECTION_SYSTEM, HIERARCHY, KB_TITLE_MAX } from "@wolfpack/engine";
+import { SECTION_SUMMARY_SYSTEM, LABEL_SECTION_SYSTEM, SPLIT_SECTION_SYSTEM, HIERARCHY } from "@wolfpack/engine";
+import { KB_TITLE_MAX } from "@wolfpack/kb-core";
 import { SectionSummarySchema, LabelSectionSchema, SplitSectionSchema } from "../shared/index.js";
 
 /** One member entry of a section, as fed to sectionSummary. */

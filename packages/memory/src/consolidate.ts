@@ -21,7 +21,7 @@ import { refuseTagged } from "./tag-guard.js";
 import type { Engine } from "@wolfpack/engine";
 import { promoteTopics } from "./distill.js";
 import type { KbPort } from "./kb-port.js";
-import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
+import { isSafeSegment, type KbRoots } from "@wolfpack/kb-core";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { readTopics, readEvictedTopics, readJourney, type TopicFile } from "./session/memory.js";

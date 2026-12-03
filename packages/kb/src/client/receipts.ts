@@ -9,19 +9,8 @@ import { CONTRIBUTION_RECEIPTS_DEFAULT_LIMIT, ContributionReceiptsResponseSchema
 import { inboxDir, readReceiptPage, receiptsDir, type KbRoots } from "../shared/index.js";
 import type { KbHubTarget } from "./search.js";
 
-export interface ReceiptsQuery {
-  /** The wolf whose receipts to read. Always sent: a host with several wolves answers 400 without it. */
-  wolf: string;
-  limit?: number;
-  /** The `next` of the previous page. */
-  cursor?: string;
-}
-
-export interface ReceiptsResult extends ContributionReceiptPage {
-  source: "hub" | "local";
-  /** Only from an older hub that answers the old list alone: every den topic id the curator handled. */
-  curated?: string[];
-}
+import type { ReceiptsQuery, ReceiptsResult } from "@wolfpack/kb-core/contracts";
+export type { ReceiptsQuery, ReceiptsResult };
 
 const ReadShape = ContributionReceiptsResponseSchema.partial({ receipts: true });
 

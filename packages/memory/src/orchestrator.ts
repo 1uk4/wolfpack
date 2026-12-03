@@ -31,7 +31,7 @@ import {
 } from "./session/memory.js";
 import { consolidateSession, type ConsolidateResult } from "./consolidate.js";
 import type { DenConfig } from "./den.js";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { KbRoots } from "@wolfpack/kb-core";
 import type { KbPort } from "./kb-port.js";
 import { consolidateWorkRecords, type WorkRecordOutcome, type WorkRecordStore } from "./work-record.js";
 import { appendWorkLog } from "./work-log.js";

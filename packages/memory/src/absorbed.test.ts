@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { contentHash } from "@wolfpack/kb/shared";
+import { contentHash } from "@wolfpack/kb-core";
 import { reconcileAbsorbed } from "./absorbed.js";
 import { readPromoteState } from "./promote-state.js";
 import { writeTopic } from "./session/memory.js";

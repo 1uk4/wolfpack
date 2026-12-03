@@ -14,7 +14,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { wolvesRoot } from "@wolfpack/protocol/runtime-home";
-import { secretFindings, type KbRoots } from "@wolfpack/kb/shared";
+import { secretFindings, type KbRoots } from "@wolfpack/kb-core";
 import type { KbPort, SubmitInput, SubmitReceipt } from "../kb-port.js";
 import { CRAWL } from "@wolfpack/engine";
 import { readPlan } from "./plan.js";

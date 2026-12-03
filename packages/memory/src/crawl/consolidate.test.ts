@@ -16,7 +16,7 @@ import {
 } from "./consolidate.js";
 import { createSink } from "./sink.js";
 import type { CrawlPlan, DatedFile } from "./schemas.js";
-import type { ContextDigest, DigestSection } from "@wolfpack/kb/shared";
+import type { ContextDigest, DigestSection } from "@wolfpack/kb-core";
 import type { CrawlObservation } from "./extract.js";
 
 describe("mergeRunningDigest", () => {

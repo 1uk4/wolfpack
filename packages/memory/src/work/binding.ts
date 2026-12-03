@@ -7,8 +7,8 @@
  * contract, shared by both runtimes: the rules text, the unbound notice, the
  * auto-bind decision, the status label and the heads-up on a mismatch.
  */
-import { roleOfWorkKind } from "@wolfpack/kb/client";
-import type { WorkItem } from "@wolfpack/kb/client";
+import { roleOfWorkKind } from "@wolfpack/kb-core";
+import type { WorkItem } from "@wolfpack/kb-core";
 
 /** Added to the context when nothing is bound. */
 export const UNBOUND_CONTEXT =

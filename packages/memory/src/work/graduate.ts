@@ -31,15 +31,15 @@
  */
 import { createHash } from "node:crypto";
 import type { Engine } from "@wolfpack/engine";
-import { isComplete, isReadyToGraduate, isGraduatable, roleOfWorkKind, type WorkItem, type WorkQuery } from "@wolfpack/kb/client";
-import { deliveredBullets, mergeDelivered, parseKbNotes, resolveRetiredIds, type DeliveredBullet, type KbRoots } from "@wolfpack/kb/shared";
+import { isComplete, isReadyToGraduate, isGraduatable, roleOfWorkKind, type WorkItem, type WorkQuery } from "@wolfpack/kb-core";
+import { deliveredBullets, mergeDelivered, parseKbNotes, resolveRetiredIds, type DeliveredBullet, type KbRoots } from "@wolfpack/kb-core";
 import { distillTopic, existingFor, type DistilledContribution, type DistillInput, type DistillResult } from "../distill.js";
 import type { KbPort } from "../kb-port.js";
 import { extractRecord, recordLines as recordLinesOf, withoutRecord } from "../work-record.js";
 import { numberRecordLines, stripSources } from "../record-sources.js";
 import { staleBuildWarning } from "./build-stamp.js";
 import { hasRollupZone, outcomesText, stripRollupMarkers, totalsText, totalsValues, withoutRollup } from "./rollup.js";
-import { scanSecrets } from "@wolfpack/kb/shared";
+import { scanSecrets } from "@wolfpack/kb-core";
 import { capSummary } from "@wolfpack/protocol";
 
 /** Roles, not kind names: a workspace that renames its kinds graduates the same way. */

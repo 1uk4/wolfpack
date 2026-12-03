@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Engine } from "@wolfpack/engine";
-import { type KbRoots } from "@wolfpack/kb/shared";
+import { type KbRoots } from "@wolfpack/kb-core";
 import { consolidateSession } from "./consolidate.js";
 import { kbFor } from "./testing/kb.js";
 import { writeDenTopic } from "./den.js";

@@ -24,7 +24,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { atomicWrite, DISTILL_SYSTEM, DISTILL_GRADUATION, DISTILL_GRADUATION_STANDING, LlmInfraError, type Engine } from "@wolfpack/engine";
-import { isTrivialChange, isTrivialRepromote } from "@wolfpack/kb/client";
+import { isTrivialChange, isTrivialRepromote } from "@wolfpack/kb-core";
 import { nearestHits, type KbPort } from "./kb-port.js";
 import {
   contentHash,
@@ -40,7 +40,7 @@ import {
   stripLedeRepeat,
   type KbRoots,
   type LintFinding,
-} from "@wolfpack/kb/shared";
+} from "@wolfpack/kb-core";
 
 // ── schema ───────────────────────────────────────────────────────────────────
 

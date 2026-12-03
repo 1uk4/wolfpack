@@ -7,10 +7,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, existsSync } from "node
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
-import type { WorkItem } from "@wolfpack/kb/client";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { WorkItem } from "@wolfpack/kb-core";
+import type { KbRoots } from "@wolfpack/kb-core";
 import { confirmGraduation, deliveredFor, FEATURE_ENTRY_CAP, isStanding, previewGraduation, renderFeatureEntry, type DirectGraduationClient } from "./graduate.js";
-import { scanSecrets } from "@wolfpack/kb/shared";
+import { scanSecrets } from "@wolfpack/kb-core";
 import { kbFor } from "../testing/kb.js";
 
 let n = 0;

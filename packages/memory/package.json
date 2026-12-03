@@ -15,6 +15,7 @@
     "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/kb": "*",
+    "@wolfpack/kb-core": "*",
     "@wolfpack/protocol": "*",
     "zod": "^3.24.0",
     "yaml": "^2.6.0"

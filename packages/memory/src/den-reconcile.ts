@@ -16,7 +16,7 @@ import { existsSync, readFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 import type { TopicOutcome } from "./topic-outcome.js";
-import { contentHash, inboxDir, receiptsDir, type KbRoots } from "@wolfpack/kb/shared";
+import { contentHash, inboxDir, receiptsDir, type KbRoots } from "@wolfpack/kb-core";
 import { bodyHash, readDenTopicStates, readDenTopics, type DenTopic } from "./den.js";
 import { readDistillRecord } from "./distill.js";
 

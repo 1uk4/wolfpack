@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { KB_WORKSPACE as DEFAULT_WORKSPACE_SHAPE, type WorkItem, type WorkspaceShape } from "@wolfpack/kb/client";
+import { KB_WORKSPACE as DEFAULT_WORKSPACE_SHAPE, type WorkItem, type WorkspaceShape } from "@wolfpack/kb-core";
 import { reduce, leftRows, rightRows, initialState } from "./selector.js";
 import { detectTransition } from "./stage-detection.js";
 

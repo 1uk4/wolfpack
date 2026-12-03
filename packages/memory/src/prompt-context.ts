@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { KbRoots } from "@wolfpack/kb-core";
 import { readPromoteState } from "./promote-state.js";
 import { denTopicStates, describeStatus, type DenTopicState, type DenTopicStatus } from "./den-reconcile.js";
 

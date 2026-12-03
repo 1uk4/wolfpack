@@ -8,9 +8,9 @@
  *
  * `nearest` is a hint: a throwing or empty `nearest` never blocks a submit (`nearestHits` swallows it).
  */
-import type { CheckQuery, CheckResult, EmitDeltaInput, ReceiptsQuery, ReceiptsResult } from "@wolfpack/kb/client";
+import type { CheckQuery, CheckResult, EmitDeltaInput, ReceiptsQuery, ReceiptsResult } from "@wolfpack/kb-core";
 import type { ContributionInput } from "@wolfpack/protocol";
-import type { LintFinding } from "@wolfpack/kb/shared";
+import type { LintFinding } from "@wolfpack/kb-core";
 
 /** One existing KB entry offered to distill as a place to merge into. */
 export interface NearestHit {

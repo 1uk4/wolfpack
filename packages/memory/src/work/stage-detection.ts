@@ -8,8 +8,8 @@
  * its place among the stages of its phase (first or later) and the stage it
  * moves to is looked up in the workspace shape.
  */
-import { isComplete, KB_WORKSPACE, phaseOfWorkStage, roleOfWorkKind, stageNameOfPhase, type WorkItem } from "@wolfpack/kb/client";
-import type { Phase, WorkspaceShape } from "@wolfpack/kb/client";
+import { isComplete, KB_WORKSPACE, phaseOfWorkStage, roleOfWorkKind, stageNameOfPhase, type WorkItem } from "@wolfpack/kb-core";
+import type { Phase, WorkspaceShape } from "@wolfpack/kb-core";
 
 // ════════════════════════════════════════════════════════════════════════════
 // 1 · TRANSITION DETECTION RULES

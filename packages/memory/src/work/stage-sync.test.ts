@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { WorkItem } from "@wolfpack/kb/client";
+import type { WorkItem } from "@wolfpack/kb-core";
 import { syncFeatureStage } from "./stage-sync.js";
 
 const item = (id: string, stage: string, partOf?: string, extra: object = {}) => ({ id, stage, partOf: partOf ?? null, ...extra }) as unknown as WorkItem;

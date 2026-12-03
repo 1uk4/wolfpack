@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { kbFor } from "./testing/kb.js";
 import type { Engine } from "@wolfpack/engine";
-import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
+import { contentHash, type KbRoots } from "@wolfpack/kb-core";
 import { consolidateSession } from "./consolidate.js";
 import { writeDenTopic, readDenTopics, type DenConfig } from "./den.js";
 

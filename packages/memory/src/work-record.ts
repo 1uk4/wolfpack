@@ -26,7 +26,7 @@
  * observations pending for the next run; an item that is archived, deleted or
  * unreachable-by-config falls back to den consolidation.
  */
-import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
+import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb-core";
 import { createHash } from "node:crypto";
 import { createV1Client, isV1Error, type V1Api } from "@wolfpack/client";
 import { turnActorHeaders } from "./turn-context.js";

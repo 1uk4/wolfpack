@@ -1,0 +1,30 @@
+{
+  "name": "@wolfpack/kb-core",
+  "license": "AGPL-3.0-only",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The KB's pure vocabulary and helpers: schemas, paths, hashing, lint scrubbers, work-stage rules, secret scan. No KB service code; depends on neither @wolfpack/kb nor @wolfpack/memory.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./*": "./dist/*.js"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/kb-core/src",
+    "lint": "echo \"no lint configured for @wolfpack/kb-core\""
+  },
+  "dependencies": {
+    "@wolfpack/protocol": "*",
+    "@wolfpack/work": "*",
+    "yaml": "^2.6.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

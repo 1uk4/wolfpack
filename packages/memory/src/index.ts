@@ -193,7 +193,7 @@ export {
   type ConsolidateWorkOptions,
 } from "./work-record.js";
 export { appendWorkLog, LOG_FULL, type AppendWorkLogOptions, type WorkLogObservation, type WorkLogOutcome } from "./work-log.js";
-export { scanSecrets, scanSecretsForCrawl, looksSecretForCrawl, type SecretScan } from "@wolfpack/kb/shared";
+export { scanSecrets, scanSecretsForCrawl, looksSecretForCrawl, type SecretScan } from "@wolfpack/kb-core";
 
 // Resend (the librarian rebuild from scratch)
 export { readResendSet, resendDenTopics, type ResendSet } from "./resend.js";

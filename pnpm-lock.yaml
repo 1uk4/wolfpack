@@ -552,6 +552,9 @@ importers:
       '@earendil-works/pi-ai':
         specifier: ^1.1.0
         version: 1.4.0(@aws-sdk/credential-provider-node@3.972.87)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@3.25.76))(@smithy/signature-v4@5.7.4)(supports-color@10.2.2)(undici@8.10.2)(ws@8.22.0)(zod@3.25.76)
+      '@wolfpack/kb-core':
+        specifier: '*'
+        version: link:../kb-core
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
@@ -707,6 +710,9 @@ importers:
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
+      '@wolfpack/kb-core':
+        specifier: '*'
+        version: link:../kb-core
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
@@ -737,6 +743,31 @@ importers:
         specifier: 1.31.1
         version: 1.31.1
 
+  packages/kb-core:
+    dependencies:
+      '@wolfpack/protocol':
+        specifier: '*'
+        version: link:../protocol
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
+      yaml:
+        specifier: ^2.6.0
+        version: 2.9.1
+      zod:
+        specifier: ^3.24.0
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.5
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
+
   packages/memory:
     dependencies:
       '@wolfpack/client':
@@ -748,6 +779,9 @@ importers:
       '@wolfpack/kb':
         specifier: '*'
         version: link:../kb
+      '@wolfpack/kb-core':
+        specifier: '*'
+        version: link:../kb-core
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol

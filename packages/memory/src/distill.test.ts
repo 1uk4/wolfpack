@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readdirSync, readFileSyn
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { LlmInfraError, type Engine } from "@wolfpack/engine";
-import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
+import { contentHash, type KbRoots } from "@wolfpack/kb-core";
 import { promoteTopics, subscribedDomain, envDomains, resetNoDomainsWarning, distillTopic, existingFor, readDistillRecord, DistillOutputSchema, type PromoteTopic } from "./distill.js";
 import { drainInbox } from "@wolfpack/kb/librarian";
 import { kbFor, memoryKb } from "./testing/kb.js";

@@ -1,6 +1,6 @@
-# 0080: `KbPort` lives in memory; its KB-backed build lives in kb; helper imports remain (scoped deviation)
+# 0080: `KbPort` lives in memory; its KB-backed build lives in kb; the pure helpers live in the leaf package `@wolfpack/kb-core`
 
-Status: accepted for the port; the helper-import part is a **deviation, not settled** (work-wolfpack-cSPdXPX F9b-2; closes in work-wolfpack-5m3Iw1E F9b-6)
+Status: accepted; the helper-import deviation is closed (work-wolfpack-cSPdXPX F9b-2; closed in work-wolfpack-5m3Iw1E F9b-6)
 
 ## Context
 
@@ -18,43 +18,18 @@ Status: accepted for the port; the helper-import part is a **deviation, not sett
 - **Memory's own tests** run with `memoryKb()` (no KB on disk) or `kbFor(roots)` (a real port over temp roots) from `src/testing/kb.ts`.
 - **Behaviour is unchanged** for the same inputs: same lint, same emit, same search order.
 
-## Deviation: runtime helper imports remain
+## Deviation closed: the helpers moved to `@wolfpack/kb-core` (F9b-6)
 
-`@wolfpack/memory` still imports these from `@wolfpack/kb` at runtime, so the criterion "no runtime KB import" is **not met yet**. They are pure helpers, not KB service calls, except the last row. Their removal (a leaf package, for example `@wolfpack/kb-core`) is tracked as follow-up work-wolfpack-5m3Iw1E (F9b-6), after F9b-5. This record is not the place that settles it; F9b-6 closes the deviation.
+`@wolfpack/memory` had about 30 runtime imports of pure helpers from `@wolfpack/kb` (hashing, safe segments, paths, lint scrubbers, the secret scan, the work-stage vocabulary, the domain registry read). They are now in the leaf package `@wolfpack/kb-core` (`packages/kb-core`). The name says what it is: the KB's core vocabulary, below both kb and memory.
 
-| File | Runtime symbols from `@wolfpack/kb` |
-|---|---|
-| `absorbed.ts` | `contentHash` |
-| `den-reconcile.ts` | `contentHash`, `inboxDir`, `receiptsDir` |
-| `den.ts` | `assessTopic` |
-| `distill.ts` | `isTrivialChange`, `isTrivialRepromote` (reads the emitted-body copy under the den's KB lane), `contentHash`, `hashTag`, `safeSegment`, `deployStatusLines`, `dropDeployStatusLines`, `describeFindings`, `hardFindings`, `scrubCommitHashes`, `scrubDeployStatus`, `stripDetailHeading`, `stripLedeRepeat` |
-| `consolidate.ts` | `isSafeSegment` |
-| `schemas.ts` | `toTopicId` |
-| `observer/domain-context.ts` | `readDomainRegistry` |
-| `crawl/emit.ts` | `secretFindings` (the secret scan, added in F9b-5: a refused entry is never submitted; one function shared with hubd, which moved with it into `@wolfpack/kb/shared`) |
-| `index.ts`, `work/graduate.ts` | `scanSecrets`, `scanSecretsForCrawl`, `looksSecretForCrawl` (the same scan; memory re-exports them) |
-| `cli.ts`, `crawl/cli.ts` | `createKbPort` (composition roots of the two standalone CLIs) |
-| `work-memory.ts` | `isComplete`, `roleOfWorkKind`, `phaseOfWorkStage` |
-| `work-record.ts` | `isCompleteStage`, `roleOfWorkKind` |
-| `work/graduate.ts` | `isComplete`, `isReadyToGraduate`, `isGraduatable`, `roleOfWorkKind`, `deliveredBullets`, `mergeDelivered`, `parseKbNotes`, `resolveRetiredIds` |
-| `work/binding.ts` | `roleOfWorkKind` |
-| `work/workspace.ts` | `isComplete`, `phaseOfWorkStage`, `roleOfWorkKind` |
-| `work/stage-sync.ts` | `followsIntoActiveStage` |
-| `work/final-pass.ts` | `roleOfWorkKind` |
-| `work/stage-detection.ts` | `isComplete`, `KB_WORKSPACE`, `phaseOfWorkStage`, `roleOfWorkKind`, `stageNameOfPhase` |
-| `work/ship-distill.ts` | `isCompleteStage`, `kindOfRole`, `roleOfWorkKind` |
-| `work/compact.ts` | `roleOfWorkKind` |
-| `work/selector.ts` | `isBindable`, `KB_WORKSPACE`, `phaseOfWorkStage`, `roleOfWorkKind`, `stageNameOfPhase` |
-| `work/rollup.ts` | `roleOfWorkKind`, `demoteHeadings` |
-
-Type-only imports (allowed until F9b-6): `kb-port.ts` (`EmitDeltaInput`, `LintFinding`, `CheckQuery`, `CheckResult`), `orchestrator.ts`, `cli.ts`, `prompt-context.ts`, `crawl/emit.ts` (`KbRoots`, `Contribution`), `crawl/consolidate.ts` and `crawl/run.ts` (digest types), and `WorkItem`, `WorkEvent`, `WorkId`, `WolfId`, `WorkQuery`, `Phase`, `WorkspaceShape`, `DeliveredBullet` in `work-memory.ts`, `work/*.ts`.
-
-The scan rows are the F9b-5 addition to the list; F9b-6 removes them with the rest. What F9b-5 does pin, in `packages/memory/src/kb-boundary.test.ts`: memory imports no delivery symbol (`emitDelta`, `tryEmitDelta`, `readReceipts`, `checkContributions`, `renderContribution`, `contributionFileName`, `postContribution`), and builds a port only in the two CLI entry files.
-
-Because of this, `@wolfpack/kb` stays in memory's runtime `dependencies` for now; the lockfiles are unchanged.
+- **Depends on** `@wolfpack/protocol` and `@wolfpack/work` only (plus `yaml`, `zod`). Neither `@wolfpack/kb` nor `@wolfpack/memory` is a dependency of it.
+- **What moved** (code unchanged): the contribution, event, registry, oracle and digest schemas; the knowledge and work schemas (`WorkItem`, stage and role functions, `KB_WORKSPACE`); `hash`, `paths`, `safe-path`, `knowledgeLint` (scrubbers and findings), `workLinks`, `retired`, `section-edit`, `secrets`, `secret-scan`, `domain-registry`, `topicQuality`, and the engine's `registry-paths` (the engine re-exports `wolfpackRegistryDir` and `cliDomainsFile`) and `KB_TITLE_MAX` (the engine re-exports it). The port's shapes (`CheckQuery`, `CheckResult`, `ReceiptsQuery`, `ReceiptsResult`, `EmitDeltaInput`, `WorkQuery`) and `isTrivialRepromote` (with its emitted-body path) moved too, so memory names them without kb.
+- **kb's public API is unchanged.** The old files in `packages/kb/src/shared`, `schema` and `client` are one-line re-exports, so `@wolfpack/kb/shared`, `/client` and `/schema` export the same names, and callers outside kb and memory did not change.
+- **Stayed in kb**: all service code (`emitDelta`, `readReceipts`, `checkContributions`, `createKbPort`, `work-store`, `work-ops`, search, the librarian, the store). `work-store.ts` is untouched.
+- **Memory** imports no `@wolfpack/kb` except in its two standalone CLI composition roots, `cli.ts` and `crawl/cli.ts` (they build the port with `createKbPort`), and in `testing/kb.ts` and two tests (`distill.test.ts`, `crawl/hub.test.ts`), which use the real kb for fixtures. `@wolfpack/kb` therefore stays in memory's `dependencies` for those files only; `kb-boundary.test.ts` pins the two CLI files as the only non-test source that names it. There are no type-only imports of kb left in library code.
 
 ## Consequences
 
 - Distill, graduation and the promote pass reach nearest, lint and submit only through the port; there is no file-writing escape hatch in the port.
-- `isTrivialRepromote` still reads a KB-lane file directly; it moves with the helpers in F9b-6.
+- `isTrivialRepromote` reads the den's emitted-body copy directly; it moved with the helpers into `@wolfpack/kb-core` (F9b-6).
 - Callers outside memory that promote or graduate must pass a port (`kbPortFor`); an old caller without one fails loudly at promote, never silently drops contributions.

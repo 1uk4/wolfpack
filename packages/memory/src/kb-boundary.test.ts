@@ -4,8 +4,8 @@
  *
  * Two checks over the source tree:
  *  1. memory (outside tests and `testing/`) imports no delivery symbol from `@wolfpack/kb`, and builds a port (`createKbPort`) only in its two
- *     standalone CLI entry files, which are hosts of their own. Helper imports (path, hash, lint, store reads) are the open deviation F9b-6 removes;
- *     they are not what this test pins.
+ *     standalone CLI entry files, which are hosts of their own. Helper imports come from the leaf package @wolfpack/kb-core (F9b-6); only those
+ *     two files may name @wolfpack/kb at all.
  *  2. every non-test source that names the exact route `/v1/contributions` is the route table, the SDK, the hub itself, or one of the two transports:
  *     the workerd outbox (and its legacy migration) and the wolfd feeder `hub-kb.ts`, which serves a wolf with no workerd. A new caller fails here.
  */
@@ -49,6 +49,11 @@ describe("memory and the KB (the port boundary)", () => {
     const DELIVERY = ["emitDelta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
     const bad = files.flatMap((f) => kbImports(readFileSync(f, "utf-8")).filter((n) => DELIVERY.includes(n)).map((n) => `${rel(f)}: ${n}`));
     expect(bad).toEqual([]);
+  });
+
+  it("memory source names @wolfpack/kb only in the two standalone CLI entry files (everything else comes from @wolfpack/kb-core)", () => {
+    const named = files.filter((f) => /@wolfpack\/kb(?![-\w])/.test(code(readFileSync(f, "utf-8")))).map(rel).sort();
+    expect(named).toEqual(["cli.ts", "crawl/cli.ts"]);
   });
 
   it("a KbPort is built only by the standalone CLI entry files; library code takes the port it is given", () => {

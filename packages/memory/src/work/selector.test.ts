@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { WorkItem } from "@wolfpack/kb/client";
+import type { WorkItem } from "@wolfpack/kb-core";
 import { initialState, reduce, leftRows, isIdeasFolder, ideaCount, rightRows, rightTree, dependencyTree, relatedTo, firstTask, progress, type SelectorState } from "./selector.js";
 
 let n = 0;

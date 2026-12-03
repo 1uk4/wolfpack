@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { WorkItem } from "@wolfpack/kb/client";
+import type { WorkItem } from "@wolfpack/kb-core";
 import { workspaceHeader } from "./workspace.js";
 
 let n = 0;

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, utimesSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
+import { contentHash, type KbRoots } from "@wolfpack/kb-core";
 import { writeDenTopic, readArchivedDenTopics, readResendTopics } from "./den.js";
 import { reconcileDen } from "./den-reconcile.js";
 import { readResendSet, resendDenTopics } from "./resend.js";

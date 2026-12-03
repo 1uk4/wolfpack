@@ -8,7 +8,7 @@
  * Such a topic gets a confirmed create/merge receipt in the promote state (so the retire rule and the byte cap treat it
  * as done). A topic updated since, or with no record, is left alone: the pass promotes it.
  */
-import { contentHash } from "@wolfpack/kb/shared";
+import { contentHash } from "@wolfpack/kb-core";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { readResendTopics } from "./den.js";

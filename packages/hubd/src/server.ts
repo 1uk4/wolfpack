@@ -197,6 +197,8 @@ export interface HubOptions {
   commandTimeoutMs?: number;
   /** Cap of stored work observations per item (default `WORK_OBSERVATIONS_CAP_DEFAULT`, 200); the oldest are dropped past it. */
   workObservationsCap?: number;
+  /** @internal TEST-ONLY: how many items may hold an observation pool at once (default 500). */
+  workObservationsMaxItems?: number;
   /** @internal TEST-ONLY: how long a stored graduation preview stays confirmable, ms (default 6 h). */
   graduationPreviewTtlMs?: number;
   /** @internal TEST-ONLY: how many graduation previews may be queued or running at once (default 4). */
@@ -551,7 +553,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     }) as Promise<{ status: number; body: unknown }>;
   };
   let registry: ReturnType<typeof createRegistry>;
-  const workObservations = createWorkObservationStore({ dir: join(opts.dataDir, "work-observations"), cap: opts.workObservationsCap });
+  const workObservations = createWorkObservationStore({ dir: join(opts.dataDir, "work-observations"), cap: opts.workObservationsCap, maxItems: opts.workObservationsMaxItems });
   const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
   /** The domain of a work item for the typed request events (cache first, one fold otherwise). */
   const itemDomain = (id: string): string | undefined => {

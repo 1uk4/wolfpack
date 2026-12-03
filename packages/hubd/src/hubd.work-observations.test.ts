@@ -1,5 +1,5 @@
 /** F7-8: POST/GET /v1/work/:id/observations (capped hub store, tagged only) and the observations.flush link command. A fake machine plays workerd. */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -29,13 +29,13 @@ async function eventually(cond: () => unknown, what: string) {
   }
 }
 
-async function setup(opts: { cap?: number; commandTimeoutMs?: number } = {}) {
+async function setup(opts: { cap?: number; maxItems?: number; commandTimeoutMs?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "hubd-obs-"));
   tmp.push(dir);
   seedFixture(dir);
   const roots = hubRoots(dir);
   const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "task x", assignee: "alpha", successCriteria: "ok" } as never).id as string;
-  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, ...(opts.cap ? { workObservationsCap: opts.cap } : {}), ...(opts.commandTimeoutMs ? { commandTimeoutMs: opts.commandTimeoutMs } : {}) });
+  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, ...(opts.cap ? { workObservationsCap: opts.cap } : {}), ...(opts.maxItems ? { workObservationsMaxItems: opts.maxItems } : {}), ...(opts.commandTimeoutMs ? { commandTimeoutMs: opts.commandTimeoutMs } : {}) });
   servers.push(hub);
   const cast = await wolfCast(hub, ["alpha", "ranger"], FIXTURE_DOMAIN);
   const json = { "Content-Type": "application/json" };
@@ -55,7 +55,7 @@ async function setup(opts: { cap?: number; commandTimeoutMs?: number } = {}) {
     await eventually(() => frames.some((f) => f.t === "welcome"), "welcome");
     return { ws, cmds: () => frames.filter((f) => f.t === "cmd") as Extract<LinkFrame, { t: "cmd" }>[] };
   }
-  return { hub, id, cast, post, get, machine };
+  return { hub, id, dir, roots, cast, post, get, machine };
 }
 const obs = (n: number, work: string | undefined) => Array.from({ length: n }, (_, i) => ({ id: `o${i}`, content: `seen ${i}`, ...(work ? { work } : {}) }));
 
@@ -70,6 +70,24 @@ describe("work observations on the hub", () => {
     const read = (await (await s.get()).json()) as { observations: { id: string }[]; pending: number | null };
     expect(read.observations.map((o) => o.id)).toEqual(["o1", "o2", "o3"]);
     expect(read.pending).toBe(4);
+  });
+
+  it("refuses a pool for a new item past the total cap with 413 too_large, while an item that has a pool keeps taking pushes", async () => {
+    const s = await setup({ maxItems: 1 });
+    const other = createWork(s.roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "task y", assignee: "alpha", successCriteria: "ok" } as never).id as string;
+    expect((await s.post(s.cast.wolves.alpha!, { observations: obs(1, s.id) })).status).toBe(200);
+    const res = await fetch(`${s.hub.url}/v1/work/${other}/observations`, { method: "POST", headers: { "Content-Type": "application/json", ...s.cast.wolves.alpha! }, body: JSON.stringify({ observations: obs(1, other) }) });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({ code: "too_large" });
+    expect((await s.post(s.cast.wolves.alpha!, { observations: [{ id: "more", content: "x", work: s.id }] })).status).toBe(200);
+  });
+
+  it("a damaged pool file is moved aside, not silently reset", async () => {
+    const s = await setup();
+    mkdirSync(join(s.dir, "work-observations"), { recursive: true });
+    writeFileSync(join(s.dir, "work-observations", `${s.id}.json`), "{ not json");
+    expect(((await (await s.get()).json()) as { observations: unknown[] }).observations).toEqual([]);
+    expect(readdirSync(join(s.dir, "work-observations")).some((n) => n.startsWith(`${s.id}.json.corrupt-`))).toBe(true);
   });
 
   it("refuses an untagged observation with a typed 400 and stores nothing from that post", async () => {

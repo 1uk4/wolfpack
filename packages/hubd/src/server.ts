@@ -909,7 +909,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         const item = loadWorkState(roots).get(e.id as never);
         if (!item) continue;
         const gates = (await readWorkspaceShape(opts.dataDir, String(item.domain)).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
-        if (gates.archive === "owner") throw new HubError("request_forbidden", "file an approval request (POST /work/:id/requests)");
+        if (gates.archive === "owner") throw new HubError("request_forbidden", "this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
       }
     }
     /** A worker token's /v1/work write is attributed to the wolf it acts for (X-Wolf, or the host's only active wolf), as /hold and activity are; other tokens pass through. */
@@ -1759,7 +1759,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
               gateRole(registry.rolesOf(actor.id), actor.id, target.domain, "write-items");
               gateAssignee(target, actor.id, [{ op: "stage", to: "shipped" }]);
               const gates = (await readWorkspaceShape(opts.dataDir, String(target.domain)).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
-              if (gates.graduate !== "none") throw new HubError("request_forbidden", "file an approval request (POST /work/:id/requests)");
+              if (gates.graduate !== "none") throw new HubError("request_forbidden", "this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
             }
           } else ownerCaller(identity);
           const item = await writeWork(actor, () => graduateItem(roots, params.id));

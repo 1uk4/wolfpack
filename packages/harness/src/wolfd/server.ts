@@ -810,7 +810,7 @@ export class WolfServer {
 
   /** Append a progress note to a work item through the Work API; false when it could not be written. */
   private async noteOnFeature(workId: string, note: string): Promise<boolean> {
-    const hub = workHub(this.opts.work ?? {}, 3000);
+    const hub = workHub(this.opts.work ?? {}, 3000, this.name);
     if (!hub) return false;
     try {
       await hub.work.update({ path: { id: workId }, body: { note } });

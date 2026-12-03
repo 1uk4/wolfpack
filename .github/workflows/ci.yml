@@ -116,16 +116,24 @@ jobs:
           mapfile -t P < <(node -p 'JSON.parse(process.env.A).tsProjects.join("\n")')
           # if/else, not `a && b || c`: with that form a failing tsc fell through to the echo and the step passed.
           if [ ${#P[@]} -gt 0 ]; then pnpm exec tsc --build "${P[@]}"; else echo "no TS projects affected"; fi
+      - name: typecheck memory with its tests
+        # packages/memory/tsconfig.json excludes tests and src/testing (they import @wolfpack/kb, which the build must not); tsconfig.test.json checks them, and only the typecheck script runs it.
+        id: memtests
+        continue-on-error: true
+        # only when memory is an affected project: its deps are then built by the tsc --build step above
+        run: |
+          if node -e 'process.exit(JSON.parse(process.env.A).packages.includes("@wolfpack/memory") ? 0 : 1)'; then pnpm --filter @wolfpack/memory typecheck; else echo "memory not affected"; fi
       - name: fail if any check failed
         if: always()
         env:
           LOCK: ${{ steps.lock.outcome }}
+          MEMTESTS: ${{ steps.memtests.outcome }}
           PRIV: ${{ steps.priv.outcome }}
           LINT: ${{ steps.lint.outcome }}
           TSC: ${{ steps.tsc.outcome }}
         run: |
-          echo "lockfile guard: $LOCK; private terms: $PRIV; console lint: $LINT; tsc --build: $TSC"
-          if [ "$LOCK" != success ] || [ "$PRIV" != success ] || [ "$LINT" != success ] || [ "$TSC" != success ]; then exit 1; fi
+          echo "lockfile guard: $LOCK; private terms: $PRIV; console lint: $LINT; tsc --build: $TSC; memory test typecheck: $MEMTESTS"
+          if [ "$MEMTESTS" != success ] || [ "$LOCK" != success ] || [ "$PRIV" != success ] || [ "$LINT" != success ] || [ "$TSC" != success ]; then exit 1; fi
 
   vitest:
     # same affected-packages command as the old verify job plus vitest's --shard, applied after the file filter, so the shards together run every file once

@@ -276,7 +276,9 @@ export const LEGACY: Record<string, LegacyEntry> = {
         throw e;
       }
       const ws = a.query && typeof a.query.workspace === "string" ? a.query.workspace : undefined;
-      const items = pick(d, "receipts").map((r) => ({ id: String(rec(r).id), workspace: String(rec(r).workspace) })).filter((r) => !ws || r.workspace === ws);
+      const items = pick(d, "receipts")
+        .map((r) => ({ id: String(rec(r).id), ...(typeof rec(r).workspace === "string" ? { workspace: rec(r).workspace as string } : {}) }))
+        .filter((r) => !ws || r.workspace === ws); // an old receipt with no workspace never matches a filter
       const next = rec(d).next;
       return { items, next: typeof next === "string" ? next : null };
     },

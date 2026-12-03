@@ -416,6 +416,12 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(list.sent[0]!.url).toBe("http://hub/v1/contributions/receipts?limit=2");
   });
 
+  it("contributions.list leaves workspace out for an old receipt that has none, and a workspace filter never matches it", async () => {
+    const body = { curated: [], receipts: [{ id: "old-aaaaaaaaaa", decision: "merge" }, { id: "new-bbbbbbbbbb", workspace: "demo", decision: "create" }], next: null };
+    expect(await make(stub(200, body)).contributions.list({})).toEqual({ items: [{ id: "old-aaaaaaaaaa" }, { id: "new-bbbbbbbbbb", workspace: "demo" }], next: null });
+    expect(await make(stub(200, body)).contributions.list({ query: { workspace: "undefined" } })).toEqual({ items: [], next: null });
+  });
+
   it("contributions.list on an older hub that 404s the receipts route answers a typed unavailable", async () => {
     const old = stub(404, { error: "not found" });
     await expect(make(old).contributions.list({ query: { workspace: "demo" } })).rejects.toMatchObject({ code: "unavailable", details: { owner: "F9b" } });

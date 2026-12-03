@@ -78,7 +78,7 @@ Built in F9b (`work-wolfpack-vi9JhSr`). The design is [08. Memory §2 and §7](.
 | Doc 08 section | State |
 |---|---|
 | 1. Today (observe, consolidate, work record, promote, distill, graduation) | Exists; daily pass pinned (above). |
-| 2. The library and `KbPort` | Built (F9b); the helper imports remain until F9b-6. |
+| 2. The library and `KbPort` | Built (F9b); memory imports no KB helper: they live in `@wolfpack/kb-core` (ADR 0080, closed in F9b-6). |
 | 3. Data model and filing | Not built; F9c. |
 | 4. Machine and hub | Settings and plan answer `machine_offline`; the rest is later. |
 | 5. Settings, plan preview, index lines | Built (above). |

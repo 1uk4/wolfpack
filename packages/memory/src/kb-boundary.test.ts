@@ -51,6 +51,16 @@ describe("memory and the KB (the port boundary)", () => {
     expect(bad).toEqual([]);
   });
 
+  it("a dynamic import of the KB package is held to the same rule: no delivery symbol in a file that loads it dynamically", () => {
+    const DELIVERY = ["emitDelta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
+    const bad = files.flatMap((f) => {
+      const t = code(readFileSync(f, "utf-8"));
+      if (!/import\(\s*["']@wolfpack\/kb(?![-\w])/.test(t)) return [];
+      return DELIVERY.filter((n) => new RegExp(`\\b${n}\\b`).test(t)).map((n) => `${rel(f)}: ${n}`);
+    });
+    expect(bad).toEqual([]);
+  });
+
   it("memory source names @wolfpack/kb only in the two standalone CLI entry files (everything else comes from @wolfpack/kb-core)", () => {
     const named = files.filter((f) => /@wolfpack\/kb(?![-\w])/.test(code(readFileSync(f, "utf-8")))).map(rel).sort();
     expect(named).toEqual(["cli.ts", "crawl/cli.ts"]);

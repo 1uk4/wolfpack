@@ -256,7 +256,7 @@ export const V1_ROUTES: readonly V1Route[] = [
 
   // Memory
   r("POST", "/v1/contributions", { body: ContributionBodySchema, response: obj({ id: Id }), minimal: true, extra: [...idem, "conflict"], note: "The typed contribution (contribution.ts, decision 0081)." }),
-  r("GET", "/v1/contributions", { query: PageQuerySchema.extend({ workspace: z.string().optional() }), response: Items(obj({ id: Id, workspace: Id })), minimal: true }),
+  r("GET", "/v1/contributions", { query: PageQuerySchema.extend({ workspace: z.string().optional() }), response: Items(obj({ id: Id, workspace: Id.optional() })), minimal: true }),
   r("GET", "/v1/wolves/:name/memory/status", { response: MemoryStatusSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/memory/topics", { query: ListQ, response: MemoryTopicsSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/memory/observations", { query: ListQ, response: MemoryObservationsSchema, extra: machineErrs }),

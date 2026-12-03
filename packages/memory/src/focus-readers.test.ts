@@ -96,7 +96,7 @@ describe("a focus den", () => {
 });
 
 describe("one reader of memory/topics", () => {
-  it("no source outside the den helpers joins a den path with \"memory\", \"topics\"", () => {
+  it("no source outside the den helpers names memory/topics", () => {
     const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
     const SKIP = new Set(["node_modules", "dist", ".next", ".git", "fixtures", "docs"]);
     const walk = (d: string): string[] => readdirSync(d).flatMap((n) => {
@@ -108,11 +108,16 @@ describe("one reader of memory/topics", () => {
       return /\.(ts|tsx|mjs)$/.test(n) && !/\.(test|spec)\.[a-z]+$/.test(n) && !n.endsWith(".d.ts") ? [p] : [];
     });
     const files = ["packages", "extensions", "apps"].flatMap((d) => walk(join(REPO, d)));
+    // Allowed: the den helpers themselves. The crawl's own store (packages/memory/src/crawl) keeps its topics elsewhere, so none of it matches.
     const allowed = [join("packages", "memory", "src", "den.ts"), join("packages", "memory", "src", "layout.ts"), join("packages", "memory", "src", "migrate.ts")];
+    // "memory/topics" as a string path, a template literal or a join("memory", "topics") call (comments stripped first).
+    // HTTP API routes (`/v1/wolves/:name/memory/topics`) are URLs, not den paths, and are removed first.
+    const reachesIn = /memory(?:\/|\\|["'`]\s*,\s*["'`])topics/;
+    const withoutRoutes = (t: string) => t.replace(/\/wolves\/[^"'`\s]*\/memory\/topics/g, "");
     const bad = files
       .map((f) => relative(REPO, f))
       .filter((f) => !allowed.includes(f))
-      .filter((f) => /["']memory["']\s*,\s*["']topics["']/.test(readFileSync(join(REPO, f), "utf-8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")));
+      .filter((f) => reachesIn.test(withoutRoutes(readFileSync(join(REPO, f), "utf-8")).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")));
     expect(bad).toEqual([]);
   });
 });

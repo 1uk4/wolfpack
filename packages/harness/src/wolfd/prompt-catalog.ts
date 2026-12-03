@@ -29,6 +29,7 @@ import {
   CRAWL_OBSERVER_USER_PROMPT,
   CrawlTopicSchema,
   GRADUATION_RULES,
+  denContextIntro,
   DistillOutputSchema,
   JourneyResultSchema,
   LIVE_OBSERVER_USER_PROMPT,
@@ -182,8 +183,15 @@ function requestSectionEntries(): CatalogEntry[] {
   const sec = (id: string, label: string, file: string, text: string): CatalogEntry => ({ id: `request.${id}`, group: "Per-request sections", label, kind: "request-section", user, scope: "wolf", file, text, placeholders: placeholdersOf(text) });
   return [
     sec("wolf_memory", "wolf_memory: den topics not yet in the KB (template)", "packages/memory/src/prompt-context.ts renderDenContext", [
-      "Wolf <wolf>'s den topics not yet in the shared KB (<count>), in <den>/memory/topics/:",
+      denContextIntro("<wolf>", "<count>", "<den>", false),
       "- <topic>.md [<status>] -- <summary>",
+      "Read a topic file when you need its details. Everything else lives in the KB.",
+    ].join("\n")),
+    sec("wolf_memory_focus", "wolf_memory in a focus den: topics by place (template)", "packages/memory/src/prompt-context.ts renderDenContext", [
+      denContextIntro("<wolf>", "<count>", "<den>", true),
+      "- <workspace>/topics/<topic>.md [<status>] -- <summary>",
+      "- pack/topics/<topic>.md [<status>] -- <summary>",
+      "- inbox/<topic>.md [<status>] -- <summary>",
       "Read a topic file when you need its details. Everything else lives in the KB.",
     ].join("\n")),
     sec("wolf_memory_retired", "wolf_memory_retired: notes now in the KB (template)", "packages/memory/src/prompt-context.ts renderRetiredContext", [

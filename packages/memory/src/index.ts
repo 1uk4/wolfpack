@@ -127,7 +127,7 @@ export { fillPromptTemplate } from "./config/prompts/template.js";
 
 
 // Prompt context — shared rendering for system prompt injection
-export { renderDenContext, renderRetiredContext, renderKbAccess } from "./prompt-context.js";
+export { denContextIntro, renderDenContext, renderRetiredContext, renderKbAccess } from "./prompt-context.js";
 
 // Den reconcile — archive den topics the KB has absorbed (receipt-driven)
 export {

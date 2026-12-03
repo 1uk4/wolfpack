@@ -44,6 +44,9 @@ describe("read-only prompt catalog", () => {
   it("lists the per-request sections and the injected messages, with the wording the code really sends", () => {
     const all = catalog();
     for (const s of ["wolf_memory", "wolf_memory_retired", "kb_access", "task_tools", "task_tools_graduation", "active_task"]) expect(all.find((e) => e.id === `request.${s}`)?.kind, s).toBe("request-section");
+    // The den list names the legacy folder, and in a focus den the three places; both come from the one renderer text.
+    expect(all.find((e) => e.id === "request.wolf_memory")?.text).toMatch(/^Wolf <wolf>'s den topics not yet in the shared KB \(<count>\), in <den>\/memory\/topics\/:\n/);
+    expect(all.find((e) => e.id === "request.wolf_memory_focus")?.text).toMatch(/^Wolf <wolf>'s den topics not yet in the shared KB \(<count>\), in <den>\/ \(<workspace>\/topics\/, pack\/topics\/, inbox\/\):\n/);
     expect(all.find((e) => e.id === "delivery.continue-prompt")?.text).toMatch(/^If more work remains, call the next tool;/);
     expect(all.find((e) => e.id === "delivery.task-notice")?.text).toBe("Task update: stage in_build → shipped; Record updated");
     expect(all.find((e) => e.id === "delivery.subagent-completed")?.text).toMatch(/^Sub-agent "<name>" completed \(/);

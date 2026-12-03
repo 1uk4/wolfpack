@@ -29,10 +29,16 @@ afterEach(() => {
 describe("static shell boot", () => {
 	it("creates the runtime with a fake hub without throwing (the client id passes the SDK check)", async () => {
 		const realFetch = globalThis.fetch;
-		globalThis.fetch = (async () => new Response("{}", { status: 404 })) as typeof fetch;
+		const sent: string[] = [];
+		globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+			sent.push(new Headers(init?.headers).get("x-wolfpack-client") ?? "");
+			return new Response("{}", { status: 404 });
+		}) as typeof fetch;
 		try {
 			const rt = await createRuntime([], { desktopBundle: false });
 			assert.equal(rt.client.isPaired(), false);
+			await rt.client.api.health.get().catch(() => undefined);
+			assert.match(sent.at(-1) ?? "", /^wolfpack-console\/\d+\.\d+\.\d+/);
 			rt.dispose();
 		} finally {
 			globalThis.fetch = realFetch;

@@ -241,7 +241,7 @@ export class HubLink {
       if (this.inflight.has(it.id)) continue;
       if (this.parked.has(it.id)) continue;
       if ((this.retry.get(it.id)?.notBefore ?? 0) > now) continue;
-      if (this.send({ t: "contribute", id: it.id, wolf: it.wolf, contribution: it.body })) {
+      if (this.send({ t: "contribute", id: it.id, wolf: it.wolf ?? "", contribution: it.body as Record<string, unknown> })) {
         this.inflight.set(it.id, now);
         awaiting++;
       }

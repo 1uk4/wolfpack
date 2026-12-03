@@ -26,5 +26,7 @@ export * from "./updates.js";
 export * from "./providers.js";
 export * from "./seal.js";
 export * from "./activity.js";
+export * from "./activity-record.js";
+export * from "./graph.js";
 export * from "./v1/index.js";
 export * from "./pack.js";

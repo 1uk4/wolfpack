@@ -13,7 +13,16 @@ export * from "./presence-limits.js";
 /** What a thread is focused on (04-thread.md Focus): the workspace and item, `since` ms epoch. F13 fills it in. */
 export const PresenceFocusSchema = z.object({ workspace: z.string().min(1).max(64), itemId: z.string().min(1).max(64).nullable(), since: z.number().int().nonnegative() });
 export type PresenceFocus = z.infer<typeof PresenceFocusSchema>;
-export const PresenceThreadSchema = z.object({ id: z.string().min(1).max(64), focus: PresenceFocusSchema.nullable().optional() });
+export const PresenceThreadSchema = z.object({
+  id: z.string().min(1).max(64),
+  focus: PresenceFocusSchema.nullable().optional(),
+  /** F11 (graph thread node): counts and ids only, never content. All optional, so an older wolf still parses. Messages waiting in the wolf's submit queue, counted at wolfd's submit entry and sent with the heartbeat. */
+  waiting: z.number().int().nonnegative().max(9999).optional(),
+  /** The thread's current step label (a short fixed word such as "running" or "tool"), never text from the conversation. */
+  step: z.string().min(1).max(32).optional(),
+  /** Full id of the work item the thread is bound to. */
+  task: z.string().min(1).max(64).optional(),
+});
 export type PresenceThread = z.infer<typeof PresenceThreadSchema>;
 /** One wolf in a link `report`: whether its wolfd answered the workerd's probe, and its live threads (none when it is offline). */
 export const PresenceWolfReportSchema = z.object({ name: z.string().min(1).max(64), state: z.enum(["online", "offline"]), threads: z.array(PresenceThreadSchema).max(PRESENCE_MAX_THREADS).default([]) });

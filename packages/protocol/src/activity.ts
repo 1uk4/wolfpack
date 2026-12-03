@@ -28,7 +28,11 @@ export const ACTIVITY_VERBS = [
 ] as const;
 export type ActivityVerb = (typeof ACTIVITY_VERBS)[number];
 export const ACTIVITY_ACTOR_KINDS = ["wolf", "thread", "subagent", "owner", "hub"] as const;
-export const ACTIVITY_TARGET_KINDS = ["kb-entry", "kb-section", "work-item", "thread", "domain"] as const;
+export const ACTIVITY_TARGET_KINDS = [
+  "kb-entry", "kb-section", "work-item", "thread", "domain",
+  // F11: the graph's machine and workspace nodes. Added later: an older hub drops events with these targets per event.
+  "machine", "workspace",
+] as const;
 
 /** Trim and cut a display title to ACTIVITY_TITLE_MAX chars (over-long titles are trimmed, not rejected). */
 export function sanitizeActivityTitle(title: string): string {

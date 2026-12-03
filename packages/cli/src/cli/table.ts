@@ -189,7 +189,8 @@ export const COMMANDS: Command[] = [
     args: [{ name: "name", required: true }], flags: [{ name: "set", type: "list", summary: "key=value, repeatable" }],
     run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.workspaceSet(g.deps(ctx), io(ctx, flags), args[0]!, flags.set as string[] | undefined); },
   },
-  { group: "workspace", verb: "doctor", summary: "Read-only hygiene check, run by the hub (GET /v1/workspaces/:id/doctor)", args: [{ name: "name", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.workspaceDoctor(g.deps(ctx), io(ctx, flags), args[0]!); } },
+  { group: "workspace", verb: "push", summary: "Push workspace.yaml to the hub; a stale base is refused (workspaces.putShape)", args: [{ name: "name", required: false }], flags: [{ name: "file", type: "string", summary: "path to workspace.yaml (default: the one at or above the current directory)" }], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.workspacePush(g.deps(ctx), io(ctx, flags), args[0], flags.file as string | undefined); } },
+  { group: "workspace", verb: "doctor", summary: "Check workspace.yaml against the hub: invalid, stale or differing (workspaces.get)", args: [{ name: "name", required: true }], flags: [{ name: "file", type: "string", summary: "path to workspace.yaml (default: the one at or above the current directory)" }], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.workspaceDoctor(g.deps(ctx), io(ctx, flags), args[0]!, flags.file as string | undefined); } },
   // hub + device (F3-10, decision 0003): `hub` folds in the old hubd binary.
   {
     group: "hub", verb: "serve", summary: "Run the hub in this process (--snapshot <host> serves a read-only copy of a host)", args: [],

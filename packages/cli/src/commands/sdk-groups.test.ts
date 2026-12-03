@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -6,7 +6,7 @@ import { V1ClientError, type V1Api } from "@wolfpack/client";
 import { createMockV1Client } from "@wolfpack/client/mock";
 import { toExit } from "../cli/errors.js";
 import { UsageError } from "../cli/parse.js";
-import { machineLs, packApply, packEdit, packInit, parseSets, presenceShow, wolfAdd, wolfLs, wolfModels, wolfPrompt, wolfRestart, wolfRetire, wolfSet, workspaceAdd, workspaceDoctor, workspaceRm, type SdkDeps } from "./sdk-groups.js";
+import { machineLs, packApply, packEdit, packInit, parseSets, presenceShow, wolfAdd, wolfLs, wolfModels, wolfPrompt, wolfRestart, wolfRetire, wolfSet, workspaceAdd, workspaceDoctor, workspacePush, workspaceRm, type SdkDeps } from "./sdk-groups.js";
 
 type Call = { op: string; args?: unknown; ifMatch?: string };
 /** A fake hub client: the pack routes with an etag that moves on every write, so a stale If-Match is a 409 like the real hub's. */
@@ -197,23 +197,63 @@ describe("presence", () => {
   });
 });
 
-describe("workspace doctor", () => {
-  it("exits 6 (not_ready) while the hub does not serve the doctor route", async () => {
-    const { d } = deps({ fetch: (async () => new Response("{}", { status: 404 })) as unknown as typeof fetch });
-    expect((await exitOf(workspaceDoctor(d, io, "demo"))).exitCode).toBe(6);
+const FILE = "version: 1\nname: alpha\nadapter: { kind: git }\nkinds:\n  - { name: chore, role: unit }\nstages:\n  - { name: todo, phase: open }\n  - { name: finished, phase: done }\n  - { name: dropped, phase: closed }\n";
+
+/** A hub with one workspace "alpha" at `revision`; pushes are accepted only when based on it, like the real hub. */
+function wsHub(revision: number, shape: unknown = null) {
+  const pushes: unknown[] = [];
+  const workspaces = {
+    get: async () => ({ id: "alpha", name: "alpha", revision, shape }),
+    putShape: async (a: { body: { shape: { basedOnRevision: number } } }) => {
+      pushes.push(a.body.shape);
+      if (a.body.shape.basedOnRevision !== revision) throw new V1ClientError("conflict", "stale", {}, undefined, 409);
+      revision += 1;
+      return { revision, shape: {} };
+    },
+  };
+  return { d: { ...deps().d, client: { workspaces } as unknown as V1Api }, pushes, bump: () => { revision += 1; } };
+}
+const wsDir = () => { const dir = mkdtempSync(join(tmpdir(), "ws-cli-")); writeFileSync(join(dir, "workspace.yaml"), FILE); return dir; };
+
+describe("workspace push and doctor", () => {
+  it("push sends the file shape based on the last synced revision, and a stale base is refused with the hub left alone", async () => {
+    const dir = wsDir();
+    const hub = wsHub(3);
+    await workspacePush(hub.d, { json: true, yes: false }, undefined, join(dir, "workspace.yaml"));
+    expect(hub.pushes).toHaveLength(1);
+    expect(hub.pushes[0]).toMatchObject({ basedOnRevision: 3, kinds: [{ name: "chore", role: "unit" }] });
+    hub.bump(); // someone else pushed: the hub is at 5, this file was synced at 4
+    const err = await exitOf(workspacePush(hub.d, { json: true, yes: false }, "alpha", join(dir, "workspace.yaml")));
+    expect(err).toMatchObject({ exitCode: 5, code: "conflict" });
+    expect(err.message).toContain("stale push");
   });
-  it("passes a hub error code through on a 404 (exit 3), and exits 1 unavailable when the hub is unreachable", async () => {
-    const hubErr = deps({ fetch: (async () => Response.json({ error: { code: "not_found", message: "no such workspace" } }, { status: 404 })) as unknown as typeof fetch });
-    expect(await exitOf(workspaceDoctor(hubErr.d, io, "demo"))).toMatchObject({ exitCode: 3, code: "not_found", message: "no such workspace" });
-    const down = deps({ fetch: (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch });
-    expect(await exitOf(workspaceDoctor(down.d, io, "demo"))).toMatchObject({ exitCode: 1, code: "unavailable" });
+  it("push refuses an invalid file (exit 2) before talking to the hub", async () => {
+    const dir = wsDir();
+    writeFileSync(join(dir, "workspace.yaml"), FILE.replace("  - { name: finished, phase: done }\n", ""));
+    const hub = wsHub(1);
+    const r = await exitOf(workspacePush(hub.d, io, undefined, join(dir, "workspace.yaml")));
+    expect(r.exitCode).toBe(2);
+    expect(r.message).toContain("done phase");
+    expect(hub.pushes).toEqual([]);
   });
-  it("prints the findings the route returned and exits 0", async () => {
-    const seen: string[] = [];
-    const { d, out } = deps({ fetch: (async (u: string) => { seen.push(u); return new Response(JSON.stringify({ findings: [{ text: "idle" }] }), { status: 200 }); }) as unknown as typeof fetch });
-    await workspaceDoctor(d, { json: true, yes: false }, "demo");
-    expect(seen[0]).toBe("http://hub.test/v1/workspaces/demo/doctor");
-    expect(JSON.parse(out.join(""))).toEqual({ findings: [{ text: "idle" }] });
+  it("doctor reports an invalid file, a stale base and a file that differs from the hub, and exits 0", async () => {
+    const dir = wsDir();
+    const file = join(dir, "workspace.yaml");
+    const hubShape = { kinds: [], stages: [], placement: { maxDeliverableDepth: 2 }, adapter: { kind: "git" } };
+    const hub = wsHub(3, hubShape);
+    const { d, out } = { d: hub.d, out: [] as string[] };
+    d.write = (s) => out.push(s);
+    await workspaceDoctor(d, { json: true, yes: false }, "alpha", file);
+    expect(JSON.parse(out.join("")).findings.map((f: { code: string }) => f.code)).toEqual(["never_pushed", "differs"]);
+    out.length = 0;
+    mkdirSync(join(dir, ".wolfpack"));
+    writeFileSync(join(dir, ".wolfpack", "workspace-sync.json"), "{\"revision\":2}");
+    await workspaceDoctor(d, { json: true, yes: false }, "alpha", file);
+    expect(JSON.parse(out.join("")).findings[0]).toEqual({ code: "stale", text: "stale: the file was last synced at revision 2, the hub is at 3" });
+    out.length = 0;
+    writeFileSync(file, "version: 1\nname: alpha\nroles: { ranger: owner }\n");
+    await workspaceDoctor(d, { json: true, yes: false }, "alpha", file);
+    expect(JSON.parse(out.join("")).findings.map((f: { code: string }) => f.code)).toContain("invalid");
   });
 });
 

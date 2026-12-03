@@ -39,7 +39,8 @@
     "@wolfpack/protocol": "*",
     "esbuild": "^0.28.0",
     "nanoid": "^5.1.0",
-    "yaml": "^2.6.0"
+    "yaml": "^2.6.0",
+    "@wolfpack/workspaces": "*"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

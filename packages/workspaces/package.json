@@ -11,6 +11,10 @@
     "lint": "echo \"no lint configured for @wolfpack/workspaces\"",
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/workspaces/src"
   },
+  "dependencies": {
+    "@wolfpack/work": "*",
+    "yaml": "^2.6.0"
+  },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0"

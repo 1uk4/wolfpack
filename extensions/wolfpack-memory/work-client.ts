@@ -459,6 +459,8 @@ export class WorkClient {
     if (q.partOf) params.set("partOf", q.partOf);
     const qs = params.toString();
     const res = await this.request<{ items: WorkItem[] }>("GET", qs ? `?${qs}` : "");
+    // A reply without an items array must fail loudly: callers treat a missing list as "no items" and decide wrongly.
+    if (!res || !Array.isArray(res.items)) throw new Error("Work API list reply has no items array");
     return res.items;
   }
 

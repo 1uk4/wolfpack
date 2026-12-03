@@ -30,7 +30,7 @@ import { WOLF_HEAD_BOX, WOLF_HEAD_PATH } from "@/components/shell/wolf-head-path
 import { AMBER, EFFECTS, rgba, safeArc, safeZoom } from "./live-effects";
 import { floatOffset, nameHash } from "./live-float";
 import { LIVE_TUNING } from "./live-tuning";
-import { badgeLook, badgeRadiusPx, badgeRing, isLightHex, parkingSpot, stateRingRadiusPx, subOrbitRadiusPx, subRadiusPx } from "./live-badge";
+import { badgeLook, badgeRadiusPx, badgeRing, directTrip, isLightHex, parkingSpot, stateRingRadiusPx, subOrbitRadiusPx, subRadiusPx } from "./live-badge";
 import { LABEL_LEVELS, progressShare, type LabelObstacle } from "@/src/core";
 import { newMotion, orbitTarget, restSlot, tetherStrength, wolfEvent, wolfStep, type WolfMotion } from "./live-den";
 import { elasticStep, orbitPhase, pullFor, ringSlots, trailOrigin, type Elastic } from "./live-rings";
@@ -681,7 +681,7 @@ export class LiveOverlay {
 				sub.gy = pull.self!.y;
 				sub.until = wall + pull.self!.holdSec * 1000;
 			}
-			wolfEvent(wb.mot, wall, this.waypoints(host, t.wolf, t.target, tp, id, wb));
+			wolfEvent(wb.mot, wall, this.waypoints(host, tp, id, wb));
 			wb.target = { x: tp.x, y: tp.y };
 			wb.targetRPx = id ? (host.nodeRadius?.(id) ?? 0) : 0;
 		}
@@ -691,20 +691,10 @@ export class LiveOverlay {
 		}
 	}
 
-	/** Along the connections: the wolf's home domain (only when it is leaving the den), the target's domain, then beside the target. */
-	private waypoints(host: OverlayHost, wolf: string, target: LiveTarget, tp: Pt, nodeId: string | null, wb: Body): Pt[] {
-		const phase = wb.mot.phase;
-		const via: Pt[] = [];
-		const home = this.wolfMeta.get(wolf)?.dom;
-		const hp = home && (phase === "resting" || phase === "returning") ? host.nodePos(`dom:${home}`) : null;
-		if (hp) via.push({ x: hp.x, y: hp.y });
-		const dp = target.domain && target.domain !== home ? host.nodePos(`dom:${target.domain}`) : null;
-		if (dp) via.push({ x: dp.x, y: dp.y });
-		// It settles beside the node, on the side it came from (the last stop, else where it is), never on top of it.
-		const from = via.length > 0 ? via[via.length - 1]! : wb.mot;
+	/** The trip to the target: one straight leg to the spot beside it (a missing work node already resolved to its domain node as the target; that is the destination, not a stop). */
+	private waypoints(host: OverlayHost, tp: Pt, nodeId: string | null, wb: Body): Pt[] {
 		const nodeR = nodeId ? (host.nodeRadius?.(nodeId) ?? 0) : 0;
-		via.push(parkingSpot(tp, from, nodeR, badgeRadiusPx(this.mobileNow, LIVE_TUNING, "home") * OVERLAY_UNIT, LIVE_TUNING.parkGapPx * OVERLAY_UNIT, 1));
-		return via;
+		return directTrip(tp, wb.mot, nodeR, badgeRadiusPx(this.mobileNow, LIVE_TUNING, "home") * OVERLAY_UNIT, LIVE_TUNING.parkGapPx * OVERLAY_UNIT, 1);
 	}
 
 	/** Soft-body repulsion (live-repel.ts) between every live badge; the offsets it moves are added to the positions on the NEXT frame's derivation. */

@@ -6,6 +6,7 @@
  * `RouteCursor` walks those steps.
  */
 
+import { isContainerKind, isDeliverableKind } from "./roles.ts";
 import { isCompleteStage } from "./stage-phase.ts";
 
 export interface WorkNode {
@@ -98,10 +99,10 @@ export function computeWorkRoute(
 
   const tasksOf = new Map<string, string[]>();
   for (const n of nodes) {
-    if (n.kind === "feature") tasksOf.set(n.id, []);
+    if (isDeliverableKind(n.kind)) tasksOf.set(n.id, []);
   }
   for (const n of nodes) {
-    if (n.kind !== "feature" && n.parent && tasksOf.has(n.parent)) tasksOf.get(n.parent)!.push(n.id);
+    if (!isDeliverableKind(n.kind) && n.parent && tasksOf.has(n.parent)) tasksOf.get(n.parent)!.push(n.id);
   }
   for (const list of tasksOf.values()) list.sort();
 
@@ -128,7 +129,7 @@ export function computeWorkRoute(
     if (!tasks.length) return [x];
     return tasks.filter((t) => !tasks.some((o) => o !== t && innerDeps(o).includes(t)));
   };
-  const isFeatureWithTasks = (x: string) => byId.get(x)?.kind === "feature" && tasksIn(x).length > 0;
+  const isFeatureWithTasks = (x: string) => isDeliverableKind(byId.get(x)?.kind ?? "") && tasksIn(x).length > 0;
   const exits = (x: string) => (isFeatureWithTasks(x) ? terminals(x) : [x]);
   const entrances = (x: string) => (isFeatureWithTasks(x) ? entries(x) : [x]);
 
@@ -169,7 +170,7 @@ export function computeWorkRoute(
     }
   }
   // A selected task's tail goes straight to its feature, not via the feature's other terminals.
-  const tailFeature = exitMode && target.kind !== "feature" && target.kind !== "initiative" && target.parent && isFeatureWithTasks(target.parent)
+  const tailFeature = exitMode && !isDeliverableKind(target.kind) && !isContainerKind(target.kind) && target.parent && isFeatureWithTasks(target.parent)
     ? target.parent : null;
   if (tailFeature) {
     for (const key of [...edgeMap.keys()]) if (key.endsWith(`\0${tailFeature}`) && !key.startsWith(`${targetId}\0`)) edgeMap.delete(key);
@@ -186,8 +187,8 @@ export function computeWorkRoute(
   // Ancestor closure.
   let seeds = targetIsFeatureNode ? [targetId] : exits(targetId);
   // An initiative is the natural end of all its features' paths.
-  if (exitMode && target.kind === "initiative") {
-    seeds = nodes.filter((n) => n.kind === "feature" && n.parent === targetId).map((n) => n.id).sort();
+  if (exitMode && isContainerKind(target.kind)) {
+    seeds = nodes.filter((n) => isDeliverableKind(n.kind) && n.parent === targetId).map((n) => n.id).sort();
   }
   const inRoute = new Set<string>(seeds);
   const stack = [...seeds];
@@ -196,7 +197,7 @@ export function computeWorkRoute(
     for (const p of preds.get(cur) ?? []) if (!inRoute.has(p)) { inRoute.add(p); stack.push(p); }
   }
   // A feature-with-tasks target pulls in all its tasks (and their prerequisites) via its terminals.
-  if (!targetIsFeatureNode && target.kind === "feature") for (const s of seeds) inRoute.add(s);
+  if (!targetIsFeatureNode && isDeliverableKind(target.kind)) for (const s of seeds) inRoute.add(s);
   if (targetIsFeatureNode) {
     for (const t of tasksIn(targetId)) {
       if (inRoute.has(t)) continue;
@@ -213,7 +214,7 @@ export function computeWorkRoute(
     const ends: string[] = [];
     for (const id of [...inRoute].sort()) {
       const n = byId.get(id);
-      if (n?.kind !== "feature" || !n.parent || !byId.has(n.parent)) continue;
+      if (!n || !isDeliverableKind(n.kind) || !n.parent || !byId.has(n.parent)) continue;
       const leads = [...edgeMap.values()].some((e) => e.from === id && inRoute.has(e.to) && e.to !== n.parent);
       if (!leads) ends.push(id);
     }
@@ -358,7 +359,7 @@ export function computeWorkRoute(
 
   // Exit mode: feature (with tasks) and initiative nodes are containers, not work to do.
   const container = (id: string) =>
-    exitMode && (byId.get(id)?.kind === "initiative" || (isFeatureWithTasks(id) && !(id in collapsed)));
+    exitMode && (isContainerKind(byId.get(id)?.kind ?? "") || (isFeatureWithTasks(id) && !(id in collapsed)));
   const first = steps.findIndex((s) => s.nodes.some((id) => !done[id] && !ancestorOnly.has(id) && !container(id)));
   return {
     target: targetId, root: ROUTE_ROOT, steps, edges: routeEdges,

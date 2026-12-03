@@ -64,6 +64,7 @@ async function seed() {
   expect((await call(hub, "PATCH", "/v1/registry/wolves/alpha", { host: "h-alpha" })).status).toBe(200);
   // work: stage + claim
   await call(hub, "PATCH", `/v1/work/${seeded.tasks[0]}`, { stage: "approved" });
+  expect((await call(hub, "PATCH", `/v1/work/${seeded.tasks[0]}`, { assignee: "alpha" })).status).toBe(200);
   const claim = await call(hub, "POST", `/v1/work/${seeded.tasks[0]}/claim`, undefined, ALPHA);
   expect(claim.status).toBe(200);
   // KB commit

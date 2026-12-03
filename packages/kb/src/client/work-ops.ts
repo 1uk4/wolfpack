@@ -5,6 +5,7 @@
  * The caller appends events to the ledger and commits files — these functions
  * are side-effect-free building blocks.
  */
+import { shipDecision, type RuleItem, type WorkspaceShape } from "@wolfpack/work";
 import { type KbRoots, workDir } from "../shared/index.js";
 import { workId, now } from "../shared/ids.js";
 import {
@@ -13,8 +14,7 @@ import {
   type WorkId,
   type WolfId,
   type LinkRel,
-  isComplete,
-  isDoneStage,
+  KB_WORKSPACE,
   foldWork,
   assertAdvanceable,
   isBindable,
@@ -36,43 +36,30 @@ import {
 // ── feature auto-ship ───────────────────────────────────────────────────────
 
 /**
- * Keep a feature's stage honest about its tasks: when the last open child
- * completes the feature moves to `shipped` (ready to graduate); when a shipped
- * feature gains an open child it goes back to `in_build`. Standing, container,
- * archived and graduated features and features without children are left
- * alone. Emits ordinary staged + noted events (auditable) and only when the
- * stage actually changes, so repeated calls never duplicate events.
+ * Keep a deliverable's stage honest about its children (the one ship rule, `shipDecision` in @wolfpack/work): when every
+ * child is done or cancelled the deliverable moves to the done phase (ready to graduate); when a shipped deliverable has an
+ * open child again it goes back to the active phase. The roll-up climbs: a deliverable that ships or reopens re-checks its own
+ * parent, so nested deliverables reach the top. Emits ordinary staged + noted events (auditable) and only when the stage
+ * actually changes, so repeated calls never duplicate events.
  */
-export function syncFeatureStage(roots: KbRoots, featureId: string | null | undefined): WorkEvent[] {
+export function syncFeatureStage(roots: KbRoots, featureId: string | null | undefined, shape: WorkspaceShape = KB_WORKSPACE): WorkEvent[] {
   if (!featureId) return [];
   const items = loadWorkState(roots);
   const feature = items.get(featureId as WorkId);
-  if (!feature || feature.kind !== "feature") return [];
-  if (feature.container || feature.standing || feature.graduated || feature.stage === "archived") return [];
+  if (!feature) return [];
   const kids = Array.from(items.values()).filter((i) => i.partOf === feature.id);
-  if (kids.length === 0) return [];
-  const allDone = kids.every(isComplete);
-
-  let to: WorkItem["stage"] | null = null;
-  let text = "";
-  if (allDone && !isDoneStage(feature.stage)) {
-    to = "shipped";
-    text = "auto: all tasks shipped";
-  } else if (!allDone && feature.stage === "shipped") {
-    to = "in_build";
-    text = "auto: task reopened";
-  }
-  if (!to) return [];
+  const move = shipDecision(shape, feature as unknown as RuleItem, kids as unknown as RuleItem[]);
+  if (!move) return [];
 
   const at = now();
   const events: WorkEvent[] = [
-    { type: "work.staged", id: feature.id, at, to },
-    { type: "work.noted", id: feature.id, at, text },
+    { type: "work.staged", id: feature.id, at, to: move.to as WorkItem["stage"] },
+    { type: "work.noted", id: feature.id, at, text: move.text },
   ];
   appendWorkLedger(roots, events);
   const updated = loadWorkState(roots).get(feature.id)!;
   commitWorkItem(roots, updated, resolveWorkItem(roots, feature.domain as string, feature.id)?.body);
-  return events;
+  return [...events, ...syncFeatureStage(roots, feature.partOf, shape)];
 }
 
 // ── closed parents ──────────────────────────────────────────────────────────
@@ -134,7 +121,9 @@ export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkRe
   assertParentOpen(parent);
   const err = placementError(
     { kind: input.kind, domain: input.domain as DomainId, container: input.container },
-    parent
+    parent,
+    KB_WORKSPACE,
+    (pid) => loadWorkState(roots).get(pid as WorkId)
   );
   if (err) throw new Error(`Cannot create "${input.title}": ${err}`);
 
@@ -225,7 +214,7 @@ export function moveWork(
   const parent = target ? items.get(target as WorkId) ?? null : null;
   if (target && !parent) throw new Error(`parent work item ${target} not found`);
   assertParentOpen(parent);
-  const err = placementError(item, parent);
+  const err = placementError(item, parent, KB_WORKSPACE, (pid) => items.get(pid as WorkId));
   if (err) throw new Error(`Cannot move "${item.title}": ${err}`);
 
   const event: WorkEvent = { type: "work.moved", id: item.id, at: now(), partOf: target as WorkId | null };
@@ -253,10 +242,32 @@ export function graduateWork(roots: KbRoots, id: string): { event: WorkEvent | n
 
 // ── stage ───────────────────────────────────────────────────────────────────
 
+/** Who moves the item, for the waiting-exit rule. Absent = a system caller (no actor check). */
+export interface StageActor {
+  id: string;
+  owner: boolean;
+}
+
+/** The stage an item was in before it entered its current stage, from the event log (undefined when it never left another). */
+function priorStageOf(roots: KbRoots, id: string): string | undefined {
+  let prior: string | undefined;
+  let current: string | undefined;
+  for (const e of readWorkLedger(roots)) {
+    if (e.id !== id) continue;
+    if (e.type === "work.created") current = String(e.stage ?? "plan");
+    else if (e.type === "work.staged" && String(e.to) !== current) {
+      prior = current;
+      current = String(e.to);
+    }
+  }
+  return prior;
+}
+
 export function stageWork(
   roots: KbRoots,
   id: string,
   to: string,
+  actor?: StageActor,
 ): { event: WorkEvent | null; item: WorkItem } {
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
@@ -264,7 +275,7 @@ export function stageWork(
   // Already there: record nothing (no duplicate transition events).
   if (item.stage === to) return { event: null, item };
 
-  const err = assertAdvanceable(item, to as WorkItem["stage"]);
+  const err = assertAdvanceable(item, to, KB_WORKSPACE, { actor, priorStage: priorStageOf(roots, id) });
   if (err) throw new Error(err);
 
   const event: WorkEvent = {
@@ -277,7 +288,7 @@ export function stageWork(
   appendWorkLedger(roots, [event]);
   const updated = loadWorkState(roots).get(id as WorkId)!;
   commitWorkItem(roots, updated, resolveWorkItem(roots, item.domain as string, id)?.body);
-  if (item.kind !== "feature" && item.kind !== "initiative") syncFeatureStage(roots, item.partOf);
+  syncFeatureStage(roots, item.partOf);
   return { event, item: updated };
 }
 

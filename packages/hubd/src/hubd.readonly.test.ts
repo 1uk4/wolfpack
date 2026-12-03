@@ -13,7 +13,7 @@ import { cleanOrphans, overLimit } from "./work-orphans.js";
 import { main } from "./cli.js";
 import { claimItem, deleteItem, mapWorkError, probeWorkStore, setWorkStoreProbe, sweepProbeFiles, unclaimItem } from "./work-writes.js";
 import { releaseWolfClaims } from "./registry.js";
-import { createWork } from "@wolfpack/kb/client";
+import { appendWorkLedger, createWork } from "@wolfpack/kb/client";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { workDir } from "@wolfpack/kb/shared";
 
@@ -177,12 +177,14 @@ describe("probe confinement, file and sweep", () => {
   });
 });
 
+const bind = (r: ReturnType<typeof roots>, id: string) => appendWorkLedger(r, [{ type: "work.bound", id: id as never, at: "2026-09-01 10:00", wolf: "wa" as never }]);
+
 describe("claim / unclaim on a read-only store", () => {
   const held = () => {
     const dataDir = mkdtempSync(join(tmpdir(), "hubd-claim-"));
     tmp.push(dataDir);
     const r = roots(dataDir);
-    const f = createWork(r, { kind: "feature", domain: "personal", title: "claimable", assignee: "wa", stage: "in_build" } as never);
+    const f = createWork(r, { kind: "task", domain: "personal", title: "claimable", assignee: "wa", successCriteria: "ok", stage: "approved" } as never);
     return { dataDir, r, id: f.id as string };
   };
   it.skipIf(isRoot())("claim and unclaim only append to the ledger (the .md render is best effort), so they work with an unwritable work dir and never probe", () => {
@@ -194,7 +196,8 @@ describe("claim / unclaim on a read-only store", () => {
     roDirs.push(dir);
     const before = ledgerOf(dataDir);
     claimItem(r, id, "wa" as never);
-    expect(ledgerOf(dataDir).slice(before.length)).toContain('"work.bound"');
+    expect(ledgerOf(dataDir).slice(before.length)).toContain('"work.staged"');
+    appendWorkLedger(r, [{ type: "work.bound", id: id as never, at: "2026-09-01 10:00", wolf: "wa" as never }]);
     const mid = ledgerOf(dataDir);
     unclaimItem(r, id, { id: "system", kind: "operator" });
     expect(ledgerOf(dataDir).slice(mid.length)).toContain('"work.unbound"');
@@ -202,9 +205,9 @@ describe("claim / unclaim on a read-only store", () => {
   });
   it.skipIf(isRoot())("releaseWolfClaims on a read-only store releases every claim (ledger shows work.unbound) and returns the ids", () => {
     const { dataDir, r, id } = held();
-    const g = createWork(r, { kind: "feature", domain: "personal", title: "second", assignee: "wa", stage: "in_build" } as never);
-    claimItem(r, id, "wa" as never);
-    claimItem(r, g.id as string, "wa" as never);
+    const g = createWork(r, { kind: "task", domain: "personal", title: "second", assignee: "wa", successCriteria: "ok", stage: "approved" } as never);
+    bind(r, id);
+    bind(r, g.id as string);
     const dir = workDir(r, "personal");
     chmodSync(dir, 0o555);
     roDirs.push(dir);
@@ -221,10 +224,10 @@ describe("releaseWolfClaims keeps going", () => {
     const dataDir = mkdtempSync(join(tmpdir(), "hubd-rel-"));
     tmp.push(dataDir);
     const r = roots(dataDir);
-    const a = createWork(r, { kind: "feature", domain: "personal", title: "A", assignee: "wa", stage: "in_build" } as never).id as string;
-    const b = createWork(r, { kind: "feature", domain: "personal", title: "B", assignee: "wa", stage: "in_build" } as never).id as string;
-    claimItem(r, a, "wa" as never);
-    claimItem(r, b, "wa" as never);
+    const a = createWork(r, { kind: "task", domain: "personal", title: "A", assignee: "wa", successCriteria: "ok", stage: "approved" } as never).id as string;
+    const b = createWork(r, { kind: "task", domain: "personal", title: "B", assignee: "wa", successCriteria: "ok", stage: "approved" } as never).id as string;
+    bind(r, a);
+    bind(r, b);
     // A's unclaim appends work.unbound and THEN throws a plain (non-fs) error, like a bug after the append would.
     const flaky: typeof unclaimItem = (rr, id, actor) => {
       const out = unclaimItem(rr, id, actor);

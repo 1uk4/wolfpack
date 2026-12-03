@@ -127,6 +127,22 @@ describe("work-ops", () => {
     expect(() => stageWork(roots, id, "in_build")).toThrow(/success_criteria/);
   });
 
+  it("stageWork refuses a stage outside the workspace table", () => {
+    const { id } = createWork(roots, { kind: "issue", domain: "acme", title: "odd stage", assignee: "owner" });
+    expect(() => stageWork(roots, id, "nowhere")).toThrow(/not a stage of this workspace/);
+    const note = createWork(roots, { kind: "idea", domain: "acme", title: "just a note", assignee: "owner", stage: "idea" });
+    expect(() => stageWork(roots, note.id, "in_build")).toThrow(/cannot be in stage/);
+  });
+
+  it("stageWork lets waiting exit only to the stage it came from, by the owner or the assignee", () => {
+    const { id } = createWork(roots, { kind: "issue", domain: "acme", title: "parks", assignee: "ranger" });
+    stageWork(roots, id, "in_build");
+    expect(stageWork(roots, id, "blocked").item.stage).toBe("blocked");
+    expect(() => stageWork(roots, id, "plan", { id: "ranger", owner: false })).toThrow(/can only go back to "in_build"/);
+    expect(() => stageWork(roots, id, "in_build", { id: "howler", owner: false })).toThrow(/only the owner or the assignee/);
+    expect(stageWork(roots, id, "in_build", { id: "ranger", owner: false }).item.stage).toBe("in_build");
+  });
+
   it("assignWork changes the assignee", () => {
     const { id } = createWork(roots, {
       kind: "task",
@@ -286,13 +302,12 @@ describe("work-ops", () => {
       expect(mk("idea").partOf).toBeNull();
     });
 
-    it("rejects tasks under initiatives or tasks, and parents for initiatives/ideas", () => {
+    it("rejects tasks under tasks, and parents for initiatives/ideas", () => {
       const init = mk("initiative");
       const feat = mk("feature", init.id);
       const task = mk("task", feat.id);
       const before = readWorkLedger(roots).length;
 
-      expect(() => mk("task", init.id)).toThrow(/only sit under a feature/);
       expect(() => mk("task", task.id)).toThrow(/only sit under a feature/);
       expect(() => mk("feature", feat.id)).toThrow(/only sit under an initiative/);
       expect(() => mk("initiative", init.id)).toThrow(/cannot have a parent/);
@@ -396,7 +411,6 @@ describe("work-ops", () => {
       const task = createWork(roots, { kind: "task", domain: "wolfpack", title: "t", assignee: "owner" }).item;
       const before = readWorkLedger(roots).length;
 
-      expect(() => moveWork(roots, task.id, init.id)).toThrow(/only sit under a feature/);
       expect(() => moveWork(roots, task.id, null)).toThrow(/needs a feature/);
       expect(() => moveWork(roots, task.partOf!, init.id)).toThrow(/cannot be moved/);
       expect(readWorkLedger(roots)).toHaveLength(before);

@@ -9,7 +9,7 @@
  * - The write queue serialises every mutation in this process (hubd also holds the work-writer lock across processes).
  * - Guard failures thrown by work-ops are mapped to protocol error codes (`mapWorkError`); messages carry no absolute paths.
  */
-import { isCompleteStage } from "@wolfpack/kb/client";
+import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
 import { appendFileSync, closeSync, cpSync, writeFileSync, unlinkSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, readFileSync, rmSync, statSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, isAbsolute } from "node:path";
@@ -33,7 +33,7 @@ import {
   setStanding,
   stageWork,
   unlinkWork,
-  isBindable,
+  planStart,
   type CreateWorkInput,
   WolfIdSchema,
   type WolfId,
@@ -121,7 +121,7 @@ export function appendRecordLines(body: string, kind: string, lines: RecordLine[
     fresh.push(text);
   }
   if (fresh.length === 0) return { body, added: 0 };
-  if (group && kind === "feature") {
+  if (group && roleOfWorkKind(kind) === "deliverable") {
     const rl = rec ? rec.split("\n") : [];
     const h = rl.findIndex((x) => x.trim() === `### ${group}`);
     if (h < 0) rl.push(...(rl.length ? [""] : []), `### ${group}`, "", ...fresh);
@@ -134,7 +134,7 @@ export function appendRecordLines(body: string, kind: string, lines: RecordLine[
     }
     rec = rl.join("\n");
   } else rec = rec ? `${rec}\n${fresh.join("\n")}` : fresh.join("\n");
-  const cap = kind === "feature" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK;
+  const cap = roleOfWorkKind(kind) === "deliverable" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK;
   if (rec.length > cap) throw new HubError("invalid_request", `the Record is full (limit ${cap} characters)`, { code: LOG_FULL });
   return { body: replaceSection(body, "record", rec), added: fresh.length };
 }
@@ -407,7 +407,7 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
   let item: Item | undefined;
   for (const o of ops) {
     switch (o.op) {
-      case "stage": item = stageWork(roots, id, o.to).item; break;
+      case "stage": item = stageWork(roots, id, o.to, opts.holder === undefined ? { id: "owner", owner: true } : { id: opts.holder, owner: false }).item; break;
       case "note": item = noteWork(roots, id, o.text).item; break;
       case "title": item = retitleWork(roots, id, o.title).item; break;
       case "successCriteria": item = setCriteria(roots, id, o.text).item; break;
@@ -415,8 +415,8 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
         const before = loadWorkState(roots);
         const self = before.get(id as never);
         // One snapshot of the open children, taken before any write: the actor's shortcut covers only those it may change.
-        const kids = self?.kind === "feature"
-          ? [...before.values()].filter((c) => c.partOf === id && c.kind === "task" && !isCompleteStage(String(c.stage)) && c.assignee !== o.to && (opts.holder === undefined || c.assignee === opts.holder))
+        const kids = self && roleOfWorkKind(self.kind) === "deliverable"
+          ? [...before.values()].filter((c) => c.partOf === id && roleOfWorkKind(c.kind) === "unit" && !isCompleteStage(String(c.stage)) && c.assignee !== o.to && (opts.holder === undefined || c.assignee === opts.holder))
           : [];
         item = assignWork(roots, id, o.to).item;
         // Each child gets its own logged event, in the same (staged) write.
@@ -460,9 +460,6 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
   return item;
 }
 
-const conflict = (id: string, holder: string, why: string) =>
-  new HubError("conflict", `${why}: ${id} is held by ${holder}`, { holder });
-
 /** The actor id as a typed WolfId, or 400 `invalid_request`. Call BEFORE entering the write queue. */
 export function parseWolfId(actor: Actor): WolfId {
   const r = WolfIdSchema.safeParse(actor.id);
@@ -497,40 +494,26 @@ function commitFoldedBestEffort(roots: KbRoots, item: Item): void {
   }
 }
 
-const CLAIMABLE_STAGES: readonly string[] = ["approved", "in_build"];
-
 /**
- * Claim: compare-and-set. MUST run inside the write queue (the check and the append are then atomic w.r.t. other hub writes).
- * Holder = the folded `boundBy`. Succeeds when unheld or already held by `wolf`. Inheritance both ways: a child of a feature held by
- * another wolf is refused, and so is a feature while another wolf holds one of its children.
- * Appends work.assigned + work.bound (+ work.staged approved -> in_build) in ONE ledger append.
- * LEGACY: a work.bound already in an old ledger with no matching work.unbound reads as held (last writer wins); an operator clears it
- * with unclaim.
- * WRITES: one ledger append (work.assigned/bound/staged); then best-effort re-render of <domain>/work/<id>.md. No probe.
+ * Claim = start: the assignee begins work on a unit. It goes through the placement rules, the transition rules and the
+ * assign (reassign) gate (planStart in @wolfpack/work), and puts NO hold on the item: no work.bound, no conflict check, no
+ * inheritance. Exclusive ownership is the assignment itself: only the assignee starts an item (another wolf's item needs
+ * the owner unless the workspace's reassign gate is none). Appends work.staged (ready -> active phase) and, when the gate is
+ * open and the item was another wolf's, work.assigned, in ONE ledger append. F7 replaces this with PUT /v1/work/:id/hold.
+ * MUST run inside the write queue. Unclaim stays only to clear a legacy work.bound already in a ledger.
+ * WRITES: one ledger append (work.assigned/staged); then best-effort re-render of <domain>/work/<id>.md. No probe.
  */
 export function claimItem(roots: KbRoots, id: string, wolf: WolfId): Item {
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new HubError("not_found", `work item ${id} not found`);
-  if (item.container) throw new HubError("invalid_request", "a holding container cannot be claimed");
-  if (item.kind !== "feature" && !isBindable(item)) throw new HubError("invalid_request", `a ${item.kind} cannot be claimed (features, tasks, issues and spikes only)`);
-  if (item.graduated) throw new HubError("invalid_request", `${id} is graduated`);
-  if (!CLAIMABLE_STAGES.includes(item.stage)) throw new HubError("invalid_request", `${id} is in stage ${item.stage}; only approved or in_build items can be claimed`);
-  if (item.boundBy && item.boundBy !== wolf) throw conflict(id, item.boundBy, "already claimed");
-  const parent = item.partOf ? items.get(item.partOf) : undefined;
-  if (parent && parent.kind === "feature" && parent.boundBy && parent.boundBy !== wolf) {
-    throw conflict(id, parent.boundBy, `its feature ${parent.id} is claimed`);
-  }
-  if (item.kind === "feature") {
-    for (const c of items.values()) {
-      if (c.partOf === item.id && c.boundBy && c.boundBy !== wolf) throw conflict(id, c.boundBy, `its task ${c.id} is claimed`);
-    }
-  }
+  const parent = item.partOf ? items.get(item.partOf) ?? null : null;
+  const plan = planStart(item, parent, wolf, (pid) => items.get(pid as WorkId));
+  if (!plan.ok) throw new HubError(plan.code === "assign_gate" ? "forbidden" : "invalid_request", plan.message);
   const at = now();
   const events: WorkEvent[] = [];
-  if (item.assignee !== wolf) events.push({ type: "work.assigned", id: item.id, at, assignee: wolf });
-  if (item.boundBy !== wolf) events.push({ type: "work.bound", id: item.id, at, wolf });
-  if (item.stage === "approved") events.push({ type: "work.staged", id: item.id, at, to: "in_build" });
+  if (plan.assign) events.push({ type: "work.assigned", id: item.id, at, assignee: wolf });
+  if (plan.to) events.push({ type: "work.staged", id: item.id, at, to: plan.to as Item["stage"] });
   if (events.length === 0) return item;
   appendWorkLedger(roots, events);
   const updated = loadWorkState(roots).get(item.id)!;
@@ -594,7 +577,11 @@ export const GUARD_MESSAGES: readonly { name: string; re: RegExp; code: ErrorCod
   { name: "dependency scope/cycle", re: /^Cannot add dependency: [\s\S]+$/, code: "invalid_request" },
   { name: "unsupported link rel", re: /^work items only link to each other \([\s\S]*\); "[\s\S]*" is not supported$/, code: "invalid_request" },
   { name: "invalid event", re: /^Invalid work\.[a-z]+ event for \S+ \u2014 [\s\S]+$/, code: "invalid_request" },
-  { name: "not advanceable (criteria)", re: /^task \S+ needs a success_criteria before advancing past "plan"$/, code: "not_ready" },
+  { name: "not advanceable (criteria)", re: /^\w+ \S+ needs a success_criteria before advancing past "[^"]+"$/, code: "not_ready" },
+  { name: "stage outside the table", re: /^"[^"]+" is not a stage of this workspace$/, code: "invalid_request" },
+  { name: "stage not allowed for the kind", re: /^an? \w+ cannot be in stage "[^"]+" \(allowed: [^)]+\)$/, code: "invalid_request" },
+  { name: "waiting exits to the prior stage", re: /^\S+ is waiting; it can only go back to "[^"]+"$/, code: "not_ready" },
+  { name: "waiting exit actor", re: /^only the owner or the assignee can move \S+ out of waiting$/, code: "forbidden" },
   { name: "never ships", re: /^[\s\S]+ is a holding container and never ships$/, code: "not_ready" },
 ];
 
@@ -615,10 +602,10 @@ export function applyPatchOps(roots: KbRoots, id: string, ops: WorkOp[], o: { ho
     if (op.op === "assign") {
       o.knownWolf(op.to);
       current = op.to;
-    } else if (op.op === "moveTo" && item.kind === "task" && op.partOf) {
+    } else if (op.op === "moveTo" && roleOfWorkKind(item.kind) === "unit" && op.partOf) {
       // A move under a feature held by another wolf is a handoff: the task goes to that wolf in the same write.
       const target = state.get(op.partOf.trim() as never);
-      if (target && target.kind === "feature" && !target.container && target.assignee && String(target.assignee) !== current) {
+      if (target && roleOfWorkKind(target.kind) === "deliverable" && !target.container && target.assignee && String(target.assignee) !== current) {
         const to = String(target.assignee);
         o.knownWolf(to);
         finalOps.push({ op: "assign", to });

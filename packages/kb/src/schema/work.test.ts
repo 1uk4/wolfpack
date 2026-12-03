@@ -204,10 +204,9 @@ describe("archived flag", () => {
     expect(isHidden(legacy)).toBe(true);
   });
 
-  // F6: remove when workspaces open blocked and cancelled.
-  it("does not accept the new blocked and cancelled stages until F6 opens them", () => {
-    expect(WorkItemSchema.safeParse({ ...base, stage: "blocked" }).success).toBe(false);
-    expect(WorkItemSchema.safeParse({ ...base, stage: "cancelled" }).success).toBe(false);
+  it("accepts the blocked (waiting) and cancelled (closed) stages", () => {
+    expect(WorkItemSchema.safeParse({ ...base, stage: "blocked" }).success).toBe(true);
+    expect(WorkItemSchema.safeParse({ ...base, stage: "cancelled" }).success).toBe(true);
   });
 });
 
@@ -221,7 +220,8 @@ describe("placementError / isBindable", () => {
     expect(placementError(c("feature"), null)).toBeNull();
     for (const k of ["task", "issue", "spike"]) {
       expect(placementError(c(k), p("feature"))).toBeNull();
-      expect(placementError(c(k), p("initiative"))).toMatch(/only sit under a feature/);
+      expect(placementError(c(k), p("initiative"))).toBeNull(); // a loose unit under an initiative (signed 2 Dec)
+      expect(placementError(c(k), p("task"))).toMatch(/only sit under a feature or an initiative/);
       expect(placementError(c(k), null)).toMatch(/needs a feature/);
     }
     expect(placementError(c("initiative"), p("initiative"))).toMatch(/cannot have a parent/);

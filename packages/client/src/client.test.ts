@@ -38,21 +38,26 @@ describe("MockConsoleClient work fixtures ↔ protocol schemas", () => {
   });
 });
 
-describe("MockConsoleClient claimWork stages (the hub allowlist: approved and in_build only)", () => {
-  it("claims an approved item and rejects plan and non-kb stages like build", async () => {
+describe("MockConsoleClient claimWork (start semantics, as the hub)", () => {
+  it("starts a ready unit, refuses a feature and a unit in plan or a non-kb stage", async () => {
     const m = new MockConsoleClient({ delayMs: 1 });
     const feat = FIXTURE_WORK.find((w) => w.id === "work-wolfpack-feat001")!;
     const task = FIXTURE_WORK.find((w) => w.id === "work-wolfpack-task002")!;
-    const saved = feat.stage;
+    const saved = task.stage;
     try {
-      feat.stage = "build"; // not a kb stage
-      await expect(m.claimWork(feat.id)).rejects.toMatchObject({ code: "invalid_request" });
-      await expect(m.claimWork(task.id)).rejects.toMatchObject({ code: "invalid_request" }); // plan
-      feat.stage = "approved";
-      const r = await m.claimWork(feat.id);
+      await expect(m.claimWork(feat.id)).rejects.toMatchObject({ code: "invalid_request" }); // a feature is never started
+      task.stage = "build"; // not a kb stage
+      await expect(m.claimWork(task.id)).rejects.toMatchObject({ code: "invalid_request" });
+      task.stage = "plan";
+      await expect(m.claimWork(task.id)).rejects.toMatchObject({ code: "invalid_request" });
+      task.stage = "approved";
+      await expect(m.claimWork(task.id)).rejects.toMatchObject({ code: "forbidden" }); // howler's item, mock-wolf starting: the reassign gate
+      m.claimActor = { id: "howler", kind: "wolf" };
+      const r = await m.claimWork(task.id);
       expect(r.item.stage).toBe("in_build");
+      expect(r.item.boundBy ?? null).toBeNull(); // no hold
     } finally {
-      feat.stage = saved;
+      task.stage = saved;
     }
   });
 });

@@ -282,15 +282,13 @@ export class MockConsoleClient implements ConsoleClient {
   }
   async claimWork(workId: string, _wolf?: string): Promise<WorkItemResponse> {
     const w = this.claimTarget(workId);
-    if (w.kind !== "feature" && w.kind !== "task" && w.kind !== "issue" && w.kind !== "spike") throw new ProtocolError("invalid_request", `a ${w.kind} cannot be claimed`, false);
-    if ((w as { container?: boolean }).container) throw new ProtocolError("invalid_request", "a holding container cannot be claimed", false);
-    if (w.stage !== "approved" && w.stage !== "in_build") throw new ProtocolError("invalid_request", `${workId} is in stage ${w.stage}; only approved or in_build items can be claimed`, false);
-    for (const id of [workId, w.partOf ?? ""]) {
-      const holder = this.claims.get(id);
-      if (holder && holder !== this.claimActor.id) throw new ProtocolError("conflict", `already claimed: ${id} is held by ${holder}`, false);
-    }
-    this.claims.set(workId, this.claimActor.id);
-    return { item: { id: w.id, title: w.title, kind: w.kind, stage: w.stage === "approved" ? "in_build" : w.stage, domain: w.domain, assignee: this.claimActor.id, partOf: w.partOf, boundBy: this.claimActor.id } };
+    // Start semantics (as the hub): units only, in the ready or active phase, the assignee's own item; no hold is recorded.
+    if (w.kind !== "task" && w.kind !== "issue" && w.kind !== "spike") throw new ProtocolError("invalid_request", `a ${w.kind} cannot be started (units only)`, false);
+    if ((w as { container?: boolean }).container) throw new ProtocolError("invalid_request", "a holding container cannot be started", false);
+    if (w.stage !== "approved" && w.stage !== "in_build") throw new ProtocolError("invalid_request", `${workId} is in stage ${w.stage}; only items in the ready or active phase can be started`, false);
+    const assignee = (w as { assignee?: string }).assignee;
+    if (assignee && assignee !== this.claimActor.id) throw new ProtocolError("forbidden", `${workId} is assigned to ${assignee}; starting it as ${this.claimActor.id} needs the owner (the reassign gate)`, false);
+    return { item: { id: w.id, title: w.title, kind: w.kind, stage: w.stage === "approved" ? "in_build" : w.stage, domain: w.domain, assignee: this.claimActor.id, partOf: w.partOf } };
   }
   async releaseWork(workId: string, _wolf?: string): Promise<WorkItemResponse> {
     const w = this.claimTarget(workId);

@@ -4,7 +4,7 @@ parameters:
   id*: Work item ID to bind to
 
 ===== task_claim (wolfpack-tasks) =====
-Claim a work item on the hub so no other wolf works on it (an approved item moves to in_build). Fails naming the holder if another wolf has it. Needs a configured hub. Does not bind; use task_bind on a feature to claim and bind.
+Start a unit (task, issue, spike) assigned to you on the hub: an item in the ready phase moves to in_build. Another wolf's item is refused by the reassign gate; features and containers cannot be started. Needs a configured hub. Does not bind; use task_bind for that.
 parameters:
   id*: Work item ID to claim
 

@@ -58,7 +58,8 @@ function world(dir: string) {
   const init = createWork(roots, { kind: "initiative", domain: FIXTURE_DOMAIN, title: "Init", assignee: "howler" }).id as string;
   const feat2 = createWork(roots, { kind: "feature", domain: FIXTURE_DOMAIN, title: "Feat under init", assignee: "howler", partOf: init }).id as string;
   const bare = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "No criteria", assignee: "howler", partOf: f.feature.id }).id as string;
-  return { roots, ...f, inbox, init, feat2, bare, t1: f.tasks[0]!, t2: f.tasks[1]! };
+  const idea = createWork(roots, { kind: "idea", domain: FIXTURE_DOMAIN, title: "Idea", assignee: "howler" }).id as string;
+  return { roots, ...f, inbox, init, feat2, bare, idea, t1: f.tasks[0]!, t2: f.tasks[1]! };
 }
 
 describe("guard-message whitelist (one case per kb message; a reword in kb fails here)", () => {
@@ -80,7 +81,12 @@ describe("guard-message whitelist (one case per kb message; a reword in kb fails
     }],
     ["unsupported link rel", "invalid_request", "unsupported link rel", (w) => linkWork(w.roots, w.t1, "bogus", w.t2)],
     ["link target not found", "not_found", "not found", (w) => linkWork(w.roots, w.t1, "depends_on", NOPE)],
-    ["invalid event", "invalid_request", "invalid event", (w) => stageWork(w.roots, w.t1, "bogus_stage")],
+    ["stage outside the table", "invalid_request", "stage outside the table", (w) => stageWork(w.roots, w.t1, "bogus_stage")],
+    ["stage not allowed for the kind", "invalid_request", "stage not allowed for the kind", (w) => stageWork(w.roots, w.idea, "in_build")],
+    ["waiting exits to the prior stage", "not_ready", "waiting exits to the prior stage", (w) => {
+      stageWork(w.roots, w.t1, "blocked");
+      stageWork(w.roots, w.t1, "cancelled");
+    }],
     ["not advanceable (criteria)", "not_ready", "not advanceable (criteria)", (w) => stageWork(w.roots, w.bare, "in_build")],
     ["never ships", "not_ready", "never ships", (w) => stageWork(w.roots, w.inbox, "shipped")],
   ];

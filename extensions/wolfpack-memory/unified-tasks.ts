@@ -29,6 +29,7 @@ import {
   type CreateWorkInput,
   STAGE_ORDER,
   isComplete,
+  roleOfWorkKind,
 } from "@wolfpack/kb/client";
 import { listSubscribedDomains, formatDomainChoices } from "@wolfpack/kb";
 import {
@@ -1157,50 +1158,12 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
 
           const { item, domain } = found;
           
-          // A feature is claimed on the hub (then bound here); without a hub it stays unbindable.
-          if (item.kind === "feature") {
-            const h = hubFor();
-            if ("error" in h) {
-              if (h.error !== NO_HUB) return text(h.error, true);
-            } else {
-              // Another conversation of this wolf may already hold the local binding: refuse BEFORE touching the hub. The claim is
-              // idempotent for the holder, so a claim here followed by a refused bind (and its release) would drop the first conversation's claim.
-              const { root: bindRoot } = await resolveBindingRoot(ctx);
-              migrateLegacyBinding(ctx.wolfDen, bindRoot);
-              const localHolder = findHolder(ctx.wolfDen, item.id as string, bindRoot);
-              if (localHolder !== undefined) return text(`${item.id} is ${heldMessage(localHolder)}.`, true);
-              let claimed;
-              try {
-                claimed = await h.hub.claimWork!(item.id as string, wolfName);
-              } catch (err) {
-                return text(hubErrorText(err, item.id as string, h.url, h.key), true);
-              }
-              // The claim is on the hub; if the local bind then fails, give it back so the hub and the wolf agree.
-              const undo = async (why: string): Promise<ToolResult> => {
-                try {
-                  await h.hub.releaseWork!(item.id as string, wolfName);
-                  return text(why, true);
-                } catch {
-                  return text(`${why}\nThe feature is still claimed on the hub; run task_release ${item.id}`, true);
-                }
-              };
-              try {
-                const refusedF = await writeBinding(ctx, item.id, domain, await recordFeatureId(client, item));
-                if (refusedF) return await undo(refusedF);
-                await writeCache(item).catch(() => {}); // the next prompt render refills it
-              } catch (err) {
-                return await undo(`Could not bind: ${err instanceof Error ? err.message : String(err)}`);
-              }
-              // The stage comes from the claim response (the hub moves approved -> in_build); the local copy may lag until cutover.
-              const stage = claimed.item?.stage ?? item.stage;
-              return text(`Claimed and bound to: [${item.id}] ${item.title}\nStage: ${stage}\n${item.successCriteria ? `Success: ${item.successCriteria}` : ""}`);
-            }
-          }
-
-          // Only bind to actionable items
-          if (!["task", "issue", "spike"].includes(item.kind)) {
+          // The role decides, not the kind name. Only units start work (claim); a deliverable binds locally and is never claimed
+          // (the hub refuses it). Containers and notes cannot be bound.
+          const role = roleOfWorkKind(item.kind);
+          if (role !== "unit" && role !== "deliverable") {
             return {
-              content: [{ type: "text", text: `Cannot bind to ${item.kind}. Use task_bind on tasks, issues, or spikes.` }],
+              content: [{ type: "text", text: `Cannot bind to ${item.kind}. Use task_bind on units (tasks, issues, spikes) or deliverables (features).` }],
               isError: true,
             };
           }
@@ -1208,8 +1171,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           const refused = await writeBinding(ctx, item.id, domain, await recordFeatureId(client, item));
           if (refused) return { content: [{ type: "text", text: refused }], isError: true };
           await writeCache(item);
-          // A feature follows its tasks into build
-          await syncFeatureStage(client, item).catch(() => {});
+          // A deliverable follows its units into build
+          if (role === "unit") await syncFeatureStage(client, item).catch(() => {});
 
           return {
             content: [{
@@ -1223,7 +1186,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       // ─── task_claim / task_release (hub) ─────────────────────────────────
       defineTool({
         name: "task_claim",
-        description: "Claim a work item on the hub so no other wolf works on it (an approved item moves to in_build). Fails naming the holder if another wolf has it. Needs a configured hub. Does not bind; use task_bind on a feature to claim and bind.",
+        description: "Start a unit (task, issue, spike) assigned to you on the hub: an item in the ready phase moves to in_build. Another wolf's item is refused by the reassign gate; features and containers cannot be started. Needs a configured hub. Does not bind; use task_bind for that.",
         parameters: Type.Object({ id: Type.String({ description: "Work item ID to claim" }) }),
         async execute(args: { id: string }): Promise<ToolResult> {
           if (isSubagent()) return text(SUBAGENT_NO_BIND, true);

@@ -148,7 +148,9 @@ describe("kb/match", () => {
   });
 
   it("scopes a worker to its subscribed domains and validates the body", async () => {
-    const r = await (await post("/v1/kb/match", { candidates: [dup] }, cast.wolves.w1)).json(); // w1's host subscribes to no domain
+    // w1's host subscribes to no domain (the cast grants test wolves "wolfpack" so they can contribute; take it away here)
+    await fetch(`${hub.url}/v1/registry/wolves/w1`, { method: "PATCH", headers: { "Content-Type": "application/json", ...cast.operator }, body: JSON.stringify({ domains: [] }) });
+    const r = await (await post("/v1/kb/match", { candidates: [dup] }, cast.wolves.w1)).json();
     expect(r.results[0]).toMatchObject({ label: "new", matches: [] });
     expect((await post("/v1/kb/match", { candidates: [{ ...dup, domain: "wolfpack" }] }, cast.wolves.w1)).status).toBe(403);
     const all = await (await post("/v1/kb/match", { candidates: [dup] }, cast.operator)).json();

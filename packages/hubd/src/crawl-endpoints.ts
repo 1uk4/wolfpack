@@ -103,7 +103,8 @@ export interface KbDoc {
 }
 
 /** Entries under `<kbBase>/domains/<d>/entries/*.md` for the given domains (default: every domain on disk). Title from the frontmatter (else the first heading, else the id). */
-export function loadKbDocs(roots: Pick<KbRoots, "kbBase">, domains?: Iterable<string>): KbDoc[] {
+export function loadKbDocs(roots: Pick<KbRoots, "kbBase">, domains?: Iterable<string>, includeRetired = false): KbDoc[] {
+  const folders = includeRetired ? ["entries", "retired"] : ["entries"]; // retired/ (F8-9): kept entries, searched only when asked
   const base = join(roots.kbBase, "domains");
   let list: string[];
   try {
@@ -114,7 +115,8 @@ export function loadKbDocs(roots: Pick<KbRoots, "kbBase">, domains?: Iterable<st
   const docs: KbDoc[] = [];
   for (const d of list) {
     if (!isSafeSegment(d)) continue; // caller-supplied names: no "..", no separators
-    const dir = join(base, d, "entries");
+    for (const folder of folders) {
+    const dir = join(base, d, folder);
     let names: string[];
     try {
       names = readdirSync(dir).filter((n) => n.endsWith(".md") && !n.startsWith("."));
@@ -123,6 +125,7 @@ export function loadKbDocs(roots: Pick<KbRoots, "kbBase">, domains?: Iterable<st
     }
     for (const n of names) {
       try {
+        if (folder === "retired" && existsSync(join(base, d, "entries", n))) continue; // the live entry wins over a retired copy with the same id
         const p = join(dir, n);
         if (!statSync(p).isFile()) continue;
         const raw = readFileSync(p, "utf8");
@@ -134,6 +137,7 @@ export function loadKbDocs(roots: Pick<KbRoots, "kbBase">, domains?: Iterable<st
       } catch {
         /* unreadable entry: skipped */
       }
+    }
     }
   }
   return docs;
@@ -283,7 +287,7 @@ interface PreparedDoc extends KbDoc {
  * (undefined = every domain on disk). Embeddings when Ollama is configured and answers in time; otherwise text, with the reason in `fallback`.
  * An empty scope answers method "text" (nothing was embedded).
  */
-export async function matchKb(roots: Pick<KbRoots, "kbBase">, candidates: MatchCandidate[], ollama: OllamaConfig = {}, readable?: Set<string>, cache: EmbeddingCache = createEmbeddingCache()): Promise<MatchResponse> {
+export async function matchKb(roots: Pick<KbRoots, "kbBase">, candidates: MatchCandidate[], ollama: OllamaConfig = {}, readable?: Set<string>, cache: EmbeddingCache = createEmbeddingCache(), maxMatches = MAX_MATCHES, includeRetired = false): Promise<MatchResponse> {
   const wanted = new Set<string>();
   let allOfScope = false;
   for (const c of candidates) {
@@ -292,7 +296,7 @@ export async function matchKb(roots: Pick<KbRoots, "kbBase">, candidates: MatchC
     } else allOfScope = true;
   }
   if (allOfScope) for (const d of readable ?? listDomainDirs(roots)) wanted.add(d);
-  const docs: PreparedDoc[] = loadKbDocs(roots, wanted).map((d) => {
+  const docs: PreparedDoc[] = loadKbDocs(roots, wanted, includeRetired).map((d) => {
     const text = `${d.title}\n\n${d.body}`;
     return { ...d, key: `${d.domain}/${d.id}`, text, sig: contentHash(text), sh: shingles(d.body), tt: new Set(tokens(d.title)) };
   });
@@ -349,7 +353,7 @@ export async function matchKb(roots: Pick<KbRoots, "kbBase">, candidates: MatchC
       return { domain: d.domain, id: d.id, title: d.title, score: round(score), bodySimilarity: round(bs) };
     });
     scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-    const matches = scored.filter((m) => m.score > 0).slice(0, MAX_MATCHES);
+    const matches = scored.filter((m) => m.score > 0).slice(0, maxMatches);
     return { title: c.title, label: label(matches[0], thresholds), matches };
   });
   return vec ? { method: "embeddings", results } : { method: "text", fallback, results };

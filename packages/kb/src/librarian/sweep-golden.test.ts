@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import type { Engine } from "@wolfpack/engine";
 import { sweep } from "./sweep.js";
-import { readSections, membershipOf } from "./sections.js";
-import { checkMembership } from "./membership-check.js";
+import { readSections, membershipOf } from "../store/index.js";
+import { checkMembership } from "../store/index.js";
 import { contentHash, type KbRoots } from "../shared/index.js";
 
 const GOLDEN = join(dirname(fileURLToPath(import.meta.url)), "sweep-golden.json");

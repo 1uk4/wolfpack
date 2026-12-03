@@ -6,7 +6,7 @@ durable wolves there run **exactly like production, fully sandboxed**:
 | wolf | role | what it does |
 |---|---|---|
 | `howler-dev` | the durable twin of howler | memory on; real work items; your real den; `promote` emits contributions |
-| `librarian-dev` | a dev librarian (`memory.librarian: true`) | sweeps `howler-dev`'s inbox on a 1-minute timer into the **KB copy**; chat with it and use `kb_status`, `kb_inbox`, `kb_sweep_start`, `kb_sweep_status`, ... |
+| `librarian-dev` | a dev librarian (`memory.librarian: true`) | sweeps `howler-dev`'s inbox on a 1-minute timer into the **KB copy**; chat with it and use `kb_status`, `kb_inbox`, `kb_sweep_status`, ... |
 
 The loop closes locally: `howler-dev` talks, `consolidate`, `promote` (contribution lands in `ops/inbox/howler-dev/`), then
 `librarian-dev` sweeps it into `kb-base/` and writes `ops/receipts/howler-dev/<topic>-<hash>.md`, and the next promote (or a

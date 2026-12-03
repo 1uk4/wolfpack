@@ -8,23 +8,16 @@
  *
  * Provisioned as part of adding the librarian wolf.
  */
-import {
-  existsSync,
-  readFileSync,
-  readdirSync,
-  appendFileSync,
-  mkdirSync,
-  rmSync,
-  statSync,
-} from "node:fs";
 import { join } from "node:path";
-import { atomicWrite, parseFrontmatter, EMBED, SWEEP } from "@wolfpack/engine";
+import { EMBED, SWEEP } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
 import type { Timings } from "./timings.js";
-import { listEntryFiles, readEntryCached } from "./entry-cache.js";
+import { listEntryFiles, readEntryCached, listDomainDirs, hasEntriesDir } from "../store/index.js";
+import { ensureDir, removeState, appendState, writeStateAtomic, readState, statState } from "./curator-state.js";
 import { InfraError } from "./backoff.js";
 import { createOnnxEmbedFn } from "./embed-onnx.js";
-import { groupOf } from "./anchors.js";
+import { entrySummary } from "../store/index.js";
+export { entrySummary };
 import {
   type KbRoots,
   type Registry,
@@ -122,27 +115,6 @@ export function embedInput(parts: {
   return (prefix + text).slice(0, EMBED.inputMaxChars);
 }
 
-/**
- * An entry's summary for embedding and the subject check: the frontmatter
- * `summary` if set, else the lede — the first paragraph after the H1 (most
- * entries carry their summary there, not in frontmatter). The merge-band
- * eval measured title + lede.
- */
-export function entrySummary(markdown: string): string {
-  const { fields, body } = parseFrontmatter(markdown);
-  const fm = String(fields.summary ?? "").trim();
-  if (fm) return fm;
-  // The lede: the first paragraph after the H1 that isn't a blockquote banner
-  // (e.g. "> Dated snapshot…" notes sit above some ledes).
-  const afterH1 = /^\s*#\s+[^\n]*\n+([\s\S]*)$/.exec(body)?.[1] ?? "";
-  const lede = afterH1
-    .split(/\n\s*\n/)
-    .map((p) => p.trim())
-    .find((p) => p && !p.startsWith(">") && !p.startsWith("#"));
-  return (lede ?? "").slice(0, 600);
-}
-
-// ── Ollama-backed, hash-cached embedder ──────────────────────────────────────
 
 interface CacheMeta {
   model: string;
@@ -159,6 +131,8 @@ export interface CachedEmbedder extends Embedder {
   compact(keep: Set<string>): number;
   /** True when the cache file holds far more lines than `live` entries need. */
   shouldCompact(live: number): boolean;
+  /** The cached vector for `hash`, or undefined. Never embeds and never touches the network. */
+  peek?(hash: string): Vector | undefined;
 }
 
 /** Compact once the file holds this many times the live entries, plus slack. */
@@ -178,14 +152,7 @@ interface LoadedCache {
 }
 const loadedCaches = new Map<string, LoadedCache>();
 
-function statCache(path: string): { mtimeMs: number; size: number } | null {
-  try {
-    const st = statSync(path);
-    return { mtimeMs: st.mtimeMs, size: st.size };
-  } catch {
-    return null;
-  }
-}
+const statCache = statState;
 
 export function createEmbedder(
   roots: KbRoots,
@@ -197,17 +164,16 @@ export function createEmbedder(
   const dir = vectorsDir(roots);
   const metaPath = join(dir, "meta.json");
   const cachePath = join(dir, "cache.jsonl");
-  mkdirSync(dir, { recursive: true });
+  ensureDir(dir);
 
   // Load cache — but only if it was built with the SAME model and embedded-text
   // scheme. Mixing vectors across either makes cosine meaningless, so a change
   // of model or EMBED_INPUT_VERSION = full rebuild.
-  let meta: CacheMeta | null = existsSync(metaPath)
-    ? (JSON.parse(readFileSync(metaPath, "utf-8")) as CacheMeta)
-    : null;
+  const metaText = readState(metaPath);
+  let meta: CacheMeta | null = metaText !== null ? (JSON.parse(metaText) as CacheMeta) : null;
 
   if (meta && (meta.model !== cacheModel || meta.inputVersion !== EMBED_INPUT_VERSION)) {
-    if (existsSync(cachePath)) rmSync(cachePath);
+    removeState(cachePath);
     loadedCaches.delete(cachePath);
     meta = null;
   }
@@ -219,7 +185,7 @@ export function createEmbedder(
   } else if (!loaded || loaded.model !== cacheModel || loaded.mtimeMs !== st.mtimeMs || loaded.size !== st.size) {
     const vectors = new Map<string, Vector>();
     let lines = 0;
-    for (const line of readFileSync(cachePath, "utf-8").split("\n")) {
+    for (const line of (readState(cachePath) ?? "").split("\n")) {
       if (!line.trim()) continue;
       const { hash, vec } = JSON.parse(line) as { hash: string; vec: Vector };
       vectors.set(hash, vec);
@@ -288,11 +254,11 @@ export function createEmbedder(
       cache.set(hash, vec);
 
       // Persist incrementally (append the vector) + keep meta current.
-      appendFileSync(cachePath, JSON.stringify({ hash, vec }) + "\n");
+      appendState(cachePath, JSON.stringify({ hash, vec }) + "\n");
       state.lines++;
       refreshStamp();
       meta = { model: cacheModel, inputVersion: EMBED_INPUT_VERSION, dim: vec.length, updated: now() };
-      atomicWrite(metaPath, JSON.stringify(meta, null, 2));
+      writeStateAtomic(metaPath, JSON.stringify(meta, null, 2));
       return vec;
     },
 
@@ -300,12 +266,16 @@ export function createEmbedder(
       const kept = [...cache].filter(([hash]) => keep.has(hash));
       const dropped = cache.size - kept.length;
       if (dropped === 0 && state.lines === cache.size) return 0;
-      atomicWrite(cachePath, kept.map(([hash, vec]) => JSON.stringify({ hash, vec }) + "\n").join(""));
+      writeStateAtomic(cachePath, kept.map(([hash, vec]) => JSON.stringify({ hash, vec }) + "\n").join(""));
       cache.clear();
       for (const [hash, vec] of kept) cache.set(hash, vec);
       state.lines = kept.length;
       refreshStamp();
       return dropped;
+    },
+
+    peek(hash: string): Vector | undefined {
+      return cache.get(hash);
     },
 
     shouldCompact(live: number): boolean {
@@ -338,10 +308,9 @@ const yieldToLoop = () => new Promise<void>((r) => setImmediate(r));
 /** Every curated entry in kb-base with the text its vector is cached under. */
 function* scanEntries(roots: KbRoots, model: string): Generator<ScannedEntry> {
   const domainsRoot = join(roots.kbBase, "domains");
-  if (!existsSync(domainsRoot)) return;
-  for (const domain of readdirSync(domainsRoot)) {
+  for (const domain of listDomainDirs(roots)) {
     const entriesDir = join(domainsRoot, domain, "entries");
-    if (!existsSync(entriesDir)) continue;
+    if (!hasEntriesDir(roots, domain)) continue;
     for (const file of listEntryFiles(entriesDir)) {
       // A concurrent admin op (retire, split-fat) can delete an entry file
       // between this readdir snapshot and the readFileSync. Treat vanished
@@ -382,7 +351,9 @@ export async function buildEntryVectors(
   reg: Registry,
   embedder: Embedder,
   model: string = resolveEmbedConfig().model,
-  timings?: Timings
+  timings?: Timings,
+  /** Use only vectors already in the cache (`embedder.peek`); an entry with none is skipped, never embedded. */
+  cacheOnly = false,
 ): Promise<EntryVector[]> {
   // entryId → canonicalId lookup from the registry.
   const canonicalOf = new Map<string, string>();
@@ -406,6 +377,11 @@ export async function buildEntryVectors(
     // A grouped entry follows its holder's section: it takes no part in
     // similarity placement, so it is neither embedded nor vectored.
     if (e.grouped) continue;
+    if (cacheOnly) {
+      const cached = (embedder as Partial<CachedEmbedder>).peek?.(e.hash);
+      if (cached) out.push({ entryId: e.id, canonicalId: canonicalOf.get(e.id) ?? "", domain: e.domain, vector: cached });
+      continue;
+    }
     out.push({
       entryId: e.id,
       canonicalId: canonicalOf.get(e.id) ?? "",

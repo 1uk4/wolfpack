@@ -12,7 +12,7 @@
  * honour it. Alerts fire on the transitions only: one when the sweep starts
  * failing, one when it recovers.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { writeJsonState, removeState, readState, stateExists } from "./curator-state.js";
 import { join } from "node:path";
 import { SWEEP, OutputTruncatedError } from "@wolfpack/engine";
 import type { KbRoots } from "../shared/index.js";
@@ -87,7 +87,7 @@ export const backoffFile = (roots: KbRoots) => join(roots.opsRoot, "sweep-backof
 
 export function readBackoff(roots: KbRoots): BackoffState | null {
   try {
-    const s = JSON.parse(readFileSync(backoffFile(roots), "utf-8")) as BackoffState;
+    const s = JSON.parse(readState(backoffFile(roots)) ?? "") as BackoffState;
     return typeof s.nextAttemptAt === "number" && typeof s.consecutive === "number" ? s : null;
   } catch {
     return null;
@@ -106,10 +106,7 @@ export function backoffRemainingMs(roots: KbRoots, nowMs = Date.now()): number {
 }
 
 function writeBackoff(roots: KbRoots, s: BackoffState): void {
-  mkdirSync(roots.opsRoot, { recursive: true });
-  const tmp = `${backoffFile(roots)}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(s, null, 2));
-  renameSync(tmp, backoffFile(roots));
+  writeJsonState(backoffFile(roots), s);
 }
 
 export type Alert = (msg: string) => void | Promise<void>;
@@ -145,8 +142,8 @@ export async function noteInfraFailure(
 
 /** Record a successful tick: clear the backoff; alert once on recovery. */
 export async function noteSweepSuccess(roots: KbRoots, alert?: Alert): Promise<boolean> {
-  if (!existsSync(backoffFile(roots))) return false;
-  rmSync(backoffFile(roots), { force: true });
+  if (!stateExists(backoffFile(roots))) return false;
+  removeState(backoffFile(roots));
   await send(alert, "sweep recovered: resuming normal operation");
   return true;
 }

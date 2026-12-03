@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { sweep } from "./sweep.js";
 import { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
-import { readLedger, seenHashes } from "./ledger.js";
-import { intentFile, writeIntent, replayIntent, intentDigest, intentWrittenCount } from "./intent.js";
-import { appendLedger } from "./ledger.js";
+import { readLedger, seenHashes } from "../store/index.js";
+import { intentFile, writeIntent, replayIntent, intentDigest, intentWrittenCount } from "../store/index.js";
+import { appendLedger } from "../store/index.js";
 import { ev, entriesDir, type KbRoots } from "../shared/index.js";
 
 const opinion = (title: string, extra: object = {}) => ({ title, kind: { type: "fact" }, summary: `${title} summary`, detail: `${title} detail`, confidence: "high", facets: {}, properties: {}, proposedRelations: [], ...extra });

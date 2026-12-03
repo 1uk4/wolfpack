@@ -315,6 +315,56 @@ describe("receipts over the link", () => {
   });
 });
 
+describe("no contribute role on the hub", () => {
+  it("the hub answers no_role; the worker keeps the item (no dead letter), logs once, and delivers after the role is granted", async () => {
+    const r = await rig({ kbDomains: ["other"], grants: { alpha: ["other"] }, linkOptions: { noRoleRetryMs: 400 } });
+    await r.waitPresence("online");
+    r.workerd.link!.contribute("alpha", contribution("alpha", "n1", "body n1"));
+    r.workerd.link!.contribute("alpha", contribution("alpha", "n2", "body n2"));
+    await r.eventually(() => r.logs.some((l) => l.includes("no contribute role")), "the hold was logged");
+    expect(outboxIds(r)).toHaveLength(2);
+    expect(inbox(r, "alpha")).toHaveLength(0);
+    expect(existsSync(join(r.outboxDir, "rejected"))).toBe(false);
+    expect(r.logs.filter((l) => l.includes("no contribute role"))).toHaveLength(1); // once per outage, not per item
+    await r.grant("alpha", ["wolfpack"]);
+    await r.eventually(() => inbox(r, "alpha").length === 2 && outboxIds(r).length === 0, "delivered once the role is granted", 8000);
+  });
+});
+
+describe("knowledge off on the hub", () => {
+  it("the hub answers knowledge_off; the worker keeps the items (no dead letter), logs once, and delivers after knowledge is back on", async () => {
+    const r = await rig({ linkOptions: { knowledgeOffRetryMs: 400 } });
+    await r.waitPresence("online");
+    const patch = (on: boolean) => fetch(`${r.hub.url}/v1/kb/settings`, { method: "PATCH", headers: { ...r.operator, "Content-Type": "application/json" }, body: JSON.stringify({ knowledge: { enabled: on } }) });
+    expect((await patch(false)).status).toBe(200);
+    r.workerd.link!.contribute("alpha", contribution("alpha", "k1", "body k1"));
+    r.workerd.link!.contribute("alpha", contribution("alpha", "k2", "body k2"));
+    await r.eventually(() => r.logs.some((l) => l.includes("knowledge off")), "the hold was logged");
+    expect(outboxIds(r)).toHaveLength(2);
+    expect(inbox(r, "alpha")).toHaveLength(0);
+    expect(existsSync(join(r.outboxDir, "rejected"))).toBe(false);
+    expect(r.logs.filter((l) => l.includes("knowledge off"))).toHaveLength(1); // once per outbox, not per item
+    expect((await patch(true)).status).toBe(200);
+    await r.eventually(() => inbox(r, "alpha").length === 2 && outboxIds(r).length === 0, "delivered once knowledge is on", 8000);
+  });
+
+  it("a duplicate is still acked while knowledge is off (the check comes after the seen check)", async () => {
+    const r = await rig({ noHub: true });
+    const l = await r.rawLink(r.token);
+    l.hello({ wolves: [{ name: "alpha", domains: [] }] });
+    await l.until(() => l.frames.some((f) => f.t === "welcome"), "welcome");
+    const frame = { t: "contribute", id: "dup-1", wolf: "alpha", contribution: contribution("alpha", "d1", "body d1") };
+    l.send(frame);
+    await l.until(() => acks(l).some((a) => a.id === "dup-1" && a.status === "accepted"), "first accepted");
+    await fetch(`${r.hub.url}/v1/kb/settings`, { method: "PATCH", headers: { ...r.operator, "Content-Type": "application/json" }, body: JSON.stringify({ knowledge: { enabled: false } }) });
+    l.send(frame);
+    l.send({ ...frame, id: "new-1" });
+    await l.until(() => acks(l).filter((a) => a.id === "dup-1").length === 2 && acks(l).some((a) => a.id === "new-1"), "both answered");
+    expect(acks(l).filter((a) => a.id === "dup-1")[1]!.status).toBe("duplicate");
+    expect(acks(l).find((a) => a.id === "new-1")).toMatchObject({ status: "rejected", code: "knowledge_off" });
+  });
+});
+
 describe("non-terminal rejections and crash safety", () => {
   it("internal is not dead-lettered: the item stays queued, retries with backoff and is delivered once the cause clears", async () => {
     const r = await rig();
@@ -375,7 +425,7 @@ describe("non-terminal rejections and crash safety", () => {
   });
 
   it("foreign_wolf is retried before it is dead-lettered (ownership can lag)", async () => {
-    const r = await rig({ preRegister: ["gamma"], linkOptions: { foreignRetries: 100 } });
+    const r = await rig({ preRegister: ["gamma"], grants: { gamma: ["wolfpack"] }, linkOptions: { foreignRetries: 100 } });
     await r.waitPresence("online");
     r.workerd.link!.contribute("gamma", contribution("gamma", "lag"));
     await r.eventually(() => r.logs.some((l) => l.includes("not on this host")), "first foreign_wolf answer");

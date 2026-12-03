@@ -36,6 +36,9 @@ export const ev = {
     ...(survivors ? { survivors } : {}),
   }),
 
+  /** The audit line of an owner management action (retire, move, delete, restore). */
+  entryManaged: (f: { action: "retire" | "move" | "delete" | "restore"; entryId: string; domain: string; actor: string; reason: string; revision?: string; to?: string; from?: string }): KbEvent => ({ t: "entry_managed", ...stamp(), ...f }),
+
   aliased: (
     wolf: string,
     denTopicId: string,

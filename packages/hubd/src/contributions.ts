@@ -28,7 +28,7 @@ const LANE_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const REASON_MAX = 300;
 
 export class ContributionError extends Error {
-  constructor(readonly code: "invalid_request", message: string, readonly details?: Record<string, string>) {
+  constructor(readonly code: "invalid_request" | "forbidden", message: string, readonly details?: Record<string, string>) {
     super(message);
   }
 }
@@ -124,7 +124,7 @@ function syncDir(dir: string): void {
 const shorten = (v: unknown) => JSON.stringify(String(v)).slice(0, 60);
 
 /** Validate + store one (`allowedDomains`: the sending wolf's subscriptions, if known; a domain_hint outside them is refused and quarantined) contribution submitted by `actor`. Throws ContributionError (invalid_request) when rejected. */
-export function storeContribution(dataDir: string, actor: Actor, submitted: SubmittedBody, inboxRoot?: string, allowedDomains?: readonly string[]): StoredContribution {
+export function storeContribution(dataDir: string, actor: Actor, submitted: SubmittedBody, inboxRoot?: string, allowedDomains?: readonly string[], roleRefusal?: (wolf: string, domainHint: string) => string | undefined): StoredContribution {
   const laneRoot = inboxRoot ?? contributionsRoot(dataDir);
   const raw = submitted.json;
   if (actor.kind !== "wolf" && actor.kind !== "operator") throw new ContributionError("invalid_request", "contributions are submitted by a wolf or an operator");
@@ -145,10 +145,6 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
   const parsed = ContributionSchema.safeParse(raw);
   if (!parsed.success) return reject(parsed.error.issues.map((i) => `${i.path.join(".") || "(body)"}: ${i.message}`).join("; ").slice(0, REASON_MAX));
   const c = parsed.data;
-  // Defence in depth: the wolf side filters too. Only checked when the hub knows the wolf's subscriptions (non-empty list).
-  if (allowedDomains?.length && !allowedDomains.includes(c.domainHint)) {
-    return reject(`domain_hint ${shorten(c.domainHint)} is not one of the wolf's subscribed domains [${allowedDomains.join(", ").slice(0, 100)}]`);
-  }
   if (c.from !== wolf) return reject(`from ${shorten(c.from)} does not match the lane ${shorten(wolf)}`);
   // NOT A SECURITY BOUNDARY: `origin` is set by the sender, so "crawl-only refusal" guards against ACCIDENTS (a crawl that swept up a credential),
   // not against a sender that leaves `origin` out: that one only gets the warning below. Refusing non-crawl contributions too is a follow-up task.
@@ -171,6 +167,16 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
   // An update's body is a diff; its contentHash is the hash of the full new body, which the hub never sees.
   if (c.change !== "update" && c.contentHash !== contentHash(c.body)) return reject("contentHash does not match the body");
   if (c.change === "update" && (!c.baseHash || !c.targets?.length)) return reject("an update needs baseHash and targets");
+  // Role check, after the shape checks (a malformed submission is a 400 and quarantined, whoever sent it). Typed 403; a well-formed refusal stores nothing.
+  // An operator is the owner and is never refused.
+  if (actor.kind === "wolf") {
+    const refusal = roleRefusal?.(wolf, c.domainHint);
+    if (refusal) throw new ContributionError("forbidden", `contribution refused: ${refusal}`, { reason: "no_contribute_role" });
+  }
+  // Defence in depth: the wolf side filters too. Only checked when the hub knows the wolf's subscriptions (non-empty list).
+  if (allowedDomains?.length && !allowedDomains.includes(c.domainHint)) {
+    return reject(`domain_hint ${shorten(c.domainHint)} is not one of the wolf's subscribed domains [${allowedDomains.join(", ").slice(0, 100)}]`);
+  }
 
   let name: string;
   try {
@@ -187,7 +193,9 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
   try {
     const fd = openSync(tmp, "w", 0o644);
     try {
-      writeSync(fd, renderContribution(c));
+      // The submitter kind rides in the file (an operator is the owner and is not role-gated at intake; a file without the line is a wolf's).
+      const text = renderContribution(c);
+      writeSync(fd, actor.kind === "operator" ? text.replace(/^(---\nfrom: [^\n]*\n)/, "$1submitter: operator\n") : text);
       fsyncSync(fd); // durable before it can become visible under its final name
     } finally {
       closeSync(fd);
@@ -202,6 +210,7 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
     const want: Record<string, unknown> = {
       from: c.from, denTopicId: c.denTopicId, contentHash: c.contentHash, domainHint: c.domainHint, change: c.change, prevHash: c.prevHash, baseHash: c.baseHash,
       target: c.target, anchor: c.anchor, verbatim: c.verbatim && c.anchor ? true : undefined, host: c.host, session: c.session, origin: c.origin, sourcePath: c.sourcePath,
+      submitter: actor.kind === "operator" ? "operator" : "wolf",
     };
     for (const [k, v] of Object.entries(want)) {
       if ((back as unknown as Record<string, unknown>)[k] !== v) return reject(`${k} does not survive the contribution file format (read back ${shorten((back as unknown as Record<string, unknown>)[k])})`);

@@ -7,7 +7,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { entriesDir, type KbRoots } from "../shared/index.js";
+import { entriesDir, retiredDir, type KbRoots } from "../shared/index.js";
 
 export interface NearestEntry {
   id: string;
@@ -35,8 +35,8 @@ interface Row {
 }
 
 /** The rows of `domains/<domain>/INDEX.md`: `- [[id|title]] _(sub)_ — summary`. */
-export function readIndexRows(roots: KbRoots, domain: string): Row[] {
-  const file = join(roots.kbBase, "domains", domain, "INDEX.md");
+export function readIndexRows(roots: KbRoots, domain: string, indexFile = "INDEX.md"): Row[] {
+  const file = join(roots.kbBase, "domains", domain, indexFile);
   if (!existsSync(file)) return [];
   const rows: Row[] = [];
   for (const line of readFileSync(file, "utf-8").split("\n")) {
@@ -46,17 +46,17 @@ export function readIndexRows(roots: KbRoots, domain: string): Row[] {
   return rows;
 }
 
-const isAnchored = (roots: KbRoots, domain: string, id: string): boolean => {
+const isAnchored = (roots: KbRoots, domain: string, id: string, dir = entriesDir(roots, domain)): boolean => {
   try {
-    const md = readFileSync(join(entriesDir(roots, domain), `${id}.md`), "utf-8");
+    const md = readFileSync(join(dir, `${id}.md`), "utf-8");
     return /^---\n[\s\S]*?^anchor:/m.test(md.slice(0, md.indexOf("\n---", 4) + 4));
   } catch {
     return false;
   }
 };
 
-export function nearestEntries(roots: KbRoots, domain: string, text: string, limit = 6): NearestEntry[] {
-  const rows = readIndexRows(roots, domain);
+export function nearestEntries(roots: KbRoots, domain: string, text: string, limit = 6, includeAnchored = false, indexFile = "INDEX.md"): NearestEntry[] {
+  const rows = readIndexRows(roots, domain, indexFile);
   if (!rows.length) return [];
   const docs = rows.map((r) => [...tokens(r.title), ...tokens(r.title), ...tokens(r.summary)]);
   const df = new Map<string, number>();
@@ -83,7 +83,7 @@ export function nearestEntries(roots: KbRoots, domain: string, text: string, lim
   const out: NearestEntry[] = [];
   for (const r of scored) {
     if (out.length >= limit) break;
-    if (isAnchored(roots, domain, r.id)) continue;
+    if (!includeAnchored && isAnchored(roots, domain, r.id, indexFile === "RETIRED.md" ? retiredDir(roots, domain) : undefined)) continue;
     out.push({ ...r, score: Number(r.score.toFixed(3)) });
   }
   return out;

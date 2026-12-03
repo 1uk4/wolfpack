@@ -121,13 +121,29 @@ describe("Entry schema with section placement", () => {
     expect(entry.placement.fit).toBe(0.85);
   });
 
-  it("fails when section is missing from DerivedFacts", () => {
+  it("accepts DerivedFacts and an assembled entry without a section", () => {
     const factsWithoutSection = { ...baseFacts } as any;
     delete factsWithoutSection.section;
-    
-    expect(() =>
-      DerivedFacts.parse(factsWithoutSection)
-    ).toThrow();
+
+    const facts = DerivedFacts.parse(factsWithoutSection);
+    const entry = assembleEntry({ opinion: baseOpinion, facts, resolve: mockResolver });
+    expect(entry.section).toBeUndefined();
+  });
+
+  it("carries workspace and status live on a new entry", () => {
+    const entry = assembleEntry({ opinion: baseOpinion, facts: baseFacts, resolve: mockResolver });
+    expect(entry.workspace).toBe("wolfpack");
+    expect(entry.status).toBe("live");
+  });
+
+  it("reads a legacy entry (domain and section, no workspace or status) as workspace and live", () => {
+    const entry = assembleEntry({ opinion: baseOpinion, facts: baseFacts, resolve: mockResolver });
+    const { workspace: _w, status: _s, ...legacy } = entry as Record<string, unknown>;
+    const parsed = Entry.parse(legacy);
+    expect(parsed.workspace).toBe("wolfpack");
+    expect(parsed.status).toBe("live");
+    const { domain: _d, ...workspaceOnly } = { ...legacy, workspace: "wolfpack" } as Record<string, unknown>;
+    expect(Entry.parse(workspaceOnly).domain).toBe("wolfpack");
   });
 
   it("curator pinned section overrides routed section", () => {

@@ -5,15 +5,14 @@
  * `## Delivered`; this keeps that list in step with the members on disk,
  * whichever of the two was written first.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { atomicWrite, parseFrontmatter } from "@wolfpack/engine";
-import { type KbRoots, deliveredBullets, entriesDir, setDelivered, type DeliveredBullet } from "../shared/index.js";
-import { anchorIndex, groupMembers } from "./anchors.js";
-import { snapshotIfChanged } from "./versions.js";
-import { entryHashOf } from "./entry-hash.js";
+import { parseFrontmatter } from "@wolfpack/engine";
+import { type KbRoots, deliveredBullets, setDelivered, type DeliveredBullet } from "../shared/index.js";
+import { anchorIndex, groupMembers } from "../store/index.js";
+import { snapshotIfChanged } from "../store/index.js";
+import { entryHashOf } from "../store/index.js";
 
-import { readSectionIndex, recordEntryMoves } from "./sections.js";
+import { readSectionIndex, recordEntryMoves } from "../store/index.js";
+import { readEntryFile, writeEntryFile } from "../store/index.js";
 
 const normTitle = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -28,17 +27,16 @@ export function syncDelivered(roots: KbRoots, domain: string, holderKey: string)
   if (members.length === 0) return false;
   const holderId = anchorIndex(roots, domain).byKey.get(holderKey);
   if (!holderId) return false;
-  const file = join(entriesDir(roots, domain), `${holderId}.md`);
-  if (!existsSync(file)) return false;
-  const md = readFileSync(file, "utf-8");
+  const md = readEntryFile(roots, domain, holderId);
+  if (md === null) return false;
   // A member written before its holder sits elsewhere: it joins the holder's section.
   const listedAt = readSectionIndex(roots);
   const section = listedAt.get(holderId) || String(parseFrontmatter(md).fields.section ?? "");
   if (section) {
     const moves: Array<{ id: string; to: string }> = []; // only this call's own moves: nothing a run left in memory is written
     for (const m of members) {
-      const mf = join(entriesDir(roots, domain), `${m.id}.md`);
-      if (m.id !== holderId && existsSync(mf) && (listedAt.get(m.id) || String(parseFrontmatter(readFileSync(mf, "utf-8")).fields.section ?? "")) !== section) {
+      const mine = m.id === holderId ? null : readEntryFile(roots, domain, m.id);
+      if (mine !== null && (listedAt.get(m.id) || String(parseFrontmatter(mine).fields.section ?? "")) !== section) {
         moves.push({ id: m.id, to: section });
       }
     }
@@ -48,7 +46,7 @@ export function syncDelivered(roots: KbRoots, domain: string, holderKey: string)
 
   const titleOf = (id: string): string => {
     try {
-      return String(parseFrontmatter(readFileSync(join(entriesDir(roots, domain), `${id}.md`), "utf-8")).fields.title ?? id);
+      return String(parseFrontmatter(readEntryFile(roots, domain, id) ?? "").fields.title ?? id);
     } catch {
       return id;
     }
@@ -71,6 +69,6 @@ export function syncDelivered(roots: KbRoots, domain: string, holderKey: string)
   if (/^contentHash:/m.test(fm)) out = out.replace(/^contentHash: .*$/m, `contentHash: ${entryHashOf(out)}`);
   if (out === md) return false;
   snapshotIfChanged(roots, domain, holderId, md, out);
-  atomicWrite(file, out);
+  writeEntryFile(roots, domain, holderId, out);
   return true;
 }

@@ -210,7 +210,7 @@ async function startConfigured(
   // The wolf's configured extensions, through the same loader createWolfHarness uses. This runs AFTER the sandbox
   // redirect (config.den and env are the sandbox's) and the assertSandboxed gate above, so the extensions' own
   // fail-closed gates (memoryGate) see the effective den/env.
-  // A librarian wolf's sweep (kb_sweep_* tools + the timer below), built from the same KB roots the memory extension
+  // A librarian wolf's sweep (the kb_sweep_status tool + the timer below), built from the same KB roots the memory extension
   // uses: KB_BASE/KB_OPS from the effective env (a sandbox KB copy), den-local state under the wolf's den.
   const kbRoots = kbRootsFor(config, env);
   // Memory's engine steps (and the sweep) read the table with wolf.yaml memory.model applied; the chat keeps `table`.

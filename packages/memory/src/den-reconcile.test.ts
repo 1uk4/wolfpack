@@ -177,7 +177,9 @@ describe("denTopicStates receipt targets", () => {
     write("multi", topic("multi"), `routing: ${JSON.stringify({ target: "kb-w-A", targets: ["kb-w-A", "kb-w-B"] })}\n`, "kb-w-A");
     write("single", topic("single"), `routing: ${JSON.stringify({ target: "kb-w-C" })}\n`, "kb-w-C");
     write("old", topic("old"), "", "kb-w-D");
+    // a receipt with the decision fields (work-wolfpack-IpSnn6G) reads the same: the extra lines are optional
+    write("decided", topic("decided"), "decision: merge\ntarget_id: kb-w-E\n", "kb-w-E");
     const ids = Object.fromEntries(denTopicStates(den, roots, WOLF).map((s) => [s.topic.id, s.status.kind === "absorbed" ? s.status.entryIds : null]));
-    expect(ids).toEqual({ multi: ["kb-w-A", "kb-w-B"], single: ["kb-w-C"], old: ["kb-w-D"] });
+    expect(ids).toEqual({ multi: ["kb-w-A", "kb-w-B"], single: ["kb-w-C"], old: ["kb-w-D"], decided: ["kb-w-E"] });
   });
 });

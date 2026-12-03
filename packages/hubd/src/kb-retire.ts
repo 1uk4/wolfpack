@@ -8,17 +8,16 @@
  *  - Hub NOT running: takes the KB writer lock (`run/kb-writer.lock`, the one the curator and rebuild write under), then runs
  *    the librarian's retire (entry file moved to versions/, `entry_retired` + `section_removed` in the ledger, _sections.json,
  *    registry/INDEX/digest re-rendered).
- *  - Hub running (it holds that lock for its whole life, so this process cannot): the write goes through the hub's EXISTING operator
- *    route POST /v1/kb/commits with a delete per entry. The hub writes `entry_retired` (reason "kb commit"), prunes the sections the
- *    deletes empty in the same writer turn (`section_removed`) and emits kb.changed. Before the delete, each entry file is COPIED to
- *    versions/<ts>-retired.md (atomic; a failed copy aborts before anything is deleted). Afterwards _sections.json is read (read-only)
- *    and each planned section is reported removed or kept. A short-lived owner console token is minted in the data dir and revoked
- *    afterwards (also on SIGINT/SIGTERM), like `hubd rebuild`. No new route.
+ *  - Hub running (it holds that lock for its whole life, so this process cannot): the write goes through the owner route
+ *    POST /v1/kb/entries/retire (confirm, reason), so it is ONE queue batch: versions/ snapshot, retired/, RETIRED.md, the delete, the
+ *    sections the delete empties, and an `entry_managed` ledger line with actor and reason (plus `entry_retired`). Afterwards _sections.json
+ *    is read (read-only) and each planned section is reported removed or kept. A short-lived owner console token is minted in the data dir
+ *    and revoked afterwards (also on SIGINT/SIGTERM), like `hubd rebuild`.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { anchorOf, copyRetiredEntry, pruneEmptySections, readSectionIndex, retireEntries, sectionsFile } from "@wolfpack/kb/librarian";
-import { contentHash, entriesDir, readDomainRegistry } from "@wolfpack/kb/shared";
+import { anchorOf, pruneEmptySections, readSectionIndex, retireEntries, sectionsFile } from "@wolfpack/kb/librarian";
+import { entriesDir, readDomainRegistry } from "@wolfpack/kb/shared";
 import { createTokenStore } from "./auth.js";
 import { acquireKbWriterLock, recoverKbCommit } from "./kb-commits.js";
 import { hubRoots } from "./layout.js";
@@ -29,6 +28,8 @@ export interface KbRetireOptions {
   dryRun?: boolean;
   /** Retire anchored entries too. */
   force?: boolean;
+  /** Recorded in the ledger by the hub route; defaults to "kb-retire". */
+  reason?: string;
   port?: number;
   host?: string;
 }
@@ -111,19 +112,6 @@ export async function kbRetire(opts: KbRetireOptions): Promise<KbRetireReport> {
     }
   }
 
-  // Copy first (nothing is deleted yet): a failed copy aborts before the hub is asked to delete anything.
-  const changes = rep.retired.map((r) => {
-    // Read once: the copy and the delete's prevHash come from the same text, so an edit made after this read makes the hub answer a
-    // conflict instead of deleting text the copy does not hold.
-    const text = readFileSync(join(entriesDir(roots, r.domain), `${r.entryId}.md`), "utf-8");
-    try {
-      copyRetiredEntry(roots, r.domain, r.entryId, text);
-    } catch (e) {
-      throw new Error(`kb-retire: cannot keep a copy of ${r.entryId} under versions/ (${e instanceof Error ? e.message : e}); nothing deleted`);
-    }
-    return { op: "delete" as const, domain: r.domain, path: `entries/${r.entryId}.md`, contentHash: null, prevHash: contentHash(text) };
-  });
-
   const store = createTokenStore(opts.dataDir);
   const { token, tokenId } = store.redeem(store.mintPairingCode({ kind: "console", isOwner: true }).code, "hubd kb-retire (temporary)", "console");
   const revoke = () => { try { store.revoke(tokenId); } catch { /* best effort */ } };
@@ -132,7 +120,7 @@ export async function kbRetire(opts: KbRetireOptions): Promise<KbRetireReport> {
   process.once("SIGTERM", onSignal);
   const rawHost = opts.host ?? "127.0.0.1";
   const base = `http://${rawHost.includes(":") && !rawHost.startsWith("[") ? `[${rawHost}]` : rawHost}:${opts.port ?? 3142}`;
-  const call = async (path: string, body: unknown): Promise<void> => {
+  const call = async (path: string, body: unknown): Promise<any> => {
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
@@ -142,11 +130,14 @@ export async function kbRetire(opts: KbRetireOptions): Promise<KbRetireReport> {
       }
       if (res.status === 401 && attempt < 10) { await new Promise((r) => setTimeout(r, 500)); continue; } // the hub picks up the new token within a moment
       if (!res.ok) throw new Error(`hubd answered ${res.status} on ${path}: ${(await res.text()).slice(0, 300)}`);
-      return;
+      return res.json();
     }
   };
   try {
-    await call("/v1/kb/commits", { changes });
+    // One owner route, one queue batch: versions/ snapshot, retired/, RETIRED.md, delete, sections, ledger line with actor and reason.
+    const body = { ids: rep.retired.map((r) => r.entryId), reason: opts.reason ?? REASON, ...(opts.force ? { force: true } : {}) };
+    const pv = await call("/v1/kb/entries/retire", body); // preview: the hash of each entry, sent back so a change in between is refused
+    await call("/v1/kb/entries/retire", { ...body, confirm: true, expect: Object.fromEntries((pv.entries as Array<{ id: string; hash: string }>).map((e) => [e.id, e.hash])) });
     const out: KbRetireReport = { ...rep, mode: "hub" };
     try {
       // readSections answers [] on a missing or unparsable file, which would read as every section removed: parse it here instead.

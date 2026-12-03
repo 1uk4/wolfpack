@@ -38,4 +38,4 @@ export function createTimings(): Timings {
   };
 }
 
-export const TICK_STEPS = ["ledger", "scan", "sections", "oversized", "writeSections", "render", "compact", "commit"] as const;
+export const TICK_STEPS = ["ledger", "scan", "sections", "oversized", "writeSections", "render", "compact", "overlap", "commit"] as const;

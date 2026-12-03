@@ -7,6 +7,7 @@ import { cleanOrphans, overLimit } from "./work-orphans.js";
 import { formatReport, importWork } from "./work-import.js";
 import { formatBackfillReport, kbBackfill } from "./kb-backfill.js";
 import { formatAliasBackfillReport, kbBackfillAliases } from "./kb-backfill-aliases.js";
+import { formatKbMigrateRetired, kbMigrateRetired } from "./kb-migrate-retired.js";
 import { formatKbRetireReport, kbRetire, KbRetirePartialError } from "./kb-retire.js";
 import { exportHub, importHub } from "./export.js";
 import { normalizeConsoleUrl } from "./pair-page.js";
@@ -19,7 +20,7 @@ import { startSdNotify } from "./sd-notify.js";
 import { assertNotLiveMirror, assertSafeDevDataDir, defaultDevDataDir, snapshotState, takeSnapshot } from "./snapshot.js";
 
 export interface CliArgs {
-  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-retire" | "rebuild";
+  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-retire" | "kb-migrate-retired" | "rebuild";
   /** rebuild: the parsed sub-command (see rebuild-cli.ts). */
   rebuild?: RebuildCliArgs;
   fromDomains?: string;
@@ -102,6 +103,7 @@ const USAGE = `usage:
                                                               copy the librarian's aliased + entry_retired events (bf- ids, idempotent) so the curator routes known den topics by alias. Skips keys the hub curator already aliased. hubd must be STOPPED (takes the KB writer lock). Safe on a ledger with curator events (no --force). Dry run lists skipped keys and unresolved targets.
   hubd kb-backfill --receipts <dir> --inbox <dir> --librarian-ledger <file> --data-dir <dir> [--tz <IANA, default UTC>] [--dry-run] [--force]
                                                               one-off, idempotent: append the librarian's past curation decisions (receipts + _processed, kb-repair via the librarian ledger's aliased events) to the hub KB ledger so /kb-activity shows history. Run as the hubd user (file ownership); stop hubd or rely on the KB writer lock. Events carry ids starting "bf-".
+  hubd kb-migrate-retired --data-dir <dir> [--dry-run]   (hub stopped: index entries retired before retired/ existed)
   hubd kb-retire --data-dir <dir> --id <entryId> ... [--dry-run] [--force] [--port 3142] [--host 127.0.0.1]
                                                               retire KB entries and remove the sections that empties, with hubd running or stopped. Stopped: takes the KB writer lock and writes (entry_retired + section_removed). Running: goes through the hub's own operator routes (its lock and queue; kb.changed is emitted). --dry-run lists what would go and writes nothing. Anchored entries are refused unless --force. An unknown id is an error and nothing is written.
   hubd rebuild preview|apply|restore|list ... --data-dir <dir> [--port 3142] [--host 127.0.0.1]
@@ -111,7 +113,7 @@ const USAGE = `usage:
   hubd tokens owner --token-file <file> --data-dir <dir>      make the token whose secret is in <file> (JSON {"token":...}) an owner; found by hash, never by label. Prints promoted or already
   hubd tokens revoke <id> --data-dir <dir>                    revoke a token; a running hubd honours it at once and closes its event streams
 env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; default 7)
-     HUBD_CURATOR=1 (run the KB sweep in the hub; default off) / HUBD_CURATOR_POLL_MS (default 60000) / HUBD_CURATOR_MODELS (models.json path) / HUBD_EMBED_URL / HUBD_EMBED_MODEL
+     HUBD_CURATOR=0 turns the hub KB sweep off (default on; a hub with custom HUBD_INBOX_ROOT/HUBD_RECEIPTS_ROOT stays off unless set to 1) / HUBD_CURATOR_POLL_MS (default 60000) / HUBD_CURATOR_MODELS (models.json path) / HUBD_EMBED_URL / HUBD_EMBED_MODEL
      HUBD_SOCKET / HUBD_SOCKET_MODE (serve over a unix socket instead of TCP; not together with --port/--host)
      HUBD_INBOX_ROOT / HUBD_RECEIPTS_ROOT (librarian inbox + receipts roots, e.g. /home/wolf/librarian/inbox; default <data-dir>/kb/ops/contributions and /receipts)
 --host other than loopback needs "dev --allow-network" (dev serves production data copies)`;
@@ -119,7 +121,7 @@ env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; defau
 export function parseArgs(argv: string[]): CliArgs {
   const [command, ...rest0] = argv;
   if (command === "rebuild") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], rebuild: parseRebuildArgs(rest0) };
-  if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "work-import" && command !== "kb-backfill" && command !== "kb-retire") throw new Error(USAGE);
+  if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "work-import" && command !== "kb-backfill" && command !== "kb-retire" && command !== "kb-migrate-retired") throw new Error(USAGE);
   let rest = rest0;
   let sub: CliArgs["sub"];
   let tokenId: string | undefined;
@@ -158,6 +160,7 @@ export function parseArgs(argv: string[]): CliArgs {
       if (flag === "--force") { out.force = true; continue; }
       if (flag === "--aliases") { out.aliases = true; continue; }
     }
+    if (command === "kb-migrate-retired" && flag === "--dry-run") { out.dryRun = true; continue; }
     if (command === "kb-retire") {
       if (flag === "--dry-run") { out.dryRun = true; continue; }
       if (flag === "--id") { (out.retireIds ??= []).push(val0()); continue; }
@@ -222,7 +225,7 @@ export function parseArgs(argv: string[]): CliArgs {
     if (out.kind !== "worker" && out.hostId) throw new Error("--host-id is only for --kind worker");
     if (out.kind === "worker" && out.owner) throw new Error("--owner is not for --kind worker");
   }
-  if ((command === "pair" || command === "tokens" || command === "work-orphans" || command === "work-import" || command === "kb-backfill" || command === "kb-retire") && !out.dataDir) throw new Error(`${command} requires --data-dir`);
+  if ((command === "pair" || command === "tokens" || command === "work-orphans" || command === "work-import" || command === "kb-backfill" || command === "kb-retire" || command === "kb-migrate-retired") && !out.dataDir) throw new Error(`${command} requires --data-dir`);
   if (command === "work-import" && (!out.fromDomains || !out.fromLedger)) throw new Error("work-import requires --from-domains and --from-ledger");
   if (command === "kb-retire" && !out.retireIds?.length) throw new Error("kb-retire needs at least one --id");
   if (command === "kb-backfill" && !out.aliases && (!out.receipts || !out.inbox)) throw new Error("kb-backfill requires --receipts and --inbox");
@@ -270,6 +273,10 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   }
   if (args.command === "work-import") {
     for (const l of formatReport(importWork({ fromDomains: args.fromDomains!, fromLedger: args.fromLedger!, dataDir: args.dataDir!, dryRun: !!args.dryRun, ...(args.domainList ? { domains: args.domainList } : {}) }))) log(l);
+    return;
+  }
+  if (args.command === "kb-migrate-retired") {
+    for (const l of formatKbMigrateRetired(kbMigrateRetired({ dataDir: args.dataDir!, dryRun: !!args.dryRun }), !!args.dryRun)) log(l);
     return;
   }
   if (args.command === "kb-retire") {
@@ -358,7 +365,7 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   if (socketMode !== undefined && socket === undefined) throw new Error("HUBD_SOCKET_MODE / --socket-mode needs a unix socket (HUBD_SOCKET or --socket)");
   if (socket !== undefined) assertSocketPath(socket);
   const listen = socket !== undefined ? { socketPath: socket, ...(socketMode !== undefined ? { socketMode } : {}) } : { port: args.port, host: args.host };
-  const curator = curatorFromEnv(env);
+  const curator = args.command === "dev" && !env.HUBD_CURATOR?.trim() ? { enabled: false } : curatorFromEnv(env); // dev: a snapshot never sweeps unless asked (and asking is refused below)
   const windowMax = curatorWindowMax(env); // parsed before the port is bound: a bad value must fail the start
   if (curator.enabled && args.command === "dev") throw new Error("HUBD_CURATOR is not allowed in dev mode (a snapshot must never run the sweep)");
   const hub = await createHubServer({ dataDir, ...listen, curator, consoleUrl: args.consoleUrl ?? (env.HUBD_CONSOLE_URL?.trim() ? normalizeConsoleUrl(env.HUBD_CONSOLE_URL) : undefined), inboxRoot: env.HUBD_INBOX_ROOT?.trim() || undefined, receiptsRoot: env.HUBD_RECEIPTS_ROOT?.trim() || undefined, idempotencyKeepMs: idempotencyKeepMs(env), registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves } });
@@ -375,7 +382,7 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   // SIGUSR2 is POSIX-only (macOS, Linux). A loopback route could replace the signal later.
   // A SIGUSR2 with no handler kills the process, so the handler must exist whenever the sender may signal: the desktop
   // supervisor's `curatorOn` (model.onnx present) and this registration (windowMax > 0 && curator.enabled) use the same inputs.
-  if (windowMax > 0 && curator.enabled) process.on("SIGUSR2", makeWindowHandler(() => hub.runCuratorOnce(), windowMax, log));
+  if (windowMax > 0 && curator.enabled !== false) process.on("SIGUSR2", makeWindowHandler(() => hub.runCuratorOnce(), windowMax, log));
   return hub;
 }
 
@@ -433,18 +440,20 @@ export async function runCuratorWindow(tick: () => Promise<WindowTick>, max: num
 }
 
 /**
- * The hub curator's options from env (see curator.ts): HUBD_CURATOR (1/true/on; default OFF), HUBD_CURATOR_POLL_MS (default 60000,
+ * The hub curator's options from env (see curator.ts): HUBD_CURATOR (unset = ON since F8; 0/false/off/no = off), HUBD_CURATOR_POLL_MS (default 60000,
  * 0 = no timer), HUBD_CURATOR_MODELS (path of a models.json), HUBD_EMBED_URL / HUBD_EMBED_MODEL (the embedding service, passed as options; the
  * process environment is never changed).
  */
 export function curatorFromEnv(env: NodeJS.ProcessEnv): CuratorOptions {
-  const enabled = /^(1|true|on|yes)$/i.test(env.HUBD_CURATOR?.trim() ?? "");
-  if (!enabled) return { enabled: false };
+  const raw = env.HUBD_CURATOR?.trim() ?? "";
+  // Unset leaves `enabled` undefined: the hub then defaults to ON, except on a library hub (custom lanes) or while a wolf sweep lease is fresh.
+  const enabled: boolean | undefined = raw === "" ? undefined : /^(1|true|on|yes)$/i.test(raw) ? true : false;
+  if (enabled === false) return { enabled: false };
   const pollRaw = env.HUBD_CURATOR_POLL_MS?.trim();
   const pollMs = pollRaw ? Number(pollRaw) : DEFAULT_CURATOR_POLL_MS;
   if (!Number.isFinite(pollMs) || pollMs < 0) throw new Error(`HUBD_CURATOR_POLL_MS must be a number of milliseconds >= 0 (got ${JSON.stringify(pollRaw)})`);
   return {
-    enabled,
+    ...(enabled === undefined ? {} : { enabled }),
     pollMs,
     ...(env.HUBD_CURATOR_MODELS?.trim() ? { modelsFile: env.HUBD_CURATOR_MODELS.trim() } : {}),
     ...(env.HUBD_EMBED_URL?.trim() ? { embedUrl: env.HUBD_EMBED_URL.trim() } : {}),

@@ -22,13 +22,11 @@
  * A "skipped" outcome (due by the entry files, but nothing judgeable, e.g. entries not embedded yet) counts as a failure too. Failing to
  * load the inputs (makeDeps) is counted apart (depsFailures) and never blamed on a section.
  */
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { entriesDir, type KbRoots } from "../shared/index.js";
+import type { KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import type { Partitioner } from "./llm-split.js";
 import type { EntryVector } from "./route.js";
-import { sectionsFile } from "./sections.js";
+import { sectionsFileMtimeMs, entriesDirMtimeMs, listDomainDirs, hasEntriesDir } from "../store/index.js";
 import { classifyError } from "./backoff.js";
 import { directCounts, invalidateDirectCounts, mergeVectors, splitDue, splitOneSection, type SplitOneDeps } from "./sweep-split.js";
 import { notifySplitDue, type OversizeSection, type SplitDueHook } from "./sweep-replace.js";
@@ -49,9 +47,8 @@ const stateOf = (roots: KbRoots): State => {
   return s;
 };
 
-const mtime = (p: string): number => { try { return statSync(p).mtimeMs; } catch { return 0; } };
 function signature(roots: KbRoots, domains: string[]): string {
-  return [mtime(sectionsFile(roots)), ...domains.map((d) => mtime(entriesDir(roots, d)))].join("|");
+  return [sectionsFileMtimeMs(roots), ...domains.map((d) => entriesDirMtimeMs(roots, d))].join("|");
 }
 
 export interface BacklogContext {
@@ -82,8 +79,7 @@ export async function settleBacklog(ctx: BacklogContext): Promise<BacklogResult>
   const st = stateOf(roots);
   let expired = false;
   for (const [k, f] of st.failures) if (now - f.at >= BACKLOG_FAILURE_TTL_MS) { st.failures.delete(k); expired = true; }
-  const dRoot = join(roots.kbBase, "domains");
-  const domains = existsSync(dRoot) ? readdirSync(dRoot).filter((d) => !d.startsWith(".") && existsSync(entriesDir(roots, d))).sort() : [];
+  const domains = listDomainDirs(roots).filter((d) => !d.startsWith(".") && hasEntriesDir(roots, d));
   const landings = ctx.landings ?? [];
   if (!ctx.sections && !landings.length && st.settled && !expired && st.failures.size === 0 && st.sig === signature(roots, domains)) return {}; // idle
   const sections = ctx.sections ?? ctx.readSections();

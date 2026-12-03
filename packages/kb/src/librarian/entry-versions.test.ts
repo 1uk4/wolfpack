@@ -10,8 +10,8 @@ import { retireEntries } from "./retire.js";
 import { writeEntrySection } from "./reorg.js";
 import { currentEntryHashes } from "./embed.js";
 import { produceEntry } from "./produce.js";
-import { listVersions, readVersion } from "./versions.js";
-import { appendLedger } from "./ledger.js";
+import { listVersions, readVersion } from "../store/index.js";
+import { appendLedger } from "../store/index.js";
 import { ev, entryVersionsDir, type KbRoots, type ParsedContribution } from "../shared/index.js";
 import { type Entry, EntryId, DomainId, SectionId, IsoDate, type RelationResolver } from "../schema/knowledge.js";
 

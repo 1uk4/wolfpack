@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { sweep, type SweepEvent } from "./sweep.js";
-import { readLedger, seenHashes, foldRegistry } from "./ledger.js";
+import { readLedger, seenHashes, foldRegistry } from "../store/index.js";
 import { recordFailure, recordOverrun } from "./park.js";
 import { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 import { SWEEP } from "@wolfpack/engine";

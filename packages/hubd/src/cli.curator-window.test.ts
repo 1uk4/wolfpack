@@ -1,6 +1,9 @@
 /** Seam: the exported curator-window runner and its env parsing (cli.ts). The SIGUSR2 wiring itself is covered by the desktop live test. */
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { curatorWindowMax, makeWindowHandler, parseArgs, runCuratorWindow } from "./cli.js";
+import { curatorFromEnv, curatorWindowMax, main, makeWindowHandler, parseArgs, runCuratorWindow } from "./cli.js";
 
 type Tick = { outcome: string; processed: number; remaining: number } | undefined;
 
@@ -42,6 +45,23 @@ describe("curator window", () => {
     expect(curatorWindowMax({})).toBe(0);
     expect(curatorWindowMax({ HUBD_CURATOR_WINDOW_MAX: "5" })).toBe(5);
     expect(() => curatorWindowMax({ HUBD_CURATOR_WINDOW_MAX: "abc" })).toThrow(/HUBD_CURATOR_WINDOW_MAX/);
+  });
+
+  it("HUBD_CURATOR: unset leaves the choice to the hub, 1/true/on/yes is on, 0/off/false/no is off", () => {
+    expect(curatorFromEnv({}).enabled).toBeUndefined();
+    expect(curatorFromEnv({ HUBD_CURATOR_POLL_MS: "0" })).toMatchObject({ pollMs: 0 });
+    for (const v of ["1", "true", "on", "YES"]) expect(curatorFromEnv({ HUBD_CURATOR: v }).enabled).toBe(true);
+    for (const v of ["0", "off", "false", "no"]) expect(curatorFromEnv({ HUBD_CURATOR: v })).toEqual({ enabled: false });
+  });
+
+  it("an unset HUBD_CURATOR on a library hub (HUBD_INBOX_ROOT set) starts with the curator off instead of refusing", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hubd-cli-lib-"));
+    const hub = await main(["serve", "--data-dir", join(dir, "data"), "--socket", join(dir, "h.sock")], { HUBD_INBOX_ROOT: join(dir, "inbox"), HUBD_RECEIPTS_ROOT: join(dir, "receipts") }, () => {});
+    try {
+      expect(await hub.runCuratorOnce()).toBeUndefined(); // off: no tick runs
+    } finally {
+      await hub.close();
+    }
   });
 
   it("rejects kb-rehome as an unknown command (the KB tree comes from the rebuild only)", () => {

@@ -6,7 +6,7 @@ import type { Engine } from "@wolfpack/engine";
 import { entriesDir, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import { sweep } from "./sweep.js";
-import { readSections, writeSections, sectionsFile } from "./sections.js";
+import { readSections, writeSections, sectionsFile } from "../store/index.js";
 import type { Namer } from "./rebuild.js";
 import type { Partitioner } from "./llm-split.js";
 import type { EntryVector } from "./route.js";

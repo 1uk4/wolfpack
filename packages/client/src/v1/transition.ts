@@ -197,8 +197,9 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // kb
   "GET /v1/kb/entries/:id": "direct",
   "GET /v1/kb/graph": same("GET", "/v1/kb/graph", { query: true }),
-  "GET /v1/kb/commits": unavailable("F8", "the hub only accepts commits (POST /v1/kb/commits), it does not list them"),
+  "GET /v1/kb/commits": same("GET", "/v1/kb/commits", { query: true }),
   // LOSSY: legacy match takes candidates {title, body}; one v1 text is both, and only the top matches' id and score are kept.
+  "POST /v1/kb/search": "direct",
   "POST /v1/kb/match": (a) => {
     const b = rec(a.body);
     const text = String(b.text ?? "");
@@ -212,6 +213,15 @@ export const LEGACY: Record<string, LegacyEntry> = {
   },
   // LOSSY: legacy pages decisions by its own `before` cursor; only `domain` and `limit` are forwarded, `cursor` is dropped.
   "GET /v1/kb/activity": (a) => ({ call: { method: "GET", path: "/v1/kb/activity", ...(only(a, "domain", "limit") ? { query: only(a, "domain", "limit") } : {}) } }),
+  // F8-7: the hub serves these routes itself, so the SDK talks to them directly.
+  "POST /v1/kb/entries/retire": "direct",
+  "POST /v1/kb/entries/move": "direct",
+  "POST /v1/kb/entries/delete": "direct",
+  "POST /v1/kb/entries/restore": "direct",
+  "GET /v1/kb/entries/:id/history": "direct",
+  "GET /v1/kb/settings": "direct",
+  "PATCH /v1/kb/settings": "direct",
+  "GET /v1/kb/curation/plan": "direct",
   "GET /v1/kb/domains": same("GET", "/v1/registry/domains", { response: (d) => page(pick(d, "domains").map((x) => name(String(rec(x).name)))) }),
   "GET /v1/kb/domains/:d": (a) => ({ call: { method: "GET", path: fill("/v1/registry/domains/:name", { name: a.path?.d ?? "" }), response: (d) => name(String(rec(rec(d).domain).name)) } }),
   "POST /v1/kb/admin/rebuild": same("POST", "/v1/admin/kb/rebuild/preview"),

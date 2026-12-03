@@ -134,6 +134,11 @@ entry files, records `entry_retired` in the ledger (the registry drops the entry
 and a topic left empty), and re-renders the registry, INDEX and digest. Run
 `reorg <domain>` afterwards to refresh section member counts.
 
+On a store a running hub owns (a live `run/kb-writer.lock` or a fresh hub curator lease), every direct
+write verb of `wolfpack-kb` (sweep, reindex, reorg, retire, rebuild, rebuild --restore) refuses with a
+non-zero exit and names what to use: the hub curator for sweep and reorg, `hubd rebuild` for rebuild, `hubd kb-retire`
+for retire. Reindex has no hub route yet and refuses too. `--dry-run` stays allowed.
+
 ---
 
 ## Known gaps

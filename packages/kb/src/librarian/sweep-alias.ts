@@ -3,8 +3,8 @@
  */
 import type { KbEvent, KbRoots, ParsedContribution } from "../shared/index.js";
 import { contentHash } from "../shared/hash.js";
-import { resolveAliasedEntry } from "./alias.js";
-import type { foldRegistry } from "./ledger.js";
+import { resolveAliasedEntry } from "../store/index.js";
+import type { foldRegistry } from "../store/index.js";
 import type { RoutingRecord } from "./sweep.js";
 
 /** Lowercase, collapse whitespace. */

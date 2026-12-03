@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { sweep } from "./sweep.js";
 import { aliasClaim, claimHashes } from "./sweep-alias.js";
-import { readLedger, appendLedger, foldRegistry } from "./ledger.js";
+import { readLedger, appendLedger, foldRegistry } from "../store/index.js";
 import { ev } from "../shared/index.js";
 import type { KbRoots } from "../shared/index.js";
 

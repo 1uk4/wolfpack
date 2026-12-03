@@ -28,7 +28,7 @@ describe("placeholder wire types stay in step with the route schemas", () => {
     accepts<PackPutBody>("PUT /v1/pack", "body", { pack: {} });
     accepts<PackPatchBody>("PATCH /v1/pack", "body", { patch: {} });
     accepts<ConsolePresenceBody>("PUT /v1/presence/consoles/:id", "body", { focus: { threadId: null } });
-    accepts<KbCommitRef>("GET /v1/kb/commits", "response", { items: [{ commit: "c", at: "t", message: "m" }], next: null } as { items: KbCommitRef[]; next: null });
+    accepts<KbCommitRef>("GET /v1/kb/commits", "response", { items: [{ commit: "alpha:1", domain: "alpha", at: "2026-12-01T10:00:00.000Z", message: "m", revisions: { from: 1, to: 1 }, files: [{ path: "entries/a.md", op: "create" }] }], next: null } as { items: KbCommitRef[]; next: null });
     accepts<KbMatchBody>("POST /v1/kb/match", "body", { text: "t", domain: "d" });
     accepts<KbMatchResult>("POST /v1/kb/match", "response", { matches: [{ id: "e", score: 1 }] });
     accepts<ContributionBody>("POST /v1/contributions", "body", { workspace: "w", kind: "k", text: "t" });

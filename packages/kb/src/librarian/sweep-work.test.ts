@@ -11,13 +11,13 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { sweep } from "./sweep.js";
 import { ANCHOR_BODY_CAP, exemptFromSizeGuard } from "./sweep-size.js";
-import { anchorOf } from "./anchors.js";
+import { anchorOf } from "../store/index.js";
 import { hideSourceProperties } from "./source-props.js";
 import { Entry } from "../schema/knowledge.js";
 import { lintKnowledge } from "../shared/knowledgeLint.js";
 import { writeEntrySection } from "./reorg.js";
-import { readSections, writeSections, readSectionIndex } from "./sections.js";
-import { foldRegistry, readLedger } from "./ledger.js";
+import { readSections, writeSections, readSectionIndex } from "../store/index.js";
+import { foldRegistry, readLedger } from "../store/index.js";
 import { flushWorkLinks, pendingWorkLinks, workIdOfTopic, parseKbNotes } from "./work-links.js";
 import type { KbRoots } from "../shared/index.js";
 

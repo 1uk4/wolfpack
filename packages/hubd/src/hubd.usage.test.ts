@@ -1,4 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { tokensFile } from "./layout.js";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -86,6 +88,42 @@ describe("usage routes", () => {
     expect((await get(h, "/v1/usage/stats?by=wolf", alpha)).status).toBe(403);
     expect((await post(h, day("alpha", [row]), {})).status).toBe(401);
     expect((await get(h, "/v1/usage", {})).status).toBe(401);
+  });
+
+  it("pages in one code-unit order: mixed-case and non-ASCII names are neither lost nor repeated", async () => {
+    const h = await start();
+    const wolves = ["Zed", "alpha", "Émile", "zulu", "bravo", "Alpha", "éclair"];
+    await post(h, day("alpha", wolves.map((wolf) => ({ wolf, step: "chat", ...M }))));
+    const seen: string[] = [];
+    let cursor = "";
+    for (let i = 0; i < 20; i++) {
+      const page = await (await get(h, `/v1/usage?limit=1${cursor}`)).json();
+      seen.push(...page.items.map((r: { wolf: string }) => r.wolf));
+      if (!page.next) break;
+      cursor = `&cursor=${page.next}`;
+    }
+    expect(seen).toEqual(["Alpha", "Zed", "alpha", "bravo", "zulu", "Émile", "éclair"]);
+  });
+
+  it("refuses a post over an unreadable day file instead of wiping other machines, and keeps reads working", async () => {
+    const usageDir = dir();
+    writeFileSync(join(usageDir, "2026-12-01.json"), '{"v":1,"machines":{"bravo":');
+    const h = await start({ usageDir });
+    const row = { wolf: "ranger", step: "chat", ...M };
+    expect((await post(h, day("alpha", [row]))).status).toBe(409);
+    expect((await get(h, "/v1/usage")).status).toBe(200);
+    expect(readdirSync(usageDir).some((n) => n.startsWith("2026-12-01.json.corrupt-"))).toBe(true);
+    expect((await post(h, day("alpha", [row]))).status).toBe(200);
+  });
+
+  it("denies a worker token with no machine id before reading the body", async () => {
+    const h = await start();
+    const file = tokensFile(h.dataDir);
+    const store = JSON.parse(readFileSync(file, "utf8"));
+    store.tokens.push({ id: "tok-nohost", hash: createHash("sha256").update("nohost-secret").digest("hex"), label: "x", kind: "worker", owner: store.tokens[0].owner, createdAt: new Date().toISOString() });
+    writeFileSync(file, JSON.stringify(store));
+    const res = await fetch(h.url + "/v1/usage", { method: "POST", headers: { ...bearer("nohost-secret"), ...json }, body: "{not json" });
+    expect(res.status).toBe(403);
   });
 
   it("publishes a content-light usage.summary event when a summary is accepted", async () => {

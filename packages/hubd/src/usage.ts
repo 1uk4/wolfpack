@@ -9,7 +9,7 @@
  * replaces the local rows of that machine and day, so nothing counts twice. Events without a `machine` stamp count as
  * `localMachine`.
  */
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
 import {
@@ -42,6 +42,8 @@ export interface UsageStoreOptions {
   localMachine?: string;
 }
 
+/** One code-unit order for sorting and for the cursor comparison. */
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const rowKey = (r: UsageSummaryRow): string => [r.day, r.machine, r.wolf, r.workspace ?? "", r.step, r.item ?? "", r.model ?? ""].join("\u0001");
 
 export function createUsageStore(opts: UsageStoreOptions) {
@@ -54,12 +56,27 @@ export function createUsageStore(opts: UsageStoreOptions) {
   };
   const fileOf = (day: string) => join(opts.usageDir, `${day}.json`);
 
-  async function readDay(day: string): Promise<Record<string, { postedAt: string; rows: UsageSummaryRow[] }>> {
+  type DayMachines = Record<string, { postedAt: string; rows: UsageSummaryRow[] }>;
+  /** Reads one day. Missing file = {}. An unreadable file throws (callers decide: reads skip it, a post refuses). */
+  async function readDayStrict(day: string): Promise<DayMachines> {
+    let text: string;
     try {
-      const parsed = JSON.parse(await readFile(fileOf(day), "utf8")) as { machines?: Record<string, { postedAt: string; rows: UsageSummaryRow[] }> };
-      return parsed.machines ?? {};
-    } catch {
-      return {}; // missing or torn file: no summaries for that day
+      text = await readFile(fileOf(day), "utf8");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
+      throw e;
+    }
+    const parsed = JSON.parse(text) as { machines?: DayMachines };
+    if (!parsed || typeof parsed !== "object" || (parsed.machines !== undefined && (typeof parsed.machines !== "object" || parsed.machines === null))) throw new Error("malformed usage day file");
+    return parsed.machines ?? {};
+  }
+  /** Read path: tolerant. A bad day file is skipped and logged. */
+  async function readDay(day: string): Promise<DayMachines> {
+    try {
+      return await readDayStrict(day);
+    } catch (e) {
+      console.error(`hubd: usage day ${day} unreadable, skipped: ${(e as Error).message}`);
+      return {};
     }
   }
 
@@ -92,7 +109,7 @@ export function createUsageStore(opts: UsageStoreOptions) {
       const local: UsageSummaryRow[] = summarizeEvents(readLedger(opts.localLedgerDir, since), localMachine);
       for (const r of local) if (!stored.has(`${r.machine}\u0001${r.day}`) && matches(r, f)) out.push(r);
     }
-    return out.sort((a, b) => rowKey(a).localeCompare(rowKey(b)));
+    return out.sort((a, b) => cmp(rowKey(a), rowKey(b)));
   }
 
   return {
@@ -101,7 +118,15 @@ export function createUsageStore(opts: UsageStoreOptions) {
       const parsed = UsageSummaryBodySchema.parse(body);
       return serial(async () => {
         await mkdir(opts.usageDir, { recursive: true });
-        const machines = await readDay(parsed.day);
+        let machines: DayMachines;
+        try {
+          machines = await readDayStrict(parsed.day);
+        } catch (e) {
+          // Never overwrite other machines' summaries with a fresh file: set the bad one aside and refuse this post.
+          const aside = `${fileOf(parsed.day)}.corrupt-${now.getTime()}`;
+          await rename(fileOf(parsed.day), aside).catch(() => undefined);
+          throw new HubError("conflict", `usage day ${parsed.day} was unreadable and has been set aside; post again (${(e as Error).message})`);
+        }
         const replaced = parsed.machine in machines;
         // Rows of one post merge on their key: a sender that lists a group twice is added up, never double-stored.
         const merged = new Map<string, UsageSummaryRow>();
@@ -144,7 +169,7 @@ export function createUsageStore(opts: UsageStoreOptions) {
           total[m] += r[m];
         }
       }
-      return { by, groups: [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([key, m]) => ({ key, ...m })), total };
+      return { by, groups: [...groups].sort(([a], [b]) => cmp(a, b)).map(([key, m]) => ({ key, ...m })), total };
     },
   };
 }

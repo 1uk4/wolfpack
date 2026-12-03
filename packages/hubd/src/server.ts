@@ -1173,6 +1173,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, await usage.stats(parseBody(UsageStatsQuerySchema, Object.fromEntries(url.searchParams))));
         }
         case "hubUsagePost": {
+          // Deny before the body is read: only device tokens, or a worker token that carries a machine id.
+          if (identity?.kind === "worker" ? !identity.hostId : identity?.kind !== "console" && identity?.kind !== "browser") throw new HubError("forbidden", "this token cannot post usage summaries");
           const body = parseBody(UsageSummaryBodySchema, await readJson(req, { maxBytes: USAGE_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
           // Owner and device tokens may post for any machine; a machine (worker) token only for its own host id.
           if (identity?.kind === "worker") {

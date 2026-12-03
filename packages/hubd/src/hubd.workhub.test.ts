@@ -174,3 +174,63 @@ describe("PATCH /v1/work/:id assignee rules", () => {
     expect(bad.status).toBe(400);
   });
 });
+
+describe("GET /v1/work reads and the ETag across writes and a restart", () => {
+  it("ids= answers in request order without repeats and refuses more than 200", async () => {
+    const r = await rig();
+    const res = await call(r, "GET", `/v1/work?ids=${r.t2},${r.t1},${r.t2}&fields=summary`);
+    expect(((await res.json()) as { items: { id: string; successCriteria?: unknown }[] }).items.map((i) => i.id)).toEqual([r.t2, r.t1]);
+    const many = Array.from({ length: 201 }, (_, i) => `work-wolfpack-${String(i).padStart(7, "A")}`).join(",");
+    expect((await call(r, "GET", `/v1/work?ids=${many}`)).status).toBe(400);
+  });
+
+  it("the list is the summary shape: no success criteria, and archived items stay out unless archived=1", async () => {
+    const r = await rig();
+    const first = (await (await call(r, "GET", `/v1/work?domain=${FIXTURE_DOMAIN}&fields=summary`)).json()) as { items: Record<string, unknown>[] };
+    expect(first.items.length).toBeGreaterThan(0);
+    expect(first.items.every((i) => !("successCriteria" in i))).toBe(true);
+    expect((await call(r, "PATCH", `/v1/work/${r.t2}`, { stage: "archived" })).status).toBe(200);
+    const ids = async (q: string) => ((await (await call(r, "GET", `/v1/work?domain=${FIXTURE_DOMAIN}${q}`)).json()) as { items: { id: string }[] }).items.map((i) => i.id);
+    expect(await ids("&archived=0")).not.toContain(r.t2);
+    expect(await ids("&archived=1")).toContain(r.t2);
+  });
+
+  it("each kind of write moves the etag by one, and the etag and an Idempotency-Key survive a hub restart", async () => {
+    const r = await rig();
+    let tag = await etagOf(r, r.t1);
+    const bump = async (label: string, res: Response) => {
+      expect(res.status, label).toBeLessThan(300);
+      const next = await etagOf(r, r.t1);
+      expect(revOf(next), label).toBe(revOf(tag) + 1);
+      tag = next;
+    };
+    await bump("field", await call(r, "PATCH", `/v1/work/${r.t1}`, { title: "Renamed" }));
+    await bump("note", await call(r, "PATCH", `/v1/work/${r.t1}`, { note: "hello" }));
+    await bump("record", await call(r, "POST", `/v1/work/${r.t1}/record`, { lines: [{ at: "2026-12-01T10:00:00Z", src: "howler", kind: "change", text: "x", ids: ["n1"] }] }));
+    const keyed = await call(r, "PATCH", `/v1/work/${r.t1}`, { title: "Keyed" }, { "Idempotency-Key": "k-restart" });
+    const keyedBody = await keyed.text();
+    tag = await etagOf(r, r.t1);
+    await r.hub.close();
+    servers.pop();
+    const hub2 = await createRawHubServer({ dataDir: r.dir });
+    servers.push(hub2);
+    const r2 = { ...r, hub: hub2 };
+    expect(await etagOf(r2, r.t1)).toBe(tag);
+    const again = await call(r2, "PATCH", `/v1/work/${r.t1}`, { title: "Keyed" }, { "Idempotency-Key": "k-restart" });
+    expect(await again.text()).toBe(keyedBody); // replayed from the stored answer, not applied twice
+    expect(await etagOf(r2, r.t1)).toBe(tag);
+    const other = await call(r2, "PATCH", `/v1/work/${r.t2}`, { title: "Keyed" }, { "Idempotency-Key": "k-restart" });
+    expect(other.status).toBe(422); // the same key on another path
+  });
+
+  it("creating or moving under an archived feature is 409 parent_closed", async () => {
+    const r = await rig();
+    const feat = (await (await call(r, "POST", "/v1/work", { kind: "feature", domain: FIXTURE_DOMAIN, title: "Closed one", assignee: "howler", body: "x" })).json()) as { item: { id: string } };
+    expect((await call(r, "PATCH", `/v1/work/${feat.item.id}`, { stage: "archived" })).status).toBe(200);
+    const create = await call(r, "POST", "/v1/work", { kind: "task", domain: FIXTURE_DOMAIN, title: "Late", assignee: "howler", partOf: feat.item.id, successCriteria: "ok" });
+    expect(create.status).toBe(409);
+    expect(await create.json()).toMatchObject({ details: { code: "parent_closed" } });
+    const move = await call(r, "PATCH", `/v1/work/${r.t1}`, { moveTo: feat.item.id });
+    expect(move.status).toBe(409);
+  });
+});

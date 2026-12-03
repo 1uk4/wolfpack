@@ -332,7 +332,7 @@ export interface ApplyOptions {
 
 /** The one Record write path (recordAppend and note): closed once archived, limits from the workspace, a line skipped only when all its ids are present, a revision bump when anything was added. */
 function appendToRecord(roots: KbRoots, cur: Item, lines: RecordLine[], group: string | undefined, opts: ApplyOptions): Item {
-  if (cur.archived === true) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
+  if (cur.archived === true) throw new HubError("conflict", "item is archived; its Record is closed", { code: RECORD_CLOSED });
   const kind = String(cur.kind);
   const r = appendRecordLines(resolveWorkItem(roots, cur.domain as string, cur.id as string)?.body ?? "", kind, lines, group, recordLimitsFor(roots, String(cur.domain), kind));
   if (opts.recordAdded) opts.recordAdded.count += r.added;
@@ -711,7 +711,7 @@ function probeItemDomains(roots: KbRoots, ids: string[], descendants = false): v
  */
 export function mapWorkError(e: unknown, opts: { write?: boolean } = {}): HubError {
   if (e instanceof HubError) return e;
-  if (e instanceof Error && (e as { code?: unknown }).code === PARENT_CLOSED) return new HubError("invalid_request", e.message, { code: PARENT_CLOSED });
+  if (e instanceof Error && (e as { code?: unknown }).code === PARENT_CLOSED) return new HubError("conflict", e.message, { code: PARENT_CLOSED });
   const errno = e instanceof Error ? (e as NodeJS.ErrnoException).code : undefined;
   const typed = opts.write && typeof errno === "string" ? ERRNO_TABLE[errno] : undefined;
   if (typed) {

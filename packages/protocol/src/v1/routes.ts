@@ -13,6 +13,7 @@
  * - Path params are derived from the path (`:id` -> string).
  */
 import { z } from "zod";
+import { KbCommitListQuerySchema, KbCommitListResponseSchema } from "../kb-commits.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "../kb-search.js";
 import { V1_ERROR_STATUS, type V1ErrorCode } from "./errors.js";
 import { isAuthExempt } from "./headers.js";
@@ -213,7 +214,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   // KB
   r("GET", "/v1/kb/entries/:id", { response: KbEntryDetailSchema }),
   r("GET", "/v1/kb/graph", { query: obj({ domain: z.string().optional() }), response: KbGraphSchema }),
-  r("GET", "/v1/kb/commits", { query: PageQuerySchema.extend({ domain: z.string().optional() }), response: Items(obj({ commit: Id, at: z.string(), message: z.string() })), minimal: true }),
+  r("GET", "/v1/kb/commits", { query: KbCommitListQuerySchema, response: KbCommitListResponseSchema }),
   r("POST", "/v1/kb/match", { body: obj({ text: Id, domain: z.string().optional() }), response: obj({ matches: z.array(obj({ id: Id, score: z.number() })) }), minimal: true }),
   r("POST", "/v1/kb/search", { body: KbSearchBodySchema, response: KbSearchResponseSchema }),
   r("POST", "/v1/kb/entries/retire", { body: KbRetireRequestSchema, response: KbManageResponseSchema, note: "Owner only (403 otherwise). Without confirm: a preview, nothing written. 409 details.kind anchored when an anchored entry is retired without force." }),

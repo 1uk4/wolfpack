@@ -231,6 +231,14 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(JSON.parse(s.sent[0]!.body!)).toEqual({ candidates: [{ title: "hello world", body: "hello world", domain: "d" }] });
   });
 
+  it("kb.listCommits asks the hub's own commit list with its query and answers the page as is", async () => {
+    const commit = { commit: "alpha:1", domain: "alpha", at: "2026-12-01T10:00:00.000Z", message: "1 file changed", revisions: { from: 1, to: 1 }, files: [{ path: "entries/kb-alpha-aaaaaaa.md", op: "create" }] };
+    const s = stub(200, { items: [commit], next: "c1" });
+    expect(await make(s).kb.listCommits({ query: { domain: "alpha", limit: 5 } })).toEqual({ items: [commit], next: "c1" });
+    expect(s.sent[0]!.method).toBe("GET");
+    expect(s.sent[0]!.url).toBe("http://hub/v1/kb/commits?domain=alpha&limit=5");
+  });
+
   it("kb.search posts to the hub; kb.nearest answers its hits with source hub and never touches the mirror", async () => {
     const hit = { id: "e1", workspace: "w", title: "T", summary: "S", score: 0.8 };
     const s = stub(200, { hits: [hit], source: "hub" });
@@ -279,7 +287,7 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const s = stub(200, {});
     const c = make(s);
     const owners: [() => Promise<unknown>, string][] = [
-      [() => c.pack.get(), "F5"], [() => c.usage.list(), "F10"], [() => c.usage.stats(), "F10"], [() => c.kb.listCommits(), "F8"],
+      [() => c.pack.get(), "F5"], [() => c.usage.list(), "F10"], [() => c.usage.stats(), "F10"],
       [() => c.contributions.list(), "F9"], [() => c.updates.get(), "F12"],
     ];
     for (const [call, owner] of owners) await expect(call()).rejects.toMatchObject({ code: "unavailable", details: { owner } });

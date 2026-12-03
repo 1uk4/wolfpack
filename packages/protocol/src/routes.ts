@@ -67,7 +67,7 @@ import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, Rev
 import { PrefBodySchema, PrefResponseSchema } from "./prefs.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "./prompts.js";
 import { DeviceListSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "./pairing.js";
-import { KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "./kb-commits.js";
+import { KbCommitListResponseSchema, KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "./kb-commits.js";
 import { RebuildApplyRequestSchema, RebuildApplyResponseSchema, RebuildListResponseSchema, RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, RebuildRestoreRequestSchema, RebuildRestoreResponseSchema } from "./kb-rebuild.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "./work-approvals.js";
 import { CreateWorkRequestSchema, CreateWorkResponseSchema, DeleteWorkResponseSchema, PatchWorkRequestSchema, WorkItemResponseSchema } from "./work-writes.js";
@@ -616,6 +616,8 @@ export const ROUTES = {
   hubKbRebuildApply: { scope: "hub", method: "POST", path: "/v1/admin/kb/rebuild/apply", body: RebuildApplyRequestSchema, response: { kind: "json", schema: RebuildApplyResponseSchema }, status: [200], error: err },
   hubKbRebuildRestore: { scope: "hub", method: "POST", path: "/v1/admin/kb/rebuild/restore", body: RebuildRestoreRequestSchema, response: { kind: "json", schema: RebuildRestoreResponseSchema }, status: [200], error: err },
   hubKbRebuildList: { scope: "hub", method: "GET", path: "/v1/admin/kb/rebuild/plans", response: { kind: "json", schema: RebuildListResponseSchema }, status: [200], error: err },
+  /** Newest first, `{items, next}`; query limit, cursor, domain (hubd parses it with KbCommitListQuerySchema). */
+  hubKbCommitList: { scope: "hub", method: "GET", path: "/v1/kb/commits", response: { kind: "json", schema: KbCommitListResponseSchema }, status: [200], error: err },
   hubKbChanges: { scope: "hub", method: "GET", path: "/v1/kb/domains/:domain/changes", response: { kind: "json", schema: KbChangesResponseSchema }, status: [200], error: err },
   /**
    * The hub's settings (read-only): `prompts` (every engine prompt hubd's KB sweep uses, `{id, group, label, text}`, raw text), `config`

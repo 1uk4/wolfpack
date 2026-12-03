@@ -18,6 +18,7 @@ import {
   PatchWorkBatchSchema,
   PatchWorkOpSchema,
   KbCommitRequestSchema,
+  KbCommitListQuerySchema,
   KbSectionRemoveRequestSchema,
   RebuildApplyRequestSchema,
   RebuildPreviewRequestSchema,
@@ -74,6 +75,7 @@ import { createPresenceStore } from "./activity/presence.js";
 import { createActivityStats } from "./activity/stats.js";
 import { createActivityDeriver } from "./activity/derive.js";
 import { ACTIVITY_BODY_LIMIT, createActivityIngest } from "./activity/ingest.js";
+import { listKbCommits } from "./kb-commit-list.js";
 import { createKbWriter, type KbCommitFaults } from "./kb-commits.js";
 import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import { searchKb } from "./kb-search.js";
@@ -1049,6 +1051,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const body = parseBody(KbSectionRemoveRequestSchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
           ownerCaller(identity); // removing a section needs an owner-marked login
           return send(res, 200, await kbWriter!.removeSection(actor, body));
+        }
+        case "hubKbCommitList": {
+          const q = parseBody(KbCommitListQuerySchema, Object.fromEntries(url.searchParams));
+          if (q.domain !== undefined) requireKbDomain(identity, q.domain); // first: a worker cannot probe which domains exist
+          return send(res, 200, listKbCommits(revisions, roots, q.domain !== undefined ? [q.domain] : readableKbDomains(identity), q, (() => { try { ownerCaller(identity); return true; } catch { return false; } })()));
         }
         case "hubKbChanges": {
           requireKbDomain(identity, params.domain);

@@ -1,5 +1,6 @@
 /** Hub KB commit bodies (POST /v1/kb/commits). Only the curator (system, in-process) and the operator may commit. */
 import { z } from "zod";
+import { PageQuerySchema, pageSchema } from "./v1/pagination.js";
 
 /** Path of a committable file, relative to `kb/base/domains/<domain>/`. Nothing else is accepted. */
 export const KB_COMMIT_PATH = /^(entries\/[A-Za-z0-9._~-]+\.md|versions\/(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/[A-Za-z0-9._~-]+\.md|retired\/[A-Za-z0-9._~-]+\.md|_registry\.md|_digest\.json|INDEX\.md|RETIRED\.md)$/;
@@ -66,3 +67,24 @@ export const KbSectionRemoveResponseSchema = z.object({
   removed: z.array(z.string()),
 });
 export type KbSectionRemoveResponse = z.infer<typeof KbSectionRemoveResponseSchema>;
+
+/**
+ * GET /v1/kb/commits: the commits of the hub's KB, newest first (work-wolfpack-oaAwox1). One commit = one recorded batch of one
+ * workspace (domain). `commit` is `<domain>:<first revision>`. `revisions` is the range the batch took in the domain's change log.
+ * `actor`, `reason` and `action` come from the batch's `entry_managed` ledger line (owner management); absent otherwise.
+ */
+export const KbCommitRefSchema = z.strictObject({
+  commit: z.string().min(1),
+  domain: z.string().min(1),
+  at: z.string().datetime({ offset: true }),
+  message: z.string(),
+  revisions: z.strictObject({ from: z.number().int().nonnegative(), to: z.number().int().nonnegative() }),
+  files: z.array(z.strictObject({ path: z.string(), op: z.enum(["create", "update", "delete"]) })),
+  action: z.enum(["retire", "move", "delete", "restore"]).optional(),
+  actor: z.string().optional(),
+  reason: z.string().optional(),
+});
+export type KbCommitRefV1 = z.infer<typeof KbCommitRefSchema>;
+/** Query: the common page query plus an optional workspace filter. */
+export const KbCommitListQuerySchema = PageQuerySchema.extend({ domain: z.string().min(1).optional() });
+export const KbCommitListResponseSchema = pageSchema(KbCommitRefSchema);

@@ -45,6 +45,8 @@ interface Row {
   path: string;
   op: "create" | "update" | "delete";
   contentHash: string | null;
+  /** First revision of the batch this row was recorded with (one `apply`). Absent on older rows: such a row is its own commit. */
+  c?: number;
 }
 /** ns-resolution stat (bigint) incl. ctime: a same-size rewrite with a restored mtime still moves ctime. */
 type Stat = { mtimeNs: bigint; ctimeNs: bigint; size: bigint; ino: bigint };
@@ -300,12 +302,13 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     const s = dom(d);
     const rows: Row[] = [];
     const ts = now();
+    const first = s.rev + 1;
     for (const c of changes) {
       const have = s.files.get(c.path);
       if (c.hash === null ? have === undefined : have === c.hash) continue; // not a change
       const op = c.hash === null ? "delete" : have === undefined ? "create" : "update";
       s.rev++;
-      rows.push({ rev: s.rev, ts, path: c.path, op, contentHash: c.hash });
+      rows.push({ rev: s.rev, ts, path: c.path, op, contentHash: c.hash, c: first });
       if (c.hash === null) {
         s.files.delete(c.path);
         s.stat.delete(c.path);
@@ -565,6 +568,18 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     scan({ settle: false, prune: true, log: true });
   }
 
-  return { head, record, scan, prune, changesSince, manifest, diff, start, stop, init };
+  /** The recorded batches of a domain, oldest first (rows that share `c` are one batch). */
+  function commits(d: string): { c: number; ts: number; rows: Row[] }[] {
+    const out: { c: number; ts: number; rows: Row[] }[] = [];
+    for (const r of need(d).rows) {
+      const c = r.c ?? r.rev;
+      const last = out[out.length - 1];
+      if (last && last.c === c) last.rows.push(r);
+      else out.push({ c, ts: r.ts, rows: [r] });
+    }
+    return out;
+  }
+
+  return { head, commits, record, scan, prune, changesSince, manifest, diff, start, stop, init };
 }
 export type KbRevisions = ReturnType<typeof createKbRevisions>;

@@ -67,3 +67,18 @@ One role rule, checked twice. A wolf may contribute to a workspace (KB domain) w
 - **Submit.** `POST /v1/contributions` and the link `contribute` frame both call it. The route answers a typed `403 forbidden` (`details.reason: no_contribute_role`); the link acks `rejected` with code `no_role`. The worker keeps the item in its outbox (not dead-lettered, no try counted), retries every `noRoleRetryMs` (default 10 min) and logs once per outage, like `knowledge_off`: the owner may grant the role later. Nothing is stored and nothing is quarantined. A crawl release posts through the same route, so it is refused the same way; there is no side door into the inbox.
 - **Intake.** When the curator takes the item it asks again (`contributeGate` in the sweep). The hub records who submitted the item (`submitter: operator` in the stored file; no line means a wolf), and only wolf-submitted items are gated: an operator is the owner. A wolf that lost the role since submit has its item **parked**: kept under `parked/<wolf>/`, not applied, not dropped, with the reason in the receipt. Parked items show in the KB activity page (parked count and decision feed) Parked items are never retried by themselves: after the role is granted, run `wolfpack-kb unpark <wolf>[/<file>]`. Unpark puts the item back in the inbox, and the gate runs again at the next intake (so an item whose role is still missing parks again).
 - **Receipts.** Each receipt carries `decision: create|merge|reject|parked`, `target_id` (create and merge: the entry; reject: the routing target when known) and `reason` (reject and parked). The fields are optional: receipts written before F8-10 have none and still read. Crawl items yield the same receipts as any other contribution.
+
+## Events and the commit list (F8-11)
+
+Schemas: `packages/protocol/src/v1/events.ts` (v1 data) and `schemas.ts` (the legacy `HubEvent` frames the hub emits today). Each emit site has a test that its payload parses (`hubd.kbevents.test.ts`); the v1 data schemas reject bad payloads (`v1/events.test.ts`).
+
+| Emit site | Frame on the bus | v1 type (data) |
+|---|---|---|
+| KB commit (`emitKbChanged`) | `kb.changed {entryIds, domain?}` | `kb.committed {domain, commit}` |
+| curator tick | `sweep_started`, `sweep_progress`, `sweep_item`, `sweep_finished` | `kb.curated {domain}` (pack-wide without a domain) |
+| owner management batch | none yet (ledger `entry_managed`) | `kb.entry-managed {domain, entryId, action, actor, revision?}` |
+| revision push to wolves (link) | `kb.changed {domain, rev, epoch}` (`LinkKbChangedSchema`) | not a bus event |
+
+No kb event was renamed. Settings changes and contribution decisions have no event today (the ledger records decisions); add one together with its emit site. `GET /v1/kb/commits` (SDK `kb.listCommits`) lists commits newest first from the revision log, with actor and reason joined from `entry_managed`: ADR 0009.
+
+Hub routes the CLI kb verbs use, all present: search `POST /v1/kb/search`, settings `GET/PATCH /v1/kb/settings`, plan `GET /v1/kb/curation/plan`, retire/move/delete/restore `POST /v1/kb/entries/<verb>`, history `GET /v1/kb/entries/:id/history`, commits `GET /v1/kb/commits`, changes `GET /v1/kb/domains/:domain/changes`.

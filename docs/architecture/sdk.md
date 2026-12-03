@@ -62,7 +62,6 @@ An `unavailable` error has `details: { owner, route }`: the feature that makes t
 | F5 | `POST /v1/machines`, `GET /v1/machines/:id`, `PATCH /v1/machines/:id`, `DELETE /v1/machines/:id`, `POST /v1/machines/:id/commands`, `POST /v1/wolves`, `PUT /v1/wolves/:name/prompts`, `GET /v1/pack`, `PUT /v1/pack`, `PATCH /v1/pack`, `PUT /v1/presence/consoles/:id`, `PATCH /v1/settings` |
 | F6 | `GET /v1/workspaces`, `GET /v1/workspaces/:id`, `PATCH /v1/workspaces/:id`, `PUT /v1/workspaces/:id/shape` |
 | F7 | `PATCH /v1/work`, `GET /v1/work/:id`, `POST /v1/work/:id/record`, `PUT /v1/work/:id/hold`, `DELETE /v1/work/:id/hold`, `POST /v1/work/:id/graduation`, `GET /v1/work/:id/graduation`, `POST /v1/work/:id/graduation/confirm` |
-| F8 | `GET /v1/kb/commits` |
 | F9 | `POST /v1/contributions`, `GET /v1/contributions` |
 | F10 | `GET /v1/usage`, `GET /v1/usage/stats`, `POST /v1/usage` |
 | F12 | `GET /v1/updates` |

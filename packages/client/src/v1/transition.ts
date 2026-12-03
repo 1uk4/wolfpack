@@ -197,7 +197,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // kb
   "GET /v1/kb/entries/:id": "direct",
   "GET /v1/kb/graph": same("GET", "/v1/kb/graph", { query: true }),
-  "GET /v1/kb/commits": unavailable("F8", "the hub only accepts commits (POST /v1/kb/commits), it does not list them"),
+  "GET /v1/kb/commits": same("GET", "/v1/kb/commits", { query: true }),
   // LOSSY: legacy match takes candidates {title, body}; one v1 text is both, and only the top matches' id and score are kept.
   "POST /v1/kb/search": "direct",
   "POST /v1/kb/match": (a) => {

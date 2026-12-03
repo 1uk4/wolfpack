@@ -2,9 +2,9 @@
 import { PAIR_PATH } from "../shell/hash-router";
 
 /** The hash path to move to, or null to stay. Unpaired: everything goes to the pair page. Paired: the pair page goes home. */
-export function routeGate(s: { paired: boolean; path: string }): string | null {
+export function routeGate(s: { paired: boolean; path: string; /** A refused signed token: stay on the pair page to pair again for offline use. */ offlineRepair?: boolean }): string | null {
 	if (!s.paired) return s.path === PAIR_PATH ? null : PAIR_PATH;
-	return s.path === PAIR_PATH ? "/" : null;
+	return s.path === PAIR_PATH && !s.offlineRepair ? "/" : null;
 }
 
 /** A pairing code from `?code=` or `?token=` in the page query or in the hash query ("#/pair?code=..."). */
@@ -23,6 +23,10 @@ export function pairErrorMessage(e: unknown): string {
 	if (status === 401) return "That code was not accepted. It may have been used already or expired; ask for a new one.";
 	if (typeof status === "number") return `The hub refused the request (${status}). Try again in a moment.`;
 	return "Could not reach the hub. Check your connection and try again.";
+}
+
+export function offlineRepairMessage(): string {
+	return "Offline use needs a new pairing: this browser is still signed in to the hub, but the desktop app refused its offline token. Pair again with a new code.";
 }
 
 export function repairMessage(): string {

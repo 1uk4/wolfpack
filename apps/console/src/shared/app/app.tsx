@@ -34,14 +34,14 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 	const auth = useSyncExternalStore(runtime.auth.subscribe, runtime.auth.get, runtime.auth.get);
 	const path = useHashPath();
 	useEffect(() => {
-		const to = routeGate({ paired: auth.paired, path });
+		const to = routeGate({ paired: auth.paired, path, offlineRepair: auth.offlineRepair === true });
 		if (to !== null) window.location.hash = `#${to}`;
-	}, [auth.paired, path]);
+	}, [auth.paired, auth.offlineRepair, path]);
 	useEffect(() => { void runtime.refresh(); }, [runtime, auth.paired]);
 	return (
 		<RuntimeContext.Provider value={runtime}>
 			<EventHubProvider hub={runtime.hub}>
-				<Shell systems={systems} banner={<ConnectionBanner state={conn} />} pair={<PairView runtime={runtime} repair={auth.repair} />} />
+				<Shell systems={systems} banner={<ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
 			</EventHubProvider>
 		</RuntimeContext.Provider>
 	);

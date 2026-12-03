@@ -1,13 +1,13 @@
 "use client";
 import { KeyRound } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { pairErrorMessage, pairPrefill, repairMessage } from "./pair-flow";
+import { offlineRepairMessage, pairErrorMessage, pairPrefill, repairMessage } from "./pair-flow";
 import type { Runtime } from "./runtime";
 
 const field = "min-h-11 w-full rounded-md border border-neutral-500/40 bg-transparent px-3 text-base";
 
 /** The pair page (#/pair): a pairing code from the hub (`hubd pair --kind browser`), a name for this browser, and a button. */
-export function PairView({ runtime, repair }: { runtime: Runtime; repair: boolean }): ReactNode {
+export function PairView({ runtime, repair, offlineRepair = false }: { runtime: Runtime; repair: boolean; offlineRepair?: boolean }): ReactNode {
 	const id = useId();
 	const [code, setCode] = useState(() => pairPrefill(window.location.search, window.location.hash));
 	const [label, setLabel] = useState("This browser");
@@ -37,6 +37,7 @@ export function PairView({ runtime, repair }: { runtime: Runtime; repair: boolea
 				Pair this browser
 			</h1>
 			{repair && <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-100 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">{repairMessage()}</p>}
+			{!repair && offlineRepair && <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-100 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">{offlineRepairMessage()}</p>}
 			<p className="text-sm text-neutral-500">Ask the hub for a browser pairing code, then enter it here.</p>
 			<div className="flex flex-col gap-1">
 				<label htmlFor={`${id}-code`} className="text-sm font-medium">Pairing code</label>

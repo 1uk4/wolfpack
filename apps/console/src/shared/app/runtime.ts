@@ -53,7 +53,8 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 
 	const hub = createEventHub({
 		open: (a) => client.api.events.stream({ query: { types: a.types } }, { signal: a.signal, onEventId: a.onEventId, ...(a.lastEventId !== undefined ? { lastEventId: a.lastEventId } : {}) }),
-		onError: () => connection.report("fail"),
+		// A 4xx answer (a refused token, say) means the hub is there: that is a pair prompt, not "Reconnecting".
+		onError: (e) => { const st = (e as { status?: unknown } | null)?.status; if (!(typeof st === "number" && st >= 400 && st < 500)) connection.report("fail"); },
 	});
 
 	async function refresh(): Promise<void> {
@@ -68,10 +69,11 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 	const onOffline = () => connection.report("offline");
 	window.addEventListener("online", onOnline);
 	window.addEventListener("offline", onOffline);
-	// While the hub is not answering, ask again at an editable interval; nothing runs while connected.
+	// A light probe at an editable interval while paired and the tab is visible: with no event stream open (no system subscribes yet) it is
+	// the only way an outage shows, and while the hub is down it is how recovery shows. It is one pref read; every answer feeds the store.
 	const timer = setInterval(() => {
-		const s = connection.get().status;
-		if (s === "reconnecting" || s === "unreachable") void refresh();
+		if (document.visibilityState === "hidden") return;
+		void refresh();
 	}, config.probeIntervalMs ?? DEFAULT_PROBE_INTERVAL_MS);
 
 	return {

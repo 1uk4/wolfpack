@@ -19,11 +19,11 @@ const DATA: Record<string, unknown> = {
   "thread.closed": { threadId: "t" },
   "thread.card-raised": { threadId: "t", cardId: "c" },
   "thread.card-answered": { threadId: "t", cardId: "c" },
-  "presence.changed": { subject: "console-1", online: true },
-  "pack.revision": { revision: "p1" },
+  "presence.changed": { subject: "console-1", kind: "device", online: true, focus: { workspace: "wolfpack", itemId: "a" } },
+  "pack.revision": { revision: 4, previous: 3 },
   "machine.online": { machineId: "m" },
-  "machine.offline": { machineId: "m" },
-  "wolf.state-changed": { wolf: "wolf-a", state: "idle" },
+  "machine.offline": { machineId: "m", lastSeenAt: "2026-12-01T09:59:00.000Z" },
+  "wolf.state-changed": { wolf: "wolf-a", machineId: "m", state: "offline" },
   "workspace.shape-changed": { workspace: "wolfpack" },
   "kb.committed": { domain: "wolfpack", commit: "abc" },
   "kb.curated": { domain: "wolfpack" },
@@ -52,6 +52,21 @@ describe("v1 event envelope", () => {
     expect(V1EventSchema.safeParse({ ...ev("work.created"), type: "work.bound" }).success).toBe(false);
     expect(V1EventSchema.safeParse({ ...ev("work.created"), extra: 1 }).success).toBe(false);
     expect(V1EventSchema.safeParse({ ...ev("work.created"), data: { itemId: "a", revision: "r", x: 1 } }).success).toBe(false);
+  });
+});
+
+describe("pack, machine, presence and wolf payloads", () => {
+  const ok = (type: string, data: unknown) => V1EventSchema.safeParse({ ...ev(type), data }).success;
+  it("accepts the nullable forms and rejects loose shapes", () => {
+    expect(ok("pack.revision", { revision: 1, previous: null })).toBe(true);
+    expect(ok("pack.revision", { revision: "p1" })).toBe(false);
+    expect(ok("machine.offline", { machineId: "m", lastSeenAt: null })).toBe(true);
+    expect(ok("machine.offline", { machineId: "m" })).toBe(false);
+    expect(ok("wolf.state-changed", { wolf: "w", machineId: null, state: "unknown" })).toBe(true);
+    expect(ok("wolf.state-changed", { wolf: "w", machineId: "m", state: "idle" })).toBe(false);
+    expect(ok("presence.changed", { subject: "m", kind: "machine", online: false, focus: null })).toBe(true);
+    expect(ok("presence.changed", { subject: "m", kind: "console", online: false, focus: null })).toBe(false);
+    expect(ok("presence.changed", { subject: "m", kind: "wolf", online: true, focus: { workspace: "w" } })).toBe(false);
   });
 });
 

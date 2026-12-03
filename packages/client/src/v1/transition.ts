@@ -221,6 +221,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PATCH /v1/pack": "direct",
   "GET /v1/presence": "direct",
   "PUT /v1/presence/consoles/:id": "direct",
+  // graph (F17b): the hub serves it natively
+  "GET /v1/graph": "direct",
   // kb
   "GET /v1/kb/entries/:id": "direct",
   "GET /v1/kb/graph": same("GET", "/v1/kb/graph", { query: true }),

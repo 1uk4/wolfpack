@@ -642,6 +642,17 @@ describe("hub work proxy", () => {
       expect(await r.bodyOf()).toBe(before);
     });
 
+    it("keeps a cancelled item's Record open until it is archived (F7-10)", async () => {
+      const r = await recRig();
+      expect((await r.owner("PATCH", `/${r.id}`, { stage: "cancelled" })).status).toBe(200);
+      const open = await r.owner("PATCH", `/${r.id}`, { ops: [{ op: "recordAppend", lines: [line("after cancel", ["c1"])] }] });
+      expect(open.status).toBe(200);
+      expect(await r.bodyOf()).toContain("after cancel");
+      await r.owner("PATCH", `/${r.id}`, { stage: "archived" });
+      const closed = await r.owner("PATCH", `/${r.id}`, { ops: [{ op: "recordAppend", lines: [line("after archive", ["c2"])] }] });
+      expect(closed.status).toBe(409);
+    });
+
     it("refuses an owner batch recordAppend on an archived item, the body unchanged", async () => {
       const r = await recRig();
       await r.owner("PATCH", `/${r.id}`, { stage: "archived" });

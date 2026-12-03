@@ -32,4 +32,6 @@ F7-1 this page. F7-2 one `/v1/work` with revision, ETag and an atomic batch. F7-
 
 F12 follow-up: the local work copy can now subscribe to `work.*` and `request.*` (`Last-Event-ID` resume, `resync`) instead of polling the Work API reads; the per-item etag stays `<epoch>.<revision>` and `work.created` / `work.updated` carry the revision. workerd's poller is unchanged.
 
+**F7-10 (roll-up, cancelled, Inbox).** Roll-up and auto-ship read phases through the F1a helper (`shipDecision`, `isDone`, `isComplete`); no hand-rolled done-set is left in code (sites listed in decision 0069). A cancelled item's Record stays open until it is archived. The Inbox is the view `isInbox` (null parent, not a container, not archived, any kind or stage).
+
 (Later tasks fill in below.)

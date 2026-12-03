@@ -6,6 +6,7 @@ import {
   isBindableKind,
   placementError,
   readyToGraduate,
+  isInbox,
   shipDecision,
   startPlan,
   transitionError,
@@ -40,6 +41,18 @@ const NESTED: WorkspaceShape = {
 
 const item = (id: string, kind: string, stage: string, over: Partial<RuleItem> = {}): RuleItem => ({
   id, kind, stage, partOf: null, ...over,
+});
+
+describe("isInbox (F7-10)", () => {
+  it("is every parentless item that is not a container, whatever its kind or stage, and nothing under a parent", () => {
+    expect(isInbox(item("a", "task", "plan"))).toBe(true);
+    expect(isInbox(item("b", "idea", "idea"))).toBe(true);
+    expect(isInbox(item("c", "idea", "cancelled"))).toBe(true); // a cancelled idea stays in the Inbox until it is archived
+    expect(isInbox(item("d", "feature", "shipped"))).toBe(true);
+    expect(isInbox(item("e", "task", "plan", { partOf: "f" }))).toBe(false);
+    expect(isInbox(item("g", "initiative", "plan", { container: true }))).toBe(false);
+    expect(isInbox(item("h", "task", "plan", { archived: true }))).toBe(false); // archived items are hidden from boards
+  });
 });
 
 describe("transitionError", () => {

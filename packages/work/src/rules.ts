@@ -190,6 +190,14 @@ export function dependencyError(shape: WorkspaceShape, item: RuleItem, target: R
   return null;
 }
 
+/**
+ * The Inbox (signed, F7-10): the items with a null parent that are not containers, in any kind and any stage (a note's `idea` and
+ * `cancelled` included). Archived items are hidden from boards, so they are not listed. Not a stored item: it is a view.
+ */
+export function isInbox(item: Pick<RuleItem, "partOf" | "container" | "archived">): boolean {
+  return !item.partOf && !item.container && item.archived !== true;
+}
+
 // ── roll-up and graduation (F6-9) ───────────────────────────────────────────
 
 /**

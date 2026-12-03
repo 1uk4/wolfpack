@@ -79,10 +79,16 @@ function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem |
         : (typeof fields.durationMinutes === "string" && fields.durationMinutes !== ""
             ? Number(fields.durationMinutes)
             : null),
+    schedule: fields.scheduledFor ? { at: String(fields.scheduledFor), minutes: scheduleMinutes(fields.durationMinutes) } : null,
     created: fields.created as WorkItem["created"],
     updated: fields.updated as WorkItem["updated"],
   };
   return { item, body: stripGeneratedLog(body).trim(), filePath };
+}
+
+function scheduleMinutes(v: unknown): number | null {
+  if (typeof v === "number") return v;
+  return typeof v === "string" && v !== "" ? Number(v) : null;
 }
 
 function asStringArray(v: unknown): string[] {

@@ -83,6 +83,12 @@ export type WolfId = z.infer<typeof WolfId>;
 // 2 · THE WORKITEM  — projected (materialized) structured state
 // ════════════════════════════════════════════════════════════════════════════
 
+/** A stored schedule instant: ISO 8601 with a zone offset (new), or the legacy local "YYYY-MM-DD HH:MM" with no zone (still read until F18). */
+export const ScheduledForSchema = z.union([
+  z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/),
+  z.string().datetime({ offset: true }),
+]);
+
 export const WorkItem = z.object({
   id: WorkId,
   nodeType: z.literal("work"),
@@ -116,10 +122,12 @@ export const WorkItem = z.object({
   /** When this task is scheduled to run. ISO-ish "YYYY-MM-DD HH:MM" in local
    *  time (no TZ). Null = unscheduled. Pair with `durationMinutes` to define a
    *  calendar block; without duration the task is a timeline dot. */
-  scheduledFor: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/).nullable().default(null),
+  scheduledFor: ScheduledForSchema.nullable().default(null),
   /** Length of the block in minutes. Null when unscheduled; defaults to 60
    *  when `scheduledFor` is set without an explicit duration (enforced in ops). */
   durationMinutes: z.number().int().positive().nullable().default(null),
+  /** The same slot as `{at, minutes}` (derived from scheduledFor/durationMinutes; additive, read-only). */
+  schedule: z.object({ at: z.string(), minutes: z.number().int().positive().nullable() }).nullable().optional(),
   created: IsoDate,
   updated: IsoDate,
   /** Date of the last transition into `shipped` (a later move away does not clear it); absent until the item ships. */
@@ -198,7 +206,7 @@ export const WorkEvent = z.discriminatedUnion("type", [
     id: WorkId,
     at: z.string(),
     ...ATTR,
-    scheduledFor: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/).nullable(),
+    scheduledFor: ScheduledForSchema.nullable(),
     durationMinutes: z.number().int().positive().nullable(),
   }),
   /** Mark or unmark an initiative as standing (never completes). */
@@ -313,6 +321,7 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
       case "work.scheduled":
         next.scheduledFor = e.scheduledFor;
         next.durationMinutes = e.durationMinutes;
+        next.schedule = e.scheduledFor === null ? null : { at: e.scheduledFor, minutes: e.durationMinutes };
         break;
       case "work.standing":
         next.standing = e.standing;

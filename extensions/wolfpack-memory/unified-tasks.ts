@@ -21,6 +21,7 @@ import {
   type ToolResult,
 } from "@wolfpack/harness/extension";
 import { confirmCard, pagedCard } from "@wolfpack/harness/engine";
+import { scheduledForToAt } from "./schedule-at.js";
 import { SHIP_UI_CHECKLIST, touchesConsole } from "./ship-checklist.js";
 import type { Card } from "@wolfpack/protocol";
 import { drainWorkObservations, memoryActionsFor } from "@wolfpack/harness/memory";
@@ -1716,15 +1717,15 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               isError: true,
             };
           }
-          if (sched && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(sched)) {
-            return {
-              content: [{ type: "text", text: `scheduledFor must be 'YYYY-MM-DD HH:MM', got '${sched}'.` }],
-              isError: true,
-            };
+          let at: string | null = null;
+          if (sched) {
+            const conv = scheduledForToAt(sched);
+            if ("error" in conv) return { content: [{ type: "text", text: conv.error }], isError: true };
+            at = conv.at;
           }
 
           try {
-            const item = await client.schedule(targetId, sched, args.durationMinutes ?? null);
+            const item = await client.schedule(targetId, at === null ? null : { at, minutes: args.durationMinutes ?? 60 });
             if (unscheduling) {
               return { content: [{ type: "text", text: `${targetId} unscheduled.` }] };
             }

@@ -212,7 +212,7 @@ function collapseDuplicates(lines: Line[], exempt: Set<string>): { kept: Line[];
 }
 
 /** The folded fields that must be identical with and without the collapse (only log lengths may shrink). */
-const FOLD_FIELDS = ["stage", "title", "assignee", "partOf", "graduated", "kind", "domain", "area", "successCriteria", "summary", "standing", "scheduledFor", "durationMinutes", "dependsOn", "blocks"] as const;
+const FOLD_FIELDS = ["stage", "title", "assignee", "partOf", "graduated", "kind", "domain", "area", "successCriteria", "summary", "standing", "scheduledFor", "durationMinutes", "schedule", "dependsOn", "blocks"] as const;
 function foldDifferences(a: Line[], b: Line[]): string[] {
   const fa = foldWork(a.map((l) => l.event));
   const fb = foldWork(b.map((l) => l.event));

@@ -547,15 +547,12 @@ export class WorkClient {
     return res.item;
   }
 
-  /** Pin a task to a calendar slot. Pass scheduledFor=null to unschedule. */
+  /** Pin a task to a calendar slot. Pass null to unschedule; schedule.at is ISO 8601 with a zone offset. */
   async schedule(
     id: string,
-    scheduledFor: string | null,
-    durationMinutes?: number | null,
+    schedule: { at: string; minutes?: number | null } | null,
   ): Promise<WorkItem> {
-    const res = await this.request<{ item: WorkItem }>("PATCH", `/${id}`, {
-      schedule: { scheduledFor, durationMinutes },
-    });
+    const res = await this.request<{ item: WorkItem }>("PATCH", `/${id}`, { schedule });
     return res.item;
   }
 

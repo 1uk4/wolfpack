@@ -43,13 +43,17 @@ const ok = () => ({ ok: true });
  * Put the pack's per-wolf budget into a memory settings view. wolfd answers `budget.value: null` (it has no pack.yaml);
  * the pack entry comes from GET /v1/wolves/:name. Mode `none` (the pack default) reads as null: no budget set. A pack
  * read that fails (an older hub, a wolf not in the pack) leaves the view as wolfd sent it: the budget is read-only context.
+ * The caller's own abort and the client's timeout are not such failures: they are thrown.
  */
 async function withPackBudget(view: unknown, exec: Exec, a: LegacyArgs): Promise<unknown> {
   let budget: Record<string, unknown> | null = null;
   try {
     const b = rec(rec(rec(await exec({ method: "GET", path: fill("/v1/wolves/:name", a.path) })).wolf).budget);
     if (Object.keys(b).length > 0 && b.mode !== "none") budget = b;
-  } catch { return view; }
+  } catch (e) {
+    if ((e instanceof Error && e.name === "AbortError") || (e instanceof V1ClientError && e.code === "timeout")) throw e;
+    return view;
+  }
   return { ...rec(view), budget: { value: budget, source: "pack" } };
 }
 const unavailable = (owner: string, why?: string): Outcome => ({ unavailable: owner, ...(why ? { why } : {}) });

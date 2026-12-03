@@ -321,6 +321,37 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(sent.filter((x) => x.method === "PATCH").at(-1)!.headers["If-Match"]).toBe("abc");
   });
 
+  it("memory settings: a caller abort or timeout during the pack budget read is thrown, an ordinary failure of it is not", async () => {
+    const live = { tokens: null, costUsd: null, costState: "ok" };
+    const st = (value: unknown) => ({ value, default: value, source: "default", live });
+    const view = {
+      etag: "abc",
+      observe: st(true),
+      consolidate: { trigger: st("hybrid"), threshold: st(20000), interval: st("4h"), poolTarget: st(10000), maxTopics: st(40), send: st("changed+index") },
+      record: { mode: st("append") }, promote: { auto: st(false), dailyPass: true }, extract: { onThreadEnd: st(false) }, budget: { value: null, source: "pack" },
+    };
+    // The settings call answers; the pack read behaves as `pack` says.
+    const clientWith = (pack: () => Promise<Response>, requestTimeoutMs?: number) =>
+      createV1Client({
+        baseUrl: "http://hub/", token: "tok", ...(requestTimeoutMs ? { requestTimeoutMs } : {}),
+        fetch: ((input: unknown, init?: RequestInit) => {
+          if (String(input).endsWith("/memory/settings")) return Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => view } as unknown as Response);
+          return Promise.race([pack(), new Promise<Response>((_, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))))]);
+        }) as unknown as typeof fetch,
+      });
+    const path = { name: "ranger" };
+
+    const aborted = clientWith(async () => { throw new DOMException("aborted", "AbortError"); });
+    await expect(aborted.memory.settings({ path })).rejects.toMatchObject({ name: "AbortError" });
+
+    // never answers; like a real fetch it rejects when the client's own timeout aborts its signal
+    const slow = clientWith(() => new Promise<Response>(() => undefined), 20);
+    await expect(slow.memory.settings({ path })).rejects.toMatchObject({ code: "timeout" });
+
+    const gone = clientWith(async () => ({ ok: false, status: 404, headers: { get: () => null }, json: async () => ({ code: "not_found", message: "no wolf" }) }) as unknown as Response);
+    expect((await gone.memory.settings({ path })).budget).toEqual({ value: null, source: "pack" });
+  });
+
   it("kb.match turns one text into a candidate and answers the best matches as {id, score}", async () => {
     const legacy = { method: "text", results: [{ title: "t", label: "update", matches: [{ domain: "d", id: "e1", title: "T", score: 0.9, bodySimilarity: 0.5 }] }] };
     const s = stub(200, legacy);

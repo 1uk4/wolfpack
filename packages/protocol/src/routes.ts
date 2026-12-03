@@ -521,7 +521,7 @@ export const ROUTES = {
    * (fallback, with `fallback` giving the reason; also "text" when the KB scope is empty). Operator/console/browser identities see every domain; worker tokens only see/match domains their host's wolves subscribe to. The candidate limit (1..50) is this schema's. 400 `invalid_request`; 403 for an unsubscribed `domain`.
    */
   /**
-   * Search the hub KB: `{query, workspace?, limit?, includeRetired?}` (limit 1..50, default 5; `includeRetired` is accepted and a no-op until F8-9) answers `{hits:[{id, workspace, title, summary, score}], source:"hub"}`
+   * Search the hub KB: `{query, workspace?, limit?, includeRetired?}` (limit 1..50, default 5; `includeRetired` adds retired entries, whose hits carry `status: "retired"`) answers `{hits:[{id, workspace, title, summary, score}], source:"hub"}`
    * ranked by embedding similarity (Ollama or ONNX per hub config; lexical when no embedder answers). Same reach as kb/match: operator/console/browser see every workspace, a worker only the ones its host subscribes to; 403 for an unsubscribed `workspace`, 401 without a token, 400 `invalid_request`.
    */
   hubKbSearch: { scope: "hub", method: "POST", path: "/v1/kb/search", body: KbSearchBodySchema, response: { kind: "json", schema: KbSearchResponseSchema }, status: [200], error: err },
@@ -636,12 +636,13 @@ export const ROUTES = {
   hubSettings: { scope: "hub", method: "GET", path: "/v1/settings", response: { kind: "json", schema: HubSettingsSchema }, status: [200], error: err },
   /** KB settings with live values and their defaults (design 09 §6). Console/browser tokens. */
   hubKbSettings: { scope: "hub", method: "GET", path: "/v1/kb/settings", response: { kind: "json", schema: KbSettingsViewSchema }, status: [200], error: err },
-  /** Change KB settings (a partial). Owner device only (403 otherwise); 400 `invalid_request` when the result breaks low < nearMiss < high. */
+  /** Retire KB entries (owner management batch: preview, then confirm with the hashes). Owner device only (403 otherwise). */
   hubKbRetire: { scope: "hub", method: "POST", path: "/v1/kb/entries/retire", body: KbRetireRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
   hubKbMove: { scope: "hub", method: "POST", path: "/v1/kb/entries/move", body: KbMoveRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
   hubKbDelete: { scope: "hub", method: "POST", path: "/v1/kb/entries/delete", body: KbDeleteRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
   hubKbRestore: { scope: "hub", method: "POST", path: "/v1/kb/entries/restore", body: KbRestoreRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
   hubKbHistory: { scope: "hub", method: "GET", path: "/v1/kb/entries/:id/history", response: { kind: "json", schema: KbHistoryResponseSchema }, status: [200], error: err },
+  /** Change KB settings (a partial). Owner device only (403 otherwise); 400 `invalid_request` when the result breaks low < nearMiss < high. */
   hubKbSettingsPatch: { scope: "hub", method: "PATCH", path: "/v1/kb/settings", body: KbSettingsPatchSchema, response: { kind: "json", schema: KbSettingsViewSchema }, status: [200], error: err },
   /** The next curator sweep: what is queued, what the next tick takes (one item) and its expected cost. Read-only, no model call. */
   hubKbCurationPlan: { scope: "hub", method: "GET", path: "/v1/kb/curation/plan", response: { kind: "json", schema: KbCurationPlanSchema }, status: [200], error: err },

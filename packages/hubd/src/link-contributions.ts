@@ -45,7 +45,7 @@ export interface LinkContributionsOptions {
   domainsOf?: (wolf: string) => string[] | undefined;
   /** The contribute role check (contribute-role.ts): a reason when the wolf may not contribute to the domain. */
   roleRefusal?: (wolf: string, domain: string) => string | undefined;
-  /** knowledge.enabled: false = contributions are not taken (answered `internal`, which the worker keeps and retries, so topics stay on the machine). */
+  /** knowledge.enabled: false = contributions are not taken (acked `rejected` with `knowledge_off`; the worker holds the item without counting a try and retries, so topics stay on the machine). */
   knowledgeEnabled?: () => boolean;
   /** Send a frame to a host's live link; false when it has none. */
   send: (hostId: string, frame: LinkFrame) => boolean;

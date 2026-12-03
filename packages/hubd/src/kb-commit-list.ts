@@ -2,6 +2,7 @@
  * GET /v1/kb/commits: the commit list (work-wolfpack-oaAwox1, ADR 0009). A commit is one recorded batch of one workspace in the revision
  * log (kb-revisions `commits`). The ledger adds who and why: an owner management batch writes `entry_managed` lines whose `revision`
  * names a file the same batch created, so a commit that touched that path takes the line's actor, reason and action.
+ * The per-domain batch counter `c` is the first revision of the batch (the commit id is `<domain>:<c>`).
  * Order: newest first by (time, domain, first revision). The cursor is the last item's position in that order.
  */
 import { readLedger } from "@wolfpack/kb/librarian";

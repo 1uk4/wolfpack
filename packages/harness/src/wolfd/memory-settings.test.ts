@@ -24,7 +24,11 @@ async function boot(yaml: string) {
   const url = `${await s.listen()}/v1/wolves/w/memory/settings`;
   return { url, configFile };
 }
-const patch = (url: string, body: unknown) => fetch(url, { method: "PATCH", body: JSON.stringify(body) });
+/** PATCH with the etag the GET handed out (the writer requires it), or an explicit one (`null`: no header). */
+const patch = async (url: string, body: unknown, ifMatch?: string | null) => {
+  const etag = ifMatch === undefined ? (await fetch(url)).headers.get("etag")! : ifMatch;
+  return fetch(url, { method: "PATCH", body: JSON.stringify(body), ...(etag === null ? {} : { headers: { "If-Match": etag } }) });
+};
 
 describe("memory settings route", () => {
   it("reads an old wolf.yaml with today's numbers, source per setting, and the fixed rows", async () => {
@@ -59,5 +63,21 @@ describe("memory settings route", () => {
     expect(text).toContain("threshold: 900");
     const v = await (await fetch(url)).json();
     expect([v.observe.value, v.consolidate.threshold.value, v.record.mode.value, v.promote.auto.value]).toEqual([false, 900, "fold", true]);
+  });
+
+  it("refuses a patch with no If-Match or a stale one, writing nothing; the etag from GET writes", async () => {
+    const { url, configFile } = await boot("name: w\n");
+    const etag = (await fetch(url)).headers.get("etag")!;
+    expect(etag).toMatch(/^"[0-9a-f]{16}"$/);
+    const missing = await patch(url, { observe: false }, null);
+    expect(missing.status).toBe(400);
+    expect((await missing.json()).code).toBe("invalid_request");
+    const stale = await patch(url, { observe: false }, "\"0000000000000000\"");
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).code).toBe("conflict");
+    expect(readFileSync(configFile, "utf8")).toBe("name: w\n");
+    const ok = await patch(url, { observe: false }, etag);
+    expect(ok.status).toBe(200);
+    expect(readFileSync(configFile, "utf8")).toContain("observe: false");
   });
 });

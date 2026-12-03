@@ -85,8 +85,9 @@ export function memoryPatchToSet(raw: unknown): Record<string, unknown> {
 export async function patchMemorySettings(store: WolfSettingsStore, den: string | undefined, raw: unknown, ifMatch: string | undefined, ctx?: PlanContext): Promise<MemorySettingsUpdate> {
   const set = memoryPatchToSet(raw);
   try {
-    // The writer requires the etag it handed out; a caller with none writes against the file as it is now.
-    if (Object.keys(set).length > 0) store.write(set, ifMatch ?? store.rawDoc().etag);
+    // As PUT /settings: the etag from the GET (the wolf.yaml hash) is required; missing is invalid_request, stale is conflict.
+    if (ifMatch === undefined) throw new SettingsError("invalid_request", "If-Match is required: send the etag from the settings you loaded");
+    if (Object.keys(set).length > 0) store.write(set, ifMatch);
   } catch (e) {
     if (e instanceof SettingsError) throw new HttpError(e.code, e.message);
     throw e;

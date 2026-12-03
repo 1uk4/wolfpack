@@ -1440,7 +1440,10 @@ export class WolfServer {
         this.checkWolf(params.name);
         if (!this.opts.configFile) throw new HttpError("not_found", "this wolf has no wolf.yaml to configure");
         const store = (this.settingsStore ??= new WolfSettingsStore(this.opts.configFile, this.opts.env, this.opts.wolfHome));
-        if (m.name === "getMemorySettings") return this.json(res, 200, await readMemorySettingsView(store, this.opts.den, this.planContext()));
+        if (m.name === "getMemorySettings") {
+          res.setHeader("ETag", `"${store.rawDoc().etag}"`); // the etag PATCH needs as If-Match, the wolf.yaml hash PUT /settings uses
+          return this.json(res, 200, await readMemorySettingsView(store, this.opts.den, this.planContext()));
+        }
         const ifMatch = typeof req.headers["if-match"] === "string" ? req.headers["if-match"].replace(/^"|"$/g, "") : undefined;
         return this.json(res, 200, await patchMemorySettings(store, this.opts.den, await readJson(req), ifMatch, this.planContext()));
       }

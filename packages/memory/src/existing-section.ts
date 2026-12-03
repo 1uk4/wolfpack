@@ -103,7 +103,14 @@ function readFileState(den: string): ConsolidateFile | null {
  */
 export function readConsolidateState(den: string, scope: string): ConsolidateState | null {
   const st = readFileState(den)?.scopes[scope];
-  return st && typeof st.at === "string" && st.hashes && typeof st.hashes === "object" ? st : null;
+  if (!(st && typeof st.at === "string" && st.hashes && typeof st.hashes === "object")) return null;
+  // A hand-edited or damaged blind-drop field reads as absent; the marker itself stays good.
+  const { blindDrops, aimed, ...rest } = st;
+  return {
+    ...rest,
+    ...(typeof blindDrops === "number" && Number.isInteger(blindDrops) && blindDrops >= 0 ? { blindDrops } : {}),
+    ...(Array.isArray(aimed) && aimed.every((a) => typeof a === "string") ? { aimed } : {}),
+  };
 }
 
 /** Write one scope's marker, atomically, from the topic state after a successful run. Other scopes' markers stay. */

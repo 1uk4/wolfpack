@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { redact, redactCard, redactLines } from "../../../src/systems/graph/model/privacy.ts";
 import { DEFAULT_RENDER_SETTINGS, sanitizeRenderSettings } from "../../../src/systems/graph/model/render-settings.ts";
 import { formatFeed } from "../../../src/systems/graph/model/live/feed.ts";
+import { LiveOverlay } from "../../../src/systems/graph/views/canvas/live-overlay.ts";
 
 describe("private view redaction", () => {
 	it("redact returns nothing for a title when private (no dots), and keeps empty text empty", () => {
@@ -44,6 +45,18 @@ describe("private view redaction", () => {
 		const e = { id: "1", at: 1, verb: "kb-read", actor: { wolf: "alpha" }, target: { kind: "kb-entry", id: "kb-x", title: "Tax notes" } };
 		assert.equal(formatFeed([e] as never, { private: true })[0]!.text.includes("Tax notes"), false);
 		assert.equal(formatFeed([e] as never, { private: false })[0]!.text.includes("Tax notes"), true);
+	});
+	it("overlay cards show a wolf's name but drop thread titles and the lines that would carry them", () => {
+		const o = new LiveOverlay(() => {});
+		o.setPrivate(true);
+		const item = { kind: "thread", key: "alpha/t1", wolf: "alpha", threadId: "t1", label: "Plan my divorce", x: 0, y: 0, r: 1, alpha: 1, needsYou: false, online: true, color: "#fff" };
+		const card = o.cardFor({ item, sx: 0, sy: 0 } as never);
+		assert.equal(card.title, "");
+		assert.ok(card.lines.includes("Wolf: alpha"));
+		const f = o.cardFor({ item: { ...item, kind: "feature", nodeLabel: "Secret item" }, sx: 0, sy: 0 } as never);
+		assert.equal(f.lines.some((l: string) => /Secret|Work item|•/.test(l)), false);
+		const wolf = o.cardFor({ item: { ...item, kind: "wolf", label: "alpha" }, sx: 0, sy: 0 } as never);
+		assert.equal(wolf.title, "alpha");
 	});
 });
 

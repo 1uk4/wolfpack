@@ -4,6 +4,7 @@ import type { ActivityEvent } from "@wolfpack/protocol";
 import { formatLiveSeconds, liveSecondsFromPosition, liveSecondsToPosition, sanitizeLiveSettings } from "../../../src/systems/graph/model/render-settings.ts";
 import { DEFAULT_LIVE_OPTIONS, emptyLiveState, reduceLive } from "../../../src/systems/graph/model/live/live-state.ts";
 import { EFFECTS } from "../../../src/systems/graph/model/live/live-effects.ts";
+import { liveSettingsOf } from "../../../src/systems/graph/views/canvas/live-overlay.ts";
 
 describe("live seconds slider scale", () => {
 	it("maps the ends and the 60 s knee, with 0-60 s taking most of the travel", () => {
@@ -43,11 +44,13 @@ describe("live settings sanitizer", () => {
 		assert.equal(sanitizeLiveSettings(undefined).motion, "follow");
 		assert.equal(sanitizeLiveSettings({ motion: "always" }).motion, "always");
 		assert.equal(sanitizeLiveSettings({ motion: "bogus" as never }).motion, "follow");
+		assert.equal(liveSettingsOf({ live: { motion: "always" } }).motion, "always");
 	});
 	it("memory defaults to on; only an explicit false turns it off", () => {
 		assert.equal(sanitizeLiveSettings(undefined).memory, true);
 		assert.equal(sanitizeLiveSettings({ memory: false }).memory, false);
 		assert.equal(sanitizeLiveSettings({ memory: "no" as never }).memory, true);
+		assert.equal(liveSettingsOf({ live: { memory: false } }).memory, false);
 	});
 	it("homeSpring and subPull default to 1 for old files and clamp to 0.1-5", () => {
 		const d = sanitizeLiveSettings(undefined);
@@ -55,6 +58,10 @@ describe("live settings sanitizer", () => {
 		const c = sanitizeLiveSettings({ homeSpring: 99, subPull: -2 });
 		assert.deepEqual([c.homeSpring, c.subPull], [5, 0.1]);
 		assert.equal(sanitizeLiveSettings({ subPull: "x" as never }).subPull, 1);
+	});
+	it("the overlay reads the same range", () => {
+		const l = liveSettingsOf({ live: { trailSec: 0, subagentFadeSec: 250, intensity: 4 } });
+		assert.deepEqual([l.trailSec, l.subagentFadeSec, l.intensity], [0, 250, 4]);
 	});
 });
 

@@ -47,7 +47,7 @@ import {
   type LastPromote,
   type PromoteResponse,
   type WolfEvent,
-  type ThreadSummary,
+  type AnyThreadSummary,
   type ThreadWorkspace,
   type ThreadColor,
   type WolfSummary,
@@ -216,7 +216,7 @@ export class WolfServer {
   /** Every thread this wolf serves, home first. */
   private readonly threads = new Map<string, ThreadRuntime>();
   private readonly homeId: string;
-  private readonly opening = new Map<string, Promise<{ summary: ThreadSummary; created: boolean }>>();
+  private readonly opening = new Map<string, Promise<{ summary: AnyThreadSummary; created: boolean }>>();
   private homeCreated = false;
   private readonly memoryBus?: MemoryEventBus;
   private unsubMemoryActivity: (() => void) | undefined;
@@ -427,7 +427,7 @@ export class WolfServer {
           this.opts.onError?.(new Error(`thread ${saved.id}: conversation ${saved.conversationId} is gone`));
           continue;
         }
-        const summary: ThreadSummary = { id: saved.id, wolf: this.name, kind: "feature", title: saved.title, boundWorkItem: saved.workItemId, ...(saved.openerThreadId ? { openerThreadId: saved.openerThreadId } : {}), settings: settingsOfSaved(saved), ...(saved.archived ? { archived: true } : {}) };
+        const summary: AnyThreadSummary = { id: saved.id, wolf: this.name, kind: "feature", title: saved.title, boundWorkItem: saved.workItemId, ...(saved.openerThreadId ? { openerThreadId: saved.openerThreadId } : {}), settings: settingsOfSaved(saved), ...(saved.archived ? { archived: true } : {}) };
         const t = this.makeThread(summary, conv);
         this.mirrorAutoShip(t);
         const reason = saved.closedReason ?? (await this.closedReasonOf(saved.workItemId, saved.id));
@@ -503,7 +503,7 @@ export class WolfServer {
     for (const s of [...this.wolfSubs]) s(full);
   }
 
-  private makeThread(summary: ThreadSummary, conv: EngineConversation): ThreadRuntime {
+  private makeThread(summary: AnyThreadSummary, conv: EngineConversation): ThreadRuntime {
     // The memory extension finds a thread's focus from its engine conversation through this map (ADR 0036, 0039).
     if (this.opts.den && !summary.id.includes("/sub-")) {
       try { createConvThreadMap({ file: convThreadsFile(this.opts.den) }).record(String(conv.id), summary.id); } catch (e) { this.opts.onError?.(e); }
@@ -763,7 +763,7 @@ export class WolfServer {
   }
 
   /** Open (or return) the feature thread for a work item: an ownerless conversation bound to the feature. */
-  private openFeatureThread(workItemId: string): Promise<{ summary: ThreadSummary; created: boolean }> {
+  private openFeatureThread(workItemId: string): Promise<{ summary: AnyThreadSummary; created: boolean }> {
     const pending = this.opening.get(workItemId);
     // A waiter did not create the thread: only the call that ran the opener may discard it, and only that call answers 201.
     if (pending) return pending.then((r) => ({ ...r, created: false }));
@@ -778,7 +778,7 @@ export class WolfServer {
       const den = this.opts.den;
       const onError = (e: unknown) => this.opts.onError?.(e);
       const conv = await host.create();
-      const summary: ThreadSummary = { id, wolf: this.name, kind: "feature", title: info.title, boundWorkItem: workItemId };
+      const summary: AnyThreadSummary = { id, wolf: this.name, kind: "feature", title: info.title, boundWorkItem: workItemId };
       // Registry first: a crash after this leaves a thread wolfd re-attaches, never a focus nobody owns.
       saveThread(den, { id, conversationId: conv.id, kind: "feature", workItemId, title: info.title }, onError);
       let t: ThreadRuntime | undefined;
@@ -807,7 +807,7 @@ export class WolfServer {
    * started (or the steer was accepted), not when it ends. A failure before the brief leaves nothing half-open: a thread this
    * call created is discarded, so a retry starts clean.
    */
-  private async handoff(open: { summary: ThreadSummary; created: boolean }, h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined }): Promise<ThreadSummary> {
+  private async handoff(open: { summary: AnyThreadSummary; created: boolean }, h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined }): Promise<AnyThreadSummary> {
     const id = open.summary.id;
     const t = this.checkThread(id);
     await this.assertOpen(t);
@@ -987,7 +987,7 @@ export class WolfServer {
     return at ? this.gitInfo.workspaceOf(at.dir, at.base) : undefined;
   }
 
-  private async withWorkspace<S extends ThreadSummary>(summary: S): Promise<S> {
+  private async withWorkspace<S extends AnyThreadSummary>(summary: S): Promise<S> {
     const t = this.threads.get(summary.id);
     const workspace = t ? await this.workspaceOf(t).catch(() => undefined) : undefined;
     return workspace ? ({ ...summary, workspace } as S) : summary;
@@ -1148,7 +1148,7 @@ export class WolfServer {
           // wolf's threads, so they come only with `?all=1`, and without the per-thread workspace lookup.
           const all = url.searchParams.get("all") === "1";
           const summaries = [...this.threads.values()].map((t) => t.threadSummary());
-          const settledChild = (s: ThreadSummary) => s.kind === "subagent" && (s.state === "done" || s.state === "failed" || s.state === "stopped");
+          const settledChild = (s: AnyThreadSummary) => s.kind === "subagent" && (s.state === "done" || s.state === "failed" || s.state === "stopped");
           const visible = url.searchParams.get("archived") === "1" ? summaries : summaries.filter((s) => !s.archived);
           const listed = all ? visible : visible.filter((s) => !settledChild(s));
           return this.json(res, 200, { threads: await Promise.all(listed.map((s) => (settledChild(s) ? s : this.withWorkspace(s)))) });
@@ -1348,10 +1348,10 @@ export class WolfServer {
         // `?all=1` returns every child with workspaces (the subagent modal's done list).
         const all = url.searchParams.get("all") === "1";
         const kids = this.subagents?.children(t.summary.id) ?? [];
-        const isSettled = (s: ThreadSummary) => s.state === "done" || s.state === "failed" || s.state === "stopped";
+        const isSettled = (s: AnyThreadSummary) => s.state === "done" || s.state === "failed" || s.state === "stopped";
         if (all) return this.json(res, 200, { threads: await Promise.all(kids.map((c) => this.withWorkspace(c))) });
         const cutoff = Date.now() - 24 * 3600_000;
-        const finished = (s: ThreadSummary) => (s.finishedAt ? Date.parse(s.finishedAt) : 0);
+        const finished = (s: AnyThreadSummary) => (s.finishedAt ? Date.parse(s.finishedAt) : 0);
         const recent = kids
           .filter((s) => isSettled(s) && finished(s) >= cutoff)
           .sort((a, b) => finished(b) - finished(a))

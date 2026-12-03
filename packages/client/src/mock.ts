@@ -19,6 +19,7 @@ import {
   type ThreadEvent,
   type ThreadMessage,
   type ThreadSummary,
+  type AnyThreadSummary,
   type UploadOptions,
   type WatchOptions,
   type WolfSummary,
@@ -81,7 +82,7 @@ export class MockConsoleClient implements ConsoleClient {
     return [{ ...FIXTURE_WOLF }];
   }
 
-  async listThreads(wolf: string): Promise<ThreadSummary[]> {
+  async listThreads(wolf: string): Promise<AnyThreadSummary[]> {
     if (wolf !== FIXTURE_WOLF.id) throw new NotFoundError(`wolf ${wolf}`);
     return [...this.threads.values()].map((t) => ({ ...t.summary, status: this.statusOf(t) }));
   }

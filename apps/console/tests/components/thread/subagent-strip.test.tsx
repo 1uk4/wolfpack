@@ -26,7 +26,7 @@ Object.assign(globalThis, {
 });
 
 const { MockConsoleClient, FIXTURE_THREAD } = await import("@wolfpack/client");
-type ThreadSummary = import("@wolfpack/client").ThreadSummary;
+type AnyThreadSummary = import("@wolfpack/client").AnyThreadSummary;
 const { createThreadApi } = await import("../../../src/server/thread/thread-api.ts");
 const { createActivityBridge } = await import("../../../src/server/thread/needs-you-api.ts");
 const { SubagentModalProvider } = await import("../../../components/thread/subagent-modal.tsx");
@@ -43,7 +43,7 @@ const NOW = Date.parse("2026-10-27T12:00:00.000Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const PARENT = FIXTURE_THREAD.id;
 
-const child = (n: number, over: Partial<ThreadSummary> = {}): ThreadSummary => ({
+const child = (n: number, over: Partial<AnyThreadSummary> = {}): AnyThreadSummary => ({
 	id: `howler/sub-${n}`,
 	wolf: "howler",
 	kind: "subagent",
@@ -60,7 +60,7 @@ const child = (n: number, over: Partial<ThreadSummary> = {}): ThreadSummary => (
 
 /** A fake wolf with subagents: lists them as threads and as the parent's children; records aborts. */
 class SubClient extends MockConsoleClient {
-	kids: ThreadSummary[] = [];
+	kids: AnyThreadSummary[] = [];
 	aborted: string[] = [];
 	/** listChildren answers this many ms late, with the list as it was when asked. */
 	childrenDelay = 0;
@@ -103,7 +103,7 @@ const eventsSource = () => ({
 	onOpen: (cb: () => void) => void (resync = cb),
 	onEvent: (name: string, cb: (d: string) => void) => void frames.set(name, cb),
 });
-const fire = (thread: ThreadSummary) => act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf: "howler", thread })));
+const fire = (thread: AnyThreadSummary) => act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf: "howler", thread })));
 
 function routeFetch(client: SubClient): typeof fetch {
 	const api = createThreadApi(() => client);
@@ -250,7 +250,7 @@ describe("the strip's done rows", () => {
 });
 
 describe("the sidebar", () => {
-	const wire = (c: ThreadSummary) => c;
+	const wire = (c: AnyThreadSummary) => c;
 	const rows = core.foldWolfThreads(null, [{ wolf: "howler", threads: [wire({ ...FIXTURE_THREAD, id: PARENT, title: "Home" }), child(1), child(2, { state: "done", finishedAt: ago(1000) }), child(3, { state: "failed", finishedAt: ago(1000) })] }]) as (ReturnType<typeof core.threadListItem>)[];
 
 	it("a closed (graduated) thread is marked archived", () => {
@@ -337,7 +337,7 @@ describe("the sidebar", () => {
 });
 
 describe("the compact subagent row", () => {
-	const html = (over: Partial<ThreadSummary>) => {
+	const html = (over: Partial<AnyThreadSummary>) => {
 		const r = core.foldWolfThreads(null, [{ wolf: "howler", threads: [child(1, over)] }])[0] as never;
 		return renderToStaticMarkup(<AppRouterContext.Provider value={{ push() {}, prefetch() {} } as never}><SessionRow chat={r} active={false} onOpen={() => {}} nested /></AppRouterContext.Provider>);
 	};

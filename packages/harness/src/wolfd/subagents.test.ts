@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ThreadSummary, WolfEvent } from "@wolfpack/protocol";
+import type { AnyThreadSummary, WolfEvent } from "@wolfpack/protocol";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./scripted-model.js";
 import { startTestWolf, type TestWolf } from "./test-wolf.js";
 
@@ -397,7 +397,7 @@ describe("questions", () => {
   });
 
   /** A parent that never answers, so the child stays `waiting` with its card pending. */
-  async function bootWaiting(): Promise<ThreadSummary> {
+  async function bootWaiting(): Promise<AnyThreadSummary> {
     const agents = scriptedAgents();
     const base = agents.step as unknown as (ctx: never) => Promise<ReturnType<typeof fauxAssistantMessage>>;
     const quiet: FauxResponseStep = async (ctx) => {
@@ -567,7 +567,7 @@ describe("a child that spawns", () => {
 });
 
 /** The conversation id behind a subagent thread (from the registry file). */
-async function conversationOf(w: TestWolf, child: ThreadSummary): Promise<string> {
+async function conversationOf(w: TestWolf, child: AnyThreadSummary): Promise<string> {
   const { readFileSync } = await import("node:fs");
   const reg = JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "subagents.json"), "utf8")) as { children: Array<{ id: string; conversationId: string }> };
   return reg.children.find((c) => c.id === child.id)!.conversationId;

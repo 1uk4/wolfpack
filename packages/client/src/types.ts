@@ -2,7 +2,7 @@
  * Wire types are owned by @wolfpack/protocol; re-exported here so SDK
  * consumers keep a single import site. SDK-level types stay local.
  */
-import type { Actor, SessionSizes, PutThreadFocusBody, ThreadFocus, ThreadPatch, ThreadContext, ThreadSettings, ThreadSettingsResponse, CreateThreadBody, LedgerEntry, CardAnswers, PendingCard, Attachment, AttachmentRef, ConsolidateResponse, ErrorCode, KbEntryDetail, KbGraph, MemoryEvent, MemoryStatus, MemoryObservations, MemoryTopics, KeepLocalResponse, MemoryTree, MemoryNodeObservations, WolfEvent, HubEvent, MemoryTopic, PromoteResponse, SubmitAck, ThreadDetail, ThreadEvent as ProtocolThreadEvent, ThreadSummary, WhenBusy, WolfSummary, WorkRecordResponse, WorkListResponse, WorkItemResponse, WorkspaceStatus, KbActivityResponse, GraduationJob, GraduationObservations, GraduationStatus, DeviceList, MintPairingCodeResponse, PromptView, HubSettings, WolfSettingsView, RevealResponse, RestartResponse, CommandKind, CommandResponse } from "@wolfpack/protocol";
+import type { Actor, AnyThreadSummary, SessionSizes, PutThreadFocusBody, ThreadFocus, ThreadPatch, ThreadContext, ThreadSettings, ThreadSettingsResponse, CreateThreadBody, LedgerEntry, CardAnswers, PendingCard, Attachment, AttachmentRef, ConsolidateResponse, ErrorCode, KbEntryDetail, KbGraph, MemoryEvent, MemoryStatus, MemoryObservations, MemoryTopics, KeepLocalResponse, MemoryTree, MemoryNodeObservations, WolfEvent, HubEvent, MemoryTopic, PromoteResponse, SubmitAck, ThreadDetail, ThreadEvent as ProtocolThreadEvent, ThreadSummary, SubagentSummary, WhenBusy, WolfSummary, WorkRecordResponse, WorkListResponse, WorkItemResponse, WorkspaceStatus, KbActivityResponse, GraduationJob, GraduationObservations, GraduationStatus, DeviceList, MintPairingCodeResponse, PromptView, HubSettings, WolfSettingsView, RevealResponse, RestartResponse, CommandKind, CommandResponse } from "@wolfpack/protocol";
 export type { Device, DeviceList, MintPairingCodeResponse } from "@wolfpack/protocol";
 
 export type {
@@ -19,6 +19,8 @@ export type {
   ThreadObject,
   ThreadToolCall,
   ThreadSummary,
+  SubagentSummary,
+  AnyThreadSummary,
   ThreadWorkspace,
   WhenBusy,
   WolfSummary,
@@ -113,7 +115,7 @@ export interface WatchOptions {
 export interface ConsoleClient {
   listWolves(): Promise<WolfSummary[]>;
   /** Parents and live subagents; `all` adds the settled (done/failed/stopped) subagent threads. */
-  listThreads(wolf: string, opts?: { all?: boolean; archived?: boolean }): Promise<ThreadSummary[]>;
+  listThreads(wolf: string, opts?: { all?: boolean; archived?: boolean }): Promise<AnyThreadSummary[]>;
   /** `limit` pages the transcript (newest page; with `before`, the page older than that cursor); omitted = all messages. */
   getThread(threadId: string, opts?: { limit?: number; before?: string }): Promise<ThreadDetail>;
   /** The subagent threads a thread spawned (any state), oldest first. Rejects NotFoundError for an unknown thread. Optional: the mock has no subagents. */

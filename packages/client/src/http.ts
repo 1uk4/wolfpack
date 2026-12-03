@@ -73,6 +73,8 @@ import {
   type ThreadDetail,
   type ThreadEvent,
   type ThreadSummary,
+  type SubagentSummary,
+  type AnyThreadSummary,
   type LedgerEntry,
   type WatchOptions,
   type WolfSummary,
@@ -140,9 +142,9 @@ export class HttpConsoleClient implements ConsoleClient {
     return (r as { wolves: WolfSummary[] }).wolves;
   }
 
-  async listThreads(wolf: string, opts: { all?: boolean; archived?: boolean } = {}): Promise<ThreadSummary[]> {
+  async listThreads(wolf: string, opts: { all?: boolean; archived?: boolean } = {}): Promise<AnyThreadSummary[]> {
     const r = await this.json("listThreads", {}, ROUTES.listThreads.response.schema, undefined, undefined, `?wolf=${encodeURIComponent(wolf)}${opts.all ? "&all=1" : ""}${opts.archived ? "&archived=1" : ""}`);
-    return (r as { threads: ThreadSummary[] }).threads;
+    return (r as { threads: AnyThreadSummary[] }).threads;
   }
 
   async createThread(wolf: string, body: CreateThreadBody): Promise<ThreadSummary> {
@@ -156,9 +158,9 @@ export class HttpConsoleClient implements ConsoleClient {
     return (await this.json("getThread", { id: threadId }, ROUTES.getThread.response.schema, undefined, threadId, q.toString() ? `?${q}` : "")) as ThreadDetail;
   }
 
-  async listChildren(threadId: string, opts: { all?: boolean } = {}): Promise<ThreadSummary[]> {
+  async listChildren(threadId: string, opts: { all?: boolean } = {}): Promise<SubagentSummary[]> {
     const r = await this.json("listChildren", { id: threadId }, ROUTES.listChildren.response.schema, undefined, threadId, opts.all ? "?all=1" : "");
-    return (r as { threads: ThreadSummary[] }).threads;
+    return (r as { threads: SubagentSummary[] }).threads;
   }
 
   async getLedger(threadId: string): Promise<LedgerEntry[]> {

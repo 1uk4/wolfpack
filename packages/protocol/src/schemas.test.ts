@@ -24,6 +24,8 @@ import {
   ThreadMessageSchema,
   ThreadObjectSchema,
   ThreadSummarySchema,
+  SubagentSummarySchema,
+  ListChildrenResponseSchema,
   ShowDecisionParamsSchema,
   ShowChecklistParamsSchema,
   checklistProgress,
@@ -94,13 +96,21 @@ describe("resources", () => {
     expect(WolfSummarySchema.parse(w)).toEqual(w);
     expect(WolfSummarySchema.safeParse({ ...w, status: "asleep" }).success).toBe(false);
   });
+  it("SubagentSummary carries the child-only fields and ThreadSummary no longer does", () => {
+    const t = "2026-10-27T12:00:00.000Z";
+    const child = { ...summary, id: "alpha/sub-1a2b3c4d", kind: "subagent", parentThreadId: "alpha/home", agent: "worker", state: "running", startedAt: t, runStartedAt: t, step: "bash", tokens: 12, taskId: "work-acme-x1" };
+    expect(SubagentSummarySchema.parse(child)).toEqual(child);
+    expect(ListChildrenResponseSchema.parse({ threads: [child] }).threads[0]).toMatchObject({ state: "running", tokens: 12 });
+    expect(SubagentSummarySchema.safeParse({ ...child, parentThreadId: undefined }).success).toBe(false);
+    expect(ThreadSummarySchema.parse(child)).not.toHaveProperty("state");
+  });
   it("ThreadSummary", () => {
     expect(ThreadSummarySchema.parse(summary)).toEqual(summary);
     expect(ThreadSummarySchema.parse({ ...summary, boundWorkItem: "work-x" }).boundWorkItem).toBe("work-x");
     // additive turn timers: optional, kept when present, absent from an older server
     expect(ThreadSummarySchema.parse(summary).turnStartedAt).toBeUndefined();
     const t = "2026-10-27T12:00:00.000Z";
-    expect(ThreadSummarySchema.parse({ ...summary, turnStartedAt: t, runStartedAt: t })).toMatchObject({ turnStartedAt: t, runStartedAt: t });
+    expect(ThreadSummarySchema.parse({ ...summary, turnStartedAt: t })).toMatchObject({ turnStartedAt: t });
     expect(ThreadSummarySchema.safeParse({ ...summary, kind: "group" }).success).toBe(false);
   });
   it("ThreadMessage", () => {
@@ -527,8 +537,8 @@ describe("subagent threads", () => {
       tokens: 10,
       taskId: "work-w-abc",
     };
-    expect(ThreadSummarySchema.parse(child)).toEqual(child);
-    expect(ThreadSummarySchema.safeParse({ ...child, state: "paused" }).success).toBe(false);
+    expect(SubagentSummarySchema.parse(child)).toEqual(child);
+    expect(SubagentSummarySchema.safeParse({ ...child, state: "paused" }).success).toBe(false);
   });
 
   it("ledger entries and the thread-updated wolf event parse", () => {

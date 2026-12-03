@@ -226,7 +226,7 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
   });
 
   it("threads.children and the card answer/skip routes answer the v1 shapes", async () => {
-    const t = { id: "t1", wolf: "ranger", kind: "home", title: "Home" };
+    const t = { id: "t1", wolf: "ranger", kind: "subagent", title: "scout", parentThreadId: "t0" };
     expect(await make(stub(200, { threads: [t] })).threads.children({ path: { id: "t0" } })).toEqual({ items: [t], next: null });
     const ack = { disposition: "queued", messageId: "m" };
     expect(await make(stub(200, ack)).threads.answerCard({ path: { id: "t1", callId: "c" }, body: { answers: {} } })).toEqual({ ok: true });

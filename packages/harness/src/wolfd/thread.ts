@@ -25,7 +25,7 @@ import {
   type ThreadEvent,
   type ThreadMessage,
   type ThreadStatus,
-  type ThreadSummary,
+  type AnyThreadSummary,
   type WolfEvent,
 } from "@wolfpack/protocol";
 import {
@@ -164,7 +164,7 @@ export class ThreadRuntime {
 
   constructor(
     /** Replaced by the owner of a subagent thread as the child's state, step and tokens change. */
-    public summary: ThreadSummary,
+    public summary: AnyThreadSummary,
     readonly conv: EngineConversation,
     private readonly host: ThreadHost,
   ) {
@@ -700,7 +700,7 @@ export class ThreadRuntime {
     return at ? { turnStartedAt: at } : {};
   }
 
-  threadSummary(): ThreadSummary {
+  threadSummary(): AnyThreadSummary {
     return { ...this.summary, status: this.status(), ...this.turnStartedField(), ...this.boundItemField(), ...(this.isChild ? {} : { settings: this.settings }) };
   }
 

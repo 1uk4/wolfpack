@@ -28,12 +28,16 @@ import {
   type ThreadEvent,
   type ThreadMessage,
   type ThreadSummary,
+  type SubagentSummary,
   type WolfSummary,
   GraduationConfirmBodySchema,
   DEFAULT_THREAD_SETTINGS,
   ThreadPatchSchema,
   CompactBodySchema,
 } from "../schemas.js";
+
+/** A stub thread: the shared summary, plus the child fields on a subagent. */
+type StubThreadSummary = ThreadSummary & Partial<SubagentSummary>;
 
 const STUB_TIER_MODELS = { main: "stub-main", smart: "stub-smart", fast: "stub-fast" };
 
@@ -44,7 +48,7 @@ export type ScriptStep =
 
 export interface StubFixture {
   wolves: WolfSummary[];
-  threads: ThreadSummary[];
+  threads: StubThreadSummary[];
   /** The scripted turn every submit plays. */
   script: ScriptStep[];
   /** Ledgers of subagent threads in `threads`, by thread id. */
@@ -86,7 +90,7 @@ type EventInput = Distribute<ThreadEvent>;
 type Sub = (ev: ThreadEvent) => void;
 
 interface ThreadState {
-  summary: ThreadSummary;
+  summary: StubThreadSummary;
   messages: ThreadMessage[];
   seq: number;
   /** PER-TURN replay buffer: cleared at turn-start, so it holds only the current (or most recent) turn. */
@@ -191,13 +195,13 @@ export class StubServer {
           const id = `${wolf.id}/feature-${body.data.workItemId}`;
           const have = this.threads.get(id);
           if (have) return this.json(res, 200, have.summary);
-          const summary: ThreadSummary = { id, wolf: wolf.id, kind: "feature", title: body.data.workItemId, boundWorkItem: body.data.workItemId };
+          const summary: StubThreadSummary = { id, wolf: wolf.id, kind: "feature", title: body.data.workItemId, boundWorkItem: body.data.workItemId };
           this.addThread(summary);
           return this.json(res, 201, summary);
         }
         const existing = [...this.threads.values()].find((t) => t.summary.wolf === wolf.id && t.summary.kind === "home");
         if (existing) return this.json(res, 200, existing.summary);
-        const summary: ThreadSummary = { id: `${wolf.id}/home`, wolf: wolf.id, kind: "home", title: "Home" };
+        const summary: StubThreadSummary = { id: `${wolf.id}/home`, wolf: wolf.id, kind: "home", title: "Home" };
         this.addThread(summary);
         return this.json(res, 201, summary);
       }
@@ -442,7 +446,7 @@ export class StubServer {
     return t;
   }
 
-  private addThread(summary: ThreadSummary): void {
+  private addThread(summary: StubThreadSummary): void {
     this.threads.set(summary.id, { summary, messages: [], seq: 0, buffer: [], running: null, followUps: [], subs: new Set() });
   }
 

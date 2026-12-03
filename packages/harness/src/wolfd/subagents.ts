@@ -36,7 +36,7 @@ import { discoverAgents, formatRosterLines, loadAgent, parseCommaList, type Agen
 import { TIERS, isTier } from "@wolfpack/engine";
 import { readFocus } from "@wolfpack/memory";
 import { WriterGuard, abandonChild, dependenciesLine, installDependencies, wantsInstall, gitOk, mergeChild, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, repoOf, resolveWorkspacesRoot, workspaceConflict, featureBranch, type InstallResult, type RepoInfo, type Workspace } from "@wolfpack/workspaces";
-import type { Card, LedgerEntry, LedgerKind, LedgerParty, SubagentState, SubmitAck, ThreadEvent, ThreadSummary } from "@wolfpack/protocol";
+import type { Card, LedgerEntry, LedgerKind, LedgerParty, SubagentState, SubmitAck, ThreadEvent, AnyThreadSummary } from "@wolfpack/protocol";
 import { runDir } from "@wolfpack/protocol/runtime-home";
 import type { ConfigureOptions, EngineConversation, ThinkingLevel, WhenBusy } from "../engine/index.js";
 import { fenceRoot, fenceViolation, markSubagentConversation, offLimitsRegex, unfenceRoot, unmarkSubagentConversation } from "../engine/fence.js";
@@ -109,7 +109,7 @@ export interface SubagentPort {
   knownThread(id: string): boolean;
   threadOfConversation(conversationId: string): ThreadRuntime | undefined;
   /** Register a thread for an existing or new child conversation and attach it. */
-  attachChild(summary: ThreadSummary, conv: EngineConversation): Promise<ThreadRuntime>;
+  attachChild(summary: AnyThreadSummary, conv: EngineConversation): Promise<ThreadRuntime>;
   /** Unregister (and close) a child's thread. */
   detachChild(id: string): Promise<void>;
   emitWolf(draft: WolfEventDraft): void;
@@ -301,7 +301,7 @@ export class SubagentManager {
 
   // ------------------------------------------------------------ views
 
-  children(parentThreadId: string): ThreadSummary[] {
+  children(parentThreadId: string): AnyThreadSummary[] {
     return this.records.filter((r) => r.parentThreadId === parentThreadId).map((r) => this.port.thread(r.id)?.threadSummary() ?? this.summaryOf(r));
   }
 
@@ -327,7 +327,7 @@ export class SubagentManager {
     return this.records.some((r) => r.id === threadId);
   }
 
-  summaryOf(r: ChildRecord): ThreadSummary {
+  summaryOf(r: ChildRecord): AnyThreadSummary {
     return {
       id: r.id,
       wolf: this.port.name,

@@ -496,26 +496,8 @@ export const ThreadSummarySchema = z.object({
   closedReason: z.string().optional(),
   /** Additive: absent on servers that predate cards (treat as idle/busy from `ThreadDetail.busy`). */
   status: ThreadStatusSchema.optional(),
-  /** Additive: the thread that spawned this one (subagent threads only). */
-  parentThreadId: z.string().optional(),
-  /** Additive, subagent threads only from here on. The agent profile it runs. */
-  agent: z.string().optional(),
-  state: SubagentStateSchema.optional(),
-  /** 1-based place in the queue while `state` is `queued`. */
-  queuePosition: z.number().int().positive().optional(),
-  startedAt: z.iso.datetime({ offset: true }).optional(),
-  /** Additive, subagent threads: when the current run began (reset on every resume; equals `startedAt` until then). Optional: older servers do not send it. */
-  runStartedAt: z.iso.datetime({ offset: true }).optional(),
   /** Additive: when the turn now running began; present only while a turn runs (steers do not reset it). */
   turnStartedAt: z.iso.datetime({ offset: true }).optional(),
-  /** Set once the child is done, failed or stopped; cleared when it is resumed. */
-  finishedAt: z.iso.datetime({ offset: true }).optional(),
-  /** What it is doing now (the tool it last started), for the status strip. */
-  step: z.string().optional(),
-  /** Tokens used so far (input + output, all turns). */
-  tokens: z.number().int().nonnegative().optional(),
-  /** The work item (task) this child serves: named in its brief, else the one its parent is bound to. */
-  taskId: z.string().optional(),
   /** Additive (header git tree): the thread's git workspace. Absent for a non-git thread, or an older server. */
   workspace: ThreadWorkspaceSchema.optional(),
   // --- feature progress: bound item (additive) ---
@@ -530,6 +512,36 @@ export const ThreadSummarySchema = z.object({
   settings: ThreadSettingsSchema.optional(),
 });
 export type ThreadSummary = z.infer<typeof ThreadSummarySchema>;
+
+/**
+ * A subagent is a child thread with its own summary type (ADR 0038): the shared summary plus what only a child has
+ * (parent, agent profile, run state, queue place, timers, step, tokens, task). `GET /v1/threads/:id/children` and the
+ * subagent events carry it; a home or feature summary never does. `parentThreadId` is required.
+ */
+export const SubagentSummarySchema = ThreadSummarySchema.extend({
+  /** The thread that spawned this one. */
+  parentThreadId: z.string(),
+  /** The agent profile it runs. */
+  agent: z.string().optional(),
+  state: SubagentStateSchema.optional(),
+  /** 1-based place in the queue while `state` is `queued`. */
+  queuePosition: z.number().int().positive().optional(),
+  startedAt: z.iso.datetime({ offset: true }).optional(),
+  /** When the current run began (reset on every resume; equals `startedAt` until then). Optional: older servers do not send it. */
+  runStartedAt: z.iso.datetime({ offset: true }).optional(),
+  /** Set once the child is done, failed or stopped; cleared when it is resumed. */
+  finishedAt: z.iso.datetime({ offset: true }).optional(),
+  /** What it is doing now (the tool it last started), for the status strip. */
+  step: z.string().optional(),
+  /** Tokens used so far (input + output, all turns). */
+  tokens: z.number().int().nonnegative().optional(),
+  /** The work item (task) this child serves: named in its brief, else the one its parent is bound to. */
+  taskId: z.string().optional(),
+});
+export type SubagentSummary = z.infer<typeof SubagentSummarySchema>;
+/** A summary that may be a subagent's: the shared fields plus the child-only ones, all optional. For code that holds either kind (the runtime thread table, the console thread header). */
+export const AnyThreadSummarySchema = SubagentSummarySchema.partial({ parentThreadId: true });
+export type AnyThreadSummary = z.infer<typeof AnyThreadSummarySchema>;
 
 const IsoSchema = z.iso.datetime({ offset: true });
 
@@ -764,7 +776,8 @@ export const ThreadMessageSchema = z.object({
 });
 export type ThreadMessage = z.infer<typeof ThreadMessageSchema>;
 
-export const ThreadDetailSchema = ThreadSummarySchema.extend({
+/** A thread detail carries every summary field, subagent ones included (a subagent thread is read through the same route; `parentThreadId` is absent on home and feature threads). */
+export const ThreadDetailSchema = AnyThreadSummarySchema.extend({
   messages: z.array(ThreadMessageSchema),
   /** True while a turn is streaming. */
   busy: z.boolean(),
@@ -975,7 +988,7 @@ export const WolfCardSettledEventSchema = wolfBase.extend({ type: z.literal("car
 /** The server cannot replay from the client's cursor: refetch threads and cards. */
 export const WolfResyncEventSchema = wolfBase.extend({ type: z.literal("resync") });
 /** A thread appeared or its summary changed (a subagent was spawned, or its state, step or tokens changed). Fold by `thread.id`. */
-export const WolfThreadUpdatedEventSchema = wolfBase.extend({ type: z.literal("thread-updated"), thread: ThreadSummarySchema });
+export const WolfThreadUpdatedEventSchema = wolfBase.extend({ type: z.literal("thread-updated"), thread: AnyThreadSummarySchema });
 
 /** A thread's focus as `thread.focus-changed` carries it (same shape as presence focus; `itemId` is null for a workspace-only focus, `since` is ms epoch). */
 export const ThreadFocusPayloadSchema = z.object({ workspace: z.string().min(1).max(64), itemId: z.string().min(1).max(64).nullable().optional(), since: z.number().int().nonnegative() });

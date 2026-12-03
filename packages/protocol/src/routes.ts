@@ -46,6 +46,8 @@ import {
   ThreadSettingsResponseSchema,
   ThreadEventSchema,
   ThreadSummarySchema,
+  SubagentSummarySchema,
+  AnyThreadSummarySchema,
   WolfSummarySchema,
   WorkspaceStatusSchema,
   WorkRecordResponseSchema,
@@ -139,8 +141,8 @@ export const KbMatchResponseSchema = z.object({
 });
 
 export const ListWolvesResponseSchema = z.object({ wolves: z.array(WolfSummarySchema), items: z.array(z.unknown()).optional(), next: z.string().nullable().optional() });
-export const ListThreadsResponseSchema = z.object({ threads: z.array(ThreadSummarySchema) });
-export const ListChildrenResponseSchema = z.object({ threads: z.array(ThreadSummarySchema) });
+export const ListThreadsResponseSchema = z.object({ threads: z.array(AnyThreadSummarySchema) });
+export const ListChildrenResponseSchema = z.object({ threads: z.array(SubagentSummarySchema) });
 export const LedgerResponseSchema = z.object({ entries: z.array(LedgerEntrySchema) });
 export const AbortResponseSchema = z.object({ ok: z.literal(true) });
 

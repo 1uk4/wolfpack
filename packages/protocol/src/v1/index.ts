@@ -10,3 +10,4 @@ export * from "./revision.js";
 export * from "./outbox.js";
 export * from "./token-claims.js";
 export * from "./usage.js";
+export * from "./workspace.js";

@@ -93,6 +93,11 @@ describe("v1 request core", () => {
     expect(err).toMatchObject({ code: "not_found", requestId: "r-1" });
   });
 
+  it("shim (b): a legacy 409 not_configured stays not_configured, not conflict", async () => {
+    const s = stub(409, { code: "not_configured", message: "no key", retryable: false });
+    await expect(make(s).stt.token()).rejects.toMatchObject({ code: "not_configured", status: 409 });
+  });
+
   it("shim (c): a v1 route with a direct legacy equivalent is sent to the legacy path and shape", async () => {
     const get = stub(500, {});
     await make(get).wolves.restart({ path: { name: "ranger" } }).catch(() => undefined);

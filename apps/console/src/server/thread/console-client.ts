@@ -216,10 +216,10 @@ function relayClient(hub: { baseUrl: string; token?: string }, requestToken?: Re
 }
 
 /** What the direct path can serve, by the argument that names the wolf: none (listWolves), the wolf name, or a `<wolf>/<rest>` thread id. */
-// Not here on purpose (direct-path.ts WHAT): putPrompt, resetPrompt, putWolfSettings, revealWolfSetting and putThreadSettings stay behind
+// Not here on purpose (direct-path.ts WHAT): putPrompt, resetPrompt, putWolfSettings, revealWolfSetting and patchThread with settings (tier, autoShip, color) stay behind (a close or reopen goes direct)
 // the hub's live device check. restartWolf stays: restarting a local wolf is recovery, the point of the fallback.
 const DIRECT_BY_WOLF = new Set(["listThreads", "createThread", "listPrompts", "getWolfSettings", "restartWolf", "listCards", "watchMemory", "watchActivity", "consolidateMemory", "getMemoryStatus", "getMemoryObservations", "getMemoryTree", "getMemoryNodeObservations", "getMemoryTopic", "getFrameFile", "getKbEntry", "getKbGraph"]);
-const DIRECT_BY_THREAD = new Set(["getThread", "listChildren", "getLedger", "getWorkspaceStatus", "submit", "uploadAttachment", "getAttachment", "answerCard", "saveCardPage", "submitCard", "putCardNote", "bindCardText", "getDiagram", "skipCard", "getThreadSettings", "getThreadContext", "compactThread", "closeThread", "reopenThread", "removeThread", "abort", "watch"]);
+const DIRECT_BY_THREAD = new Set(["getThread", "listChildren", "getLedger", "getWorkspaceStatus", "submit", "uploadAttachment", "getAttachment", "answerCard", "saveCardPage", "submitCard", "putCardNote", "bindCardText", "getDiagram", "skipCard", "getThreadSettings", "getThreadContext", "compactThread", "removeThread", "abort", "watch"]);
 /** Streams whose last argument is `{signal}`: a direct stream is ended when the route goes back to the hub, so its consumer reconnects through the hub. */
 const DIRECT_STREAMS_WITH_SIGNAL: Record<string, number> = { watch: 1, watchMemory: 1, watchActivity: 1 };
 
@@ -260,6 +260,13 @@ export function withDirect(hub: ConsoleClient, direct: DirectRoute, requestToken
 		const a = args[0];
 		if (typeof a !== "string") return null;
 		if (DIRECT_BY_WOLF.has(prop)) return a;
+		// patchThread goes direct for close and reopen only (they went direct before ADR 0036); tier, autoShip and color stay behind the hub's device check.
+		if (prop === "patchThread") {
+			const keys = Object.keys((args[1] as object | undefined) ?? {});
+			if (keys.length !== 1 || keys[0] !== "closed") return null;
+			const i = a.indexOf("/");
+			return i > 0 ? a.slice(0, i) : null;
+		}
 		if (DIRECT_BY_THREAD.has(prop)) {
 			const i = a.indexOf("/");
 			return i > 0 ? a.slice(0, i) : null;

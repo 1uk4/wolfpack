@@ -1,4 +1,4 @@
-/** POST /v1/threads/:id/close and /reopen, DELETE /v1/threads/:id: the owner closes, reopens and removes a feature thread; the work item is never touched. */
+/** PATCH /v1/threads/:id {closed}, DELETE /v1/threads/:id: the owner closes, reopens and removes a feature thread; the work item is never touched. */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -49,8 +49,8 @@ async function boot(): Promise<string> {
   await server.attach();
   return await server.listen();
 }
-const feature = (url: string, workItemId: string) => fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) }).then((r) => r.json());
-const act = (url: string, id: string, what: "close" | "reopen") => fetch(`${url}/v1/threads/${encodeURIComponent(id)}/${what}`, { method: "POST", body: "{}" });
+const feature = (url: string, workItemId: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) }).then((r) => r.json());
+const act = (url: string, id: string, what: "close" | "reopen") => fetch(`${url}/v1/threads/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ closed: what === "close" }) });
 const remove = (url: string, id: string) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}`, { method: "DELETE" });
 const get = (url: string, id: string) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}`);
 const send = (url: string, id: string) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}/submit`, { method: "POST", body: JSON.stringify({ text: "hi" }) });
@@ -62,7 +62,7 @@ describe("close, reopen and remove a feature thread", () => {
     for (let i = 0; i < 2; i++) {
       const r = await act(url, t.id, "close");
       expect(r.status).toBe(200);
-      expect(await r.json()).toEqual({ closed: true, closedReason: "Closed by you" });
+      expect(await r.json()).toMatchObject({ closed: true, closedReason: "Closed by you" });
     }
     expect(await get(url, t.id).then((r) => r.json())).toMatchObject({ closed: true, closedReason: "Closed by you" });
     const refused = await send(url, t.id);
@@ -71,8 +71,14 @@ describe("close, reopen and remove a feature thread", () => {
 
     const re = await act(url, t.id, "reopen");
     expect(re.status).toBe(200);
-    expect(await re.json()).toEqual({ closed: false });
-    expect((await get(url, t.id).then((r) => r.json())).closed).toBeUndefined();
+    const reopened = await re.json();
+    expect(reopened.closed).toBeUndefined();
+    expect(reopened.closedReason).toBeUndefined();
+    const shown = await get(url, t.id).then((r) => r.json());
+    expect(shown.closed).toBeUndefined();
+    expect(shown.closedReason).toBeUndefined();
+    const listed = (await (await fetch(`${url}/v1/threads?wolf=w`)).json()) as { threads: { id: string; closed?: boolean }[] };
+    expect(listed.threads.find((x) => x.id === t.id)?.closed).toBeUndefined();
     expect((await send(url, t.id)).status).not.toBe(409);
   });
 
@@ -100,14 +106,36 @@ describe("close, reopen and remove a feature thread", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ removed: true });
     expect((await get(url, t.id)).status).toBe(404);
-    const list = await (await fetch(`${url}/v1/wolves/w/threads`)).json();
+    const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
     expect(JSON.stringify(list)).not.toContain(t.id);
     expect(workHits).toBeLessThan(1000);
   });
 
+  it("archive hides the thread from the default list, lists it flagged with ?archived=1, and keeps its transcript readable; the home thread cannot be archived", async () => {
+    const url = await boot();
+    const t = await feature(url, "work-wolfpack-feat0001");
+    const r = await fetch(`${url}/v1/threads/${encodeURIComponent(t.id)}/archive`, { method: "POST", body: "{}" });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ archived: true });
+
+    const listed = async (q: string) => ((await (await fetch(`${url}/v1/threads?wolf=w${q}`)).json()) as { threads: { id: string; archived?: boolean }[] }).threads;
+    expect((await listed("")).map((x) => x.id)).not.toContain(t.id);
+    expect((await listed("&archived=1")).find((x) => x.id === t.id)?.archived).toBe(true);
+    const shown = await get(url, t.id);
+    expect(shown.status).toBe(200);
+    expect((await shown.json()).archived).toBe(true);
+
+    const home = (await listed("")).find((x) => (x as { kind?: string }).kind === "home")!;
+    expect((await fetch(`${url}/v1/threads/${encodeURIComponent(home.id)}/archive`, { method: "POST", body: "{}" })).status).toBe(400);
+    // the closed-only remove still works on an archived thread
+    expect((await remove(url, t.id)).status).toBe(409);
+    await act(url, t.id, "close");
+    expect((await remove(url, t.id)).status).toBe(200);
+  });
+
   it("refuses close and remove on the home thread (400) and an unknown thread (404)", async () => {
     const url = await boot();
-    const list = await (await fetch(`${url}/v1/wolves/w/threads`)).json();
+    const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
     const home = (Array.isArray(list) ? list : list.threads).find((x: { kind: string }) => x.kind === "home");
     expect((await act(url, home.id, "close")).status).toBe(400);
     expect((await remove(url, home.id)).status).toBe(400);

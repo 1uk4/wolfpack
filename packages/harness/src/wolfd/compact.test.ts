@@ -207,7 +207,7 @@ describe("context/compact routes on a scripted engine", () => {
       home.compactGate = undefined;
       expect((await fetch(`${url}/v1/threads/w%2Fhome/compact`, { method: "POST" })).status).toBe(200);
 
-      const f = await (await fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) })).json();
+      const f = await (await fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) })).json();
       expect((await post(f.id, {})).status).toBe(200);
       expect(feat.compactCalls).toEqual([undefined]);
     } finally {

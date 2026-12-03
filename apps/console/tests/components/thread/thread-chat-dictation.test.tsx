@@ -157,7 +157,7 @@ async function mount(client: CardClient, opts: { inFlight?: boolean; poppedOut?:
 			posts.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
 			return new Response(JSON.stringify({ disposition: "queued" }), { status: 200 });
 		}
-		if (/\/threads\/home\?limit=/.test(url) && pagedPending) return Response.json({ messages: [], pendingCards: pagedPending });
+		if (/\/threads\/howler%2Fhome\?limit=/.test(url) && pagedPending) return Response.json({ messages: [], pendingCards: pagedPending });
 		if (opts.inFlight && url.includes("/stream")) return new Promise<Response>(() => {}); // a turn that never ends
 		if (url.includes("/api/stt/token")) {
 			return tokenStatus === 200
@@ -516,7 +516,7 @@ describe("ThreadChat dictation", () => {
 		await settle();
 		const submit = posts.find((p) => p.url.endsWith("/cards/" + CALL + "/submit"));
 		assert.equal(submit?.body.note.text, "first words and the tail");
-		assert.equal(posts.some((p) => p.url.endsWith("/threads/home/submit")), false, "no separate chat message");
+		assert.equal(posts.some((p) => p.url.endsWith("%2Fhome/submit")), false, "no separate chat message");
 		assert.equal(DRAFT() ?? "", "");
 	});
 

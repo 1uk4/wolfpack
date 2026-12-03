@@ -189,27 +189,20 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/threads": (a) => {
     const wolf = a.query?.wolf;
     if (typeof wolf !== "string") return unavailable("F13", "listing every wolf's threads needs the hub to relay to all machines (F15)");
-    return { call: { method: "GET", path: `/v1/wolves/${encodeURIComponent(wolf)}/threads`, response: (d) => page(pick(d, "threads")) } };
+    return { call: { method: "GET", path: "/v1/threads", query: { wolf }, response: (d) => page(pick(d, "threads")) } };
   },
   "POST /v1/threads": (a) => {
     const { wolf, ...rest } = rec(a.body);
-    return { call: { method: "POST", path: `/v1/wolves/${encodeURIComponent(String(wolf))}/threads`, body: rest } };
+    return { call: { method: "POST", path: "/v1/threads", query: { wolf: String(wolf) }, body: rest } };
   },
   // The legacy detail carries the transcript: ask for one message and keep the summary.
   "GET /v1/threads/:id": (a) => ({ call: { method: "GET", path: fill("/v1/threads/:id", a.path), query: { limit: 1 }, response: summary } }),
-  // Several legacy calls, not atomic: settings, then close/reopen, then a read-back.
-  "PATCH /v1/threads/:id": (a) => ({
-    multi: async (exec) => {
-      const { closed, ...settings } = rec(a.body);
-      if (Object.keys(settings).length) await exec({ method: "PUT", path: fill("/v1/threads/:id/settings", a.path), body: settings });
-      if (typeof closed === "boolean") await exec({ method: "POST", path: fill(closed ? "/v1/threads/:id/close" : "/v1/threads/:id/reopen", a.path) });
-      return summary(await exec({ method: "GET", path: fill("/v1/threads/:id", a.path), query: { limit: 1 } }));
-    },
-  }),
+  // Native since F13 task 4 (ADR 0036): settings, close and reopen in one PATCH; the answer is the thread summary.
+  "PATCH /v1/threads/:id": same("PATCH", "/v1/threads/:id", { response: summary }),
   "DELETE /v1/threads/:id": "direct",
-  "GET /v1/threads/:id/focus": unavailable("F13"),
-  "PUT /v1/threads/:id/focus": unavailable("F13"),
-  "DELETE /v1/threads/:id/focus": unavailable("F13"),
+  "GET /v1/threads/:id/focus": "direct",
+  "PUT /v1/threads/:id/focus": "direct",
+  "DELETE /v1/threads/:id/focus": "direct",
   "POST /v1/threads/:id/compact": "direct",
   "POST /v1/threads/:id/abort": same("POST", "/v1/threads/:id/abort", { body: false, response: ok }),
   // v1's submit body repeats the path's thread id; the legacy body does not have it.

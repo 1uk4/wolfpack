@@ -1,11 +1,10 @@
 import { FIXTURE_SCRIPT, FIXTURE_THREAD, FIXTURE_WOLF, FIXTURE_WORK, FIXTURE_WORK_RECORDS, type ScriptStep } from "./fixture.js";
-import { startPlan, DEFAULT_WORKSPACE_SHAPE, pageRange, ATTACHMENT_IMAGE_TYPES, ATTACHMENT_MAX_BYTES, DEFAULT_THREAD_SETTINGS, type ThreadSettings, type ThreadSettingsPatch, type ThreadSettingsResponse, type ThreadContext } from "@wolfpack/protocol";
+import { startPlan, DEFAULT_WORKSPACE_SHAPE, pageRange, ATTACHMENT_IMAGE_TYPES, ATTACHMENT_MAX_BYTES, DEFAULT_THREAD_SETTINGS, type ThreadSettings, type ThreadPatch, type ThreadFocus, type PutThreadFocusBody, type ThreadSettingsResponse, type ThreadContext } from "@wolfpack/protocol";
 import {
   BusyError,
   NotFoundError,
   ProtocolError,
   type Attachment,
-  type BindThreadResponse,
   type AttachmentRef,
   type Card,
   type CardAnswers,
@@ -20,6 +19,7 @@ import {
   type ThreadEvent,
   type ThreadMessage,
   type ThreadSummary,
+  type AnyThreadSummary,
   type UploadOptions,
   type WatchOptions,
   type WolfSummary,
@@ -82,7 +82,7 @@ export class MockConsoleClient implements ConsoleClient {
     return [{ ...FIXTURE_WOLF }];
   }
 
-  async listThreads(wolf: string): Promise<ThreadSummary[]> {
+  async listThreads(wolf: string): Promise<AnyThreadSummary[]> {
     if (wolf !== FIXTURE_WOLF.id) throw new NotFoundError(`wolf ${wolf}`);
     return [...this.threads.values()].map((t) => ({ ...t.summary, status: this.statusOf(t) }));
   }
@@ -248,24 +248,41 @@ export class MockConsoleClient implements ConsoleClient {
     const c = this.compactions.get(threadId) ?? { count: 0 };
     this.compactions.set(threadId, { count: c.count + 1, lastAt: new Date().toISOString() });
   }
-  async putThreadSettings(threadId: string, patch: ThreadSettingsPatch): Promise<ThreadSettingsResponse> {
-    this.get(threadId);
-    const { color, ...rest } = patch;
-    const next: ThreadSettings = { ...DEFAULT_THREAD_SETTINGS, ...this.settings.get(threadId), ...rest };
-    if (color === null) delete next.color;
-    else if (color !== undefined) next.color = color;
-    this.settings.set(threadId, next);
-    return next;
+  async patchThread(threadId: string, patch: ThreadPatch): Promise<ThreadSummary> {
+    const t = this.get(threadId);
+    const { color, closed, ...rest } = patch;
+    if (color !== undefined || Object.keys(rest).length) {
+      const next: ThreadSettings = { ...DEFAULT_THREAD_SETTINGS, ...this.settings.get(threadId), ...rest };
+      if (color === null) delete next.color;
+      else if (color !== undefined) next.color = color;
+      this.settings.set(threadId, next);
+    }
+    if (closed === true && !t.summary.closed) t.summary = { ...t.summary, closed: true, closedReason: "Closed by you" };
+    if (closed === false) {
+      const { closed: _c, closedReason: _r, ...open } = t.summary;
+      t.summary = open;
+    }
+    return { ...t.summary, settings: { ...DEFAULT_THREAD_SETTINGS, ...this.settings.get(threadId) } };
   }
 
-  // --- feature progress: bind ---
-  readonly binds: Array<{ threadId: string; workItemId: string }> = [];
-  async bindThread(threadId: string, workItemId: string): Promise<BindThreadResponse> {
+  // --- thread focus ---
+  readonly focus = new Map<string, ThreadFocus>();
+  async getThreadFocus(threadId: string): Promise<ThreadFocus> {
     this.get(threadId);
-    this.binds.push({ threadId, workItemId });
-    return { threadId, workItemId };
+    return this.focus.get(threadId) ?? { workspace: null, itemId: null };
   }
-  // --- end feature progress ---
+  async setThreadFocus(threadId: string, f: PutThreadFocusBody): Promise<ThreadFocus> {
+    this.get(threadId);
+    const next = { workspace: f.workspace ?? null, itemId: f.itemId ?? null };
+    this.focus.set(threadId, next);
+    return next;
+  }
+  async clearThreadFocus(threadId: string): Promise<ThreadFocus> {
+    this.get(threadId);
+    this.focus.delete(threadId);
+    return { workspace: null, itemId: null };
+  }
+  // --- end thread focus ---
 
   async listWork(_wolf: string, opts: { domain: string; graduated?: boolean }): Promise<WorkListResponse> {
     return { items: FIXTURE_WORK.filter((w) => w.domain === opts.domain && (opts.graduated || (w.graduated === undefined && !(w as { archived?: boolean }).archived))).map((w) => ({ ...w })) };
@@ -354,19 +371,6 @@ export class MockConsoleClient implements ConsoleClient {
   markThreadClosed(threadId: string, reason = "This feature has graduated; its thread is read-only history. Start a new feature or use home."): void {
     const t = this.get(threadId);
     t.summary = { ...t.summary, closed: true, closedReason: reason };
-  }
-
-  async closeThread(threadId: string): Promise<{ closed: boolean; closedReason?: string }> {
-    const t = this.get(threadId);
-    if (!t.summary.closed) t.summary = { ...t.summary, closed: true, closedReason: "Closed by you" };
-    return { closed: true, ...(t.summary.closedReason ? { closedReason: t.summary.closedReason } : {}) };
-  }
-
-  async reopenThread(threadId: string): Promise<{ closed: boolean; closedReason?: string }> {
-    const t = this.get(threadId);
-    const { closed: _c, closedReason: _r, ...rest } = t.summary;
-    t.summary = rest;
-    return { closed: false };
   }
 
   async removeThread(threadId: string): Promise<void> {

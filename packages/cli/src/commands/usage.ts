@@ -1,5 +1,5 @@
 /**
- * wolfpack usage [wolf] [--since 7d|30d|24h|YYYY-MM-DD|all] [--by wolf|model|billing|source|use|day] [--json]
+ * wolfpack usage [wolf] [--since 7d|30d|24h|YYYY-MM-DD|all] [--by wolf|model|billing|source|use|day|thread] [--thread <id>] [--json]
  * wolfpack usage context [--since 7d] [--json]
  * wolfpack usage hub [wolf] ...   (usage-hub.ts)
  *
@@ -12,7 +12,8 @@
  * `usage context` reads live session files (not the ledger): per tool, how
  * much result text landed in the main agent's context, vs subagent sessions.
  */
-import { loadConfig, LOCAL_HOST } from "../config.js";
+import path from "node:path";
+import { loadConfig, localWolfDir, LOCAL_HOST } from "../config.js";
 import { c } from "../render.js";
 import {
   aggregate,
@@ -22,6 +23,9 @@ import {
   isGroupBy,
   parseSince,
   readLedger,
+  convThreadsFile,
+  createConvThreadMap,
+  resolveThreads,
   type ContextGroup,
   type UsageReport,
   type UsageRow,
@@ -30,7 +34,11 @@ import {
 export interface UsageOptions {
   since?: string;
   by?: string;
+  /** Only rows of this thread id. */
+  thread?: string;
   json?: boolean;
+  /** The den of a local wolf (tests); default <wolvesRoot>/local/<wolf>/den. */
+  denOf?: (wolf: string) => string;
   /** Ledger location (tests). */
   ledgerDir?: string;
 }
@@ -117,7 +125,14 @@ export async function usageCmd(arg: string | undefined, opts: UsageOptions): Pro
   const sinceArg = opts.since ?? "7d";
   const since = parseSince(sinceArg);
 
-  const report = aggregate(readLedger(ledgerDir, since), by, { since, wolf });
+  // Old rows carry only `conv-<id>`: resolve their thread from each wolf's map at read time (the ledger is not touched).
+  const denOf = opts.denOf ?? ((w: string) => path.join(localWolfDir(loadConfig(), w), "den"));
+  const maps = new Map<string, ReturnType<typeof createConvThreadMap>>();
+  const mapFor = (w: string) => {
+    if (!maps.has(w)) maps.set(w, createConvThreadMap({ file: convThreadsFile(denOf(w)) }));
+    return maps.get(w);
+  };
+  const report = aggregate(resolveThreads(readLedger(ledgerDir, since), mapFor), by, { since, wolf, ...(opts.thread ? { thread: opts.thread } : {}) });
 
   if (opts.json) {
     process.stdout.write(JSON.stringify(report, null, 2) + "\n");

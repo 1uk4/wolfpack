@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFocusOfConversation } from "./conversation-binding.js";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import createTasksExtension, { readBoundTask as readBound } from "./unified-tasks.js";
-import { bindingFile } from "./conversation-binding.js";
 const LOOSE_CREATE_FOREIGN_WOLF = "a wolf can only create a loose item for itself; only the owner can assign one to another wolf";
 
 // The same task tools on the durable stack: an in-memory Work API behind fetch.
@@ -194,7 +194,7 @@ describe("durable task tools: binding", () => {
     await run("task_unbind");
     expect(await run("task_query", { current: true })).toBe("No task currently bound.");
     expect(await readBoundTask(den)).toBeNull();
-    expect(JSON.parse(readFileSync(bindingFile(den, 1), "utf8"))).toBeNull();
+    expect(readFocusOfConversation(den, 1)).toBeNull();
   });
 });
 

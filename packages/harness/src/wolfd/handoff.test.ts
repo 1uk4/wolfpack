@@ -232,7 +232,7 @@ describe("handoff to a feature thread", () => {
     let threadId = "";
     const stub = defineExtension({
       name: "stub-task-done",
-      tools: [defineTool({ name: "task_done", description: "d", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { await tw!.client.closeThread!(threadId); return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] }; } })],
+      tools: [defineTool({ name: "task_done", description: "d", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { await tw!.client.patchThread!(threadId, { closed: true }); return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] }; } })],
     });
     const w = (tw = await startTestWolf({
       script: [toolUse(fauxToolCall("task_done", {})), fauxAssistantMessage("SHIPPED"), fauxAssistantMessage("UNEXPECTED")],

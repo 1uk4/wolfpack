@@ -25,8 +25,7 @@ async function runThroughView(engine: ScriptedEngine): Promise<{ viewText: strin
   const [{ ThreadEventAdapter }, { createThreadApi }] = await Promise.all([load("core/thread/thread-adapter.ts"), load("server/thread/thread-api.ts")]);
   const thread = (await client.listThreads("w"))[0];
   await client.submit(thread.id, "hi");
-  const slug = thread.id.startsWith("w/") ? thread.id.slice(2) : thread.id;
-  const res: Response = await createThreadApi(() => client).stream({ wolf: "w", slug }, new Request("http://t/stream"));
+  const res: Response = await createThreadApi(() => client).stream({ id: thread.id }, new Request("http://t/stream"));
   const adapter = new ThreadEventAdapter();
   const messages: string[] = [];
   for (const chunk of (await res.text()).split("\n\n").filter(Boolean)) {

@@ -65,6 +65,8 @@ export const WolfSettingsViewSchema = z.object({
   /** A supervisor will start this wolfd again after restart; false: `restartWolf` is refused. */
   restartable: z.boolean(),
   /** Seconds until `restartWolf` is accepted (0 = now). A restart within the first minute of the process is refused. */
+  /** Read-only: how many subagents run at once for this wolf and across this host (wolf.yaml `subagents.maxRunning` and the host slot cap). Absent on a wolf without subagents or an older wolfd. */
+  subagentCaps: z.object({ perWolf: z.number().int().positive(), perHost: z.number().int().positive() }).optional(),
   restartAvailableInSeconds: z.number().int().nonnegative(),
 });
 export type WolfSettingsView = z.infer<typeof WolfSettingsViewSchema>;

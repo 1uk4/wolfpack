@@ -14,7 +14,7 @@ import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { fauxAssistantMessage, fauxToolCall } from "../../packages/harness/src/wolfd/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
 import createTasksExtension, { type TasksConfig } from "./unified-tasks.js";
-import { writeBindingFile } from "./conversation-binding.js";
+import { writeFocusOfConversation } from "./conversation-binding.js";
 
 type Item = Record<string, any>;
 let items: Map<string, Item>;
@@ -310,7 +310,7 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect(items.get(a.id)!.stage).toBe("approved");
 
     // flipped on in the composer: the very next task_done in this thread ships both, no card
-    await tw.client.putThreadSettings!(tw.home, { autoShip: true });
+    await tw.client.patchThread!(tw.home, { autoShip: true });
     await tw.submit("try again");
     expect(items.get(a.id)!.stage).toBe("shipped");
     expect(items.get(b.id)!.stage).toBe("shipped");
@@ -322,7 +322,7 @@ describe("durable task_done ship gate (confirm card)", () => {
   it("the toggle belongs to its thread: another thread still asks", async () => {
     const t = add({ kind: "task", title: "Other thread" });
     tw = await wolf([toolUse(fauxToolCall("task_done", { id: t.id })), fauxAssistantMessage("asked")]);
-    await tw.client.putThreadSettings!(tw.home, { autoShip: true });
+    await tw.client.patchThread!(tw.home, { autoShip: true });
     const feature = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
     expect((await tw.client.getThreadSettings!(feature.id)).autoShip).toBe(false);
     await tw.client.submit(feature.id, "finish", { whenBusy: "reject" });
@@ -501,7 +501,7 @@ describe("end-of-feature marker on task_done", () => {
   const shipBound = async (taskId: string, featureId: string) => {
     const den = mkdtempSync(join(tmpdir(), "eof-"));
     try {
-      writeBindingFile(den, 1, { workId: taskId, domain: "wolfpack", boundAt: "2026-10-27T00:00:00Z", featureId });
+      writeFocusOfConversation(den, 1, { itemId: taskId, workspace: "wolfpack", since: "2026-10-27T00:00:00Z", featureId });
       const ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
       const done = ext.tools!.find((x) => x.name === "task_done")!;
       return (await done.execute({ bindNext: false }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 })).content[0].text as string;

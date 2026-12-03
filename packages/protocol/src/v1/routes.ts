@@ -25,7 +25,7 @@ import {
   ConsolidateResponseSchema, CreateThreadBodyVariantsSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
-  ThreadSettingsPatchSchema, ThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
+  ThreadSettingsPatchSchema, ThreadSummarySchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
 } from "../schemas.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema } from "../work-approvals.js";
 import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../work-observations.js";
@@ -212,9 +212,9 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/work/requests/:rid/reject", { body: obj({ reason: z.string().optional() }), response: ApprovalResponseSchema, extra: ["conflict"], minimal: true }),
 
   // Threads (M: the hub resolves the machine)
-  r("GET", "/v1/threads", { query: PageQuerySchema.extend({ wolf: z.string().optional() }), response: Items(ThreadSummarySchema), extra: machineErrs }),
+  r("GET", "/v1/threads", { query: PageQuerySchema.extend({ wolf: z.string().optional() }), response: Items(AnyThreadSummarySchema), extra: machineErrs }),
   r("POST", "/v1/threads", { body: CreateThreadBody, response: ThreadSummarySchema, extra: [...machineErrs, ...idem] }),
-  r("GET", "/v1/threads/:id", { response: ThreadSummarySchema, extra: machineErrs }),
+  r("GET", "/v1/threads/:id", { response: AnyThreadSummarySchema, extra: machineErrs }),
   r("PATCH", "/v1/threads/:id", { body: ThreadSettingsPatchSchema.extend({ closed: z.boolean().optional() }), response: ThreadSummarySchema, extra: [...machineErrs, "thread_closed"], note: "Settings, close (closed:true) and reopen (closed:false)." }),
   r("DELETE", "/v1/threads/:id", { response: RemoveThreadResponseSchema, extra: machineErrs }),
   r("GET", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true }),
@@ -226,7 +226,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/threads/:id/cards/:callId/answer", { body: AnswerCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: [...machineErrs, ...idem], minimal: true }),
   r("POST", "/v1/threads/:id/cards/:callId/skip", { body: SkipCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: machineErrs, minimal: true }),
   r("GET", "/v1/threads/:id/stream", { response: null, stream: "sse", extra: machineErrs, note: "Resume is the machine's job; the hub passes Last-Event-ID through (06 §1)." }),
-  r("GET", "/v1/threads/:id/children", { query: ListQ, response: Items(ThreadSummarySchema), extra: machineErrs }),
+  r("GET", "/v1/threads/:id/children", { query: ListQ, response: Items(SubagentSummarySchema), extra: machineErrs }),
   r("POST", "/v1/attachments", { body: obj({ name: Id, mime: Id, dataBase64: Id }), response: AttachmentSchema, minimal: true, extra: idem as unknown as V1ErrorCode[] }),
   r("GET", "/v1/attachments/:id", { response: AttachmentSchema, minimal: true, note: "Bytes route; the response schema is the metadata, bytes are served as the body." }),
 

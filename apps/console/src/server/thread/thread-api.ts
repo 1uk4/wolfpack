@@ -4,8 +4,8 @@
  * routes come through the server barrel; tests drive the handlers directly
  * with a MockConsoleClient — that seam is the point).
  *
- * Thread URLs carry a SLUG (core/thread-adapter.ts threadSlug), not the
- * client's raw id; every handler resolves slug → id through listThreads.
+ * Thread URLs carry the full thread id (URL-encoded: it contains a slash);
+ * every handler checks it against the wolf's thread list first (404 before anything streams).
  *
  * The SSE stream bridges client.watch(): each ThreadEvent is one frame
  * (`id: <event id>` + `data: <json>`), terminated by `data: [DONE]`. A
@@ -16,17 +16,18 @@
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_PER_SUBMIT, ATTACHMENT_NAME_HEADER, NotFoundError, type AttachmentRef, type CardAnswers, type ConsoleClient, type SnapshotEvent, type ThreadEvent, type WhenBusy } from "@wolfpack/client";
 import { DIAGRAM_ID_RE } from "@wolfpack/protocol";
 import { ATTACHMENT_IMAGE_TYPES } from "@wolfpack/protocol/attachments";
-import { HUB_AUTH_HEADER } from "../../core/ui/hub-auth.ts";
-import { resolveThreadId } from "../../core/thread/thread-adapter.ts";
+import { bearerOf, HUB_AUTH_HEADER } from "../../core/ui/hub-auth.ts";
 import { workspaceGraph } from "./branch-graph.ts";
 import { getConsoleClient } from "./console-client.ts";
 
 export type ClientSource = () => ConsoleClient;
 
+/** A thread on the wire: its full id (`<wolf>/<rest>`), URL-encoded when it sits in a path. */
 export interface ThreadRef {
-	wolf: string;
-	slug: string;
+	id: string;
 }
+
+const wolfOfRef = (ref: ThreadRef): string => ref.id.split("/")[0] ?? "";
 
 class TooLarge extends Error {}
 
@@ -96,10 +97,9 @@ function failure(err: unknown): Response {
 }
 
 async function resolve(client: ConsoleClient, ref: ThreadRef): Promise<string> {
-	const threads = await client.listThreads(ref.wolf);
-	const id = resolveThreadId(ref.wolf, ref.slug, threads);
-	if (!id) throw new NotFoundError(`thread ${ref.slug}`);
-	return id;
+	const threads = await client.listThreads(wolfOfRef(ref));
+	if (!threads.some((t) => t.id === ref.id)) throw new NotFoundError(`thread ${ref.id}`);
+	return ref.id;
 }
 
 /** `Last-Event-ID` header, else `?from=`; anything non-numeric is ignored. */
@@ -121,7 +121,29 @@ const DONE = encoder.encode("data: [DONE]\n\n");
 const KEEPALIVE = encoder.encode(": ka\n\n");
 const STREAM_KEEPALIVE_MS = 15_000;
 
-export function createThreadApi(source: ClientSource) {
+export interface ThreadApiDeps {
+	env?: Record<string, string | undefined>;
+	fetch?: typeof fetch;
+}
+
+/**
+ * Tell the hub the owner answered a card (ActivityEvent verb `answered`, 12-activity.md): the console posts it with the caller's own
+ * bearer, like owner-viewing. Fire and forget: a missing hub or bearer, or any failure, never touches the answer itself.
+ */
+function postAnswered(deps: ThreadApiDeps, req: Request, threadId: string): void {
+	const base = (deps.env ?? process.env).WOLFPACK_HUB_URL?.trim().replace(/\/+$/, "");
+	const token = bearerOf(req.headers.get("authorization"));
+	if (!base || !token) return;
+	const event = { v: 1, id: crypto.randomUUID(), pack: "-", ts: Date.now(), ttlMs: 60_000, actor: { kind: "owner" }, verb: "answered", target: { kind: "thread", id: threadId } };
+	void (deps.fetch ?? fetch)(`${base}/v1/activity`, {
+		method: "POST",
+		headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+		body: JSON.stringify({ v: 1, events: [event] }),
+		signal: AbortSignal.timeout(2000),
+	}).then((r) => r.body?.cancel(), () => {});
+}
+
+export function createThreadApi(source: ClientSource, deps: ThreadApiDeps = {}) {
 	return {
 		async wolves(): Promise<Response> {
 			try {
@@ -322,7 +344,9 @@ export function createThreadApi(source: ClientSource) {
 				}
 				const client = source();
 				if (!client.answerCard) return json({ error: "this client has no cards" }, 501);
-				return json(await client.answerCard(await resolve(client, ref), callId, body.answers as CardAnswers, typeof body.tool === "string" ? body.tool : undefined));
+				const out = await client.answerCard(await resolve(client, ref), callId, body.answers as CardAnswers, typeof body.tool === "string" ? body.tool : undefined);
+				postAnswered(deps, req, ref.id);
+				return json(out);
 			} catch (err) {
 				return failure(err);
 			}
@@ -357,7 +381,9 @@ export function createThreadApi(source: ClientSource) {
 				if (body.stepsKey !== undefined && typeof body.stepsKey !== "string") return json({ error: "stepsKey must be a string" }, 400);
 				const client = source();
 				if (!client.submitCard) return json({ error: "this client has no paged cards" }, 501);
-				return json(await client.submitCard(await resolve(client, ref), callId, { ...(body.answers !== undefined ? { answers: body.answers as CardAnswers } : {}), ...(typeof body.tool === "string" ? { tool: body.tool } : {}), ...(note ? { note } : {}), ...(body.stepsKey !== undefined ? { stepsKey: body.stepsKey as string } : {}) }));
+				const out = await client.submitCard(await resolve(client, ref), callId, { ...(body.answers !== undefined ? { answers: body.answers as CardAnswers } : {}), ...(typeof body.tool === "string" ? { tool: body.tool } : {}), ...(note ? { note } : {}), ...(body.stepsKey !== undefined ? { stepsKey: body.stepsKey as string } : {}) });
+				postAnswered(deps, req, ref.id);
+				return json(out);
 			} catch (err) {
 				return failure(err);
 			}
@@ -437,14 +463,16 @@ export function createThreadApi(source: ClientSource) {
 		async putSettings(ref: ThreadRef, req: Request): Promise<Response> {
 			try {
 				const client = source();
-				if (!client.putThreadSettings) return json({ error: "this client has no thread settings" }, 501);
+				if (!client.patchThread || !client.getThreadSettings) return json({ error: "this client has no thread settings" }, 501);
 				const body = (await req.json().catch(() => null)) as { tier?: unknown; autoShip?: unknown } | null;
 				const tierOk = body?.tier === undefined || body.tier === "main" || body.tier === "smart" || body.tier === "fast";
 				const autoOk = body?.autoShip === undefined || typeof body.autoShip === "boolean";
 				if (!body || !tierOk || !autoOk || (body.tier === undefined && body.autoShip === undefined)) {
 					return json({ error: "body must be {tier?: main|smart|fast, autoShip?: boolean} with at least one" }, 400);
 				}
-				return json(await client.putThreadSettings(await resolve(client, ref), { ...(body.tier !== undefined ? { tier: body.tier as "main" | "smart" | "fast" } : {}), ...(body.autoShip !== undefined ? { autoShip: body.autoShip as boolean } : {}) }));
+				const id = await resolve(client, ref);
+				await client.patchThread(id, { ...(body.tier !== undefined ? { tier: body.tier as "main" | "smart" | "fast" } : {}), ...(body.autoShip !== undefined ? { autoShip: body.autoShip as boolean } : {}) });
+				return json(await client.getThreadSettings(id));
 			} catch (err) {
 				return failure(err);
 			}
@@ -482,8 +510,9 @@ export function createThreadApi(source: ClientSource) {
 		async close(ref: ThreadRef): Promise<Response> {
 			try {
 				const client = source();
-				if (!client.closeThread) return json({ error: "this client cannot close threads" }, 501);
-				return json(await client.closeThread(await resolve(client, ref)));
+				if (!client.patchThread) return json({ error: "this client cannot close threads" }, 501);
+				const s = await client.patchThread(await resolve(client, ref), { closed: true });
+				return json({ closed: true, ...(s.closedReason ? { closedReason: s.closedReason } : {}) });
 			} catch (err) {
 				return failure(err);
 			}
@@ -493,8 +522,9 @@ export function createThreadApi(source: ClientSource) {
 		async reopen(ref: ThreadRef): Promise<Response> {
 			try {
 				const client = source();
-				if (!client.reopenThread) return json({ error: "this client cannot reopen threads" }, 501);
-				return json(await client.reopenThread(await resolve(client, ref)));
+				if (!client.patchThread) return json({ error: "this client cannot reopen threads" }, 501);
+				await client.patchThread(await resolve(client, ref), { closed: false });
+				return json({ closed: false });
 			} catch (err) {
 				return failure(err);
 			}
@@ -517,10 +547,12 @@ export function createThreadApi(source: ClientSource) {
 		async bind(ref: ThreadRef, req: Request): Promise<Response> {
 			try {
 				const client = source();
-				if (!client.bindThread) return json({ error: "this client cannot bind threads" }, 501);
+				if (!client.setThreadFocus) return json({ error: "this client cannot focus threads" }, 501);
 				const body = (await req.json().catch(() => null)) as { workItemId?: unknown } | null;
 				if (typeof body?.workItemId !== "string" || !body.workItemId) return json({ error: "body must be {workItemId}" }, 400);
-				return json(await client.bindThread(await resolve(client, ref), body.workItemId));
+				const threadId = await resolve(client, ref);
+				await client.setThreadFocus(threadId, { itemId: body.workItemId });
+				return json({ threadId, workItemId: body.workItemId });
 			} catch (err) {
 				return failure(err);
 			}
@@ -554,9 +586,9 @@ export function createThreadApi(source: ClientSource) {
 			try {
 				const client = source();
 				const id = await resolve(client, ref);
-				const ws = (await client.listThreads(ref.wolf)).find((t) => t.id === id)?.workspace;
+				const ws = (await client.listThreads(wolfOfRef(ref))).find((t) => t.id === id)?.workspace;
 				if (!ws) return json({ error: "this thread has no git workspace" }, 404);
-				return json(await workspaceGraph(ws, ref.wolf));
+				return json(await workspaceGraph(ws, wolfOfRef(ref)));
 			} catch (err) {
 				return failure(err);
 			}

@@ -256,7 +256,7 @@ describe("Supervisor (real wolfd bin)", () => {
     try {
       const body = await (await fetch(`${base}/v1/wolves`)).json();
       expect(body.wolves[0]).toMatchObject({ name: "realwolf", status: "online" });
-      const created = await fetch(`${base}/v1/wolves/realwolf/threads`, { method: "POST", body: '{"kind":"home"}' });
+      const created = await fetch(`${base}/v1/threads?wolf=realwolf`, { method: "POST", body: '{"kind":"home"}' });
       expect((await created.json()).id).toBe("realwolf/home");
     } finally {
       await server.close();

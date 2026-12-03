@@ -2,12 +2,11 @@
  * Wire types are owned by @wolfpack/protocol; re-exported here so SDK
  * consumers keep a single import site. SDK-level types stay local.
  */
-import type { Actor, BindThreadResponse, ThreadContext, ThreadSettings, ThreadSettingsPatch, ThreadSettingsResponse, CreateThreadBody, LedgerEntry, CardAnswers, PendingCard, Attachment, AttachmentRef, ConsolidateResponse, ErrorCode, KbEntryDetail, KbGraph, MemoryEvent, MemoryStatus, MemoryObservations, MemoryTopics, KeepLocalResponse, MemoryTree, MemoryNodeObservations, WolfEvent, HubEvent, MemoryTopic, PromoteResponse, SubmitAck, ThreadDetail, ThreadEvent as ProtocolThreadEvent, ThreadSummary, WhenBusy, WolfSummary, WorkRecordResponse, WorkListResponse, WorkItemResponse, WorkspaceStatus, KbActivityResponse, GraduationJob, GraduationObservations, GraduationStatus, DeviceList, MintPairingCodeResponse, PromptView, HubSettings, WolfSettingsView, RevealResponse, RestartResponse, CommandKind, CommandResponse } from "@wolfpack/protocol";
+import type { Actor, AnyThreadSummary, SessionSizes, PutThreadFocusBody, ThreadFocus, ThreadPatch, ThreadContext, ThreadSettings, ThreadSettingsResponse, CreateThreadBody, LedgerEntry, CardAnswers, PendingCard, Attachment, AttachmentRef, ConsolidateResponse, ErrorCode, KbEntryDetail, KbGraph, MemoryEvent, MemoryStatus, MemoryObservations, MemoryTopics, KeepLocalResponse, MemoryTree, MemoryNodeObservations, WolfEvent, HubEvent, MemoryTopic, PromoteResponse, SubmitAck, ThreadDetail, ThreadEvent as ProtocolThreadEvent, ThreadSummary, SubagentSummary, WhenBusy, WolfSummary, WorkRecordResponse, WorkListResponse, WorkItemResponse, WorkspaceStatus, KbActivityResponse, GraduationJob, GraduationObservations, GraduationStatus, DeviceList, MintPairingCodeResponse, PromptView, HubSettings, WolfSettingsView, RevealResponse, RestartResponse, CommandKind, CommandResponse } from "@wolfpack/protocol";
 export type { Device, DeviceList, MintPairingCodeResponse } from "@wolfpack/protocol";
 
 export type {
   Actor,
-  BindThreadResponse,
   Attachment,
   LedgerEntry,
   LedgerKind,
@@ -20,6 +19,8 @@ export type {
   ThreadObject,
   ThreadToolCall,
   ThreadSummary,
+  SubagentSummary,
+  AnyThreadSummary,
   ThreadWorkspace,
   WhenBusy,
   WolfSummary,
@@ -43,7 +44,7 @@ export type SnapshotEvent = Extract<ProtocolThreadEvent, { type: "snapshot" }>;
 export type ThreadEventType = ThreadEvent["type"];
 
 export type { PromptView, HubSettings, WolfSettingsView, RevealResponse, RestartResponse } from "@wolfpack/protocol";
-export type { ThreadContext, CreateThreadBody, ThreadSettings, ThreadSettingsPatch, ThreadSettingsResponse, ThreadTier } from "@wolfpack/protocol";
+export type { ThreadContext, CreateThreadBody, ThreadSettings, ThreadSettingsPatch, ThreadPatch, ThreadFocus, PutThreadFocusBody, ThreadSettingsResponse, ThreadTier } from "@wolfpack/protocol";
 export type { WolfEvent, WolfEventType, HubEvent, HubEventType, CardOutcome } from "@wolfpack/protocol";
 export type { Card, CardAnswers, CardClosed, CardField, CardFieldAnswer, CardFieldKind, ConfirmFieldAnswer, MultiFieldAnswer, TextFieldAnswer, CardOption, CardBrief, PendingCard, ThreadStatus } from "@wolfpack/protocol";
 export type { ConsolidateResponse, PromoteResponse, MemoryEvent, MemoryEventType, MemoryTarget, MemoryStatus, MemoryTopic, MemoryTopicRef, MemoryObservation, MemoryObservations, MemoryTopics, MemoryTopicRow, KeepLocalResponse, MemoryTree, MemoryNodeObservations, BoundWork, MemoryState, MemoryPoolStatus, LastPromote, WorkRecordResponse, WorkItemResponse, GraduationPreview, GraduationContribution, GraduationResult, GraduationJob, GraduationJobKind, GraduationStatus, GraduationObservations, WorkListResponse, WorkListItem, SweepOutcome } from "@wolfpack/protocol";
@@ -114,7 +115,7 @@ export interface WatchOptions {
 export interface ConsoleClient {
   listWolves(): Promise<WolfSummary[]>;
   /** Parents and live subagents; `all` adds the settled (done/failed/stopped) subagent threads. */
-  listThreads(wolf: string, opts?: { all?: boolean }): Promise<ThreadSummary[]>;
+  listThreads(wolf: string, opts?: { all?: boolean; archived?: boolean }): Promise<AnyThreadSummary[]>;
   /** `limit` pages the transcript (newest page; with `before`, the page older than that cursor); omitted = all messages. */
   getThread(threadId: string, opts?: { limit?: number; before?: string }): Promise<ThreadDetail>;
   /** The subagent threads a thread spawned (any state), oldest first. Rejects NotFoundError for an unknown thread. Optional: the mock has no subagents. */
@@ -173,25 +174,29 @@ export interface ConsoleClient {
   restartWolf?(wolf: string): Promise<RestartResponse>;
   /** The thread's composer settings (model tier, auto-ship) and the model each tier resolves to. Optional: the mock keeps them in memory. */
   getThreadSettings?(threadId: string): Promise<ThreadSettingsResponse>;
-  /** Change the thread's settings (persisted by the wolf; a tier change applies from the next turn). Rejects ProtocolError `invalid_request`, NotFoundError. */
-  putThreadSettings?(threadId: string, patch: ThreadSettingsPatch): Promise<ThreadSettingsResponse>;
+  /** Change the thread: settings (persisted by the wolf; a tier change applies from the next turn) and/or close (`closed: true`, idempotent, a feature thread, the work item is untouched) / reopen (`closed: false`; ProtocolError `thread_graduated` when its work item graduated or is archived). Answers the thread summary. Rejects ProtocolError `invalid_request`, NotFoundError. */
+  patchThread?(threadId: string, patch: ThreadPatch): Promise<ThreadSummary>;
   /** The thread's context size, window, thresholds and compaction history. Optional: the mock keeps fixed numbers. */
   getThreadContext?(threadId: string): Promise<ThreadContext>;
   /** Compact the thread's context now (allowed while a turn runs); the wolf announces thread-updated at start and finish. Optional. */
   compactThread?(threadId: string, instructions?: string): Promise<void>;
-  /** Close a feature thread by hand (idempotent; the work item is untouched). Rejects ProtocolError `invalid_request` (not a feature thread), NotFoundError. Optional. */
-  closeThread?(threadId: string): Promise<{ closed: boolean; closedReason?: string }>;
-  /** Reopen a closed feature thread. Rejects ProtocolError `thread_graduated` when its work item graduated or is archived. Optional. */
-  reopenThread?(threadId: string): Promise<{ closed: boolean; closedReason?: string }>;
   /** Remove a closed feature thread. Rejects ProtocolError `thread_open` unless closed. Optional. */
   removeThread?(threadId: string): Promise<void>;
-  // --- feature progress: bind ---
+  // --- thread focus ---
+  /** What the thread works on: `{workspace, itemId}`, both null for none. Optional: the mock keeps it in memory. */
+  getThreadFocus?(threadId: string): Promise<ThreadFocus>;
+  /** Archive a feature thread: hidden from the default list (`listThreads(wolf, {archived: true})` includes it), transcript still reads. Idempotent. Optional. */
+  archiveThread?(threadId: string): Promise<void>;
+  /** Session size per thread type (home, feature, subagent) for a wolf; no process bucket. Optional. */
+  getSessionSizes?(wolf: string): Promise<SessionSizes>;
   /**
-   * Bind the thread's conversation to a work item (task, issue or spike). Rejects ProtocolError `invalid_request` (not
-   * bindable, another feature's, held by another conversation), `thread_closed`, NotFoundError. Optional: the mock accepts any id.
+   * Focus the thread on a work item (task, issue or spike) and/or a workspace. Rejects ProtocolError `invalid_request` (not focusable,
+   * another feature's), `thread_closed`, NotFoundError. Excludes nobody: another thread may focus the same item. Optional: the mock accepts any id.
    */
-  bindThread?(threadId: string, workItemId: string): Promise<BindThreadResponse>;
-  // --- end feature progress ---
+  setThreadFocus?(threadId: string, focus: PutThreadFocusBody): Promise<ThreadFocus>;
+  /** Clear the thread's focus. Optional. */
+  clearThreadFocus?(threadId: string): Promise<ThreadFocus>;
+  // --- end thread focus ---
   /** Cards waiting for the operator on this wolf (the needs-you list). Optional like answerCard. */
   listCards?(wolf: string): Promise<PendingCard[]>;
   /** Ends the running turn; the event stream finishes with turn-end (reason "aborted"). */

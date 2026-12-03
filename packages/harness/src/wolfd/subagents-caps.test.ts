@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, utimesSync, mkdtempSync, readdirSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ThreadSummary, WolfEvent } from "@wolfpack/protocol";
+import type { AnyThreadSummary, WolfEvent } from "@wolfpack/protocol";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./scripted-model.js";
 import { SlotPool } from "./subagent-slots.js";
 import { startTestWolf, type TestWolf } from "./test-wolf.js";
@@ -83,12 +83,21 @@ const say = async (w: TestWolf, text: string) => {
   for await (const _ of w.client.watch(w.home));
 };
 const kids = (w: TestWolf) => w.client.listChildren!(w.home);
-const byName = async (w: TestWolf) => Object.fromEntries((await kids(w)).map((c) => [c.title, c])) as Record<string, ThreadSummary>;
+const byName = async (w: TestWolf) => Object.fromEntries((await kids(w)).map((c) => [c.title, c])) as Record<string, AnyThreadSummary>;
 const view = async (w: TestWolf) => Object.entries(await byName(w)).map(([n, c]) => `${n}:${c.state}${c.queuePosition ? `#${c.queuePosition}` : ""}`).sort();
 const settled = (w: TestWolf, expected: string[]) => vi.waitFor(async () => expect(await view(w)).toEqual([...expected].sort()), { timeout: 8000 });
 const parentIdle = (w: TestWolf) => vi.waitFor(async () => expect((await w.client.getThread(w.home)).busy).toBe(false), { timeout: 8000 });
 const deadPid = () => spawnSync(process.execPath, ["-e", ""]).pid!;
 const slotFiles = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")) : []);
+
+describe("caps as settings", () => {
+  it("the wolf settings read shows the per-wolf and per-host caps read-only (not an editable key)", async () => {
+    const w = await boot(agents(), { yaml: "subagents:\n  maxRunning: 2\n", env: { WOLFPACK_SUBAGENT_HOST_MAX: "5" }, slots: tmp() });
+    const v = await w.client.getWolfSettings!(w.home.split("/")[0]);
+    expect(v.subagentCaps).toEqual({ perWolf: 2, perHost: 5 });
+    expect(v.editable).not.toContain("subagentCaps");
+  });
+});
 
 describe("per-wolf cap", () => {
   it("runs 2, queues the rest in FIFO order with positions, and starts them as slots free", async () => {

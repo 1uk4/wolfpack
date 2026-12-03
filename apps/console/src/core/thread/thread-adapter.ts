@@ -338,6 +338,11 @@ export function threadSlug(wolf: string, threadId: string): string {
 	return threadId.startsWith(`${wolf}/`) ? threadId.slice(wolf.length + 1) : threadId;
 }
 
+/** The wire id of a thread from its wolf and the slug the console routes carry (the wolf prefix is optional). */
+export function threadIdOf(wolf: string, slug: string): string {
+	return slug.startsWith(`${wolf}/`) ? slug : `${wolf}/${slug}`;
+}
+
 export function threadHref(wolf: string, threadId: string): string {
 	return `/wolf/${encodeURIComponent(wolf)}/thread/${encodeURIComponent(threadSlug(wolf, threadId))}`;
 }

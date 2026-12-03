@@ -73,12 +73,12 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
       return legacy("hubPatchWork", 200, { item: view(entry) });
     }
 
-    if (method === "POST" && path === "/v1/wolves/ranger/threads") {
+    if (method === "POST" && path === "/v1/threads" && url.searchParams.get("wolf") === "ranger") {
       const t = { id: `t${threads.length + 1}`, wolf: "ranger", kind: body.kind, title: `Feature ${body.workItemId}`, boundWorkItem: body.workItemId };
       threads.push(t);
       return legacy("createThread", 201, t);
     }
-    if (method === "GET" && path === "/v1/wolves/ranger/threads") return legacy("listThreads", 200, { threads });
+    if (method === "GET" && path === "/v1/threads" && url.searchParams.get("wolf") === "ranger") return legacy("listThreads", 200, { threads });
     const th = /^\/v1\/threads\/([^/]+)$/.exec(path);
     if (method === "GET" && th) {
       const t = threads.find((x) => x.id === th[1]);

@@ -25,18 +25,18 @@ const openStreams = async (r: LinkRig, wolf = "alpha") => ((await (await fetch(`
 describe("console relay through the hub", () => {
   it("plain request/response, POST body round trip, errors pass through; hub credentials are not forwarded", async () => {
     const { get } = await rig();
-    const ok = await get("/v1/wolves/alpha/threads");
+    const ok = await get("/v1/threads?wolf=alpha");
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as any).threads[0].id).toBe("alpha/home");
     const body = JSON.stringify({ text: "héllo", pad: "x".repeat(300_000) });
-    const post = await get("/v1/wolves/alpha/threads", undefined, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+    const post = await get("/v1/threads?wolf=alpha", undefined, { method: "POST", headers: { "Content-Type": "application/json" }, body });
     expect(post.status).toBe(201);
     const j = (await post.json()) as any;
     expect(j.echo).toBe(body);
     expect(j.type).toBe("application/json");
     expect(j.auth).toBeNull();
     expect((await get("/v1/threads/alpha%2Fnope")).status).toBe(404);
-    expect((await get("/v1/wolves/ghost/threads")).status).toBe(404);
+    expect((await get("/v1/threads?wolf=ghost")).status).toBe(404);
   });
 
   it("prompt PUT and DELETE cross the hub and the worker link with body and If-Match; a stale etag comes back as a conflict", async () => {
@@ -122,7 +122,7 @@ describe("console relay through the hub", () => {
     await r.workerd.link!.stop();
     await r.waitPresence("asleep");
     const t0 = Date.now();
-    const a = await get("/v1/wolves/alpha/threads");
+    const a = await get("/v1/threads?wolf=alpha");
     expect(a.status).toBe(503);
     const env = (await a.json()) as any;
     expect(env.message).toContain("asleep");
@@ -130,7 +130,7 @@ describe("console relay through the hub", () => {
     expect(Date.now() - t0).toBeLessThan(500);
     r.hub.link.closeAll();
     await r.registerWolf("orphan"); // registered, never on a host
-    const o = await get("/v1/wolves/orphan/threads");
+    const o = await get("/v1/threads?wolf=orphan");
     expect(o.status).toBe(503);
     expect(((await o.json()) as any).details.presence).toBe("offline");
   });
@@ -138,7 +138,7 @@ describe("console relay through the hub", () => {
   it("concurrent requests are multiplexed over the one socket", async () => {
     const { r, get } = await rig();
     const streams = await Promise.all([0, 1, 2].map(() => get(`/v1/threads/${encodeURIComponent("alpha/home")}/stream`)));
-    const plain = await Promise.all(Array.from({ length: 20 }, () => get("/v1/wolves/alpha/threads").then((x) => x.status)));
+    const plain = await Promise.all(Array.from({ length: 20 }, () => get("/v1/threads?wolf=alpha").then((x) => x.status)));
     expect(plain.every((s) => s === 200)).toBe(true);
     const texts = await Promise.all(streams.map((s) => s.text()));
     for (const t of texts) expect(t.endsWith("data: [DONE]\n\n")).toBe(true);
@@ -158,12 +158,12 @@ describe("console relay through the hub", () => {
 
   it("unauthorized, worker-token and unknown-wolf requests are rejected", async () => {
     const { r, hubUrl, get } = await rig();
-    expect((await fetch(`${hubUrl}/v1/wolves/alpha/threads`)).status).toBe(401);
-    expect((await get("/v1/wolves/alpha/threads", "nope")).status).toBe(401);
+    expect((await fetch(`${hubUrl}/v1/threads?wolf=alpha`)).status).toBe(401);
+    expect((await get("/v1/threads?wolf=alpha", "nope")).status).toBe(401);
     const other = r.mintWorker("other");
-    expect((await get("/v1/wolves/alpha/threads", other.token)).status).toBe(403);
-    expect((await get("/v1/wolves/alpha/threads", r.token)).status).toBe(403);
-    expect((await get("/v1/wolves/ghost/threads")).status).toBe(404);
+    expect((await get("/v1/threads?wolf=alpha", other.token)).status).toBe(403);
+    expect((await get("/v1/threads?wolf=alpha", r.token)).status).toBe(403);
+    expect((await get("/v1/threads?wolf=ghost")).status).toBe(404);
   });
 
   it("a worker cannot answer another host's request id", async () => {
@@ -194,8 +194,8 @@ describe("console relay through the hub", () => {
         q.on("error", reject);
         q.end();
       });
-    expect(await raw("http://evil.invalid:8080/v1/wolves/alpha/threads")).toBe(400);
-    expect(await raw("//evil.invalid:8080/v1/wolves/alpha/threads")).toBe(400);
+    expect(await raw("http://evil.invalid:8080/v1/threads?wolf=alpha")).toBe(400);
+    expect(await raw("//evil.invalid:8080/v1/threads?wolf=alpha")).toBe(400);
     expect(sentFrames).not.toContain("req");
     expect(r.workerd.link!.status().state).toBe("online");
   });

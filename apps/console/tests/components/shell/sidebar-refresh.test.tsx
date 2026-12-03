@@ -38,7 +38,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 	const url = String(input);
 	gets.push(url);
 	if (url === "/api/wolves") return Response.json({ wolves: [{ name: "w" }] });
-	if (url === "/api/wolves/w/threads") return Response.json({ threads: [{ id: "w/a", title: "a", kind: "feature", status: "idle" }] });
+	if (url === "/api/threads?wolf=w") return Response.json({ threads: [{ id: "w/a", title: "a", kind: "feature", status: "idle" }] });
 	return new Response("{}", { status: 404 });
 }) as typeof fetch;
 after(() => void (globalThis.fetch = realFetch));
@@ -59,7 +59,7 @@ function Nav({ children }: { children: React.ReactNode }) {
 
 let root: Root | null = null;
 const wait = (ms = 60) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
-const listFetches = () => gets.filter((u) => u === "/api/wolves" || u.endsWith("/threads")).length;
+const listFetches = () => gets.filter((u) => u === "/api/wolves" || u.includes("/api/threads?wolf=")).length;
 async function mount() {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
@@ -105,7 +105,7 @@ describe("SessionsSidebar refresh", () => {
 		gets = [];
 		await act(async () => void handlers.get("turn-settled")?.("{}"));
 		await wait(100);
-		assert.deepEqual(gets, ["/api/wolves", "/api/wolves/w/threads"]);
+		assert.deepEqual(gets, ["/api/wolves", "/api/threads?wolf=w"]);
 	});
 
 	it("opening the closed sidebar refreshes the list once", async () => {
@@ -115,6 +115,6 @@ describe("SessionsSidebar refresh", () => {
 		gets = [];
 		await toggle(); // open
 		await wait(60);
-		assert.deepEqual(gets, ["/api/wolves", "/api/wolves/w/threads"]);
+		assert.deepEqual(gets, ["/api/wolves", "/api/threads?wolf=w"]);
 	});
 });

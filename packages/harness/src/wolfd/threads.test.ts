@@ -9,8 +9,8 @@ import { ScriptedEngine } from "./scripted-engine.js";
 import { WolfServer } from "./server.js";
 import { startTestWolf, type TestWolf } from "./test-wolf.js";
 import { answerPaged } from "./test-ask-call.js";
+import { readFocus } from "@wolfpack/memory";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { bindFeature } from "./threads.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {
@@ -71,6 +71,26 @@ describe("feature threads on a real wolf", () => {
     ]);
   });
 
+  it("the thread list and show carry one id per thread and never the engine conversation id", async () => {
+    tw = await startTestWolf({ script: [] });
+    const feat = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
+    const bodies = [
+      await (await fetch(`${tw.url}/v1/threads?wolf=testwolf`)).json(),
+      await (await fetch(`${tw.url}/v1/threads/${encodeURIComponent(tw.home)}`)).json(),
+      await (await fetch(`${tw.url}/v1/threads/${encodeURIComponent(feat.id)}`)).json(),
+    ];
+    const leaks: string[] = [];
+    const walk = (v: unknown, path: string): void => {
+      if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { if (/conversation/i.test(k)) leaks.push(`${path}.${k}`); walk(x, `${path}.${k}`); }
+      else if (typeof v === "string" && /^(conv-)?\d+$/.test(v)) leaks.push(`${path}=${v}`);
+    };
+    bodies.forEach((b, i) => walk(b, `body${i}`));
+    expect(leaks).toEqual([]);
+    expect(bodies[0].threads.map((t: { id: string }) => t.id)).toEqual([tw.home, feat.id]);
+    expect(feat.id).toBe("testwolf/feature-work-wolfpack-feat0001");
+  });
+
   it("a feature thread's cards are listed with their own thread id; answering one leaves home alone", async () => {
     const { fauxToolCall } = await import("./scripted-model.js");
     const { askCall } = await import("./test-ask-call.js");
@@ -88,13 +108,6 @@ describe("feature threads on a real wolf", () => {
     expect(await tw.client.listCards!("testwolf")).toEqual([]);
   });
 
-  it("refuses a feature that another conversation already holds", async () => {
-    tw = await startTestWolf({ script: [] });
-    const den = tw.wolf.config.den;
-    const { bindFeature } = await import("./threads.js");
-    bindFeature(den, "1", { workId: "work-wolfpack-held0001", domain: "wolfpack" });
-    await expect(tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-held0001" })).rejects.toThrow(/already bound/);
-  });
 });
 
 describe("a graduated feature's thread is read-only history", () => {
@@ -103,11 +116,10 @@ describe("a graduated feature's thread is read-only history", () => {
     const den = tw.wolf.config.den;
     const feature = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-grad0001" });
     expect(feature.closed).toBeUndefined();
-    const { unbindCompleted, readBindingFile } = await import("@wolfpack/memory");
-    const cid = Number(JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads.find((t: { id: string }) => t.id === feature.id).conversationId);
-    expect(readBindingFile(den, cid)?.workId).toBe("work-wolfpack-grad0001");
-    unbindCompleted(den, { workIds: ["work-wolfpack-grad0001"], viaFeature: true, title: "Grad", id: "work-wolfpack-grad0001" });
-    expect(readBindingFile(den, cid)).toBeNull();
+    const { unfocusCompleted, readFocus } = await import("@wolfpack/memory");
+    expect(readFocus(den, feature.id)?.itemId).toBe("work-wolfpack-grad0001");
+    unfocusCompleted(den, { workIds: ["work-wolfpack-grad0001"], viaFeature: true, title: "Grad", id: "work-wolfpack-grad0001" });
+    expect(readFocus(den, feature.id)).toBeNull();
 
     const err = await tw.client.submit(feature.id, "more", { whenBusy: "reject" }).catch((e) => e);
     expect(err).toMatchObject({ code: "thread_closed", message: "This feature has graduated; its thread is read-only history. Start a new feature or use home." });
@@ -182,7 +194,7 @@ describe("feature threads survive a restart", () => {
     };
     try {
       const first = await boot();
-      const post = (url: string) => fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) });
+      const post = (url: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) });
       const created = await post(first.url);
       expect(created.status).toBe(201);
       const summary = await created.json();
@@ -190,7 +202,7 @@ describe("feature threads survive a restart", () => {
       expect(JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads).toHaveLength(1);
 
       const second = await boot();
-      const list = await (await fetch(`${second.url}/v1/wolves/w/threads`)).json();
+      const list = await (await fetch(`${second.url}/v1/threads?wolf=w`)).json();
       expect(list.threads.map((t: { id: string }) => t.id)).toEqual(["w/home", summary.id]);
       expect((await post(second.url)).status).toBe(200); // idempotent across the restart
       await second.s.close();
@@ -225,7 +237,7 @@ describe("feature thread robustness", () => {
     const server = () => new WolfServer({ name: "w", den, conversation: new ScriptedEngine({ delayMs: 1 }), conversations, onError: (e) => errors.push(String(e)) });
     return { server, errors, engines };
   };
-  const post = (url: string, workItemId: string) => fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) });
+  const post = (url: string, workItemId: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) });
 
   it("a corrupt registry is moved aside and reported; earlier threads are not lost to the next save", async () => {
     await withDen(async (den) => {
@@ -270,7 +282,7 @@ describe("feature thread robustness", () => {
       await s.attach();
       const url = await s.listen();
       try {
-        const list = await (await fetch(`${url}/v1/wolves/w/threads`)).json();
+        const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
         expect(list.threads.map((t: { id: string }) => t.id)).toEqual(["w/home", "w/feature-work-wolfpack-feat0002"]);
         expect(f2.errors.join("\n")).toMatch(/feature-work-wolfpack-feat0001 not attached: reconcile blew up/);
       } finally {
@@ -289,31 +301,12 @@ describe("feature thread robustness", () => {
         const res = await post(url, "work-wolfpack-feat0001");
         expect(res.status).toBe(502);
         expect(existsSync(join(den, "wolfd", "threads.json")) ? JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads : []).toEqual([]);
-        const cid = [...f.engines.keys()][0];
-        expect(existsSync(join(den, "factory", "conversations", cid, "active-task.json")) ? readFileSync(join(den, "factory", "conversations", cid, "active-task.json"), "utf8") : "null").toBe("null");
-        expect((await (await fetch(`${url}/v1/wolves/w/threads`)).json()).threads).toHaveLength(1); // home only
+        expect(readFocus(den, "w/feature-work-wolfpack-feat0001")).toBeNull();
+        expect((await (await fetch(`${url}/v1/threads?wolf=w`)).json()).threads).toHaveLength(1); // home only
       } finally {
         await s.close();
       }
     });
   });
 
-  it("an orphan binding (not home, not in the registry) is taken over; a non-numeric directory is ignored", async () => {
-    await withDen(async (den) => {
-      const f = factory(den);
-      bindFeature(den, "55", { workId: "work-wolfpack-orph0001", domain: "wolfpack" }); // a crash left this behind
-      bindFeature(den, "scripted", { workId: "work-wolfpack-home0001", domain: "wolfpack" }); // not an integer dir: ignored
-      const s = f.server();
-      await s.attach();
-      const url = await s.listen();
-      try {
-        expect((await post(url, "work-wolfpack-orph0001")).status).toBe(201);
-        expect(readFileSync(join(den, "factory", "conversations", "55", "active-task.json"), "utf8")).toBe("null");
-        const id = [...f.engines.keys()][0];
-        expect(JSON.parse(readFileSync(join(den, "factory", "conversations", id, "active-task.json"), "utf8")).workId).toBe("work-wolfpack-orph0001");
-      } finally {
-        await s.close();
-      }
-    });
-  });
 });

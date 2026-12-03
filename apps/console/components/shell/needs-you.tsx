@@ -18,7 +18,6 @@ import {
 	planReply,
 	coalesced,
 	syncBusy,
-	threadSlug,
 	trackThreadStatus,
 	type NeedsYouItem,
 	type NotifyState,
@@ -179,7 +178,7 @@ export function ReplyNotifier(): null {
 	type Fetched = { title: string; kind?: string; closed?: boolean; messages: { id: string; role: "user" | "assistant"; text: string }[] };
 	const fetchThread = useCallback(async (wolf: string, threadId: string): Promise<Fetched | null> => {
 		const signal = ctl.current?.signal;
-		const res = await fetch(`/api/wolves/${encodeURIComponent(wolf)}/threads/${encodeURIComponent(threadSlug(wolf, threadId))}?limit=20`, { cache: "no-store", ...(signal ? { signal } : {}) });
+		const res = await fetch(`/api/threads/${encodeURIComponent(threadId)}?limit=20`, { cache: "no-store", ...(signal ? { signal } : {}) });
 		return res.ok ? ((await res.json()) as Fetched) : null;
 	}, []);
 

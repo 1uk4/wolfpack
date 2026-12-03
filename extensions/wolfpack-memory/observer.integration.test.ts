@@ -4,6 +4,7 @@
  * conversations are created through the opened Harness (engine.harness), because /v1 only drives the home thread.
  */
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFocusOfConversation } from "./conversation-binding.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -197,9 +198,7 @@ describe("full-transcript observer", () => {
     const run = async (memoryYaml: string) => {
       const dev = await devRoot();
       tw = await startObserverWolf({ dev, engine: stubEngine({ general: true }).engine, script: [reply("A_ONE")], memoryYaml });
-      const dir = join(tw.wolf.config.den, "factory", "conversations", "1");
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, "active-task.json"), JSON.stringify({ workId: "work-w-T", domain: "wolfpack", boundAt: "now", featureId: "work-w-F" }));
+      writeFocusOfConversation(tw.wolf.config.den, 1, { itemId: "work-w-T", workspace: "wolfpack", since: "now", featureId: "work-w-F" });
       await tw.submit(say("USER_ONE"));
       await observed(tw);
       const lines = readFileSync(join(dev, "den/.memory/pool/observations.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));

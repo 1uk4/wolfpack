@@ -26,7 +26,7 @@ Object.assign(globalThis, {
 });
 
 const { MockConsoleClient, FIXTURE_THREAD } = await import("@wolfpack/client");
-type ThreadSummary = import("@wolfpack/client").ThreadSummary;
+type AnyThreadSummary = import("@wolfpack/client").AnyThreadSummary;
 const { createThreadApi } = await import("../../../src/server/thread/thread-api.ts");
 const { createActivityBridge } = await import("../../../src/server/thread/needs-you-api.ts");
 const { SubagentModalProvider } = await import("../../../components/thread/subagent-modal.tsx");
@@ -43,7 +43,7 @@ const NOW = Date.parse("2026-10-27T12:00:00.000Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const PARENT = FIXTURE_THREAD.id;
 
-const child = (n: number, over: Partial<ThreadSummary> = {}): ThreadSummary => ({
+const child = (n: number, over: Partial<AnyThreadSummary> = {}): AnyThreadSummary => ({
 	id: `howler/sub-${n}`,
 	wolf: "howler",
 	kind: "subagent",
@@ -60,7 +60,7 @@ const child = (n: number, over: Partial<ThreadSummary> = {}): ThreadSummary => (
 
 /** A fake wolf with subagents: lists them as threads and as the parent's children; records aborts. */
 class SubClient extends MockConsoleClient {
-	kids: ThreadSummary[] = [];
+	kids: AnyThreadSummary[] = [];
 	aborted: string[] = [];
 	/** listChildren answers this many ms late, with the list as it was when asked. */
 	childrenDelay = 0;
@@ -103,16 +103,16 @@ const eventsSource = () => ({
 	onOpen: (cb: () => void) => void (resync = cb),
 	onEvent: (name: string, cb: (d: string) => void) => void frames.set(name, cb),
 });
-const fire = (thread: ThreadSummary) => act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf: "howler", thread })));
+const fire = (thread: AnyThreadSummary) => act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf: "howler", thread })));
 
 function routeFetch(client: SubClient): typeof fetch {
 	const api = createThreadApi(() => client);
 	return (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = new URL(String(input), "http://t");
-		const m = url.pathname.match(/\/api\/wolves\/([^/]+)\/threads\/([^/]+)\/(children|abort)$/);
+		const m = url.pathname.match(/\/api\/threads\/([^/]+)\/(children|abort)$/);
 		if (!m) return new Response("{}", { status: 404 });
-		const ref = { wolf: decodeURIComponent(m[1]!), slug: decodeURIComponent(m[2]!) };
-		return m[3] === "children" ? api.children(ref) : api.abort(ref);
+		const ref = { id: decodeURIComponent(m[1]!) };
+		return m[2] === "children" ? api.children(ref) : api.abort(ref);
 	}) as typeof fetch;
 }
 
@@ -250,7 +250,7 @@ describe("the strip's done rows", () => {
 });
 
 describe("the sidebar", () => {
-	const wire = (c: ThreadSummary) => c;
+	const wire = (c: AnyThreadSummary) => c;
 	const rows = core.foldWolfThreads(null, [{ wolf: "howler", threads: [wire({ ...FIXTURE_THREAD, id: PARENT, title: "Home" }), child(1), child(2, { state: "done", finishedAt: ago(1000) }), child(3, { state: "failed", finishedAt: ago(1000) })] }]) as (ReturnType<typeof core.threadListItem>)[];
 
 	it("a closed (graduated) thread is marked archived", () => {
@@ -337,7 +337,7 @@ describe("the sidebar", () => {
 });
 
 describe("the compact subagent row", () => {
-	const html = (over: Partial<ThreadSummary>) => {
+	const html = (over: Partial<AnyThreadSummary>) => {
 		const r = core.foldWolfThreads(null, [{ wolf: "howler", threads: [child(1, over)] }])[0] as never;
 		return renderToStaticMarkup(<AppRouterContext.Provider value={{ push() {}, prefetch() {} } as never}><SessionRow chat={r} active={false} onOpen={() => {}} nested /></AppRouterContext.Provider>);
 	};
@@ -535,7 +535,7 @@ describe("subagent openers: the modal opens over the page, with the wolf the cal
 			const u = new URL(String(input), "http://t");
 			urls.push(u.pathname);
 			if (u.pathname === "/api/wolves") return Response.json({ wolves: [{ name: "howler" }] });
-			if (u.pathname === "/api/wolves/howler/threads") return Response.json({ threads: threads ?? [{ id: PARENT, title: "Home" }, wire(1)] });
+			if (u.pathname === "/api/threads" && u.searchParams.get("wolf") === "howler") return Response.json({ threads: threads ?? [{ id: PARENT, title: "Home" }, wire(1)] });
 			return new Response("{}", { status: 404 });
 		}) as typeof fetch;
 		const host = document.createElement("div");
@@ -567,7 +567,7 @@ describe("subagent openers: the modal opens over the page, with the wolf the cal
 		await settle();
 		assert.equal(q('[data-testid="subagent-view"]')!.getAttribute("data-child"), "howler/sub-1");
 		assert.deepEqual(pushed, []);
-		assert.ok(urls.some((u) => u.startsWith("/api/wolves/howler/threads/sub-1")));
+		assert.ok(urls.some((u) => u.startsWith("/api/threads/howler%2Fsub-1")));
 	});
 
 	it("a normal sidebar row still navigates", async () => {

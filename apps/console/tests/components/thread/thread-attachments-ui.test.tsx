@@ -170,7 +170,7 @@ describe("ThreadChat", () => {
 		assert.equal(bubble.querySelector(".wp-prose")!.textContent, "look");
 		assert.doesNotMatch(bubble.textContent ?? "", /Attached image/);
 		const img = bubble.querySelector('[data-testid="attachment-thumb"]')!;
-		assert.equal(img.getAttribute("src"), `/api/wolves/w/threads/s/attachments/${ID}`);
+		assert.equal(img.getAttribute("src"), `/api/threads/w%2Fs/attachments/${ID}`);
 	});
 
 	it("an image-only history message renders the thumbnail with an empty text", async () => {
@@ -266,11 +266,11 @@ describe("optimistic bubble and steer", () => {
 });
 
 describe("attachment GET relay", () => {
-	const ref = { wolf: "howler", slug: "home" };
+	const ref = { id: "howler/home" };
 	it("serves the stored bytes as an image with nosniff and a sandbox CSP", async () => {
 		const client = new MockConsoleClient({ delayMs: 0 });
 		const att = await client.uploadAttachment(FIXTURE_THREAD.id, PNG, { mimeType: "image/png" });
-		const res = await threadFetch(client)(`/api/wolves/howler/threads/home/attachments/${att.id}`);
+		const res = await threadFetch(client)(`/api/threads/howler%2Fhome/attachments/${att.id}`);
 		assert.equal(res.status, 200);
 		assert.equal(res.headers.get("content-type"), "image/png");
 		assert.equal(res.headers.get("x-content-type-options"), "nosniff");
@@ -283,7 +283,7 @@ describe("attachment GET relay", () => {
 		for (const id of ["../etc/passwd", "..", "a/b", "a.b", "a%2Fb", "", "x".repeat(65), "att-99"]) {
 			assert.equal((await api.attachment(ref, id)).status, 404, JSON.stringify(id));
 		}
-		assert.equal((await api.attachment({ wolf: "howler", slug: "nope" }, "att-1")).status, 404);
+		assert.equal((await api.attachment({ id: "howler/nope" }, "att-1")).status, 404);
 	});
 
 	it("never serves a non-image mime from the console origin", async () => {

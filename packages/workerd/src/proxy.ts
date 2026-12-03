@@ -80,8 +80,10 @@ function forwardHeaders(h: IncomingHttpHeaders): IncomingHttpHeaders {
 }
 
 /** Which wolf a /v1 request belongs to: the name in `wolves/:name/*`, or the prefix of the thread id `<wolf>/<rest>`. */
-export function wolfForRoute(params: Record<string, string>): string | undefined {
+export function wolfForRoute(params: Record<string, string>, query?: URLSearchParams): string | undefined {
   if (params.name !== undefined) return params.name;
+  const q = query?.get("wolf");
+  if (q) return q;
   if (params.id !== undefined) {
     const i = params.id.indexOf("/");
     return i > 0 ? params.id.slice(0, i) : undefined;
@@ -196,7 +198,7 @@ export class WorkerdServer {
       only = wolfScopeOf(signedClaims);
     }
     if (m.name === "listWolves") return this.listWolves(res, only);
-    const wolf = wolfForRoute(m.params);
+    const wolf = wolfForRoute(m.params, url.searchParams);
     if (signedClaims && !signedScopeAllows(signedClaims, this.opts.signedAuth?.machine, wolf)) return sendError(res, "forbidden", "token scope does not cover this wolf");
     if (!wolf || !this.opts.registry.has(wolf)) return sendError(res, "not_found", `unknown wolf: ${wolf ?? "(none)"}`);
     const upstream = this.opts.registry.upstream(wolf);

@@ -7,7 +7,7 @@ import { SquareIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 import { openReaderLink, useOpenWorkItem } from "@/components/work/work-reader-nav";
 import { OverlayHeader, OverlayShell } from "@/components/shell/overlay-shell";
-import type { LedgerEntry, SubagentState, ThreadSummary } from "@wolfpack/client";
+import type { LedgerEntry, SubagentState, AnyThreadSummary } from "@wolfpack/client";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { ToolGroup, ToolRow } from "@/components/thread/tool-row";
 import { useOptionalServerEvent, useOptionalServerResync } from "@/components/shell/server-events";
@@ -85,7 +85,7 @@ function PaneSwitch({ value, onChange }: { value: SubagentPane; onChange: (v: Su
 	);
 }
 
-function Header({ summary, now, titleId, close, pane, onPane, onLeave }: { /** Called when a link in the header opens the work reader: the modal closes so the reader is not hidden behind it. */ onLeave?: () => void; summary: ThreadSummary | null; now: number; titleId: string; close: ReactNode; pane: SubagentPane; onPane: (v: SubagentPane) => void }) {
+function Header({ summary, now, titleId, close, pane, onPane, onLeave }: { /** Called when a link in the header opens the work reader: the modal closes so the reader is not hidden behind it. */ onLeave?: () => void; summary: AnyThreadSummary | null; now: number; titleId: string; close: ReactNode; pane: SubagentPane; onPane: (v: SubagentPane) => void }) {
 	const openWork = useOpenWorkItem();
 	const state = summary?.state;
 	const started = summary?.startedAt ? Date.parse(summary.startedAt) : undefined;
@@ -237,7 +237,7 @@ function Transcript({ messages, streaming, entries }: { messages: ReturnType<typ
 }
 
 interface Loaded {
-	summary: ThreadSummary & { busy?: boolean };
+	summary: AnyThreadSummary & { busy?: boolean };
 	messages: LhMessage[];
 }
 
@@ -255,7 +255,7 @@ function Body({ wolf, slug, childThreadId, loaded, entries, onSettled, onStop, p
 	// still the stale "running" one: wait for the refetched summary before attaching again.
 	const state = summary.state;
 	const wasRunning = useRef(false);
-	const settledSummary = useRef<ThreadSummary | null>(null);
+	const settledSummary = useRef<AnyThreadSummary | null>(null);
 	useEffect(() => {
 		if (state === "running" && !busy && settledSummary.current !== summary) resumeStream();
 	}, [state, busy, summary, resumeStream]);
@@ -385,7 +385,7 @@ function SubagentView({ wolf, childThreadId, titleId, close, onLeave }: { wolf: 
 	const loadedRef = useRef(false);
 	const [failed, setFailed] = useState<string | null>(null);
 	const seq = useRef(0);
-	const summaryRef = useRef<ThreadSummary | null>(null);
+	const summaryRef = useRef<AnyThreadSummary | null>(null);
 	const loadLedger = useCallback(async () => {
 		try {
 			const res = await fetch(`${base}/ledger`);
@@ -402,7 +402,7 @@ function SubagentView({ wolf, childThreadId, titleId, close, onLeave }: { wolf: 
 			const [detail, ledger] = await Promise.all([fetch(base), fetch(`${base}/ledger`)]);
 			if (mine !== seq.current) return;
 			if (!detail.ok) return void setFailed(detail.status === 404 ? "This subagent no longer exists." : `Could not load the subagent (${detail.status}).`);
-			const json = (await detail.json()) as ThreadSummary & { busy?: boolean; messages?: unknown };
+			const json = (await detail.json()) as AnyThreadSummary & { busy?: boolean; messages?: unknown };
 			const messages = threadTransport(wolf, slug).parseRecord?.(json) ?? [];
 			const led = ledger.ok ? ((await ledger.json()) as { entries?: LedgerEntry[] }).entries ?? [] : ledger.status === 501 ? null : undefined;
 			if (mine !== seq.current) return;
@@ -419,7 +419,7 @@ function SubagentView({ wolf, childThreadId, titleId, close, onLeave }: { wolf: 
 	useEffect(() => {
 		void load();
 	}, [load]);
-	const applySummary = useCallback((next: ThreadSummary) => {
+	const applySummary = useCallback((next: AnyThreadSummary) => {
 		const prev = summaryRef.current;
 		summaryRef.current = { ...prev, ...next };
 		setLoaded((l) => (l ? { ...l, summary: { ...l.summary, ...next } } : l));
@@ -433,7 +433,7 @@ function SubagentView({ wolf, childThreadId, titleId, close, onLeave }: { wolf: 
 			if (parent) {
 				const res = await fetch(`${threadBase(wolf, threadSlug(wolf, parent))}/children?all=1`);
 				if (res.ok) {
-					const mine = ((await res.json()) as { threads?: ThreadSummary[] }).threads?.find((t) => t.id === childThreadId);
+					const mine = ((await res.json()) as { threads?: AnyThreadSummary[] }).threads?.find((t) => t.id === childThreadId);
 					if (mine) applySummary(mine);
 					setNote(null);
 				} else setNote(`Could not refresh the subagent (${res.status}).`);
@@ -445,7 +445,7 @@ function SubagentView({ wolf, childThreadId, titleId, close, onLeave }: { wolf: 
 	}, [wolf, childThreadId, applySummary, loadLedger]);
 	useOptionalServerEvent("thread-updated", (p) => {
 		if (p.wolf !== wolf || p.thread.id !== childThreadId || !loadedRef.current) return;
-		if (applySummary(p.thread as ThreadSummary)) void loadLedger(); // a state change is a hand-off (result, error, stop, resume)
+		if (applySummary(p.thread as AnyThreadSummary)) void loadLedger(); // a state change is a hand-off (result, error, stop, resume)
 	});
 	// The wolf stream's baseline (no thread named): events may have been missed.
 	useOptionalServerEvent("needs-you-changed", (p) => {

@@ -142,7 +142,12 @@ export function createPresence(now: () => number = Date.now, onChange: (machine:
       }
       r.machine = machine ?? r.machine;
       r.entries = kept;
-      r.wolves = wolves;
+      // A wolfd that stops answering reports offline with no threads: keep each thread's last focus (04-thread.md), nothing else.
+      r.wolves = wolves?.map((w) => {
+        if (w.state !== "offline" || w.threads.length > 0) return w;
+        const last = (r.wolves ?? []).find((p) => p.name === w.name)?.threads.filter((t) => t.focus).map((t) => ({ id: t.id, focus: t.focus }));
+        return last?.length ? { ...w, threads: last } : w;
+      });
       r.reported = true;
       r.at = now();
       touch(hostId, r);

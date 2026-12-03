@@ -77,7 +77,7 @@ describe("transcript paging", () => {
 			getThread: async (_id: string, opts: unknown) => (seen.push(opts), { id: "w/home", messages: [], busy: false }),
 		};
 		const api = createThreadApi(() => client as never);
-		await api.thread({ wolf: "w", slug: "home" }, { limit: 50, before: "m9" });
+		await api.thread({ id: "w/home" }, { limit: 50, before: "m9" });
 		assert.deepEqual(seen, [{ limit: 50, before: "m9" }]);
 	});
 

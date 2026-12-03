@@ -33,7 +33,7 @@ describe("usage hub", () => {
 describe("usage ingest is gone", () => {
   it("the usage command has no --no-ingest flag, and \`usage ingest\` fails pointing at wolfd instead of reading any source", async () => {
     const usage = COMMANDS.find((c) => c.group === "usage")!;
-    expect(usage.flags.map((f) => f.name)).toEqual(["since", "by"]);
+    expect(usage.flags.map((f) => f.name)).toEqual(["since", "by", "thread"]);
     await expect(usageCmd("ingest", {})).rejects.toThrow(/wolfd ingests/);
   });
 });

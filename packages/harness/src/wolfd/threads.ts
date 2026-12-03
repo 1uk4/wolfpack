@@ -1,12 +1,10 @@
 /**
  * Feature threads on disk: the thread registry (`<den>/wolfd/threads.json`, so wolfd re-attaches them after a restart)
- * and the binding of a feature thread's conversation to its feature. The binding is the memory extension's own file
- * (`<den>/factory/conversations/<cid>/active-task.json`, same shape as its bindToFeature: workId = featureId), written
- * here because the thread is created by the server, not by a model's task_bind.
+ * and the focus of a feature thread (its feature), written here because the thread is created by the server, not by a model's task_bind.
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { findHolder, writeBindingFile } from "@wolfpack/memory";
+import { writeFocus } from "@wolfpack/memory";
 import { DEFAULT_THREAD_SETTINGS, ThreadSettingsSchema, ThreadColorSchema, type ThreadSettings } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
 import { fetchWorkItem } from "./memory-read.js";
@@ -22,6 +20,8 @@ export interface SavedThread {
   openerThreadId?: string;
   /** Set once the feature graduated: the thread is read-only history. */
   closedReason?: string;
+  /** Set once the owner archived the thread: hidden from the default list, transcript kept. */
+  archived?: boolean;
   /** The feature branch's worktree, set on the first worktree spawn; the thread's cwd lives there from then on. */
   workspace?: Workspace;
   /** Header git tree: the branch the feature branch was cut from, recorded when the workspace was created. */
@@ -58,11 +58,36 @@ export function loadHomeSettings(den: string): ThreadSettings {
 }
 
 export function saveHomeSettings(den: string, settings: ThreadSettings): void {
+  // Keys this writer does not own (the mid-build auto settings) stay as they are.
+  const { tier: _t, autoShip: _a, color: _c, ...others } = readHomeFile(den);
+  writeHomeFile(den, { ...others, ...settings });
+}
+
+function readHomeFile(den: string): Record<string, unknown> {
+  try {
+    const raw = JSON.parse(readFileSync(homeSettingsFile(den), "utf8")) as unknown;
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeHomeFile(den: string, body: Record<string, unknown>): void {
   mkdirSync(join(den, "wolfd"), { recursive: true });
   const file = homeSettingsFile(den);
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(settings, null, 2));
+  writeFileSync(tmp, JSON.stringify(body, null, 2));
   renameSync(tmp, file);
+}
+
+/** Set or remove (null) keys of home-settings.json other than the composer settings; the rest of the file is kept. */
+export function writeHomeSettingsKeys(den: string, keys: Record<string, unknown>): void {
+  const body = { ...readHomeFile(den) };
+  for (const [k, v] of Object.entries(keys)) {
+    if (v === null) delete body[k];
+    else body[k] = v;
+  }
+  writeHomeFile(den, body);
 }
 
 /** Record a saved feature thread's settings (no-op when the thread is not saved). Returns whether it was saved. */
@@ -160,19 +185,26 @@ export function removeThread(den: string, id: string, onError?: (e: unknown) => 
   writeThreads(den, loadThreads(den, onError).filter((t) => t.id !== id));
 }
 
-/** Bind a conversation to a feature the way the memory extension's bindToFeature does (workId = featureId). */
-export function bindFeature(den: string, conversationId: string, b: { workId: string; domain: string }): void {
-  writeBindingFile(den, Number(conversationId), { workId: b.workId, domain: b.domain, boundAt: new Date().toISOString(), featureId: b.workId });
+/** Focus a feature thread on its feature (workspace = the feature's domain, itemId = featureId). */
+export function focusFeature(den: string, threadId: string, b: { workId: string; domain: string }): void {
+  writeFocus(den, threadId, { workspace: b.domain, itemId: b.workId, featureId: b.workId, since: new Date().toISOString() });
 }
 
-/** Release a conversation's binding (rollback, or a stale holder's takeover). */
-export function unbindConversation(den: string, conversationId: number): void {
-  writeBindingFile(den, conversationId, null);
+/** Mark a saved thread archived (or not). False when the registry has no such thread. */
+export function setThreadArchived(den: string, id: string, archived: boolean, onError?: (e: unknown) => void): boolean {
+  const threads = loadThreads(den, onError);
+  if (!threads.some((t) => t.id === id)) return false;
+  writeThreads(den, threads.map((t) => {
+    if (t.id !== id) return t;
+    const { archived: _old, ...rest } = t;
+    return archived ? { ...rest, archived: true } : rest;
+  }));
+  return true;
 }
 
-/** Another conversation on this den that is bound to `workId`, or undefined. */
-export function findBindingHolder(den: string, workId: string, exceptRoot?: number): number | undefined {
-  return findHolder(den, workId, exceptRoot);
+/** Clear a thread's focus (a rollback). */
+export function unfocusThread(den: string, threadId: string): void {
+  writeFocus(den, threadId, null);
 }
 
 /** The feature's title and domain: from the Work API when configured, else from the id (`work-<domain>-<hash>`). */

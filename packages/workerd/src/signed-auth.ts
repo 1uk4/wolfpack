@@ -136,7 +136,7 @@ export function signedScopeAllows(claims: TokenClaims, machine: string | undefin
  * route is denied until it is listed here. owner and machine:<id> (on its own machine) are unrestricted; a wolf token is limited to its own wolf.
  */
 export const DEVICE_WRITE_ROUTES: ReadonlySet<string> = new Set([
-  "createThread", "submit", "uploadAttachment", "abort", "compactThread", "closeThread", "reopenThread", "removeThread", "putThreadSettings", "bindThread",
+  "createThread", "submit", "uploadAttachment", "abort", "compactThread", "patchThread", "archiveThread", "removeThread", "putThreadFocus", "deleteThreadFocus",
   "answerCard", "skipCard", "saveCardPage", "submitCard", "putCardNote", "bindCardText",
 ]);
 

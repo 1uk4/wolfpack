@@ -1,25 +1,24 @@
 /**
- * Per-conversation binding. Pi's layout and shape, in the den's factory area:
- *   <den>/factory/conversations/<cid>/active-task.json  {workId, domain, boundAt, featureId?}
+ * The focus of a conversation's thread (ADR 0036): `<den>/wolfd/focus/<thread id>.json`, found through the
+ * conversation -> thread map. There is no binding file and no holder lookup: any number of threads may focus one
+ * item (exclusivity is the hub's `PUT /v1/work/:id/hold`, taken by `task_claim`).
  *
- * A binding is stored at the LINEAGE ROOT. A user fork resolves through its lineageRoot, so it shares its lineage's
- * binding. A task-owned conversation (subagent) resolves through its owner's lineage and is read-only: it sees the
- * binding but never writes it. Always read from disk, never cached.
+ * Focus is stored at the LINEAGE ROOT. A user fork resolves through its lineageRoot, so it shares its lineage's
+ * focus. A task-owned conversation (subagent) resolves through its owner's lineage and is read-only: it sees the
+ * focus but never writes it. Always read from disk, never cached.
  */
-import { existsSync, readFileSync, renameSync } from "node:fs";
-import { join } from "node:path";
-import { bindingFile, findHolder, readBindingFile, writeBindingFile, type StoredBinding } from "@wolfpack/memory";
-export { bindingFile, findHolder, readBindingFile, writeBindingFile, type StoredBinding };
+import { readFocusOfConversation, writeFocusOfConversation, type Focus } from "@wolfpack/memory";
+export { readFocusOfConversation, writeFocusOfConversation, type Focus };
 import type { ConversationClass, ConversationReads } from "@wolfpack/harness/extension";
 
-/** What binding code needs from a tool / hook / section context. */
+/** What focus code needs from a tool / hook / section context. */
 export interface BindingScope {
   wolfDen: string;
   conversationId: number;
   conversation?: Pick<ConversationReads, "classify" | "classifyOther">;
 }
 
-/** Where this conversation's binding lives, and whether it may write it. */
+/** Where this conversation's focus lives (its lineage root), and whether it may write it. */
 export async function resolveBindingRoot(scope: BindingScope): Promise<{ root: number; readOnly: boolean }> {
   let cls: ConversationClass | undefined;
   try {
@@ -38,40 +37,9 @@ export async function resolveBindingRoot(scope: BindingScope): Promise<{ root: n
   return { root: owner, readOnly: true };
 }
 
-/** The binding for this conversation (through its lineage), read fresh. Null when unbound. */
-export async function readConversationBinding(scope: BindingScope): Promise<{ binding: StoredBinding | null; root: number; readOnly: boolean }> {
+/** The focused item of this conversation's thread (through its lineage), read fresh. Null when it focuses no item. */
+export async function readConversationBinding(scope: BindingScope): Promise<{ binding: (Focus & { itemId: string }) | null; root: number; readOnly: boolean }> {
   const { root, readOnly } = await resolveBindingRoot(scope);
-  migrateLegacyBinding(scope.wolfDen, root);
-  return { binding: readBindingFile(scope.wolfDen, root), root, readOnly };
-}
-
-export const heldMessage = (holder: number) => `bound in thread ${holder} (release it there with task_unbind)`;
-
-/** The store's reserved root conversation: wolfd's home thread. */
-export const HOME_CONVERSATION_ID = 1;
-
-/**
- * The durable runtime used to keep one per-wolf `<den>/tasks/active.json` ({taskId,...}). Migrate it once to the root
- * lineage root of the first conversation that looks (`root`) in the new shape, then rename it to
- * `active.json.migrated` (kept, never re-read). If that root already has a binding the legacy one is dropped, logged.
- */
-export function migrateLegacyBinding(den: string, root: number): void {
-  // Only the home conversation (the store's reserved root): a feature thread is also a root, but never inherits it.
-  if (root !== HOME_CONVERSATION_ID) return;
-  const legacy = join(den, "tasks", "active.json");
-  if (!existsSync(legacy)) return;
-  try {
-    const old = JSON.parse(readFileSync(legacy, "utf-8")) as { taskId?: string; domain?: string; boundAt?: string; featureId?: string } | null;
-    if (old?.taskId && readBindingFile(den, root)) {
-      console.warn(`[memory] legacy binding ${old.taskId} dropped: conversation ${root} already has a binding (kept in ${legacy}.migrated)`);
-    } else if (old?.taskId) {
-      writeBindingFile(den, root, {
-        workId: old.taskId,
-        domain: old.domain ?? "",
-        boundAt: old.boundAt ?? new Date().toISOString(),
-        ...(old.featureId ? { featureId: old.featureId } : {}),
-      });
-    }
-    renameSync(legacy, `${legacy}.migrated`);
-  } catch { /* unreadable legacy file: leave it */ }
+  const f = readFocusOfConversation(scope.wolfDen, root);
+  return { binding: f?.itemId ? (f as Focus & { itemId: string }) : null, root, readOnly };
 }

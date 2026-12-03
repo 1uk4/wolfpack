@@ -133,7 +133,7 @@ describe("startWolf", () => {
     const wolves: any = await (await fetch(`${w.url}${buildPath("listWolves")}`)).json();
     expect(wolves.wolves).toEqual([{ id: "bootwolf", name: "bootwolf", host: "local", status: "online", librarian: false, kbReadable: false }]);
 
-    const create = () => fetch(`${w.url}${buildPath("createThread", { name: "bootwolf" })}`, { method: "POST", body: '{"kind":"home"}' });
+    const create = () => fetch(`${w.url}${(buildPath("createThread") + "?wolf=" + encodeURIComponent("bootwolf"))}`, { method: "POST", body: '{"kind":"home"}' });
     const thread: any = await (await create()).json();
     expect(thread.id).toBe("bootwolf/home");
 

@@ -19,7 +19,7 @@ import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-
 import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
-import { bindingFile, readBindingFile } from "./conversation-binding.js";
+import { readFocusOfConversation } from "./conversation-binding.js";
 
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), `bind-${p}-`));
 let tw: TestWolf | undefined;
@@ -148,21 +148,6 @@ const pool = (den: string): Array<{ content: string; work?: string; feature?: st
   return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
 };
 
-describe("legacy binding migration", () => {
-  it("goes only to the home conversation, never to a feature thread's root", async () => {
-    const { migrateLegacyBinding } = await import("./conversation-binding.js");
-    const den = tmp("legacy");
-    mkdirSync(join(den, "tasks"), { recursive: true });
-    writeFileSync(join(den, "tasks", "active.json"), JSON.stringify({ taskId: "work-w-1", domain: "w", boundAt: "2026-10-01T00:00:00Z" }));
-    migrateLegacyBinding(den, 7);
-    expect(existsSync(join(den, "tasks", "active.json"))).toBe(true);
-    expect(readBindingFile(den, 7)).toBeNull();
-    migrateLegacyBinding(den, 1);
-    expect(readBindingFile(den, 1)).toMatchObject({ workId: "work-w-1" });
-    expect(existsSync(join(den, "tasks", "active.json.migrated"))).toBe(true);
-  });
-});
-
 describe("per-conversation binding", () => {
   it("(a,b,c,d,e,g) lineage, exclusivity, read-only tasks, no caching, live untouched", async () => {
     const s = await setup();
@@ -172,8 +157,8 @@ describe("per-conversation binding", () => {
     // Bind in the root conversation: stored in pi's shape under the conversation.
     const bound = await tool(s, 1, "task_bind", { id: s.taskA });
     expect(bound.isError).toBe(false);
-    expect(Object.keys(readBindingFile(den, 1)!).sort()).toEqual(["boundAt", "domain", "featureId", "workId"]);
-    expect(readBindingFile(den, 1)).toMatchObject({ workId: s.taskA, domain: "wolfpack", featureId: s.featureId });
+    expect(Object.keys(readFocusOfConversation(den, 1)!).sort()).toEqual(["featureId", "itemId", "since", "workspace"]);
+    expect(readFocusOfConversation(den, 1)).toMatchObject({ itemId: s.taskA, workspace: "wolfpack", featureId: s.featureId });
     expect(existsSync(join(den, "tasks", "active.json"))).toBe(false);
 
     // (a) bound talk is tagged to the item and lands in the feature's Record on consolidate.
@@ -199,7 +184,7 @@ describe("per-conversation binding", () => {
     await runOn(fork, say("MARK_FORK"));
     await observed(tw!, forkId);
     expect(pool(den).filter((o) => o.content.includes("MARK_FORK"))).toMatchObject([{ work: s.taskA }]);
-    expect(existsSync(bindingFile(den, forkId))).toBe(false);
+    expect(readFocusOfConversation(den, forkId)).toBeNull();
 
     // A second root conversation: unbound talk lands untagged in the pool.
     const root2 = await h.createConversation({ ownership: { kind: "ownerless" }, agent }, ctx);
@@ -211,17 +196,17 @@ describe("per-conversation binding", () => {
     expect(untagged).toHaveLength(1);
     expect(untagged[0].work).toBeUndefined();
 
-    // (c) the same item from another root conversation is refused.
-    const clash = await tool(s, r2, "task_bind", { id: s.taskA });
-    expect(clash.isError).toBe(true);
-    expect(clash.text).toContain("bound in thread 1");
-    expect(existsSync(bindingFile(den, r2))).toBe(false);
-    // ...but a different item binds fine in the second root, independently.
+    // (c) focus excludes nobody (ADR 0036): another root may focus the same item; both focus it, then root2 goes back to its own.
+    const shared = await tool(s, r2, "task_bind", { id: s.taskA });
+    expect(shared.isError).toBeFalsy();
+    expect(readFocusOfConversation(den, 1)!.itemId).toBe(s.taskA);
+    expect(readFocusOfConversation(den, r2)!.itemId).toBe(s.taskA);
+    // A different item binds in the second root, independently.
     expect((await tool(s, r2, "task_bind", { id: s.taskB })).isError).toBe(false);
-    expect(readBindingFile(den, 1)!.workId).toBe(s.taskA);
-    expect(readBindingFile(den, r2)!.workId).toBe(s.taskB);
+    expect(readFocusOfConversation(den, 1)!.itemId).toBe(s.taskA);
+    expect(readFocusOfConversation(den, r2)!.itemId).toBe(s.taskB);
     await tool(s, r2, "task_unbind");
-    expect(readBindingFile(den, r2)).toBeNull();
+    expect(readFocusOfConversation(den, r2)).toBeNull();
 
     // (d) a task conversation sees the binding read-only and captures nothing.
     const taskId = await h.commit((tx) => tx.createTask(Park, {}, { ownership: { kind: "conversation" }, conversationId: 1 as never }), ctx);
@@ -233,8 +218,8 @@ describe("per-conversation binding", () => {
       expect(r.isError).toBe(true);
       expect(r.text).toMatch(/Task conversations don't bind/);
     }
-    expect(readBindingFile(den, 1)!.workId).toBe(s.taskA);
-    expect(existsSync(bindingFile(den, sid))).toBe(false);
+    expect(readFocusOfConversation(den, 1)!.itemId).toBe(s.taskA);
+    expect(readFocusOfConversation(den, sid)).toBeNull();
     const poolBefore = pool(den).length;
     await runOn(sub, say("MARK_SUB"));
     await quiet();
@@ -254,21 +239,6 @@ describe("per-conversation binding", () => {
 
     // (g) nothing under the live root changed.
     expect(hashTree(s.live)).toEqual(before);
-  });
-
-  it("(f) migrates the old per-wolf tasks/active.json once to the root conversation", async () => {
-    const s = await setup(1);
-    mkdirSync(join(s.den, "tasks"), { recursive: true });
-    writeFileSync(join(s.den, "tasks", "active.json"), JSON.stringify({ taskId: s.taskB, domain: "wolfpack", boundAt: "2026-10-01T00:00:00Z", featureId: s.featureId }));
-    const cur = await tool(s, 1, "task_query", { current: true });
-    expect(cur.text).toContain(s.taskB);
-    expect(readBindingFile(s.den, 1)).toEqual({ workId: s.taskB, domain: "wolfpack", boundAt: "2026-10-01T00:00:00Z", featureId: s.featureId });
-    expect(existsSync(join(s.den, "tasks", "active.json"))).toBe(false);
-    expect(existsSync(join(s.den, "tasks", "active.json.migrated"))).toBe(true);
-    // a later unbind is not undone by a re-migration
-    await tool(s, 1, "task_unbind");
-    expect(readBindingFile(s.den, 1)).toBeNull();
-    expect((await tool(s, 1, "task_query", { current: true })).text).not.toContain(s.taskB);
   });
 
   it("each conversation's active_task section shows its own lineage binding; task_done reports a refused rebind", async () => {
@@ -305,13 +275,11 @@ describe("per-conversation binding", () => {
     expect(await activeOf(root3)).toBe("none");
     expect(reader).toBeDefined();
 
-    // task_done: the next sibling is held by another root -> refusal surfaced, no stale binding.
-    await tool(s, root3, "task_bind", { id: s.taskA }).then((r) => expect(r.text).toContain("bound in thread 1"));
+    // task_done with bindNext: the next sibling is focused even though thread 1 focuses it too (exclusivity is the hub hold).
+    await tool(s, root3, "task_bind", { id: s.taskA }).then((r) => expect(r.isError).toBeFalsy());
     const done = await tool(s, root2, "task_done", { confirm: false, bindNext: true });
-    expect(done.text).not.toContain("Bound to next");
-    // taskB is root2's item; its only open sibling taskA is held by thread 1
-    expect(done.text).toMatch(/Not bound to next .*bound in thread 1/);
-    expect(readBindingFile(den, root2)).toBeNull();
-    expect(readBindingFile(den, 1)!.workId).toBe(s.taskA);
+    expect(done.text).not.toMatch(/Not bound to next/);
+    expect(readFocusOfConversation(den, root2)?.itemId).toBe(s.taskA);
+    expect(readFocusOfConversation(den, 1)!.itemId).toBe(s.taskA);
   });
 });

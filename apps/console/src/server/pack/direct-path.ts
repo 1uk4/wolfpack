@@ -18,7 +18,7 @@
  *
  * WHAT: chat, threads, streams and reads of the wolves the local workerd lists. Not served (a retryable engine_error "the hub is
  * unreachable", the same as for hub-only routes such as work, KB, devices and hub events): other hosts' wolves, and the settings and
- * prompt writes and secret reveals (`putWolfSettings`, `putPrompt`, `resetPrompt`, `revealWolfSetting`, `putThreadSettings`), which
+ * prompt writes and secret reveals (`putWolfSettings`, `putPrompt`, `resetPrompt`, `revealWolfSetting`, and `patchThread` with settings; a close or reopen `{closed}` is served), which
  * stay behind the hub's live device check. `restartWolf` IS served: restarting a local wolf is recovery, the point of the fallback.
  * A direct stream ends when the route goes back to the hub, so its consumer reconnects through the hub.
  *

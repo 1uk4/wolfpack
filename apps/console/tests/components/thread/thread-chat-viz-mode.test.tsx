@@ -118,9 +118,9 @@ const barFetch = (async (input: RequestInfo | URL) => {
 	const url = String(input);
 	if (url.includes("/api/stt/token")) return new Response(JSON.stringify({ token: "tok" }), { status: 200 });
 	if (lists && url === "/api/wolves") return Response.json({ wolves: [{ name: "howler" }] });
-	if (lists && url === "/api/wolves/howler/threads") return Response.json({ threads: [th("howler/other"), th("howler/waiting", "needs-you"), th("howler/home", homeStatus)] });
+	if (lists && url === "/api/threads?wolf=howler") return Response.json({ threads: [th("howler/other"), th("howler/waiting", "needs-you"), th("howler/home", homeStatus)] });
 	if (lists && url === "/api/needs-you") return Response.json({ items: [] });
-	if (pagedAsk && /\/threads\/home\?limit=/.test(url)) return Response.json({ messages: [], pendingCards: [{ callId: "call-ask", threadId: TID, card: PAGED_ASK, raisedAt: "2026-11-09T00:00:00Z" }] });
+	if (pagedAsk && /\/threads\/howler%2Fhome\?limit=/.test(url)) return Response.json({ messages: [], pendingCards: [{ callId: "call-ask", threadId: TID, card: PAGED_ASK, raisedAt: "2026-11-09T00:00:00Z" }] });
 	return new Response("{}", { status: 404 });
 }) as typeof fetch;
 

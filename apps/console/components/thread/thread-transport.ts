@@ -1,6 +1,6 @@
 import type { ThreadEvent } from "@wolfpack/client";
 import { withHistoryAttachments } from "@/components/composer/attachments";
-import { ThreadEventAdapter, threadMessagesToNative } from "@/src/core";
+import { ThreadEventAdapter, threadIdOf, threadMessagesToNative } from "@/src/core";
 import type { SessionTransport } from "@/components/thread/session-core";
 
 /** Messages per transcript page: the initial open, each "Show earlier" and the settle refetch. */
@@ -9,14 +9,14 @@ export const THREAD_PAGE_SIZE = 50;
 export const THREAD_FIRST_PAGE = 25;
 
 /**
- * The session transport for a ConsoleClient thread: the /api/wolves routes
+ * The session transport for a ConsoleClient thread: the /api/threads routes
  * (thin wrappers over the client), with ThreadEvents folded to the session
  * model's wire events by the pure ThreadEventAdapter. A 409 (busy) is
  * surfaced, never polled — idle submits are whenBusy=reject; a mid-turn
  * send is whenBusy=steer.
  */
 export function threadBase(wolf: string, slug: string): string {
-	return `/api/wolves/${encodeURIComponent(wolf)}/threads/${encodeURIComponent(slug)}`;
+	return `/api/threads/${encodeURIComponent(threadIdOf(wolf, slug))}`;
 }
 
 /** Where a card's rendered diagram is served (the console relays the wolf's `getDiagram`; never a path the client builds itself). */

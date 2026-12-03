@@ -34,7 +34,7 @@ The inherited shell (sidebar, composer, settings, keyboard system, tool-card reg
 
 ### Server routes and SSE
 
-Next route files under `apps/console/app/api/wolves/[name]/threads/...` are one-line wrappers over handlers in `src/server/thread/thread-api.ts`, which take a `ConsoleClient`. Commands are POSTs (submit, abort); the stream is SSE: one frame per event (`id: <event id>`, `data: <json>`), ending with `data: [DONE]`.
+Next route files under `apps/console/app/api/threads/...` are one-line wrappers over handlers in `src/server/thread/thread-api.ts`, which take a `ConsoleClient`. Commands are POSTs (submit, abort); the stream is SSE: one frame per event (`id: <event id>`, `data: <json>`), ending with `data: [DONE]`.
 
 **Resume:** a reconnect sends `Last-Event-ID` (or `?from=`); the server replays events with id > that value, then follows live. A non-numeric value is ignored (full replay of the current/last turn).
 
@@ -44,7 +44,7 @@ Errors cross the Next bundle boundary by name (`NotFoundError` → 404, `BusyErr
 
 `src/core/thread/thread-adapter.ts` is pure (no React, no IO). It maps `ThreadEvent`s onto the wire events that `session-core`'s `SessionModel.applyWireEvent` folds into the chat view: one assistant message per model step, a tool call's end closes the step. It tolerates resuming mid-turn, and replaying a whole turn reproduces the uninterrupted result. The adapter is the only module that knows both dialects.
 
-Note: threads use the wolf thread transport (`/api/wolves/<wolf>/threads/<slug>/...`). The console no longer has `POST /api/chat` or its own compaction; wolfd compacts wolf threads.
+Note: threads use the wolf thread transport (`/api/threads/<URL-encoded thread id>/...` (list and open: `/api/threads?wolf=`)). The console no longer has `POST /api/chat` or its own compaction; wolfd compacts wolf threads.
 
 ### Import boundaries
 

@@ -94,7 +94,7 @@ describe("chip state", () => {
 
 describe("upload relay size cap", () => {
 	const api = (client: MockConsoleClient) => createThreadApi(() => client);
-	const ref = { wolf: "howler", slug: "home" };
+	const ref = { id: "howler/home" };
 
 	it("rejects by Content-Length before reading, as 413", async () => {
 		const client = new MockConsoleClient({ delayMs: 0 });

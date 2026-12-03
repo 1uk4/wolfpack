@@ -43,9 +43,9 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 	const url = String(input);
 	if (url === "/api/needs-you") return Response.json({ items: [ITEM] });
 	if (url === "/api/wolves") return Response.json({ wolves: [{ name: "w" }, { name: "alpha" }, { name: "solo" }] });
-	if (url === "/api/wolves/w/threads") return Response.json({ threads: [th("w/home", { kind: "home", status: "busy" }), th("w/a")] });
-	if (url === "/api/wolves/solo/threads") return Response.json({ threads: [th("solo/x")] });
-	if (url === "/api/wolves/alpha/threads") return Response.json({ threads: [th("alpha/home", { kind: "home" }), th("alpha/b", { status: "needs-you" })] });
+	if (url === "/api/threads?wolf=w") return Response.json({ threads: [th("w/home", { kind: "home", status: "busy" }), th("w/a")] });
+	if (url === "/api/threads?wolf=solo") return Response.json({ threads: [th("solo/x")] });
+	if (url === "/api/threads?wolf=alpha") return Response.json({ threads: [th("alpha/home", { kind: "home" }), th("alpha/b", { status: "needs-you" })] });
 	return new Response("{}", { status: 404 });
 }) as typeof fetch;
 

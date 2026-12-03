@@ -92,7 +92,7 @@ describe("thread_message", () => {
     expect(textOf(await run("thread_message", { workId: LIVE, text: "and keep it small" }, "900"))).toContain("steered");
     expect(feat.got).toContain("use plan B");
     expect(feat.got).toContain("and keep it small");
-    await fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: OLD }) });
+    await fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: OLD }) });
     const closed = await run("thread_message", { workId: OLD, text: "hello" }, "900");
     expect(closed.isError).toBe(true);
     expect(textOf(closed)).toContain("graduated");
@@ -131,7 +131,7 @@ describe("report_home", () => {
 
   it("falls back to home with the same suffix when the opener thread is closed, never a raw error", async () => {
     const { bridge, run, home, engines, url } = await boot();
-    await fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: OLD }) });
+    await fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: OLD }) });
     await bridge.host!.open(LIVE, "pointer", `w/feature-${OLD}`);
     const feat = [...engines.values()].find((e) => e.id !== "900" && e.got.includes("pointer"))!;
     const r = await run("report_home", { text: "done" }, feat.id);

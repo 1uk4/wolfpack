@@ -48,10 +48,10 @@ describe("relay is the default with a hub + token and no direct wolf host", () =
 		try {
 			const base = { WOLFPACK_HUB_URL: url, WOLFPACK_HUB_TOKEN: "t" };
 			await createConsoleClient(base).listThreads("alpha");
-			assert.deepEqual(urls, ["/v1/wolves/alpha/threads"]);
+			assert.deepEqual(urls, ["/v1/threads?wolf=alpha"]);
 			urls.length = 0;
 			await createConsoleClient({ ...base, WOLFPACK_HUB_RELAY: "1", WOLFPACK_API_URL: "http://127.0.0.1:1" }).listThreads("alpha");
-			assert.deepEqual(urls, ["/v1/wolves/alpha/threads"]);
+			assert.deepEqual(urls, ["/v1/threads?wolf=alpha"]);
 			// off: threads stay on the mock, work reads still use the hub
 			urls.length = 0;
 			await createConsoleClient({ ...base, WOLFPACK_HUB_RELAY: "0" }).listThreads("howler");
@@ -84,7 +84,7 @@ describe("WOLFPACK_HUB_RELAY (relay mode)", () => {
 			const c = createConsoleClient(env, async () => "tok-1");
 			assert.deepEqual(await c.listThreads("alpha"), []);
 			for await (const _ of c.watch("alpha/home")) void _;
-			assert.deepEqual(seen.map((s) => [s.url, s.auth]), [["/v1/wolves/alpha/threads", "Bearer tok-1"], ["/v1/threads/alpha%2Fhome/stream", "Bearer tok-1"]]);
+			assert.deepEqual(seen.map((s) => [s.url, s.auth]), [["/v1/threads?wolf=alpha", "Bearer tok-1"], ["/v1/threads/alpha%2Fhome/stream", "Bearer tok-1"]]);
 			const unpaired = createConsoleClient(env, async () => null);
 			await assert.rejects(unpaired.listThreads("alpha"), (e: Error & { hubAuth?: boolean }) => e.hubAuth === true);
 		} finally {

@@ -17,7 +17,7 @@ import { fauxAssistantMessage, type FauxResponseStep } from "../../packages/harn
 import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
-import { readBindingFile } from "./conversation-binding.js";
+import { readFocusOfConversation } from "./conversation-binding.js";
 
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), `feat-${p}-`));
 let tw: TestWolf | undefined;
@@ -87,6 +87,7 @@ let tasks!: ReturnType<typeof createTasksExtension>;
 function boot(dev: string, script: FauxResponseStep[], engine: Engine = stubEngine()) {
   return startTestWolf({
     script,
+    homeFocus: false, // these tests assert the home thread keeps no focus
     yaml: `sandbox:\n  root: ${dev}\n`,
     hooks: {
       extensions: ({ config, den, env }) => {
@@ -283,8 +284,8 @@ describe("feature threads", () => {
     const cid = conversationOf(den, thread.id);
     expect(cid).not.toBe(1);
     // bound at creation, in the memory extension's own shape (a feature binds itself: workId = featureId)
-    expect(readBindingFile(den, cid)).toMatchObject({ workId: featureId, domain: "wolfpack", featureId });
-    expect(readBindingFile(den, 1)).toBeNull();
+    expect(readFocusOfConversation(den, cid)).toMatchObject({ itemId: featureId, workspace: "wolfpack", featureId });
+    expect(readFocusOfConversation(den, 1)).toBeNull();
     expect((await tool(den, cid, "task_query", { current: true })).text).toContain(featureId);
 
     // home starts a turn and stays mid-turn while the feature thread takes its own
@@ -318,7 +319,7 @@ describe("feature threads", () => {
     const thread = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: featureId });
     const cid = conversationOf(den, thread.id);
     expect((await tool(den, cid, "task_unbind")).isError).toBe(false);
-    expect(readBindingFile(den, cid)).toBeNull();
+    expect(readFocusOfConversation(den, cid)).toBeNull();
 
     await tw.client.submit(thread.id, say("MARK_UNB"), { whenBusy: "reject" });
     await drain(thread.id);
@@ -363,7 +364,7 @@ describe("feature threads", () => {
 
     tw = await boot(dev, [fauxAssistantMessage(say("A_AFTER"))]);
     expect((await tw.client.listThreads("testwolf")).map((t) => [t.kind, t.id])).toEqual([["home", tw.home], ["feature", thread.id]]);
-    expect(readBindingFile(den, cid)).toMatchObject({ workId: featureId });
+    expect(readFocusOfConversation(den, cid)).toMatchObject({ itemId: featureId });
     await tw.client.submit(thread.id, say("MARK_AFTER"), { whenBusy: "reject" });
     await drain(thread.id);
     await observed(tw, cid);

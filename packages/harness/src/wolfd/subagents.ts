@@ -34,9 +34,9 @@ import { existsSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, loadAgent, parseCommaList, type AgentDefinition, type AgentIsolation, type DiscoverOptions } from "@wolfpack/agents";
 import { TIERS, isTier } from "@wolfpack/engine";
-import { readBindingFile } from "@wolfpack/memory";
+import { readFocus } from "@wolfpack/memory";
 import { WriterGuard, abandonChild, dependenciesLine, installDependencies, wantsInstall, gitOk, mergeChild, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, repoOf, resolveWorkspacesRoot, workspaceConflict, featureBranch, type InstallResult, type RepoInfo, type Workspace } from "@wolfpack/workspaces";
-import type { Card, LedgerEntry, LedgerKind, LedgerParty, SubagentState, SubmitAck, ThreadEvent, ThreadSummary } from "@wolfpack/protocol";
+import type { Card, LedgerEntry, LedgerKind, LedgerParty, SubagentState, SubmitAck, ThreadEvent, AnyThreadSummary } from "@wolfpack/protocol";
 import { runDir } from "@wolfpack/protocol/runtime-home";
 import type { ConfigureOptions, EngineConversation, ThinkingLevel, WhenBusy } from "../engine/index.js";
 import { fenceRoot, fenceViolation, markSubagentConversation, offLimitsRegex, unfenceRoot, unmarkSubagentConversation } from "../engine/fence.js";
@@ -109,7 +109,7 @@ export interface SubagentPort {
   knownThread(id: string): boolean;
   threadOfConversation(conversationId: string): ThreadRuntime | undefined;
   /** Register a thread for an existing or new child conversation and attach it. */
-  attachChild(summary: ThreadSummary, conv: EngineConversation): Promise<ThreadRuntime>;
+  attachChild(summary: AnyThreadSummary, conv: EngineConversation): Promise<ThreadRuntime>;
   /** Unregister (and close) a child's thread. */
   detachChild(id: string): Promise<void>;
   emitWolf(draft: WolfEventDraft): void;
@@ -251,6 +251,12 @@ export class SubagentManager {
   private readonly featureLocks = new Map<string, Promise<unknown>>();
   private readonly pool: SlotPool;
   private readonly maxRunning: number;
+
+  /** The caps in force (settings, read-only): children running at once for this wolf and across this host. */
+  caps(): { perWolf: number; perHost: number } {
+    return { perWolf: this.maxRunning, perHost: this.pool.hostMax };
+  }
+
   /** Children holding a slot (running or waiting). */
   private readonly held = new Set<string>();
   private queueSeq = 0;
@@ -301,7 +307,7 @@ export class SubagentManager {
 
   // ------------------------------------------------------------ views
 
-  children(parentThreadId: string): ThreadSummary[] {
+  children(parentThreadId: string): AnyThreadSummary[] {
     return this.records.filter((r) => r.parentThreadId === parentThreadId).map((r) => this.port.thread(r.id)?.threadSummary() ?? this.summaryOf(r));
   }
 
@@ -327,7 +333,7 @@ export class SubagentManager {
     return this.records.some((r) => r.id === threadId);
   }
 
-  summaryOf(r: ChildRecord): ThreadSummary {
+  summaryOf(r: ChildRecord): AnyThreadSummary {
     return {
       id: r.id,
       wolf: this.port.name,
@@ -425,6 +431,11 @@ export class SubagentManager {
     const def = roster.find((a) => a.name === params.agent) ? loadAgent(params.agent, this.roster()) : null;
     if (!def) return fail(`You may not spawn the "${params.agent}" agent — it is not a known agent. Available agents: ${permitted}.`);
     if (!params.task?.trim()) return fail("`task` (the brief) is required.");
+
+    // From home a spawn needs a workspace (ADR 0038): a cwd, a profile pinned to its own dir, or a focus. The wolf's own dir is never a silent default.
+    if (parent.summary.kind === "home" && params.cwd === undefined && !def.cwd && !readFocus(this.port.den, parent.summary.id)) {
+      return fail(`Cannot spawn from the home thread without a workspace. Pass cwd (the project directory to work in), or focus this thread on a work item first.`);
+    }
 
     const tier = params.model ?? def.model ?? "smart";
     if (!isTier(tier)) return fail(`subagent model must be a tier (${TIERS.join("|")}), got ${JSON.stringify(tier)}`);
@@ -1918,7 +1929,7 @@ ${text}`;
 
   private boundTask(parent: ThreadRuntime): string | undefined {
     try {
-      return readBindingFile(this.port.den, Number(parent.conv.id))?.workId;
+      return readFocus(this.port.den, parent.summary.id)?.itemId;
     } catch {
       return undefined;
     }

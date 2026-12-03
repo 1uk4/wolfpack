@@ -185,7 +185,7 @@ describe("hover card", () => {
 		respond({ [ID]: record(), "work-wolfpack-07auwWg": parent });
 		const base = (globalThis as { fetch: (u: string) => Promise<Response> }).fetch;
 		(globalThis as Record<string, unknown>).fetch = async (u: string) =>
-			u === "/api/wolves/w1/threads" ? Response.json({ threads: [{ id: "t9", kind: "feature", boundWorkItem: "work-wolfpack-07auwWg" }] }) : base(u);
+			u === "/api/threads?wolf=w1" ? Response.json({ threads: [{ id: "t9", kind: "feature", boundWorkItem: "work-wolfpack-07auwWg" }] }) : base(u);
 		const found = await lookupWorkItem(ID);
 		assert.ok(found.kind === "ok" && found.thread?.id === "t9" && found.thread.wolf === "w1");
 		resetWorkLookupCache();

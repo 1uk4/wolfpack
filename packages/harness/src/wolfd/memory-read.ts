@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
-import { readPromoteState, setKeepLocal, readDenTopics, readTopics, readPendingSummary, observationIds, shapeWorkList, shapeWorkRecord, toWorkChild, CHILDREN_CAP, LOG_TAIL, type ShapeWorkItem } from "@wolfpack/memory";
+import { readFocusOfConversation, readPromoteState, setKeepLocal, readDenTopics, readTopics, readPendingSummary, observationIds, shapeWorkList, shapeWorkRecord, toWorkChild, CHILDREN_CAP, LOG_TAIL, type ShapeWorkItem } from "@wolfpack/memory";
 import type { MemoryTopicRow, MemoryTopics, MemoryTree, MemoryNodeObservations, WorkListItem, BoundWork, LastPromote, MemoryObservation, MemoryObservations, MemoryState, MemoryStatus, MemoryTopic, MemoryTopicRef, WorkChild, WorkRecordResponse } from "@wolfpack/protocol";
 import type { KbWorkSource } from "@wolfpack/kb/graph";
 import { isV1Error } from "@wolfpack/client";
@@ -341,17 +341,11 @@ export async function readWorkRecord(id: string, work: { endpoint?: string; toke
 }
 
 /**
- * The work item a conversation lineage root is bound to: `<den>/factory/conversations/<cid>/active-task.json`
- * (the memory extension's binding file; read fresh, never cached). Title and kind are best effort via the Work API.
+ * The work item the thread of a conversation lineage root focuses (`<den>/wolfd/focus/<thread id>.json`, read fresh, never cached). Title and kind are best effort via the Work API.
  */
 export async function readBound(den: string, conversationId: string, work: { endpoint?: string; token?: string }): Promise<BoundWork | null> {
   if (!/^\d+$/.test(conversationId)) return null;
-  let workId: string | undefined;
-  try {
-    workId = (JSON.parse(readFileSync(join(den, "factory", "conversations", conversationId, "active-task.json"), "utf-8")) as { workId?: string } | null)?.workId;
-  } catch {
-    return null;
-  }
+  const workId = readFocusOfConversation(den, Number(conversationId))?.itemId;
   if (!workId) return null;
   const r = await fetchWorkItem(workId, work);
   return r.kind === "ok" ? { workId, ...(r.item.title ? { title: r.item.title } : {}), ...(r.item.kind ? { kind: r.item.kind } : {}) } : { workId };

@@ -71,7 +71,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	const url = String(input);
 	if (init?.method === "POST") {
 		calls.push({ url, body: init.body ? JSON.parse(String(init.body)) : undefined });
-		const slug = /\/threads\/([^/]+)\//.exec(url)![1]!;
+		const slug = /\/threads\/w%2F([^/]+)\//.exec(url)![1]!;
 		if (url.endsWith("/submit")) body(slug).pendingCards = []; // the wolf closes every pending card as superseded
 		const m = /\/cards\/([^/]+)\//.exec(url);
 		if (m) body(slug).pendingCards = body(slug).pendingCards.filter((p) => p.callId !== m[1]);
@@ -79,8 +79,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	}
 	if (url === "/api/needs-you") return needsYou ? Response.json({ items: needsYou }) : new Response("{}", { status: 500 });
 	if (url === "/api/wolves") return Response.json({ wolves: [{ name: "w", ...(wolfColor ? { color: wolfColor } : {}) }, ...otherWolves.map((name) => ({ name }))] });
-	if (url === "/api/wolves/w/threads") return Response.json({ threads: [...(noHome ? [] : [th("w/home", { kind: "home" })]), th("w/a"), th("w/b"), th("w/c"), ...extraThreads] });
-	const g = /^\/api\/wolves\/w\/threads\/([^/?]+)\?/.exec(url);
+	if (url === "/api/threads?wolf=w") return Response.json({ threads: [...(noHome ? [] : [th("w/home", { kind: "home" })]), th("w/a"), th("w/b"), th("w/c"), ...extraThreads] });
+	const g = /^\/api\/threads\/w%2F([^/?]+)\?/.exec(url);
 	if (g) {
 		const slug = g[1]!;
 		if (failGet.has(slug)) return new Response("{}", { status: 500 });

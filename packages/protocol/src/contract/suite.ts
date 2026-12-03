@@ -93,7 +93,7 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
         buf = buf.slice(i + 2);
         const frame: Frame = { data: "" };
         for (const line of block.split("\n")) {
-          if (line.startsWith("id: ")) frame.id = Number(line.slice(4));
+          if (line.startsWith("id: ")) frame.id = Number(line.slice(4).split(":").pop()); // wolfd ids are `<boot>:<seq>`, the stub's a bare seq: the seq is what the suite compares
           else if (line.startsWith("data: ")) frame.data += line.slice(6);
         }
         frames.push(frame);
@@ -150,20 +150,20 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     });
 
     itW("POST threads creates the home thread idempotently", async () => {
-      const path = buildPath("createThread", { name: wolf });
+      const path = (buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf));
       const first = await expectJson(await post(path, { kind: "home" }), ROUTES.createThread.response.schema, [200, 201]);
       expect(first.kind).toBe("home");
       expect(first.wolf).toBe(wolf);
       const second = await expectJson(await post(path, { kind: "home" }), ROUTES.createThread.response.schema, [200]);
       expect(second).toEqual(first);
       threadId = first.id;
-      const list = await expectJson(await call(buildPath("listThreads", { name: wolf })), ROUTES.listThreads.response.schema);
+      const list = await expectJson(await call((buildPath("listThreads") + "?wolf=" + encodeURIComponent(wolf))), ROUTES.listThreads.response.schema);
       expect(list.threads.filter((t) => t.kind === "home")).toHaveLength(1);
       expect(list.threads.map((t) => t.id)).toContain(threadId);
     });
 
     itW("POST threads {feature, workItemId} opens a feature thread, idempotently, listed beside home", async () => {
-      const path = buildPath("createThread", { name: wolf });
+      const path = (buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf));
       const first = await expectJson(await post(path, { kind: "feature", workItemId: "work-contract-feat1" }), ROUTES.createThread.response.schema, [201]);
       expect(first.kind).toBe("feature");
       expect(first.boundWorkItem).toBe("work-contract-feat1");
@@ -172,14 +172,14 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       expect(again.id).toBe(first.id);
       const other = await expectJson(await post(path, { kind: "feature", workItemId: "work-contract-feat2" }), ROUTES.createThread.response.schema, [201]);
       expect(other.id).not.toBe(first.id);
-      const list = await expectJson(await call(buildPath("listThreads", { name: wolf })), ROUTES.listThreads.response.schema);
+      const list = await expectJson(await call((buildPath("listThreads") + "?wolf=" + encodeURIComponent(wolf))), ROUTES.listThreads.response.schema);
       expect(list.threads.filter((t) => t.kind === "home")).toHaveLength(1);
       expect(list.threads.filter((t) => t.kind === "feature").map((t) => t.id).sort()).toEqual([first.id, other.id].sort());
       expect((await getThread(first.id)).kind).toBe("feature");
     });
 
     itW("a feature thread runs turns on its own, apart from home", async () => {
-      const f = await expectJson(await post(buildPath("createThread", { name: wolf }), { kind: "feature", workItemId: "work-contract-feat1" }), ROUTES.createThread.response.schema, [200]);
+      const f = await expectJson(await post((buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf)), { kind: "feature", workItemId: "work-contract-feat1" }), ROUTES.createThread.response.schema, [200]);
       const events = await runTurn(f.id, "from the feature");
       expect(events.every((e) => e.threadId === f.id)).toBe(true);
       expect(events.at(-1)?.type).toBe("turn-end");
@@ -189,7 +189,7 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     });
 
     it.runIf(wolfRuntime && !!options.closeFeatureThread)("a closed feature thread stays readable and refuses sends with 409 thread_closed", async () => {
-      const f = await expectJson(await post(buildPath("createThread", { name: wolf }), { kind: "feature", workItemId: "work-contract-closed" }), ROUTES.createThread.response.schema, [200, 201]);
+      const f = await expectJson(await post((buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf)), { kind: "feature", workItemId: "work-contract-closed" }), ROUTES.createThread.response.schema, [200, 201]);
       await options.closeFeatureThread!("work-contract-closed");
       const detail = await getThread(f.id);
       expect(detail.closed).toBe(true);
@@ -199,11 +199,34 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     });
 
     itW("create rejects bad bodies, a feature without a work item, subagents and unknown wolves", async () => {
-      await expectError(await post(buildPath("createThread", { name: wolf }), { kind: "feature" }), "invalid_request");
-      await expectError(await post(buildPath("createThread", { name: wolf }), { kind: "subagent", workItemId: "w" }), "invalid_request");
-      await expectError(await post(buildPath("createThread", { name: wolf }), "not json"), "invalid_request");
-      await expectError(await post(buildPath("createThread", { name: "no-such-wolf" }), { kind: "home" }), "not_found");
-      await expectError(await call(buildPath("listThreads", { name: "no-such-wolf" })), "not_found");
+      await expectError(await post((buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf)), { kind: "feature" }), "invalid_request");
+      await expectError(await post((buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf)), { kind: "subagent", workItemId: "w" }), "invalid_request");
+      await expectError(await post((buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf)), "not json"), "invalid_request");
+      await expectError(await post((buildPath("createThread") + "?wolf=" + encodeURIComponent("no-such-wolf")), { kind: "home" }), "not_found");
+      await expectError(await call((buildPath("listThreads") + "?wolf=" + encodeURIComponent("no-such-wolf"))), "not_found");
+    });
+
+    itW("the old /v1/wolves/:name/threads routes are gone: 404 not_found", async () => {
+      await expectError(await call(`/v1/wolves/${encodeURIComponent(wolf)}/threads`), "not_found");
+      await expectError(await post(`/v1/wolves/${encodeURIComponent(wolf)}/threads`, { kind: "home" }), "not_found");
+    });
+
+    itW("archive: an unknown thread is not_found; an archived thread leaves the default list, shows with ?archived=1 flagged, and still reads", async () => {
+      await expectError(await post(buildPath("archiveThread", { id: "nope/nope" }), {}), "not_found");
+      const feat = await expectJson(await post(buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf), { kind: "feature", workItemId: "work-contract-feat3" }), ROUTES.createThread.response.schema, [200, 201]);
+      const ok = await expectJson(await post(buildPath("archiveThread", { id: feat.id }), {}), ROUTES.archiveThread.response.schema);
+      expect(ok).toEqual({ archived: true });
+      const wolfQ = "?wolf=" + encodeURIComponent(wolf);
+      const plain = await expectJson(await call(buildPath("listThreads") + wolfQ), ROUTES.listThreads.response.schema);
+      expect(plain.threads.map((t) => t.id)).not.toContain(feat.id);
+      const withArchived = await expectJson(await call(buildPath("listThreads") + wolfQ + "&archived=1"), ROUTES.listThreads.response.schema);
+      expect(withArchived.threads.find((t) => t.id === feat.id)?.archived).toBe(true);
+      await expectJson(await call(buildPath("getThread", { id: feat.id })), ROUTES.getThread.response.schema);
+    });
+
+    itW("session sizes: one bucket each for home, feature and subagent; an unknown wolf is not_found", async () => {
+      await expectJson(await call(buildPath("getSessionSizes", { name: wolf })), ROUTES.getSessionSizes.response.schema);
+      await expectError(await call(buildPath("getSessionSizes", { name: "no-such-wolf" })), "not_found");
     });
 
     itW("children and ledger: a thread with no subagents lists none; a non-subagent has no ledger; unknown threads are not_found", async () => {
@@ -559,8 +582,8 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await expectError(await skip(threadId), "not_found");
     });
 
-    itW("settings: defaults, PUT merges and persists, bad bodies are invalid_request, unknown thread is not_found", async () => {
-      const put = (id: string, body: unknown) => call(buildPath("putThreadSettings", { id }), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    itW("settings: defaults, PATCH merges and persists, bad bodies are invalid_request, unknown thread is not_found", async () => {
+      const put = (id: string, body: unknown) => call(buildPath("patchThread", { id }), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       await expectError(await call(buildPath("getThreadSettings", { id: "nope/nope" })), "not_found");
       await expectError(await put("nope/nope", { tier: "fast" }), "not_found");
       const before = await expectJson(await call(buildPath("getThreadSettings", { id: threadId })), ROUTES.getThreadSettings.response.schema);
@@ -568,15 +591,15 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await expectError(await put(threadId, {}), "invalid_request");
       await expectError(await put(threadId, { tier: "huge" }), "invalid_request");
       await expectError(await put(threadId, { autoShip: "yes" }), "invalid_request");
-      const one = await expectJson(await put(threadId, { autoShip: true }), ROUTES.putThreadSettings.response.schema);
-      expect(one).toMatchObject({ tier: "main", autoShip: true });
-      const two = await expectJson(await put(threadId, { tier: "fast" }), ROUTES.putThreadSettings.response.schema);
-      expect(two).toMatchObject({ tier: "fast", autoShip: true });
+      const one = await expectJson(await put(threadId, { autoShip: true }), ROUTES.patchThread.response.schema);
+      expect(one.settings).toMatchObject({ tier: "main", autoShip: true });
+      const two = await expectJson(await put(threadId, { tier: "fast" }), ROUTES.patchThread.response.schema);
+      expect(two.settings).toMatchObject({ tier: "fast", autoShip: true });
       const read = await expectJson(await call(buildPath("getThreadSettings", { id: threadId })), ROUTES.getThreadSettings.response.schema);
       expect(read).toMatchObject({ tier: "fast", autoShip: true });
       const detail = await expectJson(await call(buildPath("getThread", { id: threadId })), ROUTES.getThread.response.schema);
       expect(detail.settings).toEqual({ tier: "fast", autoShip: true });
-      await expectJson(await put(threadId, { tier: "main", autoShip: false }), ROUTES.putThreadSettings.response.schema);
+      await expectJson(await put(threadId, { tier: "main", autoShip: false }), ROUTES.patchThread.response.schema);
     });
 
     itW("context + compact: stats answer the schema, compact is accepted (also with instructions), bad bodies are invalid_request, unknown thread is not_found", async () => {
@@ -590,18 +613,22 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await expectJson(await compact(threadId, { instructions: "keep the plan" }), ROUTES.compactThread.response.schema);
     });
 
-    // --- feature progress: bind ---
-    itW("bind: an unknown thread is not_found, a bad body or malformed id is invalid_request, a valid bind answers the schema", async () => {
-      const bind = (id: string, body: unknown) => post(buildPath("bindThread", { id }), body);
-      await expectError(await bind("nope/nope", { workItemId: "work-x-1234567" }), "not_found");
-      await expectError(await bind(threadId, { nope: 1 }), "invalid_request");
-      await expectError(await bind(threadId, { workItemId: "../etc" }), "invalid_request");
-      const ok = await bind(threadId, { workItemId: "work-contract-task1" });
-      // A server without a Work API answers a refusal; the ones that bind answer the schema.
-      if (ok.status === 200) expect(ROUTES.bindThread.response.schema.parse(await ok.json()).workItemId).toBe("work-contract-task1");
-      else expect(ErrorEnvelopeSchema.parse(await ok.json()).code).toMatch(/^(not_found|memory_unavailable|invalid_request)$/);
+    itW("focus: unknown thread is not_found, a bad body or malformed id is invalid_request, a valid focus reads back, delete clears it", async () => {
+      const put = (id: string, body: unknown) => call(buildPath("putThreadFocus", { id }), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      await expectError(await call(buildPath("getThreadFocus", { id: "nope/nope" })), "not_found");
+      await expectError(await put("nope/nope", { itemId: "work-x-1234567" }), "not_found");
+      await expectError(await put(threadId, {}), "invalid_request");
+      await expectError(await put(threadId, { itemId: "../etc" }), "invalid_request");
+      const ok = await put(threadId, { itemId: "work-contract-task1" });
+      // A server without a Work API answers a refusal; the ones that focus answer the schema and read it back.
+      if (ok.status === 200) {
+        expect(ROUTES.putThreadFocus.response.schema.parse(await ok.json()).itemId).toBe("work-contract-task1");
+        const read = await expectJson(await call(buildPath("getThreadFocus", { id: threadId })), ROUTES.getThreadFocus.response.schema);
+        expect(read.itemId).toBe("work-contract-task1");
+      } else expect(ErrorEnvelopeSchema.parse(await ok.json()).code).toMatch(/^(not_found|memory_unavailable|invalid_request)$/);
+      const cleared = await expectJson(await call(buildPath("deleteThreadFocus", { id: threadId }), { method: "DELETE" }), ROUTES.deleteThreadFocus.response.schema);
+      expect(cleared).toEqual({ workspace: null, itemId: null });
     });
-    // --- end feature progress ---
 
     itW("kb routes: unknown wolf is not_found; otherwise a valid graph / entry, or kb_unavailable when not the librarian", async () => {
       for (const path of [buildPath("getKbGraph", { name: "no-such-wolf" }), buildPath("getKbEntry", { name: "no-such-wolf", id: "kb-x-1234567" })]) {

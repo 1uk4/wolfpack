@@ -15,8 +15,8 @@ for i in $(seq 1 30); do
   echo "$list" | grep -q "\"$WOLF\"" && break; sleep 1
 done
 echo "$list"
-echo "== relay: GET /v1/wolves/$WOLF/threads"
-curl -fsS "${auth[@]}" "$HUB/v1/wolves/$WOLF/threads" | head -c 400; echo
+echo "== relay: GET /v1/threads?wolf=$WOLF"
+curl -fsS "${auth[@]}" "$HUB/v1/threads?wolf=$WOLF" | head -c 400; echo
 
 out=$(mktemp); trap 'rm -f "$out"' EXIT
 echo "== relay: POST submit '$MSG' to /v1/threads/$THREAD/submit"

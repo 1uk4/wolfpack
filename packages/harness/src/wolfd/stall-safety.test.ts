@@ -302,7 +302,7 @@ describe("thread stream keepalive", () => {
       end() {},
       on: (ev: string, fn: () => void) => { if (ev === "close") onClose = fn; },
     };
-    rt.stream({ headers: {} } as never, res as never, new URL("http://t/stream"));
+    rt.stream({ headers: {} } as never, res as never, new URL("http://t/stream"), "ab12");
     writes.length = 0;
     await tick(14_000);
     expect(writes.filter((w) => w === ": ka\n\n").length).toBe(0);

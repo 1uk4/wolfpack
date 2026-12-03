@@ -15,7 +15,7 @@ afterEach(async () => {
   for (const d of dens.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-const put = (url: string, id: string, body: unknown) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}/settings`, { method: "PUT", body: JSON.stringify(body) });
+const put = (url: string, id: string, body: unknown) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
 const get = (url: string, id: string) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}/settings`);
 const modelOf = (tier: string) => ({ provider: "p", modelId: `m-${tier}` });
 
@@ -46,7 +46,7 @@ const newDen = () => {
   dens.push(d);
   return d;
 };
-const feature = (url: string) => fetch(`${url}/v1/wolves/w/threads`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) }).then((r) => r.json());
+const feature = (url: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) }).then((r) => r.json());
 
 describe("thread color", () => {
   it("is saved through the settings route, read back, kept across a restart, and reset with null", async () => {
@@ -56,7 +56,7 @@ describe("thread color", () => {
     const feat = await feature(first.url);
     const r = await put(first.url, feat.id, { color: "purple" });
     expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ color: "purple", tier: "main" });
+    expect(await r.json()).toMatchObject({ settings: { color: "purple", tier: "main" } });
     expect((await (await fetch(`${first.url}/v1/threads/${encodeURIComponent(feat.id)}`)).json()).settings.color).toBe("purple");
     expect((await put(first.url, "w/home", { color: "teal" })).status).toBe(200);
     expect((await put(first.url, feat.id, { color: "chartreuse" })).status).toBe(400);
@@ -68,8 +68,8 @@ describe("thread color", () => {
     expect(await (await get(again.url, "w/home")).json()).toMatchObject({ color: "teal" });
 
     // other fields keep the color; null resets to automatic (absent), also on disk
-    expect(await (await put(again.url, feat.id, { autoShip: true })).json()).toMatchObject({ color: "purple", autoShip: true });
-    const reset = await (await put(again.url, feat.id, { color: null })).json();
+    expect((await (await put(again.url, feat.id, { autoShip: true })).json()).settings).toMatchObject({ color: "purple", autoShip: true });
+    const reset = (await (await put(again.url, feat.id, { color: null })).json()).settings;
     expect(reset.color).toBeUndefined();
     expect(reset.autoShip).toBe(true);
     expect(JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads[0].color).toBeUndefined();
@@ -98,7 +98,7 @@ describe("thread settings", () => {
     await put(url, f.id, { autoShip: false });
     expect(h.engines.get("101")!.configured).toHaveLength(1);
     // the list and the detail carry the settings
-    const list = await (await fetch(`${url}/v1/wolves/w/threads`)).json();
+    const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
     expect(list.threads.map((t: { settings: unknown }) => t.settings)).toEqual([{ tier: "smart", autoShip: false }, { tier: "fast", autoShip: false }]);
   });
 
@@ -167,8 +167,9 @@ describe("thread settings on a real wolf", () => {
     const root = tw.root;
     const first = tw;
     const feat = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
-    expect(await tw.client.putThreadSettings!(feat.id, { tier: "smart", autoShip: true })).toMatchObject({ tier: "smart", autoShip: true, models: { main: expect.any(String), smart: "smart-model-x" } });
-    await tw.client.putThreadSettings!(tw.home, { tier: "smart" });
+    expect(await tw.client.patchThread!(feat.id, { tier: "smart", autoShip: true })).toMatchObject({ settings: { tier: "smart", autoShip: true } });
+    expect(await tw.client.getThreadSettings!(feat.id)).toMatchObject({ tier: "smart", autoShip: true, models: { main: expect.any(String), smart: "smart-model-x" } });
+    await tw.client.patchThread!(tw.home, { tier: "smart" });
     const agentModel = async (conv: { watch(): Promise<{ snapshot: { agent: { model?: { modelId?: string } } }; stop(): Promise<void> }> }) => {
       const w = await conv.watch();
       const id = w.snapshot.agent.model?.modelId;

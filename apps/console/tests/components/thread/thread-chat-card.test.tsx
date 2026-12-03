@@ -168,7 +168,7 @@ class CardClient extends MockConsoleClient {
 /** The console's server layer over the mock client, standing in for the Next routes. */
 function routeFetch(client: CardClient): typeof fetch {
 	const api = createThreadApi(() => client);
-	const ref = { wolf: "howler", slug: "home" };
+	const ref = { id: "howler/home" };
 	return (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = new URL(String(input), "http://t");
 		const req = new Request(url, init);
@@ -184,8 +184,8 @@ function routeFetch(client: CardClient): typeof fetch {
 			aborts++;
 			return api.abort(ref);
 		}
-		if (url.pathname.endsWith("/threads/home") && req.method === "POST") return api.submit(ref, req);
-		if (url.pathname.endsWith("/threads/home")) return api.thread(ref);
+		if (url.pathname.endsWith("%2Fhome") && req.method === "POST") return api.submit(ref, req);
+		if (url.pathname.endsWith("%2Fhome")) return api.thread(ref);
 		return new Response("{}", { status: 404 });
 	}) as typeof fetch;
 }
@@ -432,7 +432,7 @@ describe("ThreadChat answers a card (real mount, server layer over a mock client
 		await answerSingle();
 		assert.ok(pendingLine());
 		const real = globalThis.fetch;
-		globalThis.fetch = (async (i: RequestInfo | URL, init?: RequestInit) => (String(i).endsWith("/stream") || (init?.method === "POST" && String(i).endsWith("/threads/home")) ? new Response("boom", { status: 500 }) : real(i, init))) as typeof fetch;
+		globalThis.fetch = (async (i: RequestInfo | URL, init?: RequestInit) => (String(i).endsWith("/stream") || (init?.method === "POST" && String(i).endsWith("%2Fhome")) ? new Response("boom", { status: 500 }) : real(i, init))) as typeof fetch;
 		await typeInto("again");
 		await pressEnter();
 		await settle(60);

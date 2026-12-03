@@ -61,7 +61,7 @@ function sseResponse(...events: unknown[]): Response {
 /** CONNECTION DIET B mock (owner, 2026-10-10 — parallel-session freeze
  *  postmortem): send() no longer consumes the POST response — it acks,
  *  closes, and reattaches. The wire sequence a send drives: POST /api/chat
- *  (tiny JSON ack) → GET /api/wolves/w/threads/chat_x (record refetch — the
+ *  (tiny JSON ack) → GET /api/threads/w%2Fchat_x (record refetch — the
  *  write-ahead absorbs the optimistic bubble) → GET .../stream (the SSE
  *  wire). `userText` seeds the record's write-ahead user message; `post`
  *  overrides the ack (409/error-path tests keep their own scripts);
@@ -78,12 +78,12 @@ function dietFetch(opts: {
 			if (opts.onPost && typeof init?.body === "string") opts.onPost(init.body);
 			return opts.post?.() ?? Response.json({ ok: true });
 		}
-		if (url === "/api/wolves/w/threads/chat_x") {
+		if (url === "/api/threads/w%2Fchat_x") {
 			const messages =
 				opts.userText === undefined ? [] : [{ id: "u1", role: "user", content: opts.userText, timestamp: 1 }];
 			return Response.json({ messages });
 		}
-		if (url === "/api/wolves/w/threads/chat_x/stream") return opts.stream();
+		if (url === "/api/threads/w%2Fchat_x/stream") return opts.stream();
 		throw new Error(`unexpected fetch: ${url}`);
 	}) as typeof globalThis.fetch;
 }
@@ -124,12 +124,12 @@ function plainTransport(chatId: string): SessionTransport {
 	return {
 		submitUrl: "/api/chat",
 		submitBody: (input) => JSON.stringify({ chatId, input }),
-		recordUrl: `/api/wolves/w/threads/${encodeURIComponent(chatId)}`,
+		recordUrl: `/api/threads/${encodeURIComponent(`w/${chatId}`)}`,
 		parseRecord: (json) => {
 			const messages = (json as { messages?: LhMessage[] }).messages;
 			return Array.isArray(messages) ? messages : null;
 		},
-		streamUrl: `/api/wolves/w/threads/${encodeURIComponent(chatId)}/stream`,
+		streamUrl: `/api/threads/${encodeURIComponent(`w/${chatId}`)}/stream`,
 		createWire: () => (raw) => [raw],
 	};
 }
@@ -453,14 +453,14 @@ describe("resumeStream (the reattach path)", () => {
 		globalThis.fetch = (async (input: RequestInfo | URL) => {
 			const url = String(input);
 			urls.push(url);
-			if (url === "/api/wolves/w/threads/chat_x") return Response.json({ messages: [] });
-			if (url === "/api/wolves/w/threads/chat_x/stream")
+			if (url === "/api/threads/w%2Fchat_x") return Response.json({ messages: [] });
+			if (url === "/api/threads/w%2Fchat_x/stream")
 				return dripped(sse({ type: "message_start", message: { role: "assistant", content: [{ type: "text", text: "hi" }] } }, "[DONE]"), 8);
 			throw new Error(`unexpected fetch: ${url}`);
 		}) as typeof globalThis.fetch;
 		const m = model();
 		await m.resumeStream();
-		assert.deepEqual(urls, ["/api/wolves/w/threads/chat_x", "/api/wolves/w/threads/chat_x/stream"]);
+		assert.deepEqual(urls, ["/api/threads/w%2Fchat_x", "/api/threads/w%2Fchat_x/stream"]);
 		assert.equal(m.getState().status, "ready");
 	});
 
@@ -469,7 +469,7 @@ describe("resumeStream (the reattach path)", () => {
 		globalThis.fetch = (async (input: RequestInfo | URL) => {
 			const url = String(input);
 			urls.push(url);
-			if (url === "/api/wolves/w/threads/chat_x/stream")
+			if (url === "/api/threads/w%2Fchat_x/stream")
 				return sseResponse(
 					{ type: "message_start", message: { role: "assistant", content: [{ type: "text", text: "hi" }] } },
 					{ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "hi" }], stopReason: "stop" } },
@@ -482,7 +482,7 @@ describe("resumeStream (the reattach path)", () => {
 		await m.resumeStream(false);
 		// one round-trip: straight to the stream — the page render already
 		// read the record; the replay rebuilds the partial regardless.
-		assert.deepEqual(urls, ["/api/wolves/w/threads/chat_x/stream"]);
+		assert.deepEqual(urls, ["/api/threads/w%2Fchat_x/stream"]);
 		assert.equal(m.getState().status, "ready");
 		// the mid-session caller (handoff watch) keeps the default refetch
 		// (the earlier test in this block pins that order).
@@ -493,7 +493,7 @@ describe("resumeStream (the reattach path)", () => {
 		const gate = new Promise<Response>((res) => (release = res));
 		globalThis.fetch = (async (input: RequestInfo | URL) => {
 			const url = String(input);
-			if (url === "/api/wolves/w/threads/chat_x") return gate; // the POST hangs
+			if (url === "/api/threads/w%2Fchat_x") return gate; // the POST hangs
 			throw new Error(`unexpected fetch: ${url}`);
 		}) as typeof globalThis.fetch;
 		const m = model();
@@ -579,10 +579,10 @@ describe("resumeStream (the reattach path)", () => {
 				});
 				return Response.json({ ok: true });
 			}
-			if (url === "/api/wolves/w/threads/chat_x") {
+			if (url === "/api/threads/w%2Fchat_x") {
 				return Response.json({ messages: [{ id: "u1", role: "user", content: "quiz me", timestamp: 1 }] });
 			}
-			if (url === "/api/wolves/w/threads/chat_x/stream") return new Response("data: [DONE]\n\n", { status: 200 });
+			if (url === "/api/threads/w%2Fchat_x/stream") return new Response("data: [DONE]\n\n", { status: 200 });
 			throw new Error(`unexpected fetch: ${url}`);
 		}) as typeof globalThis.fetch;
 		const m = model();
@@ -644,7 +644,7 @@ describe("resumeStream (the reattach path)", () => {
 		};
 		globalThis.fetch = (async (input: RequestInfo | URL) => {
 			const url = String(input);
-			if (url === "/api/wolves/w/threads/chat_x/stream") return replay();
+			if (url === "/api/threads/w%2Fchat_x/stream") return replay();
 			throw new Error(`unexpected fetch: ${url}`);
 		}) as typeof globalThis.fetch;
 		const m = model();
@@ -664,8 +664,8 @@ describe("resumeStream (the reattach path)", () => {
 		let settled = 0;
 		globalThis.fetch = (async (input: RequestInfo | URL) => {
 			const url = String(input);
-			if (url === "/api/wolves/w/threads/chat_x") return Response.json({ messages: [] });
-			if (url === "/api/wolves/w/threads/chat_x/stream") return dripped(sse({ type: "turn-settled" }, "[DONE]"), 8);
+			if (url === "/api/threads/w%2Fchat_x") return Response.json({ messages: [] });
+			if (url === "/api/threads/w%2Fchat_x/stream") return dripped(sse({ type: "turn-settled" }, "[DONE]"), 8);
 			throw new Error(`unexpected fetch: ${url}`);
 		}) as typeof globalThis.fetch;
 		const m = model({ onReattachSettled: () => settled++ });
@@ -682,8 +682,8 @@ describe("resumeStream (the reattach path)", () => {
 		// live continuation; the settle sync lands the canon).
 		globalThis.fetch = (async (input: RequestInfo | URL) => {
 			const url = String(input);
-			if (url === "/api/wolves/w/threads/chat_x") return Response.json({ messages: [assistantMsg("seed", "the question")] });
-			if (url === "/api/wolves/w/threads/chat_x/stream")
+			if (url === "/api/threads/w%2Fchat_x") return Response.json({ messages: [assistantMsg("seed", "the question")] });
+			if (url === "/api/threads/w%2Fchat_x/stream")
 				return sseResponse(
 					{ type: "message_start", message: { role: "assistant", content: [{ type: "text", text: "the reaction" }] } },
 					{ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "the reaction" }], stopReason: "stop" } },
@@ -706,8 +706,8 @@ describe("resumeStream (the reattach path)", () => {
 	it("survives a body split byte-by-byte across reads (the framing pin)", async () => {
 		globalThis.fetch = (async (input: RequestInfo | URL) => {
 			const url = String(input);
-			if (url === "/api/wolves/w/threads/chat_x") return Response.json({ messages: [] });
-			if (url === "/api/wolves/w/threads/chat_x/stream")
+			if (url === "/api/threads/w%2Fchat_x") return Response.json({ messages: [] });
+			if (url === "/api/threads/w%2Fchat_x/stream")
 				return dripped(
 					sse(
 						{ type: "message_start", message: { role: "assistant", content: [] } },
@@ -728,8 +728,8 @@ describe("resumeStream (the reattach path)", () => {
 		const streamHeaders: Array<string | undefined> = [];
 		globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = String(input);
-			if (url === "/api/wolves/w/threads/chat_x") return Response.json({ messages: [] });
-			if (url === "/api/wolves/w/threads/chat_x/stream") {
+			if (url === "/api/threads/w%2Fchat_x") return Response.json({ messages: [] });
+			if (url === "/api/threads/w%2Fchat_x/stream") {
 				streamHeaders.push((init?.headers as Record<string, string> | undefined)?.["Last-Event-ID"]);
 				if (streamHeaders.length === 1) {
 					const enc = new TextEncoder();
@@ -768,7 +768,7 @@ describe("resumeStream (the reattach path)", () => {
 		let streamCalls = 0;
 		globalThis.fetch = (async (input: RequestInfo | URL) => {
 			const url = String(input);
-			if (url === "/api/wolves/w/threads/chat_x/stream") {
+			if (url === "/api/threads/w%2Fchat_x/stream") {
 				streamCalls++;
 				return new Response(
 					new ReadableStream<Uint8Array>({
@@ -790,8 +790,8 @@ describe("resumeStream (the reattach path)", () => {
 	it("an unhappy endpoint surfaces the error banner", async () => {
 		globalThis.fetch = (async (input: RequestInfo | URL) => {
 			const url = String(input);
-			if (url === "/api/wolves/w/threads/chat_x") return Response.json({ messages: [] });
-			if (url === "/api/wolves/w/threads/chat_x/stream") return new Response("boom", { status: 500 });
+			if (url === "/api/threads/w%2Fchat_x") return Response.json({ messages: [] });
+			if (url === "/api/threads/w%2Fchat_x/stream") return new Response("boom", { status: 500 });
 			throw new Error(`unexpected fetch: ${url}`);
 		}) as typeof globalThis.fetch;
 		const m = model();

@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { writeFocusOfConversation } from "@wolfpack/memory";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { section } from "../extension-api.js";
 import { adaptToDurable } from "../adapters/durable.js";
@@ -13,11 +14,7 @@ const reader: TaskNoticeReader = {
   async children(_d, featureId) { return [...items.values()].map((v) => v.item).filter((i) => i.partOf === featureId); },
 };
 const put = (id: string, o: Partial<WorkItemLite>, body = "") => items.set(id, { item: { id, stage: "plan", domain: "wolfpack", ...o }, body });
-const bind = (cid: string, workId: string | null) => {
-  const dir = join(den, "factory", "conversations", cid);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "active-task.json"), workId ? JSON.stringify({ workId }) : "null");
-};
+const bind = (cid: string, workId: string | null) => writeFocusOfConversation(den, Number(cid), workId ? { workspace: "wolfpack", itemId: workId, since: "2026-12-01T09:00:00Z" } : null);
 /** One boundary: the notice text, committed as a delivered message would. */
 const boundary = async (cid = "1") => { const n = await pendingTaskNotice(den, cid, reader); n.commit(); return n.text; };
 

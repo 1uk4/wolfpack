@@ -122,8 +122,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	if (url.includes("/api/stt/token")) tokenFetches++;
 	if (url.includes("/api/stt/token")) return keylessToken ? new Response(JSON.stringify({ message: "add a Deepgram key" }), { status: 503 }) : new Response(JSON.stringify({ token: "tok" }), { status: 200 });
 	if (url === "/api/wolves") return Response.json({ wolves: [{ name: "w" }] });
-	if (pagedAsk && /^\/api\/wolves\/w\/threads\/a\?/.test(url)) return Response.json({ messages: [], pendingCards: [{ callId: "p1", threadId: "w/a", raisedAt: "2026-11-09T00:00:00Z", card: { tool: "ask", paged: true, fields: [{ id: "q1", kind: "free-text", label: "Why", ...(requiredAsk ? {} : { optional: true }) }], steps: [{ fields: ["q1"] }] } }] });
-	if (url === "/api/wolves/w/threads") return Response.json({ threads: [{ id: "w/a", title: "w/a", kind: "feature", status: busyA ? "busy" : "idle" }, { id: "w/b", title: "w/b", kind: "feature", status: "idle" }, { id: "w/c", title: "w/c", kind: "feature", status: "idle" }] });
+	if (pagedAsk && /^\/api\/threads\/w%2Fa\?/.test(url)) return Response.json({ messages: [], pendingCards: [{ callId: "p1", threadId: "w/a", raisedAt: "2026-11-09T00:00:00Z", card: { tool: "ask", paged: true, fields: [{ id: "q1", kind: "free-text", label: "Why", ...(requiredAsk ? {} : { optional: true }) }], steps: [{ fields: ["q1"] }] } }] });
+	if (url === "/api/threads?wolf=w") return Response.json({ threads: [{ id: "w/a", title: "w/a", kind: "feature", status: busyA ? "busy" : "idle" }, { id: "w/b", title: "w/b", kind: "feature", status: "idle" }, { id: "w/c", title: "w/c", kind: "feature", status: "idle" }] });
 	return new Response("{}", { status: 404 });
 }) as typeof fetch;
 
@@ -246,7 +246,7 @@ describe("floating chat dictation", () => {
 		assert.equal(q('[data-testid="ask-inline-composer"] textarea') === barTa(), true); // the only textarea in the bar is the inline one
 		await fire(q('[data-testid="chat-bar"] form')!, "submit");
 		await wait();
-		assert.deepEqual(posts.filter((u) => /\/(submit|questions\/q1\/text)$/.test(u)), ["/api/wolves/w/threads/a/cards/p1/questions/q1/text"]);
+		assert.deepEqual(posts.filter((u) => /\/(submit|questions\/q1\/text)$/.test(u)), ["/api/threads/w%2Fa/cards/p1/questions/q1/text"]);
 	});
 
 	it("dictating while the ask card's note composer is open fills the note, not the hidden draft, and Submit sends it with the answers", async () => {
@@ -267,7 +267,7 @@ describe("floating chat dictation", () => {
 		await fire(q('[data-testid="chat-bar"] form')!, "submit");
 		await wait();
 		assert.ok(posts.find((u) => u.endsWith("/cards/p1/submit")), "the card was submitted");
-		assert.equal(posts.some((u) => u.endsWith("/threads/a/submit")), false, "no separate chat message");
+		assert.equal(posts.some((u) => u.endsWith("%2Fa/submit")), false, "no separate chat message");
 		assert.equal(mem.get("wolfpack:draft:w:w/a") ?? "", "");
 	});
 
@@ -281,10 +281,10 @@ describe("floating chat dictation", () => {
 		const submit = () => fire(q('[data-testid="chat-bar"] form[data-testid="composer"]')!, "submit");
 		await act(async () => void props(note()).onChange({ target: { value: "context only" } }));
 		await submit(); // arms
-		assert.equal(posts.filter((u) => u.endsWith("/threads/a/submit")).length, 0);
+		assert.equal(posts.filter((u) => u.endsWith("%2Fa/submit")).length, 0);
 		await submit();
 		await wait(400);
-		assert.equal(posts.filter((u) => u.endsWith("/threads/a/submit")).length, 1, "the note posts once");
+		assert.equal(posts.filter((u) => u.endsWith("%2Fa/submit")).length, 1, "the note posts once");
 		assert.equal(posts.some((u) => u.endsWith("/cards/p1/submit")), false);
 		assert.equal(mem.get("wolfpack:draft:w:w/a") ?? "", "");
 	});
@@ -298,11 +298,11 @@ describe("floating chat dictation", () => {
 		await fire(q('[data-testid="chat-bar"] form')!, "submit"); // pressed again while the run settles: nothing
 		await endRun(ws);
 		await wait();
-		assert.equal(posts.filter((u) => u.endsWith("/threads/a/submit")).length, 0, "first press does not send");
+		assert.equal(posts.filter((u) => u.endsWith("%2Fa/submit")).length, 0, "first press does not send");
 		assert.equal(barTa()!.value, "send this");
 		await fire(q('[data-testid="chat-bar"] form')!, "submit");
 		await wait();
-		assert.equal(posts.filter((u) => u.endsWith("/threads/a/submit")).length, 1);
+		assert.equal(posts.filter((u) => u.endsWith("%2Fa/submit")).length, 1);
 		assert.equal(barTa()!.value, "");
 	});
 
@@ -518,7 +518,7 @@ describe("the phone dock's voice layout", () => {
 			await wait();
 			await fire(phoneForm(), "submit");
 			await wait();
-			assert.equal(posts.filter((u) => /\/threads\/a\/abort$/.test(u)).length, 1);
+			assert.equal(posts.filter((u) => /\/threads\/w%2Fa\/abort$/.test(u)).length, 1);
 		});
 	});
 

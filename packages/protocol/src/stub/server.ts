@@ -7,7 +7,7 @@ import {
   SubmitBodySchema,
   AnswerCardBodySchema,
   BindCardTextBodySchema,
-  BindThreadBodySchema,
+  PutThreadFocusBodySchema,
   CreateThreadBodySchema,
   matchRoute,
 } from "../routes.js";
@@ -28,12 +28,16 @@ import {
   type ThreadEvent,
   type ThreadMessage,
   type ThreadSummary,
+  type SubagentSummary,
   type WolfSummary,
   GraduationConfirmBodySchema,
   DEFAULT_THREAD_SETTINGS,
-  ThreadSettingsPatchSchema,
+  ThreadPatchSchema,
   CompactBodySchema,
 } from "../schemas.js";
+
+/** A stub thread: the shared summary, plus the child fields on a subagent. */
+type StubThreadSummary = ThreadSummary & Partial<SubagentSummary>;
 
 const STUB_TIER_MODELS = { main: "stub-main", smart: "stub-smart", fast: "stub-fast" };
 
@@ -44,7 +48,7 @@ export type ScriptStep =
 
 export interface StubFixture {
   wolves: WolfSummary[];
-  threads: ThreadSummary[];
+  threads: StubThreadSummary[];
   /** The scripted turn every submit plays. */
   script: ScriptStep[];
   /** Ledgers of subagent threads in `threads`, by thread id. */
@@ -86,7 +90,7 @@ type EventInput = Distribute<ThreadEvent>;
 type Sub = (ev: ThreadEvent) => void;
 
 interface ThreadState {
-  summary: ThreadSummary;
+  summary: StubThreadSummary;
   messages: ThreadMessage[];
   seq: number;
   /** PER-TURN replay buffer: cleared at turn-start, so it holds only the current (or most recent) turn. */
@@ -94,6 +98,7 @@ interface ThreadState {
   running: { turnId: string; abort: AbortController } | null;
   followUps: string[];
   subs: Set<Sub>;
+  focus?: { workspace: string | null; itemId: string | null };
 }
 
 class HttpError extends Error {
@@ -179,26 +184,35 @@ export class StubServer {
       case "listWolves":
         return this.json(res, 200, { wolves: this.wolves });
       case "listThreads": {
-        this.wolf(params.name);
-        return this.json(res, 200, { threads: [...this.threads.values()].filter((t) => t.summary.wolf === params.name).map((t) => t.summary) });
+        const listed = this.wolf(url.searchParams.get("wolf") ?? this.wolves[0]!.name);
+        return this.json(res, 200, { threads: [...this.threads.values()].filter((t) => t.summary.wolf === listed.id && (url.searchParams.get("archived") === "1" || !t.summary.archived)).map((t) => t.summary) });
       }
       case "createThread": {
-        const wolf = this.wolf(params.name);
+        const wolf = this.wolf(url.searchParams.get("wolf") ?? this.wolves[0]!.name);
         const body = CreateThreadBodySchema.safeParse(await readJson(req));
         if (!body.success) throw new HttpError("invalid_request", 'body must be {kind:"home"} or {kind:"feature", workItemId}');
         if (body.data.kind === "feature") {
           const id = `${wolf.id}/feature-${body.data.workItemId}`;
           const have = this.threads.get(id);
           if (have) return this.json(res, 200, have.summary);
-          const summary: ThreadSummary = { id, wolf: wolf.id, kind: "feature", title: body.data.workItemId, boundWorkItem: body.data.workItemId };
+          const summary: StubThreadSummary = { id, wolf: wolf.id, kind: "feature", title: body.data.workItemId, boundWorkItem: body.data.workItemId };
           this.addThread(summary);
           return this.json(res, 201, summary);
         }
         const existing = [...this.threads.values()].find((t) => t.summary.wolf === wolf.id && t.summary.kind === "home");
         if (existing) return this.json(res, 200, existing.summary);
-        const summary: ThreadSummary = { id: `${wolf.id}/home`, wolf: wolf.id, kind: "home", title: "Home" };
+        const summary: StubThreadSummary = { id: `${wolf.id}/home`, wolf: wolf.id, kind: "home", title: "Home" };
         this.addThread(summary);
         return this.json(res, 201, summary);
+      }
+      case "archiveThread": {
+        const t = this.thread(params.id);
+        t.summary = { ...t.summary, archived: true };
+        return this.json(res, 200, { archived: true });
+      }
+      case "getSessionSizes": {
+        this.wolf(params.name);
+        return this.json(res, 200, { home: { threads: 0, bytes: 0 }, feature: { threads: 0, bytes: 0 }, subagent: { threads: 0, bytes: 0 } });
       }
       case "listChildren": {
         const parent = this.thread(params.id);
@@ -273,17 +287,19 @@ export class StubServer {
         const t = this.thread(params.id);
         return this.json(res, 200, { ...DEFAULT_THREAD_SETTINGS, ...t.summary.settings, models: STUB_TIER_MODELS });
       }
-      case "putThreadSettings": {
+      case "patchThread": {
         const t = this.thread(params.id);
-        const body = ThreadSettingsPatchSchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, color?: <palette key>|null} with at least one");
+        const body = ThreadPatchSchema.safeParse(await readJson(req));
+        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
         if (t.summary.kind === "subagent") throw new HttpError("invalid_request", "a subagent thread's model comes from its profile");
-        const { color, ...rest } = body.data;
+        const { color, closed, ...rest } = body.data;
+        if (closed === true) t.summary = { ...t.summary, closed: true, closedReason: "Closed by you" };
+        else if (closed === false) { const { closed: _c, closedReason: _r, ...open } = t.summary; t.summary = open; }
         const merged = { ...DEFAULT_THREAD_SETTINGS, ...t.summary.settings, ...rest };
         if (color === null) delete merged.color;
         else if (color !== undefined) merged.color = color;
         t.summary.settings = merged;
-        return this.json(res, 200, { ...t.summary.settings, models: STUB_TIER_MODELS });
+        return this.json(res, 200, t.summary);
       }
       case "getThreadContext": {
         const t = this.thread(params.id);
@@ -296,17 +312,21 @@ export class StubServer {
         this.compactions.set(t.summary.id, { count: c.count + 1, lastAt: new Date().toISOString() });
         return this.json(res, 200, { accepted: true });
       }
-      // --- feature progress: bind ---
-      case "bindThread": {
+      case "getThreadFocus":
+        return this.json(res, 200, this.thread(params.id).focus ?? { workspace: null, itemId: null });
+      case "putThreadFocus": {
         const t = this.thread(params.id);
-        const body = BindThreadBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {workItemId}");
-        if (!/^work-[A-Za-z0-9-]+$/.test(body.data.workItemId)) throw new HttpError("invalid_request", "malformed work item id");
-        const previous = t.summary.boundItem ?? t.summary.boundWorkItem;
-        t.summary.boundItem = body.data.workItemId;
-        return this.json(res, 200, { threadId: t.summary.id, workItemId: body.data.workItemId, ...(previous && previous !== body.data.workItemId ? { previousWorkItemId: previous } : {}) });
+        const body = PutThreadFocusBodySchema.safeParse(await readJson(req));
+        if (!body.success) throw new HttpError("invalid_request", "body must be {workspace?, itemId?} with at least one");
+        if (body.data.itemId !== undefined && !/^work-[A-Za-z0-9-]+$/.test(body.data.itemId)) throw new HttpError("invalid_request", "malformed work item id");
+        t.focus = { workspace: body.data.workspace ?? null, itemId: body.data.itemId ?? null };
+        return this.json(res, 200, t.focus);
       }
-      // --- end feature progress ---
+      case "deleteThreadFocus": {
+        const t = this.thread(params.id);
+        t.focus = { workspace: null, itemId: null };
+        return this.json(res, 200, t.focus);
+      }
       case "getDiagram":
         this.thread(params.id);
         throw new HttpError("not_found", `unknown diagram ${params.diagramId}`);
@@ -426,7 +446,7 @@ export class StubServer {
     return t;
   }
 
-  private addThread(summary: ThreadSummary): void {
+  private addThread(summary: StubThreadSummary): void {
     this.threads.set(summary.id, { summary, messages: [], seq: 0, buffer: [], running: null, followUps: [], subs: new Set() });
   }
 

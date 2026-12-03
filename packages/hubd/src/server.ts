@@ -2003,7 +2003,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (reg) return registryDispatch(req, res, reg, params, identity);
           // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).
           // A worker token must not reach into any host's wolves; console/browser tokens may.
-          const wolf = wolfForRoute(params);
+          const wolf = wolfForRoute(params, url.searchParams);
           if (!wolf) throw new HubError("not_found", `no wolf in ${url.pathname}`);
           if (identity && identity.kind === "worker") throw new HubError("forbidden", "a worker token cannot use the console relay");
           return relay.handle(req, res, wolf, url.pathname + url.search); // the routed URL, never raw req.url

@@ -121,7 +121,7 @@ describe("ThreadContextChip", () => {
 		const status = "busy";
 		const base = threadFetch(new CtxClient());
 		globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
-			String(input).endsWith("/threads")
+			String(input).includes("/api/threads?wolf=")
 				? Promise.resolve(new Response(JSON.stringify({ threads: [{ id: FIXTURE_THREAD.id, title: "t", status }] }), { headers: { "content-type": "application/json" } }))
 				: base(input, init)) as typeof fetch;
 		let emit: (name: string, data: unknown) => void = () => {};

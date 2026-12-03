@@ -26,7 +26,7 @@ describe("fetchWolfThreads", () => {
 	it("two readers opening together send one request per wolf", async () => {
 		const [a, b, c] = await Promise.all([fetchWolfThreads("alpha"), fetchWolfThreads("alpha"), fetchWolfThreads("ranger")]);
 		assert.ok(a.ok && b.ok && c.ok);
-		assert.deepEqual(calls.map((c) => c.url).sort(), ["/api/wolves/alpha/threads", "/api/wolves/ranger/threads"]);
+		assert.deepEqual(calls.map((c) => c.url).sort(), ["/api/threads?wolf=alpha", "/api/threads?wolf=ranger"]);
 	});
 
 	it("a forced read (maxAgeMs 0) goes to the server even when the list is fresh", async () => {

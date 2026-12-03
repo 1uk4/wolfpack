@@ -91,7 +91,7 @@ describe("settings over the wire", () => {
 		const calls: { url: string; init?: RequestInit }[] = [];
 		const ok = async (url: string, init?: RequestInit) => (calls.push({ url, init }), Response.json({ tier: "fast", autoShip: false }));
 		assert.deepEqual(await putSettings(settingsUrl("howler", "home"), { tier: "fast" }, ok), { tier: "fast", autoShip: false });
-		assert.equal(calls[0]!.url, "/api/wolves/howler/threads/home/settings");
+		assert.equal(calls[0]!.url, "/api/threads/howler%2Fhome/settings");
 		assert.equal(calls[0]!.init?.method, "PUT");
 		assert.equal(calls[0]!.init?.body, JSON.stringify({ tier: "fast" }));
 		const bad = async () => Response.json({ error: "could not switch" }, { status: 502 });
@@ -102,7 +102,7 @@ describe("settings over the wire", () => {
 	it("the thread API relays GET / PUT to the client and validates the body", async () => {
 		const client = new MockConsoleClient({ delayMs: 0 });
 		const api = createThreadApi(() => client);
-		const ref = { wolf: "howler", slug: "home" };
+		const ref = { id: "howler/home" };
 		const put = (body: unknown) => api.putSettings(ref, new Request("http://t", { method: "PUT", body: JSON.stringify(body) }));
 		assert.deepEqual(await (await api.getSettings(ref)).json(), { tier: "main", autoShip: false });
 		assert.equal((await put({ tier: "smart", autoShip: true })).status, 200);
@@ -110,6 +110,6 @@ describe("settings over the wire", () => {
 		assert.equal((await put({})).status, 400);
 		assert.equal((await put({ tier: "huge" })).status, 400);
 		assert.equal((await put({ autoShip: "yes" })).status, 400);
-		assert.equal((await api.getSettings({ wolf: "howler", slug: "nope" })).status, 404);
+		assert.equal((await api.getSettings({ id: "howler/nope" })).status, 404);
 	});
 });

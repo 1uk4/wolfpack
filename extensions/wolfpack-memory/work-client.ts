@@ -7,7 +7,6 @@
 import { type WorkItem, type CreateWorkInput, type WorkQuery, doneStageName, kindOfRole, roleOfWorkKind } from "@wolfpack/kb/client";
 import { WorkConflictError, turnActorHeaders, type RollupClient } from "@wolfpack/memory";
 import { createV1Client, V1ClientError } from "@wolfpack/client";
-import type { FocusSource } from "./focus.js";
 import { randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
@@ -253,16 +252,6 @@ export class WorkClient {
       return { ok: false, status, data: { error: e.message, code, ...(e.details ? { details: e.details } : {}) } };
     }
     return { ok: true, data };
-  }
-
-  /** The thread-focus calls of the same SDK client (GET/PUT/DELETE /v1/threads/:id/focus). They throw `unavailable` (owner F13) until the hub serves them: see focus.ts. */
-  focusSource(): FocusSource {
-    const api = this.sdk(undefined, {});
-    return {
-      getFocus: (id) => api.threads.getFocus({ path: { id } }),
-      setFocus: (id, body) => api.threads.setFocus({ path: { id }, body }),
-      clearFocus: (id) => api.threads.clearFocus({ path: { id } }),
-    };
   }
 
   private sdk(key: string | undefined, extra: Record<string, string>) {

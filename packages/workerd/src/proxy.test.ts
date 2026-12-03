@@ -39,7 +39,7 @@ describe("workerd proxy", () => {
 
   it("routes wolves/:name/* by path and threads/:id by id prefix", async () => {
     for (const n of ["alpha", "beta"]) {
-      const t = await (await fetch(`${base}/v1/wolves/${n}/threads`)).json();
+      const t = await (await fetch(`${base}/v1/threads?wolf=${n}`)).json();
       expect(t.threads[0].wolf).toBe(n);
       const d = await (await fetch(`${base}/v1/threads/${encodeURIComponent(`${n}/home`)}`)).json();
       expect(d.served_by).toBe(n);
@@ -70,7 +70,7 @@ describe("workerd proxy", () => {
   });
 
   it("404 not_found envelope for an unknown wolf", async () => {
-    for (const p of ["/v1/wolves/nope/threads", `/v1/threads/${encodeURIComponent("nope/home")}`, "/v1/threads/nohome"]) {
+    for (const p of ["/v1/threads?wolf=nope", `/v1/threads/${encodeURIComponent("nope/home")}`, "/v1/threads/nohome"]) {
       const r = await fetch(`${base}${p}`);
       expect(r.status).toBe(404);
       expect(await r.json()).toMatchObject({ code: "not_found", retryable: false });
@@ -117,12 +117,12 @@ describe("workerd proxy", () => {
       await fetch(`${s.upstream("solo")}/crash`).catch(() => undefined);
       await new Promise((r) => setTimeout(r, 100));
       expect((await (await fetch(`${b}/v1/wolves`)).json()).wolves[0].status).toBe("offline");
-      const r = await fetch(`${b}/v1/wolves/solo/threads`);
+      const r = await fetch(`${b}/v1/threads?wolf=solo`);
       expect(r.status).toBe(502);
       expect(await r.json()).toMatchObject({ code: "engine_error", retryable: true });
       await s.whenSettled();
       await new Promise((r) => setTimeout(r, 400));
-      expect((await fetch(`${b}/v1/wolves/solo/threads`)).status).toBe(200);
+      expect((await fetch(`${b}/v1/threads?wolf=solo`)).status).toBe(200);
     } finally {
       await srv.close();
       await s.stop();
@@ -157,11 +157,11 @@ describe("direct console path (/direct/v1)", () => {
 
   it("serves /v1 under /direct with the local token, forwarding the normalised /v1 path", async () => {
     const r = await rig();
-    const ok = await fetch(`${r.url}/direct/v1/wolves/alpha/threads?x=1`, { headers: { [DIRECT_TOKEN_HEADER]: r.token } });
+    const ok = await fetch(`${r.url}/direct/v1/threads?wolf=alpha&x=1`, { headers: { [DIRECT_TOKEN_HEADER]: r.token } });
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ path: "/v1/wolves/alpha/threads?x=1" });
-    const dotted = await fetch(`${r.url}/direct/v1/wolves/alpha/./threads`, { headers: { [DIRECT_TOKEN_HEADER]: r.token } });
-    expect(await dotted.json()).toEqual({ path: "/v1/wolves/alpha/threads" });
+    expect(await ok.json()).toEqual({ path: "/v1/threads?wolf=alpha&x=1" });
+    const dotted = await fetch(`${r.url}/direct/v1/./threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: r.token } });
+    expect(await dotted.json()).toEqual({ path: "/v1/threads?wolf=alpha" });
   });
 
   it("an empty or invalid token file heals into a valid 0600 token the proxy accepts", async () => {
@@ -170,28 +170,28 @@ describe("direct console path (/direct/v1)", () => {
       expect([JSON.stringify(content), r.token]).toEqual([JSON.stringify(content), expect.stringMatching(/^[A-Za-z0-9_-]{43}$/)]);
       expect(readFileSync(join(r.dir, "direct-token"), "utf8")).toBe(`${r.token}\n`);
       expect(statSync(join(r.dir, "direct-token")).mode & 0o777).toBe(0o600);
-      const res = await fetch(`${r.url}/direct/v1/wolves/alpha/threads`, { headers: { [DIRECT_TOKEN_HEADER]: r.token } });
+      const res = await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: r.token } });
       expect(res.status).toBe(200);
     }
   });
 
   it("never forwards the token header to the wolf", async () => {
     const r = await rig();
-    await fetch(`${r.url}/direct/v1/wolves/alpha/threads`, { headers: { [DIRECT_TOKEN_HEADER]: r.token } });
-    expect(r.seen.map((s) => [s.url, s.headers[DIRECT_TOKEN_HEADER]])).toEqual([["/v1/wolves/alpha/threads", undefined]]);
+    await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: r.token } });
+    expect(r.seen.map((s) => [s.url, s.headers[DIRECT_TOKEN_HEADER]])).toEqual([["/v1/threads?wolf=alpha", undefined]]);
   });
 
   it("a missing or wrong token is 401 and nothing reaches the wolf", async () => {
     const r = await rig();
-    const wrong = await fetch(`${r.url}/direct/v1/wolves/alpha/threads`, { headers: { [DIRECT_TOKEN_HEADER]: "nope" } });
+    const wrong = await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: "nope" } });
     expect([wrong.status, (await wrong.json()).code]).toEqual([401, "unauthorized"]);
-    expect((await fetch(`${r.url}/direct/v1/wolves/alpha/threads`)).status).toBe(401);
+    expect((await fetch(`${r.url}/direct/v1/threads?wolf=alpha`)).status).toBe(401);
     expect(r.seen).toEqual([]);
   });
 
   it("a caller off loopback is 403, even with the right token", async () => {
     const r = await rig({ isLoopback: () => false });
-    const res = await fetch(`${r.url}/direct/v1/wolves/alpha/threads`, { headers: { [DIRECT_TOKEN_HEADER]: r.token } });
+    const res = await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: r.token } });
     expect([res.status, (await res.json()).code]).toEqual([403, "forbidden"]);
     expect(r.seen).toEqual([]);
   });
@@ -199,7 +199,7 @@ describe("direct console path (/direct/v1)", () => {
   it("a request that came through a proxy (forwarding headers) is 403, even on loopback with the right token", async () => {
     const r = await rig();
     for (const h of [{ "x-forwarded-for": "203.0.113.9" }, { "x-forwarded-host": "mac.example.ts.net" }, { forwarded: "for=203.0.113.9" }, { via: "1.1 tailscale" }]) {
-      const res = await fetch(`${r.url}/direct/v1/wolves/alpha/threads`, { headers: { [DIRECT_TOKEN_HEADER]: r.token, ...h } });
+      const res = await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: r.token, ...h } });
       expect([Object.keys(h)[0], res.status]).toEqual([Object.keys(h)[0], 403]);
     }
     expect(r.seen).toEqual([]);

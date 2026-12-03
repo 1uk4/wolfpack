@@ -161,13 +161,13 @@ describe("needs-you list", () => {
 		const client = new MockConsoleClient({ delayMs: 0 });
 		client.raiseCard(HOME, ask("Which branch?"), "c1");
 		const it1 = buildNeedsYou((await collectNeedsYou(client)).reports)[0]!;
-		const res = await createThreadApi(() => client).answerCard({ wolf: it1.wolf, slug: it1.slug }, it1.callId, answerReq({ answer: { value: "main" } }));
+		const res = await createThreadApi(() => client).answerCard({ id: `${it1.wolf}/${it1.slug}` }, it1.callId, answerReq({ answer: { value: "main" } }));
 		assert.equal(res.status, 200);
 		assert.deepEqual(client.cardAnswers, [{ threadId: HOME, callId: "c1", answers: { answer: { value: "main" } } }]);
 		assert.deepEqual((await collectNeedsYou(client)).reports, [{ wolf: "howler", cards: [], threads: await client.listThreads("howler") }]);
 		assert.equal((await client.listThreads("howler"))[0]?.status, "idle");
 		// answered elsewhere / superseded: 404
-		const again = await createThreadApi(() => client).answerCard({ wolf: it1.wolf, slug: it1.slug }, it1.callId, answerReq({ answer: { value: "x" } }));
+		const again = await createThreadApi(() => client).answerCard({ id: `${it1.wolf}/${it1.slug}` }, it1.callId, answerReq({ answer: { value: "x" } }));
 		assert.equal(again.status, 404);
 	});
 });
@@ -183,13 +183,13 @@ describe("skipping a card", () => {
 		await new Promise((r) => setTimeout(r, 20));
 		client.raiseCard(HOME, ask("Q"), "c1");
 		assert.equal(threadListItem("howler", (await client.listThreads("howler"))[0]!).needsYou, true);
-		assert.equal((await createThreadApi(() => client).skipCard({ wolf: "howler", slug: "home" }, "c1")).status, 200);
+		assert.equal((await createThreadApi(() => client).skipCard({ id: "howler/home" }, "c1")).status, 200);
 		assert.equal(threadListItem("howler", (await client.listThreads("howler"))[0]!).needsYou, false);
 		assert.deepEqual(buildNeedsYou((await collectNeedsYou(client)).reports), []);
 		await new Promise((r) => setTimeout(r, 20));
 		ac.abort();
 		assert.ok(events.some((e) => (e as { type?: string; closed?: string }).type === "card-settled" && (e as { closed?: string }).closed === "skipped"));
-		assert.equal((await createThreadApi(() => client).skipCard({ wolf: "howler", slug: "home" }, "c1")).status, 404);
+		assert.equal((await createThreadApi(() => client).skipCard({ id: "howler/home" }, "c1")).status, 404);
 	});
 });
 

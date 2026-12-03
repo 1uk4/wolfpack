@@ -33,6 +33,14 @@ export function markSubagentConversation(id: unknown): void {
 export function unmarkSubagentConversation(id: unknown): void {
   subagentConversations.delete(String(id));
 }
+/** Conversation -> thread id, so a shell command can name the thread it runs for (WOLFPACK_THREAD_ID). */
+const threadOfConv = new Map<string, string>();
+export function markConversationThread(conversationId: unknown, threadId: string): void {
+  threadOfConv.set(String(conversationId), threadId);
+}
+export function threadIdOfConversation(id: unknown): string | undefined {
+  return id === undefined ? undefined : threadOfConv.get(String(id));
+}
 export function isSubagentConversation(id: unknown): boolean {
   return id !== undefined && subagentConversations.has(String(id));
 }

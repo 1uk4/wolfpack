@@ -30,7 +30,7 @@ let focused: Element | null = null;
 Object.defineProperty(dom.document, "activeElement", { get: () => focused ?? dom.document.body, configurable: true });
 
 type ConsoleClient = import("@wolfpack/client").ConsoleClient;
-type ThreadSummary = import("@wolfpack/client").ThreadSummary;
+type AnyThreadSummary = import("@wolfpack/client").AnyThreadSummary;
 type LedgerEntry = import("@wolfpack/client").LedgerEntry;
 const { BusyError } = await import("@wolfpack/client");
 const { threadFetch } = await import("../../helpers/thread-fetch.ts");
@@ -39,13 +39,13 @@ const { ServerEventsProvider } = await import("../../../components/shell/server-
 const { PANELS } = await import("../../../components/shell/panel-host.tsx");
 
 const CHILD = "w/sub-1";
-const base: ThreadSummary = { id: CHILD, wolf: "w", kind: "subagent", title: "Audit the routes", agent: "scout", parentThreadId: "w/home", state: "running", startedAt: new Date(Date.now() - 65_000).toISOString(), tokens: 12_345, taskId: "work-w-abc" };
+const base: AnyThreadSummary = { id: CHILD, wolf: "w", kind: "subagent", title: "Audit the routes", agent: "scout", parentThreadId: "w/home", state: "running", startedAt: new Date(Date.now() - 65_000).toISOString(), tokens: 12_345, taskId: "work-w-abc" };
 const LEDGER: LedgerEntry[] = [
 	{ id: 2, at: "2026-10-27T10:01:00.000Z", from: "owner", to: "child", kind: "steer", text: "look at /v1 too" },
 	{ id: 1, at: "2026-10-27T10:00:00.000Z", from: "parent", to: "child", kind: "brief", text: "audit it" },
 ];
 
-function fake(summary: Partial<ThreadSummary>) {
+function fake(summary: Partial<AnyThreadSummary>) {
 	const calls = { aborts: 0, submits: [] as { input: string; whenBusy?: string }[] };
 	const state = { summary: { ...base, ...summary }, ledger: LEDGER };
 	// The child's real state, which the summary may lag behind (stale-state tests flip it without the summary).
@@ -94,7 +94,7 @@ const type = (ta: HTMLTextAreaElement, v: string) =>
 const frames = new Map<string, (d: string) => void>();
 let resync: () => void = () => {};
 const inert = () => ({ close() {}, onOpen: (cb: () => void) => void (resync = cb), onEvent: (n: string, cb: (d: string) => void) => void frames.set(n, cb) });
-const fire = (thread: Partial<ThreadSummary>) => act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf: "w", thread: { ...base, ...thread } })));
+const fire = (thread: Partial<AnyThreadSummary>) => act(async () => frames.get("thread-updated")!(JSON.stringify({ wolf: "w", thread: { ...base, ...thread } })));
 async function mount(f: ReturnType<typeof fake>) {
 	(globalThis as Record<string, unknown>).fetch = threadFetch(f.client);
 	const host = document.createElement("div");
@@ -560,13 +560,13 @@ describe("subagent modal", () => {
 		});
 		await act(async () => open("pfx/sub-9", "given"));
 		await settle();
-		assert.ok(urls.some((u) => u.includes("/api/wolves/given/threads/")), urls.join());
+		assert.ok(urls.some((u) => u.includes("/api/threads/given%2F")), urls.join());
 		assert.ok(!urls.some((u) => u.includes("/api/wolves/pfx/")));
 		await key("Escape");
 		urls.length = 0;
 		await act(async () => open("pfx/sub-9"));
 		await settle();
-		assert.ok(urls.some((u) => u.includes("/api/wolves/pfx/threads/sub-9")), urls.join());
+		assert.ok(urls.some((u) => u.includes("/api/threads/pfx%2Fsub-9")), urls.join());
 	});
 
 	it("the provider opens the modal from anywhere over the current page and closes it", async () => {

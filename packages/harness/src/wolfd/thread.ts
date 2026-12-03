@@ -12,6 +12,7 @@ import {
   SSE_DONE,
   type Actor,
   type AttachmentRef,
+  type Card,
   type CardAnswers,
   type CardClosed,
   type InFlightPartial,
@@ -25,7 +26,7 @@ import {
   type ThreadEvent,
   type ThreadMessage,
   type ThreadStatus,
-  type ThreadSummary,
+  type AnyThreadSummary,
   type WolfEvent,
 } from "@wolfpack/protocol";
 import {
@@ -51,7 +52,7 @@ import { isImageOnly } from "./card-kinds/types.js";
 import { excludeFromFreeze, forgetContext } from "../context-notice.js";
 import { CardTracker, sourceOf, answerText, attachmentIds, questionNumbers, type ReadyAnswer, dropHiddenAnswers, supersededNotes, validateAnswers } from "./cards.js";
 import { HttpError } from "./http-error.js";
-import { readBindingFile, runInTurnContext } from "@wolfpack/memory";
+import { readFocus, runInTurnContext } from "@wolfpack/memory";
 
 export type WolfEventDraft = WolfEvent extends infer E ? (E extends unknown ? Omit<E, "id" | "wolf" | "at"> : never) : never;
 
@@ -164,7 +165,7 @@ export class ThreadRuntime {
 
   constructor(
     /** Replaced by the owner of a subagent thread as the child's state, step and tokens change. */
-    public summary: ThreadSummary,
+    public summary: AnyThreadSummary,
     readonly conv: EngineConversation,
     private readonly host: ThreadHost,
   ) {
@@ -686,12 +687,12 @@ export class ThreadRuntime {
   status(): ThreadStatus {
     // While an answer is submitted the thread is busy (needs-you never blips through idle); the dot and the
     // list/baseline agree because both read pending().
-    return this.running || this.answering > 0 ? "busy" : !this.isChild && (this.cards.pending().length > 0 || this.descendantCards().length > 0) ? "needs-you" : "idle";
+    return this.running || this.answering > 0 ? "busy" : !this.isChild && (this.cards.pendingAll().length > 0 || this.descendantCards().length > 0) ? "needs-you" : "idle";
   }
 
   /** Pending cards of every thread below this one. */
   private descendantCards(): PendingCard[] {
-    return (this.host.descendantsOf?.(this.summary.id) ?? []).flatMap((d) => d.cards.pending());
+    return (this.host.descendantsOf?.(this.summary.id) ?? []).flatMap((d) => d.cards.pendingAll());
   }
 
   /** `turnStartedAt`: the running turn's start, or the start of the card answer that is about to begin one. */
@@ -700,7 +701,7 @@ export class ThreadRuntime {
     return at ? { turnStartedAt: at } : {};
   }
 
-  threadSummary(): ThreadSummary {
+  threadSummary(): AnyThreadSummary {
     return { ...this.summary, status: this.status(), ...this.turnStartedField(), ...this.boundItemField(), ...(this.isChild ? {} : { settings: this.settings }) };
   }
 
@@ -708,8 +709,8 @@ export class ThreadRuntime {
   /** `boundItem`: the item the conversation is bound to now (read fresh), when it is not the feature the thread was opened for. */
   private boundItemField(): { boundItem?: string } {
     const den = this.host.den;
-    if (!den || this.isChild || !/^\d+$/.test(this.conv.id)) return {};
-    const now = readBindingFile(den, Number(this.conv.id))?.workId;
+    if (!den || this.isChild) return {};
+    const now = readFocus(den, this.summary.id)?.itemId;
     return now && now !== this.summary.boundWorkItem ? { boundItem: now } : {};
   }
   // --- end feature progress ---
@@ -750,7 +751,8 @@ export class ThreadRuntime {
    */
   private submitTurn(req: Parameters<EngineConversation["submit"]>[0]): ReturnType<EngineConversation["submit"]> {
     const s = this.summary;
-    return runInTurnContext({ threadId: s.id, ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}) }, () => this.conv.submit(req));
+    const f = this.host.den ? readFocus(this.host.den, s.id) : null;
+    return runInTurnContext({ threadId: s.id, ...(f ? { focus: { workspace: f.workspace, ...(f.itemId ? { itemId: f.itemId } : {}), since: f.since } } : {}), ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}) }, () => this.conv.submit(req));
   }
 
   async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { internal?: boolean; resubmit?: boolean } = {}): Promise<SubmitAck> {
@@ -1070,6 +1072,24 @@ export class ThreadRuntime {
     return this.resolveCard(callId, this.cards.answer(callId, answers));
   }
 
+  /** A card wolfd raises itself (the focus classifier): announced like any card, answered by the server, never sent to the agent. */
+  raiseClassifierCard(callId: string, card: Card): void {
+    this.cards.raiseExternal(callId, card);
+    this.syncCards();
+    this.notify();
+  }
+
+  isClassifierCard(callId: string): boolean {
+    return this.cards.isExternal(callId);
+  }
+
+  /** The classifier card was answered or skipped: it closes. */
+  closeClassifierCard(callId: string, closed: "answered" | "skipped"): void {
+    this.cards.closeExternal(callId);
+    this.syncCards(new Map([[callId, closed]]));
+    this.notify();
+  }
+
   /** Skip a pending card: the agent is told, and a skip counts as the card's resolution among its siblings. */
   async skipCard(callId: string): Promise<SubmitAck> {
     const pending = this.cards.get(callId);
@@ -1154,15 +1174,20 @@ export class ThreadRuntime {
     };
   }
 
-  stream(req: IncomingMessage, res: ServerResponse, url: URL): void {
-    const from = resumeCursor(req, url);
+  /**
+   * SSE ids are `<boot>:<seq>` (boot = the wolfd process epoch, as on the wolf activity stream). A cursor from another boot, or a
+   * malformed one, is stale: the stream opens with a snapshot (the thread stream's resync) instead of replaying across a restart.
+   * A bare number (the `lastEventId` of a transcript read) is taken as this boot's seq.
+   */
+  stream(req: IncomingMessage, res: ServerResponse, url: URL, boot: string): void {
+    const from = resumeCursor(req, url, boot);
 
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
     });
-    const frame = (ev: ThreadEvent) => res.write(`id: ${ev.id}\ndata: ${JSON.stringify(ev)}\n\n`);
+    const frame = (ev: ThreadEvent) => res.write(`id: ${boot}:${ev.type === "snapshot" ? ev.upToId : ev.id}\ndata: ${JSON.stringify(ev)}\n\n`);
     let ka: ReturnType<typeof setInterval> | undefined;
     const stopKa = () => {
       if (ka) clearInterval(ka);
@@ -1181,7 +1206,7 @@ export class ThreadRuntime {
       replay = [...this.buffer];
     } else {
       // The buffer covers ids [firstId, seq]. Resuming at firstId-1 or later is gap-free.
-      const stale = from > this.seq || (firstId === undefined ? from < this.seq : from < firstId - 1);
+      const stale = from === "stale" || from > this.seq || (firstId === undefined ? from < this.seq : from < firstId - 1);
       if (stale) {
         replay = [];
         snapshot = this.snapshotEvent();
@@ -1216,12 +1241,14 @@ export class ThreadRuntime {
   }
 }
 
-/** `Last-Event-ID` header, else `?from=`; anything non-numeric is no cursor. */
-function resumeCursor(req: IncomingMessage, url: URL): number | undefined {
+/** `Last-Event-ID` header, else `?from=`: `<boot>:<seq>` or a bare seq. No cursor: undefined; another boot or malformed: "stale". */
+function resumeCursor(req: IncomingMessage, url: URL, boot: string): number | "stale" | undefined {
   const raw = req.headers["last-event-id"] ?? url.searchParams.get("from");
-  const rawStr = Array.isArray(raw) ? raw[0] : raw;
-  const n = rawStr == null || rawStr.trim() === "" ? NaN : Number(rawStr);
-  return Number.isInteger(n) && n >= 0 ? n : undefined;
+  const rawStr = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  if (!rawStr) return undefined;
+  const m = /^(?:([0-9a-f]+):)?(\d+)$/.exec(rawStr);
+  if (!m || (m[1] !== undefined && m[1] !== boot)) return "stale";
+  return Number(m[2]);
 }
 
 function textOf(message: unknown): string {

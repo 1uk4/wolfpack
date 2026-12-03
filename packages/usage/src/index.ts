@@ -15,4 +15,5 @@ export * from "./read-engine.js";
 export * from "./read-pi.js";
 export * from "./stamp.js";
 export * from "./summary.js";
+export * from "./thread-map.js";
 export * from "./usage-log.js";

@@ -13,6 +13,7 @@ const isDeliverable = (kind: string | undefined): boolean => roleOfWorkKind(kind
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { readFocusOfConversation } from "@wolfpack/memory";
 import { pendingContextNotice } from "../context-notice.js";
 import { fetchWorkItem } from "./memory-read.js";
 import { workHub } from "./work-hub.js";
@@ -61,7 +62,7 @@ export function workApiReader(work: { endpoint?: string; token?: string }): Task
 
 const hash = (s: string): string => createHash("sha1").update(s).digest("hex").slice(0, 16);
 
-const bindingPath = (den: string, conversationId: string): string => join(den, "factory", "conversations", conversationId, "active-task.json");
+const focusedItem = (den: string, conversationId: string): string | undefined => readFocusOfConversation(den, Number(conversationId))?.itemId;
 const statePath = (den: string, conversationId: string): string => join(den, "factory", "task-notice", `${conversationId.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
 
 function readJson<T>(path: string): T | undefined {
@@ -77,7 +78,7 @@ function readJson<T>(path: string): T | undefined {
  * nothing is said). A failed children read keeps the previous counts.
  */
 export async function takeSnapshot(den: string, conversationId: string, reader: TaskNoticeReader, prev?: TaskSnapshot): Promise<TaskSnapshot | undefined> {
-  const workId = readJson<{ workId?: string }>(bindingPath(den, conversationId))?.workId;
+  const workId = focusedItem(den, conversationId);
   if (!workId) return undefined;
   const got = await reader.get(workId);
   if (!got) return undefined;
@@ -154,7 +155,7 @@ export async function pendingTaskNotice(den: string, conversationId: string, rea
   };
   if (!next) {
     // Unbound (or unreadable binding file): forget the baseline so a later bind starts fresh. An unreadable API keeps it.
-    if (prev && !readJson<{ workId?: string }>(bindingPath(den, conversationId))?.workId) write(undefined);
+    if (prev && !focusedItem(den, conversationId)) write(undefined);
     return none;
   }
   if (!prev || prev.workId !== next.workId) {

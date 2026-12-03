@@ -24,14 +24,14 @@ import {
   SubmitCardBodySchema,
   CardNoteBodySchema,
   BindCardTextBodySchema,
-  BindThreadBodySchema,
+  PutThreadFocusBodySchema,
   CreateThreadBodySchema,
   GraduationConfirmBodySchema,
   ERROR_HTTP_STATUS,
   PROTOCOL_VERSION,
   PROTOCOL_VERSION_HEADER,
   SubmitBodySchema,
-  ThreadSettingsPatchSchema,
+  ThreadPatchSchema,
   KeepLocalBodySchema,
   PromoteBodySchema,
   WolfFlushObservationsBodySchema,
@@ -47,7 +47,7 @@ import {
   type LastPromote,
   type PromoteResponse,
   type WolfEvent,
-  type ThreadSummary,
+  type AnyThreadSummary,
   type ThreadWorkspace,
   type ThreadColor,
   type WolfSummary,
@@ -67,7 +67,8 @@ import { startPendingRetry } from "./pending-retry.js";
 import { readPool } from "../memory/consolidation.js";
 import { workHub } from "./work-hub.js";
 import { pooledKeys, fetchWorkItem, fetchWorkSources, isTopicId, isWorkId, memoryState, readBound, readMemoryNode, readMemoryObservations, readMemoryStatus, readMemoryTree, readMemoryTopic, readSessionTopics, setTopicKeepLocal, readWorkList, readWorkRecord, type MemoryReadConfig } from "./memory-read.js";
-import { bindConversation } from "./bind.js";
+import { focusThread } from "./focus.js";
+import { FocusClassifier, type ClassifierModelRequest } from "./classifier.js";
 import { prepareSocketPath } from "./socket.js";
 import type { AskBridge } from "../extensions/ask.js";
 import { diagramPath } from "../diagrams.js";
@@ -77,7 +78,8 @@ import { WolfSettingsStore, SettingsError } from "./wolf-settings.js";
 import { patchMemorySettings, readMemorySettingsView } from "./memory-settings.js";
 import { buildMemoryPlan } from "./memory-plan.js";
 import { DEFAULT_CONSOLIDATION, type ModelTable } from "@wolfpack/engine";
-import { PutWolfSettingsBodySchema, RevealBodySchema } from "@wolfpack/protocol";
+import { PutWolfSettingsBodySchema, RevealBodySchema, PRESENCE_MAX_THREADS, type CardAnswers, type PresenceFocus, type PresenceThread, type SubmitAck } from "@wolfpack/protocol";
+import { dropHiddenAnswers, validateAnswers } from "./cards.js";
 import { postStartRejectionCount } from "../crash-guard.js";
 import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/protocol/health-lag";
 import { HttpError } from "./http-error.js";
@@ -95,12 +97,15 @@ import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { ThreadHost } from "./thread-tools.js";
 import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.js";
 import { gitOk, type Workspace } from "@wolfpack/workspaces";
-import { readFeatureClosed, unbindOnGraduation, writeThreadAutoShip } from "@wolfpack/memory";
+import { markConversationThread } from "../engine/fence.js";
+import { readFeatureClosed, readFocus, unfocusOnGraduation, writeFocus, writeThreadAutoShip } from "@wolfpack/memory";
+import { convThreadsFile, createConvThreadMap } from "@wolfpack/usage";
 import type { ThreadReviewBridge } from "./thread-review-tool.js";
 import { endOfFeatureText } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { prUrlOf } from "./thread-review-tool.js";
-import { type SavedThread, bindFeature, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, findBindingHolder, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unbindConversation } from "./threads.js";
+import { sessionSizesByType } from "./session-sizes.js";
+import { setThreadArchived, type SavedThread, focusFeature, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unfocusThread } from "./threads.js";
 
 export interface WolfServerOptions {
   /** Wolf name: used as the protocol wolf id/name and in the thread id `<name>/home`. */
@@ -177,6 +182,8 @@ export interface WolfServerOptions {
   tierProviders?: Partial<Record<ThreadTier, string>>;
   /** Called with faults the pump cannot surface over HTTP. */
   onError?: (error: unknown) => void;
+  /** One fast-model completion for the focus classifier (classifier.ts). Unset: the classifier raises no cards. */
+  classifierModel?: (req: ClassifierModelRequest) => Promise<string>;
   /** Called after every finished turn on any thread (wolfd uses it to feed the usage ledger). Must not throw. */
   onTurnEnd?: (conversationId: string) => void;
 }
@@ -199,6 +206,7 @@ const MEMORY_KEEPALIVE_MS = 20_000;
 const MEMORY_STREAM_MAX_BUFFER = 1_000_000;
 
 const GRADUATED_MESSAGE = "This feature has graduated; its thread is read-only history. Start a new feature or use home.";
+const ARCHIVED_MESSAGE = "This feature was archived; its thread is read-only history. Start a new feature or use home.";
 /** The reason a thread the owner closed by hand carries (the console tells it from GRADUATED_MESSAGE by this text). */
 export const CLOSED_BY_OWNER = "Closed by you";
 
@@ -212,8 +220,11 @@ export class WolfServer {
 
   /** Every thread this wolf serves, home first. */
   private readonly threads = new Map<string, ThreadRuntime>();
+  /** The focus classifier (needs a den). */
+  private classifier: FocusClassifier | undefined;
+  private classifierSeq = 0;
   private readonly homeId: string;
-  private readonly opening = new Map<string, Promise<{ summary: ThreadSummary; created: boolean }>>();
+  private readonly opening = new Map<string, Promise<{ summary: AnyThreadSummary; created: boolean }>>();
   private homeCreated = false;
   private readonly memoryBus?: MemoryEventBus;
   private unsubMemoryActivity: (() => void) | undefined;
@@ -387,6 +398,7 @@ export class WolfServer {
         },
       };
     }
+    if (opts.den) this.classifier = this.buildClassifier(opts.den);
     this.makeThread({ id: this.homeId, wolf: this.name, kind: "home", title: "Home", ...(opts.den ? { settings: loadHomeSettings(opts.den) } : {}) }, opts.conversation);
     this.http = createServer((req, res) => {
       this.handle(req, res).catch((e) => {
@@ -424,11 +436,17 @@ export class WolfServer {
           this.opts.onError?.(new Error(`thread ${saved.id}: conversation ${saved.conversationId} is gone`));
           continue;
         }
-        const summary: ThreadSummary = { id: saved.id, wolf: this.name, kind: "feature", title: saved.title, boundWorkItem: saved.workItemId, ...(saved.openerThreadId ? { openerThreadId: saved.openerThreadId } : {}), settings: settingsOfSaved(saved) };
+        const summary: AnyThreadSummary = { id: saved.id, wolf: this.name, kind: "feature", title: saved.title, boundWorkItem: saved.workItemId, ...(saved.openerThreadId ? { openerThreadId: saved.openerThreadId } : {}), settings: settingsOfSaved(saved), ...(saved.archived ? { archived: true } : {}) };
         const t = this.makeThread(summary, conv);
         this.mirrorAutoShip(t);
-        const reason = saved.closedReason ?? (await this.closedReasonOf(saved.workItemId, Number(saved.conversationId)));
+        const reason = saved.closedReason ?? (await this.closedReasonOf(saved.workItemId, saved.id));
         if (reason) this.markClosed(t, reason, false);
+        else if (!readFocus(den, saved.id)) {
+          // Upgrade: a thread saved before focus files existed has no focus (the old binding file is no longer read). The feature's
+          // domain is the middle part of `work-<domain>-<id>`, as the hub set it at create; no hub call at startup.
+          const domain = /^work-([^-]+)-/.exec(saved.workItemId)?.[1];
+          if (domain) focusFeature(den, saved.id, { workId: saved.workItemId, domain });
+        }
         try {
           await t.attach();
         } catch (e) {
@@ -500,7 +518,12 @@ export class WolfServer {
     for (const s of [...this.wolfSubs]) s(full);
   }
 
-  private makeThread(summary: ThreadSummary, conv: EngineConversation): ThreadRuntime {
+  private makeThread(summary: AnyThreadSummary, conv: EngineConversation): ThreadRuntime {
+    markConversationThread(conv.id, summary.id);
+    // The memory extension finds a thread's focus from its engine conversation through this map (ADR 0036, 0039).
+    if (this.opts.den && !summary.id.includes("/sub-")) {
+      try { createConvThreadMap({ file: convThreadsFile(this.opts.den) }).record(String(conv.id), summary.id); } catch (e) { this.opts.onError?.(e); }
+    }
     const t = new ThreadRuntime(summary, conv, {
       name: this.name,
       den: this.opts.den,
@@ -521,6 +544,11 @@ export class WolfServer {
         if (ev.type === "turn-end") this.opts.onTurnEnd?.(String(conv.id));
       });
     }
+    if (this.classifier && summary.kind !== "process" && !t.isChild) {
+      t.observe((ev) => {
+        if (ev.type === "turn-end") this.classifyAfterTurn(t).catch((e) => this.opts.onError?.(e));
+      });
+    }
     this.subagents?.watchShips(t);
     return t;
   }
@@ -537,6 +565,36 @@ export class WolfServer {
     } catch (e) {
       this.opts.onError?.(e);
     }
+  }
+
+  /** Presence rows for /healthz: the busy threads the tap lists, each with its focus, plus idle threads that have one (capped at the presence limit). */
+  private presenceThreads(tap: ActivityTap): PresenceThread[] {
+    const den = this.opts.den;
+    const focusOf = (id: string): PresenceFocus | undefined => {
+      const f = den ? readFocus(den, id) : null;
+      return f ? { workspace: f.workspace, itemId: f.itemId ?? null, since: Date.parse(f.since) || 0 } : undefined;
+    };
+    const rows: PresenceThread[] = tap.presenceThreads().map((r) => ({ ...r, ...(focusOf(r.id) ? { focus: focusOf(r.id)! } : {}) }));
+    const seen = new Set(rows.map((r) => r.id));
+    for (const id of this.threads.keys()) {
+      if (rows.length >= PRESENCE_MAX_THREADS) break;
+      const focus = seen.has(id) ? undefined : focusOf(id);
+      if (focus) rows.push({ id, focus });
+    }
+    return rows;
+  }
+
+  /** Tell the wolf stream a thread's focus moved (`thread.focus-changed`): the new focus as the wire shows it, or null when cleared. */
+  private emitFocusChanged(t: ThreadRuntime, previousItemId: string | null): void {
+    const f = this.opts.den ? readFocus(this.opts.den, t.summary.id) : null;
+    const focus = f ? { workspace: f.workspace, itemId: f.itemId ?? null, since: Date.parse(f.since) || Date.now() } : null;
+    this.emitWolf({ type: "thread.focus-changed", data: { threadId: t.summary.id, focus, previousItemId } });
+  }
+
+  /** The thread's focus as the wire shows it: both fields null when it focuses nothing. */
+  private focusView(t: ThreadRuntime): { workspace: string | null; itemId: string | null } {
+    const f = this.opts.den ? readFocus(this.opts.den, t.summary.id) : null;
+    return { workspace: f?.workspace ?? null, itemId: f?.itemId ?? null };
   }
 
   private settingsResponse(t: ThreadRuntime): ThreadSettingsResponse {
@@ -566,14 +624,15 @@ export class WolfServer {
     if (!announce) return [];
     // A thread already closed (wasOpen false) still re-closes its children, idempotently, and returns their ids.
     if (wasOpen) this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
+    if (wasOpen) this.emitWolf({ type: "thread.closed", data: { threadId: t.summary.id, reason, ...(t.summary.boundWorkItem ? { itemId: t.summary.boundWorkItem } : {}) } });
     return this.subagents?.closeChildrenOf(t.summary.id) ?? [];
   }
 
   /** Why a feature thread is closed: the graduation marker the unbind leaves, or the feature's stage in the Work API. Undefined when open or unknown. */
-  private async closedReasonOf(workItemId: string, conversationId: number): Promise<string | undefined> {
+  private async closedReasonOf(workItemId: string, threadId: string): Promise<string | undefined> {
     const den = this.opts.den;
     if (den) {
-      const m = readFeatureClosed(den, conversationId);
+      const m = readFeatureClosed(den, threadId);
       if (m?.workId === workItemId) return GRADUATED_MESSAGE;
     }
     const r = await fetchWorkItem(workItemId, this.opts.work ?? {});
@@ -582,11 +641,11 @@ export class WolfServer {
   }
 
   /** Close the feature threads of these work items (a graduation happened). Returns the thread ids closed. */
-  closeFeatureThreads(workItemIds: string[]): string[] {
+  closeFeatureThreads(workItemIds: string[], reason = GRADUATED_MESSAGE): string[] {
     const closed: string[] = [];
     for (const t of this.threads.values()) {
       if (t.summary.kind === "feature" && t.summary.boundWorkItem && workItemIds.includes(t.summary.boundWorkItem)) {
-        const children = this.markClosed(t, GRADUATED_MESSAGE);
+        const children = this.markClosed(t, reason);
         closed.push(t.summary.id, ...children);
       }
     }
@@ -666,9 +725,10 @@ export class WolfServer {
     }
     if (this.opts.den) {
       const title = rec.kind === "ok" ? rec.item.title ?? r.itemId : r.itemId;
-      try { unbindOnGraduation(this.opts.den, { id: r.itemId, title, archived: [r.itemId, ...archived] }); } catch (e) { this.opts.onError?.(e); }
+      try { unfocusOnGraduation(this.opts.den, { id: r.itemId, title, archived: [r.itemId, ...archived] }); } catch (e) { this.opts.onError?.(e); }
     }
-    this.closeFeatureThreads([r.itemId, ...archived]);
+    // A direct archive (no request: the typed work.archived frame) says so; approved requests keep the graduation text.
+    this.closeFeatureThreads([r.itemId, ...archived], r.kind === "archive" && !r.requestId ? ARCHIVED_MESSAGE : GRADUATED_MESSAGE);
     if (r.kind !== "graduate") return;
     // The hub may replay the event on reconnect: tell memory once per item within the window.
     const now = Date.now();
@@ -717,14 +777,14 @@ export class WolfServer {
     if (!t.summary.closed && Date.now() - (this.closeChecks.get(t.summary.id) ?? 0) > 10_000) {
       this.closeChecks.set(t.summary.id, Date.now());
       const saved = this.opts.den ? loadThreads(this.opts.den).find((s) => s.id === t.summary.id) : undefined;
-      const reason = await this.closedReasonOf(t.summary.boundWorkItem ?? "", saved ? Number(saved.conversationId) : -1);
+      const reason = await this.closedReasonOf(t.summary.boundWorkItem ?? "", t.summary.id);
       if (reason) this.markClosed(t, reason);
     }
     if (t.summary.closed) throw new HttpError("thread_closed", t.summary.closedReason ?? GRADUATED_MESSAGE);
   }
 
   /** Open (or return) the feature thread for a work item: an ownerless conversation bound to the feature. */
-  private openFeatureThread(workItemId: string): Promise<{ summary: ThreadSummary; created: boolean }> {
+  private openFeatureThread(workItemId: string): Promise<{ summary: AnyThreadSummary; created: boolean }> {
     const pending = this.opening.get(workItemId);
     // A waiter did not create the thread: only the call that ran the opener may discard it, and only that call answers 201.
     if (pending) return pending.then((r) => ({ ...r, created: false }));
@@ -738,26 +798,19 @@ export class WolfServer {
       const info = await featureInfo(workItemId, this.opts.work ?? {});
       const den = this.opts.den;
       const onError = (e: unknown) => this.opts.onError?.(e);
-      // A holder that is neither home nor a known feature thread is an orphan (a crash or failure mid-create): take over.
-      const holder = findBindingHolder(den, workItemId);
-      if (holder !== undefined) {
-        const known = new Set([this.home.conv.id, ...loadThreads(den, onError).map((t) => t.conversationId)]);
-        if (known.has(String(holder))) throw new HttpError("invalid_request", `${workItemId} is already bound in conversation ${holder}; release it there first`);
-        unbindConversation(den, holder);
-      }
       const conv = await host.create();
-      const summary: ThreadSummary = { id, wolf: this.name, kind: "feature", title: info.title, boundWorkItem: workItemId };
-      // Registry first: a crash after this leaves a thread wolfd re-attaches, never a binding nobody owns.
+      const summary: AnyThreadSummary = { id, wolf: this.name, kind: "feature", title: info.title, boundWorkItem: workItemId };
+      // Registry first: a crash after this leaves a thread wolfd re-attaches, never a focus nobody owns.
       saveThread(den, { id, conversationId: conv.id, kind: "feature", workItemId, title: info.title }, onError);
       let t: ThreadRuntime | undefined;
       try {
-        bindFeature(den, conv.id, { workId: workItemId, domain: info.domain });
+        focusFeature(den, id, { workId: workItemId, domain: info.domain });
         t = this.makeThread(summary, conv);
         await t.attach();
       } catch (e) {
         this.threads.delete(id);
         await t?.close().catch(() => {});
-        try { unbindConversation(den, Number(conv.id)); } catch { /* best effort */ }
+        try { unfocusThread(den, id); } catch { /* best effort */ }
         try { removeThread(den, id, onError); } catch { /* best effort */ }
         throw e;
       }
@@ -775,7 +828,7 @@ export class WolfServer {
    * started (or the steer was accepted), not when it ends. A failure before the brief leaves nothing half-open: a thread this
    * call created is discarded, so a retry starts clean.
    */
-  private async handoff(open: { summary: ThreadSummary; created: boolean }, h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined }): Promise<ThreadSummary> {
+  private async handoff(open: { summary: AnyThreadSummary; created: boolean }, h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined }): Promise<AnyThreadSummary> {
     const id = open.summary.id;
     const t = this.checkThread(id);
     await this.assertOpen(t);
@@ -789,7 +842,7 @@ export class WolfServer {
         await t.close().catch(() => {});
         const den = this.opts.den;
         if (den) {
-          try { unbindConversation(den, Number(t.conv.id)); } catch { /* best effort */ }
+          try { unfocusThread(den, id); } catch { /* best effort */ }
           try { removeThread(den, id, (err) => this.opts.onError?.(err)); } catch { /* best effort */ }
         }
         this.closeChecks.delete(id);
@@ -820,6 +873,91 @@ export class WolfServer {
     } catch {
       return false;
     }
+  }
+
+  /** Move a thread's focus (PUT focus and the switch card's Yes): writes it, then announces `thread-updated` and `thread.focus-changed`. */
+  private async moveFocus(t: ThreadRuntime, body: { workspace?: string; itemId?: string }): Promise<void> {
+    const den = this.opts.den;
+    if (!den) throw new HttpError("memory_unavailable", "this wolf has no den to keep a focus in");
+    const prevItem = readFocus(den, t.summary.id)?.itemId ?? null;
+    await focusThread({
+      den,
+      work: this.opts.work ?? {},
+      threadId: t.summary.id,
+      ...(t.summary.kind === "feature" && t.summary.boundWorkItem ? { threadFeature: t.summary.boundWorkItem } : {}),
+      ...(body.workspace !== undefined ? { workspace: body.workspace } : {}),
+      ...(body.itemId !== undefined ? { itemId: body.itemId } : {}),
+    });
+    this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
+    this.emitFocusChanged(t, prevItem);
+  }
+
+  /** Create a task through the Work API (the mid-build card's Add and File). A target that is a work id is the parent; "inbox" leaves it to the hub. */
+  private async createWorkItem(item: { title: string; body?: string; parent?: string; target?: string }, ctx?: { threadId: string; workspace: string }): Promise<{ id: string }> {
+    const hub = workHub(this.opts.work ?? {}, 5000, this.name);
+    if (!hub) throw new HttpError("memory_unavailable", "this wolf has no Work API configured");
+    const partOf = item.parent ?? (item.target && isWorkId(item.target) ? item.target : undefined);
+    const r = (await hub.work.create({ body: { kind: "task", domain: ctx?.workspace ?? "", title: item.title, assignee: this.name, ...(partOf ? { partOf } : {}) } })) as { id?: string; item?: { id?: string } };
+    const id = r.id ?? r.item?.id;
+    if (!id) throw new HttpError("engine_error", "the Work API created no item");
+    if (item.body) await hub.work.update({ path: { id }, body: { body: item.body } }).catch(() => undefined);
+    return { id };
+  }
+
+  /** The focus classifier with wolfd's seams: the fast model, focus writes, notes and the detour (04-thread.md section 5). */
+  private buildClassifier(den: string): FocusClassifier {
+    return new FocusClassifier({
+      den,
+      work: { createItem: (item, ctx) => this.createWorkItem(item, ctx) },
+      ...(this.opts.classifierModel ? { model: this.opts.classifierModel } : {}),
+      switchFocus: async (threadId, itemId) => {
+        const t = this.threads.get(threadId);
+        if (t) await this.moveFocus(t, { itemId });
+      },
+      fileNote: (itemId, text) => this.noteOnFeature(itemId, text),
+      // Detour: the item is created under the feature (the thread's bind rule still holds) and the thread is told to work it
+      // now; its focus does not change (ADR 0038).
+      detour: async (threadId, proposal) => {
+        const t = this.threads.get(threadId);
+        const f = readFocus(den, threadId);
+        if (!t || !f) return;
+        const { id } = await this.createWorkItem({ title: proposal.title, ...(proposal.body ? { body: proposal.body } : {}), ...(f.featureId ?? f.itemId ? { parent: (f.featureId ?? f.itemId) as string } : {}) }, { threadId, workspace: f.workspace });
+        await t.submit(`Detour: the owner asked for "${proposal.title}", filed as ${id} under the feature. Work it now, then return to your focus.`, "followUp", [], { internal: true });
+      },
+    });
+  }
+
+  /** A turn of a thread ended: the classifier may raise a card. */
+  private async classifyAfterTurn(t: ThreadRuntime): Promise<void> {
+    const r = await this.classifier?.turnEnd(t.summary.id);
+    if (r?.kind !== "card") return;
+    const callId = `classifier-${++this.classifierSeq}`;
+    try {
+      t.raiseClassifierCard(callId, r.card);
+    } catch (e) {
+      await this.classifier?.skip(t.summary.id); // the slot was taken by the verdict: free it, or no card is ever raised again
+      throw e;
+    }
+  }
+
+  /** The owner answered (or, without `answers`, skipped) a classifier card. */
+  private async answerClassifierCard(t: ThreadRuntime, callId: string, answers: CardAnswers | undefined, tool?: string): Promise<SubmitAck> {
+    const pending = t.cards.pendingAll().find((p) => p.callId === callId);
+    if (!pending || !this.classifier) throw new HttpError("not_found", `card ${callId}`);
+    if (tool !== undefined && tool !== pending.card.tool) throw new HttpError("invalid_request", `card ${callId} was raised by "${pending.card.tool}", not "${tool}"; the card is still pending`);
+    if (answers) {
+      const bad = validateAnswers(pending.card, answers);
+      if (bad) throw new HttpError("invalid_request", bad);
+    }
+    try {
+      if (answers) await this.classifier.settle(t.summary.id, pending.card.tool, dropHiddenAnswers(pending.card, answers));
+      else await this.classifier.skip(t.summary.id);
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
+      throw new HttpError("engine_error", e instanceof Error ? e.message : "the card could not be settled");
+    }
+    t.closeClassifierCard(callId, answers ? "answered" : "skipped");
+    return { messageId: `card-${callId}`, disposition: "queued" };
   }
 
   /**
@@ -957,7 +1095,7 @@ export class WolfServer {
     return at ? this.gitInfo.workspaceOf(at.dir, at.base) : undefined;
   }
 
-  private async withWorkspace<S extends ThreadSummary>(summary: S): Promise<S> {
+  private async withWorkspace<S extends AnyThreadSummary>(summary: S): Promise<S> {
     const t = this.threads.get(summary.id);
     const workspace = t ? await this.workspaceOf(t).catch(() => undefined) : undefined;
     return workspace ? ({ ...summary, workspace } as S) : summary;
@@ -1048,7 +1186,7 @@ export class WolfServer {
       const up = this.opts.uptimeMs ? this.opts.uptimeMs() : process.uptime() * 1000;
       return Math.max(0, Math.ceil((min - up) / 1000));
     };
-    const view = () => store.view((this.opts.tierModels ?? {}) as Record<string, string>, !!this.opts.restart, wait(), this.name, this.opts.tierProviders as Record<string, string> | undefined);
+    const view = () => ({ ...store.view((this.opts.tierModels ?? {}) as Record<string, string>, !!this.opts.restart, wait(), this.name, this.opts.tierProviders as Record<string, string> | undefined), ...(this.subagents ? { subagentCaps: this.subagents.caps() } : {}) });
     try {
       if (kind === "get") return this.json(res, 200, view());
       if (kind === "restart") {
@@ -1080,7 +1218,7 @@ export class WolfServer {
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", "http://wolfd");
     res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
-    if (url.pathname === "/healthz" && req.method === "GET") return this.json(res, 200, { ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.activityTap.presenceThreads() } : {}) }); // no auth, in-memory only
+    if (url.pathname === "/healthz" && req.method === "GET") return this.json(res, 200, { ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.presenceThreads(this.activityTap) } : {}) }); // no auth, in-memory only
     const m = matchRoute(req.method ?? "GET", url.pathname);
     if (m === undefined) throw new HttpError("not_found", `no route ${url.pathname}`);
     if (m === "method") throw new HttpError("invalid_request", `method ${req.method} not allowed`);
@@ -1112,24 +1250,26 @@ export class WolfServer {
       case "listWolves":
         return this.json(res, 200, { wolves: [this.wolfSummary()] });
       case "listThreads":
-        this.checkWolf(params.name);
+        this.checkWolf(url.searchParams.get("wolf") ?? this.name);
         {
           // The sidebar draws parents and running subagents only; settled subagents (done/failed/stopped) are most of a long-lived
           // wolf's threads, so they come only with `?all=1`, and without the per-thread workspace lookup.
           const all = url.searchParams.get("all") === "1";
           const summaries = [...this.threads.values()].map((t) => t.threadSummary());
-          const settledChild = (s: ThreadSummary) => s.kind === "subagent" && (s.state === "done" || s.state === "failed" || s.state === "stopped");
-          const listed = all ? summaries : summaries.filter((s) => !settledChild(s));
+          const settledChild = (s: AnyThreadSummary) => s.kind === "subagent" && (s.state === "done" || s.state === "failed" || s.state === "stopped");
+          const visible = url.searchParams.get("archived") === "1" ? summaries : summaries.filter((s) => !s.archived);
+          const listed = all ? visible : visible.filter((s) => !settledChild(s));
           return this.json(res, 200, { threads: await Promise.all(listed.map((s) => (settledChild(s) ? s : this.withWorkspace(s)))) });
         }
       case "listCards":
         this.checkWolf(params.name);
-        return this.json(res, 200, { cards: [...this.threads.values()].flatMap((t) => t.cards.pending()) });
+        return this.json(res, 200, { cards: [...this.threads.values()].flatMap((t) => t.cards.pendingAll()) });
       case "answerCard": {
         const t = this.checkThread(params.id);
         await this.assertOpen(t);
         const body = AnswerCardBodySchema.safeParse(await readJson(req));
         if (!body.success) throw new HttpError("invalid_request", "body must be {answers: {<fieldId>: {value, other?}}, tool?}");
+        if (t.isClassifierCard(params.callId)) return this.json(res, 200, await this.answerClassifierCard(t, params.callId, body.data.answers, body.data.tool));
         return this.json(res, 200, await t.answerCard(params.callId, body.data.answers, body.data.tool));
       }
       case "saveCardPage": {
@@ -1165,10 +1305,11 @@ export class WolfServer {
       }
       case "skipCard": {
         const t = this.checkThread(params.id);
+        if (t.isClassifierCard(params.callId)) return this.json(res, 200, await this.answerClassifierCard(t, params.callId, undefined));
         return this.json(res, 200, await t.skipCard(params.callId));
       }
       case "createThread": {
-        this.checkWolf(params.name);
+        this.checkWolf(url.searchParams.get("wolf") ?? this.name);
         const body = CreateThreadBodySchema.safeParse(await readJson(req));
         if (!body.success) throw new HttpError("invalid_request", 'body must be {kind:"home"} or {kind:"feature", workItemId, firstPrompt?, openerThreadId?}');
         if (body.data.kind === "feature") {
@@ -1184,28 +1325,54 @@ export class WolfServer {
       }
       case "getThreadSettings":
         return this.json(res, 200, this.settingsResponse(this.checkThread(params.id)));
-      case "putThreadSettings": {
+      case "patchThread": {
+        // Settings and close/reopen in one call (04-thread.md section 7). Every validation refusal comes before the first write. Settings are applied first (a refused configure restores the old record and throws), and only then is the thread closed or reopened, so a failed call never leaves a half-applied patch.
         const t = this.checkThread(params.id);
-        const body = ThreadSettingsPatchSchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, color?: <palette key>|null} with at least one");
-        if (t.isChild || t.summary.kind === "process") throw new HttpError("invalid_request", `a ${t.summary.kind} thread has no composer settings`);
-        const prev = t.settings;
-        const { color, ...rest } = body.data;
-        const next: ThreadSettings = { ...prev, ...rest };
-        if (color === null) delete next.color;
-        else if (color !== undefined) next.color = color;
-        if (next.tier !== prev.tier && !this.opts.conversations?.setTier) throw new HttpError("invalid_request", "this wolf cannot switch model tiers");
-        // Record first (a refused save changes nothing), then apply; a refused configure puts the old record back.
-        this.persistSettings(t, next);
-        try {
-          await t.applySettings(next);
-        } catch (e) {
-          try { this.persistSettings(t, prev); } catch { /* best effort */ }
-          throw new HttpError("engine_error", `could not switch to the ${next.tier} tier: ${e instanceof Error ? e.message : String(e)}`);
+        const body = ThreadPatchSchema.safeParse(await readJson(req));
+        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
+        const { closed, color, ...rest } = body.data;
+        const hasSettings = color !== undefined || Object.keys(rest).length > 0;
+        if (hasSettings && (t.isChild || t.summary.kind === "process")) throw new HttpError("invalid_request", `a ${t.summary.kind} thread has no composer settings`);
+        if (closed !== undefined) this.checkFeatureThread(params.id);
+        const reopening = closed === false && !!t.summary.closed;
+        if (reopening) {
+          const graduated = await this.closedReasonOf(t.summary.boundWorkItem ?? "", t.summary.id);
+          if (graduated) {
+            if (t.summary.closedReason !== graduated) this.markClosed(t, graduated);
+            throw new HttpError("thread_graduated", "the work item has graduated or is archived; its thread stays closed");
+          }
         }
-        this.mirrorAutoShip(t);
-        this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
-        return this.json(res, 200, this.settingsResponse(t));
+        if (hasSettings) {
+          const prev = t.settings;
+          const next: ThreadSettings = { ...prev, ...rest };
+          if (color === null) delete next.color;
+          else if (color !== undefined) next.color = color;
+          if (next.tier !== prev.tier && !this.opts.conversations?.setTier) throw new HttpError("invalid_request", "this wolf cannot switch model tiers");
+          // Record first (a refused save changes nothing), then apply; a refused configure puts the old record back.
+          this.persistSettings(t, next);
+          try {
+            await t.applySettings(next);
+          } catch (e) {
+            try { this.persistSettings(t, prev); } catch { /* best effort */ }
+            throw new HttpError("engine_error", `could not switch to the ${next.tier} tier: ${e instanceof Error ? e.message : String(e)}`);
+          }
+          this.mirrorAutoShip(t);
+        }
+        // Close is idempotent: an already closed thread keeps its reason (graduated stays graduated).
+        if (closed === true && !t.summary.closed) this.markClosed(t, CLOSED_BY_OWNER);
+        if (reopening) {
+          const saved = this.opts.den ? loadThreads(this.opts.den).find((s) => s.id === t.summary.id) : undefined;
+          const { closed: _c, closedReason: _r, ...open } = t.summary;
+          t.summary = open;
+          if (this.opts.den && saved) {
+            const { closedReason: _drop, ...keep } = saved;
+            saveThread(this.opts.den, keep, (e) => this.opts.onError?.(e));
+          }
+          this.closeChecks.delete(t.summary.id);
+        }
+        const summary = t.threadSummary();
+        this.emitWolf({ type: "thread-updated", thread: summary });
+        return this.json(res, 200, summary);
       }
       case "getThreadContext":
         return this.json(res, 200, await this.checkThread(params.id).contextStats());
@@ -1222,30 +1389,18 @@ export class WolfServer {
         announce();
         return this.json(res, 200, { accepted: true });
       }
-      case "closeThread": {
+      case "archiveThread": {
         const t = this.checkFeatureThread(params.id);
-        // Idempotent: an already closed thread keeps its reason (graduated stays graduated).
-        if (!t.summary.closed) this.markClosed(t, CLOSED_BY_OWNER);
-        return this.json(res, 200, { closed: true, closedReason: t.summary.closedReason });
-      }
-      case "reopenThread": {
-        const t = this.checkFeatureThread(params.id);
-        if (!t.summary.closed) return this.json(res, 200, { closed: false });
-        const saved = this.opts.den ? loadThreads(this.opts.den).find((s) => s.id === t.summary.id) : undefined;
-        const graduated = await this.closedReasonOf(t.summary.boundWorkItem ?? "", saved ? Number(saved.conversationId) : -1);
-        if (graduated) {
-          if (t.summary.closedReason !== graduated) this.markClosed(t, graduated);
-          throw new HttpError("thread_graduated", "the work item has graduated or is archived; its thread stays closed");
-        }
-        const { closed: _c, closedReason: _r, ...rest } = t.summary;
-        t.summary = rest;
-        if (this.opts.den && saved) {
-          const { closedReason: _drop, ...keep } = saved;
-          saveThread(this.opts.den, keep, (e) => this.opts.onError?.(e));
-        }
-        this.closeChecks.delete(t.summary.id);
+        t.summary = { ...t.summary, archived: true };
+        if (this.opts.den) setThreadArchived(this.opts.den, t.summary.id, true, (e) => this.opts.onError?.(e));
         this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
-        return this.json(res, 200, { closed: false });
+        return this.json(res, 200, { archived: true });
+      }
+      case "getSessionSizes": {
+        this.checkWolf(params.name);
+        const den = this.opts.den;
+        const featureConversationIds = den ? loadThreads(den, (e) => this.opts.onError?.(e)).map((s) => s.conversationId) : [];
+        return this.json(res, 200, sessionSizesByType(den, { homeConversationId: String(this.home.conv.id), featureConversationIds }));
       }
       case "removeThread": {
         const t = this.checkFeatureThread(params.id);
@@ -1261,37 +1416,42 @@ export class WolfServer {
         this.emitWolf({ type: "thread-updated", thread: { ...t.threadSummary(), closed: true } });
         return this.json(res, 200, { removed: true });
       }
-      // --- feature progress: bind ---
-      case "bindThread": {
+      // --- thread focus ---
+      case "getThreadFocus": {
         const t = this.checkThread(params.id);
-        if (t.isChild || t.summary.kind === "process") throw new HttpError("invalid_request", `a ${t.summary.kind} thread cannot be bound`);
-        await this.assertOpen(t);
-        const body = BindThreadBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {workItemId}");
-        if (!this.opts.den) throw new HttpError("memory_unavailable", "this wolf has no den to keep a binding in");
-        const known = new Set([this.home.conv.id, ...loadThreads(this.opts.den, (e) => this.opts.onError?.(e)).map((s) => s.conversationId)]);
-        const r = await bindConversation({
-          den: this.opts.den,
-          work: this.opts.work ?? {},
-          conversationId: t.conv.id,
-          ...(t.summary.kind === "feature" && t.summary.boundWorkItem ? { threadFeature: t.summary.boundWorkItem } : {}),
-          knownConversations: known,
-          workItemId: body.data.workItemId,
-        });
-        this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
-        return this.json(res, 200, { threadId: t.summary.id, workItemId: body.data.workItemId, ...(r.previous ? { previousWorkItemId: r.previous } : {}) });
+        return this.json(res, 200, this.focusView(t));
       }
-      // --- end feature progress ---
+      case "putThreadFocus": {
+        const t = this.checkThread(params.id);
+        if (t.isChild || t.summary.kind === "process") throw new HttpError("invalid_request", `a ${t.summary.kind} thread cannot be focused`);
+        await this.assertOpen(t);
+        const body = PutThreadFocusBodySchema.safeParse(await readJson(req));
+        if (!body.success) throw new HttpError("invalid_request", "body must be {workspace?, itemId?} with at least one");
+        if (!this.opts.den) throw new HttpError("memory_unavailable", "this wolf has no den to keep a focus in");
+        await this.moveFocus(t, body.data);
+        return this.json(res, 200, this.focusView(t));
+      }
+      case "deleteThreadFocus": {
+        const t = this.checkThread(params.id);
+        if (this.opts.den && readFocus(this.opts.den, t.summary.id)) {
+          const prevItem = readFocus(this.opts.den, t.summary.id)?.itemId ?? null;
+          writeFocus(this.opts.den, t.summary.id, null);
+          this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
+          this.emitFocusChanged(t, prevItem);
+        }
+        return this.json(res, 200, this.focusView(t));
+      }
+      // --- end thread focus ---
       case "listChildren": {
         const t = this.checkThread(params.id);
         // Default: live children plus the 20 most recent settled ones finished within 24 h, settled ones without the workspace lookup.
         // `?all=1` returns every child with workspaces (the subagent modal's done list).
         const all = url.searchParams.get("all") === "1";
         const kids = this.subagents?.children(t.summary.id) ?? [];
-        const isSettled = (s: ThreadSummary) => s.state === "done" || s.state === "failed" || s.state === "stopped";
+        const isSettled = (s: AnyThreadSummary) => s.state === "done" || s.state === "failed" || s.state === "stopped";
         if (all) return this.json(res, 200, { threads: await Promise.all(kids.map((c) => this.withWorkspace(c))) });
         const cutoff = Date.now() - 24 * 3600_000;
-        const finished = (s: ThreadSummary) => (s.finishedAt ? Date.parse(s.finishedAt) : 0);
+        const finished = (s: AnyThreadSummary) => (s.finishedAt ? Date.parse(s.finishedAt) : 0);
         const recent = kids
           .filter((s) => isSettled(s) && finished(s) >= cutoff)
           .sort((a, b) => finished(b) - finished(a))
@@ -1337,7 +1497,9 @@ export class WolfServer {
         if (this.opts.den) { try { recordOwnerMessage(this.opts.den); } catch { /* best effort */ } }
         // A subagent's messages from the operator go through its manager: ledger, resume, state.
         if (t.isChild && this.subagents) return this.json(res, 200, await this.subagents.submitFromOwner(t.summary.id, body.data.input, body.data.whenBusy, refs));
-        return this.json(res, 200, await t.submit(body.data.input, body.data.whenBusy, refs));
+        const ack = await t.submit(body.data.input, body.data.whenBusy, refs);
+        if (this.classifier && !t.isChild && t.summary.kind !== "process") this.classifier.ownerMessage(t.summary.id, body.data.input); // only a message that was accepted
+        return this.json(res, 200, ack);
       }
       case "uploadAttachment": {
         try {
@@ -1410,7 +1572,7 @@ export class WolfServer {
         return this.json(res, 200, { ok: true });
       }
       case "streamThread":
-        return this.checkThread(params.id).stream(req, res, url);
+        return this.checkThread(params.id).stream(req, res, url, this.boot);
       case "streamWolfActivity":
         this.checkWolf(params.name);
         return this.activityStream(req, res, url);
@@ -1865,7 +2027,7 @@ export class WolfServer {
       const at = new Date().toISOString();
       return [
         ...[...this.threads.values()].map((t): WolfEvent => ({ type: "thread-status", id, wolf: this.name, at, threadId: t.summary.id, status: t.status() })),
-        ...[...this.threads.values()].flatMap((t) => t.cards.pending()).map((card): WolfEvent => ({ type: "card-pending", id, wolf: this.name, at, card })),
+        ...[...this.threads.values()].flatMap((t) => t.cards.pendingAll()).map((card): WolfEvent => ({ type: "card-pending", id, wolf: this.name, at, card })),
       ];
     };
     const firstId = this.wolfBuffer[0]?.id;

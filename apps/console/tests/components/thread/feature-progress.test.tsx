@@ -223,7 +223,7 @@ describe("useFeatureProgress: events refetch", () => {
 		(async (input: RequestInfo | URL) => {
 			const url = new URL(String(input), "http://t");
 			requested.push(url.pathname);
-			if (url.pathname === "/api/wolves/w/threads") return Response.json({ threads: [{ id: "w/t", boundWorkItem: "b" }] });
+			if (url.pathname === "/api/threads" && url.searchParams.get("wolf") === "w") return Response.json({ threads: [{ id: "w/t", boundWorkItem: "b" }] });
 			const rec = url.pathname.match(/\/work\/([^/]+)\/record$/);
 			if (rec) {
 				recordFetches++;
@@ -275,7 +275,7 @@ describe("useFeatureProgress: events refetch", () => {
 		assert.equal(status("c"), "done");
 		assert.equal(status("d"), "doing");
 		assert.equal(q('[data-testid="feature-progress-title"]')!.textContent, "Feat · 3/4 done");
-		assert.equal(requested.filter((u) => u.endsWith("/threads")).length, 0, "a refetch never lists the wolf's threads");
+		assert.equal(requested.filter((u) => u === "/api/threads").length, 0, "a refetch never lists the wolf's threads");
 	});
 
 	it("without a bound id the phase is none and nothing is fetched, even on events", async () => {
@@ -310,10 +310,10 @@ describe("console bind API", () => {
 		const { createThreadApi } = await import("../../../src/server/thread/thread-api.ts");
 		const client = new MockConsoleClient({ delayMs: 0, script: [] });
 		const api = createThreadApi(() => client);
-		const ref = { wolf: "howler", slug: "home" };
+		const ref = { id: "howler/home" };
 		const ok = await api.bind(ref, new Request("http://t/x", { method: "POST", body: JSON.stringify({ workItemId: "work-x-1" }) }));
 		assert.equal(ok.status, 200);
-		assert.deepEqual(client.binds, [{ threadId: FIXTURE_THREAD.id, workItemId: "work-x-1" }]);
+		assert.deepEqual(client.focus.get(FIXTURE_THREAD.id), { workspace: null, itemId: "work-x-1" });
 		assert.equal((await api.bind(ref, new Request("http://t/x", { method: "POST", body: "{}" }))).status, 400);
 	});
 });
@@ -333,7 +333,7 @@ function serverFetch(boundWorkItem: string | undefined, boundItem?: string): typ
 	return (async (input: RequestInfo | URL) => {
 		const url = new URL(String(input), "http://t");
 		chatRequests.push(url.pathname);
-		if (url.pathname === "/api/wolves/howler/threads") return Response.json({ threads: [{ id: FIXTURE_THREAD.id, wolf: "howler", kind: "feature", title: "T", ...(boundWorkItem ? { boundWorkItem } : {}), ...(boundItem ? { boundItem } : {}) }] });
+		if (url.pathname === "/api/threads" && url.searchParams.get("wolf") === "howler") return Response.json({ threads: [{ id: FIXTURE_THREAD.id, wolf: "howler", kind: "feature", title: "T", ...(boundWorkItem ? { boundWorkItem } : {}), ...(boundItem ? { boundItem } : {}) }] });
 		const rec = url.pathname.match(/\/work\/([^/]+)\/record$/);
 		if (rec) return Response.json(rec[1] === "F" ? feature() : task(rec[1]!));
 		return new Response("{}", { status: 404 });
@@ -378,7 +378,7 @@ describe("ThreadChat pinned area", () => {
 		await settle(450);
 		assert.ok(q('[data-pin-key="task:task"]') === null, "unbound while open: the chip goes");
 		// The header's turn-state icon (work-wolfpack-UF11dZj) reads the wolf's list once on mount; binding and unbinding never list again.
-		assert.equal(chatRequests.filter((u) => u.endsWith("/threads")).length, 1);
+		assert.equal(chatRequests.filter((u) => u === "/api/threads").length, 1);
 	});
 
 	it("an unbound thread shows the checklist chip and no progress panel", async () => {

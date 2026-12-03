@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readBindingFile, writeBindingFile } from "@wolfpack/memory";
+import { readFocusOfConversation, writeFocusOfConversation } from "@wolfpack/memory";
 import { createObjectsExtension } from "./objects.js";
 import { openWolfEngine, type WolfEngine } from "./index.js";
 
@@ -36,7 +36,7 @@ async function runPin(conversationId: number, objectId: string, callId = "pin-ca
   return (await tool.execute({ objectId, pinned } as never, { conversationId, callId } as never, {} as never)) as PinResult;
 }
 
-const bindTask = (conversationId: number) => writeBindingFile(dir, conversationId, { workId: "work-wolfpack-abc1234", domain: "wolfpack", boundAt: "2026-11-24T00:00:00Z" });
+const bindTask = (conversationId: number) => writeFocusOfConversation(dir, conversationId, { itemId: "work-wolfpack-abc1234", workspace: "wolfpack", since: "2026-11-24T00:00:00Z" });
 
 describe("pin tool: the reserved objectId \"task\" (the bound-task chip)", () => {
   it("accepts it while a task is bound, hide and show alike, without touching the binding", async () => {
@@ -46,7 +46,7 @@ describe("pin tool: the reserved objectId \"task\" (the bound-task chip)", () =>
     expect(hide.isError).toBeFalsy();
     expect(hide.output[0]!.text).toBe('Unpinned "task".');
     expect((await runPin(Number(root.id), "task", "c2")).output[0]!.text).toBe('Pinned "task".');
-    expect(readBindingFile(dir, Number(root.id))?.workId).toBe("work-wolfpack-abc1234");
+    expect(readFocusOfConversation(dir, Number(root.id))?.itemId).toBe("work-wolfpack-abc1234");
   });
 
   it("errors with a clear message when no task is bound", async () => {

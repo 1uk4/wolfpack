@@ -65,7 +65,7 @@ const server = createServer((req, res) => {
       json(res, 200, { id: "orchestrator-rules", group: "Orchestrator", label: "Orchestrator rules", editable: true, text, source: req.method === "PUT" ? "override" : "default", etag: `${req.method}:${ifMatch}` });
     });
   }
-  if (p === `/v1/wolves/${name}/threads` && req.method === "POST") {
+  if (p === "/v1/threads" && url.searchParams.get("wolf") === name && req.method === "POST") {
     const bufs = [];
     req.on("data", (c) => bufs.push(c));
     req.on("end", () => json(res, 201, { served_by: name, echo: Buffer.concat(bufs).toString("utf8"), type: req.headers["content-type"] ?? null, auth: req.headers.authorization ?? null }));
@@ -74,7 +74,7 @@ const server = createServer((req, res) => {
   if (p === `/v1/wolves/${name}/memory`) return json(res, 200, { served_by: name, query: url.search });
   if (p.startsWith(`/v1/wolves/${name}/memory/topics/`)) return json(res, 200, { served_by: name, topic: p.split("/").pop(), query: url.search });
   if (p.startsWith(`/v1/wolves/${name}/work/`) && p.endsWith("/record")) return json(res, 200, { served_by: name, work: p.split("/")[5] });
-  if (p === `/v1/wolves/${name}/threads`) return json(res, 200, { threads: [{ id: `${name}/home`, wolf: name, kind: "home", title: "Home" }] });
+  if (p === "/v1/threads" && url.searchParams.get("wolf") === name) return json(res, 200, { threads: [{ id: `${name}/home`, wolf: name, kind: "home", title: "Home" }] });
   if (p === `/v1/threads/${name}%2Fhome` || p === `/v1/threads/${name}/home`)
     return json(res, 200, { served_by: name, version: req.headers["x-protocol-version"] ?? null, lastEventId: req.headers["last-event-id"] ?? null, method: req.method });
   if (p.endsWith("/stream") && p.includes("forever")) {

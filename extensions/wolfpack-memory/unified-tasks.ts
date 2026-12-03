@@ -62,10 +62,11 @@ import {
   GRADUATION_RULES,
   completeLine,
   unboundCompleteNotice,
-  unbindCompleted,
-  peekUnboundNotice,
-  clearUnboundNotice,
-  writeUnboundNotice,
+  unfocusCompleted,
+  peekEndedNotice,
+  clearEndedNotice,
+  writeEndedNotice,
+  threadOfConversation,
   HttpWorkRecordStore,
   distillTaskToFeature,
   sweepPendingDistills,
@@ -75,19 +76,14 @@ import {
 } from "@wolfpack/memory";
 import {
   type BindingScope,
-  bindingFile,
-  findHolder,
-  heldMessage,
-  migrateLegacyBinding,
-  readBindingFile,
+  readFocusOfConversation,
   readConversationBinding,
   resolveBindingRoot,
-  writeBindingFile,
+  writeFocusOfConversation,
 } from "./conversation-binding.js";
 import { WolfIdSchema } from "@wolfpack/kb/client";
 import { hubTargetFromEnv, redactUrl } from "@wolfpack/memory";
 import { V1ClientError } from "@wolfpack/client";
-import { resolveFocus, mirrorFocus } from "./focus.js";
 import { routeField } from "./tool-schema.js";
 import { WorkClient, WorkQueuedError, WorkRefusedError, handoffText, overrideNote, GRADUATION_TIMEOUT_MS, WORK_TIMEOUT_MS, shipAndRollup } from "./work-client.js";
 import { createGraduation } from "./graduation.js";
@@ -172,17 +168,17 @@ export function forgetCompletions(wolfDen: string, ids: string[]): void {
 async function readStoredFull(scope: BindingScope): Promise<{ binding: ActiveBinding | null; root: number; readOnly: boolean }> {
   const { binding, root, readOnly } = await readConversationBinding(scope);
   if (!binding) return { binding: null, root, readOnly };
-  const title = await completionChecks.get(scope.wolfDen)?.check(binding.workId);
+  const title = await completionChecks.get(scope.wolfDen)?.check(binding.itemId);
   if (title !== null && title !== undefined) {
     // A task conversation only sees its owner's binding: it can't clear it, but it must not act on a completed item.
-    if (!readOnly && readBindingFile(scope.wolfDen, root)?.workId === binding.workId) {
-      writeBindingFile(scope.wolfDen, root, null);
-      writeUnboundNotice(scope.wolfDen, root, { workId: binding.workId, title, at: new Date().toISOString() });
+    if (!readOnly && readFocusOfConversation(scope.wolfDen, root)?.itemId === binding.itemId) {
+      writeFocusOfConversation(scope.wolfDen, root, null);
+      writeEndedNotice(scope.wolfDen, threadOfConversation(scope.wolfDen, root), { workId: binding.itemId, title, at: new Date().toISOString() });
     }
     return { binding: null, root, readOnly };
   }
   return {
-    binding: { taskId: binding.workId, domain: binding.domain, boundAt: binding.boundAt, ...(binding.featureId ? { featureId: binding.featureId } : {}) },
+    binding: { taskId: binding.itemId, domain: binding.workspace, boundAt: binding.since, ...(binding.featureId ? { featureId: binding.featureId } : {}) },
     root,
     readOnly,
   };
@@ -199,20 +195,17 @@ export async function readBoundTask(scope: BindingScope): Promise<{ taskId: stri
 }
 
 /**
- * Bind this conversation's lineage. Returns an error text (read-only conversation, or the item is held by another
- * lineage on this wolf), or null when written.
+ * Focus this conversation's thread on an item. Returns an error text (read-only conversation), or null when written.
+ * Focus excludes nobody: another thread may focus the same item (the hold, taken by task_claim, is the only exclusivity).
  */
 async function writeBinding(scope: BindingScope, taskId: string, domain: string, featureId?: string): Promise<string | null> {
   if (isSubagent()) return SUBAGENT_NO_BIND;
   const { root, readOnly } = await resolveBindingRoot(scope);
   if (readOnly) return TASK_CONV_NO_BIND;
-  migrateLegacyBinding(scope.wolfDen, root);
-  const holder = findHolder(scope.wolfDen, taskId, root);
-  if (holder !== undefined) return `${taskId} is ${heldMessage(holder)}.`;
-  writeBindingFile(scope.wolfDen, root, {
-    workId: taskId,
-    domain,
-    boundAt: new Date().toISOString(),
+  writeFocusOfConversation(scope.wolfDen, root, {
+    itemId: taskId,
+    workspace: domain,
+    since: new Date().toISOString(),
     ...(featureId ? { featureId } : {}),
   });
   return null;
@@ -223,8 +216,8 @@ async function clearBinding(scope: BindingScope): Promise<boolean> {
   if (isSubagent()) return false;
   const { root, readOnly } = await resolveBindingRoot(scope);
   if (readOnly) return false;
-  if (existsSync(bindingFile(scope.wolfDen, root))) writeBindingFile(scope.wolfDen, root, null);
-  clearUnboundNotice(scope.wolfDen, root); // a deliberate unbind supersedes a pending "your item is complete"
+  writeFocusOfConversation(scope.wolfDen, root, null);
+  clearEndedNotice(scope.wolfDen, threadOfConversation(scope.wolfDen, root)); // a deliberate unbind supersedes a pending "your item is complete"
   return true;
 }
 
@@ -318,24 +311,8 @@ export default function createTasksExtension(
   const envAuto = resolveShipPolicy(env) === "auto";
   const autoShipFor = (ctx: ToolContext): boolean => config.autoShip ?? (envAuto || readThreadAutoShip(wolfDen, ctx.conversationId));
   const client = makeClient(wolfDen, wolfName, context.env);
-  /** The bound item for the tools: the SDK's thread focus first, the local binding until F13 serves it (decision 0040). */
-  const readBound = async (ctx: ToolContext): Promise<ActiveBinding | null> => {
-    const local = await readBinding(ctx);
-    if (isSubagent() || ctx.conversationId === undefined) return local;
-    return resolveFocus<ActiveBinding>(client.focusSource(), String(ctx.conversationId), async () => local, (workspace, itemId) => ({ taskId: itemId, domain: workspace || local?.domain || "", boundAt: local?.boundAt ?? new Date().toISOString(), ...(local?.taskId === itemId && local.featureId ? { featureId: local.featureId } : {}) }));
-  };
-  const threadOf = (ctx: ToolContext): string | undefined => (ctx.conversationId === undefined ? undefined : String(ctx.conversationId));
-  /** Every bind and unbind of the tools goes through these two, so the SDK focus follows the local binding wherever it changes. */
-  const bindMirrored = async (ctx: ToolContext, taskId: string, domain: string, featureId?: string): Promise<string | null> => {
-    const refused = await writeBinding(ctx, taskId, domain, featureId);
-    if (refused === null) await mirrorFocus(client.focusSource(), threadOf(ctx), { workspace: domain, itemId: taskId });
-    return refused;
-  };
-  const unbindMirrored = async (ctx: ToolContext): Promise<boolean> => {
-    const cleared = await clearBinding(ctx);
-    if (cleared) await mirrorFocus(client.focusSource(), threadOf(ctx), null);
-    return cleared;
-  };
+  /** The bound item for the tools: this conversation's thread focus (packages/memory focus-file, ADR 0036), read fresh each call. */
+  const readBound = (ctx: ToolContext): Promise<ActiveBinding | null> => readBinding(ctx);
   // Drain the outbox while the wolf is idle too; unref'd so it never keeps a process alive.
   setInterval(() => { if (client.queued) client.flush().catch(() => {}); }, OUTBOX_FLUSH_MS).unref();
 
@@ -963,9 +940,7 @@ export default function createTasksExtension(
     forgetCompletion(id);
     try {
       const { root } = await resolveBindingRoot(ctx);
-      const unbound = unbindCompleted(wolfDen, { workIds: [id], title, id, exceptRoot: root });
-      // The other conversations' SDK focus follows the local unbind, best-effort like every mirror (decision 0040).
-      await Promise.all(unbound.map((cid) => mirrorFocus(client.focusSource(), String(cid), null)));
+      unfocusCompleted(wolfDen, { workIds: [id], title, id, exceptThread: threadOfConversation(wolfDen, root) });
       return "";
     } catch (err) {
       return `\nShipped, but unbinding the other conversations bound to it failed: ${err instanceof Error ? err.message : err}`;
@@ -1016,17 +991,17 @@ export default function createTasksExtension(
               if (readyToGraduate(shippedItem, all)) {
                 result.push(`🎓 "${shippedItem.title}" is done and ready to graduate on its own (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`);
               }
-              if (await unbindMirrored(ctx)) clearCache(binding.taskId);
+              if (await clearBinding(ctx)) clearCache(binding.taskId);
               else result.push(STAYS_BOUND);
             } else {
               if (othersDone(all, realFeature.id as string, binding.taskId)) lastOfFeature = realFeature.id as string;
               const siblings = args.bindNext !== false ? await getChildren(binding.domain, realFeature.id as string) : [];
               const next = siblings.find(s => s.id !== binding.taskId && !isComplete(s));
               if (next) {
-                const refused = await bindMirrored(ctx, next.id, binding.domain, await recordFeatureId(client, next));
+                const refused = await writeBinding(ctx, next.id, binding.domain, await recordFeatureId(client, next));
                 if (refused) {
                   // Nothing was written: don't leave the binding on the finished item.
-                  if (await unbindMirrored(ctx)) {
+                  if (await clearBinding(ctx)) {
                     clearCache(binding.taskId);
                     result.push(`Not bound to next [${next.id}]: ${refused} Unbound.`);
                   } else result.push(`Not bound to next [${next.id}]: ${refused} ${STAYS_BOUND}`);
@@ -1036,9 +1011,9 @@ export default function createTasksExtension(
                   result.push(`Bound to next: [${next.id}] ${next.title}`);
                 }
               } else if (readyToGraduate(realFeature, all)) {
-                const refused = await bindMirrored(ctx, realFeature.id as string, binding.domain, realFeature.id as string);
+                const refused = await writeBinding(ctx, realFeature.id as string, binding.domain, realFeature.id as string);
                 if (refused) {
-                  if (await unbindMirrored(ctx)) clearCache(binding.taskId);
+                  if (await clearBinding(ctx)) clearCache(binding.taskId);
                   result.push(`Not bound to the feature [${realFeature.id}]: ${refused}`);
                   result.push(`🎓 All tasks under "${realFeature.title}" are done: it is ready to graduate (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`);
                 } else {
@@ -1046,7 +1021,7 @@ export default function createTasksExtension(
                   result.push(`🎓 All tasks under "${realFeature.title}" are done: it is ready to graduate (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`);
                   result.push(readyBoundReply(realFeature));
                 }
-              } else if (await unbindMirrored(ctx)) {
+              } else if (await clearBinding(ctx)) {
                 clearCache(binding.taskId);
                 result.push("No more tasks in this feature. Unbound.");
               } else {
@@ -1056,7 +1031,7 @@ export default function createTasksExtension(
 
             // The shipped task is complete: say it plainly when this conversation is no longer bound to it.
             const after = await readConversationBinding(ctx);
-            if (!after.readOnly && after.binding?.workId !== binding.taskId) result.splice(1, 0, completeLine(shippedItem.title, binding.taskId));
+            if (!after.readOnly && after.binding?.itemId !== binding.taskId) result.splice(1, 0, completeLine(shippedItem.title, binding.taskId));
 
             if (lastOfFeature) result.splice(1, 0, featureCompleteLine(lastOfFeature));
 
@@ -1142,9 +1117,9 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           const { binding, root, readOnly } = await readStoredFull({ wolfDen, conversationId: sc.conversationId ?? 1, conversation: sc.conversation });
           if (!binding?.taskId) {
             // Unbound because its item completed: say so once.
-            const notice = readOnly ? null : peekUnboundNotice(wolfDen, root);
+            const notice = readOnly ? null : peekEndedNotice(wolfDen, threadOfConversation(wolfDen, root));
             const text = `## Active Task\n\n${notice ? `${unboundCompleteNotice(notice.title)}\n\n` : ""}${UNBOUND_CONTEXT}\nUse \`task_query\` to see available work.`;
-            if (notice && !peek) clearUnboundNotice(wolfDen, root); // shown once: removed only now that the text exists
+            if (notice && !peek) clearEndedNotice(wolfDen, threadOfConversation(wolfDen, root)); // shown once: removed only now that the text exists
             return text;
           }
 
@@ -1202,7 +1177,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           }
 
           // The role decides, not the kind name. Only units start work (claim); a deliverable binds locally and is never claimed
-          const refused = await bindMirrored(ctx, item.id, domain, await recordFeatureId(client, item));
+          const refused = await writeBinding(ctx, item.id, domain, await recordFeatureId(client, item));
           if (refused) return { content: [{ type: "text", text: refused }], isError: true };
           await writeCache(item);
           // A deliverable follows its units into build
@@ -1271,7 +1246,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           }
 
           void flushLog(binding.taskId); // append mode: the log is complete when the binding ends (fire-and-forget)
-          await unbindMirrored(ctx);
+          await clearBinding(ctx);
           clearCache(binding.taskId);
           return {
             content: [{ type: "text", text: `Unbound from ${binding.taskId}.` }],
@@ -1524,7 +1499,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               if (isSubagent()) return ""; // a subagent never binds
               if ((await resolveBindingRoot(ctx)).readOnly) return `\nNot bound: ${TASK_CONV_NO_BIND}`;
               if (!shouldBindOnCreate(bindInput)) return `\nNot bound: ${notBoundReason(bindInput)}.`;
-              const refused = await bindMirrored(ctx, result.item.id, args.domain, await recordFeatureId(client, result.item));
+              const refused = await writeBinding(ctx, result.item.id, args.domain, await recordFeatureId(client, result.item));
               if (refused) return `\nNot bound: ${refused}`;
               await writeCache(result.item);
               await syncFeatureStage(client, result.item).catch(() => {});
@@ -1663,7 +1638,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             if (isActive(moved.stage)) await syncFeatureStage(client, moved).catch(() => {});
             let reply = `${target} → ${args.to}`;
             if (isActive(moved.stage) && !binding && !isSubagent() && !(await resolveBindingRoot(ctx)).readOnly && isUnit(moved.kind)) {
-              const refused = await bindMirrored(ctx, moved.id, moved.domain as string, await recordFeatureId(client, moved));
+              const refused = await writeBinding(ctx, moved.id, moved.domain as string, await recordFeatureId(client, moved));
               if (!refused) {
                 await writeCache(moved);
                 binding = await readBound(ctx);

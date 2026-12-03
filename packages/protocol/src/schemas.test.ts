@@ -24,6 +24,8 @@ import {
   ThreadMessageSchema,
   ThreadObjectSchema,
   ThreadSummarySchema,
+  SubagentSummarySchema,
+  ListChildrenResponseSchema,
   ShowDecisionParamsSchema,
   ShowChecklistParamsSchema,
   checklistProgress,
@@ -94,13 +96,21 @@ describe("resources", () => {
     expect(WolfSummarySchema.parse(w)).toEqual(w);
     expect(WolfSummarySchema.safeParse({ ...w, status: "asleep" }).success).toBe(false);
   });
+  it("SubagentSummary carries the child-only fields and ThreadSummary no longer does", () => {
+    const t = "2026-10-27T12:00:00.000Z";
+    const child = { ...summary, id: "alpha/sub-1a2b3c4d", kind: "subagent", parentThreadId: "alpha/home", agent: "worker", state: "running", startedAt: t, runStartedAt: t, step: "bash", tokens: 12, taskId: "work-acme-x1" };
+    expect(SubagentSummarySchema.parse(child)).toEqual(child);
+    expect(ListChildrenResponseSchema.parse({ threads: [child] }).threads[0]).toMatchObject({ state: "running", tokens: 12 });
+    expect(SubagentSummarySchema.safeParse({ ...child, parentThreadId: undefined }).success).toBe(false);
+    expect(ThreadSummarySchema.parse(child)).not.toHaveProperty("state");
+  });
   it("ThreadSummary", () => {
     expect(ThreadSummarySchema.parse(summary)).toEqual(summary);
     expect(ThreadSummarySchema.parse({ ...summary, boundWorkItem: "work-x" }).boundWorkItem).toBe("work-x");
     // additive turn timers: optional, kept when present, absent from an older server
     expect(ThreadSummarySchema.parse(summary).turnStartedAt).toBeUndefined();
     const t = "2026-10-27T12:00:00.000Z";
-    expect(ThreadSummarySchema.parse({ ...summary, turnStartedAt: t, runStartedAt: t })).toMatchObject({ turnStartedAt: t, runStartedAt: t });
+    expect(ThreadSummarySchema.parse({ ...summary, turnStartedAt: t })).toMatchObject({ turnStartedAt: t });
     expect(ThreadSummarySchema.safeParse({ ...summary, kind: "group" }).success).toBe(false);
   });
   it("ThreadMessage", () => {
@@ -214,8 +224,8 @@ describe("commands", () => {
 describe("MemoryEvent", () => {
   const base = { wolf: "w", timestamp: "2026-10-25T10:00:00.000Z", domain: "wolfpack" };
   const variants = [
-    { ...base, type: "observation_captured", threadId: "w/home", conversationId: 1, target: { kind: "den" }, count: 2, summary: "Cache lookups" },
-    { ...base, type: "observation_captured", conversationId: 4, target: { kind: "work", workId: "work-1", featureId: "work-f" }, count: 1, summary: "x" },
+    { ...base, type: "observation_captured", threadId: "w/home", target: { kind: "den" }, count: 2, summary: "Cache lookups" },
+    { ...base, type: "observation_captured", target: { kind: "work", workId: "work-1", featureId: "work-f" }, count: 1, summary: "x" },
     { ...base, type: "topic_consolidated", target: { kind: "session", topicId: "caching" }, topicId: "caching", observationCount: 3, change: "create" },
     { ...base, type: "contribution_emitted", target: { kind: "den", topicId: "caching" }, contributionId: "caching-abc", lane: "inbox/w" },
     { ...base, type: "promote_started", target: { kind: "den" }, jobId: "j1" },
@@ -237,13 +247,10 @@ describe("MemoryEvent", () => {
     expect(new Set(variants.map((v) => v.type))).toEqual(new Set(MemoryEventSchema.options.map((o) => o.shape.type.value)));
   });
 
-  it("conversationId is an optional integer", () => {
-    const obs = variants[0];
-    expect(parseMemoryEvent(obs)).toMatchObject({ kind: "event", event: { conversationId: 1 } });
-    const { conversationId: _c, ...without } = obs;
-    expect(parseMemoryEvent(without)).toMatchObject({ kind: "event" });
-    expect(parseMemoryEvent({ ...obs, conversationId: 1.5 })).toMatchObject({ kind: "invalid" });
-    expect(parseMemoryEvent({ ...obs, conversationId: "1" })).toMatchObject({ kind: "invalid" });
+  it("a memory event never carries the engine conversation id", () => {
+    const r = parseMemoryEvent({ ...variants[0], conversationId: 1 });
+    expect(r).toMatchObject({ kind: "event", event: { threadId: "w/home" } });
+    expect(r.kind === "event" && "conversationId" in r.event).toBe(false);
   });
 
   it("promote_finished parses with and without the optional pending count", () => {
@@ -530,8 +537,8 @@ describe("subagent threads", () => {
       tokens: 10,
       taskId: "work-w-abc",
     };
-    expect(ThreadSummarySchema.parse(child)).toEqual(child);
-    expect(ThreadSummarySchema.safeParse({ ...child, state: "paused" }).success).toBe(false);
+    expect(SubagentSummarySchema.parse(child)).toEqual(child);
+    expect(SubagentSummarySchema.safeParse({ ...child, state: "paused" }).success).toBe(false);
   });
 
   it("ledger entries and the thread-updated wolf event parse", () => {
@@ -540,6 +547,21 @@ describe("subagent threads", () => {
     expect(LedgerEntrySchema.safeParse({ ...entry, kind: "shout" }).success).toBe(false);
     const ev = { type: "thread-updated", id: 3, wolf: "w", at: "2026-10-27T10:00:00.000Z", thread: { id: "w/sub-1", wolf: "w", kind: "subagent", title: "t", state: "running" } };
     expect(parseWolfEvent(ev).kind).toBe("event");
+  });
+});
+
+describe("thread focus wolf events", () => {
+  const head = { id: 4, wolf: "alpha", at: "2026-11-27T10:00:00.000Z" };
+  it("thread.focus-changed data parses, with a focus or a cleared one", () => {
+    const set = { ...head, type: "thread.focus-changed", data: { threadId: "alpha/home", focus: { workspace: "demo", itemId: "work-demo-abc1234", since: 1764237600000 }, previousItemId: null } };
+    expect(parseWolfEvent(set).kind).toBe("event");
+    expect(parseWolfEvent({ ...set, data: { threadId: "alpha/home", focus: null } }).kind).toBe("event");
+    expect(parseWolfEvent({ ...set, data: { threadId: "alpha/home", focus: { workspace: "", since: 1 } } }).kind).toBe("invalid");
+  });
+  it("thread.closed data parses and needs a reason", () => {
+    const ev = { ...head, type: "thread.closed", data: { threadId: "alpha/feature-abc1234", reason: "graduated", itemId: "work-demo-abc1234" } };
+    expect(parseWolfEvent(ev).kind).toBe("event");
+    expect(parseWolfEvent({ ...ev, data: { threadId: "alpha/feature-abc1234" } }).kind).toBe("invalid");
   });
 });
 

@@ -10,9 +10,10 @@ import {
   parseThreadEvent,
   parseWolfEvent,
   parseHubEvent,
-  type BindThreadResponse,
+  type PutThreadFocusBody,
+  type ThreadFocus,
+  type ThreadPatch,
   type ThreadContext,
-  type ThreadSettingsPatch,
   type ThreadSettingsResponse,
   type PromptView,
   type ListPromptsResponse,
@@ -27,6 +28,7 @@ import {
   type CommandKind,
   type CommandResponse,
   type PackGraph,
+  type SessionSizes,
 } from "@wolfpack/protocol";
 import {
   BusyError,
@@ -71,6 +73,8 @@ import {
   type ThreadDetail,
   type ThreadEvent,
   type ThreadSummary,
+  type SubagentSummary,
+  type AnyThreadSummary,
   type LedgerEntry,
   type WatchOptions,
   type WolfSummary,
@@ -138,13 +142,13 @@ export class HttpConsoleClient implements ConsoleClient {
     return (r as { wolves: WolfSummary[] }).wolves;
   }
 
-  async listThreads(wolf: string, opts: { all?: boolean } = {}): Promise<ThreadSummary[]> {
-    const r = await this.json("listThreads", { name: wolf }, ROUTES.listThreads.response.schema, undefined, undefined, opts.all ? "?all=1" : "");
-    return (r as { threads: ThreadSummary[] }).threads;
+  async listThreads(wolf: string, opts: { all?: boolean; archived?: boolean } = {}): Promise<AnyThreadSummary[]> {
+    const r = await this.json("listThreads", {}, ROUTES.listThreads.response.schema, undefined, undefined, `?wolf=${encodeURIComponent(wolf)}${opts.all ? "&all=1" : ""}${opts.archived ? "&archived=1" : ""}`);
+    return (r as { threads: AnyThreadSummary[] }).threads;
   }
 
   async createThread(wolf: string, body: CreateThreadBody): Promise<ThreadSummary> {
-    return (await this.json("createThread", { name: wolf }, ROUTES.createThread.response.schema, body, undefined)) as ThreadSummary;
+    return (await this.json("createThread", {}, ROUTES.createThread.response.schema, body, undefined, `?wolf=${encodeURIComponent(wolf)}`)) as ThreadSummary;
   }
 
   async getThread(threadId: string, opts: { limit?: number; before?: string } = {}): Promise<ThreadDetail> {
@@ -154,9 +158,9 @@ export class HttpConsoleClient implements ConsoleClient {
     return (await this.json("getThread", { id: threadId }, ROUTES.getThread.response.schema, undefined, threadId, q.toString() ? `?${q}` : "")) as ThreadDetail;
   }
 
-  async listChildren(threadId: string, opts: { all?: boolean } = {}): Promise<ThreadSummary[]> {
+  async listChildren(threadId: string, opts: { all?: boolean } = {}): Promise<SubagentSummary[]> {
     const r = await this.json("listChildren", { id: threadId }, ROUTES.listChildren.response.schema, undefined, threadId, opts.all ? "?all=1" : "");
-    return (r as { threads: ThreadSummary[] }).threads;
+    return (r as { threads: SubagentSummary[] }).threads;
   }
 
   async getLedger(threadId: string): Promise<LedgerEntry[]> {
@@ -271,10 +275,6 @@ export class HttpConsoleClient implements ConsoleClient {
     return (await this.json("getThreadSettings", { id: threadId }, ROUTES.getThreadSettings.response.schema, undefined, threadId)) as ThreadSettingsResponse;
   }
 
-  async putThreadSettings(threadId: string, patch: ThreadSettingsPatch): Promise<ThreadSettingsResponse> {
-    return (await this.json("putThreadSettings", { id: threadId }, ROUTES.putThreadSettings.response.schema, patch, threadId)) as ThreadSettingsResponse;
-  }
-
   async getThreadContext(threadId: string): Promise<ThreadContext> {
     return (await this.json("getThreadContext", { id: threadId }, ROUTES.getThreadContext.response.schema, undefined, threadId)) as ThreadContext;
   }
@@ -283,23 +283,36 @@ export class HttpConsoleClient implements ConsoleClient {
     await this.json("compactThread", { id: threadId }, ROUTES.compactThread.response.schema, instructions ? { instructions } : {}, threadId);
   }
 
-  async closeThread(threadId: string): Promise<{ closed: boolean; closedReason?: string }> {
-    return (await this.json("closeThread", { id: threadId }, ROUTES.closeThread.response.schema, {}, threadId)) as { closed: boolean; closedReason?: string };
-  }
-
-  async reopenThread(threadId: string): Promise<{ closed: boolean; closedReason?: string }> {
-    return (await this.json("reopenThread", { id: threadId }, ROUTES.reopenThread.response.schema, {}, threadId)) as { closed: boolean; closedReason?: string };
-  }
-
   async removeThread(threadId: string): Promise<void> {
     await this.json("removeThread", { id: threadId }, ROUTES.removeThread.response.schema, undefined, threadId);
   }
 
-  // --- feature progress: bind ---
-  async bindThread(threadId: string, workItemId: string): Promise<BindThreadResponse> {
-    return (await this.json("bindThread", { id: threadId }, ROUTES.bindThread.response.schema, { workItemId }, threadId)) as BindThreadResponse;
+  /** Change the thread: settings and/or close (`closed: true`) / reopen (`closed: false`) in one call: `PATCH /v1/threads/:id`. Answers the thread summary. */
+  async patchThread(threadId: string, patch: ThreadPatch): Promise<ThreadSummary> {
+    return (await this.json("patchThread", { id: threadId }, ROUTES.patchThread.response.schema, patch, threadId)) as ThreadSummary;
   }
-  // --- end feature progress ---
+
+  async archiveThread(threadId: string): Promise<void> {
+    await this.json("archiveThread", { id: threadId }, ROUTES.archiveThread.response.schema, {}, threadId);
+  }
+
+  async getSessionSizes(wolf: string): Promise<SessionSizes> {
+    return (await this.json("getSessionSizes", { name: wolf }, ROUTES.getSessionSizes.response.schema, undefined, wolf)) as SessionSizes;
+  }
+
+  // --- thread focus ---
+  async getThreadFocus(threadId: string): Promise<ThreadFocus> {
+    return (await this.json("getThreadFocus", { id: threadId }, ROUTES.getThreadFocus.response.schema, undefined, threadId)) as ThreadFocus;
+  }
+
+  async setThreadFocus(threadId: string, focus: PutThreadFocusBody): Promise<ThreadFocus> {
+    return (await this.json("putThreadFocus", { id: threadId }, ROUTES.putThreadFocus.response.schema, focus, threadId)) as ThreadFocus;
+  }
+
+  async clearThreadFocus(threadId: string): Promise<ThreadFocus> {
+    return (await this.json("deleteThreadFocus", { id: threadId }, ROUTES.deleteThreadFocus.response.schema, undefined, threadId)) as ThreadFocus;
+  }
+  // --- end thread focus ---
 
   async listCards(wolf: string): Promise<PendingCard[]> {
     const r = await this.json("listCards", { name: wolf }, ROUTES.listCards.response.schema, undefined, wolf);
@@ -313,6 +326,8 @@ export class HttpConsoleClient implements ConsoleClient {
   async *watch(threadId: string, opts: WatchOptions = {}): AsyncGenerator<ThreadEvent> {
     // lastId: highest id yielded (or the snapshot baseline); events <= it are dropped.
     let lastId: number | undefined = opts.from;
+    // cursor: the opaque `<boot>:<seq>` id of the last frame (resume after a wolfd restart is the server's call: another boot answers with a snapshot).
+    let cursor: string | undefined = opts.from !== undefined ? String(opts.from) : undefined;
     let failures = 0;
     const idleMs = opts.idleMs ?? 60_000; // wolfd sends a keepalive every 15s
 
@@ -320,7 +335,7 @@ export class HttpConsoleClient implements ConsoleClient {
       const ctl = new AbortController();
       try {
         const headers: Record<string, string> = { Accept: "text/event-stream" };
-        if (lastId !== undefined) headers[LAST_EVENT_ID_HEADER] = String(lastId);
+        if (cursor !== undefined) headers[LAST_EVENT_ID_HEADER] = cursor;
         const res = await this.request("streamThread", { id: threadId }, { headers, signal: ctl.signal }, threadId);
         if (!res.body) throw new TypeError("stream response has no body");
 
@@ -344,6 +359,7 @@ export class HttpConsoleClient implements ConsoleClient {
           if (parsed.kind === "unknown") continue;
           if (parsed.kind === "invalid") throw new ProtocolError("invalid_request", `invalid stream event: ${parsed.error.message}`, false);
           const ev = parsed.event;
+          if (frame.id) cursor = frame.id;
           if (ev.type === "snapshot") {
             opts.onSnapshot?.(ev);
             lastId = ev.upToId;

@@ -105,6 +105,7 @@ describe("hubd presence", () => {
 
     w.report([workerdEntry], [wolfEntry("offline")]); // the workerd's probe of the wolfd timed out
     await until(async () => (await get("/v1/wolves/alpha")).wolf.state === "offline", "hung wolfd offline");
+    expect((await presence()).wolves[0].threads).toEqual([{ id: "t1", focus: { workspace: "demo", itemId: "w1", since: 5 } }]); // an offline wolf keeps its last focus
     expect((await get("/v1/machines/acme")).machine.link).toBe("online");
   });
 

@@ -45,7 +45,7 @@ const SpawnParams = Type.Object({
   ),
   cwd: Type.Optional(
     Type.String({
-      description: "Working directory for the sub-agent (absolute, or relative to the wolf's workspace). Default: the agent's own cwd, else the workspace.",
+      description: "Working directory for the sub-agent (absolute, or relative to the wolf's workspace). From the home thread this (or a focused thread) is required; a feature thread defaults to its worktree.",
     }),
   ),
   isolation: Type.Optional(

@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { MockConsoleClient } from "@wolfpack/client";
 import { createThreadApi } from "../../../src/server/thread/thread-api.ts";
 
-const ref = { wolf: "howler", slug: "home" };
+const ref = { id: "howler/home" };
 const post = (body: unknown) => new Request("http://t/answer", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
 
 describe("thread API: answerCard", () => {
@@ -17,6 +17,39 @@ describe("thread API: answerCard", () => {
 
 	it("404 for an unknown card", async () => {
 		assert.equal((await api.answerCard(ref, "c1", post({ answers: { answer: { value: "x" } } }))).status, 404);
+	});
+});
+
+describe("thread API: owner answered event", () => {
+	type Call = { url: string; auth: string | null; body: { v: number; events: Array<Record<string, unknown>> } };
+	const answer = () => new Request("http://t/answer", { method: "POST", headers: { Authorization: "Bearer dev-token" }, body: JSON.stringify({ answers: { q: { value: "a" } } }) });
+	const withHub = (calls: Call[], answerCard: () => Promise<unknown>) =>
+		createThreadApi(() => Object.assign(new MockConsoleClient({ delayMs: 0 }), { answerCard }), {
+			env: { WOLFPACK_HUB_URL: "http://hub.test/" },
+			fetch: (async (url: string, init: RequestInit) => (calls.push({ url, auth: new Headers(init.headers).get("authorization"), body: JSON.parse(String(init.body)) }), new Response(null, { status: 202 }))) as typeof fetch,
+		});
+
+	it("posts an owner `answered` activity event to the hub with the caller's bearer after a card is answered", async () => {
+		const calls: Call[] = [];
+		const api = withHub(calls, async () => ({ messageId: "m", disposition: "started" }));
+		assert.equal((await api.answerCard(ref, "c1", answer())).status, 200);
+		await new Promise((r) => setTimeout(r, 10));
+		assert.equal(calls.length, 1);
+		assert.equal(calls[0]!.url, "http://hub.test/v1/activity");
+		assert.equal(calls[0]!.auth, "Bearer dev-token");
+		const e = calls[0]!.body.events[0]!;
+		assert.equal(calls[0]!.body.v, 1);
+		assert.deepEqual({ actor: e.actor, verb: e.verb, target: e.target }, { actor: { kind: "owner" }, verb: "answered", target: { kind: "thread", id: "howler/home" } });
+	});
+
+	it("posts nothing when the answer fails", async () => {
+		const calls: Call[] = [];
+		const api = withHub(calls, async () => {
+			throw new Error("boom");
+		});
+		assert.notEqual((await api.answerCard(ref, "c1", answer())).status, 200);
+		await new Promise((r) => setTimeout(r, 10));
+		assert.equal(calls.length, 0);
 	});
 });
 

@@ -69,6 +69,10 @@ Built in F9b (`work-wolfpack-vi9JhSr`). The design is [08. Memory §2 and §7](.
 - **A release is queued, not sent.** A crawl release (and the dry-run preview) needs an inbox lane: with `WOLFPACK_HUB_URL` set but no `KB_OPS` it is refused before the user confirms. A released entry is queued in `<KB_OPS>/inbox/<wolf>`; it reaches the hub only when this machine's feeder runs (a wolf with `WOLFPACK_HUB_KB=1`, or workerd with `WORKERD_FEED=1`, which is off by default for link-only workerd). The release warns `NOT yet at the hub` and the release record carries `queued: true`; `via: "hub"` names the route, not a delivery.
 - **No KB import.** Memory's pure helpers come from the leaf package `@wolfpack/kb-core` (`packages/kb-core`), which both kb and memory import; kb re-exports them, so its API is unchanged (decision 0080, closed in F9b-6, `work-wolfpack-5m3Iw1E`). Memory names `@wolfpack/kb` only in its two standalone CLI composition roots, which build the port with `createKbPort`; `kb-boundary.test.ts` pins that. Docs 08 §3, §9 and §11 to §12 are later features.
 
+## Filing by focus
+
+Not built yet: this is F9c (`work-wolfpack-AznICeG`). The design is [08. Memory §3 and §12](../design/restructure/08-memory.md), the checks are in [verify/08.md](../design/restructure/verify/08.md) and the feature is F9c in [14. Plan](../design/restructure/14-plan.md). Observations will be filed by the focus of the thread that produced them: into `den/<workspace>/topics` (for example `den/alpha/topics`), `den/pack/topics` or `den/inbox`. Anything unclear lands in the inbox, and there is still one observation pool per wolf. An existing den migrates opt-in. Name collision: here "inbox" is a den folder for topics with no workspace, not the contribution lane named `inbox` in `packages/harness/src/memory/actions.ts`.
+
 ## Waiting on other features
 
 - F13: the extract pass (`extract` in the plan, `extract.onThreadEnd` acting).

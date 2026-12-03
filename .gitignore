@@ -10,6 +10,8 @@ dens/
 
 # Live knowledge bases — synced, not committed
 knowledge/
+# ...but the console's Knowledge system folder is source
+!apps/console/src/systems/knowledge/
 
 # JS/TS
 node_modules/

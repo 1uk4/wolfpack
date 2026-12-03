@@ -159,7 +159,7 @@ function usePaneWidth(): [number, (w: number, persist?: boolean) => void] {
 
 const SECTION = "mt-4 border-t pt-3";
 const HEADING = "mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground";
-const BTN = "rounded-lg border px-3 py-1 text-xs font-medium transition-colors hover:bg-accent";
+const BTN = "inline-flex items-center rounded-lg border px-3 py-1 text-xs font-medium transition-colors hover:bg-accent [@media(pointer:coarse)]:min-h-11 max-md:min-h-11";
 
 function WorkSections({ data, onSelectNode }: { data: Extract<PaneData, { kind: "work" }>; onSelectNode: (id: string) => void }) {
 	const { work } = data;

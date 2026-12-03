@@ -34,6 +34,13 @@ describe("activity history view", () => {
 		assert.equal(host.querySelector('[data-testid="activity-more"]'), null);
 	});
 
+	it("shows a recent row's time as relative, with the full time in the title", async () => {
+		const host = await render({ state: "ready", rows: [{ ...row, ts: Date.now() - 12 * 60_000 - 5_000 }] });
+		const time = host.querySelector("time")!;
+		assert.equal(time.textContent, "12m ago");
+		assert.ok((time.getAttribute("title") ?? "").length > 8);
+	});
+
 	it("offers Load more only when the hub gave a cursor, and calls back with it", async () => {
 		let got: string | undefined;
 		const host = await render({ state: "ready", rows: [row], nextCursor: "c2", onMore: () => (got = "c2") });

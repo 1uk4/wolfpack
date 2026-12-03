@@ -13,6 +13,12 @@ describe("activity history query", () => {
 		assert.deepEqual(historyQueryFromParams(new URLSearchParams("target=ws:alpha")), { targetKind: "workspace", targetId: "alpha" });
 		assert.deepEqual(historyQueryFromParams(new URLSearchParams("target=den:t1&verb=")), {});
 	});
+	it("accepts a bare full work id and kind:id as the target filter", () => {
+		assert.deepEqual(historyQueryFromParams(new URLSearchParams("target=work-demo-Abc1234")), { targetKind: "work-item", targetId: "work-demo-Abc1234" });
+		assert.deepEqual(historyQueryFromParams(new URLSearchParams("target=thread:t9")), { targetKind: "thread", targetId: "t9" });
+		assert.deepEqual(historyQueryFromParams(new URLSearchParams("target=work-item:work-demo-Abc1234")), { targetKind: "work-item", targetId: "work-demo-Abc1234" });
+		assert.deepEqual(historyQueryFromParams(new URLSearchParams("target=nonsense:x")), {});
+	});
 	it("builds the History link for a node id, and null where no target maps", () => {
 		assert.equal(activityHrefForGraphId("ent:abc"), "/activity?target=ent%3Aabc");
 		assert.equal(activityHrefForGraphId("den:t1"), null);

@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import type { ActivityHistoryRowWire } from "@wolfpack/protocol";
-import { graphHrefForTarget } from "@/src/core";
+import { graphHrefForTarget, relativeTime } from "@/src/core";
 import { Empty, ErrorState, Loading } from "@/components/states/states";
 
 export type HistoryFilters = Record<string, string>;
@@ -30,6 +30,13 @@ export interface ActivityHistoryViewProps {
 const FIELD = "min-h-11 w-full min-w-0 rounded-lg border bg-background px-3 text-sm text-foreground";
 const dayOf = (ms: string | undefined) => (ms && Number.isFinite(Number(ms)) ? new Date(Number(ms)).toISOString().slice(0, 10) : "");
 
+/** "just now", "12m ago", "3h ago", then the date once a day old. The full time stays in the title. */
+function agoLabel(ts: number, now = Date.now()): string {
+	if (now - ts >= 86_400_000) return new Date(ts).toLocaleDateString();
+	const r = relativeTime(now, ts);
+	return r === "now" ? "just now" : `${r} ago`;
+}
+
 function actorLabel(a: ActivityHistoryRowWire["actor"]): string {
 	if (!a) return "";
 	return a.wolf ?? a.subagent ?? a.title ?? a.kind;
@@ -40,8 +47,8 @@ function Row({ row }: { row: ActivityHistoryRowWire }) {
 	const label = row.target ? (row.target.title ?? row.target.id) : "";
 	return (
 		<li data-testid="activity-row" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b px-1 py-3 text-sm">
-			<time dateTime={new Date(row.ts).toISOString()} className="shrink-0 text-xs text-muted-foreground">
-				{new Date(row.ts).toLocaleString()}
+			<time dateTime={new Date(row.ts).toISOString()} title={new Date(row.ts).toLocaleString()} className="shrink-0 text-xs text-muted-foreground">
+				{agoLabel(row.ts)}
 			</time>
 			{actorLabel(row.actor) && <span className="font-medium">{actorLabel(row.actor)}</span>}
 			<span className="rounded bg-muted px-1.5 py-0.5 text-xs">{row.verb}</span>
@@ -85,10 +92,22 @@ export function ActivityHistoryView({ state, rows, nextCursor, message, filters,
 			</div>
 			{open && (
 				<form key={JSON.stringify(filters)} onSubmit={submit} className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="activity-filters">
-					<input name="verb" defaultValue={filters.verb} placeholder="Verb (shipped)" aria-label="Verb" className={FIELD} />
-					<input name="actor" defaultValue={filters.actor} placeholder="Actor (ranger)" aria-label="Actor" className={FIELD} />
-					<input name="workspace" defaultValue={filters.workspace} placeholder="Workspace (acme)" aria-label="Workspace" className={FIELD} />
-					<input name="target" defaultValue={filters.target} placeholder="Target node id (work:Ab12)" aria-label="Target" className={FIELD} />
+					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+						Verb
+						<input name="verb" defaultValue={filters.verb} placeholder="shipped" aria-label="Verb" className={FIELD} />
+					</label>
+					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+						Actor
+						<input name="actor" defaultValue={filters.actor} placeholder="ranger" aria-label="Actor" className={FIELD} />
+					</label>
+					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+						Workspace
+						<input name="workspace" defaultValue={filters.workspace} placeholder="acme" aria-label="Workspace" className={FIELD} />
+					</label>
+					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+						Target
+						<input name="target" defaultValue={filters.target} placeholder="work-demo-Abc1234, thread:t9, ent:abc" aria-label="Target" className={FIELD} />
+					</label>
 					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
 						Since
 						<input type="date" name="since" defaultValue={dayOf(filters.since)} className={FIELD} />

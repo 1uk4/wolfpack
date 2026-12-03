@@ -3,7 +3,18 @@
  * GET /v1/activity/history. A graph node id in `?target=` (ent:, work:, mach:, ws:) is mapped to the hub's targetKind/targetId with the
  * shared protocol mapping, so the graph and the history agree on ids. Pure and browser-safe.
  */
-import { activityTargetToPackGraphId, packGraphIdToActivityTarget, type ActivityTarget } from "@wolfpack/protocol";
+import { ACTIVITY_TARGET_KINDS, activityTargetToPackGraphId, packGraphIdToActivityTarget, type ActivityTarget } from "@wolfpack/protocol";
+
+/** The target filter: a graph node id (work:, ent:, ...), a bare full work id (work-demo-Abc1234), or kind:id (thread:t9, work-item:work-demo-Abc1234). */
+function parseTargetFilter(raw: string): { kind: string; id: string } | null {
+	const node = packGraphIdToActivityTarget(raw);
+	if (node) return node;
+	if (/^work-[A-Za-z0-9_]+-[A-Za-z0-9_]+$/.test(raw)) return { kind: "work-item", id: raw };
+	const i = raw.indexOf(":");
+	const kind = raw.slice(0, i);
+	if (i > 0 && i < raw.length - 1 && (ACTIVITY_TARGET_KINDS as readonly string[]).includes(kind)) return { kind, id: raw.slice(i + 1) };
+	return null;
+}
 
 /** The filters the page shows, as query param names. */
 export const HISTORY_FILTER_KEYS = ["verb", "actor", "workspace", "target", "since", "until"] as const;
@@ -14,7 +25,7 @@ export function historyQueryFromParams(params: { get(name: string): string | nul
 	const out: Record<string, string> = {};
 	const target = params.get("target")?.trim();
 	if (target) {
-		const t = packGraphIdToActivityTarget(target);
+		const t = parseTargetFilter(target);
 		if (t) {
 			out.targetKind = t.kind;
 			out.targetId = t.id;

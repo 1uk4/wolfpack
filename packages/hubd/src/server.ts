@@ -878,8 +878,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     async function graphBody(id: AuthIdentity | undefined, workspace: string | undefined): Promise<string> {
       const pack = await registry.readPack();
       const worker = id?.kind === "worker";
-      const known = new Set<string>([...listDomainDirs(roots.kbBase), ...Object.keys(pack?.workspaces ?? {})]);
-      let visible = worker ? readableKbDomains(id) : [...known].sort();
+      let visible = worker ? readableKbDomains(id) : [...new Set<string>([...listDomainDirs(roots.kbBase), ...Object.keys(pack?.workspaces ?? {})])].sort();
       if (workspace !== undefined) {
         if (!visible.includes(workspace)) throw new HubError("not_found", "workspace not found");
         visible = [workspace];

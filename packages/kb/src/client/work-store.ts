@@ -9,7 +9,7 @@
  * transitions and structured state. The .md files are the materialized
  * view — always re-derivable from the log via foldWork().
  */
-import { existsSync, readFileSync, readdirSync, mkdirSync, appendFileSync, unlinkSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, mkdirSync, appendFileSync, unlinkSync, statSync, openSync, readSync, closeSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { randomBytes } from "node:crypto";
 import { now } from "../shared/ids.js";
@@ -286,6 +286,24 @@ function ledgerSig(file: string): string | undefined {
   }
 }
 
+function ledgerSize(file: string): number {
+  return statSync(file).size;
+}
+
+/** True when the file is empty or its last byte is a newline (so an append starts a fresh line). */
+function endsWithNewline(file: string): boolean {
+  const size = ledgerSize(file);
+  if (size === 0) return true;
+  const fd = openSync(file, "r");
+  try {
+    const b = Buffer.alloc(1);
+    readSync(fd, b, 0, 1, size - 1);
+    return b[0] === 10;
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export function readWorkLedger(roots: KbRoots): WorkEvent[] {
   const open = txFor(roots);
   return open ? [...readWorkLedgerFile(roots), ...open.events] : readWorkLedgerFile(roots);
@@ -293,11 +311,8 @@ export function readWorkLedger(roots: KbRoots): WorkEvent[] {
 
 function readWorkLedgerFile(roots: KbRoots): WorkEvent[] {
   const file = workLedgerFile(roots);
-  let sig: string | undefined;
-  try {
-    const st = statSync(file);
-    sig = `${st.mtimeMs}:${st.size}:${st.ino}`;
-  } catch {
+  const sig = ledgerSig(file);
+  if (sig === undefined) {
     ledgerCache.delete(file);
     return [];
   }
@@ -377,11 +392,19 @@ export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
   mkdirSync(dirname(file), { recursive: true });
   const before = ledgerCacheOn ? ledgerCache.get(file) : undefined;
   const preSig = before ? ledgerSig(file) : undefined;
+  const preSize = before && preSig === before.sig ? ledgerSize(file) : -1;
+  const cleanEnd = preSize >= 0 && endsWithNewline(file);
   const lines = valid.map((e) => JSON.stringify(e));
-  appendFileSync(file, lines.join("\n") + "\n");
+  const payload = lines.join("\n") + "\n";
+  appendFileSync(file, payload);
   // Our own append must not invalidate the parse cache: when it was current just before, extend it with the lines we wrote.
   if (before && preSig === before.sig) {
     const postSig = ledgerSig(file);
+    // Only when nobody else wrote in between (size grew by exactly our bytes) and our lines start on a fresh line; else re-parse next read.
+    if (!cleanEnd || !postSig || ledgerSize(file) !== preSize + Buffer.byteLength(payload)) {
+      ledgerCache.delete(file);
+      return;
+    }
     const added: WorkEvent[] = [];
     for (const l of lines) {
       const p = parseWorkEvent(JSON.parse(l));
@@ -464,6 +487,12 @@ export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?:
   return { touched: [...touched], ...(renderError !== undefined ? { renderError } : {}) };
 }
 
+/** Tests only: memoised items are shared, so freeze them to make a mutating caller throw. */
+function freezeItem(item: WorkItem): void {
+  for (const v of Object.values(item)) if (Array.isArray(v)) Object.freeze(v);
+  Object.freeze(item);
+}
+
 export function loadWorkState(roots: KbRoots): Map<WorkId, WorkItem> {
   const events = readWorkLedger(roots);
   const entry = ledgerCacheOn && !txFor(roots) ? ledgerCache.get(workLedgerFile(roots)) : undefined; // an open transaction folds the pending events too: never memoised
@@ -471,6 +500,7 @@ export function loadWorkState(roots: KbRoots): Map<WorkId, WorkItem> {
   if (entry?.folded) return new Map(entry.folded);
   foldCount++;
   const state = foldWork(events);
+  if (process.env.NODE_ENV === "test") for (const item of state.values()) freezeItem(item);
   if (entry) entry.folded = state;
   return new Map(state);
 }

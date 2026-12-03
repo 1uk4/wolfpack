@@ -68,5 +68,5 @@ it("graduate-direct of a 12-task feature on a 10k-event ledger reads the ledger 
   }
   expect(used).toBeLessThanOrEqual(1);
   // The loop is blocked by one full fold of the ledger per load: reads between two appends must share one (was 58 folds, now one per append).
-  expect(foldsUsed).toBeLessThanOrEqual(20);
+  expect(foldsUsed).toBeLessThanOrEqual(17);
 }, 60000);

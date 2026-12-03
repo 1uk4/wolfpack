@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { mkdtempSync, readFileSync, existsSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { KbRoots } from "../shared/index.js";
@@ -15,6 +15,23 @@ import {
 } from "./work-store.js";
 import { WorkId, WolfId, type WorkItem, type WorkEvent } from "../schema/work.js";
 import { DomainId, Slug, IsoDate } from "../schema/knowledge.js";
+import { setWorkLedgerCache } from "./work-store.js";
+import { workLedgerFile } from "../shared/index.js";
+
+// Lets a test play another process: runs just before our own append hits the file.
+const beforeAppend = vi.hoisted(() => ({ hook: undefined as undefined | (() => void) }));
+vi.mock("node:fs", async (orig) => {
+  const actual = await orig<typeof import("node:fs")>();
+  return {
+    ...actual,
+    appendFileSync: ((...a: Parameters<typeof actual.appendFileSync>) => {
+      const h = beforeAppend.hook;
+      beforeAppend.hook = undefined;
+      h?.();
+      return actual.appendFileSync(...a);
+    }) as typeof actual.appendFileSync,
+  };
+});
 
 function makeRoots(): KbRoots {
   const base = mkdtempSync(join(tmpdir(), "kb-work-test-"));
@@ -143,6 +160,29 @@ describe("work-store", () => {
       const state = loadWorkState(roots);
       expect(state.size).toBe(1);
       expect(state.get(WorkId.parse("work-acme-Ft00001"))!.title).toBe("referral program");
+    });
+
+    it("a foreign append racing our own append is not lost from the next read", () => {
+      const ev = (id: string, at: string): WorkEvent => ({ type: "work.staged", id: WorkId.parse(id), at, to: "in_build" });
+      appendWorkLedger(roots, [ev("work-acme-Ft00001", "2026-10-09 10:00")]);
+      expect(readWorkLedger(roots)).toHaveLength(1); // cache is current
+      beforeAppend.hook = () => appendFileSync(workLedgerFile(roots), JSON.stringify(ev("work-acme-Ft00002", "2026-10-09 10:30")) + "\n");
+      appendWorkLedger(roots, [ev("work-acme-Ft00003", "2026-10-09 11:00")]);
+      expect(readWorkLedger(roots).map((e) => e.id)).toEqual(["work-acme-Ft00001", "work-acme-Ft00002", "work-acme-Ft00003"]);
+    });
+
+    it("appending to a ledger whose last line lacks a newline leaves no cached ghost event", () => {
+      const ev = (id: string): WorkEvent => ({ type: "work.staged", id: WorkId.parse(id), at: "2026-10-09 10:00", to: "in_build" });
+      appendWorkLedger(roots, [ev("work-acme-Ft00001")]);
+      const file = workLedgerFile(roots);
+      writeFileSync(file, readFileSync(file, "utf-8").trimEnd()); // no trailing newline
+      expect(readWorkLedger(roots)).toHaveLength(1);
+      appendWorkLedger(roots, [ev("work-acme-Ft00002")]);
+      const cached = readWorkLedger(roots);
+      setWorkLedgerCache(false);
+      const fresh = readWorkLedger(roots);
+      setWorkLedgerCache(true);
+      expect(cached).toEqual(fresh);
     });
 
     it("returns empty state for non-existent ledger", () => {

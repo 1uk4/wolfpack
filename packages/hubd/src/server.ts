@@ -677,6 +677,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       onRecorded: recorded,
       pack: packId,
       wolfOnHost: (wolf, hostId) => hostOf(wolf) === hostId,
+      domainReadable: (domain, hostId) => (registry.list("wolves") as { host?: string; domains?: string[]; status?: string }[]).some((w) => w.host === hostId && w.status !== "retired" && (w.domains ?? []).includes(domain)),
       now: opts.now,
       ratePerSec: opts.activityRatePerSec,
       burst: opts.activityBurst,

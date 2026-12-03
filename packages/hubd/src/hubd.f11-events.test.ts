@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { contentHash } from "@wolfpack/kb/shared";
@@ -71,6 +71,21 @@ describe("hubd F11 events on /v1/events", () => {
     const got = s.frames.filter((f) => f.type === "activity.recorded");
     s.close();
     expect(got.map((f) => f.data)).toEqual([{ recordId: "e1", verb: "shipped" }]);
+  });
+
+  it("drops a domain a worker's host does not subscribe to, in the stored row and in activity.recorded", async () => {
+    const { dir, h, w1 } = await fresh();
+    const s = await open(h, OP);
+    await post(h, w1, [
+      { ...ev("f1", "shipped"), domain: "secret", target: { kind: "work-item", id: "work-secret-Abc1234", domain: "secret" } },
+      { ...ev("f2", "shipped"), domain: "wolfpack" },
+    ]);
+    await settle();
+    const got = s.frames.filter((f) => f.type === "activity.recorded").map((f) => f.data);
+    s.close();
+    expect(got).toEqual([{ recordId: "f1", verb: "shipped" }, { recordId: "f2", verb: "shipped", workspace: "wolfpack" }]);
+    const rows = readFileSync(join(dir, "ledger", readdirSync(join(dir, "ledger")).find((n) => n.startsWith("activity-"))!), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    expect(rows.map((r) => [r.id, r.domain, r.target?.domain])).toEqual([["f1", undefined, undefined], ["f2", "wolfpack", undefined]]);
   });
 
   it("emits graph.changed for a KB commit with the kb kinds and coalesces a burst", async () => {

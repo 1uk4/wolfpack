@@ -19,12 +19,12 @@ wolves:
 `;
 
 describe("a pack.yaml that still has `reads`", () => {
-  it("loads with each listed workspace as a reader, an explicit role winning, and no reads left", async () => {
+  it("loads with each listed workspace as a contributor (what reads granted before), an explicit role winning, and no reads left", async () => {
     dir = mkdtempSync(join(tmpdir(), "hubd-packfile-"));
     mkdirSync(dirname(packFile(dir)), { recursive: true });
     writeFileSync(packFile(dir), OLD);
     const pack = await readPack(dir);
-    expect(pack?.wolves.alpha?.roles).toEqual({ acme: "reader", demo: "librarian" });
+    expect(pack?.wolves.alpha?.roles).toEqual({ acme: "contributor", demo: "librarian" });
     expect(pack?.wolves.ranger?.roles).toBeUndefined();
     expect(JSON.stringify(pack)).not.toContain("reads");
   });

@@ -21,6 +21,7 @@ import { toLinkWolf } from "./link-wolf.js";
 import type { LinkWelcome, LinkWolf } from "@wolfpack/protocol";
 import { WorkerRelay } from "./relay.js";
 import { KbSync, type KbSyncOptions } from "./kb-sync.js";
+import { startWorkCopySync, type WorkCopySyncLoop } from "./work-copy.js";
 import { Supervisor, type SupervisorOptions } from "./supervisor.js";
 import { ensureDirectToken } from "./direct-token.js";
 import { SigningKeyHolder } from "./signed-auth.js";
@@ -78,6 +79,8 @@ export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   kbMirrorLayout?: "flat" | "base";
   /** Test seams for the KB sync. */
   kbSync?: Partial<Omit<KbSyncOptions, "hubUrl" | "token" | "mirrorDir">>;
+  /** Local work copy for offline task_query (docs/architecture/workerd.md). OFF unless `enabled` or WORKERD_WORK_COPY=1. `dir`: env WORKERD_WORK_COPY_DIR, else `<configDir>/work-copy`. `everyMs`: env WORKERD_WORK_COPY_EVERY_MS, default 60000. Staleness age is read by the wolf (WORKERD_WORK_COPY_STALE_MS, default 24 h). */
+  workCopy?: { enabled?: boolean; dir?: string; everyMs?: number };
   /** How often the kb inbox lanes are scanned for contributions to send over the link, ms (default 5000). */
   feedIntervalMs?: number;
   /** The hub's inbox root when hubd runs on this host (default env HUBD_INBOX_ROOT). The feed is skipped when kbOps/inbox is that dir. */
@@ -226,6 +229,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   const wolfNames = (): string[] => (linkOnly ? announce : supervisor.configs().map((c) => c.identity.name));
   let link: HubLink | undefined;
   let kbSync: KbSync | undefined;
+  let workCopy: WorkCopySyncLoop | undefined;
   let presence: PresenceReporter | undefined;
   let wake: { stop(): void } | undefined;
   let serverUrl = "";
@@ -388,6 +392,16 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       void presence?.report();
     });
     kbSync.start();
+    const wcEnv = opts.env ?? process.env;
+    if (opts.workCopy?.enabled ?? /^(1|true|on|yes)$/i.test((wcEnv.WORKERD_WORK_COPY ?? "").trim())) {
+      workCopy = startWorkCopySync({
+        hubUrl: hubCfg.hubUrl,
+        token: hubCfg.token,
+        dir: opts.workCopy?.dir ?? wcEnv.WORKERD_WORK_COPY_DIR?.trim() ?? join(configDir, "work-copy"),
+        everyMs: opts.workCopy?.everyMs ?? (Number(wcEnv.WORKERD_WORK_COPY_EVERY_MS) || undefined),
+        log,
+      });
+    }
     // Link-only: the feed is OFF unless explicitly enabled (opts.feed === true or WORKERD_FEED=1/true/on/yes).
     const feedExplicit = opts.feed === true || /^(1|true|on|yes)$/i.test((process.env.WORKERD_FEED ?? "").trim());
     const off = opts.feed === false ? "disabled by options" : linkOnly && !feedExplicit ? "link-only default (set WORKERD_FEED=1 to enable)" : feedDisabledReason(kbOps, process.env, opts.hubInboxRoot);
@@ -454,6 +468,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     wake?.stop();
     presence?.stop();
     kbSync?.stop();
+    workCopy?.stop();
     if (feed) clearInterval(feed);
     if (signingTimer) clearInterval(signingTimer);
     await outboxFlusher?.stop();

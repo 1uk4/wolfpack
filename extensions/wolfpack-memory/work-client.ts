@@ -10,6 +10,7 @@ import { WorkConflictError, turnActorHeaders, type RollupClient } from "@wolfpac
 import { randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { answerFromCopy, copyEtag, copyLine, loadCopy } from "./work-copy.js";
 
 /** Every Work call gives up after this long: binding self-detection must never hang a prompt or a tool. */
 export const WORK_TIMEOUT_MS = 3000;
@@ -47,7 +48,8 @@ export class WorkQueuedError extends Error {
   }
 }
 
-interface QueuedWrite { key: string; method: string; path: string; body?: unknown }
+/** `ifMatch`: the local work copy's etag when the write was made offline (F12 task 7); the replay sends it so a stale one raises the hub's conflict card. */
+interface QueuedWrite { key: string; method: string; path: string; body?: unknown; ifMatch?: string }
 type Sent =
   | { ok: true; data: Record<string, unknown> }
   | { ok: false; status: number; data: Record<string, unknown> }
@@ -333,7 +335,7 @@ export class WorkClient {
             this.reject(f, `unreadable: ${e instanceof Error ? e.message : e}`);
             continue;
           }
-          const r = await this.send(w.method, w.path, w.body, w.key);
+          const r = await this.send(w.method, w.path, w.body, w.key, w.ifMatch ? { "If-Match": w.ifMatch, "Wolfpack-Replay": "1" } : {});
           if ("unreachable" in r) {
             const s = r.status ?? 0;
             if (s >= 500 && ![502, 503, 504].includes(s) && this.countAttempt(f) >= OUTBOX_MAX_ATTEMPTS) {
@@ -401,6 +403,24 @@ export class WorkClient {
     }
   }
 
+  /** Set when a read the hub did not answer was served from the local work copy; task_query appends it so the wolf knows the age. */
+  copyNote: string | undefined;
+
+  private fromCopy(path: string): unknown | undefined {
+    const view = loadCopy();
+    if (!view) return undefined;
+    const answer = answerFromCopy(view, path);
+    if (answer !== undefined) this.copyNote = copyLine(view);
+    return answer;
+  }
+
+  /** The If-Match for a write to one item made while the hub is out of reach: the etag the copy holds for it. */
+  private copyIfMatch(method: string, path: string): { ifMatch?: string } {
+    if (method !== "PATCH" || !/^\/work-/.test(path)) return {};
+    const etag = copyEtag(decodeURIComponent(path.slice(1)));
+    return etag ? { ifMatch: etag } : {};
+  }
+
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     if (!this.configured) {
       throw new Error("Work API not configured (WORK_ENDPOINT / WORK_TOKEN missing)");
@@ -413,16 +433,18 @@ export class WorkClient {
       await this.flush(); // earlier saved writes go first
       // Anything still waiting (the hub is down, or another flush is sending): this write queues behind it, never ahead.
       if (this.pending().length) {
-        await this.enqueue({ key: key!, method, path, body });
+        await this.enqueue({ key: key!, method, path, body, ...this.copyIfMatch(method, path) });
         throw new WorkQueuedError();
       }
     }
     const r = await this.send(method, path, body, key);
     if ("unreachable" in r) {
       if (write) {
-        await this.enqueue({ key: key!, method, path, body });
+        await this.enqueue({ key: key!, method, path, body, ...this.copyIfMatch(method, path) });
         throw new WorkQueuedError();
       }
+      const served = this.fromCopy(path);
+      if (served !== undefined) return served as T;
       throw r.error;
     }
     if (!r.ok) {

@@ -35,7 +35,13 @@ Not yet built (F12 task 6). Activity records are not yet sent through the outbox
 
 ### Local work copy
 
-Not yet built (F12 task 7). Today there is no local copy of work items; `kb-sync.ts` is the model for a mirror.
+Built (F12 task 7): `packages/workerd/src/work-copy.ts`; wolf side `extensions/wolfpack-memory/work-copy.ts`.
+
+- **Sync.** OFF by default: `workCopy.enabled` or `WORKERD_WORK_COPY=1`. workerd polls the Work API reads the hub already serves to its machine token (`GET /v1/workapi/work`, then each item with `If-None-Match`; a 304 writes nothing). Scope is whatever the hub returns for that token. Interval `WORKERD_WORK_COPY_EVERY_MS` (default 60 s). The hub has no work stream yet, so it polls.
+- **On disk.** `<configDir>/work-copy` (or `WORKERD_WORK_COPY_DIR`): `index.json` (`syncedAt`, id to etag) and `items/<id>.json`. Atomic writes; `syncedAt` moves only after a whole pass, and a failed pass keeps the old copy and its time.
+- **Offline `task_query`.** `WorkClient` (`work-client.ts`) answers a GET the hub did not answer from the copy. `task_query` appends `(from local copy, N min old ...)`, plus `STALE` past `WORKERD_WORK_COPY_STALE_MS` (default 24 h). The `task_*` schemas are unchanged. Other task tools read through the same client, so they also see the copy offline.
+- **Queued writes.** A PATCH to one item queued while the hub is unreachable records the copy's etag as `ifMatch`. The replay sends `If-Match` and `Wolfpack-Replay: 1`, so a stale one raises the hub's conflict card on `/v1/workapi`, never a silent overwrite. The workerd outbox carries `ifMatch` the same way (test: `work-copy.test.ts`).
+- **Revision used.** The hub's per-item etag (`<epoch>.<revision>`) from the work read. F7 must still serve the same etag and the conflict card on `/v1/work/:id` (decision 0032, hub follow-ups); the copy reads then move to `/v1`.
 
 ### Offline auth and direct path
 

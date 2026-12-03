@@ -80,12 +80,16 @@ export function createWorkspaceRoutes(opts: WorkspaceRoutesOptions) {
       domain(id);
       const { gates, ...reg } = settings;
       const owned = strip({ gates });
-      if (Object.keys(owned).length) {
-        if ((await readWorkspaceShape(dataDir, id)) === undefined) await createWorkspaceShape(dataDir, id, DEFAULT_WORKSPACE_SHAPE);
+      const wantsGates = Object.keys(owned).length > 0;
+      // Validate the stored shape first (a corrupt file throws here), apply the registry change, and only then the gates and the event: a
+      // failure on either side leaves no event behind and no half-applied settings from a later step.
+      const stored = wantsGates ? await readWorkspaceShape(dataDir, id) : undefined;
+      if (Object.keys(strip(reg)).length) await registry.update("domains", id, strip(reg));
+      if (wantsGates) {
+        if (stored === undefined) await createWorkspaceShape(dataDir, id, DEFAULT_WORKSPACE_SHAPE);
         const { shape, previous } = await updateHubOwnedShape(dataDir, id, owned);
         changed(id, shape.revision, previous);
       }
-      if (Object.keys(strip(reg)).length) await registry.update("domains", id, strip(reg));
       return view(id);
     },
 

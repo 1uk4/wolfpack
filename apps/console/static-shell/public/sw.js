@@ -43,6 +43,13 @@ function networkFirst(req, isPage) {
 	);
 }
 
+// A navigation to an app path (the SPA routes client-side): network, then the cached page. Never stored.
+function pageFallback(req) {
+	return fetch(req).catch(function () {
+		return caches.match("/").then(function (r) { return r || Response.error(); });
+	});
+}
+
 function cacheFirst(req) {
 	return caches.match(req).then(function (hit) {
 		if (hit && !rules.isExpired(Number(hit.headers.get(STAMP)) || 0, Date.now(), MAX_AGE_MS)) return hit;
@@ -78,5 +85,5 @@ self.addEventListener("fetch", function (event) {
 	var req = event.request;
 	var how = rules.routeRequest({ method: req.method, url: req.url, mode: req.mode }, self.location.origin);
 	if (how === "bypass") return;
-	event.respondWith(how === "cache-first" ? cacheFirst(req) : networkFirst(req, req.mode === "navigate"));
+	event.respondWith(how === "cache-first" ? cacheFirst(req) : how === "page-fallback" ? pageFallback(req) : networkFirst(req, req.mode === "navigate"));
 });

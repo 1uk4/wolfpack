@@ -30,8 +30,15 @@ describe("service worker routing", () => {
 		assert.equal(route(`${origin}/_next/static/chunks/abc123.js`), "cache-first");
 	});
 
-	it("uses network first for any other same-origin file (icons, manifest)", () => {
+	it("caches only the shell files (icons, manifest) and lets every other same-origin file pass through", () => {
 		assert.equal(route(`${origin}/icons/icon-192.png`), "network-first");
+		assert.equal(route(`${origin}/manifest.webmanifest`), "network-first");
+		assert.equal(route(`${origin}/api/needs-you`), "bypass");
+		assert.equal(route(`${origin}/some/data.json`), "bypass");
+	});
+
+	it("answers a navigation to an app path from the network, falling back to the cached page, without storing it", () => {
+		assert.equal(route(`${origin}/thread/abc`, "GET", "navigate"), "page-fallback");
 	});
 
 	it("expires a cache entry past the lifetime setting", () => {

@@ -27,7 +27,7 @@ const PROMPTS = [
 	{ id: "system.header", group: "System", label: "System header", editable: false, text: "You are a wolf in a pack.".repeat(8), source: "default", file: "packages/harness/src/wolfd/context.ts" },
 	{ id: "identity", group: "Wolf", label: "Identity", editable: true, text: "I am a careful engineer.".repeat(20), source: "override", file: "agent/AGENTS.md" },
 	{ id: "pipeline.observer", group: "Memory", label: "Observer", editable: false, text: "Write down what matters.".repeat(40), source: "default", file: "packages/engine/src/prompts.ts" },
-	{ id: "pipeline.consolidate", group: "Memory", label: "Consolidate", editable: false, text: "Merge observations into topics.".repeat(60), source: "default", file: "packages/engine/src/prompts.ts" },
+	{ id: "memory.consolidate-system", group: "Memory", label: "Consolidate", editable: true, text: "Merge observations into topics.".repeat(60), source: "default", file: "packages/engine/src/prompts.ts" },
 	{ id: "agent.worker", group: "Workspace", label: "worker", editable: false, text: "---\nstandards: testing\n---\nBuild it.", source: "default", file: ".pi/agents/worker.md" },
 	{ id: "standard.testing", group: "Workspace", label: "testing", editable: false, text: "Test first.", source: "default", file: "packages/agents/standards/testing.md" },
 ];

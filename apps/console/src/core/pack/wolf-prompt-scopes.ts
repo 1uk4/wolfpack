@@ -26,7 +26,7 @@ export const SCOPE_GRAPH: Readonly<Record<PromptScope, "system" | "request" | "m
 	system: "system",
 };
 
-const MEMORY = /^(hub:|pipeline\.(observer|consolidate|distill|work-|task-summary|pack-digest|crawl-|breakdown|stage-context|active-work-header|success-criteria-line))/;
+const MEMORY = /^(hub:|memory\.|pipeline\.(observer|consolidate|distill|work-|task-summary|pack-digest|crawl-|breakdown|stage-context|active-work-header|success-criteria-line))/;
 
 /** The scope a prompt id belongs to (never "all"). */
 export function promptScope(id: string): Exclude<PromptScope, "all"> {

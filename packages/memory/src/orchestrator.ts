@@ -19,6 +19,7 @@ import type { AgentRuntime, ConversationChunk } from "./runtime.js";
 import { observe } from "./observer/observe.js";
 import { buildDomainContext } from "./observer/domain-context.js";
 import { ConsolidationResultSchema } from "./schemas.js";
+import { renderExistingSection } from "./existing-section.js";
 import type { Observation, LedgerEvent } from "./ledger/types.js";
 import { foldLedger, poolTokens, selectPromotionOverflow } from "./ledger/fold.js";
 import {
@@ -447,12 +448,8 @@ export function createOrchestrator(
     const existingTopics = readTopics(memRoot);
     const journey = readJourney(memRoot);
 
-    const existingSection =
-      existingTopics.length > 0
-        ? existingTopics
-            .map((t) => `### ${t.id} — ${t.title}\nSummary: ${t.summary}\n\n${t.body}`)
-            .join("\n\n---\n\n")
-        : "(empty — no session memory yet)";
+    // Not live in the daemon (nothing calls createOrchestrator); kept on the shared renderer, every topic in full.
+    const existingSection = renderExistingSection(existingTopics, null, "(empty — no session memory yet)").text;
 
     const prompt = fillPromptTemplate(SESSION_CONSOLIDATION_USER_PROMPT, {
       obsLines,

@@ -24,6 +24,10 @@ export interface MemoryActions {
   /** Fold the whole observation pool into session topics (not the den). Serialized with promote and auto-consolidation. */
   /** True while a promote job runs: a consolidate would queue behind it. */
   isBusy(): boolean;
+  /** True while a consolidation runs or is queued on the serializer (timer, threshold, manual or promote's first step). Read by the plan route. */
+  consolidating?(): boolean;
+  /** Epoch ms of the extension's next interval tick; undefined/null when it runs no timer (trigger threshold or manual, or the host owns the timer). Read by the plan route. */
+  nextTimerAt?(): number | null;
   /** The id of the promote job in flight, or null. */
   promotingJob?(): string | null;
   consolidate(): Promise<ConsolidationResult>;

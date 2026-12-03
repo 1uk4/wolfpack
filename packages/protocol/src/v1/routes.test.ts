@@ -14,6 +14,7 @@ const EXPECTED = [
   // Wolves
   "GET /v1/wolves", "POST /v1/wolves", "GET /v1/wolves/:name", "PATCH /v1/wolves/:name", "DELETE /v1/wolves/:name", "POST /v1/wolves/:name/retire",
   "POST /v1/wolves/:name/settings/restart", "GET /v1/wolves/:name/prompts", "PUT /v1/wolves/:name/prompts/:id",
+  "DELETE /v1/wolves/:name/prompts/:id",
   // Workspaces
   "GET /v1/workspaces", "GET /v1/workspaces/:id", "PATCH /v1/workspaces/:id", "PUT /v1/workspaces/:id/shape",
   // Work
@@ -36,7 +37,7 @@ const EXPECTED = [
   "GET /v1/kb/settings", "PATCH /v1/kb/settings", "GET /v1/kb/curation/plan",
   // Memory
   "POST /v1/contributions", "GET /v1/contributions", "GET /v1/wolves/:name/memory/status", "GET /v1/wolves/:name/memory/topics",
-  "GET /v1/wolves/:name/memory/observations", "POST /v1/wolves/:name/memory/consolidate", "POST /v1/wolves/:name/memory/promote",
+  "GET /v1/wolves/:name/memory/observations", "GET /v1/wolves/:name/memory/settings", "PATCH /v1/wolves/:name/memory/settings", "GET /v1/wolves/:name/memory/plan", "POST /v1/wolves/:name/memory/consolidate", "POST /v1/wolves/:name/memory/promote",
   // Usage, events, settings, updates
   "GET /v1/usage", "GET /v1/usage/stats", "POST /v1/usage", "GET /v1/events",
   "GET /v1/settings", "PATCH /v1/settings", "GET /v1/prefs/:key", "PUT /v1/prefs/:key", "GET /v1/updates",

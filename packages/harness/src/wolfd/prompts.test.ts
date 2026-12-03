@@ -38,6 +38,16 @@ describe("wolfd /prompts", () => {
     expect(existsSync(join(wolfHome, "agent", "prompts"))).toBe(false);
   });
 
+  it("lists the editable memory consolidation prompts with the reply contract the read-only twins carried", async () => {
+    const { url } = await boot();
+    const listed = await (await send(url, "GET")).json();
+    for (const id of ["memory.consolidate-system", "memory.consolidate-user"]) {
+      const entry = listed.prompts.find((p: { id: string }) => p.id === id);
+      expect(entry, id).toMatchObject({ editable: true });
+      expect(entry.contract, id).toContain("actions");
+    }
+  });
+
   it("lists the registry with the repo default, then serves an override, then resets it", async () => {
     const { url } = await boot();
     const listed = await (await send(url, "GET")).json();
@@ -54,6 +64,16 @@ describe("wolfd /prompts", () => {
 
     const del = await send(`${url}/orchestrator-rules`, "DELETE", undefined, await etagOf(url, "orchestrator-rules"));
     expect(await del.json()).toMatchObject({ source: "default", etag: rules.etag });
+  });
+
+  it("answers 400 invalid_request with the missing and unknown placeholders for a memory prompt edit", async () => {
+    const { url } = await boot();
+    const got = await (await send(`${url}/memory.consolidate-legacy-user`, "GET")).json();
+    expect(got).toMatchObject({ group: "memory", editable: true, source: "default" });
+    const res = await send(`${url}/memory.consolidate-legacy-user`, "PUT", { text: "{{obsLines}} {{nope}}" }, { "If-Match": got.etag });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["existingSection"], unknown: ["nope"] } });
+    expect((await (await send(`${url}/memory.consolidate-legacy-user`, "GET")).json()).source).toBe("default");
   });
 
   it("answers 409 for a stale etag and keeps the current text", async () => {

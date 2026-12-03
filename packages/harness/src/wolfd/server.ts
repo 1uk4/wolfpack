@@ -71,13 +71,16 @@ import { diagramPath } from "../diagrams.js";
 import { AttachmentError, loadAttachment, storeAttachment } from "./attachments.js";
 import { pendingNotices, workApiReader } from "./task-notice.js";
 import { WolfSettingsStore, SettingsError } from "./wolf-settings.js";
+import { patchMemorySettings, readMemorySettingsView } from "./memory-settings.js";
+import { buildMemoryPlan } from "./memory-plan.js";
+import { DEFAULT_CONSOLIDATION, type ModelTable } from "@wolfpack/engine";
 import { PutWolfSettingsBodySchema, RevealBodySchema } from "@wolfpack/protocol";
 import { postStartRejectionCount } from "../crash-guard.js";
 import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/protocol/health-lag";
 import { HttpError } from "./http-error.js";
 import { PROMPTS, PROMPT_MAX_BYTES, PromptWriteError, hasOriginalIdentity, overridePath, promptDef, promptEtag, resetPromptOverride, resolvePrompt, writePromptOverride } from "@wolfpack/agents";
 import type { PromptBlock } from "./context.js";
-import { readOnlyCatalog, type ToolInfo } from "./prompt-catalog.js";
+import { MEMORY_PROMPT_CONTRACTS, readOnlyCatalog, type ToolInfo } from "./prompt-catalog.js";
 import { GraduationJobs } from "./graduation-jobs.js";
 import { ActivityTap } from "./activity-tap.js";
 import type { ActivityPublisher } from "./activity-publisher.js";
@@ -130,6 +133,8 @@ export interface WolfServerOptions {
   librarian?: boolean;
   /** Memory settings for the read-only memory status route. Unset: sandbox off, default thresholds. */
   memoryConfig?: MemoryReadConfig;
+  /** The wolf's resolved model table: prices the memory plan with the model consolidation really uses. Unset: loaded from env. */
+  modelTable?: ModelTable;
   /** The Work API client settings (effective WORK_ENDPOINT / WORK_TOKEN) behind the work Record route. */
   work?: { endpoint?: string; token?: string };
   /** The hub's event stream: an approved graduation request closes the feature thread live. Unset: closing waits for closedReasonOf. */
@@ -235,7 +240,7 @@ export class WolfServer {
       const mem = {
         wolf: opts.name,
         poolTokens: async () => (await getPoolStats(den)).tokens,
-        capacity: opts.memoryConfig?.consolidation.threshold ?? 20000,
+        capacity: opts.memoryConfig?.consolidation.threshold ?? DEFAULT_CONSOLIDATION.threshold,
       };
       const unsubBus = this.memoryBus.subscribe(memoryActivityListener(opts.activity, mem));
       // Report the pool size at startup and every few minutes, so the console has a bar for a wolf that is quiet.
@@ -972,7 +977,7 @@ export class WolfServer {
       const projectOverride = def.store === "prompts" ? undefined : !!ws && existsSync(join(ws, ".pi", def.store, `${def.name}.md`));
       // An inline wolf.yaml `identity:` outranks agent/AGENTS.md: the card says the edited file is not the one in use.
       const inline = defId === "identity" && this.opts.identityFile && resolve(this.opts.identityFile) !== resolve(overridePath(home, "identity")) ? this.opts.identityFile : undefined;
-      return { ...def, ...resolvePrompt(defId, home), kind: "editable" as const, scope: "wolf" as const, ...(projectOverride === undefined ? {} : { projectOverride }), ...(inline ? { inlineIdentity: inline } : {}), ...(defId === "identity" ? { hasOriginal: hasOriginalIdentity(home) } : {}) };
+      return { ...def, ...resolvePrompt(defId, home), kind: "editable" as const, scope: "wolf" as const, ...(MEMORY_PROMPT_CONTRACTS[defId] ? { contract: MEMORY_PROMPT_CONTRACTS[defId] } : {}), ...(projectOverride === undefined ? {} : { projectOverride }), ...(inline ? { inlineIdentity: inline } : {}), ...(defId === "identity" ? { hasOriginal: hasOriginalIdentity(home) } : {}) };
     };
     const readOnly = readOnlyCatalog({ blocks: this.opts.promptBlocks ?? [], tools: this.opts.toolInfos ?? [] }).map((e) => ({
       id: e.id,
@@ -1022,7 +1027,8 @@ export class WolfServer {
       }
       return this.json(res, 200, view(id));
     } catch (e) {
-      if (e instanceof PromptWriteError) throw new HttpError({ unknown: "not_found", not_editable: "forbidden", too_large: "too_large", stale: "conflict", invalid: "invalid_request" }[e.code] as ErrorCode, e.message);
+      if (e instanceof PromptWriteError && e.code === "placeholder") throw new HttpError("invalid_request", e.message, undefined, { kind: "placeholder", missing: e.placeholders?.missing ?? [], unknown: e.placeholders?.unknown ?? [] });
+      if (e instanceof PromptWriteError) throw new HttpError({ unknown: "not_found", not_editable: "forbidden", too_large: "too_large", stale: "conflict", invalid: "invalid_request", placeholder: "invalid_request" }[e.code] as ErrorCode, e.message);
       throw e;
     }
   }
@@ -1429,6 +1435,25 @@ export class WolfServer {
         };
         return this.json(res, 200, body);
       }
+      case "getMemorySettings":
+      case "patchMemorySettings": {
+        this.checkWolf(params.name);
+        if (!this.opts.configFile) throw new HttpError("not_found", "this wolf has no wolf.yaml to configure");
+        const store = (this.settingsStore ??= new WolfSettingsStore(this.opts.configFile, this.opts.env, this.opts.wolfHome));
+        if (m.name === "getMemorySettings") {
+          res.setHeader("ETag", `"${store.rawDoc().etag}"`); // the etag PATCH needs as If-Match, the wolf.yaml hash PUT /settings uses
+          return this.json(res, 200, await readMemorySettingsView(store, this.opts.den, this.planContext()));
+        }
+        const ifMatch = typeof req.headers["if-match"] === "string" ? req.headers["if-match"].replace(/^W\//, "").replace(/^"|"$/g, "") : undefined;
+        return this.json(res, 200, await patchMemorySettings(store, this.opts.den, await readJson(req), ifMatch, this.planContext()));
+      }
+      case "getMemoryPlan": {
+        this.checkWolf(params.name);
+        const { state, reason } = memoryState(this.memoryReadInput());
+        if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
+        const doc = this.opts.configFile ? (this.settingsStore ??= new WolfSettingsStore(this.opts.configFile, this.opts.env, this.opts.wolfHome)).rawDoc().doc : {};
+        return this.json(res, 200, await buildMemoryPlan({ ...this.planContext(), doc, den: this.opts.den!, query: Object.fromEntries(url.searchParams) }));
+      }
       case "getMemoryStatus": {
         this.checkWolf(params.name);
         const thread = url.searchParams.get("thread");
@@ -1480,13 +1505,15 @@ export class WolfServer {
         if (rawLimit !== null && !/^[1-9]\d{0,6}$/.test(rawLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
         const { state, reason } = memoryState(this.memoryReadInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return this.json(res, 200, await readMemoryObservations(this.opts.den!, rawLimit === null ? undefined : Number(rawLimit), this.opts.work ?? {}));
+        return this.json(res, 200, await readMemoryObservations(this.opts.den!, rawLimit === null ? undefined : Number(rawLimit), this.opts.work ?? {}, Date.now(), url.searchParams.get("cursor")));
       }
       case "getMemorySessionTopics": {
         this.checkWolf(params.name);
         const { state, reason } = memoryState(this.memoryReadInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return this.json(res, 200, readSessionTopics(this.opts.den!));
+        const rawTopicLimit = url.searchParams.get("limit");
+        if (rawTopicLimit !== null && !/^[1-9]\d{0,6}$/.test(rawTopicLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
+        return this.json(res, 200, readSessionTopics(this.opts.den!, { ...(rawTopicLimit === null ? {} : { limit: Number(rawTopicLimit) }), cursor: url.searchParams.get("cursor") }));
       }
       case "putMemoryKeepLocal": {
         this.checkWolf(params.name);
@@ -1667,12 +1694,17 @@ export class WolfServer {
     return null;
   }
 
+  private planContext() {
+    const c = this.opts.memoryConfig?.consolidation;
+    return { wolf: this.name, ...(c ? { running: { threshold: c.threshold, poolTarget: c.poolTarget, trigger: c.trigger } } : {}), ...(this.opts.wolfHome ? { wolfHome: this.opts.wolfHome } : {}), ...(this.opts.env ? { env: this.opts.env } : {}), ...(this.opts.modelTable ? { modelTable: this.opts.modelTable } : {}) };
+  }
+
   private memoryReadInput() {
     return {
       den: this.opts.den,
       extensionInstalled: this.opts.memoryExtension,
       running: this.opts.den ? memoryActionsFor(this.opts.den) !== undefined : false,
-      config: this.opts.memoryConfig ?? { sandbox: false, consolidation: { threshold: 20000, poolTarget: 10000, trigger: "hybrid" as const, interval: "4h" } },
+      config: this.opts.memoryConfig ?? { sandbox: false, consolidation: { threshold: DEFAULT_CONSOLIDATION.threshold, poolTarget: DEFAULT_CONSOLIDATION.poolTarget, trigger: DEFAULT_CONSOLIDATION.trigger, interval: DEFAULT_CONSOLIDATION.interval } },
     };
   }
 

@@ -173,6 +173,16 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(s.sent[0]).toMatchObject({ method: "PATCH", url: "http://hub/v1/wolves/alpha", headers: { "If-Match": "\"e.3\"" } });
   });
 
+  it("prompt reset sends DELETE with If-Match and a refused placeholder edit keeps its details", async () => {
+    const view = { id: "memory.consolidate-system", group: "Memory", label: "L", editable: true, text: "t", source: "default", etag: "h1" };
+    const s = stub(200, view);
+    expect(await make(s).wolves.resetPrompt({ path: { name: "ranger", id: "memory.consolidate-system" } }, { ifMatch: "h0" })).toMatchObject({ source: "default" });
+    expect(s.sent[0]).toMatchObject({ method: "DELETE", url: "http://hub/v1/wolves/ranger/prompts/memory.consolidate-system", headers: { "If-Match": "h0" } });
+    const bad = stub(400, { code: "invalid_request", message: "placeholders", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
+    const err = await make(bad).wolves.putPrompts({ path: { name: "ranger", id: "memory.consolidate-system" }, body: { text: "x" } }, { ifMatch: "h0" }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
+  });
+
   it("machines.keys: picks the machine's key from the legacy record; an unknown machine is not_found", async () => {
     const keys = { keys: { m1: { pubkey: "pk", fingerprint: "fp", changed: false } } };
     expect(await make(stub(200, keys)).machines.keys({ path: { id: "m1" } })).toEqual({ keys: [{ name: "pubkey", set: true }] });
@@ -221,7 +231,7 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(JSON.parse(p.sent[0]!.body!)).toEqual({ machine: "alpha", version: "0.1.2" });
   });
 
-  it("memory routes map to the legacy wolf paths; observations forward only limit", async () => {
+  it("memory routes map to the legacy wolf paths; topics and observations forward limit and cursor", async () => {
     const status = { state: "off", reason: "x", pool: null, sessionTopics: [], denTopics: [], lastPromote: null };
     const s = stub(200, status);
     await make(s).memory.status({ path: { name: "ranger" } });
@@ -229,9 +239,117 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const t = stub(200, { topics: [], totalBytes: 0, capBytes: 1, retired: [] });
     await make(t).memory.topics({ path: { name: "ranger" } });
     expect(t.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory/session-topics");
+    await make(t).memory.topics({ path: { name: "ranger" }, query: { limit: 2, cursor: "2" } });
+    expect(t.sent[1]!.url).toBe("http://hub/v1/wolves/ranger/memory/session-topics?limit=2&cursor=2");
     const o = stub(200, { observations: [], total: 0 });
     await make(o).memory.observations({ path: { name: "ranger" }, query: { limit: 7, cursor: "c" } });
-    expect(o.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory/observations?limit=7");
+    expect(o.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory/observations?limit=7&cursor=c");
+  });
+
+  it("memory settings and plan go straight to the v1 wolf paths, the plan with its page query", async () => {
+    const live = { tokens: null, costUsd: null, costState: "ok" };
+    const st = (value: unknown) => ({ value, default: value, source: "default", live });
+    const view = {
+      etag: "abc",
+      observe: st(true),
+      consolidate: { trigger: st("hybrid"), threshold: st(20000), interval: st("4h"), poolTarget: st(10000), maxTopics: st(40), send: st("changed+index") },
+      record: { mode: st("append") }, promote: { auto: st(false), dailyPass: true }, extract: { onThreadEnd: st(false) }, budget: { value: null, source: "pack" },
+    };
+    const plan = {
+      generatedAt: "2026-12-02T10:00:00.000Z", wolf: "ranger",
+      consolidate: {
+        trigger: { mode: "hybrid", state: "idle", poolTokens: 0, threshold: 20000, nextTimerAt: null },
+        input: { tokens: 0, templateTokens: 0, observationTokens: 0, fullTokens: 0, indexTokens: 0, marker: "none" },
+        cost: { state: "pending", usd: null, model: null }, topics: { items: [], next: null }, attemptsMax: 3,
+      },
+      extract: null,
+    };
+    const pack = { revision: 1, etag: "e", wolf: { budget: { mode: "soft", perDay: 5 } } };
+    const s = seq([200, view], [200, pack], [200, { ...view, appliesOn: "restart" }], [200, pack], [200, plan]);
+    const got = (await make(s).memory.settings({ path: { name: "ranger" } })) as { budget: unknown };
+    await make(s).memory.updateSettings({ path: { name: "ranger" }, body: { consolidate: { threshold: 30000 } } });
+    await make(s).memory.plan({ path: { name: "ranger" }, query: { limit: 5, cursor: "c1" } });
+    expect(s.sent.map((x) => `${x.method} ${x.url}`)).toEqual([
+      "GET http://hub/v1/wolves/ranger/memory/settings",
+      "GET http://hub/v1/wolves/ranger",
+      "PATCH http://hub/v1/wolves/ranger/memory/settings",
+      "GET http://hub/v1/wolves/ranger",
+      "GET http://hub/v1/wolves/ranger/memory/plan?limit=5&cursor=c1",
+    ]);
+    expect(JSON.parse(s.sent[2]!.body!)).toEqual({ consolidate: { threshold: 30000 } });
+    // wolfd cannot read pack.yaml: the shim overlays the pack's budget (F5) on the view.
+    expect(got.budget).toEqual({ value: { mode: "soft", perDay: 5 }, source: "pack" });
+  });
+
+  it("memory settings: the view carries the etag the PATCH needs as If-Match (missing is invalid_request, stale is conflict)", async () => {
+    const live = { tokens: null, costUsd: null, costState: "ok" };
+    const st = (value: unknown) => ({ value, default: value, source: "default", live });
+    const view = (etag: string) => ({
+      etag,
+      observe: st(true),
+      consolidate: { trigger: st("hybrid"), threshold: st(20000), interval: st("4h"), poolTarget: st(10000), maxTopics: st(40), send: st("changed+index") },
+      record: { mode: st("append") }, promote: { auto: st(false), dailyPass: true }, extract: { onThreadEnd: st(false) }, budget: { value: null, source: "pack" },
+    });
+    // A stand-in for wolfd's rule: PATCH needs If-Match, and it must equal the etag of the last view wolfd answered.
+    let current = "abc";
+    const sent: Sent[] = [];
+    const fake = (async (input: unknown, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      sent.push({ url: String(input), method, headers });
+      const reply = (status: number, body: unknown) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => body }) as unknown as Response;
+      if (String(input).endsWith("/memory/settings") && method === "PATCH") {
+        const m = headers["If-Match"];
+        if (m === undefined) return reply(400, { code: "invalid_request", message: "If-Match is required" });
+        if (m !== current) return reply(409, { code: "conflict", message: "stale" });
+        current = "def";
+        return reply(200, { ...view(current), appliesOn: "restart" });
+      }
+      if (String(input).endsWith("/memory/settings")) return reply(200, view(current));
+      return reply(200, { revision: 1, etag: "p", wolf: {} });
+    }) as unknown as typeof fetch;
+    const c = createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: fake });
+    const path = { name: "ranger" };
+    const body = { observe: false };
+
+    const v = await c.memory.settings({ path });
+    expect(v.etag).toBe("abc");
+    await expect(c.memory.updateSettings({ path, body })).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(c.memory.updateSettings({ path, body }, { ifMatch: "old" })).rejects.toMatchObject({ code: "conflict" });
+    const done = await c.memory.updateSettings({ path, body }, { ifMatch: v.etag });
+    expect(done.etag).toBe("def");
+    expect(sent.filter((x) => x.method === "PATCH").at(-1)!.headers["If-Match"]).toBe("abc");
+  });
+
+  it("memory settings: a caller abort or timeout during the pack budget read is thrown, an ordinary failure of it is not", async () => {
+    const live = { tokens: null, costUsd: null, costState: "ok" };
+    const st = (value: unknown) => ({ value, default: value, source: "default", live });
+    const view = {
+      etag: "abc",
+      observe: st(true),
+      consolidate: { trigger: st("hybrid"), threshold: st(20000), interval: st("4h"), poolTarget: st(10000), maxTopics: st(40), send: st("changed+index") },
+      record: { mode: st("append") }, promote: { auto: st(false), dailyPass: true }, extract: { onThreadEnd: st(false) }, budget: { value: null, source: "pack" },
+    };
+    // The settings call answers; the pack read behaves as `pack` says.
+    const clientWith = (pack: () => Promise<Response>, requestTimeoutMs?: number) =>
+      createV1Client({
+        baseUrl: "http://hub/", token: "tok", ...(requestTimeoutMs ? { requestTimeoutMs } : {}),
+        fetch: ((input: unknown, init?: RequestInit) => {
+          if (String(input).endsWith("/memory/settings")) return Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => view } as unknown as Response);
+          return Promise.race([pack(), new Promise<Response>((_, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))))]);
+        }) as unknown as typeof fetch,
+      });
+    const path = { name: "ranger" };
+
+    const aborted = clientWith(async () => { throw new DOMException("aborted", "AbortError"); });
+    await expect(aborted.memory.settings({ path })).rejects.toMatchObject({ name: "AbortError" });
+
+    // never answers; like a real fetch it rejects when the client's own timeout aborts its signal
+    const slow = clientWith(() => new Promise<Response>(() => undefined), 20);
+    await expect(slow.memory.settings({ path })).rejects.toMatchObject({ code: "timeout" });
+
+    const gone = clientWith(async () => ({ ok: false, status: 404, headers: { get: () => null }, json: async () => ({ code: "not_found", message: "no wolf" }) }) as unknown as Response);
+    expect((await gone.memory.settings({ path })).budget).toEqual({ value: null, source: "pack" });
   });
 
   it("kb.match turns one text into a candidate and answers the best matches as {id, score}", async () => {

@@ -47,7 +47,10 @@ export interface MigrationOptions extends PlanOptions {
   isLive: () => Promise<boolean>;
   dryRun?: boolean;
   now?: () => Date;
-  /** Test seam: runs after the layout marker is written and before the old topic files are removed. */
+  /**
+   * @internal Test seam: runs after the layout marker is written and before the old topic files are removed.
+   * Not part of the supported API.
+   */
   beforeRemove?: () => Promise<void>;
 }
 
@@ -76,6 +79,8 @@ export interface MigrationResult {
   recopied?: string[];
   /** Old topic files an already-migrated den still held and that were removed after their copy was verified. */
   cleaned?: string[];
+  /** Old topic files an already-migrated den still holds that have no verified copy in a place (differing or missing copy): kept, for the owner to look at. */
+  leftover?: string[];
 }
 
 interface Focus { workspace: string; itemId?: string; featureId?: string }
@@ -164,10 +169,10 @@ function withPlace(text: string, key: string): string {
   return `---\n${[...kept, `place: ${key}`].join("\n")}\n---${m[2]}${text.slice(m[0].length)}`;
 }
 
-/** Remove old topic files whose verified copy exists in a place; returns their names. */
-async function cleanOrphans(den: string, isLive: () => Promise<boolean>): Promise<string[]> {
+/** Remove old topic files whose verified copy exists in a place; returns their names, and the files that stay because no place holds a verified copy. */
+async function cleanOrphans(den: string, isLive: () => Promise<boolean>): Promise<{ cleaned: string[]; leftover: string[] }> {
   const old = await topicFiles(den);
-  if (old.length === 0) return [];
+  if (old.length === 0) return { cleaned: [], leftover: [] };
   const verified: string[] = [];
   for (const file of old) {
     const text = await readFile(join(denTopicsDir(den), file), "utf-8");
@@ -177,16 +182,17 @@ async function cleanOrphans(den: string, isLive: () => Promise<boolean>): Promis
       if (copy !== undefined && copy === withPlace(text, placeKey(place))) { verified.push(file); break; }
     }
   }
-  if (verified.length === 0) return [];
+  const leftover = old.filter((f) => !verified.includes(f));
+  if (verified.length === 0) return { cleaned: [], leftover };
   if (await isLive()) throw new WolfLiveError();
   for (const file of verified) await rm(join(denTopicsDir(den), file), { force: true });
-  return verified;
+  return { cleaned: verified, leftover };
 }
 
 export async function applyMigration(den: string, opts: MigrationOptions): Promise<MigrationResult> {
   if (denLayout(den) === "focus") {
-    const cleaned = await cleanOrphans(den, opts.isLive);
-    return { plan: await planMigration(den, opts), applied: false, ...(cleaned.length ? { cleaned } : {}) };
+    const { cleaned, leftover } = await cleanOrphans(den, opts.isLive);
+    return { plan: await planMigration(den, opts), applied: false, ...(cleaned.length ? { cleaned } : {}), ...(leftover.length ? { leftover } : {}) };
   }
   if (opts.dryRun) return { plan: (await build(den, opts)).plan, applied: false };
   if (await opts.isLive()) throw new WolfLiveError();
@@ -233,6 +239,7 @@ export async function applyMigration(den: string, opts: MigrationOptions): Promi
     for (const [file, place] of placeOf) {
       const legacy = join(denTopicsDir(den), file);
       let expected = copied.get(file)!;
+      // After 3 attempts a file still being rewritten stays: the next run's orphan clean verifies it against its copy.
       for (let attempt = 0; attempt < 3; attempt++) {
         const text = await readFile(legacy, "utf-8").catch(() => undefined);
         if (text === undefined) break;

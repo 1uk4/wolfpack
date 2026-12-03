@@ -154,6 +154,7 @@ describe("applyMigration", () => {
     writeFileSync(join(den, "memory", "topics", "t-stray.md"), topic("t-stray", "")); // no verified copy: stays
     const r = await applyMigration(den, opts());
     expect(r.applied).toBe(false);
+    expect(r.leftover).toEqual(["t-stray.md"]); // reported, not removed
     expect(readdirSync(join(den, "memory", "topics"))).toEqual(["t-stray.md"]);
     expect(read("alpha", "topics", "t-work.md").match(/place:/g)).toHaveLength(1);
   });

@@ -49,6 +49,11 @@ export async function memoryMigrate(ctx: Ctx, flags: Flags, write: Write = stdou
     if (e instanceof WolfLiveError) throw new CliError("conflict", `${e.message} (wolfd answers on ${serve.socket})`);
     throw e;
   }
-  if (dryRun || !result.applied) { write(formatPlan(result.plan)); return; }
+  if (dryRun || !result.applied) {
+    write(formatPlan(result.plan));
+    if (result.cleaned?.length) write(`removed ${result.cleaned.length} old topic file(s) whose copy was verified\n`);
+    if (result.leftover?.length) write(`${result.leftover.length} old topic file(s) kept, no verified copy in a place: ${result.leftover.join(", ")}\n`);
+    return;
+  }
   write(`migrated ${result.plan.topics.length} topic(s), stamped ${result.plan.poolLinesToStamp} pool line(s); backup in ${result.backupDir}\n`);
 }

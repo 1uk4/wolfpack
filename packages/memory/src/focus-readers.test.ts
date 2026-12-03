@@ -103,6 +103,29 @@ describe("a focus den", () => {
   });
 });
 
+// Source without its comments; string and template literals are copied whole, so a glob string like a double star, slash, star is not read as a comment end.
+function withoutComments(src: string): string {
+  let out = "";
+  for (let i = 0; i < src.length;) {
+    const c = src[i]!;
+    if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < src.length && src[j] !== c && !(c !== "`" && src[j] === "\n")) j += src[j] === "\\" ? 2 : 1;
+      out += src.slice(i, j + 1);
+      i = j + 1;
+    } else if (c === "/" && src[i + 1] === "/") {
+      while (i < src.length && src[i] !== "\n") i++;
+    } else if (c === "/" && src[i + 1] === "*") {
+      const end = src.indexOf("*/", i + 2);
+      i = end < 0 ? src.length : end + 2;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
 describe("one reader of memory/topics", () => {
   it("no source outside the den helpers names memory/topics", () => {
     const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -125,7 +148,7 @@ describe("one reader of memory/topics", () => {
     const bad = files
       .map((f) => relative(REPO, f))
       .filter((f) => !allowed.includes(f))
-      .filter((f) => reachesIn.test(withoutRoutes(readFileSync(join(REPO, f), "utf-8")).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")));
+      .filter((f) => reachesIn.test(withoutRoutes(withoutComments(readFileSync(join(REPO, f), "utf-8")))));
     expect(bad).toEqual([]);
   });
 });

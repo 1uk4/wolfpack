@@ -23,6 +23,7 @@ const EXPECTED = [
   "GET /v1/work/:id/observations", "POST /v1/work/:id/observations", "POST /v1/work/:id/observations/flush", // F7-8, decision 0069
   "POST /v1/work/:id/graduation", "GET /v1/work/:id/graduation", "POST /v1/work/:id/graduation/confirm", "POST /v1/work/:id/graduation/preview", "GET /v1/work/:id/graduation/observations", // F7-9, decision 0069
  
+  "POST /v1/work/:id/requests", // F14-3, decision 0042: a wolf files an approval request through the SDK
   "GET /v1/work/requests", "POST /v1/work/requests/:rid/approve", "POST /v1/work/requests/:rid/reject",
   // Threads
   "GET /v1/threads", "POST /v1/threads", "GET /v1/threads/:id", "PATCH /v1/threads/:id", "DELETE /v1/threads/:id",

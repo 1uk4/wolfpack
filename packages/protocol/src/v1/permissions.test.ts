@@ -23,6 +23,7 @@ describe("work route permissions", () => {
         "POST /v1/work/:id/observations",
         "POST /v1/work/:id/observations/flush",
         "POST /v1/work/:id/record",
+        "POST /v1/work/:id/requests",
         "POST /v1/work/requests/:rid/approve",
         "POST /v1/work/requests/:rid/reject",
         "PUT /v1/work/:id/hold",

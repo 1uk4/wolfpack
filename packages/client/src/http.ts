@@ -469,7 +469,10 @@ export class HttpConsoleClient implements ConsoleClient {
               throw new ProtocolError("invalid_request", "stream frame is not JSON", false);
             }
             const parsed = parseHubEvent(json);
-            if (parsed.kind === "unknown") continue;
+            if (parsed.kind === "unknown") {
+              if (frame.id) cursor = frame.id; // a type this client does not know (a v1 event): skip it, but never replay it
+              continue;
+            }
             if (parsed.kind === "invalid") throw new ProtocolError("invalid_request", `invalid stream event: ${parsed.error.message}`, false);
             if (frame.id) cursor = frame.id;
             yield parsed.event;

@@ -347,6 +347,20 @@ describe("HttpConsoleClient watchHubEvents", () => {
     expect(seen[0]).toEqual({ url: "http://hub.invalid/v1/events", cursor: null, key: "Bearer sekret" });
     expect(seen[1].cursor).toBe("b:1");
   });
+  it("advances the cursor past a frame of a type it does not know (a v1 pack event), so a reconnect does not replay it", async () => {
+    const seen: (string | null)[] = [];
+    const ctl = new AbortController();
+    const f: typeof fetch = async (input, init) => {
+      const req = new Request(input as string, init);
+      seen.push(req.headers.get("last-event-id"));
+      if (seen.length === 1) return sse(`id: b:7\ndata: {"type":"pack.revision","id":"b:7","at":"2026-12-01T10:00:00.000Z","actor":{"kind":"system","id":"hub"},"data":{"revision":2,"previous":1}}\n\n`);
+      ctl.abort();
+      return sse("");
+    };
+    const c = new HttpConsoleClient({ baseUrl: "http://wolf.invalid", hub: { baseUrl: "http://hub.invalid", token: "sekret" }, fetch: f, retryDelayMs: 1 });
+    for await (const _ of c.watchHubEvents({ signal: ctl.signal })) void _;
+    expect(seen).toEqual([null, "b:7"]);
+  });
   it("advances the cursor on id-only keepalive frames without yielding them, and ignores comment keepalives", async () => {
     const cursors: (string | null)[] = [];
     const ctl = new AbortController();

@@ -28,7 +28,7 @@ export function normalizeEntry(
   const warnings: string[] = [];
 
   // Validate section exists
-  if (!knownSections.has(entry.section)) {
+  if (entry.section && !knownSections.has(entry.section)) {
     warnings.push(`section: ${entry.section} not in known sections (orphaned entry)`);
   }
 

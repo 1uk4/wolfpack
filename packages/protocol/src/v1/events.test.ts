@@ -27,6 +27,7 @@ const DATA: Record<string, unknown> = {
   "workspace.shape-changed": { workspace: "wolfpack" },
   "kb.committed": { domain: "wolfpack", commit: "abc" },
   "kb.curated": { domain: "wolfpack" },
+  "kb.entry-managed": { domain: "wolfpack", entryId: "kb-wolfpack-aaaaaaa", action: "retire", actor: "operator:boss", revision: "retired/kb-wolfpack-aaaaaaa.md" },
   "update.state-changed": { state: "ready" },
   "usage.budget-warning": { subject: "wolf-a", percent: 90 },
   "stream.resync": {},
@@ -67,6 +68,17 @@ describe("pack, machine, presence and wolf payloads", () => {
     expect(ok("presence.changed", { subject: "m", kind: "machine", online: false, focus: null })).toBe(true);
     expect(ok("presence.changed", { subject: "m", kind: "console", online: false, focus: null })).toBe(false);
     expect(ok("presence.changed", { subject: "m", kind: "wolf", online: true, focus: { workspace: "w" } })).toBe(false);
+  });
+});
+
+describe("kb event data", () => {
+  it("rejects a kb payload with a missing id, an unknown action or an extra field", () => {
+    const kb = (type: string, data: unknown) => V1EventSchema.safeParse({ ...ev(type), data }).success;
+    expect(kb("kb.committed", { domain: "wolfpack" })).toBe(false); // no commit id
+    expect(kb("kb.curated", { domain: "" })).toBe(false);
+    expect(kb("kb.entry-managed", { ...(DATA["kb.entry-managed"] as object), action: "rename" })).toBe(false);
+    expect(kb("kb.entry-managed", { ...(DATA["kb.entry-managed"] as object), reason: "x" })).toBe(false);
+    expect(kb("kb.entry-managed", { domain: "wolfpack", entryId: "e", action: "move", actor: "o" })).toBe(true); // revision is optional
   });
 });
 

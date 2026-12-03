@@ -26,6 +26,11 @@ export const versionsDir = (r: KbRoots, domain: string) =>
   join(r.kbBase, "domains", domain, "versions");
 export const entryVersionsDir = (r: KbRoots, domain: string, entryId: string) =>
   join(versionsDir(r, domain), safeSegment(entryId, "entry id"));
+/** Retired entries (F8-9): `retired/<id>.md`, hidden from every live read, kept forever, indexed in RETIRED.md. */
+export const retiredDir = (r: KbRoots, domain: string) =>
+  join(r.kbBase, "domains", domain, "retired");
+export const retiredIndexFile = (r: KbRoots, domain: string) =>
+  join(r.kbBase, "domains", domain, "RETIRED.md");
 export const workDir = (r: KbRoots, domain: string) =>
   join(r.kbBase, "domains", domain, "work");
 export const domainIndex = (r: KbRoots, domain: string) =>

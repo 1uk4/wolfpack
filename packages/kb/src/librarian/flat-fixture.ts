@@ -1,3 +1,4 @@
+// boundary-allow: paths: a temp KB it builds in tests; never a real KB.
 /**
  * flat-fixture.ts — test helper: a KB whose membership lives only in _sections.json and whose entry files carry NO `section:` line
  * (the flat-entries format). Not used by production code.
@@ -5,7 +6,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { entriesDir, type KbRoots } from "../shared/index.js";
-import { sectionsFile } from "./sections.js";
+import { sectionsFile } from "../store/index.js";
 
 export interface FlatEntry { id: string; title?: string; body?: string; summary?: string; extra?: string[] }
 export interface FlatSection { id: string; parent?: string | null; title?: string; entries: Array<string | FlatEntry>; summary?: string }

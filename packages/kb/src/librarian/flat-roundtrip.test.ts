@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { planRebuild, commitRebuild, restoreRebuild, listRebuildBackups, type RebuildEntry } from "./rebuild.js";
-import { membershipOf, readSections, recordEntryMoves, digestMembership } from "./sections.js";
+import { membershipOf, readSections, recordEntryMoves, digestMembership } from "../store/index.js";
 import { renderDomainDigest } from "./domains.js";
 import { buildFlatKb } from "./flat-fixture.js";
 import { entriesDir, type KbRoots } from "../shared/index.js";

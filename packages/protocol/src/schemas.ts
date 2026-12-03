@@ -71,7 +71,8 @@ export const ErrorCodeSchema = z.enum([
   "rate_limited",
   /** A pack write (PUT/PATCH /v1/pack, machine and wolf writes) arrived without If-Match: read first, then send the ETag back. */
   "precondition_required",
-  /** The actor is authenticated but not allowed this operation (e.g. a wolf committing to the KB). */
+  /** knowledge.enabled is off on the hub: contributions and graduation are refused; reads keep working. */
+  "knowledge_disabled",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
@@ -116,6 +117,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   too_large: 413,
   rate_limited: 429,
   precondition_required: 428,
+  knowledge_disabled: 409,
 };
 
 // ---------------------------------------------------------------- cards

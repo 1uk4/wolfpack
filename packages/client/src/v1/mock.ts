@@ -9,7 +9,7 @@
  * Routes with no handler here throw `unavailable` with owner "mock"; add a handler when a test needs one.
  */
 import { V1_ERROR_STATUS, findV1Route, type V1ErrorCode } from "@wolfpack/protocol";
-import type { V1Api } from "./client.js";
+import { withNearest, type V1Api } from "./client.js";
 import { V1ClientError, errorFromBody } from "./errors.js";
 import { ops, type Op } from "./ops.js";
 import { check, rejectOutcome, type CallArgs } from "./request.js";
@@ -173,5 +173,5 @@ export function createMockV1Client(): MockV1Client {
     scriptEvents: (c) => { conns = c; opened = 0; cursors.length = 0; },
     resumeCursors: () => cursors,
   };
-  return Object.assign(api, { mock }) as unknown as MockV1Client;
+  return Object.assign(withNearest(api as never as { kb: { search(a: never): Promise<never> } }), { mock }) as unknown as MockV1Client;
 }

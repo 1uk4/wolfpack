@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { KbRoots } from "../shared/index.js";
 import { tryRecoverAndRender, recoveryPausedNote, badJournalNote, RECOVER_MIN_JOURNAL_AGE_MS } from "./rebuild-recover.js";
-import { rebuildJournalFile, rebuildBadJournalFile } from "./rebuild-commit.js";
+import { rebuildJournalFile, rebuildBadJournalFile } from "../store/index.js";
 
 describe("tryRecoverAndRender quarantine", () => {
   let base: string;

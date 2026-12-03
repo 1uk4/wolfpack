@@ -44,6 +44,15 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubKbRebuildRestore: DEVICE_UP,
   hubKbRebuildList: DEVICE_UP,
   hubKbRemoveSection: DEVICE_UP,
+  // F8 KB settings, curation plan and owner management (handlers: deviceCaller / ownerCaller)
+  hubKbSettings: DEVICE_UP,
+  hubKbCurationPlan: DEVICE_UP,
+  hubKbSettingsPatch: OWNER,
+  hubKbRetire: OWNER,
+  hubKbMove: OWNER,
+  hubKbDelete: OWNER,
+  hubKbRestore: OWNER,
+  hubKbHistory: OWNER,
   hubListDevices: DEVICE_UP,
   hubMachineKeys: DEVICE_UP,
   hubMintPairingCode: DEVICE_UP,
@@ -71,7 +80,7 @@ export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "hubGetApproval", "hubKbGraph", "hubKbEntry", "hubEvents", "hubActivityIngest",
   // handler-refused for a wolf or machine token with their own error codes (request_forbidden, the key-ack and domain-write messages) or, for the
   // KB manifest, diff and changes, a per-domain grant check that lets a granted worker sync
-  "hubKbManifest", "hubKbManifestDiff", "hubKbChanges", "hubKbCommit", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect",
+  "hubKbManifest", "hubKbManifestDiff", "hubKbChanges", "hubKbCommit", "hubKbCommitList", "hubKbSearch", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect",
   "hubMachineKeyAck", "hubMachineCommand", "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain",
   // the registry collection reads
   "registryListHosts", "registryGetHost", "registryListWolves", "registryGetWolf", "registryListDomains", "registryGetDomain",

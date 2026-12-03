@@ -38,8 +38,8 @@ describe("POST /v1/contributions domain_hint", () => {
   });
   it("refuses a foreign domain from the wolf, and stores nothing for it", async () => {
     const res = await post(contribution("foreign", "wolfpack"), alpha);
-    expect(res.status).toBe(400);
-    expect(await res.text()).toMatch(/subscribed domains/);
+    expect(res.status).toBe(403); // the role check (contribute-role.ts) answers first: no grant on that workspace
+    expect(await res.text()).toMatch(/no contribute role/);
     expect(stored()).toHaveLength(1);
   });
   it("accepts the same hint from an operator", async () => {

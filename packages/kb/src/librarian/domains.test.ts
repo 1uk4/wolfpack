@@ -6,7 +6,7 @@ import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, mkdtempSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { renderDomainDigest, renderDomainIndex } from "./domains.js";
-import { writeSections } from "./sections.js";
+import { writeSections } from "../store/index.js";
 import type { KbRoots } from "../shared/index.js";
 import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
 

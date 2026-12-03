@@ -34,6 +34,7 @@ import type { Engine } from "@wolfpack/engine";
 import { isComplete, tryEmitDelta, type WorkItem, type WorkQuery } from "@wolfpack/kb/client";
 import { deliveredBullets, mergeDelivered, parseKbNotes, resolveRetiredIds, type DeliveredBullet, type KbRoots } from "@wolfpack/kb/shared";
 import { distillTopic, existingFor, type DistilledContribution } from "../distill.js";
+import { hubTargetFromEnv } from "../crawl/hub.js";
 import { extractRecord, recordLines as recordLinesOf, withoutRecord } from "../work-record.js";
 import { numberRecordLines, stripSources } from "../record-sources.js";
 import { staleBuildWarning } from "./build-stamp.js";
@@ -493,7 +494,7 @@ async function distillPreview(opts: {
     body: input.text,
     domain: item.domain as string,
     date: opts.today ?? new Date().toISOString().slice(0, 10),
-    ...(opts.roots ? { existing: existingFor(opts.roots, item.domain as string, { title: item.title, summary: `${item.successCriteria || ""}\n${input.text.slice(0, 1500)}` }) } : {}),
+    ...(opts.roots ? { existing: await existingFor(opts.roots, item.domain as string, { title: item.title, summary: `${item.successCriteria || ""}\n${input.text.slice(0, 1500)}` }, hubTargetFromEnv(process.env)) } : {}),
     graduation: {
       workId: input.workId,
       ...(input.initiative ? { initiativeTopicId: input.initiative.id as string, initiativeTitle: input.initiative.title } : {}),

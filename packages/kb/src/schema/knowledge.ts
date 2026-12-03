@@ -350,8 +350,8 @@ export const DerivedFacts = z.object({
   historyChild: EntryId.optional(),
   /** Deterministic + resolved relations (embedding see_also ∪ resolved LLM edges). */
   relations: z.array(Relation).default([]),
-  /** Section placement (required, single-parent tree). */
-  section: SectionId,
+  /** Routing result carried in memory only. Optional and never written to the entry file: _sections.json is the only source of membership. */
+  section: SectionId.optional(),
   /** How this entry was placed in its section. */
   placement: Placement,
 });
@@ -376,10 +376,14 @@ export type CuratorOverrides = z.infer<typeof CuratorOverrides>;
 // 5 · THE ASSEMBLED ENTRY  — composition of the three layers (code owns this)
 // ════════════════════════════════════════════════════════════════════════════
 
-export const Entry = z.object({
+const EntryObject = z.object({
   // identity + provenance (derived)
   id: EntryId,
+  /** The workspace this entry belongs to (the store's domain name for now). */
+  workspace: DomainId,
+  /** Legacy name of `workspace`; mirrored so older readers keep working. */
   domain: DomainId,
+  status: z.enum(["live", "retired"]).default("live"),
   contentHash: z.string(),
   created: IsoDate,
   updated: IsoDate,
@@ -394,7 +398,8 @@ export const Entry = z.object({
   properties: z.record(z.string(), z.string()).default({}),
   // structure (derived)
   relations: z.array(Relation),
-  section: SectionId,
+  /** Legacy and in-memory routing hint; not part of the stored entry. Membership comes from _sections.json. */
+  section: SectionId.optional(),
   placement: Placement,
   // lifecycle (derived default, curator-overridable)
   authority: z.enum(["claim", "curated"]),
@@ -411,7 +416,16 @@ export const Entry = z.object({
   historyChild: z.string().optional(),
   expires: IsoDate.optional(),
 });
-export type Entry = z.infer<typeof Entry>;
+/** Reads old and new shapes: `domain` and `workspace` fill each other, `status` defaults to live, `section` is optional. */
+export const Entry = Object.assign(
+  z.preprocess((raw) => {
+    if (!raw || typeof raw !== "object") return raw;
+    const r = raw as Record<string, unknown>;
+    return { ...r, workspace: r.workspace ?? r.domain, domain: r.domain ?? r.workspace };
+  }, EntryObject),
+  { shape: EntryObject.shape }
+);
+export type Entry = z.infer<typeof EntryObject>;
 
 // ════════════════════════════════════════════════════════════════════════════
 // 6 · THE ASSEMBLER  — pure, deterministic. The LLM never produces an Entry.
@@ -470,6 +484,8 @@ export function assembleEntry(input: {
   return Entry.parse({
     id: facts.id,
     domain: facts.domain,
+    workspace: facts.domain,
+    status: "live",
     contentHash: facts.contentHash,
     created: facts.created,
     updated: facts.updated,

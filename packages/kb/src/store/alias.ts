@@ -5,7 +5,7 @@
  */
 import type { KbEvent } from "../shared/index.js";
 import type { KbRoots } from "../shared/index.js";
-import { readEntryMarkdown } from "./commit.js";
+import { readEntryMarkdown } from "./entry-read.js";
 
 /** Domain embedded in an entry id (`kb-<domain>-<7id>`), or null. */
 export function entryDomain(id: string): string | null {

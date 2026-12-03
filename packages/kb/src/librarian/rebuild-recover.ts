@@ -3,15 +3,16 @@
  * re-render the registry, digest and INDEX the commit would have rendered.
  * Shared by the sweep, the tick and the rebuild.
  */
-import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { KbRoots } from "../shared/index.js";
 import {
   recoverRebuild, pendingJournalDomain, rebuildJournalFile, rebuildBadJournalFile, restoreRebuild, rebuildOldValuesFile,
   type RecoverResult, type RestoreResult, type CommitHooks,
-} from "./rebuild-commit.js";
-import { readLedger, foldRegistry } from "./ledger.js";
-import { renderRegistry } from "./registry.js";
+  rebuildJournalPresent, rebuildBadJournalPresent, rebuildJournalMtimeMs, quarantineRebuildJournal, rebuildRestorePointDomain,
+} from "../store/index.js";
+import { readState, removeState, writeState } from "./curator-state.js";
+import { readLedger, foldRegistry } from "../store/index.js";
+import { renderRegistry } from "../store/index.js";
 import { renderDomainDigest, renderDomainIndex } from "./domains.js";
 
 /** Finishes a pending journal and re-renders. `n` is the writes finished; `quarantined` is true only if THIS call moved an unreadable journal aside. */
@@ -29,7 +30,7 @@ export function recoverAndRender(roots: KbRoots, notify?: (msg: string) => void,
 /** Restore one domain from a rebuild backup, then re-render the registry, digest and INDEX. Caller holds the KB lock. */
 export function restoreAndRender(roots: KbRoots, stamp: string, hooks: Pick<CommitHooks, "vectorOf" | "notify" | "rename"> = {}): RestoreResult & { domain: string } {
   const r = restoreRebuild(roots, stamp, hooks);
-  const domain = JSON.parse(readFileSync(rebuildOldValuesFile(roots, stamp), "utf-8")).domain as string;
+  const domain = rebuildRestorePointDomain(roots, stamp);
   renderRegistry(roots, foldRegistry(readLedger(roots)));
   renderDomainDigest(roots, domain);
   renderDomainIndex(roots, domain);
@@ -50,7 +51,7 @@ export const RECOVER_MIN_JOURNAL_AGE_MS = 10 * 60_000;
 export const RECOVER_STALE_JOURNAL_MS = 15 * 60_000;
 const failuresFile = (r: KbRoots) => join(r.denLocal, ".rebuild-recover-failures");
 const failMarkerFile = (r: KbRoots) => join(r.denLocal, ".rebuild-recover-failed");
-const readFailures = (r: KbRoots): number => { try { return Number(readFileSync(failuresFile(r), "utf-8")) || 0; } catch { return 0; } };
+const readFailures = (r: KbRoots): number => { try { return Number(readState(failuresFile(r))) || 0; } catch { return 0; } };
 
 export interface RecoverOutcome {
   /** Writes finished (0 when there was nothing to do or recovery failed). */
@@ -69,20 +70,20 @@ export interface TryRecoverHooks {
 
 /** The note shown while an operator has not yet dealt with a quarantined journal; undefined when there is none. */
 export function badJournalNote(roots: KbRoots): string | undefined {
-  return existsSync(rebuildBadJournalFile(roots))
+  return rebuildBadJournalPresent(roots)
     ? `a quarantined rebuild journal is present (${rebuildBadJournalFile(roots)}): the last rebuild may be half-applied. Inspect it, run \`rebuild --restore <ts> --yes\` if needed, then delete the file`
     : undefined;
 }
 
 /** While a journal is present and recovery keeps failing: the paused state `kb status` shows (undefined when not paused). */
 export function recoveryPausedNote(roots: KbRoots): string | undefined {
-  if (!existsSync(rebuildJournalFile(roots))) return undefined;
+  if (!rebuildJournalPresent(roots)) return undefined;
   const n = readFailures(roots);
   // PAUSED whenever recovery has failed: a counter, or the marker written when the counter could not be, or - if even that could not
   // be written - a journal that has sat there longer than a healthy one ever does (the next run normally finishes it within minutes).
   let stale = false;
-  try { stale = Date.now() - statSync(rebuildJournalFile(roots)).mtimeMs > RECOVER_STALE_JOURNAL_MS; } catch { /* gone */ }
-  return n > 0 || existsSync(failMarkerFile(roots)) || stale
+  try { stale = Date.now() - rebuildJournalMtimeMs(roots) > RECOVER_STALE_JOURNAL_MS; } catch { /* gone */ }
+  return n > 0 || readState(failMarkerFile(roots)) !== null || stale
     ? `sweep and tick are PAUSED: recovering the unfinished rebuild journal has failed ${n > 0 ? `${n} run(s) in a row` : "(failure count unavailable)"} (it is quarantined only after ${RECOVER_MAX_FAILURES} failures and ${RECOVER_MIN_JOURNAL_AGE_MS / 60_000} minutes). Fix the cause (disk, permissions) or inspect ${rebuildJournalFile(roots)}`
     : undefined;
 }
@@ -98,12 +99,12 @@ export function recoveryPausedNote(roots: KbRoots): string | undefined {
  * After a successful quarantine later runs proceed and report badJournalNote until an operator removes the file.
  */
 export function tryRecoverAndRender(roots: KbRoots, notify?: (msg: string) => void, hooks: TryRecoverHooks = {}): RecoverOutcome {
-  if (!existsSync(rebuildJournalFile(roots))) return { n: 0 };
+  if (!rebuildJournalPresent(roots)) return { n: 0 };
   const now = hooks.now ?? Date.now;
   try {
     const r = recoverAndRender(roots, notify, { rename: hooks.rename });
-    rmSync(failuresFile(roots), { force: true });
-    rmSync(failMarkerFile(roots), { force: true });
+    removeState(failuresFile(roots));
+    removeState(failMarkerFile(roots));
     // recoverRebuild reports an unreadable journal it moved aside: that is a stop for this run, not a success
     if (r.quarantined) return { n: 0, failed: "the rebuild journal was unreadable and has been quarantined", quarantined: true };
     return { n: r.n };
@@ -111,15 +112,15 @@ export function tryRecoverAndRender(roots: KbRoots, notify?: (msg: string) => vo
     const why = err instanceof Error ? err.message : String(err);
     let count = readFailures(roots) + 1;
     let counterBroken = false;
-    try { (hooks.writeCounter ?? writeFileSync)(failuresFile(roots), String(count)); } catch { counterBroken = true; }
+    try { (hooks.writeCounter ?? writeState)(failuresFile(roots), String(count)); } catch { counterBroken = true; }
     if (counterBroken) count = Math.max(count, RECOVER_MAX_FAILURES);
     let ageMs = 0;
-    try { ageMs = now() - statSync(rebuildJournalFile(roots)).mtimeMs; } catch { /* gone */ }
+    try { ageMs = now() - rebuildJournalMtimeMs(roots); } catch { /* gone */ }
     // A future mtime (clock skew) gives a negative age: treat it as old, or the quarantine could never happen.
     const old = ageMs < 0 || ageMs >= RECOVER_MIN_JOURNAL_AGE_MS;
     const mayQuarantine = counterBroken || (count >= RECOVER_MAX_FAILURES && old);
     // Marker for `kb status` when the counter could not be written: the journal being present plus this file means "recovery failed".
-    if (counterBroken) { try { writeFileSync(failMarkerFile(roots), "1"); } catch { /* status falls back to the journal's age */ } }
+    if (counterBroken) { try { writeState(failMarkerFile(roots), "1"); } catch { /* status falls back to the journal's age */ } }
     if (!mayQuarantine) {
       const shown = Math.min(count, RECOVER_MAX_FAILURES);
       const wait = count >= RECOVER_MAX_FAILURES ? `; quarantine waits until the journal is ${RECOVER_MIN_JOURNAL_AGE_MS / 60_000} minutes old` : "";
@@ -127,10 +128,10 @@ export function tryRecoverAndRender(roots: KbRoots, notify?: (msg: string) => vo
       return { n: 0, failed: `rebuild recovery failed (${shown}/${RECOVER_MAX_FAILURES}): ${why}` };
     }
     let qerr = "";
-    try { (hooks.rename ?? renameSync)(rebuildJournalFile(roots), rebuildBadJournalFile(roots)); } catch (e) { qerr = e instanceof Error ? e.message : String(e); }
-    if (!existsSync(rebuildJournalFile(roots))) {
-      rmSync(failuresFile(roots), { force: true });
-      rmSync(failMarkerFile(roots), { force: true });
+    try { quarantineRebuildJournal(roots, hooks.rename); } catch (e) { qerr = e instanceof Error ? e.message : String(e); }
+    if (!rebuildJournalPresent(roots)) {
+      removeState(failuresFile(roots));
+      removeState(failMarkerFile(roots));
       notify?.(`rebuild recovery failed ${count} runs in a row (${why}); the journal was moved to ${rebuildBadJournalFile(roots)}. This run is skipped; later runs continue, but check the KB with \`status\` (restore with \`rebuild --restore\` if needed)`);
       return { n: 0, failed: `rebuild recovery failed ${count} runs in a row; journal quarantined`, quarantined: true };
     }

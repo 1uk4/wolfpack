@@ -7,7 +7,7 @@ import { entriesDir, ev, type KbEvent, type KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 import { notifySplitDue, replaceMisfits } from "./sweep-replace.js";
 import { sweep } from "./sweep.js";
-import { writeSections, readSectionIndex } from "./sections.js";
+import { writeSections, readSectionIndex } from "../store/index.js";
 import type { EntryVector } from "./route.js";
 
 const sec = (id: string, centroid: number[], domain = "d"): Section =>

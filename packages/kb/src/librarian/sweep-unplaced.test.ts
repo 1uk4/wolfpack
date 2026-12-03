@@ -6,7 +6,7 @@ import type { Engine } from "@wolfpack/engine";
 import type { KbRoots } from "../shared/index.js";
 import { entriesDir } from "../shared/index.js";
 import { sweep } from "./sweep.js";
-import { readSections, sectionsFile, writeSections, membershipOf } from "./sections.js";
+import { readSections, sectionsFile, writeSections, membershipOf } from "../store/index.js";
 import { buildFlatKb, writeFlatEntry } from "./flat-fixture.js";
 import type { Namer } from "./rebuild.js";
 import type { EntryVector } from "./route.js";

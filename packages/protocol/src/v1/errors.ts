@@ -12,6 +12,8 @@ export const V1_ERROR_STATUS = {
   gate_required: 403,
   not_found: 404,
   assignee_busy: 409,
+  /** knowledge.enabled is off: contributions and graduation are refused (design 09 §11). Reads keep working. */
+  knowledge_disabled: 409,
   conflict: 409,
   // Today's 409s that stay (06 §1).
   busy: 409,

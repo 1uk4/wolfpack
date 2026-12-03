@@ -3,22 +3,21 @@
  *
  * The KB is mirrored to wolves as receive-only folders, so deleting an entry
  * file on a wolf's machine never reaches the librarian. Retirement happens
- * here, on the librarian: move the entry file into versions/ (kept, not
- * deleted), record `entry_retired` in the
+ * here, on the librarian: move the entry file to retired/ (indexed in RETIRED.md, kept
+ * forever, snapshot also in versions/), record `entry_retired` in the
  * ledger (so the registry stops listing it), and re-render the domain's
  * registry, INDEX, and digest. Section member counts are left for `reorg`.
  */
-import { existsSync, readFileSync } from "node:fs";
 import { join, basename } from "node:path";
 import { type KbRoots, entriesDir, ev } from "../shared/index.js";
 import { EntryId } from "../schema/knowledge.js";
-import { readLedger, appendLedger, foldRegistry } from "./ledger.js";
-import { anchorOf } from "./anchors.js";
-import { renderRegistry } from "./registry.js";
-import { archiveRetiredEntry } from "./versions.js";
+import { readLedger, appendLedger, foldRegistry } from "../store/index.js";
+import { anchorOf, hasEntriesDir, hasEntryFile, readEntryFile } from "../store/index.js";
+import { renderRegistry } from "../store/index.js";
+import { retireEntryFile, rebuildRetiredIndex } from "../store/index.js";
 import { renderDomainIndex, renderDomainDigest } from "./domains.js";
-import { readSections, writeSections, recordEntryMoves, readSectionIndex } from "./sections.js";
-import { listEntryFiles, readEntryCached } from "./entry-cache.js";
+import { readSections, writeSections, recordEntryMoves, readSectionIndex } from "../store/index.js";
+import { listEntryFiles, readEntryCached } from "../store/index.js";
 
 /** The section an entry file sits in ("" when none). */
 function sectionOfFile(listed: ReadonlyMap<string, string>, file: string): string {
@@ -35,7 +34,7 @@ export function pruneEmptySections(roots: KbRoots, domain: string, candidates: S
   const used = new Set<string>();
   const listed = readSectionIndex(roots); // one read for the whole scan
   // `ignoring`: entry ids about to be retired (a dry run plans the prune before the files are gone).
-  if (existsSync(dir)) for (const f of listEntryFiles(dir)) if (!ignoring?.has(f.replace(/\.md$/, ""))) used.add(sectionOfFile(listed, join(dir, f)));
+  if (hasEntriesDir(roots, domain)) for (const f of listEntryFiles(dir)) if (!ignoring?.has(f.replace(/\.md$/, ""))) used.add(sectionOfFile(listed, join(dir, f)));
   const sections = readSections(roots);
   const removed: string[] = [];
   const queue = [...candidates];
@@ -70,7 +69,7 @@ export function removeEmptySection(roots: KbRoots, domain: string, sectionId: st
   if (!sections.some((s) => String(s.id) === sectionId && String(s.domain) === domain)) return { status: "not_found" };
   const dir = entriesDir(roots, domain);
   const listed = readSectionIndex(roots);
-  if (existsSync(dir) && listEntryFiles(dir).some((f) => sectionOfFile(listed, join(dir, f)) === sectionId)) return { status: "not_empty", reason: "the section still holds entries" };
+  if (hasEntriesDir(roots, domain) && listEntryFiles(dir).some((f) => sectionOfFile(listed, join(dir, f)) === sectionId)) return { status: "not_empty", reason: "the section still holds entries" };
   if (sections.some((s) => String(s.parent) === sectionId)) return { status: "not_empty", reason: "the section still has child sections" };
   const removed = pruneEmptySections(roots, domain, new Set([sectionId]), opts.dryRun);
   return { status: opts.dryRun ? "would_remove" : "removed", removed };
@@ -106,9 +105,9 @@ export function retireEntries(
   if (!opts.force) {
     const anchored: string[] = [];
     for (const entryId of new Set(entryIds)) {
-      const file = join(entriesDir(roots, domainOf(entryId)), `${entryId}.md`);
-      if (!existsSync(file)) continue;
-      const key = anchorOf(readFileSync(file, "utf-8"));
+      const raw = readEntryFile(roots, domainOf(entryId), entryId);
+      if (raw === null) continue;
+      const key = anchorOf(raw);
       if (key) anchored.push(`${entryId} (anchor ${key})`);
     }
     if (anchored.length) {
@@ -119,8 +118,7 @@ export function retireEntries(
   const result: RetireResult = { retired: [], notFound: [], domains: [] };
   for (const entryId of new Set(entryIds)) {
     const domain = domainOf(entryId);
-    const file = join(entriesDir(roots, domain), `${entryId}.md`);
-    const hadFile = existsSync(file);
+    const hadFile = hasEntryFile(roots, domain, entryId);
     if (!hadFile && !inRegistry.has(entryId)) {
       result.notFound.push(entryId);
       continue;
@@ -128,7 +126,11 @@ export function retireEntries(
     result.retired.push({ entryId, domain, hadFile });
   }
   result.domains = [...new Set(result.retired.map((r) => r.domain))].sort();
-  if (opts.dryRun || result.retired.length === 0) return result;
+  // RETIRED.md is a projection of retired/: rebuild it for every domain named here, notFound ids included, so a crash that removed the
+  // entry file but not its index row (or left a stale row) heals on the next run.
+  const touched = [...new Set(entryIds.map(domainOf))];
+  if (opts.dryRun) return result;
+  if (result.retired.length === 0) { for (const d of touched) rebuildRetiredIndex(roots, d); return result; }
 
   // Ledger first: if the file move then fails, a re-run still sees the entry
   // on disk and retires it again (the fold tolerates duplicate retirements).
@@ -144,10 +146,11 @@ export function retireEntries(
     if (sec) emptied.set(r.domain, (emptied.get(r.domain) ?? new Set()).add(sec));
   }
   for (const r of result.retired) {
-    if (r.hadFile) archiveRetiredEntry(roots, r.domain, r.entryId, join(entriesDir(roots, r.domain), `${r.entryId}.md`), opts.reason, survivors);
+    if (r.hadFile) retireEntryFile(roots, r.domain, r.entryId, { reason: opts.reason, survivors });
   }
 
   recordEntryMoves(roots, result.retired.map((r) => ({ id: r.entryId, to: null })));
+  for (const d of touched) rebuildRetiredIndex(roots, d);
   for (const [domain, secs] of emptied) pruneEmptySections(roots, domain, secs);
   renderRegistry(roots, foldRegistry(readLedger(roots)), result.domains);
   for (const d of result.domains) {

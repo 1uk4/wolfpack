@@ -1,4 +1,5 @@
 import { V1Core, type CallArgs, type CallOptions, type V1ClientOptions } from "./request.js";
+import { kbSearchHubFirst, type KbSearchBody, type KbSearchResult } from "@wolfpack/protocol";
 import { ops, type Op } from "./ops.js";
 
 type Rest<A> = [A] extends [void] ? [args?: void, opts?: CallOptions] : void extends A ? [args?: Exclude<A, void>, opts?: CallOptions] : [args: A, opts?: CallOptions];
@@ -6,7 +7,23 @@ type Bound<O> = O extends Op<infer A, infer R> ? (O extends { kind: "sse" } ? ne
 type Streamed<O> = O extends Op<infer A, infer R> ? (...a: Rest<A>) => AsyncGenerator<R> : never;
 
 type Api<T> = { [NS in keyof T]: { [K in keyof T[NS]]: T[NS][K] extends { kind: "sse" } ? Streamed<T[NS][K]> : Bound<T[NS][K]> } };
-export type V1Api = Api<typeof ops>;
+type KbNearest = { kb: { nearest(args: { body: KbSearchBody }, opts?: CallOptions): Promise<KbSearchResult> } };
+export type V1Api = Api<typeof ops> & KbNearest;
+
+/**
+ * `kb.nearest`: `kb.search` on the hub, and when the hub cannot be reached (no answer, timeout, 5xx; never a 4xx) the `mirror` search the
+ * caller injected (`V1ClientOptions.mirror`, normally `@wolfpack/kb/client`'s `mirrorSearch`), same hit shape with `source: "mirror"`.
+ * Without a `mirror` there is no fallback and the hub's failure is thrown. The rule itself is `kbSearchHubFirst` in @wolfpack/protocol.
+ */
+const withAnchorless = (a: { body: KbSearchBody }) => ({ body: { ...a.body, excludeAnchored: true } });
+export function withNearest<T extends { kb: { search(args: { body: KbSearchBody }, opts?: CallOptions): Promise<{ hits: KbSearchResult["hits"] }> } }>(api: T, mirror?: V1ClientOptions["mirror"]): T & KbNearest {
+  const nearest = (args: { body: KbSearchBody }, o?: CallOptions): Promise<KbSearchResult> =>
+    mirror
+      ? kbSearchHubFirst(() => api.kb.search(withAnchorless(args), o) as never, () => mirror(withAnchorless(args).body))
+      : api.kb.search(args, o).then((r) => ({ hits: r.hits, source: "hub" as const }));
+  Object.assign(api.kb, { nearest });
+  return api as T & KbNearest;
+}
 
 /** Typed /v1 client: `client.work.list({query})`, `client.threads.get({path: {id}})`. One method per route, see ops.ts. */
 export function createV1Client(opts: V1ClientOptions): V1Api {
@@ -20,5 +37,5 @@ export function createV1Client(opts: V1ClientOptions): V1Api {
         : (args?: CallArgs, extra?: CallOptions) => core.call(o.method, o.path, { ...args, ...extra });
     }
   }
-  return api as unknown as V1Api;
+  return withNearest(api as unknown as Omit<V1Api, "kb"> & { kb: Omit<V1Api["kb"], "nearest"> }, opts.mirror) as unknown as V1Api;
 }

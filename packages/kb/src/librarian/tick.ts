@@ -9,27 +9,28 @@
  * for the domains the item touched, then vector-cache upkeep. One engine and one embedder serve the
  * whole tick.
  */
-import { existsSync } from "node:fs";
+import { performance } from "node:perf_hooks";
 import { SWEEP, type Engine } from "@wolfpack/engine";
 import { DomainsFileError } from "../shared/domain-registry.js";
 import { readDeclaredDomains } from "./domains.js";
-import { rebuildJournalFile } from "./rebuild-commit.js";
+import { rebuildJournalPresent } from "../store/index.js";
 import { tryRecoverAndRender, badJournalNote } from "./rebuild-recover.js";
 import type { KbRoots, KbEvent } from "../shared/index.js";
 import type { SweepWriter } from "./sweep-writer.js";
-import { sweep, emptyResult, type SweepContext, type SweepEvent, type SweepResult } from "./sweep.js";
+import { sweep, emptyResult, type SweepContext, type SweepEvent, type SweepResult, type SweepTuning } from "./sweep.js";
 import { reorg, type ReorgResult } from "./reorg.js";
 import { countPending } from "./intake.js";
-import { readLedgerAsync, foldRegistry } from "./ledger.js";
+import { readLedgerAsync, foldRegistry } from "../store/index.js";
 import { createEmbedder, buildEntryVectors, currentEntryHashes, type CachedEmbedder } from "./embed.js";
 import { backoffRemainingMs, classifyError, noteInfraFailure, type Alert } from "./backoff.js";
 import { BudgetExceeded, SweepStuck } from "./park.js";
 import { noteDrainProgress, flushDrain } from "./drain.js";
 import { flushWorkLinks, hasPendingWorkLinks, httpNotePoster, type NotePoster } from "./work-links.js";
-import { withKbLock, KbLockBusy } from "./lock.js";
+import { withKbLock, KbLockBusy } from "../store/index.js";
 import { createTimings, TICK_STEPS } from "./timings.js";
+import { runOverlapStep } from "./overlap-pass.js";
 import { DEFAULT_RULES } from "./tree-rules.js";
-import { acquireLease, freshLeaseIn, wolfLeaseDirs } from "./curator-lease.js";
+import { acquireLease, freshLeaseIn, wolfLeaseDirs } from "../store/index.js";
 
 export interface SweepTickOptions {
   roots: KbRoots;
@@ -53,6 +54,8 @@ export interface SweepTickOptions {
   onSweepStuck?: (stuck: boolean) => void;
   /** Where link-back notes for graduated work go (default: the Work API from WORK_ENDPOINT / WORK_TOKEN; none → they stay queued). */
   notePoster?: NotePoster | null;
+  /** Intake role re-check (see SweepContext.contributeGate). */
+  contributeGate?: SweepContext["contributeGate"];
   /** Structured sweep progress (see SweepContext.onEvent). */
   onEvent?: (event: SweepEvent) => void;
   /** Host hook for sections over the split threshold (see SweepContext.onSplitDue). */
@@ -85,6 +88,8 @@ export interface SweepTickOptions {
    * tokens every minute and diverge from a hub-mirrored KB. Default false: an empty inbox is a stat-only idle tick.
    */
   idleBacklog?: boolean;
+  /** Effective merge tuning for this tick (the hub KB settings); each absent value falls back to SWEEP. */
+  tuning?: Partial<SweepTuning>;
 }
 
 function postSweepReorgEnabled(opts: SweepTickOptions): boolean {
@@ -161,7 +166,7 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
   // Finish a rebuild that crashed after its journal, before anything else (the check is one stat; idempotent).
   // While a journal is present and recovery fails the run is SKIPPED (paused): placing entries into a half-committed
   // tree would make it worse. The tick is one attempt; the sweep is not called, so it cannot count a second one.
-  if (existsSync(rebuildJournalFile(roots))) {
+  if (rebuildJournalPresent(roots)) {
     try {
       const failed = await withKbLock(roots, async () => tryRecoverAndRender(roots, opts.notify).failed);
       // outcome "backoff" is used on purpose WITHOUT touching the backoff state (backoff.json): it is the existing "did no work, retry next
@@ -284,6 +289,7 @@ function lazyEngine(create: () => Engine): Engine {
 
 async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResult> {
   const { roots, notify } = opts;
+  const tickStartedAt = Date.now();
   const engine = idle ? lazyEngine(opts.createEngine) : opts.createEngine();
 
   // Built on first use: a duplicate-only inbox never reads the vector cache.
@@ -301,13 +307,31 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
     return vectors;
   };
 
+  // Overlap report: after the tick's main work, one domain at most, only when its inputs changed or its counters are open, and only
+  // while the tick's run budget lasts. Report only (no merge or move), no model call (cached vectors only); a failure never fails the tick.
+  const overlapStep = async () => {
+    const t0 = performance.now();
+    try {
+      const loadVectors = async () => buildEntryVectors(roots, foldRegistry(await readLog()), getEmbedder(), undefined, undefined, true);
+      await runOverlapStep({ roots, loadVectors, deadlineAt: tickStartedAt + (opts.budgetMs ?? SWEEP.runBudgetMs), notify });
+    } catch (err) {
+      notify?.(`overlap: ${err instanceof Error ? err.message : err}`);
+    } finally {
+      timings.add("overlap", performance.now() - t0);
+    }
+  };
+
   // Past the run budget plus slack the sweep is aborted (it stops at the next item boundary) and the tick waits for it to end.
   const swept = await sweepWithin(opts.outerBudgetMs ?? SWEEP.runBudgetMs + SWEEP.embedTimeoutMs * 4, { graceMs: opts.abortGraceMs ?? ABORT_GRACE_MS, repeatMs: opts.abortRepeatMs ?? ABORT_REPEAT_MS, capMs: opts.abortCapMs ?? ABORT_CAP_MS, warn: (m) => void opts.alert?.(m), onStuck: opts.onSweepStuck }, (signal) =>
-    sweep({ engine, roots, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
+    sweep({ engine, roots, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, ...(opts.contributeGate ? { contributeGate: opts.contributeGate } : {}), onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.tuning ? { tuning: opts.tuning } : {}), ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
   );
 
   // Idle (empty inbox): "ran" only when the backlog split something, so the host persists it; no reorg, compaction or timing line.
-  if (idle) return { outcome: swept.touchedDomains.length > 0 ? "ran" : "idle", sweep: swept };
+  // The overlap report step still runs (report only, one domain, no model call) so a quiet KB settles its hysteresis counters.
+  if (idle) {
+    await overlapStep();
+    return { outcome: swept.touchedDomains.length > 0 ? "ran" : "idle", sweep: swept };
+  }
 
   let reorged: ReorgResult | undefined;
   if (postSweepReorgEnabled(opts) && swept.created + swept.merged > 0) {
@@ -334,6 +358,7 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
     }
   }
 
+  await overlapStep();
   notify?.(timings.line(TICK_STEPS));
   return { outcome: "ran", sweep: swept, reorg: reorged };
 }

@@ -84,7 +84,7 @@ export interface LinkRigOptions {
   feed?: boolean;
   /** Pass as workerd's hubInboxRoot; "hub" = the rig hub's inbox root. */
   hubInboxRoot?: string;
-  linkOptions?: { retryBaseMs?: number; maxItemRetries?: number; parkedRetryMs?: number; foreignRetries?: number; sendWindow?: number };
+  linkOptions?: { retryBaseMs?: number; maxItemRetries?: number; parkedRetryMs?: number; foreignRetries?: number; sendWindow?: number; knowledgeOffRetryMs?: number; noRoleRetryMs?: number };
   /** Registry domains created up front (the registry must know a domain before a wolf can be granted it). */
   kbDomains?: string[];
   /** Registry-granted domains per wolf (operator side). */
@@ -146,7 +146,9 @@ export async function startLinkRig(o: LinkRigOptions = {}): Promise<LinkRig> {
     const r = await fetch(`${hub.url}/v1/registry/wolves/${wolf}`, { method: "PATCH", headers: op, body: JSON.stringify({ domains }) });
     if (!r.ok) throw new Error(`grant ${wolf} failed: ${r.status} ${await r.text()}`);
   };
-  for (const [w, ds] of Object.entries(o.grants ?? {})) await grant(w, ds);
+  // A wolf with no grant at all may not contribute (an empty list is no access), so the contribution tests get the default workspace unless a test grants otherwise.
+  for (const n of wolfNames) await grant(n, o.grants?.[n] ?? ["wolfpack"]);
+  for (const [w, ds] of Object.entries(o.grants ?? {})) if (!wolfNames.includes(w)) await grant(w, ds);
   const kbFile = (d: string, p: string) => join(dataDir, "kb", "base", "domains", d, ...p.split("/"));
   let bump = 0;
   const logs: string[] = [];

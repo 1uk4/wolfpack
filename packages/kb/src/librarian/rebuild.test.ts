@@ -8,8 +8,8 @@ import {
   planRebuild, commitRebuild, recoverRebuild, rebuildJournalFile, renderProposal, withSectionLine,
   listRebuildTemps, listRebuildBackups, restoreRebuild, type RebuildEntry, type Namer,
 } from "./rebuild.js";
-import { readSections, foldSections, readSectionIndex } from "./sections.js";
-import { readLedger } from "./ledger.js";
+import { readSections, foldSections, readSectionIndex } from "../store/index.js";
+import { readLedger } from "../store/index.js";
 import { rng } from "./tree-rules.js";
 import type { KbRoots } from "../shared/index.js";
 
@@ -327,10 +327,10 @@ describe("commit safety", () => {
     const es = all();
     for (const e of es) put(e.id, "sec-wp-old000");
     writeFileSync(join(roots.denLocal, "x"), "");
-    const { writeSections } = await import("./sections.js");
+    const { writeSections } = await import("../store/index.js");
     const old = { id: "sec-wp-old000", domain: "wp", parent: null, depth: 0, label: "o", title: "Old", centroid: [], memberCount: 0, childIds: [], summary: "", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "x", updated: "x" } as any;
     writeSections(roots, [old]);
-    const { appendLedger } = await import("./ledger.js");
+    const { appendLedger } = await import("../store/index.js");
     const { ev } = await import("../shared/index.js");
     appendLedger(roots, [ev.sectionCreated({ sectionId: "sec-wp-old000", domain: "wp", parent: null, label: "o" })]);
     const plan = await planRebuild({ domain: "wp", entries: es, namer: uniqueNamer });
@@ -348,7 +348,7 @@ describe("commit safety", () => {
     ({ id, domain, parent, depth: parent ? 1 : 0, label: id, title: id, centroid, memberCount: 0, childIds: [], summary: "", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "x", updated: "x" }) as any;
 
   it("restore is domain-scoped: another domain changed after the backup is kept, entries get their old sections, and a vanished section is re-homed or reported", async () => {
-    const { writeSections } = await import("./sections.js");
+    const { writeSections } = await import("../store/index.js");
     const { restoreAndRender } = await import("./rebuild-recover.js");
     const es = all();
     for (const e of es) put(e.id, "sec-wp-old000");
@@ -380,7 +380,7 @@ describe("commit safety", () => {
   });
 
   it("rebuild apply then restore round-trips only _sections.json: every entry stays listed once and no entry file changes", async () => {
-    const { writeSections } = await import("./sections.js");
+    const { writeSections } = await import("../store/index.js");
     const es = all();
     for (const e of es) put(e.id, "sec-wp-old000");
     writeSections(roots, [{ ...mkSec("sec-wp-old000", "wp", es[0].vector), entryIds: es.map((e) => e.id) }]);
@@ -395,7 +395,7 @@ describe("commit safety", () => {
   });
 
   it("an old-format restore point (entry lines in its map, no format field) still restores the lines and the tree exactly as before", async () => {
-    const { writeSections } = await import("./sections.js");
+    const { writeSections } = await import("../store/index.js");
     const es = all();
     for (const e of es) put(e.id, "sec-wp-new000");
     writeSections(roots, [mkSec("sec-wp-new000", "wp", es[0].vector)]);
@@ -410,7 +410,7 @@ describe("commit safety", () => {
   });
 
   it("restore recomputes memberCount from the entries as they are now and marks the restored sections dirty", async () => {
-    const { writeSections } = await import("./sections.js");
+    const { writeSections } = await import("../store/index.js");
     const es = all();
     for (const e of es) put(e.id, "sec-wp-old000");
     writeSections(roots, [mkSec("sec-wp-old000", "wp", es[0].vector)]);
@@ -425,7 +425,7 @@ describe("commit safety", () => {
   });
 
   it("restore writes the ledger event BEFORE the snapshot; if the snapshot write fails it says to re-run, and the re-run completes", async () => {
-    const { writeSections } = await import("./sections.js");
+    const { writeSections } = await import("../store/index.js");
     const es = all();
     for (const e of es) put(e.id, "sec-wp-old000");
     writeSections(roots, [mkSec("sec-wp-old000", "wp", es[0].vector)]);
@@ -443,8 +443,8 @@ describe("commit safety", () => {
   });
 
   it("when sections.json is unparsable and the other domains are folded from the ledger, the commit warns that they have no centroids", async () => {
-    const { writeSections } = await import("./sections.js");
-    const { appendLedger } = await import("./ledger.js");
+    const { writeSections } = await import("../store/index.js");
+    const { appendLedger } = await import("../store/index.js");
     const { ev } = await import("../shared/index.js");
     const es = all();
     for (const e of es) put(e.id, "sec-wp-old000");
@@ -459,7 +459,7 @@ describe("commit safety", () => {
   });
 
   it("restore reports (does not guess) entries it cannot re-home, and refuses without a sections backup", async () => {
-    const { writeSections } = await import("./sections.js");
+    const { writeSections } = await import("../store/index.js");
     const es = all();
     for (const e of es) put(e.id, "sec-wp-old000");
     writeSections(roots, [mkSec("sec-wp-old000", "wp", es[0].vector)]);

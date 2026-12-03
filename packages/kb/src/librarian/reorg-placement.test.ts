@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { reorg } from "./reorg.js";
-import { readSections, writeSections } from "./sections.js";
+import { readSections, writeSections } from "../store/index.js";
 import type { KbRoots } from "../shared/index.js";
 import type { Section } from "../schema/knowledge.js";
 

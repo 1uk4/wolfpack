@@ -110,6 +110,27 @@ export const KbEventSchema = z.discriminatedUnion("t", [
     /** Entries that replaced this one, first = primary. Absent on old events
      *  (fall back to the reason wording); `[]` = retired with no replacement. */
     survivors: z.array(z.string()).optional(),
+    /** Who did it, for an owner management action (work-wolfpack-O8OuSQ8). Absent on curator events. */
+    actor: z.string().optional(),
+  }),
+  /**
+   * An owner management action on one entry (retire, move, delete, restore): the audit line. `actor` is the owner device or wolf from the
+   * token, `reason` is required, `revision` names the file that restores the prior text (`versions/<id>/<name>.md` or `retired/<id>.md`).
+   * Folds ignore it (retire's own `entry_retired` carries the registry effect).
+   */
+  z.object({
+    ...base,
+    t: z.literal("entry_managed"),
+    action: z.enum(["retire", "move", "delete", "restore"]),
+    entryId: z.string(),
+    domain: z.string(),
+    actor: z.string().min(1),
+    reason: z.string().min(1),
+    revision: z.string().optional(),
+    /** move: the section it went to, or (to another workspace) the new id. */
+    to: z.string().optional(),
+    /** move to another workspace, on the NEW id: the old id. */
+    from: z.string().optional(),
   }),
   z.object({
     ...base,

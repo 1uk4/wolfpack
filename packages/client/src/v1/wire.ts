@@ -26,7 +26,7 @@ export type PackDoc = { revision: number; etag: string; pack: Record<string, unk
 export type PackPutBody = { pack: Record<string, unknown> };
 export type PackPatchBody = { patch: Record<string, unknown> };
 export type ConsolePresenceBody = { machine: string; version?: string; channel?: "stable" | "main"; uptimeS?: number; lagMs?: number };
-export type KbCommitRef = { commit: string; at: string; message: string };
+export type { KbCommitRefV1 as KbCommitRef } from "@wolfpack/protocol";
 export type KbMatchBody = { text: string; domain?: string };
 export type KbMatchResult = { matches: { id: string; score: number }[] };
 export type ContributionBody = { workspace: string; kind: string; text: string };

@@ -43,6 +43,10 @@ export interface LinkContributionsOptions {
   hostOf: (wolf: string) => string | undefined;
   /** The wolf's subscribed domains, if the hub knows them (undefined = no check). */
   domainsOf?: (wolf: string) => string[] | undefined;
+  /** The contribute role check (contribute-role.ts): a reason when the wolf may not contribute to the domain. */
+  roleRefusal?: (wolf: string, domain: string) => string | undefined;
+  /** knowledge.enabled: false = contributions are not taken (acked `rejected` with `knowledge_off`; the worker holds the item without counting a try and retries, so topics stay on the machine). */
+  knowledgeEnabled?: () => boolean;
   /** Send a frame to a host's live link; false when it has none. */
   send: (hostId: string, frame: LinkFrame) => boolean;
   log?: (m: string) => void;
@@ -202,15 +206,17 @@ export function createLinkContributions(o: LinkContributionsOptions): LinkContri
     }
     const key = `${hostId}\t${f.id}`;
     if (seen.has(key)) return { t: "contribute.ack", id: f.id, status: "duplicate" };
+    // After the duplicate check: an item the hub already took is still acked, so the worker can drop it.
+    if (o.knowledgeEnabled && !o.knowledgeEnabled()) return reject(f.id, "knowledge_off", "knowledge is off on this hub (knowledge.enabled); the contribution stays on the machine");
     const text = JSON.stringify(f.contribution);
     const bytes = Buffer.byteLength(text);
     if (bytes > maxItem) return reject(f.id, "too_large", `contribution is ${bytes} bytes; the limit is ${maxItem}`);
     // The actor is the frame's wolf (already checked against the host), and storeContribution requires contribution.from === that wolf.
     let stored;
     try {
-      stored = storeContribution(o.dataDir, { id: f.wolf, kind: "wolf" }, { text, json: f.contribution }, o.inboxRoot, o.domainsOf?.(f.wolf));
+      stored = storeContribution(o.dataDir, { id: f.wolf, kind: "wolf" }, { text, json: f.contribution }, o.inboxRoot, o.domainsOf?.(f.wolf), o.roleRefusal);
     } catch (e) {
-      if (e instanceof ContributionError) return reject(f.id, "invalid", e.message);
+      if (e instanceof ContributionError) return reject(f.id, e.code === "forbidden" ? "no_role" : "invalid", e.message);
       log(`hubd: link ${hostId}: storing contribution ${q(f.id)} failed: ${(e as Error).message}`);
       return reject(f.id, "internal", "could not store the contribution; retry later"); // NOT terminal: the worker keeps it and retries
     }

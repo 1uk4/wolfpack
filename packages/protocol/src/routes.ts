@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { KbSearchBodySchema, KbSearchResponseSchema } from "./kb-search.js";
 import {
   AttachmentSchema,
   BindThreadRequestSchema,
@@ -58,6 +59,8 @@ import { KbChangesResponseSchema, KbManifestResponseSchema, KbManifestDiffReques
 
 import * as R from "./registry.js";
 import { HubSettingsSchema } from "./hub-settings.js";
+import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "./kb-manage.js";
+import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "./kb-settings.js";
 import { CommandRequestSchema, CommandResponseSchema } from "./command.js";
 import { MachineKeyAckBodySchema } from "./inventory.js";
 import { ConsolePresenceBodySchema, PresenceResponseSchema } from "./presence.js";
@@ -65,7 +68,7 @@ import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, Rev
 import { PrefBodySchema, PrefResponseSchema } from "./prefs.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "./prompts.js";
 import { DeviceListSchema, GateTokenResponseSchema, IssueTokenRequestSchema, IssueTokenResponseSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "./pairing.js";
-import { KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "./kb-commits.js";
+import { KbCommitListResponseSchema, KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "./kb-commits.js";
 import { RebuildApplyRequestSchema, RebuildApplyResponseSchema, RebuildListResponseSchema, RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, RebuildRestoreRequestSchema, RebuildRestoreResponseSchema } from "./kb-rebuild.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "./work-approvals.js";
 import { CreateWorkRequestSchema, CreateWorkResponseSchema, DeleteWorkResponseSchema, PatchWorkRequestSchema, WorkItemResponseSchema } from "./work-writes.js";
@@ -518,6 +521,11 @@ export const ROUTES = {
    * new | update | duplicate and up to 5 `matches` (domain, id, title, score 0-1, bodySimilarity 0-1). `method` says "embeddings" (Ollama) or "text"
    * (fallback, with `fallback` giving the reason; also "text" when the KB scope is empty). Operator/console/browser identities see every domain; worker tokens only see/match domains their host's wolves subscribe to. The candidate limit (1..50) is this schema's. 400 `invalid_request`; 403 for an unsubscribed `domain`.
    */
+  /**
+   * Search the hub KB: `{query, workspace?, limit?, includeRetired?}` (limit 1..50, default 5; `includeRetired` adds retired entries, whose hits carry `status: "retired"`) answers `{hits:[{id, workspace, title, summary, score}], source:"hub"}`
+   * ranked by embedding similarity (Ollama or ONNX per hub config; lexical when no embedder answers). Same reach as kb/match: operator/console/browser see every workspace, a worker only the ones its host subscribes to; 403 for an unsubscribed `workspace`, 401 without a token, 400 `invalid_request`.
+   */
+  hubKbSearch: { scope: "hub", method: "POST", path: "/v1/kb/search", body: KbSearchBodySchema, response: { kind: "json", schema: KbSearchResponseSchema }, status: [200], error: err },
   hubKbMatch: { scope: "hub", method: "POST", path: "/v1/kb/match", body: KbMatchBodySchema, response: { kind: "json", schema: KbMatchResponseSchema }, status: [200], error: err },
   /**
    * Hub work WRITES (hubd is the only ledger writer). Every one requires a bearer token; the actor is the token's identity.
@@ -609,6 +617,8 @@ export const ROUTES = {
   hubKbRebuildApply: { scope: "hub", method: "POST", path: "/v1/admin/kb/rebuild/apply", body: RebuildApplyRequestSchema, response: { kind: "json", schema: RebuildApplyResponseSchema }, status: [200], error: err },
   hubKbRebuildRestore: { scope: "hub", method: "POST", path: "/v1/admin/kb/rebuild/restore", body: RebuildRestoreRequestSchema, response: { kind: "json", schema: RebuildRestoreResponseSchema }, status: [200], error: err },
   hubKbRebuildList: { scope: "hub", method: "GET", path: "/v1/admin/kb/rebuild/plans", response: { kind: "json", schema: RebuildListResponseSchema }, status: [200], error: err },
+  /** Newest first, `{items, next}`; query limit, cursor, domain (hubd parses it with KbCommitListQuerySchema). */
+  hubKbCommitList: { scope: "hub", method: "GET", path: "/v1/kb/commits", response: { kind: "json", schema: KbCommitListResponseSchema }, status: [200], error: err },
   hubKbChanges: { scope: "hub", method: "GET", path: "/v1/kb/domains/:domain/changes", response: { kind: "json", schema: KbChangesResponseSchema }, status: [200], error: err },
   /**
    * The pack (work-wolfpack-x05JWsM, F5-4; decisions/0015-pack-etag-and-cwd.md). GET answers `{revision, pack}` with `ETag: <epoch>.<revision>` (If-None-Match gives 304).
@@ -651,6 +661,18 @@ export const ROUTES = {
    * (hubd's effective config; credentials come back as `{set: true}`, never the value) and `version`. Console/browser tokens only (a worker token gets 403).
    */
   hubSettings: { scope: "hub", method: "GET", path: "/v1/settings", response: { kind: "json", schema: HubSettingsSchema }, status: [200], error: err },
+  /** KB settings with live values and their defaults (design 09 §6). Console/browser tokens. */
+  hubKbSettings: { scope: "hub", method: "GET", path: "/v1/kb/settings", response: { kind: "json", schema: KbSettingsViewSchema }, status: [200], error: err },
+  /** Retire KB entries (owner management batch: preview, then confirm with the hashes). Owner device only (403 otherwise). */
+  hubKbRetire: { scope: "hub", method: "POST", path: "/v1/kb/entries/retire", body: KbRetireRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
+  hubKbMove: { scope: "hub", method: "POST", path: "/v1/kb/entries/move", body: KbMoveRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
+  hubKbDelete: { scope: "hub", method: "POST", path: "/v1/kb/entries/delete", body: KbDeleteRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
+  hubKbRestore: { scope: "hub", method: "POST", path: "/v1/kb/entries/restore", body: KbRestoreRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
+  hubKbHistory: { scope: "hub", method: "GET", path: "/v1/kb/entries/:id/history", response: { kind: "json", schema: KbHistoryResponseSchema }, status: [200], error: err },
+  /** Change KB settings (a partial). Owner device only (403 otherwise); 400 `invalid_request` when the result breaks low < nearMiss < high. */
+  hubKbSettingsPatch: { scope: "hub", method: "PATCH", path: "/v1/kb/settings", body: KbSettingsPatchSchema, response: { kind: "json", schema: KbSettingsViewSchema }, status: [200], error: err },
+  /** The next curator sweep: what is queued, what the next tick takes (one item) and its expected cost. Read-only, no model call. */
+  hubKbCurationPlan: { scope: "hub", method: "GET", path: "/v1/kb/curation/plan", response: { kind: "json", schema: KbCurationPlanSchema }, status: [200], error: err },
   /**
    * The KB graph built from the hub's own read-only KB copy, limited to the domains the caller may read (console/browser tokens: all; a worker
    * token: the domains its host's wolves subscribe to). Query `domain` (one domain; 403 when the token may not read it, 404 when unknown),

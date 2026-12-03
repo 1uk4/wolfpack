@@ -7,11 +7,11 @@ import type { ParsedContribution } from "../shared/index.js";
 import { entryId as mkEntryId, now } from "../shared/index.js";
 import { type DerivedFacts, LlmOpinion, assembleEntry, DomainId, EntryId, IsoDate } from "../schema/knowledge.js";
 import { contentHash as hashContent } from "../shared/hash.js";
-import { anchorOf, groupDateOf, groupOf } from "./anchors.js";
-import { entryHashText } from "./entry-hash.js";
+import { anchorOf, groupDateOf, groupOf } from "../store/index.js";
+import { entryHashText } from "../store/index.js";
 import { addCitedHistory, existingRelations, preserveHistory } from "./preserve.js";
 import { ANCHOR_BODY_CAP } from "./sweep-size.js";
-import { foldHistory, historyChildIdOf, mergeHistoryFrom } from "./history-child.js";
+import { foldHistory, historyChildIdOf, mergeHistoryFrom } from "../store/index.js";
 import type { ProduceEntryInput, ProduceEntryResult } from "./produce.js";
 
 

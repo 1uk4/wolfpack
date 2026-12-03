@@ -1,3 +1,4 @@
+// boundary-allow: test fixture builder over a temp KB.
 /** A small fixture KB on disk for the graph tests (also used by the wolfd route test). */
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

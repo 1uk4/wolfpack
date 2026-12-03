@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { survivorOf, survivorsOf, resolveAliasedEntry } from "./alias.js";
+import { survivorOf, survivorsOf, resolveAliasedEntry } from "../store/index.js";
 import { ev } from "../shared/index.js";
 import type { KbRoots } from "../shared/index.js";
 

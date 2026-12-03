@@ -3,12 +3,12 @@
  * `domains.yaml`, each domain's `_digest.json` (section tree), entry frontmatter and work item frontmatter.
  * Never writes. Positions are not computed here.
  */
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readDomainRegistry } from "../shared/domain-registry.js";
 import { isSafeSegment } from "../shared/safe-path.js";
 import type { KbRoots } from "../shared/paths.js";
 import { readDigestSections, readMarkdownDir, str, strList, type DigestSection } from "./read.js";
+import { listDomainDirNames } from "../store/index.js";
 import { KB_NODE_DEPTH, type KbGraph, type KbGraphDomain, type KbGraphEdge, type KbGraphLayers, type KbGraphNode } from "./types.js";
 
 /** A den topic as the builder needs it (the caller reads the den; kb does not depend on the memory package). */
@@ -75,14 +75,9 @@ const cap = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 
 /** Domain folders present under `<kbBase>/domains/`, sorted. */
 export function listDomainDirs(kbBase: string): string[] {
-  try {
-    return readdirSync(join(kbBase, "domains"), { withFileTypes: true })
-      .filter((d) => d.isDirectory() && !d.name.startsWith("_") && !d.name.startsWith(".") && isSafeSegment(d.name))
-      .map((d) => d.name)
-      .sort();
-  } catch {
-    return [];
-  }
+  return listDomainDirNames(kbBase)
+    .filter((name) => !name.startsWith("_") && !name.startsWith(".") && isSafeSegment(name))
+    .sort();
 }
 
 export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphOptions = {}): KbGraph {

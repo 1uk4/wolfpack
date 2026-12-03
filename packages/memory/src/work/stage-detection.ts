@@ -1,10 +1,15 @@
 /**
  * stage-detection.ts — Auto-detect stage transitions and prompt for confirmation
- * 
+ *
  * Analyzes work item state and conversation to detect when a stage transition
  * is appropriate, then prompts the user for confirmation.
+ *
+ * Decided by phase and role, never by stage or kind name: a stage is read as
+ * its place among the stages of its phase (first or later) and the stage it
+ * moves to is looked up in the workspace shape.
  */
-import { isComplete, type WorkItem } from "@wolfpack/kb/client";
+import { isComplete, KB_WORKSPACE, phaseOfWorkStage, roleOfWorkKind, stageNameOfPhase, type WorkItem } from "@wolfpack/kb/client";
+import type { Phase, WorkspaceShape } from "@wolfpack/kb/client";
 
 // ════════════════════════════════════════════════════════════════════════════
 // 1 · TRANSITION DETECTION RULES
@@ -30,136 +35,103 @@ export function detectTransition(
     completedChildCount: number;
     hasOpenQuestions: boolean;
     recentActivity: string[];
-  }
+  },
+  shape: WorkspaceShape = KB_WORKSPACE
 ): TransitionSignal | null {
-  const { bodyLength, hasSuccessCriteria, childCount, completedChildCount, hasOpenQuestions, recentActivity } = context;
+  const { bodyLength, hasSuccessCriteria, childCount, hasOpenQuestions, recentActivity } = context;
+  const stage = String(item.stage);
+  const phase = phaseOfWorkStage(stage, shape);
+  const inPhase = (p: Phase) => shape.stages.filter((s) => s.phase === p).map((s) => s.name);
+  const position = inPhase(phase as Phase).indexOf(stage);
+  const next = shape.stages[shape.stages.findIndex((s) => s.name === stage) + 1];
+  const role = roleOfWorkKind(String(item.kind), shape);
+  const holdsChildren = role === "deliverable" || role === "container";
+  const mentions = (...words: string[]) => recentActivity.some((a) => words.some((w) => a.includes(w)));
 
-  switch (item.stage) {
-    // ─────────────────────────────────────────────────────────────────────────
-    // IDEA → PLAN: scope is defined
-    // ─────────────────────────────────────────────────────────────────────────
-    case "idea": {
-      const hasScope = bodyLength > 200;
-      const hasDirection = !hasOpenQuestions || recentActivity.some(a => 
-        a.includes("defined") || a.includes("scope") || a.includes("requirements")
-      );
-      
-      if (hasScope && hasDirection) {
-        return {
-          from: "idea",
-          to: "plan",
-          confidence: hasSuccessCriteria ? "high" : "medium",
-          reason: "Scope appears defined with clear direction",
-          prompt: `📋 Scope looks defined for "${item.title}". Ready to move to planning?`,
-        };
-      }
-      break;
+  // A phase's first stage is where its work starts; its later stages are where it finishes.
+  if (phase === "open" && position === 0 && next?.phase === "open") {
+    // Scope is defined: first open stage → the next open stage.
+    const hasScope = bodyLength > 200;
+    const hasDirection = !hasOpenQuestions || mentions("defined", "scope", "requirements");
+    if (hasScope && hasDirection) {
+      return {
+        from: stage,
+        to: next.name,
+        confidence: hasSuccessCriteria ? "high" : "medium",
+        reason: "Scope appears defined with clear direction",
+        prompt: `📋 Scope looks defined for "${item.title}". Ready to move to planning?`,
+      };
     }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // PLAN → FEASIBILITY or IN_BUILD: plan is complete
-    // ─────────────────────────────────────────────────────────────────────────
-    case "plan": {
-      const hasPlan = bodyLength > 500;
-      const hasChildren = childCount > 0;
-      const hasAllCriteria = hasSuccessCriteria;
-
-      if (hasPlan && hasChildren && hasAllCriteria) {
-        // Has children → likely a feature/initiative, may need feasibility
-        if (item.kind === "feature" || item.kind === "initiative") {
-          return {
-            from: "plan",
-            to: "feasibility",
-            confidence: "medium",
-            reason: "Plan complete with tasks defined",
-            prompt: `🔍 Plan for "${item.title}" looks complete. Validate feasibility before building?`,
-          };
-        }
-        // Task → straight to in_build
-        return {
-          from: "plan",
-          to: "in_build",
-          confidence: "high",
-          reason: "Plan complete, ready to implement",
-          prompt: `🚀 Plan for "${item.title}" is ready. Start building?`,
-        };
-      }
-
-      // Suggest creating children if in planning but no children yet
-      if (hasPlan && !hasChildren && (item.kind === "feature" || item.kind === "initiative")) {
-        return {
-          from: "plan",
-          to: "plan", // Stay in plan, but prompt for children
-          confidence: "medium",
-          reason: "Plan exists but no tasks defined",
-          prompt: `📝 "${item.title}" has a plan but no tasks. Want to break it down into tasks?`,
-        };
-      }
-      break;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // FEASIBILITY → APPROVED: validated
-    // ─────────────────────────────────────────────────────────────────────────
-    case "feasibility": {
-      const hasFindings = recentActivity.some(a => 
-        a.includes("validated") || a.includes("feasible") || a.includes("approved") || a.includes("go")
-      );
-      
-      if (hasFindings) {
-        return {
-          from: "feasibility",
-          to: "approved",
-          confidence: "medium",
-          reason: "Feasibility validated",
-          prompt: `✅ "${item.title}" looks validated. Approve for implementation?`,
-        };
-      }
-      break;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // APPROVED → IN_BUILD: start work
-    // ─────────────────────────────────────────────────────────────────────────
-    case "approved": {
-      // This is typically manual - wolf decides when to start
-      // But if they're actively working, prompt
-      const isWorking = recentActivity.some(a => 
-        a.includes("implement") || a.includes("building") || a.includes("working on")
-      );
-      
-      if (isWorking) {
-        return {
-          from: "approved",
-          to: "in_build",
-          confidence: "high",
-          reason: "Active implementation detected",
-          prompt: `🔨 Looks like you're building "${item.title}". Move to in_build?`,
-        };
-      }
-      break;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // IN_BUILD → SHIPPED: work complete
-    // ─────────────────────────────────────────────────────────────────────────
-    case "in_build": {
-      // Tasks are shipped through task_done, which asks first (see
-      // work/ship-policy.ts) — no keyword guessing here.
-
-      // Features/initiatives are never bound; finishing them is `g` in /task.
-      break;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // SHIPPED → LIVE: explicit only (task_stage live, or /task). Keyword
-    // guessing matched words like "live" in ordinary notes, including the
-    // "Stage: shipped → live" note this prompt itself wrote, and looped.
-    // ─────────────────────────────────────────────────────────────────────────
-    case "shipped":
-      break;
+    return null;
   }
 
+  if (phase === "open") {
+    // Plan complete: → first ready stage for something that holds children, else straight to the active stage.
+    const hasPlan = bodyLength > 500;
+    const hasChildren = childCount > 0;
+    if (hasPlan && hasChildren && hasSuccessCriteria) {
+      if (holdsChildren) {
+        return {
+          from: stage,
+          to: stageNameOfPhase("ready", String(item.kind), shape),
+          confidence: "medium",
+          reason: "Plan complete with tasks defined",
+          prompt: `🔍 Plan for "${item.title}" looks complete. Validate feasibility before building?`,
+        };
+      }
+      return {
+        from: stage,
+        to: stageNameOfPhase("active", String(item.kind), shape),
+        confidence: "high",
+        reason: "Plan complete, ready to implement",
+        prompt: `🚀 Plan for "${item.title}" is ready. Start building?`,
+      };
+    }
+    // Suggest creating children if in planning but no children yet
+    if (hasPlan && !hasChildren && holdsChildren) {
+      return {
+        from: stage,
+        to: stage, // Stay put, but prompt for children
+        confidence: "medium",
+        reason: "Plan exists but no tasks defined",
+        prompt: `📝 "${item.title}" has a plan but no tasks. Want to break it down into tasks?`,
+      };
+    }
+    return null;
+  }
+
+  if (phase === "ready" && position === 0 && next?.phase === "ready") {
+    // Validated: first ready stage → the next ready stage.
+    if (mentions("validated", "feasible", "approved", "go")) {
+      return {
+        from: stage,
+        to: next.name,
+        confidence: "medium",
+        reason: "Feasibility validated",
+        prompt: `✅ "${item.title}" looks validated. Approve for implementation?`,
+      };
+    }
+    return null;
+  }
+
+  if (phase === "ready") {
+    // Starting is typically manual; if they're actively working, prompt.
+    if (mentions("implement", "building", "working on")) {
+      const to = stageNameOfPhase("active", String(item.kind), shape);
+      return {
+        from: stage,
+        to,
+        confidence: "high",
+        reason: "Active implementation detected",
+        prompt: `🔨 Looks like you're building "${item.title}". Move to ${to}?`,
+      };
+    }
+    return null;
+  }
+
+  // Active: tasks are shipped through task_done, which asks first (see work/ship-policy.ts),
+  // and containers and deliverables are finished with `g` in /task. Done: moving on is explicit only
+  // (keyword guessing matched ordinary notes and looped).
   return null;
 }
 

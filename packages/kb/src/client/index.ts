@@ -65,6 +65,8 @@ export {
   kindsOfRole,
   kindOfRole,
   activeStageName,
+  phaseOfWorkStage,
+  stageNameOfPhase,
   doneStageName,
   followsIntoActiveStage,
   isReadyToGraduate,
@@ -80,4 +82,5 @@ export {
   WorkId as WorkIdSchema,
   WolfId as WolfIdSchema,
 } from "../schema/work.js";
+export type { Phase, WorkspaceShape } from "@wolfpack/work";
 export { kbSearch, mirrorSearch, type KbHubTarget, type KbSearchRequest } from "./search.js";

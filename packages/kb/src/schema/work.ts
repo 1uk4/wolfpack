@@ -30,6 +30,7 @@ import {
   isBindableKind,
   roleOfKind,
   followsIntoActive,
+  phaseOfStage,
   readyToGraduate as rulesReadyToGraduate,
   startPlan as rulesStartPlan,
   type StartPlan,
@@ -39,6 +40,7 @@ import {
   dependencyError as rulesDependencyError,
   type RuleItem,
   type StagePhases,
+  type Phase,
   type TransitionContext,
   type WorkspaceShape,
 } from "@wolfpack/work";
@@ -167,7 +169,7 @@ export const WorkEvent = z.discriminatedUnion("type", [
     area: Slug.nullable().default(null),
     partOf: WorkId.nullable().default(null),
     successCriteria: z.string().nullable().default(null),
-    stage: z.union([Stage, LEGACY_ARCHIVED]).default("plan"),
+    stage: z.union([Stage, LEGACY_ARCHIVED]).default(stageNameOfPhase("open", undefined, DEFAULT_WORKSPACE_SHAPE, "last") as Stage),
     container: z.boolean().default(false),
   }),
   /** The item graduated into the KB (publishes; links nothing). */
@@ -249,7 +251,7 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
           area: e.area ?? null,
           title: e.title,
           summary: null,
-          stage: e.stage === "archived" ? "shipped" : (e.stage ?? "plan"),
+          stage: e.stage === "archived" ? doneStageName() : (e.stage ?? stageNameOfPhase("open", e.kind, KB_WORKSPACE, "last")),
           ...(e.stage === "archived" ? { archived: true } : {}),
           assignee: e.assignee,
           successCriteria: e.successCriteria ?? null,
@@ -261,7 +263,7 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
           log: [],
           created: dateOf(e.at),
           updated: dateOf(e.at),
-          ...(e.stage === "shipped" ? { shipped: dateOf(e.at) } : {}),
+          ...(e.stage === doneStageName() ? { shipped: dateOf(e.at) } : {}),
         })
       );
       continue;
@@ -281,7 +283,7 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
           break;
         }
         next.stage = e.to;
-        if (e.to === "shipped") next.shipped = dateOf(e.at);
+        if (e.to === doneStageName()) next.shipped = dateOf(e.at);
         break;
       case "work.assigned":
         next.assignee = e.assignee;
@@ -472,6 +474,21 @@ export function activeStageName(shape: WorkspaceShape = KB_WORKSPACE): string {
 export function doneStageName(shape: WorkspaceShape = KB_WORKSPACE): string {
   const s = shape.stages.find((x) => x.phase === "done");
   if (!s) throw new Error("the workspace has no done stage");
+  return s.name;
+}
+
+/** The phase of a stage in the workspace (undefined for an unknown stage). */
+export const phaseOfWorkStage = (stage: string, shape: WorkspaceShape = KB_WORKSPACE): Phase | undefined => phaseOfStage(shape, stage);
+
+/** The stage a kind enters first for a phase: the first stage of that phase the kind allows (its own subset when it has one). Throws when none. */
+export function stageNameOfPhase(phase: Phase, kind: string | undefined, shape: WorkspaceShape = KB_WORKSPACE, which: "first" | "last" = "first"): string {
+  const allowed = kind ? shape.kinds.find((k) => k.name === kind)?.stages : undefined;
+  const pick = (xs: readonly { name: string; phase: Phase }[]) => {
+    const inPhase = xs.filter((x) => x.phase === phase);
+    return which === "first" ? inPhase[0] : inPhase[inPhase.length - 1];
+  };
+  const s = pick(shape.stages.filter((x) => !allowed || allowed.includes(x.name))) ?? pick(shape.stages);
+  if (!s) throw new Error(`the workspace has no ${phase} stage`);
   return s.name;
 }
 

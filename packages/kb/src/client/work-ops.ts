@@ -25,6 +25,8 @@ import {
   INBOX_TITLE,
   kindOfRole,
   activeStageName,
+  doneStageName,
+  stageNameOfPhase,
   roleOfWorkKind,
   WORK_LINK_RELS,
 } from "../schema/work.js";
@@ -149,7 +151,7 @@ export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkRe
     area: slugifyArea(input.area),
     partOf: partOf as WorkId | null,
     successCriteria: input.successCriteria ?? null,
-    stage: (input.stage ?? "plan") as WorkItem["stage"],
+    stage: (input.stage ?? stageNameOfPhase("open", input.kind, KB_WORKSPACE, "last")) as WorkItem["stage"],
     container: input.container ?? false,
   };
 
@@ -290,7 +292,7 @@ export function migrateArchivedStages(roots: KbRoots, opts: { dryRun?: boolean }
       out.push(JSON.stringify({ ...rest, type: "work.archived" }));
     } else if (ev && ev.type === "work.created" && ev.stage === "archived") {
       migrated.add(String(ev.id));
-      out.push(JSON.stringify({ ...ev, stage: "shipped" }));
+      out.push(JSON.stringify({ ...ev, stage: doneStageName() }));
       const { type: _t, kind: _k, domain: _d, title: _ti, assignee: _a, area: _ar, partOf: _p, successCriteria: _s, stage: _st, container: _c, ...attr } = ev;
       out.push(JSON.stringify({ ...attr, type: "work.archived" }));
     } else out.push(line);
@@ -319,7 +321,7 @@ function priorStageOf(roots: KbRoots, id: string): string | undefined {
   let current: string | undefined;
   for (const e of readWorkLedger(roots)) {
     if (e.id !== id) continue;
-    if (e.type === "work.created") current = String(e.stage ?? "plan");
+    if (e.type === "work.created") current = String(e.stage ?? stageNameOfPhase("open", String(e.kind), KB_WORKSPACE, "last"));
     else if (e.type === "work.staged" && String(e.to) !== current) {
       prior = current;
       current = String(e.to);

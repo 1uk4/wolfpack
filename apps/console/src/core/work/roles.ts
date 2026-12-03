@@ -18,6 +18,9 @@ export const kindOfRole = (role: Role): string => SHAPE.kinds.find((k) => k.role
 /** The stage's phase in the default shape. */
 export const phaseOf = (stage: string): Phase | undefined => phaseOfStage(SHAPE, stage);
 
+/** The stage an item without a stage reads as: the last stage of the open phase (planned, scoped, not started). */
+export const plannedStage = (): string => [...SHAPE.stages].reverse().find((s) => s.phase === "open")?.name ?? "";
+
 /** Work is under way (active phase). */
 export const isActiveStage = (stage: string): boolean => phaseOf(stage) === "active";
 

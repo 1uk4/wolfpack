@@ -12,7 +12,7 @@
  * Only a bounded slice of the feature goes to the model: Outcomes one-liners, Record headings, last 6 bullets.
  * Never throws: a failure is `{ok:false, reason}`.
  */
-import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
+import { isCompleteStage, kindOfRole, roleOfWorkKind } from "@wolfpack/kb/client";
 import { z } from "zod";
 import { WORK_DISTILL_SYSTEM, buildWorkDistillPrompt, parseWorkDistillOutput, type Engine } from "@wolfpack/engine";
 import { extractRecord, RECORD_HEADING, type WorkRecordStore, type RecordAppendLine, type RecordLineKind } from "../work-record.js";
@@ -126,10 +126,10 @@ export async function sweepPendingDistills(opts: {
   const out = { distilled: [] as string[], failed: [] as string[] };
   try {
     const limit = opts.limit ?? 3;
-    const featureIds = opts.featureId ? [opts.featureId] : (await opts.client.query({ kind: "feature" })).map((f) => f.id);
+    const featureIds = opts.featureId ? [opts.featureId] : (await opts.client.query({ kind: kindOfRole("deliverable") })).map((f) => f.id);
     const candidates: Array<{ id: string; updated: string }> = [];
     for (const fid of featureIds) {
-      const kids = (await opts.client.query({ partOf: fid })).filter((k) => (k.kind ?? "task") === "task" && isCompleteStage(k.stage ?? ""));
+      const kids = (await opts.client.query({ partOf: fid })).filter((k) => roleOfWorkKind(k.kind ?? kindOfRole("unit")) === "unit" && isCompleteStage(k.stage ?? ""));
       if (!kids.length) continue;
       const rec = extractRecord((await opts.store.get(fid))?.body ?? "") ?? "";
       for (const k of kids) {

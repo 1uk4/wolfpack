@@ -8,6 +8,7 @@
 
 // Must stay the first import: copies the pre-rename localStorage keys before any read.
 import type { ConsolidateResponse, MemoryEventFrame, MemoryNodeObservations, MemoryPoolStatus, MemoryStatus, MemoryTree, WorkRecordResponse } from "./kb.ts";
+import { isDeliverableKind } from "../work/roles.ts";
 import { providersByCapability } from "@wolfpack/protocol/providers";
 import { cellOf, type KeyMachine } from "../pack/keys-model.ts";
 
@@ -118,7 +119,7 @@ export const serializeView = (view: PanelView): string => view;
  * A graduated item or one held by another conversation is only known to the bind route; its refusal is shown.
  */
 export function bindOffered(item: Pick<WorkRecordResponse, "id" | "kind" | "archived" | "container"> | null, boundId: string | null, hasSlug: boolean): boolean {
-	return hasSlug && !!item && item.id !== boundId && item.kind !== "feature" && !item.archived && !item.container;
+	return hasSlug && !!item && item.id !== boundId && !isDeliverableKind(item.kind) && !item.archived && !item.container;
 }
 
 // ─── Banner (memory off / inert) ─────────────────────────────────────────────

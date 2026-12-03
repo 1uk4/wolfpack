@@ -18,6 +18,7 @@ import {
   type WorkId,
   WorkEvent,
   parseWorkEvent,
+  doneStageName,
   foldWork,
 } from "../schema/work.js";
 
@@ -52,7 +53,7 @@ function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem |
     title: String(fields.title ?? ""),
     summary: (fields.summary as string) ?? null,
     // A file written before F6-11 may carry the legacy `archived` stage: read it as the flag at `shipped` (the fallback).
-    stage: (fields.stage === "archived" ? "shipped" : fields.stage) as WorkItem["stage"],
+    stage: (fields.stage === "archived" ? doneStageName() : fields.stage) as WorkItem["stage"],
     assignee: fields.assignee as WorkItem["assignee"],
     successCriteria: (fields.successCriteria as string) ?? null,
     partOf: (fields.partOf as WorkItem["partOf"]) ?? null,

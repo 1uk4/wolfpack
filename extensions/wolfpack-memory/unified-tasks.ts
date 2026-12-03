@@ -30,6 +30,7 @@ import {
   STAGE_ORDER,
   isComplete,
   roleOfWorkKind,
+  doneStageName,
   isDoneStage,
   STAGE_PHASES,
 } from "@wolfpack/kb/client";
@@ -867,7 +868,7 @@ export default function createTasksExtension(
     try { await drain([id]); } catch (err) { console.warn("[tasks] work log flush failed:", err instanceof Error ? err.message : String(err)); }
   }
   async function distillTask(id: string, kind: unknown): Promise<void> {
-    if (!appendMode || kind !== "task") return;
+    if (!appendMode || !isUnit(kind)) return;
     const store = workStoreNow();
     if (!store) return;
     try {
@@ -1628,7 +1629,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               const { requestId, existing } = await fileRequest(target, { kind: "archive" });
               return text(queuedText(requestId, existing, target, "archive"));
             }
-            const moved = args.to === "shipped" ? await ship(target) : await stageItem(target, args.to);
+            const moved = args.to === doneStageName() ? await ship(target) : await stageItem(target, args.to);
             if (isActive(moved.stage)) await syncFeatureStage(client, moved).catch(() => {});
             let reply = `${target} → ${args.to}`;
             if (isActive(moved.stage) && !binding && !isSubagent() && !(await resolveBindingRoot(ctx)).readOnly && isUnit(moved.kind)) {

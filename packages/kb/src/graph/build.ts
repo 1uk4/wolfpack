@@ -10,6 +10,7 @@ import type { KbRoots } from "../shared/paths.js";
 import { readDigestSections, readMarkdownDir, str, strList, type DigestSection } from "./read.js";
 import { listDomainDirNames } from "../store/index.js";
 import { KB_NODE_DEPTH, type KbGraph, type KbGraphDomain, type KbGraphEdge, type KbGraphLayers, type KbGraphNode } from "./types.js";
+import { kindOfRole, stageNameOfPhase } from "../schema/work.js";
 
 /** A den topic as the builder needs it (the caller reads the den; kb does not depend on the memory package). */
 export interface KbDenTopic {
@@ -207,8 +208,8 @@ export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphO
         kind: "work",
         label: cap(w.title || w.id, 60),
         domain,
-        workKind: w.kind || "task",
-        stage: w.stage || "plan",
+        workKind: w.kind || kindOfRole("unit"),
+        stage: w.stage || stageNameOfPhase("open", w.kind, undefined, "last"),
         ...(w.archived === true ? { archived: true } : {}),
         ...(w.assignee ? { assignee: w.assignee } : {}),
         ...(w.updated ? { updated: w.updated } : {}),

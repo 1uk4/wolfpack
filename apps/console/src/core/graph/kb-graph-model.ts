@@ -16,7 +16,7 @@
  *   - parseFocusParam: the `/?focus=<nodeId>` URL contract.
  */
 
-import { isDeliverableKind } from "../work/roles.ts";
+import { isActiveStage, isDeliverableKind, plannedStage } from "../work/roles.ts";
 import { entryHref, workHref } from "../kb/kb.ts";
 import type { KbGraph, KbGraphNode, KbNodeKind } from "../kb/kb.ts";
 import { subtreeLinkLength } from "./layout.ts";
@@ -167,7 +167,7 @@ const READY_RING_WEIGHT = 0.55;
 
 /** Display text for a stage: a shipped feature reads "ready to graduate". */
 export function stageLabel(stage: string, workKind?: string): string {
-	if (stage === "shipped" && workKind !== undefined && isDeliverableKind(workKind)) return "shipped · ready to graduate";
+	if (isDoneStage(stage) && workKind !== undefined && isDeliverableKind(workKind)) return `${stage.replace(/_/g, " ")} · ready to graduate`;
 	return stage.replace(/_/g, " ");
 }
 
@@ -177,7 +177,7 @@ export function stageLabel(stage: string, workKind?: string): string {
 export function blockedWorkIds(graph: Pick<KbGraph, "nodes" | "edges">): Set<string> {
 	const stageOf = new Map<string, string>();
 	const archived = new Set<string>();
-	for (const n of graph.nodes) if (n.kind === "work") { stageOf.set(n.id, n.stage ?? "plan"); if (n.archived) archived.add(n.id); }
+	for (const n of graph.nodes) if (n.kind === "work") { stageOf.set(n.id, n.stage ?? plannedStage()); if (n.archived) archived.add(n.id); }
 	const out = new Set<string>();
 	for (const e of graph.edges) {
 		if (e.kind !== "dependsOn") continue;
@@ -202,9 +202,9 @@ export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind" 
 			const stage = node.stage ?? "";
 			const base = { radius: 1.15, labelGate: 1, blocked };
 			// A shipped feature is ready to graduate: a bright, larger, heavy ring (not the dim disc of a shipped task).
-			if (stage === "shipped" && node.workKind !== undefined && isDeliverableKind(node.workKind)) return { ...base, radius: 1.4, shape: "ring", ring: READY_RING_WEIGHT, dim: false };
+			if (isDoneStage(stage) && node.workKind !== undefined && isDeliverableKind(node.workKind)) return { ...base, radius: 1.4, shape: "ring", ring: READY_RING_WEIGHT, dim: false };
 			if (isDoneStage(stage)) return { ...base, shape: "disc", ring: 0, dim: true };
-			if (stage === "in_build") return { ...base, shape: "disc", ring: 0, dim: false };
+			if (isActiveStage(stage)) return { ...base, shape: "disc", ring: 0, dim: false };
 			return { ...base, shape: "ring", ring: WORK_RING_WEIGHT[stage] ?? DEFAULT_RING_WEIGHT, dim: node.archived === true };
 		}
 		case "den-topic":

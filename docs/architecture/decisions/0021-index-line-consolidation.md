@@ -27,7 +27,9 @@ tests (pi parity); it now uses the shared renderer with every topic in full.
   writes none of its actions and keeps the whole batch in the pool, so nothing is folded into topics twice. The scope's marker entry
   records a consecutive-blind-drop count and the topic ids the model aimed at. The next run for that scope sends those topics in full, so
   the model can merge into them legitimately. If the retry is blind again (count reaches 2), the non-blind actions are applied, the batch
-  is archived as usual, the dropped ids are logged, and the count resets. Any successful run rewrites the marker entry, which also resets
+  is archived as usual, the dropped ids are logged, and the count resets. Nothing is lost: each blind write's content is saved as a new
+  topic (`<target>-unmerged`, numbered if taken) whose summary and body say it was meant for the target topic, and the count of kept
+  writes is logged. The aimed topic's body stays as it was; a later run sees both topics and can merge them. Any successful run rewrites the marker entry, which also resets
   it. The legacy path keeps observations through its `[oN]` sources.
 - **Index line:** `- <id> — <title>: <summary>`, sorted by id. A topic without a summary uses its first non-empty body line cut to 160
   characters, else `(no summary)`. The index block opens with a header saying these topics exist, are unchanged, have their bodies omitted,

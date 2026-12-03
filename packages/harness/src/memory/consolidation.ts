@@ -758,7 +758,7 @@ async function callWithMergeSafety(
   engine: Engine,
   build: (forceFull?: ReadonlySet<string>) => BuiltConsolidationPrompt,
   onProgress?: (msg: string) => void,
-): Promise<ConsolidationResultOut & { blindDropped: string[] }> {
+): Promise<ConsolidationResultOut & { blindDropped: string[]; blindActions: ConsolidationResultOut["actions"] }> {
   let built = build();
   let result = await callOnce(engine, built);
   const aimed = (r: ConsolidationResultOut, index: readonly string[]): string[] => {
@@ -766,14 +766,15 @@ async function callWithMergeSafety(
     return [...new Set(ids.filter((id): id is string => !!id && index.includes(id)))];
   };
   const targets = aimed(result, built.index);
-  if (targets.length === 0) return { ...result, blindDropped: [] };
+  if (targets.length === 0) return { ...result, blindDropped: [], blindActions: [] };
   onProgress?.(`Re-sending ${targets.length} index-only topic(s) in full: ${targets.join(", ")}`);
   built = build(new Set(targets));
   result = await callOnce(engine, built);
   const blind = aimed(result, built.index);
-  if (blind.length === 0) return { ...result, blindDropped: [] };
+  if (blind.length === 0) return { ...result, blindDropped: [], blindActions: [] };
   onProgress?.(`  dropped writes to topics the model never saw in full: ${blind.join(", ")}`);
-  return { ...result, blindDropped: blind, actions: result.actions.filter((a) => a.action === "skip" || ![a.result?.id, a.mergeTargetId ?? undefined].some((id) => !!id && blind.includes(id))) };
+  const isBlind = (a: ConsolidationResultOut["actions"][number]) => a.action !== "skip" && [a.result?.id, a.mergeTargetId ?? undefined].some((id) => !!id && blind.includes(id));
+  return { ...result, blindDropped: blind, blindActions: result.actions.filter(isBlind), actions: result.actions.filter((a) => !isBlind(a)) };
 }
 
 /** Consecutive blind drops after which the non-blind writes are applied and the batch is archived. */
@@ -811,6 +812,21 @@ async function consolidateToSessionTopics(
       return { created: 0, merged: 0, skipped: 0, blindDropped: result.blindDropped.length };
     }
     onProgress?.(`  blind drop again (${result.blindDropped.join(", ")}): applying the other writes and draining the batch`);
+    // Lossless: a blind write's content never replaces a body the model did not see, but it is not thrown away either.
+    // It lands in a new topic that names its intended target; a later run can merge the two.
+    const taken = new Set(existing.map((t) => t.id));
+    let saved = 0;
+    for (const a of result.blindActions) {
+      if (!a.result) continue;
+      const target = [a.result.id, a.mergeTargetId ?? undefined].find((id) => !!id && result.blindDropped.includes(id)) ?? a.result.id;
+      let id = `${target}-unmerged`;
+      for (let n = 2; taken.has(id); n++) id = `${target}-unmerged-${n}`;
+      if (!isSafeSegment(id)) continue;
+      taken.add(id);
+      result.actions.push({ ...a, action: "create", mergeTargetId: null, result: { ...a.result, id, summary: `Meant to be merged into topic ${target}: ${a.result.summary}`, body: `Meant to be merged into topic ${target} (dropped as a blind write; merge it in a later run).\n\n${a.result.body}` } });
+      saved++;
+    }
+    onProgress?.(`  kept ${saved} blind write(s) as new topics`);
   }
 
   const now = new Date().toISOString().replace("T", " ").slice(0, 16);

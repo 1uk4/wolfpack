@@ -152,6 +152,11 @@ describe("consolidation sends changed topics in full and the rest as index lines
       expect(bodyOf("gamma")).toBe("gamma body");
       expect(bodyOf("delta")).toBe("delta body");
       expect((await readPool(den)).length).toBe(0);
+      // lossless: the blind write's content lands in a new topic that names its intended target
+      const kept = readTopics(topicsRoot).filter((t) => t.body.includes("blind delta"));
+      expect(kept).toHaveLength(1);
+      expect(kept[0]!.id).not.toBe("delta");
+      expect(kept[0]!.summary).toContain("delta");
     });
 
     it("a clean run resets the count, so the next blind drop is a first one again", async () => {

@@ -71,7 +71,9 @@ Built in F9b (`work-wolfpack-vi9JhSr`). The design is [08. Memory §2 and §7](.
 
 ## Graduation tidy
 
-Design only; nothing here is built yet. The design is [08. Memory §11 and §12](../design/restructure/08-memory.md) (Record tidy at graduation; graduation flow and offline behaviour), and the checks against code are in [verify/08.md](../design/restructure/verify/08.md). Feature F9d (`work-wolfpack-HB90nJp`) fills this section in as its tasks land.
+As built (F9d, decision 0085): the hub's graduation preview job runs drain, tidy, distill in that order. The tidy is `tidyRecord` (a pure function in `packages/memory/src/work/record-tidy.ts`): it removes duplicate Record lines for any item kind, keeps every observation id and `distilled:` marker, and keeps the original on a lost id, a not-shorter answer, a failed call or an over-long result. It runs under the curator lane with the same cost cap as the distill (one `maxCostUsd` for both). The tidied Record is held with the stored preview and is shown as `record {before, after, status, reason?}` next to `cost {tidyUsd, totalUsd, capUsd}`; both fields are optional on the wire. Nothing is written until the owner confirms or approves: then `replaceRecordIfUnchanged` (`packages/hubd/src/work-writes.ts`) re-reads the Record and replaces it only when its hash still matches the one taken at preview; otherwise the original stays and the audit line says so. It is the only code that rewrites a Record. Machine discovery, offline deferral and the knowledge-off refusal are later tasks of F9d.
+
+The design is [08. Memory §11 and §12](../design/restructure/08-memory.md) (Record tidy at graduation; graduation flow and offline behaviour), and the checks against code are in [verify/08.md](../design/restructure/verify/08.md). Feature F9d (`work-wolfpack-HB90nJp`) fills this section in as its tasks land.
 
 ## Waiting on other features
 

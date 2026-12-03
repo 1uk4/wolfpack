@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import type { Engine } from "@wolfpack/engine";
 import { createWork } from "@wolfpack/kb/client";
+import { applyOps } from "./work-writes.js";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "./server.js";
 import { contributionsDir, hubRoots } from "./layout.js";
@@ -47,10 +48,16 @@ const answerFor = (prompt: string) => {
 /** A fake engine: counts calls in flight, can hold a call open, and reports a cost per call. */
 function fakeEngine(o: { costUsd?: number } = {}) {
   const records: { costUsd?: number }[] = [];
-  const state = { inFlight: 0, maxInFlight: 0, calls: 0, hold: undefined as Promise<void> | undefined, entered: undefined as (() => void) | undefined };
+  const state = { steps: [] as string[], prompts: [] as string[], tidyReply: undefined as unknown, inFlight: 0, maxInFlight: 0, calls: 0, hold: undefined as Promise<void> | undefined, entered: undefined as (() => void) | undefined };
   const engine = {
     usage: { getRecords: () => records, summarize: () => ({}) },
-    async call(_step: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) {
+    async call(step: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) {
+      state.steps.push(step);
+      state.prompts.push(opts.prompt);
+      if (step === "workTidy") {
+        records.push({ costUsd: o.costUsd ?? 0.01 });
+        return schema.parse(state.tidyReply ?? { lines: [] });
+      }
       state.calls++;
       state.inFlight++;
       state.maxInFlight = Math.max(state.maxInFlight, state.inFlight);
@@ -373,5 +380,65 @@ describe("graduation job on the hub", () => {
     ac.abort();
     await pump;
     expect(existsSync(s.dir)).toBe(true);
+  });
+});
+
+describe("graduation tidy preview", () => {
+  const LONG_A = "Added the cache layer to the read path with a long explanation of why";
+  const LONG_B = "Added the cache layer to the read path, with a long explanation of why again";
+  const at = "2026-12-03T09:00:00.000Z";
+  const line = (text: string, ids: string[]) => ({ at, src: "alpha", kind: "change", text, ids });
+  type S = Awaited<ReturnType<typeof setup>>;
+  const withRecord = (s: S, id: string) => applyOps(s.roots, id, [{ op: "recordAppend", lines: [line(LONG_A, ["o1"]), line(LONG_B, ["o2"])] }]);
+  const merged = { lines: [{ group: "Changes", text: "Added the cache layer to the read path", from: ["l1", "l2"] }] };
+  const recordOf = async (s: S, id: string) => ((await (await fetch(`${s.hub.url}/v1/work/${id}/record`, { headers: s.cast.operator })).json()) as { record: string }).record;
+
+  it("tidies before it distills, shows the Record before and after with the cost, and writes nothing until the owner confirms", async () => {
+    const s = await setup();
+    const id = s.item();
+    withRecord(s, id);
+    const original = await recordOf(s, id);
+    s.fake.state.tidyReply = merged;
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    expect(s.fake.state.steps[0]).toBe("workTidy");
+    expect(s.fake.state.steps.length).toBe(2);
+    expect(s.fake.state.prompts[1]).toContain("Added the cache layer to the read path <!-- src:o1,o2,final-pass:");
+    expect(done.preview.record).toMatchObject({ status: "tidied" });
+    expect(done.preview.record.before).toContain(LONG_B);
+    expect(done.preview.record.after).not.toContain(LONG_B);
+    expect(done.preview.cost).toMatchObject({ totalUsd: 0.02, capUsd: expect.any(Number) });
+    expect(await recordOf(s, id)).toBe(original);
+    await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    const after = await recordOf(s, id);
+    expect(after).toContain("o1,o2");
+    expect(after).not.toContain(LONG_B);
+  });
+
+  it("keeps lines appended after the preview: the confirm still graduates but the tidied Record is not applied", async () => {
+    const s = await setup();
+    const id = s.item();
+    withRecord(s, id);
+    s.fake.state.tidyReply = merged;
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    applyOps(s.roots, id, [{ op: "recordAppend", lines: [line("A late finding nobody had seen", ["o9"])] }]);
+    const res = await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    expect(await res.json()).toMatchObject({ state: "graduated" });
+    const after = await recordOf(s, id);
+    expect(after).toContain("A late finding nobody had seen");
+    expect(after).toContain(LONG_B);
+  });
+
+  it("keeps the original Record when the answer loses an observation id", async () => {
+    const s = await setup();
+    const id = s.item();
+    withRecord(s, id);
+    s.fake.state.tidyReply = { lines: [{ group: "Changes", text: "Added the cache layer", from: ["l1"] }] };
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    expect(done.preview.record).toMatchObject({ status: "unchanged", reason: "lost-id" });
+    await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    expect(await recordOf(s, id)).toContain(LONG_B);
   });
 });

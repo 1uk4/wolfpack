@@ -20,7 +20,7 @@ import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
 import { capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
 import { ContributionError, storeContribution } from "./contributions.js";
 import { HubError } from "./errors.js";
-import { applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
+import { applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, replaceRecordIfUnchanged, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
 import { legacyScopeOf, type WorkIdempotency } from "./work-idempotency.js";
 import { workEtag } from "./work-reads.js";
 
@@ -40,6 +40,9 @@ export interface ApprovalDeps {
   /** A graduation set was delivered to the curator inbox (the live map flies it from the feature to Home). Best effort. */
   onGraduated?: (g: { workId: string; domain: string; wolf: string; denTopicIds: string[] }) => void;
 }
+
+/** The tidied Record a graduation preview held back (F9d): replaced at approval only when the Record still hashes to `recordHash`. */
+export interface PendingTidy { recordHash: string; record: string }
 
 export interface Decider {
   /** The deciding actor (operator id) and the device (token id). */
@@ -89,6 +92,17 @@ export function createApprovalStore(d: ApprovalDeps) {
         if (id === workId) throw e;
         console.warn(`[work-approvals] ${tag}: could not archive ${id}: ${e instanceof Error ? e.message : String(e)}`);
       }
+    }
+  };
+
+  /** The guarded Record replace at the owner's approval: a note for the audit line; never throws and never blocks the graduation. */
+  const applyTidy = (workId: string, tidy: PendingTidy | undefined): string => {
+    if (!tidy) return "";
+    try {
+      const r = replaceRecordIfUnchanged(d.roots, workId, tidy.recordHash, tidy.record);
+      return r.applied ? "; Record tidied" : `; Record kept as it was (${r.reason === "changed" ? "it changed since the preview" : r.reason})`;
+    } catch {
+      return "; Record kept as it was (the tidy could not be written)";
     }
   };
 
@@ -214,7 +228,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       return req;
     },
     /** Inside the write queue. The owner already approved (card pick, Graduate button): the approval is recorded inline, no request exists. */
-    graduateDirect(workId: string, body: DirectGraduateBody, by: Decider, fallbackWolf: string): { done: DirectGraduateResponse; closed: ApprovalRequest[] } {
+    graduateDirect(workId: string, body: DirectGraduateBody, by: Decider, fallbackWolf: string, tidy?: PendingTidy): { done: DirectGraduateResponse; closed: ApprovalRequest[] } {
       const item = itemOf(workId);
       // Graduated AND archived is done. Graduated but not archived is a half-finished earlier try (the archive failed): resume it.
       const resume = !!item.graduated && !item.archived;
@@ -224,7 +238,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       const at = now().toISOString();
       const toArchive = archiveOrder(d.roots, workId);
       const sent = resume ? 0 : body.contributions.length;
-      const summary = body.summary ? `; summary: ${capSummary(body.summary)}` : "";
+      const summary = (body.summary ? `; summary: ${capSummary(body.summary)}` : "") + (resume ? "" : applyTidy(workId, tidy));
       // The audit line is written AFTER delivery succeeded (so a failed send leaves no "Approved" claim in the Record) and BEFORE the
       // archive (archiving closes the Record). A resumed try says so instead of repeating the send.
       const audit = (): void => {
@@ -257,10 +271,11 @@ export function createApprovalStore(d: ApprovalDeps) {
         throw new HubError("invalid_request", `${req.workId} is already graduated`);
       }
       const resume = req.kind === "graduate" && !!item.graduated && !item.archived;
+      const tidyNote = req.kind === "graduate" && !resume ? applyTidy(req.workId, (req.preview as { tidy?: PendingTidy } | null | undefined)?.tidy) : "";
       const contributions: GraduationContribution[] = req.kind === "graduate" ? (req.preview?.contributions ?? []) : [];
       // Graduating archives the item and every descendant not archived yet (the retired direct path did the same). Deepest first, so a parent never archives before its children.
       const toArchive = req.kind === "graduate" ? archiveOrder(d.roots, req.workId) : [];
-      const outcome = req.kind === "graduate" ? (resume ? `the set was already sent, archived ${toArchive.length}` : `sent: ${contributions.length} contributions, archived ${toArchive.length}`) : req.kind === "archive" ? "archived" : `assignee ${req.target}`;
+      const outcome = req.kind === "graduate" ? (resume ? `the set was already sent, archived ${toArchive.length}` : `sent: ${contributions.length} contributions, archived ${toArchive.length}${tidyNote}`) : req.kind === "archive" ? "archived" : `assignee ${req.target}`;
       const audit: ApprovalAuditLine = { requestId: rid, kind: req.kind, actor: by.actor, device: by.device, at, outcome };
       // (a) The audit line, BEFORE the action: archiving closes the Record.
       applyOps(d.roots, req.workId, [{

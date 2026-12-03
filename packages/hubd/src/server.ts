@@ -1909,7 +1909,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             return send(res, 202, await graduationJobs.start(params.id, body));
           }
           const token = m.name === "hubConfirmGraduation" ? parseBody(GraduationConfirmBodySchema, await readBody(req)).token : undefined;
-          const { jobId, preview } = await graduationJobs.take(params.id, token);
+          const { jobId, preview, tidy } = await graduationJobs.take(params.id, token);
           try {
           const domain = String(item.domain ?? "");
           const gates = (await readWorkspaceShape(opts.dataDir, domain).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
@@ -1918,13 +1918,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (direct) {
             const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
             const body = { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), via: "work" as const, wolf: String(item.assignee ?? "") || actor.id };
-            const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id));
+            const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id, tidy));
             for (const c of closed) { bus.emit({ type: "work-request-changed", requestId: c.id, itemId: c.workId, kind: c.kind, status: c.status }); bus.requestDecided(c, done.domain); }
             bus.emit({ type: "work-graduated", itemId: params.id, domain: done.domain, via: done.via });
             bus.workGraduated({ itemId: params.id, contributionIds: preview.contributions.map((c) => c.id) }, done.domain);
             result = { graduated: true, entries: preview.contributions.map((c) => c.id), archived: preview.archive.map((a) => a.id), lateFolded: 0, unbound: 0, closedThreads: [] };
           } else {
-            const made = await writeWork(actor, () => approvals.create(params.id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), previewId: jobId } as never } as never, { wolf: actor.id }));
+            const made = await writeWork(actor, () => approvals.create(params.id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), previewId: jobId, ...(tidy ? { tidy } : {}) } as never } as never, { wolf: actor.id }));
             bus.emit({ type: "work-request-changed", requestId: made.id, itemId: made.workId, kind: made.kind, status: "pending" });
             bus.requestFiled(made, itemDomain(made.workId));
             result = { graduated: false, requestId: made.id, status: "filed", entries: [], archived: [], lateFolded: 0, unbound: 0, closedThreads: [] };

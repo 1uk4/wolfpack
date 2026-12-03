@@ -1,5 +1,5 @@
 /** Owner approvals (work-approvals.ts): a worker token files a request; only a non-worker token decides it. */
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -72,6 +72,33 @@ describe("owner approvals", () => {
     }
     expect((await r.api(r.W, "GET", "/v1/work/requests")).status).toBe(403);
     expect((await r.item()).archived).toBeUndefined();
+  });
+
+  it("a wolf token can never approve or reject an assign, archive or graduate request: refused request_forbidden, still pending, nothing applied; the owner then decides", async () => {
+    const r = await rig();
+    const bodies = [{ kind: "reassign", target: "wb" }, { kind: "archive" }, { kind: "graduate", preview }];
+    for (const body of bodies) {
+      const q = ((await (await r.file(body)).json()) as Req).request;
+      for (const verb of ["approve", "reject"]) {
+        const x = await r.api(r.W, "POST", `/v1/work/requests/${q.id}/${verb}`);
+        expect(x.status, `${body.kind} ${verb}`).toBe(403);
+        expect(((await x.json()) as { code: string }).code).toBe("request_forbidden");
+      }
+      const pending = ((await (await r.api(OP_TOKEN, "GET", "/v1/work/requests")).json()) as { requests: { id: string; status: string }[] }).requests;
+      expect(pending).toEqual([expect.objectContaining({ id: q.id, status: "pending" })]);
+      expect((await r.item()).assignee).toBe("wa");
+      expect((await r.item()).archived).toBeUndefined();
+      expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${q.id}/reject`)).status).toBe(200);
+    }
+  });
+
+  it("approving an archive sets the archived flag and appends one work.archived ledger event", async () => {
+    const r = await rig();
+    const q = ((await (await r.file({ kind: "archive" })).json()) as Req).request;
+    expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${q.id}/approve`)).status).toBe(200);
+    expect((await r.item()).archived).toBe(true);
+    const events = readFileSync(join(r.dataDir, "ledger", "work-events.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { type: string; id: string });
+    expect(events.filter((e) => e.type === "work.archived" && e.id === r.id)).toHaveLength(1);
   });
 
   it("approving an archive writes the audit line to the Record before archiving, and marks the request approved", async () => {

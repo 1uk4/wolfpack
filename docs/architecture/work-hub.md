@@ -26,4 +26,6 @@ F7-1 this page. F7-2 one `/v1/work` with revision, ETag and an atomic batch. F7-
 
 **F7-5 (one Record with editable caps, and `/hold`).** The Record caps come from the workspace shape's `record` block (per-kind override, then workspace, then role default 240/20/6000, feature total 4000); a full Record is 409 `conflict` with `details.code: "log_full"`, and `LOG_FULL` is defined once. `recordAppend` and `note` share one Record path; a line is skipped only when all its ids are already in the Record, and each append bumps the revision. `PUT /v1/work/:id/hold` is the assignee-only start (ready to active stage, no assignee, no holder); `DELETE` is release (no write). A non-assignee wolf gets 403 `not_assignee` and an assign request is filed. `/claim` and `/unclaim` are gone. See decision 0068.
 
+**F7-6 (requests, approve, reject).** Approve and reject on `/v1/work/requests/:rid` are owner-only: a wolf (worker) token is refused `request_forbidden` for assign, archive and graduate requests and the request stays pending (`hubd.approvals.test.ts`). Archiving sets the `archived` flag and appends one `work.archived` ledger event. No code change was needed; the tests pin it.
+
 (Later tasks fill in below.)

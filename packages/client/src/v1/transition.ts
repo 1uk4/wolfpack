@@ -301,6 +301,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PATCH /v1/settings": unavailable("F12", "F5 built no settings write: pack-wide settings are pack.yaml (PATCH /v1/pack); hub settings stay read-only until the F12 settings view"),
   "GET /v1/prefs/:key": "direct",
   "PUT /v1/prefs/:key": "direct",
+  "POST /v1/stt/token": "direct",
   "GET /v1/updates": unavailable("F12", "no hub route reports update state; the route note says F12 picks the wire view"),
 };
 

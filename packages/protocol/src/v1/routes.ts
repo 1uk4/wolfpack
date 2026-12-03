@@ -280,6 +280,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PATCH", "/v1/settings", { body: HubSettingsSchema.partial(), response: HubSettingsSchema, extra: ["precondition_failed"] }),
   r("GET", "/v1/prefs/:key", { response: PrefResponseSchema }),
   r("PUT", "/v1/prefs/:key", { body: PrefBodySchema, response: PrefResponseSchema }),
+  r("POST", "/v1/stt/token", { response: obj({ token: Id }), minimal: true, extra: ["not_configured"], note: "Decision 0092: a short-lived speech-to-text token; 409 not_configured when the hub has no key." }),
 
   // Updates
   r("GET", "/v1/updates", { response: obj({ channel: Id, components: z.array(obj({ name: Id, current: Id, available: Id.nullable() })) }), minimal: true, note: "UpdateState lives in update-state.ts; F12 picks the wire view." }),

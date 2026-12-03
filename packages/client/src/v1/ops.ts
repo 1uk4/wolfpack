@@ -184,6 +184,9 @@ export const ops = {
     get: op<{ path: { key: string } }, I<typeof PrefResponseSchema>>("GET", "/v1/prefs/:key"),
     put: op<{ path: { key: string }; body: I<typeof PrefBodySchema> }, I<typeof PrefResponseSchema>>("PUT", "/v1/prefs/:key"),
   },
+  stt: {
+    token: op<void, { token: string }>("POST", "/v1/stt/token"),
+  },
   updates: {
     get: op<void, UpdatesView>("GET", "/v1/updates"),
   },

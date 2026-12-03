@@ -45,7 +45,7 @@ const EXPECTED = [
   "GET /v1/usage", "GET /v1/usage/stats", "POST /v1/usage", "GET /v1/events",
   "GET /v1/settings", "PATCH /v1/settings", "GET /v1/prefs/:key", "PUT /v1/prefs/:key", "GET /v1/updates",
   // Identity
-  "POST /v1/pair", "GET /v1/tokens", "DELETE /v1/tokens/:id", "POST /v1/tokens/pairing-codes",
+  "POST /v1/pair", "POST /v1/stt/token", "GET /v1/tokens", "DELETE /v1/tokens/:id", "POST /v1/tokens/pairing-codes",
 ];
 
 /** True when no unknown key can pass: every object reachable at the top (through unions and intersections) is strict. */

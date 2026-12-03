@@ -357,7 +357,7 @@ describe("scoped tokens", () => {
   // messages (request_forbidden, the owner-device wording, per-domain grants for the KB sync), so only the 403 is pinned for them.
   const CLASSIFIED = [
     "hubKbRemoveSection", "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList",
-    "hubMachineKeys", "hubSettings", "hubGetPref", "hubPutPref", "hubListDevices", "hubRevokeDevice", "hubMintPairingCode",
+    "hubMachineKeys", "hubSettings", "hubGetPref", "hubPutPref", "hubSttToken", "hubListDevices", "hubRevokeDevice", "hubMintPairingCode",
     "hubActivityPresence",
     "registryCreateHost", "registryUpdateHost", "registryDeleteHost", "registryCreateWolf", "registryUpdateWolf", "registryDeleteWolf", "registryRetireWolf",
     "registryCreateSubscription", "registryDeleteSubscription",

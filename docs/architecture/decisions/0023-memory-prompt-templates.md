@@ -28,7 +28,7 @@ overrides already exist for Markdown prompts (`<wolf-home>/agent/prompts/<id>.md
 ## Consequences
 
 - An edit takes effect at the wolf's next consolidation, no restart (the files are read per run).
-- The read-only catalog still lists `pipeline.consolidate*` entries; they are the default text of the editable twins.
+- The read-only catalog no longer lists `pipeline.consolidate*` (removed in F9a-7); the editable `memory.*` ids are the only entries.
 - A hand-edited file on disk skips the write-path check. It is used as is.
 - The v1 routes for reading, writing and resetting a single prompt (`PUT`/`DELETE /v1/wolves/:name/prompts/:id`) arrive with F5 (PR #101);
   this change adds no route and no SDK op. The wolfd handler already answers the legacy routes for these ids.

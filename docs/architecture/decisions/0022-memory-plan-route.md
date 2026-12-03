@@ -24,7 +24,7 @@ lines and the trigger state, before anything runs. It must call no model, change
   identical on every page. `trigger` is `{mode, state, poolTokens, threshold, nextTimerAt}`; `state` is `running` while the memory
   extension's serializer holds a consolidation (`MemoryActions.consolidating()`, a counter around the serialized call), so it also fits a
   future async consolidate job; `disabled` for the `manual` trigger or no running memory; `due` when the pool is at the threshold under a
-  threshold trigger; else `idle`. `nextTimerAt` is null: the timer lives inside the extension and is not exposed yet. `extract` is `null`,
+  threshold trigger; else `idle`. `nextTimerAt` is the extension's next interval tick (`MemoryActions.nextTimerAt()`), null when it runs no timer; an elapsed timer with a non-empty pool reads as `due`. `extract` is `null`,
   reserved for the extract pass (F13).
 - **Cost is input only.** `costOf(model, inTokens)` (`packages/harness/src/memory/plan-cost.ts`) prices the input tokens through the
   engine's `usage/pricing.ts` (the catalog the usage ledger uses) for the model the consolidate step resolves to in the wolf's model table.
@@ -42,5 +42,4 @@ lines and the trigger state, before anything runs. It must call no model, change
 
 - A plan costs one pool read and one topic-store read; it takes no lock. A run that starts between the plan and the call can differ by
   the observations that arrived.
-- The pending read-only `pipeline.consolidate*` catalog entries still duplicate the editable `memory.*` ones; the console flows pin
-  them, so removing them is a console change (not part of this task).
+- The read-only `pipeline.consolidate*` catalog entries duplicated the editable `memory.*` ones; F9a-7 removed them and moved the console flows to the `memory.*` ids.

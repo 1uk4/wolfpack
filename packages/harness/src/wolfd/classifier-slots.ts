@@ -43,6 +43,12 @@ export class ClassifierSlots {
     this.held.set(threadId, list.slice(-HELD_NOTES_MAX));
   }
 
+  /** Put notes that could not be filed back at the front, so the next settle files them (cap applies). */
+  restoreHeld(threadId: string, notes: HeldNote[]): void {
+    if (notes.length === 0) return;
+    this.held.set(threadId, [...notes, ...(this.held.get(threadId) ?? [])].slice(-HELD_NOTES_MAX));
+  }
+
   /** The held notes, oldest first (cleared). */
   takeHeld(threadId: string): HeldNote[] {
     const list = this.held.get(threadId) ?? [];

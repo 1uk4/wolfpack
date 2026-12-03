@@ -234,7 +234,18 @@ export class FocusClassifier {
 
   private async fileHeld(threadId: string, item: string | undefined): Promise<void> {
     const notes = this.slots.takeHeld(threadId);
-    if (!item) return;
-    for (const n of notes) await this.deps.fileNote(item, n.text);
+    if (!item) {
+      this.slots.restoreHeld(threadId, notes); // a workspace-only focus has nowhere to file: keep them held
+      return;
+    }
+    const failed: typeof notes = [];
+    for (const n of notes) {
+      try {
+        if (!(await this.deps.fileNote(item, n.text))) failed.push(n);
+      } catch {
+        failed.push(n);
+      }
+    }
+    this.slots.restoreHeld(threadId, failed);
   }
 }

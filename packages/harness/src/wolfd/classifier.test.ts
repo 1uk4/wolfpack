@@ -29,14 +29,19 @@ function setup(verdicts: string[] = []) {
   const created: Array<Record<string, unknown>> = [];
   const filed: Array<{ item: string; text: string }> = [];
   const focused: string[] = [];
+  const ctl = { failText: undefined as string | undefined };
   const c = new FocusClassifier({
     den,
     work: { createItem: async (i) => (created.push(i), { id: `work-acme-n${created.length}` }) },
     model: async (req) => (asked.push(req), queue.shift() ?? '{"verdict":"stay"}'),
     switchFocus: async (_t, item) => void focused.push(item),
-    fileNote: async (item, text) => (filed.push({ item, text }), true),
+    fileNote: async (item, text) => {
+      if (text === ctl.failText) throw new Error("hub down");
+      filed.push({ item, text });
+      return true;
+    },
   });
-  return { den, c, asked, created, filed, focused, queue };
+  return { ctl, den, c, asked, created, filed, focused, queue };
 }
 
 const SWITCH = JSON.stringify({ verdict: "switch", item: NEW, title: "Retry the howler" });
@@ -103,6 +108,36 @@ describe("the focus classifier", () => {
     expect(s.created).toHaveLength(1);
     expect(s.filed).toEqual([{ item: OLD, text: "side note" }]);
     expect(readFocus(s.den, THREAD)?.itemId).toBe(OLD);
+  });
+
+  it("keeps a held note whose filing throws, and files it on the next settle", async () => {
+    const s = setup([SCOPE, SCOPE]);
+    await turn(s, "also fix the ranger cache");
+    s.c.ownerMessage(THREAD, "first note");
+    s.c.ownerMessage(THREAD, "second note");
+    s.ctl.failText = "first note";
+    await s.c.skip(THREAD);
+    expect(s.filed).toEqual([{ item: OLD, text: "second note" }]);
+    s.ctl.failText = undefined;
+    await turn(s, "again");
+    await s.c.skip(THREAD);
+    expect(s.filed).toEqual([
+      { item: OLD, text: "second note" },
+      { item: OLD, text: "first note" },
+    ]);
+  });
+
+  it("does not drop held notes while the focus has no item", async () => {
+    const s = setup([SCOPE, SCOPE]);
+    await turn(s, "also fix the ranger cache");
+    s.c.ownerMessage(THREAD, "keep me");
+    writeFocus(s.den, THREAD, { workspace: "acme", since: "2026-12-01T00:00:00.000Z" });
+    await s.c.skip(THREAD);
+    expect(s.filed).toEqual([]);
+    writeFocus(s.den, THREAD, { workspace: "acme", itemId: OLD, since: "2026-12-01T00:00:00.000Z" });
+    await turn(s, "again");
+    await s.c.skip(THREAD);
+    expect(s.filed).toEqual([{ item: OLD, text: "keep me" }]);
   });
 
   it("raises no cards when switched off, and the auto options are off by default", async () => {

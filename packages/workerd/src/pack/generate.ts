@@ -6,6 +6,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { WolfFileSchema } from "@wolfpack/engine";
 import type { LocalFile, PackFile } from "@wolfpack/protocol";
 import { stringify } from "yaml";
+import type { WorktreeBlock } from "./local.js";
 
 /** `<stateDir>/local.yaml`: the machine's own file, next to the other per-machine state. */
 export function localFile(stateDir: string): string {
@@ -25,7 +26,7 @@ function resolvePath(p: string, base: string | undefined, what: string): string 
 }
 
 /** Build one wolf's wolf.yaml. Throws when the wolf is not in the pack, is retired, has no machine, belongs to another machine, has a relative path with no base, or the result is not a valid wolf.yaml. */
-export function generateWolfYaml(pack: PackFile, local: LocalFile, wolfName: string): GeneratedWolfYaml {
+export function generateWolfYaml(pack: PackFile, local: LocalFile, wolfName: string, worktree?: WorktreeBlock): GeneratedWolfYaml {
   const wolf = pack.wolves[wolfName];
   if (!wolf) throw new Error(`pack has no wolf "${wolfName}"`);
   if (wolf.status === "retired") throw new Error(`wolf "${wolfName}" is retired`);
@@ -42,9 +43,8 @@ export function generateWolfYaml(pack: PackFile, local: LocalFile, wolfName: str
   const identity = wolf.persona?.identity === undefined ? undefined : resolvePath(wolf.persona.identity, local.base, `persona.identity of "${wolfName}"`);
   const object: Record<string, unknown> = {
     name: wolfName,
-    // NOTE: wolf.yaml `workspaces:` is overloaded (list = KB workspaces, mapping = worktree config {root, autosquash}).
-    // This writes the list, leaving no room for the worktree block; F12 must move that block before generated files replace hand-written ones.
     ...(wolf.reads.length ? { workspaces: wolf.reads } : {}),
+    ...(worktree && Object.keys(worktree).length ? { worktree } : {}),
     ...(tools ? { tools } : {}),
     ...(wolf.tiers ? { tiers: wolf.tiers } : {}),
     ...(wolf.models ? { models: wolf.models } : {}),
@@ -62,4 +62,29 @@ export function generateWolfYaml(pack: PackFile, local: LocalFile, wolfName: str
     throw new Error(`generated wolf.yaml for "${wolfName}" is invalid: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   }
   return { object, yaml: stringify(object) };
+}
+
+/**
+ * The wolf.yaml keys the generator owns, in ONE place (decision 0031). A dotted entry owns one key of a nested mapping, so
+ * `serve.port` is generated while a hand-written `serve.socket` survives. `domains` (the legacy alias of `workspaces`) is owned so a
+ * stale alias cannot conflict with the generated reads. Every other key of an existing file (id, extensions, den, ...) is preserved.
+ */
+export const GENERATED_KEYS: readonly string[] = ["name", "workspaces", "domains", "worktree", "tools", "tiers", "models", "color", "identity", "cwd", "plugins", "serve.port", "subagents", "sandbox", "memory"];
+
+/** Merge generated output into an existing wolf.yaml object: owned keys are replaced (or removed when the pack no longer sets them), the rest kept as is and in order, then the owned keys are appended in generator order. Deterministic: merging the result again gives the same text. */
+export function mergeWolfYaml(existing: Record<string, unknown> | undefined, generated: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(existing ?? {})) {
+    if (GENERATED_KEYS.includes(k)) continue;
+    const owned = GENERATED_KEYS.filter((g) => g.startsWith(`${k}.`)).map((g) => g.slice(k.length + 1));
+    if (owned.length && v && typeof v === "object" && !Array.isArray(v)) {
+      const rest = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([c]) => !owned.includes(c)));
+      if (Object.keys(rest).length) out[k] = rest;
+    } else out[k] = v;
+  }
+  for (const [k, v] of Object.entries(generated)) {
+    const cur = out[k];
+    out[k] = cur && typeof cur === "object" && !Array.isArray(cur) && v && typeof v === "object" && !Array.isArray(v) ? { ...cur, ...v } : v;
+  }
+  return out;
 }

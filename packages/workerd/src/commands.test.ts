@@ -334,3 +334,22 @@ describe("key.set / key.remove", () => {
     expect(JSON.stringify(res)).not.toContain("SEALEDSECRET");
   });
 });
+
+describe("F3 command names (work-wolfpack-hsWKiSN, decision 0033)", () => {
+  const cmd = (kind: string, args: unknown = {}): LinkCmd => ({ t: "cmd", id: "c-9", kind, args }) as LinkCmd;
+  const ctl = () => ({ systemctl: async (argv: string[]) => (argv[0] === "show" ? { code: 0, stdout: "inactive\n" } : { code: 0, stdout: "" }) });
+
+  it("update.apply runs the same updater as update.run", async () => {
+    const r = createCommandRunner({ update: ctl() });
+    expect(await r.handle(cmd("update.apply", {}))).toEqual({ t: "cmd.result", id: "c-9", ok: true, data: { unit: "wolfpack-auto-update-now.service" } });
+    expect(r.supported()).toEqual(expect.arrayContaining(["update.run", "update.apply"]));
+  });
+
+  it("rotate and update.rollback answer a structured unsupported result, not a crash, and are not advertised", async () => {
+    const r = createCommandRunner({ update: ctl() });
+    for (const kind of ["rotate", "update.rollback"]) {
+      expect(await r.handle(cmd(kind))).toMatchObject({ t: "cmd.result", id: "c-9", ok: false, code: "unsupported" });
+      expect(r.supported()).not.toContain(kind);
+    }
+  });
+});

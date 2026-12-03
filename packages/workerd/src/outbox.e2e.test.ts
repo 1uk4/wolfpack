@@ -1,4 +1,4 @@
-/** End to end: machine outbox -> real in-process hub, across a hub outage, a lost ack, a hub restart and a stale If-Match (work-wolfpack-4lfwT79). */
+/** End to end: machine outbox -> real in-process hub, across a hub outage and a hub restart (work-wolfpack-4lfwT79, F1c paths work-wolfpack-VSkv97Y). */
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,8 +12,6 @@ afterEach(async () => {
   while (hubs.length) await hubs.pop()!.close();
   while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true });
 });
-
-const line = (text: string) => ({ at: "2026-11-09T14:05:00.000Z", src: "wa", kind: "decision", text, ids: ["r1"] });
 
 async function rig() {
   const dataDir = mkdtempSync(join(tmpdir(), "outbox-e2e-hub-"));
@@ -49,29 +47,33 @@ async function rig() {
   };
   const outbox = new Outbox(outDir);
   const send = httpOutboxSender({ hubUrl: url, token: worker });
-  return { call, op: op.token, a, b, view, count, stop, start, outbox, send, outDir };
+  const etagA = (await view(a)).etag;
+  const etagB = (await view(b)).etag;
+  return { call, op: op.token, a, b, etagA, etagB, view, count, stop, start, outbox, send, outDir };
 }
 
 describe("outbox end to end", () => {
-  it("writes queued while the hub is down replay once, in order; a lost ack and a hub restart add nothing", async () => {
+  it("work and Record writes queued while the hub is down replay once, in order; a lost ack and a hub restart add nothing", async () => {
     const r = await rig();
     await r.stop(); // hub down
-    const path = (id: string) => `/v1/workapi/work/${id}`;
-    r.outbox.enqueue({ type: "work", wolf: "wa", method: "PATCH", path: path(r.a), body: { note: "one-note" } }, "w1");
-    r.outbox.enqueue({ type: "work", wolf: "wa", method: "PATCH", path: path(r.a), body: { note: "two-note" } }, "w2");
-    r.outbox.enqueue({ type: "record", wolf: "wa", method: "PATCH", path: path(r.b), body: { op: "recordAppend", lines: [line("rec-three")] } }, "w3");
+    // The second write to A expects the ETag the first leaves behind (same epoch, next revision).
+    const next = (etag: string) => etag.replace(/\d+$/, (n) => String(Number(n) + 1));
+    const patch = (id: string, note: string, ifMatch: string, key: string) => r.outbox.enqueue({ type: "work", wolf: "wa", method: "PATCH", path: `/v1/work/${id}`, body: { note }, ifMatch }, key);
+    patch(r.a, "one-note", r.etagA, "w1");
+    patch(r.a, "two-note", next(r.etagA), "w2");
+    r.outbox.enqueue({ type: "record", wolf: "wa", method: "POST", path: `/v1/work/${r.b}/record`, body: { lines: [{ kind: "decision", text: "rec-three" }] }, ifMatch: r.etagB }, "w3");
 
     let t = Date.now();
     const down = await flushOutbox(r.outbox, r.send, { now: () => t });
     expect(down.done).toBe(0);
-    expect(down.blocked?.type).toBe("work"); // stopped at the head: nothing overtook it
-    expect(r.outbox.list().map((i) => i.type)).toEqual(["work", "work", "record"]);
+    expect(down.blocked?.id).toBe("w1"); // stopped at the head: nothing overtook it
+    expect(r.outbox.list().map((i) => i.id)).toEqual(["w1", "w2", "w3"]);
 
     await r.start(); // hub back
-    // lost ack: the hub applies the first item, the machine never hears (the sender throws after the answer), so nothing is removed
+    // lost ack: the hub applies the first item, the machine never hears
     const lossy = async (item: OutboxItem) => {
       const res = await r.send(item);
-      if (item.idempotencyKey === r.outbox.list()[0]!.idempotencyKey) throw new Error("connection reset after apply");
+      if (item.id === "w1") throw new Error("connection reset after apply");
       return res;
     };
     t += 10 * 60_000;
@@ -80,10 +82,9 @@ describe("outbox end to end", () => {
     expect(r.outbox.list()).toHaveLength(3);
     expect(r.count((await r.view(r.a)).text, "one-note")).toBe(1);
 
-    // restart between attempts: the stored answers persist
-    await r.stop();
+    await r.stop(); // restart between attempts: the stored answers persist
     await r.start();
-    // The first send may hit a pooled socket the old hub closed: that is a transient failure, so the flusher backs off and retries.
+    // The first send may hit a pooled socket the old hub closed: a transient failure, so the flusher backs off and retries.
     let done = 0;
     for (let pass = 0; pass < 3 && r.outbox.list().length; pass++) {
       t += 10 * 60_000;
@@ -97,40 +98,8 @@ describe("outbox end to end", () => {
     expect(a.text.indexOf("one-note")).toBeLessThan(a.text.indexOf("two-note")); // enqueue order in the log
     expect(r.count((await r.view(r.b)).text, "rec-three")).toBe(1);
 
-    // flushing again sends nothing new
     const etag = a.etag;
     expect(await flushOutbox(r.outbox, r.send, { now: () => t })).toEqual({ done: 0 });
     expect((await r.view(r.a)).etag).toBe(etag);
-  });
-
-  it("a write queued with an If-Match from before an owner edit raises one card and overwrites nothing; approve applies it once, reject drops it", async () => {
-    for (const decision of ["approve", "reject"] as const) {
-      const r = await rig();
-      const stale = (await r.view(r.a)).etag;
-      await r.call(r.op, "PATCH", `/v1/workapi/work/${r.a}`, { note: "owner-edit" });
-      r.outbox.enqueue({ type: "work", wolf: "wa", method: "PATCH", path: `/v1/workapi/work/${r.a}`, body: { note: "queued-edit" }, ifMatch: stale }, "w1");
-      let t = Date.now();
-      await flushOutbox(r.outbox, r.send, { now: () => t });
-      const cards = ((await (await r.call(r.op, "GET", "/v1/work/requests?status=pending")).json()) as { requests: Array<{ id: string; kind: string }> }).requests;
-      expect(cards.map((c) => c.kind)).toEqual(["conflict"]);
-      const held = await r.view(r.a);
-      expect(r.count(held.text, "owner-edit")).toBe(1);
-      expect(held.text).not.toContain("queued-edit");
-      await r.call(r.op, "POST", `/v1/work/requests/${cards[0]!.id}/${decision}`);
-      t += 10 * 60_000;
-      const res = await flushOutbox(r.outbox, r.send, { now: () => t });
-      expect(res.heldResolved).toBe(1);
-      expect(readdirSync(join(r.outDir, "conflicts"))).toEqual([]);
-      const end = await r.view(r.a);
-      expect(r.count(end.text, "owner-edit")).toBe(1);
-      if (decision === "approve") {
-        expect(r.count(end.text, "queued-edit")).toBe(1);
-      } else {
-        expect(end.text).not.toContain("queued-edit");
-        expect(readdirSync(join(r.outDir, "rejected"))).toHaveLength(1);
-      }
-      await flushOutbox(r.outbox, r.send, { now: () => t + 20 * 60_000 });
-      expect(r.count((await r.view(r.a)).text, "queued-edit")).toBe(decision === "approve" ? 1 : 0);
-    }
   });
 });

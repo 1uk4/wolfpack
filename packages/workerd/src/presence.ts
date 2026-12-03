@@ -6,7 +6,7 @@ import { socketOf } from "./socket.js";
 
 const MAX_BODY_BYTES = 64 * 1024;
 
-/** The fields of a wolfd /healthz body the inventory uses. */
+/** The fields of a wolfd /healthz body the report entries use. */
 interface Probed {
   version?: string;
   uptimeS?: number;
@@ -95,7 +95,7 @@ async function probeConsole(consoleUrl: string, machine: string, timeoutMs: numb
   }
 }
 
-export interface InventoryReporterOptions {
+export interface PresenceReporterOptions {
   /** This machine's console origin (e.g. http://127.0.0.1:3200). Absent: no console entry. */
   consoleUrl?: string;
   hostId: string;
@@ -122,14 +122,14 @@ export interface InventoryReporterOptions {
   watchMs?: number;
 }
 
-export interface InventoryReporter {
+export interface PresenceReporter {
   /** Probe every wolfd and send one report (no-op while not enabled). */
   report(): Promise<void>;
   stop(): void;
 }
 
-/** Reports this workerd and its wolfds to the hub every 30 s and on demand (welcome, wolf add/remove). */
-export function createInventoryReporter(o: InventoryReporterOptions): InventoryReporter {
+/** The one presence reporter: probes every wolfd and sends a single report frame (entries plus wolves with name, state, threads) on welcome, on wolf changes, within a second of a wolf changing state, and every intervalMs (default 30 s). A hung wolfd is offline. entries (versions, keys, busy, transport, update state, console row) are still carried for the Pack panel; see decision 0030. */
+export function createPresenceReporter(o: PresenceReporterOptions): PresenceReporter {
   const timeoutMs = o.probeTimeoutMs ?? 2_000;
   let running: Promise<void> | undefined;
   let again = false;

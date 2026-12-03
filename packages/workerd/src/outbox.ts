@@ -2,22 +2,26 @@
  * Durable disk outbox of contributions waiting for the hub, plus the receipt writer.
  *
  * The single machine outbox: contribution, work, record and activity items share one directory, one id scheme and enqueue order.
- * One file per item: `<dir>/<ms15>-<seq6>-<id>.json` = OutboxItem (outbox-item.ts). Legacy files {id, wolf, contribution, queuedAt} are migrated in place on load.
+ * Items are the F1c contract shape (outbox-item.ts); `seq` is the order, a per-machine counter that a clock jump cannot reorder.
+ * One file per item: `<dir>/<ms15>-<seq6>-<id>.json`. Files written before F12 are migrated on load (outbox-migrate.ts); one that
+ * cannot be mapped moves, untouched, to `<dir>/legacy/` and is never dropped.
  * A 409/412 conflict moves the item to `<dir>/conflicts/` with the hub's answer; it is HELD there (re-sent later, see resendHeld) until the owner decides.
  * Written with write-to-temp, fsync, rename,
  * fsync of the directory, so a crash leaves either the whole item or nothing. An item leaves the outbox only when the hub
  * acknowledges it (accepted or duplicate); a terminal rejection moves it to `<dir>/rejected/` (kept for the operator, never retried).
- * The `id` is the idempotency id: it is generated once at enqueue and survives restarts, so a replay is recognised by the hub.
+ * The `id` is the Idempotency-Key: it is generated once at enqueue and survives restarts, so a replay is recognised by the hub.
  */
 import { randomUUID } from "node:crypto";
-import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { LINK_CONTRIBUTION_MAX_BYTES, REPLAY_HEADER } from "@wolfpack/protocol";
-import { isOutboxItem, type OutboxEnqueue, type OutboxItem } from "./outbox-item.js";
+import { compareOutbox, idempotencyKeyOf, outboxRefusal, parseStoredItem, type OutboxEnqueue, type OutboxItem } from "./outbox-item.js";
+import { migrateLegacyItem } from "./outbox-migrate.js";
+import { wireRequestOf } from "./outbox-routes.js";
 
 export * from "./outbox-item.js";
 
-export type OutboxErrorCode = "bad_id" | "too_large" | "full" | "id_reused";
+export type OutboxErrorCode = "bad_id" | "too_large" | "full" | "id_reused" | "refused";
 
 export class OutboxError extends Error {
   constructor(
@@ -82,25 +86,74 @@ export class Outbox {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     for (const f of readdirSync(dir)) if (/^\..*\.tmp$/.test(f)) rmSync(join(dir, f), { force: true }); // leftovers of a crash mid-write
     for (const f of readdirSync(dir).filter((x) => FILE_RE.test(x)).sort()) {
-      try {
-        const raw = JSON.parse(readFileSync(join(dir, f), "utf8")) as Record<string, unknown>;
-        const m = FILE_RE.exec(f)!;
-        if (raw.id !== m[3]) continue; // the id must match the file name before anything is rewritten
-        const order = `${m[1]!.slice(2)}-${m[2]}`; // the file name is the truth for order
-        let o: OutboxItem | undefined;
-        if (isOutboxItem(raw)) o = { ...raw, order };
-        else if (typeof raw.wolf === "string" && raw.contribution && typeof raw.contribution === "object") {
-          // legacy contribution file: same name (so same order), rewritten in the widened shape
-          o = { id: m[3]!, type: "contribution", order, wolf: raw.wolf, method: "POST", path: "/contributions", body: raw.contribution as Record<string, unknown>, idempotencyKey: m[3]!, queuedAt: typeof raw.queuedAt === "string" ? raw.queuedAt : new Date().toISOString() };
-          writeFileDurable(join(dir, f), JSON.stringify(o));
-        }
-        if (o) {
-          this.index.set(o.id, { file: f, item: o });
-          if (m[1]! + m[2]! > this.last) this.last = m[1]! + m[2]!;
-        }
-      } catch {
-        /* torn or foreign file */
+      const loaded = this.loadFile(dir, f, this.seqNext);
+      if (!loaded) continue;
+      if (this.index.has(loaded.item.id)) {
+        this.park(dir, loaded.file, "legacy"); // two files claim one id: keep the second aside
+        continue;
       }
+      this.index.set(loaded.item.id, loaded);
+      const m = FILE_RE.exec(loaded.file)!;
+      if (m[1]! + m[2]! > this.last) this.last = m[1]! + m[2]!;
+      if (loaded.item.seq >= this.seqNext) this.seqNext = loaded.item.seq + 1;
+    }
+    // Held items under conflicts/ may also be in an older shape: bring them forward in place.
+    const cdir = join(dir, "conflicts");
+    let cnames: string[] = [];
+    try {
+      cnames = readdirSync(cdir).filter((x) => FILE_RE.test(x)).sort();
+    } catch {
+      /* none */
+    }
+    for (const f of cnames) this.loadFile(cdir, f, 0);
+  }
+
+  /** Next `seq`: one above the highest loaded or handed out. */
+  private seqNext = 0;
+
+  private park(dir: string, file: string, folder: string): void {
+    try {
+      const dest = join(dir, folder);
+      mkdirSync(dest, { recursive: true });
+      renameSync(join(dir, file), join(dest, file));
+    } catch {
+      /* the file stays where it is */
+    }
+  }
+
+  /**
+   * Read one file of `dir`: a current item is returned as is; an older shape is rewritten in the contract shape (same position,
+   * `seq` assigned in name order); a file that cannot be mapped is moved to `legacy/`. A foreign file (id differs from its name)
+   * is left alone.
+   */
+  private loadFile(dir: string, f: string, seq: number): { file: string; item: OutboxItem } | undefined {
+    try {
+      const raw = JSON.parse(readFileSync(join(dir, f), "utf8")) as Record<string, unknown>;
+      const m = FILE_RE.exec(f)!;
+      const cur = parseStoredItem(raw);
+      if (cur && cur.id === m[3]) return { file: f, item: cur };
+      if (!raw || typeof raw !== "object" || raw.id !== m[3]) return undefined;
+      const at = new Date(Number(m[1])).toISOString();
+      const mig = migrateLegacyItem(raw, m[3]!, seq, at);
+      if (!mig) {
+        this.park(dir, f, "legacy");
+        return undefined;
+      }
+      const extras: Record<string, unknown> = {};
+      for (const k of ["conflictedAt", "response", "rejectedAt", "reason"]) if (raw[k] !== undefined) extras[k] = raw[k];
+      const name = mig.id === m[3] ? f : `${m[1]}-${m[2]}-${mig.id}.json`;
+      if (!ID_RE.test(mig.id) || (name !== f && existsSync(join(dir, name)))) {
+        this.park(dir, f, "legacy");
+        return undefined;
+      }
+      writeFileDurable(join(dir, name), JSON.stringify({ ...mig, ...extras }));
+      if (name !== f) {
+        rmSync(join(dir, f), { force: true });
+        fsyncDir(dir);
+      }
+      return { file: name, item: mig };
+    } catch {
+      return undefined; // torn or foreign file
     }
   }
 
@@ -108,37 +161,42 @@ export class Outbox {
   enqueue(e: OutboxEnqueue, id: string = randomUUID()): OutboxItem {
     if (!ID_RE.test(id)) throw new OutboxError("bad_id", `bad idempotency id ${JSON.stringify(id.slice(0, 40))}`);
     const max = this.opts.maxItemBytes ?? LINK_CONTRIBUTION_MAX_BYTES;
-    const bytes = Buffer.byteLength(JSON.stringify(e.body));
+    const bytes = Buffer.byteLength(JSON.stringify(e.body ?? null));
     if (bytes > max) throw new OutboxError("too_large", `item body is ${bytes} bytes; the limit is ${max}`);
+    const now = Date.now();
+    const candidate = { id, type: e.type, enqueuedAt: new Date(now).toISOString(), seq: this.seqNext, method: e.method, path: e.path, ...(e.ifMatch !== undefined ? { ifMatch: e.ifMatch } : {}), body: e.body ?? null };
+    // The contract decides what may be queued: no settings, no secrets, only each type's own routes.
+    const why = outboxRefusal(candidate);
+    if (why) throw new OutboxError("refused", `not a queueable write: ${why}`);
     const have = this.index.get(id);
     if (have) {
       const h = have.item;
-      if (h.type !== e.type || h.method !== e.method || h.path !== e.path || h.ifMatch !== e.ifMatch || JSON.stringify(h.body) !== JSON.stringify(e.body)) throw new OutboxError("id_reused", `id ${JSON.stringify(id.slice(0, 40))} is already queued with different content`);
+      if (h.type !== e.type || h.method !== e.method || h.path !== e.path || h.ifMatch !== e.ifMatch || JSON.stringify(h.body) !== JSON.stringify(e.body ?? null)) throw new OutboxError("id_reused", `id ${JSON.stringify(id.slice(0, 40))} is already queued with different content`);
       return h;
     }
     if (this.index.size >= (this.opts.maxItems ?? 10_000)) throw new OutboxError("full", `outbox is full (${this.index.size} items)`);
     const ms = Number(this.last.slice(0, 15) || 0);
-    const seq = Number(this.last.slice(15) || 0);
-    const now = Date.now();
-    const [nms, nseq] = now > ms ? [now, 0] : seq + 1 >= 1_000_000 ? [ms + 1, 0] : [ms, seq + 1];
+    const sub = Number(this.last.slice(15) || 0);
+    const [nms, nsub] = now > ms ? [now, 0] : sub + 1 >= 1_000_000 ? [ms + 1, 0] : [ms, sub + 1];
     const msS = String(nms).padStart(15, "0");
-    const seqS = String(nseq).padStart(6, "0");
-    const item: OutboxItem = { id, type: e.type, order: `${msS.slice(2)}-${seqS}`, wolf: e.wolf, method: e.method, path: e.path, body: e.body, idempotencyKey: e.idempotencyKey ?? id, ...(e.ifMatch ? { ifMatch: e.ifMatch } : {}), queuedAt: new Date(now).toISOString() };
-    const file = `${msS}-${seqS}-${id}.json`;
+    const subS = String(nsub).padStart(6, "0");
+    const item = { ...candidate, ...(e.wolf ? { wolf: e.wolf } : {}) } as OutboxItem;
+    const file = `${msS}-${subS}-${id}.json`;
     writeFileDurable(join(this.dir, file), JSON.stringify(item));
-    this.last = msS + seqS;
+    this.last = msS + subS;
+    this.seqNext++;
     this.index.set(id, { file, item });
     return item;
   }
 
   /** The contribution lane. */
   enqueueContribution(wolf: string, contribution: Record<string, unknown>, id?: string): OutboxItem {
-    return this.enqueue({ type: "contribution", wolf, method: "POST", path: "/contributions", body: contribution }, id);
+    return this.enqueue({ type: "contribution", wolf, method: "POST", path: "/v1/contributions", body: contribution }, id);
   }
 
   /** Pending items, oldest first. */
   list(): OutboxItem[] {
-    return [...this.index.values()].map((e) => e.item);
+    return [...this.index.values()].map((e) => e.item).sort(compareOutbox);
   }
 
   /** The hub has it: forget the item. */
@@ -183,7 +241,7 @@ export class Outbox {
     // HELD only when the hub says it raised a needs-you card (code "conflict", details.status "pending"): flushOutbox re-sends it later
     // (nextAttemptAt, capped backoff) until the owner decides. Any other 409/412 is parked here for the operator and never re-sent.
     const d = (response.body as { code?: unknown; details?: { status?: unknown; requestId?: unknown } } | null) ?? {};
-    const hold = d.code === "conflict" && d.details?.status === "pending" ? { held: { requestId: String(d.details.requestId ?? "") }, attempts: 0, nextAttemptAt: new Date(nowMs + BACKOFF_BASE_MS).toISOString() } : {};
+    const hold = (d.code === "conflict" || d.code === "precondition_failed") && d.details?.status === "pending" ? { held: { requestId: String(d.details.requestId ?? "") }, attempts: 0, nextAttemptAt: new Date(nowMs + BACKOFF_BASE_MS).toISOString() } : {};
     writeFileDurable(join(dest, e.file), JSON.stringify({ ...e.item, ...hold, conflictedAt: new Date(nowMs).toISOString(), response }));
     rmSync(join(this.dir, e.file), { force: true });
     fsyncDir(this.dir);
@@ -202,8 +260,8 @@ export class Outbox {
     const out: Array<{ item: OutboxItem; file: string }> = [];
     for (const f of names) {
       try {
-        const raw = JSON.parse(readFileSync(join(dir, f), "utf8")) as Record<string, unknown>;
-        if (isOutboxItem(raw) && raw.held) out.push({ item: raw, file: f }); // a legacy or non-card file has no `held`: never re-sent
+        const item = parseStoredItem(JSON.parse(readFileSync(join(dir, f), "utf8")));
+        if (item?.held) out.push({ item, file: f }); // a legacy or non-card file has no `held`: never re-sent
       } catch {
         /* torn or foreign file */
       }
@@ -368,15 +426,16 @@ export interface HttpSenderOptions {
 /**
  * The HTTP sender for flushOutbox: item.path under the hub URL, bearer token, the item's Idempotency-Key and If-Match, and
  * `Wolfpack-Replay: 1` (every outbox send is a replay, so a stale If-Match raises a conflict card on the hub instead of a bare 409).
- * A network failure throws (transient). The header is a placeholder until F1c (TODO work-wolfpack-9sgAYMI).
+ * A network failure throws (transient).
  */
 export function httpOutboxSender(o: HttpSenderOptions): (item: OutboxItem) => Promise<OutboxSendResult> {
   const f = o.fetch ?? fetch;
   return async (item) => {
-    const res = await f(o.hubUrl.replace(/\/+$/, "") + item.path, {
-      method: item.method,
-      headers: { Authorization: `Bearer ${o.token}`, "Content-Type": "application/json", "Idempotency-Key": item.idempotencyKey, [REPLAY_HEADER]: "1", ...(item.ifMatch ? { "If-Match": item.ifMatch } : {}) },
-      body: JSON.stringify(item.body),
+    const wire = wireRequestOf(item); // the stored path is the contract's; the table says what the hub serves today
+    const res = await f(o.hubUrl.replace(/\/+$/, "") + wire.path, {
+      method: wire.method,
+      headers: { Authorization: `Bearer ${o.token}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKeyOf(item), [REPLAY_HEADER]: "1", ...(item.ifMatch ? { "If-Match": item.ifMatch } : {}) },
+      body: wire.body === undefined ? undefined : JSON.stringify(wire.body),
     });
     let body: unknown = null;
     try {

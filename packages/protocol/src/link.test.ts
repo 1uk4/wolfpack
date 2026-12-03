@@ -62,6 +62,12 @@ describe("command frames", () => {
     expect(f("wolves.restart", {})).toBe(true);
   });
 
+  it("update.apply takes no version until pinned versions exist", () => {
+    const f = (args: unknown) => parseLinkFrame(JSON.stringify({ t: "cmd", id: "c-9", kind: "update.apply", args })).ok;
+    expect(f({ component: "hubd" })).toBe(true);
+    expect(f({ version: "1.2.3" })).toBe(false);
+  });
+
   it("accepts update.run only with an allowlisted component and a boolean clearFailed", () => {
     const f = (args: unknown) => parseLinkFrame(JSON.stringify({ t: "cmd", id: "c-9", kind: "update.run", args })).ok;
     expect(f({})).toBe(true);

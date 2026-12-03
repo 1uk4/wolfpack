@@ -502,8 +502,10 @@ export function readActivityPublish(file: string): boolean {
 /** The activity publisher (live pack map), when this wolf reaches a hub and publishing is not turned off. */
 function activityOpt(env: NodeJS.ProcessEnv, wolf: string, file: string, log: (l: string) => void): { activity: ActivityPublisher } | Record<string, never> {
   const target = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN });
-  if (!target || !readActivityPublish(file)) return {};
-  return { activity: new ActivityPublisher({ target, wolf, log }) };
+  // WOLFPACK_ACTIVITY_LANE (off unless set): durable events go to workerd's outbox through this directory; the direct post stays as the fallback.
+  const lane = env.WOLFPACK_ACTIVITY_LANE?.trim() || undefined;
+  if ((!target && !lane) || !readActivityPublish(file)) return {};
+  return { activity: new ActivityPublisher({ target, wolf, log, ...(lane ? { lane } : {}) }) };
 }
 
 /** The hub event stream wolfd follows for approved graduations, when this wolf reaches a hub. */
@@ -544,11 +546,11 @@ async function reconcile(conv: EngineConversation, want: ConfigureOptions, onIns
   if (have.instructions !== want.instructions) await onInstructionsChanged?.();
 }
 
-/** The `workspaces:` worktree block of wolf.yaml (its root); the engine's config loader ignores it. A list under `workspaces:` is the KB workspace list, not this block: null. */
+/** The worktree block of wolf.yaml (its root): a top-level `worktree:` mapping (what workerd generates), else the legacy `workspaces:` mapping; the engine's config loader ignores both. A list under `workspaces:` is the KB workspace list, not this block: null. The one place that knows where the block lives (F6 re-points it to workspace.yaml). */
 export function readWorkspacesConfig(file: string): { workspaces?: { root?: string; autosquash?: boolean } } | null {
   try {
-    const doc = parseYaml(readFileSync(file, "utf8")) as { workspaces?: { root?: unknown; autosquash?: unknown } } | null;
-    const w = doc?.workspaces;
+    const doc = parseYaml(readFileSync(file, "utf8")) as { worktree?: { root?: unknown; autosquash?: unknown }; workspaces?: { root?: unknown; autosquash?: unknown } } | null;
+    const w = doc?.worktree && typeof doc.worktree === "object" ? doc.worktree : doc?.workspaces;
     if (!w || typeof w !== "object" || Array.isArray(w)) return null;
     return {
       workspaces: {

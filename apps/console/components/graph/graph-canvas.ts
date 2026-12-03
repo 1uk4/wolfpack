@@ -1897,6 +1897,10 @@ export class GraphCanvasRenderer {
 				ctx.fillText(`+${count}`, n.x + r * DEP_STYLE.haloScale * 1.1, n.y - r * DEP_STYLE.haloScale);
 			}
 		}
+		if (this.settings?.depArrows === false) {
+			ctx.restore();
+			return;
+		}
 		// Arrows.
 		const positions = this.nodeById; // id → node, already indexed
 		const { x: tx, y: ty } = this.transform;

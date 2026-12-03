@@ -19,7 +19,7 @@ import type {
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
   AbortResponseSchema, ApprovalListResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
-import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackList, PackPatchBody, PackPutBody, PackRev, UpdatesView, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody } from "./wire.js";
+import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UpdatesView, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody } from "./wire.js";
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
 export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> { readonly method: string; readonly path: string; readonly kind: K; readonly _a?: A; readonly _r?: R }
@@ -45,7 +45,7 @@ export const ops = {
     mintPairingCode: op<{ body: I<typeof MintPairingCodeRequestSchema> }, I<typeof MintPairingCodeResponseSchema>>("POST", "/v1/tokens/pairing-codes"),
   },
   machines: {
-    list: op<void, PackList<"machines">>("GET", "/v1/machines"),
+    list: op<void, PackRev & { machines: MachineView[] }>("GET", "/v1/machines"),
     create: op<{ body: MachineCreateBody }, NameRef>("POST", "/v1/machines"),
     get: op<{ path: Id }, NameRef>("GET", "/v1/machines/:id"),
     update: op<{ path: Id; body: MachineUpdateBody }, PackEntry<"machine">>("PATCH", "/v1/machines/:id"),
@@ -55,7 +55,7 @@ export const ops = {
     ackKey: op<{ path: Id; body: I<typeof MachineKeyAckBodySchema> }, Ok>("POST", "/v1/machines/:id/key/ack"),
   },
   wolves: {
-    list: op<{ query?: PQ } | void, Page<NameRef>>("GET", "/v1/wolves"),
+    list: op<{ query?: PQ } | void, Page<WolfItem>>("GET", "/v1/wolves"),
     create: op<{ body: WolfCreateBody }, PackEntry<"wolf">>("POST", "/v1/wolves"),
     delete: op<{ path: { name: string } }, PackRev & { deleted: string }>("DELETE", "/v1/wolves/:name"),
     /** Returns the PACK entry of the wolf (F5-4), not the wolf-host settings view (that is still GET /v1/wolves/:name/settings on the wolf host). */

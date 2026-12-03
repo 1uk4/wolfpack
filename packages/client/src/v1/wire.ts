@@ -12,6 +12,10 @@ export type MachineCreateBody = { name: string };
 export type MachineUpdateBody = { roles?: string[]; channel?: string; address?: string | null; notes?: string | null };
 export type PackList<K extends string> = PackRev & { [P in K]: Record<string, unknown>[] };
 export type PackEntry<K extends string> = PackRev & { [P in K]: Record<string, unknown> };
+/** One machine in `GET /v1/machines`: its pack entry plus the live link (hubd `machineView`). */
+export type MachineView = { name: string; roles: string[]; channel: "stable" | "main"; address?: string; notes?: string; link: string };
+/** One wolf in `GET /v1/wolves` `items`: its pack fields plus the live `state` and the host it runs on. */
+export type WolfItem = { id: string; name: string; machine?: string; state: string; status?: string; color?: string };
 export type MachineCommandBody = { command: string; args?: Record<string, unknown> };
 export type MachineKeys = { keys: { name: string; set: boolean }[] };
 export type WolfCreateBody = { name: string; machine: string; [field: string]: unknown };

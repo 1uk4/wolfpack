@@ -449,11 +449,10 @@ export function runWorkTransaction<T>(roots: KbRoots, fn: () => T): { value: T; 
 }
 
 /**
- * Land a transaction: ONE ledger append of every event (the commit point), then the `.md` of every item the ops touched, rendered
- * from the folded state (its revision bumps once per item). A render failure after the append is returned in `renderError`, not
- * thrown: the ledger holds the whole batch and the next write to the item repairs the file.
+ * Appends the transaction's events; the fold the transaction already holds of (file + these events) becomes the fold of the new file state, so the render and the caller do not fold again.
+ * The events-length guard is load-bearing: adoption is only correct if appendWorkLedger extended the cache by exactly events.length (a foreign append or a cache reset breaks that);
+ * otherwise nothing is adopted and the next read re-parses.
  */
-/** Appends the transaction's events; the fold the transaction already holds of (file + these events) becomes the fold of the new file state, so the render and the caller do not fold again. */
 function appendAndAdoptFold(tx: WorkTransaction, events: WorkEvent[]): void {
   const file = workLedgerFile(tx.roots);
   const base = ledgerCacheOn ? ledgerCache.get(file)?.events : undefined;
@@ -463,6 +462,11 @@ function appendAndAdoptFold(tx: WorkTransaction, events: WorkEvent[]): void {
   if (base && memo && entry && memo.base === base && memo.n === tx.events.length && entry.events.length === base.length + events.length) entry.folded = memo.state;
 }
 
+/**
+ * Land a transaction: ONE ledger append of every event (the commit point), then the `.md` of every item the ops touched, rendered
+ * from the folded state (its revision bumps once per item). A render failure after the append is returned in `renderError`, not
+ * thrown: the ledger holds the whole batch and the next write to the item repairs the file.
+ */
 export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?: () => void } = {}): { touched: string[]; renderError?: unknown } {
   const touched = new Set<string>([...tx.events.map((e) => e.id as string), ...tx.bodies.keys()]);
   const w = randomBytes(8).toString("hex");

@@ -12,6 +12,8 @@ import {
   loadWorkState,
   withLedgerAttribution,
   readWorkRevisions,
+  runWorkTransaction,
+  flushWorkTransaction,
 } from "./work-store.js";
 import { WorkId, WolfId, type WorkItem, type WorkEvent } from "../schema/work.js";
 import { DomainId, Slug, IsoDate } from "../schema/knowledge.js";
@@ -187,6 +189,40 @@ describe("work-store", () => {
 
     it("returns empty state for non-existent ledger", () => {
       expect(loadWorkState(roots).size).toBe(0);
+    });
+
+    describe("transaction fold memo", () => {
+      const created = (id: string): WorkEvent => ({ type: "work.created", id: WorkId.parse(id), at: "2026-10-09 10:00", kind: "task", domain: DomainId.parse("acme"), title: id, assignee: WolfId.parse("owner"), area: null, partOf: null, successCriteria: null, stage: "plan", container: false }) as WorkEvent;
+      const keys = (): string[] => [...loadWorkState(roots).keys()].sort();
+
+      it("a foreign append between the in-transaction fold and the flush is seen by the next read", () => {
+        appendWorkLedger(roots, [created("work-acme-Ft00001")]);
+        const { tx } = runWorkTransaction(roots, () => {
+          appendWorkLedger(roots, [created("work-acme-Ft00002")]);
+          loadWorkState(roots); // memoises the fold of file + pending
+        });
+        beforeAppend.hook = () => appendFileSync(workLedgerFile(roots), JSON.stringify(created("work-acme-Ft00003")) + "\n");
+        flushWorkTransaction(tx);
+        expect(keys()).toEqual(["work-acme-Ft00001", "work-acme-Ft00002", "work-acme-Ft00003"]);
+      });
+
+      it("a transaction whose fn throws leaves no fold behind", () => {
+        appendWorkLedger(roots, [created("work-acme-Ft00001")]);
+        loadWorkState(roots);
+        expect(() =>
+          runWorkTransaction(roots, () => {
+            appendWorkLedger(roots, [created("work-acme-Ft00002")]);
+            loadWorkState(roots);
+            throw new Error("boom");
+          }),
+        ).toThrow("boom");
+        const next = keys();
+        setWorkLedgerCache(false);
+        const fresh = keys();
+        setWorkLedgerCache(true);
+        expect(next).toEqual(["work-acme-Ft00001"]);
+        expect(next).toEqual(fresh);
+      });
     });
   });
 });

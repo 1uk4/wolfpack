@@ -107,4 +107,29 @@ describe("thread focus", () => {
     expect((await r.json()).code).toBe("thread_closed");
     expect(readFocus(den, t.id)?.itemId).not.toBe("work-wolfpack-task0003");
   });
+
+  it("emits thread.focus-changed on focus and clear, and thread.closed once when the thread closes", async () => {
+    const { url } = await boot();
+    const t = await feature(url, "work-wolfpack-feat0001");
+    const ac = new AbortController();
+    const stream = await fetch(`${url}/v1/wolves/w/activity`, { signal: ac.signal });
+    const reader = stream.body!.getReader();
+    const dec = new TextDecoder();
+    let text = "";
+    const until = async (needle: string) => {
+      while (!text.includes(needle)) { const r = await reader.read(); if (r.done) throw new Error("stream ended: " + text); text += dec.decode(r.value); }
+    };
+    await until("connected");
+    await bind(url, t.id, "work-wolfpack-task0001");
+    await fetch(`${url}/v1/threads/${encodeURIComponent(t.id)}/focus`, { method: "DELETE" });
+    await fetch(`${url}/v1/threads/${encodeURIComponent(t.id)}`, { method: "PATCH", body: JSON.stringify({ closed: true }) });
+    await until("thread.closed");
+    ac.abort();
+    const events = text.split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)) as { type: string; data?: Record<string, unknown> });
+    const mine = events.filter((e) => e.type.startsWith("thread."));
+    expect(mine.map((e) => e.type)).toEqual(["thread.focus-changed", "thread.focus-changed", "thread.closed"]);
+    expect(mine[0]!.data).toMatchObject({ threadId: t.id, focus: { workspace: "wolfpack", itemId: "work-wolfpack-task0001" } });
+    expect(mine[1]!.data).toMatchObject({ threadId: t.id, focus: null, previousItemId: "work-wolfpack-task0001" });
+    expect(mine[2]!.data).toMatchObject({ threadId: t.id, reason: expect.any(String) });
+  });
 });

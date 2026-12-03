@@ -14,6 +14,8 @@ export interface TurnContext {
   threadId: string;
   /** The subagent's name, when this thread is a subagent child. */
   subagent?: string;
+  /** The thread's focus when the turn started (ADR 0037: message entries are written by the engine, so the stamp is read from here, not written into the entry). */
+  focus?: { workspace: string; itemId?: string; since: string };
 }
 
 export const THREAD_ID_HEADER = "x-wolfpack-thread-id";

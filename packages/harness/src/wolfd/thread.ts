@@ -750,7 +750,8 @@ export class ThreadRuntime {
    */
   private submitTurn(req: Parameters<EngineConversation["submit"]>[0]): ReturnType<EngineConversation["submit"]> {
     const s = this.summary;
-    return runInTurnContext({ threadId: s.id, ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}) }, () => this.conv.submit(req));
+    const f = this.host.den ? readFocus(this.host.den, s.id) : null;
+    return runInTurnContext({ threadId: s.id, ...(f ? { focus: { workspace: f.workspace, ...(f.itemId ? { itemId: f.itemId } : {}), since: f.since } } : {}), ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}) }, () => this.conv.submit(req));
   }
 
   async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { internal?: boolean; resubmit?: boolean } = {}): Promise<SubmitAck> {

@@ -540,6 +540,21 @@ describe("subagent threads", () => {
   });
 });
 
+describe("thread focus wolf events", () => {
+  const head = { id: 4, wolf: "alpha", at: "2026-11-27T10:00:00.000Z" };
+  it("thread.focus-changed data parses, with a focus or a cleared one", () => {
+    const set = { ...head, type: "thread.focus-changed", data: { threadId: "alpha/home", focus: { workspace: "demo", itemId: "work-demo-abc1234", since: 1764237600000 }, previousItemId: null } };
+    expect(parseWolfEvent(set).kind).toBe("event");
+    expect(parseWolfEvent({ ...set, data: { threadId: "alpha/home", focus: null } }).kind).toBe("event");
+    expect(parseWolfEvent({ ...set, data: { threadId: "alpha/home", focus: { workspace: "", since: 1 } } }).kind).toBe("invalid");
+  });
+  it("thread.closed data parses and needs a reason", () => {
+    const ev = { ...head, type: "thread.closed", data: { threadId: "alpha/feature-abc1234", reason: "graduated", itemId: "work-demo-abc1234" } };
+    expect(parseWolfEvent(ev).kind).toBe("event");
+    expect(parseWolfEvent({ ...ev, data: { threadId: "alpha/feature-abc1234" } }).kind).toBe("invalid");
+  });
+});
+
 describe("KbActivityResponseSchema", () => {
   const full = {
     generatedAt: "2026-11-05T10:00:00.000Z",

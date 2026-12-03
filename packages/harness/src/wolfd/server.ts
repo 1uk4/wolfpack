@@ -77,7 +77,7 @@ import { WolfSettingsStore, SettingsError } from "./wolf-settings.js";
 import { patchMemorySettings, readMemorySettingsView } from "./memory-settings.js";
 import { buildMemoryPlan } from "./memory-plan.js";
 import { DEFAULT_CONSOLIDATION, type ModelTable } from "@wolfpack/engine";
-import { PutWolfSettingsBodySchema, RevealBodySchema } from "@wolfpack/protocol";
+import { PutWolfSettingsBodySchema, RevealBodySchema, PRESENCE_MAX_THREADS, type PresenceFocus, type PresenceThread } from "@wolfpack/protocol";
 import { postStartRejectionCount } from "../crash-guard.js";
 import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/protocol/health-lag";
 import { HttpError } from "./http-error.js";
@@ -545,7 +545,31 @@ export class WolfServer {
     }
   }
 
+  /** Presence rows for /healthz: the busy threads the tap lists, each with its focus, plus idle threads that have one (capped at the presence limit). */
+  private presenceThreads(tap: ActivityTap): PresenceThread[] {
+    const den = this.opts.den;
+    const focusOf = (id: string): PresenceFocus | undefined => {
+      const f = den ? readFocus(den, id) : null;
+      return f ? { workspace: f.workspace, itemId: f.itemId ?? null, since: Date.parse(f.since) || 0 } : undefined;
+    };
+    const rows: PresenceThread[] = tap.presenceThreads().map((r) => ({ ...r, ...(focusOf(r.id) ? { focus: focusOf(r.id)! } : {}) }));
+    const seen = new Set(rows.map((r) => r.id));
+    for (const id of this.threads.keys()) {
+      if (rows.length >= PRESENCE_MAX_THREADS) break;
+      const focus = seen.has(id) ? undefined : focusOf(id);
+      if (focus) rows.push({ id, focus });
+    }
+    return rows;
+  }
+
   /** The thread's focus as the wire shows it: both fields null when it focuses nothing. */
+  /** Tell the wolf stream a thread's focus moved (`thread.focus-changed`): the new focus as the wire shows it, or null when cleared. */
+  private emitFocusChanged(t: ThreadRuntime, previousItemId: string | null): void {
+    const f = this.opts.den ? readFocus(this.opts.den, t.summary.id) : null;
+    const focus = f ? { workspace: f.workspace, itemId: f.itemId ?? null, since: Date.parse(f.since) || Date.now() } : null;
+    this.emitWolf({ type: "thread.focus-changed", data: { threadId: t.summary.id, focus, previousItemId } });
+  }
+
   private focusView(t: ThreadRuntime): { workspace: string | null; itemId: string | null } {
     const f = this.opts.den ? readFocus(this.opts.den, t.summary.id) : null;
     return { workspace: f?.workspace ?? null, itemId: f?.itemId ?? null };
@@ -578,6 +602,7 @@ export class WolfServer {
     if (!announce) return [];
     // A thread already closed (wasOpen false) still re-closes its children, idempotently, and returns their ids.
     if (wasOpen) this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
+    if (wasOpen) this.emitWolf({ type: "thread.closed", data: { threadId: t.summary.id, reason, ...(t.summary.boundWorkItem ? { itemId: t.summary.boundWorkItem } : {}) } });
     return this.subagents?.closeChildrenOf(t.summary.id) ?? [];
   }
 
@@ -1083,7 +1108,7 @@ export class WolfServer {
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", "http://wolfd");
     res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
-    if (url.pathname === "/healthz" && req.method === "GET") return this.json(res, 200, { ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.activityTap.presenceThreads() } : {}) }); // no auth, in-memory only
+    if (url.pathname === "/healthz" && req.method === "GET") return this.json(res, 200, { ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.presenceThreads(this.activityTap) } : {}) }); // no auth, in-memory only
     const m = matchRoute(req.method ?? "GET", url.pathname);
     if (m === undefined) throw new HttpError("not_found", `no route ${url.pathname}`);
     if (m === "method") throw new HttpError("invalid_request", `method ${req.method} not allowed`);
@@ -1291,6 +1316,7 @@ export class WolfServer {
         const body = PutThreadFocusBodySchema.safeParse(await readJson(req));
         if (!body.success) throw new HttpError("invalid_request", "body must be {workspace?, itemId?} with at least one");
         if (!this.opts.den) throw new HttpError("memory_unavailable", "this wolf has no den to keep a focus in");
+        const prevItem = readFocus(this.opts.den, t.summary.id)?.itemId ?? null;
         await focusThread({
           den: this.opts.den,
           work: this.opts.work ?? {},
@@ -1300,13 +1326,16 @@ export class WolfServer {
           ...(body.data.itemId !== undefined ? { itemId: body.data.itemId } : {}),
         });
         this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
+        this.emitFocusChanged(t, prevItem);
         return this.json(res, 200, this.focusView(t));
       }
       case "deleteThreadFocus": {
         const t = this.checkThread(params.id);
         if (this.opts.den && readFocus(this.opts.den, t.summary.id)) {
+          const prevItem = readFocus(this.opts.den, t.summary.id)?.itemId ?? null;
           writeFocus(this.opts.den, t.summary.id, null);
           this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
+          this.emitFocusChanged(t, prevItem);
         }
         return this.json(res, 200, this.focusView(t));
       }

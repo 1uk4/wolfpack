@@ -1,4 +1,4 @@
-# 0007. Usage rows are stamped at the turn boundary; the machine id comes from the hub host id
+# 0018. Usage rows are stamped at the turn boundary; the machine id comes from the hub host id
 
 Status: accepted (F10-3, `work-wolfpack-o7gNxVK`). Implements the stamping part of 10-usage.md sections 2-4 (frozen); this record covers the choices that doc leaves open.
 

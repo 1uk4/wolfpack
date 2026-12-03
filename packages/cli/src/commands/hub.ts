@@ -96,7 +96,7 @@ export async function hubService(ctx: Ctx, action: string, flags: Flags, backend
   const done = (data: Record<string, unknown>, human: string) => emit(ctx, write, { data, human });
   switch (action) {
     case "install": {
-      // All-local: the hub also reads this machine's own usage ledger (ADR 0008).
+      // All-local: the hub also reads this machine's own usage ledger (ADR 0019).
       backend.install({ dataDir: await hubDataDir(flags), port: num(flags.port) ?? DEFAULT_HUBD_PORT, localLedgerDir: defaultLedgerDir(), localMachine: machineId() });
       return done({ action, ok: true, backend: backend.name }, `hub service installed (${backend.name}); start it with: wolfpack hub service start`);
     }

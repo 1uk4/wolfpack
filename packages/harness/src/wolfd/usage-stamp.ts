@@ -1,5 +1,5 @@
 /**
- * wolfd's side of turn-boundary stamping (ADR 0007): at each turn end, snapshot which machine, workspace and
+ * wolfd's side of turn-boundary stamping (ADR 0018): at each turn end, snapshot which machine, workspace and
  * work item the conversation had; the usage ingest applies the snapshot to the rows it appends later.
  * `thread` is left unset until F13 gives threads an identity.
  */

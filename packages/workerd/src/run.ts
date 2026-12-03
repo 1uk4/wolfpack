@@ -88,7 +88,7 @@ export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   /** Link-only: the wolf names announced in hello (env WORKERD_ANNOUNCE, comma separated). Domains are sent empty: the hub registry is the source. */
   announce?: string[];
   /**
-   * The daily usage summary poster (ADR 0008). Default: on only for the production entry (no `hub` and no `configDir` override), so a test never reads the
+   * The daily usage summary poster (ADR 0019). Default: on only for the production entry (no `hub` and no `configDir` override), so a test never reads the
    * real ledger. An explicit object turns it on with that ledgerDir. `false` = off. ledgerDir defaults to defaultLedgerDir() (env WOLFPACK_USAGE_DIR).
    */
   usage?: { ledgerDir?: string; intervalMs?: number } | false;
@@ -198,7 +198,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   }
   // Link-only never spawns; a placeholder command also keeps the Supervisor from resolving @wolfpack/harness (absent in the single-file bundle).
   const hubCfg = opts.hub === false ? undefined : (opts.hub ?? loadHubConfig(opts.configDir));
-  // Each wolfd learns this machine's id from the hub host id (usage stamping, ADR 0007).
+  // Each wolfd learns this machine's id from the hub host id (usage stamping, ADR 0018).
   const supervisor = new Supervisor({ ...opts, env: withMachineId(opts.env ?? process.env, hubCfg), ...(linkOnly ? { command: ["/bin/false"] } : {}), wolves, log });
   if (linkOnly) {
     // Unreachable by construction: nothing in workerd calls these in link-only, and a stray call must throw rather than spawn.

@@ -1,5 +1,5 @@
 /**
- * Turn-boundary stamping (docs/design/restructure/10-usage.md section 2; ADR 0007).
+ * Turn-boundary stamping (docs/design/restructure/10-usage.md section 2; ADR 0018).
  * Chat rows are read from the session stores after the turn, so the harness records a snapshot
  * {session, machine, workspace, item, at} at each turn boundary and the ingest applies it to rows
  * it is about to append. A rebind between the boundary and the ingest therefore cannot change a row.

@@ -11,7 +11,7 @@ export interface HubConfig {
   hostId: string;
 }
 
-/** The env every wolfd gets: the hub host id as WOLFPACK_MACHINE_ID (the usage machine stamp, ADR 0007) when paired; an explicit value wins. */
+/** The env every wolfd gets: the hub host id as WOLFPACK_MACHINE_ID (the usage machine stamp, ADR 0018) when paired; an explicit value wins. */
 export function withMachineId(env: NodeJS.ProcessEnv, hub: Pick<HubConfig, "hostId"> | undefined): NodeJS.ProcessEnv {
   if (!hub?.hostId || env.WOLFPACK_MACHINE_ID?.trim()) return env;
   return { ...env, WOLFPACK_MACHINE_ID: hub.hostId };

@@ -1,4 +1,4 @@
-# 0008. The daily usage summary is posted by workerd, with the machine token
+# 0019. The daily usage summary is posted by workerd, with the machine token
 
 Status: accepted (F10-5, `work-wolfpack-Q0Niqc5`). Deviates from 10-usage.md section 5, which has wolfd post the summary. 10 is frozen; this record wins.
 

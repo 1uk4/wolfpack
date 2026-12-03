@@ -8,7 +8,7 @@ This page describes how usage recording is built: the usage event, turn-boundary
 - [Verify 10](../design/restructure/verify/10.md): the check of design doc 10 against the code.
 - [14. Plan](../design/restructure/14-plan.md): F10 in the build plan.
 
-Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/`: [0007](decisions/0007-usage-machine-stamp.md) (turn-boundary stamping, machine id) and [0008](decisions/0008-usage-summary-poster.md) (the summary is posted by workerd, not wolfd).
+Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/`: [0018](decisions/0018-usage-machine-stamp.md) (turn-boundary stamping, machine id) and [0019](decisions/0019-usage-summary-poster.md) (the summary is posted by workerd, not wolfd).
 
 ## Event
 
@@ -32,7 +32,7 @@ The ingest applies a snapshot to each new row: the first snapshot of that sessio
 
 Subagents are pinned at spawn: the child conversation maps to the parent's resolved item, the child's cwd and the machine, for all its rows.
 
-The machine id has one accessor, `machineId()`: `WOLFPACK_MACHINE_ID`, else the OS hostname. workerd sets the variable for each wolfd it spawns from the hub host id when paired. Unpaired, the hostname is used; it can differ from the pack's machine key (ADR 0007).
+The machine id has one accessor, `machineId()`: `WOLFPACK_MACHINE_ID`, else the OS hostname. workerd sets the variable for each wolfd it spawns from the hub host id when paired. Unpaired, the hostname is used; it can differ from the pack's machine key (ADR 0018).
 
 ## Prices
 
@@ -57,7 +57,7 @@ wolfd (`packages/harness/src/wolfd/usage-ingest.ts`) is the only process that in
 
 ## Hub summaries
 
-`packages/workerd/src/usage-poster.ts` runs once per machine with the machine token (ADR 0008). At start and every hour it summarises the whole machine ledger by UTC day with `summarizeMachineDays` (all wolves; rows stamped with this machine or unstamped) and posts each day with `usage.record`. A post replaces the machine's day. Today is re-posted every tick; a past day is posted once and again only if its summary changed. Posted days are remembered in `<workerd data dir>/usage-posted.json`. A failed post is logged and retried next tick. Each post and `stop()` are bounded by a 10 s timeout. The poster runs for the production entry only, or when enabled explicitly.
+`packages/workerd/src/usage-poster.ts` runs once per machine with the machine token (ADR 0019). At start and every hour it summarises the whole machine ledger by UTC day with `summarizeMachineDays` (all wolves; rows stamped with this machine or unstamped) and posts each day with `usage.record`. A post replaces the machine's day. Today is re-posted every tick; a past day is posted once and again only if its summary changed. Posted days are remembered in `<workerd data dir>/usage-posted.json`. A failed post is logged and retried next tick. Each post and `stop()` are bounded by a 10 s timeout. The poster runs for the production entry only, or when enabled explicitly.
 
 Summary rows are grouped by day, machine, wolf, workspace, step, item and model, and carry `calls`, token counts, `apiUsd`, `notionalUsd`, `otherUsd` and `unpriced`. They are content-free: no session, thread or provider. `summarizeEvents` is shared with hubd.
 

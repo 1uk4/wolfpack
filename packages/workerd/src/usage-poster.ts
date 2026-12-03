@@ -1,5 +1,5 @@
 /**
- * The daily usage summary poster (ADR 0008, work-wolfpack-Q0Niqc5). Runs in workerd, with the machine token.
+ * The daily usage summary poster (ADR 0019, work-wolfpack-Q0Niqc5). Runs in workerd, with the machine token.
  *
  * Several wolfds share one machine ledger and a post replaces the machine's day, so one poster per machine summarises the WHOLE
  * ledger for each UTC day (all wolves; rows stamped with this machine, or unstamped) and posts it with `usage.record`.

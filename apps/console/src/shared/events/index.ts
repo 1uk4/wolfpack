@@ -1,2 +1,4 @@
-// Slot for the single SSE connection fanned out by topic (F16 task 4).
-export {};
+export { enabledTopics } from "./topics";
+export { createEventHub, DEFAULT_TOPIC_TYPES } from "./hub";
+export type { EventHub, EventHubOptions, HubFrameEvent, OpenArgs, OpenStream, Subscription, TopicTypes } from "./hub";
+export { EventHubProvider, useTopic } from "./use-topic";

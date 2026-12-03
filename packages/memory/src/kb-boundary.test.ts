@@ -11,6 +11,7 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -75,8 +76,16 @@ describe("memory and the KB (the port boundary)", () => {
 describe("no second direct caller of /v1/contributions", () => {
   it("only the route table, the SDK, the hub and the two delivery transports name the route", () => {
     const roots = ["packages", "apps", "extensions"].map((d) => join(REPO, d));
+    // only checked-in sources: build output (e.g. the desktop runtime bundles CI builds before the tests) bundles the transports and is not a caller
+    let tracked: Set<string> | null = null;
+    try {
+      tracked = new Set(execFileSync("git", ["ls-files", "packages", "apps", "extensions"], { cwd: REPO, encoding: "utf-8" }).split("\n").filter(Boolean));
+    } catch {
+      tracked = null; // no git: fall back to the walk
+    }
     const named = roots
       .flatMap((r) => { try { return sources(r); } catch { return []; } })
+      .filter((f) => tracked === null || tracked.has(relative(REPO, f).split("\\").join("/")))
       .filter((f) => /\/v1\/contributions(?![/\w-])/.test(code(readFileSync(f, "utf-8"))))
       .map((f) => relative(REPO, f))
       .sort();

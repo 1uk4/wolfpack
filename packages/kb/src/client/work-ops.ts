@@ -493,13 +493,16 @@ export function retitleWork(
  * scheduledFor is set without one. Pass scheduledFor=null to unschedule
  * (durationMinutes is forced to null in that case).
  *
- * scheduledFor format: "YYYY-MM-DD HH:MM" (local, no TZ). Minutes are whole.
+ * scheduledFor: ISO 8601 with a zone offset (`schedule.at`), or the legacy local "YYYY-MM-DD HH:MM". Minutes are whole.
  */
 export function scheduleWork(
   roots: KbRoots,
   id: string,
-  input: { scheduledFor: string | null; durationMinutes?: number | null },
+  rawInput: { scheduledFor: string | null; durationMinutes?: number | null } | { schedule: { at: string; minutes?: number | null } | null },
 ): { event: WorkEvent; item: WorkItem } {
+  const input = "schedule" in rawInput
+    ? { scheduledFor: rawInput.schedule?.at ?? null, durationMinutes: rawInput.schedule?.minutes }
+    : rawInput;
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);

@@ -28,7 +28,7 @@ import {
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   ThreadSettingsPatchSchema, ThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
 } from "../schemas.js";
-import { ApprovalListResponseSchema, ApprovalResponseSchema } from "../work-approvals.js";
+import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema } from "../work-approvals.js";
 import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../work-observations.js";
 import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../pairing.js";
 import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./workspace.js";
@@ -208,6 +208,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/work/:id/graduation", { response: GraduationStatusSchema }),
   r("POST", "/v1/work/:id/graduation/confirm", { body: GraduationConfirmBodySchema, response: GraduationStatusSchema, extra: ["not_ready", "conflict", "preview_stale"] }),
   r("GET", "/v1/work/requests", { query: ListQ, response: ApprovalListResponseSchema }),
+  r("POST", "/v1/work/:id/requests", { body: CreateApprovalRequestBodySchema, response: ApprovalResponseSchema, extra: ["conflict"], note: "File an owner-approval request (archive, graduate, reassign). 409 carries details.requestId when one is already open. Files only; never acts on the item." }),
   r("POST", "/v1/work/requests/:rid/approve", { response: ApprovalResponseSchema, extra: ["conflict"] }),
   r("POST", "/v1/work/requests/:rid/reject", { body: obj({ reason: z.string().optional() }), response: ApprovalResponseSchema, extra: ["conflict"], minimal: true }),
 

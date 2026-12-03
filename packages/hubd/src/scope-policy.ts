@@ -14,6 +14,8 @@ export type ScopeKind = ParsedTokenScope["kind"];
 const READERS: ScopeKind[] = ["owner", "device", "machine", "wolf"];
 const OWNER: ScopeKind[] = ["owner"];
 const DEVICE_UP: ScopeKind[] = ["owner", "device"];
+const DEVICE_WOLF: ScopeKind[] = ["owner", "device", "wolf"]; // pure reads a wolf token may make (F14-5)
+const OWNER_WOLF: ScopeKind[] = ["owner", "wolf"];
 
 /** Route name -> the scope kinds allowed to call it. Pack, machine and wolf reads: everyone paired; pack, machine, wolf and token writes: the owner. */
 export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
@@ -41,10 +43,10 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   // Console and browser tokens only: the handlers already refuse a worker-kind token (deviceCaller, ownerCaller or an operator actor), and a
   // wolf or machine token is a worker-kind token. Classified here so the dispatch refuses them whatever a handler does later.
   hubActivityPresence: DEVICE_UP,
-  hubActivityStats: DEVICE_UP,
+  hubActivityStats: DEVICE_WOLF,
   hubGetPref: DEVICE_UP,
   hubPutPref: DEVICE_UP,
-  hubKbActivity: DEVICE_UP,
+  hubKbActivity: DEVICE_WOLF,
   hubKbRebuildPreview: DEVICE_UP,
   hubKbRebuildApply: DEVICE_UP,
   hubKbRebuildRestore: DEVICE_UP,
@@ -59,10 +61,10 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubKbMove: OWNER,
   hubKbDelete: OWNER,
   hubKbRestore: OWNER,
-  hubKbHistory: OWNER,
+  hubKbHistory: OWNER_WOLF,
   // F10 usage reads (handlers: deviceCaller)
-  hubUsage: DEVICE_UP,
-  hubUsageStats: DEVICE_UP,
+  hubUsage: DEVICE_WOLF,
+  hubUsageStats: DEVICE_WOLF,
   hubListDevices: DEVICE_UP,
   hubMachineKeys: DEVICE_UP,
   hubMintPairingCode: DEVICE_UP,
@@ -77,6 +79,51 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   registryRetireWolf: DEVICE_UP,
   registryCreateSubscription: DEVICE_UP,
   registryDeleteSubscription: DEVICE_UP,
+};
+
+/**
+ * Wolf-token verb table (F14-5). EVERY non-public hub route has an entry: `allow` (a wolf token reaches the handler, which still makes it act as
+ * itself: wolfActorFor, assignee rules) or `owner-only` (a wolf token gets 403 naming the action). A wolf token is never given more than the
+ * route's ROUTE_SCOPES / handler checks allow; this table only adds refusals. The console talks to the hub with an owner console token, so it is
+ * unaffected.
+ */
+export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
+  // approval decisions, gate and token actions
+  hubApproveApproval: "owner-only", hubRejectApproval: "owner-only", hubListApprovals: "owner-only",
+  hubIssueToken: "owner-only", hubGateToken: "owner-only", hubMintPairingCode: "owner-only", hubRevokeDevice: "owner-only", hubListDevices: "owner-only",
+  // pack edits
+  hubPutPack: "owner-only", hubPatchPack: "owner-only", hubPatchMachine: "owner-only", hubCreateWolf: "owner-only", hubPatchWolf: "owner-only",
+  hubDeleteWolf: "owner-only", hubRetireWolf: "owner-only",
+  registryCreateHost: "owner-only", registryUpdateHost: "owner-only", registryDeleteHost: "owner-only", registryCreateWolf: "owner-only",
+  registryUpdateWolf: "owner-only", registryDeleteWolf: "owner-only", registryRetireWolf: "owner-only", registryCreateSubscription: "owner-only",
+  registryDeleteSubscription: "owner-only", registryCreateDomain: "owner-only", registryUpdateDomain: "owner-only", registryDeleteDomain: "owner-only",
+  // workspace writes, observation flush
+  hubCreateWorkspace: "owner-only", hubPatchWorkspace: "owner-only", hubDeleteWorkspace: "owner-only", hubPutWorkspaceShape: "owner-only",
+  hubFlushWorkObservations: "owner-only",
+  // KB direct writes and management
+  hubKbCommit: "owner-only", hubKbRemoveSection: "owner-only", hubKbRebuildPreview: "owner-only", hubKbRebuildApply: "owner-only",
+  hubKbRebuildRestore: "owner-only", hubKbRebuildList: "owner-only", hubKbSettings: "owner-only", hubKbSettingsPatch: "owner-only",
+  hubKbCurationPlan: "owner-only", hubKbRetire: "owner-only", hubKbMove: "owner-only", hubKbDelete: "owner-only", hubKbRestore: "owner-only",
+ 
+  // machine channel and owner console surfaces
+  hubMachineCommand: "owner-only", hubMachineKeyAck: "owner-only", hubMachineKeys: "owner-only", hubSettings: "owner-only",
+  hubGetPref: "owner-only", hubPutPref: "owner-only", hubPutConsolePresence: "owner-only", hubActivityPresence: "owner-only",
+ 
+  // allowed: work, contribution and graduation requests, the requests a wolf filed, reads, events, usage and activity posts
+  hubListWork: "allow", hubGetWork: "allow", hubGetWorkRecord: "allow", hubCreateWork: "allow", hubPatchWork: "allow", hubPatchWorkBatch: "allow",
+  hubRecordWork: "allow", hubDeleteWork: "allow", hubHoldWork: "allow", hubUnholdWork: "allow", hubGraduateWork: "allow",
+  hubPostWorkObservations: "allow", hubGetWorkObservations: "allow", hubCreateApproval: "allow", hubGetApproval: "allow",
+  submitContribution: "allow", hubContributionReceipts: "allow", hubContributionCheck: "allow",
+  hubPreviewGraduation: "allow", hubGraduationStatus: "allow", hubGraduationObservations: "allow", hubConfirmGraduation: "allow",
+  hubGraduateWorkNow: "allow", hubGraduateDirect: "allow",
+  hubKbSearch: "allow", hubKbMatch: "allow", hubKbCommitList: "allow", hubKbChanges: "allow", hubKbGraph: "allow", hubGraph: "allow", hubKbEntry: "allow",
+  hubKbManifest: "allow", hubKbManifestDiff: "allow",
+  hubGetPack: "allow", hubListMachines: "allow", hubGetMachine: "allow", hubGetWolf: "allow", hubPresence: "allow",
+  hubListWorkspaces: "allow", hubGetWorkspace: "allow",
+  hubEvents: "allow", hubActivityIngest: "allow", hubActivityHistory: "allow", hubUsagePost: "allow",
+  hubUsage: "allow", hubUsageStats: "allow", hubKbHistory: "allow", hubKbActivity: "allow", hubActivityStats: "allow", // pure reads the CLI exposes (usage, usage stats, kb activity)
+  registryListHosts: "allow", registryGetHost: "allow", registryListWolves: "allow", registryGetWolf: "allow", registryListDomains: "allow",
+  registryGetDomain: "allow", registryListSubscriptions: "allow", registryGetSubscription: "allow",
 };
 
 /**
@@ -121,6 +168,7 @@ export function requireRouteScope(identity: { scope: ParsedTokenScope; gate?: bo
   const route = (ROUTES as Record<string, { scope?: string } | undefined>)[name];
   if (route === undefined) throw new Error(`requireRouteScope: ${name} is not a protocol route`);
   if (identity.gate && GATE_DENIED.has(name)) throw new HubError("forbidden", "a gate token cannot manage tokens or devices");
+  if (identity.scope.kind === "wolf" && WOLF_VERBS[name] === "owner-only") throw new HubError("forbidden", `a wolf-scoped token cannot do this: ${name} is owner-only`);
   const allowed = ROUTE_SCOPES[name];
   if (allowed) return requireScope(identity, allowed);
   if (route.scope !== "hub") return;

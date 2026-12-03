@@ -414,6 +414,17 @@ describe("the Record follows the item", () => {
     await expect(store.setRecord("t", "### Findings\n\n- x")).rejects.toMatchObject({ status: 409, code: "record_closed" });
   });
 
+  it("the HTTP store sends no X-Wolf with a per-wolf token", async () => {
+    const sent: Record<string, string>[] = [];
+    const fetchImpl = (async (_u: unknown, init?: RequestInit) => {
+      sent.push(init?.headers as Record<string, string>);
+      return new Response(JSON.stringify({ item: { id: "t", title: "T", kind: "task", stage: "in_build", domain: "wolfpack" }, body: null }), { status: 200 });
+    }) as unknown as typeof fetch;
+    await new HttpWorkRecordStore("http://h", "tok", fetchImpl, null).get("t");
+    expect(sent[0].Authorization).toBe("Bearer tok");
+    expect(Object.keys(sent[0]).map((k) => k.toLowerCase())).not.toContain("x-wolf");
+  });
+
   it("the HTTP store sends the thread and subagent headers only inside a turn context", async () => {
     const sent: Record<string, string>[] = [];
     const fetchImpl = (async (_u: unknown, init?: RequestInit) => {

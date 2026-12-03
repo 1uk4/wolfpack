@@ -133,6 +133,10 @@ describe("HTTP guards, ops and ids", () => {
     expect(sched.status).toBe(200);
     await expectCode(await patch(w.t2, { schedule: { scheduledFor: "tomorrow" } }), "invalid_request");
     expect(((await sched.json()) as { item: { scheduledFor?: string } }).item.scheduledFor).toBe("2026-11-01 09:00");
+    await expectCode(await patch(w.t2, { schedule: { at: "2026-11-01T09:00:00", minutes: 30 } }), "invalid_request"); // no zone
+    const zoned = await patch(w.t2, { schedule: { at: "2026-11-01T09:00:00+02:00", minutes: 30 } });
+    expect(zoned.status).toBe(200);
+    expect(((await zoned.json()) as { item: { schedule?: unknown } }).item.schedule).toEqual({ at: "2026-11-01T09:00:00+02:00", minutes: 30 });
     const unsched = await patch(w.t1, { schedule: { scheduledFor: null } });
     expect(((await unsched.json()) as { item: { scheduledFor?: string | null } }).item.scheduledFor ?? null).toBeNull();
     expect(((await (await patch(w.init, { standing: true })).json()) as { item: { standing?: boolean } }).item.standing).toBe(true);

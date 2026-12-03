@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { WorkItem, KbRoots } from "@wolfpack/kb/client";
 import { commitWorkItem } from "@wolfpack/kb/client";
+import { wolfWorkIdentity } from "@wolfpack/harness/memory";
 import { WorkClient } from "./work-client.js";
 
 export type ParentBodyResult = { status: "remote" | "local" } | { status: "failed"; spillPath?: string; error: string };
@@ -34,12 +35,13 @@ export async function writeParentBody(
     commitWorkItem(roots, parent, body);
     return { status: "local" };
   }
-  const token = env.WORK_TOKEN ?? "";
+  const who = wolfWorkIdentity(env, opts.wolf);
+  const token = who.token;
   const scrub = (m: string): string => (token ? m.split(token).join("***") : m);
   const tokenMissing = !token.trim();
   if (tokenMissing) log(`[work] WORK_ENDPOINT is set but WORK_TOKEN is missing: the Work API will reject the parent summary update`);
   try {
-    await (opts.client ?? new WorkClient(env.WORK_ENDPOINT, token, undefined, undefined, opts.wolf)).updateBody(String(parent.id), body);
+    await (opts.client ?? new WorkClient(env.WORK_ENDPOINT, token, undefined, undefined, who.wolf)).updateBody(String(parent.id), body);
     return { status: "remote" };
   } catch (e: any) {
     const error = scrub(String(e?.message ?? e));

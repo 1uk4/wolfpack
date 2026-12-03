@@ -33,3 +33,4 @@ export * from "./v1/index.js";
 export * from "./pack.js";
 export * from "./contribution.js";
 export * from "./contribution-receipt.js";
+export * from "./task-tool-schema.js";

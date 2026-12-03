@@ -255,7 +255,7 @@ export interface GraduationClient {
   query(q?: WorkQuery): Promise<WorkItem[]>;
   getWithBody(id: string): Promise<{ item: WorkItem; body: string | null }>;
   stage(id: string, to: string): Promise<WorkItem>;
-  note(id: string, text: string): Promise<WorkItem>;
+  note(id: string, text: string): Promise<WorkItem | undefined>;
 }
 
 /** The client of an owner's direct graduation (`confirmGraduation`): wolves file a request instead, so their `WorkClient` has no `graduate`. */

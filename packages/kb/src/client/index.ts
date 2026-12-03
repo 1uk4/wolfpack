@@ -11,6 +11,7 @@ export {
   resolveWorkItem,
   parseWorkFile,
   setWorkLedgerCache,
+  workFoldCount,
   listWorkItems,
   commitWorkItem,
   parseWorkRevision,

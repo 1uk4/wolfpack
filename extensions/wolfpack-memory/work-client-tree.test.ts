@@ -4,11 +4,12 @@ import { WorkClient } from "./work-client.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
+const full = (id: string, partOf?: string) => ({ id, title: id, kind: "task", stage: "idea", domain: "d", dependsOn: [], ...(partOf ? { partOf } : {}) });
 const ITEMS: Record<string, { id: string; partOf?: string }> = {
-  "work-d-root": { id: "work-d-root" },
-  "work-d-a": { id: "work-d-a", partOf: "work-d-root" },
-  "work-d-b": { id: "work-d-b", partOf: "work-d-root" },
-  "work-d-a1": { id: "work-d-a1", partOf: "work-d-a" },
+  "work-d-root": full("work-d-root"),
+  "work-d-a": full("work-d-a", "work-d-root"),
+  "work-d-b": full("work-d-b", "work-d-root"),
+  "work-d-a1": full("work-d-a1", "work-d-a"),
 };
 
 describe("WorkClient.getTree", () => {
@@ -20,7 +21,7 @@ describe("WorkClient.getTree", () => {
       const partOf = u.searchParams.get("partOf");
       if (partOf) return new Response(JSON.stringify({ items: Object.values(ITEMS).filter((i) => i.partOf === partOf) }));
       const id = u.pathname.split("/").pop()!;
-      return ITEMS[id] ? new Response(JSON.stringify({ item: ITEMS[id] })) : new Response(JSON.stringify({ error: "nope" }), { status: 404 });
+      return ITEMS[id] ? new Response(JSON.stringify({ item: ITEMS[id] })) : new Response(JSON.stringify({ error: { code: "not_found", message: "nope" } }), { status: 404 });
     });
     const tree = await new WorkClient("http://hub", "tok").getTree("work-d-root");
     expect(tree.map((i) => i.id)).toEqual(["work-d-root", "work-d-a", "work-d-a1", "work-d-b"]);

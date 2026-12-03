@@ -1,11 +1,14 @@
-/** Every system of the static shell has a manifest that git will commit (an ignore rule once dropped `knowledge/`). */
+/** The static shell's systems: every manifest is committed (an ignore rule once dropped `knowledge/`), and every address the shell hands out resolves to a route. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { systems } from "../static-shell/systems.ts";
 import { SYSTEM_IDS } from "../src/shared/manifest.ts";
+import { resolveHash } from "../src/shared/shell/hash-router.ts";
+import { oldLocationTarget } from "../src/shared/shell/old-paths.ts";
 
 const consoleDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -18,4 +21,24 @@ describe("static shell systems", () => {
 			assert.notEqual(r.status, 0, `src/systems/${id}/index.ts is git-ignored`);
 		});
 	}
+
+	it("every link helper of every manifest resolves to a route", () => {
+		for (const s of systems) {
+			for (const [name, link] of Object.entries(s.links as Record<string, (...a: string[]) => string>)) {
+				const hash = link("alpha", "ranger", "howler");
+				const hit = resolveHash(hash, systems);
+				assert.equal(hit.kind, "route", `${s.id}.links.${name}() = ${hash} does not resolve`);
+			}
+		}
+	});
+
+	it("old console paths land on addresses the shell resolves", () => {
+		const old = ["/work/alpha", "/kb/entry/alpha", "/kb/work/alpha", "/wolf/ranger", "/wolf/ranger/thread/t1", "/wolf/ranger/memory/topic/t1", "/pack/updates", "/pack/wolves/acme/ranger", "/graph", "/pipeline", "/kb-activity", "/chat/new", "/settings", "/prompts", "/work"];
+		for (const path of old) {
+			const target = oldLocationTarget(path, "", "");
+			assert.ok(target, `${path} has no redirect`);
+			const hit = resolveHash(target.slice(target.indexOf("#")), systems);
+			assert.equal(hit.kind, "route", `${path} → ${target} does not resolve`);
+		}
+	});
 });

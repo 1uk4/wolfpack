@@ -66,3 +66,12 @@ export type WolfFlushObservationsResponse = z.infer<typeof WolfFlushObservations
 export const WolfGraduationBusyBodySchema = z.object({ workId: z.string().min(1).max(100) });
 export const WolfGraduationBusyResponseSchema = z.object({ busy: z.boolean(), reason: z.string().optional() });
 export type WolfGraduationBusyResponse = z.infer<typeof WolfGraduationBusyResponseSchema>;
+
+/**
+ * wolfd side of the deferred promote (`POST /v1/wolves/:name/work/graduation/promote`, called by workerd for the `graduation.promote` link command, F9d, decision 0088):
+ * the item graduated; run the wolf's promote pass for it once. `status`: `started` (this call ran or began it), `already` (an earlier call or the live event did; nothing runs again),
+ * `failed` (it could not start; the graduation stands, the wolf records the item as handled and keeps `error`). Every status is an ack: the hub clears its marker.
+ */
+export const WolfGraduationPromoteBodySchema = z.object({ workId: z.string().min(1).max(100) });
+export const WolfGraduationPromoteResponseSchema = z.object({ status: z.enum(["started", "already", "failed"]), error: z.string().optional() });
+export type WolfGraduationPromoteResponse = z.infer<typeof WolfGraduationPromoteResponseSchema>;

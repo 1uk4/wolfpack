@@ -79,7 +79,7 @@ async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number;
   tmp.push(dir);
   const roots = hubRoots(dir);
   const fake = fakeEngine({ costUsd: o.cost });
-  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, commandTimeoutMs: o.busyTimeoutMs, graduationPreviewTtlMs: o.ttlMs, graduationMaxQueued: o.maxQueued, curator: o.sweeping ? { enabled: true, pollMs: 0, closeWaitMs: 50, createEngine: () => fake.engine, getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as never } : { enabled: false, createEngine: () => fake.engine } });
+  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, commandTimeoutMs: o.busyTimeoutMs, graduationPreviewTtlMs: o.ttlMs, graduationMaxQueued: o.maxQueued, pendingPromoteRetryMs: 0, curator: o.sweeping ? { enabled: true, pollMs: 0, closeWaitMs: 50, createEngine: () => fake.engine, getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as never } : { enabled: false, createEngine: () => fake.engine } });
   servers.push(hub);
   const cast = await wolfCast(hub, ["alpha", "ranger"], FIXTURE_DOMAIN);
   const json = { "Content-Type": "application/json" };
@@ -90,7 +90,7 @@ async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number;
   const status = async (id: string) => (await (await call(cast.operator, "GET", id)).json()) as any;
   const ready = (id: string) => eventually(async () => { const s = await status(id); return s.state === "preview_ready" || s.state === "error" ? s : undefined; }, "job finished");
   /** A fake workerd on alpha's host: answers graduation.busy with `busy`. */
-  async function machine(initial: boolean | "silent") {
+  async function machine(initial: boolean | "silent", promote: "started" | "failed" | "silent" = "started") {
     let busy = initial;
     const ws = new WebSocket(hub.url.replace("http", "ws") + "/v1/link", { headers: { Authorization: cast.wolves.alpha!.Authorization! } });
     sockets.push(ws);
@@ -100,11 +100,12 @@ async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number;
       if (!p.ok) return;
       frames.push(p.frame);
       if (p.frame.t === "cmd" && p.frame.kind === "graduation.busy" && busy !== "silent") ws.send(JSON.stringify({ t: "cmd.result", id: p.frame.id, ok: true, data: { busy, ...(busy ? { reason: "a turn is in progress" } : {}) } }));
+      if (p.frame.t === "cmd" && p.frame.kind === "graduation.promote" && promote !== "silent") ws.send(JSON.stringify({ t: "cmd.result", id: p.frame.id, ok: true, data: { status: promote } }));
     });
     await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
-    ws.send(JSON.stringify({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId: "h-alpha", laptop: false, wolves: [{ name: "alpha", domains: [FIXTURE_DOMAIN] }], kbRevisions: {}, commands: ["graduation.busy", "observations.flush"] }));
+    ws.send(JSON.stringify({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId: "h-alpha", laptop: false, wolves: [{ name: "alpha", domains: [FIXTURE_DOMAIN] }], kbRevisions: {}, commands: ["graduation.busy", "graduation.promote", "observations.flush"] }));
     await eventually(() => frames.some((f) => f.t === "welcome"), "welcome");
-    return { setBusy: (b: boolean) => { busy = b; }, cmds: () => frames.filter((f) => f.t === "cmd") as Extract<LinkFrame, { t: "cmd" }>[] };
+    return { setBusy: (b: boolean) => { busy = b; }, drop: () => new Promise<void>((r) => (ws.once("close", () => r()), ws.close())), cmds: () => frames.filter((f) => f.t === "cmd") as Extract<LinkFrame, { t: "cmd" }>[] };
   }
   const laneFiles = () => { try { return readdirSync(join(dir, "kb", "ops", "contributions")).flatMap((w) => readdirSync(join(dir, "kb", "ops", "contributions", w))); } catch { return []; } };
   return { hub, dir, roots, cast, item, call, status, ready, machine, fake, laneFiles };
@@ -453,5 +454,55 @@ describe("graduation tidy preview", () => {
     expect(done.preview.record).toMatchObject({ status: "unchanged", reason: "lost-id" });
     await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
     expect(await recordOf(s, id)).toContain(LONG_B);
+  });
+});
+
+describe("deferred promote after an approval while the machine was away (F9d)", () => {
+  const promoteCmds = (m: { cmds(): { kind: string }[] }) => m.cmds().filter((c) => c.kind === "graduation.promote");
+  async function graduate(s: Awaited<ReturnType<typeof setup>>) {
+    const id = s.item();
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    const res = await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    expect(res.status).toBe(200); // the approval never waits for the machine
+    return id;
+  }
+
+  it("approved while offline: the promote reaches the machine once when it comes back, and a later reconnect does not repeat it", async () => {
+    const s = await setup();
+    const id = await graduate(s);
+    const first = await s.machine(false);
+    const got = await eventually(() => promoteCmds(first)[0], "promote delivered on reconnect");
+    expect(got).toMatchObject({ kind: "graduation.promote", args: { workId: id, wolf: "alpha" } });
+    await sleep(100);
+    await first.drop();
+    const second = await s.machine(false);
+    await sleep(300);
+    expect(promoteCmds(second)).toEqual([]);
+    expect(promoteCmds(first)).toHaveLength(1);
+  });
+
+  it("a machine that never answered gets it again on the next reconnect, and a failed promote is an ack that is not retried", async () => {
+    const s = await setup();
+    await graduate(s);
+    const silent = await s.machine(false, "silent");
+    await eventually(() => promoteCmds(silent)[0], "first delivery");
+    await silent.drop();
+    const failing = await s.machine(false, "failed");
+    await eventually(() => promoteCmds(failing)[0], "redelivered after the unacked one");
+    await sleep(100);
+    await failing.drop();
+    const third = await s.machine(false);
+    await sleep(300);
+    expect(promoteCmds(third)).toEqual([]); // 'failed' cleared the marker; the graduation stands
+  });
+
+  it("approved while the machine is online: delivered at once, once", async () => {
+    const s = await setup();
+    const m = await s.machine(false);
+    await graduate(s);
+    await eventually(() => promoteCmds(m)[0], "delivered at approval");
+    await sleep(300);
+    expect(promoteCmds(m)).toHaveLength(1);
   });
 });

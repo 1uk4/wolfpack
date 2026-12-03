@@ -16,9 +16,11 @@ export function listWorktrees(cwd, git) {
 	const out = [];
 	let cur;
 	for (const line of git(cwd, "worktree", "list", "--porcelain").split("\n")) {
-		if (line.startsWith("worktree ")) out.push((cur = { dir: line.slice(9), branch: null, head: "" }));
+		if (line.startsWith("worktree ")) out.push((cur = { dir: line.slice(9), branch: null, head: "", prunable: false, bare: false }));
 		else if (cur && line.startsWith("HEAD ")) cur.head = line.slice(5);
 		else if (cur && line.startsWith("branch refs/heads/")) cur.branch = line.slice(18);
+		else if (cur && line === "bare") cur.bare = true;
+		else if (cur && (line === "prunable" || line.startsWith("prunable "))) cur.prunable = true;
 	}
 	return out.map((w) => {
 		try {
@@ -187,8 +189,25 @@ function integrationBranches(cwd, git) {
 }
 
 /** Raw facts per worktree, newest information first is not assumed: [{dir, branch, status, dirty, commitTime, merged, main, worker}]. */
-export function collectWorktrees({ home, cwd, git, mergedInto = mergedIntoRefs(process.env, integrationBranches(cwd, git)) }) {
+export function collectWorktrees({ home, cwd, git, skipped = [], mergedInto = mergedIntoRefs(process.env, integrationBranches(cwd, git)) }) {
 	return listWorktrees(cwd, git).map((w, i) => {
+		// A linked worktree git marks prunable, whose directory is gone, or whose status git cannot read must not break the rest: it is skipped
+		// with its reason in `skipped`. The main worktree (first entry) is never skipped: a failure there is thrown.
+		const skip = (reason) => {
+			if (i === 0) throw new Error(`the main worktree ${w.dir} is unusable: ${reason}`);
+			skipped.push({ dir: w.dir, branch: w.branch, reason });
+			return null;
+		};
+		if (w.bare) return { dir: w.dir, branch: null, status: "not built", dirty: false, commitTime: 0, merged: false, main: i === 0, worker: false };
+		if (w.prunable) return skip("prunable (git no longer sees it as a worktree)");
+		if (!fs.existsSync(w.dir)) return skip("directory missing");
+		let status;
+		try {
+			status = buildStatus({ home, dir: w.dir, git });
+		} catch (e) {
+			if (!(e && typeof e === "object" && ("status" in e || "stderr" in e))) throw e; // only a failed git command is a skip
+			return skip(`git status failed: ${String(e.stderr || e.message).trim().split("\n")[0]}`);
+		}
 		const has = (ref) => {
 			try {
 				git(w.dir, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
@@ -212,13 +231,13 @@ export function collectWorktrees({ home, cwd, git, mergedInto = mergedIntoRefs(p
 		return {
 			dir: w.dir,
 			branch: w.branch,
-			...buildStatus({ home, dir: w.dir, git }),
+			...status,
 			commitTime,
 			merged: mergedInto.some((ref) => has(ref) && isAncestor(ref)),
 			main: i === 0,
 			worker: isWorkerCopy(w.dir),
 		};
-	});
+	}).filter(Boolean);
 }
 
 /**

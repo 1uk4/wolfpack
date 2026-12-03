@@ -40,7 +40,7 @@ The promote pass runs once per UTC day, only after an auto-consolidate (threshol
 
 ## Plan preview
 
-[ADR 0022](decisions/0022-memory-plan-route.md). `GET /v1/wolves/:name/memory/plan` (SDK `client.memory.plan`) returns the next run's input tokens split into template, observations, full topics and index lines, a paged topic list, the estimated cost and the trigger state (`running`, `due`, `idle`, `disabled`). It calls no model, writes nothing and counts the same tokens as the real call. `trigger.nextTimerAt` is the extension's next interval tick (null when the extension runs no timer, for example under a host-owned timer or a threshold-only trigger); an elapsed timer with a non-empty pool reads as `due`. The cost is input tokens only (`costOf`, priced through the engine's usage pricing), a lower bound. A machine that is down answers `machine_offline`. `extract` is `null`, reserved for F13. `memory/topics` and `memory/observations` page with `limit` and `cursor`.
+[ADR 0022](decisions/0022-memory-plan-route.md). `GET /v1/wolves/:name/memory/plan` (SDK `client.memory.plan`) returns the next run's input tokens split into template, observations, full topics and index lines, a paged topic list, the estimated cost and the trigger state (`running`, `due`, `idle`, `disabled`). It calls no model, writes nothing and counts the same tokens as the real call. `trigger.nextTimerAt` is the extension's next interval tick (null when the extension runs no timer, for example under a host-owned timer or a threshold-only trigger); an elapsed timer with a non-empty pool reads as `due`. The cost is input tokens only (`costOf`, priced through F10's `estimate()`), a lower bound. A machine that is down answers `machine_offline`. `extract` is `null`, reserved for F13. `memory/topics` and `memory/observations` page with `limit` and `cursor`.
 
 ## Prompt templates
 
@@ -61,7 +61,6 @@ The console's memory handlers (`apps/console/src/server/kb/memory-api.ts`) alrea
 ## Waiting on other features
 
 - F5 (PR #101): the budget value, and the v1 `PUT`/`DELETE /v1/wolves/:name/prompts/:id` rows with an SDK reset op.
-- F10: `estimate()`, which replaces the body of `costOf`.
 - F13: the extract pass (`extract` in the plan, `extract.onThreadEnd` acting).
 
 ## Sections of doc 08 and their state

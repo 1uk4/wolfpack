@@ -26,10 +26,10 @@ lines and the trigger state, before anything runs. It must call no model, change
   future async consolidate job; `disabled` for the `manual` trigger or no running memory; `due` when the pool is at the threshold under a
   threshold trigger; else `idle`. `nextTimerAt` is the extension's next interval tick (`MemoryActions.nextTimerAt()`), null when it runs no timer; an elapsed timer with a non-empty pool reads as `due`. `extract` is `null`,
   reserved for the extract pass (F13).
-- **Cost is input only.** `costOf(model, inTokens)` (`packages/harness/src/memory/plan-cost.ts`) prices the input tokens through the
-  engine's `usage/pricing.ts` (the catalog the usage ledger uses) for the model the consolidate step resolves to in the wolf's model table.
+- **Cost is input only.** `costOf(model, inTokens)` (`packages/harness/src/memory/plan-cost.ts`) prices the input tokens through F10's
+  `estimate()` (`@wolfpack/usage`, the pricer the usage ledger uses) for the model the consolidate step resolves to in the wolf's model table.
   The reply's size is unknown before the call, so output tokens are left out: the figure is a lower bound. An unpriced model answers
-  `{state: "pending", usd: null}`. F10's `estimate()` can replace the body of `costOf` later.
+  `{state: "pending", usd: null}`.
 - **Settings.** `liveConsolidate()` in the settings handler now fills the consolidate rows' `live` from the plan (input tokens and cost).
 - **Paging of the existing reads.** `memory/session-topics` and `memory/observations` take optional `limit` and `cursor` (an offset) and
   answer `next` when a limit cut the list. With neither, the whole list comes back exactly as before. The SDK shim forwards `cursor` for both.

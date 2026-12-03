@@ -1,14 +1,16 @@
 import { Gauge } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
+import { UsageView } from "./views";
 
 export default defineSystem({
 	id: "usage",
 	label: "Usage",
 	required: false,
-	routes: [{ id: "usage", path: "/usage", title: "Usage" }],
+	routes: [{ id: "usage", path: "/usage", title: "Usage", view: UsageView }],
 	links: {
 		index: () => hashRoute("/usage"),
 	},
+	// No phone: "bar": Usage sits in the More sheet.
 	nav: [{ label: "Usage", icon: Gauge, route: "usage" }],
 	palette: [{ id: "open-usage", label: "Open Usage", route: "usage" }],
 	topics: [],

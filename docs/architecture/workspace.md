@@ -62,7 +62,7 @@ The checks sit at the contribute check, the Work proxy (worker create and patch 
 
 ## Archived is a flag (F6-11)
 
-`archived` is an item field, not a stage. `{type: "work.archived"}` sets it. Graduation sets the flag and the graduation date, so a graduated item is archived and has a date; an item archived alone has no date. Old ledgers with `stage: "archived"` still parse and fold to the flag; `hubd work-migrate-archived --data-dir <dir> [--dry-run]` rewrites them (owner-run, hub stopped, backs the ledger up first, idempotent, not run at startup). `PATCH {stage:"archived"}` stays on the wire and is mapped to the archive op until F7. `canGraduate` refuses an archived item.
+`archived` is an item field, not a stage. `{type: "work.archived"}` sets it. Graduation sets the flag and the graduation date, so a graduated item is archived and has a date; an item archived alone has no date. Old ledgers with `stage: "archived"` still parse and fold to the flag; `hubd work-migrate-archived --data-dir <dir> [--dry-run]` rewrites them (owner-run, hub stopped, backs the ledger up first, idempotent, not run at startup). **Deploy order:** ship the hub, the migration and the console together (stop hubd, migrate, start the new hubd, update the console); an old console against a migrated hub shows archived items on its boards. See 0028. `PATCH {stage:"archived"}` stays on the wire and is mapped to the archive op until F7. `canGraduate` refuses an archived item.
 
 The console tells the two apart: `graduated` is the date, `archived` is the flag, `isRetired` is either. Both are hidden unless "Show graduated" is on.
 

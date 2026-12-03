@@ -275,7 +275,8 @@ export function archiveWork(roots: KbRoots, id: string): { event: WorkEvent | nu
  * F6-11 migration: turn the legacy `archived` stage into the flag. A `work.staged` line to `archived` becomes `work.archived` (the
  * stage is then the last one before archiving, which the fold already holds); a `work.created` line at stage `archived` is created
  * at `shipped` (the fallback: nothing came before) and followed by `work.archived`. Every other line is kept byte for byte, the
- * ledger is replaced atomically, and the affected items' files are rewritten. Idempotent: a migrated ledger has no such line.
+ * ledger is replaced atomically, and the affected items' files are rewritten. Idempotent: a migrated ledger has no such line. A rerun on a
+ * clean ledger also re-renders any archived item whose file lacks the flag (the ledger was rewritten, then a crash skipped the files).
  */
 export function migrateArchivedStages(roots: KbRoots, opts: { dryRun?: boolean } = {}): { migrated: string[] } {
   const file = workLedgerFile(roots);
@@ -296,6 +297,19 @@ export function migrateArchivedStages(roots: KbRoots, opts: { dryRun?: boolean }
       const { type: _t, kind: _k, domain: _d, title: _ti, assignee: _a, area: _ar, partOf: _p, successCriteria: _s, stage: _st, container: _c, ...attr } = ev;
       out.push(JSON.stringify({ ...attr, type: "work.archived" }));
     } else out.push(line);
+  }
+  if (migrated.size === 0 && !opts.dryRun) {
+    // Crash repair: the ledger was rewritten but the item files were not. An archived item whose file lacks the flag is re-rendered.
+    const repaired: string[] = [];
+    for (const item of loadWorkState(roots).values()) {
+      if (!item.archived) continue;
+      const resolved = resolveWorkItem(roots, item.domain as string, item.id);
+      if (resolved && !resolved.item.archived) {
+        commitWorkItem(roots, item, resolved.body);
+        repaired.push(item.id);
+      }
+    }
+    return { migrated: repaired };
   }
   if (migrated.size === 0 || opts.dryRun) return { migrated: opts.dryRun ? [...migrated] : [] };
   atomicWrite(file, out.join("\n") + "\n");

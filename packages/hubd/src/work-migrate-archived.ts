@@ -30,7 +30,7 @@ export function workMigrateArchived(o: { dataDir: string; dryRun?: boolean; now?
   try {
     if (o.dryRun) return migrateArchivedStages(roots, { dryRun: true });
     const pending = migrateArchivedStages(roots, { dryRun: true }).migrated;
-    if (pending.length === 0) return { migrated: [] };
+    if (pending.length === 0) return { migrated: migrateArchivedStages(roots).migrated }; // clean ledger: only repairs item files a crash left behind, no backup needed
     const ledger = workLedgerFile(roots);
     const stamp = (o.now?.() ?? new Date()).toISOString().replace(/[:.]/g, "-");
     const backup = join(o.dataDir, "backups", `work-migrate-archived-${stamp}`);
@@ -48,6 +48,7 @@ export function formatWorkMigrateArchived(r: ArchivedMigration, dryRun: boolean)
   return [
     `work-migrate-archived${dryRun ? " (dry run, nothing written)" : ""}: ${r.migrated.length} item${r.migrated.length === 1 ? "" : "s"} ${dryRun ? "would move" : "moved"} from the archived stage to the flag`,
     ...r.migrated.map((id) => `  ${id}`),
+    "  the ledger is the source of truth: item files are re-derived from the ledger",
     ...(r.backup ? [`  ledger backed up to ${r.backup}`] : []),
   ];
 }

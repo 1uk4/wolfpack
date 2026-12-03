@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { appendFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { workLedgerFile, type KbRoots } from "../shared/index.js";
@@ -73,6 +73,17 @@ describe("work-ops", () => {
       const before = readFileSync(workLedgerFile(roots), "utf-8");
       expect(migrateArchivedStages(roots).migrated).toEqual([]);
       expect(readFileSync(workLedgerFile(roots), "utf-8")).toBe(before);
+    });
+
+    it("migrateArchivedStages repairs an item file a crash left without the archived flag, on a rerun with a clean ledger", () => {
+      const f = mk();
+      archiveWork(roots, f.id);
+      const file = resolveWorkItem(roots, "acme", f.id)!.filePath;
+      writeFileSync(file, readFileSync(file, "utf-8").replace(/^archived: true\n/m, ""));
+      expect(resolveWorkItem(roots, "acme", f.id)!.item.archived).toBeFalsy();
+      expect(migrateArchivedStages(roots).migrated).toEqual([f.id]);
+      expect(resolveWorkItem(roots, "acme", f.id)!.item.archived).toBe(true);
+      expect(migrateArchivedStages(roots).migrated).toEqual([]);
     });
   });
 

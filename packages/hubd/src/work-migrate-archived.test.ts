@@ -6,7 +6,7 @@ import { acquireWorkWriterLock } from "@wolfpack/engine";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { workLedgerFile } from "@wolfpack/kb/shared";
 import { hubRoots } from "./layout.js";
-import { workMigrateArchived } from "./work-migrate-archived.js";
+import { formatWorkMigrateArchived, workMigrateArchived } from "./work-migrate-archived.js";
 
 const F = "work-acme-AAAAAAA";
 const legacyLedger = [
@@ -39,6 +39,15 @@ describe("hubd work-migrate-archived", () => {
     expect(workMigrateArchived({ dataDir })).toEqual({ migrated: [] });
     expect(readFileSync(workLedgerFile(roots), "utf-8")).toBe(after);
     expect(readdirSync(join(dataDir, "backups"))).toHaveLength(1);
+  });
+
+  it("names the backup folder from the clock it is given, and the report says item files are re-derived from the ledger", () => {
+    const { dataDir } = rig();
+    const run = workMigrateArchived({ dataDir, now: () => new Date("2026-12-01T10:00:00.000Z") });
+    expect(run.backup).toBe(join(dataDir, "backups", "work-migrate-archived-2026-12-01T10-00-00-000Z"));
+    const lines = formatWorkMigrateArchived(run, false);
+    expect(lines[0]).toContain("1 item moved from the archived stage to the flag");
+    expect(lines.join("\n")).toContain("item files are re-derived from the ledger");
   });
 
   it("refuses while another writer holds the data dir, writing nothing", () => {

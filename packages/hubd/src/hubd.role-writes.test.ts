@@ -25,16 +25,16 @@ async function rig() {
   for (const w of ["wa", "wb"]) await reg("/v1/registry/wolves", { name: w, host: "hA", domains: ["personal"] });
   const W = workerTokenFor("hA");
   const as = (wolf: string, method: string, path: string, body?: unknown) =>
-    fetch(`${hub.url}${path}`, { method, headers: { Authorization: `Bearer ${W}`, "X-API-Key": W, "X-Wolf": wolf, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${hub.url}${path}`, { method, headers: { Authorization: `Bearer ${W}`, Authorization: `Bearer ${W}`, "X-Wolf": wolf, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const owner = (method: string, path: string, body?: unknown) =>
-    fetch(`${hub.url}${path}`, { method, headers: { "X-API-Key": OP_TOKEN, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${hub.url}${path}`, { method, headers: { Authorization: `Bearer ${OP_TOKEN}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   /** Set one wolf's role on `personal` through pack.yaml (the only place roles live). */
   const setRole = async (wolf: string, role: string) => {
     const got = await fetch(hub.url + "/v1/pack", { headers: OP });
     const r = await fetch(hub.url + "/v1/pack", { method: "PATCH", headers: { "Content-Type": "application/json", "If-Match": got.headers.get("etag")!, ...OP }, body: JSON.stringify({ patch: { wolves: { [wolf]: { roles: { personal: role } } } } }) });
     expect(r.status).toBe(200);
   };
-  const id = ((await (await owner("POST", "/v1/workapi/work", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { id: string }).id;
+  const id = ((await (await owner("POST", "/v1/work", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { item: { id: string } }).item.id;
   return { as, owner, setRole, id, url: hub.url };
 }
 const note = { note: "hello" };
@@ -43,19 +43,19 @@ describe("item writes follow the wolf's role", () => {
   it("refuses a reader's create and patch with 403 and lets a contributor write", async () => {
     const r = await rig();
     await r.setRole("wa", "reader");
-    const create = await r.as("wa", "POST", "/v1/workapi/work", { kind: "feature", domain: "personal", title: "Mine", assignee: "wa", body: "x" });
+    const create = await r.as("wa", "POST", "/v1/work", { kind: "feature", domain: "personal", title: "Mine", assignee: "wa", body: "x" });
     expect(create.status).toBe(403);
-    expect((await r.as("wa", "PATCH", `/v1/workapi/work/${r.id}`, note)).status).toBe(403);
+    expect((await r.as("wa", "PATCH", `/v1/work/${r.id}`, note)).status).toBe(403);
     await r.setRole("wa", "contributor");
-    expect((await r.as("wa", "PATCH", `/v1/workapi/work/${r.id}`, note)).status).toBe(200);
-    expect((await r.as("wa", "POST", "/v1/workapi/work", { kind: "feature", domain: "personal", title: "Mine", assignee: "wa", body: "x" })).status).toBe(201);
+    expect((await r.as("wa", "PATCH", `/v1/work/${r.id}`, note)).status).toBe(200);
+    expect((await r.as("wa", "POST", "/v1/work", { kind: "feature", domain: "personal", title: "Mine", assignee: "wa", body: "x" })).status).toBe(201);
   });
 
   it("refuses claim and unclaim from a reader; a contributor can start its own item", async () => {
     const r = await rig();
-    const made = await r.owner("POST", "/v1/workapi/work", { kind: "task", domain: "personal", title: "T", assignee: "wa", body: "x", successCriteria: "ok" });
-    const tid = ((await made.json()) as { id: string }).id;
-    expect((await r.owner("PATCH", `/v1/workapi/work/${tid}`, { stage: "approved" })).status).toBe(200);
+    const made = await r.owner("POST", "/v1/work", { kind: "task", domain: "personal", title: "T", assignee: "wa", body: "x", successCriteria: "ok" });
+    const tid = ((await made.json()) as { item: { id: string } }).item.id;
+    expect((await r.owner("PATCH", `/v1/work/${tid}`, { stage: "approved" })).status).toBe(200);
     await r.setRole("wa", "reader");
     const me = { wolf: "wa" };
     expect((await r.as("wa", "PUT", `/v1/work/${tid}/hold`, me)).status).toBe(403);
@@ -67,7 +67,7 @@ describe("item writes follow the wolf's role", () => {
   it("an owner token keeps full access whatever the pack says", async () => {
     const r = await rig();
     await r.setRole("wa", "reader");
-    expect((await r.owner("PATCH", `/v1/workapi/work/${r.id}`, note)).status).toBe(200);
+    expect((await r.owner("PATCH", `/v1/work/${r.id}`, note)).status).toBe(200);
   });
 });
 
@@ -105,17 +105,17 @@ describe("approvals follow the wolf's role", () => {
   });
 });
 
-describe("/v1/work gives a worker token the same gate as /v1/workapi", () => {
+describe("/v1/work gates a worker token by role and assignee", () => {
   const ledgerOf = (url: string) => fetch(`${url}/v1/work?fields=summary`, { headers: OP }).then((x) => x.text());
 
   it("same allow/deny over both routes: role, assignee, note exemption, record, create", async () => {
     const r = await rig();
     const patch = (route: string, wolf: string, body: unknown) => r.as(wolf, "PATCH", `${route}/${r.id}`, body);
     await r.setRole("wa", "reader");
-    for (const route of ["/v1/workapi/work", "/v1/work"]) expect((await patch(route, "wa", { title: "T1" })).status).toBe(403);
+    for (const route of ["/v1/work"]) expect((await patch(route, "wa", { title: "T1" })).status).toBe(403);
     await r.setRole("wa", "contributor");
     await r.setRole("wb", "contributor");
-    for (const route of ["/v1/workapi/work", "/v1/work"]) {
+    for (const route of ["/v1/work"]) {
       expect((await patch(route, "wb", { title: "T2" })).status).toBe(403); // not the assignee
       expect((await patch(route, "wb", { note: "hi" })).status).toBe(200); // a note is open to any writer
       expect((await patch(route, "wa", { title: "T3" })).status).toBe(200);
@@ -128,7 +128,7 @@ describe("/v1/work gives a worker token the same gate as /v1/workapi", () => {
   it("a batch touching a forbidden item refuses the whole batch and leaves the items unchanged", async () => {
     const r = await rig();
     await r.setRole("wa", "contributor");
-    const other = ((await (await r.owner("POST", "/v1/workapi/work", { kind: "feature", domain: "personal", title: "O", assignee: "wb", body: "x" })).json()) as { id: string }).id;
+    const other = ((await (await r.owner("POST", "/v1/work", { kind: "feature", domain: "personal", title: "O", assignee: "wb", body: "x" })).json()) as { item: { id: string } }).item.id;
     const before = await ledgerOf(r.url);
     const res = await r.as("wa", "PATCH", "/v1/work", { ops: [{ id: r.id, if_match: "*", title: "ok" }, { id: other, if_match: "*", title: "no" }] });
     expect(res.status).toBe(403);

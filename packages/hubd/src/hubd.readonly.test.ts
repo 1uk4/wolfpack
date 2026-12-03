@@ -46,7 +46,7 @@ async function rig() {
   await reg("/v1/registry/hosts", { name: "hA" });
   await reg("/v1/registry/wolves", { name: "wa", host: "hA", domains: ["personal"] });
   const call = (method: string, path: string, body?: unknown) =>
-    fetch(`${hub.url}/v1/workapi/work${path}`, { method, headers: { "X-API-Key": workerTokenFor("hA"), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${hub.url}/v1/work${path}`, { method, headers: { Authorization: `Bearer ${workerTokenFor("hA")}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { hub, dataDir, call };
 }
 const feature = { kind: "feature", domain: "personal", title: "RO feature", assignee: "wa" };
@@ -54,30 +54,30 @@ const feature = { kind: "feature", domain: "personal", title: "RO feature", assi
 describe("probe: EROFS leaves the ledger untouched", () => {
   it("probe: create, patch and graduate answer 503 work_store_read_only and no ledger byte changes; reads still work; writable again, create works", async () => {
     const { dataDir, call, hub } = await rig();
-    const made = (await (await call("POST", "", feature)).json()) as { id: string };
+    const made = { id: ((await (await call("POST", "", feature)).json()) as { item: { id: string } }).item.id };
     const before = ledgerOf(dataDir);
     const restore = setWorkStoreProbe(() => { throw errno("EROFS"); });
     const r = await call("POST", "", { ...feature, title: "will fail" });
-    expect(r.status).toBe(503);
-    const rb = (await r.json()) as { error: string; code?: string };
-    expect(rb.code).toBe("work_store_read_only");
-    expect(rb.error).toMatch(/work store is read-only/);
-    expect(rb.error).toMatch(/turned off/);
+    expect(r.status).toBe(502); // engine_error carries the typed code in details.code
+    const rb = (await r.json()) as { message: string; details?: { code?: string } };
+    expect(rb.details?.code).toBe("work_store_read_only");
+    expect(rb.message).toMatch(/work store is read-only/);
+    expect(rb.message).toMatch(/turned off/);
     // graduate is the owner's now (a worker token files a request instead): the owner's direct route is refused the same way
     const patch = await call("PATCH", `/${made.id}`, { note: "x" });
     const grad = await fetch(`${hub.url}/v1/work/${made.id}/graduate`, { method: "POST", headers: OP });
-    expect(patch.status).toBe(503);
-    expect(((await patch.json()) as { code?: string }).code).toBe("work_store_read_only");
+    expect(patch.status).toBe(502);
+    expect(((await patch.json()) as { details?: { code?: string } }).details?.code).toBe("work_store_read_only");
     expect(grad.status).toBeGreaterThanOrEqual(500); // the owner's direct route has no typed-error mapping (502 engine_error); the ledger check below is the contract
     expect(ledgerOf(dataDir)).toBe(before); // byte-identical: nothing was appended
-    const list = (await (await call("GET", "?domain=personal")).json()) as { items: Array<{ title: string }> };
+    const list = (await (await call("GET", "?domain=personal&limit=100")).json()) as { items: Array<{ title: string }> };
     expect(list.items.map((i) => i.title)).toEqual(["RO feature"]);
     restore();
     expect((await call("POST", "", { ...feature, title: "now ok" })).status).toBe(201);
   });
   it("probe: a cascade delete (multi-file op) is refused before it appends anything", async () => {
     const { hub, dataDir, call } = await rig();
-    const a = (await (await call("POST", "", feature)).json()) as { id: string };
+    const a = { id: ((await (await call("POST", "", feature)).json()) as { item: { id: string } }).item.id };
     await call("POST", "", { kind: "task", domain: "personal", title: "T", assignee: "wa", partOf: a.id, successCriteria: "ok" });
     await hub.close();
     servers.pop();
@@ -95,11 +95,11 @@ describe("probe: EROFS leaves the ledger untouched", () => {
     chmodSync(dir, 0o555);
     roDirs.push(dir);
     const r = await call("POST", "", { ...feature, title: "denied" });
-    expect(r.status).toBe(500);
-    const rb = (await r.json()) as { error: string; code?: string };
-    expect(rb.code).toBe("work_store_permission_denied");
-    expect(rb.error).toMatch(/permission fault/);
-    expect(rb.error).not.toMatch(/turned off|read-only/);
+    expect(r.status).toBe(502);
+    const rb = (await r.json()) as { message: string; details?: { code?: string } };
+    expect(rb.details?.code).toBe("work_store_permission_denied");
+    expect(rb.message).toMatch(/permission fault/);
+    expect(rb.message).not.toMatch(/turned off|read-only/);
     expect(ledgerOf(dataDir)).toBe(before);
   });
 });

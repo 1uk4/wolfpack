@@ -100,6 +100,7 @@ import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import { searchKb } from "./kb-search.js";
 import { createKbRevisions, type KbRetention } from "./kb-revisions.js";
 import { loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
+import { cachedWorkState } from "./work-state.js";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
 import { createRegistry, handOffWolfWork, type Collection, type RegistrySeed } from "./registry.js";
 import { createPackRoutes, type PackReply } from "./pack-routes.js";
@@ -120,7 +121,6 @@ import { KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDe
 import { createKbManage } from "./kb-manage.js";
 import { createRelay, type Relay } from "./relay.js";
 import { assertIfMatch, DOMAIN_RE, etagOfItem, ifMatchOf, queryWorkItems, readWorkRecordFor, WORK_LIST_MAX_IDS, workEtag } from "./work-reads.js";
-import { handleWorkProxy, isWorkProxyPath } from "./work-proxy.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, legacyScopeOf, requestHash } from "./work-idempotency.js";
 import { buildHubSettings } from "./settings.js";
 
@@ -522,6 +522,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   writer.onAppendFailed(() => bus.broadcastResync());
   const readBody = (req: IncomingMessage) => readJson(req, { maxBytes: WORK_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
   const writeWork = writer.write;
+  let wolfActorLate: ((actor: Actor, named?: string) => Actor) | undefined; // set once the request handler (and its wolfActorFor) exists
   const workIdempotency = new WorkIdempotency(join(opts.dataDir, "link", "work-idempotency.jsonl"), { now: opts.now, keepMs: opts.idempotencyKeepMs });
   /**
    * A /v1/work write that honours `Idempotency-Key` (create, single PATCH, batch, Record). Runs `fn` in the write queue: a key already seen replays the
@@ -530,7 +531,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
    */
   const keyedWrite = (req: IncomingMessage, pathname: string, actor: Actor, status: number, raw: unknown, fn: (ctx: ConflictCtx) => unknown): Promise<{ status: number; body: unknown }> => {
     const rawKey = idempotencyKeyOf(req.headers["idempotency-key"]);
-    const key = rawKey ? JSON.stringify([actor.kind, actor.id, rawKey]) : undefined;
+    // A worker token acts as a wolf: the key is scoped by that wolf, not the token, so a re-paired token replays and another wolf does not.
+    let scope: Actor = actor;
+    if (rawKey && TOKEN_INFO.get(actor)?.hostId) { try { const named = req.headers["x-wolf"]; scope = wolfActorLate!(actor, typeof named === "string" ? named : undefined); } catch { scope = actor; } }
+    const key = rawKey ? JSON.stringify([scope.kind, scope.id, rawKey]) : undefined;
     const hash = key ? requestHash(req.method ?? "", pathname, raw) : undefined;
     return writeWork(actor, () => {
       const legacy = key ? legacyScopeOf(key) : undefined;
@@ -914,6 +918,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       TOKEN_INFO.set(out, info);
       return out;
     }
+    wolfActorLate = wolfActorFor;
     /** The optional `{wolf}` a worker token's claim/unclaim names. Read whenever a body is present (Content-Length > 0 or Transfer-Encoding set; same cap as other JSON bodies); invalid JSON is 400. */
     async function namedWolf(req: IncomingMessage, actor: Actor): Promise<string | undefined> {
       if (!TOKEN_INFO.get(actor)?.hostId) return undefined;
@@ -1032,18 +1037,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const url = new URL(req.url ?? "/", "http://hubd");
       res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
       if (url.pathname === "/healthz" && req.method === "GET") return send(res, 200, health!.body()); // no auth, no KB/disk (health.ts)
-      // Hub-proxied Work API for VPS wolves (work-proxy.ts): the wolf's own hub token arrives as X-API-Key (what the Work clients send).
-      // Mapped to a bearer for THIS prefix only; everything else still needs Authorization: Bearer.
-      if (isWorkProxyPath(url.pathname)) {
-        const key = req.headers["x-api-key"];
-        if (typeof key === "string" && key.trim() && typeof req.headers.authorization !== "string") req.headers.authorization = `Bearer ${key.trim()}`;
-        const id = authenticate(req);
-        if (!id) throw new HubError("unauthorized", "missing or invalid token");
-        return handleWorkProxy(
-          { roots, wolves: () => registry.list("wolves") as never, rolesOf: (w) => registry.rolesOf(w), gatesOf: async (ws) => (await readWorkspaceShape(opts.dataDir, ws).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates, readBody, writeWork, wolfActor: (a, n) => wolfActorFor(a, n), idempotency: workIdempotency, fileConflict: fileConflictCard },
-          req, res, url, id, writeActor(req),
-        );
-      }
       const m = matchRoute(req.method ?? "GET", url.pathname);
       const isPublic = typeof m === "object" && m.route.public === true;
       let tokenId: string | undefined;
@@ -1348,7 +1341,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubGetWork": {
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
-          const item = loadWorkState(roots).get(params.id as never);
+          const item = cachedWorkState(roots).get(params.id as never);
           const etag = item ? workEtag(roots, params.id) : undefined;
           if (!item || !etag) throw new HubError("not_found", `work item ${params.id}`);
           const readable = readableDomains(identity!);

@@ -30,10 +30,10 @@ async function rig(before?: (dataDir: string) => void) {
   await reg("/v1/registry/wolves", { name: "wa", host: "hA", domains: ["personal"] });
   const W = workerTokenFor("hA");
   const work = (key: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
-    fetch(`${hub.url}/v1/workapi/work${path}`, { method, headers: { "X-API-Key": key, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${hub.url}/v1/work${path}`, { method, headers: { Authorization: `Bearer ${key}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
   const api = (method: string, path: string, key = OP_TOKEN, body?: unknown) =>
     fetch(`${hub.url}${path}`, { method, headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  const id = ((await (await work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { id: string }).id;
+  const id = ((await (await work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { item: { id: string } }).item.id;
   const read = async () => (await (await work(OP_TOKEN, "GET", `/${id}`)).json()) as { etag: string; item: Record<string, unknown> };
   const staleEtag = (await read()).etag;
   await work(OP_TOKEN, "PATCH", `/${id}`, { note: "theirs-note" }); // someone else moves the item on

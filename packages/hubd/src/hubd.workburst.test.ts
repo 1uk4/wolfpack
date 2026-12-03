@@ -50,7 +50,7 @@ async function rig() {
   await fetch(hub.url + "/v1/registry/hosts", { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify({ name: "hA" }) });
   await fetch(hub.url + "/v1/registry/wolves", { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify({ name: "wa", host: "hA", domains: ["personal"] }) });
   const key = workerTokenFor("hA");
-  const get = (path: string) => fetch(`${hub.url}/v1/workapi/work${path}`, { headers: { "X-API-Key": key } });
+  const get = (path: string) => fetch(`${hub.url}/v1/work${path}`, { headers: { Authorization: `Bearer ${key}` } });
   return { hub, ids, get, dataDir };
 }
 

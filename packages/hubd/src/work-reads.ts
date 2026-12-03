@@ -9,6 +9,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "n
 import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import { foldWork, isLegacyInboxFile, loadWorkState, readWorkLedger, resolveWorkItem, parseWorkEvent, readWorkRevisions, type WorkEvent, type WorkItem, roleOfWorkKind } from "@wolfpack/kb/client";
+import { cachedWorkState } from "./work-state.js";
 import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import { shapeWorkList, shapeWorkRecord, toWorkChild } from "@wolfpack/memory";
 import { formatEtag, ifMatchHolds, parseIfMatch, type WorkListResponse, type WorkRecordResponse } from "@wolfpack/protocol";
@@ -261,7 +262,7 @@ export function etagOfItem(roots: KbRoots, item: WorkItem): { etag: string; revi
 }
 
 export function workEtag(roots: KbRoots, id: string): string | undefined {
-  const item = loadWorkState(roots).get(id as never);
+  const item = cachedWorkState(roots).get(id as never);
   return item ? etagOf(roots, readItemFile(roots, item as Item).revision) : undefined;
 }
 
@@ -272,7 +273,7 @@ export function workEtag(roots: KbRoots, id: string): string | undefined {
  */
 export function assertIfMatch(roots: KbRoots, id: string, ifMatch: string | undefined): void {
   if (ifMatch === undefined) return;
-  const item = loadWorkState(roots).get(id as never);
+  const item = cachedWorkState(roots).get(id as never);
   if (!item) return;
   const { body, revision } = readItemFile(roots, item as Item);
   const current = etagOf(roots, revision);

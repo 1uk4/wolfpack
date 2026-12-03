@@ -131,7 +131,7 @@ describe("stored conflict cards", () => {
       mkdirSync(join(dataDir, "link"), { recursive: true });
       const legacy = {
         id: "req-legacy1", workId: id, kind: "conflict", requestedBy: { wolf: "alpha" }, requestedAt: "2026-11-20T10:00:00.000Z", preview: null, target: null, status: "pending",
-        conflict: { theirs: { etag: "0badc0de.4", revision: 4, item: { id }, body: null }, mine: { method: "PATCH", path: `/v1/workapi/work/${id}`, body: { note: "legacy-note" }, ifMatch: "0badc0de.2" }, idempotencyKey: "kold", scope: '["wolf","alpha","kold"]', hash: "h1" },
+        conflict: { theirs: { etag: "0badc0de.4", revision: 4, item: { id }, body: null }, mine: { method: "PATCH", path: `/v1/work/${id}`, body: { note: "legacy-note" }, ifMatch: "0badc0de.2" }, idempotencyKey: "kold", scope: '["wolf","alpha","kold"]', hash: "h1" },
       };
       writeFileSync(join(dataDir, "link", "work-approvals.json"), JSON.stringify({ requests: [legacy] }));
     });

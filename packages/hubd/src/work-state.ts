@@ -1,5 +1,5 @@
 /**
- * The folded work ledger for the Work API proxy, cached by the ledger file's stat signature (mtime:size:inode).
+ * The folded work ledger for /v1/work item reads, cached by the ledger file's stat signature (mtime:size:inode).
  * A fold of a 6,000-event ledger costs ~10 ms of CPU; a burst of item reads used to pay it once per request.
  * Every ledger append changes the size, so a write is seen on the next read. The returned map is shared: READ-ONLY.
  */

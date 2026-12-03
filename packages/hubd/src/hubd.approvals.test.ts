@@ -35,8 +35,8 @@ async function rig() {
   const api = (key: string, method: string, path: string, body?: unknown) =>
     fetch(`${hub.url}${path}`, { method, headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const work = (key: string, method: string, path: string, body?: unknown) =>
-    fetch(`${hub.url}/v1/workapi/work${path}`, { method, headers: { "X-API-Key": key, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  const id = ((await (await work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { id: string }).id;
+    fetch(`${hub.url}/v1/work${path}`, { method, headers: { Authorization: `Bearer ${key}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const id = ((await (await work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { item: { id: string } }).item.id;
   const record = async () => ((await (await api(OP_TOKEN, "GET", `/v1/work/${id}/record`)).json()) as { record?: string; body?: string }) ;
   const item = async () => ((await (await work(OP_TOKEN, "GET", `/${id}`)).json()) as { item: { stage: string; assignee: string; graduated?: string } }).item;
   const file = (body: unknown) => api(W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", ...(body as object) });
@@ -48,10 +48,11 @@ const preview = { contributions: [{ id: "t1", title: "T", summary: "s", body: "B
 describe("owner approvals", () => {
   it("a wolf direct graduate, archive and reassign are refused with request_forbidden", async () => {
     const r = await rig();
-    for (const [m, p, b] of [["POST", `/${r.id}/graduate`, undefined], ["PATCH", `/${r.id}`, { stage: "archived" }], ["PATCH", `/${r.id}`, { assignee: "wb" }]] as const) {
+    for (const [m, p, b] of [["POST", `/${r.id}/graduation`, undefined], ["PATCH", `/${r.id}`, { stage: "archived" }], ["PATCH", `/${r.id}`, { assignee: "wb" }]] as const) {
       const x = await r.work(r.W, m, p, b);
-      expect(x.status).toBe(403);
-      expect(await x.json()).toMatchObject({ code: "request_forbidden", error: "file an approval request (POST /work/:id/requests)" });
+      expect(x.status, `${m} ${p}`).toBe(403);
+      const code = ((await x.json()) as { code: string }).code;
+      expect(code, `${m} ${p}`).toBe(b && "assignee" in b ? "forbidden" : "request_forbidden"); // a reassign is refused by the assignee gate (the file-a-request path is /requests)
     }
     expect((await r.item()).archived).toBeUndefined();
   });
@@ -263,7 +264,7 @@ describe("owner approvals", () => {
   it("approving a graduate archives the feature and its not-yet-archived tasks, leaves archived ones, and counts them in the audit line", async () => {
     const r = await rig();
     const mk = async (stage: string) => {
-      const t = ((await (await r.work(OP_TOKEN, "POST", "", { kind: "task", domain: "personal", title: `T-${stage}`, assignee: "wa", partOf: r.id, successCriteria: "ok", body: "x" })).json()) as { id: string }).id;
+      const t = ((await (await r.work(OP_TOKEN, "POST", "", { kind: "task", domain: "personal", title: `T-${stage}`, assignee: "wa", partOf: r.id, successCriteria: "ok", body: "x" })).json()) as { item: { id: string } }).item.id;
       expect((await r.work(OP_TOKEN, "PATCH", `/${t}`, { stage })).status).toBe(200);
       return t;
     };

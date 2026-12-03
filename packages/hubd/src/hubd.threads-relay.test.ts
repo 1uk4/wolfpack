@@ -32,8 +32,8 @@ afterEach(async () => {
 });
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function eventually(cond: () => unknown, what: string) {
-  const end = Date.now() + 4000;
+async function eventually(cond: () => unknown, what: string, ms = 4000) {
+  const end = Date.now() + ms;
   while (!cond()) {
     if (Date.now() > end) throw new Error(`timed out: ${what}`);
     await sleep(10);
@@ -250,24 +250,25 @@ describe("hub thread relay", () => {
     await eventually(() => sock.bytesRead > 0, "stalled client head");
     sock.pause();
     const total = 150;
+    // Hub and clients share this event loop. Emit in batches of 3 frames (~90 KB, under stallBytes) and wait until the healthy client has
+    // read each batch, so it never queues anything on the hub whatever the load; only the paused socket accumulates.
     for (let n = 1; n <= total; n++) {
       emit(n, 30_000);
-      if (n % 10 === 0) await sleep(5);
+      if (n % 3 === 0 || n === total) await eventually(() => ids(healthy.text).length === n, `healthy client got frame ${n}`, 15_000);
     }
-    await eventually(() => ids(healthy.text).length === total, "healthy client got all frames");
     let got = "";
     let closed = false;
     sock.on("data", (d) => (got += d.toString()));
     sock.on("close", () => (closed = true));
     sock.resume();
-    await eventually(() => closed, "stalled client closed");
+    await eventually(() => closed, "stalled client closed", 15_000);
     const complete = got.split("\n\n").slice(0, -1).join("\n\n");
     const seen = ids(complete);
     expect(seen.length).toBeLessThan(total);
     const last = seen[seen.length - 1] ?? "b1:0";
     const resumed = await open({ "Last-Event-ID": last });
     const rest = Array.from({ length: total - Number(last.split(":")[1]) }, (_, i) => `b1:${Number(last.split(":")[1]) + 1 + i}`);
-    await eventually(() => ids(resumed.text).length === rest.length, "resumed frames");
+    await eventually(() => ids(resumed.text).length === rest.length, "resumed frames", 15_000);
     expect(ids(resumed.text)).toEqual(rest);
     healthy.close();
     resumed.close();

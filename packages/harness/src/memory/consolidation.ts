@@ -70,6 +70,7 @@ import {
   type ArchiveOutcome,
 } from "@wolfpack/memory";
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
+import { kbPortFor } from "./kb-port.js";
 import { buildConsolidationPrompt, markerScope, type BuiltConsolidationPrompt } from "./consolidation-prompt.js";
 
 const callOnce = (engine: Engine, built: BuiltConsolidationPrompt) =>
@@ -694,6 +695,7 @@ async function consolidatePoolInner(
     onProgress?.("Distilling and emitting to KB...");
     const stats = await promoteTopics(updatedTopics, {
       engine,
+      kb: kbPortFor(kbRoots),
       roots: kbRoots,
       wolf: wolfName,
       defaultDomain,
@@ -944,6 +946,7 @@ export function promoteSessionTopics(config: PromoteSessionConfig): Promise<Cons
     memoryRoot: loc.memoryRoot,
     sessionId: loc.sessionId,
     kbRoots: config.kbRoots,
+    ...(config.kbRoots ? { kb: kbPortFor(config.kbRoots, config.env) } : {}),
     defaultDomain: config.defaultDomain,
     allowedDomains: config.domains?.length ? config.domains : envDomains(config.env),
     skipClaims: false,

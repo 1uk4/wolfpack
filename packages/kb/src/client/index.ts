@@ -88,3 +88,4 @@ export {
 } from "../schema/work.js";
 export type { Phase, WorkspaceShape } from "@wolfpack/work";
 export { kbSearch, mirrorSearch, type KbHubTarget, type KbSearchRequest } from "./search.js";
+export { createKbPort, type KbPortOptions } from "./port.js";

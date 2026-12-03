@@ -24,8 +24,8 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { atomicWrite, DISTILL_SYSTEM, DISTILL_GRADUATION, DISTILL_GRADUATION_STANDING, LlmInfraError, type Engine } from "@wolfpack/engine";
-import { isTrivialChange, isTrivialRepromote, kbSearch, tryEmitDelta, type KbHubTarget } from "@wolfpack/kb/client";
-import { hubTargetFromEnv } from "./crawl/hub.js";
+import { isTrivialChange, isTrivialRepromote } from "@wolfpack/kb/client";
+import { nearestHits, type KbPort } from "./kb-port.js";
 import {
   contentHash,
   deployStatusLines,
@@ -33,7 +33,6 @@ import {
   dropDeployStatusLines,
   hashTag,
   hardFindings,
-  lintKnowledge,
   safeSegment,
   scrubCommitHashes,
   scrubDeployStatus,
@@ -223,7 +222,7 @@ function cleanBody(summary: string, body: string): string {
  * topic pending); never returns junk: hard findings after the single retry are
  * reported in `heldCodes`.
  */
-export async function distillTopic(engine: Engine, input: DistillInput): Promise<DistillResult> {
+export async function distillTopic(engine: Engine, input: DistillInput, kb: Pick<KbPort, "lint">): Promise<DistillResult> {
   const grad = input.graduation;
   const standing = grad?.standingFeature;
   const system = grad ? `${DISTILL_SYSTEM}\n\n${DISTILL_GRADUATION}${standing ? `\n\n${DISTILL_GRADUATION_STANDING}` : ""}` : DISTILL_SYSTEM;
@@ -243,7 +242,7 @@ export async function distillTopic(engine: Engine, input: DistillInput): Promise
   const isFeature = (c: { slug: string; feature?: boolean }) => !!standing && (c.feature === true || c.slug === "feature");
   // The feature's body is replaced by code, so only its summary is linted.
   const lint = (c: { slug: string; title: string; summary: string; body: string; feature?: boolean }) =>
-    isFeature(c) ? lintKnowledge({ title: c.title, summary: c.summary, body: "-", workIds: "history" }) : lintKnowledge({ title: c.title, summary: c.summary, body: cleanBody(c.summary, c.body), workIds: grad ? "history" : "none" });
+    isFeature(c) ? kb.lint({ title: c.title, summary: c.summary, body: "-", workIds: "history" }) : kb.lint({ title: c.title, summary: c.summary, body: cleanBody(c.summary, c.body), workIds: grad ? "history" : "none" });
   // (a standing feature's totals are in the body code writes, not in the model's text)
   const missingOf = (cs: Array<{ title: string; summary: string; body: string }>) =>
     grad?.totals?.length && !standing ? missingTotals(grad.totals, cs.map((c) => `${c.summary}\n${c.body}`).join("\n")) : [];
@@ -323,7 +322,7 @@ export async function distillTopic(engine: Engine, input: DistillInput): Promise
     if (grad.only !== "initiative" && !outputs.some((o) => !o.initiative)) warnings.push("only an initiative entry was produced");
     if (standing && !featureSeen) warnings.push("no summary of the feature was produced");
   }
-  const after = outputs.flatMap((o) => lintKnowledge({ title: o.title, summary: o.summary, body: o.feature ? "-" : o.body.replace(/^# [^\n]*\n+/, ""), workIds: grad ? "history" : "none" }));
+  const after = outputs.flatMap((o) => kb.lint({ title: o.title, summary: o.summary, body: o.feature ? "-" : o.body.replace(/^# [^\n]*\n+/, ""), workIds: grad ? "history" : "none" }));
   const heldCodes = [...new Set(hardFindings(after).map((f) => f.code))];
   const heldDetail = describeFindings(hardFindings(after));
   return { outputs, retried, before, after, heldCodes, heldDetail, missingTotals: missing, warnings, ...(grad && itemSummary ? { summary: itemSummary } : {}) };
@@ -360,16 +359,11 @@ function citeWork(body: string, workId: string): string {
 }
 
 /**
- * The domain's entries nearest to the input: the hub's KB search first (`hub`), the mirror's lexical search (over INDEX.md; no
- * embedder needed on a wolf) when the hub cannot be reached or none is set. Never throws: without a mirror there are none.
+ * The domain's entries nearest to the input, through the port (hub search first, the mirror offline: the port's business).
+ * Never throws: a failing or empty `nearest` is no hits, and never blocks a submit.
  */
-export async function existingFor(roots: KbRoots, domain: string, input: { title: string; summary: string }, hub?: KbHubTarget) {
-  try {
-    const r = await kbSearch(roots, hub, { query: `${input.title}\n${input.summary}`, workspace: domain, limit: 6, excludeAnchored: true });
-    return r.hits.map(({ id, title, summary }) => ({ id, title, summary }));
-  } catch {
-    return [];
-  }
+export async function existingFor(kb: Pick<KbPort, "nearest">, domain: string, input: { title: string; summary: string }) {
+  return nearestHits(kb, { query: `${input.title}\n${input.summary}`, workspace: domain, limit: 6, excludeAnchored: true });
 }
 
 // ── promote ──────────────────────────────────────────────────────────────────
@@ -390,6 +384,8 @@ export interface PromoteTopic {
 
 export interface PromoteOptions {
   engine: Engine;
+  /** The KB door: nearest, lint and submit all go through it. */
+  kb: KbPort;
   roots: KbRoots;
   wolf: string;
   defaultDomain: string;
@@ -471,7 +467,7 @@ export function resetNoDomainsWarning(): void {
  */
 export async function promoteTopics(allTopics: PromoteTopic[], opts: PromoteOptions): Promise<PromoteStats> {
   const topics = refuseTagged(allTopics, opts.onProgress);
-  const { engine, roots, wolf, defaultDomain, onProgress, force } = opts;
+  const { engine, kb, roots, wolf, defaultDomain, onProgress, force } = opts;
   // Callers that omit the list (CLI, orchestrator, resend, an older extension) get the wolf's own from WOLF_DOMAINS.
   const allowedDomains = opts.allowedDomains?.length ? opts.allowedDomains : envDomains(opts.env);
   const stats: PromoteStats = { distilled: 0, split: 0, held: 0, trivialSkipped: 0, pending: 0, emitted: 0 };
@@ -510,8 +506,8 @@ export async function promoteTopics(allTopics: PromoteTopic[], opts: PromoteOpti
           domain,
           previous: rec?.slugs,
           date: today,
-          existing: await existingFor(roots, domain, topic, hubTargetFromEnv(opts.env ?? process.env)),
-        });
+          existing: await existingFor(kb, domain, topic),
+        }, kb);
         stats.distilled++;
         outputs = r.outputs;
         heldCodes = r.heldCodes;
@@ -552,7 +548,7 @@ export async function promoteTopics(allTopics: PromoteTopic[], opts: PromoteOpti
       const h1 = /^#[ \t]+.+$/m.exec(o.body)?.[0];
       const sentDiff = diff ? `${h1 ? `${h1}\n\n` : ""}${diff}` : "";
       const update = sentDiff && prevSent && was && sentDiff.length < o.body.trim().length ? { baseHash: contentHash(prevSent), targets: was, diff: sentDiff } : undefined;
-      const emitted = tryEmitDelta(
+      const emitted = kb.submit(
         {
           roots,
           wolf,

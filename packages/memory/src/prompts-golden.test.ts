@@ -32,6 +32,7 @@ import { createOrchestrator } from "./orchestrator.js";
 import type { AgentRuntime, LedgerEntry } from "./runtime.js";
 import { addWorkNote, addWorkObservation, getWorkSession, onWorkBound, summarizeTask } from "./work-memory.js";
 import { consolidateWorkRecords, InMemoryWorkRecordStore } from "./work-record.js";
+import { kbFor } from "./testing/kb.js";
 
 const dir = join(__dirname, "fixtures", "prompts");
 
@@ -132,19 +133,19 @@ describe("D distill and graduation prompts", () => {
   it("distill: plain, then a retry carrying CHECK FAILURES", async () => {
     // A work id in a plain contribution is a hard lint finding, which forces the single retry.
     const { engine, calls } = recorder((_s, n) => output([n === 0 ? { ...good, body: "See work-wolfpack-Abc1234 for details." } : good]));
-    await distillTopic(engine, input);
+    await distillTopic(engine, input, kbFor());
     expectGolden(dir, "D-distill-graduation/distill-calls.txt", render(calls));
   });
 
   it("graduation: finished work item with an initiative, totals and the missing-initiative retry", async () => {
     const { engine, calls } = recorder((_s, n) => output(n === 0 ? [good] : [good, { ...good, slug: "initiative", title: "Login initiative", initiative: true }]));
-    await distillTopic(engine, { ...input, id: "grad-1", body: "GRADUATION OF work-wolfpack-Abc1234: the plan and the Record.", graduation: { workId: "work-wolfpack-Abc1234", initiativeTopicId: "init-1", initiativeTitle: "Login initiative", totals: [{ key: "Tests", value: "12 passed" }] } });
+    await distillTopic(engine, { ...input, id: "grad-1", body: "GRADUATION OF work-wolfpack-Abc1234: the plan and the Record.", graduation: { workId: "work-wolfpack-Abc1234", initiativeTopicId: "init-1", initiativeTitle: "Login initiative", totals: [{ key: "Tests", value: "12 passed" }] } }, kbFor());
     expectGolden(dir, "D-distill-graduation/graduation-calls.txt", render(calls));
   });
 
   it("graduation: standing feature adds the STANDING block and the missing-feature retry", async () => {
     const { engine, calls } = recorder((_s, n) => output(n === 0 ? [good] : [good, { ...good, slug: "feature", title: "Login feature", feature: true }]));
-    await distillTopic(engine, { ...input, id: "grad-2", body: "GRADUATION OF work-wolfpack-Def5678.", graduation: { workId: "work-wolfpack-Def5678", standingFeature: { title: "Login feature" } } });
+    await distillTopic(engine, { ...input, id: "grad-2", body: "GRADUATION OF work-wolfpack-Def5678.", graduation: { workId: "work-wolfpack-Def5678", standingFeature: { title: "Login feature" } } }, kbFor());
     expectGolden(dir, "D-distill-graduation/graduation-standing-calls.txt", render(calls));
   });
 });

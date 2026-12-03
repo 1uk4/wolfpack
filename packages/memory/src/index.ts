@@ -141,6 +141,8 @@ export {
   type ReconcileResult,
 } from "./den-reconcile.js";
 
+export { nearestHits, type KbPort, type NearestHit, type NearestQuery, type LintInput, type SubmitInput, type SubmitReceipt } from "./kb-port.js";
+
 // Distill — convert den topics into KB-grade contributions at promote
 export {
   promoteTopics,

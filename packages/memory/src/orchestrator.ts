@@ -32,6 +32,7 @@ import {
 import { consolidateSession, type ConsolidateResult } from "./consolidate.js";
 import type { DenConfig } from "./den.js";
 import type { KbRoots } from "@wolfpack/kb/shared";
+import type { KbPort } from "./kb-port.js";
 import { consolidateWorkRecords, type WorkRecordOutcome, type WorkRecordStore } from "./work-record.js";
 import { appendWorkLog } from "./work-log.js";
 import { WorkPendingState, appendArchive, type ArchiveItem } from "./work-pending.js";
@@ -69,6 +70,8 @@ export interface OrchestratorConfig {
   observerConcurrency: number;
   /** KB roots; when set, promotion emits contribution deltas to the librarian. */
   kbRoots?: KbRoots;
+  /** The KB door; needed with `kbRoots` for promotion to emit. */
+  kb?: KbPort;
   /** Default domain hint for emitted deltas (default: "wolfpack"). */
   defaultDomain?: string;
   /** All domains the wolf subscribes to. Enables per-observation domain classification. */
@@ -536,6 +539,7 @@ export function createOrchestrator(
       memoryRoot: sessionMemoryRoot(runtime.cwd, ""),
       sessionId: runtime.sessionId,
       kbRoots: cfg.kbRoots,
+      kb: cfg.kb,
       defaultDomain: cfg.defaultDomain,
       skipClaims: false,
       onProgress: (msg) => runtime.notify?.(`memory: ${msg}`, "info"),

@@ -20,6 +20,7 @@
 import { refuseTagged } from "./tag-guard.js";
 import type { Engine } from "@wolfpack/engine";
 import { promoteTopics } from "./distill.js";
+import type { KbPort } from "./kb-port.js";
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -63,6 +64,8 @@ export interface ConsolidateOptions {
   sessionId: string;
   /** KB storage roots; enables emitting contribution deltas to the librarian. */
   kbRoots?: KbRoots;
+  /** The KB door. Required when topics are promoted (`kbRoots` set and `skipClaims` off). */
+  kb?: KbPort;
   /** Default domain hint for emitted deltas (a declared domain name). */
   defaultDomain?: string;
   /** The wolf's subscribed domains; a delta hinted for any other domain is refused. */
@@ -288,8 +291,10 @@ export async function consolidateSession(
   let distillPending = 0;
 
   if (!skipClaims && kbRoots && updatedTopics.length > 0) {
+    if (!options.kb) throw new Error("promoting to the KB needs a KbPort (options.kb)");
     const stats = await promoteTopics(updatedTopics, {
       engine,
+      kb: options.kb,
       roots: kbRoots,
       wolf: den.wolfName,
       defaultDomain,

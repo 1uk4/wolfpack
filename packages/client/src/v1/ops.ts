@@ -60,9 +60,10 @@ export const ops = {
     get: op<{ path: { name: string } }, PackEntry<"wolf">>("GET", "/v1/wolves/:name"),
     update: op<{ path: { name: string }; body: Record<string, unknown> }, PackEntry<"wolf">>("PATCH", "/v1/wolves/:name"),
     retire: op<{ path: { name: string }; body?: { reassignTo?: string } }, PackEntry<"wolf"> & { reassigned: string[]; released: string[] }>("POST", "/v1/wolves/:name/retire"),
-    restart: op<{ path: { name: string } }, I<typeof RestartResponseSchema>>("POST", "/v1/wolves/:name/restart"),
+    restart: op<{ path: { name: string } }, I<typeof RestartResponseSchema>>("POST", "/v1/wolves/:name/settings/restart"),
     listPrompts: op<{ path: { name: string } }, I<typeof ListPromptsResponseSchema>>("GET", "/v1/wolves/:name/prompts"),
-    putPrompts: op<{ path: { name: string }; body: I<typeof PutPromptBodySchema> }, I<typeof PromptViewSchema>>("PUT", "/v1/wolves/:name/prompts"),
+    /** The wolf route wants the prompt's current etag as If-Match (409 conflict when it moved): pass it as `ifMatch`. */
+    putPrompts: op<{ path: { name: string; id: string }; body: I<typeof PutPromptBodySchema> }, I<typeof PromptViewSchema>>("PUT", "/v1/wolves/:name/prompts/:id"),
   },
   workspaces: {
     list: op<{ query?: PQ } | void, Page<NameRef>>("GET", "/v1/workspaces"),

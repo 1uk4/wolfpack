@@ -119,9 +119,9 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/wolves/:name": "direct",
   "PATCH /v1/wolves/:name": "direct",
   "POST /v1/wolves/:name/retire": "direct",
-  "POST /v1/wolves/:name/restart": same("POST", "/v1/wolves/:name/settings/restart"),
+  "POST /v1/wolves/:name/settings/restart": "direct",
   "GET /v1/wolves/:name/prompts": "direct",
-  "PUT /v1/wolves/:name/prompts": unavailable("F5"),
+  "PUT /v1/wolves/:name/prompts/:id": "direct",
   // workspaces
   "GET /v1/workspaces": unavailable("F6"),
   "GET /v1/workspaces/:id": unavailable("F6"),

@@ -5,31 +5,45 @@
  */
 import { CliError } from "../cli/errors.js";
 import { emit } from "../cli/output.js";
+import { UsageError } from "../cli/parse.js";
 import { c, table } from "../render.js";
-import type { Io, SdkDeps } from "./sdk-groups.js";
+import { guarded, type Io, type SdkDeps } from "./sdk-groups.js";
 
-/** Registers the machine and mints a pairing code. The new machine pairs itself with the code; no token is ever printed. */
-export async function machineAdd(d: SdkDeps, io: Io, name: string): Promise<void> {
-  const machine = await d.client.machines.create({ body: { name } });
+/** Defaults for a new machine's pack entry: `channel` is the schema default (stable); `roles` is `worker`, the common role in 03-pack.md's example (the schema's own default is none). */
+export const MACHINE_DEFAULTS = { roles: ["worker"], channel: "stable" } as const;
+
+/**
+ * Writes the machine into the pack (pack.patch with If-Match, as a merge patch) and mints a pairing code. Real registration and
+ * provisioning of the machine itself stays with F12. The new machine pairs itself with the code; no token is ever printed.
+ */
+export async function machineAdd(d: SdkDeps, io: Io, name: string, opts: { roles?: string[]; channel?: string } = {}): Promise<void> {
+  const channel = opts.channel ?? MACHINE_DEFAULTS.channel;
+  if (channel !== "stable" && channel !== "main") throw new UsageError(`--channel is stable or main, got "${channel}"`);
+  const roles = opts.roles?.length ? opts.roles : [...MACHINE_DEFAULTS.roles];
+  const machine = await guarded("pack", async () => {
+    const cur = await d.client.pack.get();
+    if (Object.hasOwn((cur.pack.machines ?? {}) as object, name)) throw new CliError("conflict", `machine ${name} is already in the pack (see: wolfpack machine ls)`);
+    return d.client.pack.patch({ body: { patch: { machines: { [name]: { roles, channel } } } } }, { ifMatch: cur.etag });
+  });
   let pairing: Awaited<ReturnType<typeof d.client.identity.mintPairingCode>>;
   try {
     pairing = await d.client.identity.mintPairingCode({ body: { label: name } });
   } catch (e) {
-    // No rollback: the machine row stays, so say so and how to go on.
+    // No rollback: the pack entry stays, so say so and how to go on.
     const code = (e as { code?: unknown }).code;
     throw new CliError(
       typeof code === "string" ? code : "failed",
-      `machine ${name} was created but is not paired: ${e instanceof Error ? e.message : String(e)}. Retry with \`wolfpack device pair\`, or remove it with \`wolfpack machine rm ${name}\` and add it again.`,
+      `machine ${name} was added to the pack but is not paired: ${e instanceof Error ? e.message : String(e)}. Retry with \`wolfpack device pair\`, or remove it from the pack: wolfpack pack edit machines.${name}=null (that fails with "unknown machine" while a wolf still uses it: move or retire those wolves first)`,
     );
   }
-  const data = { machine, code: pairing.code, expiresAt: pairing.expiresAt };
+  const data = { machine: { name, roles, channel, revision: machine.revision }, code: pairing.code, expiresAt: pairing.expiresAt };
   emit(io, d.write, {
     data,
     human: [
-      c.green(`✓ machine ${machine.name ?? machine.id} registered`),
+      c.green(`✓ machine ${name} added to the pack (roles ${roles.join(",")}, channel ${channel})`),
       `pairing code: ${c.bold(pairing.code)} (expires ${pairing.expiresAt})`,
       "run on the new machine:",
-      "  # one-liner arrives with F5 (the machine bootstrap is not defined yet)",
+      "  # one-liner arrives with F12 (the machine bootstrap is not defined yet)",
     ].join("\n"),
   });
 }

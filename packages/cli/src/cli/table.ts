@@ -92,7 +92,7 @@ export const COMMANDS: Command[] = [
   { group: "pack", verb: "show", summary: "Show the pack document and its revision", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.packShow(g.deps(ctx), io(ctx, flags)); } },
   {
     group: "pack", verb: "edit", summary: "Change pack settings (pack.patch)",
-    args: [], flags: [{ name: "set", type: "list", summary: "key=value, repeatable (models.fast.model=<id>)" }],
+    args: [], flags: [{ name: "set", type: "list", summary: "key=value, repeatable; values are JSON (null deletes; quote to force a string)" }],
     run: async ({ ctx, flags }) => { const g = await sdk(); await g.packEdit(g.deps(ctx), io(ctx, flags), flags.set as string[] | undefined); },
   },
   {
@@ -114,18 +114,18 @@ export const COMMANDS: Command[] = [
   },
   { group: "wolf", verb: "ls", summary: "List wolves (wolves.list)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.wolfLs(g.deps(ctx), io(ctx, flags)); } },
   { group: "wolf", verb: "status", summary: "Wolf state (online, offline, busy)", args: [{ name: "wolf", required: true }, machineArg], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfStatus(g.deps(ctx), io(ctx, flags), args[0]!, args[1]); } },
-  { group: "wolf", verb: "restart", summary: "Restart a wolf service (wolves.restart)", args: [{ name: "wolf", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfRestart(g.deps(ctx), io(ctx, flags), args[0]!); } },
-  { group: "wolf", verb: "retire", summary: "Retire a wolf (wolves.retire)", args: [{ name: "wolf", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfRetire(g.deps(ctx), io(ctx, flags), args[0]!); } },
-  { group: "wolf", verb: "models", summary: "Model per tier for a wolf (wolves.get)", args: [{ name: "wolf", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfModels(g.deps(ctx), io(ctx, flags), args[0]!); } },
+  { group: "wolf", verb: "restart", summary: "Restart a wolf service (wolves.restart; the hub relays it to the wolf)", args: [{ name: "wolf", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfRestart(g.deps(ctx), io(ctx, flags), args[0]!); } },
   {
-    group: "wolf", verb: "set", summary: "Change wolf settings (wolves.update)",
-    args: [{ name: "wolf", required: true }], flags: [{ name: "set", type: "list", summary: "key=value, repeatable (models.fast.model=<id>)" }],
-    run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfSet(g.deps(ctx), io(ctx, flags), args[0]!, flags.set as string[] | undefined); },
+    group: "wolf", verb: "prompt", summary: "List a wolf's prompts, or replace one from a file with --put <id> --file (wolves.listPrompts, putPrompts; If-Match)",
+    args: [{ name: "wolf", required: true }], flags: [{ name: "put", type: "string", summary: "Id of the prompt to replace" }, { name: "file", type: "string", summary: "Prompt text file (with --put)" }],
+    run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfPrompt(g.deps(ctx), io(ctx, flags), args[0]!, { put: s(flags.put), file: s(flags.file) }); },
   },
+  { group: "wolf", verb: "retire", summary: "Retire a wolf; its open items go to the owner unless --reassign-to (wolves.retire)", args: [{ name: "wolf", required: true }], flags: [{ name: "reassign-to", type: "string", summary: "Hand the open items to this wolf" }], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfRetire(g.deps(ctx), io(ctx, flags), args[0]!, s(flags["reassign-to"])); } },
+  { group: "wolf", verb: "models", summary: "Model per tier for a wolf, from the pack entry (wolves.get)", args: [{ name: "wolf", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfModels(g.deps(ctx), io(ctx, flags), args[0]!); } },
   {
-    group: "wolf", verb: "prompt", summary: "List a wolf's prompts, or replace one from a file (wolves.listPrompts, putPrompts)",
-    args: [{ name: "wolf", required: true }], flags: [{ name: "put", type: "boolean", summary: "Replace the prompt" }, { name: "file", type: "string", summary: "Prompt text file (with --put)" }],
-    run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfPrompt(g.deps(ctx), io(ctx, flags), args[0]!, { put: b(flags.put) ? "1" : undefined, file: s(flags.file) }); },
+    group: "wolf", verb: "set", summary: "Change wolf settings as a merge patch; null deletes a key (wolves.update, If-Match)",
+    args: [{ name: "wolf", required: true }], flags: [{ name: "set", type: "list", summary: "key=value, repeatable; values are JSON (null deletes; quote to force a string)" }],
+    run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfSet(g.deps(ctx), io(ctx, flags), args[0]!, flags.set as string[] | undefined); },
   },
   {
     group: "usage", summary: "Model calls, tokens and cost; `usage context|ingest|install-schedule|uninstall-schedule` for the sub-reports",
@@ -137,9 +137,9 @@ export const COMMANDS: Command[] = [
     ],
     run: async ({ args, flags }) => { await (await import("../commands/usage.js")).usageCmd(args[0], { since: s(flags.since), by: s(flags.by), json: b(flags.json), noIngest: b(flags["no-ingest"]) }); },
   },
-  { group: "machine", verb: "add", summary: "Register a machine and print a pairing code (machines.create, identity.mintPairingCode)", args: [{ name: "name", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await mu(); await g.machineAdd(await realDeps(ctx), io(ctx, flags), args[0]!); } },
+  { group: "machine", verb: "add", summary: "Add a machine to the pack and print a pairing code (pack.patch with If-Match, identity.mintPairingCode)", args: [{ name: "name", required: true }], flags: [{ name: "roles", type: "string", summary: "Comma list (default worker)" }, { name: "channel", type: "string", summary: "stable (default) or main" }], run: async ({ ctx, flags, args }) => { const g = await mu(); await g.machineAdd(await realDeps(ctx), io(ctx, flags), args[0]!, { roles: csv(flags.roles), channel: s(flags.channel) }); } },
   { group: "machine", verb: "ls", summary: "List machines (machines.list)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.machineLs(g.deps(ctx), io(ctx, flags)); } },
-  { group: "machine", verb: "rm", summary: "Remove a machine (machines.delete)", args: [{ name: "machine", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.machineRm(g.deps(ctx), io(ctx, flags), args[0]!); } },
+  { group: "presence", summary: "Who is up: machines (link, last seen), wolves (state, focus) and consoles (presence.get)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.presenceShow(g.deps(ctx), io(ctx, flags)); } },
   { group: "machine", verb: "key-ack", summary: "Acknowledge a machine's key (machines.ackKey)", args: [{ name: "machine", required: true }, { name: "fingerprint", required: true }], flags: [], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.machineKeyAck(g.deps(ctx), io(ctx, flags), args[0]!, args[1]!); } },
   {
     group: "machine", verb: "logs", summary: "Tail a service or wolf log on a machine",

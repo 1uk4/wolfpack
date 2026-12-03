@@ -159,9 +159,9 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PATCH", "/v1/wolves/:name", { body: Bag, response: PackWolfRes, minimal: true, extra: ["precondition_failed", "precondition_required"] }),
   r("DELETE", "/v1/wolves/:name", { response: obj({ revision: PackNum, etag: Id, deleted: Id }), minimal: true, extra: ["conflict", "precondition_failed", "precondition_required"] }),
   r("POST", "/v1/wolves/:name/retire", { body: obj({ reassignTo: Id.optional() }), response: obj({ revision: PackNum, etag: Id, wolf: Bag, reassigned: z.array(Id), released: z.array(Id) }), minimal: true, extra: ["precondition_failed", "precondition_required"] }),
-  r("POST", "/v1/wolves/:name/restart", { response: RestartResponseSchema, extra: machineErrs }),
+  r("POST", "/v1/wolves/:name/settings/restart", { response: RestartResponseSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/prompts", { response: ListPromptsResponseSchema, extra: machineErrs }),
-  r("PUT", "/v1/wolves/:name/prompts", { body: PutPromptBodySchema, response: PromptViewSchema, extra: machineErrs }),
+  r("PUT", "/v1/wolves/:name/prompts/:id", { body: PutPromptBodySchema, response: PromptViewSchema, extra: [...machineErrs, "precondition_failed"] }),
 
   // Workspaces
   r("GET", "/v1/workspaces", { query: ListQ, response: Items(NameRef), minimal: true, note: "F6 owns the workspace view." }),

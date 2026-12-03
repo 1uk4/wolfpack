@@ -58,6 +58,21 @@ describe("local work copy", () => {
     expect(readdirSync(r.copyDir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
   });
 
+  it("a 5xx listing one workspace skips it with a warning and keeps every copy, the others still sync", async () => {
+    const r = await rig();
+    for (const [p, b] of [["/v1/registry/domains", { name: "acme" }], ["/v1/registry/wolves", { name: "wb", host: "ha", domains: ["acme"] }]] as const) await r.call(r.op, "POST", p, b);
+    const other = ((await (await r.call(r.op, "POST", "/v1/work", { kind: "feature", domain: "acme", title: "Beta", assignee: "wb", body: "x" })).json()) as { id: string }).id;
+    const base = { hubUrl: r.hub.url, token: r.worker, wolf: "wa", dir: r.copyDir };
+    expect(await syncWorkCopy({ ...base, now: () => 1_000 })).toMatchObject({ fetched: 2 });
+    await r.call(r.op, "PATCH", `/v1/work/${other}`, { note: "n" });
+    const warnings: string[] = [];
+    const flaky: typeof fetch = async (url, init) => (String(url).includes("/v1/work?domain=personal") ? new Response("boom", { status: 503 }) : fetch(url, init));
+    const res = await syncWorkCopy({ ...base, now: () => 2_000, fetch: flaky, log: (m) => warnings.push(m) });
+    expect(res).toMatchObject({ fetched: 1, removed: 0, skipped: ["personal"] });
+    expect(warnings[0]).toContain("personal");
+    expect(readWorkCopy(r.copyDir)!.entries.map((e) => e.item.title).sort()).toEqual(["Alpha", "Beta"]);
+  });
+
   it("a write queued against the copy's etag, replayed after the item moved on, raises the hub's conflict card and overwrites nothing", async () => {
     const r = await rig();
     await syncWorkCopy({ hubUrl: r.hub.url, token: r.worker, wolf: "wa", dir: r.copyDir, now: () => 1_000 });

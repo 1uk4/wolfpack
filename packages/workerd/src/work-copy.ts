@@ -67,11 +67,15 @@ export interface SyncWorkCopyOptions {
   now?: () => number;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /** Where a skipped workspace is reported (the sync loop passes its log). */
+  log?: (m: string) => void;
 }
 export interface SyncWorkCopyResult {
   fetched: number;
   unchanged: number;
   removed: number;
+  /** Workspaces the hub failed to list (5xx) in this pass: their copies are kept as they were. */
+  skipped?: string[];
 }
 
 export interface WorkCopySyncLoop {
@@ -85,7 +89,7 @@ export function startWorkCopySync(o: SyncWorkCopyOptions & { everyMs?: number; l
     if (running) return;
     running = true;
     try {
-      await syncWorkCopy(o);
+      await syncWorkCopy({ ...o, log: o.log });
     } catch (e) {
       o.log?.(`[workerd] work copy sync failed (${(e as Error).message}); keeping the copy from its last sync`);
     } finally {
@@ -117,15 +121,29 @@ export async function syncWorkCopy(o: SyncWorkCopyOptions): Promise<SyncWorkCopy
   if (!wsRes.ok) throw new Error(`workspace list: HTTP ${wsRes.status}`);
   const workspaces = ((await wsRes.json()) as { items?: Array<{ name: string }> }).items?.map((w) => w.name) ?? [];
   const ids: string[] = [];
+  const skipped: string[] = [];
   for (const ws of workspaces) {
     const listRes = await get(`/v1/work?domain=${encodeURIComponent(ws)}&fields=summary`);
     if (listRes.status === 403 || listRes.status === 404) continue; // not readable by this token
+    if (listRes.status >= 500) { // a server fault on one workspace: skip it, keep its copy, sync the others
+      skipped.push(ws);
+      o.log?.(`[workerd] work copy: listing workspace ${ws} failed (HTTP ${listRes.status}); keeping its copy from the last sync`);
+      continue;
+    }
     if (!listRes.ok) throw new Error(`work list ${ws}: HTTP ${listRes.status}`);
     for (const i of ((await listRes.json()) as { items?: Array<{ id: string }> }).items ?? []) ids.push(i.id);
   }
 
   mkdirSync(join(o.dir, "items"), { recursive: true, mode: 0o700 });
   const items: Record<string, string> = {};
+  if (skipped.length) { // the skipped workspaces' items stay in the copy as they were
+    for (const id of Object.keys(known)) {
+      try {
+        const e = JSON.parse(readFileSync(itemFile(o.dir, id), "utf8")) as WorkCopyEntry;
+        if (skipped.includes(String(e.item.domain))) items[id] = known[id]!;
+      } catch { /* no file: the next whole pass refetches it */ }
+    }
+  }
   let fetched = 0;
   let unchanged = 0;
   for (const id of ids) {
@@ -155,5 +173,5 @@ export async function syncWorkCopy(o: SyncWorkCopyOptions): Promise<SyncWorkCopy
       removed++;
     }
   }
-  return { fetched, unchanged, removed };
+  return { fetched, unchanged, removed, ...(skipped.length ? { skipped } : {}) };
 }

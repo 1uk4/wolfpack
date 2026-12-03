@@ -157,8 +157,7 @@ describe("durable task tools: binding", () => {
   });
 
   it("an Inbox task is bound without a feature (it keeps its own Record)", async () => {
-    const inbox = add({ kind: "feature", title: "Inbox", container: true });
-    await run("task_create", { kind: "task", domain: "wolfpack", title: "Stray", partOf: inbox.id });
+    await run("task_create", { kind: "task", domain: "wolfpack", title: "Stray" }); // the Inbox is a view (F7-10): a task with no parent
     expect((await readBoundTask(den))?.featureId).toBeUndefined();
   });
 

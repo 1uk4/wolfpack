@@ -84,7 +84,7 @@ describe("hub claim tools", () => {
     const b = wolf("wolf-b", cfg("wolf-b"));
     const refused = await b.run("task_claim", { id: taskId });
     expect(refused.isError).toBe(true);
-    expect(refused.text).toContain("reassign gate");
+    expect(refused.text).toContain("only the assignee can start it");
     expect(refused.text).not.toContain(KEY);
     const c = await a.run("task_claim", { id: taskId });
     expect(c).toMatchObject({ isError: false });

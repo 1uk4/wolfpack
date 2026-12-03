@@ -29,24 +29,27 @@ async function rig() {
   const api = (key: string, method: string, path: string, body?: unknown) =>
     fetch(hub.url + path, { method, headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   /** The typed envelopes (frames with an `actor`) seen on the stream while `trigger` runs. Legacy frames are skipped. */
-  async function typed(trigger: () => Promise<unknown>, key = OP_TOKEN, query = ""): Promise<Ev[]> {
+  async function typed(trigger: () => Promise<unknown>, key = OP_TOKEN, query = "", want = 1): Promise<Ev[]> {
     const ac = new AbortController();
     const res = await fetch(hub.url + "/v1/events" + query, { headers: { Authorization: `Bearer ${key}` }, signal: ac.signal });
     const reader = res.body!.getReader();
     await trigger();
     const dec = new TextDecoder();
     let buf = "";
-    const deadline = Date.now() + 1200;
+    const parse = () => [...buf.matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]!)).filter((e) => e && e.actor && /^(work|request)\./.test(e.type)) as Ev[];
+    // Wait for the expected number of typed frames (not a fixed time), then a short quiet window to catch an extra one.
+    const deadline = Date.now() + 5000;
     try {
       while (Date.now() < deadline) {
-        const got = await Promise.race([reader.read(), new Promise<{ done: true; value?: undefined }>((ok) => setTimeout(() => ok({ done: true }), 300))]);
-        if (got.done) break;
+        const quiet = parse().length >= want ? 150 : 400;
+        const got = await Promise.race([reader.read(), new Promise<{ done: true; value?: undefined }>((ok) => setTimeout(() => ok({ done: true }), quiet))]);
+        if (got.done) { if (parse().length >= want) break; continue; }
         buf += dec.decode(got.value, { stream: true });
       }
     } finally {
       ac.abort();
     }
-    return [...buf.matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]!)).filter((e) => e && e.actor && /^(work|request)\./.test(e.type)) as Ev[];
+    return parse();
   }
   const create = async () => ((await (await api(OP_TOKEN, "POST", "/v1/work", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { id: string }).id;
   return { hub, api, W, typed, create };
@@ -76,7 +79,7 @@ describe("typed work and request events (F7-7)", () => {
 
     const recorded = await r.typed(() => r.api(OP_TOKEN, "POST", `/v1/work/${id}/record`, { lines: [{ at: "2026-12-03T10:00:00Z", src: "note", kind: "finding", text: "hello", ids: ["o1"] }] }));
     expect(recorded.map((e) => e.type)).toEqual(["work.record-appended"]);
-    expect(recorded[0]!.data).toMatchObject({ itemId: id, entryId: expect.any(String) });
+    expect(recorded[0]!.data).toMatchObject({ itemId: id, entryId: "5" }); // the revision the append produced: create, title, stage, assign, then this write
 
     const archived = await r.typed(() => r.api(OP_TOKEN, "PATCH", `/v1/work/${id}`, { stage: "archived" }));
     expect(archived.map((e) => e.type)).toEqual(["work.archived"]);

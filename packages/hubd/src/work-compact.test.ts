@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWork, loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
@@ -48,11 +48,12 @@ describe("hubd work-compact", () => {
 
   it("skips a line whose id is already in the Record (a rerun after a crash between the .md and the ledger)", () => {
     const { dataDir, roots, id } = rig();
+    const original = readFileSync(workLedgerFile(roots), "utf-8");
     workCompact({ dataDir });
     const body = resolveWorkItem(roots, "acme", id)!.body;
-    // the ledger rewrite "did not happen": the old lines are back
-    appendFileSync(workLedgerFile(roots), JSON.stringify({ type: "work.noted", id, at: "2026-11-02 09:05", text: "found the bug" }) + "\n");
-    expect(workCompact({ dataDir })).toMatchObject({ notes: 1, appended: 0, dropped: 1 });
+    // the ledger rewrite "did not happen": the ledger is as it was (same lines, same line numbers, so the same note ids)
+    writeFileSync(workLedgerFile(roots), original);
+    expect(workCompact({ dataDir })).toMatchObject({ notes: 2, appended: 0, dropped: 4 });
     expect(resolveWorkItem(roots, "acme", id)!.body).toBe(body);
   });
 });

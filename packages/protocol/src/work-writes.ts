@@ -75,7 +75,7 @@ export function patchFieldCount(op: Record<string, unknown>): number {
 export const SinglePatchWorkOpSchema = PatchWorkOpSchema.refine((op) => patchFieldCount(op) === 1, { message: "an op must carry exactly one field to change" });
 export const PATCH_BATCH_MAX = 50;
 /** Batch form: `{ ops: [PatchWorkOp, ...] }`; all-or-nothing, applied in order under one lock, nothing appended if any op fails. */
-export const PatchWorkBatchSchema = z.object({ ops: z.array(PatchWorkOpSchema).min(1).max(PATCH_BATCH_MAX) }).strict();
+export const PatchWorkBatchSchema = z.object({ ops: z.array(PatchWorkOpSchema.refine((op) => patchFieldCount(op) === 1, { message: "an op must carry exactly one field to change" })).min(1).max(PATCH_BATCH_MAX) }).strict();
 export const PatchWorkRequestSchema = z.union([PatchWorkBatchSchema, SinglePatchWorkOpSchema]);
 
 /** `POST /v1/work/:id/record`: append lines to the item's Record (the lines are `recordAppend`'s). */

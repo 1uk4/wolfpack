@@ -38,3 +38,8 @@ The hub bus emitted legacy frames (`work.changed`, `work-request-changed`, `work
 - **Flush is a link command**, kind `observations.flush` (args `{workId, wolf}`, 30 s timeout in `COMMAND_TIMEOUT_MS`). Decision 0033's list gains it; workerd advertises it only when it supervises wolves. workerd calls the wolf's wolfd on the supervisor's upstream (`POST /v1/wolves/:name/work/observations/flush`, a new wolfd route); wolfd pushes the pool lines tagged for the item with the SDK (`work.postObservations`) and leaves its pool alone (ids are stable, the hub dedupes). The result `{pushed}` returns on the link.
 - **Warnings, never errors.** The flush route answers 200 with `warning: {code, message, pending}`: `wolf_offline` (no host, offline), `flush_timeout` (outcome unknown), `flush_unsupported`, `flush_failed`, `no_assignee`.
 - SDK: `client.work.observations`, `postObservations({path, query: {wolf}, body})`, `flushObservations`. The legacy `direct` shim entry drops `query`, so `POST observations` uses `same(..., {query: true})`.
+
+## F7-10 review confirmations
+
+`isInbox` (packages/work/src/rules.ts) is the one Inbox predicate; hubd does not store an Inbox item, so its only reader-side use is still the legacy container-file skip in `work-reads.ts` (a file, not an item), which stays as is. The memory tool and read-route tests that modelled the Inbox as a parent container now model it as a view (a task with no parent, `partOf` null). Done-set sites were not re-audited against the F1a helpers in this round; the F7-10 audit stands.
+

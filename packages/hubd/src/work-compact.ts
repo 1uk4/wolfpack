@@ -36,7 +36,7 @@ export interface WorkCompaction {
 
 interface Note { id: string; at: string; text: string; lineNo: number }
 
-const noteId = (n: Note): string => `noted:${createHash("sha1").update(`${n.id}\n${n.at}\n${n.text}`).digest("hex").slice(0, 12)}`;
+const noteId = (n: Note): string => `noted:${createHash("sha1").update(`${n.id}\n${n.at}\n${n.lineNo}\n${n.text}`).digest("hex").slice(0, 12)}`;
 
 function recordLineOf(n: Note, lineMax: number): RecordLine {
   const text = n.text.replace(/<!--|-->/g, " ").replace(/\s+/g, " ").trim();
@@ -107,6 +107,11 @@ export function workCompact(o: { dataDir: string; dryRun?: boolean; now?: () => 
     mkdirSync(backup, { recursive: true });
     copyFileSync(file, join(backup, "work-events.jsonl"));
     result.backup = backup;
+    // The .md files this run rewrites are backed up too (the ledger copy alone cannot undo a Record rewrite).
+    for (const { item } of bodies.values()) {
+      const f = resolveWorkItem(roots, item.domain as string, String(item.id))?.filePath;
+      if (f && existsSync(f)) copyFileSync(f, join(backup, `${String(item.id)}.md`));
+    }
     for (const { item, body } of bodies.values()) commitWorkItem(roots, item, body); // the .md first
     atomicWrite(file, out.join("\n") + (out.length ? "\n" : "")); // the ledger last
     // Dropped lines lower item revisions (a revision counts ledger writes): a new epoch makes every older ETag stop matching (decision 0065).

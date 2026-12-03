@@ -284,7 +284,13 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
     return;
   }
   if (args.command === "work-compact") {
-    for (const l of formatWorkCompact(workCompact({ dataDir: args.dataDir!, dryRun: !!args.dryRun }), !!args.dryRun)) log(l);
+    const compacted = workCompact({ dataDir: args.dataDir!, dryRun: !!args.dryRun });
+    for (const l of formatWorkCompact(compacted, !!args.dryRun)) log(l);
+    if (compacted.kept.length) {
+      // Notes that did not fit stay in the ledger: say so loudly and fail, so a script does not treat the migration as complete.
+      log(`warning: ${compacted.kept.length} item(s) kept notes in the ledger because their Record is full; compact or archive them and run work-compact again`);
+      process.exitCode = 1;
+    }
     return;
   }
   if (args.command === "kb-migrate-retired") {

@@ -313,7 +313,7 @@ describe("memory read routes", { timeout: 30_000 }, () => {
     expect(res.status).toBe(200);
     const rec = WorkRecordResponseSchema.parse(await res.json());
     expect(rec).toMatchObject({ id, title: "Cache sessions", kind: "task", domain: "wolfpack", dependsOn: [] });
-    expect(rec.partOf).toMatch(/^work-wolfpack-/); // an unparented item sits under its domain Inbox
+    expect(rec.partOf).toBeNull(); // an unparented item is the Inbox, a view of top-level non-containers (F7-10), not a parent
     expect(rec.successCriteria).toBe("cached");
     expect(rec.plan).toContain("Do the caching.");
     expect(rec.plan).not.toContain("Cache five minutes");

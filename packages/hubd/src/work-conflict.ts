@@ -39,7 +39,7 @@ export const buildConflictPayload = (roots: KbRoots, id: string, q: QueuedWrite,
   const cur = loadWorkState(roots).get(id as never);
   if (!cur) return undefined;
   const { etag, revision } = etagOfItem(roots, cur as never);
-  const { log: _log, ...slim } = cur as unknown as Record<string, unknown>;
+  const slim = cur as unknown as Record<string, unknown>; // items have no `log` any more (F7-4)
   const expected = parseEtag(f.ifMatch)?.revision ?? (revision > 0 ? revision - 1 : 1);
   return {
     card: {

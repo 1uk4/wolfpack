@@ -6,6 +6,8 @@ import createTasksExtension, { readBoundTask as readBound } from "./unified-task
 import createMemoryExtension from "./unified.js";
 import { memoryActionsFor, unregisterMemoryActions } from "./memory-actions.js";
 import { bindingFile, readBindingFile, writeBindingFile } from "./conversation-binding.js";
+import { WorkClient } from "./work-client.js";
+import { V1ClientError } from "@wolfpack/client";
 import { unbindCompleted, unbindOnGraduation, writeUnboundNotice } from "@wolfpack/memory";
 
 // The same task tools on the durable stack: an in-memory Work API behind fetch.
@@ -245,5 +247,41 @@ describe("completing a work item unbinds its conversations", () => {
 
   it("the binding guidance says when unbinding happens", async () => {
     expect(await sectionText("task_tools")).toContain("Completing it (shipping a task, graduating a feature) unbinds you automatically");
+  });
+});
+
+// Every binding change reaches the SDK focus (decision 0040), whichever tool made it. The focus routes answer `unavailable` until F13,
+// so the SDK focus source is the one stand-in here; the local binding is what the tools read.
+describe("binding changes are mirrored to the SDK focus", () => {
+  let calls: string[];
+  beforeEach(() => {
+    calls = [];
+    vi.spyOn(WorkClient.prototype, "focusSource").mockReturnValue({
+      getFocus: async () => { throw new V1ClientError("unavailable", "needs F13"); },
+      setFocus: async (id, f) => { calls.push(`set ${id} ${f.workspace} ${f.itemId}`); return {}; },
+      clearFocus: async (id) => { calls.push(`clear ${id}`); return {}; },
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shipping a task mirrors the auto-bind to the next sibling, and the auto-unbind when there is none", async () => {
+    const f = add({ kind: "feature", title: "F" });
+    const t1 = add({ kind: "task", title: "One", partOf: f.id });
+    const t2 = add({ kind: "task", title: "Two", partOf: f.id });
+    add({ kind: "task", title: "Three", partOf: f.id });
+    bind(1, t1.id, f.id);
+    await run("task_done", { confirm: false }, 1);
+    expect(calls).toEqual([`set 1 wolfpack ${t2.id}`]);
+    calls.length = 0;
+    await run("task_done", { confirm: false, bindNext: false }, 1);
+    expect(calls).toEqual(["clear 1"]);
+    expect(readBindingFile(den, 1)).toBeNull();
+  });
+
+  it("task_create's default bind mirrors the new item", async () => {
+    const out = await run("task_create", { kind: "task", domain: "wolfpack", title: "Fresh", successCriteria: "done" }, 3);
+    const id = /work-\d+/.exec(out)![0];
+    expect(readBindingFile(den, 3)?.workId).toBe(id);
+    expect(calls).toEqual([`set 3 wolfpack ${id}`]);
   });
 });

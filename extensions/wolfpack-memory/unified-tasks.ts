@@ -322,6 +322,18 @@ export default function createTasksExtension(
     if (isSubagent() || ctx.conversationId === undefined) return local;
     return resolveFocus<ActiveBinding>(client.focusSource(), String(ctx.conversationId), async () => local, (workspace, itemId) => ({ taskId: itemId, domain: workspace || local?.domain || "", boundAt: local?.boundAt ?? new Date().toISOString(), ...(local?.taskId === itemId && local.featureId ? { featureId: local.featureId } : {}) }));
   };
+  const threadOf = (ctx: ToolContext): string | undefined => (ctx.conversationId === undefined ? undefined : String(ctx.conversationId));
+  /** Every bind and unbind of the tools goes through these two, so the SDK focus follows the local binding wherever it changes. */
+  const bindMirrored = async (ctx: ToolContext, taskId: string, domain: string, featureId?: string): Promise<string | null> => {
+    const refused = await writeBinding(ctx, taskId, domain, featureId);
+    if (refused === null) await mirrorFocus(client.focusSource(), threadOf(ctx), { workspace: domain, itemId: taskId });
+    return refused;
+  };
+  const unbindMirrored = async (ctx: ToolContext): Promise<boolean> => {
+    const cleared = await clearBinding(ctx);
+    if (cleared) await mirrorFocus(client.focusSource(), threadOf(ctx), null);
+    return cleared;
+  };
   // Drain the outbox while the wolf is idle too; unref'd so it never keeps a process alive.
   setInterval(() => { if (client.queued) client.flush().catch(() => {}); }, OUTBOX_FLUSH_MS).unref();
 
@@ -985,17 +997,17 @@ export default function createTasksExtension(
               if (readyToGraduate(shippedItem, all)) {
                 result.push(`🎓 "${shippedItem.title}" is done and ready to graduate on its own (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`);
               }
-              if (await clearBinding(ctx)) clearCache(binding.taskId);
+              if (await unbindMirrored(ctx)) clearCache(binding.taskId);
               else result.push(STAYS_BOUND);
             } else {
               if (othersDone(all, realFeature.id as string, binding.taskId)) lastOfFeature = realFeature.id as string;
               const siblings = args.bindNext !== false ? await getChildren(binding.domain, realFeature.id as string) : [];
               const next = siblings.find(s => s.id !== binding.taskId && !isComplete(s));
               if (next) {
-                const refused = await writeBinding(ctx, next.id, binding.domain, await recordFeatureId(client, next));
+                const refused = await bindMirrored(ctx, next.id, binding.domain, await recordFeatureId(client, next));
                 if (refused) {
                   // Nothing was written: don't leave the binding on the finished item.
-                  if (await clearBinding(ctx)) {
+                  if (await unbindMirrored(ctx)) {
                     clearCache(binding.taskId);
                     result.push(`Not bound to next [${next.id}]: ${refused} Unbound.`);
                   } else result.push(`Not bound to next [${next.id}]: ${refused} ${STAYS_BOUND}`);
@@ -1005,9 +1017,9 @@ export default function createTasksExtension(
                   result.push(`Bound to next: [${next.id}] ${next.title}`);
                 }
               } else if (readyToGraduate(realFeature, all)) {
-                const refused = await writeBinding(ctx, realFeature.id as string, binding.domain, realFeature.id as string);
+                const refused = await bindMirrored(ctx, realFeature.id as string, binding.domain, realFeature.id as string);
                 if (refused) {
-                  if (await clearBinding(ctx)) clearCache(binding.taskId);
+                  if (await unbindMirrored(ctx)) clearCache(binding.taskId);
                   result.push(`Not bound to the feature [${realFeature.id}]: ${refused}`);
                   result.push(`🎓 All tasks under "${realFeature.title}" are done: it is ready to graduate (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`);
                 } else {
@@ -1015,7 +1027,7 @@ export default function createTasksExtension(
                   result.push(`🎓 All tasks under "${realFeature.title}" are done: it is ready to graduate (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`);
                   result.push(readyBoundReply(realFeature));
                 }
-              } else if (await clearBinding(ctx)) {
+              } else if (await unbindMirrored(ctx)) {
                 clearCache(binding.taskId);
                 result.push("No more tasks in this feature. Unbound.");
               } else {
@@ -1161,7 +1173,6 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
 
           const { item, domain } = found;
           
-          // The role decides, not the kind name. Only units start work (claim); a deliverable binds locally and is never claimed
           // (the hub refuses it). Containers and notes cannot be bound.
           const role = roleOfWorkKind(item.kind);
           if (role !== "unit" && role !== "deliverable") {
@@ -1171,9 +1182,9 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             };
           }
 
-          const refused = await writeBinding(ctx, item.id, domain, await recordFeatureId(client, item));
+          // The role decides, not the kind name. Only units start work (claim); a deliverable binds locally and is never claimed
+          const refused = await bindMirrored(ctx, item.id, domain, await recordFeatureId(client, item));
           if (refused) return { content: [{ type: "text", text: refused }], isError: true };
-          await mirrorFocus(client.focusSource(), ctx.conversationId === undefined ? undefined : String(ctx.conversationId), { workspace: domain, itemId: item.id as string });
           await writeCache(item);
           // A deliverable follows its units into build
           if (role === "unit") await syncFeatureStage(client, item).catch(() => {});
@@ -1241,8 +1252,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           }
 
           void flushLog(binding.taskId); // append mode: the log is complete when the binding ends (fire-and-forget)
-          await clearBinding(ctx);
-          await mirrorFocus(client.focusSource(), ctx.conversationId === undefined ? undefined : String(ctx.conversationId), null);
+          await unbindMirrored(ctx);
           clearCache(binding.taskId);
           return {
             content: [{ type: "text", text: `Unbound from ${binding.taskId}.` }],
@@ -1495,7 +1505,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               if (isSubagent()) return ""; // a subagent never binds
               if ((await resolveBindingRoot(ctx)).readOnly) return `\nNot bound: ${TASK_CONV_NO_BIND}`;
               if (!shouldBindOnCreate(bindInput)) return `\nNot bound: ${notBoundReason(bindInput)}.`;
-              const refused = await writeBinding(ctx, result.item.id, args.domain, await recordFeatureId(client, result.item));
+              const refused = await bindMirrored(ctx, result.item.id, args.domain, await recordFeatureId(client, result.item));
               if (refused) return `\nNot bound: ${refused}`;
               await writeCache(result.item);
               await syncFeatureStage(client, result.item).catch(() => {});
@@ -1634,7 +1644,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             if (isActive(moved.stage)) await syncFeatureStage(client, moved).catch(() => {});
             let reply = `${target} → ${args.to}`;
             if (isActive(moved.stage) && !binding && !isSubagent() && !(await resolveBindingRoot(ctx)).readOnly && isUnit(moved.kind)) {
-              const refused = await writeBinding(ctx, moved.id, moved.domain as string, await recordFeatureId(client, moved));
+              const refused = await bindMirrored(ctx, moved.id, moved.domain as string, await recordFeatureId(client, moved));
               if (!refused) {
                 await writeCache(moved);
                 binding = await readBound(ctx);

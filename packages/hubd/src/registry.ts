@@ -48,7 +48,7 @@ export interface RegistryOptions {
   heldBy?: (wolf: string) => string[];
   /** Identity of a pack this hub creates (import, seed, first write). Default: id and name "default", owner "owner" (the hub's single owner identity). An existing pack.yaml always wins. */
   pack?: { id: string; name: string; owner: string };
-  /** The hub's published token-signing key (public half). Every pack write keeps it: a write that drops it gets it back, one that names another key is 400 (decision 0005). Undefined: no key yet, nothing pinned. */
+  /** The hub's published token-signing key (public half). Every pack write keeps it: a write that drops it gets it back, one that names another key is 400 (decision 0016). Undefined: no key yet, nothing pinned. */
   signing?: () => { alg: "ed25519"; publicKey: string; kid: string } | undefined;
   /** Called once per pack write that changed the pack (registry writes, pack routes, the signing publish, the startup seed or import), after the write landed. Never throws into the write. `previous` is null for a first revision. */
   onWrite?: (e: { revision: number; previous: number | null }) => void;
@@ -141,7 +141,7 @@ function resync(reg: RegistryFile): void {
 
 /**
  * The generated `<kbBase>/domains.yaml` text, from `pack.workspaces`: the `domains:` format the KB readers and the librarian gate parse
- * (label, description, created, color). A comment header says it is generated. See docs/architecture/decisions/0003-generated-domains-yaml.md.
+ * (label, description, created, color). A comment header says it is generated. See docs/architecture/decisions/0014-generated-domains-yaml.md.
  */
 export function renderDomainsYaml(pack: Pick<PackFile, "workspaces">): string {
   const domains: Record<string, Record<string, string>> = {};
@@ -343,7 +343,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
     }
   };
   // The in-memory registry is a CACHE of pack.yaml. Its write path (mutate, mutatePack) replaces it from the file it just wrote, so reads never
-  // poll the disk. Another writer of pack.yaml is outside the contract (decision 0004): restart hubd after a hand edit.
+  // poll the disk. Another writer of pack.yaml is outside the contract (decision 0015): restart hubd after a hand edit.
   // One queue for every registry write; a failed write does not poison the next. The first queue entry is the startup import / seed.
   let importedPack = false;
   let tail: Promise<unknown> = (async () => {

@@ -1,4 +1,4 @@
-# 0003. domains.yaml is a generated artifact of pack.yaml
+# 0014. domains.yaml is a generated artifact of pack.yaml
 
 Status: accepted (owner decision, work-wolfpack-t7rDE3p, feature F5). Amends [03. Pack, wolves, machines](../../design/restructure/03-pack.md), which has the pack as the one source for workspaces.
 

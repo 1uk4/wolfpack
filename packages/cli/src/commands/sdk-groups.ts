@@ -97,7 +97,7 @@ async function confirmed(d: SdkDeps, io: Io, question: string): Promise<boolean>
 // ── wolf ─────────────────────────────────────────────────────────────────────
 
 /**
- * Every pack, machine and wolf write sends the ETag it just read as If-Match (decision 0004). A stale one is a 409: it is
+ * Every pack, machine and wolf write sends the ETag it just read as If-Match (decision 0015). A stale one is a 409: it is
  * reported as a conflict and never retried, because a second write would overwrite a change the user has not seen.
  */
 export async function guarded<T>(what: string, run: () => Promise<T>): Promise<T> {

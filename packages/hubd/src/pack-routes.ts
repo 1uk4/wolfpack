@@ -1,5 +1,5 @@
 /**
- * /v1/pack, /v1/machines, /v1/wolves: the hub's only pack writers (docs/architecture/decisions/0004-pack-etag-and-cwd.md).
+ * /v1/pack, /v1/machines, /v1/wolves: the hub's only pack writers (docs/architecture/decisions/0015-pack-etag-and-cwd.md).
  *
  * Every write goes through `registry.mutatePack` (one queue, one read, one validated atomic write, exactly one revision bump, domains.yaml
  * regenerated). The ETag of the pack is `<epoch>.<revision>`; the epoch lives in `<dataDir>/pack/epoch` and is NOT part of an export, so
@@ -73,7 +73,6 @@ export interface PackReply<T = unknown> {
   body: T;
 }
 
-
 export interface PackRoutes {
   etagOf(revision: number): string;
   listMachines(): Promise<PackReply<{ revision: number; etag: string; machines: unknown[] }>>;
@@ -140,6 +139,7 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
     async patchMachine(name, patch, ifMatch) {
       if (isObject(patch)) {
         for (const k of Object.keys(patch)) if (!MACHINE_FIELDS.has(k)) throw new HubError("invalid_request", `machine field "${k}" cannot be patched (roles, channel, address, notes)`);
+        // the one explicit refusal for the machine keys that must stay (the pack schema would reset them to their default, not refuse)
         for (const k of ["roles", "channel"]) if (patch[k] === null) throw new HubError("invalid_request", `machine ${k} is required and cannot be deleted`);
       }
       const { pack } = await patchEntry("machines", name, patch, ifMatch);

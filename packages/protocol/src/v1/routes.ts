@@ -215,7 +215,7 @@ export const V1_ROUTES: readonly V1Route[] = [
 
   // Presence
   r("GET", "/v1/presence", { response: PresenceResponseSchema, minimal: true, note: "F5-5: machines, wolves (with thread focus), consoles and hub from the one TTL store. The activity snapshot stays at GET /v1/activity/presence until F18." }),
-  r("PUT", "/v1/presence/consoles/:id", { body: ConsolePresenceBodySchema, response: Ok, minimal: true, extra: ["busy"], note: "F5-5: not in 06 section 3, added by decision 0006. Token-bound row; busy when the store is full." }),
+  r("PUT", "/v1/presence/consoles/:id", { body: ConsolePresenceBodySchema, response: Ok, minimal: true, extra: ["busy"], note: "F5-5: not in 06 section 3, added by decision 0017. Token-bound row; busy when the store is full." }),
 
   // KB
   r("GET", "/v1/kb/entries/:id", { response: KbEntryDetailSchema }),

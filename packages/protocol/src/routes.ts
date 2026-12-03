@@ -611,7 +611,7 @@ export const ROUTES = {
   hubKbRebuildList: { scope: "hub", method: "GET", path: "/v1/admin/kb/rebuild/plans", response: { kind: "json", schema: RebuildListResponseSchema }, status: [200], error: err },
   hubKbChanges: { scope: "hub", method: "GET", path: "/v1/kb/domains/:domain/changes", response: { kind: "json", schema: KbChangesResponseSchema }, status: [200], error: err },
   /**
-   * The pack (work-wolfpack-x05JWsM, F5-4; decisions/0004-pack-etag-and-cwd.md). GET answers `{revision, pack}` with `ETag: <epoch>.<revision>` (If-None-Match gives 304).
+   * The pack (work-wolfpack-x05JWsM, F5-4; decisions/0015-pack-etag-and-cwd.md). GET answers `{revision, pack}` with `ETag: <epoch>.<revision>` (If-None-Match gives 304).
    * PUT replaces the pack (`{pack}`), PATCH applies an RFC 7396 merge patch (`{patch}`; `revision` is not patchable). Both need `If-Match` (428
    * `precondition_required` without it, 409 `conflict` with `details.etag` when stale) and bump the revision exactly once. The body is validated
    * as a whole (strict schema, no secret-looking keys) before anything is written. Console tokens write; worker and browser tokens get 403.

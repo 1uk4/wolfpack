@@ -19,6 +19,9 @@ export type PresenceThread = z.infer<typeof PresenceThreadSchema>;
 export const PresenceWolfReportSchema = z.object({ name: z.string().min(1).max(64), state: z.enum(["online", "offline"]), threads: z.array(PresenceThreadSchema).max(PRESENCE_MAX_THREADS).default([]) });
 export type PresenceWolfReport = z.infer<typeof PresenceWolfReportSchema>;
 
+/** The `:id` of PUT /v1/presence/consoles/:id: 1-64 characters of letters, digits, dot, underscore or dash. */
+export const ConsolePresenceIdSchema = z.string().regex(/^[A-Za-z0-9._-]{1,64}$/, "console id must be 1-64 characters of letters, digits, dot, underscore or dash");
+
 /** PUT /v1/presence/consoles/:id: a console's heartbeat. The row is bound to the token that first wrote it. */
 export const ConsolePresenceBodySchema = z.object({
   machine: z.string().min(1).max(128),

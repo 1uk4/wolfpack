@@ -14,7 +14,7 @@ import { createHubServer, type HubServer } from "./server.js";
 import { generateHubKeyPair, signToken, verifyToken } from "./signed-token.js";
 import { readSigningKey } from "./signing-key.js";
 import { ROUTES } from "@wolfpack/protocol";
-import { HANDLER_CHECKED, ROUTE_SCOPES } from "./scope-policy.js";
+import { HANDLER_CHECKED, ROUTE_SCOPES, requireRouteScope } from "./scope-policy.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 
@@ -257,5 +257,38 @@ describe("scoped tokens", () => {
     expect((await s.call("GET", "/v1/pack", bearer(signToken(key, { ...claims, iss: "elsewhere", now: clock.t }).token))).status).toBe(401);
     clock.t += 73 * 3_600_000;
     expect((await s.call("GET", "/v1/pack", s.as(t))).status).toBe(401);
+  });
+
+  // Console/browser-only routes. CLASSIFIED ones are refused by the dispatch scope check itself; HANDLER_REFUSED ones keep their own error codes and
+  // messages (request_forbidden, the owner-device wording, per-domain grants for the KB sync), so only the 403 is pinned for them.
+  const CLASSIFIED = [
+    "hubKbRemoveSection", "hubKbActivity", "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList",
+    "hubMachineKeys", "hubSettings", "hubGetPref", "hubPutPref", "hubListDevices", "hubRevokeDevice", "hubMintPairingCode",
+    "hubActivityStats", "hubActivityPresence",
+    "registryCreateHost", "registryUpdateHost", "registryDeleteHost", "registryCreateWolf", "registryUpdateWolf", "registryDeleteWolf", "registryRetireWolf",
+    "registryCreateSubscription", "registryDeleteSubscription",
+  ];
+  const HANDLER_REFUSED = [
+    "hubKbCommit", "hubMachineCommand", "hubMachineKeyAck", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect",
+    "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain",
+  ];
+
+  it("a wolf token and a machine token are refused on every console-only route (the scope check itself for the classified ones)", async () => {
+    const s = await start();
+    const wolfT = await s.issue("wolf:alpha@demo-mac");
+    const machT = await s.issue("machine:demo-mac");
+    for (const name of [...CLASSIFIED, ...HANDLER_REFUSED]) {
+      const r = (ROUTES as Record<string, { method: string; path: string }>)[name]!;
+      const path = r.path.replace(/:\w+/g, "x");
+      for (const [who, t] of [["wolf", wolfT], ["machine", machT]] as const) {
+        const res = await s.call(r.method, path, s.as(t), r.method === "GET" || r.method === "DELETE" ? undefined : {});
+        expect(res.status, `${name} as ${who}`).toBe(403);
+        if (CLASSIFIED.includes(name)) expect(((await res.json()) as { message?: string }).message, `${name} as ${who}`).toMatch(/-scoped token cannot do this/);
+      }
+    }
+  });
+
+  it("requireRouteScope throws on a route name that is not a protocol route", () => {
+    expect(() => requireRouteScope({ scope: { kind: "owner" } }, "noSuchRoute")).toThrow(/not a protocol route/);
   });
 });

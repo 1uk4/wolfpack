@@ -1,4 +1,4 @@
-# 0005. Token signing key, token scopes and gate marker
+# 0016. Token signing key, token scopes and gate marker
 
 Status: accepted (work-wolfpack-kp46HVn, feature F5). Reconciles design 03 ("no secrets in the pack") with design 06 §1 ("signed by a key held in pack.yaml").
 

@@ -183,6 +183,7 @@ describe("machine and wolf routes", () => {
     expect((await call("PATCH", "/v1/machines/acme", { bogus: 1 }, { "If-Match": r.headers.get("etag")! })).status).toBe(400);
     expect((await call("PATCH", "/v1/machines/nope", { channel: "main" }, { "If-Match": r.headers.get("etag")! })).status).toBe(404);
     expect((await call("PATCH", "/v1/machines/acme", { roles: null }, { "If-Match": r.headers.get("etag")! })).status).toBe(400);
+    expect((await call("PATCH", "/v1/machines/acme", { channel: null }, { "If-Match": r.headers.get("etag")! })).status).toBe(400);
   });
 
   it("GET /v1/machines/keys is the keys route, not a machine named keys; GET /v1/machines/acme is the pack machine", async () => {

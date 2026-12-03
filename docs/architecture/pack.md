@@ -15,7 +15,7 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 - `<dataDir>/pack/pack.yaml` is the only store for hosts (`machines`), wolves and domains (`workspaces`). Files: `packages/hubd/src/pack-file.ts` (read, write with revision bump), `pack-import.ts` (one-shot importer), `registry.ts` (the `/v1/registry/*` adapter over the pack).
 - First start with no `pack.yaml` and an old `registry/registry.json`: `importRegistryToPack` builds the pack once (id and name are the hub's pack id, owner is `owner`). A rerun never overwrites. `registry.json` is left on disk and never written again (F18 deletes it).
 - Every registry write re-reads the pack, merges the change (pack-only fields such as machine roles, budgets and roles of kept domains are kept), writes it with revision + 1, then regenerates the domains file.
-- `<kbBase>/domains.yaml` is generated from `pack.workspaces` at start and after every write, with a "generated from pack.yaml" header. Readers parse it unchanged. See [decision 0003](decisions/0003-generated-domains-yaml.md).
+- `<kbBase>/domains.yaml` is generated from `pack.workspaces` at start and after every write, with a "generated from pack.yaml" header. Readers parse it unchanged. See [decision 0014](decisions/0014-generated-domains-yaml.md).
 - An invalid `pack.yaml` at start is logged, hubd keeps serving, and registry writes are refused until it is fixed.
 - wolf.yaml `workspaces:` is overloaded: a list = KB workspaces, a mapping = worktree config (`root`, `autosquash`). The engine loader and wolfd's `readWorkspacesConfig` each take their own form and ignore the other. F12 must move the worktree block (root, autosquash) to local.yaml or another key before generated wolf.yaml replaces hand-written ones (the generator writes only the list).
 - A wolf's `workspace` path lives in `pack/wolf-cwd.json` until `local.yaml` readers land.
@@ -26,7 +26,7 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 - Tokens carry a scope: `owner`, `device`, `wolf:<name>@<machine>`, `machine:<id>`. Issue with `POST /v1/tokens` (owner) or a scope-bound pairing code; the reply has the opaque token and a signed one. `GET /v1/tokens` shows each device's scope; `DELETE /v1/tokens/:id` revokes it.
 - `pack.yaml` `signing` holds the public key and kid only; hubd publishes it at start. The private key stays in `auth/signing-key.json`.
 - `scope-policy.ts` is the one scope check. Retiring a wolf or removing a machine revokes the matching scoped tokens. Legacy host worker tokens stay valid until F18. Gate-marked device tokens (5 min) are issued by `POST /v1/tokens/:id/gate`.
-- Decision [0005](decisions/0005-token-signing-key.md) has the full rules and the route table.
+- Decision [0016](decisions/0016-token-signing-key.md) has the full rules and the route table.
 
 ## As built: pack settings fields (F5-7)
 
@@ -40,7 +40,7 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 - `packages/hubd/src/presence.ts` is the one store: link state, each machine's last link report (`entries`, `wolves[]` with thread focus) and console heartbeats. `live-state.ts` (`machineLink`, `wolfState`) is a view over it, so `/v1/machines`, `/v1/wolves` and `/v1/presence` agree.
 - `GET /v1/presence` returns `{machines, wolves, consoles, hub}`. `PUT /v1/presence/consoles/:id` is a console heartbeat. Changes go out on SSE as the typed events below.
 - TTL: machines 90 s, consoles 45 s; workerd reports every 30 s, on welcome, on wolf add/remove and about 1 s after a wolfd changes state (it probes each wolfd's `/healthz`). An expired machine stays listed `offline` with its last wolves and focus for 7 days.
-- No inventory route exists. See [decision 0006](decisions/0006-presence-routes.md).
+- No inventory route exists. See [decision 0017](decisions/0017-presence-routes.md).
 
 ## As built: pack, machine, presence and wolf events (F5-8)
 

@@ -91,7 +91,7 @@ import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE } from "@wolfpack/protocol";
 import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, type EventScope } from "@wolfpack/protocol";
-import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
+import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
@@ -669,11 +669,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         console.error(`hubd: revoking scoped tokens failed: ${(e as Error).message}`);
       }
     });
-    // Publish the PUBLIC half of the signing key (and its kid) into pack.yaml, once: a second start changes nothing (decision 0005).
+    // Publish the PUBLIC half of the signing key (and its kid) into pack.yaml, once: a second start changes nothing (decision 0016).
     try {
       const k = tokens.publicKey();
       await registry.mutatePack((cur) => (cur.signing?.publicKey === k.publicKeyPem && cur.signing.kid === k.kid ? { next: undefined, out: undefined } : { next: { ...cur, signing: { alg: "ed25519" as const, publicKey: k.publicKeyPem, kid: k.kid } }, out: undefined }));
     } catch (e) {
+      // Not fatal: the hub verifies signed tokens with the public half of auth/signing-key.json (auth.ts), never with pack.yaml `signing`; the pack copy is only for machines that cache it.
       console.error(`hubd: could not publish the signing key into pack.yaml: ${(e as Error).message}`);
     }
     commandHub = createCommandHub({ presence: (h) => link.presence(h), advertised: (h) => link.commands(h), epoch: (h) => link.epoch(h), send: (h, f) => link.sendToHost(h, f), timeoutMs: opts.commandTimeoutMs });
@@ -1190,9 +1191,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubPutConsolePresence": {
           // A heartbeat, not a ledger event: no actor, no ledger. Console/browser tokens only; the row is bound to the token.
           const caller = deviceCaller(identity);
-          if (!/^[A-Za-z0-9._-]{1,64}$/.test(params.id ?? "")) throw new HubError("invalid_request", "console id must be 1-64 characters of letters, digits, dot, underscore or dash");
+          const consoleId = parseBody(ConsolePresenceIdSchema, params.id);
           const body = parseBody(ConsolePresenceBodySchema, await readJson(req, { maxBytes: PRESENCE_CONSOLE_BODY_MAX_BYTES, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          const r = presenceStore.setConsole(caller.tokenId, params.id!, body);
+          const r = presenceStore.setConsole(caller.tokenId, consoleId, body);
           if (r === "invalid") throw new HubError("invalid_request", "machine is not a valid machine name");
           if (r === "forbidden") throw new HubError("forbidden", "this console entry belongs to another token");
           if (r === "full") throw new HubError("busy", "too many console entries");

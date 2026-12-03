@@ -1,5 +1,5 @@
 /**
- * Token scope enforcement (F5-6, decision 0005). ONE check point: the dispatch calls requireRouteScope before any handler runs.
+ * Token scope enforcement (F5-6, decision 0016). ONE check point: the dispatch calls requireRouteScope before any handler runs.
  * DEFAULT DENY: a route that is neither in ROUTE_SCOPES nor in HANDLER_CHECKED (nor public) is refused with 403, so a new route
  * must be classified here before any token can call it.
  *
@@ -13,6 +13,7 @@ export type ScopeKind = ParsedTokenScope["kind"];
 
 const READERS: ScopeKind[] = ["owner", "device", "machine", "wolf"];
 const OWNER: ScopeKind[] = ["owner"];
+const DEVICE_UP: ScopeKind[] = ["owner", "device"];
 
 /** Route name -> the scope kinds allowed to call it. Pack, machine and wolf reads: everyone paired; pack, machine, wolf and token writes: the owner. */
 export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
@@ -31,22 +32,50 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubRetireWolf: OWNER,
   hubIssueToken: OWNER,
   hubGateToken: OWNER,
+  // Console and browser tokens only: the handlers already refuse a worker-kind token (deviceCaller, ownerCaller or an operator actor), and a
+  // wolf or machine token is a worker-kind token. Classified here so the dispatch refuses them whatever a handler does later.
+  hubActivityPresence: DEVICE_UP,
+  hubActivityStats: DEVICE_UP,
+  hubGetPref: DEVICE_UP,
+  hubPutPref: DEVICE_UP,
+  hubKbActivity: DEVICE_UP,
+  hubKbRebuildPreview: DEVICE_UP,
+  hubKbRebuildApply: DEVICE_UP,
+  hubKbRebuildRestore: DEVICE_UP,
+  hubKbRebuildList: DEVICE_UP,
+  hubKbRemoveSection: DEVICE_UP,
+  hubListDevices: DEVICE_UP,
+  hubMachineKeys: DEVICE_UP,
+  hubMintPairingCode: DEVICE_UP,
+  hubRevokeDevice: DEVICE_UP,
+  hubSettings: DEVICE_UP,
+  registryCreateHost: DEVICE_UP,
+  registryUpdateHost: DEVICE_UP,
+  registryDeleteHost: DEVICE_UP,
+  registryCreateWolf: DEVICE_UP,
+  registryUpdateWolf: DEVICE_UP,
+  registryDeleteWolf: DEVICE_UP,
+  registryRetireWolf: DEVICE_UP,
+  registryCreateSubscription: DEVICE_UP,
+  registryDeleteSubscription: DEVICE_UP,
 };
 
-/** Legacy routes that keep their own handler checks (deviceCaller, ownerCaller, wolfActorFor, domain checks). Any scope may reach the handler; it decides. */
+/**
+ * Legacy routes that keep their own handler checks (wolfActorFor, domain checks, per-scope filtering). Any scope may reach the handler; it
+ * decides. Each of these is meant to be reachable by a worker (wolf or machine) token: work and contribution routes act as the token's wolf
+ * (a wolf token as itself only), the KB reads, the events stream (filtered by scope) and the collection reads are open to paired callers.
+ */
 export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "listWolves", "hubListWork", "hubGetWorkRecord", "submitContribution", "hubContributionReceipts", "hubContributionCheck", "hubKbMatch",
-  "hubCreateWork", "hubPatchWork", "hubDeleteWork", "hubClaimWork", "hubUnclaimWork", "hubGraduateWork", "hubCreateApproval", "hubGraduateDirect",
-  "hubListApprovals", "hubGetApproval", "hubApproveApproval", "hubRejectApproval", "hubKbCommit", "hubKbRemoveSection", "hubKbActivity",
-  "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList", "hubKbChanges",
-  "hubMachineCommand", "hubMachineKeys", "hubMachineKeyAck", "hubSettings", "hubKbGraph", "hubKbEntry", "hubKbManifest", "hubKbManifestDiff",
-  "hubListDevices", "hubRevokeDevice", "hubGetPref", "hubPutPref", "hubMintPairingCode", "hubEvents", "hubActivityIngest", "hubActivityPresence",
-  "hubActivityStats",
-  // the registry collection routes (hosts, wolves, domains, subscriptions) check an operator actor in registryDispatch
-  "registryListHosts", "registryGetHost", "registryCreateHost", "registryUpdateHost", "registryDeleteHost",
-  "registryListWolves", "registryGetWolf", "registryCreateWolf", "registryUpdateWolf", "registryDeleteWolf", "registryRetireWolf",
-  "registryListDomains", "registryGetDomain", "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain",
-  "registryListSubscriptions", "registryGetSubscription", "registryCreateSubscription", "registryDeleteSubscription",
+  "hubCreateWork", "hubPatchWork", "hubDeleteWork", "hubClaimWork", "hubUnclaimWork", "hubGraduateWork", "hubCreateApproval",
+  "hubGetApproval", "hubKbGraph", "hubKbEntry", "hubEvents", "hubActivityIngest",
+  // handler-refused for a wolf or machine token with their own error codes (request_forbidden, the key-ack and domain-write messages) or, for the
+  // KB manifest, diff and changes, a per-domain grant check that lets a granted worker sync
+  "hubKbManifest", "hubKbManifestDiff", "hubKbChanges", "hubKbCommit", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect",
+  "hubMachineKeyAck", "hubMachineCommand", "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain",
+  // the registry collection reads
+  "registryListHosts", "registryGetHost", "registryListWolves", "registryGetWolf", "registryListDomains", "registryGetDomain",
+  "registryListSubscriptions", "registryGetSubscription",
 ]);
 
 /** Token, pairing and device writes: a gate-marked token (short-lived, for F10 gate routes only) never reaches them. */
@@ -57,12 +86,17 @@ export function requireScope(identity: { scope: ParsedTokenScope }, allowed: rea
   if (!allowed.includes(identity.scope.kind)) throw new HubError("forbidden", `a ${identity.scope.kind}-scoped token cannot do this`);
 }
 
-/** The dispatch check for an authenticated request to route `name`. */
+/**
+ * The dispatch check for an authenticated request to route `name`. A name that is not a protocol route at all is a programming error and throws
+ * a plain Error (a 500), never a silent pass. A wolfd-only route (no `scope: "hub"`) is not served here: the dispatch answers 404 after this returns.
+ */
 export function requireRouteScope(identity: { scope: ParsedTokenScope; gate?: boolean }, name: string): void {
+  const route = (ROUTES as Record<string, { scope?: string } | undefined>)[name];
+  if (route === undefined) throw new Error(`requireRouteScope: ${name} is not a protocol route`);
   if (identity.gate && GATE_DENIED.has(name)) throw new HubError("forbidden", "a gate token cannot manage tokens or devices");
   const allowed = ROUTE_SCOPES[name];
   if (allowed) return requireScope(identity, allowed);
-  if ((ROUTES as Record<string, { scope?: string }>)[name]?.scope !== "hub") return; // wolf-scoped routes are not served here (the dispatch answers 404)
+  if (route.scope !== "hub") return;
   if (!HANDLER_CHECKED.has(name)) throw new HubError("forbidden", `route ${name} is not classified for token scopes`);
 }
 

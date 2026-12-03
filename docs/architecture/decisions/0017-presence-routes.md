@@ -1,6 +1,6 @@
-# 0006. Presence from one TTL store; the inventory routes are gone
+# 0017. Presence from one TTL store; the inventory routes are gone
 
-Status: accepted (work-wolfpack-DIN2Jsr, feature F5). Number 0005 is reserved for F5-6 (tokens).
+Status: accepted (work-wolfpack-DIN2Jsr, feature F5). Number 0016 is F5-6 (tokens).
 
 ## Context
 

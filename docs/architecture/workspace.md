@@ -1,11 +1,79 @@
 # Workspaces, kinds, stages, adapters
 
-Status: stub, opened by F6 (`work-wolfpack-5VtaFVx`). The "as built" version is written at the end of F6.
+Status: as built by F6 (`work-wolfpack-5VtaFVx`). The design lives in the frozen restructure docs: [01. Workspace](../design/restructure/01-workspace.md), [05. Kinds and stages](../design/restructure/05-kinds-and-stages.md), [03. Pack](../design/restructure/03-pack.md) section 1. Where the build differs, the decisions say so: [0025](decisions/0025-workspace-shape-as-built.md), [0026](decisions/0026-workspace-routes.md), [0027](decisions/0027-roles-and-permission-table.md), [0028](decisions/0028-stage-rules-and-start-gate.md), [0029](decisions/0029-workspace-file-and-adapter-gating.md).
 
-This page will describe, as built, how a workspace is held on the hub: its shape (kinds, stages, phases, placement, gates), its adapter and capabilities, the push and merge rules, and the `workspace.*` events. The design lives in the restructure docs, which are frozen:
+Related as-built pages: [work.md](work.md) (items), [contract.md](contract.md) (routes, errors, events), [reliability.md](reliability.md) (revisions, ETags).
 
-- [01. Workspace](../design/restructure/01-workspace.md): the workspace, its adapter, `workspace.yaml` and sync.
-- [05. Kinds and stages](../design/restructure/05-kinds-and-stages.md): the four roles, the six phases, placement and ship rules.
-- [03. Pack](../design/restructure/03-pack.md) section 1: roles, defined once in `pack.yaml`.
+## Shape
 
-Related as-built pages: [work.md](work.md) (work vocabulary and items), [contract.md](contract.md) (routes, errors, events), [reliability.md](reliability.md) (revisions, ETags).
+A workspace is a registry domain plus one stored, versioned shape (`packages/work/src/shape.ts`, stored by `packages/hubd/src/workspace-shapes.ts`). The shape holds:
+
+- **kinds**: `name`, `role` (`container`, `deliverable`, `unit`, `note`), allowed `parents`, `needsCriteria`, and an optional per-kind `stages` subset (0025). The default shape: initiative (container), feature (deliverable), task, issue, spike (units), idea (note, stages `idea` open and `cancelled` closed).
+- **stages**: ordered, each in one of six phases (`open`, `ready`, `active`, `waiting`, `done`, `closed`).
+- **gates** (`graduate`, `archive`, `reassign`: `owner` or `none`) and **roles** (derived, read-only, see below).
+
+Code decides behaviour from the role or the phase, never from a kind or stage name. `DEFAULT_WORKSPACE_SHAPE` is the one place the default names live; `KB_WORKSPACE` in `@wolfpack/kb` is that shape. Helpers that need a concrete name (creating the Inbox, shipping) ask the shape: `kindOfRole`, `activeStageName`, `doneStageName`.
+
+Every shape write bumps a revision. A push carries `basedOnRevision`; a stale base is a 409.
+
+## Roles and permissions
+
+Roles are defined once, per wolf, in `pack.yaml` (`roles.<workspace>`). No role means no access. The shape's `roles` is filled from the pack on every read and never stored from a request. `ROLE_PERMISSIONS` (`packages/work/src/roles.ts`) is one ladder:
+
+| Role | Permissions |
+|---|---|
+| reader | read |
+| contributor | read, write-items |
+| owner-assistant | read, write-items, assign, approve |
+| librarian | all of the above, curate-kb |
+
+The checks sit at the contribute check, the Work proxy (worker create and patch need write-items) and the approval routes (a wolf may decide a request only with `approve`, never its own). Owner and console tokens are never asked. `reads` was removed from `pack.yaml`; an old file loads it as `reader` (0027).
+
+## Routes, SDK, CLI
+
+- `GET /v1/workspaces`, `GET /v1/workspaces/:id`, `POST /v1/workspaces`, `PATCH /v1/workspaces/:id` (label, description, color, gates; never roles), `DELETE /v1/workspaces/:id`, `PUT /v1/workspaces/:id/shape` (`{shape}` with `basedOnRevision`, answers `{revision, shape}`). List and get are open to paired scopes; the rest are owner-only (0026).
+- SDK: `workspaces.list/create/get/update/delete/putShape`.
+- CLI: `workspace add|rm|push|doctor`. `push` sends the file's shape with the base revision from `.wolfpack/workspace-sync.json`; `doctor` reports an invalid file, wrong name, never pushed, stale marker, or a shape that differs from the hub.
+
+## Events
+
+`workspace.shape-changed {workspace, revision, previous}` on every shape write (create, push, gate or role update). The work ledger events (`work.created`, `work.staged`, `work.archived`, ...) are in [work.md](work.md).
+
+## workspace.yaml and the fallback
+
+`workspace.yaml` (parsed by `packages/workspaces/src/workspace-file.ts`) holds the shape, `adapter` (`kind`, `config`: `homeBranch`, `releaseBranch`, `merge` = `rebase-ff` or `merge-commit`, `worktrees`, `autosquash`) and `standards.needs`. Unknown keys are refused. The hub never sees `adapter.config`. wolf.yaml `workspaces:` (root, autosquash) is read only when no file is found, with one warning at wolfd start. An invalid file is not absent: defaults apply and the fallback stays off (0029).
+
+## Adapters and capabilities
+
+`adapter.kind` selects `ADAPTER_CAPABILITIES`. With no file nothing is gated. Gating sites:
+
+- **isolate** off: no worktree, branch or writer guard for subagents (children run in place).
+- **status** off: threads get no `workspace`; the console draws no git row, popover or branch graph and its two routes answer 404. No console code checks the adapter kind.
+- **Standards**: `discoverAgents` and `loadAgent` leave out a standard whose `standards.needs` capabilities are false (default `git: [status, history]`).
+
+## Stage rules
+
+`@wolfpack/work` `rules.ts` answers every rule from a shape (0028):
+
+- `transitionError`: refuses an unknown stage, a stage outside the kind's `stages`, a `needsCriteria` kind entering ready or later without criteria, and a container entering a done or closed phase. `waiting` is manual and exits only to the stage it came from, by the owner or the assignee.
+- `placementError`, `dependencyError`, `shipDecision`, `followsIntoActive`, `canGraduate`, `readyToGraduate`.
+- `startPlan`: claim became start; it moves the item to the first active stage and the parent follows.
+- `childComplete`: a child counts as complete when its phase is done or closed, or it is archived.
+
+## Archived is a flag (F6-11)
+
+`archived` is an item field, not a stage. `{type: "work.archived"}` sets it. Graduation sets the flag and the graduation date, so a graduated item is archived and has a date; an item archived alone has no date. Old ledgers with `stage: "archived"` still parse and fold to the flag; `hubd work-migrate-archived --data-dir <dir> [--dry-run]` rewrites them (owner-run, hub stopped, backs the ledger up first, idempotent, not run at startup). `PATCH {stage:"archived"}` stays on the wire and is mapped to the archive op until F7. `canGraduate` refuses an archived item.
+
+The console tells the two apart: `graduated` is the date, `archived` is the flag, `isRetired` is either. Both are hidden unless "Show graduated" is on.
+
+## Inbox
+
+The Inbox is the container-flagged item of a domain (`ensureInbox`). It is found by the flag only; the title never decides, in the kb, the memory extension or the console (`isInboxContainer`). It is created with the shape's first deliverable kind and first active stage. The synthetic Ideas folder in the selector is UI-only.
+
+## Deferred
+
+- F7: `/v1/work` routes (the `stage:"archived"` wire value, storage format, `/hold`, direct assign by owner-assistant).
+- F8: KB store and `curate-kb` enforcement.
+- F10: wiring the gate values (`graduate`, `archive`, `reassign`) into the approve check.
+- Removal of the wolf.yaml `workspaces:` fallback (next release); `graduation`, `systems` and `area` keys are accepted but unused; the GitHub `review` capability has no consumer.
+- Console and memory UI text that names kinds in prose, and the default-shape constants themselves, stay as defaults.

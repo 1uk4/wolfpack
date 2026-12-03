@@ -18,7 +18,10 @@ import {
   PairRequestSchema,
   MintPairingCodeRequestSchema,
   PatchWorkBatchSchema,
-  PatchWorkOpSchema,
+  SinglePatchWorkOpSchema,
+  BatchPatchRequestSchema,
+  RecordAppendBodySchema,
+  ifNoneMatchHits,
   KbCommitRequestSchema,
   KbCommitListQuerySchema,
   KbSectionRemoveRequestSchema,
@@ -57,6 +60,7 @@ import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
 import { ContributionError, readJsonObject, storeContribution } from "./contributions.js";
 import {
   applyOps,
+  applyBatch,
   claimItem,
   unclaimItem,
   createItem,
@@ -66,8 +70,6 @@ import {
   isOwnerOnlyOp,
   normalisePatch,
   parseWolfId,
-  stageRoot,
-  sweepStageDirs,
   sweepProbeFiles,
   type WorkAppendedListener,
 } from "./work-writes.js";
@@ -109,9 +111,9 @@ import { createKbSettingsStore } from "./kb-settings.js";
 import { KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
 import { createRelay, type Relay } from "./relay.js";
-import { assertIfMatch, DOMAIN_RE, ifMatchOf, listWorkItems, readWorkRecordFor } from "./work-reads.js";
+import { assertIfMatch, DOMAIN_RE, ifMatchOf, listWorkItems, readWorkRecordFor, workEtag } from "./work-reads.js";
 import { handleWorkProxy, isWorkProxyPath } from "./work-proxy.js";
-import { WorkIdempotency } from "./work-idempotency.js";
+import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, legacyScopeOf, requestHash } from "./work-idempotency.js";
 import { buildHubSettings } from "./settings.js";
 
 const singular = (c: Collection) => (c === "wolves" ? "wolf" : c.slice(0, -1));
@@ -344,6 +346,14 @@ function parseBody<T>(schema: { safeParse(v: unknown): { success: true; data: T 
 /** A day summary: 5000 rows of about 250 bytes, with headroom. */
 const USAGE_BODY_LIMIT = 2 * 1024 * 1024;
 
+/** An answer of a keyed /v1/work write: an item-shaped body carries its `etag`, which is also the `ETag` header (quoted). */
+function sendWork(res: ServerResponse, status: number, body: unknown): void {
+  const etag = (body as { etag?: unknown } | null)?.etag;
+  const text = JSON.stringify(body);
+  res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text), ...(typeof etag === "string" ? { ETag: `"${etag}"` } : {}) });
+  res.end(text);
+}
+
 function send(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });
@@ -361,7 +371,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   // The write probe never climbs above <kb>/domains, so a fresh hub needs it to exist. Best effort (a read-only store already has it).
   try { mkdirSync(`${roots.kbBase}/domains`, { recursive: true }); } catch { /* read-only: nothing to create */ }
   { const n = sweepProbeFiles(roots); if (n > 0) console.error(`hubd: removed ${n} stale .probe-* file(s) from the work dirs`); } // stale .probe-* files of a crashed write probe
-  sweepStageDirs(stageRoot(roots)); // scratch dirs orphaned by a crashed hubd (hub-owned <dataDir>/tmp, own prefix, dead pid)
   const revisions = createKbRevisions({
     dataDir: opts.dataDir,
     roots,
@@ -483,6 +492,25 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const readBody = (req: IncomingMessage) => readJson(req, { maxBytes: WORK_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
   const writeWork = writer.write;
   const workIdempotency = new WorkIdempotency(join(opts.dataDir, "link", "work-idempotency.jsonl"), { now: opts.now, keepMs: opts.idempotencyKeepMs });
+  /**
+   * A /v1/work write that honours `Idempotency-Key` (create, single PATCH, batch, Record). Runs `fn` in the write queue: a key already seen replays the
+   * FIRST answer (before If-Match is checked, so a resend after a lost ack is not a false 409); the same key with another body is 422. Only a
+   * success is stored. Scope is the acting identity, as for the legacy proxy, so keys survive an export/import.
+   */
+  const keyedWrite = (req: IncomingMessage, pathname: string, actor: Actor, status: number, raw: unknown, fn: () => unknown): Promise<{ status: number; body: unknown }> => {
+    const rawKey = idempotencyKeyOf(req.headers["idempotency-key"]);
+    const key = rawKey ? JSON.stringify([actor.kind, actor.id, rawKey]) : undefined;
+    const hash = key ? requestHash(req.method ?? "", pathname, raw) : undefined;
+    return writeWork(actor, () => {
+      const legacy = key ? legacyScopeOf(key) : undefined;
+      const seen = key ? workIdempotency.get(key) ?? (legacy ? workIdempotency.get(legacy) : undefined) : undefined;
+      if (seen && seen.hash && seen.hash !== hash) return { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
+      if (seen) return { status: seen.status, body: seen.body };
+      const body = fn();
+      if (key) workIdempotency.add(key, { status, body, hash });
+      return { status, body };
+    }) as Promise<{ status: number; body: unknown }>;
+  };
   let registry: ReturnType<typeof createRegistry>;
   const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, onRecordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
   try {
@@ -1173,8 +1201,61 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubCreateWork": {
           const actor = writeActor(req);
           const body = parseBody(CreateWorkRequestSchema, await readBody(req));
-          const out = await writeWork(actor, () => createItem(roots, body));
-          return send(res, 201, out);
+          const out = await keyedWrite(req, url.pathname, actor, 201, body, () => createItem(roots, body));
+          return sendWork(res, out.status, out.body);
+        }
+        case "hubGetWork": {
+          if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
+          const item = loadWorkState(roots).get(params.id as never);
+          const etag = item ? workEtag(roots, params.id) : undefined;
+          if (!item || !etag) throw new HubError("not_found", `work item ${params.id}`);
+          const inm = req.headers["if-none-match"];
+          if (ifNoneMatchHits(typeof inm === "string" ? inm : undefined, `"${etag}"`)) {
+            res.writeHead(304, { ETag: `"${etag}"` });
+            return void res.end();
+          }
+          return sendWork(res, 200, { item, etag });
+        }
+        case "hubPatchWorkBatch": {
+          let actor = writeActor(req);
+          const raw = await readBody(req);
+          const body = parseBody(BatchPatchRequestSchema, raw);
+          const entries = body.ops.map(({ id, if_match, ...fields }) => {
+            if (!WORK_ID.test(id)) throw new HubError("invalid_request", "malformed work item id");
+            return { id, ifMatch: if_match, ops: normalisePatch(fields as never) };
+          });
+          if (entries.some((e) => e.ops.some(isOwnerOnlyOp))) actor = writeActor(req, { ownerOnly: true });
+          const out = await keyedWrite(req, url.pathname, actor, 200, raw, () => {
+            // Validate every op's target and If-Match first (nothing is applied until all hold). F7-3 hook: a stale one files a conflict card here
+            // instead of only failing; F18 turns the 409 into 412 precondition_failed.
+            entries.forEach((e, index) => {
+              if (!loadWorkState(roots).get(e.id as never)) throw new HubError("not_found", `work item ${e.id} not found (op ${index})`, { index: String(index), id: e.id });
+              try {
+                assertIfMatch(roots, e.id, e.ifMatch);
+              } catch (err) {
+                if (err instanceof HubError && err.code === "conflict") throw new HubError("conflict", `${err.message} (op ${index}); no op was applied`, { ...(err.details ?? {}), index: String(index), id: e.id });
+                throw err;
+              }
+            });
+            applyBatch(roots, entries.map((e) => ({ id: e.id, ops: e.ops })));
+            return { results: entries.map((e) => ({ id: e.id, etag: workEtag(roots, e.id)! })) };
+          });
+          return sendWork(res, out.status, out.body);
+        }
+        case "hubRecordWork": {
+          const actor = writeActor(req);
+          if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
+          const raw = await readBody(req);
+          const body = parseBody(RecordAppendBodySchema, raw);
+          const ops = normalisePatch({ op: "recordAppend", lines: body.lines, group: body.group } as never);
+          const out = await keyedWrite(req, url.pathname, actor, 200, raw, () => {
+            assertIfMatch(roots, params.id, ifMatchOf(req.headers["if-match"]));
+            const recordAdded = { count: 0 };
+            applyOps(roots, params.id, ops, {}, { recordAdded });
+            if (recordAdded.count > 0) bus.workAppended([{ type: "work.record", id: params.id }]);
+            return { ok: true as const, etag: workEtag(roots, params.id)!, added: recordAdded.count };
+          });
+          return sendWork(res, out.status, out.body);
         }
         case "hubPatchWork": {
           let actor = writeActor(req);
@@ -1182,14 +1263,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // Pick the arm by shape so a malformed body reports the real issue, not a bare "invalid_union".
           const raw = await readBody(req);
           const isBatch = typeof raw === "object" && raw !== null && "ops" in raw;
-          const ops = normalisePatch(isBatch ? parseBody(PatchWorkBatchSchema, raw) : parseBody(PatchWorkOpSchema, raw));
+          const ops = normalisePatch(isBatch ? parseBody(PatchWorkBatchSchema, raw) : parseBody(SinglePatchWorkOpSchema, raw));
           if (ops.some(isOwnerOnlyOp)) actor = writeActor(req, { ownerOnly: true });
           const ifMatch = ifMatchOf(req.headers["if-match"]);
-          const item = await writeWork(actor, () => {
-            assertIfMatch(roots, params.id, ifMatch);
-            return applyOps(roots, params.id, ops);
+          const out = await keyedWrite(req, url.pathname, actor, 200, raw, () => {
+            assertIfMatch(roots, params.id, ifMatch); // F7-3 hook: a stale If-Match files a conflict card here instead of only failing
+            const item = applyOps(roots, params.id, ops);
+            return { item, etag: workEtag(roots, params.id) };
           });
-          return send(res, 200, { item });
+          return sendWork(res, out.status, out.body);
         }
         case "hubDeleteWork": {
           const actor = writeActor(req);

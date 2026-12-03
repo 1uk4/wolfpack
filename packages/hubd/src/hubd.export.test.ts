@@ -90,7 +90,7 @@ async function seed() {
   writeFileSync(join(dir, "link", "work-idempotency.jsonl"), '{"k":"t1:a","s":201,"b":{"id":"x"},"t":1,"h":"abc"}\n{"k":"t1:old","s":200,"b":{},"t":2}\n');
   const reads = async (h: HubServer) => {
     const list = await (await call(h, "GET", "/v1/work")).text();
-    const items = await Promise.all([seeded.feature.id, ...seeded.tasks, seeded.graduated].map(async (i) => (await call(h, "GET", `/v1/work/${i}`)).text()));
+    const items = await Promise.all([seeded.feature.id, ...seeded.tasks, seeded.graduated].map(async (i) => (await (await call(h, "GET", `/v1/work/${i}`)).text()).replace(/"etag":"[0-9a-f]{8}\./, '"etag":"<epoch>.'))); // an import starts a new epoch, so only the revision must survive
     return { list, items };
   };
   const before = await reads(hub);
@@ -127,6 +127,7 @@ describe("hubd export / import", () => {
     const a = tree(s.dir);
     for (const k of Object.keys(a)) if (k === "run" || k.startsWith("run/") || k === "tmp" || k.startsWith("tmp/") || (k.startsWith("link/") && k !== "link/work-idempotency.jsonl")) delete a[k]; // other link/ files are transient link state, not exported; the Idempotency-Key store is
     // import gives every KB revision log a NEW epoch (a new lineage); everything else is byte-identical
+    delete a["work-epoch"]; // the hub epoch is never exported: an import starts a new epoch (every pre-import If-Match goes stale)
     for (const k of Object.keys(a)) if (k === "auth" || k.startsWith("auth/")) delete a[k]; // device tokens are not exported
     const b = tree(target);
     const stateKeys = Object.keys(a).filter((k) => /^kb-rev\/[^/]+\/state\.json$/.test(k));

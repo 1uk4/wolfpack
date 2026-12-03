@@ -2,19 +2,21 @@
  * Work writes for hubd, ported from the agent Work API router (packages/agent/src/routes/work.ts) onto the kb work-ops, in-process.
  *
  * - A PATCH request (one op, or a batch `{ops:[...]}`) is normalised into a list of ops (`normalisePatch`) and applied by ONE
- *   function (`applyOps`) that the server runs under the write queue. A batch is all-or-nothing: it is staged in a scratch copy and
- *   only appended to the real ledger (one appendFileSync) when every op succeeded.
+ *   function (`applyBatch`) that the server runs under the write queue. A batch is all-or-nothing: every op runs against an in-memory
+ *   fold, and the ledger is appended once (one appendFileSync) only when every op succeeded; no scratch copy.
  * - `body` and `section` ops append NO ledger event (they rewrite the .md body only), so they neither bump `updated` nor fire a
  *   work.changed event. Known gap, tracked as a follow-up; no new event type is added here.
  * - The write queue serialises every mutation in this process (hubd also holds the work-writer lock across processes).
  * - Guard failures thrown by work-ops are mapped to protocol error codes (`mapWorkError`); messages carry no absolute paths.
  */
 import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
-import { appendFileSync, closeSync, cpSync, writeFileSync, unlinkSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, readFileSync, rmSync, statSync } from "node:fs";
+import { closeSync, writeFileSync, unlinkSync, lstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, isAbsolute } from "node:path";
 import {
   appendWorkLedger,
+  runWorkTransaction,
+  flushWorkTransaction,
   withLedgerAttribution,
   type LedgerAttribution,
   assignWork,
@@ -239,170 +241,69 @@ function assertNotMixed(ops: WorkOp[]): void {
   }
 }
 
-/** Dir-name prefix of staging scratch dirs: `hubd-stage-<pid>-<random>`. The pid lets a later hubd tell orphans from live ones. */
-const STAGE_PREFIX = "hubd-stage-";
-
-/** The hub-owned scratch root: `<dataDir>/tmp` (`roots.denLocal` is the hub dataDir). Nothing else lives there. */
-export function stageRoot(roots: KbRoots): string {
-  return join(roots.denLocal, "tmp");
-}
-
-/** Is `pid` a live process? EPERM means it exists but is not ours, so alive. */
-export function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-/**
- * Remove scratch dirs left by a hubd that crashed mid-batch. Scans only the hub-owned `tmpRoot` (`<dataDir>/tmp`), only names
- * `hubd-stage-<pid>-<random>`. Rule: pid <= 0 is not a real hubd pid, so the dir is deleted; otherwise it is deleted only if the
- * pid is dead. `isAlive` is injectable for tests.
- */
-export function sweepStageDirs(tmpRoot: string, isAlive: (pid: number) => boolean = pidAlive): number {
-  let n = 0;
-  let names: string[];
-  try {
-    names = readdirSync(tmpRoot);
-  } catch {
-    return 0;
-  }
-  for (const name of names) {
-    const m = /^hubd-stage-(\d+)-[A-Za-z0-9]+$/.exec(name);
-    if (!m) continue;
-    const pid = Number(m[1]);
-    if (pid > 0 && isAlive(pid)) continue;
-    try {
-      rmSync(join(tmpRoot, name), { recursive: true, force: true });
-      n++;
-    } catch {
-      /* best effort */
-    }
-  }
-  return n;
-}
-
 type Item = ReturnType<typeof createWork>["item"];
 
-/** TEST SEAM (failure injection): called inside a batch at the named stage; a throw simulates a crash/failure there. */
+/** TEST SEAM (failure injection): a throw at a hook simulates a failure at that point. */
 export interface ApplyHooks {
-  /** After every op succeeded in the scratch copy, before anything touches the real ledger. */
+  /** After every op ran against the in-memory fold, before anything touches the disk. */
   afterStaged?: () => void;
-  /** After the single real ledger append, before the .md files are rendered. */
+  /** After the single ledger append, before the .md files are rendered. */
   afterAppend?: () => void;
-  /** Where scratch dirs are made (default `<dataDir>/tmp`, see stageRoot). */
-  tmpRoot?: string;
-  /** TEST SEAM: runs where the final fold happens, after the render; a throw simulates the fold failing after the append. */
+  /** Where the final fold happens, after the render; a throw simulates the fold failing after the append. */
   beforeResult?: () => void;
 }
 
-/**
- * Apply ops in order to one item. MUST be called inside the write queue (hubd is the sole ledger writer).
- *
- * One op runs directly (the kb op's own behaviour). A BATCH is staged: the item's domain work dir and the ledger are copied into
- * a mkdtemp scratch root and ALL ops run there through the unchanged kb ops. Only if every op succeeded are the newly appended
- * ledger bytes appended to the real ledger with ONE appendFileSync, then the .md of every touched item is rendered from the real
- * folded state. A failing op just discards the scratch root: the real ledger and files were never touched, so nothing can be
- * left half-done, even by a crash (a crash before the append leaves nothing; after it, the ledger, the source of truth, holds
- * the whole batch and a stale .md is re-rendered by the next write to that item).
- * Once the append succeeded the batch IS committed: a render failure afterwards is logged and the call still succeeds (the .md
- * is derived; the next write to that item repairs it). A failure of the append itself is `engine_error`, never the op's 4xx.
- * A batch of only content ops (`body` / `section`) is one atomic .md write with no ledger involved; mixing is refused.
- * Cost: a batch copies the ledger and the item's domain `work/` dir under the write queue.
- * NOTE: `body` / `section` append no ledger event, so they bump no `updated` and fire no work.changed (known gap, follow-up).
- * WRITES: probe file in the item's work dir; ledger append (one event per op, batch appended once); re-render of the touched items' .md files (body/section ops: the .md only).
- */
-export function applyOps(roots: KbRoots, id: string, ops: WorkOp[], hooks: ApplyHooks = {}, opts: ApplyOptions = {}): Item {
-  assertNotMixed(ops);
-  probeItemDomains(roots, [id]);
-  // An assign can cascade to child tasks: it must be all-or-nothing, so it takes the staged path even as a single op.
-  if (ops.length <= 1 && ops[0]?.op !== "assign") return applyOpsUnchecked(roots, id, ops, opts);
-  const cur0 = loadWorkState(roots).get(id as never);
-  if (!cur0) throw new Error(`work item ${id} not found`);
-  const domain = cur0.domain as string;
-  if (ops.every(isContentOp)) {
-    // Fold every edit over the body first (any failure throws before a write), then ONE atomic .md write.
-    let body = resolveWorkItem(roots, domain, id)?.body ?? "";
-    for (const o of ops) {
-      if (o.op === "body") body = o.text;
-      else if (o.op === "section") body = replaceSection(body, o.name, o.text);
-      else if (o.op === "recordAppend") {
-        if (cur0.archived === true) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
-        const r = appendRecordLines(body, String(cur0.kind), o.lines, o.group);
-        body = r.body;
-        if (opts.recordAdded) opts.recordAdded.count += r.added;
-      }
-    }
-    commitWorkItem(roots, cur0, body);
-    return cur0;
-  }
-  const stageDir = hooks.tmpRoot ?? stageRoot(roots);
-  mkdirSync(stageDir, { recursive: true });
-  const scratchDir = mkdtempSync(join(stageDir, `${STAGE_PREFIX}${process.pid}-`));
-  try {
-    const scratch: KbRoots = { kbBase: join(scratchDir, "kb", "base"), opsRoot: join(scratchDir, "kb", "ops"), denLocal: scratchDir };
-    const realLedger = workLedgerFile(roots);
-    const realSize = ledgerSize(roots);
-    if (existsSync(realLedger)) {
-      mkdirSync(dirname(workLedgerFile(scratch)), { recursive: true });
-      cpSync(realLedger, workLedgerFile(scratch));
-    }
-    if (existsSync(workDir(roots, domain))) cpSync(workDir(roots, domain), workDir(scratch, domain), { recursive: true });
-    // Placement forbids a parent in another domain (placementError in kb schema/work.ts: `parent.domain !== child.domain`), so
-    // every item a batch can touch, an auto-shipped parent feature included, lives in this one domain's work/ dir.
-    // The kb ops read only the ledger and the item .md files, and write only those (see report): scratch is a faithful sandbox.
-    const item = applyOpsUnchecked(scratch, id, ops, opts);
-    hooks.afterStaged?.();
+/** One item's ops inside a batch. */
+export interface BatchEntry {
+  id: string;
+  ops: WorkOp[];
+}
 
-    const bytes = readNewBytes(workLedgerFile(scratch), realSize);
-    // Every event id is "touched": the target, plus anything an op changed as a side effect (an auto-shipped parent feature).
-    const touched = new Set<string>([id]);
-    for (const ev of readLedgerSince(scratch, realSize).events) touched.add(ev.id);
-    try {
-      if (bytes.length > 0) {
-        mkdirSync(dirname(realLedger), { recursive: true });
-        appendFileSync(realLedger, bytes);
-      }
-    } catch (e) {
-      console.error("hubd: batch ledger append failed:", e);
-      throw new HubError("engine_error", "internal hub error");
-    }
-    // COMMITTED from here on: the ledger holds the whole batch. Rendering is best effort.
-    try {
-      hooks.afterAppend?.();
-      const state = loadWorkState(roots);
-      for (const t of touched) {
-        const real = state.get(t as never);
-        if (!real) continue;
-        const fresh = resolveWorkItem(scratch, real.domain as string, t);
-        if (!fresh) {
-          // The staged copy had no readable body: keep the existing real file if there is one, never render an undefined body.
-          if (resolveWorkItem(roots, real.domain as string, t) || existsSync(join(workDir(roots, real.domain as string), `${t}.md`))) continue;
-        }
-        commitWorkItem(roots, real, fresh?.body ?? "");
-      }
-    } catch (e) {
-      console.error("hubd: batch committed to the ledger but rendering the .md failed (next write repairs it):", e);
-    }
-    // The batch is committed; a failing fold must not turn it into a 500. Fall back to the item the staged run produced.
-    try {
-      hooks.beforeResult?.();
-      return loadWorkState(roots).get(id as never) ?? item;
-    } catch (e) {
-      console.error("hubd: batch committed but the final fold failed; answering with the staged item:", e);
-      return item;
-    }
-  } finally {
-    rmSync(scratchDir, { recursive: true, force: true });
+/**
+ * Apply the ops of one or several items, in order, all or nothing. MUST be called inside the write queue (hubd is the sole ledger writer).
+ *
+ * Every op runs through the kb work-ops against an IN-MEMORY transaction (`runWorkTransaction`): they read the real ledger plus the
+ * events earlier ops appended, so each op is validated against the fold of everything before it, and a failing op throws with the ledger
+ * and the .md files untouched. Nothing is copied and no scratch directory exists. Only when every op succeeded is the new ledger content
+ * appended to the real ledger with ONE appendFileSync (the commit point), then the .md of every touched item is rendered from the folded
+ * state (its `revision` bumps once per item per batch). A crash before the append leaves nothing; after it, the ledger (the source of
+ * truth) holds the whole batch and a stale .md is re-rendered by the next write to that item.
+ * Once the append succeeded the batch IS committed: a render failure afterwards is logged and the call still succeeds (the .md is derived).
+ * A batch of only content ops (`body` / `section` / `recordAppend`) has no ledger events: the .md write IS the commit, so its failure fails
+ * the call. Content ops and ledger ops are not mixed (assertNotMixed): the content lives only in the .md until the Record moves into
+ * the ledger (F7-4/F7-5), so there is no single write that could commit both.
+ * NOTE: `body` / `section` append no ledger event, so they bump no `updated` and fire no work.changed (known gap, follow-up).
+ * WRITES: probe file in the items' work dirs; ledger append (batch appended once); re-render of the touched items' .md files.
+ */
+export function applyBatch(roots: KbRoots, entries: BatchEntry[], hooks: ApplyHooks = {}, opts: ApplyOptions = {}): Item[] {
+  assertNotMixed(entries.flatMap((e) => e.ops));
+  probeItemDomains(roots, entries.map((e) => e.id));
+  const { value: staged, tx } = runWorkTransaction(roots, () =>
+    entries.map((e) => {
+      if (!loadWorkState(roots).get(e.id as never)) throw new HubError("not_found", `work item ${e.id} not found`);
+      return applyOpsUnchecked(roots, e.id, e.ops, opts);
+    }),
+  );
+  hooks.afterStaged?.();
+  const { renderError } = flushWorkTransaction(tx, { afterAppend: hooks.afterAppend });
+  if (renderError !== undefined) {
+    if (tx.events.length === 0) throw renderError; // a content-only write: the .md IS the write
+    console.error("hubd: batch committed to the ledger but rendering the .md failed (next write repairs it):", renderError);
+  }
+  // The batch is committed; a failing fold must not turn it into a 500. Fall back to the item the staged run produced.
+  try {
+    hooks.beforeResult?.();
+    const state = loadWorkState(roots);
+    return entries.map((e, i) => state.get(e.id as never) ?? staged[i]!);
+  } catch (e) {
+    console.error("hubd: batch committed but the final fold failed; answering with the staged items:", e);
+    return staged;
   }
 }
 
-function readNewBytes(file: string, offset: number): Buffer {
-  const all = readFileSync(file);
-  return all.subarray(offset);
+/** One item's ops, atomically (a batch of one). */
+export function applyOps(roots: KbRoots, id: string, ops: WorkOp[], hooks: ApplyHooks = {}, opts: ApplyOptions = {}): Item {
+  return applyBatch(roots, [{ id, ops }], hooks, opts)[0]!;
 }
 
 /** Who is applying the ops: a worker's wolf (`holder`) cascades a feature assign only to the children it holds; unset (the owner) cascades to all open children. */
@@ -441,14 +342,14 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
       case "schedule": item = scheduleWork(roots, id, { scheduledFor: o.scheduledFor, durationMinutes: o.durationMinutes }).item; break;
       case "body": {
         const cur = loadWorkState(roots).get(id as never);
-        if (!cur) throw new Error(`work item ${id} not found`);
+        if (!cur) throw new HubError("not_found", `work item ${id} not found`);
         commitWorkItem(roots, cur, o.text);
         item = cur;
         break;
       }
       case "recordAppend": {
         const cur = loadWorkState(roots).get(id as never);
-        if (!cur) throw new Error(`work item ${id} not found`);
+        if (!cur) throw new HubError("not_found", `work item ${id} not found`);
         if (cur.archived === true) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
         const r = appendRecordLines(resolveWorkItem(roots, cur.domain as string, id)?.body ?? "", String(cur.kind), o.lines, o.group);
         if (opts.recordAdded) opts.recordAdded.count += r.added;
@@ -458,7 +359,7 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
       }
       case "section": {
         const cur = loadWorkState(roots).get(id as never);
-        if (!cur) throw new Error(`work item ${id} not found`);
+        if (!cur) throw new HubError("not_found", `work item ${id} not found`);
         const body = resolveWorkItem(roots, cur.domain as string, id)?.body ?? "";
         commitWorkItem(roots, cur, replaceSection(body, o.name, o.text));
         item = cur;
@@ -466,7 +367,7 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
       }
     }
   }
-  if (!item) throw new Error(`work item ${id} not found`);
+  if (!item) throw new HubError("not_found", `work item ${id} not found`);
   return item;
 }
 

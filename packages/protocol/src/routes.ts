@@ -75,7 +75,8 @@ import { KbCommitListResponseSchema, KbCommitRequestSchema, KbCommitResponseSche
 import { RebuildApplyRequestSchema, RebuildApplyResponseSchema, RebuildListResponseSchema, RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, RebuildRestoreRequestSchema, RebuildRestoreResponseSchema } from "./kb-rebuild.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "./work-approvals.js";
 import { UsagePageSchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./v1/usage.js";
-import { CreateWorkRequestSchema, CreateWorkResponseSchema, DeleteWorkResponseSchema, PatchWorkRequestSchema, WorkItemResponseSchema } from "./work-writes.js";
+import { CreateWorkRequestSchema, CreateWorkResponseSchema, DeleteWorkResponseSchema, PatchWorkRequestSchema, RecordAppendBodySchema, RecordAppendResponseSchema, WorkItemResponseSchema } from "./work-writes.js";
+import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./v1/batch.js";
 
 export { ATTACHMENT_NAME_HEADER } from "./attachments.js";
 /** Request header carrying the client's protocol version (single integer). */
@@ -557,6 +558,17 @@ export const ROUTES = {
    */
   hubCreateWork: { scope: "hub", method: "POST", path: "/v1/work", body: CreateWorkRequestSchema, response: { kind: "json", schema: CreateWorkResponseSchema }, status: [201], error: err },
   hubPatchWork: { scope: "hub", method: "PATCH", path: "/v1/work/:id", body: PatchWorkRequestSchema, response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
+  /**
+   * `hubPatchWorkBatch` (F7-2): PATCH /v1/work, 1..50 ops on distinct items, each with its own `if_match` (an ETag, or `*`); all or nothing.
+   * Every op is run against an in-memory fold and the ledger is appended once; a failing op appends nothing. A stale `if_match` is 409 `conflict`
+   * (412 at F18) with `details {index, id, etag}` of the first failing op; an unknown item is 404 `not_found` with `details {index, id}`. Content ops
+   * (`body`, `section`, `recordAppend`) cannot share a batch with ledger ops (400). Answers `{results: [{id, etag}]}` in request order.
+   * `hubGetWork`: one item `{item, etag}`; the `ETag` header is the etag, and `If-None-Match` on it answers 304.
+   * `hubRecordWork`: POST /v1/work/:id/record appends Record lines (see `RecordAppendBodySchema`); `added: 0` for a replay (no revision bump).
+   * Every /v1/work write (create, PATCH, batch, record) honours `Idempotency-Key`: a resend gets the first answer, another body is 422.
+   */
+  hubPatchWorkBatch: { scope: "hub", method: "PATCH", path: "/v1/work", body: BatchPatchRequestSchema, response: { kind: "json", schema: BatchPatchResponseSchema }, status: [200], error: err },
+  hubRecordWork: { scope: "hub", method: "POST", path: "/v1/work/:id/record", body: RecordAppendBodySchema, response: { kind: "json", schema: RecordAppendResponseSchema }, status: [200], error: err },
   hubDeleteWork: { scope: "hub", method: "DELETE", path: "/v1/work/:id", response: { kind: "json", schema: DeleteWorkResponseSchema }, status: [200], error: err },
   /**
    * `hubClaimWork`: compare-and-set under the writer queue. The actor (a wolf, or the operator) becomes the holder: appends
@@ -590,6 +602,8 @@ export const ROUTES = {
   hubGetApproval: { scope: "hub", method: "GET", path: "/v1/work/requests/:rid", response: { kind: "json", schema: ApprovalResponseSchema }, status: [200], error: err },
   hubApproveApproval: { scope: "hub", method: "POST", path: "/v1/work/requests/:rid/approve", response: { kind: "json", schema: ApprovalResponseSchema }, status: [200], error: err },
   hubRejectApproval: { scope: "hub", method: "POST", path: "/v1/work/requests/:rid/reject", response: { kind: "json", schema: ApprovalResponseSchema }, status: [200], error: err },
+  // After the /v1/work/requests routes: matchRoute takes the first match and `:id` would swallow `requests`.
+  hubGetWork: { scope: "hub", method: "GET", path: "/v1/work/:id", response: { kind: "json", schema: WorkItemResponseSchema }, status: [200, 304], error: err },
   /**
    * KB commit (hubd): a batch of create/update/delete changes to entries/*.md, _registry.md, _digest.json and INDEX.md of declared
    * domains, each with contentHash and prevHash. All-or-nothing under the KB writer lock: entry schema, declared domain (domains.yaml),

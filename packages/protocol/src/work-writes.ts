@@ -64,13 +64,29 @@ export const PatchWorkOpSchema = z
   })
   .strict();
 export type PatchWorkOp = z.infer<typeof PatchWorkOpSchema>;
+
+/** How many fields an op changes: `recordAppend` is one field made of `op`, `lines` and `group`; `id` and `if_match` (a batch op's target and precondition) are not fields. */
+export function patchFieldCount(op: Record<string, unknown>): number {
+  const keys = Object.keys(op).filter((k) => k !== "id" && k !== "if_match" && op[k] !== undefined);
+  const append = keys.filter((k) => k === "op" || k === "lines" || k === "group").length;
+  return keys.length - append + (append > 0 ? 1 : 0);
+}
+/** The single-item PATCH body: exactly one field per op (zero or several is `invalid_request`). */
+export const SinglePatchWorkOpSchema = PatchWorkOpSchema.refine((op) => patchFieldCount(op) === 1, { message: "an op must carry exactly one field to change" });
 export const PATCH_BATCH_MAX = 50;
 /** Batch form: `{ ops: [PatchWorkOp, ...] }`; all-or-nothing, applied in order under one lock, nothing appended if any op fails. */
 export const PatchWorkBatchSchema = z.object({ ops: z.array(PatchWorkOpSchema).min(1).max(PATCH_BATCH_MAX) }).strict();
-export const PatchWorkRequestSchema = z.union([PatchWorkBatchSchema, PatchWorkOpSchema]);
+export const PatchWorkRequestSchema = z.union([PatchWorkBatchSchema, SinglePatchWorkOpSchema]);
+
+/** `POST /v1/work/:id/record`: append lines to the item's Record (the lines are `recordAppend`'s). */
+export const RecordAppendBodySchema = z.object({ lines: RecordLinesSchema, group: z.string().optional() }).strict();
+export type RecordAppendBody = z.infer<typeof RecordAppendBodySchema>;
+/** `added` is 0 when every line was already in the Record (a replay); `etag` is the item's ETag after the write. */
+export const RecordAppendResponseSchema = z.object({ ok: z.literal(true), etag: z.string(), added: z.number().int().nonnegative() }).strict();
+export type RecordAppendResponse = z.infer<typeof RecordAppendResponseSchema>;
 export type PatchWorkRequest = z.infer<typeof PatchWorkRequestSchema>;
 /** `reassigned`: set by a move that handed a task to another wolf (the task's new holder). Without it zod would strip the field from the client's parse. */
-export const WorkItemResponseSchema = z.object({ item: WorkWriteItemSchema, reassigned: z.array(z.object({ id: z.string(), from: z.string().nullable(), to: z.string() })).optional() });
+export const WorkItemResponseSchema = z.object({ item: WorkWriteItemSchema, /** The item's ETag `<epoch>.<revision>` after the write (also the `ETag` header). */ etag: z.string().optional(), reassigned: z.array(z.object({ id: z.string(), from: z.string().nullable(), to: z.string() })).optional() });
 export type WorkItemResponse = z.infer<typeof WorkItemResponseSchema>;
 
 export const DeleteWorkResponseSchema = z.object({ deleted: z.array(z.string()) });

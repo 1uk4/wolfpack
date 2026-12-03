@@ -40,9 +40,9 @@ import { RestartResponseSchema } from "../wolf-settings.js";
 import { MachineKeyAckBodySchema } from "../inventory.js";
 import { RebuildPreviewRequestSchema, RebuildPreviewResponseSchema } from "../kb-rebuild.js";
 import {
-  CreateWorkRequestSchema, DeleteWorkResponseSchema, PatchWorkOpSchema, WorkItemResponseSchema, WorkWriteItemSchema,
+  CreateWorkRequestSchema, DeleteWorkResponseSchema, RecordAppendBodySchema, RecordAppendResponseSchema, SinglePatchWorkOpSchema, WorkItemResponseSchema,
 } from "../work-writes.js";
-import { BatchPatchRequestSchema } from "./batch.js";
+import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./batch.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
 import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";
 
@@ -189,12 +189,12 @@ export const V1_ROUTES: readonly V1Route[] = [
   // Work (permissions come from WORK_ROUTE_PERMISSIONS)
   r("GET", "/v1/work", { query: PageQuerySchema.extend({ workspace: Id.optional(), stage: z.string().optional(), assignee: z.string().optional(), partOf: z.string().optional() }), response: Items(WorkListItemSchema), extra: ["not_found"] }),
   r("POST", "/v1/work", { body: z.union([CreateWorkRequestSchema.strict(), z.array(CreateWorkRequestSchema.strict()).min(1)]), response: WorkItemResponseSchema, extra: WRITE_EXTRA }),
-  r("PATCH", "/v1/work", { body: BatchPatchRequestSchema, response: obj({ items: z.array(WorkWriteItemSchema.strict()) }), minimal: true, extra: ["precondition_failed", "gate_required", ...idem] }),
+  r("PATCH", "/v1/work", { body: BatchPatchRequestSchema, response: BatchPatchResponseSchema, extra: ["precondition_failed", "gate_required", ...idem] }),
   r("GET", "/v1/work/:id", { response: WorkItemResponseSchema }),
-  r("PATCH", "/v1/work/:id", { body: PatchWorkOpSchema, response: WorkItemResponseSchema, extra: ["gate_required", "not_ready", "conflict"], note: "One op per item; If-Match is a header. Cross-item batches use PATCH /v1/work." }),
+  r("PATCH", "/v1/work/:id", { body: SinglePatchWorkOpSchema, response: WorkItemResponseSchema, extra: ["gate_required", "not_ready", "conflict"], note: "One op per item; If-Match is a header. Cross-item batches use PATCH /v1/work." }),
   r("DELETE", "/v1/work/:id", { response: DeleteWorkResponseSchema, extra: ["gate_required"] }),
   r("GET", "/v1/work/:id/record", { query: ListQ, response: WorkRecordResponseSchema }),
-  r("POST", "/v1/work/:id/record", { body: obj({ lines: z.array(obj({ kind: z.enum(["decision", "change", "finding", "problem"]), text: Id })).min(1) }), response: Ok, extra: ["conflict", ...idem], minimal: true }),
+  r("POST", "/v1/work/:id/record", { body: RecordAppendBodySchema, response: RecordAppendResponseSchema, extra: ["conflict", ...idem] }),
   r("PUT", "/v1/work/:id/hold", { response: WorkItemResponseSchema, extra: ["assignee_busy", "not_ready", "gate_required"] }),
   r("DELETE", "/v1/work/:id/hold", { response: WorkItemResponseSchema }),
   r("POST", "/v1/work/:id/graduation", { response: GraduationPreviewSchema, extra: ["gate_required", "not_ready", ...machineErrs] }),

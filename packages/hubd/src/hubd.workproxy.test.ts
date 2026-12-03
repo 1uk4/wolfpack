@@ -803,10 +803,8 @@ describe("hub work proxy", () => {
     const g = await gateRig();
     const feat = await g.mk({ kind: "feature", title: "F", body: "x" });
     const kids = [await g.mk({ kind: "task", title: "a", partOf: feat, successCriteria: "ok" }), await g.mk({ kind: "task", title: "b", partOf: feat, successCriteria: "ok" })];
-    const scratch = mkdtempSync(join(tmpdir(), "hubd-wproxy-stage-"));
-    tmp.push(scratch);
-    // fails after the feature and the children were assigned in the scratch copy, before anything reaches the real ledger
-    expect(() => applyOps(hubRoots(g.hub.dataDir), feat, [{ op: "assign", to: "wb" }], { afterStaged: () => { throw new Error("boom"); }, tmpRoot: scratch })).toThrow("boom");
+    // fails after the feature and the children were assigned in the in-memory fold, before anything reaches the real ledger
+    expect(() => applyOps(hubRoots(g.hub.dataDir), feat, [{ op: "assign", to: "wb" }], { afterStaged: () => { throw new Error("boom"); } })).toThrow("boom");
     expect([await g.who(feat), await g.who(kids[0]!), await g.who(kids[1]!)]).toEqual(["wa", "wa", "wa"]);
   });
 

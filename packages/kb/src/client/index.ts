@@ -19,6 +19,9 @@ export {
   appendWorkLedger,
   withLedgerAttribution,
   type LedgerAttribution,
+  runWorkTransaction,
+  flushWorkTransaction,
+  type WorkTransaction,
   loadWorkState,
   type ResolvedWorkItem,
 } from "./work-store.js";

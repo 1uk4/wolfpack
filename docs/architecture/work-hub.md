@@ -18,4 +18,6 @@ F7-1 this page. F7-2 one `/v1/work` with revision, ETag and an atomic batch. F7-
 
 ## As built
 
-(Filled as each task lands.)
+**F7-2 (`/v1/work` on the hub).** `PATCH /v1/work` (batch, 1..50 ops, all or nothing), `GET /v1/work/:id`, `PATCH /v1/work/:id` (one field), `POST /v1/work/:id/record`. Every write carries `Idempotency-Key` dedupe and answers an `ETag` `"<epoch>.<revision>"`; a stale `If-Match` is 409 until F18. Batches are validated in an in-memory fold and appended once, no scratch directory. Decision 0065 records the deviations.
+
+(Later tasks fill in below.)

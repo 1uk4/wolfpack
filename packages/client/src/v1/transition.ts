@@ -156,12 +156,12 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/work": (a) => Array.isArray(a.body)
     ? { invalid: "work.create takes one item against today's hub (no array form)" }
     : same("POST", "/v1/work", { response: (d) => ({ item: rec(d).item }) })(a),
-  "PATCH /v1/work": unavailable("F7"),
-  "GET /v1/work/:id": unavailable("F7"),
+  "PATCH /v1/work": "direct", // F7-2: the batch is on the hub
+  "GET /v1/work/:id": "direct",
   "PATCH /v1/work/:id": "direct",
   "DELETE /v1/work/:id": "direct",
   "GET /v1/work/:id/record": same("GET", "/v1/work/:id/record"),
-  "POST /v1/work/:id/record": unavailable("F7"),
+  "POST /v1/work/:id/record": "direct",
   "PUT /v1/work/:id/hold": unavailable("F7"),
   "DELETE /v1/work/:id/hold": unavailable("F7"),
   "POST /v1/work/:id/graduation": unavailable("F7"),

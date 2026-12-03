@@ -96,8 +96,14 @@ export function resolveWorkItem(
 ): ResolvedWorkItem | null {
   const dir = workDir(roots, domain);
   const path = join(dir, `${id}.md`);
-  if (!existsSync(path)) return null;
-  return parseWorkFrontmatter(readFileSync(path, "utf-8"), path);
+  const pending = txFor(roots)?.bodies.get(id);
+  if (!existsSync(path)) {
+    if (pending === undefined) return null;
+    const item = loadWorkState(roots).get(id as WorkId);
+    return item ? { item, body: pending, filePath: path } : null;
+  }
+  const disk = parseWorkFrontmatter(readFileSync(path, "utf-8"), path);
+  return disk && pending !== undefined ? { ...disk, body: pending } : disk;
 }
 
 export function listWorkItems(roots: KbRoots, domain: string): string[] {
@@ -198,6 +204,11 @@ export function commitWorkItem(
   item: WorkItem,
   body: string = "",
 ): void {
+  const open = txFor(roots);
+  if (open) {
+    open.bodies.set(item.id as string, body);
+    return;
+  }
   const dir = workDir(roots, item.domain as string);
   assertNotHubMirror(dir);
   mkdirSync(dir, { recursive: true });
@@ -227,6 +238,11 @@ export function setWorkLedgerCache(on: boolean): void {
 }
 
 export function readWorkLedger(roots: KbRoots): WorkEvent[] {
+  const open = txFor(roots);
+  return open ? [...readWorkLedgerFile(roots), ...open.events] : readWorkLedgerFile(roots);
+}
+
+function readWorkLedgerFile(roots: KbRoots): WorkEvent[] {
   const file = workLedgerFile(roots);
   let sig: string | undefined;
   try {
@@ -301,9 +317,71 @@ export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
     }
     return r.data;
   });
+  const open = txFor(roots);
+  if (open) {
+    open.events.push(...valid);
+    return;
+  }
   const file = workLedgerFile(roots);
   mkdirSync(dirname(file), { recursive: true });
   appendFileSync(file, valid.map((e) => JSON.stringify(e)).join("\n") + "\n");
+}
+
+// ── write transaction (in memory) ───────────────────────────────────────────
+
+/**
+ * A work write transaction: work-ops run against the real ledger PLUS the events they have appended so far and the bodies they
+ * wrote, all held in memory. Nothing reaches the disk until `flushWorkTransaction`, so a failing op throws with the ledger and the
+ * `.md` files untouched, and a batch is validated by folding it, not by copying the store. The hub runs it inside its write queue.
+ */
+export interface WorkTransaction {
+  readonly roots: KbRoots;
+  /** Validated, attribution-stamped events appended by the ops, in order. */
+  readonly events: WorkEvent[];
+  /** Item id -> the body its `.md` must hold after the flush (every item an op committed). */
+  readonly bodies: Map<string, string>;
+}
+let openTx: WorkTransaction | undefined;
+function txFor(roots: KbRoots): WorkTransaction | undefined {
+  return openTx && workLedgerFile(openTx.roots) === workLedgerFile(roots) ? openTx : undefined;
+}
+
+/** Run a SYNCHRONOUS `fn` of work-ops in a transaction; returns its value and the pending writes. Nothing is written. Not reentrant. */
+export function runWorkTransaction<T>(roots: KbRoots, fn: () => T): { value: T; tx: WorkTransaction } {
+  if (openTx) throw new Error("runWorkTransaction: a transaction is already open");
+  const tx: WorkTransaction = { roots, events: [], bodies: new Map() };
+  openTx = tx;
+  try {
+    const value = fn();
+    if (value && typeof (value as { then?: unknown }).then === "function") throw new Error("runWorkTransaction: fn must be synchronous");
+    return { value, tx };
+  } finally {
+    openTx = undefined;
+  }
+}
+
+/**
+ * Land a transaction: ONE ledger append of every event (the commit point), then the `.md` of every item the ops touched, rendered
+ * from the folded state (its revision bumps once per item). A render failure after the append is returned in `renderError`, not
+ * thrown: the ledger holds the whole batch and the next write to the item repairs the file.
+ */
+export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?: () => void } = {}): { touched: string[]; renderError?: unknown } {
+  const touched = new Set<string>([...tx.events.map((e) => e.id as string), ...tx.bodies.keys()]);
+  if (tx.events.length > 0) appendWorkLedger(tx.roots, tx.events);
+  let renderError: unknown;
+  try {
+    hooks.afterAppend?.();
+    const state = loadWorkState(tx.roots);
+    for (const id of touched) {
+      const item = state.get(id as WorkId);
+      if (!item) continue;
+      const body = tx.bodies.get(id) ?? resolveWorkItem(tx.roots, item.domain as string, id)?.body ?? "";
+      commitWorkItem(tx.roots, item, body);
+    }
+  } catch (e) {
+    renderError = e;
+  }
+  return { touched: [...touched], ...(renderError !== undefined ? { renderError } : {}) };
 }
 
 export function loadWorkState(roots: KbRoots): Map<WorkId, WorkItem> {

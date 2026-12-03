@@ -6,8 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createWork, loadWorkState, moveWork, noteWork, stageWork, graduateWork, deleteWork, setCriteria } from "@wolfpack/kb/client";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
-import { spawnSync } from "node:child_process";
-import { applyOps, assertSectionText, pidAlive, replaceSection, sweepStageDirs } from "./work-writes.js";
+import { applyOps, assertSectionText, replaceSection } from "./work-writes.js";
 import { hubRoots } from "./layout.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 
@@ -273,18 +272,15 @@ describe("batch atomicity and sections (staged)", () => {
     const ops = [{ op: "note", text: "a" }, { op: "note", text: "b" }] as const;
     const before = ledger(dir);
     const mdBefore = mdFiles(dir);
-    const scratchRoot = mk();
-    expect(() => applyOps(roots, t, [...ops], { afterStaged: () => { throw new Error("boom"); }, tmpRoot: scratchRoot })).toThrow("boom");
-    expect(readdirSync(scratchRoot)).toEqual([]);
+    expect(() => applyOps(roots, t, [...ops], { afterStaged: () => { throw new Error("boom"); } })).toThrow("boom");
     expect(ledger(dir)).toBe(before);
     expect(mdFiles(dir)).toEqual(mdBefore);
     // A render failure AFTER the single append: the batch is committed, the call succeeds, the .md is merely stale.
-    const item = applyOps(roots, t, [...ops], { afterAppend: () => { throw new Error("disk"); }, tmpRoot: scratchRoot });
+    const item = applyOps(roots, t, [...ops], { afterAppend: () => { throw new Error("disk"); } });
     expect(item.id).toBe(t);
     const added = ledger(dir).slice(before.length).split("\n").filter(Boolean);
     expect(added.length).toBe(2);
     expect(mdFiles(dir)).toEqual(mdBefore); // stale, not partial
-    expect(readdirSync(scratchRoot)).toEqual([]);
     // the next write to the item repairs the .md
     applyOps(roots, t, [{ op: "note", text: "c" }]);
     expect(mdFiles(dir)[`${t}.md`]).toContain("— b");
@@ -371,34 +367,14 @@ describe("mixed batches, orphan sweep, setext and fences", () => {
     expect(readFileSync(join(dir, "kb", "base", "domains", FIXTURE_DOMAIN, "work", `${t}.md`), "utf8")).toBe(md0);
   });
 
-  it("sweepStageDirs: removes pid<=0 and dead-pid stage dirs only; live pid, other names and bad names stay", () => {
-    const root = mk();
-    const child = spawnSync(process.execPath, ["-e", "0"]); // exits before we look: its pid is dead
-    const deadPid = child.pid;
-    expect(pidAlive(deadPid)).toBe(false);
-    const names = {
-      dead: `hubd-stage-${deadPid}-abc123`,
-      zero: "hubd-stage-0-abc123",
-      live: `hubd-stage-${process.pid}-abc123`,
-      other: "something-else",
-      bad: "hubd-stage-notapid",
-    };
-    for (const d of Object.values(names)) mkdirSync(join(root, d));
-    expect(sweepStageDirs(root)).toBe(2);
-    expect(readdirSync(root).sort()).toEqual([names.live, names.other, names.bad].sort());
-    // injected liveness
-    expect(sweepStageDirs(root, () => false)).toBe(1);
-    expect(readdirSync(root).sort()).toEqual([names.other, names.bad].sort());
-  });
-
-  it("batch scratch dirs live under <dataDir>/tmp and are gone afterwards; a fold failure after the append still succeeds", () => {
+  it("a batch makes no scratch directory; a fold failure after the append still succeeds", () => {
     const dir = mk();
     const t = seedFixture(dir).tasks[0];
     const roots = hubRoots(dir);
     const item = applyOps(roots, t, [{ op: "note", text: "a" }, { op: "note", text: "b" }], { beforeResult: () => { throw new Error("fold"); } });
     expect(item.id).toBe(t);
     expect(ledger(dir).split("\n").filter((l) => l.includes('"a"') || l.includes('"b"')).length).toBe(2);
-    expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+    expect(readdirSync(dir)).not.toContain("tmp");
   });
 
   it("setext underline only counts under a plain paragraph line; closing-hash ATX is the heading", () => {

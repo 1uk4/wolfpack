@@ -58,6 +58,10 @@ The promote pass runs once per UTC day, only after an auto-consolidate (threshol
 
 The console's memory handlers (`apps/console/src/server/kb/memory-api.ts`) already go through the client, and nothing in the console, CLI or harness reads settings or the plan over raw HTTP, so F9a-7 moved no caller. Direct HTTP callers that stay: the crawl client (`packages/memory/src/crawl/hub.ts`, F9b), filing, den and graduation (F9c, F9d), and the `/work` reads in `memory-read.ts` and `work-record.ts` (F7, F5).
 
+## `KbPort` and the contribution contract
+
+Not yet built; F9b (`work-wolfpack-vi9JhSr`). The design is [08. Memory §2 and §7](../design/restructure/08-memory.md), the KB side of the boundary is [09. Knowledge](../design/restructure/09-knowledge.md), and the checks against code are in [verify/08.md](../design/restructure/verify/08.md). F9b gives `@wolfpack/memory` an injected `KbPort { nearest, lint, submit }` in place of its direct KB imports, a typed contribution body with `diff` as a named field, receipts per workspace, and moves the crawl client and graduation onto `KbPort.submit`. Until then distill imports from the KB package and the crawl client calls `/v1/contributions` directly. F9b's deviations are recorded as decisions 0080 to 0084.
+
 ## Waiting on other features
 
 - F13: the extract pass (`extract` in the plan, `extract.onThreadEnd` acting).
@@ -67,14 +71,14 @@ The console's memory handlers (`apps/console/src/server/kb/memory-api.ts`) alrea
 | Doc 08 section | State |
 |---|---|
 | 1. Today (observe, consolidate, work record, promote, distill, graduation) | Exists; daily pass pinned (above). |
-| 2. The library and `KbPort` | Not built; F9b. |
+| 2. The library and `KbPort` | Not built; F9b (stub above). |
 | 3. Data model and filing | Not built; F9c. |
 | 4. Machine and hub | Settings and plan answer `machine_offline`; the rest is later. |
 | 5. Settings, plan preview, index lines | Built (above). |
 | 6. Prompts as editable templates | Built; reset is `DELETE /v1/wolves/:name/prompts/:id` (SDK `wolves.resetPrompt`). Thread end: F13. |
-| 7. Memory and KB contract | Not built; F9b. |
+| 7. Memory and KB contract | Not built; F9b (stub above). |
 | 8. The work-topic rule | Exists; the `work:` refusal is unchanged. |
-| 9. Curator merge findings | Not built; F9b and later. |
+| 9. Curator merge findings | Not built; F9b (stub above) and later. |
 | 10. The topic index | Built as index lines (above). |
 | 11. Record tidy at graduation | Not built; F9d. |
 | 12. Graduation flow and offline behaviour | Not built; F9c and F9d. |

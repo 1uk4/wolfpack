@@ -57,3 +57,8 @@ dist-release/
 # Desktop app runtime bundles (apps/desktop/scripts/build-runtime.mjs)
 /apps/desktop/runtime/
 
+
+# Static console build (apps/console/static-shell)
+/apps/console/static-shell/out/
+/apps/console/static-shell/.next/
+/apps/console/static-shell/next-env.d.ts

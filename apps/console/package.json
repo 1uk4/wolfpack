@@ -13,6 +13,7 @@
 	"scripts": {
 		"dev": "next dev",
 		"build": "next build",
+		"build:static": "next build static-shell",
 		"start": "next start",
 		"test": "bash scripts/test.sh",
 		"test:smoke": "node scripts/smoke-390.mjs",

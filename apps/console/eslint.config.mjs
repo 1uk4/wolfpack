@@ -14,7 +14,13 @@ import consoleA11y from "./eslint-rules/index.mjs";
 const layer = (target, from, message, except) => ({ target, from, message, ...(except ? { except } : {}) });
 
 export default defineConfig([
-	globalIgnores([".next/**", "node_modules/**", "data/**", "next-env.d.ts", "scripts/**", "electron/**", "dist/**"]),
+	globalIgnores([".next/**", "node_modules/**", "data/**", "next-env.d.ts", "scripts/**", "electron/**", "dist/**", "static-shell/out/**", "static-shell/.next/**", "static-shell/next-env.d.ts"]),
+	{
+		// Systems import only their own folder and src/shared (13-console.md section 2).
+		files: ["src/systems/**/*.{ts,tsx}"],
+		plugins: { "console-a11y": consoleA11y },
+		rules: { "console-a11y/no-cross-system-import": "error" },
+	},
 	{
 		files: ["**/*.tsx"],
 		plugins: { "jsx-a11y": jsxA11y, "console-a11y": consoleA11y },

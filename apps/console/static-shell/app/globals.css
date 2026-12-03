@@ -1,0 +1,22 @@
+@import "tailwindcss";
+@source "../../src";
+
+/* Light and dark follow the device; the shell has no theme switch yet. */
+:root {
+	color-scheme: light dark;
+}
+@custom-variant dark (@media (prefers-color-scheme: dark));
+html,
+body {
+	height: 100%;
+}
+body {
+	background: white;
+	color: #111;
+}
+@media (prefers-color-scheme: dark) {
+	body {
+		background: #0f141a;
+		color: #eee;
+	}
+}

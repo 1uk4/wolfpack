@@ -8,7 +8,7 @@ import { createWork } from "@wolfpack/kb/client";
 import { createHubServer, type HubServer } from "./server.js";
 import { hubRoots } from "./layout.js";
 import { listWorkItems, loadMergedWorkState, readWorkRecordFor } from "./work-reads.js";
-import { OP, seedTokens } from "./testing/tokens.js";
+import { OP, seedTokens, wolfCast } from "./testing/tokens.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -217,6 +217,40 @@ describe("hub work reads: precedence, caching, errors", () => {
     const none = await fetch(`${hub.url}/v1/work?domain=nothing`, { headers: OP });
     expect(none.status).toBe(200);
     expect(await none.json()).toEqual({ items: [] });
+  });
+
+  it("a retired wolf's domain is not readable by its host's worker token on GET /v1/work", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "hubd-wreads-ret-"));
+    tmp.push(dataDir);
+    const roots = hubRoots(dataDir);
+    put(roots, "wolfpack", T1, md(T1, "wolfpack"));
+    const hub = await createHubServer({ dataDir });
+    servers.push(hub);
+    const cast = await wolfCast(hub, ["alpha"], "wolfpack");
+    const read = () => fetch(`${hub.url}/v1/work?domain=wolfpack`, { headers: cast.wolves.alpha! });
+    expect((await read()).status).toBe(200);
+    expect((await fetch(`${hub.url}/v1/registry/wolves/alpha/retire`, { method: "POST", headers: cast.operator })).status).toBe(200);
+    expect((await read()).status).toBe(403);
+    const noDomain = await fetch(`${hub.url}/v1/work?ids=${T1}`, { headers: cast.wolves.alpha! });
+    expect(await noDomain.json()).toEqual({ items: [] });
+  });
+
+  it("pages with limit and cursor in id order and ends with next null", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "hubd-wreads-page-"));
+    tmp.push(dataDir);
+    seedTokens(dataDir, []);
+    const roots = hubRoots(dataDir);
+    for (const id of [T2, T1, F]) put(roots, "wolfpack", id, md(id, "wolfpack"));
+    const hub = await createHubServer({ dataDir });
+    servers.push(hub);
+    const page = async (qs: string) => (await (await fetch(`${hub.url}/v1/work?domain=wolfpack${qs}`, { headers: OP })).json()) as { items: { id: string }[]; next: string | null };
+    const first = await page("&limit=2");
+    expect(first).toMatchObject({ next: T1 });
+    expect(ids(first)).toEqual([F, T1]);
+    const second = await page(`&limit=2&cursor=${T1}`);
+    expect(ids(second)).toEqual([T2]);
+    expect(second.next).toBeNull();
+    expect((await fetch(`${hub.url}/v1/work?domain=wolfpack&limit=0`, { headers: OP })).status).toBe(400);
   });
 
   it("graduated filtering holds for a file-graduated and a ledger-graduated item", () => {

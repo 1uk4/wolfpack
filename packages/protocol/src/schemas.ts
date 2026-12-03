@@ -1635,7 +1635,7 @@ export type WorkListItem = z.infer<typeof WorkListItemSchema>;
  * `GET /v1/wolves/:name/work?domain=<d>[&graduated=true]`: the domain's work items through the wolf's Work API client.
  * Graduated and archived items are left out unless `graduated=true`.
  */
-export const WorkListResponseSchema = z.object({ items: z.array(WorkListItemSchema) });
+export const WorkListResponseSchema = z.object({ items: z.array(WorkListItemSchema), next: z.string().nullable().optional() });
 export type WorkListResponse = z.infer<typeof WorkListResponseSchema>;
 
 // ------------------------------------------------------------ graduation

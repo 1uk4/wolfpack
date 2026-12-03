@@ -37,6 +37,11 @@ export function registryFile(dataDir: string): string {
   return join(dataDir, "registry", "registry.json");
 }
 
+/** The pack file (shared config, no secrets): `<dataDir>/pack/pack.yaml`. Replaces registry.json and domains.yaml (F18 deletes the old file). */
+export function packFile(dataDir: string): string {
+  return join(dataDir, "pack", "pack.yaml");
+}
+
 /** The generated domains.yaml, regenerated from the registry on every write: `<kbBase>/domains.yaml`, where `readDomainRegistry(hubRoots(dataDir).kbBase)` looks. */
 export function domainsYamlFile(dataDir: string): string {
   return join(hubRoots(dataDir).kbBase, "domains.yaml");

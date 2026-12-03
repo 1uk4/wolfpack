@@ -10,11 +10,11 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, closeSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Actor, TokenKind } from "@wolfpack/protocol";
+import { parseTokenScope, type Actor, type ParsedTokenScope, type TokenKind } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 import { tokensFile } from "./layout.js";
 import { loadOrCreateSigningKey, publicHalf, readSigningKey } from "./signing-key.js";
-import { looksSigned, scopeOfKind, signToken, verifyToken } from "./signed-token.js";
+import { SIGNED_TOKEN_TTL_MS, looksSigned, scopeOfKind, signToken, verifyToken } from "./signed-token.js";
 
 /** Who a request is (always a verified device token). */
 export interface AuthIdentity {
@@ -22,6 +22,12 @@ export interface AuthIdentity {
   kind?: TokenKind;
   hostId?: string;
   owner: string;
+  /** What the token may do (owner, device, wolf:<name>@<machine>, machine:<id>). Derived from the record: see parsedScopeOf. */
+  scope: ParsedTokenScope;
+  /** The token record names its scope itself (wolf:<name>@<machine>, machine:<id>, owner, device); false for legacy tokens whose scope is derived from kind and host. */
+  explicitScope?: boolean;
+  /** True for a short-lived device token an owner upgraded for gate actions (see requireGate). */
+  gate?: boolean;
 }
 
 export const PAIRING_TTL_MS = 10 * 60 * 1000;
@@ -45,6 +51,8 @@ export interface TokenRecord {
   mintedBy?: string;
   /** The hub owner: may revoke any non-worker device (server.ts ownerCaller). Set only on the host CLI (`hubd pair --owner`, `hubd tokens owner`), never over HTTP and never inherited through a pairing code. Absent on older records. */
   isOwner?: boolean;
+  /** Explicit scope (wolf:<name>@<machine> or machine:<id>, or owner / device when issued through POST /v1/tokens). Absent on legacy tokens: scopeOfRecord derives it. */
+  scope?: string;
 }
 /** A token as shown by `tokens list` (no hash); lastUsedAt merged from last-used.json. */
 export type TokenView = Omit<TokenRecord, "hash"> & { lastUsedAt: string | null };
@@ -61,6 +69,8 @@ interface PairingRecord {
   isOwner?: boolean;
   /** `hubd pair --signed`: redeeming also returns a hub-signed token (opt-in; absent = opaque token only). */
   signed?: boolean;
+  /** The scope the redeemed token gets (fixed when the code is minted). Redeem re-checks it against the pack. */
+  scope?: string;
   createdAt: string;
   expiresAt: string;
 }
@@ -191,9 +201,34 @@ export function actorOf(t: Pick<TokenRecord, "kind" | "hostId" | "owner">): Acto
   return t.kind === "worker" ? { id: t.hostId ?? "unknown-host", kind: "wolf" } : { id: t.owner, kind: "operator" };
 }
 
+/** The scope string of a record: its explicit scope, else a legacy worker token is machine:<hostId>, a console token owner, anything else device. */
+export function scopeOfRecord(t: Pick<TokenRecord, "kind" | "hostId" | "scope" | "isOwner">): string {
+  if (t.scope) return t.scope;
+  if (t.kind === "worker") return `machine:${t.hostId ?? "unknown-host"}`;
+  return t.isOwner ? "owner" : "device"; // matches ownerCaller: only the owner FLAG makes an owner
+}
+/** Parsed scope of a record (a legacy worker token with an odd host id still reads as a machine scope). */
+export function parsedScopeOf(t: Pick<TokenRecord, "kind" | "hostId" | "scope" | "isOwner">): ParsedTokenScope {
+  const p = parseTokenScope(scopeOfRecord(t));
+  if (p) return p;
+  return t.kind === "worker" ? { kind: "machine", machine: t.hostId ?? "unknown-host" } : { kind: t.isOwner ? "owner" : "device" };
+}
+/** The token kind, host and owner flag a scope is stored as. owner = a console token with the owner flag; device = a browser token; wolf and machine = a worker token of the machine. */
+function bindOfScope(scope: string): { kind: TokenKind; hostId?: string; isOwner?: boolean } {
+  const p = parseTokenScope(scope);
+  if (!p) throw new HubError("invalid_request", "scope must be owner, device, wolf:<name>@<machine> or machine:<id>");
+  if (p.kind === "owner") return { kind: "console", isOwner: true };
+  if (p.kind === "device") return { kind: "browser" };
+  if (!HOST_ID.test(p.machine)) throw new HubError("invalid_request", "a machine id in a scope must be lower-case letters, digits and hyphens");
+  return { kind: "worker", hostId: p.machine };
+}
+/** Lifetime of a gate-marked token. */
+export const GATE_TTL_MS = 5 * 60 * 1000;
+
 export const HOST_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export function createTokenStore(dataDir: string, now: () => number = Date.now, lockOpts: LockOptions = {}, packId = "default") {
+  let scopeCheck: (scope: string) => void = () => {};
   const issuer = packId || "default"; // the `iss` of every signed token; an empty one would fail the claims schema
   const file = tokensFile(dataDir);
   const lastUsedFile = join(dirname(file), "last-used.json");
@@ -281,6 +316,24 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
     return found;
   };
 
+  /** Resolve a bearer token (cached by file stamp, so a revoke is seen on the next request). Corrupt file = undefined (401). A signed token is bound to its device record (`sub`), so revoking the record kills it. */
+  const verifyFull = (token: string): { rec: TokenRecord; gate?: boolean } | undefined => {
+    if (!looksSigned(token)) {
+      const rec = verifyOpaque(token);
+      return rec ? { rec } : undefined;
+    }
+    try {
+      const k = peekKey();
+      if (!k) return undefined; // no key yet: no signed token can be ours; never create one here
+      const r = verifyToken({ ...publicHalf(k), iss: issuer }, token, now());
+      if (!r.ok) return undefined;
+      const rec = readTokens().find((t) => t.id === r.claims.sub);
+      return rec ? { rec, ...(r.claims.gate ? { gate: true } : {}) } : undefined;
+    } catch {
+      return undefined; // an unreadable key or token file is a 401, not a 500
+    }
+  };
+
   return {
     file,
     lastUsedFile,
@@ -291,7 +344,12 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
       return withLock(file, fn, lockOpts);
     },
     /** Mint a single-use pairing code (valid PAIRING_TTL_MS). Expired codes are pruned. */
-    mintPairingCode(bind: { kind: TokenKind; hostId?: string; label?: string; mintedBy?: string; isOwner?: boolean; signed?: boolean }): { code: string; expiresAt: string } {
+    mintPairingCode(given: { kind?: TokenKind; hostId?: string; label?: string; mintedBy?: string; isOwner?: boolean; signed?: boolean; scope?: string }): { code: string; expiresAt: string } {
+      if (given.scope !== undefined) scopeCheck(given.scope); // a wolf or machine scope must match the pack
+      const derived = given.scope !== undefined ? bindOfScope(given.scope) : undefined;
+      if (derived && ((given.kind !== undefined && given.kind !== derived.kind) || (given.hostId !== undefined && given.hostId !== derived.hostId))) throw new HubError("invalid_request", "kind or host does not match the scope");
+      const bind = { ...given, ...(derived ?? {}), kind: (derived?.kind ?? given.kind) as TokenKind, ...(derived ? { signed: true } : {}) };
+      if (!bind.kind) throw new HubError("invalid_request", "a pairing code needs a kind or a scope");
       if (bind.kind === "worker" && !bind.hostId) throw new HubError("invalid_request", "a worker pairing code needs a hostId");
       if (bind.kind !== "worker" && bind.hostId) throw new HubError("invalid_request", "only a worker pairing code takes a hostId");
       if (bind.hostId && !HOST_ID.test(bind.hostId)) throw new HubError("invalid_request", "hostId must be lower-case letters, digits and hyphens");
@@ -300,7 +358,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
       const expiresAt = new Date(now() + PAIRING_TTL_MS).toISOString();
       mutate((s) => {
         s.pairings = s.pairings.filter((p) => Date.parse(p.expiresAt) > now());
-        s.pairings.push({ hash: sha256(code), kind: bind.kind, ...(bind.hostId ? { hostId: bind.hostId } : {}), ...(label ? { label } : {}), ...(bind.mintedBy ? { mintedBy: bind.mintedBy } : {}), ...(bind.isOwner && bind.kind !== "worker" ? { isOwner: true } : {}), ...(bind.signed ? { signed: true } : {}), createdAt: new Date(now()).toISOString(), expiresAt });
+        s.pairings.push({ hash: sha256(code), kind: bind.kind, ...(bind.hostId ? { hostId: bind.hostId } : {}), ...(label ? { label } : {}), ...(bind.mintedBy ? { mintedBy: bind.mintedBy } : {}), ...(bind.isOwner && bind.kind !== "worker" ? { isOwner: true } : {}), ...(bind.signed ? { signed: true } : {}), ...(given.scope !== undefined ? { scope: given.scope } : {}), createdAt: new Date(now()).toISOString(), expiresAt });
       });
       return { code, expiresAt };
     },
@@ -309,7 +367,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
      * CODE; `kind` / `hostId` in the request are optional and must match it. 401 for unknown/used/expired/mismatched (a mismatch
      * does not consume the code).
      */
-    redeem(code: string, label: string, kind?: TokenKind, hostId?: string): { token: string; tokenId: string; kind: TokenKind; label: string; hostId?: string; signedToken?: string } {
+    redeem(code: string, label: string, kind?: TokenKind, hostId?: string): { token: string; tokenId: string; kind: TokenKind; label: string; hostId?: string; signedToken?: string; scope?: string; kid?: string } {
       const token = randomBytes(32).toString("base64url");
       const tokenId = `tok-${randomBytes(5).toString("hex")}`;
       const h = sha256(code);
@@ -322,29 +380,55 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
         if (!hit || !hit.kind) throw new HubError("unauthorized", "unknown, used or expired pairing code");
         if ((kind !== undefined && kind !== hit.kind) || (hostId !== undefined && hostId !== hit.hostId))
           throw new HubError("unauthorized", "this pairing code was issued for a different kind or host");
+        if (hit.scope !== undefined) {
+          try {
+            scopeCheck(hit.scope); // the wolf may have been retired, or the machine removed, since the code was minted
+          } catch (e) {
+            throw new HubError("unauthorized", e instanceof Error ? e.message : "this pairing code's scope is no longer valid");
+          }
+        }
         s.pairings = live.filter((p) => p !== hit);
-        s.tokens.push({ id: tokenId, hash: sha256(token), label: hit.label ?? label, kind: hit.kind, ...(hit.hostId ? { hostId: hit.hostId } : {}), owner: OWNER, createdAt: new Date(now()).toISOString(), ...(hit.mintedBy ? { mintedBy: hit.mintedBy } : {}), ...(hit.isOwner ? { isOwner: true } : {}) });
+        s.tokens.push({ id: tokenId, hash: sha256(token), label: hit.label ?? label, kind: hit.kind, ...(hit.hostId ? { hostId: hit.hostId } : {}), owner: OWNER, createdAt: new Date(now()).toISOString(), ...(hit.mintedBy ? { mintedBy: hit.mintedBy } : {}), ...(hit.isOwner ? { isOwner: true } : {}), ...(hit.scope !== undefined ? { scope: hit.scope } : {}) });
         return {
-          token, tokenId, kind: hit.kind, label: hit.label ?? label, ...(hit.hostId ? { hostId: hit.hostId } : {}),
+          token, tokenId, kind: hit.kind, label: hit.label ?? label, ...(hit.hostId ? { hostId: hit.hostId } : {}), ...(hit.scope !== undefined ? { scope: hit.scope, kid: hubKey().kid } : {}),
           // opt-in: a 72h hub-signed token for the same device, alongside the opaque one
-          ...(hit.signed ? { signedToken: signToken(hubKey(), { iss: issuer, sub: tokenId, scope: scopeOfKind(hit.kind, hit.hostId), jti: randomBytes(8).toString("hex"), now: now() }).token } : {}),
+          ...(hit.signed ? { signedToken: signToken(hubKey(), { iss: issuer, sub: tokenId, scope: hit.scope ?? scopeOfKind(hit.kind, hit.hostId), jti: randomBytes(8).toString("hex"), now: now() }).token } : {}),
         };
       });
     },
     /** Resolve a bearer token (cached by file stamp, so a revoke is seen on the next request). Corrupt file = undefined (401). */
     verify(token: string): TokenRecord | undefined {
-      if (!looksSigned(token)) return verifyOpaque(token);
-      // Signed token: signature + expiry offline-checkable; then the ONLINE revocation check. The revocation list is the token store
-      // itself: a signed token is bound to the device (`sub` = its opaque token id) and dies the moment that device is revoked.
-      try {
-        const k = peekKey();
-        if (!k) return undefined; // no key yet: no signed token can be ours; never create one here
-        const r = verifyToken({ ...publicHalf(k), iss: issuer }, token, now());
-        if (!r.ok) return undefined;
-        return readTokens().find((t) => t.id === r.claims.sub);
-      } catch {
-        return undefined; // an unreadable key or token file is a 401, not a 500
-      }
+      return verifyFull(token)?.rec;
+    },
+    /** Like verify, plus the gate marker of a signed token (an opaque token never has one). */
+    verifyFull,
+    /** Install the pack check for wolf and machine scopes (throws invalid_request when the wolf or machine does not fit the pack). Called by the hub. */
+    setScopeCheck(fn: (scope: string) => void): void {
+      scopeCheck = fn;
+    },
+    /** Issue a token for `scope` directly (mint a code and redeem it in one step). Returns the opaque token and the signed one. */
+    issue(scope: string, label: string, mintedBy?: string): { token: string; tokenId: string; scope: string; signedToken: string; kid: string; publicKey: string; expiresAt: string } {
+      const { code } = this.mintPairingCode({ scope, label, ...(mintedBy ? { mintedBy } : {}) });
+      const r = this.redeem(code, label);
+      const k = hubKey();
+      return { token: r.token, tokenId: r.tokenId, scope, signedToken: r.signedToken!, kid: k.kid, publicKey: k.publicKeyPem, expiresAt: new Date(now() + SIGNED_TOKEN_TTL_MS).toISOString() };
+    },
+    /** A 5-minute device token carrying the gate marker, for the device token `id`. Only a device-scoped token can be upgraded. */
+    issueGate(id: string): { signedToken: string; expiresAt: string } {
+      const rec = readTokens().find((t) => t.id === id);
+      if (!rec) throw new HubError("not_found", `no token ${id}`);
+      if (scopeOfRecord(rec) !== "device") throw new HubError("invalid_request", "only a device token can be upgraded for gate actions");
+      const { token } = signToken(hubKey(), { iss: issuer, sub: id, scope: "device", jti: randomBytes(8).toString("hex"), gate: true, now: now(), ttlMs: GATE_TTL_MS });
+      return { signedToken: token, expiresAt: new Date(now() + GATE_TTL_MS).toISOString() };
+    },
+    /** Revoke every token whose record matches `pred` (the pack hook: retired wolves, removed machines). Cheap when nothing matches. Returns the revoked ids. */
+    revokeWhere(pred: (t: TokenRecord) => boolean): string[] {
+      if (!readTokens().some(pred)) return [];
+      return mutate((s) => {
+        const gone = s.tokens.filter(pred).map((t) => t.id);
+        s.tokens = s.tokens.filter((t) => !pred(t));
+        return gone;
+      });
     },
     /** Record use: memory now, last-used.json shortly (debounced). Never touches tokens.json. */
     touch(id: string): void {

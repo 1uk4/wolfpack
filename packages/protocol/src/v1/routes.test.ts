@@ -12,8 +12,8 @@ const EXPECTED = [
   "GET /v1/machines", "POST /v1/machines", "GET /v1/machines/:id", "PATCH /v1/machines/:id", "DELETE /v1/machines/:id",
   "POST /v1/machines/:id/commands", "GET /v1/machines/:id/keys", "POST /v1/machines/:id/key/ack",
   // Wolves
-  "GET /v1/wolves", "POST /v1/wolves", "GET /v1/wolves/:name", "PATCH /v1/wolves/:name", "POST /v1/wolves/:name/retire",
-  "POST /v1/wolves/:name/restart", "GET /v1/wolves/:name/prompts", "PUT /v1/wolves/:name/prompts",
+  "GET /v1/wolves", "POST /v1/wolves", "GET /v1/wolves/:name", "PATCH /v1/wolves/:name", "DELETE /v1/wolves/:name", "POST /v1/wolves/:name/retire",
+  "POST /v1/wolves/:name/settings/restart", "GET /v1/wolves/:name/prompts", "PUT /v1/wolves/:name/prompts/:id",
   // Workspaces
   "GET /v1/workspaces", "GET /v1/workspaces/:id", "PATCH /v1/workspaces/:id", "PUT /v1/workspaces/:id/shape",
   // Work
@@ -79,7 +79,7 @@ describe("v1 route table", () => {
 
   it("pages every collection route and takes its limit and cursor", () => {
     const page = (r: (typeof V1_ROUTES)[number]) => r.response!.safeParse({ items: [], next: null }).success;
-    for (const key of ["GET /v1/work", "GET /v1/threads", "GET /v1/machines", "GET /v1/wolves", "GET /v1/tokens", "GET /v1/usage"]) {
+    for (const key of ["GET /v1/work", "GET /v1/threads", "GET /v1/wolves", "GET /v1/tokens", "GET /v1/usage"]) {
       const r = V1_ROUTES.find((x) => `${x.method} ${x.path}` === key)!;
       expect(page(r)).toBe(true);
       expect(r.query!.safeParse({ limit: 501 }).success).toBe(false);

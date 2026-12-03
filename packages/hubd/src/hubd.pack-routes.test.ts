@@ -1,0 +1,373 @@
+/** /v1/pack, /v1/machines, /v1/wolves: the one hub write path for the pack, one revision per write, ETag = <epoch>.<revision>. */
+import { createHash } from "node:crypto";
+import { request as httpRequest } from "node:http";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { PackFile } from "@wolfpack/protocol";
+import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
+import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
+import { appendWorkLedger, createWork, ensureInbox, loadWorkState } from "@wolfpack/kb/client";
+import { hubRoots, tokensFile } from "./layout.js";
+import { writePack } from "./pack-file.js";
+import { loadOrCreateSigningKey } from "./signing-key.js";
+import { exportHub, importHub } from "./export.js";
+
+const tmp: string[] = [];
+const servers: HubServer[] = [];
+afterEach(async () => {
+  while (servers.length) await servers.pop()!.close();
+  while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
+});
+
+const basePack = (): PackFile => ({
+  version: 1,
+  revision: 0,
+  pack: { id: "demo", name: "demo", owner: "owner" },
+  devices: [],
+  machines: { acme: { roles: ["worker"], channel: "stable" } },
+  keys: {},
+  plugins: {},
+  channels: {},
+  wolves: { alpha: { machine: "acme", status: "active", budget: { mode: "none" }, reads: [], plugins: [] } },
+});
+
+const BROWSER = { Authorization: "Bearer test-browser-token" };
+/** The seeded tokens plus one browser-kind token (seedTokens has none). */
+function seedAllTokens(dir: string): void {
+  seedTokens(dir, ["h-acme"]);
+  const file = tokensFile(dir);
+  const store = JSON.parse(readFileSync(file, "utf8")) as { tokens: unknown[] };
+  store.tokens.push({ id: "tok-test-browser", hash: createHash("sha256").update("test-browser-token").digest("hex"), label: "test-browser", kind: "browser", owner: "owner", createdAt: new Date().toISOString() });
+  writeFileSync(file, JSON.stringify(store));
+}
+
+async function start(seed: PackFile | null = basePack(), existingDir?: string) {
+  const dir = existingDir ?? mkdtempSync(join(tmpdir(), "hubd-pack-routes-"));
+  if (!existingDir) tmp.push(dir);
+  // test-change: hubd publishes its signing key into pack.yaml at startup (one revision); seed it already published so these revision-counting tests stay about the routes.
+  if (seed) { const k = loadOrCreateSigningKey(dir); await writePack(dir, { ...seed, signing: { alg: "ed25519", publicKey: k.publicKeyPem, kid: k.kid } }, { expectRevision: 0 }); }
+  seedAllTokens(dir);
+  const hub = await createRawHubServer({ dataDir: dir });
+  servers.push(hub);
+  const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}, actor = OP) =>
+    fetch(hub.url + path, { method, headers: { "Content-Type": "application/json", ...actor, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const etag = async () => (await call("GET", "/v1/pack")).headers.get("etag")!;
+  return { hub, dir, call, etag };
+}
+const json = async (r: Response) => (await r.json()) as Record<string, any>;
+
+describe("pack routes", () => {
+  it("GET returns the pack with an ETag; If-None-Match answers 304", async () => {
+    const { call } = await start();
+    const r = await call("GET", "/v1/pack");
+    expect(r.status).toBe(200);
+    const tag = r.headers.get("etag")!;
+    expect(tag).toMatch(/^"?[0-9a-f]{8}\.1"?$/);
+    expect((await json(r)).pack.wolves.alpha.machine).toBe("acme");
+    expect((await call("GET", "/v1/pack", undefined, { "If-None-Match": tag })).status).toBe(304);
+  });
+
+  it("GET /v1/wolves answers pack-backed items and the legacy wolves array for the same active wolves", async () => {
+    const { call } = await start();
+    const body = await json(await call("GET", "/v1/wolves"));
+    expect(body.next).toBeNull();
+    expect(body.items).toEqual([{ id: "alpha", name: "alpha", machine: "acme", host: "acme", state: "offline", status: "offline", budget: { mode: "none" }, reads: [], plugins: [], librarian: false, kbReadable: false }]);
+    expect(body.wolves.map((w: any) => [w.name, w.host, w.status])).toEqual(body.items.map((w: any) => [w.name, w.host, w.status]));
+  });
+
+  it("a write without If-Match is 428; a stale one is 409 with the current etag", async () => {
+    const { call, etag } = await start();
+    const tag = await etag();
+    const none = await call("PATCH", "/v1/pack", { patch: { pack: { name: "x" } } });
+    expect(none.status).toBe(428);
+    expect((await json(none)).code).toBe("precondition_required");
+    expect((await call("PATCH", "/v1/pack", { patch: { pack: { name: "one" } } }, { "If-Match": tag })).status).toBe(200);
+    const stale = await call("PATCH", "/v1/pack", { patch: { pack: { name: "two" } } }, { "If-Match": tag });
+    expect(stale.status).toBe(409);
+    expect((await json(stale)).details.etag).toMatch(/\.2$/);
+  });
+
+  it("PATCH is a merge patch: null deletes a key, one revision per call, and revision is not patchable", async () => {
+    const { call, etag } = await start();
+    const r = await call("PATCH", "/v1/pack", { patch: { machines: { acme: { notes: "rack 1" }, beta: { roles: [], channel: "main" } }, wolves: { alpha: { reads: ["demo"] } } } }, { "If-Match": await etag() });
+    expect(r.status).toBe(200);
+    const body = await json(r);
+    expect(body.revision).toBe(2);
+    expect(body.pack.machines.acme).toEqual({ roles: ["worker"], channel: "stable", notes: "rack 1" });
+    expect(body.pack.wolves.alpha.reads).toEqual(["demo"]);
+    const del = await call("PATCH", "/v1/pack", { patch: { machines: { beta: null } } }, { "If-Match": r.headers.get("etag")! });
+    expect((await json(del)).revision).toBe(3);
+    expect((await json(await call("GET", "/v1/pack"))).pack.machines.beta).toBeUndefined();
+    const rev = await call("PATCH", "/v1/pack", { patch: { revision: 99 } }, { "If-Match": del.headers.get("etag")! });
+    expect(rev.status).toBe(400);
+  });
+
+  it("PUT replaces the pack; unknown keys and secret-looking keys are 400 and change nothing", async () => {
+    const { call, etag } = await start();
+    const tag = await etag();
+    const next = { ...basePack(), revision: 1, pack: { id: "demo", name: "renamed", owner: "owner" } };
+    const unknown = await call("PUT", "/v1/pack", { pack: { ...next, bogus: 1 } }, { "If-Match": tag });
+    expect(unknown.status).toBe(400);
+    const secret = await call("PATCH", "/v1/pack", { patch: { wolves: { alpha: { runtime: { memory: { apiKey: "x" } } } } } }, { "If-Match": tag });
+    expect(secret.status).toBe(400);
+    expect(await etag()).toBe(tag);
+    const ok = await call("PUT", "/v1/pack", { pack: next }, { "If-Match": tag });
+    expect(ok.status).toBe(200);
+    expect((await json(ok)).revision).toBe(2);
+  });
+
+  it("worker and browser tokens cannot write the pack (a console token is always an operator, so that is the only writer)", async () => {
+    const { call, etag } = await start();
+    const tag = await etag();
+    for (const who of [workerHeaders("h-acme"), BROWSER]) {
+      expect((await call("PATCH", "/v1/pack", { patch: { pack: { name: "x" } } }, { "If-Match": tag }, who)).status).toBe(403);
+      expect((await call("POST", "/v1/wolves/alpha/retire", undefined, { "If-Match": tag }, who)).status).toBe(403);
+    }
+    expect((await call("GET", "/v1/pack", undefined, {}, BROWSER)).status).toBe(200);
+  });
+
+  it("a patch with __proto__, constructor or prototype at any depth is 400, and nested null deletes while an array replaces", async () => {
+    const { hub, call, etag } = await start();
+    const tag = await etag();
+    for (const bad of [{ pack: { constructor: 1 } }, { wolves: { alpha: { prototype: {} } } }, { wolves: { alpha: { reads: [{ constructor: 1 }] } } }]) {
+      expect((await call("PATCH", "/v1/pack", { patch: bad }, { "If-Match": tag })).status).toBe(400);
+    }
+    const raw = await fetch(hub.url + "/v1/pack", { method: "PATCH", headers: { "Content-Type": "application/json", ...OP, "If-Match": tag }, body: '{"patch":{"__proto__":{"polluted":1}}}' });
+    expect(raw.status).toBe(400);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    const first = await call("PATCH", "/v1/pack", { patch: { wolves: { alpha: { reads: ["a", "b"], budget: { mode: "none" } } } } }, { "If-Match": tag });
+    const second = await call("PATCH", "/v1/pack", { patch: { wolves: { alpha: { reads: ["c"] }, }, machines: { acme: { notes: "n" } } } }, { "If-Match": first.headers.get("etag")! });
+    const third = await call("PATCH", "/v1/pack", { patch: { machines: { acme: { notes: null } } } }, { "If-Match": second.headers.get("etag")! });
+    const pack = (await json(third)).pack;
+    expect(pack.wolves.alpha.reads).toEqual(["c"]);
+    expect(pack.machines.acme).toEqual({ roles: ["worker"], channel: "stable" });
+  });
+
+  it("PUT with a body revision that differs from the current one is 400", async () => {
+    const { call, etag } = await start();
+    const tag = await etag();
+    expect((await call("PUT", "/v1/pack", { pack: { ...basePack(), revision: 7 } }, { "If-Match": tag })).status).toBe(400);
+    expect(await etag()).toBe(tag);
+  });
+
+  it("a pack ETag from before an export and import never matches the imported pack (new epoch)", async () => {
+    const first = await start();
+    const old = await first.etag();
+    await first.hub.close();
+    servers.pop();
+    const outDir = mkdtempSync(join(tmpdir(), "hubd-pack-epoch-out-"));
+    tmp.push(outDir);
+    const out = join(outDir, "hub.tar");
+    exportHub({ dataDir: first.dir, out });
+    rmSync(first.dir, { recursive: true, force: true });
+    mkdirSync(first.dir);
+    importHub({ dataDir: first.dir, in: out });
+    const again = await start(null, first.dir);
+    const stale = await again.call("PATCH", "/v1/pack", { patch: { pack: { name: "x" } } }, { "If-Match": old });
+    expect(stale.status).toBe(409);
+    expect(await again.etag()).not.toBe(old);
+  });
+});
+
+describe("machine and wolf routes", () => {
+  it("GET /v1/machines lists the declared machines with a link state; PATCH changes them in one revision", async () => {
+    const { call, etag } = await start();
+    const list = await json(await call("GET", "/v1/machines"));
+    expect(list.machines).toEqual([{ name: "acme", roles: ["worker"], channel: "stable", link: "offline" }]);
+    const r = await call("PATCH", "/v1/machines/acme", { channel: "main", notes: "rack 1" }, { "If-Match": await etag() });
+    expect(r.status).toBe(200);
+    expect((await json(r)).revision).toBe(2);
+    expect((await json(await call("GET", "/v1/pack"))).pack.machines.acme).toEqual({ roles: ["worker"], channel: "main", notes: "rack 1" });
+    expect((await call("PATCH", "/v1/machines/acme", { bogus: 1 }, { "If-Match": r.headers.get("etag")! })).status).toBe(400);
+    expect((await call("PATCH", "/v1/machines/nope", { channel: "main" }, { "If-Match": r.headers.get("etag")! })).status).toBe(404);
+    expect((await call("PATCH", "/v1/machines/acme", { roles: null }, { "If-Match": r.headers.get("etag")! })).status).toBe(400);
+    expect((await call("PATCH", "/v1/machines/acme", { channel: null }, { "If-Match": r.headers.get("etag")! })).status).toBe(400);
+  });
+
+  it("GET /v1/machines/keys is the keys route, not a machine named keys; GET /v1/machines/acme is the pack machine", async () => {
+    const { call } = await start();
+    expect(await json(await call("GET", "/v1/machines/keys"))).toHaveProperty("keys");
+    expect((await json(await call("GET", "/v1/machines/acme"))).machine).toMatchObject({ name: "acme", roles: ["worker"], link: "offline" });
+    expect((await call("GET", "/v1/machines/keys2")).status).toBe(404);
+  });
+
+  it("names that exist on Object.prototype are not wolves: GET and PATCH are 404, POST creating one is refused with 400, not 409", async () => {
+    const { call, etag } = await start();
+    const tag = await etag();
+    expect((await call("GET", "/v1/wolves/constructor")).status).toBe(404);
+    expect((await call("PATCH", "/v1/wolves/__proto__", { reads: [] }, { "If-Match": tag })).status).toBe(404);
+    expect((await call("PATCH", "/v1/machines/constructor", { notes: "x" }, { "If-Match": tag })).status).toBe(404);
+    expect((await call("DELETE", "/v1/wolves/toString", undefined, { "If-Match": tag })).status).toBe(404);
+    expect((await call("POST", "/v1/wolves", { name: "constructor", machine: "acme" }, { "If-Match": tag })).status).toBe(400);
+    expect(await etag()).toBe(tag);
+  });
+
+  it("POST creates a wolf and PATCH edits it, each one revision; a wolf and a pack patch share one revision sequence", async () => {
+    const { call, etag } = await start();
+    const noMatch = await call("POST", "/v1/wolves", { name: "ranger", machine: "acme" });
+    expect(noMatch.status).toBe(428);
+    expect((await json(noMatch)).code).toBe("precondition_required");
+    const created = await call("POST", "/v1/wolves", { name: "ranger", machine: "acme", reads: ["demo"] }, { "If-Match": await etag() });
+    expect(created.status).toBe(201);
+    expect(created.headers.get("etag")).toMatch(/\.2"?$/);
+    const patched = await call("PATCH", "/v1/wolves/ranger", { tools: ["coding"] }, { "If-Match": created.headers.get("etag")! });
+    expect(patched.status).toBe(200);
+    expect(patched.headers.get("etag")).toMatch(/\.3"?$/);
+    const viaPack = await call("PATCH", "/v1/pack", { patch: { pack: { name: "n" } } }, { "If-Match": patched.headers.get("etag")! });
+    expect((await json(viaPack)).revision).toBe(4);
+    expect((await json(await call("GET", "/v1/wolves/ranger"))).wolf).toMatchObject({ name: "ranger", machine: "acme", tools: ["coding"], status: "active" });
+    expect(await etag()).toBe(viaPack.headers.get("etag"));
+  });
+
+  it("shows each wolf's budget: {mode:none} when none was set, the set budget otherwise", async () => {
+    const { call, etag } = await start();
+    const made = await call("POST", "/v1/wolves", { name: "ranger", machine: "acme" }, { "If-Match": await etag() });
+    expect((await json(await call("GET", "/v1/wolves/ranger"))).wolf.budget).toEqual({ mode: "none" });
+    await call("PATCH", "/v1/wolves/alpha", { budget: { mode: "soft", perDay: 5 } }, { "If-Match": made.headers.get("etag")! });
+    expect((await json(await call("GET", "/v1/wolves/alpha"))).wolf.budget).toEqual({ mode: "soft", perDay: 5 });
+  });
+
+  it("rejects a wolf named owner, an unknown machine, a status patch, and a cwd or workspace field (it belongs in the machine's local.yaml)", async () => {
+    const { call, etag } = await start();
+    expect((await call("POST", "/v1/wolves", { name: "owner", machine: "acme" }, { "If-Match": await etag() })).status).toBe(400);
+    expect((await call("POST", "/v1/wolves", { name: "howler", machine: "nowhere" }, { "If-Match": await etag() })).status).toBe(400);
+    expect((await call("POST", "/v1/wolves", { name: "howler", machine: "acme", cwd: "/tmp/x" }, { "If-Match": await etag() })).status).toBe(400);
+    const tag = await etag();
+    const cwd = await call("PATCH", "/v1/wolves/alpha", { workspace: "/tmp/x" }, { "If-Match": tag });
+    expect(cwd.status).toBe(400);
+    expect((await json(cwd)).message).toContain("local.yaml");
+    expect((await call("PATCH", "/v1/wolves/alpha", { status: "retired" }, { "If-Match": tag })).status).toBe(400);
+    expect(await etag()).toBe(tag);
+  });
+
+  it("a registry write and a pack-route write share one revision sequence, and the registry list sees a pack-route write", async () => {
+    const { call, etag } = await start();
+    const viaRegistry = await call("POST", "/v1/registry/hosts", { name: "beta" });
+    expect(viaRegistry.status).toBe(201);
+    expect(await etag()).toMatch(/\.2"?$/);
+    expect((await call("POST", "/v1/wolves", { name: "ranger", machine: "beta" }, { "If-Match": await etag() })).status).toBe(201);
+    const list = await json(await call("GET", "/v1/registry/wolves"));
+    expect(list.wolves.map((w: { name: string }) => w.name).sort()).toEqual(["alpha", "ranger"]);
+    expect(await etag()).toMatch(/\.3"?$/);
+  });
+
+  it("DELETE refuses an active wolf (409) and removes a retired one", async () => {
+    const { call, etag } = await start();
+    expect((await call("DELETE", "/v1/wolves/alpha", undefined, { "If-Match": await etag() })).status).toBe(409);
+    const retired = await call("POST", "/v1/wolves/alpha/retire", undefined, { "If-Match": await etag() });
+    expect(retired.status).toBe(200);
+    const del = await call("DELETE", "/v1/wolves/alpha", undefined, { "If-Match": retired.headers.get("etag")! });
+    expect(del.status).toBe(200);
+    expect((await call("GET", "/v1/wolves/alpha")).status).toBe(404);
+  });
+
+  it("GET /v1/wolves and GET /v1/registry/wolves list the same wolves", async () => {
+    const { call } = await start();
+    const hub = await json(await call("GET", "/v1/wolves"));
+    expect(hub.wolves.map((w: { name: string }) => w.name)).toEqual(["alpha"]);
+    expect(hub.wolves[0]).toMatchObject({ id: "alpha", host: "acme", status: "offline" });
+    expect((await json(await call("GET", "/v1/registry/wolves"))).wolves.map((w: { name: string }) => w.name)).toEqual(["alpha"]);
+  });
+});
+
+describe("retire", () => {
+  const withItems = async (writeGate?: () => void) => {
+    const dir = mkdtempSync(join(tmpdir(), "hubd-pack-routes-"));
+    tmp.push(dir);
+    { const k = loadOrCreateSigningKey(dir); await writePack(dir, { ...basePack(), signing: { alg: "ed25519", publicKey: k.publicKeyPem, kid: k.kid } }, { expectRevision: 0 }); } // published already: see start()
+    const roots = hubRoots(dir);
+    ensureInbox(roots, "demo", "owner");
+    const a = createWork(roots, { kind: "feature", domain: "demo", title: "First", assignee: "alpha" });
+    const b = createWork(roots, { kind: "feature", domain: "demo", title: "Second", assignee: "alpha" });
+    seedAllTokens(dir);
+    const hub = await createRawHubServer({ dataDir: dir, writeGate });
+    servers.push(hub);
+    const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+      fetch(hub.url + path, { method, headers: { "Content-Type": "application/json", ...OP, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const etag = async () => (await call("GET", "/v1/pack")).headers.get("etag")!;
+    return { dir, hub, roots, ids: [a.id, b.id], call, etag };
+  };
+
+  it("hands the wolf's open items to the owner and marks it retired in one revision; retiring again changes nothing", async () => {
+    const { roots, ids, call, etag } = await withItems();
+    const r = await call("POST", "/v1/wolves/alpha/retire", undefined, { "If-Match": await etag() });
+    expect(r.status).toBe(200);
+    const body = await json(r);
+    expect([...body.reassigned].sort()).toEqual([...ids].sort());
+    expect(body.wolf.status).toBe("retired");
+    expect(r.headers.get("etag")).toMatch(/\.2"?$/);
+    for (const id of ids) expect(loadWorkState(roots).get(id as never)?.assignee).toBe("owner");
+    const again = await call("POST", "/v1/wolves/alpha/retire", undefined, { "If-Match": r.headers.get("etag")! });
+    expect(again.status).toBe(200);
+    expect((await json(again)).reassigned).toEqual([]);
+    expect(again.headers.get("etag")).toBe(r.headers.get("etag"));
+  });
+
+  it("a work-store failure leaves the pack unchanged, the wolf active and its items untouched; a retry finishes", async () => {
+    let writes = 0;
+    let fail = true;
+    const { ids, roots, call, etag } = await withItems(() => {
+      if (fail && ++writes === 1) throw new Error("disk gone");
+    });
+    const tag = await etag();
+    const r = await call("POST", "/v1/wolves/alpha/retire", undefined, { "If-Match": tag });
+    expect(r.status).toBe(502); // engine_error
+    expect(await json(r)).toMatchObject({ code: "engine_error" });
+    expect(await etag()).toBe(tag);
+    expect((await json(await call("GET", "/v1/wolves/alpha"))).wolf.status).toBe("active");
+    fail = false;
+    const retry = await call("POST", "/v1/wolves/alpha/retire", undefined, { "If-Match": tag });
+    expect(retry.status).toBe(200);
+    for (const id of ids) expect(loadWorkState(roots).get(id as never)?.assignee).toBe("owner");
+  });
+
+  it("reassignTo hands the items to that active wolf; an unknown target is 400 and changes nothing", async () => {
+    const { roots, ids, call, etag } = await withItems();
+    const made = await call("POST", "/v1/wolves", { name: "ranger", machine: "acme" }, { "If-Match": await etag() });
+    const tag = made.headers.get("etag")!;
+    expect((await call("POST", "/v1/wolves/alpha/retire", { reassignTo: "ghost" }, { "If-Match": tag })).status).toBe(400);
+    expect(await etag()).toBe(tag);
+    const ok = await call("POST", "/v1/wolves/alpha/retire", { reassignTo: "ranger" }, { "If-Match": tag });
+    expect(ok.status).toBe(200);
+    for (const id of ids) expect(loadWorkState(roots).get(id as never)?.assignee).toBe("ranger");
+  });
+
+  it("releases a claim-only item and a claim on a finished item, so DELETE is not wedged afterwards", async () => {
+    const { roots, call, etag } = await withItems();
+    const claimOnly = createWork(roots, { kind: "feature", domain: "demo", title: "Held", assignee: "owner" });
+    const finished = createWork(roots, { kind: "feature", domain: "demo", title: "Done", assignee: "alpha" });
+    const at = "2026-10-09 11:00";
+    appendWorkLedger(roots, [
+      { type: "work.bound", id: claimOnly.id, at, wolf: "alpha" },
+      { type: "work.staged", id: finished.id, at, to: "shipped" },
+      { type: "work.bound", id: finished.id, at, wolf: "alpha" },
+    ] as never);
+    const r = await call("POST", "/v1/wolves/alpha/retire", undefined, { "If-Match": await etag() });
+    expect(r.status).toBe(200);
+    expect((await json(r)).released.sort()).toEqual([claimOnly.id, finished.id].sort());
+    const state = loadWorkState(roots);
+    expect(state.get(claimOnly.id as never)?.boundBy).toBeFalsy();
+    expect(state.get(finished.id as never)?.boundBy).toBeFalsy();
+    expect(state.get(finished.id as never)?.assignee).toBe("alpha"); // a finished item keeps its history
+    const del = await call("DELETE", "/v1/wolves/alpha", undefined, { "If-Match": r.headers.get("etag")! });
+    expect(del.status).toBe(200);
+  });
+
+  it("an empty chunked body reads as {} (default reassignee owner)", async () => {
+    const { hub, ids, roots, etag } = await withItems();
+    const tag = await etag();
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = httpRequest(hub.url + "/v1/wolves/alpha/retire", { method: "POST", headers: { ...OP, "If-Match": tag, "Transfer-Encoding": "chunked", "Content-Type": "application/json" } }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      req.on("error", reject);
+      req.end();
+    });
+    expect(status).toBe(200);
+    for (const id of ids) expect(loadWorkState(roots).get(id as never)?.assignee).toBe("owner");
+  });
+});
+

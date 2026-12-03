@@ -426,7 +426,7 @@ export class HttpConsoleClient implements ConsoleClient {
   }
 
   /**
-   * The pack's hub events (`work.changed`, `kb.changed`, `wolf.presence`; `resync` = refetch). Needs `HttpClientOptions.hub`.
+   * The pack's hub events (`work.changed`, `kb.changed`; `resync` = refetch). Needs `HttpClientOptions.hub`.
    * Reconnects on a dropped stream, resuming with Last-Event-ID (the opaque `<boot>:<seq>` of the last frame, resync included);
    * a cursor the hub cannot replay is answered with `resync`, which is yielded like any event. Never ends on its own: stop with `signal`.
    */
@@ -469,7 +469,10 @@ export class HttpConsoleClient implements ConsoleClient {
               throw new ProtocolError("invalid_request", "stream frame is not JSON", false);
             }
             const parsed = parseHubEvent(json);
-            if (parsed.kind === "unknown") continue;
+            if (parsed.kind === "unknown") {
+              if (frame.id) cursor = frame.id; // a type this client does not know (a v1 event): skip it, but never replay it
+              continue;
+            }
             if (parsed.kind === "invalid") throw new ProtocolError("invalid_request", `invalid stream event: ${parsed.error.message}`, false);
             if (frame.id) cursor = frame.id;
             yield parsed.event;

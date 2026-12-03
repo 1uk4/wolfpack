@@ -16,8 +16,11 @@ function deps(over: { status?: () => Promise<unknown>; command?: (a: unknown) =>
     ...base,
     machines: {
       ...base.machines,
-      create: async () => ({ id: "ranger", name: "ranger" }),
       command: over.command ?? (async (a: unknown) => { calls.push(a); return { commandId: "c1" }; }),
+    },
+    pack: {
+      get: async () => ({ revision: 3, etag: '"e1"', pack: { machines: { acme: { roles: ["hub"], channel: "stable" } } } }),
+      patch: async (a: unknown, extra: unknown) => { calls.push({ patch: a, extra }); return { revision: 4, etag: '"e2"', pack: {} }; },
     },
     identity: { ...base.identity, mintPairingCode: over.mint ?? (async () => ({ code: "ABCD-1234", expiresAt: "2026-12-02T10:00:00Z" })) },
   } as unknown as V1Api;
@@ -49,14 +52,27 @@ describe("machine add", () => {
     await machineAdd(d, io, "ranger");
     const text = out.join("");
     expect(text).toContain("ABCD-1234");
-    expect(text).toContain("one-liner arrives with F5");
+    expect(text).toContain("one-liner arrives with F12");
     expect(text).not.toContain("SECRET-TOKEN");
   });
-  it("when the pairing code fails after the machine was created, the error says it exists unpaired and how to retry", async () => {
+  it("writes the machine into the pack with If-Match, defaults worker and stable, and honours --roles and --channel", async () => {
+    const { d } = deps();
+    await machineAdd(d, io, "ranger");
+    expect(calls.at(-1)).toEqual({ patch: { body: { patch: { machines: { ranger: { roles: ["worker"], channel: "stable" } } } } }, extra: { ifMatch: '"e1"' } });
+    await machineAdd(d, io, "howler", { roles: ["worker", "console"], channel: "main" });
+    expect(calls.at(-1)).toMatchObject({ patch: { body: { patch: { machines: { howler: { roles: ["worker", "console"], channel: "main" } } } } } });
+  });
+  it("refuses a machine that is already in the pack, and writes nothing", async () => {
+    const { d } = deps();
+    const before = calls.length;
+    expect(await toExit(await machineAdd(d, io, "acme").catch((e: unknown) => e))).toMatchObject({ code: "conflict" });
+    expect(calls.length).toBe(before);
+  });
+  it("when the pairing code fails after the machine was added, the error says it is unpaired and how to retry or remove it", async () => {
     const { d } = deps({ mint: async () => { throw new V1ClientError("unavailable", "hub down"); } });
     const err = await machineAdd(d, io, "ranger").catch((e: unknown) => toExit(e));
     expect(err).toMatchObject({ code: "unavailable" });
-    expect((err as { message: string }).message).toMatch(/machine ranger was created but is not paired.*machine rm ranger/s);
+    expect((err as { message: string }).message).toMatch(/machine ranger was added to the pack but is not paired.*pack edit machines\.ranger=null.*unknown machine.*move or retire those wolves first/s);
     expect((err as { message: string }).message).toContain("hub down");
   });
 });

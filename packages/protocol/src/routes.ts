@@ -63,14 +63,16 @@ import { HubSettingsSchema } from "./hub-settings.js";
 import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "./kb-manage.js";
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "./kb-settings.js";
 import { CommandRequestSchema, CommandResponseSchema } from "./command.js";
-import { InventoryEntrySchema, InventoryReportBodySchema, MachineKeyAckBodySchema } from "./inventory.js";
+import { MachineKeyAckBodySchema } from "./inventory.js";
+import { ConsolePresenceBodySchema, PresenceResponseSchema } from "./presence.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "./wolf-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "./prefs.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "./prompts.js";
-import { DeviceListSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "./pairing.js";
+import { DeviceListSchema, GateTokenResponseSchema, IssueTokenRequestSchema, IssueTokenResponseSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "./pairing.js";
 import { KbCommitListResponseSchema, KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "./kb-commits.js";
 import { RebuildApplyRequestSchema, RebuildApplyResponseSchema, RebuildListResponseSchema, RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, RebuildRestoreRequestSchema, RebuildRestoreResponseSchema } from "./kb-rebuild.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "./work-approvals.js";
+import { UsagePageSchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./v1/usage.js";
 import { CreateWorkRequestSchema, CreateWorkResponseSchema, DeleteWorkResponseSchema, PatchWorkRequestSchema, WorkItemResponseSchema } from "./work-writes.js";
 
 export { ATTACHMENT_NAME_HEADER } from "./attachments.js";
@@ -129,7 +131,7 @@ export const KbMatchResponseSchema = z.object({
   results: z.array(z.object({ title: z.string(), label: z.enum(["new", "update", "duplicate"]), matches: z.array(KbMatchSchema) })),
 });
 
-export const ListWolvesResponseSchema = z.object({ wolves: z.array(WolfSummarySchema) });
+export const ListWolvesResponseSchema = z.object({ wolves: z.array(WolfSummarySchema), items: z.array(z.unknown()).optional(), next: z.string().nullable().optional() });
 export const ListThreadsResponseSchema = z.object({ threads: z.array(ThreadSummarySchema) });
 export const ListChildrenResponseSchema = z.object({ threads: z.array(ThreadSummarySchema) });
 export const LedgerResponseSchema = z.object({ entries: z.array(LedgerEntrySchema) });
@@ -626,19 +628,45 @@ export const ROUTES = {
   hubKbCommitList: { scope: "hub", method: "GET", path: "/v1/kb/commits", response: { kind: "json", schema: KbCommitListResponseSchema }, status: [200], error: err },
   hubKbChanges: { scope: "hub", method: "GET", path: "/v1/kb/domains/:domain/changes", response: { kind: "json", schema: KbChangesResponseSchema }, status: [200], error: err },
   /**
-   * The hub's settings (read-only): `prompts` (every engine prompt hubd's KB sweep uses, `{id, group, label, text}`, raw text), `config`
-   * (hubd's effective config; credentials come back as `{set: true}`, never the value) and `version`. Console/browser tokens only (a worker token gets 403).
+   * The pack (work-wolfpack-x05JWsM, F5-4; decisions/0015-pack-etag-and-cwd.md). GET answers `{revision, pack}` with `ETag: <epoch>.<revision>` (If-None-Match gives 304).
+   * PUT replaces the pack (`{pack}`), PATCH applies an RFC 7396 merge patch (`{patch}`; `revision` is not patchable). Both need `If-Match` (428
+   * `precondition_required` without it, 409 `conflict` with `details.etag` when stale) and bump the revision exactly once. The body is validated
+   * as a whole (strict schema, no secret-looking keys) before anything is written. Console tokens write; worker and browser tokens get 403.
    */
-  /** The pack inventory (work-wolfpack-ZproKxi): every reporting service with its version, channel and age. Console/browser tokens only. */
-  hubInventory: { scope: "hub", method: "GET", path: "/v1/inventory", response: { kind: "json", schema: z.object({ entries: z.array(InventoryEntrySchema.extend({ ageS: z.number() })), hubMachine: z.string() }) }, status: [200], error: err },
-  /** A console's heartbeat `{entry}` (kind console only, body <= 4 KB). The row is bound to the token that wrote it (403 for another token). */
-  hubInventoryReport: { scope: "hub", method: "POST", path: "/v1/inventory/report", body: InventoryReportBodySchema, response: { kind: "json", schema: z.object({ ok: z.literal(true) }) }, status: [200], error: err },
+  hubGetPack: { scope: "hub", method: "GET", path: "/v1/pack", response: { kind: "json", schema: z.object({ revision: z.number(), pack: z.record(z.string(), z.unknown()) }) }, status: [200, 304], error: err },
+  hubPutPack: { scope: "hub", method: "PUT", path: "/v1/pack", body: z.object({ pack: z.record(z.string(), z.unknown()) }), response: { kind: "json", schema: z.object({ revision: z.number(), pack: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
+  hubPatchPack: { scope: "hub", method: "PATCH", path: "/v1/pack", body: z.object({ patch: z.record(z.string(), z.unknown()) }), response: { kind: "json", schema: z.object({ revision: z.number(), pack: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
+  /**
+   * Machines and wolves of the pack (F5-4). Every write here is a pack write: one revision, `ETag` on the reply, `If-Match` required, POST /v1/wolves included (428/409 as for
+   * /v1/pack), console token only. `hubListMachines`: the declared machines plus `link` (online|offline|unknown). `hubPatchMachine`: roles, channel, address,
+   * notes (null deletes a key). `hubGetWolf` / `hubCreateWolf` / `hubPatchWolf` (merge patch; `status` goes through retire; a `cwd` or
+   * `workspace` field is 400, it belongs in the machine's local.yaml) / `hubDeleteWolf` (409 unless retired and holding nothing) / `hubRetireWolf` (hands
+   * the wolf's open items to `reassignTo`, default the reserved assignee `owner`, and sets retired in ONE revision; a failure leaves the wolf active; retiring a
+   * retired wolf changes nothing). `GET /v1/wolves` (`listWolves`) is the one hub wolf list and `/v1/registry/wolves` reads the same pack state.
+   */
+  hubListMachines: { scope: "hub", method: "GET", path: "/v1/machines", response: { kind: "json", schema: z.object({ revision: z.number(), machines: z.array(z.record(z.string(), z.unknown())) }) }, status: [200], error: err },
+  hubPatchMachine: { scope: "hub", method: "PATCH", path: "/v1/machines/:id", body: z.record(z.string(), z.unknown()), response: { kind: "json", schema: z.object({ revision: z.number(), machine: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
+  hubGetWolf: { scope: "hub", method: "GET", path: "/v1/wolves/:name", response: { kind: "json", schema: z.object({ revision: z.number(), wolf: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
+  hubCreateWolf: { scope: "hub", method: "POST", path: "/v1/wolves", body: z.record(z.string(), z.unknown()), response: { kind: "json", schema: z.object({ revision: z.number(), wolf: z.record(z.string(), z.unknown()) }) }, status: [201], error: err },
+  hubPatchWolf: { scope: "hub", method: "PATCH", path: "/v1/wolves/:name", body: z.record(z.string(), z.unknown()), response: { kind: "json", schema: z.object({ revision: z.number(), wolf: z.record(z.string(), z.unknown()) }) }, status: [200], error: err },
+  hubDeleteWolf: { scope: "hub", method: "DELETE", path: "/v1/wolves/:name", response: { kind: "json", schema: z.object({ revision: z.number(), deleted: z.string() }) }, status: [200], error: err },
+  hubRetireWolf: { scope: "hub", method: "POST", path: "/v1/wolves/:name/retire", body: z.object({ reassignTo: z.string().optional() }), response: { kind: "json", schema: z.object({ revision: z.number(), wolf: z.record(z.string(), z.unknown()), reassigned: z.array(z.string()), released: z.array(z.string()) }) }, status: [200], error: err },
+  /** Presence (work-wolfpack-DIN2Jsr): machines (link, last report, versions, services), wolves (state, threads with focus), consoles and hubd, from the one TTL store. Console/browser tokens only. Replaces GET /v1/inventory. */
+  hubPresence: { scope: "hub", method: "GET", path: "/v1/presence", response: { kind: "json", schema: PresenceResponseSchema }, status: [200], error: err },
+  /** A console's heartbeat `{machine, version?, channel?, uptimeS?, lagMs?}` (body <= 4 KB). The row is bound to the token that wrote it (403 for another token, 409 busy when the store is full). Replaces POST /v1/inventory/report. */
+  hubPutConsolePresence: { scope: "hub", method: "PUT", path: "/v1/presence/consoles/:id", body: ConsolePresenceBodySchema, response: { kind: "json", schema: z.object({ ok: z.literal(true) }) }, status: [200], error: err },
   /** Command channel (work-wolfpack-8jLJ4on): run one command on a connected machine and wait for its result. Console/browser tokens only. 200 = the machine answered (ok true/false), 409 = not sent (not_sent_offline / not_sent_unsupported), 504 = timeout (outcome unknown; never retry automatically). Nothing is stored; the body (key bytes) is never logged. */
   hubMachineCommand: { scope: "hub", method: "POST", path: "/v1/machines/:id/commands", body: CommandRequestSchema, response: { kind: "json", schema: CommandResponseSchema }, status: [200, 409, 504], error: err },
   /** Machine public keys (work-wolfpack-6EmU8pu): per host the hello pubkey, its fingerprint and the key-change flag. Console/browser tokens only. */
   hubMachineKeys: { scope: "hub", method: "GET", path: "/v1/machines/keys", response: { kind: "json", schema: z.object({ keys: z.record(z.string(), z.object({ pubkey: z.string(), fingerprint: z.string(), changed: z.boolean() })) }) }, status: [200], error: err },
   /** Accept a machine's changed key (clears the key-change flag). The body names the fingerprint being accepted: 409 when it is not the current one, 404 when the host never sent a key. */
   hubMachineKeyAck: { scope: "hub", method: "POST", path: "/v1/machines/:id/key/ack", body: MachineKeyAckBodySchema, response: { kind: "json", schema: z.object({ ok: z.literal(true) }) }, status: [200, 404, 409], error: err },
+  hubGetMachine: { scope: "hub", method: "GET", path: "/v1/machines/:id", response: { kind: "json", schema: z.object({ revision: z.number(), etag: z.string(), machine: z.record(z.string(), z.unknown()) }) }, status: [200], error: err }, // declared AFTER /v1/machines/keys so the static route wins
+
+  /**
+   * The hub's settings (read-only): `prompts` (every engine prompt hubd's KB sweep uses, `{id, group, label, text}`, raw text), `config`
+   * (hubd's effective config; credentials come back as `{set: true}`, never the value) and `version`. Console/browser tokens only (a worker token gets 403).
+   */
   hubSettings: { scope: "hub", method: "GET", path: "/v1/settings", response: { kind: "json", schema: HubSettingsSchema }, status: [200], error: err },
   /** KB settings with live values and their defaults (design 09 §6). Console/browser tokens. */
   hubKbSettings: { scope: "hub", method: "GET", path: "/v1/kb/settings", response: { kind: "json", schema: KbSettingsViewSchema }, status: [200], error: err },
@@ -692,11 +720,14 @@ export const ROUTES = {
    */
   hubGetPref: { scope: "hub", method: "GET", path: "/v1/prefs/:key", response: { kind: "json", schema: PrefResponseSchema }, status: [200], error: err },
   hubPutPref: { scope: "hub", method: "PUT", path: "/v1/prefs/:key", body: PrefBodySchema, response: { kind: "json", schema: PrefResponseSchema }, status: [200], error: err },
+  /** `hubIssueToken`: owner only; a token for a scope (a wolf must be active on that machine and the machine in the pack, else 400). `hubGateToken`: owner only; a 5-minute device token carrying the gate marker. */
+  hubIssueToken: { scope: "hub", method: "POST", path: "/v1/tokens", body: IssueTokenRequestSchema, response: { kind: "json", schema: IssueTokenResponseSchema }, status: [200], error: err },
+  hubGateToken: { scope: "hub", method: "POST", path: "/v1/tokens/:id/gate", response: { kind: "json", schema: GateTokenResponseSchema }, status: [200], error: err },
   hubMintPairingCode: { scope: "hub", method: "POST", path: "/v1/tokens/pairing-codes", body: MintPairingCodeRequestSchema, response: { kind: "json", schema: MintPairingCodeResponseSchema }, status: [200], error: err },
   hubPairPage: { scope: "hub", public: true, method: "GET", path: "/pair", response: { kind: "bytes" }, status: [200], error: err },
   /**
    * SSE (hubd): pack events, `id: <boot>:<seq>` + `data: <HubEvent json>`. `work.changed {itemId, event}` for every hub ledger
-   * write (event = ledger event type), `kb.changed {entryIds}`, `wolf.presence`. Live from connect; `Last-Event-ID` / `?from=`
+   * write (event = ledger event type), `kb.changed {entryIds}`; typed v1 envelope frames (`pack.revision`, `machine.online`, `machine.offline`, `wolf.state-changed`, `presence.changed`) carry `{id,type,at,actor,data}`. Live from connect; `Last-Event-ID` / `?from=`
    * replays from a bounded buffer, or answers `resync` when the cursor is older than the buffer (or from another hub boot).
    * Keepalive comments; never ends with `[DONE]`.
    */
@@ -709,6 +740,12 @@ export const ROUTES = {
   hubActivityIngest: { scope: "hub", method: "POST", path: "/v1/activity", body: ActivityBatchSchema, response: { kind: "json", schema: ActivityIngestResponseSchema }, status: [202], error: err },
   /** Current presence of the caller's pack (wolves, threads, subagents, owner), expired entries removed. */
   hubActivityPresence: { scope: "hub", method: "GET", path: "/v1/activity/presence", response: { kind: "json", schema: PresenceSnapshotSchema }, status: [200], error: err },
+  /** Daily usage summaries (10-usage §7), oldest day first (sorted by day, machine, wolf, workspace, step, item, model). Query: since, until, wolf, machine, workspace, item, step, cursor, limit. Owner and device tokens (403 for a worker token). */
+  hubUsage: { scope: "hub", method: "GET", path: "/v1/usage", response: { kind: "json", schema: UsagePageSchema }, status: [200], error: err },
+  /** Grouped usage totals, `by` = wolf | machine | workspace | step | item | model | day, same filters. Owner and device tokens. */
+  hubUsageStats: { scope: "hub", method: "GET", path: "/v1/usage/stats", response: { kind: "json", schema: UsageStatsSchema }, status: [200], error: err },
+  /** Post one machine day summary; replaces that (machine, day). Owner and device tokens, or a worker token whose host id equals body.machine. Emits `usage.summary`. */
+  hubUsagePost: { scope: "hub", method: "POST", path: "/v1/usage", body: UsageSummaryBodySchema, response: { kind: "json", schema: UsageSummaryAckSchema }, status: [200], error: err },
   /** In-memory activity counters per wolf (accepted, rejected by reason, rate-limited, derived-published, queue-dropped). Owner and device tokens only (403 for a worker token). */
   hubActivityStats: { scope: "hub", method: "GET", path: "/v1/activity/stats", response: { kind: "json", schema: ActivityStatsSchema }, status: [200], error: err },
   /**

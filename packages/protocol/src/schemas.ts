@@ -69,6 +69,8 @@ export const ErrorCodeSchema = z.enum([
   "too_large",
   /** Too soon to repeat this (e.g. a restart within a minute of the last start). `details.retryAfterSeconds` (a number) says when; the error is retryable. */
   "rate_limited",
+  /** A pack write (PUT/PATCH /v1/pack, machine and wolf writes) arrived without If-Match: read first, then send the ETag back. */
+  "precondition_required",
   /** knowledge.enabled is off on the hub: contributions and graduation are refused; reads keep working. */
   "knowledge_disabled",
 ]);
@@ -114,6 +116,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   request_forbidden: 403,
   too_large: 413,
   rate_limited: 429,
+  precondition_required: 428,
   knowledge_disabled: 409,
 };
 
@@ -979,7 +982,7 @@ export function parseWolfEvent(input: unknown): ParsedWolfEvent {
 /**
  * Hub-scoped pack events (`GET /v1/events`). `id` is minted by the hub (monotonic, positive) and is the SSE id (prefixed with the
  * hub's boot id on the wire: `<boot>:<id>`). `work.changed` fires per hub ledger event; `kb.changed` per KB commit (entry ids);
- * `wolf.presence` when a wolf registers/leaves (defined here; nothing emits it yet). `resync`: the cursor is too old, refetch.
+ * `resync`: the cursor is too old, refetch.
  */
 const hubBase = z.object({ id: EventIdSchema, at: IsoSchema });
 /** `domain`: the item's domain when the hub could fold it (absent for a deleted item). */
@@ -1158,14 +1161,15 @@ export const KbActivityResponseSchema = z.object({
     .optional(),
 });
 export type KbActivityResponse = z.infer<typeof KbActivityResponseSchema>;
-export const HubWolfPresenceEventSchema = hubBase.extend({ type: z.literal("wolf.presence"), wolf: z.string(), state: z.enum(["online", "offline"]), host: z.string().optional() });
+/** A daily usage summary was accepted by POST /v1/usage (v1 `usage.summary`). Counts only. */
+export const HubUsageSummaryEventSchema = hubBase.extend({ type: z.literal("usage.summary"), day: z.string(), machine: z.string(), wolf: z.string().optional(), rows: z.number().int().nonnegative() });
 /**
  * The cursor cannot be replayed (too old, another hub boot, ahead of the hub) or the hub missed a ledger append: refetch.
  * Not a sequenced event: its `id` is the hub's CURRENT sequence (0 on a hub that has emitted nothing), so a client that stores
  * it as Last-Event-ID resumes with exactly the events after it.
  */
 export const HubResyncEventSchema = hubBase.extend({ type: z.literal("resync"), id: z.number().int().nonnegative() });
-export const HubEventSchema = z.discriminatedUnion("type", [HubWorkChangedEventSchema, HubWorkRequestChangedEventSchema, HubWorkGraduatedEventSchema, HubKbChangedEventSchema, HubSweepStartedEventSchema, HubSweepItemEventSchema, HubSweepProgressEventSchema, HubSweepFinishedEventSchema, HubWolfPresenceEventSchema, HubResyncEventSchema]);
+export const HubEventSchema = z.discriminatedUnion("type", [HubWorkChangedEventSchema, HubWorkRequestChangedEventSchema, HubWorkGraduatedEventSchema, HubKbChangedEventSchema, HubSweepStartedEventSchema, HubSweepItemEventSchema, HubSweepProgressEventSchema, HubSweepFinishedEventSchema, HubUsageSummaryEventSchema, HubResyncEventSchema]);
 export type HubEvent = z.infer<typeof HubEventSchema>;
 const HUB_EVENT_TYPES: ReadonlySet<string> = new Set(HubEventSchema.options.map((o) => o.shape.type.value));
 export type ParsedHubEvent = { kind: "event"; event: HubEvent } | { kind: "unknown" } | { kind: "invalid"; error: z.ZodError };

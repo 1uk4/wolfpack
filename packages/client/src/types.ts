@@ -189,7 +189,7 @@ export interface ConsoleClient {
    */
   watchActivity?(wolf: string, opts?: { from?: string; signal?: AbortSignal; idleMs?: number }): AsyncIterable<WolfEvent>;
   /**
-   * The pack's hub events (work.changed, kb.changed, wolf.presence; `resync` = refetch), resuming across reconnects with
+   * The pack's hub events (work.changed, kb.changed; `resync` = refetch), resuming across reconnects with
    * Last-Event-ID. Needs a hub. Never ends on its own: stop with `signal`. Optional like watchActivity.
    */
   watchHubEvents?(opts?: { from?: string; signal?: AbortSignal; idleMs?: number }): AsyncIterable<HubEvent>;

@@ -2,7 +2,7 @@
  * THE HUB EVENTS BRIDGE (one per SSE connection): follows the hub's pack event stream with THAT connection's device token and hands the
  * frames the KB activity page needs (the curator's sweep_*, kb.changed, resync) to `forward`, which writes them straight to that one
  * connection (events-stream.ts). Nothing goes through the process-wide bus: a frame fetched with one device's token must never reach
- * another connection (different domain scope), and N tabs must not multiply frames. work.changed / wolf.presence are not forwarded.
+ * another connection (different domain scope), and N tabs must not multiply frames. work.changed and the v1 pack, machine, presence and wolf events are not forwarded.
  *
  * Lifecycle (same law as the activity bridge): a hub 401 (`hubAuth`) ends it for good (onAuthLost); `unauthorized`, `version_mismatch`,
  * `invalid_request` and `not_found` are terminal too (retrying cannot fix them); anything else restarts with backoff, and every restart

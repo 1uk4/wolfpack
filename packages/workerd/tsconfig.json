@@ -8,6 +8,7 @@
     { "path": "../protocol" },
     { "path": "../engine" },
     { "path": "../kb" },
+    { "path": "../usage" },
     { "path": "../client" },
     { "path": "../harness" },
     { "path": "../hubd" }

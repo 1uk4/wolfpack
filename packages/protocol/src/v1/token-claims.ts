@@ -50,6 +50,8 @@ export const TokenClaimsSchema = z
     /** Issued at and expiry, seconds since the epoch. */
     iat: z.number().int().nonnegative(),
     exp: z.number().int().nonnegative(),
+    /** Gate marker: a short-lived device token an owner upgraded for gate actions only (F10 reads it; F5-6 issues it). */
+    gate: z.literal(true).optional(),
   })
   .strict()
   .superRefine((c, ctx) => {

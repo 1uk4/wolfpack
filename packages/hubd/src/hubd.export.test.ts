@@ -113,7 +113,7 @@ describe("hubd export / import", () => {
     expect(manifest.lastEventSequence).toBe(readFileSync(join(s.dir, "ledger", "work-events.jsonl"), "utf8").trim().split("\n").length);
     expect(manifest.kbLedgerLines).toBe(1);
     expect(readTar(readFileSync(out))[0]!.path).toBe("manifest.json");
-    expect(manifest.files.map((f) => f.path)).toEqual(expect.arrayContaining(["registry/registry.json", "ledger/events.jsonl", "kb/base/domains.yaml", "kb/ops/contributions/alpha/_bad/bad-1.md", "kb/ops/contributions/alpha/_processed/old-1.md"]));
+    expect(manifest.files.map((f) => f.path)).toEqual(expect.arrayContaining(["pack/pack.yaml", "pack/wolf-cwd.json", "ledger/events.jsonl", "kb/base/domains.yaml", "kb/ops/contributions/alpha/_bad/bad-1.md", "kb/ops/contributions/alpha/_processed/old-1.md"]));
     expect(skipped).toEqual(expect.arrayContaining(["run"]));
     expect(manifest.files.some((f) => f.path.startsWith("run/") || f.path.startsWith("tmp/"))).toBe(false);
     // deterministic bytes apart from createdAt
@@ -179,10 +179,10 @@ describe("hubd export / import", () => {
       expect(() => importHub({ dataDir: target, in: file }), name).toThrow(re);
       expect(readdirSync(parent), name).toEqual([]); // no target, no temp dir
     };
-    bad("tamper", (e) => e.map((x) => (x.path === "registry/registry.json" ? { ...x, data: Buffer.from(x.data.toString() + " ") } : x)), /size mismatch|hash mismatch/);
+    bad("tamper", (e) => e.map((x) => (x.path === "pack/pack.yaml" ? { ...x, data: Buffer.from(x.data.toString() + " ") } : x)), /size mismatch|hash mismatch/);
     bad("tamper-same-size", (e) => e.map((x) => (x.path === "ledger/events.jsonl" ? { ...x, data: Buffer.from(x.data.toString().replace("{", "[")) } : x)), /hash mismatch/);
     bad("unlisted", (e) => [...e, { path: "kb/base/extra.md", type: "file", data: Buffer.from("x") }], /not in the manifest/);
-    bad("missing", (e) => e.filter((x) => x.path !== "registry/registry.json"), /missing from the archive/);
+    bad("missing", (e) => e.filter((x) => x.path !== "pack/pack.yaml"), /missing from the archive/);
     bad("traversal", (e) => withManifest(e, (m) => m.files.push({ path: "kb/base/../../evil", size: 1, sha256: "0" })).concat([{ path: "kb/base/../../evil", type: "file", data: Buffer.from("x") }]), /unsafe path/);
     bad("absolute", (e) => [...e, { path: "/etc/evil", type: "file", data: Buffer.from("x") }], /unsafe path/);
     bad("outside-roots", (e) => withManifest(e, (m) => m.files.push({ path: "run/work-server.lock", size: 0, sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" })), /disallowed/);
@@ -334,9 +334,9 @@ describe("hubd export / import hardening", () => {
       expect(() => importHub({ dataDir: join(parent, "t"), in: file }), name).toThrow(re);
       expect(readdirSync(parent), name).toEqual([]);
     };
-    bad("dup-file", (e) => [...e, e.find((x) => x.path === "registry/registry.json")!], /duplicate archive entry/);
+    bad("dup-file", (e) => [...e, e.find((x) => x.path === "pack/pack.yaml")!], /duplicate archive entry/);
     bad("dup-dir", (e) => [...e, e.find((x) => x.type === "dir")!], /duplicate archive entry/);
-    bad("file-as-dir", (e) => e.map((x) => (x.path === "registry/registry.json" ? { ...x, type: "dir" as const, data: Buffer.alloc(0) } : x)), /not in the manifest/);
+    bad("file-as-dir", (e) => e.map((x) => (x.path === "pack/pack.yaml" ? { ...x, type: "dir" as const, data: Buffer.alloc(0) } : x)), /not in the manifest/);
     bad("dir-as-file", (e) => e.map((x) => (x.path === "kb/base" ? { ...x, type: "file" as const, data: Buffer.from("x") } : x)), /not in the manifest/);
   });
 

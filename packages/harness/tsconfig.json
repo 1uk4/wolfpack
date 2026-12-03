@@ -33,6 +33,9 @@
       "path": "../engine"
     },
     {
+      "path": "../usage"
+    },
+    {
       "path": "../kb"
     }
   ]

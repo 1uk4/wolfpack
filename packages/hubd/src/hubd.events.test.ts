@@ -72,6 +72,7 @@ async function cursorNow(h: HubServer): Promise<{ boot: string; seq: number }> {
   const [boot, seq] = f.id!.split(":");
   return { boot, seq: Number(seq) };
 }
+const SYS = { kind: "system", id: "hub" } as const;
 const settle = (ms = 100) => new Promise((r) => setTimeout(r, ms));
 
 describe("hubd /v1/events", () => {
@@ -280,11 +281,11 @@ describe("event bus filters", () => {
 
   it("types filters by exact type and by group wildcard", () => {
     const bus = createEventBus();
-    const exact = attach(bus, { types: ["presence.changed"] });
+    const exact = attach(bus, { types: ["machine.online"] });
     const group = attach(bus, { types: ["kb.*"] });
     bus.emitKbChanged(["a"], "d1");
-    bus.emitWolfPresence("w", "online");
-    expect(framesOf(exact).map(([, d]) => d.type)).toEqual(["wolf.presence"]);
+    bus.emitV1("machine.online", { machineId: "w" }, SYS);
+    expect(framesOf(exact).map(([, d]) => d.type)).toEqual(["machine.online"]);
     expect(framesOf(group).map(([, d]) => d.type)).toEqual(["kb.changed"]);
   });
 
@@ -293,23 +294,23 @@ describe("event bus filters", () => {
     const s = attach(bus, { workspace: "d1" });
     bus.emitKbChanged(["other"], "d2");
     bus.emitKbChanged(["mine"], "d1");
-    bus.emitWolfPresence("w", "online"); // pack-wide
+    bus.emitV1("machine.online", { machineId: "w" }, SYS); // pack-wide
     bus.emit({ ...sweep }); // pack-wide
     bus.emit({ type: "work.changed", itemId: "work-a-1", event: "work.updated" }); // a work event without a domain is not pack-wide
     bus.emitKbChanged(["nodomain"]); // neither is a kb event without one
-    expect(framesOf(s).map(([, d]) => d.entryIds ?? d.type)).toEqual([["mine"], "wolf.presence", "sweep_finished"]);
+    expect(framesOf(s).map(([, d]) => d.entryIds ?? d.type)).toEqual([["mine"], "machine.online", "sweep_finished"]);
   });
 
   it("replay by Last-Event-ID honours the filter and sends no resync, also from a seq the client never saw", () => {
     const bus = createEventBus();
-    bus.emitWolfPresence("w", "online"); // 1
+    bus.emitV1("machine.online", { machineId: "w" }, SYS); // 1
     bus.emitKbChanged(["a"], "d"); // 2
-    bus.emitWolfPresence("w", "offline"); // 3
+    bus.emitV1("machine.offline", { machineId: "w", lastSeenAt: null }, SYS); // 3
     bus.emitKbChanged(["b"], "d"); // 4
     const s = attach(bus, { types: ["kb.*"] }, `${bus.boot}:0`);
     expect(framesOf(s).map(([id, d]) => [id, d.type])).toEqual([[`${bus.boot}:2`, "kb.changed"], [`${bus.boot}:4`, "kb.changed"]]);
     const t = attach(bus, { types: ["kb.*"] }, `${bus.boot}:3`); // 3 was filtered out for this client
-    bus.emitWolfPresence("w", "online"); // 5, filtered
+    bus.emitV1("machine.online", { machineId: "w" }, SYS); // 5, filtered
     bus.emitKbChanged(["c"], "d"); // 6
     expect(framesOf(t).map(([id]) => id)).toEqual([`${bus.boot}:4`, `${bus.boot}:6`]);
   });
@@ -351,14 +352,14 @@ describe("event bus filters", () => {
     bus.emitKbChanged(["x"], "d2");
     bus.emitKbChanged(["y"], "d1");
     bus.emit({ type: "work.changed", itemId: "i", event: "work.updated" });
-    bus.emitWolfPresence("w", "online");
-    expect(framesOf(w).map(([, d]) => d.entryIds ?? d.type)).toEqual([["y"], "wolf.presence"]);
+    bus.emitV1("machine.online", { machineId: "w" }, SYS);
+    expect(framesOf(w).map(([, d]) => d.entryIds ?? d.type)).toEqual([["y"], "machine.online"]);
   });
 
   it("a filtered slow client is only destroyed by frames it would receive", () => {
     const bus = createEventBus();
     const slow = attach(bus, { types: ["kb.*"] }, undefined, { kind: "device" }, { writableLength: 2_000_000 });
-    bus.emitWolfPresence("w", "online"); // skipped: never reaches the back-pressure check
+    bus.emitV1("machine.online", { machineId: "w" }, SYS); // skipped: never reaches the back-pressure check
     expect(slow.destroyed).toBe(false);
     bus.emitKbChanged(["a"], "d");
     expect(slow.destroyed).toBe(true);
@@ -377,7 +378,7 @@ describe("event bus filters", () => {
     vi.useFakeTimers();
     const bus = createEventBus({ bufferSize: 2 });
     const res = attach(bus, { types: ["kb.*"] });
-    for (let i = 0; i < 5; i++) bus.emitWolfPresence("w", "online"); // all skipped; the buffer now holds only 4 and 5
+    for (let i = 0; i < 5; i++) bus.emitV1("machine.online", { machineId: "w" }, SYS); // all skipped; the buffer now holds only 4 and 5
     expect(res.written.join("")).not.toContain("id:");
     vi.advanceTimersByTime(20_000);
     const last = [...res.written.join("").matchAll(/^id: (.*)$/gm)].map((m) => m[1]).pop();

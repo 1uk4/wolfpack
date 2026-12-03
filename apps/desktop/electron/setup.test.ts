@@ -9,12 +9,19 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PackFileSchema } from "@wolfpack/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parse, stringify } from "yaml";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { createSupervisor } = createRequire(import.meta.url)("./supervisor.cjs");
 const { resolveWolvesDir, checkKey, needsSetup, resolveFinishKey, runSetup } = createRequire(import.meta.url)("./setup.cjs");
 const runtimeDir = join(here, "..", "runtime");
+
+/** hubd's pack.yaml (its single source for domains = workspaces and wolf subscriptions = reads), validated by the protocol schema. The hub API needs a token the tests do not hold. */
+const packPath = (stateDir: string) => join(stateDir, "hub", "pack", "pack.yaml");
+const readPackFile = (stateDir: string) => PackFileSchema.parse(parse(readFileSync(packPath(stateDir), "utf8")));
+const domainNames = (stateDir: string) => Object.keys(readPackFile(stateDir).workspaces ?? {});
 
 let fake: Server;
 let fakeUrl: string;
@@ -134,9 +141,8 @@ describe("first-run setup", () => {
       expect(needsSetup(stateDir)).toBe(false);
       expect(JSON.parse(readFileSync(join(stateDir, "setup.json"), "utf8"))).toEqual({ complete: true, wolf: "retry", wolfName: "Retry", domains: [{ name: "personal", description: "" }, { name: "recipes", description: "Dinners" }], wolvesDir });
       // See below: the hub API needs a token the test does not have before pairing.
-      const reg = JSON.parse(readFileSync(join(stateDir, "hub", "registry", "registry.json"), "utf8"));
       // The wolf-named default domain ("retry") is created on the hub after the start, for its work items.
-      expect(reg.domains.map((d: { name: string }) => d.name)).toEqual(["personal", "recipes", "retry"]);
+      expect(domainNames(stateDir)).toEqual(["personal", "recipes", "retry"]);
       // The app is its own hub's owner: the hub token (creates that domain) and the console token (key acks, approvals) are owner devices.
       const listed = spawnSync(nodeBin, [join(runtimeDir, "hubd.mjs"), "tokens", "list", "--data-dir", join(stateDir, "hub")], { encoding: "utf8", timeout: 30_000, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).stdout; // without ELECTRON_RUN_AS_NODE the Electron binary opens the app instead of running hubd, and never exits
       const ownerLabels = listed.split("\n").filter((l) => /isOwner=true/.test(l)).map((l) => l.split(/\s+/)[2]);
@@ -154,22 +160,22 @@ describe("first-run setup", () => {
     const hubd = (...args: string[]) => spawnSync(nodeBin, [join(runtimeDir, "hubd.mjs"), ...args, "--data-dir", hubDir], { encoding: "utf8", timeout: 30_000, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).stdout;
     const first = await runSetup({ apiKey: "sk-ok", wolfName: "Upgrade", domains: [] }, opts);
     await first.stop();
-    // What 0.4.0 left behind: tokens that are not owners (hubd answers 403 to a domain create), and a registry without the wolf-named domain.
+    // What 0.4.0 left behind: tokens that are not owners (hubd answers 403 to a domain create), and no wolf-named domain. Hubd keeps that in pack.yaml now (it imports a 0.4.0 registry.json once), so the fixture removes it there.
     for (const l of hubd("tokens", "list").split("\n").filter((x) => /isOwner=true/.test(x))) hubd("tokens", "owner", l.split(/\s+/)[0], "--unset");
     expect(hubd("tokens", "list")).not.toContain("isOwner=true");
-    const regFile = join(hubDir, "registry", "registry.json");
-    const reg = JSON.parse(readFileSync(regFile, "utf8"));
-    reg.domains = reg.domains.filter((d: { name: string }) => d.name !== "upgrade");
-    reg.wolves = reg.wolves.map((w: { domains?: string[] }) => ({ ...w, domains: (w.domains ?? []).filter((d) => d !== "upgrade") }));
-    writeFileSync(regFile, JSON.stringify(reg));
+    const pack = readPackFile(stateDir);
+    delete pack.workspaces!.upgrade;
+    const w = pack.wolves.upgrade;
+    w.reads = w.reads.filter((d) => d !== "upgrade");
+    delete w.roles!.upgrade;
+    writeFileSync(packPath(stateDir), stringify(pack));
     rmSync(join(wolvesDir, "upgrade", ".env"), { force: true });
 
     const sup = createSupervisor({ ...opts, wolfName: "upgrade", domains: [{ name: "personal", description: "" }] });
     try {
       await sup.start();
-      const after = JSON.parse(readFileSync(regFile, "utf8"));
-      expect(after.domains.map((d: { name: string }) => d.name)).toContain("upgrade");
-      expect(after.wolves.find((w: { name: string }) => w.name === "upgrade").domains).toContain("upgrade");
+      expect(domainNames(stateDir)).toContain("upgrade");
+      expect(readPackFile(stateDir).wolves.upgrade.reads).toContain("upgrade");
       expect(readFileSync(join(wolvesDir, "upgrade", ".env"), "utf8")).toMatch(/^WORK_TOKEN=.{10,}$/m);
     } finally {
       await sup.stop();
@@ -222,15 +228,14 @@ describe("first-run setup", () => {
     );
     try {
       expect(readFileSync(yamlPath, "utf8")).toContain("domains: [personal, recipes, garden]");
-      const reg = JSON.parse(readFileSync(join(stateDir, "hub", "registry", "registry.json"), "utf8"));
-      expect(reg.domains.map((d: { name: string }) => d.name)).toEqual(["personal", "recipes", "garden"]);
+      expect(domainNames(stateDir)).toEqual(["personal", "recipes", "garden"]);
       expect(JSON.parse(readFileSync(join(stateDir, "setup.json"), "utf8")).domains.map((d: { name: string }) => d.name)).toEqual(["personal", "recipes", "garden"]);
     } finally {
       await sup.stop();
     }
   }, 120_000);
 
-  it("a start that fails after hubd seeded sets the new registry aside, so a retry with another domain seeds only that domain", async () => {
+  it("a start that fails after hubd seeded sets the new pack aside, so a retry with another domain seeds only that domain", async () => {
     const stateDir = join(root, "late-state");
     const wolvesDir = join(root, "late-wolves");
     // A runtime whose workerd dies at once: hubd starts and seeds, then the start fails.
@@ -240,14 +245,13 @@ describe("first-run setup", () => {
     writeFileSync(join(badRuntime, "workerd.mjs"), "process.exit(1);\n");
     const first = { apiKey: "sk-ok", wolfName: "Late", domains: [{ name: "recipes", description: "" }] };
     await expect(runSetup(first, { stateDir, wolvesDir, runtimeDir: badRuntime, nodeBin, modelBaseUrl: fakeUrl })).rejects.toThrow();
-    expect(existsSync(join(stateDir, "hub", "registry", "registry.json"))).toBe(false);
+    expect(existsSync(packPath(stateDir))).toBe(false);
     expect(readdirSync(stateDir).some((n) => n.startsWith("failed-setup-"))).toBe(true);
 
     const sup = await runSetup({ ...first, domains: [{ name: "garden", description: "" }] }, { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl });
     try {
-      const reg = JSON.parse(readFileSync(join(stateDir, "hub", "registry", "registry.json"), "utf8"));
       // Setup made the folder on attempt 1, so the retry's domains replace recipes everywhere.
-      expect(reg.domains.map((d: { name: string }) => d.name)).toEqual(["personal", "garden", "late"]); // plus the wolf-named default domain
+      expect(domainNames(stateDir)).toEqual(["personal", "garden", "late"]); // plus the wolf-named default domain
       expect(readFileSync(join(wolvesDir, "late", "wolf.yaml"), "utf8")).toContain("domains: [personal, garden, late]");
       expect(JSON.parse(readFileSync(join(stateDir, "setup.json"), "utf8")).domains.map((d: { name: string }) => d.name)).toEqual(["personal", "garden"]);
     } finally {
@@ -293,10 +297,10 @@ describe("first-run setup", () => {
       expect(wolves.map((w: { name: string }) => w.name)).toEqual(["mayas-wolf"]);
       const yaml = readFileSync(join(wolvesDir, "mayas-wolf", "wolf.yaml"), "utf8");
       expect(yaml).toContain("domains: [personal, recipes]");
-      // Side-channel read: the hub API needs a token this test does not have (the supervisor keeps its own), so read the seeded registry file.
-      const reg = JSON.parse(readFileSync(join(stateDir, "hub", "registry", "registry.json"), "utf8"));
-      expect(reg.domains.map((d: { name: string; description?: string }) => [d.name, d.description])).toEqual([["personal", undefined], ["recipes", "Family dinners"]]);
-      expect(reg.subscriptions).toEqual([{ wolf: "mayas-wolf", domain: "personal" }, { wolf: "mayas-wolf", domain: "recipes" }]);
+      // Side-channel read: the hub API needs a token this test does not have (the supervisor keeps its own), so read the seeded pack file.
+      const pack = readPackFile(stateDir);
+      expect(Object.entries(pack.workspaces ?? {}).map(([n, d]) => [n, d.description])).toEqual([["personal", undefined], ["recipes", "Family dinners"]]);
+      expect(pack.wolves["mayas-wolf"].reads).toEqual(["personal", "recipes"]);
     } finally {
       await sup.stop();
     }

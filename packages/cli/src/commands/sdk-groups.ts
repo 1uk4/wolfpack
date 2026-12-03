@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import readline from "node:readline/promises";
-import { createMachineOps, type MachineOps, type V1Api } from "@wolfpack/client";
+import { createMachineOps, V1ClientError, type MachineOps, type V1Api } from "@wolfpack/client";
 import { STARTER_PACK_MODELS } from "@wolfpack/engine";
 import { parse as yamlParse } from "yaml";
 import { CliError } from "../cli/errors.js";
@@ -47,16 +47,28 @@ export function realSdkDeps(ctx: Ctx): SdkDeps {
 const show = <T>(d: SdkDeps, io: Io, r: Rendered<T>) => emit(io, d.write, r);
 const names = (items: { id: string; name?: string }[]) => items.map((i) => i.name ?? i.id);
 
-/** `--set a.b=c` pairs → dotted keys with JSON-typed values (a value that is not JSON stays a string). */
+const UNSAFE_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
+
+/**
+ * `--set a.b=c` pairs → dotted keys with JSON-typed values: numbers, true/false, null (deletes the key in a merge patch), objects and
+ * arrays parse as JSON; anything else stays a string. To force a string that looks like JSON, quote it: model='"1.0"'.
+ * Rejects unsafe path segments and two pairs that disagree about a key being a value or an object (a=1 with a.b=2).
+ */
 export function parseSets(sets: string[] | undefined): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const s of sets ?? []) {
     const i = s.indexOf("=");
     if (i <= 0) throw new UsageError(`--set wants key=value, got "${s}"`);
+    const key = s.slice(0, i);
+    const parts = key.split(".");
+    if (parts.some((p) => !p || UNSAFE_SEGMENTS.has(p))) throw new UsageError(`--set key "${key}" has an empty or reserved segment (__proto__, constructor, prototype)`);
     const raw = s.slice(i + 1);
     let v: unknown = raw;
     try { v = JSON.parse(raw); } catch { /* plain string */ }
-    out[s.slice(0, i)] = v;
+    for (const other of Object.keys(out)) {
+      if (other === key || other.startsWith(`${key}.`) || key.startsWith(`${other}.`)) throw new UsageError(`--set keys "${other}" and "${key}" collide: one sets a value, the other a key inside it`);
+    }
+    out[key] = v;
   }
   return out;
 }
@@ -84,6 +96,23 @@ async function confirmed(d: SdkDeps, io: Io, question: string): Promise<boolean>
 
 // ── wolf ─────────────────────────────────────────────────────────────────────
 
+/**
+ * Every pack, machine and wolf write sends the ETag it just read as If-Match (decision 0015). A stale one is a 409: it is
+ * reported as a conflict and never retried, because a second write would overwrite a change the user has not seen.
+ */
+export async function guarded<T>(what: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof V1ClientError && (e.code === "precondition_failed" || e.code === "precondition_required" || e.code === "conflict")) {
+      const etag = typeof e.details?.etag === "string" ? ` (now ${e.details.etag})` : "";
+      throw new CliError("conflict", `the ${what} changed since it was read${etag}; nothing was written. Run the command again to work from the new state.`);
+    }
+    throw e;
+  }
+}
+const entryName = (e: Record<string, unknown>) => String(e.name ?? e.id ?? "");
+
 export async function wolfLs(d: SdkDeps, io: Io): Promise<void> {
   const data = await d.client.wolves.list();
   show(d, io, { data, human: data.items.length ? `${table(["WOLF"], names(data.items).map((n) => [c.bold(n)]))}\n${c.dim(`${data.items.length} wolf(s)`)}` : "No wolves yet. Create one: wolfpack wolf add <name> <machine>" });
@@ -94,58 +123,95 @@ export async function wolfStatus(d: SdkDeps, io: Io, wolf: string, machine?: str
   show(d, io, { data, human: table(["WOLF", "STATE"], data.wolves.map((w) => [w.name, w.state])) });
 }
 
+/** Restarts the wolf's service on its machine (the hub relays the call to the wolf). A machine that is offline is exit 8. */
 export async function wolfRestart(d: SdkDeps, io: Io, name: string): Promise<void> {
   const data = await d.client.wolves.restart({ path: { name } });
   show(d, io, { data, human: c.green(`✓ ${name} restarting`) });
 }
 
-export async function wolfRetire(d: SdkDeps, io: Io, name: string): Promise<void> {
+/**
+ * Lists the wolf's prompts. `--put <id> --file` replaces one: it reads the prompt's current etag and sends it as If-Match,
+ * so a prompt edited meanwhile is a conflict, not an overwrite.
+ */
+export async function wolfPrompt(d: SdkDeps, io: Io, name: string, opts: { put?: string; file?: string }): Promise<void> {
+  if (opts.put !== undefined || opts.file !== undefined) {
+    if (!opts.put || !opts.file) throw new UsageError("wolf prompt --put needs a prompt id and --file <path>: wolfpack wolf prompt <wolf> --put <id> --file <path>");
+    const text = fs.readFileSync(opts.file, "utf8");
+    const data = await guarded(`prompt ${opts.put}`, async () => {
+      const cur = (await d.client.wolves.listPrompts({ path: { name } })).prompts.find((p) => p.id === opts.put);
+      if (!cur) throw new CliError("not_found", `${name} has no prompt "${opts.put}" (list them: wolfpack wolf prompt ${name})`);
+      if (!cur.editable) throw new UsageError(`prompt ${opts.put} is read-only`);
+      return d.client.wolves.putPrompts({ path: { name, id: opts.put! }, body: { text } }, { ifMatch: cur.etag });
+    });
+    show(d, io, { data, human: c.green(`✓ prompt ${opts.put} saved for ${name}`) });
+    return;
+  }
+  const data = await d.client.wolves.listPrompts({ path: { name } });
+  show(d, io, { data, human: data.prompts.length ? table(["ID", "SOURCE", "EDITABLE"], data.prompts.map((p) => [p.id, p.source, p.editable ? "yes" : "no"])) : "No prompts." });
+}
+
+/** The wolf's open work goes to `owner` (or the wolf named by reassignTo); the reply lists what was reassigned and released. */
+export async function wolfRetire(d: SdkDeps, io: Io, name: string, reassignTo?: string): Promise<void> {
   if (!(await confirmed(d, io, `Retire ${name}?`))) throw new CliError("cancelled", "cancelled", { exitCode: 130 });
-  const data = await d.client.wolves.retire({ path: { name } });
-  show(d, io, { data, human: c.green(`✓ ${name} retired`) + (data.released.length ? `\nreleased: ${data.released.join(", ")}` : "") });
+  const data = await guarded(`wolf ${name}`, async () => {
+    const cur = await d.client.wolves.get({ path: { name } });
+    return d.client.wolves.retire({ path: { name }, ...(reassignTo ? { body: { reassignTo } } : {}) }, { ifMatch: cur.etag });
+  });
+  const lines = [c.green(`✓ ${name} retired`)];
+  if (data.reassigned.length) lines.push(`reassigned: ${data.reassigned.join(", ")}`);
+  if (data.released.length) lines.push(`released: ${data.released.join(", ")}`);
+  show(d, io, { data, human: lines.join("\n") });
 }
 
 export async function wolfAdd(d: SdkDeps, io: Io, name: string, machine: string | undefined): Promise<void> {
   if (!machine) throw new UsageError("wolf add needs a machine: wolfpack wolf add <name> <machine>");
-  const data = await d.client.wolves.create({ body: { name, machine } });
-  show(d, io, { data, human: c.green(`✓ wolf ${data.name ?? data.id} created on ${machine}`) });
+  const data = await guarded("pack", async () => {
+    const cur = await d.client.pack.get();
+    return d.client.wolves.create({ body: { name, machine } }, { ifMatch: cur.etag });
+  });
+  show(d, io, { data, human: c.green(`✓ wolf ${entryName(data.wolf) || name} created on ${machine}`) });
 }
 
 export async function wolfModels(d: SdkDeps, io: Io, name: string): Promise<void> {
   const data = await d.client.wolves.get({ path: { name } });
-  const rows = Object.entries(data.tierModels).map(([tier, model]) => [tier, model]);
+  const tiers = (data.wolf.tiers ?? {}) as Record<string, { model?: string } | undefined>;
+  const rows = ["main", "smart", "fast"].map((tier) => [tier, tiers[tier]?.model ?? c.dim("(pack default)")]);
   show(d, io, { data, human: table(["TIER", "MODEL"], rows) });
 }
 
+/** `--set a.b=c` becomes an RFC 7396 merge patch: a value of null deletes the key. */
 export async function wolfSet(d: SdkDeps, io: Io, name: string, sets: string[] | undefined): Promise<void> {
-  const set = needSets(sets);
-  const cur = await d.client.wolves.get({ path: { name } });
-  const data = await d.client.wolves.update({ path: { name }, body: { set } }, { ifMatch: cur.etag });
-  show(d, io, { data, human: c.green(`✓ ${name}: ${Object.keys(set).join(", ")} set`) });
-}
-
-export async function wolfPrompt(d: SdkDeps, io: Io, name: string, opts: { put?: string; file?: string }): Promise<void> {
-  if (opts.put !== undefined || opts.file !== undefined) {
-    if (!opts.file) throw new UsageError("wolf prompt --put needs --file <path>");
-    const data = await d.client.wolves.putPrompts({ path: { name }, body: { text: fs.readFileSync(opts.file, "utf8") } });
-    show(d, io, { data, human: c.green(`✓ prompt saved for ${name}`) });
-    return;
-  }
-  const data = await d.client.wolves.listPrompts({ path: { name } });
-  show(d, io, { data, human: data.prompts.map((p) => JSON.stringify(p)).join("\n") || "No prompts." });
+  const flat = needSets(sets);
+  const patch = nest(flat);
+  const data = await guarded(`wolf ${name}`, async () => {
+    const cur = await d.client.wolves.get({ path: { name } });
+    return d.client.wolves.update({ path: { name }, body: patch }, { ifMatch: cur.etag });
+  });
+  show(d, io, { data, human: c.green(`✓ ${name}: ${Object.keys(flat).join(", ")} set`) });
 }
 
 // ── machine ──────────────────────────────────────────────────────────────────
 
 export async function machineLs(d: SdkDeps, io: Io): Promise<void> {
   const data = await d.client.machines.list();
-  show(d, io, { data, human: data.items.length ? table(["MACHINE"], names(data.items).map((n) => [n])) : "No machines registered." });
+  show(d, io, { data, human: data.machines.length ? table(["MACHINE", "LINK"], data.machines.map((m) => [entryName(m), String(m.link ?? "unknown")])) : "No machines registered." });
 }
 
-export async function machineRm(d: SdkDeps, io: Io, name: string): Promise<void> {
-  if (!(await confirmed(d, io, `Remove machine ${name}?`))) throw new CliError("cancelled", "cancelled", { exitCode: 130 });
-  const data = await d.client.machines.delete({ path: { id: name } });
-  show(d, io, { data, human: c.green(`✓ machine ${name} removed`) });
+// ── presence ─────────────────────────────────────────────────────────────────
+
+const ago = (s: number) => (s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`);
+
+/** Who is up right now: machines (link, last report), wolves (state, thread focus) and consoles. --json is the hub value as is. */
+export async function presenceShow(d: SdkDeps, io: Io): Promise<void> {
+  const data = await d.client.presence.get();
+  const machines = table(["MACHINE", "LINK", "LAST SEEN"], data.machines.map((m) => [m.machine ?? m.id, m.link, ago(m.ageS)]));
+  const focus = (w: (typeof data.wolves)[number]) => w.threads.flatMap((t) => (t.focus ? [`${t.focus.workspace}/${t.focus.itemId ?? "-"}`] : [])).join(", ") || "-";
+  // A wolf's state is only as fresh as its machine's last report: on an offline machine it is the last known one.
+  const down = new Set(data.machines.filter((m) => m.link === "offline").map((m) => m.machine ?? m.id));
+  const wolfState = (w: (typeof data.wolves)[number]) => (down.has(w.machine) ? `offline (last: ${w.state})` : w.state);
+  const wolves = data.wolves.length ? table(["WOLF", "STATE", "FOCUS", "MACHINE"], data.wolves.map((w) => [w.name, wolfState(w), focus(w), w.machine])) : c.dim("no wolves reported");
+  const consoles = data.consoles.length ? `\n\n${table(["CONSOLE", "MACHINE", "LAST SEEN"], data.consoles.map((x) => [x.id, x.machine, ago(x.ageS)]))}` : "";
+  show(d, io, { data, human: `${machines}\n\n${wolves}${consoles}` });
 }
 
 export async function machineKeyAck(d: SdkDeps, io: Io, name: string, fingerprint: string): Promise<void> {
@@ -170,7 +236,7 @@ export async function packShow(d: SdkDeps, io: Io): Promise<void> {
 
 export async function packEdit(d: SdkDeps, io: Io, sets: string[] | undefined): Promise<void> {
   const patch = nest(needSets(sets));
-  const data = await d.client.pack.patch({ body: { patch } });
+  const data = await guarded("pack", async () => d.client.pack.patch({ body: { patch } }, { ifMatch: (await d.client.pack.get()).etag }));
   show(d, io, { data, human: c.green(`✓ pack updated (revision ${data.revision})`) });
 }
 
@@ -179,7 +245,7 @@ export async function packApply(d: SdkDeps, io: Io, file: string | undefined): P
   if (!file) throw new UsageError("pack apply needs --file <pack.yaml|pack.json>");
   const doc = yamlParse(fs.readFileSync(file, "utf8")) as unknown;
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new UsageError(`${file} must hold a pack document (a mapping)`);
-  const data = await d.client.pack.put({ body: { pack: doc as Record<string, unknown> } });
+  const data = await guarded("pack", async () => d.client.pack.put({ body: { pack: doc as Record<string, unknown> } }, { ifMatch: (await d.client.pack.get()).etag }));
   show(d, io, { data, human: c.green(`✓ pack applied (revision ${data.revision})`) });
 }
 
@@ -188,7 +254,7 @@ export async function packInit(d: SdkDeps, io: Io): Promise<void> {
   const cur = await d.client.pack.get();
   const pack = (cur.pack ?? {}) as Record<string, unknown>;
   if (pack.models) return show(d, io, { data: { created: false, revision: cur.revision }, human: `pack already has models (revision ${cur.revision}); nothing to do` });
-  const data = await d.client.pack.put({ body: { pack: { ...pack, models: structuredClone(STARTER_PACK_MODELS) } } });
+  const data = await guarded("pack", () => d.client.pack.put({ body: { pack: { ...pack, models: structuredClone(STARTER_PACK_MODELS) } } }, { ifMatch: cur.etag }));
   show(d, io, { data: { created: true, revision: data.revision }, human: c.green(`✓ starter pack written (revision ${data.revision})`) });
 }
 

@@ -29,6 +29,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { filterWork, loadWorkState, resolveWorkItem, type CreateWorkInput, type WorkId, type WorkQuery } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
+import { OWNER_ASSIGNEE } from "@wolfpack/protocol";
 import { REPLAY_HEADER, type ConflictPayload, CreateWorkRequestSchema, ifNoneMatchHits, PatchWorkBatchSchema, PatchWorkOpSchema, type Actor } from "@wolfpack/protocol";
 import type { AuthIdentity } from "./auth.js";
 import { HubError } from "./errors.js";
@@ -106,7 +107,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
     };
     // An assign target (and a handoff target) must be an active wolf the hub knows; applies to the owner too.
     const knownWolf = (name: string): void => {
-      if (!d.wolves().some((w) => w.name === name && w.status === "active")) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(name).slice(0, 80)}: not an active wolf known to this hub`);
+      if (name !== OWNER_ASSIGNEE && !d.wolves().some((w) => w.name === name && w.status === "active")) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(name).slice(0, 80)}: not an active wolf known to this hub`);
     };
     /** Write lookups: the gate checks only the assignee (the domain check of round 1 is dropped on purpose), so no domain filter. */
     const writeItemOf = (id: string) => {

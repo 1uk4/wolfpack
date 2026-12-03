@@ -38,7 +38,8 @@ export function conformance(name: string, make: () => Harness): void {
     it("lists answer {items, next} and a cursor, when honoured, walks every item once", async () => {
       const h = make();
       for (const title of ["a", "b", "c"]) await h.client.work.create({ body: { ...WORK, title } });
-      expect(await h.client.wolves.list()).toEqual({ items: [{ id: "ranger", name: "ranger" }, { id: "lu", name: "lu" }], next: null });
+      const wolves = await h.client.wolves.list();
+      expect([wolves.items.map((w) => [w.name, w.state]), wolves.next]).toEqual([[["ranger", "online"], ["lu", "online"]], null]);
       const first = await h.client.work.list({ query: { workspace: "wolfpack", limit: 2 } });
       if (!h.cursors) {
         expect(first.items.map((i) => i.title)).toEqual(["a", "b", "c"]);
@@ -111,7 +112,6 @@ export function conformance(name: string, make: () => Harness): void {
       const h = make();
       const cases: [() => Promise<unknown>, string][] = [
         [() => h.client.workspaces.list(), "F6"],
-        [() => h.client.usage.stats(), "F10"],
         [() => h.client.threads.list(), "F13"],
         [() => h.client.work.get({ path: { id: "w1" } }), "F7"],
       ];

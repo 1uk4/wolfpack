@@ -5,13 +5,16 @@
  */
 export type NameRef = { id: string; name?: string };
 export type Rev = { revision: string };
+export type PackRev = { revision: number; etag: string };
 export type Focus = { workspace: string | null; itemId: string | null };
 export type Health = { ok: true; version?: string; service?: string; host?: string; machine?: string; uptimeS?: number; lag?: Record<string, unknown>; hosts?: Record<string, unknown>[] };
 export type MachineCreateBody = { name: string };
-export type MachineUpdateBody = { name?: string; roles?: string[]; channel?: string };
+export type MachineUpdateBody = { roles?: string[]; channel?: string; address?: string | null; notes?: string | null };
+export type PackList<K extends string> = PackRev & { [P in K]: Record<string, unknown>[] };
+export type PackEntry<K extends string> = PackRev & { [P in K]: Record<string, unknown> };
 export type MachineCommandBody = { command: string; args?: Record<string, unknown> };
 export type MachineKeys = { keys: { name: string; set: boolean }[] };
-export type WolfCreateBody = { name: string; machine: string };
+export type WolfCreateBody = { name: string; machine: string; [field: string]: unknown };
 export type WorkspaceUpdateBody = { settings: Record<string, unknown> };
 export type WorkspaceShapeBody = { shape: Record<string, unknown> };
 export type RecordLine = { kind: "decision" | "change" | "finding" | "problem"; text: string };
@@ -19,18 +22,20 @@ export type AppendRecordBody = { lines: RecordLine[] };
 export type RejectRequestBody = { reason?: string };
 export type UploadBody = { name: string; mime: string; dataBase64: string };
 export type SetFocusBody = { workspace: string; itemId: string };
-export type PackDoc = { revision: string; pack: Record<string, unknown> };
+export type PackDoc = { revision: number; etag: string; pack: Record<string, unknown> };
 export type PackPutBody = { pack: Record<string, unknown> };
 export type PackPatchBody = { patch: Record<string, unknown> };
-export type ConsolePresenceBody = { focus?: { threadId: string | null } };
+export type ConsolePresenceBody = { machine: string; version?: string; channel?: "stable" | "main"; uptimeS?: number; lagMs?: number };
 export type { KbCommitRefV1 as KbCommitRef } from "@wolfpack/protocol";
 export type KbMatchBody = { text: string; domain?: string };
 export type KbMatchResult = { matches: { id: string; score: number }[] };
 export type ContributionBody = { workspace: string; kind: string; text: string };
 export type ContributionRef = { id: string; workspace: string };
-export type UsageRow = { at: string; wolf: string; model: string; tokens: number };
-export type UsageStats = { totals: Record<string, unknown> };
-export type UsageRecordBody = { wolf: string; model: string; tokens: number };
+export type UsageRow = { day: string; machine: string; wolf: string; workspace?: string; step: string; item?: string; model?: string; calls: number; input: number; output: number; cacheRead: number; cacheWrite: number; apiUsd: number; notionalUsd: number; otherUsd: number; unpriced: number };
+export type UsageStats = { by: string; groups: ({ key: string } & Omit<UsageRow, "day" | "machine" | "wolf" | "workspace" | "step" | "item" | "model">)[]; total: Omit<UsageRow, "day" | "machine" | "wolf" | "workspace" | "step" | "item" | "model"> };
+/** since/until are UTC days, both inclusive. */
+export type UsageFilterQuery = { since?: string; until?: string; wolf?: string; machine?: string; workspace?: string; item?: string; step?: string };
+export type UsageRecordBody = { machine: string; day: string; rows: Omit<UsageRow, "day" | "machine">[] };
 export type UpdatesView = { channel: string; components: { name: string; current: string; available: string | null }[] };
 /** `GET /v1/events` query as the caller writes it: `types` is a comma list of exact types or `group.*` wildcards. */
 export type EventsQueryIn = { types?: string; workspace?: string };

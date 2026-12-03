@@ -73,9 +73,13 @@ describe("v1 request core", () => {
     await expect(make(s).identity.revokeToken({ path: { id: "d1" } })).rejects.toMatchObject({ code: "bad_response" });
   });
 
+  it("wolves.list reads the hub's rich pack-backed items directly; the legacy wolves array rides along", async () => {
+    const row = { id: "ranger", name: "ranger", machine: "acme", host: "acme", state: "online", status: "online", budget: { mode: "none" }, reads: ["demo"], librarian: false, kbReadable: true };
+    const wolves = stub(200, { items: [row], next: null, wolves: [{ id: "ranger", name: "ranger", host: "acme", status: "online" }] });
+    expect((await make(wolves).wolves.list()).items).toEqual([row]);
+  });
+
   it("shim (a): a legacy {items} list without next answers {items, next: null}; a legacy named list is mapped to items", async () => {
-    const wolves = stub(200, { wolves: [{ name: "ranger", host: "x" }] });
-    expect(await make(wolves).wolves.list()).toEqual({ items: [{ id: "ranger", name: "ranger" }], next: null });
     const devices = stub(200, { devices: [] });
     expect(await make(devices).identity.listTokens()).toEqual({ items: [], next: null });
   });
@@ -91,8 +95,8 @@ describe("v1 request core", () => {
 
   it("shim (c): a v1 route with a direct legacy equivalent is sent to the legacy path and shape", async () => {
     const get = stub(500, {});
-    await make(get).wolves.get({ path: { name: "ranger" } }).catch(() => undefined);
-    expect(get.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/wolves/ranger/settings" });
+    await make(get).wolves.restart({ path: { name: "ranger" } }).catch(() => undefined);
+    expect(get.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/wolves/ranger/settings/restart" });
     const list = stub(200, { threads: [] });
     expect(await make(list).threads.list({ query: { wolf: "ranger" } })).toEqual({ items: [], next: null });
     expect(list.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/threads");
@@ -162,9 +166,11 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     await expect(make(stub(200, {})).work.list()).rejects.toMatchObject({ code: "invalid_local" });
   });
 
-  it("machines.list: the machines named in the inventory, once each", async () => {
-    const s = stub(200, { entries: [{ machine: "m1" }, { machine: "m1" }, { machine: "m2" }], hubMachine: "m1" });
-    expect(await make(s).machines.list()).toEqual({ items: [{ id: "m1", name: "m1" }, { id: "m2", name: "m2" }], next: null });
+  it("pack writes send If-Match; a stale pack etag surfaces as a PreconditionFailedError carrying the current etag", async () => {
+    const s = stub(409, { code: "conflict", message: "stale", details: { etag: "\"e.4\"" } });
+    const err = await make(s).wolves.update({ path: { name: "alpha" }, body: { reads: [] } }, { ifMatch: "\"e.3\"" }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "precondition_failed", details: { etag: "\"e.4\"" } });
+    expect(s.sent[0]).toMatchObject({ method: "PATCH", url: "http://hub/v1/wolves/alpha", headers: { "If-Match": "\"e.3\"" } });
   });
 
   it("machines.keys: picks the machine's key from the legacy record; an unknown machine is not_found", async () => {
@@ -204,11 +210,15 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
 });
 
 describe("transition shim: the remaining systems (literal legacy payloads)", () => {
-  it("presence.get reads the legacy activity presence snapshot", async () => {
-    const snap = { v: 1, pack: "p", at: 5, wolves: [], threads: [], subagents: [], owner: [] };
+  it("presence.get and presence.setConsole call the native presence routes", async () => {
+    const snap = { machines: [], wolves: [], consoles: [], hub: { machine: "alpha", entry: { machine: "alpha", kind: "hubd", id: "hubd" } } };
     const s = stub(200, snap);
     expect(await make(s).presence.get()).toEqual(snap);
-    expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/activity/presence" });
+    expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/presence" });
+    const p = stub(200, { ok: true });
+    expect(await make(p).presence.setConsole({ path: { id: "console" }, body: { machine: "alpha", version: "0.1.2" } })).toEqual({ ok: true });
+    expect(p.sent[0]).toMatchObject({ method: "PUT", url: "http://hub/v1/presence/consoles/console" });
+    expect(JSON.parse(p.sent[0]!.body!)).toEqual({ machine: "alpha", version: "0.1.2" });
   });
 
   it("memory routes map to the legacy wolf paths; topics and observations forward limit and cursor", async () => {
@@ -318,8 +328,10 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const s = stub(200, {});
     const c = make(s);
     const owners: [() => Promise<unknown>, string][] = [
-      [() => c.pack.get(), "F5"], [() => c.usage.list(), "F10"], [() => c.usage.stats(), "F10"],
       [() => c.contributions.list(), "F9"], [() => c.updates.get(), "F12"],
+      // F5 built the pack routes, not these: machine add/remove are pack patches, commands ride the F12 channel, settings live in pack.yaml.
+      [() => c.machines.create({ body: { name: "alpha" } }), "F12"], [() => c.machines.delete({ path: { id: "alpha" } }), "F12"],
+      [() => c.machines.command({ path: { id: "alpha" }, body: { command: "logs.fetch" } }), "F12"], [() => c.settings.update({ body: {} as never }), "F12"],
     ];
     for (const [call, owner] of owners) await expect(call()).rejects.toMatchObject({ code: "unavailable", details: { owner } });
     expect(s.sent).toHaveLength(0);

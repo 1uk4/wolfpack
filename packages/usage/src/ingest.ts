@@ -27,6 +27,8 @@ export interface IngestState {
 
 export interface IngestOptions extends CollectOptions {
   ledgerDir: string;
+  /** Applied to each NEW row before it is appended (turn-boundary stamping). Rows already in the ledger are never rewritten. */
+  stamp?: (e: UsageEvent) => UsageEvent;
 }
 
 export interface IngestResult {
@@ -166,7 +168,7 @@ export async function ingestUsage(opts: IngestOptions): Promise<IngestResult> {
       for (const e of events) {
         if (!e.id || ids.has(e.id)) continue;
         ids.add(e.id);
-        fresh.push(e);
+        fresh.push(opts.stamp ? opts.stamp(e) : e);
         added[e.source]++;
       }
       // A scan a lock cut short keeps its old stamp, so the next turn picks up from the mark.

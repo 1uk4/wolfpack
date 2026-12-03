@@ -13,4 +13,5 @@ export * from "./pricing.js";
 export * from "./read-durable.js";
 export * from "./read-engine.js";
 export * from "./read-pi.js";
+export * from "./stamp.js";
 export * from "./usage-log.js";

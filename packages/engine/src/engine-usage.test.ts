@@ -67,6 +67,19 @@ describe("engine usage log", () => {
     });
   });
 
+  it("stamps machine and workspace from the provider and keeps the step; machine falls back to WOLFPACK_MACHINE_ID", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse('{"ok": true}')));
+    const den = fs.mkdtempSync(path.join(os.tmpdir(), "usage-den-"));
+    await call(createEngine({ provider: "anthropic", apiKey: "k", defaultModel: "m", usageLog: { den, wolf: "alpha" }, usageStamp: () => ({ machine: "mac-1", workspace: "/w/a" }) }));
+    vi.stubEnv("WOLFPACK_MACHINE_ID", "mac-2");
+    await call(createEngine({ provider: "anthropic", apiKey: "k", defaultModel: "m", usageLog: { den, wolf: "alpha" } }));
+    const [a, b] = readUsageLog(den);
+    expect(a).toMatchObject({ machine: "mac-1", workspace: "/w/a", step: "observe" });
+    expect(a?.item).toBeUndefined();
+    expect(b).toMatchObject({ machine: "mac-2", step: "observe" });
+    expect(b?.workspace).toBeUndefined();
+  });
+
   it("defaults to WOLF_DEN / WOLF_NAME and can be turned off", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => sse('{"ok": true}')));
     const den = fs.mkdtempSync(path.join(os.tmpdir(), "usage-den-"));

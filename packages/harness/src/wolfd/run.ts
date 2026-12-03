@@ -58,6 +58,7 @@ import { hubKbFromEnv, startHubKb, type RunningHubKb } from "./hub-kb.js";
 import { prepareSocketPath } from "./socket.js";
 import { removeLegacyUsageSchedule } from "./legacy-usage-schedule.js";
 import { createUsageIngester, type UsageIngestCall } from "./usage-ingest.js";
+import { createWolfStamper } from "./usage-stamp.js";
 import { loadHomeSettings, loadThreads, setThreadWorkspace, settingsOfSaved } from "./threads.js";
 
 export interface StartWolfOptions {
@@ -304,8 +305,11 @@ async function startConfigured(
     // One-time, fire-and-forget: drop the retired hourly usage launchd job on an old Mac. Never throws.
     void (opts.legacyUsageCleanup ?? (() => removeLegacyUsageSchedule({ log })))().catch(() => {});
     // Finished turns feed the usage ledger (nothing else does since wolfd replaced the pi launcher).
+    // Rows are stamped with machine/workspace/item as of the turn boundary (ADR 0007), not as of the ingest.
+    const stamper = createWolfStamper({ den: config.den, workspace: cwd, env });
     const ingester = createUsageIngester({
       den: config.den,
+      stamp: stamper.registry.apply,
       wolf: config.identity.name,
       log,
       ...(opts.usageIngest ? { ingest: opts.usageIngest } : {}),
@@ -314,7 +318,10 @@ async function startConfigured(
     });
     const server = new WolfServer({
       ...(opts.beforeOpenerSave ? { beforeOpenerSave: opts.beforeOpenerSave } : {}),
-      onTurnEnd: () => ingester.trigger(),
+      onTurnEnd: (cid) => {
+        stamper.turnEnd(cid);
+        ingester.trigger();
+      },
       name: config.identity.name,
       wolfHome: dirname(config.file),
       ...(config.identity.file ? { identityFile: config.identity.file } : {}),
@@ -358,6 +365,7 @@ async function startConfigured(
         workspace: cwd,
         instructionsFor: (at) => contextFor(at).instructions,
         workspacesRoot: resolveWorkspacesRoot(dirname(config.file), readWorkspacesConfig(config.file)),
+        onChildStarted: (cid, item, at) => stamper.childStarted(cid, item, at),
         autosquash: resolveAutosquash(readWorkspacesConfig(config.file)),
         ...(config.subagents?.maxRunning !== undefined ? { maxRunning: config.subagents.maxRunning } : {}),
         // Per-host cap and slot directory: shared by every wolfd on the host (env WOLFPACK_SUBAGENT_HOST_MAX / _SLOTS).

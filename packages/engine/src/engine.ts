@@ -26,7 +26,7 @@ import {
 } from "./config.js";
 import { UsageTracker } from "./usage.js";
 import * as path from "node:path";
-import { appendUsageEvent, billingFor, type Step, type UsageEvent } from "@wolfpack/usage";
+import { appendUsageEvent, billingFor, machineId, type Step, type UsageEvent } from "@wolfpack/usage";
 
 export interface Engine {
   /** The underlying adapter (for advanced use) */
@@ -77,7 +77,7 @@ export function createEngine(config: EngineConfig): Engine {
     // Tag the usage record with the step name
     const tagged: UsageRecord = { ...result.usage, step };
     usage.record(tagged);
-    if (log) appendUsageEvent(log.den, usageEvent(tagged, config.provider, log.wolf));
+    if (log) appendUsageEvent(log.den, { ...usageEvent(tagged, config.provider, log.wolf), ...stampFields(config) });
 
     return result.data;
   }
@@ -113,6 +113,16 @@ export const ENGINE_STEP_TO_STEP: Record<PipelineStep, Step> = {
   labelSection: "curate",
   splitSection: "curate",
 };
+
+/** machine / workspace / item for an engine row; unset values are left out. `thread` waits on F13. */
+function stampFields(config: EngineConfig): Pick<UsageEvent, "machine" | "workspace" | "item"> {
+  const s = config.usageStamp?.() ?? {};
+  return {
+    machine: s.machine || machineId(),
+    ...(s.workspace ? { workspace: s.workspace } : {}),
+    ...(s.item ? { item: s.item } : {}),
+  };
+}
 
 function usageEvent(r: UsageRecord, provider: string, wolf: string): UsageEvent {
   const billing = billingFor(provider);

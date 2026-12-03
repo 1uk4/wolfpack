@@ -4,7 +4,7 @@
  * finished turn; it debounces (trailing) and runs one fire-and-forget ingest of this wolf's den.
  * The ingest honours the ledger's .ingest.lock, so a concurrent `wolfpack usage` is safe.
  */
-import { appendIngestLog, defaultLedgerDir, ingestUsage, type PriceTable } from "@wolfpack/usage";
+import { appendIngestLog, defaultLedgerDir, ingestUsage, type PriceTable, type UsageEvent } from "@wolfpack/usage";
 
 export interface UsageIngestCall {
   den: string;
@@ -21,6 +21,8 @@ export interface UsageIngesterOptions {
   ledgerDir?: string;
   /** Where usage-ingest.log is appended (default ~/.wolfpack/logs). */
   logDir?: string;
+  /** Turn-boundary stamp applied to each new row (usage-stamp.ts). */
+  stamp?: (e: UsageEvent) => UsageEvent;
   /** Default: the engine's ingestUsage scoped to this den. */
   ingest?: (call: UsageIngestCall) => Promise<unknown>;
   /** Pack-level price override (loadPriceOverride(pack usage.prices)); default none. */
@@ -38,7 +40,7 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
   const run =
     o.ingest ??
     ((c: UsageIngestCall) =>
-      ingestUsage({ ledgerDir: c.ledgerDir, wolvesRoot: "", hosts: [], dens: [{ den: c.den, wolf: c.wolf, host: o.host ?? "local" }], priceOverride: o.priceOverride }));
+      ingestUsage({ ledgerDir: c.ledgerDir, wolvesRoot: "", hosts: [], dens: [{ den: c.den, wolf: c.wolf, host: o.host ?? "local" }], priceOverride: o.priceOverride, ...(o.stamp ? { stamp: o.stamp } : {}) }));
   let timer: NodeJS.Timeout | undefined;
   let running = false;
   let again = false;

@@ -58,6 +58,11 @@ export interface EngineConfig {
    * turns logging off (tests, throwaway engines).
    */
   usageLog?: { den: string; wolf: string } | false;
+  /**
+   * Stamp for each usage event, read at append time: the harness supplies the wolf's workspace and the bound item.
+   * `machine` defaults to the machine id (WOLFPACK_MACHINE_ID, else hostname) when the provider leaves it out.
+   */
+  usageStamp?: () => { machine?: string; workspace?: string; item?: string };
 }
 
 export type PipelineStep = EngineStep;

@@ -72,6 +72,8 @@ export interface SubagentOptions {
   releaseOwner(taskId: string): Promise<void>;
   /** Free what the model provider holds for a settled child's conversation (the subscription transport's parked claude process). A resume starts cold. */
   releaseModel?(conversationId: string): Promise<void>;
+  /** A child conversation was created for `item` (the parent's work item at spawn): usage stamping pins its rows to it. Must not throw. */
+  onChildStarted?(conversationId: string, item: string | undefined, cwd: string): void;
   /** A conversation owned by a parked task of `ownerId`. */
   createOwned(ownerId: string, init: ConfigureOptions): Promise<{ conversation: EngineConversation; taskId: string }>;
   /** A tier resolved through the wolf's model table. Throws for a tier it cannot resolve. */
@@ -505,6 +507,7 @@ export class SubagentManager {
     };
     // Registry first, like feature threads: a crash after this leaves a child wolfd re-attaches, never an orphan conversation.
     this.records.push(rec);
+    this.opts.onChildStarted?.(String(owned.conversation.id), taskId, cwd);
     this.reserved.delete(id);
     this.persist();
     try {

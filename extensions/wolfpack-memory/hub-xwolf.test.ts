@@ -27,6 +27,20 @@ async function headersSent(env: Record<string, string>): Promise<Record<string, 
   return seen;
 }
 
+describe("a filed request the hub fails", () => {
+  it("keeps the hub's error code in the text the wolf sees", async () => {
+    const den = mkdtempSync(join(tmpdir(), "hubreq-"));
+    dirs.push(den);
+    const item = { id: "work-demo-abcd123", title: "A", kind: "task", stage: "live", domain: "demo", dependsOn: [] };
+    vi.stubGlobal("fetch", async (_u: string, init: { method?: string }) =>
+      init.method === "POST" ? new Response(JSON.stringify({ error: { code: "store_down", message: "disk gone" } }), { status: 500 }) : new Response(JSON.stringify({ item }), { status: 200 }));
+    const ext = createTasksExtension({ kbRoots: { kbBase: join(den, "kb"), opsRoot: join(den, "ops"), denLocal: join(den, "kbl") } } as never, { wolfDen: den, wolfName: "wolf-a", domains: ["demo"], wolfConfig: {}, env: { PATH: process.env.PATH, PI_SUBAGENT_AGENT: "", WORK_ENDPOINT: "http://hub.example", WORK_TOKEN: "shared" } } as never);
+    const r = (await ext.tools!.find((t) => t.name === "task_stage")!.execute({ id: "work-demo-abcd123", to: "archived" } as never, { cwd: den, wolfDen: den, wolfName: "wolf-a", conversationId: 1 } as never)) as { content: { text: string }[]; isError?: boolean };
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toContain("the hub did not take the request (server_error): disk gone"); // the SDK's code for a 5xx
+  });
+});
+
 describe("hub claim and release identity", () => {
   it("send X-Wolf on the shared token and none with a per-wolf token", async () => {
     const shared = await headersSent({ WORK_ENDPOINT: "http://hub.example", WORK_TOKEN: "shared" });

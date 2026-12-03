@@ -86,6 +86,7 @@ import {
 } from "./conversation-binding.js";
 import { WolfIdSchema } from "@wolfpack/kb/client";
 import { hubTargetFromEnv, redactUrl } from "@wolfpack/memory";
+import { V1ClientError } from "@wolfpack/client";
 import { resolveFocus, mirrorFocus } from "./focus.js";
 import { routeField } from "./tool-schema.js";
 import { WorkClient, WorkQueuedError, WorkRefusedError, handoffText, overrideNote, GRADUATION_TIMEOUT_MS, WORK_TIMEOUT_MS, shipAndRollup } from "./work-client.js";
@@ -369,7 +370,9 @@ export default function createTasksExtension(
       return await hub.client.fileRequest(id, body); // the SDK's work.fileRequest against the hub, never queued in the outbox
     } catch (err) {
       if (err instanceof WorkQueuedError || err instanceof WorkRefusedError) throw err;
-      throw new Error(`the hub did not take the request: ${err instanceof Error ? err.message : err}`);
+      // A typed SDK failure keeps its code (a transport or hub 5xx), so the wolf can tell a hub fault from a refusal.
+      const code = err instanceof V1ClientError ? ` (${typeof err.details?.code === "string" ? err.details.code : err.code})` : "";
+      throw new Error(`the hub did not take the request${code}: ${err instanceof Error ? err.message : err}`);
     }
   }
   const QUEUE_TAIL = "Nothing is sent until the owner approves it from the thread card, the Work page or Needs-you.";

@@ -121,6 +121,7 @@ import { readWorkspaceShape, recordLimitsOf, shapeOfSync } from "./workspace-sha
 import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
+import { gradePackHealth } from "@wolfpack/protocol";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
@@ -1677,6 +1678,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (!readable) return send(res, 200, snap);
           const visible = (task: string): boolean => [...readable].some((d) => task.startsWith(`work-${d}-`));
           return send(res, 200, { ...snap, wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })) });
+        }
+        case "hubPackHealth": {
+          // Cheap and async-free: grades the in-memory presence snapshot; no probe, no disk (hubd runs on one CPU under a watchdog).
+          return send(res, 200, gradePackHealth(presenceStore.snapshot(health!.self()), opts.now ? opts.now() : Date.now()));
         }
         case "hubGetPref": {
           const who = deviceCaller(identity);

@@ -250,6 +250,25 @@ describe("hubd presence", () => {
     expect((await put(a, "ok.id_1-a", consoleBody())).status).toBe(200);
   });
 
+  it("GET /v1/pack/health grades each link from the presence store: ok, slow is degraded, offline is down; the pack is its worst", async () => {
+    const health = async () => (await (await fetch(hub.url + "/v1/pack/health", { headers: operator() })).json()) as any;
+    const w = await worker("acme", "acme");
+    w.report([workerdEntry], [wolfEntry("online")]);
+    await until(async () => (await health()).machines[0]?.status === "ok", "machine ok");
+    let h = await health();
+    expect(h).toMatchObject({ status: "ok", hub: { status: "ok" }, machines: [{ id: "acme", status: "ok" }], wolves: [{ name: "alpha", machine: "acme", status: "ok" }] });
+    w.report([{ ...workerdEntry, lagMs: 900 }], [wolfEntry("online")]);
+    await until(async () => (await health()).machines[0]?.status === "degraded", "machine degraded");
+    h = await health();
+    expect(h.status).toBe("degraded");
+    expect(h.machines[0]).toMatchObject({ status: "degraded", reason: "slow" });
+    w.ws.close();
+    await until(async () => (await health()).machines[0]?.status === "down", "machine down");
+    h = await health();
+    expect(h).toMatchObject({ status: "down", machines: [{ status: "down", reason: "offline" }], wolves: [{ name: "alpha", status: "down", reason: "machine_offline" }] });
+    expect((await fetch(hub.url + "/v1/pack/health")).status).toBe(401);
+  });
+
   it("GET /v1/presence needs a token (any paired scope may read it); /healthz carries no presence; the inventory routes are gone", async () => {
     expect((await fetch(hub.url + "/v1/presence")).status).toBe(401);
     expect((await fetch(hub.url + "/v1/presence", { headers: bearer(mintWorkerToken(dir, "w1")) })).status).toBe(200); // pack-wide read for machine scope too

@@ -56,7 +56,7 @@ describe("dev-stack", () => {
 		const e = { DEV_WOLVES_DIR: path.join(tmp, "w") };
 		expect(dev.resolveConfig(e, tmp)).toMatchObject({ workerdPort: 7151, consolePort: 3220 });
 		expect(() => dev.resolveConfig({ ...e, DEV_WORKERD_PORT: "7141" }, tmp)).toThrow(/live-stack port/);
-		// the live console (wolfpack preview) and the owner's agent slots 3231-3234
+		// the live console (wolfpack run preview) and the owner's agent slots 3231-3234
 		for (const p of ["3230", "3231", "3234"]) expect(() => dev.resolveConfig({ ...e, DEV_CONSOLE_PORT: p }, tmp)).toThrow(/live-stack port/);
 		expect(() => dev.resolveConfig({ ...e, DEV_CONSOLE_PORT: "7151" }, tmp)).toThrow(/must differ/);
 	});

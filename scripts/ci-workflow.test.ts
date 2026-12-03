@@ -186,7 +186,7 @@ describe("ci.yml release runs (PR into stable, push to stable)", () => {
 		expect(ci.jobs.eval.concurrency?.group).toContain("eval");
 	});
 
-	it("no secrets and no live tests in CI (live runs in wolfpack pr prepare)", () => {
+	it("no secrets and no live tests in CI (live runs in wolfpack run pr -- prepare)", () => {
 		expect(code(raw)).not.toMatch(/secrets\.|test:live|pull_request_target/);
 	});
 });

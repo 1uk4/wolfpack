@@ -162,4 +162,13 @@ describe("main", () => {
 		expect(logs2[0]).toBe(`dev-stack: checking extension bundles for wolves in ${wolvesDir()}`);
 		expect(ran).toBe(0); // empty wolves dir: nothing to do
 	});
+	it("installs through the devtools bin (the cli's sandbox verb moved there)", async () => {
+		const root = path.join(tmp, "shared");
+		wolf("a", `name: a\nextensions: [memory]\nsandbox:\n  root: ${root}\n`);
+		sandboxRoot(root, "shared");
+		const calls: string[][] = [];
+		await main({ argv: [wolvesDir()], env: {}, repo: REPO_REAL, log() {}, warn() {}, exec: (_f: string, a: string[]) => calls.push(a) });
+		expect(calls).toHaveLength(1);
+		expect(calls[0].slice(0, 3)).toEqual([path.join(REPO_REAL, "packages/devtools/dist/bin.js"), "sandbox", "install-extensions"]);
+	});
 });

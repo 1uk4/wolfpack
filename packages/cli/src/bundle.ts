@@ -179,7 +179,7 @@ export interface BuiltHarnessBundle {
   tmpDir: string;
 }
 
-/** Why an extension was skipped by the last buildDurableExtension call (key -> reason); `wolfpack sync` prints it. */
+/** Why an extension was skipped by the last buildDurableExtension call (key -> reason); `wolfpack pack apply` prints it. */
 export const skipReasons = new Map<string, string>();
 
 export interface BuildDurableOptions {
@@ -188,7 +188,7 @@ export interface BuildDurableOptions {
 }
 
 /**
- * Build one pi-durable extension into `<extDir>/<dir>/index.js` (the layout `wolfpack sync` ships and wolfd/harness
+ * Build one pi-durable extension into `<extDir>/<dir>/index.js` (the layout `wolfpack pack apply` ships and wolfd/harness
  * load from `<den>/extensions/`). A repo extension is bundled from its package.json `pi-durable` entrypoint; any other
  * key is an owner extension looked up in `denExtensionsDir`. Returns false (skipped) when it can't be built.
  */
@@ -301,7 +301,7 @@ export async function buildDurableExtension(key: string, extDir: string, denExte
 }
 
 /**
- * Install CURRENT extension bundles (built from this checkout exactly as `wolfpack sync` builds them) into a dev
+ * Install CURRENT extension bundles (built from this checkout exactly as `wolfpack pack apply` builds them) into a dev
  * root's den: `<devRoot>/den/extensions/<dir>/index.js` (`<devRoot>/dens/<wolf>/extensions/...` for a wolf of a shared sandbox). Replaces the named extensions' dirs; others are untouched.
  */
 export async function installDevExtensions(

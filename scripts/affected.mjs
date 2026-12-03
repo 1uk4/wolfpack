@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Affected-package detection for CI (and later `wolfpack release`).
+// Affected-package detection for CI (and later `wolfpack run release`).
 //   node scripts/affected.mjs <base> <head> [--github-output]    prints JSON on stdout
 // Rules:
 //  - changed files come from `git diff --name-only <base> <head>`; a missing/zero/unknown base marks EVERYTHING.
@@ -19,7 +19,7 @@ export const COMPONENTS = {
 };
 export const ROOT_CONFIG = [/^package-lock\.json$/, /^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^package\.json$/, /^tsconfig[^/]*\.json$/, /^vitest\.(config|setup)\.[cm]?[jt]s$/, /^turbo\.json$/, /^\.github\/workflows\//, /^scripts\/affected\./];
 // Markdown in packages/agents/{agents,standards,prompts} is agent profiles, standards and prompts: prompt input
-// (golden-tested in harness), not docs. Same dirs as SHIPPED_ASSETS in packages/cli/src/release.ts.
+// (golden-tested in harness), not docs. Same dirs as SHIPPED_ASSETS in packages/devtools/src/release.ts.
 const DOC = [/^(?!packages\/agents\/(agents|standards|prompts)\/).*\.md$/i, /^docs\//, /^LICENSE/, /^ATTRIBUTION/];
 const ZERO = /^0+$/;
 

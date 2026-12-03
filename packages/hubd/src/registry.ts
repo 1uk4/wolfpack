@@ -4,7 +4,7 @@
  * - Seeded ONCE: when the file is absent and explicit seed sources are given (a domains.yaml and/or wolf.yaml v2 files). devices.yaml
  *   is not read. Without seed sources nothing is created until the first write. Seed paths are never defaulted.
  * - Every write goes through one promise queue, persists atomically (tmp + rename), and then regenerates `<kbBase>/domains.yaml`
- *   (atomically too) in the format `wolfpack domain` writes and the existing readers parse.
+ *   (atomically too) in the format `wolfpack workspace` writes and the existing readers parse.
  * - Subscriptions mirror each wolf's `domains`; writing either side keeps the other in step.
  * - "Create wolf" writes only the entry. "Retire wolf" marks it retired and releases its claims through `releaseClaims`.
  */
@@ -22,7 +22,7 @@ import { unclaimItem } from "./work-writes.js";
 import { domainsYamlFile, hubRoots, registryFile } from "./layout.js";
 
 export interface RegistrySeed {
-  /** A domains.yaml (the `wolfpack domain` registry). */
+  /** A domains.yaml (the `wolfpack workspace` registry). */
   domainsYaml?: string;
   /** wolf.yaml v2 files, one per wolf. */
   wolfYamls?: string[];
@@ -43,7 +43,7 @@ export interface RegistryOptions {
   writeDomainsYaml?: (file: string, text: string) => void;
 }
 
-/** Mirrors the CLI's `assertValidDomainName` (packages/cli/src/domains.ts): hubd does not depend on the cli package. */
+/** Mirrors the CLI's `assertValidDomainName` (the CLI's domain-name rule): hubd does not depend on the cli package. */
 const RESERVED_DOMAINS = new Set(["_unclassified", "entries", "registry", "domains"]);
 export function assertValidDomainName(name: string): void {
   if (!DOMAIN_NAME.test(name)) throw bad(`invalid domain name "${name}" (lower-case letters, digits, hyphens, 2-40 chars, no leading/trailing hyphen)`);
@@ -124,7 +124,7 @@ function resync(reg: RegistryFile): void {
   reg.subscriptions = reg.wolves.flatMap((w) => [...new Set(w.domains)].map((domain) => ({ wolf: w.name, domain })));
 }
 
-/** The domains.yaml text: exactly what `wolfpack domain` writes (`yaml.stringify({domains:{name:{label,description,created}}})`), plus `color` when set. */
+/** The domains.yaml text: exactly what `wolfpack workspace` writes (`yaml.stringify({domains:{name:{label,description,created}}})`), plus `color` when set. */
 export function renderDomainsYaml(reg: RegistryFile): string {
   const domains: Record<string, Record<string, string>> = {};
   for (const d of reg.domains) {

@@ -53,7 +53,7 @@ sudo bash /tmp/hubd-bundle/hubd/setup.sh install --bundle /tmp/hubd-bundle/hubd
 
 `setup` creates the `hubd` user, the state directory, `/etc/wolfpack/hubd.env` (only if missing) and the systemd unit. `install` unpacks a release into `<install-dir>/wolfpack-hubd/releases/<version>`, flips the `current` symlink and restarts the unit. `setup.sh rollback` flips back to the previous release.
 
-`/etc/wolfpack/hubd.env` (root-owned, mode 600). No secrets are needed by default; clients authenticate with device tokens from `hubd pair`:
+`/etc/wolfpack/hubd.env` (root-owned, mode 600). No secrets are needed by default; clients authenticate with device tokens from `wolfpack device pair`:
 
 ```sh
 HUBD_HOST=<tailnet-ip>          # never 0.0.0.0

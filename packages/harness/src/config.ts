@@ -82,7 +82,7 @@ export async function loadWolfConfig(): Promise<WolfConfig> {
 
 /**
  * Load the wolf's resolved model table: `models.json` next to wolf.yaml,
- * resolved on the user's machine and shipped by `wolfpack sync`. The VPS
+ * resolved on the user's machine and shipped by `wolfpack pack apply`. The VPS
  * never resolves models itself. Points WOLFPACK_MODELS_FILE at the file so
  * extensions loaded afterwards (memory) read the same table.
  */
@@ -93,7 +93,7 @@ export function loadWolfModels(config: WolfConfig): ModelTable {
   }
   const file = join(wolfDen, "..", "models.json");
   if (!existsSync(file)) {
-    throw new Error(`no models.json at ${file} — run \`wolfpack sync ${config.name}\``);
+    throw new Error(`no models.json at ${file} — run \`wolfpack pack apply\``);
   }
   process.env[MODELS_FILE_ENV] = file;
   return loadModelTable({ file }).table;

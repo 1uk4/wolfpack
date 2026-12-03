@@ -237,7 +237,7 @@ describe("status is one short block", () => {
 		h.flags.consoleDown = true;
 		h.logs.length = 0;
 		await h.run(["status"]);
-		expect(h.logs).toEqual([`worktree: a (${wtA})`, "console: http://127.0.0.1:3230 (down)", "hub: none (local wolves only)", `wolves: moved to feat/a (${wtA}); \`wolfpack preview off --all\` puts them back on stable`]);
+		expect(h.logs).toEqual([`worktree: a (${wtA})`, "console: http://127.0.0.1:3230 (down)", "hub: none (local wolves only)", `wolves: moved to feat/a (${wtA}); \`wolfpack run preview -- off --all\` puts them back on stable`]);
 	});
 });
 
@@ -749,7 +749,7 @@ describe("worktree preview: the wolves run straight from a built worktree", () =
 			expect((await h.run(["off"])).exitCode).toBe(0);
 			expect(consoleStopped(h)).toBe(true);
 			expect(h.helper).toEqual([]);
-			expect(h.logs.join("\n")).toContain("wolfpack preview off --all");
+			expect(h.logs.join("\n")).toContain("wolfpack run preview -- off --all");
 			expect(fs.readFileSync(plistFile(), "utf8")).toBe(stackPlist(wtA));
 		});
 
@@ -910,7 +910,7 @@ describe("a stray next dev on the preview port", () => {
 		const h = harness();
 		h.flags.stray = strayOf(consoleDir()); // no state: nothing recorded it
 		await h.run(["status"]);
-		expect(h.logs.join("\n")).toContain("console: http://127.0.0.1:3230 (running outside preview; `wolfpack preview off` stops it)");
+		expect(h.logs.join("\n")).toContain("console: http://127.0.0.1:3230 (running outside preview; `wolfpack run preview -- off` stops it)");
 	});
 });
 
@@ -997,7 +997,7 @@ describe("default steps", () => {
 	});
 });
 
-describe("agent slots through `wolfpack preview slot`", () => {
+describe("agent slots through `wolfpack run preview -- slot`", () => {
 	const slotsFile = () => path.join(home, ".wolfpack", "preview", "slots.json");
 	const fakeSlots = (o: object) => createSlots({ ...o, spawn: () => 4242, isAlive: (pid: number) => pid === 4242, kill: () => {}, reapLeftovers: () => {}, prepare: () => {}, portFree: async () => true, servedElsewhere: () => null, waitListening: async () => true });
 	const slot = async (...argv: string[]) => {
@@ -1240,7 +1240,7 @@ describe("agent slots through `wolfpack preview slot`", () => {
 				const r = await pair(["3231", "--print-url"], o);
 				expect({ code: r.code, out: r.out, opened: r.opened }).toEqual({ code: 1, out: [], opened: [] });
 				expect(r.err.join("\n")).toMatch(/Pack → Devices → add device/);
-				expect(r.err.join("\n")).toContain("wolfpack preview token");
+				expect(r.err.join("\n")).toContain("wolfpack run preview -- token");
 				expect(r.err.join("\n")).not.toContain("FILE-TOKEN-0123456789");
 			}
 		});
@@ -1260,7 +1260,7 @@ describe("agent slots through `wolfpack preview slot`", () => {
 			expect(text).toMatch(/Pack → Devices → add device/);
 			expect(text).toMatch(/hubd pair --kind browser --label "preview [^"]+"/);
 			expect(text).not.toContain("--kind console");
-			expect(text).toContain("wolfpack preview token");
+			expect(text).toContain("wolfpack run preview -- token");
 		}
 		expect(none.err).toMatch(/no hub token/);
 		expect(JSON.parse(none.out[0])).toMatchObject({ noToken: true });
@@ -1283,7 +1283,7 @@ describe("agent slots through `wolfpack preview slot`", () => {
 	});
 });
 
-describe("wolfpack preview token", () => {
+describe("wolfpack run preview -- token", () => {
 	const tokenFile = () => path.join(home, ".wolfpack", "preview", "hub-token");
 	const withHub = () => {
 		fs.mkdirSync(path.join(home, ".wolfpack", "workerd"), { recursive: true });
@@ -1345,7 +1345,7 @@ describe("wolfpack preview token", () => {
 		fs.writeFileSync(tokenFile(), "OLD-TOKEN", { mode: 0o600 });
 		const r = await redeem({ status: 403, json: { error: "bad code" } });
 		expect(r.code).toBe(1);
-		expect(r.err.join("\n")).toMatch(/hub answered 403.*bad or expired.*wolfpack preview token/s);
+		expect(r.err.join("\n")).toMatch(/hub answered 403.*bad or expired.*wolfpack run preview -- token/s);
 		expect(fs.readFileSync(tokenFile(), "utf8")).toBe("OLD-TOKEN");
 	});
 

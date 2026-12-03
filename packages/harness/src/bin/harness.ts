@@ -13,7 +13,7 @@ import { createWolfHarness } from "../index.js";
 
 console.log("[harness] Modules loaded");
 
-// Smoke mode: `wolfpack sync` runs the built bundle this way before uploading
+// Smoke mode: `wolfpack pack apply` runs the built bundle this way before uploading
 // it. Every module above has loaded (a crash at load already happened); nothing
 // is constructed, nothing connects.
 if (process.argv.includes("--smoke") || process.env.WOLF_HARNESS_SMOKE === "1") {
@@ -94,7 +94,7 @@ async function main() {
   console.log("[harness] Main function completed");
 }
 
-// Start smoke: `wolfpack sync` runs the bundle against a throwaway copy of the wolf's home (no telegram, memory off):
+// Start smoke: `wolfpack pack apply` runs the bundle against a throwaway copy of the wolf's home (no telegram, memory off):
 // createWolfHarness runs through config, model selection, extensions, storage and the root conversation, then closes.
 if (process.env.WOLF_HARNESS_SMOKE === "start") {
   createWolfHarness()

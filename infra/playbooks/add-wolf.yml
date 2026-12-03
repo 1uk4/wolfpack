@@ -12,9 +12,8 @@
 # Usage:
 #   ansible-playbook playbooks/add-wolf.yml --limit <wolf-name>
 #
-# The den is backed up through Syncthing (folder den-<host>-<wolf>) until
-# feature H3GuSmC replaces it. The KB is NOT synced this way: it reaches the
-# wolf through the hub link (workerd + kb-sync mirror).
+# There is no den backup command yet; a `backup` machine command comes later.
+# The KB reaches the wolf through the hub link (workerd + kb-sync mirror).
 
 - name: Add co-located wolf
   hosts: wolves
@@ -139,6 +138,5 @@
           - "    runtime: {{ wolf_runtime | default('claude') }}"
           - ""
           - "    Next steps:"
-          - "    1. Den backup, optional (until H3GuSmC): run `wolfpack sync {{ wolf_name }}`"
-          - "    2. The KB arrives through the hub link; no Syncthing KB folder to set up"
-          - "    3. DM the bot to verify it's alive"
+          - "    1. The KB arrives through the hub link"
+          - "    2. DM the bot to verify it's alive"

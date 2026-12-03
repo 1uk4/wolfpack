@@ -260,21 +260,21 @@ describe("name collisions", () => {
   });
 });
 
-/** A `wolfpack` on PATH that supports `test` (a temp dir; the real PATH is never consulted). */
+/** A `wolfpack` on PATH that supports `run` (a temp dir; the real PATH is never consulted). */
 beforeAll(() => {
   const dir = mkdtempSync(join(tmpdir(), "wolfpack-shim-"));
-  writeFileSync(join(dir, "wolfpack"), "#!/bin/sh\n[ \"$1 $2\" = \"test --help\" ] && exit 0\nexit 1\n", { mode: 0o755 });
+  writeFileSync(join(dir, "wolfpack"), "#!/bin/sh\n[ \"$1 $2\" = \"run --help\" ] && exit 0\nexit 1\n", { mode: 0o755 });
   process.env.PATH = `${dir}:${process.env.PATH}`;
 });
 
 describe("guarded_bash prepare", () => {
   const ex = (command: string) => ({ command, cwd: "/tmp", env: {} as Record<string, string>, inheritEnv: true });
 
-  it("marks the shell as an agent's and routes a direct test run through `wolfpack test`", () => {
+  it("marks the shell as an agent's and routes a direct test run through `wolfpack run test`", () => {
     const e = ex("pnpm exec vitest run packages/cli/src/pm.test.ts");
     prepareGuardedBash(e);
     expect(e.env.WOLFPACK_AGENT_RUN).toBe("1");
-    expect(e.command).toMatch(/routed through the test queue.*; wolfpack test run packages\/cli\/src\/pm\.test\.ts$/);
+    expect(e.command).toMatch(/routed through the test queue.*; wolfpack run test -- run packages\/cli\/src\/pm\.test\.ts$/);
   });
 
   it("still refuses what the read-only guard blocks, and leaves other commands as written", () => {

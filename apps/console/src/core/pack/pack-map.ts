@@ -5,7 +5,7 @@
  *   Mac:    scripts/stack.mjs (com.wolfpack.stack launchd agent, STACK_PORT default 7141), packages/workerd/src/proxy.ts
  *           (listens on 127.0.0.1 by default), packages/workerd/src/hub-config.ts + run.ts (~/.wolfpack/workerd: hub.json,
  *           kb-mirror/), README.md (log ~/wolves/local/logs/stack.log), scripts/dev-stack.mjs (dev:stack workerd 7151,
- *           console 3220, sandbox ~/wolves/dev-sandbox), docs/dev-sandbox.md (`wolfpack preview` console 3230, slots 3231-3234),
+ *           console 3220, sandbox ~/wolves/dev-sandbox), docs/dev-sandbox.md (`wolfpack run preview` console 3230, slots 3231-3234),
  *           docs/architecture.md (Syncthing carries den backups only).
  *   No tailnet IPs here: the modal shows hubd as "tailnet :3150". Change it when those sources change.
  */
@@ -60,7 +60,7 @@ export function packMap(env: Record<string, string | undefined> = process.env): 
 		host: "Mac",
 		services: [
 			{ name: "workerd (live stack)", at: "127.0.0.1:7141", what: "launchd agent com.wolfpack.stack: supervises one wolfd per wolf in ~/wolves/local" },
-			{ name: "preview console", at: "127.0.0.1:3230", what: "`wolfpack preview`; agent preview slots on 3231-3234" },
+			{ name: "preview console", at: "127.0.0.1:3230", what: "`wolfpack run preview`; agent preview slots on 3231-3234" },
 			{ name: "dev stack", at: "workerd 7151, console 3220", what: "`pnpm run dev:stack`: the current checkout against ~/wolves/dev-sandbox" },
 		],
 		stores: [

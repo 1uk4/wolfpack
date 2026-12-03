@@ -1,0 +1,419 @@
+# CLI command reference
+
+Generated from `packages/cli/src/cli/table.ts` by `pnpm --filter @wolfpack/cli cli:docs`. Do not edit by hand.
+
+## Global flags
+
+- `--hub <value>`: Hub URL (default from the profile)
+- `--token <value>`: Auth token (default from the token lookup)
+- `--workspace <value>`: Workspace to act in (default from the wolf's focus or the profile)
+- `--wolf <value>`: Act as this wolf
+- `--profile <value>`: CLI profile (local, remote)
+- `--idempotency-key <value>`: Make a write safe to retry
+- `--json`: Machine-readable output
+- `-y, --yes`: Non-interactive: accept defaults
+- `-h, --help`: Show help
+
+## pack
+
+### `pack init`
+
+Write the starter pack models into an empty pack (pack.put)
+
+### `pack show`
+
+Show the pack document and its revision
+
+### `pack edit`
+
+Change pack settings (pack.patch)
+
+- `--set <k=v>...`: key=value, repeatable (models.fast.model=<id>)
+
+### `pack apply`
+
+Replace the pack with the document in a file (pack.put); the hub hands it to the machines
+
+- `--file <value>`: Pack document, YAML or JSON
+
+## wolf
+
+### `wolf add <name> <machine>`
+
+Create a wolf on a machine (wolves.create)
+
+### `wolf ls`
+
+List wolves (wolves.list)
+
+### `wolf status <wolf> [machine]`
+
+Wolf state (online, offline, busy)
+
+### `wolf restart <wolf>`
+
+Restart a wolf service (wolves.restart)
+
+### `wolf retire <wolf>`
+
+Retire a wolf (wolves.retire)
+
+### `wolf models <wolf>`
+
+Model per tier for a wolf (wolves.get)
+
+### `wolf set <wolf>`
+
+Change wolf settings (wolves.update)
+
+- `--set <k=v>...`: key=value, repeatable (models.fast.model=<id>)
+
+### `wolf prompt <wolf>`
+
+List a wolf's prompts, or replace one from a file (wolves.listPrompts, putPrompts)
+
+- `--put`: Replace the prompt
+- `--file <value>`: Prompt text file (with --put)
+
+## usage
+
+### `usage [wolf-or-subcommand]`
+
+Model calls, tokens and cost; `usage context|ingest|install-schedule|uninstall-schedule` for the sub-reports
+
+- `--since <value>`: 7d | 30d | 24h | YYYY-MM-DD | all
+- `--by <value>`: wolf | model | billing | source | use | day
+- `--no-ingest`: Read the ledger without ingesting first
+
+## machine
+
+### `machine add <name>`
+
+Register a machine and print a pairing code (machines.create, identity.mintPairingCode)
+
+### `machine ls`
+
+List machines (machines.list)
+
+### `machine rm <machine>`
+
+Remove a machine (machines.delete)
+
+### `machine key-ack <machine> <fingerprint>`
+
+Acknowledge a machine's key (machines.ackKey)
+
+### `machine logs <machine> <target>`
+
+Tail a service or wolf log on a machine
+
+- `-f, --follow`: Keep streaming
+- `--lines <n>`: Tail size (default 200)
+
+### `machine status <machine>`
+
+Machine health + wolf overview
+
+### `machine rotate <machine>`
+
+Rotate a machine's keys (machines.command rotate); confirm with machine key-ack
+
+## update
+
+### `update apply <machine>`
+
+Tell a machine to download, verify and switch to a release (machines.command update.apply)
+
+- `--version <value>`: Release to apply (default: the channel latest)
+
+### `update rollback <machine>`
+
+Roll a machine back to its previous release (machines.command update.rollback)
+
+### `update status`
+
+Channel and component versions (updates.get)
+
+## login
+
+### `login <hub>`
+
+Pair this CLI with a hub and save a profile (default name: remote); the token goes to the keychain or a 0600 file
+
+- `--code <value>`: Pairing code (prompted if absent)
+- `--name <value>`: Profile name (default remote)
+- `--label <value>`: Device label (default the host name)
+
+## run
+
+### `run [name] [args]...`
+
+Run a workspace command from .wolfpack/commands.yaml (put the command's own flags after --); approved once per device
+
+- `--list`: List the entries; needs no approval
+
+## whoami
+
+### `whoami`
+
+Show the resolved profile, hub and token source (never the token)
+
+## profile
+
+### `profile ls`
+
+List profiles (* marks the default)
+
+### `profile use <name>`
+
+Set the default profile
+
+### `profile rm <name>`
+
+Remove a profile and its stored token
+
+## workspace
+
+### `workspace ls`
+
+List workspaces (workspaces.list)
+
+### `workspace show <name>`
+
+Workspace metadata (workspaces.get)
+
+### `workspace set <name>`
+
+Change workspace settings (workspaces.update)
+
+- `--set <k=v>...`: key=value, repeatable
+
+### `workspace doctor <name>`
+
+Read-only hygiene check, run by the hub (GET /v1/workspaces/:id/doctor)
+
+## hub
+
+### `hub serve`
+
+Run the hub in this process (--snapshot <host> serves a read-only copy of a host)
+
+- `--data-dir <value>`: Hub data dir (default $WOLFPACK_HUB_DATA_DIR or ~/.wolfpack/hub)
+- `--port <n>`: Default 3142
+- `--host <value>`
+- `--socket <value>`
+- `--socket-mode <value>`
+- `--console-url <value>`
+- `--seed-domains <value>`
+- `--seed-wolf <k=v>...`
+- `--snapshot <value>`: Pull a read-only copy of <host> and serve it (dev mode)
+- `--allow-network`
+
+### `hub service <action>`
+
+Hub as a per-user service: install|start|stop|status|logs|uninstall (launchd on macOS, systemd on Linux)
+
+- `--data-dir <value>`
+- `--port <n>`
+- `-f, --follow`
+- `-n, --lines <n>`
+
+### `hub export`
+
+Local, hub stopped: write the hub state to a tar
+
+- `--data-dir <value>`
+- `--out <value>`
+
+### `hub import`
+
+Local: restore a tar into a missing or empty data dir (needs --yes)
+
+- `--data-dir <value>`
+- `--in <value>`
+
+### `hub work-orphans`
+
+Local, hub stopped: list (default) or delete (--apply --yes) lone work.created items with no file
+
+- `--data-dir <value>`
+- `--apply`
+- `--force`
+
+### `hub work-import`
+
+Local, hub stopped: merge a legacy work store into this hub (needs --yes unless --dry-run)
+
+- `--data-dir <value>`
+- `--from-domains <value>`
+- `--from-ledger <value>`
+- `--domains <value>`: Comma separated
+- `--dry-run`
+
+### `hub kb-backfill`
+
+Local, hub stopped: append past curation decisions to the KB ledger (needs --yes unless --dry-run)
+
+- `--data-dir <value>`
+- `--aliases`
+- `--receipts <value>`
+- `--inbox <value>`
+- `--librarian-ledger <value>`
+- `--tz <value>`
+- `--dry-run`
+- `--force`
+
+### `hub kb-retire`
+
+Retire KB entries through the running hub (owner only)
+
+- `--id <k=v>...`: Entry id, repeatable
+- `--dry-run`
+- `--force`
+
+### `hub rebuild <sub> [a] [b]`
+
+KB section rebuild through the running hub: preview <domain> | apply <planId> | restore <domain> <stamp> | ls
+
+- `--wait`
+- `--from-scratch`
+- `--allow-collapse`
+- `--allow-kmeans-fallback`
+- `--apply-cross-moves`
+- `--approve-move <k=v>...`
+
+## device
+
+### `device pair`
+
+Local: print a single-use pairing code (valid 10 minutes) for a device
+
+- `--data-dir <value>`
+- `--kind <value>`: worker | console | browser (default browser)
+- `--host-id <value>`
+- `--url <value>`
+- `--label <value>`
+- `--signed`
+- `--owner`
+
+### `device ls`
+
+List paired devices (never the secrets)
+
+### `device revoke <id>`
+
+Revoke a device (needs --yes)
+
+### `device owner [id]`
+
+Local, host only: mark a device (or the token in --token-file) as the hub owner
+
+- `--data-dir <value>`
+- `--unset`
+- `--token-file <value>`
+
+## kb
+
+### `kb search <query>`
+
+Search the knowledge base
+
+### `kb show <id>`
+
+Show one KB entry
+
+### `kb graph`
+
+KB graph
+
+### `kb commit`
+
+Commit pending KB changes
+
+### `kb activity`
+
+Recent KB activity
+
+### `kb [args...]`
+
+Legacy SSH kb tool: status|reorg|rebuild|sweep|flatten (the hub `kb rebuild` replaces it in F8)
+
+Legacy: parses its own argv (SSH passthrough to the remote kb tool; flags belong to it (F8 replaces it)); the rest of the command line is passed to it unchanged.
+
+## memory
+
+### `memory status`
+
+Memory pipeline status
+
+### `memory tree`
+
+Memory tree
+
+### `memory topic <name>`
+
+Show a memory topic
+
+### `memory observations`
+
+List observations
+
+### `memory consolidate`
+
+Run consolidation
+
+### `memory promote`
+
+Promote topics to the KB
+
+### `memory contribute <text>`
+
+Contribute a note to memory
+
+## test
+
+### `test [args...]`
+
+Moved: use "wolfpack run test"
+
+Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.
+
+## pr
+
+### `pr [args...]`
+
+Moved: use "wolfpack run pr"
+
+Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.
+
+## release
+
+### `release [args...]`
+
+Moved: use "wolfpack run release"
+
+Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.
+
+## preview
+
+### `preview [args...]`
+
+Moved: use "wolfpack run preview"
+
+Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.
+
+## stack
+
+### `stack [args...]`
+
+Moved: use "wolfpack run stack"
+
+Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.
+
+## sandbox
+
+### `sandbox [args...]`
+
+Moved: use "wolfpack run sandbox"
+
+Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.

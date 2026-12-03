@@ -4,7 +4,7 @@ import { makeSupportCheck, routeTestCommand } from "./command-guard.js";
 const agent = { WOLFPACK_AGENT_RUN: "1" };
 /** A `wolfpack` that supports `test` (the real PATH is never consulted in these tests). */
 const supported = () => true;
-const NOTE = /^echo '\[wolfpack\] test run routed through the test queue \(wolfpack test\)' >&2; /;
+const NOTE = /^echo '\[wolfpack\] test run routed through the test queue \(wolfpack run test\)' >&2; /;
 /** The command after the one-line note. */
 const routed = (cmd: string, env: NodeJS.ProcessEnv = agent) => {
   const r = routeTestCommand(cmd, env, supported);
@@ -19,25 +19,25 @@ const untouched = (cmd: string, env: NodeJS.ProcessEnv = agent) => {
 
 describe("routing direct test runs through the queue", () => {
   it.each([
-    ["vitest run packages/cli/src/pm.test.ts", "wolfpack test run packages/cli/src/pm.test.ts"],
-    ["npx vitest run a.test.ts b.test.ts", "wolfpack test run a.test.ts b.test.ts"],
-    ["pnpm exec vitest run packages/cli/src/pm.test.ts", "wolfpack test run packages/cli/src/pm.test.ts"],
-    ["pnpm vitest related src/x.ts --run", "wolfpack test related src/x.ts"],
-    ["pnpm exec vitest run -t 'a name' x.test.ts", "wolfpack test run -t 'a name' x.test.ts"],
-    ["./node_modules/.bin/vitest run x.test.ts", "wolfpack test run x.test.ts"],
-    ["vitest run x.test.ts 2>&1", "wolfpack test run x.test.ts 2>&1"],
-    ["pnpm --filter @wolfpack/cli test", "wolfpack test run packages/cli"],
-    ["pnpm -F @wolfpack/harness test", "wolfpack test run packages/harness"],
-    ["CI=1 pnpm exec vitest run x.test.ts", "CI=1 wolfpack test run x.test.ts"],
+    ["vitest run packages/cli/src/pm.test.ts", "wolfpack run test -- run packages/cli/src/pm.test.ts"],
+    ["npx vitest run a.test.ts b.test.ts", "wolfpack run test -- run a.test.ts b.test.ts"],
+    ["pnpm exec vitest run packages/cli/src/pm.test.ts", "wolfpack run test -- run packages/cli/src/pm.test.ts"],
+    ["pnpm vitest related src/x.ts --run", "wolfpack run test -- related src/x.ts"],
+    ["pnpm exec vitest run -t 'a name' x.test.ts", "wolfpack run test -- run -t 'a name' x.test.ts"],
+    ["./node_modules/.bin/vitest run x.test.ts", "wolfpack run test -- run x.test.ts"],
+    ["vitest run x.test.ts 2>&1", "wolfpack run test -- run x.test.ts 2>&1"],
+    ["pnpm --filter @wolfpack/cli test", "wolfpack run test -- run packages/cli"],
+    ["pnpm -F @wolfpack/harness test", "wolfpack run test -- run packages/harness"],
+    ["CI=1 pnpm exec vitest run x.test.ts", "CI=1 wolfpack run test -- run x.test.ts"],
   ])("%s", (cmd, want) => {
     expect(routed(cmd)).toBe(want);
   });
 
   it("rewrites only the test segment of a compound command and leaves the rest as written", () => {
-    expect(routed("cd packages/cli && pnpm exec vitest run x.test.ts")).toBe("cd packages/cli && wolfpack test run x.test.ts");
-    expect(routed("pnpm exec vitest run x.test.ts | tail -20")).toBe("wolfpack test run x.test.ts | tail -20");
-    expect(routed("git status; npx vitest run a.test.ts || echo 'failed: vitest run'")).toBe("git status; wolfpack test run a.test.ts || echo 'failed: vitest run'");
-    expect(routed("pnpm exec vitest run a.test.ts && pnpm exec vitest run b.test.ts")).toBe("wolfpack test run a.test.ts && wolfpack test run b.test.ts");
+    expect(routed("cd packages/cli && pnpm exec vitest run x.test.ts")).toBe("cd packages/cli && wolfpack run test -- run x.test.ts");
+    expect(routed("pnpm exec vitest run x.test.ts | tail -20")).toBe("wolfpack run test -- run x.test.ts | tail -20");
+    expect(routed("git status; npx vitest run a.test.ts || echo 'failed: vitest run'")).toBe("git status; wolfpack run test -- run a.test.ts || echo 'failed: vitest run'");
+    expect(routed("pnpm exec vitest run a.test.ts && pnpm exec vitest run b.test.ts")).toBe("wolfpack run test -- run a.test.ts && wolfpack run test -- run b.test.ts");
   });
 
   it("prints one note, however many segments were routed", () => {
@@ -59,13 +59,13 @@ describe("leaving a command alone", () => {
     untouched("pnpm install --frozen-lockfile");
     untouched("git log --oneline | grep vitest");
     untouched("echo vitest run");
-    untouched("wolfpack test run x.test.ts");
+    untouched("wolfpack run test -- run x.test.ts");
     untouched("grep -rn 'pnpm test' docs");
     untouched("pnpm exec tsc --noEmit");
   });
 
   // A bare package script runs the suite of the directory it is run in (`cd packages/cli && pnpm test` is cli's, not the
-  // repo's); `wolfpack test` with no arguments would run the whole repo. So every bare script form stays as written.
+  // repo's); `wolfpack run test` with no arguments would run the whole repo. So every bare script form stays as written.
   it.each([
     ["pnpm test"],
     ["npm test"],
@@ -103,15 +103,15 @@ describe("leaving a command alone", () => {
 });
 
 describe("the console suite", () => {
-  // `wolfpack test run apps/console` refuses an agent's whole-suite run with the CI message, so no agent starts it by accident
+  // `wolfpack run test -- run apps/console` refuses an agent's whole-suite run with the CI message, so no agent starts it by accident
   it.each([
-    ["pnpm --filter @wolfpack/console test", "wolfpack test run apps/console"],
-    ["pnpm -F @wolfpack/console test", "wolfpack test run apps/console"],
-    ["npm test -w @wolfpack/console", "wolfpack test run apps/console"],
-    ["npm run test --workspace=@wolfpack/console", "wolfpack test run apps/console"],
-    ["pnpm -C apps/console test", "wolfpack test run apps/console"],
-    ["cd apps/console && pnpm test", "cd apps/console && wolfpack test run apps/console"],
-    ["cd apps/console && npm test", "cd apps/console && wolfpack test run apps/console"],
+    ["pnpm --filter @wolfpack/console test", "wolfpack run test -- run apps/console"],
+    ["pnpm -F @wolfpack/console test", "wolfpack run test -- run apps/console"],
+    ["npm test -w @wolfpack/console", "wolfpack run test -- run apps/console"],
+    ["npm run test --workspace=@wolfpack/console", "wolfpack run test -- run apps/console"],
+    ["pnpm -C apps/console test", "wolfpack run test -- run apps/console"],
+    ["cd apps/console && pnpm test", "cd apps/console && wolfpack run test -- run apps/console"],
+    ["cd apps/console && npm test", "cd apps/console && wolfpack run test -- run apps/console"],
   ])("%s", (cmd, want) => {
     expect(routed(cmd)).toBe(want);
     untouched(cmd, {});
@@ -135,7 +135,7 @@ describe("only when wolfpack can run `test`", () => {
 });
 
 describe("a path-less vitest run after a cd", () => {
-  // vitest started after `cd packages/cli` runs cli's tests; `wolfpack test run` with no path runs the repo's. So when an
+  // vitest started after `cd packages/cli` runs cli's tests; `wolfpack run test -- run` with no path runs the repo's. So when an
   // earlier segment changes directory and the test segment names no path, the whole command stays as written.
   it.each([
     ["cd packages/cli && pnpm exec vitest run"],
@@ -149,9 +149,9 @@ describe("a path-less vitest run after a cd", () => {
   });
 
   it("still routes when the test segment names a path, or when nothing changed directory first", () => {
-    expect(routed("cd packages/cli && pnpm exec vitest run src/x.test.ts")).toBe("cd packages/cli && wolfpack test run src/x.test.ts");
-    expect(routed("pnpm exec vitest run")).toBe("wolfpack test run");
-    expect(routed("pnpm exec vitest run && cd packages/cli")).toBe("wolfpack test run && cd packages/cli");
+    expect(routed("cd packages/cli && pnpm exec vitest run src/x.test.ts")).toBe("cd packages/cli && wolfpack run test -- run src/x.test.ts");
+    expect(routed("pnpm exec vitest run")).toBe("wolfpack run test -- run");
+    expect(routed("pnpm exec vitest run && cd packages/cli")).toBe("wolfpack run test -- run && cd packages/cli");
   });
 });
 

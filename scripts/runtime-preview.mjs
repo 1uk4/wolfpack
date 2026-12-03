@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * wolfpack preview [<ref> | <worktree dir> [--build] | status | restart | off [--console|--all] | slot get|list|release | token | dev [dir]] [--dry-run] [--yes]
+ * wolfpack run preview [<ref> | <worktree dir> [--build] | status | restart | off [--console|--all] | slot get|list|release | token | dev [dir]] [--dry-run] [--yes]
  * (no argument: a picker of the repo's worktrees; a worktree preview runs the wolves from it via the stack plist: see runtime-preview-worktree.mjs)
  *
  * Try a branch on the live Mac stack, and get back to stable, with one command each. The runtime is the stable worktree
@@ -257,7 +257,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 	const port = String(env.STACK_PORT || 7141);
 	const runtimeBranch = env.RUNTIME_BRANCH || "stable";
 	const tag = dryRun ? "[dry-run] " : "";
-	if (!dryRun) copyScripts(path.join(dir, "bin")); // keep the copy `wolfpack preview` falls back to current, whatever command this is
+	if (!dryRun) copyScripts(path.join(dir, "bin")); // keep the copy `wolfpack run preview` falls back to current, whatever command this is
 	const fail = (msg) => {
 		warn(`preview: ${msg}`);
 		return { exitCode: 1 };
@@ -341,7 +341,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 		}
 		if (!state?.console) {
 			const stray = await strays(state?.consolePort ?? env.PREVIEW_CONSOLE_PORT ?? 3230);
-			if (stray.length) log(`console: http://127.0.0.1:${state?.consolePort ?? env.PREVIEW_CONSOLE_PORT ?? 3230} (running outside preview; \`wolfpack preview off\` stops it)`);
+			if (stray.length) log(`console: http://127.0.0.1:${state?.consolePort ?? env.PREVIEW_CONSOLE_PORT ?? 3230} (running outside preview; \`wolfpack run preview -- off\` stops it)`);
 		}
 		if (!argv.includes("--json")) {
 			try {
@@ -368,10 +368,10 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 			const hub = resolveHub({ home, env });
 			log(hub ? `hub: ${hub.url}` : "hub: none (local wolves only)");
 		} else log("console: not running");
-		log(state.previewRef ? `wolves: moved to ${state.previewRef}${state.mode === "worktree" ? ` (${state.worktree})` : ""}; \`wolfpack preview off --all\` puts them back on stable` : "wolves: on stable");
-		if (needsRestart) log("restart needed: backend files were rebuilt after the wolves started. Run `wolfpack preview restart`.");
-		if (worktreeMissing) log(`  the worktree ${state.worktree} no longer exists (a worker's copy is deleted when it finishes). The wolves cannot run from it: \`wolfpack preview off --all\` restores stable. If the \`wolfpack\` command fails, its cli link pointed into that worktree: run \`node ~/.wolfpack/preview/bin/runtime-preview.mjs off --all\` (the bin copy does not need the worktree).`);
-		if (cons?.missing) log(`  ${cons.dir} no longer exists (a worker worktree is deleted when it finishes). Fix: pick another with \`wolfpack preview\`, or \`wolfpack preview off\``);
+		log(state.previewRef ? `wolves: moved to ${state.previewRef}${state.mode === "worktree" ? ` (${state.worktree})` : ""}; \`wolfpack run preview -- off --all\` puts them back on stable` : "wolves: on stable");
+		if (needsRestart) log("restart needed: backend files were rebuilt after the wolves started. Run `wolfpack run preview -- restart`.");
+		if (worktreeMissing) log(`  the worktree ${state.worktree} no longer exists (a worker's copy is deleted when it finishes). The wolves cannot run from it: \`wolfpack run preview -- off --all\` restores stable. If the \`wolfpack\` command fails, its cli link pointed into that worktree: run \`node ~/.wolfpack/preview/bin/runtime-preview.mjs off --all\` (the bin copy does not need the worktree).`);
+		if (cons?.missing) log(`  ${cons.dir} no longer exists (a worker worktree is deleted when it finishes). Fix: pick another with \`wolfpack run preview\`, or \`wolfpack run preview -- off\``);
 		if (state.reason) log(`reason: ${state.reason}`);
 		return { exitCode: 0, state };
 	}
@@ -394,11 +394,11 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 			if (!flag) {
 				const answer = yes ? true : await st.confirm(`The wolves are on ${state.previewRef}. Put them back on stable? This restarts the wolves${inWolf ? " and ends the wolf session running this command" : ""}.`);
 				putBack = answer === true;
-				if (answer === null) log("no terminal to ask on: the wolves stay on the preview. `wolfpack preview off --all` puts them back on stable.");
+				if (answer === null) log("no terminal to ask on: the wolves stay on the preview. `wolfpack run preview -- off --all` puts them back on stable.");
 			}
 			if (!putBack) {
 				writeState({ ...state, console: undefined, apps: undefined, consolePort: undefined });
-				log(flag ? "live console stopped; the wolves stay on the preview. `wolfpack preview off --all` returns everything to stable." : "console stopped; the wolves stay on the preview (`wolfpack preview off --all` puts them back on stable).");
+				log(flag ? "live console stopped; the wolves stay on the preview. `wolfpack run preview -- off --all` returns everything to stable." : "console stopped; the wolves stay on the preview (`wolfpack run preview -- off --all` puts them back on stable).");
 				return { exitCode: 0 };
 			}
 			yes = true; // asked already: the restore below must not ask again
@@ -462,7 +462,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 			return fail(`${url}/api/wolves ${hub ? "did not answer" : "listed no wolf"} within 90 s; the dev console was stopped. See ${path.join(dir, "console.log")}`);
 		}
 		writeState({ ...(cur ?? { phase: "dev", startedAt: new Date().toISOString() }), consolePort: Number(consolePort), console: { mode: "dev", dir: wtDir } });
-		log(`live console from ${wtDir} on ${url}. The app's main window is untouched. \`wolfpack preview off\` when done.`);
+		log(`live console from ${wtDir} on ${url}. The app's main window is untouched. \`wolfpack run preview -- off\` when done.`);
 		return { exitCode: 0, url };
 	};
 
@@ -538,7 +538,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 	};
 
 	if (sub === "pair") {
-		if (!state?.console) return fail("no preview console is running; start one with `wolfpack preview` first. Nothing was changed.");
+		if (!state?.console) return fail("no preview console is running; start one with `wolfpack run preview` first. Nothing was changed.");
 		await openTab(`http://127.0.0.1:${state.consolePort ?? 3230}`, true);
 		return { exitCode: 0 };
 	}
@@ -551,7 +551,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 			try {
 				wtDir = git(cwd, "rev-parse", "--show-toplevel");
 			} catch {
-				return fail("not inside a git worktree: pass the directory, `wolfpack preview dev <dir>`. Nothing was changed.");
+				return fail("not inside a git worktree: pass the directory, `wolfpack run preview -- dev <dir>`. Nothing was changed.");
 			}
 		}
 		try {
@@ -621,11 +621,11 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 		return null;
 	}
 
-	const SLOT_USAGE = "usage: wolfpack preview slot get <worktree> [--json] | list [--json] | release <worktree|port> | pair <port> [--print-url]. A slot stops after 20 min without a `get`: re-run `slot get` to keep it alive.";
+	const SLOT_USAGE = "usage: wolfpack run preview -- slot get <worktree> [--json] | list [--json] | release <worktree|port> | pair <port> [--print-url]. A slot stops after 20 min without a `get`: re-run `slot get` to keep it alive.";
 	/** The two copy-paste setup steps shown when a slot has no hub token. */
 	const tokenSetup = () => [
 		`1. in the console: Pack → Devices → add device, copy the pairing code (or on the hub host: hubd pair --kind browser --label "preview ${os.hostname()}")`,
-		"2. here: wolfpack preview token (paste the code)",
+		"2. here: wolfpack run preview -- token (paste the code)",
 	];
 
 	if (sub === "token") {
@@ -633,13 +633,13 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 		const hub = resolveHub({ home, env });
 		if (!hub) return fail("this Mac is not paired with a hub (no ~/.wolfpack/workerd/hub.json), so there is nothing to get a token from");
 		const fromStdin = argv.includes("--code-stdin");
-		if (fromStdin && st.stdinIsTTY()) return fail("--code-stdin reads the code from a pipe, but stdin is a terminal: pipe the code in, or run `wolfpack preview token` without the flag to be prompted (typing is hidden)");
+		if (fromStdin && st.stdinIsTTY()) return fail("--code-stdin reads the code from a pipe, but stdin is a terminal: pipe the code in, or run `wolfpack run preview -- token` without the flag to be prompted (typing is hidden)");
 		const code = await st.readCode({ fromStdin });
 		if (!code) return fail("no pairing code given. Get one from the console (Pack → Devices → add device) or with `hubd pair --kind browser` on the hub host (step 1 of the one-time setup), then paste it at the prompt");
 		const label = `preview ${os.hostname()}`.slice(0, 64);
 		const r = await st.hubFetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label }) /* no kind: the hub takes it from the code, so a browser and a console code both redeem */ });
 		if (r.status === 0) return fail(`could not reach the hub at ${hub.url}; nothing was saved`);
-		if (r.status !== 200 || typeof r.json?.token !== "string" || !r.json.token) return fail(`the hub answered ${r.status} to the pairing code: it is bad or expired (a code is single-use and lasts 10 minutes${r.status === 429 ? "; too many tries, wait a minute" : ""}). Get a new one (console: Pack → Devices → add device), then run \`wolfpack preview token\` again. Nothing was saved.`);
+		if (r.status !== 200 || typeof r.json?.token !== "string" || !r.json.token) return fail(`the hub answered ${r.status} to the pairing code: it is bad or expired (a code is single-use and lasts 10 minutes${r.status === 429 ? "; too many tries, wait a minute" : ""}). Get a new one (console: Pack → Devices → add device), then run \`wolfpack run preview -- token\` again. Nothing was saved.`);
 		if (r.json.kind === "worker") return fail(`the hub issued a worker token (id ${r.json.tokenId ?? "unknown"}) for that code; slots need only a browser token, so nothing was saved. Revoke that token on the hub host (hubd tokens revoke ${r.json.tokenId ?? "<id>"}), then get a browser code from the console (Pack → Devices → add device)`);
 		const file = path.join(dir, "hub-token");
 		const tmp = `${file}.tmp-${process.pid}`;
@@ -689,7 +689,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 				// Sign a browser in to a slot: the console keeps its hub token in the browser (localStorage, per origin), so the env token
 				// does not sign a page in. Mint a browser code with a token this Mac holds, redeem it, and open /pair#token=... on the slot.
 				const port = /^\d+$/.test(key) ? Number(key) : NaN;
-				if (port === 3230 || !(await slots.list()).some((x) => x.port === port)) return fail(`${key} is not a running slot (see \`wolfpack preview slot list\`); the 3230 preview is paired by \`wolfpack preview\` itself`);
+				if (port === 3230 || !(await slots.list()).some((x) => x.port === port)) return fail(`${key} is not a running slot (see \`wolfpack run preview -- slot list\`); the 3230 preview is paired by \`wolfpack run preview\` itself`);
 				const hub = resolveHub({ home, env });
 				if (!hub) return fail("this Mac is not paired with a hub (no ~/.wolfpack/workerd/hub.json), so there is nothing to sign a browser in with");
 				// Order: the hub-token file first, then WOLFPACK_HUB_TOKEN, so a wolf shell's worker token (which the hub refuses to mint with)
@@ -760,13 +760,13 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 		}
 	}
 
-	/** Plain `wolfpack preview`: list the worktrees and pick one. Default: its live console in the browser. `--wolves`: move the wolves onto it (building it first when needed). */
+	/** Plain `wolfpack run preview`: list the worktrees and pick one. Default: its live console in the browser. `--wolves`: move the wolves onto it (building it first when needed). */
 	const picker = async (wolves) => {
 		let worktrees;
 		try {
 			worktrees = collectWorktrees({ home, cwd: anchor, git });
 		} catch {
-			return fail("usage: wolfpack preview <ref> | <worktree dir> | status | off [--dry-run]. (Not inside a wolfpack checkout, so there is no worktree list.)");
+			return fail("usage: wolfpack run preview -- <ref> | <worktree dir> | status | off [--dry-run]. (Not inside a wolfpack checkout, so there is no worktree list.)");
 		}
 		const here = (() => {
 			try {
@@ -791,7 +791,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 			}
 			if (!choice) {
 				for (const it of items) log(it.label);
-				return fail(wolves ? "pick a worktree on a terminal, or pass its directory: `wolfpack preview --wolves <dir> [--build] --yes`." : "pick a worktree on a terminal, or name one: `wolfpack preview <name>`.");
+				return fail(wolves ? "pick a worktree on a terminal, or pass its directory: `wolfpack run preview -- --wolves <dir> [--build] --yes`." : "pick a worktree on a terminal, or name one: `wolfpack run preview -- <name>`.");
 			}
 			return wolves ? startWorktree(choice.dir, { build: choice.build }) : startConsolePreview(choice.dir);
 		}
@@ -799,8 +799,8 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 
 	/** Run the wolves (and the live console) straight from a built worktree: no copy, no rebuild. */
 	const startWorktree = async (wtDir, { build = false } = {}) => {
-		if (state?.previewRef && state.mode !== "worktree") return fail(`a ref preview of ${state.previewRef} is active; run \`wolfpack preview off --all\` first. Nothing was changed.`);
-		if (!build && !fs.existsSync(workerdEntry(wtDir))) return fail(`${wtDir} is not built (no ${workerdEntry(wtDir)}); add --build or pick it from \`wolfpack preview\`. Nothing was changed.`);
+		if (state?.previewRef && state.mode !== "worktree") return fail(`a ref preview of ${state.previewRef} is active; run \`wolfpack run preview -- off --all\` first. Nothing was changed.`);
+		if (!build && !fs.existsSync(workerdEntry(wtDir))) return fail(`${wtDir} is not built (no ${workerdEntry(wtDir)}); add --build or pick it from \`wolfpack run preview\`. Nothing was changed.`);
 		if (!build) {
 			try {
 				devConsoleApp(wtDir);
@@ -881,7 +881,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 					if (prev.mode === "dev") startDevConsole({ home, env, dir: prev.dir, port: cp, stackPort: port, node: process.execPath, uid, launchctl: st.launchctl });
 					else startConsole({ home, env, runtimeDir: prev.dir, port: cp, stackPort: port, node: process.execPath, uid, launchctl: st.launchctl });
 				} catch (err) {
-					warn(`preview: could not restart the previous console (${err.message}); run \`wolfpack preview dev\` again.`);
+					warn(`preview: could not restart the previous console (${err.message}); run \`wolfpack run preview -- dev\` again.`);
 				}
 			}
 			return r;
@@ -895,7 +895,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 		writeState({ ...readState(), phase: "switching", stackStartedAt: undefined });
 		helper("running", false);
 		log(`previewing ${branch ?? wtDir} from ${wtDir}: the stack is restarting${inWolf ? ", so the wolf session running this command will end" : ""}.`);
-		log("Run `wolfpack preview status` from Terminal; `wolfpack preview off` returns to stable. If the deep health check fails, the switch rolls back by itself.");
+		log("Run `wolfpack run preview -- status` from Terminal; `wolfpack run preview -- off` returns to stable. If the deep health check fails, the switch rolls back by itself.");
 		return { exitCode: 0 };
 	};
 
@@ -918,7 +918,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 		writeState({ ...state, phase: "restoring" });
 		copyScripts(path.join(dir, "bin"));
 		helper("stable", true);
-		log(inWolf ? "restoring stable: the wolf session running this command will end. Run `wolfpack preview status` from Terminal." : "restoring stable…");
+		log(inWolf ? "restoring stable: the wolf session running this command will end. Run `wolfpack run preview -- status` from Terminal." : "restoring stable…");
 		return { exitCode: 0 };
 	}
 
@@ -943,7 +943,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 			up = await st.health(port);
 			if (!up) await st.sleep(2000);
 		}
-		if (!up) return fail(`healthz on ${port} did not answer within 60 s; check \`wolfpack preview status\`.`);
+		if (!up) return fail(`healthz on ${port} did not answer within 60 s; check \`wolfpack run preview -- status\`.`);
 		writeState({ ...readState(), stackStartedAt: new Date().toISOString() });
 		log("the wolves restarted and /healthz answers.");
 		return { exitCode: 0 };
@@ -969,7 +969,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 		}
 		if (matches.length === 1) return argv.includes("--wolves") ? startWorktree(matches[0].dir, { build: argv.includes("--build") }) : startConsolePreview(matches[0].dir);
 		const asRef = runtimeDir && ["", "refs/remotes/origin/"].some((p) => tryGit(runtimeDir, "rev-parse", "--verify", "--quiet", `${p}${sub}^{commit}`).ok);
-		if (!asRef) return fail(`no worktree or ref matches "${sub}". Run \`wolfpack preview\` to pick one. Nothing was changed.`);
+		if (!asRef) return fail(`no worktree or ref matches "${sub}". Run \`wolfpack run preview\` to pick one. Nothing was changed.`);
 	}
 
 	const rtWt = findRuntime();
@@ -1009,11 +1009,11 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 		try {
 			st.build(rtWt, { logFile });
 		} catch (err) {
-			return fail(`build of ${branch ?? state.previousRef} failed: ${err.message}. The stack was not touched; state kept, run \`wolfpack preview off\` again.`);
+			return fail(`build of ${branch ?? state.previousRef} failed: ${err.message}. The stack was not touched; state kept, run \`wolfpack run preview -- off\` again.`);
 		}
 		if (argv.includes("--rollback")) return { exitCode: 0 }; // the switch helper restarts the stack itself
 		helper(branch ?? "stable", true);
-		log(inWolf ? "restoring stable: the wolf session running this command will end. Run `wolfpack preview status` from Terminal." : "restoring stable…");
+		log(inWolf ? "restoring stable: the wolf session running this command will end. Run `wolfpack run preview -- status` from Terminal." : "restoring stable…");
 		return { exitCode: 0 };
 	}
 
@@ -1021,7 +1021,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 	const ref = sub;
 	if (ref.startsWith("-")) return fail(`"${ref}" looks like an option, not a ref. Nothing was changed.`);
 	if (isDirty(rtWt)) return fail(`runtime worktree ${rtWt} has uncommitted changes; commit or stash them first. Nothing was changed.`);
-	if (state?.mode === "worktree") return fail(`a worktree preview of ${state.worktree} is active; run \`wolfpack preview off --all\` first. Nothing was changed.`);
+	if (state?.mode === "worktree") return fail(`a worktree preview of ${state.worktree} is active; run \`wolfpack run preview -- off --all\` first. Nothing was changed.`);
 	if (dryRun) log(`${tag}not fetching; using local refs`);
 	else if (!tryGit(rtWt, "fetch", "origin").ok) return fail("git fetch failed. Nothing was changed.");
 	const resolve = (r) => {
@@ -1080,7 +1080,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 	helper("running", false);
 	log(`previewing ${ref} (${sha.slice(0, 8)}): the stack is restarting${inWolf ? ", so the wolf session running this command will end" : ""}.`);
 	log(`Then a local console on http://127.0.0.1:${readState().consolePort} is started for the app's Preview window (the main window stays on its own console). If the deep health check fails, the switch rolls back by itself (phase rolled-back).`);
-	log("Run `wolfpack preview status` from Terminal; `wolfpack preview off` returns to stable. If that command is missing: node ~/.wolfpack/preview/bin/runtime-preview.mjs off");
+	log("Run `wolfpack run preview -- status` from Terminal; `wolfpack run preview -- off` returns to stable. If that command is missing: node ~/.wolfpack/preview/bin/runtime-preview.mjs off");
 	return { exitCode: 0 };
 }
 

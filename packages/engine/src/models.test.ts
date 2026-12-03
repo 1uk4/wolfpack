@@ -145,7 +145,7 @@ describe("resolveModelTable — thinking", () => {
 describe("resolveModelTable — errors and warnings", () => {
   it("throws a clear error when the pack has no models: block", () => {
     expect(() => resolveModelTable({ pack: undefined, location: "local" })).toThrow(ModelConfigError);
-    expect(() => resolveModelTable({ pack: undefined, location: "local" })).toThrow(/wolfpack config/);
+    expect(() => resolveModelTable({ pack: undefined, location: "local" })).toThrow(/wolfpack pack init/);
   });
 
   it("throws when a tier has no model", () => {
@@ -368,7 +368,7 @@ describe("per-tier providers and engine-step tiers", () => {
       const loaded = fresh.readModelTable(file);
       for (const tier of Object.values(loaded.tiers)) expect(tier.provider).toBe("claude-agent-sdk");
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(String(warn.mock.calls[0]![0])).toContain("run `wolfpack sync` or edit wolf.yaml (provider: claude-stateless)");
+      expect(String(warn.mock.calls[0]![0])).toContain("run `wolfpack pack apply` or edit wolf.yaml (provider: claude-stateless)");
     } finally { warn.mockRestore(); fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });

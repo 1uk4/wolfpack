@@ -2,6 +2,8 @@
 
 Prepared, NOT yet run. Run only after owner confirmation. Never print `/etc/wolfpack/hubd.env` or tokens.
 
+The standalone `hubd.mjs` bundle on the host still takes `hubd serve|pair|tokens|export|import|kb-backfill|kb-retire|rebuild`, and the commands below use it. The `wolfpack` CLI equivalents are `wolfpack hub serve|export|import|kb-backfill|kb-retire|rebuild` and `wolfpack device pair|ls|revoke|owner` (docs/architecture/cli.md).
+
 ## Target state
 | | |
 |---|---|

@@ -5,7 +5,7 @@ Status: as built after F4 (`work-wolfpack-9sgAYMI`). The wire shapes are F1c's (
 This page describes how the hub and machines keep writes safe across disconnects: idempotency keys, per-item revisions and `If-Match`, the event stream and its filters, the machine outbox and replay, hub-raised conflict cards, and hub-signed device tokens. It is the as-built view. The design lives in the restructure docs, which are frozen:
 
 - [02. Work item](../design/restructure/02-work-item.md): the per-item `revision` counter, bumped on every write including Record appends, used as the `If-Match` value.
-- [06. Contract](../design/restructure/06-contract.md): ETag and `If-Match`, `Idempotency-Key` (body hash, 7-day editable period, 422 `idempotency_mismatch`, carried by `hubd export`), `GET /v1/events` with `types` and `workspace` filters, the `resync` event, scope filtering, and the outbox boundary.
+- [06. Contract](../design/restructure/06-contract.md): ETag and `If-Match`, `Idempotency-Key` (body hash, 7-day editable period, 422 `idempotency_mismatch`, carried by `wolfpack hub export`), `GET /v1/events` with `types` and `workspace` filters, the `resync` event, scope filtering, and the outbox boundary.
 - [13. Console](../design/restructure/13-console.md): one widened outbox (work, Record, activity, contribution), the hub-raised conflict card on replay, and hub-signed device tokens verified offline with a cached public key for up to 72 hours.
 
 Plan: [14. Plan](../design/restructure/14-plan.md), F1c and F4.
@@ -49,7 +49,7 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 - Request hash: sha-256 hex over `METHOD \n route pathname \n canonical JSON of the parsed body` (keys sorted at every depth, no body = `null`). The query string and `If-Match` are not part of it. The same key with another hash is 422 `idempotency_mismatch` and applies nothing.
 - Legacy records (written before the hash existed) have no `h`: they replay silently whatever the new body, until they age out.
 - Retention is 7 days from the first answer, by age only (no count cap). `HUBD_IDEMPOTENCY_KEEP_DAYS` (a number > 0) changes it; a resend after expiry applies again. A decided conflict answer lives in this store too, so it is kept only for this retention: a machine offline longer re-sends and files a second card.
-- Storage: `<dataDir>/link/work-idempotency.jsonl`, append-only, fsynced per add, mode 0600, a torn last line is skipped. `hubd export` carries it and `import` restores it at 0600.
+- Storage: `<dataDir>/link/work-idempotency.jsonl`, append-only, fsynced per add, mode 0600, a torn last line is skipped. `wolfpack hub export` carries it and `import` restores it at 0600.
 
 ## Revision and If-Match
 
@@ -112,8 +112,8 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 - Format `wpt1.<base64url claims JSON>.<base64url Ed25519 signature>`, the signature over the ASCII string `wpt1.<payload>`. Opaque tokens have no dots, so the two never collide.
 - Claims (F1c `TokenClaims`): `iss` (the pack id; `default` when none is set), `sub` (the paired opaque token id), `scope` (`device`, or `machine:<hostId>` for a worker token), `kid`, `iat`, `exp` (seconds), `jti`. `exp - iat` is at most 72 h exactly; the 60 s skew applies only to the `exp` and `iat` checks. A verifier rejects a token whose `iss` is not its own pack id, like a bad signature.
 - Upgrade: signed tokens minted before this change (old scope, no `iss`) are rejected, and the device re-pairs to get a new one. Opaque tokens are unaffected.
-- Opt-in per pairing code (`hubd pair --signed`): redeem then returns `signedToken` and `publicKey` beside the opaque token. Without it nothing changes.
-- Key: `<dataDir>/auth/signing-key.json` (0600 in a 0700 dir), created on first use, and not part of `hubd export` or `import`: a moved hub re-pairs and mints a new key. F5 moves the key to `pack.yaml`.
+- Opt-in per pairing code (`wolfpack device pair --signed`): redeem then returns `signedToken` and `publicKey` beside the opaque token. Without it nothing changes.
+- Key: `<dataDir>/auth/signing-key.json` (0600 in a 0700 dir), created on first use, and not part of `wolfpack hub export` or `import`: a moved hub re-pairs and mints a new key. F5 moves the key to `pack.yaml`.
 - Public key: returned by `/v1/pair` with a signed redeem; a machine caches it and verifies offline.
 - Revocation: a signed token is bound to its device by `sub`; the hub refuses it as soon as that device is revoked. Offline verifiers only see `exp`, so revocation lags up to 72 h.
 

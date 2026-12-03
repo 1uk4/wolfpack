@@ -170,6 +170,8 @@ export interface ConsolidationConfig {
   onArchive?: (a: { id: string; entryId: string | null }) => void;
   /** `memory.consolidation.maxTopics`: session topics the model is sent; the least recently updated move to `evicted/` (default 40). */
   maxTopics?: number;
+  /** The wolf home: its edited memory prompt templates apply (see prompt-templates.ts). Unset: the shipped defaults. */
+  wolfHome?: string;
   /** Engine override (tests); built from the table when omitted. */
   engine?: Engine;
   /** Where work Records are written (default: the Work API from WORK_ENDPOINT / WORK_TOKEN, when set). */
@@ -600,7 +602,7 @@ async function consolidatePoolInner(
   onProgress?.("Running LLM consolidation...");
   const result = await callWithMergeSafety(
     engine,
-    (forceFull) => buildConsolidationPrompt({ wolfDen, observations: denObs, domainCtx, ...(forceFull ? { forceFull } : {}) }),
+    (forceFull) => buildConsolidationPrompt({ wolfDen, observations: denObs, domainCtx, ...(config.wolfHome ? { wolfHome: config.wolfHome } : {}), ...(forceFull ? { forceFull } : {}) }),
     onProgress,
   );
 
@@ -781,7 +783,7 @@ async function consolidateToSessionTopics(
   // No count-based eviction before the call: the model sees every topic (changed ones in full, the rest as index lines). The 180 KB cap is enforced after the run.
   const existing = readTopics(root);
   const build = (forceFull?: ReadonlySet<string>) =>
-    buildConsolidationPrompt({ wolfDen: config.wolfDen, sessionTopics: config.sessionTopics, observations, domainCtx, ...(forceFull ? { forceFull } : {}) });
+    buildConsolidationPrompt({ wolfDen: config.wolfDen, sessionTopics: config.sessionTopics, observations, domainCtx, ...(config.wolfHome ? { wolfHome: config.wolfHome } : {}), ...(forceFull ? { forceFull } : {}) });
   const system = build().system;
 
   onProgress?.("Running LLM consolidation into session topics...");

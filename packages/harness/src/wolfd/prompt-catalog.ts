@@ -46,6 +46,7 @@ import { checkReadOnlyCommand, checkWorkerCommand } from "@wolfpack/agents";
 import type { AgentDefinition } from "@wolfpack/agents";
 import { CONTINUE_PROMPT, DROPPED_CALL_MESSAGE, EMPTY_ACK_MESSAGE, EMPTY_ACK_NUDGE } from "../providers/dropped-call.js";
 import { ANSWER_ANSWERED, ANSWER_SKIPPED, ANSWER_SUBMITTED, REVISE_NOT_APPLIED, subAgentHead } from "../injected-text.js";
+import { memoryPromptDefs } from "../memory/prompt-templates.js";
 import type { PromptBlock } from "./context.js";
 import { childInstructions } from "./subagents.js";
 import { describeChange } from "./task-notice.js";
@@ -82,6 +83,9 @@ export interface ToolInfo {
 const MEMORY_PROMPTS = "packages/engine/src/config/prompts/memory.ts";
 const ENGINE_PROMPTS = "packages/engine/src/prompts.ts";
 const MEMORY_TEMPLATES = "packages/memory/src/config/prompts";
+
+/** Ids of the memory prompts a wolf may edit (registered in the agents registry by ../memory/prompt-templates.ts; the pipeline.* entries below are their read-only twins). */
+export const EDITABLE_MEMORY_PROMPT_IDS: string[] = memoryPromptDefs().map((d) => d.id);
 
 /** `{{name}}` placeholders in a text, sorted and unique. */
 export function placeholdersOf(text: string): string[] {

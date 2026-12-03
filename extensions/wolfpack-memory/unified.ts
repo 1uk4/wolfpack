@@ -8,6 +8,7 @@ import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises
 import { existsSync, readFileSync } from "node:fs";
 
 import { join } from "node:path";
+import { resolveWolfHome } from "./wolf-home.js";
 import {
   defineExtension,
   defineTool,
@@ -776,6 +777,7 @@ export default function createMemoryExtension(
     }
     return result; // a failed run threw above, leaving the old marker
   }
+  const wolfHome = resolveWolfHome(context.env ?? process.env);
   function consolidatePoolRaw(opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }): Promise<ConsolidationResult> {
     return consolidatePool({
       wolfDen,
@@ -790,6 +792,7 @@ export default function createMemoryExtension(
       defaultDomain,
       domains,
       sessionTopics: durableSessionTopics(wolfDen),
+      ...(wolfHome ? { wolfHome } : {}),
       ...(opts.poolTarget !== undefined ? { poolTarget: opts.poolTarget } : {}),
       ...(consolidation?.maxTopics ? { maxTopics: consolidation.maxTopics } : {}),
       minObservations: opts.minObservations,

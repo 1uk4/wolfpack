@@ -1024,7 +1024,8 @@ export class WolfServer {
       }
       return this.json(res, 200, view(id));
     } catch (e) {
-      if (e instanceof PromptWriteError) throw new HttpError({ unknown: "not_found", not_editable: "forbidden", too_large: "too_large", stale: "conflict", invalid: "invalid_request" }[e.code] as ErrorCode, e.message);
+      if (e instanceof PromptWriteError && e.code === "placeholder") throw new HttpError("invalid_request", e.message, undefined, { kind: "placeholder", missing: e.placeholders?.missing ?? [], unknown: e.placeholders?.unknown ?? [] });
+      if (e instanceof PromptWriteError) throw new HttpError({ unknown: "not_found", not_editable: "forbidden", too_large: "too_large", stale: "conflict", invalid: "invalid_request", placeholder: "invalid_request" }[e.code] as ErrorCode, e.message);
       throw e;
     }
   }

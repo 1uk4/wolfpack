@@ -1,7 +1,4 @@
-import { CONSOLIDATE_SYSTEM } from "@wolfpack/engine";
 import {
-
-  SESSION_CONSOLIDATION_USER_PROMPT,
   changedSince,
   fillPromptTemplate,
   indexLine,
@@ -13,6 +10,7 @@ import {
   type SectionTopic,
 } from "@wolfpack/memory";
 import { join } from "node:path";
+import { resolveMemoryTemplates } from "./prompt-templates.js";
 import type { PoolObservation, SessionTopicsLocation } from "./consolidation.js";
 
 export interface BuildConsolidationPromptInput {
@@ -23,6 +21,8 @@ export interface BuildConsolidationPromptInput {
   observations: readonly PoolObservation[];
   /** `buildDomainContext(...)` of the wolf's domains, "" for none. */
   domainCtx?: string;
+  /** The wolf home: its edited memory prompt templates (`<home>/agent/prompts/memory.*.md`) apply. Unset: the shipped defaults. */
+  wolfHome?: string;
   /** Topic ids to send in full whatever the marker says (the bounded merge-safety rerun). */
   forceFull?: ReadonlySet<string>;
 }
@@ -49,6 +49,7 @@ const DOMAIN_RULE = (domainCtx: string): string =>
  */
 export function buildConsolidationPrompt(input: BuildConsolidationPromptInput): BuiltConsolidationPrompt {
   const { wolfDen, sessionTopics, observations, domainCtx = "" } = input;
+  const templates = resolveMemoryTemplates(input.wolfHome);
   const root = sessionTopics ? join(sessionTopics.memoryRoot, sessionTopics.sessionId) : undefined;
   const topics = root ? readTopics(root) : readDenTopics(wolfDen);
   const changed = changedSince(readConsolidateState(wolfDen), topics);
@@ -61,29 +62,19 @@ export function buildConsolidationPrompt(input: BuildConsolidationPromptInput): 
     const obsLines = observations.map((o) => `${o.timestamp}${o.domain ? ` [${o.domain}]` : ""}  ${o.content}`).join("\n");
     const journey = readJourney(root);
     section = renderExistingSection(topics, changed, "(empty — no session memory yet)");
-    prompt = fillPromptTemplate(SESSION_CONSOLIDATION_USER_PROMPT, {
+    prompt = fillPromptTemplate(templates.user, {
       obsLines,
       existingSection: section.text,
       journeyBlock: journey ? `===== CURRENT JOURNEY =====\n${journey}\n===== END JOURNEY =====\n` : "",
     });
-    system = CONSOLIDATE_SYSTEM + (domainCtx ? DOMAIN_RULE(domainCtx) : "");
+    system = templates.system + (domainCtx ? DOMAIN_RULE(domainCtx) : "");
   } else {
     const obsLines = observations
       .map((o, i) => `[o${i + 1}] ${o.timestamp}${o.domain ? ` [${o.domain}]` : ""}  ${o.content}`)
       .join("\n");
     section = renderExistingSection(topics, changed, "(empty — no topics yet)");
-    prompt = `===== OBSERVATIONS TO CONSOLIDATE =====
-${obsLines}
-===== END OBSERVATIONS =====
-
-===== EXISTING TOPICS =====
-${section.text}
-===== END TOPICS =====
-
-Fold the observations into topics. For each group of related observations, decide MERGE (into existing topic), CREATE (new topic), or SKIP (not worth persisting).
-
-Domain tags [domain] appear on observations. When creating or merging topics, set the domain field to the dominant domain of the observations in that group. NEVER merge observations from different domains into the same topic.`;
-    system = `${CONSOLIDATE_SYSTEM}\n\nEach observation line starts with its number [oN]. For every action that writes a topic (merge or create), also return "sources": the numbers of the observations folded into it, e.g. ["o1","o4"].${domainCtx ? DOMAIN_RULE(domainCtx) : ""}`;
+    prompt = fillPromptTemplate(templates.legacyUser, { obsLines, existingSection: section.text });
+    system = `${templates.system}\n\nEach observation line starts with its number [oN]. For every action that writes a topic (merge or create), also return "sources": the numbers of the observations folded into it, e.g. ["o1","o4"].${domainCtx ? DOMAIN_RULE(domainCtx) : ""}`;
   }
 
   const byId = new Map<string, SectionTopic>(topics.map((t) => [t.id, t]));

@@ -565,12 +565,10 @@ export default function createTasksExtension(
   async function graduateMany(ctx: ToolContext, ids: string[], named: ReadonlySet<string>, reconcile: boolean): Promise<ToolResult> {
     if (reconcile) return reconcileGraduation(ctx, ids);
     const byId = new Map<string, WorkItem>();
-    const domains = new Map<string, WorkItem[]>();
     const lines: string[] = [];
     for (const id of ids) {
       const found = await findItem(id);
       if (!found) { lines.push(`${id}: not found`); continue; }
-      if (!domains.has(found.domain)) domains.set(found.domain, await getItems(found.domain));
       byId.set(id, found.item);
     }
     const eligible: WorkItem[] = [];
@@ -578,7 +576,8 @@ export default function createTasksExtension(
       const item = byId.get(id)!;
       // Gathering offers features and initiatives; a loose task graduates only when the owner named it.
       if (LOOSE_KINDS.includes(item.kind) && !named.has(id)) { lines.push(`${id}: not eligible (a loose task graduates only when the owner names it)`); continue; }
-      const r = readinessOf(item, domains.get(item.domain as string) ?? []);
+      // Readiness reads the item's own children (partOf-scoped, like task_query), never the whole-domain list.
+      const r = readinessOf(item, [item, ...(await getChildren(item.domain as string, id))]);
       const running = r.ready ? threadRunningCheckFor(wolfDen)?.(id, ctx.conversationId) : undefined;
       if (running) { lines.push(`${id}: not eligible (${THREAD_RUNNING_MESSAGE}: ${running}); offer it again once the thread is idle`); continue; }
       if (r.ready) eligible.push(item);
@@ -783,10 +782,6 @@ export default function createTasksExtension(
   }
 
   // ── API helpers ─────────────────────────────────────────────────────────
-  async function getItems(domain: string): Promise<WorkItem[]> {
-    return client.query({ domain });
-  }
-
   async function findItem(id: string): Promise<{ item: WorkItem; domain: string } | null> {
     try {
       const item = await client.get(id);
@@ -950,8 +945,8 @@ export default function createTasksExtension(
               const parentId = shippedOther.partOf as string | undefined;
               let marker = "";
               if (parentId) {
-                const all = await client.query({ domain: shippedOther.domain as string });
-                const parent = all.find((i) => i.id === parentId);
+                const parent = await client.get(parentId).catch(() => undefined);
+                const all = parent ? [parent, ...(await getChildren(shippedOther.domain as string, parentId))] : [];
                 if (parent && parent.kind === "feature" && !parent.container && othersDone(all, parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
               }
               return {
@@ -973,8 +968,8 @@ export default function createTasksExtension(
             // Find next sibling if requested; with none left, stay on the finished
             // feature (or on the finished loose task) until it is graduated.
             
-            const all = await client.query({ domain: binding.domain });
-            const parentItem = found?.item.partOf ? all.find((i) => i.id === found.item.partOf) : undefined;
+            const parentItem = found?.item.partOf ? await client.get(found.item.partOf as string).catch(() => undefined) : undefined;
+            const all = parentItem ? [parentItem, ...(await getChildren(binding.domain, parentItem.id as string))] : [];
             const realFeature = parentItem && parentItem.kind === "feature" && !parentItem.container ? parentItem : undefined;
             const shippedItem = await client.get(binding.taskId);
             const unbindNote = await unbindOthersOf(ctx, binding.taskId, shippedItem.title);

@@ -77,15 +77,18 @@ afterEach(async () => {
 });
 
 describe("hub claim tools", () => {
-  const cfg = (wolfName: string) => ({ WOLFPACK_HUB_URL: hub.url, WOLFPACK_HUB_TOKEN: workerTokenFor(`h-${wolfName}`) });
+  const cfg = (wolfName: string) => ({ WOLFPACK_HUB_URL: hub.url, WOLFPACK_HUB_TOKEN: workerTokenFor(`h-${wolfName}`), WORK_ENDPOINT: hub.url, WORK_TOKEN: workerTokenFor(`h-${wolfName}`) });
 
   it("task_claim starts the assignee's unit (approved -> in_build); another wolf is refused by the reassign gate, with no hold", async () => {
     const a = wolf("wolf-a", cfg("wolf-a"));
     const b = wolf("wolf-b", cfg("wolf-b"));
     const refused = await b.run("task_claim", { id: taskId });
     expect(refused.isError).toBe(true);
-    expect(refused.text).toContain("only the assignee can start it");
+    expect(refused.text).toMatch(/not started\. Asked the owner to assign it to you: request \S+\./);
     expect(refused.text).not.toContain(KEY);
+    // a non-assignee files a request instead of claiming: the item keeps its assignee and its stage
+    const after = (await (await realFetch(`${hub.url}/v1/work/${taskId}`, { headers: OP })).json()) as { item: { assignee: string; stage: string } };
+    expect(after.item).toMatchObject({ assignee: "wolf-a", stage: "approved" });
     const c = await a.run("task_claim", { id: taskId });
     expect(c).toMatchObject({ isError: false });
     expect(c.text).toBe(`Claimed ${taskId} (stage: in_build).`);

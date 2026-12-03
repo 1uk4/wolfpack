@@ -10,4 +10,4 @@ This page will describe how a wolf's tools reach the hub: the `task_*` tools, an
 
 The decisions F7 made that the wrappers sit on: [0065](decisions/0065-work-batch-in-memory-and-keyed-writes.md), [0067](decisions/0067-drop-bound-log-container-md-derived.md), [0068](decisions/0068-hold-is-assignee-start-and-record-caps-are-settings.md) and [0069](decisions/0069-typed-work-events-and-phase-rules.md).
 
-Where F14's code deviates from the design docs, the reason is recorded in `docs/architecture/decisions/` in the range 0040-0044, and linked here.
+Where F14's code deviates from the design docs, the reason is recorded in `docs/architecture/decisions/` in the range 0040-0044, and linked here: [0040](decisions/0040-focus-fallback-until-f13.md) (bound item: SDK focus, local fallback until F13), [0041](decisions/0041-task-create-loops-per-item.md) (`task_create` creates items one call at a time) and [0042](decisions/0042-file-request-route-in-the-sdk.md) (filing an approval request is an SDK op).

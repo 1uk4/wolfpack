@@ -13,7 +13,7 @@ let items: Map<string, Item>;
 let n: number;
 const add = (o: Item) => {
   const id = `work-wolfpack-T${String(++n).padStart(6, "0")}`;
-  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, graduated: null, ...o });
+  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, dependsOn: [], title: "t", kind: "task", ...o });
   return items.get(id)!;
 };
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
@@ -29,17 +29,22 @@ async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   if (req) {
     if (hub === "down") throw new TypeError("fetch failed");
     filed.push({ path: u.pathname, auth: new Headers(init.headers).get("authorization"), body });
-    if (hub === 201) return json({ request: { id: "req-new", workId: req[1], kind: body.kind } }, 201);
-    if (hub === 409) return json({ error: "already pending", code: "request_pending", details: { requestId: "req-old" } }, 409);
-    return json({ error: "refused", code: "request_forbidden" }, hub);
+    if (hub === 201) return json({ request: { id: "req-new", workId: req[1], kind: body.kind, requestedBy: { wolf: "howler" }, requestedAt: "2026-01-01T00:00:00.000Z", preview: null, target: null, status: "pending" } }, 201);
+    if (hub === 409) return json({ error: { code: "conflict", message: "already pending", details: { code: "request_pending", requestId: "req-old" } } }, 409);
+    return json({ error: { code: hub === 403 ? "forbidden" : "internal", message: "refused" } }, hub);
   }
   const m = u.pathname.replace(/^\/v1\/work\/?/, "");
   if (init.method === "GET" && m === "") {
     const partOf = u.searchParams.get("partOf");
     return json({ items: [...items.values()].filter((i) => !partOf || i.partOf === partOf) });
   }
+  const rec = /^(.+)\/record$/.exec(m);
+  if (init.method === "POST" && rec && items.get(rec[1]!)) {
+    for (const l of body.lines) items.get(rec[1]!)!.log.push({ at: "now", text: l.text });
+    return json({ ok: true, etag: "1.1", added: body.lines.length });
+  }
   const it = items.get(m);
-  if (!it) return json({ error: "not found" }, 404);
+  if (!it) return json({ error: { code: "not_found", message: "not found" } }, 404);
   if (init.method === "GET") return json({ item: it, body: it.body });
   if (init.method === "PATCH") {
     if (body.stage) it.stage = body.stage;
@@ -101,11 +106,11 @@ describe("task_graduate files an owner-approval request and never graduates", ()
     expect(r.card).toBeUndefined();
     expect(r.content[0].text).toContain(`Queued for the owner's approval: request req-new for ${f.id}, 1 contributions. Nothing is sent until the owner approves it from the thread card, the Work page or Needs-you.`);
     expect(filed).toHaveLength(1);
-    expect(filed[0]).toMatchObject({ path: `/v1/work/${f.id}/requests`, auth: "Bearer hub-secret", body: { kind: "graduate", wolf: "howler" } });
+    expect(filed[0]).toMatchObject({ path: `/v1/work/${f.id}/requests`, auth: "Bearer t", body: { kind: "graduate", wolf: "howler" } });
     expect(filed[0].body.preview.contributions).toMatchObject([{ title: "The change" }]);
     expect(filed[0].body.preview.summary).toBe("The KB gains how the change works now.");
     expect(inboxFiles()).toEqual([]);
-    expect(items.get(f.id)!.graduated).toBeNull();
+    expect(items.get(f.id)!.graduated).toBeUndefined();
     expect(items.get(f.id)!.stage).toBe("shipped");
   });
 
@@ -133,7 +138,7 @@ describe("task_graduate files an owner-approval request and never graduates", ()
     const r = await run("task_graduate", { id: f.id });
     expect(r.isError).toBeUndefined();
     expect(r.content[0].text).toContain("Already queued for the owner's approval: request req-old");
-    expect(items.get(f.id)!.graduated).toBeNull();
+    expect(items.get(f.id)!.graduated).toBeUndefined();
   });
 
   it.each([
@@ -147,20 +152,9 @@ describe("task_graduate files an owner-approval request and never graduates", ()
     expect(r.isError).toBe(true);
     expect(r.content[0].text).toContain("the owner has not been asked");
     expect(r.content[0].text).not.toMatch(/^Queued/);
-    expect(items.get(f.id)!.graduated).toBeNull();
+    expect(items.get(f.id)!.graduated).toBeUndefined();
   });
 
-  it("on a wolf with only the Work env, files the request on the hub behind the Work endpoint with the Work token", async () => {
-    const f = ready();
-    vi.stubEnv("WOLFPACK_HUB_URL", "");
-    vi.stubEnv("WOLFPACK_HUB_TOKEN", "");
-    vi.stubEnv("WORK_ENDPOINT", "http://hub.test");
-    vi.stubEnv("WORK_TOKEN", "work-secret");
-    const r = await run("task_graduate", { id: f.id });
-    expect(r.isError).toBeUndefined();
-    expect(r.content[0].text).toContain("Queued for the owner's approval: request req-new");
-    expect(filed).toMatchObject([{ path: `/v1/work/${f.id}/requests`, auth: "Bearer work-secret" }]);
-  });
 
   it("with no hub configured it is an error", async () => {
     const f = ready();

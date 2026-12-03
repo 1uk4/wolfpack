@@ -23,14 +23,14 @@ async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   const rec = init.method === "POST" ? /^(.+)\/record$/.exec(m) : null;
   if (rec) {
     const t = items.get(rec[1]!);
-    if (!t) return json({ code: "not_found", message: "not found" }, 404);
+    if (!t) return json({ error: { code: "not_found", message: "not found" } }, 404);
     const rows = (body.lines as Array<{ at: string; src: string; kind: string; text: string; ids: string[] }>).map((l) => `- 10:00 [${l.src}\u00b7${l.kind}] ${l.text} <!-- src:${l.ids.join(",")} -->`);
     const head = body.group ? `\n\n### ${body.group}\n\n` : "\n";
     t.body = `${t.body ?? "## Record\n"}${head}${rows.join("\n")}`;
     return json({ ok: true, etag: "1.1", added: rows.length });
   }
   const it = items.get(m);
-  if (!it) return json({ code: "not_found", message: "not found" }, 404);
+  if (!it) return json({ error: { code: "not_found", message: "not found" } }, 404);
   if (init.method === "GET") return json({ item: it, body: it.body });
   if (init.method === "PATCH") {
     if (body.stage) it.stage = body.stage;
@@ -82,7 +82,7 @@ describe("bound-task context (task_query current)", () => {
     mkdirSync(join(den, "factory", "conversations", "1"), { recursive: true });
     writeFileSync(join(den, "factory", "conversations", "1", "active-task.json"), JSON.stringify({ workId: "work-w-T", domain: "w", boundAt: "now", featureId: "work-w-F" }));
     items.get("work-w-F")!.body = "## Record\n\n### Changes\n\n- 09:00 [x\u00b7change] feature line";
-    items.set("work-w-S", { id: "work-w-S", kind: "task", title: "Sibling", stage: "in_build", domain: "w", container: false, log: [], body: "## Record\n\n- 09:30 [x\u00b7change] sibling line", partOf: "work-w-F" });
+    items.set("work-w-S", { id: "work-w-S", kind: "task", title: "Sibling", stage: "in_build", domain: "w", container: false, dependsOn: [], log: [], body: "## Record\n\n- 09:30 [x\u00b7change] sibling line", partOf: "work-w-F" });
     urls.length = 0;
     const r = (await ext.tools!.find((t) => t.name === "task_query")!.execute({ current: true }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 } as never)) as { content: Array<{ text: string }> };
     return r.content[0]!.text;

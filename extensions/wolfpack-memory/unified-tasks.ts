@@ -84,10 +84,10 @@ import {
   resolveBindingRoot,
   writeBindingFile,
 } from "./conversation-binding.js";
-import { HttpConsoleClient } from "@wolfpack/client";
 import { WolfIdSchema } from "@wolfpack/kb/client";
-import { hubTargetFromEnv, redactUrl, turnActorHeaders } from "@wolfpack/memory";
-import { WorkClient, WorkQueuedError, handoffText, overrideNote, GRADUATION_TIMEOUT_MS, WORK_TIMEOUT_MS, shipAndRollup } from "./work-client.js";
+import { hubTargetFromEnv, redactUrl } from "@wolfpack/memory";
+import { resolveFocus, mirrorFocus } from "./focus.js";
+import { WorkClient, WorkQueuedError, WorkRefusedError, handoffText, overrideNote, GRADUATION_TIMEOUT_MS, WORK_TIMEOUT_MS, shipAndRollup } from "./work-client.js";
 import { createGraduation } from "./graduation.js";
 import { registerGraduationActions, unregisterGraduationActions, threadRunningCheckFor, THREAD_RUNNING_MESSAGE } from "./memory-actions.js";
 
@@ -315,18 +315,21 @@ export default function createTasksExtension(
   const envAuto = resolveShipPolicy(env) === "auto";
   const autoShipFor = (ctx: ToolContext): boolean => config.autoShip ?? (envAuto || readThreadAutoShip(wolfDen, ctx.conversationId));
   const client = makeClient(wolfDen, wolfName, context.env);
+  /** The bound item for the tools: the SDK's thread focus first, the local binding until F13 serves it (decision 0040). */
+  const readBound = async (ctx: ToolContext): Promise<ActiveBinding | null> => {
+    const local = await readBinding(ctx);
+    if (isSubagent() || ctx.conversationId === undefined) return local;
+    return resolveFocus<ActiveBinding>(client.focusSource(), String(ctx.conversationId), async () => local, (workspace, itemId) => ({ taskId: itemId, domain: workspace || local?.domain || "", boundAt: local?.boundAt ?? new Date().toISOString(), ...(local?.taskId === itemId && local.featureId ? { featureId: local.featureId } : {}) }));
+  };
   // Drain the outbox while the wolf is idle too; unref'd so it never keeps a process alive.
   setInterval(() => { if (client.queued) client.flush().catch(() => {}); }, OUTBOX_FLUSH_MS).unref();
 
   /** Hub client acting as this wolf (bearer token), or an error text. Read per call so a config change applies at once. */
-  function hubFor(): { hub: HttpConsoleClient; url: string; key?: string } | { error: string } {
+  function hubFor(): { url: string; key?: string } | { error: string } {
     const target = hubTargetFromEnv(env as Record<string, string | undefined>);
     if (!target) return { error: NO_HUB };
     if (!WolfIdSchema.safeParse(wolfName).success) return { error: `Cannot claim: "${wolfName}" is not a valid wolf id (lower-case letters, digits, hyphens).` };
-    // baseUrl = redactUrl(hub URL) is deliberate: the client never sees userinfo, query or fragment, so no error text it builds can echo them.
-    const safe = redactUrl(target.baseUrl);
-    const hub = new HttpConsoleClient({ baseUrl: safe, hub: { baseUrl: safe, token: target.token } });
-    return { hub, url: target.baseUrl, key: target.token };
+    return { url: target.baseUrl, key: target.token };
   }
   /**
    * File an owner-approval request on the hub (POST <hub>/v1/work/:id/requests). Never acts on the item. Returns the request id and
@@ -336,22 +339,12 @@ export default function createTasksExtension(
   async function fileRequest(id: string, body: { kind: "graduate" | "archive" | "reassign"; preview?: unknown; target?: string }): Promise<{ requestId: string; existing: boolean }> {
     const target = hubTargetFromEnv(env as Record<string, string | undefined>, { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN });
     if (!target) throw new Error("No hub configured (set WOLFPACK_HUB_URL/WOLFPACK_HUB_TOKEN, or WORK_ENDPOINT (the hub base URL) with WORK_TOKEN): the owner cannot be asked.");
-    let res: Response;
     try {
-      res = await fetch(`${target.baseUrl.replace(/\/$/, "")}/v1/work/${encodeURIComponent(id)}/requests`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${target.token}`, "Content-Type": "application/json", "X-Wolf": wolfName, ...turnActorHeaders() },
-        body: JSON.stringify({ ...body, wolf: wolfName }),
-        signal: AbortSignal.timeout(WORK_TIMEOUT_MS * 5),
-      });
+      return await client.fileRequest(id, body); // the SDK's work.fileRequest, never queued in the outbox
     } catch (err) {
-      throw new Error(`could not reach the hub: ${err instanceof Error ? err.message : err}`);
+      if (err instanceof WorkQueuedError || err instanceof WorkRefusedError) throw err;
+      throw new Error(`the hub did not take the request: ${err instanceof Error ? err.message : err}`);
     }
-    let data: { request?: { id?: string }; error?: string; details?: { requestId?: string } } = {};
-    try { data = (await res.json()) as typeof data; } catch { /* not JSON */ }
-    if (res.status === 201 && data.request?.id) return { requestId: data.request.id, existing: false };
-    if (res.status === 409 && data.details?.requestId) return { requestId: data.details.requestId, existing: true };
-    throw new Error(`the hub refused the request (HTTP ${res.status}${data.error ? `: ${data.error}` : ""})`);
   }
   const QUEUE_TAIL = "Nothing is sent until the owner approves it from the thread card, the Work page or Needs-you.";
   const queuedText = (rid: string, existing: boolean, id: string, what: string): string =>
@@ -1179,6 +1172,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
 
           const refused = await writeBinding(ctx, item.id, domain, await recordFeatureId(client, item));
           if (refused) return { content: [{ type: "text", text: refused }], isError: true };
+          await mirrorFocus(client.focusSource(), ctx.conversationId === undefined ? undefined : String(ctx.conversationId), { workspace: domain, itemId: item.id as string });
           await writeCache(item);
           // A deliverable follows its units into build
           if (role === "unit") await syncFeatureStage(client, item).catch(() => {});
@@ -1202,9 +1196,12 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           const h = hubFor();
           if ("error" in h) return text(h.error, true);
           try {
-            const r = await h.hub.claimWork!(args.id, wolfName);
-            return text(`Claimed ${args.id}${r.item?.stage ? ` (stage: ${r.item.stage})` : ""}.`);
+            const item = await client.withTimeout(WORK_TIMEOUT_MS * 5).start(args.id);
+            return text(`Claimed ${args.id}${item?.stage ? ` (stage: ${item.stage})` : ""}.`);
           } catch (err) {
+            // A non-assignee changes nothing: the hub files an assign request for the owner, and this says so.
+            const rid = err instanceof WorkRefusedError && err.code === "not_assignee" ? err.details?.requestId : undefined;
+            if (typeof rid === "string") return text(`${args.id} is not assigned to you, so it was not started. Asked the owner to assign it to you: request ${rid}. ${QUEUE_TAIL}`, true);
             return text(hubErrorText(err, args.id, h.url, h.key), true);
           }
         },
@@ -1219,7 +1216,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           const h = hubFor();
           if ("error" in h) return text(h.error, true);
           try {
-            await h.hub.releaseWork!(args.id, wolfName);
+            await client.withTimeout(WORK_TIMEOUT_MS * 5).release(args.id);
             return text(`Released ${args.id}.`);
           } catch (err) {
             return text(hubErrorText(err, args.id, h.url, h.key), true);
@@ -1235,7 +1232,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         async execute(_args: unknown, ctx: ToolContext): Promise<ToolResult> {
           if (isSubagent()) return { content: [{ type: "text", text: SUBAGENT_NO_BIND }], isError: true };
           if ((await resolveBindingRoot(ctx)).readOnly) return { content: [{ type: "text", text: TASK_CONV_NO_BIND }], isError: true };
-          const binding = await readBinding(ctx);
+          const binding = await readBound(ctx);
           if (!binding) {
             return {
               content: [{ type: "text", text: "No task currently bound." }],
@@ -1244,6 +1241,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
 
           void flushLog(binding.taskId); // append mode: the log is complete when the binding ends (fire-and-forget)
           await clearBinding(ctx);
+          await mirrorFocus(client.focusSource(), ctx.conversationId === undefined ? undefined : String(ctx.conversationId), null);
           clearCache(binding.taskId);
           return {
             content: [{ type: "text", text: `Unbound from ${binding.taskId}.` }],
@@ -1274,7 +1272,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           open?: boolean;
         }, ctx: ToolContext): Promise<ToolResult> {
           if (args.current) {
-            const binding = await readBinding(ctx);
+            const binding = await readBound(ctx);
             if (!binding) {
               return {
                 content: [{ type: "text", text: "No task currently bound." }],
@@ -1307,7 +1305,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           const targetDomains = args.domain ? [args.domain] : domains;
           const depth = args.depth ?? 1;
           const results: string[] = [];
-          const binding = await readBinding(ctx);
+          const binding = await readBound(ctx);
 
           for (const domain of targetDomains) {
             if (!domains.includes(domain)) continue;
@@ -1445,7 +1443,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           // Default partOf to bound task's workspace (its feature) for tasks/issues/spikes.
           let partOf = args.partOf;
           if (!partOf && isUnit(args.kind)) {
-            const binding = await readBinding(ctx);
+            const binding = await readBound(ctx);
             if (binding) {
               const boundTask = await findItem(binding.taskId);
               if (boundTask?.item.partOf) {
@@ -1492,7 +1490,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             reply += overrideNote(args.assignee, result.item.assignee as string | undefined, ctx.wolfName, result.assignedTo);
             // One at a time, reading the binding file inside: parallel creates see each other's binding.
             if (!batch) reply += await bindSerial(async () => {
-              const bindInput = { kind: args.kind, assignee: input.assignee, wolf: ctx.wolfName, bound: !!(await readBinding(ctx)), bind: args.bind };
+              const bindInput = { kind: args.kind, assignee: input.assignee, wolf: ctx.wolfName, bound: !!(await readBound(ctx)), bind: args.bind };
               if (isSubagent()) return ""; // a subagent never binds
               if ((await resolveBindingRoot(ctx)).readOnly) return `\nNot bound: ${TASK_CONV_NO_BIND}`;
               if (!shouldBindOnCreate(bindInput)) return `\nNot bound: ${notBoundReason(bindInput)}.`;
@@ -1543,7 +1541,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           id: Type.Optional(Type.String({ description: "Work item to note (default: the bound one)" })),
         }),
         async execute(args: { text: string; id?: string }, ctx: ToolContext): Promise<ToolResult> {
-          const binding = await readBinding(ctx);
+          const binding = await readBound(ctx);
           const target = args.id ?? binding?.taskId;
           if (!target) {
             return {
@@ -1573,7 +1571,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           id: Type.Optional(Type.String({ description: "Work item to update (default: the bound one)" })),
         }),
         async execute(args: { body: string; id?: string }, ctx: ToolContext): Promise<ToolResult> {
-          const binding = await readBinding(ctx);
+          const binding = await readBound(ctx);
           const target = args.id ?? binding?.taskId;
           if (!target) {
             return {
@@ -1616,7 +1614,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           id: Type.Optional(Type.String({ description: "Work item to move (default: the bound one)" })),
         }),
         async execute(args: { to: string; id?: string }, ctx: ToolContext): Promise<ToolResult> {
-          let binding = await readBinding(ctx);
+          let binding = await readBound(ctx);
           const target = args.id ?? binding?.taskId;
           if (!target) {
             return {
@@ -1638,7 +1636,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               const refused = await writeBinding(ctx, moved.id, moved.domain as string, await recordFeatureId(client, moved));
               if (!refused) {
                 await writeCache(moved);
-                binding = await readBinding(ctx);
+                binding = await readBound(ctx);
                 reply += "\nNothing was bound, so it is bound now: what you learn goes to its Record.";
               } else {
                 reply += `\nNot bound: ${refused}`;
@@ -1699,7 +1697,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         ): Promise<ToolResult> {
           let targetId = args.id;
           if (!targetId) {
-            const binding = await readBinding(ctx);
+            const binding = await readBound(ctx);
             if (!binding) {
               return {
                 content: [{ type: "text", text: "No active task and no id provided." }],
@@ -1764,7 +1762,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           let failures = 0;
           for (const link of links) {
             let sourceId = link.id ?? args.id;
-            if (!sourceId) sourceId = (await readBinding(ctx))?.taskId;
+            if (!sourceId) sourceId = (await readBound(ctx))?.taskId;
             if (!sourceId) {
               lines.push("Error: No active task and no id provided.");
               failures++;
@@ -1792,7 +1790,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           id: Type.Optional(Type.String({ description: "Work item to move (default: the bound one)" })),
         }),
         async execute(args: { to: string; id?: string }, ctx: ToolContext): Promise<ToolResult> {
-          const binding = args.id ? { taskId: args.id } : await readBinding(ctx);
+          const binding = args.id ? { taskId: args.id } : await readBound(ctx);
           if (!binding) {
             return {
               content: [{ type: "text", text: "No task bound. Use task_bind first." }],

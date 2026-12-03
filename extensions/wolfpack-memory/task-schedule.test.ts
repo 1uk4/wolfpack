@@ -24,7 +24,7 @@ beforeEach(() => {
   vi.stubEnv("WORK_TOKEN", "t");
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit = {}) => {
     if (init.method === "PATCH") patches.push(JSON.parse(String(init.body)));
-    return new Response(JSON.stringify({ item: { id: "work-demo-A1", durationMinutes: 30 } }), { status: 200 });
+    return new Response(JSON.stringify({ item: { id: "work-demo-A1", title: "A", kind: "task", stage: "idea", domain: "demo", dependsOn: [], durationMinutes: 30 } }), { status: 200 });
   });
   const engine = { call: vi.fn(), usage: { summarize: () => ({}) } } as unknown as Engine;
   ext = createTasksExtension(

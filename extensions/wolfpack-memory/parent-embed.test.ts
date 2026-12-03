@@ -16,7 +16,7 @@ function stub(status: number, errText = "boom") {
   const seen: any[] = [];
   const srv = http.createServer((req, res) => {
     let b = ""; req.on("data", (c) => (b += c));
-    req.on("end", () => { seen.push({ m: req.method, u: req.url, k: req.headers.authorization, b: JSON.parse(b || "{}") }); res.statusCode = status; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(status < 300 ? { item: parent } : { error: errText })); });
+    req.on("end", () => { seen.push({ m: req.method, u: req.url, k: req.headers.authorization, b: JSON.parse(b || "{}") }); res.statusCode = status; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(status < 300 ? { item: { ...parent, stage: "plan" } } : { error: errText })); });
   });
   return new Promise<{ url: string; seen: any[]; close: () => void }>((ok) => srv.listen(0, "127.0.0.1", () => ok({ url: `http://127.0.0.1:${(srv.address() as any).port}`, seen, close: () => srv.close() })));
 }

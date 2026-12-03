@@ -23,12 +23,12 @@ Values the owner's own setup must supply now that the public repo carries only n
 | Setting | Where | Owner's value | What breaks without it |
 |---|---|---|---|
 | `release.publishRef` | `~/.wolfpack/config.yaml` | `wolf/1uk4` | None: the built-in fallback is still `wolf/1uk4`. `--ref` wins over config. |
-| `WOLFPACK_PREVIEW_MERGED_INTO` | env of `wolfpack preview` (scripts/runtime-preview-worktree.mjs; the script does not read config.yaml) | not needed | Optional extras. The default already counts origin's default branch (else `stable`) and every local `wolf/*` branch as merged-into targets, so `wolf/1uk4` is covered. Set it only for another integration branch. |
+| `WOLFPACK_PREVIEW_MERGED_INTO` | env of `wolfpack run preview` (scripts/runtime-preview-worktree.mjs; the script does not read config.yaml) | not needed | Optional extras. The default already counts origin's default branch (else `stable`) and every local `wolf/*` branch as merged-into targets, so `wolf/1uk4` is covered. Set it only for another integration branch. |
 | `WOLFPACK_UPDATE_REPO` | `auto-update.env` / Mac plist env | not needed: the default is the owner's own repo (`1uk4/wolfpack`) | Only for a fork; must be `owner/name` (no `.` or `..` segment), else it falls back and logs. |
 | `DEPLOY_BASE_URL`, `DEPLOY_OPT_ROOT` | env of `deploy-release.sh` | not needed | Overrides now honoured without `DEPLOY_TEST=1` (https only; `DEPLOY_OPT_ROOT` an existing root-owned real directory, no `..`, whitespace or `//`, not group/world-writable). Without `--sha256` a custom base URL is trusted for tarball and checksum. The default release URL in the script is still the owner's GitHub repo. |
 | `remote.wolfUserPrefix` | `~/.wolfpack/config.yaml` | default `wolf-` | `wolfpack kb` now honours it; unchanged for the owner. |
 
 ## Follow-ups outside this task
 
-- The global CLI in `workspaces/wolfpack/1uk4` needs `pnpm --filter @wolfpack/cli build` after the merge, or `wolfpack release publish` and the help text keep the old behaviour.
+- The global CLI in `workspaces/wolfpack/1uk4` needs `pnpm --filter @wolfpack/cli build` after the merge, or `wolfpack run release -- publish` and the help text keep the old behaviour.
 - `infra/release/deploy-proof-inner.sh` was updated for the https override (http refused, https used in the dry run, test seams still ignored). `bash -n` passes; the Docker proof was not run.

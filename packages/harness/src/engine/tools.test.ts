@@ -166,10 +166,10 @@ describe("headerSize", () => {
   });
 });
 
-/** A `wolfpack` on PATH that supports `test` (a temp dir; the real PATH is never consulted). */
+/** A `wolfpack` on PATH that supports `run` (a temp dir; the real PATH is never consulted). */
 beforeAll(() => {
   const dir = mkdtempSync(join(tmpdir(), "wolfpack-shim-"));
-  writeFileSync(join(dir, "wolfpack"), "#!/bin/sh\n[ \"$1 $2\" = \"test --help\" ] && exit 0\nexit 1\n", { mode: 0o755 });
+  writeFileSync(join(dir, "wolfpack"), "#!/bin/sh\n[ \"$1 $2\" = \"run --help\" ] && exit 0\nexit 1\n", { mode: 0o755 });
   process.env.PATH = `${dir}:${process.env.PATH}`;
 });
 
@@ -183,12 +183,12 @@ describe("coding bash env", () => {
     expect(process.env.WOLFPACK_AGENT_RUN).toBe(before);
   });
 
-  it("routes a direct test run through `wolfpack test`, and leaves other commands and the bypass alone", async () => {
+  it("routes a direct test run through `wolfpack run test`, and leaves other commands and the bypass alone", async () => {
     const { prepareCodingBash } = await import("./tools.js");
     const ex = (command: string, env: Record<string, string> = {}) => ({ command, cwd: "/tmp", env, inheritEnv: true });
     const a = ex("cd packages/cli && pnpm exec vitest run src/pm.test.ts");
     prepareCodingBash(a);
-    expect(a.command).toMatch(/routed through the test queue.*; cd packages\/cli && wolfpack test run src\/pm\.test\.ts$/);
+    expect(a.command).toMatch(/routed through the test queue.*; cd packages\/cli && wolfpack run test -- run src\/pm\.test\.ts$/);
     const b = ex("pnpm run build");
     prepareCodingBash(b);
     expect(b.command).toBe("pnpm run build");

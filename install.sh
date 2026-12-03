@@ -118,11 +118,11 @@ if ! grep -q '^ANTHROPIC_API_KEY=.\+' "$HOME/.wolfpack/.env" 2>/dev/null; then
 fi
 bold "Next steps (see docs/SETUP.md for the full walkthrough):"
 echo "  $(dim '# Provision a VPS host (guided wizard)')"
-echo "  wolfpack host add <host>"
+echo "  wolfpack machine add <machine>"
 echo
 echo "  $(dim '# Create a 24/7 assistant wolf on it')"
-echo "  wolfpack add wolf aide --host <host>"
+echo "  wolfpack wolf add aide <machine>"
 echo
 echo "  $(dim '# Or a local worker wolf')"
-echo "  wolfpack add wolf my-wolf"
+echo "  wolfpack wolf add my-wolf <local-machine>"
 echo

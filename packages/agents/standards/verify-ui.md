@@ -8,7 +8,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - Subagents have no browser tools. The thread that owns the work does the check, or the brief says who does.
 
 ## 2. Get a slot for your own worktree
-- `wolfpack preview slot get <worktree> --json` returns `{url, port, ...}`. `<worktree>` is a name or directory, matched like `wolfpack preview <name>`.
+- `wolfpack run preview -- slot get <worktree> --json` returns `{url, port, ...}`. `<worktree>` is a name or directory, matched like `wolfpack run preview -- <name>`.
 - A slot is a private `next dev` of that worktree's console. Slots use ports 3231 and up, at most 2 at once.
 - Running `get` again for the same worktree reuses the slot and keeps it alive. A slot stops by itself after 20 idle minutes.
 - The worktree needs `apps/console/node_modules` and built workspace packages, or `get` refuses. Run `pnpm install` / `pnpm build` in the worktree first (nothing is built for you).
@@ -25,15 +25,15 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - The wolf browser cannot stream a `fetch()` response body: every streaming `fetch()` (SSE over fetch, for example `/api/activity/stream`) fails at once with `net::ERR_FAILED` / `TypeError: Failed to fetch`, even for routes that work. `EventSource` streams work. Check a fetch-based stream with `curl -N` against the slot instead, and leave the in-browser check to the owner.
 
 ## 4. Report
-- Include the screenshots, the slot URL `http://127.0.0.1:<port>`, and the line `wolfpack preview slot pair <port>`. The owner runs it once per port to open the same slot in his own browser.
-- Say that the slot idles out after 20 minutes and that `wolfpack preview slot get <worktree>` restarts it.
+- Include the screenshots, the slot URL `http://127.0.0.1:<port>`, and the line `wolfpack run preview -- slot pair <port>`. The owner runs it once per port to open the same slot in his own browser.
+- Say that the slot idles out after 20 minutes and that `wolfpack run preview -- slot get <worktree>` restarts it.
 
 ## 5. Release
-- When you're done: `wolfpack preview slot release <port>`. Release only your own slot.
+- When you're done: `wolfpack run preview -- slot release <port>`. Release only your own slot.
 
 ## 6. Never
 - Touch port 3230: the owner's preview, a launchd service.
-- Run `wolfpack preview off`, `restart` or `switch`, or `launchctl` on preview services.
+- Run `wolfpack run preview -- off`, `restart` or `switch`, or `launchctl` on preview services.
 - Kill next or node processes by name.
 - Release or reuse another thread's slot.
 - Switch 3230 to your worktree unless the owner explicitly asks to see something there.

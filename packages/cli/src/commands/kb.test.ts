@@ -1,3 +1,4 @@
+// Tests the legacy SSH kb passthrough; deleted with the SSH kb in F8.
 import { describe, expect, it } from "vitest";
 import { asLibrarianUser, remoteExitCode } from "./kb.js";
 

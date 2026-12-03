@@ -5,7 +5,7 @@
  *
  * A failure means a tool description changed. If deliberate, rewrite the fixture and commit it:
  *
- *   UPDATE_PROMPT_GOLDEN=1 wolfpack test run packages/harness/src/wolfd/tool-descriptions-golden.test.ts
+ *   UPDATE_PROMPT_GOLDEN=1 wolfpack run test -- run packages/harness/src/wolfd/tool-descriptions-golden.test.ts
  */
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";

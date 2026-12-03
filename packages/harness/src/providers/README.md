@@ -54,7 +54,7 @@ Engine steps (memory, consolidation, KB sweep, librarian) reach it through the `
 
 **The retired `claude-bridge` provider (pi-claude-bridge durable-core) is gone.** Old `models.json` files that say
 `"piProvider": "claude-bridge"` / `"piModel": "claude-bridge/<model>"`, and `provider: claude-bridge` in config, are aliased to
-`claude-stateless` when the table is loaded (one log line; regenerate with `wolfpack sync` to drop it). Stored conversation
+`claude-stateless` when the table is loaded (one log line; regenerate with `wolfpack pack apply` to drop it). Stored conversation
 refs `claude-bridge/<model>` still resolve (a lookup-only entry in `LOOKUP_MODELS`).
 
 ## Provider plug-ins
@@ -75,4 +75,4 @@ wolfd startup, before the model table is resolved, and registers through `regist
 same registries the built-ins use. A wrong `apiVersion`, a missing `requiredEnv` variable, an id that clashes with a built-in
 or another plug-in, or an entry that is missing or fails to import stops startup with a message naming the plug-in. No fallback.
 
-**Trust.** Enabling a plug-in means trusting it like any code you install. It runs inside the wolf's process, outside any sandbox. `ctx.env` is what wolfpack hands it, not a security boundary. `WOLFPACK_PLUGINS_DIR` decides where code is loaded from; the entry and folder must resolve inside that folder (symlinks are followed, then checked). A plug-in needs its own provider id: built-in and legacy ids (`anthropic`, `claude-stateless`, `claude-bridge`) are taken. In the Mac app, `claude-stateless` is a stub. Plug-in tiers are checked when the wolf starts, not by `wolfpack sync` or `wolf-config` in the CLI. Engine plug-ins serve steps that run in the wolf process (memory, consolidation and KB sweep run on the wolfd main thread through the memory extension, not in a worker or child process), because the adapter registry lives on `globalThis`; a step moved to a worker thread or child process would not see them.
+**Trust.** Enabling a plug-in means trusting it like any code you install. It runs inside the wolf's process, outside any sandbox. `ctx.env` is what wolfpack hands it, not a security boundary. `WOLFPACK_PLUGINS_DIR` decides where code is loaded from; the entry and folder must resolve inside that folder (symlinks are followed, then checked). A plug-in needs its own provider id: built-in and legacy ids (`anthropic`, `claude-stateless`, `claude-bridge`) are taken. In the Mac app, `claude-stateless` is a stub. Plug-in tiers are checked when the wolf starts, not by `wolfpack pack apply` or `wolfpack wolf set`. Engine plug-ins serve steps that run in the wolf process (memory, consolidation and KB sweep run on the wolfd main thread through the memory extension, not in a worker or child process), because the adapter registry lives on `globalThis`; a step moved to a worker thread or child process would not see them.

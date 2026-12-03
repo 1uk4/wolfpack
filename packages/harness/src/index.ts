@@ -80,7 +80,7 @@ export async function createWolfHarness(): Promise<HarnessInstance> {
   // wolf.yaml, models.json and agent/ sit beside the LIVE den; a sandbox redirects the den, not these.
   const liveHome = join(wolfDen, "..");
 
-  // Resolved model table, shipped next to wolf.yaml by `wolfpack sync`. Must
+  // Resolved model table, shipped next to wolf.yaml by `wolfpack pack apply`. Must
   // load before extensions: it sets WOLFPACK_MODELS_FILE for the memory worker.
   if (config.plugins?.length) await loadPlugins({ enabled: config.plugins });
   const table = loadWolfModels(config);
@@ -89,7 +89,7 @@ export async function createWolfHarness(): Promise<HarnessInstance> {
   // provider on the same plan (selectMainModel).
   if (providersInUse(table).some((id) => NEEDS_SUBSCRIPTION_TOKEN.has(id)) && !process.env.CLAUDE_CODE_OAUTH_TOKEN) {
     throw new Error(
-      `${config.name} uses the claude-stateless provider but has no CLAUDE_CODE_OAUTH_TOKEN — add it to ~/.wolfpack/.env (from \`claude setup-token\`) and run \`wolfpack sync ${config.name}\`, or switch back with \`wolfpack config ${config.name} --set transport=api\``,
+      `${config.name} uses the claude-stateless provider but has no CLAUDE_CODE_OAUTH_TOKEN — add it to ~/.wolfpack/.env (from \`claude setup-token\`) and run \`wolfpack pack apply\`, or switch back with \`wolfpack wolf set ${config.name} transport=api\``,
     );
   }
   const main = table.tiers.main;

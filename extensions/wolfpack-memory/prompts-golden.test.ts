@@ -5,7 +5,7 @@
  *
  * A failure means a tool description changed. If deliberate, rewrite the fixture and commit it:
  *
- *   UPDATE_PROMPT_GOLDEN=1 wolfpack test run extensions/wolfpack-memory/prompts-golden.test.ts
+ *   UPDATE_PROMPT_GOLDEN=1 wolfpack run test -- run extensions/wolfpack-memory/prompts-golden.test.ts
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

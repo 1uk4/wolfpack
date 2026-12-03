@@ -5,14 +5,25 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./config": "./dist/config.js",
+    "./paths": "./dist/paths.js",
+    "./extensions": "./dist/extensions.js",
+    "./bundle": "./dist/bundle.js"
+  },
   "bin": {
     "wolfpack": "dist/bin/wolfpack.js"
   },
   "ci": {
-    "affectedBy": ["@wolfpack/hubd", "@wolfpack/workerd"]
+    "affectedBy": [
+      "@wolfpack/hubd",
+      "@wolfpack/workerd"
+    ]
   },
   "scripts": {
     "build": "tsc --build && node -e \"import('node:fs').then(f=>{f.chmodSync('dist/bin/wolfpack.js',0o755);})\"",
+    "cli:docs": "tsc --build && node dist/cli/docs.js",
     "typecheck": "tsc --noEmit",
     "lint": "echo \"no lint configured for @wolfpack/cli\"",
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/cli/src"
@@ -22,7 +33,9 @@
     "@wolfpack/agents": "*",
     "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
+    "@wolfpack/hubd": "*",
     "@wolfpack/kb": "*",
+    "@wolfpack/protocol": "*",
     "esbuild": "^0.28.0",
     "nanoid": "^5.1.0",
     "yaml": "^2.6.0"

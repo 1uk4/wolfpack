@@ -259,7 +259,7 @@ const grepTool = defineTool({
 
 /**
  * Runs before every `guarded_bash` command. This is an agent's shell, so it carries the agent-run marker and a direct
- * test run becomes `wolfpack test …`; the read-only guard then checks what will actually run.
+ * test run becomes `wolfpack run test -- …`; the read-only guard then checks what will actually run.
  */
 export function prepareGuardedBash(execution: BashExecution): void {
   execution.env.WOLFPACK_AGENT_RUN = "1";

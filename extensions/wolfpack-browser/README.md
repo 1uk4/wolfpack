@@ -20,7 +20,7 @@ browser:
 ```
 
 ## Install into a den
-`wolfpack sandbox install-extensions <dev-root> --extensions browser` (dev sandbox), or `wolfpack sync` for a wolf whose
+`wolfpack run sandbox -- install-extensions <dev-root> --extensions browser` (dev sandbox), or `wolfpack pack apply` for a wolf whose
 `extensions:` lists `browser`. Both use `buildDurableExtension`, which bundles playwright-core into
 `<den>/extensions/wolfpack-browser/index.js` (+ package.json, browsers.json). No browser is downloaded: install one with
 `npx playwright-core install chromium` or Google Chrome. Restart the wolf to pick it up.
@@ -50,7 +50,7 @@ mints a hub token, so never pre-emptively), takes the URL from the LAST non-empt
 rewritten to the one requested (`localhost` works). It pairs only when the page landed on the slot's own origin at
 `/pair`; a second landing on `/pair` in the same tab reports "slot sign-in already tried in this tab". Result:
 `Loaded <url> (HTTP 200), signed in to the slot`. On failure: `slot sign-in failed: <first stderr line>` and the page
-stays on `/pair`. If the script is missing: "preview script not found: run `wolfpack preview` once to install it".
+stays on `/pair`. If the script is missing: "preview script not found: run `wolfpack run preview` once to install it".
 Other ports (3230 included) are never touched.
 
 Secrecy. The URL goes only to the browser. Every text a tool returns (results, errors, `browser_console`,

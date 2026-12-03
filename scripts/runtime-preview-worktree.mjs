@@ -1,5 +1,5 @@
 /**
- * Worktree previews for `wolfpack preview`: run the wolves straight from a built worktree by rewriting the stack's launchd plist
+ * Worktree previews for `wolfpack run preview`: run the wolves straight from a built worktree by rewriting the stack's launchd plist
  * (the original bytes are kept in the state file and in a backup, and restored exactly). Node builtins only: copied next to the
  * switch helper under ~/.wolfpack/preview/bin/.
  */
@@ -66,7 +66,7 @@ const setLink = (link, target) => {
 	fs.symlinkSync(target, link);
 };
 
-/** Point the global cli at the worktree's packages/cli, so `wolfpack preview ...` works while the runtime stays on stable. */
+/** Point the global cli at the worktree's packages/cli, so `wolfpack run preview ...` works while the runtime stays on stable. */
 export const pointCli = (rec, wt) => setLink(rec.link, path.join(wt, "packages", "cli"));
 
 /** Undo a start that failed: the link goes back to exactly what it was. */

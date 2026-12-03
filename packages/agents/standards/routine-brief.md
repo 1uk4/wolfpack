@@ -30,7 +30,7 @@ Change:
 <exact before -> after, or a precise instruction>
 
 Verify (exact commands, and what passing looks like):
-- wolfpack test run <file>   -> all tests pass
+- wolfpack run test -- run <file>   -> all tests pass
 - tsc --noEmit -p <pkg>      -> no output
 
 Commit: `<scope>: <what> (work-<domain>-<id>)` (one commit, only the listed files)
@@ -59,7 +59,7 @@ Files:
 Change: in both files replace the identifier `pollMs` with `pollIntervalMs`. No other edits.
 
 Verify:
-- wolfpack test run packages/hub/src/client.test.ts -> all pass
+- wolfpack run test -- run packages/hub/src/client.test.ts -> all pass
 - tsc --noEmit -p packages/hub -> no output
 
 Commit: `hub: rename pollMs to pollIntervalMs (work-wolfpack-AbC1234)`

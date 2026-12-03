@@ -1,6 +1,6 @@
 /**
  * Declared-domain registry resolution and reading: each domain's label and
- * description, as written by `wolfpack domain`. The file comes from
+ * description, as written by `wolfpack workspace`. The file comes from
  * `WOLFPACK_DOMAINS_FILE`, `<kbBase>/domains.yaml`, or (label readers only) the
  * CLI's own registry; see resolveDomainsFile / resolveGateDomainsFile.
  */

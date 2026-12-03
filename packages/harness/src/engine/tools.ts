@@ -130,7 +130,7 @@ export function prepareCodingBash(execution: BashExecution, api?: { conversation
     if (blocked) throw new Error(blocked);
     withoutGitHubCredentials(execution);
   }
-  // a direct vitest run becomes `wolfpack test …` (queued, capped, cached); rewrite only, never a refusal
+  // a direct vitest run becomes `wolfpack run test -- …` (queued, capped, cached); rewrite only, never a refusal
   execution.command = routeTestCommand(execution.command, { ...process.env, ...execution.env }).command;
 }
 

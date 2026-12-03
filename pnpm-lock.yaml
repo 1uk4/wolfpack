@@ -473,9 +473,15 @@ importers:
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
+      '@wolfpack/hubd':
+        specifier: '*'
+        version: link:../hubd
       '@wolfpack/kb':
         specifier: '*'
         version: link:../kb
+      '@wolfpack/protocol':
+        specifier: '*'
+        version: link:../protocol
       esbuild:
         specifier: ^0.28.0
         version: 0.28.2
@@ -515,6 +521,22 @@ importers:
       vitest:
         specifier: ^3.0.0
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
+
+  packages/devtools:
+    dependencies:
+      '@wolfpack/cli':
+        specifier: '*'
+        version: link:../cli
+      '@wolfpack/engine':
+        specifier: '*'
+        version: link:../engine
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.5
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
 
   packages/engine:
     dependencies:

@@ -81,9 +81,6 @@ Left, with the reason. "workapi" callers send the wolf token as `X-API-Key` to `
 
 | Caller | Endpoint | v1 method that replaces it | Why left, owner |
 |---|---|---|---|
-| cli/src/commands/pr.ts:40 | GET /work/:id | `work.get` | unavailable, F7 |
-| cli/src/commands/work-doctor.ts:146 | GET /work[?domain] | `work.list` | list needs `workspace`; doctor reads every domain; one page only. F7 |
-| cli/src/commands/work-backfill.ts:46 | PATCH /work/:id | `work.update` | the endpoint is the Work endpoint, not a hub origin; it moves with its reads (work-doctor). F7 |
 | harness/wolfd/memory-read.ts:233 | GET /work/:id | `work.get` | unavailable, F7 |
 | harness/wolfd/memory-read.ts:254, 312, 390 | GET /work?domain&fields=summary[&archived=0][&ids=] | `work.list` | the SDK drops `fields`, `archived`, `ids` and paging. F7 |
 | harness/wolfd/memory-read.ts:288 | GET /work?partOf= | `work.list` | needs `workspace`. F7 |
@@ -93,5 +90,5 @@ Left, with the reason. "workapi" callers send the wolf token as `X-API-Key` to `
 | harness/telegram/index.ts:636 | POST <endpoint>/transcribe | none | no v1 route for transcription; needs an owner (F15 attachments is the closest) |
 | harness/wolfd/activity-publisher.ts:129 | POST /v1/activity | `presence.setConsole` | unavailable, F5 (guess) |
 | memory/src/crawl/hub.ts:119, 273, 293, 315 | /v1/contributions, receipts, check, registry/domains | `contributions.*`, `kb.listDomains` | `contributions.*` unavailable. F9 |
-| cli/src/hub-registry.ts:58, 69, 91 | /v1/registry/domains POST, DELETE, GET | `kb.*` | no create/delete method; get is lossy (name only). F6 |
-| cli/src/agent-client.ts (list, status, restart, host-status, sync, config, domain) | legacy agent routes | `createMachineOps.status`, `wolves.restart` | `status` returns only name and state (list/status need bundle, runtime, models); v1 restart goes to the hub and hosts have no hub config. Host, ssh and mesh work is F3 |
+
+Done by F3 (rows removed, files deleted or moved): `cli/src/commands/pr.ts` (moved to `packages/devtools`, reads work through its own client), `commands/work-doctor.ts` (now `workspace doctor` on the hub doctor route), `commands/work-backfill.ts` (deleted), `hub-registry.ts` (deleted; workspaces go through the SDK), `agent-client.ts` (deleted; wolf and machine verbs use the SDK and the machine channel). No CLI file is left on this list.

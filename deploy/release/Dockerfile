@@ -31,10 +31,10 @@ RUN A=$(case $(uname -m) in x86_64) echo x64;; aarch64) echo arm64;; esac) \
  && mkdir -p /stage/tools/bin && ln -s ../../node_modules/@anthropic-ai/claude-agent-sdk-linux-$A/claude /stage/tools/bin/claude \
  && if [ "$WITH_CLI" = 1 ]; then cd /stage/tools && npm init -y >/dev/null && npm install --no-audit --no-fund @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
     && ./node_modules/.bin/claude --version | grep -F "${CLAUDE_CODE_VERSION}" && rm -f package.json package-lock.json; fi
-# Extension bundles, built exactly as `wolfpack sync` builds them (buildDurableExtension -> extensions/<dir>/index.js); launch.sh installs them
+# Extension bundles, built exactly as `wolfpack pack apply` builds them (buildDurableExtension -> extensions/<dir>/index.js); launch.sh installs them
 # into the wolf's den. Extensions without a pi-durable entry (subagents) or whose optional deps are missing are skipped. STAMP = version + content hash.
 ARG RELEASE_VERSION
-# KEYS = "key dir" lines from the same AVAILABLE_EXTENSIONS source `wolfpack sync` maps through; launch.sh maps wolf.yaml keys with it.
+# KEYS = "key dir" lines from the same AVAILABLE_EXTENSIONS source `wolfpack pack apply` maps through; launch.sh maps wolf.yaml keys with it.
 # A skip fails the build unless the extension is on ALLOW_SKIP (subagents has no pi-durable entry); skipReasons says why.
 # STAMP hashes the bundle bytes only (no paths or times); the stamp comparison in launch.sh uses just that hash.
 ARG ALLOW_SKIP=subagents

@@ -1,5 +1,5 @@
 /**
- * Agent slots for `wolfpack preview`: an on-demand `next dev` console per worktree on ports 3231+, at most 2 at once (PREVIEW_SLOT_MAX, capped at 4).
+ * Agent slots for `wolfpack run preview`: an on-demand `next dev` console per worktree on ports 3231+, at most 2 at once (PREVIEW_SLOT_MAX, capped at 4).
  * Each slot is a detached process group (a runner plus next and its workers; own log ~/.wolfpack/preview/slots/<port>.log) recorded in
  * ~/.wolfpack/preview/slots.json under a lock file. No launchd: a detached spawn plus a pid record needs no plist per slot, and the group
  * dies with one signal. Idle slots stop themselves: the runner (runtime-preview-slot-run.mjs) checks slots.json and exits, taking next with it.
@@ -384,7 +384,7 @@ export function createSlots({
 					}
 					if (slots.length >= max) {
 						const busy = slots.map((s) => `${s.port} (${s.worktree})`).join(", ");
-						throw new Error(`all ${max} slots are in use: ${busy}. Free one with \`wolfpack preview slot release <worktree|port>\`, then ask again.`);
+						throw new Error(`all ${max} slots are in use: ${busy}. Free one with \`wolfpack run preview -- slot release <worktree|port>\`, then ask again.`);
 					}
 					const prep = prepare(worktree);
 					tok = hubToken();

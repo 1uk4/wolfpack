@@ -148,7 +148,7 @@ export const DEN_STATE_EXCLUDES = ["factory/conversations", "tasks/active.json*"
 /**
  * Never copied, with or without sessions: the host's deployed extension bundles. They are built for the host's checkout
  * and can predate this one (a stale memory bundle leaves the feature inert); the CLI installs current ones instead
- * (`wolfpack sandbox install-extensions`).
+ * (`wolfpack run sandbox -- install-extensions`).
  */
 export const DEN_BUNDLE_EXCLUDES = ["extensions"];
 

@@ -82,9 +82,9 @@ export interface WolfStatus {
   error?: string;
 }
 
-/** Health of a host-level service (Tailscale; Syncthing den backup sync). */
+/** Health of a host-level service (Tailscale). */
 export interface ServiceHealth {
-  /** Service name, e.g. "tailscale" | "syncthing" (the den backup sync) */
+  /** Service name, e.g. "tailscale" */
   name: string;
   /** Overall healthy flag */
   ok: boolean;
@@ -104,7 +104,7 @@ export interface HostHealth {
   memTotal: number;
   diskPercent: number;
   wolves: WolfStatus[];
-  /** Tailscale + den backup sync (Syncthing) health */
+  /** Tailscale health */
   services: ServiceHealth[];
 }
 

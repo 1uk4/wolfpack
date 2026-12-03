@@ -100,8 +100,8 @@ No route accepts unknown fields. F3 maintenance routes go in at the marked exten
 
 - `runConformance({ baseUrl, fetch?, headers?, mode?, routes?, probeMutating?, undeclaredProbes? })` returns one verdict per route (`ok`, `pending`, `skipped`, `fail`).
 - `runConformanceSuite(baseUrl, { headers, mode })` registers it as a vitest test. The hub runs it in `packages/hubd/src/hubd.contract.test.ts`:
-  `wolfpack test run packages/hubd/src/hubd.contract.test.ts`.
-- Unit tests against a fake fetch: `wolfpack test run packages/protocol/src/contract/conformance.test.ts`.
+  `wolfpack run test -- run packages/hubd/src/hubd.contract.test.ts`.
+- Unit tests against a fake fetch: `wolfpack run test -- run packages/protocol/src/contract/conformance.test.ts`.
 
 It probes without changing data: GET routes with a placeholder id; write routes with a body get one unknown field (must be 400); write routes without a body are skipped unless `probeMutating`; SSE routes are skipped. Checks: served status, error envelope strict with a declared code and the code's status, 2xx body strict-parsed with the route's response schema, unknown request fields rejected. A hub cannot list its routes, so "no undeclared route" is a probe of `undeclaredProbes` (default `GET /v1/__conformance_undeclared`, must be 404).
 
@@ -114,7 +114,7 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 ## Open
 
 - `PHONE_CONSOLE_SCOPE` is `undefined` until F5 decides the phone console's scope.
-- F3 maintenance routes (export, import, rebuild status, health, ledger) are not in the table yet.
+- F3 maintenance routes (export, import, rebuild status, health, ledger) are not in the table yet. Names and scope are decided in [0003](decisions/0003-hub-maintenance-routes.md); they join the table in F3-10.
 - Settled in F1c and amended by decisions/0002-etag-epoch.md: `if_match` is the item ETag `<epoch>.<revision>` or `*` (parsed by `parseIfMatch`); no body-hash form.
 - `POST /v1/activity` joins the route table in F11 (14-plan); until then the outbox activity item pins that literal path (`ACTIVITY_OUTBOX_PATH`).
 - Settled in F1c: `Idempotency-Key` on batch PATCH is the same header as on POST (`IDEMPOTENCY_HEADER`, `idempotency.ts`). In the hub (F4) it goes through the same `once()` as every other work write.

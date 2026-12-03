@@ -2,7 +2,7 @@
 /**
  * Background backend rebuild for a worktree preview, run by launchd as com.wolfpack.preview-watch:
  * `tsc --build --watch` on the worktree's root project. Every line is logged with a time; each finished rebuild without errors
- * (not the first completion, which is the baseline whether or not it had errors) records {lastRebuildOk} in the watch file, which `wolfpack preview
+ * (not the first completion, which is the baseline whether or not it had errors) records {lastRebuildOk} in the watch file, which `wolfpack run preview
  * status` compares with the stack's start time. Usage: node runtime-preview-watch.mjs <worktree> <watchFile> <logFile>
  */
 import { spawn } from "node:child_process";

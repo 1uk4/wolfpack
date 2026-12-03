@@ -103,4 +103,4 @@ To turn it on:
 - A corrupt subscription file is logged and ignored (stable, `WOLFPACK_AUTO_UPDATE=1` decides), never silently turning auto off.
 - Clear an old failure hold if one is set: `node scripts/auto-update.mjs run --clear-failed`.
 - Mac: `node scripts/auto-update-mac.mjs install`, then reload the launchd job.
-- First `wolfpack release publish`: check the `release-main` run is green, `main-manifest` has `main.json`, and the panel (channel main) shows the prerelease as latest.
+- First `wolfpack run release -- publish`: check the `release-main` run is green, `main-manifest` has `main.json`, and the panel (channel main) shows the prerelease as latest.

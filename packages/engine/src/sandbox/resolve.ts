@@ -167,6 +167,6 @@ export function sandboxEnv(r: ResolvedSandbox, token?: string): Record<string, s
 /** A sandbox root must be a dev root made by `takeSnapshot` (carries the manifest) — never an arbitrary dir. */
 export function requireSnapshotRoot(root: string): void {
   if (!existsSync(sandboxPaths(resolve(root)).manifest)) {
-    throw new SandboxError(`${root} is not a snapshot dev root (no snapshot.json); run \`wolfpack sandbox snapshot\` first`);
+    throw new SandboxError(`${root} is not a snapshot dev root (no snapshot.json); run \`wolfpack run sandbox -- snapshot\` first`);
   }
 }

@@ -507,7 +507,7 @@ describe("runtime-preview", () => {
 			expect(JSON.parse(h.logs.join("\n"))).toMatchObject({ consoleUrl: "http://127.0.0.1:3230", console: { mode: "dev", dir: fs.realpathSync(tmp) + "/wt1", missing: true } });
 			h.logs.length = 0;
 			await h.run(["status"]);
-			expect(h.logs.join("\n")).toMatch(/no longer exists[\s\S]*pick another with `wolfpack preview`/);
+			expect(h.logs.join("\n")).toMatch(/no longer exists[\s\S]*pick another with `wolfpack run preview`/);
 		});
 
 		it("off --dry-run of a dev console prints the plan and changes nothing", async () => {

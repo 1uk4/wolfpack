@@ -48,6 +48,27 @@ describe("WorkClient transport", () => {
   });
 });
 
+describe("WorkClient with a per-wolf token", () => {
+  it("sends Bearer and no X-Wolf or X-API-Key, also after withTimeout", async () => {
+    const seen: Record<string, string>[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers);
+      return new Response(JSON.stringify({ item: { id: "work-d-abcd", title: "t", kind: "task", stage: "idea", domain: "d" } }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+    vi.stubEnv("WOLF_NAME", "alpha");
+    const c = new WorkClient("http://hub", "own-tok", undefined, undefined, null);
+    await c.get("work-d-abcd");
+    await c.withTimeout(5000).get("work-d-abcd");
+    expect(seen).toHaveLength(2);
+    for (const h of seen) {
+      expect(h.Authorization).toBe("Bearer own-tok");
+      expect(Object.keys(h).map((k) => k.toLowerCase())).not.toContain("x-wolf");
+      expect(Object.keys(h).map((k) => k.toLowerCase())).not.toContain("x-api-key");
+    }
+    vi.unstubAllEnvs();
+  });
+});
+
 describe("WorkClient acting wolf", () => {
   it("sends X-Wolf on reads and writes, and surfaces the handoff of a move", async () => {
     const seen: Record<string, string>[] = [];

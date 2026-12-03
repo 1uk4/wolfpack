@@ -212,8 +212,9 @@ export class WorkClient {
    * `outboxDir`: where writes wait while the hub is unreachable (one file per write, sent oldest first with its Idempotency-Key, so a
    * resend never applies twice). Without it a write that cannot reach the hub throws as before.
    */
-  constructor(endpoint?: string, token?: string, timeoutMs: number = WORK_TIMEOUT_MS, outboxDir?: string, wolf?: string) {
-    this.wolf = wolf ?? process.env.WOLF_NAME;
+  /** `wolf`: sent as X-Wolf (shared token); `null`: the token is the wolf's own, send none (decision 0043); absent: WOLF_NAME. */
+  constructor(endpoint?: string, token?: string, timeoutMs: number = WORK_TIMEOUT_MS, outboxDir?: string, wolf?: string | null) {
+    this.wolf = wolf === null ? undefined : wolf ?? process.env.WOLF_NAME;
     this.outboxDir = outboxDir;
     this.timeoutMs = timeoutMs;
     this.endpoint = (endpoint ?? process.env.WORK_ENDPOINT ?? "").replace(/\/$/, "");
@@ -222,7 +223,7 @@ export class WorkClient {
 
   /** The same hub and token with another per-request limit (the default stays WORK_TIMEOUT_MS). */
   withTimeout(ms: number): WorkClient {
-    return new WorkClient(this.endpoint, this.token, ms, this.outboxDir, this.wolf);
+    return new WorkClient(this.endpoint, this.token, ms, this.outboxDir, this.wolf ?? null);
   }
 
   get configured(): boolean {
@@ -272,7 +273,7 @@ export class WorkClient {
   /**
    * The one hub transport: every call is an SDK op under the wolf's Bearer token (the SDK adds Authorization and the client id).
    * The queued write keeps its (method, path, body) form, so a file saved earlier replays the same. X-Wolf stays as the hub's
-   * hint for which wolf of a host is writing, until wolfd holds a per-wolf token (F5); the turn headers and the Idempotency-Key
+   * hint for which wolf of a host is writing, only on the shared WORK_TOKEN (decision 0043); the turn headers and the Idempotency-Key
    * (the SDK only keys POSTs) ride on the SDK's fetch.
    */
   private async viaSdk(method: string, path: string, body: unknown, key: string | undefined, extra: Record<string, string>): Promise<Record<string, unknown>> {

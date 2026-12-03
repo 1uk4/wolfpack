@@ -24,7 +24,7 @@ import { confirmCard, pagedCard } from "@wolfpack/harness/engine";
 import { scheduledForToAt } from "./schedule-at.js";
 import { SHIP_UI_CHECKLIST, touchesConsole } from "./ship-checklist.js";
 import type { Card } from "@wolfpack/protocol";
-import { drainWorkObservations, memoryActionsFor } from "@wolfpack/harness/memory";
+import { drainWorkObservations, memoryActionsFor, wolfWorkIdentity } from "@wolfpack/harness/memory";
 import {
   type WorkItem,
   type CreateWorkInput,
@@ -271,7 +271,8 @@ function formatHierarchy(
  */
 function makeClient(wolfDen: string, wolfName: string, env?: NodeJS.ProcessEnv): WorkClient {
   const outbox = join(wolfDen, "factory", "work-outbox");
-  return env ? new WorkClient(env.WORK_ENDPOINT ?? "", env.WORK_TOKEN ?? "", WORK_TIMEOUT_MS, outbox, wolfName) : new WorkClient(undefined, undefined, WORK_TIMEOUT_MS, outbox, wolfName);
+  const w = wolfWorkIdentity(env ?? process.env, wolfName);
+  return new WorkClient(w.endpoint, w.token, WORK_TIMEOUT_MS, outbox, w.wolf);
 }
 
 /** How often saved writes are retried when no new write comes along to push them. */
@@ -862,7 +863,8 @@ export default function createTasksExtension(
   const workStoreNow = (): WorkRecordStore | undefined => {
     // Unconfigured → no store, so the drain reports "no Work API" instead of a per-call failure.
     // Flags off (fold): as at the base, no context.env means no explicit store. The process-env fallback is append-mode only.
-    const explicit = context.env || appendMode ? new HttpWorkRecordStore(context.env?.WORK_ENDPOINT, context.env?.WORK_TOKEN, undefined, context.wolfName) : undefined;
+    const who = wolfWorkIdentity(context.env ?? process.env, context.wolfName);
+    const explicit = context.env || appendMode ? new HttpWorkRecordStore(who.endpoint, who.token, undefined, who.wolf) : undefined;
     return config.workStore ?? (explicit?.configured ? explicit : undefined);
   };
   const drain = (workIds: string[]) =>
@@ -954,7 +956,9 @@ export default function createTasksExtension(
     forgetCompletion(id);
     try {
       const { root } = await resolveBindingRoot(ctx);
-      unbindCompleted(wolfDen, { workIds: [id], title, id, exceptRoot: root });
+      const unbound = unbindCompleted(wolfDen, { workIds: [id], title, id, exceptRoot: root });
+      // The other conversations' SDK focus follows the local unbind, best-effort like every mirror (decision 0040).
+      await Promise.all(unbound.map((cid) => mirrorFocus(client.focusSource(), String(cid), null)));
       return "";
     } catch (err) {
       return `\nShipped, but unbinding the other conversations bound to it failed: ${err instanceof Error ? err.message : err}`;

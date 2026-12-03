@@ -140,7 +140,7 @@ export interface WolfServerOptions {
   /** The wolf's resolved model table: prices the memory plan with the model consolidation really uses. Unset: loaded from env. */
   modelTable?: ModelTable;
   /** The Work API client settings (effective WORK_ENDPOINT / WORK_TOKEN) behind the work Record route. */
-  work?: { endpoint?: string; token?: string };
+  work?: { endpoint?: string; token?: string; perWolf?: boolean };
   /** The hub's event stream: an approved graduation request closes the feature thread live. Unset: closing waits for closedReasonOf. */
   hubEvents?: HubEventsTarget;
   /** Live pack map: publishes activity events to the hub (fire and forget). Unset: nothing is published. */

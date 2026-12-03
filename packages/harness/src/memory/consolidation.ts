@@ -15,6 +15,7 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { wolfWorkIdentity } from "../wolfd/work-hub.js";
 import {
   createEngine,
   engineSteps,
@@ -745,7 +746,8 @@ function createConsolidationEngine(table: ModelTable, apiKey: string | undefined
 
 /** The Work API from the environment; undefined when it is not configured (tagged observations then stay pending). */
 function defaultWorkStore(): WorkRecordStore | undefined {
-  const store = new HttpWorkRecordStore();
+  const w = wolfWorkIdentity(process.env, process.env.WOLF_NAME);
+  const store = new HttpWorkRecordStore(w.endpoint, w.token, undefined, w.wolf);
   return store.configured ? store : undefined;
 }
 

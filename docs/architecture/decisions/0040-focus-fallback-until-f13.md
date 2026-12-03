@@ -11,6 +11,7 @@ The spec says a task tool's default item is the thread's focus, read through the
 - `extensions/wolfpack-memory/focus.ts` holds one helper, `resolveFocus`: it asks the SDK for the thread's focus, and answers from it when the hub holds one.
 - Any failure of the lookup (`unavailable` from F13, an unreachable hub) or an empty focus falls back to the local binding file. The error never reaches the model.
 - `task_bind` and `task_unbind` still write the local binding, then tell the SDK (`setFocus`, `clearFocus`). A failure of that call is ignored, so a wolf behaves the same before and after F13.
+- The mirror is best-effort: a dropped `setFocus`/`clearFocus` leaves the local binding and the SDK focus apart, and F13 must reconcile them.
 - Subagents and calls with no conversation id never ask the SDK: they keep today's behaviour (no binding).
 - When F13 lands, the fallback is dead code behind a working focus; removing it is a follow-up, not part of F13.
 

@@ -30,7 +30,7 @@ function consolidateTool(den: string, engine: Engine, env: Record<string, string
 const quietEngine = { call: async (_s: string, schema: { parse: (v: unknown) => unknown }) => schema.parse({ actions: [] }) } as unknown as Engine;
 
 describe("memory_consolidate on the SDK", () => {
-  it("reads the work item under the wolf's credential Bearer token, never X-API-Key", async () => {
+  async function seenWith(envFor: (port: number, creds: string) => Record<string, string>): Promise<Record<string, string | string[] | undefined>[]> {
     const seen: Record<string, string | string[] | undefined>[] = [];
     const server: Server = createServer((req, res) => { seen.push(req.headers); res.statusCode = 404; res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ error: { code: "not_found", message: "no" } })); });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -39,11 +39,23 @@ describe("memory_consolidate on the SDK", () => {
     cleanup.push(() => rmSync(creds, { recursive: true, force: true }));
     writeFileSync(join(creds, "wolfpack-token"), "cred-token\n");
     const port = (server.address() as { port: number }).port;
-    const run = consolidateTool(seed("work-demo-abc1234"), quietEngine, { WORK_ENDPOINT: `http://127.0.0.1:${port}`, WORK_TOKEN: "env-token", CREDENTIALS_DIRECTORY: creds });
-    await run();
+    await consolidateTool(seed("work-demo-abc1234"), quietEngine, envFor(port, creds))();
     expect(seen.length).toBeGreaterThan(0);
-    for (const h of seen) {
+    return seen;
+  }
+
+  it("the explicit WORK_ENDPOINT + WORK_TOKEN pair wins over a credential, and the shared token still sends X-Wolf", async () => {
+    for (const h of await seenWith((port, creds) => ({ WORK_ENDPOINT: `http://127.0.0.1:${port}`, WORK_TOKEN: "env-token", CREDENTIALS_DIRECTORY: creds }))) {
+      expect(h.authorization).toBe("Bearer env-token");
+      expect(h["x-wolf"]).toBe("alpha");
+      expect(h["x-api-key"]).toBeUndefined();
+    }
+  });
+
+  it("a per-wolf credential is the Bearer token and no X-Wolf is sent", async () => {
+    for (const h of await seenWith((port, creds) => ({ WORK_ENDPOINT: `http://127.0.0.1:${port}`, CREDENTIALS_DIRECTORY: creds }))) {
       expect(h.authorization).toBe("Bearer cred-token");
+      expect(h["x-wolf"]).toBeUndefined();
       expect(h["x-api-key"]).toBeUndefined();
     }
   });

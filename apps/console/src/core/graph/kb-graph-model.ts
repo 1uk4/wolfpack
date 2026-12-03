@@ -20,6 +20,7 @@ import { entryHref, workHref } from "../kb/kb.ts";
 import type { KbGraph, KbGraphNode, KbNodeKind } from "../kb/kb.ts";
 import { subtreeLinkLength } from "./layout.ts";
 import { NODE_ID_PATTERN } from "./graph-persistence.ts";
+import { featureProgress, type FeatureProgress } from "./feature-progress.ts";
 import type { GraphLayerToggles, GroupBy } from "./render-settings.ts";
 import type { GraphGroups } from "./groups.ts";
 
@@ -370,6 +371,8 @@ export interface KbCanvasData {
 	linkLengths: Map<string, number>;
 	/** Visual groups of domains (work-wolfpack-FnzgC6g): members = every node of the group's domains, parts = one member list per domain. */
 	groups: KbCanvasGroup[];
+	/** Work node id -> completed share of its child work items (see feature-progress.ts); the live layer draws the feature wolf's green ring from it. */
+	featureProgress: Map<string, FeatureProgress>;
 }
 
 interface KbCanvasGroup {
@@ -487,6 +490,26 @@ export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: 
 		subClusters,
 		depths,
 		groups: opts.groups ? canvasGroups(graph, opts.groups, colors) : [],
+		featureProgress: featureProgress(graph.nodes, graph.edges),
+	};
+}
+
+/**
+ * What the graph view hands the renderer: the canvas data with each node's position added. Every field the renderer reads must be
+ * listed here (a field left out silently disappears, e.g. the feature wolves' progress ring).
+ */
+export function rendererFeed(data: KbCanvasData, positions: ReadonlyMap<string, { x: number; y: number }>) {
+	return {
+		nodes: data.nodes.map((n) => ({ ...n, x: positions.get(n.id)!.x, y: positions.get(n.id)!.y })),
+		edges: data.edges,
+		depEdges: data.depEdges,
+		depSprings: data.depSprings,
+		linkLengths: data.linkLengths,
+		clusters: data.clusters,
+		subClusters: data.subClusters,
+		groups: data.groups,
+		depths: data.depths,
+		featureProgress: data.featureProgress,
 	};
 }
 

@@ -59,6 +59,13 @@ describe("sanitizeRenderSettings", () => {
 		assert.equal(s.clusterLabelSize, DEFAULT_RENDER_SETTINGS.clusterLabelSize); // old files → 14
 	});
 
+	test("dependency arrows default on; old files without the key read as on; only an explicit false turns them off", () => {
+		assert.equal(DEFAULT_RENDER_SETTINGS.depArrows, true);
+		assert.equal(sanitizeRenderSettings({ sizeUnits: "world", nodeSize: 6 }).depArrows, true);
+		assert.equal(sanitizeRenderSettings({ sizeUnits: "world", depArrows: false }).depArrows, false);
+		assert.equal(sanitizeRenderSettings({ sizeUnits: "world", depArrows: "no" }).depArrows, true);
+	});
+
 	test("out-of-range values snap to ladder ends; wrong types reset", () => {
 		const s = sanitizeRenderSettings({
 			sizeUnits: "world",

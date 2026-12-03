@@ -103,6 +103,7 @@ export * from "./graph/graph-activity.ts";
 // domain colours, node styles, cards; and the console's own persistence
 // rules (positions, camera). Pure, browser-safe.
 export * from "./graph/kb-graph-model.ts";
+export { progressShare } from "./graph/feature-progress.ts";
 export * from "./graph/graph-persistence.ts";
 export * from "./graph/graph-pane.ts";
 export * from "./kb/entry-view.ts";

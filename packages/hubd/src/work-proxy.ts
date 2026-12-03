@@ -57,6 +57,8 @@ export interface WorkProxyDeps {
   /** A wolf's role map from pack.yaml (workspace -> role): what decides its item writes (decision 0027). */
   rolesOf: (wolf: string) => Readonly<Record<string, WolfRole>> | undefined;
   readBody: (req: IncomingMessage) => Promise<unknown>;
+  /** A workspace's gates from its stored shape (the default shape's gates when it has none). */
+  gatesOf: (workspace: string) => Promise<Readonly<Record<"graduate" | "archive" | "reassign", "owner" | "none">>>;
   /** The write queue of /v1/work. */
   writeWork: <T>(actor: Actor, fn: () => T) => Promise<T>;
   /** The actor a worker token acts as for the named wolf (403 for a wolf of another host). Non-worker tokens: unchanged. */
@@ -110,6 +112,12 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       const ws = String(domain);
       const role = roles && Object.hasOwn(roles, ws) ? roles[ws] : undefined;
       if (role === undefined || !roleCan(role, permission)) forbid(`wolf ${JSON.stringify(wolf.slice(0, 40))} has ${role ? `the ${role} role` : "no role"} on workspace ${JSON.stringify(ws.slice(0, 60))}, which does not allow ${permission}`);
+    };
+    /** A worker's graduate, archive or reassign: gate `owner` means file a request; gate `none` means the role acts directly (write-items; assign for a reassign). */
+    const gatedAction = async (domain: unknown, name: "graduate" | "archive" | "reassign"): Promise<void> => {
+      const gates = await d.gatesOf(String(domain));
+      if (gates[name] === "owner") needsApproval();
+      needPermission(domain, name === "reassign" ? "assign" : "write-items");
     };
     const NO_ASSIGNEE = "this item has no assignee; only the owner can change it";
     const gate = (item: { assignee?: unknown }, w: string): void => {
@@ -227,7 +235,11 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       if (!parsed.success) throw new HubError("invalid_request", parsed.error.issues.map((i) => `${i.path.map(String).join(".") || "body"}: ${i.message}`).join("; "));
       const ifMatch = ifMatchOf(req.headers["if-match"]);
       const ops = normalisePatch(parsed.data as never);
-      if (worker && ops.some((o) => o.op === "assign" || o.op === "archive")) needsApproval();
+      if (worker) {
+        const dom = writeItemOf(id).domain;
+        if (ops.some((o) => o.op === "archive")) await gatedAction(dom, "archive");
+        if (ops.some((o) => o.op === "assign")) await gatedAction(dom, "reassign");
+      }
       const actor = actorOf();
       // The item, the gate and the handoff lookup run INSIDE the write queue: a reassignment that lands between check and write is seen.
       return await once(actor, 200, raw, (ctx) => {
@@ -269,8 +281,8 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
     }
     if (rest.length === 2 && rest[1] === "graduate" && method === "POST") {
       const id = rest[0]!;
-      writeItemOf(id);
-      if (worker) needsApproval();
+      const gItem = writeItemOf(id);
+      if (worker) await gatedAction(gItem.domain, "graduate");
       const actor = actorOf();
       return await once(actor, 200, undefined, () => {
         if (worker) gate(writeItemOf(id), actor.id); // re-read inside the queue

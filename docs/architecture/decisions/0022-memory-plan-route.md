@@ -40,6 +40,8 @@ lines and the trigger state, before anything runs. It must call no model, change
 
 ## Consequences
 
+- Trigger, threshold and pool target come from the running daemon's memory config (`memoryConfig`, the values the extension was started with), not the current wolf.yaml: a PATCH applies on restart (ADR 0020). The file is the fallback when the host gives none. The domain context reads `KB_BASE` only when `KB_OPS` is set too, as the extension's `kbRoots` does, and a blind drop's aimed topics go in full, as the live retry does.
+- The cost shown is the first call's. When the merge-safety rerun happens it is a second call with more full topics, so the real cost can be up to twice (`attemptsMax: 2`).
 - A plan costs one pool read and one topic-store read; it takes no lock. A run that starts between the plan and the call can differ by
   the observations that arrived.
 - The read-only `pipeline.consolidate*` catalog entries duplicated the editable `memory.*` ones; F9a-7 removed them and moved the console flows to the `memory.*` ids.

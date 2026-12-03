@@ -26,6 +26,8 @@ export interface MemoryPlanInput {
   /** The wolf.yaml document (`{}` when the wolf has none). */
   doc: Record<string, unknown>;
   wolfHome?: string;
+  /** The consolidation config the daemon started with (what the extension actually uses); unset: the file's values. */
+  running?: { threshold: number; poolTarget: number; trigger: "threshold" | "timer" | "hybrid" | "manual" };
   env?: NodeJS.ProcessEnv;
   /** The wolf's resolved model table; unset: loaded from the env, and an unloadable table leaves the cost pending. */
   modelTable?: ModelTable;
@@ -63,15 +65,18 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
 
   const pool = await readPool(input.den);
   const poolTokens = pool.reduce((n, o) => n + obsTokens(o), 0);
-  const threshold = s.threshold.value;
-  const trigger = s.trigger.value;
+  // The daemon's running config is what the extension uses; a wolf.yaml edit waits for a restart (ADR 0020). The file
+  // values are the fallback when the host passes none.
+  const threshold = input.running?.threshold ?? s.threshold.value;
+  const trigger = input.running?.trigger ?? s.trigger.value;
+  const poolTarget = input.running?.poolTarget ?? s.poolTarget.value;
   const byThreshold = (trigger === "threshold" || trigger === "hybrid") && poolTokens >= threshold;
 
   // The batch the next run takes. A threshold run (maybeConsolidate) consolidates down to poolTarget: the oldest untagged
   // observations beyond the newest `poolTarget` tokens. The timer and a manual consolidate take the whole pool. The
   // den-bound set is the untagged part (consolidatePoolInner's denObs; tagged ones feed Records, not the prompt).
   const untagged = pool.filter((o) => !isTagged(o));
-  const batch = byThreshold ? overflowAbove(untagged, s.poolTarget.value) : untagged;
+  const batch = byThreshold ? overflowAbove(untagged, poolTarget) : untagged;
   const denObs = refuseTagged(batch);
 
   const sessionTopics = durableSessionTopics(input.den);

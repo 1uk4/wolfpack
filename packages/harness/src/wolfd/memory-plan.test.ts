@@ -24,7 +24,7 @@ afterEach(async () => {
 });
 const H = { "X-Protocol-Version": String(PROTOCOL_VERSION) };
 
-async function boot(opts: { consolidating?: boolean; yaml?: string; nextTimerAt?: number } = {}) {
+async function boot(opts: { consolidating?: boolean; yaml?: string; nextTimerAt?: number; running?: { threshold: number; poolTarget: number; trigger: "threshold" | "timer" | "hybrid" | "manual" } } = {}) {
   const home = mkdtempSync(join(tmpdir(), "wolfd-plan-"));
   homes.push(home);
   const den = join(home, "den");
@@ -36,7 +36,7 @@ async function boot(opts: { consolidating?: boolean; yaml?: string; nextTimerAt?
   registerMemoryActions(den, actions);
   registered.push([den, actions]);
   const modelTable = resolveModelTable({ pack: { main: { model: "claude-sonnet-4-5" }, smart: { model: "claude-sonnet-4-5" }, fast: { model: "claude-haiku-4-5" }, transport: { local: "api" } }, location: "local" });
-  const s = new WolfServer({ name: "w", den, wolfHome: home, configFile, modelTable, conversation: new ScriptedEngine({ delayMs: 1, id: "1" }), conversations: { create: async () => new ScriptedEngine({ delayMs: 1, id: "2" }), get: async () => undefined } as never });
+  const s = new WolfServer({ name: "w", den, wolfHome: home, configFile, modelTable, ...(opts.running ? { memoryConfig: { sandbox: false, consolidation: opts.running } } : {}), conversation: new ScriptedEngine({ delayMs: 1, id: "1" }), conversations: { create: async () => new ScriptedEngine({ delayMs: 1, id: "2" }), get: async () => undefined } as never });
   servers.push(s);
   await s.attach();
   const url = await s.listen();
@@ -124,6 +124,15 @@ describe("memory plan route", () => {
     const none = await tokens({});
     expect(await tokens({ KB_BASE: kb })).toBe(none); // no KB_OPS: live passes no kbBase, so no descriptions
     expect(await tokens({ KB_BASE: kb, KB_OPS: join(kb, "ops") })).toBeGreaterThan(none);
+  });
+
+  it("sizes the run with the config the daemon is running, not a wolf.yaml edit that waits for a restart", async () => {
+    const { den, plan } = await boot({ yaml: "name: w\nmemory:\n  consolidation:\n    threshold: 999999\n    trigger: manual\n", running: { threshold: 500, poolTarget: 400, trigger: "threshold" } });
+    pool(den, 6);
+    const p = await plan();
+    expect(p.consolidate.trigger.threshold).toBe(500);
+    expect(p.consolidate.trigger.mode).toBe("threshold");
+    expect(p.consolidate.trigger.state).toBe("due");
   });
 
   it("reads the marker of the scope the live call uses: a den-scope marker does not make a session run a snapshot", async () => {

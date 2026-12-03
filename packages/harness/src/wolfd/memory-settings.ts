@@ -18,7 +18,7 @@ const pending: Live = { tokens: null, costUsd: null, costState: "pending" };
 const tokensOf = (text: string) => Math.ceil(text.length / 4);
 
 /** What the plan needs besides the wolf.yaml doc and den (wolf name, home, env, model table). */
-export type PlanContext = Pick<MemoryPlanInput, "wolf" | "wolfHome" | "env" | "modelTable">;
+export type PlanContext = Pick<MemoryPlanInput, "wolf" | "wolfHome" | "env" | "modelTable" | "running">;
 
 /**
  * The consolidate setting's live size: the next run's input tokens and cost, from the plan (ADR 0022). The cost is

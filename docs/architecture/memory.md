@@ -26,7 +26,7 @@ Where the code deviates from those docs, the reason is recorded in `docs/archite
 | promote.auto | `memory.promote.auto` (new) | off |
 | promote.dailyPass | fixed, read-only | on |
 | extract.onThreadEnd | `memory.extract.onThreadEnd` (new, stored only) | off |
-| budget | pack.yaml `wolves.<name>.budget` (F5) | none; the SDK overlays the pack's value on the view (wolfd answers `null`) |
+| budget | pack.yaml `wolves.<name>.budget` (F5) | none; a direct wolfd call answers `null` (`readPackBudget()`), and the SDK overlays the pack's value on the view |
 
 Each setting carries `live: {tokens, costUsd, costState}`. The consolidate rows take theirs from the plan.
 
@@ -40,7 +40,7 @@ The promote pass runs once per UTC day, only after an auto-consolidate (threshol
 
 ## Plan preview
 
-[ADR 0022](decisions/0022-memory-plan-route.md). `GET /v1/wolves/:name/memory/plan` (SDK `client.memory.plan`) returns the next run's input tokens split into template, observations, full topics and index lines, a paged topic list, the estimated cost and the trigger state (`running`, `due`, `idle`, `disabled`). It calls no model, writes nothing and counts the same tokens as the real call. `trigger.nextTimerAt` is the extension's next interval tick (null when the extension runs no timer, for example under a host-owned timer or a threshold-only trigger); an elapsed timer with a non-empty pool reads as `due`. The cost is input tokens only (`costOf`, priced through F10's `estimate()`), a lower bound. A machine that is down answers `machine_offline`. `extract` is `null`, reserved for F13. `memory/topics` and `memory/observations` page with `limit` and `cursor`.
+[ADR 0022](decisions/0022-memory-plan-route.md). `GET /v1/wolves/:name/memory/plan` (SDK `client.memory.plan`) returns the next run's input tokens split into template, observations, full topics and index lines, a paged topic list, the estimated cost and the trigger state (`running`, `due`, `idle`, `disabled`). It calls no model, writes nothing and counts the same tokens as the real call. `trigger.nextTimerAt` is the extension's next interval tick (null when the extension runs no timer, for example under a host-owned timer or a threshold-only trigger); an elapsed timer with a non-empty pool reads as `due`. The cost is input tokens only (`costOf`, priced through F10's `estimate()`), a lower bound, and it is the first call's: the merge-safety rerun can repeat the call with more full topics (`attemptsMax: 2`). The plan uses the config the daemon is running (a PATCH applies on restart), while the settings view shows the file's values. A machine that is down answers `machine_offline`. `extract` is `null`, reserved for F13. `memory/topics` and `memory/observations` page with `limit` and `cursor`.
 
 ## Prompt templates
 

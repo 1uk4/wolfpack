@@ -35,10 +35,12 @@ wolf.yaml must behave exactly as before.
   `WolfSettingsStore.write`, the one wolf.yaml writer (backup, validation, atomic write). No second writer. The patch schema is strict:
   an unknown field, `consolidate.send`, `promote.dailyPass` and `budget` are refused as `invalid_request` naming the field.
   The writer's etag is honoured through `If-Match` (a mismatch answers `conflict`, as `PUT /settings` does); without it the write applies to the file as it is.
-- **Applies on restart.** There is no hot reload. The answer carries `appliesOn: "restart"`.
+- **Applies on restart.** There is no hot reload. The answer carries `appliesOn: "restart"`. The settings view shows the file's values
+  (what is configured); the plan and the consolidate rows' `live` size use the config the daemon is running (`memoryConfig`, read at start),
+  falling back to the file when the host passes none (ADR 0022). So after a PATCH the plan keeps describing the running behaviour until restart.
 - **`send` is fixed.** Consolidation sends changed topics in full plus an index line for the rest (F9a-4); it is shown, never patchable.
 - **Budget lives in the pack.** The view shows `budget: {value, source: "pack"}`; it is written through the pack, never here. wolfd has no
-  access to pack.yaml, so it answers `null` (`readPackBudget()`) and the SDK shim overlays the pack's value: after the memory settings call it reads
+  access to pack.yaml, so a direct wolfd call answers `budget.value: null` (`readPackBudget()`) and the SDK shim overlays the pack's value: after the memory settings call it reads
   `GET /v1/wolves/:name` and puts `wolf.budget` (F5's `PackBudgetSchema`) into `budget.value`, in both the GET and the PATCH answer. Mode `none`
   (the pack default) reads as `null`. If the pack read fails the view stays as wolfd sent it. The value is read-only here.
 - **`promote.auto` vs the daily pass.** The pinned daily promote pass is not controlled by `promote.auto` and runs exactly as today.

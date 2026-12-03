@@ -1695,7 +1695,8 @@ export class WolfServer {
   }
 
   private planContext() {
-    return { wolf: this.name, ...(this.opts.wolfHome ? { wolfHome: this.opts.wolfHome } : {}), ...(this.opts.env ? { env: this.opts.env } : {}), ...(this.opts.modelTable ? { modelTable: this.opts.modelTable } : {}) };
+    const c = this.opts.memoryConfig?.consolidation;
+    return { wolf: this.name, ...(c ? { running: { threshold: c.threshold, poolTarget: c.poolTarget, trigger: c.trigger } } : {}), ...(this.opts.wolfHome ? { wolfHome: this.opts.wolfHome } : {}), ...(this.opts.env ? { env: this.opts.env } : {}), ...(this.opts.modelTable ? { modelTable: this.opts.modelTable } : {}) };
   }
 
   private memoryReadInput() {

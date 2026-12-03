@@ -59,7 +59,7 @@ function Nav({ children }: { children: React.ReactNode }) {
 
 let root: Root | null = null;
 const wait = (ms = 60) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
-const listFetches = () => gets.filter((u) => u === "/api/wolves" || u.endsWith("/threads")).length;
+const listFetches = () => gets.filter((u) => u === "/api/wolves" || u.includes("/api/threads?wolf=")).length;
 async function mount() {
 	const host = document.createElement("div");
 	document.body.appendChild(host);

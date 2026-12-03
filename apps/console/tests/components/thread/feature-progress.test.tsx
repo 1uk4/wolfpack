@@ -275,7 +275,7 @@ describe("useFeatureProgress: events refetch", () => {
 		assert.equal(status("c"), "done");
 		assert.equal(status("d"), "doing");
 		assert.equal(q('[data-testid="feature-progress-title"]')!.textContent, "Feat · 3/4 done");
-		assert.equal(requested.filter((u) => u.endsWith("/threads")).length, 0, "a refetch never lists the wolf's threads");
+		assert.equal(requested.filter((u) => u === "/api/threads").length, 0, "a refetch never lists the wolf's threads");
 	});
 
 	it("without a bound id the phase is none and nothing is fetched, even on events", async () => {
@@ -378,7 +378,7 @@ describe("ThreadChat pinned area", () => {
 		await settle(450);
 		assert.ok(q('[data-pin-key="task:task"]') === null, "unbound while open: the chip goes");
 		// The header's turn-state icon (work-wolfpack-UF11dZj) reads the wolf's list once on mount; binding and unbinding never list again.
-		assert.equal(chatRequests.filter((u) => u.endsWith("/threads")).length, 1);
+		assert.equal(chatRequests.filter((u) => u === "/api/threads").length, 1);
 	});
 
 	it("an unbound thread shows the checklist chip and no progress panel", async () => {

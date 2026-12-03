@@ -58,11 +58,36 @@ export function loadHomeSettings(den: string): ThreadSettings {
 }
 
 export function saveHomeSettings(den: string, settings: ThreadSettings): void {
+  // Keys this writer does not own (the mid-build auto settings) stay as they are.
+  const { tier: _t, autoShip: _a, color: _c, ...others } = readHomeFile(den);
+  writeHomeFile(den, { ...others, ...settings });
+}
+
+function readHomeFile(den: string): Record<string, unknown> {
+  try {
+    const raw = JSON.parse(readFileSync(homeSettingsFile(den), "utf8")) as unknown;
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeHomeFile(den: string, body: Record<string, unknown>): void {
   mkdirSync(join(den, "wolfd"), { recursive: true });
   const file = homeSettingsFile(den);
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(settings, null, 2));
+  writeFileSync(tmp, JSON.stringify(body, null, 2));
   renameSync(tmp, file);
+}
+
+/** Set or remove (null) keys of home-settings.json other than the composer settings; the rest of the file is kept. */
+export function writeHomeSettingsKeys(den: string, keys: Record<string, unknown>): void {
+  const body = { ...readHomeFile(den) };
+  for (const [k, v] of Object.entries(keys)) {
+    if (v === null) delete body[k];
+    else body[k] = v;
+  }
+  writeHomeFile(den, body);
 }
 
 /** Record a saved feature thread's settings (no-op when the thread is not saved). Returns whether it was saved. */

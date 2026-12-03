@@ -37,6 +37,13 @@ describe("graduation job schemas", () => {
     for (const s of ok) expect(GraduationStatusSchema.parse(s)).toEqual(s);
   });
 
+  it("a preview round-trips with and without the Record before/after and the cost (old previews have neither)", () => {
+    expect(GraduationStatusSchema.parse({ state: "preview_ready", preview })).toEqual({ state: "preview_ready", preview });
+    const rich = { ...preview, record: { before: "- a\n- a", after: "- a", status: "tidied" }, cost: { tidyUsd: 0.01, totalUsd: 0.03, capUsd: 1 } };
+    expect(GraduationStatusSchema.parse({ state: "preview_ready", preview: rich })).toEqual({ state: "preview_ready", preview: rich });
+    expect(GraduationStatusSchema.safeParse({ state: "preview_ready", preview: { ...preview, record: { before: "a", after: "a", status: "odd" } } }).success).toBe(false);
+  });
+
   it("a preview_ready lastError needs a kind, a known code and a message", () => {
     expect(GraduationStatusSchema.safeParse({ state: "preview_ready", preview, lastError: { kind: "confirm", code: "weird", message: "m" } }).success).toBe(false);
     expect(GraduationStatusSchema.safeParse({ state: "preview_ready", preview, lastError: { kind: "confirm" } }).success).toBe(false);

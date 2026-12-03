@@ -1,6 +1,6 @@
 # Threads and focus
 
-Status: **built** (F13, wolfd threads and focus). This page describes what wolfd does now. The console UI for the new cards and settings is F17; the hub relay for threads is F15.
+Status: **built** (F13, wolfd threads and focus). This page describes what wolfd does now. The console UI for the new cards and settings is F17; the hub relay for threads is built, see [hub-relay.md](hub-relay.md).
 
 Design and plan:
 
@@ -46,4 +46,4 @@ wolfd keeps `<den>/factory/conv-threads.json`. `resolveThreads` in `@wolfpack/us
 - Held notes and the pending classifier card live in memory only; a wolfd restart drops them.
 - The per-message focus stamp is `TurnContext.focus`, not a field written into each transcript entry (the engine writes entries; revisit with F9c).
 - Hub usage has no thread dimension (summaries stay content-free, ADR 0019).
-- The console UI for the new cards and settings is F17; cross-wolf thread lists and the cursor over the relay are F15.
+- The console UI for the new cards and settings is F17; cross-wolf thread lists and the cursor over the relay are in [hub-relay.md](hub-relay.md).

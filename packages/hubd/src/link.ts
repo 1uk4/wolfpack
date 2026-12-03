@@ -65,12 +65,13 @@ export interface LinkOptions {
   onHello?: (hostId: string, hello: LinkHello) => void;
   /** A host's current link closed (not a replaced one). */
   onHostGone?: (hostId: string) => void;
-  /** A relay frame (res/chunk/end/rerr) arrived from a registered host's live link. */
+  /** A relay frame (res/chunk/end/rerr, and the pause/resume flow control for request-body uploads) arrived from a registered host's live link. */
   onRelayFrame?: (hostId: string, epoch: number, frame: LinkFrame) => void;
   /** A cmd.result frame arrived from a registered host's live link. */
   onCommandResult?: (hostId: string, epoch: number, frame: Extract<LinkFrame, { t: "cmd.result" }>) => void;
   /** A registered link (identified by its epoch) closed, for whatever reason (including being replaced). */
-  onDown?: (hostId: string, epoch: number) => void;
+  /** `dead`: the link was dropped for missing its heartbeats. */
+  onDown?: (hostId: string, epoch: number, dead?: boolean) => void;
 }
 
 export type PresenceListener = (hostId: string, presence: LinkPresence) => void;
@@ -84,8 +85,8 @@ export interface Link {
   closeAll(): void;
   presence(hostId: string): LinkPresence;
   onPresence(l: PresenceListener): () => void;
-  /** Send a frame to the host's live link. False when the host has no live link. */
-  sendToHost(hostId: string, frame: LinkFrame): boolean;
+  /** Send a frame to the host's live link. False when the host has no live link. `flushed` runs once the frame has left the socket buffer (or failed to): a streamed upload resumes from it. */
+  sendToHost(hostId: string, frame: LinkFrame, flushed?: () => void): boolean;
   /**
    * Hint every connected host with a non-retired wolf subscribed to `domain` (per the registry) that the domain moved to `rev`.
    * Returns the host ids notified. Hosts outside the union never get the frame.
@@ -99,6 +100,10 @@ export interface Link {
   machine(hostId: string): string | undefined;
   /** Command kinds the host advertised in its hello (empty for an older worker or an offline host). */
   commands(hostId: string): readonly CommandKind[];
+  /** The host's hello said it accepts a streamed request body (`req.streamBody`). False for an older worker or an offline host. */
+  relayBody(hostId: string): boolean;
+  /** Bytes queued on the host's socket and not yet flushed (0 when offline): the hub holds a streamed upload while this is high. */
+  buffered(hostId: string): number;
   readonly relayHeadTimeoutMs: number;
 }
 
@@ -121,6 +126,8 @@ interface Conn {
   queue: Promise<void>;
   epoch: number;
   downNotified?: boolean;
+  /** Dropped by the dead-link timer (no heartbeat / pong in time). */
+  dead?: boolean;
 }
 
 export function createLink(opts: LinkOptions): Link {
@@ -191,8 +198,8 @@ export function createLink(opts: LinkOptions): Link {
       }
     }
   };
-  const send = (c: Conn, f: LinkFrame) => {
-    if (c.ws.readyState === c.ws.OPEN) c.ws.send(encodeLinkFrame(f));
+  const send = (c: Conn, f: LinkFrame, flushed?: () => void) => {
+    if (c.ws.readyState === c.ws.OPEN) c.ws.send(encodeLinkFrame(f), flushed ? () => flushed() : undefined);
   };
   const sendError = (c: Conn, code: LinkErrorCode, message?: string) => send(c, { t: "error", code, ...(message ? { message } : {}) });
   const clearTimers = (c: Conn) => {
@@ -214,6 +221,7 @@ export function createLink(opts: LinkOptions): Link {
     clearTimeout(c.deadTimer);
     c.deadTimer = setTimeout(() => {
       log(`hubd: link ${c.hostId}: no heartbeat for ${t.deadAfterMs}ms; dropping`);
+      c.dead = true;
       c.ws.terminate();
     }, t.deadAfterMs);
     c.deadTimer.unref();
@@ -225,7 +233,7 @@ export function createLink(opts: LinkOptions): Link {
     if (c.hello && !c.downNotified) {
       c.downNotified = true;
       try {
-        opts.onDown?.(c.hostId, c.epoch);
+        opts.onDown?.(c.hostId, c.epoch, c.dead === true);
       } catch (e) {
         log(`hubd: link ${c.hostId}: onDown failed: ${(e as Error).message}`);
       }
@@ -359,9 +367,11 @@ export function createLink(opts: LinkOptions): Link {
       case "chunk":
       case "end":
       case "rerr":
+      case "pause":
+      case "resume":
         return opts.onRelayFrame?.(c.hostId, c.epoch, f);
       default:
-        return; // pong, req/cancel/pause/resume (hub-originated only): nothing to do
+        return; // pong, req/cancel (hub-originated only): nothing to do
     }
   }
 
@@ -384,10 +394,10 @@ export function createLink(opts: LinkOptions): Link {
     socket.destroy();
   };
 
-  function sendToHost(hostId: string, frame: LinkFrame): boolean {
+  function sendToHost(hostId: string, frame: LinkFrame, flushed?: () => void): boolean {
     const c = byHost.get(hostId);
     if (!c || c.ws.readyState !== c.ws.OPEN) return false;
-    send(c, frame);
+    send(c, frame, flushed);
     return true;
   }
 
@@ -446,6 +456,8 @@ export function createLink(opts: LinkOptions): Link {
     epoch: (hostId) => byHost.get(hostId)?.epoch,
     machine: (hostId) => machines.get(hostId),
     commands: (hostId) => byHost.get(hostId)?.hello?.commands ?? [],
+    relayBody: (hostId) => byHost.get(hostId)?.hello?.relayBody === true,
+    buffered: (hostId) => byHost.get(hostId)?.ws.bufferedAmount ?? 0,
     relayHeadTimeoutMs: t.relayHeadTimeoutMs,
     pushKbChanged,
     sendToWolf(wolf, frame) {

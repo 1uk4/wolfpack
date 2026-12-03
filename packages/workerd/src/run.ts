@@ -369,7 +369,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       // Link-only supervises no wolves (they run from their own units), so there is nothing to restart: wolves.restart is not advertised.
       ...(linkOnly
         ? {}
-        : { wolves: wolfControl, observations: { flush: (wolf: string, workId: string) => supervisor.flushObservations(wolf, workId) }, graduation: { busy: (wolf: string, workId: string) => supervisor.graduationBusy(wolf, workId) } }),
+        : { wolves: wolfControl, observations: { flush: (wolf: string, workId: string) => supervisor.flushObservations(wolf, workId) }, graduation: { busy: (wolf: string, workId: string) => supervisor.graduationBusy(wolf, workId), promote: (wolf: string, workId: string) => supervisor.graduationPromote(wolf, workId) } }),
     });
     link = new HubLink({
       ...hubCfg,
@@ -394,7 +394,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       laptop: opts.laptop,
       wolves: () => (linkOnly ? announce.map((name): LinkWolf => ({ name, domains: [] })) : supervisor.configs().map(linkWolf)),
       log,
-      onRelay: (f) => (f.t === "req" ? relay.handle(f) : f.t === "cancel" ? relay.cancel(f.id) : relay.hubPause(f.id, f.t === "pause")),
+      onRelay: (f) => (f.t === "req" ? relay.handle(f) : f.t === "cancel" ? relay.cancel(f.id) : f.t === "chunk" || f.t === "end" ? relay.body(f) : relay.hubPause(f.id, f.t === "pause")),
       onLinkDown: () => {
         presenceOn = false;
         relay.abortAll();

@@ -80,9 +80,11 @@ import {
 import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
-import { REPLAY_HEADER, PostWorkObservationsBodySchema, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
+import { REPLAY_HEADER, PostWorkObservationsBodySchema, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { createWorkObservationStore } from "./work-observations.js";
 import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
+import { graduationHolders } from "./graduation-holders.js";
+import { createPendingPromotes, type PendingPromotes } from "./pending-promotes.js";
 import { GraduationConfirmBodySchema, GraduationPreviewBodySchema, type GraduationResult } from "@wolfpack/protocol";
 import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { gateAssignee, gateRole } from "./work-write-gate.js";
@@ -223,8 +225,12 @@ export interface HubOptions {
   graduationPreviewTtlMs?: number;
   /** @internal TEST-ONLY: how many graduation previews may be queued or running at once (default 4). */
   graduationMaxQueued?: number;
+  /** TEST-ONLY: minimum gap between failed deferred-promote deliveries to one machine (default 15 s). */
+  pendingPromoteRetryMs?: number;
   /** @internal TEST-ONLY: shrink the worker-link heartbeat / dead / hello timers. */
   linkTimers?: Partial<LinkTimers>;
+  /** Thread relay settings (ring size, ping, stall, attachment limit, head timeout); each defaults to THREAD_RELAY_DEFAULTS in @wolfpack/protocol. */
+  threadRelay?: Partial<ThreadRelaySettings>;
   /** @internal TEST-ONLY: how often the presence store expires stale rows and fires presence.changed (ms). Default 5000. */
   presenceSweepMs?: number;
   /** Librarian inbox root the hub delivers contributions into (`<root>/<wolf>/`). Default `<dataDir>/kb/ops/contributions`; an older deployment pointed it at a librarian's `.../librarian/inbox`. Set by the `hubd` CLI from env HUBD_INBOX_ROOT (no flag). */
@@ -289,7 +295,7 @@ export interface HubServer {
 export { HubError };
 
 const WORK_ID = /^work-[a-z0-9-]+-[a-z0-9]{4,}$/i;
-const retryable = (c: ErrorCode) => c === "busy" || c === "engine_error";
+const retryable = (c: ErrorCode) => c === "busy" || c === "engine_error" || c === "machine_timeout" || c === "request_timeout";
 
 const PAIR_FAILS_PER_MIN = 10;
 const DEVICE_MUTATIONS_PER_MIN = 10;
@@ -664,6 +670,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   let relay!: Relay;
   const staticHost: StaticHost | undefined = opts.staticDir ? createStaticHost(opts.staticDir) : undefined;
   let commandHub!: CommandHub;
+  let pendingPromotes: PendingPromotes | undefined;
   let onRevokeFn!: (l: (tokenId: string) => void) => () => void;
   const host = opts.host ?? "127.0.0.1";
   try {
@@ -799,10 +806,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       seenMax: opts.linkSeenMax,
       faults: opts.linkFaults,
     });
-    link = createLink({ authenticate, registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves), onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e) => { relay.onDown(h, e); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
+    link = createLink({ authenticate, registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e, dead) => { relay.onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
     linkRef = link;
     link.onPresence((h, p) => presenceStore.setLink(h, p === "online"));
     link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
+    link.onPresence((h, p) => { if (p === "online") void pendingPromotes?.deliver(h); }); // F9d: a machine that comes back takes the promotes it missed
     packSummary = createPackSummary({
       hosts: () => registry.list("hosts") as { name: string }[],
       wolves: () => registry.list("wolves") as { name: string; host?: string; status?: string }[],
@@ -849,7 +857,19 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       console.error(`hubd: could not publish the signing key into pack.yaml: ${(e as Error).message}`);
     }
     commandHub = createCommandHub({ presence: (h) => link.presence(h), advertised: (h) => link.commands(h), epoch: (h) => link.epoch(h), send: (h, f) => link.sendToHost(h, f), timeoutMs: opts.commandTimeoutMs });
-    relay = createRelay({ link, registry, bodyTimeoutMs: opts.bodyTimeoutMs });
+    pendingPromotes = createPendingPromotes({ dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), run: (h, r) => commandHub.run(h, r), log: (m) => console.error(m), ...(opts.pendingPromoteRetryMs !== undefined ? { retryMs: opts.pendingPromoteRetryMs } : {}) });
+    await pendingPromotes.load();
+    /** F9d: the item graduated. Announce it, and note the promote its holder machine owes (delivered now if the machine is up, else when it reports in; decision 0088). Never delays or fails the approval. */
+    const announceGraduated = (itemId: string, contributionIds: string[], domain: string | undefined): void => {
+      bus.workGraduated({ itemId, contributionIds }, domain);
+      try {
+        const assignee = (loadWorkState(roots).get(itemId as never) as { assignee?: string } | undefined)?.assignee;
+        for (const h of graduationHolders(assignee, OWNER_ASSIGNEE, registry.list("wolves") as { name: string; host?: string }[])) {
+          void pendingPromotes?.record({ itemId, wolf: h.wolf, host: h.host, ...(domain ? { domain } : {}) });
+        }
+      } catch (e) { console.error(`hubd: could not note the promote for ${itemId}: ${(e as Error).message}`); }
+    };
+    relay = createRelay({ link, registry, bodyTimeoutMs: opts.bodyTimeoutMs, thread: opts.threadRelay });
     /** F7-8: ask the assignee's machine to push its pooled observations for `itemId`, then report what the hub holds. A machine that cannot answer is a warning, never an error. */
     async function flushObservations(itemId: string): Promise<FlushWorkObservationsResponse> {
       const item = loadWorkState(roots).get(itemId as never) as { assignee?: string } | undefined;
@@ -884,7 +904,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       observations: workObservations,
       busy: async (itemId, wolf) => {
         if (wolf === OWNER_ASSIGNEE) return { busy: false };
-        const host = (registry.list("wolves") as { name: string; host?: string }[]).find((w) => w.name === wolf)?.host;
+        const host = graduationHolders(wolf, OWNER_ASSIGNEE, registry.list("wolves") as { name: string; host?: string }[])[0]?.host;
         if (!host) return { busy: false, warning: `wolf ${wolf} is offline (no machine): its live thread was not checked` };
         const out = await commandHub.run(host, { kind: "graduation.busy", args: { workId: itemId, wolf } });
         if (out.body.ok) { const r = out.body.data as { busy?: boolean; reason?: string } | undefined; return { busy: r?.busy === true, ...(r?.reason ? { reason: r.reason } : {}) }; }
@@ -1909,7 +1929,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             return send(res, 202, await graduationJobs.start(params.id, body));
           }
           const token = m.name === "hubConfirmGraduation" ? parseBody(GraduationConfirmBodySchema, await readBody(req)).token : undefined;
-          const { jobId, preview } = await graduationJobs.take(params.id, token);
+          const { jobId, preview, tidy } = await graduationJobs.take(params.id, token);
           try {
           const domain = String(item.domain ?? "");
           const gates = (await readWorkspaceShape(opts.dataDir, domain).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
@@ -1918,13 +1938,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (direct) {
             const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
             const body = { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), via: "work" as const, wolf: String(item.assignee ?? "") || actor.id };
-            const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id));
+            const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id, tidy));
             for (const c of closed) { bus.emit({ type: "work-request-changed", requestId: c.id, itemId: c.workId, kind: c.kind, status: c.status }); bus.requestDecided(c, done.domain); }
             bus.emit({ type: "work-graduated", itemId: params.id, domain: done.domain, via: done.via });
-            bus.workGraduated({ itemId: params.id, contributionIds: preview.contributions.map((c) => c.id) }, done.domain);
+            announceGraduated(params.id, preview.contributions.map((c) => c.id), done.domain);
             result = { graduated: true, entries: preview.contributions.map((c) => c.id), archived: preview.archive.map((a) => a.id), lateFolded: 0, unbound: 0, closedThreads: [] };
           } else {
-            const made = await writeWork(actor, () => approvals.create(params.id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), previewId: jobId } as never } as never, { wolf: actor.id }));
+            const made = await writeWork(actor, () => approvals.create(params.id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), previewId: jobId, ...(tidy ? { tidy } : {}) } as never } as never, { wolf: actor.id }));
             bus.emit({ type: "work-request-changed", requestId: made.id, itemId: made.workId, kind: made.kind, status: "pending" });
             bus.requestFiled(made, itemDomain(made.workId));
             result = { graduated: false, requestId: made.id, status: "filed", entries: [], archived: [], lateFolded: 0, unbound: 0, closedThreads: [] };
@@ -1964,7 +1984,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id));
           for (const c of closed) { bus.emit({ type: "work-request-changed", requestId: c.id, itemId: c.workId, kind: c.kind, status: c.status }); bus.requestDecided(c, done.domain); }
           bus.emit({ type: "work-graduated", itemId: params.id, domain: done.domain, via: done.via });
-          bus.workGraduated({ itemId: params.id, contributionIds: body.contributions.map((c) => c.id) }, done.domain);
+          announceGraduated(params.id, body.contributions.map((c) => c.id), done.domain);
           return send(res, 200, done);
         }
         case "hubListApprovals": {
@@ -1999,7 +2019,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           bus.emit({ type: "work-request-changed", requestId: done.id, itemId: done.workId, kind: done.kind, status: done.status });
           const doneDomain = itemDomain(done.workId);
           bus.requestDecided(done, doneDomain);
-          if (done.kind === "graduate" && done.status === "approved") bus.workGraduated({ itemId: done.workId, contributionIds: (done.preview?.contributions ?? []).map((c) => c.id) }, doneDomain);
+          if (done.kind === "graduate" && done.status === "approved") announceGraduated(done.workId, (done.preview?.contributions ?? []).map((c) => c.id), doneDomain);
           return send(res, 200, { request: done });
         }
         default: {
@@ -2008,8 +2028,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).
           // A worker token must not reach into any host's wolves; console/browser tokens may.
           const wolf = wolfForRoute(params, url.searchParams);
-          if (!wolf) throw new HubError("not_found", `no wolf in ${url.pathname}`);
+          const isThread = m.route.path.startsWith("/v1/threads");
+          if (!wolf && !(isThread && m.name === "listThreads")) throw new HubError("not_found", `no wolf in ${url.pathname}`);
           if (identity && identity.kind === "worker") throw new HubError("forbidden", "a worker token cannot use the console relay");
+          if (!wolf) return relay.listThreads(res, url.searchParams); // cross-wolf list: fans out to the wolves of online hosts
+          if (isThread) return relay.handleThread(req, res, wolf, url.pathname + url.search, { stream: m.name === "streamThread" });
           return relay.handle(req, res, wolf, url.pathname + url.search); // the routed URL, never raw req.url
         }
       }

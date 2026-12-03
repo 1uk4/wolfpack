@@ -11,7 +11,7 @@
  */
 import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
 import { closeSync, writeFileSync, unlinkSync, lstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { dirname, join, relative, isAbsolute } from "node:path";
 import {
   appendWorkLedger,
@@ -346,6 +346,33 @@ function appendToRecord(roots: KbRoots, cur: Item, lines: RecordLine[], group: s
     recordWorkContent(roots, cur.id as WorkId, "record"); // the ledger trace that counts the write in the revision
   }
   return cur;
+}
+
+/** A fingerprint of an item's Record section as stored now (sha-256, hex): what a graduation preview compares to before it replaces the Record. An item without a Record hashes the empty text. */
+export function workRecordHash(roots: KbRoots, itemId: string): string | undefined {
+  const domain = /^work-([a-z0-9]+)-/.exec(itemId)?.[1];
+  const body = domain ? resolveWorkItem(roots, domain, itemId)?.body : undefined;
+  return body === undefined ? undefined : createHash("sha256").update(recordSectionText(body)).digest("hex");
+}
+
+export type RecordReplaceOutcome = { applied: true } | { applied: false; reason: "changed" | "archived" | "not_found" | "invalid" };
+
+/**
+ * The ONLY path that rewrites a Record (everything else appends): the graduation tidy's guarded replace (F9d, decision 0085). Inside the write queue.
+ * The Record as stored now must hash to `expectedHash` (the hash the preview took); if anything was appended since, nothing is written and the
+ * outcome says `changed`, so no line is ever lost. `section` is the tidied `## Record` section (heading included) that the tidy produced.
+ */
+export function replaceRecordIfUnchanged(roots: KbRoots, itemId: string, expectedHash: string, section: string): RecordReplaceOutcome {
+  const cur = loadWorkState(roots).get(itemId as never);
+  if (!cur) return { applied: false, reason: "not_found" };
+  if (cur.archived === true) return { applied: false, reason: "archived" };
+  if (workRecordHash(roots, itemId) !== expectedHash) return { applied: false, reason: "changed" };
+  const text = section.replace(/^[ \t]*##[ \t]+Record[ \t]*\r?\n/, "").trim();
+  if (!text || /^[ \t]*#{1,2}[ \t]/m.test(text)) return { applied: false, reason: "invalid" };
+  const body = resolveWorkItem(roots, cur.domain as string, itemId)?.body ?? "";
+  commitWorkItem(roots, cur, replaceSection(body, "record", text));
+  recordWorkContent(roots, cur.id as WorkId, "record");
+  return { applied: true };
 }
 
 function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: ApplyOptions = {}): Item {

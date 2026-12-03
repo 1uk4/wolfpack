@@ -12,7 +12,12 @@
  * The caller (server.ts) authenticates and refuses worker tokens before calling `handle`.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { StringDecoder } from "node:string_decoder";
 import {
+  THREAD_RELAY_DEFAULTS,
+  parseThreadFrame,
+  type LinkThreadFrame,
+  type ThreadRelaySettings,
   LINK_RELAY_CHUNK_BYTES,
   LINK_RELAY_HARD_SLACK,
   LINK_RELAY_HOST_BUFFERED,
@@ -24,6 +29,7 @@ import {
   type LinkFrame,
 } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
+import { createThreadRing, parseCursor } from "./thread-ring.js";
 import type { Link } from "./link.js";
 import type { Registry } from "./registry.js";
 
@@ -34,7 +40,11 @@ import type { Registry } from "./registry.js";
  */
 const RELAY_HARD_BUFFERED = LINK_RELAY_PAUSE_HIGH + LINK_RELAY_HARD_SLACK;
 const RELAY_MAX_BUFFERED_HOST = LINK_RELAY_HOST_BUFFERED;
-const DRAIN_STALL_MS = 30_000;
+/** Max chars of one unfinished SSE block the thread path buffers before it rejects the machine's stream. */
+const SSE_BLOCK_MAX = 1024 * 1024;
+/** Cross-wolf list: concurrent per-wolf requests, and the largest per-wolf answer the hub collects. */
+const FANOUT_CONCURRENCY = 8;
+const COLLECT_MAX_BYTES = 4 * 1024 * 1024;
 /** Request headers that never cross the link (credentials of the hub hop, hop-by-hop, framing). */
 const DROP_REQ = new Set(["authorization", "x-api-key", "cookie", "host", "connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer", "content-length", "proxy-authorization", "x-wolfpack-actor", "expect"]);
 const DROP_RES = (k: string) => ["connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer", "proxy-authenticate", "proxy-authorization", "content-length", "set-cookie", "set-cookie2", "host"].includes(k) || k.startsWith("access-control-");
@@ -52,20 +62,99 @@ interface Pending {
   drainWatch?: boolean;
   /** Socket bytes written when the stall timer was last armed. */
   stallMark?: number;
+  /** A streamed upload (client -> machine) in progress. */
+  up?: { stop: () => void; setMachinePaused: (on: boolean) => void };
+}
+
+/** A streamed upload holds the client's body while this many bytes sit unflushed on the machine's socket, and restarts below the low mark. */
+const UPLOAD_HIGH = 1024 * 1024;
+const UPLOAD_LOW = 256 * 1024;
+/** A machine's error body (before an event stream's head) is relayed whole up to this size; over it the client gets 502. */
+const ERR_BODY_MAX = 64 * 1024;
+const UPLOAD_PATH = /^\/v1\/threads\/[^/?#]+\/attachments\/?(\?.*)?$/;
+
+/** One client stream on a shared thread upstream. `last` is the newest frame it was sent; frames at or before it (same boot) are never sent again. */
+interface Sub {
+  res: ServerResponse;
+  last?: { boot: string; seq: number };
+  lastCursor?: string;
+  lastWrite: number;
+  headSent: boolean;
+  closed: boolean;
+  pingTimer?: NodeJS.Timeout;
+  stallTimer?: NodeJS.Timeout;
+  /** Replay frames not yet written (the client is draining them); live frames queue behind them. */
+  backlog?: string[];
+  backlogBytes: number;
+  backlogCap: number;
+}
+
+/** The one upstream stream per live thread (hub -> machine, over the link) fanned out to its subscribers, with the resume ring. */
+interface Upstream {
+  key: string;
+  id: string;
+  hostId: string;
+  epoch: number;
+  wolf: string;
+  path: string;
+  reqHeaders: Record<string, string>;
+  /** Cursor this upstream was opened with (the first subscriber's), if any. */
+  startCursor?: string;
+  subs: Set<Sub>;
+  ring: ReturnType<typeof createThreadRing>;
+  started: boolean;
+  done: boolean;
+  headers?: Record<string, string>;
+  sse?: { buf: string; decoder: StringDecoder };
+  /** A non-200 or non-SSE answer: collected (bounded) and relayed to the waiting subscribers. */
+  err?: { status: number; type: string; chunks: Buffer[]; size: number };
+  headTimer?: NodeJS.Timeout;
+  idleTimer?: NodeJS.Timeout;
+}
+
+/** A wolf the cross-wolf list could not read: its host is offline or asleep (from presence), or it is up but did not answer (`error`). */
+export interface ThreadListEntry {
+  wolf: string;
+  presence: "online" | "asleep" | "offline";
+  error?: string;
+}
+
+/** A buffered request the hub makes itself (no client response): used by the cross-wolf thread list. */
+type CollectResult = { ok: true; status: number; body: Buffer } | { ok: false; code: "machine_timeout" | "offline" | "error"; message: string };
+interface Collector {
+  hostId: string;
+  epoch: number;
+  status?: number;
+  chunks: Buffer[];
+  size: number;
+  timer?: NodeJS.Timeout;
+  settle: (r: CollectResult) => void;
 }
 
 export interface Relay {
   /** `path` is pathname+search of the URL the caller routed on; it is what crosses the link. */
   handle(req: IncomingMessage, res: ServerResponse, wolf: string, path: string): Promise<void>;
+  /**
+   * The frame-aware path for /v1/threads routes: same placement and presence rules as `handle`; with `stream` a 200 SSE answer is split into
+   * blocks and each is parsed as a thread frame before it reaches the client (a malformed one ends the stream).
+   */
+  handleThread(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, opts?: { stream?: boolean }): Promise<void>;
+  /** Cross-wolf GET /v1/threads: asks every wolf on an online host concurrently, merges, and reports the others from presence. */
+  listThreads(res: ServerResponse, search: URLSearchParams): Promise<void>;
   onFrame(hostId: string, epoch: number, f: LinkFrame): void;
-  onDown(hostId: string, epoch: number): void;
+  onDown(hostId: string, epoch: number, dead?: boolean): void;
   inflight(): number;
 }
 
-export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?: number; /** @internal TEST-ONLY */ stallMs?: number; /** @internal TEST-ONLY: per-host cap override */ hostBuffered?: number; log?: (m: string) => void }): Relay {
-  const stallMs = o.stallMs ?? DRAIN_STALL_MS;
+export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?: number; /** Thread relay settings over THREAD_RELAY_DEFAULTS (hub option `threadRelay`); `headTimeoutMs` set here overrides the link's. */ thread?: Partial<ThreadRelaySettings>; /** @internal TEST-ONLY */ stallMs?: number; /** @internal TEST-ONLY: per-host cap override */ hostBuffered?: number; log?: (m: string) => void }): Relay {
+  const settings: ThreadRelaySettings = { ...THREAD_RELAY_DEFAULTS, ...o.thread };
+  const stallMs = o.stallMs ?? settings.stallMs;
+  const headTimeoutMs = o.thread?.headTimeoutMs ?? o.link.relayHeadTimeoutMs;
+  const collectors = new Map<string, Collector>();
   const hostCap = o.hostBuffered ?? RELAY_MAX_BUFFERED_HOST;
   const pending = new Map<string, Pending>();
+  const ups = new Map<string, Upstream>();
+  const upById = new Map<string, Upstream>();
   const perHost = new Map<string, number>();
   const log = o.log ?? ((m: string) => console.log(m));
   let n = 0;
@@ -82,6 +171,7 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
   function finish(id: string, p: Pending): void {
     if (p.done) return;
     p.done = true;
+    p.up?.stop();
     clearTimeout(p.headTimer);
     clearTimeout(p.stallTimer);
     pending.delete(id);
@@ -135,7 +225,10 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     });
   }
 
-  async function handle(req: IncomingMessage, res: ServerResponse, wolf: string, path: string): Promise<void> {
+  const handle = (req: IncomingMessage, res: ServerResponse, wolf: string, path: string) => start(req, res, wolf, path, false);
+  const handleThread = (req: IncomingMessage, res: ServerResponse, wolf: string, path: string, opts?: { stream?: boolean }) => start(req, res, wolf, path, !!opts?.stream);
+
+  async function start(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, wantSse: boolean): Promise<void> {
     // Only origin-form paths cross the link (an absolute-form or `//host` target is never forwarded, whatever the worker does with it).
     if (!/^\/(?![/\\])[^\s\u0000-\u001f\u007f]*$/.test(path) || (req.url ?? "").startsWith("//") || !(req.url ?? "").startsWith("/")) {
       req.resume();
@@ -166,6 +259,24 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
       req.resume();
       return envelope(res, 503, "busy", `too many requests in flight to host ${hostId}`, true);
     }
+    if (wantSse) return attachThread(req, res, hostId, epoch, wolf, path);
+    if (req.method === "POST" && UPLOAD_PATH.test(path)) {
+      const declared = req.headers["content-length"] === undefined ? NaN : Number(req.headers["content-length"]);
+      // Refused from the declared length before the machine hears of it.
+      if (Number.isFinite(declared) && declared > settings.attachmentMaxBytes) return refuseUpload(req, res, `attachment over the ${settings.attachmentMaxBytes} byte limit`);
+      if (o.link.relayBody(hostId)) {
+        if (uploads >= settings.maxUploads) {
+          req.resume();
+          return envelope(res, 503, "busy", "too many uploads in progress", true);
+        }
+        return streamUpload(req, res, hostId, epoch, wolf, path, Number.isFinite(declared) ? declared : undefined);
+      }
+      // An older machine cannot take a streamed body: only what fits the buffered relay path (<= LINK_RELAY_MAX_BODY) goes, whole.
+      if (Number.isFinite(declared) && declared > LINK_RELAY_MAX_BODY) {
+        req.resume();
+        return envelope(res, 503, "engine_error", `wolf ${wolf.slice(0, 64)}'s machine must be updated to take attachments over ${LINK_RELAY_MAX_BODY} bytes`, false, { host: hostId });
+      }
+    }
     const body = await readBody(req);
     // The link may have dropped while the body was read.
     if (o.link.presence(hostId) !== "online" || o.link.epoch(hostId) !== epoch) {
@@ -184,9 +295,9 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     // Client went away (or finished): stop the worker's work. `close` also fires after a normal end; abort() ignores a finished request.
     res.once("close", () => abort(id, p));
     p.headTimer = setTimeout(() => {
-      log(`hubd: relay ${id} to ${hostId}: no response head in ${o.link.relayHeadTimeoutMs}ms; cancelling`);
-      abort(id, p, () => envelope(res, 504, "engine_error", `wolf ${wolf.slice(0, 64)} did not answer in time`, true, { presence: "online" }));
-    }, o.link.relayHeadTimeoutMs);
+      log(`hubd: relay ${id} to ${hostId}: no response head in ${headTimeoutMs}ms; cancelling`);
+      abort(id, p, () => envelope(res, 504, "machine_timeout", `wolf ${wolf.slice(0, 64)} did not answer in time`, true, { presence: "online", host: hostId }));
+    }, headTimeoutMs);
     p.headTimer.unref();
     const sent = o.link.sendToHost(hostId, { t: "req", id, method: req.method ?? "GET", path, headers, wolf, ...(body.length ? { body: body.toString("base64") } : {}) });
     if (!sent) {
@@ -196,8 +307,165 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     }
   }
 
+  function refuseUpload(req: IncomingMessage, res: ServerResponse, message: string): void {
+    req.resume();
+    res.shouldKeepAlive = false;
+    if (res.writableFinished) req.destroy();
+    else res.once("finish", () => req.destroy());
+    envelope(res, 413, "too_large", message, false);
+  }
+
+  /** One shared fallback timer for held uploads whose socket backlog is not cleared by their own flush callbacks (another upload's frames queued behind). Backs off 5 -> 100 ms. */
+  const flushWaiters = new Set<() => void>();
+  let flushTimer: NodeJS.Timeout | undefined;
+  let flushDelay = 5;
+  function waitForFlush(fn: () => void): void {
+    flushWaiters.add(fn);
+    if (flushTimer) return;
+    flushTimer = setTimeout(function tick() {
+      flushTimer = undefined;
+      const fns = [...flushWaiters];
+      flushWaiters.clear();
+      for (const f of fns) f();
+      if (flushWaiters.size) {
+        flushDelay = Math.min(100, flushDelay * 2);
+        flushTimer = setTimeout(tick, flushDelay);
+        flushTimer.unref();
+      } else flushDelay = 5;
+    }, flushDelay);
+    flushTimer.unref();
+  }
+  let uploads = 0;
+
+  /**
+   * Upload without buffering: `req` (streamBody) then the client's body as `chunk` frames (<= LINK_RELAY_CHUNK_BYTES each) and `end`.
+   * The client's body is held (not read) while the machine's socket has UPLOAD_HIGH bytes unflushed or the machine sent `pause`; it resumes from the
+   * flush callback of the frames sent (below UPLOAD_LOW), with one shared backed-off timer as fallback.
+   * Timers: while the hub is reading, a silent client is cut after uploadIdleMs (408); the machine's head timer runs only once the body is complete
+   * or the hub is held on the machine's socket backlog, and never while the machine's `pause` is outstanding (504 is for the machine alone).
+   * Over the limit mid-stream (no/false Content-Length): `cancel` to the machine, 413 to the client, reading stops.
+   */
+  function streamUpload(req: IncomingMessage, res: ServerResponse, hostId: string, epoch: number, wolf: string, path: string, declared: number | undefined): void {
+    const headers: Record<string, string> = {};
+    for (const [k, v] of Object.entries(req.headers)) {
+      if (DROP_REQ.has(k.toLowerCase()) || v === undefined) continue;
+      headers[k.toLowerCase()] = Array.isArray(v) ? v.join(", ") : v;
+    }
+    const id = `h-${++n}`;
+    const p: Pending = { res, hostId, epoch, started: false, done: false };
+    pending.set(id, p);
+    bump(hostId, 1);
+    uploads++;
+    let total = 0;
+    let seq = 0;
+    let machinePaused = false;
+    let heldOnBacklog = false;
+    let complete = false;
+    let idleTimer: NodeJS.Timeout | undefined;
+    const armHead = () => {
+      clearTimeout(p.headTimer);
+      p.headTimer = undefined;
+      if (p.started || p.done || machinePaused || !(complete || heldOnBacklog)) return;
+      p.headTimer = setTimeout(() => {
+        log(`hubd: relay ${id} to ${hostId}: no progress in ${headTimeoutMs}ms; cancelling`);
+        abort(id, p, () => envelope(res, 504, "machine_timeout", `wolf ${wolf.slice(0, 64)} did not answer in time`, true, { presence: "online", host: hostId }));
+      }, headTimeoutMs);
+      p.headTimer.unref();
+    };
+    const armIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+      if (p.done || complete || machinePaused || heldOnBacklog) return;
+      idleTimer = setTimeout(() => {
+        log(`hubd: relay ${id} to ${hostId}: client sent nothing in ${settings.uploadIdleMs}ms; cancelling`);
+        abort(id, p, () => envelope(res, 408, "request_timeout", "the upload stalled: no data from the client", true));
+      }, settings.uploadIdleMs);
+      idleTimer.unref();
+    };
+    const pump = () => {
+      if (p.done || complete) return;
+      flushWaiters.delete(pump);
+      heldOnBacklog = false;
+      if (machinePaused) req.pause();
+      else if (o.link.buffered(hostId) > (req.isPaused() ? UPLOAD_LOW : UPLOAD_HIGH)) {
+        req.pause();
+        heldOnBacklog = true;
+        waitForFlush(pump);
+      } else req.resume();
+      armIdle();
+    };
+    const flushed = () => {
+      if (p.done) return;
+      pump();
+      armHead(); // the socket moved: progress, so the machine's clock restarts
+    };
+    const onData = (c: Buffer) => {
+      if (p.done) return;
+      total += c.length;
+      if (total > settings.attachmentMaxBytes) return abort(id, p, () => refuseUpload(req, res, `attachment over the ${settings.attachmentMaxBytes} byte limit`));
+      for (let i = 0; i < c.length; i += LINK_RELAY_CHUNK_BYTES) {
+        const part = c.subarray(i, i + LINK_RELAY_CHUNK_BYTES);
+        if (!o.link.sendToHost(hostId, { t: "chunk", id, seq: seq++, enc: "b64", data: part.toString("base64") }, flushed)) return abort(id, p, () => envelope(res, 503, "engine_error", `host ${hostId} went away`, true));
+      }
+      pump();
+      armHead();
+    };
+    const onEnd = () => {
+      if (p.done) return;
+      complete = true;
+      clearTimeout(idleTimer);
+      if (declared !== undefined && total !== declared) return abort(id, p, () => envelope(res, 400, "invalid_request", "request body shorter than its Content-Length", false));
+      o.link.sendToHost(hostId, { t: "end", id });
+      armHead();
+    };
+    const onGone = () => abort(id, p); // client aborted or errored mid-body: cancel
+    p.up = {
+      setMachinePaused: (on) => {
+        machinePaused = on;
+        pump();
+        armIdle();
+        armHead();
+      },
+      stop: () => {
+        uploads--;
+        clearTimeout(idleTimer);
+        flushWaiters.delete(pump);
+        req.off("data", onData);
+        req.off("end", onEnd);
+        req.off("error", onGone);
+        req.off("aborted", onGone);
+        if (complete) return;
+        // Early answer or cut-off with body left: discard the rest and drop the connection once the answer is out.
+        req.on("error", () => {});
+        req.resume();
+        res.shouldKeepAlive = false;
+        if (res.writableFinished) req.destroy();
+        else res.once("finish", () => req.destroy());
+      },
+    };
+    res.once("close", () => abort(id, p));
+    armIdle();
+    const sent = o.link.sendToHost(hostId, { t: "req", id, method: "POST", path, headers, wolf, streamBody: true, ...(declared !== undefined ? { contentLength: declared } : {}) });
+    if (!sent) {
+      finish(id, p);
+      return envelope(res, 503, "engine_error", `wolf ${wolf.slice(0, 64)} is ${o.link.presence(hostId)}`, true, { host: hostId });
+    }
+    req.on("data", onData);
+    req.once("end", onEnd);
+    req.once("error", onGone);
+    req.once("aborted", onGone);
+  }
+
   function onFrame(hostId: string, epoch: number, f: LinkFrame): void {
+    if (f.t === "pause" || f.t === "resume") {
+      const q = pending.get(f.id);
+      if (q?.up && q.hostId === hostId && q.epoch === epoch) q.up.setMachinePaused(f.t === "pause");
+      return;
+    }
     if (f.t !== "res" && f.t !== "chunk" && f.t !== "end" && f.t !== "rerr") return;
+    if (collectors.has(f.id)) return onCollectFrame(hostId, epoch, f);
+    const up = upById.get(f.id);
+    if (up) return onUpstreamFrame(up, hostId, epoch, f);
     const p = pending.get(f.id);
     // A frame for an unknown id (already cancelled/finished) or from another host's link is ignored: a worker can only answer its own requests.
     if (!p || p.hostId !== hostId || p.epoch !== epoch) return;
@@ -223,6 +491,16 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
       if (f.data.length > (utf8 ? LINK_RELAY_CHUNK_BYTES : Math.ceil((LINK_RELAY_CHUNK_BYTES * 4) / 3) + 4)) return tooBigChunk(f.id, p, hostId);
       const buf = utf8 ? Buffer.from(f.data, "utf8") : Buffer.from(f.data, "base64");
       if (buf.length > LINK_RELAY_CHUNK_BYTES) return tooBigChunk(f.id, p, hostId);
+      return writeToClient(f.id, p, hostId, buf);
+    }
+    return onEndOrErr(f, p);
+  }
+
+  /** Queue bytes on the client's response: hard caps, host cap, pause/resume and the stall timer. Every client write goes through here. */
+  function writeToClient(id: string, p: Pending, hostId: string, buf: Buffer): void {
+    const f = { id };
+    const res = p.res;
+    {
       if (res.writableLength + buf.length > RELAY_HARD_BUFFERED) {
         log(`hubd: relay ${f.id} to ${hostId}: client too slow (${res.writableLength} bytes queued); cutting it off`);
         return abort(f.id, p, () => res.destroy());
@@ -257,8 +535,11 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
           });
         }
       }
-      return;
     }
+  }
+
+  function onEndOrErr(f: Extract<LinkFrame, { t: "end" | "rerr" }>, p: Pending): void {
+    const res = p.res;
     if (f.t === "end") {
       finish(f.id, p);
       if (!p.started) return envelope(res, 502, "engine_error", "worker ended the request without a response", true);
@@ -297,13 +578,438 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     abort(id, p, () => envelope(p.res, 502, "engine_error", "worker sent an oversized chunk", true));
   }
 
-  function onDown(hostId: string, epoch: number): void {
+  /** `dead`: the link was dropped for missing its heartbeats (pongs). A request still waiting for its head then times out (504 machine_timeout); a clean close stays 503. */
+  function onDown(hostId: string, epoch: number, dead = false): void {
+    for (const up of [...ups.values()]) {
+      if (up.hostId !== hostId || up.epoch !== epoch) continue;
+      failSubs(up, dead ? 504 : 503, dead ? "machine_timeout" : "engine_error", dead ? `host ${hostId} stopped answering (missed heartbeats)` : `the link to host ${hostId} dropped`);
+    }
+    for (const [id, c] of [...collectors]) {
+      if (c.hostId !== hostId || c.epoch !== epoch) continue;
+      c.settle({ ok: false, code: dead ? "machine_timeout" : "offline", message: `the link to host ${hostId} dropped` });
+    }
     for (const [id, p] of [...pending]) {
       if (p.hostId !== hostId || p.epoch !== epoch) continue;
       finish(id, p);
-      envelope(p.res, 503, "engine_error", `the link to host ${hostId} dropped while the request was in flight`, true, { presence: o.link.presence(hostId), host: hostId });
+      if (dead && !p.started) envelope(p.res, 504, "machine_timeout", `host ${hostId} stopped answering (missed heartbeats)`, true, { presence: o.link.presence(hostId), host: hostId });
+      else envelope(p.res, 503, "engine_error", `the link to host ${hostId} dropped while the request was in flight`, true, { presence: o.link.presence(hostId), host: hostId });
     }
   }
 
-  return { handle, onFrame, onDown, inflight: () => pending.size };
+  // ---- thread streams: one upstream per live thread, a resume ring, N subscribers
+  /**
+   * A GET /v1/threads/:id/stream. The first subscriber opens the upstream over the link (with its cursor, if it has one); later ones share it.
+   * Attach decides, synchronously (so no frame can slip between replay and live):
+   *  - cursor inside the ring: replay exactly the frames after it, then live;
+   *  - no cursor or a cursor outside the ring: resync. If the ring starts with the machine's snapshot, that snapshot and the frames after it
+   *    are the resync (replayed); otherwise the upstream is re-opened WITHOUT a cursor, so the machine sends a fresh snapshot (wolfd's own resync).
+   *    Subscribers already attached receive that snapshot too; it is a baseline, not a duplicate.
+   * Each subscriber also remembers its newest sent cursor and never gets an older frame again.
+   */
+  function attachThread(req: IncomingMessage, res: ServerResponse, hostId: string, epoch: number, wolf: string, path: string): void {
+    req.resume();
+    const u = new URL(path, "http://hub");
+    const from = u.searchParams.get("from");
+    u.searchParams.delete("from");
+    const lastId = req.headers["last-event-id"];
+    const cursor = (Array.isArray(lastId) ? lastId[0] : lastId) || from || undefined;
+    const upPath = u.pathname + u.search;
+    const key = `${hostId}\n${wolf}\n${upPath}`;
+    const sub: Sub = { res, lastWrite: Date.now(), headSent: false, closed: false, backlogBytes: 0, backlogCap: 0 };
+    let up = ups.get(key);
+    const replay: string[] = [];
+    if (!up) {
+      const headers: Record<string, string> = {};
+      for (const [k, v] of Object.entries(req.headers)) {
+        const l = k.toLowerCase();
+        if (DROP_REQ.has(l) || l === "last-event-id" || v === undefined) continue;
+        headers[l] = Array.isArray(v) ? v.join(", ") : v;
+      }
+      up = { key, id: "", hostId, epoch, wolf, path: upPath, reqHeaders: headers, startCursor: cursor, subs: new Set(), ring: createThreadRing(settings.ringFrames), started: false, done: false };
+      ups.set(key, up);
+      bump(hostId, 1);
+      if (!sendUpstream(up, cursor)) return void failSubsOne(up, sub);
+    } else {
+      clearTimeout(up.idleTimer);
+      up.idleTimer = undefined;
+      if (up.ring.size() === 0) {
+        if (cursor !== undefined && cursor !== up.startCursor) reopen(up);
+        else if (cursor !== undefined) sub.last = parseCursor(cursor), (sub.lastCursor = cursor);
+      } else {
+        const r = up.ring.since(cursor);
+        if (r.kind === "replay") for (const f of r.frames) replay.push(f.raw), (sub.last = { boot: f.boot, seq: f.seq }), (sub.lastCursor = f.cursor);
+        else if (up.ring.startsWithSnapshot()) for (const f of up.ring.all()) replay.push(f.raw), (sub.last = { boot: f.boot, seq: f.seq }), (sub.lastCursor = f.cursor);
+        else reopen(up);
+        if (r.kind === "replay" && !replay.length) sub.last = parseCursor(cursor), (sub.lastCursor = cursor);
+      }
+    }
+    if (up.startCursor !== undefined && !sub.last && up.id && !up.started) sub.last = parseCursor(up.startCursor), (sub.lastCursor = up.startCursor);
+    const target = up;
+    res.once("close", () => dropSub(target, sub));
+    target.subs.add(sub);
+    if (target.started && target.sse) {
+      sendHead(target, sub);
+      replaySub(target, sub, replay.map((raw) => `${raw}\n\n`));
+    }
+  }
+
+  function sendUpstream(up: Upstream, cursor: string | undefined): boolean {
+    up.id = `h-${++n}`;
+    upById.set(up.id, up);
+    const headers = { ...up.reqHeaders, ...(cursor ? { "last-event-id": cursor } : {}) };
+    clearTimeout(up.headTimer);
+    up.headTimer = setTimeout(() => {
+      log(`hubd: relay ${up.id} to ${up.hostId}: no thread stream head in ${headTimeoutMs}ms; cancelling`);
+      failSubs(up, 504, "machine_timeout", `wolf ${up.wolf.slice(0, 64)} did not answer in time`, true);
+    }, headTimeoutMs);
+    up.headTimer.unref();
+    return o.link.sendToHost(up.hostId, { t: "req", id: up.id, method: "GET", path: up.path, headers, wolf: up.wolf });
+  }
+
+  /** Re-open the upstream without a cursor: the machine answers with a fresh snapshot. The ring restarts from it. */
+  function reopen(up: Upstream): void {
+    upById.delete(up.id);
+    if (o.link.epoch(up.hostId) === up.epoch) o.link.sendToHost(up.hostId, { t: "cancel", id: up.id });
+    up.ring.clear();
+    up.started = false;
+    up.sse = undefined;
+    up.err = undefined;
+    up.startCursor = undefined;
+    if (!sendUpstream(up, undefined)) failSubs(up, 503, "engine_error", `host ${up.hostId} is ${o.link.presence(up.hostId)}`, true);
+  }
+
+  function failSubsOne(up: Upstream, sub: Sub): void {
+    up.subs.add(sub);
+    failSubs(up, 503, "engine_error", `host ${up.hostId} is ${o.link.presence(up.hostId)}`, true);
+  }
+
+  /** Stop the upstream and tell every subscriber: before its head a status envelope, after it an SSE error frame then close. */
+  function failSubs(up: Upstream, status: number, code: ErrorCode, message: string, cancel = false): void {
+    const subs = [...up.subs];
+    closeUp(up, cancel);
+    for (const sub of subs) {
+      if (sub.closed) continue;
+      if (!sub.headSent) {
+        closeSub(sub);
+        envelope(sub.res, status, code, message, true, { presence: o.link.presence(up.hostId), host: up.hostId });
+      } else {
+        closeSub(sub);
+        sub.res.end(`data: ${JSON.stringify({ type: "error", code, message })}\n\n`);
+      }
+    }
+  }
+
+  function closeUp(up: Upstream, cancel: boolean): void {
+    if (up.done) return;
+    up.done = true;
+    clearTimeout(up.headTimer);
+    clearTimeout(up.idleTimer);
+    if (ups.get(up.key) === up) ups.delete(up.key);
+    upById.delete(up.id);
+    bump(up.hostId, -1);
+    if (cancel && o.link.epoch(up.hostId) === up.epoch) o.link.sendToHost(up.hostId, { t: "cancel", id: up.id });
+  }
+
+  function closeSub(sub: Sub): void {
+    sub.closed = true;
+    clearTimeout(sub.pingTimer);
+    clearTimeout(sub.stallTimer);
+  }
+
+  /** A subscriber went away (client closed, stalled): only it is removed. The last one leaving starts the idle close of the upstream. */
+  function dropSub(up: Upstream, sub: Sub, destroy = false): void {
+    if (sub.closed && !destroy) return;
+    closeSub(sub);
+    up.subs.delete(sub);
+    if (destroy) sub.res.destroy();
+    if (up.subs.size === 0 && !up.done && !up.idleTimer) {
+      up.idleTimer = setTimeout(() => closeUp(up, true), settings.idleCloseMs);
+      up.idleTimer.unref();
+    }
+  }
+
+  function sendHead(up: Upstream, sub: Sub): void {
+    if (sub.headSent || sub.closed) return;
+    sub.headSent = true;
+    try {
+      sub.res.writeHead(200, { ...up.headers, "Content-Type": "text/event-stream" });
+      sub.res.flushHeaders();
+    } catch {
+      return dropSub(up, sub, true);
+    }
+    schedulePing(up, sub);
+  }
+
+  /** One write per subscriber: stalled (too many bytes queued, or no drain within stallMs) means this subscriber alone is destroyed; it resumes by cursor. */
+  function writeSub(up: Upstream, sub: Sub, text: string): void {
+    if (sub.closed) return;
+    const res = sub.res;
+    if (sub.backlog?.length) {
+      // A replay is still draining: later frames queue behind it (order), bounded by the replay size plus stallBytes.
+      sub.backlog.push(text);
+      sub.backlogBytes += text.length;
+      if (sub.backlogBytes > sub.backlogCap) {
+        log(`hubd: relay ${up.id} to ${up.hostId}: thread client too far behind its replay; closing it`);
+        dropSub(up, sub, true);
+      }
+      return;
+    }
+    sub.lastWrite = Date.now();
+    const ok = res.write(text);
+    if (res.writableLength > settings.stallBytes) {
+      log(`hubd: relay ${up.id} to ${up.hostId}: thread client stalled (${res.writableLength} bytes queued); closing it`);
+      return dropSub(up, sub, true);
+    }
+    if (!ok) armStallSub(up, sub);
+  }
+
+  function armStallSub(up: Upstream, sub: Sub): void {
+    if (sub.stallTimer) return;
+    const res = sub.res;
+    sub.stallTimer = setTimeout(() => {
+      sub.stallTimer = undefined;
+      if (sub.closed || !res.writableNeedDrain) return;
+      log(`hubd: relay ${up.id} to ${up.hostId}: thread client not draining for ${stallMs}ms; closing it`);
+      dropSub(up, sub, true);
+    }, stallMs);
+    sub.stallTimer.unref();
+    res.once("drain", () => {
+      clearTimeout(sub.stallTimer);
+      sub.stallTimer = undefined;
+    });
+  }
+
+  /** Replay frames go out as the client drains (never more than stallBytes queued), so a long replay is not mistaken for a stall. */
+  function replaySub(up: Upstream, sub: Sub, texts: string[]): void {
+    if (!texts.length) return;
+    sub.backlog = texts.slice();
+    sub.backlogBytes = texts.reduce((a, t) => a + t.length, 0);
+    sub.backlogCap = sub.backlogBytes + settings.stallBytes;
+    pumpSub(up, sub);
+  }
+
+  function pumpSub(up: Upstream, sub: Sub): void {
+    if (sub.closed || !sub.backlog) return;
+    const res = sub.res;
+    sub.lastWrite = Date.now();
+    while (sub.backlog.length && res.writableLength <= settings.stallBytes) {
+      const t = sub.backlog.shift()!;
+      sub.backlogBytes -= t.length;
+      if (!res.write(t)) armStallSub(up, sub);
+    }
+    if (sub.backlog.length) res.once("drain", () => pumpSub(up, sub));
+  }
+
+  /** Ping an idle stream every pingMs (measured from its last write): an id-only frame carrying its latest cursor, a comment before any cursor. */
+  function schedulePing(up: Upstream, sub: Sub): void {
+    const wait = Math.max(1, sub.lastWrite + settings.pingMs - Date.now());
+    sub.pingTimer = setTimeout(() => {
+      if (sub.closed) return;
+      if (Date.now() - sub.lastWrite >= settings.pingMs) writeSub(up, sub, sub.lastCursor ? `id: ${sub.lastCursor}\n\n` : ": ping\n\n");
+      if (!sub.closed) schedulePing(up, sub);
+    }, wait);
+    sub.pingTimer.unref();
+  }
+
+  function onUpstreamFrame(up: Upstream, hostId: string, epoch: number, f: Extract<LinkFrame, { t: "res" | "chunk" | "end" | "rerr" }>): void {
+    if (up.hostId !== hostId || up.epoch !== epoch || up.done) return;
+    if (f.t === "res") {
+      if (up.started) return;
+      up.started = true;
+      clearTimeout(up.headTimer);
+      const ct = Object.entries(f.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
+      if (f.status === 200 && /text\/event-stream/i.test(ct)) {
+        const out: Record<string, string> = {};
+        for (const [k, v] of Object.entries(f.headers)) if (!DROP_RES(k.toLowerCase()) && k.toLowerCase() !== PROTOCOL_VERSION_HEADER.toLowerCase()) out[k] = v;
+        up.headers = out;
+        up.sse = { buf: "", decoder: new StringDecoder("utf8") };
+        for (const sub of [...up.subs]) sendHead(up, sub);
+      } else up.err = { status: f.status, type: ct || "application/json", chunks: [], size: 0 };
+      return;
+    }
+    if (f.t === "chunk") {
+      if (!up.started) return;
+      const utf8 = f.enc === "utf8";
+      if (f.data.length > (utf8 ? LINK_RELAY_CHUNK_BYTES : Math.ceil((LINK_RELAY_CHUNK_BYTES * 4) / 3) + 4)) return rejectUpstream(up, "oversized chunk");
+      const buf = utf8 ? Buffer.from(f.data, "utf8") : Buffer.from(f.data, "base64");
+      if (buf.length > LINK_RELAY_CHUNK_BYTES) return rejectUpstream(up, "oversized chunk");
+      if (up.err) {
+        up.err.size += buf.length;
+        if (up.err.size <= ERR_BODY_MAX) up.err.chunks.push(buf);
+        return;
+      }
+      return upChunk(up, buf);
+    }
+    if (f.t === "rerr") return failSubs(up, 502, "engine_error", `worker failed the request: ${f.code}${f.message ? `: ${f.message.slice(0, 200)}` : ""}`);
+    // end
+    if (up.err) {
+      // An error body past the cap would be cut into invalid JSON: answer a plain 502 instead.
+      if (up.err.size > ERR_BODY_MAX) return failSubs(up, 502, "engine_error", `worker answered ${up.err.status} with an error body over ${ERR_BODY_MAX} bytes`);
+      const body = Buffer.concat(up.err.chunks);
+      const { status, type } = up.err;
+      const subs = [...up.subs];
+      closeUp(up, false);
+      for (const sub of subs) {
+        closeSub(sub);
+        if (sub.headSent) sub.res.destroy();
+        else {
+          sub.res.writeHead(status, { "Content-Type": type, "Content-Length": body.length });
+          sub.res.end(body);
+        }
+      }
+      return;
+    }
+    if (!up.started) return failSubs(up, 502, "engine_error", "worker ended the request without a response");
+    // The machine closed a healthy stream: end the clients cleanly; each reconnects with its cursor.
+    const subs = [...up.subs];
+    closeUp(up, false);
+    for (const sub of subs) {
+      closeSub(sub);
+      sub.res.end();
+    }
+  }
+
+  function rejectUpstream(up: Upstream, why: string): void {
+    log(`hubd: relay ${up.id} to ${up.hostId}: ${why}; ending the stream`);
+    failSubs(up, 502, "engine_error", `worker sent an invalid thread stream: ${why}`, true);
+  }
+
+  /**
+   * Split the machine's SSE text into blocks, parse each with the protocol parser, keep it in the ring and fan it out.
+   * A malformed block (bad cursor, no type, not JSON) or an unfinished block over SSE_BLOCK_MAX ends the stream and cancels it on the machine.
+   * Comment-only blocks (`: ka`) pass through untouched and are not kept.
+   */
+  function upChunk(up: Upstream, buf: Buffer): void {
+    const sse = up.sse!;
+    sse.buf += sse.decoder.write(buf);
+    for (;;) {
+      const m = /\r?\n\r?\n/.exec(sse.buf);
+      if (!m) break;
+      const block = sse.buf.slice(0, m.index);
+      sse.buf = sse.buf.slice(m.index + m[0].length);
+      if (block.split(/\r?\n/).every((l) => l === "" || l.startsWith(":"))) {
+        for (const sub of [...up.subs]) writeSub(up, sub, `${block}\n\n`);
+        continue;
+      }
+      const parsed = parseThreadFrame(block);
+      if (!parsed.ok) return rejectUpstream(up, `malformed thread frame (${parsed.reason})`);
+      fanOut(up, parsed.frame, block);
+      if (up.done) return;
+    }
+    if (sse.buf.length > SSE_BLOCK_MAX) rejectUpstream(up, "unfinished block too large");
+  }
+
+  function fanOut(up: Upstream, frame: LinkThreadFrame, raw: string): void {
+    const text = `${raw}\n\n`;
+    if (frame.kind === "done") {
+      const subs = [...up.subs];
+      closeUp(up, false);
+      for (const sub of subs) {
+        writeSub(up, sub, text);
+        closeSub(sub);
+        sub.res.end();
+      }
+      return;
+    }
+    const c = parseCursor(frame.cursor)!;
+    up.ring.push({ cursor: frame.cursor!, kind: frame.kind, raw });
+    for (const sub of [...up.subs]) {
+      if (frame.kind !== "snapshot" && sub.last && sub.last.boot === c.boot && c.seq <= sub.last.seq) continue;
+      sub.last = c;
+      sub.lastCursor = frame.cursor;
+      writeSub(up, sub, text);
+    }
+  }
+
+  // ---- hub-made buffered requests (cross-wolf list)
+  function onCollectFrame(hostId: string, epoch: number, f: Extract<LinkFrame, { t: "res" | "chunk" | "end" | "rerr" }>): void {
+    const c = collectors.get(f.id);
+    if (!c || c.hostId !== hostId || c.epoch !== epoch) return;
+    if (f.t === "res") {
+      c.status = f.status;
+      clearTimeout(c.timer);
+      return;
+    }
+    if (f.t === "chunk") {
+      const buf = f.enc === "utf8" ? Buffer.from(f.data, "utf8") : Buffer.from(f.data, "base64");
+      c.size += buf.length;
+      if (c.size > COLLECT_MAX_BYTES) {
+        o.link.sendToHost(hostId, { t: "cancel", id: f.id });
+        return c.settle({ ok: false, code: "error", message: "answer too large" });
+      }
+      c.chunks.push(buf);
+      return;
+    }
+    if (f.t === "end") return c.settle(c.status === undefined ? { ok: false, code: "error", message: "ended without a response" } : { ok: true, status: c.status, body: Buffer.concat(c.chunks) });
+    c.settle({ ok: false, code: "error", message: `failed: ${f.code}` });
+  }
+
+  function call(hostId: string, wolf: string, path: string): Promise<CollectResult> {
+    const epoch = o.link.epoch(hostId);
+    if (epoch === undefined || o.link.presence(hostId) !== "online") return Promise.resolve({ ok: false, code: "offline", message: `host ${hostId} is ${o.link.presence(hostId)}` });
+    return new Promise((resolve) => {
+      const id = `h-${++n}`;
+      const c: Collector = {
+        hostId,
+        epoch,
+        chunks: [],
+        size: 0,
+        settle: (r) => {
+          if (!collectors.delete(id)) return;
+          clearTimeout(c.timer);
+          bump(hostId, -1);
+          resolve(r);
+        },
+      };
+      collectors.set(id, c);
+      bump(hostId, 1);
+      c.timer = setTimeout(() => {
+        if (o.link.epoch(hostId) === epoch) o.link.sendToHost(hostId, { t: "cancel", id });
+        c.settle({ ok: false, code: "machine_timeout", message: `wolf ${wolf} did not answer in time` });
+      }, headTimeoutMs);
+      c.timer.unref();
+      if (!o.link.sendToHost(hostId, { t: "req", id, method: "GET", path, headers: { accept: "application/json" }, wolf })) c.settle({ ok: false, code: "offline", message: `host ${hostId} is ${o.link.presence(hostId)}` });
+    });
+  }
+
+  async function listThreads(res: ServerResponse, search: URLSearchParams): Promise<void> {
+    const wolves = (o.registry.list("wolves") as Array<{ name: string; host?: string; status?: string }>).filter((w) => w.status !== "retired");
+    const unavailable: ThreadListEntry[] = [];
+    const qs = new URLSearchParams(search);
+    qs.delete("wolf");
+    const query = qs.toString();
+    const todo: Array<{ name: string; host: string }> = [];
+    for (const w of wolves) {
+      const presence = w.host ? o.link.presence(w.host) : "offline";
+      if (!w.host || presence !== "online") unavailable.push({ wolf: w.name, presence: presence === "asleep" ? "asleep" : "offline" });
+      else todo.push({ name: w.name, host: w.host });
+    }
+    const answers: unknown[][] = todo.map(() => []); // per wolf, merged in registry order whatever the arrival order
+    let next = 0;
+    const worker = async () => {
+      while (next < todo.length) {
+        const at = next++;
+        const w = todo[at]!;
+        const r = await call(w.host, w.name, `/v1/threads${query ? `?${query}` : ""}`);
+        if (!r.ok) {
+          unavailable.push(r.code === "offline" ? { wolf: w.name, presence: "offline" } : { wolf: w.name, presence: "online", error: r.message.slice(0, 200) });
+          continue;
+        }
+        try {
+          const body = JSON.parse(r.body.toString("utf8")) as { threads?: unknown };
+          if (r.status !== 200 || !Array.isArray(body.threads)) throw new Error(`status ${r.status}`);
+          answers[at] = body.threads;
+        } catch (e) {
+          unavailable.push({ wolf: w.name, presence: "online", error: `bad list answer: ${(e as Error).message}`.slice(0, 200) });
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(FANOUT_CONCURRENCY, todo.length) }, worker));
+    unavailable.sort((a, b) => a.wolf.localeCompare(b.wolf));
+    const body = JSON.stringify({ threads: answers.flat(), ...(unavailable.length ? { unavailable } : {}) });
+    res.writeHead(200, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });
+    res.end(body);
+  }
+
+  return { handle, handleThread, listThreads, onFrame, onDown, inflight: () => pending.size + collectors.size + upById.size };
 }

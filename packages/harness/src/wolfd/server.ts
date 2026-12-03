@@ -36,6 +36,7 @@ import {
   PromoteBodySchema,
   WolfFlushObservationsBodySchema,
   WolfGraduationBusyBodySchema,
+  WolfGraduationPromoteBodySchema,
   CompactBodySchema,
   matchRoute,
   type ThreadSettings,
@@ -57,6 +58,7 @@ import {
 } from "../engine/index.js";
 import { graduationActionsFor, memoryActionsFor, registerThreadRunningCheck, unregisterThreadRunningCheck, THREAD_RUNNING_MESSAGE, type MemoryActions, type ThreadRunningCheck } from "../memory/actions.js";
 import { runningReasonFor } from "./graduation-busy.js";
+import { createPromotedLedger, type PromotedLedger } from "./graduation-promoted.js";
 import { disposeMemoryEvents, memoryEventsFor, type MemoryEventBus } from "../memory/events.js";
 import { memoryActivityListener, startMemoryObserveBeat } from "./activity-memory.js";
 import { getPoolStats } from "../memory/consolidation.js";
@@ -200,8 +202,6 @@ export interface ThreadConversations {
 export const WOLFD_VERSION_STAMPS = [new URL("./VERSION", import.meta.url), new URL("../../VERSION", import.meta.url), new URL("../../../../VERSION", import.meta.url)];
 const WOLFD_VERSION = stampedVersion(WOLFD_VERSION_STAMPS, new URL("../../package.json", import.meta.url));
 const WOLF_EVENT_BUFFER = 256;
-/** A second approved-graduation event for the same item inside this window (hub replay) is not passed to memory again. */
-const APPROVAL_DEDUPE_MS = 10 * 60_000;
 const MEMORY_KEEPALIVE_MS = 20_000;
 const MEMORY_STREAM_MAX_BUFFER = 1_000_000;
 
@@ -733,18 +733,30 @@ export class WolfServer {
     // A direct archive (no request: the typed work.archived frame) says so; approved requests keep the graduation text.
     this.closeFeatureThreads([r.itemId, ...archived], r.kind === "archive" && !r.requestId ? ARCHIVED_MESSAGE : GRADUATED_MESSAGE);
     if (r.kind !== "graduate") return;
-    // The hub may replay the event on reconnect: tell memory once per item within the window.
-    const now = Date.now();
-    for (const [k, at] of this.approvedSeen) if (now - at > APPROVAL_DEDUPE_MS) this.approvedSeen.delete(k);
-    if (this.approvedSeen.has(r.itemId)) return;
-    this.approvedSeen.set(r.itemId, now);
-    const hook = this.opts.den ? memoryActionsFor(this.opts.den)?.onGraduationApproved : undefined;
-    if (hook) {
-      // Fire and forget: a slow promote must not delay the close, and a failure is logged, never thrown.
-      void Promise.resolve().then(() => hook(r.itemId, archived)).catch((e) => this.opts.onError?.(e));
-    }
+    await this.promoteOnce(r.itemId, archived);
   }
-  private readonly approvedSeen = new Map<string, number>();
+
+  /**
+   * Tell memory a graduation was approved, once per item, however it learned of it: the live event above or the hub's deferred `graduation.promote` command
+   * (F9d, decision 0088). The claim is persisted (graduation-promoted.ts), so a replay, a redelivery or a restart never runs the promote pass twice.
+   * A failure of the promote is logged, never thrown, and never touches the graduation.
+   */
+  private async promoteOnce(itemId: string, archived: string[]): Promise<"started" | "already" | "failed"> {
+    const den = this.opts.den;
+    const hook = den ? memoryActionsFor(den)?.onGraduationApproved : undefined;
+    if (!den || !hook) return "failed";
+    try {
+      this.promoted ??= createPromotedLedger(den);
+      if (!(await this.promoted.claim(itemId))) return "already";
+    } catch (e) {
+      this.opts.onError?.(e);
+      return "failed";
+    }
+    // Fire and forget: a slow promote must not delay the close or the ack, and a failure is logged, never thrown.
+    void Promise.resolve().then(() => hook(itemId, archived)).catch((e) => this.opts.onError?.(e));
+    return "started";
+  }
+  private promoted: PromotedLedger | undefined;
 
   /** Graduation jobs by `<wolf>:<work id>`: preview and confirm run in the background, a second start returns the running job. */
   private readonly graduationJobs = new GraduationJobs();
@@ -1850,6 +1862,14 @@ export class WolfServer {
         if (!bb.success) throw new HttpError("invalid_request", "body must be {workId}");
         const reason = this.threadRunningReason(bb.data.workId);
         return this.json(res, 200, { busy: reason !== undefined, ...(reason ? { reason } : {}) });
+      }
+      case "graduationPromote": {
+        // F9d: workerd's graduation.promote command lands here: the item graduated while this machine was away. Once per item (the live event shares the ledger).
+        this.checkWolf(params.name);
+        const pb = WolfGraduationPromoteBodySchema.safeParse(await readJson(req));
+        if (!pb.success) throw new HttpError("invalid_request", "body must be {workId}");
+        const status = await this.promoteOnce(pb.data.workId, []);
+        return this.json(res, 200, { status, ...(status === "failed" ? { error: "this wolf cannot promote (no memory actions)" } : {}) });
       }
       case "promoteMemory": {
         this.checkWolf(params.name);

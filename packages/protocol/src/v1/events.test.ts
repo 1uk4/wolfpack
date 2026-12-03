@@ -10,6 +10,7 @@ const DATA: Record<string, unknown> = {
   "work.record-appended": { itemId: "a", entryId: "e1" },
   "work.graduation-requested": { itemId: "a", requestId: "q", previewId: "p1" },
   "work.graduated": { itemId: "a", date: "2026-12-03", contributionIds: ["t1", "t2"] },
+  "work.done": { itemId: "a", stage: "shipped" },
   "work.archived": { itemId: "a" },
   "work.deleted": { itemId: "a" },
   "request.created": { requestId: "q", itemId: "a", kind: "archive" },

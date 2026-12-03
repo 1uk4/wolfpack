@@ -365,6 +365,17 @@ describe("graduation.busy", () => {
   });
 });
 
+describe("graduation.promote", () => {
+  it("hands the item to the wolf, is advertised only with a promoter, and answers a failure (not a throw) when the wolf cannot take it", async () => {
+    const r = createCommandRunner({ graduation: { busy: async () => ({ busy: false }), promote: async (wolf, workId) => (wolf === "alpha" && workId === "work-demo-aaaa111" ? { status: "started" } : { status: "already" }) } });
+    expect(r.supported()).toContain("graduation.promote");
+    expect(createCommandRunner({ graduation: { busy: async () => ({ busy: false }) } }).supported()).not.toContain("graduation.promote");
+    expect(await r.handle({ t: "cmd", id: "c-50", kind: "graduation.promote", args: { workId: "work-demo-aaaa111", wolf: "alpha" } })).toEqual({ t: "cmd.result", id: "c-50", ok: true, data: { status: "started" } });
+    const down = createCommandRunner({ graduation: { busy: async () => ({ busy: false }), promote: async () => { throw new Error("wolfd down"); } } });
+    expect(await down.handle({ t: "cmd", id: "c-51", kind: "graduation.promote", args: { workId: "work-demo-aaaa111", wolf: "alpha" } })).toMatchObject({ ok: false, code: "internal" });
+  });
+});
+
 describe("observations.flush", () => {
   it("asks the wolf to flush the item, answers how many it pushed, and is advertised only when a flusher exists", async () => {
     const calls: [string, string][] = [];

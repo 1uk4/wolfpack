@@ -60,6 +60,7 @@ export {
 } from "./file-observation.js";
 
 export { finalFeaturePass, runFinalPass, type FinalPassResult } from "./final-pass.js";
+export { tidyRecord, finalPassId, type TidyRecordResult } from "./record-tidy.js";
 export { distillTaskToFeature, sweepPendingDistills, type SweepClient, type ShipDistillResult } from "./ship-distill.js";
 
 // Rollup (child → parent feature body)

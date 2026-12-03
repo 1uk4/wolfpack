@@ -370,7 +370,7 @@ export function drainScope(item: WorkItem, all: WorkItem[]): string[] {
 }
 
 async function finalPassFor(pass: ((id: string) => Promise<unknown>) | undefined, item: WorkItem): Promise<void> {
-  if (!pass || !isDeliverable(item)) return;
+  if (!pass) return;
   try { await pass(item.id as string); } catch { /* the tidy is optional */ }
 }
 

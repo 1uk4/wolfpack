@@ -108,6 +108,10 @@ export interface GraduationPreviewResult {
   token: string;
   createdAt: string;
   readiness: { ready: boolean; reason?: string };
+  /** The Record before and after the duplicate-removal tidy (hub previews only; absent on older ones). Nothing is written until the owner confirms. */
+  record?: { before: string; after: string; status: "tidied" | "unchanged" | "skipped" | "already"; reason?: string };
+  /** What the preview's model calls cost against the per-graduation cap (hub previews only). */
+  cost?: { tidyUsd: number; totalUsd: number; capUsd: number };
 }
 
 export interface GraduationConfirmResult {

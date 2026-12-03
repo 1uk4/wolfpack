@@ -199,6 +199,8 @@ export interface HubOptions {
   workObservationsCap?: number;
   /** @internal TEST-ONLY: how long a stored graduation preview stays confirmable, ms (default 6 h). */
   graduationPreviewTtlMs?: number;
+  /** @internal TEST-ONLY: how many graduation previews may be queued or running at once (default 4). */
+  graduationMaxQueued?: number;
   /** @internal TEST-ONLY: shrink the worker-link heartbeat / dead / hello timers. */
   linkTimers?: Partial<LinkTimers>;
   /** @internal TEST-ONLY: how often the presence store expires stale rows and fires presence.changed (ms). Default 5000. */
@@ -821,7 +823,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     revokeListeners.add((id) => link.closeByToken(id));
     /** F7-9: the graduation job. Busy detection asks the assignee's machine; anything but a clear yes is "not busy", with a warning on the status. */
     const graduationJobs = createGraduationJobs({
-      roots, dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), ttlMs: opts.graduationPreviewTtlMs,
+      roots, dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), ttlMs: opts.graduationPreviewTtlMs, maxQueued: opts.graduationMaxQueued,
+      clearObservations: async (ids) => { for (const i of ids) await workObservations.clear(i); },
       settings: () => kbSettings.effective().graduation,
       engine: (tier) => (opts.curator?.createEngine ? opts.curator.createEngine() : graduationEngine(tier, opts.curator?.modelsFile)),
       lane: async () => (curator ? curator.pause() : () => undefined),
@@ -1745,7 +1748,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           }
           const tokenActor = writeActor(req);
           const actor = worker ? wolfActorFor(tokenActor, url.searchParams.get("wolf") ?? undefined) : tokenActor;
-          if (worker && m.name !== "hubGraduationStatus" && m.name !== "hubGraduationObservations") {
+          const mutating = m.name !== "hubGraduationStatus" && m.name !== "hubGraduationObservations";
+          // Only a wolf (checked below) or an owner device may start or confirm a graduation: a paired non-owner device is neither.
+          if (!worker && mutating) ownerCaller(identity);
+          if (worker && mutating) {
             requireRole(actor.id, String(item.domain ?? ""), "write-items", "graduate");
             if (item.assignee !== actor.id) throw new HubError("forbidden", `${params.id} is assigned to ${String(item.assignee ?? "nobody")}; only that wolf or the owner can graduate it`);
           }
@@ -1758,9 +1764,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           }
           const token = m.name === "hubConfirmGraduation" ? parseBody(GraduationConfirmBodySchema, await readBody(req)).token : undefined;
           const { jobId, preview } = await graduationJobs.take(params.id, token);
+          try {
           const domain = String(item.domain ?? "");
           const gates = (await readWorkspaceShape(opts.dataDir, domain).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
-          const direct = !worker || gates.graduate === "none";
+          const direct = !worker || gates.graduate === "none"; // a non-worker caller passed ownerCaller above
           let result: GraduationResult;
           if (direct) {
             const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
@@ -1777,6 +1784,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             result = { graduated: false, requestId: made.id, status: "filed", entries: [], archived: [], lateFolded: 0, unbound: 0, closedThreads: [] };
           }
           await graduationJobs.finish(params.id, jobId, result);
+          } catch (e) { graduationJobs.release(params.id); throw e; }
           return send(res, 200, await graduationJobs.status(params.id));
         }
         case "hubCreateApproval": {

@@ -12,7 +12,7 @@
  * The model call lives here, not in memory's graduate module: that module keeps the pure helpers (input, assembly, readiness).
  */
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createLibrarianEngine } from "@wolfpack/kb/librarian";
 import type { WorkItem } from "@wolfpack/kb/client";
@@ -82,13 +82,22 @@ export interface GraduationJobsDeps {
   flush: (itemId: string) => Promise<FlushWorkObservationsResponse>;
   observations: { read(itemId: string): Promise<{ observations: WorkObservation[]; pending: number | null }> };
   ttlMs?: number;
+  /** Jobs allowed at once (running plus waiting for the lane); a start over this is refused 429 rate_limited. Default 4: each job is a model call. */
+  maxQueued?: number;
+  /** Clear the hub's observation pool for these items after a graduation. */
+  clearObservations?: (itemIds: string[]) => Promise<void>;
 }
+
+export const GRADUATION_MAX_QUEUED_DEFAULT = 4;
 
 export function createGraduationJobs(d: GraduationJobsDeps) {
   const dir = join(d.dataDir, "graduation");
   const file = (id: string) => join(dir, `${id}.json`);
   const ttl = d.ttlMs ?? GRADUATION_PREVIEW_TTL_MS;
+  const maxQueued = Math.max(1, d.maxQueued ?? GRADUATION_MAX_QUEUED_DEFAULT);
   const running = new Map<string, { jobId: string; startedAt: string }>();
+  /** Items whose stored preview a confirm has taken and not yet finished: the take is atomic (checked and set with no await between). */
+  const confirming = new Set<string>();
   let lane: Promise<unknown> = Promise.resolve();
 
   const load = async (id: string): Promise<StoredRow | undefined> => {
@@ -97,6 +106,17 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
   const save = async (id: string, row: StoredRow) => {
     await mkdir(dir, { recursive: true });
     await writeFileAtomic(file(id), JSON.stringify(row));
+  };
+  /** Delete every stored preview past its expiry (the lazy delete in status() alone leaves rows nobody asks about). */
+  const sweepExpired = async () => {
+    const names = await readdir(dir).catch(() => [] as string[]);
+    for (const n of names) {
+      if (!n.endsWith(".json")) continue;
+      const id = n.slice(0, -5);
+      if (running.has(id) || confirming.has(id)) continue;
+      const row = await load(id);
+      if (row?.state === "preview_ready" && row.expiresAt && Date.parse(row.expiresAt) <= d.now().getTime()) await rm(file(id), { force: true });
+    }
   };
   const domainOf = (id: string) => /^work-([a-z0-9]+)-/.exec(id)?.[1];
   const scope = (id: string): { item: WorkItem; all: WorkItem[] } => {
@@ -164,6 +184,8 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
     async start(itemId: string, o: { flush?: boolean } = {}): Promise<{ jobId: string }> {
       const live = running.get(itemId);
       if (live) return { jobId: live.jobId };
+      if (running.size >= maxQueued) throw new HubError("rate_limited", `${running.size} graduation previews are already queued (each is a model call); try again when one finishes`, { retryAfterSeconds: "60" });
+      await sweepExpired();
       const { item, all } = scope(itemId);
       const ready = readinessOf(item, all);
       if (!ready.ready) throw new HubError("not_ready", `${item.title} is not ready to graduate${ready.reason ? `: ${ready.reason}` : ""}`);
@@ -197,17 +219,47 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       return { state: "error", jobId: row.jobId, kind: row.error!.kind, code: row.error!.code, message: row.error!.message };
     },
 
-    /** The stored, unexpired preview when `token` matches (or any, when no token is given); 409 preview_stale otherwise. */
+    /**
+     * Take the stored, unexpired preview when `token` matches (or any, when no token is given); 409 preview_stale otherwise. Taking consumes it: a second
+     * take (a concurrent confirm) finds none until `release` puts it back. An item already graduated, or whose assignee is busy again, is refused.
+     */
     async take(itemId: string, token?: string): Promise<{ jobId: string; preview: GraduationPreview }> {
+      await sweepExpired();
       const s = await this.status(itemId);
-      if (s.state !== "preview_ready") throw new HubError("preview_stale", "there is no ready preview for this item (it expired or none was made): preview again");
+      if (confirming.has(itemId) || s.state !== "preview_ready") throw new HubError("preview_stale", "there is no ready preview for this item (it expired, was used or none was made): preview again");
       if (token !== undefined && s.preview.token !== token) throw new HubError("preview_stale", "the preview token is unknown, used or for another preview: preview again");
+      confirming.add(itemId); // no await between the check above and here: two confirms cannot both pass
+      try {
+        const { item } = scope(itemId);
+        if ((item as { graduated?: unknown }).graduated) {
+          await rm(file(itemId), { force: true }); // graduated already (a crash before `finish`): the preview is spent
+          throw new HubError("preview_stale", `${item.title} is already graduated: nothing to confirm`);
+        }
+        const assignee = String((item as { assignee?: unknown }).assignee ?? "");
+        if (assignee) {
+          const b = await d.busy(itemId, assignee);
+          if (b.busy) throw new HubError("assignee_busy", `${assignee}'s thread on ${item.title} is running${b.reason ? ` (${b.reason})` : ""}; try again when it is idle`);
+        }
+      } catch (e) {
+        confirming.delete(itemId);
+        throw e;
+      }
       return { jobId: s.jobId ?? "", preview: s.preview };
     },
 
-    /** Record what confirm did: the status then reads `graduated` with the result. */
+    /** Put a taken preview back (the confirm failed before it graduated or filed anything). */
+    release(itemId: string): void {
+      confirming.delete(itemId);
+    },
+
+    /** Record what confirm did: the status then reads `graduated` with the result; the pool of the item and its tasks is cleared. */
     async finish(itemId: string, jobId: string, result: GraduationResult): Promise<void> {
       await save(itemId, { jobId, state: "graduated", result });
+      confirming.delete(itemId);
+      if (d.clearObservations && result.graduated) {
+        const { item, all } = scope(itemId);
+        await d.clearObservations(descendantIds(item, all).map((i) => i.id as string)).catch(() => undefined);
+      }
     },
 
     /** What the hub's store holds for the item and everything under it, per work item. */

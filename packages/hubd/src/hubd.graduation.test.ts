@@ -14,7 +14,8 @@ import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack
 import { createHubServer, type HubServer } from "./server.js";
 import { hubRoots } from "./layout.js";
 import { FIXTURE_DOMAIN } from "./testing/fixture.js";
-import { wolfCast } from "./testing/tokens.js";
+import { bearer, wolfCast } from "./testing/tokens.js";
+import { createTokenStore } from "./auth.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -65,12 +66,12 @@ function fakeEngine(o: { costUsd?: number } = {}) {
   return { engine, state };
 }
 
-async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number } = {}) {
+async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number; maxQueued?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "hubd-grad-"));
   tmp.push(dir);
   const roots = hubRoots(dir);
   const fake = fakeEngine({ costUsd: o.cost });
-  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, commandTimeoutMs: o.busyTimeoutMs, graduationPreviewTtlMs: o.ttlMs, curator: { enabled: false, createEngine: () => fake.engine } });
+  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, commandTimeoutMs: o.busyTimeoutMs, graduationPreviewTtlMs: o.ttlMs, graduationMaxQueued: o.maxQueued, curator: { enabled: false, createEngine: () => fake.engine } });
   servers.push(hub);
   const cast = await wolfCast(hub, ["alpha", "ranger"], FIXTURE_DOMAIN);
   const json = { "Content-Type": "application/json" };
@@ -81,7 +82,8 @@ async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number 
   const status = async (id: string) => (await (await call(cast.operator, "GET", id)).json()) as any;
   const ready = (id: string) => eventually(async () => { const s = await status(id); return s.state === "preview_ready" || s.state === "error" ? s : undefined; }, "job finished");
   /** A fake workerd on alpha's host: answers graduation.busy with `busy`. */
-  async function machine(busy: boolean | "silent") {
+  async function machine(initial: boolean | "silent") {
+    let busy = initial;
     const ws = new WebSocket(hub.url.replace("http", "ws") + "/v1/link", { headers: { Authorization: cast.wolves.alpha!.Authorization! } });
     sockets.push(ws);
     const frames: LinkFrame[] = [];
@@ -94,7 +96,7 @@ async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number 
     await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
     ws.send(JSON.stringify({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId: "h-alpha", laptop: false, wolves: [{ name: "alpha", domains: [FIXTURE_DOMAIN] }], kbRevisions: {}, commands: ["graduation.busy", "observations.flush"] }));
     await eventually(() => frames.some((f) => f.t === "welcome"), "welcome");
-    return { cmds: () => frames.filter((f) => f.t === "cmd") as Extract<LinkFrame, { t: "cmd" }>[] };
+    return { setBusy: (b: boolean) => { busy = b; }, cmds: () => frames.filter((f) => f.t === "cmd") as Extract<LinkFrame, { t: "cmd" }>[] };
   }
   const laneFiles = () => { try { return readdirSync(join(dir, "kb", "ops", "contributions")).flatMap((w) => readdirSync(join(dir, "kb", "ops", "contributions", w))); } catch { return []; } };
   return { hub, dir, roots, cast, item, call, status, ready, machine, fake, laneFiles };
@@ -230,6 +232,79 @@ describe("graduation job on the hub", () => {
     expect((await s.call(s.cast.wolves.ranger!, "POST", id, "/confirm", { token: done.preview.token })).status).toBe(403);
     expect((await s.call(s.cast.wolves.alpha!, "POST", id, "")).status).toBe(403);
     expect(s.laneFiles()).toEqual([]);
+  });
+
+  it("a paired console device that is not an owner is refused on preview and confirm, and nothing is graduated", async () => {
+    const s = await setup();
+    const store = createTokenStore(s.dir);
+    const device = bearer(store.redeem(store.mintPairingCode({ kind: "console" }).code, "phone", "console").token);
+    const id = s.item();
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    expect((await s.call(device, "POST", id, "/preview", {})).status).toBe(403);
+    expect((await s.call(device, "POST", id, "/confirm", { token: done.preview.token })).status).toBe(403);
+    expect(s.laneFiles()).toEqual([]);
+    expect((await s.status(id)).state).toBe("preview_ready");
+  });
+
+  it("two concurrent confirms of one preview: one graduates, the other is refused 409 preview_stale", async () => {
+    const s = await setup();
+    const id = s.item();
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    const [a, b] = await Promise.all([1, 2].map(() => s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token })));
+    expect([a!.status, b!.status].sort()).toEqual([200, 409]);
+    expect(s.laneFiles().length).toBe(1);
+  });
+
+  it("a confirm after the item was graduated (the job row still says preview_ready) is refused 409 preview_stale", async () => {
+    const s = await setup();
+    const id = s.item();
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    const direct = await fetch(`${s.hub.url}/v1/work/${id}/graduation`, { method: "POST", headers: { "Content-Type": "application/json", ...s.cast.operator }, body: JSON.stringify({ contributions: [{ id: "howto", slug: "howto", title: "Howto", summary: "s", body: "## How\n\nx" }] }) });
+    expect(direct.status).toBe(200);
+    const res = await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "preview_stale" });
+  });
+
+  it("a new preview is refused 429 rate_limited while the queue is full", async () => {
+    const s = await setup({ maxQueued: 1 });
+    const a = s.item("first");
+    const b = s.item("second");
+    let release!: () => void;
+    s.fake.state.hold = new Promise<void>((r) => (release = r));
+    expect((await s.call(s.cast.operator, "POST", a, "/preview", {})).status).toBe(202);
+    const res = await s.call(s.cast.operator, "POST", b, "/preview", {});
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ code: "rate_limited" });
+    release();
+    await s.ready(a);
+  });
+
+  it("confirm re-checks the assignee: busy by then is 409 assignee_busy and the preview stays confirmable", async () => {
+    const s = await setup();
+    const m = await s.machine(false);
+    const id = s.item();
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    m.setBusy(true);
+    const res = await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "assignee_busy" });
+    m.setBusy(false);
+    expect((await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token })).status).toBe(200);
+  });
+
+  it("a graduation clears the item's observation pool", async () => {
+    const s = await setup();
+    const id = s.item();
+    await fetch(`${s.hub.url}/v1/work/${id}/observations?wolf=alpha`, { method: "POST", headers: { "Content-Type": "application/json", ...s.cast.wolves.alpha! }, body: JSON.stringify({ observations: [{ id: "o1", content: "seen one", work: id }] }) });
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    expect(await (await s.call(s.cast.operator, "GET", id, "/observations")).json()).toEqual({ total: 0, byWork: [] });
   });
 
   it("a wrong token and an expired preview are refused 409 preview_stale", async () => {

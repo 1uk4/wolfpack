@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { UsageEvent } from "../usage-log.js";
+import { parseUsageEvent, type UsageEvent } from "../usage-log.js";
 import { priceLoggedEvent } from "./pricing.js";
 
 /** The usage log files in a den, oldest month first. */
@@ -32,12 +32,13 @@ export function readEngineLog(file: string, wolf: string): UsageEvent[] {
   const out: UsageEvent[] = [];
   for (const line of fs.readFileSync(file, "utf8").split("\n")) {
     if (!line.trim()) continue;
-    let e: UsageEvent;
+    let e: UsageEvent | undefined;
     try {
-      e = JSON.parse(line) as UsageEvent;
+      e = parseUsageEvent(JSON.parse(line));
     } catch {
       continue; // a torn line
     }
+    if (!e) continue;
     const owner = e.wolf || wolf;
     out.push(priceLoggedEvent({ ...e, id: engineEventId(owner, line), wolf: owner }));
   }

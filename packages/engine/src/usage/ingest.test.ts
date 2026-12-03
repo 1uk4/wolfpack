@@ -54,6 +54,19 @@ describe("ingestUsage scoped to one den", () => {
     expect(readLedger(ledgerDir)).toHaveLength(3);
   });
 
+  it("carries stamped fields into the ledger and leaves an old row without them", async () => {
+    const den = path.join(tmp, "den");
+    const ledgerDir = path.join(tmp, "ledger");
+    fs.mkdirSync(path.join(den, "usage"), { recursive: true });
+    const stamped = { ...JSON.parse(line("2026-11-19T10:00:00Z", 1)), machine: "ranger", thread: "t-1", step: "observe", priceTable: "v1" };
+    fs.writeFileSync(path.join(den, "usage", "2026-11.jsonl"), JSON.stringify(stamped) + "\n" + line("2026-11-19T10:01:00Z", 2) + "\n");
+    await ingestUsage({ ledgerDir, wolvesRoot: path.join(tmp, "none"), hosts: [], dens: [{ den, wolf: "howler", host: "local" }] });
+    const rows = readLedger(ledgerDir);
+    expect(rows[0]).toMatchObject({ machine: "ranger", thread: "t-1", step: "observe", priceTable: "v1" });
+    expect(Object.keys(rows[1]!)).not.toContain("step");
+    expect(Object.keys(rows[1]!)).not.toContain("machine");
+  });
+
   it("keeps other dens' stamps when a den-scoped run finishes", async () => {
     const ledgerDir = path.join(tmp, "ledger");
     const mk = (name: string, output: number): string => {

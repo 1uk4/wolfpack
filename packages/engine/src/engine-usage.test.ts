@@ -3,8 +3,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { createEngine } from "./engine.js";
-import { readUsageLog } from "./usage-log.js";
+import { createEngine, ENGINE_STEP_TO_STEP } from "./engine.js";
+import { ENGINE_STEPS } from "./models.js";
+import { readUsageLog, STEPS } from "./usage-log.js";
 
 /** A streamed Messages API reply with usage incl. cache tokens. */
 function sse(text: string): Response {
@@ -23,6 +24,14 @@ function sse(text: string): Response {
 
 const schema = z.object({ ok: z.boolean() });
 const call = (engine: ReturnType<typeof createEngine>) => engine.call("classify", schema, { system: "s", prompt: "p" });
+
+describe("engine step mapping", () => {
+  it("maps every engine step to one of the doc's step values", () => {
+    for (const s of ENGINE_STEPS) expect(STEPS).toContain(ENGINE_STEP_TO_STEP[s]);
+    expect(ENGINE_STEP_TO_STEP.workRecord).toBe("consolidate");
+    expect(ENGINE_STEP_TO_STEP.workDistill).toBe("graduation");
+  });
+});
 
 describe("engine usage log", () => {
   afterEach(() => {
@@ -46,6 +55,7 @@ describe("engine usage log", () => {
       wolf: "alpha",
       source: "engine",
       use: "step:classify",
+      step: "observe",
       provider: "anthropic",
       billing: "api",
       model: "claude-haiku-5-5",

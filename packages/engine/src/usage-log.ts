@@ -19,6 +19,10 @@ export type UsageBilling = "api" | "subscription" | (string & {});
 /** Where `costUsd` came from. */
 export type CostSource = "reported" | "computed" | "notional" | "unknown";
 
+/** What kind of work a call was for (docs/design/restructure/10-usage.md section 2). The only values `step` may take. */
+export const STEPS = ["chat", "subagent", "observe", "consolidate", "distill", "curate", "graduation", "tidy", "other"] as const;
+export type Step = (typeof STEPS)[number];
+
 export interface UsageEvent {
   /**
    * Stable id, set when the event enters the usage ledger (`pi:<session>:<entry>`,
@@ -44,6 +48,32 @@ export interface UsageEvent {
   /** USD for the call: real spend for api, the API-equivalent for subscription. */
   costUsd?: number;
   costSource: CostSource;
+  /** Stamped by the harness at the turn boundary; absent on older rows. */
+  machine?: string;
+  workspace?: string;
+  item?: string;
+  thread?: string;
+  /** Kind of work; see STEPS. Absent on older rows. */
+  step?: Step;
+  /** Version of the price table the cost was computed with. */
+  priceTable?: string;
+}
+
+const STAMP_FIELDS = ["machine", "workspace", "item", "thread", "priceTable"] as const;
+
+/**
+ * Parse one stored usage row. Old rows pass through unchanged. A new field of
+ * the wrong type, or a `step` outside STEPS, is dropped; the row is kept so
+ * spend is never lost.
+ */
+export function parseUsageEvent(raw: unknown): UsageEvent | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out = { ...(raw as Record<string, unknown>) };
+  for (const k of STAMP_FIELDS) {
+    if (k in out && typeof out[k] !== "string") delete out[k];
+  }
+  if ("step" in out && !STEPS.includes(out.step as Step)) delete out.step;
+  return out as unknown as UsageEvent;
 }
 
 /** Billing for a provider id. Unknown providers bill as themselves. */
@@ -90,7 +120,8 @@ export function readUsageLog(den: string): UsageEvent[] {
     for (const line of fs.readFileSync(path.join(dir, f), "utf8").split("\n")) {
       if (!line.trim()) continue;
       try {
-        out.push(JSON.parse(line) as UsageEvent);
+        const e = parseUsageEvent(JSON.parse(line));
+        if (e) out.push(e);
       } catch {
         /* skip a torn line */
       }

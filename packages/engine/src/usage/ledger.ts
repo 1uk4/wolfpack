@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { UsageEvent } from "../usage-log.js";
+import { parseUsageEvent, type UsageEvent } from "../usage-log.js";
 
 export function defaultLedgerDir(): string {
   return path.join(os.homedir(), ".wolfpack", "usage");
@@ -33,7 +33,8 @@ export function readLedger(dir: string, since?: Date): UsageEvent[] {
     for (const line of fs.readFileSync(path.join(dir, f), "utf8").split("\n")) {
       if (!line.trim()) continue;
       try {
-        out.push(JSON.parse(line) as UsageEvent);
+        const e = parseUsageEvent(JSON.parse(line));
+        if (e) out.push(e);
       } catch {
         /* a torn line */
       }

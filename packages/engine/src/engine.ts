@@ -26,7 +26,7 @@ import {
 } from "./config.js";
 import { UsageTracker } from "./usage.js";
 import * as path from "node:path";
-import { appendUsageEvent, billingFor, type UsageEvent } from "./usage-log.js";
+import { appendUsageEvent, billingFor, type Step, type UsageEvent } from "./usage-log.js";
 
 export interface Engine {
   /** The underlying adapter (for advanced use) */
@@ -94,6 +94,26 @@ function usageLogTarget(config: EngineConfig): { den: string; wolf: string } | u
   return { den, wolf: process.env.WOLF_NAME || path.basename(path.dirname(den)) };
 }
 
+/** Engine step → the usage doc's `step` value. Total: a new engine step must pick one. */
+export const ENGINE_STEP_TO_STEP: Record<PipelineStep, Step> = {
+  classify: "observe",
+  consolidate: "consolidate",
+  distill: "distill",
+  workRecord: "consolidate",
+  workDistill: "graduation",
+  workLog: "other",
+  workCompact: "other",
+  workTidy: "tidy",
+  produce: "curate",
+  contradict: "curate",
+  classifyToSection: "curate",
+  matchSubject: "curate",
+  confirmSubject: "curate",
+  sectionSummary: "curate",
+  labelSection: "curate",
+  splitSection: "curate",
+};
+
 function usageEvent(r: UsageRecord, provider: string, wolf: string): UsageEvent {
   const billing = billingFor(provider);
   const reported = typeof r.costUsd === "number" && r.costUsd > 0;
@@ -102,6 +122,7 @@ function usageEvent(r: UsageRecord, provider: string, wolf: string): UsageEvent 
     wolf,
     source: "engine",
     use: `step:${r.step}`,
+    step: ENGINE_STEP_TO_STEP[r.step as PipelineStep] ?? "other",
     provider,
     billing,
     model: r.model,

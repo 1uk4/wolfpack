@@ -7,6 +7,7 @@ import {
   placementError,
   readyToGraduate,
   shipDecision,
+  startPlan,
   transitionError,
   type RuleItem,
 } from "./rules.js";
@@ -178,6 +179,33 @@ describe("roll-up and graduation", () => {
     expect(readyToGraduate(RENAMED, item("t", "chore", "finished"), [])).toBe(true);
     const p = item("p", "project", "doing");
     expect(readyToGraduate(RENAMED, p, [p, item("j", "job", "finished", { partOf: "p" })])).toBe(true);
+  });
+});
+
+describe("startPlan", () => {
+  const feat = item("f", "feature", "plan");
+  const t = (stage: string, over: Partial<RuleItem> = {}) => item("t", "task", stage, { partOf: "f", assignee: "ranger", successCriteria: "works", ...over });
+
+  it("starts a ready unit its assignee holds by moving it to the active phase, and is a no-op once active", () => {
+    expect(startPlan(DEFAULT_WORKSPACE_SHAPE, t("approved"), feat, "ranger")).toEqual({ ok: true, to: "in_build", assign: false });
+    expect(startPlan(DEFAULT_WORKSPACE_SHAPE, t("in_build"), feat, "ranger")).toEqual({ ok: true, to: null, assign: false });
+    expect(startPlan(RENAMED, item("j", "job", "vetted", { partOf: "p", assignee: "ranger", successCriteria: "x" }), item("p", "project", "sketch"), "ranger")).toEqual({ ok: true, to: "doing", assign: false });
+  });
+
+  it("refuses a non-unit, a unit outside the ready or active phase, a misplaced unit and a unit without criteria", () => {
+    const code = (r: ReturnType<typeof startPlan>) => (r.ok ? "ok" : r.code);
+    expect(code(startPlan(DEFAULT_WORKSPACE_SHAPE, item("f", "feature", "approved", { assignee: "ranger" }), null, "ranger"))).toBe("not_startable");
+    expect(code(startPlan(DEFAULT_WORKSPACE_SHAPE, t("plan"), feat, "ranger"))).toBe("not_ready");
+    expect(code(startPlan(DEFAULT_WORKSPACE_SHAPE, t("shipped"), feat, "ranger"))).toBe("not_ready");
+    expect(code(startPlan(DEFAULT_WORKSPACE_SHAPE, t("approved", { partOf: null }), null, "ranger"))).toBe("placement");
+    expect(code(startPlan(DEFAULT_WORKSPACE_SHAPE, t("approved", { successCriteria: null }), feat, "ranger"))).toBe("needs_criteria");
+  });
+
+  it("applies the reassign gate: another wolf's item needs the owner unless the gate is none", () => {
+    const other = t("approved", { assignee: "howler" });
+    expect(startPlan(DEFAULT_WORKSPACE_SHAPE, other, feat, "ranger")).toMatchObject({ ok: false, code: "assign_gate" });
+    const open: WorkspaceShape = { ...DEFAULT_WORKSPACE_SHAPE, gates: { ...DEFAULT_WORKSPACE_SHAPE.gates, reassign: "none" } };
+    expect(startPlan(open, other, feat, "ranger")).toEqual({ ok: true, to: "in_build", assign: true });
   });
 });
 

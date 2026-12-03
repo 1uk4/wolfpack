@@ -64,6 +64,7 @@ export {
   followsIntoActiveStage,
   isReadyToGraduate,
   isGraduatable,
+  planStart,
   placementError,
   dependencyError,
   INBOX_TITLE,

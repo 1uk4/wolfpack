@@ -255,3 +255,38 @@ export function readyToGraduate(shape: WorkspaceShape, item: RuleItem | undefine
   }
   return false;
 }
+
+// ── starting work (F6-10) ───────────────────────────────────────────────────
+
+export type StartCode = "not_startable" | "not_ready" | "placement" | "needs_criteria" | "assign_gate";
+
+export type StartPlan =
+  /** `to`: the active-phase stage to move to (null: already active). `assign`: the gate is open and the item is another wolf's, so starting also assigns it. */
+  | { ok: true; to: string | null; assign: boolean }
+  | { ok: false; code: StartCode; message: string };
+
+/**
+ * Starting an item (what claim does today; F7 replaces it with `PUT /v1/work/:id/hold`). It goes through the same rules as any
+ * other change, with no hold on the item: only a unit starts; it must sit where placement allows; it must be in the ready or
+ * active phase; entering the active phase obeys the transition rules (criteria); and it is the wolf's own assignment, or, when
+ * the `reassign` gate is `none`, taken over. With the gate at `owner` another wolf's item is refused: reassigning needs the owner.
+ */
+export function startPlan(shape: WorkspaceShape, item: RuleItem, parent: RuleItem | null, wolf: string, lookup?: Lookup): StartPlan {
+  const refuse = (code: StartCode, message: string): StartPlan => ({ ok: false, code, message });
+  if (item.container || roleOfKind(shape, item.kind) !== "unit") return refuse("not_startable", `${an(item.kind)} cannot be started (units only)`);
+  if (item.graduated) return refuse("not_startable", `${item.id} is graduated`);
+  const placement = placementError(shape, item, parent, lookup);
+  if (placement) return refuse("placement", placement);
+  const phase = phaseOfStage(shape, item.stage);
+  if (phase !== "ready" && phase !== "active") return refuse("not_ready", `${item.id} is in stage ${item.stage}; only items in the ready or active phase can be started`);
+  const mine = item.assignee === wolf;
+  if (!mine && shape.gates.reassign === "owner") return refuse("assign_gate", `${item.id} is assigned to ${item.assignee || "nobody"}; starting it as ${wolf} needs the owner (the reassign gate)`);
+  let to: string | null = null;
+  if (phase === "ready") {
+    to = stageOfPhase(shape, "active") ?? null;
+    if (!to) return refuse("not_ready", "this workspace has no active stage");
+    const t = transitionError(shape, item, to, { actor: { id: wolf, owner: false } });
+    if (t) return refuse(t.code === "needs_criteria" ? "needs_criteria" : "not_ready", t.message);
+  }
+  return { ok: true, to, assign: !mine };
+}

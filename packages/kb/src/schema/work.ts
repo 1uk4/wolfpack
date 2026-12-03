@@ -31,6 +31,8 @@ import {
   roleOfKind,
   followsIntoActive,
   readyToGraduate as rulesReadyToGraduate,
+  startPlan as rulesStartPlan,
+  type StartPlan,
   canGraduate as rulesCanGraduate,
   transitionError,
   placementError as rulesPlacementError,
@@ -454,3 +456,7 @@ export const isReadyToGraduate = (item: WorkItem | undefined, all: readonly Work
 
 /** Whether the item could ever graduate: not a note or container, complete, not graduated yet. */
 export const isGraduatable = (item: WorkItem, shape: WorkspaceShape = KB_WORKSPACE): boolean => rulesCanGraduate(shape, item as unknown as RuleItem);
+
+/** Starting an item (claim): placement, phase, transition and the reassign gate, with no hold on the item (see startPlan in @wolfpack/work). */
+export const planStart = (item: WorkItem, parent: WorkItem | null, wolf: string, lookup?: (id: string) => WorkItem | undefined, shape: WorkspaceShape = KB_WORKSPACE): StartPlan =>
+  rulesStartPlan(shape, item as unknown as RuleItem, parent as unknown as RuleItem | null, wolf, lookup as never);

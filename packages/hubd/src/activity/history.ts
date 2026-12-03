@@ -65,6 +65,9 @@ export interface ActivityHistoryOptions {
   entryDomainOf?: (entryId: string) => string | undefined;
   /** Work-ledger source seam (F7 may replace it). Default reads the hub's work ledger. */
   workRows?: () => ActivityHistoryRow[];
+  /** Page size when a query gives no limit, and the largest page. Defaults: DEFAULT_HISTORY_LIMIT and MAX_HISTORY_LIMIT. */
+  defaultLimit?: number;
+  maxLimit?: number;
 }
 
 const encode = (ts: number, id: string): string => Buffer.from(JSON.stringify([ts, id])).toString("base64url");
@@ -124,7 +127,7 @@ export function createActivityHistory(o: ActivityHistoryOptions): ActivityHistor
 
   return {
     read(q) {
-      const limit = Math.min(Math.max(1, Math.floor(q.limit ?? DEFAULT_HISTORY_LIMIT)), MAX_HISTORY_LIMIT);
+      const limit = Math.min(Math.max(1, Math.floor(q.limit ?? o.defaultLimit ?? DEFAULT_HISTORY_LIMIT)), o.maxLimit ?? MAX_HISTORY_LIMIT);
       const after = q.cursor ? decode(q.cursor) : undefined;
       const rows: ActivityHistoryRow[] = [];
       for (const r of [...activityRows(), ...(o.workRows ? o.workRows() : defaultWorkRows()), ...kbRows()]) {

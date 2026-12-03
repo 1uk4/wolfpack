@@ -48,7 +48,14 @@ Built (`work-wolfpack-fvy3F6b`; `activity/ingest.ts`, `derive.ts`, `server.ts`).
 
 ## As built: `GET /v1/activity/history` (task 9)
 
-To be filled in.
+Built (`work-wolfpack-qzIQfSc`; `server.ts` case `hubActivityHistory`, `routes.ts`, `activity-record.ts`, `packages/client`).
+
+- **Route.** `GET /v1/activity/history`, response `{rows, nextCursor?}` (`ActivityHistoryPageSchema`; rows are the merged reader's rows). Query (strict, unknown keys are a 400): `verb`, `actor` (wolf name, else actor kind), `targetKind`, `targetId`, `workspace`, `since` / `until` (epoch ms, inclusive), `limit`, `cursor`. Newest first.
+- **Visibility.** Owner and device tokens see every row, including rows with no workspace. A worker token sees only rows whose workspace is one of the KB domains its host's active wolves subscribe to (`readableKbDomains`). A `workspace` filter the caller cannot read answers `200 {rows: []}`, byte for byte what a workspace that does not exist answers, so there is nothing to probe. The scope policy lists the route as handler-checked (the handler decides).
+- **`workspaceOf(domain)`.** A KB domain id IS its workspace id: pack.yaml `workspaces` is keyed by name and generates `domains.yaml`. The resolver returns the domain when the pack still lists it, else nothing (a retired domain's old rows have no workspace and show to owners only). Work rows keep reading the work ledger directly.
+- **Limits.** Hub options `activityHistoryLimit` (default page size, 50) and `activityHistoryMaxLimit` (largest page, 200).
+- **SDK.** `getActivityHistory(query?)` returns `ActivityHistoryPage`; `postActivity(batch, {idempotencyKey?, timeoutMs?})` returns `{status, ok, accepted?, dropped?}` and returns, rather than throws, on 401, 403 and 404. The wolfd activity publisher uses `postActivity`; the raw-fetch row of decision 0001 is retired.
+- **`/v1/kb/activity` is unchanged.** Its answer is the curator dashboard (lane, sweep state, decisions per domain), not a row list, so it does not read the merged reader and a worker token still gets 403.
 
 ## As built: console Activity history page (task 10)
 

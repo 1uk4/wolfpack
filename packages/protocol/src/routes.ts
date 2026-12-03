@@ -58,6 +58,7 @@ import {
   KbActivityResponseSchema,
 } from "./schemas.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./v1/memory.js";
+import { ActivityHistoryPageSchema } from "./activity-record.js";
 import { ActivityBatchSchema, ActivityIngestResponseSchema, ActivityStatsSchema, PresenceSnapshotSchema } from "./activity.js";
 import { KbChangesResponseSchema, KbManifestResponseSchema, KbManifestDiffRequestSchema, KbManifestDiffResponseSchema } from "./kb-sync.js";
 
@@ -768,6 +769,8 @@ export const ROUTES = {
   hubUsageStats: { scope: "hub", method: "GET", path: "/v1/usage/stats", response: { kind: "json", schema: UsageStatsSchema }, status: [200], error: err },
   /** Post one machine day summary; replaces that (machine, day). Owner and device tokens, or a worker token whose host id equals body.machine. Emits `usage.summary`. */
   hubUsagePost: { scope: "hub", method: "POST", path: "/v1/usage", body: UsageSummaryBodySchema, response: { kind: "json", schema: UsageSummaryAckSchema }, status: [200], error: err },
+  /** Merged Activity history (activity store, work ledger, KB ledger), newest first. Query: verb, actor, targetKind, targetId, workspace, since, until (epoch ms), limit, cursor. Owner and device tokens see every workspace; a worker token only the workspaces its host subscribes to (a foreign workspace answers like a missing one). */
+  hubActivityHistory: { scope: "hub", method: "GET", path: "/v1/activity/history", response: { kind: "json", schema: ActivityHistoryPageSchema }, status: [200], error: err },
   /** In-memory activity counters per wolf (accepted, rejected by reason, rate-limited, derived-published, queue-dropped). Owner and device tokens only (403 for a worker token). */
   hubActivityStats: { scope: "hub", method: "GET", path: "/v1/activity/stats", response: { kind: "json", schema: ActivityStatsSchema }, status: [200], error: err },
   /**

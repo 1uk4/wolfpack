@@ -18,6 +18,38 @@ export function isPersistedActivityVerb(verb: string): verb is ActivityPersisted
   return (ACTIVITY_PERSISTED_VERBS as readonly string[]).includes(verb);
 }
 
+/** `GET /v1/activity/history` query: every key optional, unknown keys rejected. `since`/`until` are epoch ms, inclusive; `limit` is clamped to the hub's max. */
+export const ActivityHistoryQuerySchema = z
+  .object({
+    verb: z.string().min(1).max(64).optional(),
+    actor: z.string().min(1).max(64).optional(),
+    targetKind: z.string().min(1).max(32).optional(),
+    targetId: z.string().min(1).max(200).optional(),
+    workspace: z.string().min(1).max(64).optional(),
+    since: z.coerce.number().int().nonnegative().optional(),
+    until: z.coerce.number().int().nonnegative().optional(),
+    limit: z.coerce.number().int().min(1).optional(),
+    cursor: z.string().min(1).max(400).optional(),
+  })
+  .strict();
+export type ActivityHistoryQuery = z.infer<typeof ActivityHistoryQuerySchema>;
+
+/** One merged history row (activity store, work ledger or KB ledger); content-free. */
+export const ActivityHistoryRowSchema = z.object({
+  source: z.enum(["activity", "work", "kb"]),
+  id: z.string(),
+  ts: z.number(),
+  verb: z.string(),
+  actor: ActivityActorSchema.optional(),
+  target: ActivityTargetSchema.optional(),
+  domain: z.string().optional(),
+  workspace: z.string().optional(),
+  data: ActivityDetailSchema.optional(),
+});
+export const ActivityHistoryPageSchema = z.object({ rows: z.array(ActivityHistoryRowSchema), nextCursor: z.string().optional() });
+export type ActivityHistoryRowWire = z.infer<typeof ActivityHistoryRowSchema>;
+export type ActivityHistoryPage = z.infer<typeof ActivityHistoryPageSchema>;
+
 /**
  * Capability flag a hub advertises in the pack (`capabilities`) when it persists this verb set. A new persisted verb ships with the next
  * generation (`.v2`): a machine keeps the new verb back until the hub advertises it, and an older hub drops it per event (decision 0053).

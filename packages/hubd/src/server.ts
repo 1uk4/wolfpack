@@ -83,6 +83,7 @@ import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
 import { createActivityStats } from "./activity/stats.js";
 import { createActivityStore } from "./activity/store.js";
+import { createActivityHistory } from "./activity/history.js";
 import { createActivityDeriver } from "./activity/derive.js";
 import { ACTIVITY_BODY_LIMIT, createActivityIngest } from "./activity/ingest.js";
 import { listKbCommits } from "./kb-commit-list.js";
@@ -102,7 +103,7 @@ import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type WorkspacePermission } from "@wolfpack/protocol";
 import { readWorkspaceShape } from "./workspace-shapes.js";
-import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
+import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
 import { createCommandHub, type CommandHub } from "./commands.js";
@@ -173,6 +174,9 @@ export interface HubOptions {
   /** Activity store limits (settings): ids kept for dedupe (default 20000), and trailing rows of the two newest monthly files that seed that set on start (default 5000). */
   activityRecentIds?: number;
   activityTailRows?: number;
+  /** Activity history page size when a request gives no limit (default 50) and its maximum (default 200). */
+  activityHistoryLimit?: number;
+  activityHistoryMaxLimit?: number;
   /** Where daily usage summaries live (one file per UTC day). Default <dataDir>/usage. */
   usageDir?: string;
   /** All-local hub: also read this machine ledger (e.g. ~/.wolfpack/usage) for GET /v1/usage. Unset = stored summaries only. */
@@ -454,6 +458,14 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const presence = createPresenceStore({ now: opts.now });
   const activityStats = createActivityStats();
   const activityStore = createActivityStore({ dataDir: opts.dataDir, now: opts.now, recentMax: opts.activityRecentIds, tailRows: opts.activityTailRows });
+  // A KB domain IS its workspace (pack.yaml `workspaces` keys generate domains.yaml, so domain id == workspace id): the workspace of a domain is itself when the pack still lists it.
+  const activityHistory = createActivityHistory({
+    roots,
+    store: activityStore,
+    workspaceOf: (domain) => ((registry.list("domains") as { name?: string }[]).some((d) => d.name === domain) ? domain : undefined),
+    defaultLimit: opts.activityHistoryLimit,
+    maxLimit: opts.activityHistoryMaxLimit,
+  });
   const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore });
   const bus = createEventBus({
     bufferSize: opts.eventBufferSize,
@@ -1497,6 +1509,22 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const ack = await usage.post(body);
           bus.emit({ type: "usage.summary", day: body.day, machine: body.machine, rows: ack.rows });
           return send(res, 200, ack);
+        }
+        case "hubActivityHistory": {
+          // Owner and device tokens see everything; a worker token only the workspaces (= KB domains) its host subscribes to. A workspace it cannot read answers like a missing one.
+          const q = parseBody(ActivityHistoryQuerySchema, Object.fromEntries(url.searchParams));
+          const readable = identity?.kind === "worker" ? new Set(readableKbDomains(identity)) : undefined;
+          const workspaces = q.workspace === undefined ? readable : new Set(!readable || readable.has(q.workspace) ? [q.workspace] : []);
+          return send(res, 200, activityHistory.read({
+            ...(workspaces ? { workspaces } : {}),
+            ...(q.verb ? { verb: q.verb } : {}),
+            ...(q.actor ? { actor: q.actor } : {}),
+            ...(q.targetId ? { target: { id: q.targetId, ...(q.targetKind ? { kind: q.targetKind } : {}) } } : {}),
+            ...(q.since !== undefined ? { since: q.since } : {}),
+            ...(q.until !== undefined ? { until: q.until } : {}),
+            ...(q.limit !== undefined ? { limit: q.limit } : {}),
+            ...(q.cursor ? { cursor: q.cursor } : {}),
+          }));
         }
         case "hubActivityStats": {
           deviceCaller(identity); // device or owner tokens only (403 for a worker token)

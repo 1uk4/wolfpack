@@ -54,6 +54,26 @@ export interface KbActivityQuery {
   limit?: number;
   domain?: string;
 }
+export type { ActivityHistoryQuery, ActivityHistoryPage, ActivityHistoryRowWire as ActivityHistoryRow } from "@wolfpack/protocol";
+import type { ActivityHistoryQuery, ActivityHistoryPage } from "@wolfpack/protocol";
+/** Body of POST /v1/activity: `events` are sent as given (the hub validates each one and drops the bad ones). */
+export interface ActivityBatchBody {
+  v: 1;
+  events: readonly unknown[];
+}
+export interface PostActivityOptions {
+  /** Sent as `Idempotency-Key`. */
+  idempotencyKey?: string;
+  /** Per-call timeout; default is the client's request timeout. */
+  timeoutMs?: number;
+}
+/** `status` is the HTTP status for a posted batch or one of 401, 403, 404 (an old hub without the route, or a token that may not publish); any other failure throws. `accepted` and `dropped` are present on 202. */
+export interface PostActivityResult {
+  status: number;
+  ok: boolean;
+  accepted?: number;
+  dropped?: number;
+}
 export type { KbActivityResponse, KbActivityChange, KbDecision, KbDecisionOutcome, HubSweepDecision } from "@wolfpack/protocol";
 export type { KbGraph, KbGraphNode, KbGraphEdge, KbEntryDetail, KbNodeKind, KbEdgeKind } from "@wolfpack/protocol";
 
@@ -262,6 +282,8 @@ export interface ConsoleClient {
   /** The hub's prompts, effective config (secrets masked) and package version. Console/browser tokens only. Optional: needs a hub. */
   getHubSettings?(): Promise<HubSettings>;
   getKbActivity?(query?: KbActivityQuery): Promise<KbActivityResponse>;
+  getActivityHistory?(query?: ActivityHistoryQuery): Promise<ActivityHistoryPage>;
+  postActivity?(batch: ActivityBatchBody, opts?: PostActivityOptions): Promise<PostActivityResult>;
   /** One KB entry from the hub's read-only KB copy, scoped to the token's readable domains. */
   getHubKbEntry?(id: string): Promise<KbEntryDetail>;
   /** One KB entry with its body, wikilinks and backlinks (librarian only). Rejects NotFoundError for an unknown entry. */

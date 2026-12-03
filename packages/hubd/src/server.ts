@@ -551,6 +551,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     for (const e of events) if (typeof e.domain === "string") domainCache.set(e.id, e.domain);
     try {
       bus.workAppended(events);
+      bus.graphChanged(["work-item"]); // after the typed work.* frames (they keep their ids); the graph's work nodes changed, coalesced per kind
     } finally {
       for (const e of events) if (e.type === "work.deleted") domainCache.delete(e.id); // after emit: the event still reports its domain
     }
@@ -1078,7 +1079,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           wolves: wolves.map((w) => ({ name: w.name, machine: w.host as string, workspaces: (w.domains ?? []).filter((d) => shown.has(d)) })),
           threads: [], // the hub keeps no thread inventory; thread nodes arrive from the client's live layer
           kbEntries: graphKbEntries(entries, opts.graph?.maxEntries ?? DEFAULT_GRAPH_MAX_ENTRIES),
-          workItems: loadGraphWorkItems(visible),
+          workItems: loadGraphWorkItems(queryWorkItems(roots, visible, { includeArchived: false }).items, (opts.now ?? Date.now)(), opts.graph?.workTouchedDays),
         }));
       });
     }

@@ -2123,7 +2123,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             announceGraduated(params.id, preview.contributions.map((c) => c.id), done.domain);
             result = { graduated: true, entries: preview.contributions.map((c) => c.id), archived: preview.archive.map((a) => a.id), lateFolded: 0, unbound: 0, closedThreads: [] };
           } else {
-            const made = await writeWork(actor, () => approvals.create(params.id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), previewId: jobId, ...(tidy ? { tidy } : {}) } as never } as never, { wolf: actor.id }));
+            const made = await writeWork(actor, () => approvals.create(params.id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), previewId: jobId, ...(tidy ? { tidy } : {}) } } as never, { wolf: actor.id }));
             bus.emit({ type: "work-request-changed", requestId: made.id, itemId: made.workId, kind: made.kind, status: "pending" });
             bus.requestFiled(made, itemDomain(made.workId));
             result = { graduated: false, requestId: made.id, status: "filed", entries: [], archived: [], lateFolded: 0, unbound: 0, closedThreads: [] };
@@ -2144,7 +2144,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
               if (item) requireRole(actor.id, String(item.domain), "write-items", "file an approval request");
               if (item && String(item.assignee ?? "") !== actor.id) throw new HubError("forbidden", `assigned to ${String(item.assignee ?? "nobody")}; only that wolf or the owner can ask for this`);
             }
-            return approvals.create(params.id, body, { wolf: body.wolf ?? actor.id, ...(body.thread ? { thread: body.thread } : {}) });
+            // `preview.tidy` is the hub's own (the preview job holds it): a filed request never brings one.
+            const { tidy: _drop, ...previewRest } = body.preview ?? ({} as { tidy?: unknown });
+            return approvals.create(params.id, body.preview ? { ...body, preview: previewRest as never } : body, { wolf: body.wolf ?? actor.id, ...(body.thread ? { thread: body.thread } : {}) });
           });
           bus.emit({ type: "work-request-changed", requestId: made.id, itemId: made.workId, kind: made.kind, status: "pending" });
           bus.requestFiled(made, itemDomain(made.workId));

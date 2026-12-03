@@ -358,7 +358,7 @@ export function workRecordHash(roots: KbRoots, itemId: string): string | undefin
 export type RecordReplaceOutcome = { applied: true } | { applied: false; reason: "changed" | "archived" | "not_found" | "invalid" };
 
 /**
- * The ONLY path that rewrites a Record (everything else appends): the graduation tidy's guarded replace (F9d, decision 0085). Inside the write queue.
+ * The only hub-side path that rewrites a Record (everything else appends; the wolf's own final pass writes its Record with setRecord): the graduation tidy's guarded replace (F9d, decision 0085). Inside the write queue.
  * The Record as stored now must hash to `expectedHash` (the hash the preview took); if anything was appended since, nothing is written and the
  * outcome says `changed`, so no line is ever lost. `section` is the tidied `## Record` section (heading included) that the tidy produced.
  */

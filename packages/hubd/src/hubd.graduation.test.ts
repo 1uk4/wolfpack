@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import type { Engine } from "@wolfpack/engine";
 import { createWork } from "@wolfpack/kb/client";
-import { applyOps } from "./work-writes.js";
+import { applyOps, workRecordHash } from "./work-writes.js";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "./server.js";
 import { contributionsDir, hubRoots } from "./layout.js";
@@ -489,6 +489,48 @@ describe("graduation tidy preview", () => {
     expect(done.preview.record).toMatchObject({ status: "unchanged", reason: "lost-id" });
     await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
     expect(await recordOf(s, id)).toContain(LONG_B);
+  });
+
+  it("a confirm refused because the assignee is busy keeps the tidy for the retry", async () => {
+    const s = await setup();
+    const m = await s.machine(false);
+    const id = s.item();
+    withRecord(s, id);
+    s.fake.state.tidyReply = merged;
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    m.setBusy(true);
+    expect((await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token })).status).toBe(409);
+    m.setBusy(false);
+    expect((await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token })).status).toBe(200);
+    expect(await recordOf(s, id)).not.toContain(LONG_B);
+  });
+
+  it("the assignee wolf's filed request carries the tidy and the owner's approval applies it", async () => {
+    const s = await setup();
+    const id = s.item();
+    withRecord(s, id);
+    s.fake.state.tidyReply = merged;
+    await s.call(s.cast.wolves.alpha!, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    const filed = (await (await s.call(s.cast.wolves.alpha!, "POST", id, "/confirm", { token: done.preview.token })).json()) as { result: { requestId: string } };
+    expect(await recordOf(s, id)).toContain(LONG_B); // filing writes nothing
+    const approve = await fetch(`${s.hub.url}/v1/work/requests/${filed.result.requestId}/approve`, { method: "POST", headers: s.cast.operator });
+    expect(approve.status).toBe(200);
+    expect(await recordOf(s, id)).not.toContain(LONG_B);
+  });
+
+  it("a wolf cannot file its own request with a tidy: the owner's approval leaves the Record alone", async () => {
+    const s = await setup();
+    const id = s.item();
+    withRecord(s, id);
+    const hash = workRecordHash(s.roots, id)!;
+    const contribution = { id: "t1", title: "T", summary: "s", body: "b", initiative: false, history: [] };
+    const filed = await fetch(`${s.hub.url}/v1/work/${id}/requests`, { method: "POST", headers: { "Content-Type": "application/json", ...s.cast.wolves.alpha! }, body: JSON.stringify({ wolf: "alpha", kind: "graduate", preview: { contributions: [contribution], tidy: { recordHash: hash, record: "## Record\n\nrewritten by the wolf" } } }) });
+    const rid = ((await filed.json()) as { request: { id: string } }).request.id;
+    await fetch(`${s.hub.url}/v1/work/requests/${rid}/approve`, { method: "POST", headers: s.cast.operator });
+    expect(await recordOf(s, id)).toContain(LONG_B);
+    expect(await recordOf(s, id)).not.toContain("rewritten by the wolf");
   });
 });
 

@@ -34,6 +34,13 @@ describe("tidyRecord", () => {
     expect(r).toMatchObject({ status: "unchanged", reason: "not-shorter" });
   });
 
+  it("lets a cost-cap refusal through instead of reporting a failed model call, while any other failure is model-failed", async () => {
+    const capped = Object.assign(new Error("over the cap"), { code: "cost_cap_exceeded" });
+    const throwing = (e: Error) => tidyRecord({ itemId: "it", title: "Cache", body: BODY, src: "alpha", engine: { call: async () => { throw e; } } as never });
+    await expect(throwing(capped)).rejects.toMatchObject({ code: "cost_cap_exceeded" });
+    expect(await throwing(new Error("socket hang up"))).toMatchObject({ status: "unchanged", reason: "model-failed" });
+  });
+
   it("makes no model call when the Record already carries the item's marker", async () => {
     const r = await run(new Error("must not be called"), BODY.replace("src:o3", "src:o3,final-pass:it"));
     expect(r).toEqual({ status: "already" });

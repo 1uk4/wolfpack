@@ -8,7 +8,7 @@
  * cites. A `distilled:` id nobody cited goes onto the first kept line of its group. Any other id (an observation
  * id) that no output line carries is a lost id: the original stays (`unchanged`, reason `lost-id`). So does a
  * failed model call, an empty answer, an answer that is not shorter, or a Record over the cap.
- * Never throws.
+ * Never throws, except to pass on a cost-cap refusal (`code: "cost_cap_exceeded"`) from the engine.
  */
 import { z } from "zod";
 import { WORK_TIDY_SYSTEM, buildWorkTidyPrompt, parseWorkTidyOutput, type Engine } from "@wolfpack/engine";
@@ -70,7 +70,9 @@ export async function tidyRecord(opts: {
     });
     const raw = await opts.engine.call("workTidy", z.object({ lines: z.array(z.unknown()) }), { system: WORK_TIDY_SYSTEM, prompt });
     tidy = parseWorkTidyOutput(JSON.stringify(raw));
-  } catch {
+  } catch (e) {
+    // A refusal by the cost cap is not a failed model call: the caller reports it as the cap (the same code the distill step uses).
+    if ((e as { code?: unknown } | undefined)?.code === "cost_cap_exceeded") throw e;
     return { status: "unchanged", reason: "model-failed", before };
   }
   const after = tidy.reduce((n, l) => n + l.text.length, 0);

@@ -14,6 +14,8 @@ export const ApprovalPreviewSchema = z.object({
   contributions: z.array(GraduationContributionSchema),
   /** 1-2 line summary of what the set puts in the KB (absent on older requests). */
   summary: z.string().optional(),
+  /** Hub-set only (F9d, decision 0085): the tidied Record the preview held, applied at the owner's approval when the Record still hashes to `recordHash`. The hub drops it from a request a wolf files. */
+  tidy: z.object({ recordHash: z.string(), record: z.string() }).optional(),
 }).passthrough();
 
 /**

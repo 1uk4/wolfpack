@@ -271,7 +271,7 @@ export function createApprovalStore(d: ApprovalDeps) {
         throw new HubError("invalid_request", `${req.workId} is already graduated`);
       }
       const resume = req.kind === "graduate" && !!item.graduated && !item.archived;
-      const tidyNote = req.kind === "graduate" && !resume ? applyTidy(req.workId, (req.preview as { tidy?: PendingTidy } | null | undefined)?.tidy) : "";
+      const tidyNote = req.kind === "graduate" && !resume ? applyTidy(req.workId, req.preview?.tidy) : "";
       const contributions: GraduationContribution[] = req.kind === "graduate" ? (req.preview?.contributions ?? []) : [];
       // Graduating archives the item and every descendant not archived yet (the retired direct path did the same). Deepest first, so a parent never archives before its children.
       const toArchive = req.kind === "graduate" ? archiveOrder(d.roots, req.workId) : [];

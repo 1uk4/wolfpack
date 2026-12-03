@@ -203,12 +203,23 @@ export function createEventBus(opts: EventBusOptions = {}) {
     for (const k of kinds) lastGraph.set(k, t);
     emitV1("graph.changed", { kinds, revision: ++graphRevision }, { kind: "system", id: "hub" });
   };
+  /** Milliseconds until the first pending kind's window ends (>0), or undefined when nothing is pending. */
+  const armGraphTimer = (): void => {
+    if (closed || graphTimer || pendingGraph.size === 0) return;
+    const t = Date.now();
+    const wait = Math.min(...[...pendingGraph].map((k) => (lastGraph.get(k) ?? -Infinity) + coalesceMs - t));
+    graphTimer = setTimeout(flushGraph, Math.max(1, wait));
+    graphTimer.unref();
+  };
+  /** Send the pending kinds whose own window has ended; the rest wait for their own turn. */
   const flushGraph = (): void => {
     graphTimer = undefined;
     if (closed || pendingGraph.size === 0) return;
-    const kinds = [...pendingGraph];
-    pendingGraph.clear();
-    sendGraph(kinds);
+    const t = Date.now();
+    const due = [...pendingGraph].filter((k) => (lastGraph.get(k) ?? -Infinity) + coalesceMs - t <= 0);
+    for (const k of due) pendingGraph.delete(k);
+    if (due.length) sendGraph(due);
+    armGraphTimer();
   };
   const resyncEvent = (): HubEvent => ({ type: "resync", id: seq, at: new Date().toISOString() });
 
@@ -238,20 +249,12 @@ export function createEventBus(opts: EventBusOptions = {}) {
       if (closed) return;
       const t = Date.now();
       const now: PackGraphNodeKind[] = [];
-      let wait = 0;
       for (const k of kinds) {
-        const left = (lastGraph.get(k) ?? -Infinity) + coalesceMs - t;
-        if (left <= 0) now.push(k);
-        else {
-          pendingGraph.add(k);
-          wait = Math.max(wait, left);
-        }
+        if ((lastGraph.get(k) ?? -Infinity) + coalesceMs - t <= 0) now.push(k);
+        else pendingGraph.add(k);
       }
       if (now.length) sendGraph(now);
-      if (pendingGraph.size && !graphTimer) {
-        graphTimer = setTimeout(flushGraph, wait);
-        graphTimer.unref();
-      }
+      armGraphTimer();
     },
     /** Called by the KB commit path (later ticket). */
     emitKbChanged(entryIds: string[], domain?: string): void {
@@ -345,6 +348,8 @@ export function createEventBus(opts: EventBusOptions = {}) {
     closeAll(): void {
       closed = true;
       if (graphTimer) clearTimeout(graphTimer);
+      graphTimer = undefined;
+      pendingGraph.clear();
       for (const s of [...subs]) s.res.end();
       subs.clear();
     },

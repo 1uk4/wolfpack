@@ -95,9 +95,10 @@ describe("hubd F11 events on /v1/events", () => {
     await commit(h, "kb-wolfpack-000000b");
     await commit(h, "kb-wolfpack-000000c");
     await settle(100);
-    expect(s.frames.filter((f) => f.type === "graph.changed").map((f) => f.data.kinds)).toEqual([["kb-domain", "kb-entry"]]);
+    expect(s.frames.filter((f) => f.type === "graph.changed" && f.data.kinds.includes("kb-domain")).map((f) => f.data.kinds)).toEqual([["kb-domain", "kb-entry"]]);
     await settle(500); // the burst's trailing change flushes once the window ends
-    const all = s.frames.filter((f) => f.type === "graph.changed");
+    // The setup's registry writes leave their own trailing change (machine/wolf/workspace); each kind now flushes on its own window.
+    const all = s.frames.filter((f) => f.type === "graph.changed" && f.data.kinds.includes("kb-domain"));
     s.close();
     expect(all).toHaveLength(2);
     expect(typeof all[1].data.revision).toBe("number");

@@ -976,9 +976,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     /** KB sync reads: a worker token sees only the domains its host's wolves subscribe to; console/browser tokens see all. */
     function requireKbDomain(id: AuthIdentity | undefined, domain: string): void {
       if (!id || id.kind !== "worker") return;
-      const hostId = id.hostId;
-      const allowed = hostId !== undefined && (registry.list("wolves") as { host?: string; domains?: string[]; status?: string }[]).some((w) => w.host === hostId && w.status !== "retired" && (w.domains ?? []).includes(domain));
-      if (!allowed) throw new HubError("forbidden", `this worker is not subscribed to KB domain ${domain.slice(0, 60)}`);
+      // Active wolves only, the same set as readableDomains: a paused or retired wolf's domain is not readable.
+      if (!readableDomains(id)?.has(domain)) throw new HubError("forbidden", `this worker is not subscribed to KB domain ${domain.slice(0, 60)}`);
     }
 
     /** Domains this caller may read: every domain of the hub's KB copy for console/browser/owner tokens; a worker token only its host's subscribed ones. */
@@ -1263,7 +1262,17 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (domain) requireKbDomain(identity, domain);
           // Without a domain (ids or partOf only) the answer spans the domains this caller may read.
           const domains = domain ? [domain] : readableKbDomains(identity);
-          return send(res, 200, queryWorkItems(roots, domains, { ...(wanted.length ? { ids: wanted } : {}), ...(q.get("stage") ? { stage: q.get("stage")! } : {}), ...(q.get("assignee") ? { assignee: q.get("assignee")! } : {}), ...(partOf ? { partOf } : {}), ...(q.get("kind") ? { kind: q.get("kind")! } : {}), ...(q.get("area") ? { area: q.get("area")! } : {}), includeArchived: flag === "true" || archived === "1" }));
+          const limitRaw = q.get("limit");
+          if (limitRaw !== null && (!/^\d+$/.test(limitRaw) || Number(limitRaw) < 1 || Number(limitRaw) > 500)) throw new HubError("invalid_request", "limit must be 1 to 500");
+          const cursor = q.get("cursor");
+          const answer = queryWorkItems(roots, domains, { ...(wanted.length ? { ids: wanted } : {}), ...(q.get("stage") ? { stage: q.get("stage")! } : {}), ...(q.get("assignee") ? { assignee: q.get("assignee")! } : {}), ...(partOf ? { partOf } : {}), ...(q.get("kind") ? { kind: q.get("kind")! } : {}), ...(q.get("area") ? { area: q.get("area")! } : {}), includeArchived: flag === "true" || archived === "1" });
+          if (limitRaw === null && cursor === null) return send(res, 200, answer);
+          // Paging: items in id order, the cursor is the last id of the previous page; `next` is null on the last page.
+          const sorted = [...answer.items].sort((a, b) => ((a.id as string) < (b.id as string) ? -1 : 1));
+          const rest = cursor === null ? sorted : sorted.filter((i) => (i.id as string) > cursor);
+          const size = limitRaw === null ? 100 : Number(limitRaw);
+          const page = rest.slice(0, size);
+          return send(res, 200, { items: page, next: rest.length > size ? (page[page.length - 1]!.id as string) : null });
         }
         case "hubGetWorkRecord": {
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");

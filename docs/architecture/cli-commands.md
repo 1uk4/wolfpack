@@ -420,7 +420,7 @@ Contribute a note to memory
 
 ### `memory migrate`
 
-Local: move a wolf's den to the focus layout (the wolf must be stopped; --dry-run prints the plan)
+Local: move a wolf's den to the focus layout; topics with a work item file under that item's workspace (the wolf must be stopped; --dry-run prints the plan)
 
 - `--dry-run`
 

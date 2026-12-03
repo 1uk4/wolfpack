@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { denLayout } from "./layout.js";
-import { applyMigration, WolfLiveError } from "./migrate.js";
+import { applyMigration, WolfLiveError, workspaceOfWorkId } from "./migrate.js";
 import { observationIds } from "./observation-id.js";
 
 let den: string;
@@ -48,6 +48,16 @@ function hashTree(dir: string): string {
   return h.digest("hex");
 }
 const read = (...p: string[]) => readFileSync(join(den, ...p), "utf-8");
+
+describe("workspaceOfWorkId", () => {
+  it("answers the item's domain, as a focus does, and nothing for a malformed id", async () => {
+    expect(await workspaceOfWorkId("work-wolfpack-Aaa1111")).toBe("wolfpack");
+    expect(await workspaceOfWorkId("work-acme2-Zz09aB1")).toBe("acme2");
+    expect(await workspaceOfWorkId("Aaa1111")).toBeUndefined();
+    expect(await workspaceOfWorkId("work-wolfpack")).toBeUndefined();
+    expect(await workspaceOfWorkId("kb-wolfpack-Aaa1111")).toBeUndefined();
+  });
+});
 
 describe("applyMigration", () => {
   it("dry run changes nothing and returns the full plan", async () => {

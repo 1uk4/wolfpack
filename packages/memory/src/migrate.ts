@@ -10,6 +10,7 @@
 import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
+import { WorkId } from "@wolfpack/kb-core";
 import { writeFileAtomic } from "./atomic-write.js";
 import { denTopicsDir } from "./den.js";
 import { denLayout, isValidWorkspaceName, placeDir, placeKey, writeLayoutMarker, type Place } from "./layout.js";
@@ -22,6 +23,16 @@ export class WolfLiveError extends Error {
     super("the wolf is running; stop it before migrating its den");
     this.name = "WolfLiveError";
   }
+}
+
+/**
+ * The workspace of a work item, offline: its domain, read from the id `work-<domain>-<7id>` (the shape kb-core's WorkId
+ * enforces). A thread's focus does the same: its workspace is the item's domain (wolfd/focus.ts, `item.domain`).
+ * Undefined for anything that is not a work id.
+ */
+export async function workspaceOfWorkId(itemId: string): Promise<string | undefined> {
+  const parsed = WorkId.safeParse(itemId);
+  return parsed.success ? parsed.data.split("-")[1] : undefined;
 }
 
 export interface PlanOptions {

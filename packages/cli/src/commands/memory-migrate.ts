@@ -1,6 +1,8 @@
 /**
  * `wolfpack memory migrate [--dry-run]`: move a wolf's den from the legacy topics folder to the focus layout
  * (topics by workspace, pack and inbox; pool lines stamped with their focus). Local, on the wolf's own host.
+ * A topic or observation tied to a work item files under that item's workspace. A focus's workspace is the item's domain
+ * (packages/harness/src/wolfd/focus.ts:49, `item.domain`), so it is read offline from the id `work-<domain>-<id>`.
  * The wolf must be stopped: a wolfd answering on its unix socket counts as live and the command refuses.
  */
 import { request } from "node:http";
@@ -25,13 +27,6 @@ export function socketAnswers(path: string, timeoutMs = 1000): Promise<boolean> 
   });
 }
 
-/**
- * Work items carry no workspace field yet (the protocol item has id, title, kind, stage, domain, assignee, partOf),
- * and `work-<domain>-<id>` names a domain, never a workspace. So nothing resolves: every item files to the inbox.
- * Swap this for an SDK read once items name their workspace.
- */
-export const resolveWorkspaceNone = async (_itemId: string): Promise<string | undefined> => undefined;
-
 export function formatPlan(plan: MigrationPlan): string {
   if (plan.alreadyMigrated) return "den already uses the focus layout; nothing to do\n";
   const lines = plan.topics.map((t) => `  ${t.id}: ${t.from} -> ${t.place}`);
@@ -45,11 +40,11 @@ export async function memoryMigrate(ctx: Ctx, flags: Flags, write: Write = stdou
   const wolf = ctx.wolf ? wolves.find((w) => w.config.identity.name === ctx.wolf) : wolves.length === 1 ? wolves[0] : undefined;
   if (!wolf) throw new CliError("failed", ctx.wolf ? `no wolf named ${ctx.wolf} on this host` : "name the wolf: wolfpack memory migrate --wolf <name>");
   const { den, serve } = wolf.config;
-  const { applyMigration, WolfLiveError } = await import("@wolfpack/memory");
+  const { applyMigration, WolfLiveError, workspaceOfWorkId } = await import("@wolfpack/memory");
   const dryRun = flags["dry-run"] === true;
   let result: MigrationResult;
   try {
-    result = await applyMigration(den, { dryRun, isLive: () => socketAnswers(serve.socket), resolveWorkspace: resolveWorkspaceNone });
+    result = await applyMigration(den, { dryRun, isLive: () => socketAnswers(serve.socket), resolveWorkspace: workspaceOfWorkId });
   } catch (e) {
     if (e instanceof WolfLiveError) throw new CliError("conflict", `${e.message} (wolfd answers on ${serve.socket})`);
     throw e;

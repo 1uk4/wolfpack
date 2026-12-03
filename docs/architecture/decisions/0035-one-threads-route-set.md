@@ -10,4 +10,6 @@ Status: accepted (work-wolfpack-zE6FTxK, feature F13 task 3). Follows `docs/arch
 
 ## Deviation from 04-thread.md section 7
 
+> Superseded by ADR 0036 for `/bind`, `/settings` writes, `/close` and `/reopen`: focus routes and a native PATCH replace them.
+
 `PATCH /v1/threads/:id` (settings, close, reopen in one call) and the focus routes are served through the client transition shim (ADR 0001) onto the existing `/settings`, `/close`, `/reopen` and `/bind` wolfd routes. Those wolfd routes stay until the focus task (task 4) and the archive task (task 7) replace them; merging them into one native PATCH is left to those tasks. `/context` also stays a separate route for now.

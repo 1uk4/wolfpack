@@ -48,7 +48,11 @@ The hub bus emitted legacy frames (`work.changed`, `work-request-changed`, `work
 - **Busy.** Preview asks the assignee's machine over the link (`graduation.busy`, args `{workId, wolf}`, 10 s): workerd asks wolfd (`POST /v1/wolves/:name/work/graduation/busy`, `runningReasonFor`), a running thread is 409 `assignee_busy`. Offline, unsupported or silent counts as not busy and the status carries a warning.
 - **Observations.** `flush: true` runs the F7-8 flush first (its warning joins the status); the pending hub-held observations for the item and its tasks are added to the distill input.
 - **Confirm.** The owner graduates now (`graduateDirect`, via `work`). The assignee wolf (role `write-items`, must be the assignee; any other wolf is refused) files one `graduate` approval carrying the preview, or graduates directly when the workspace gate `graduate` is `none`. Events: `work.graduation-requested` with `previewId` = the job id, and `work.graduated {date, contributionIds}`. `/graduate` and `/graduate-direct` keep working unchanged.
-- **Left for F7-11.** Memory's graduate module and the wolf routes `previewGraduation/confirmGraduation/graduationObservations` with the extension's wolf-side preview; the wolf-side thread-closing hook (`hub-approvals.ts`) stays.
+- **Handled in F7-11 (via `WorkClient` on `/v1/work`).** Memory's graduate module and the wolf routes `previewGraduation/confirmGraduation/graduationObservations` with the extension's wolf-side preview; the wolf-side thread-closing hook (`hub-approvals.ts`) stays.
+
+## F7-11: callers off `/v1/workapi`
+
+`/v1/workapi` and the hub's `X-API-Key` handling are deleted; every work caller (memory, kb, harness, workerd, desktop, devtools, the extensions' `WorkClient`) uses `/v1/work` with a Bearer token. The legacy bus events (`work.changed`, `work-request-changed`, `work-graduated`) stay until F18: the console listens for `work-request-changed`, while the harness already follows only the typed `work.graduated` and `request.decided`. No new decision number.
 
 ## F7-10 review confirmations
 

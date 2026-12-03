@@ -25,3 +25,4 @@ product-pure-poker	Pure Poker
 product-spot	SPOT Dispatch|spot-dispatch
 product-threadstone	Threadstone
 work-ids	\b(work|kb)-(snapjack|spot)-
+owner-mac-hostname	[Ll]ukas-[Mm]ac[Bb]ook

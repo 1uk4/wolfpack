@@ -190,7 +190,7 @@ describe("batch PATCH, sections, owner-only", () => {
     expect(r.status).toBe(403);
     expect(await codeOf(r)).toBe("forbidden");
     expect(ledger(dir)).toBe(before);
-    expect((await patch(hub, t, { ops: [{ note: "n" }, { assignee: "w1" }] })).status).toBe(200);
+    expect((await patch(hub, t, { ops: [{ note: "n" }, { assignee: "owner" }] })).status).toBe(200);
   });
 });
 

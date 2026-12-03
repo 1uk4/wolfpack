@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
-import { OP, seedTokens } from "./testing/tokens.js";
+import { OP, registerWolfOnHost, seedTokens } from "./testing/tokens.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 
 const tmp: string[] = [];
@@ -158,5 +158,19 @@ describe("Idempotency-Key on /v1/work writes", () => {
     // the same key with another body is a 422
     const bad = await call(r, "PATCH", `/v1/work/${r.t1}`, { title: "different" }, { "Idempotency-Key": "k-patch" });
     expect(bad.status).toBe(422);
+  });
+});
+
+describe("PATCH /v1/work/:id assignee rules", () => {
+  it("a move under a feature held by another wolf hands the task to that wolf, and an unknown assignee is a 400", async () => {
+    const r = await rig();
+    await registerWolfOnHost(r.hub, OP, "ranger", "h1");
+    await registerWolfOnHost(r.hub, OP, "howler", "h1");
+    const other = (await (await call(r, "POST", "/v1/work", { kind: "feature", domain: FIXTURE_DOMAIN, title: "Ranger's feature", assignee: "ranger", body: "x" })).json()) as { item: { id: string } };
+    const moved = await call(r, "PATCH", `/v1/work/${r.t1}`, { moveTo: other.item.id });
+    expect(moved.status).toBe(200);
+    expect(await moved.json()).toMatchObject({ item: { partOf: other.item.id, assignee: "ranger" }, reassigned: [{ id: r.t1, from: "howler", to: "ranger" }] });
+    const bad = await call(r, "PATCH", `/v1/work/${r.t2}`, { assignee: "nobody" });
+    expect(bad.status).toBe(400);
   });
 });

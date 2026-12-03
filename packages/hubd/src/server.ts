@@ -60,6 +60,7 @@ import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
 import { ContributionError, readJsonObject, storeContribution } from "./contributions.js";
 import {
   applyOps,
+  applyPatchOps,
   applyBatch,
   holdItem,
   holdTarget,
@@ -559,6 +560,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   };
   let registry: ReturnType<typeof createRegistry>;
   const workObservations = createWorkObservationStore({ dir: join(opts.dataDir, "work-observations"), cap: opts.workObservationsCap, maxItems: opts.workObservationsMaxItems });
+  const knownWolfOrThrow = (n: string): void => {
+    if (n !== OWNER_ASSIGNEE && !(registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active")) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`);
+  };
   const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
   /** The domain of a work item for the typed request events (cache first, one fold otherwise). */
   const itemDomain = (id: string): string | undefined => {
@@ -1415,8 +1419,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const out = await keyedWrite(req, url.pathname, actor, 200, raw, (ctx) => {
             gateWorkerWrites(req, actor, [{ id: params.id, ops }]);
             if (fileStaleWrite(filingFor(req, actor, identity?.kind === "worker"), ctx, params.id, { method: "PATCH", path: url.pathname, body: raw, outboxType: "work" }, mismatchAnswer, ifMatch)) return null;
-            const item = applyOps(roots, params.id, ops);
-            return { item, etag: workEtag(roots, params.id) };
+            // The old proxy's write half: a move under another wolf's feature is a handoff (the task takes that feature's assignee); an unknown assignee is a 400.
+            const { item, reassigned } = applyPatchOps(roots, params.id, ops, { knownWolf: knownWolfOrThrow });
+            return { item, etag: workEtag(roots, params.id), ...(reassigned ? { reassigned } : {}) };
           }, () => gateWorkerArchive(actor, [{ id: params.id, ops }]));
           return sendWork(res, out.status, out.body);
         }

@@ -23,6 +23,8 @@ import { WorkerRelay } from "./relay.js";
 import { KbSync, type KbSyncOptions } from "./kb-sync.js";
 import { Supervisor, type SupervisorOptions } from "./supervisor.js";
 import { ensureDirectToken } from "./direct-token.js";
+import { SigningKeyHolder } from "./signed-auth.js";
+import type { KbDirectOptions } from "./kb-direct.js";
 import { loadOrCreateMachineKey } from "./machine-key.js";
 import { createUsagePoster, usagePosterConfig, type UsagePoster } from "./usage-poster.js";
 import { createV1Client } from "@wolfpack/client";
@@ -231,6 +233,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   let feed: ReturnType<typeof setInterval> | undefined;
   let outboxFlusher: OutboxFlusher | undefined;
   let usagePoster: UsagePoster | undefined;
+  let kbDirect: KbDirectOptions | undefined;
+  let signingTimer: ReturnType<typeof setInterval> | undefined;
   if (hubCfg) {
     const usageOpts = usagePosterConfig(opts);
     if (usageOpts) {
@@ -276,6 +280,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       log,
       ...opts.kbSync,
     });
+    kbDirect = { mirrorDir, layout: kbLayout, localDomains: () => Object.keys(kbSync!.status()) }; // offline KB reads on /direct/v1 (kb-direct.ts)
     // Presence (work-wolfpack-wW99nxl): ONE report frame per machine, sent only when the hub welcome advertised it, so an old hub never sees an unknown frame.
     let presenceOn = false;
     presence = createPresenceReporter({
@@ -408,9 +413,20 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       log(`[workerd] direct console path off: cannot create its token (${e instanceof Error ? e.message : String(e)})`);
     }
   }
+  const signingKey = new SigningKeyHolder(opts.configDir ?? workerdConfigDir(), log);
+  if (!linkOnly && hubCfg) {
+    // Cache the hub public key (pack `signing`) while online so signed tokens verify with the hub down (signed-auth.ts); retried every 10 min (single flight).
+    const refresh = () => void signingKey.refresh({ hubUrl: hubCfg.hubUrl, token: hubCfg.token });
+    refresh();
+    signingTimer = setInterval(refresh, 10 * 60_000);
+    signingTimer.unref();
+  }
   const server = new WorkerdServer({
     registry: supervisor,
     ...(directToken ? { directToken } : {}),
+    ...(hubCfg ? { signedAuth: { key: () => signingKey.get(), machine: hubCfg.hostId } } : {}),
+    log,
+    ...(kbDirect ? { kbRead: kbDirect } : {}),
     // A settings save wrote wolf.yaml (color, tiers...): re-read it, refresh workerd's copy and re-announce the wolf (hubd treats wolf.add as an upsert).
     onWolfSettingsSaved: (name) => {
       if (linkOnly) return;
@@ -439,6 +455,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     presence?.stop();
     kbSync?.stop();
     if (feed) clearInterval(feed);
+    if (signingTimer) clearInterval(signingTimer);
     await outboxFlusher?.stop();
     await usagePoster?.stop();
     await link?.stop();

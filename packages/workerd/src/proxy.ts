@@ -5,6 +5,10 @@ import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@
 import type { WolfRegistry } from "./registry.js";
 import { getJson, socketOf } from "./socket.js";
 import { DIRECT_TOKEN_HEADER, directTokenMatches } from "./direct-token.js";
+import { verifySignedToken } from "@wolfpack/protocol/signed-token";
+import { DEVICE_WRITE_ROUTES, signedScopeAllows, wolfScopeOf, type CachedSigningKey } from "./signed-auth.js";
+import { readKbDirect, type KbDirectOptions } from "./kb-direct.js";
+import { parseTokenScope, type TokenClaims } from "@wolfpack/protocol";
 
 export interface WorkerdServerOptions {
   registry: WolfRegistry;
@@ -20,6 +24,16 @@ export interface WorkerdServerOptions {
    * The hub relay never reaches it (relay.ts refuses /direct paths).
    */
   directToken?: () => string;
+  /**
+   * Offline signed-token auth on /direct/v1 (signed-auth.ts): `Authorization: Bearer wpt1...` verified with the cached hub public key
+   * (`key()`), valid until the token's own exp, no hub call. `machine` is this machine's id (a machine-scoped token must name it).
+   * Works with or without `directToken`; the local direct token still passes (additive). `now` is for tests.
+   */
+  signedAuth?: { key: () => CachedSigningKey | undefined; machine?: string; now?: () => number };
+  /** Read-only KB mirror routes on /direct/v1 (kb-direct.ts), for the domains `localDomains()` names only. Unset: kb paths are 404. */
+  kbRead?: KbDirectOptions;
+  /** Where refused signed tokens are logged (the caller only ever sees a flat 401). Default: silent. */
+  log?: (m: string) => void;
   /** Called after a wolf's settings save (PUT /v1/wolves/:name/settings) came back 2xx, so workerd can re-read wolf.yaml and re-announce the wolf. */
   onWolfSettingsSaved?: (wolf: string) => void;
   /** Is this request from this machine? Default: the socket's peer address is loopback (isLoopbackPeer). */
@@ -120,19 +134,47 @@ export class WorkerdServer {
       res.end(body);
       return;
     }
-    if (url.pathname.startsWith("/direct/v1/") && this.opts.directToken) {
+    let signedClaims: TokenClaims | undefined;
+    if (url.pathname.startsWith("/direct/v1/") && (this.opts.directToken || this.opts.signedAuth)) {
       const loopback = this.opts.isLoopback ?? ((r: IncomingMessage) => isLoopbackPeer(r.socket.remoteAddress));
       if (!loopback(req)) return sendError(res, "forbidden", "the direct console path is loopback only");
       if (PROXY_HEADERS.some((h) => req.headers[h] !== undefined)) return sendError(res, "forbidden", "the direct console path does not accept proxied requests");
       let expected = "";
       try {
-        expected = this.opts.directToken();
+        expected = this.opts.directToken?.() ?? "";
       } catch {
         /* no token file: nothing matches */
       }
-      if (!directTokenMatches(req.headers[DIRECT_TOKEN_HEADER], expected)) return sendError(res, "unauthorized", "missing or wrong direct token");
-      delete req.headers[DIRECT_TOKEN_HEADER]; // never forwarded to the wolf
+      const bearer = /^Bearer\s+(wpt1\.\S+)$/i.exec(String(req.headers.authorization ?? ""))?.[1];
+      if (directTokenMatches(req.headers[DIRECT_TOKEN_HEADER], expected)) {
+        delete req.headers[DIRECT_TOKEN_HEADER]; // never forwarded to the wolf
+      } else if (bearer && this.opts.signedAuth) {
+        const key = this.opts.signedAuth.key();
+        const v = key ? verifySignedToken(key, bearer, this.opts.signedAuth.now?.()) : ({ ok: false, reason: "no cached key" } as const);
+        if (!v.ok) {
+          this.opts.log?.(`[workerd] direct path: signed token refused (${v.reason})`);
+          return sendError(res, "unauthorized", "invalid token");
+        }
+        signedClaims = v.claims;
+      } else return sendError(res, "unauthorized", "missing or wrong direct token");
+      delete req.headers.authorization; // a hub credential, never forwarded to the wolf (both branches)
       url.pathname = url.pathname.slice("/direct".length);
+      if (url.pathname === "/v1/kb" || url.pathname.startsWith("/v1/kb/")) {
+        if (signedClaims && !signedScopeAllows(signedClaims, this.opts.signedAuth?.machine, undefined)) return sendError(res, "forbidden", "token scope does not cover this machine");
+        if (method === "OPTIONS") {
+          res.writeHead(405, { allow: "GET", "content-type": "application/json" });
+          res.end(JSON.stringify({ code: "invalid_request", message: "the offline KB mirror answers GET only", retryable: false }));
+          return;
+        }
+        if (method !== "GET" && method !== "HEAD") return sendError(res, "forbidden", "the offline KB mirror is read-only");
+        if (!this.opts.kbRead) return sendError(res, "not_found", `no such path: ${url.pathname}`);
+        const r = readKbDirect(this.opts.kbRead, url.pathname, url.searchParams);
+        if (r.status !== 200) return sendError(res, r.status === 400 ? "invalid_request" : r.status === 409 ? "conflict" : "not_found", r.message);
+        const body = JSON.stringify(r.body);
+        res.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+        res.end(body);
+        return;
+      }
     }
     const path = url.pathname + url.search; // the normalised URL is the one source of truth for routing and forwarding
     if (!url.pathname.startsWith("/v1/")) return sendError(res, "not_found", `no such path: ${url.pathname}`);
@@ -145,8 +187,17 @@ export class WorkerdServer {
     const m = matchRoute(method, url.pathname);
     if (m === undefined) return sendError(res, "not_found", `no such path: ${url.pathname}`);
     if (m === "method") return sendError(res, "invalid_request", `method ${method} not allowed on ${url.pathname}`, false, 405);
-    if (m.name === "listWolves") return this.listWolves(res);
+    // Scope first, before any route (including the aggregate list) answers: a token for another machine gets nothing.
+    let only: string | undefined;
+    if (signedClaims) {
+      const s = parseTokenScope(signedClaims.scope);
+      if ((s?.kind === "machine" || s?.kind === "wolf") && s.machine !== this.opts.signedAuth?.machine) return sendError(res, "forbidden", "token scope does not cover this machine");
+      if (s?.kind === "device" && method !== "GET" && method !== "HEAD" && !DEVICE_WRITE_ROUTES.has(m.name)) return sendError(res, "forbidden", "a device token cannot change wolf configuration");
+      only = wolfScopeOf(signedClaims);
+    }
+    if (m.name === "listWolves") return this.listWolves(res, only);
     const wolf = wolfForRoute(m.params);
+    if (signedClaims && !signedScopeAllows(signedClaims, this.opts.signedAuth?.machine, wolf)) return sendError(res, "forbidden", "token scope does not cover this wolf");
     if (!wolf || !this.opts.registry.has(wolf)) return sendError(res, "not_found", `unknown wolf: ${wolf ?? "(none)"}`);
     const upstream = this.opts.registry.upstream(wolf);
     if (!upstream) return sendError(res, "engine_error", `wolf ${wolf} is offline`, true);
@@ -184,10 +235,10 @@ export class WorkerdServer {
    * Aggregate: one entry per supervised wolf. Online wolves are probed (their own /v1/wolves) so `busy` passes
    * through; if the probe fails the wolf is reported plain `online` (child healthy) — never busy-guessed.
    */
-  private async listWolves(res: ServerResponse): Promise<void> {
+  private async listWolves(res: ServerResponse, only?: string): Promise<void> {
     const timeout = this.opts.probeTimeoutMs ?? 1000;
     const wolves = await Promise.all(
-      this.opts.registry.wolves().map(async (w): Promise<WolfSummary> => {
+      this.opts.registry.wolves().filter((w) => only === undefined || w.name === only).map(async (w): Promise<WolfSummary> => {
         const base: WolfSummary = { id: w.id, name: w.name, host: w.host, status: "offline" };
         const upstream = this.opts.registry.upstream(w.name);
         if (!upstream) return base;

@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import { createUsageIngester } from "./usage-ingest.js";
+import { createUsageIngester, priceOverrideFromEnv } from "./usage-ingest.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fauxAssistantMessage } from "./scripted-model.js";
 import { startTestWolf, type TestWolf } from "./test-wolf.js";
@@ -14,6 +14,21 @@ afterEach(async () => {
 });
 
 const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe("priceOverrideFromEnv", () => {
+  const table = { version: "mine", models: { "anthropic/claude-sonnet-4-5": { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 } } };
+
+  it("reads the pack's price table that workerd passes in WOLFPACK_USAGE_PRICES; none or an unreadable value means no override, and only an unreadable one is logged", () => {
+    const logs: string[] = [];
+    expect(priceOverrideFromEnv({ WOLFPACK_USAGE_PRICES: JSON.stringify(table) }, (l) => logs.push(l))).toEqual(table);
+    expect(priceOverrideFromEnv({}, (l) => logs.push(l))).toBeUndefined();
+    expect(logs).toEqual([]);
+    expect(priceOverrideFromEnv({ WOLFPACK_USAGE_PRICES: "{nope" }, (l) => logs.push(l))).toBeUndefined();
+    const negative = { version: "v", models: { m: { input: -1, output: 0, cacheRead: 0, cacheWrite: 0 } } };
+    expect(priceOverrideFromEnv({ WOLFPACK_USAGE_PRICES: JSON.stringify(negative) }, (l) => logs.push(l))).toBeUndefined();
+    expect(logs).toHaveLength(2);
+  });
+});
 
 describe("wolfd usage ingest", () => {
   it("never writes $HOME/.wolfpack/usage when the caller names no ledger dir", async () => {

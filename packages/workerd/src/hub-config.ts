@@ -17,6 +17,13 @@ export function withMachineId(env: NodeJS.ProcessEnv, hub: Pick<HubConfig, "host
   return { ...env, WOLFPACK_MACHINE_ID: hub.hostId };
 }
 
+/** Hands the pack's `usage.prices` to each wolfd as JSON in WOLFPACK_USAGE_PRICES (wolfd has no hub access); an explicit value wins. */
+export function withUsagePrices(env: NodeJS.ProcessEnv, pack: unknown): NodeJS.ProcessEnv {
+  const prices = (pack as { usage?: { prices?: unknown } } | null | undefined)?.usage?.prices;
+  if (prices === undefined || env.WOLFPACK_USAGE_PRICES?.trim()) return env;
+  return { ...env, WOLFPACK_USAGE_PRICES: JSON.stringify(prices) };
+}
+
 /** ~/.wolfpack/workerd (the ~/.wolfpack convention), or $WORKERD_CONFIG_DIR. */
 export const workerdConfigDir = (): string => resolveWorkerdConfigDir();
 export const hubConfigFile = (dir = workerdConfigDir()): string => join(dir, "hub.json");

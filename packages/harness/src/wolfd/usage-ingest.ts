@@ -6,7 +6,22 @@
  */
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { appendIngestLog, defaultLedgerDir, ingestUsage, type PriceTable, type UsageEvent } from "@wolfpack/usage";
+import { appendIngestLog, defaultLedgerDir, ingestUsage, loadPriceOverride, type PriceTable, type UsageEvent } from "@wolfpack/usage";
+
+/**
+ * The pack's `usage.prices`, which workerd (the only process with hub access) hands to each wolfd as JSON in WOLFPACK_USAGE_PRICES.
+ * Absent = no override; an unreadable value is logged and ignored, never fatal (the wolf must still start).
+ */
+export function priceOverrideFromEnv(env: NodeJS.ProcessEnv, log: (line: string) => void): PriceTable | undefined {
+  const raw = env.WOLFPACK_USAGE_PRICES?.trim();
+  if (!raw) return undefined;
+  try {
+    return loadPriceOverride(JSON.parse(raw));
+  } catch (e) {
+    log(`usage: ignoring the pack price override: ${e instanceof Error ? e.message : String(e)}`);
+    return undefined;
+  }
+}
 
 export interface UsageIngestCall {
   den: string;

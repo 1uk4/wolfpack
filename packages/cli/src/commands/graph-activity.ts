@@ -17,9 +17,8 @@ export interface GraphActivityDeps {
 }
 
 /**
- * Events that make --watch / --follow refetch. The SDK's `watchHubEvents` parses the hub stream with the legacy event schema, which skips
- * `graph.changed` and `activity.recorded` as unknown types. Until the SDK yields them, the structure and the merged history are refetched on the
- * work and KB changes they derive from, and on resync; the F11 types are listed too, so they work once the SDK passes them through.
+ * Events that make --watch / --follow refetch. `graph.changed` and `activity.recorded` are the primary triggers; `work.changed`, `kb.changed`
+ * and resync stay as fallbacks (the structure and history derive from them, and an older hub does not send the F11 events).
  */
 const GRAPH_TRIGGERS = new Set<string>(["graph.changed", "work.changed", "kb.changed", "resync", "stream.resync"]);
 const ACTIVITY_TRIGGERS = new Set<string>(["activity.recorded", "work.changed", "kb.changed", "resync", "stream.resync"]);

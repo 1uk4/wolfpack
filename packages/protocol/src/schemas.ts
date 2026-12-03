@@ -1169,7 +1169,7 @@ export const HubUsageSummaryEventSchema = hubBase.extend({ type: z.literal("usag
  * it as Last-Event-ID resumes with exactly the events after it.
  */
 export const HubResyncEventSchema = hubBase.extend({ type: z.literal("resync"), id: z.number().int().nonnegative() });
-export const HubEventSchema = z.discriminatedUnion("type", [HubWorkChangedEventSchema, HubWorkRequestChangedEventSchema, HubWorkGraduatedEventSchema, HubKbChangedEventSchema, HubSweepStartedEventSchema, HubSweepItemEventSchema, HubSweepProgressEventSchema, HubSweepFinishedEventSchema, HubUsageSummaryEventSchema, HubResyncEventSchema]);
+export const HubEventSchema = z.discriminatedUnion("type", [HubWorkChangedEventSchema, HubWorkRequestChangedEventSchema, HubWorkGraduatedEventSchema, HubKbChangedEventSchema, HubSweepStartedEventSchema, HubSweepItemEventSchema, HubSweepProgressEventSchema, HubSweepFinishedEventSchema, HubUsageSummaryEventSchema, HubResyncEventSchema, V1_EVENT_SCHEMAS["graph.changed"], V1_EVENT_SCHEMAS["activity.recorded"]]);
 export type HubEvent = z.infer<typeof HubEventSchema>;
 const HUB_EVENT_TYPES: ReadonlySet<string> = new Set(HubEventSchema.options.map((o) => o.shape.type.value));
 export type ParsedHubEvent = { kind: "event"; event: HubEvent } | { kind: "unknown" } | { kind: "invalid"; error: z.ZodError };
@@ -1834,6 +1834,7 @@ export const WhenBusySchema = z.enum(["steer", "followUp", "reject"]);
 export type WhenBusy = z.infer<typeof WhenBusySchema>;
 
 import { ATTACHMENT_MAX_PER_SUBMIT } from "./attachments.js";
+import { V1_EVENT_SCHEMAS } from "./v1/events.js";
 export { ATTACHMENT_IMAGE_TYPES, ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_PER_SUBMIT } from "./attachments.js";
 
 /**

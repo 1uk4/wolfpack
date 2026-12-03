@@ -6,12 +6,23 @@ import {
 import {
   PACK_GRAPH_NODE_STATUSES, PACK_GRAPH_REFETCH_ONLY_KINDS, PackGraphSchema, activityTargetToPackGraphId, packGraphIdToActivityTarget,
 } from "./graph.js";
+import { parseHubEvent } from "./schemas.js";
 import { PresenceWolfReportSchema } from "./presence.js";
 import { V1_EVENT_SCHEMAS } from "./v1/events.js";
 
 const rec = { v: 1, id: "r1", ts: 1700000000000, verb: "curate-done", actor: { kind: "hub" } };
 
 describe("F11 contract", () => {
+  it("the hub event parser yields graph.changed and activity.recorded with their strict payloads, and still skips an unknown type", () => {
+    const env = { id: "e1", at: "2026-12-01T00:00:00Z", actor: { kind: "system", id: "hub" } };
+    const g = parseHubEvent({ ...env, type: "graph.changed", data: { kinds: ["thread"], revision: 4 } });
+    expect(g.kind === "event" && g.event.type === "graph.changed" && g.event.data).toEqual({ kinds: ["thread"], revision: 4 });
+    const a = parseHubEvent({ ...env, type: "activity.recorded", workspace: "acme", data: { recordId: "r1", verb: "bound" } });
+    expect(a.kind === "event" && a.event.type === "activity.recorded" && a.event.data).toEqual({ recordId: "r1", verb: "bound" });
+    expect(parseHubEvent({ ...env, type: "graph.changed", data: { kinds: [] } }).kind).toBe("invalid");
+    expect(parseHubEvent({ ...env, type: "future.thing", data: {} }).kind).toBe("unknown");
+  });
+
   it("pins the graph status set", () => {
     expect([...PACK_GRAPH_NODE_STATUSES]).toEqual(["active", "idle", "queued", "offline", "needs-you"]);
     expect([...PACK_GRAPH_REFETCH_ONLY_KINDS]).toEqual(["machine", "workspace", "memory-pipeline"]);

@@ -50,3 +50,7 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 - Scope: a worker token with an explicit `machine:<id>` scope reads the stream as the `machine` scope; every other worker token (explicit `wolf:<name>@<machine>` or a legacy host token) stays `wolf` until F18. The machine row has no `work` group and no `presence` group. That is accepted: nothing consumes approvals with an explicit machine token yet (workerd uses legacy tokens until F12).
 
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.
+
+## Static console hosting
+
+- With `HUBD_STATIC_DIR` set, hubd serves the console export at `/` with no token: a public exemption for GET/HEAD paths no protocol route owns and outside `/v1` (`isStaticPublicPath` in `scope-policy.ts`). Framing headers (`frame-ancestors none`, `X-Frame-Options: DENY`, `nosniff`) come from the hub. Off when unset. See decision 0064.

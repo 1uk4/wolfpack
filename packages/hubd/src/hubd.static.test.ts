@@ -1,0 +1,69 @@
+/** Static console hosting at `/` (work-wolfpack-IvDfbB6): public, safe, off by default, /v1 untouched. */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { seedFixture } from "./testing/fixture.js";
+import { createHubServer, type HubServer } from "./server.js";
+
+let dir = "";
+let site = "";
+let hub: HubServer;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "hubd-static-"));
+  seedFixture(dir);
+  site = mkdtempSync(join(tmpdir(), "hubd-site-"));
+  writeFileSync(join(site, "index.html"), "<html>alpha shell</html>");
+  mkdirSync(join(site, "assets"));
+  writeFileSync(join(site, "assets", "app.js"), "console.log(1)");
+  writeFileSync(join(site, "secret.txt"), "outside");
+  mkdirSync(join(site, "root"));
+  writeFileSync(join(site, "root", "index.html"), "<html>inner root</html>");
+});
+afterEach(async () => {
+  await hub?.close();
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(site, { recursive: true, force: true });
+});
+
+describe("static console hosting", () => {
+  it("serves index.html at / with no token, the framing headers, and the asset content type", async () => {
+    hub = await createHubServer({ dataDir: dir, port: 0, staticDir: join(site, "root") });
+    const r = await fetch(`${hub.url}/`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(r.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+    expect(r.headers.get("x-frame-options")).toBe("DENY");
+    expect(r.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await r.text()).toBe("<html>inner root</html>");
+  });
+
+  it("serves assets by type, falls back to index.html for unknown paths, 404s a missing asset and refuses traversal", async () => {
+    mkdirSync(join(site, "root", "assets"));
+    writeFileSync(join(site, "root", "assets", "app.js"), "console.log(1)");
+    hub = await createHubServer({ dataDir: dir, port: 0, staticDir: join(site, "root") });
+    const js = await fetch(`${hub.url}/assets/app.js`);
+    expect(js.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+    expect(await js.text()).toBe("console.log(1)");
+    expect(await (await fetch(`${hub.url}/work/ranger`)).text()).toBe("<html>inner root</html>"); // SPA fallback
+    expect((await fetch(`${hub.url}/assets/missing.js`)).status).toBe(404);
+    expect((await fetch(`${hub.url}/assets/`)).status).toBe(200); // a directory never lists: it falls back to the shell
+    expect(await (await fetch(`${hub.url}/assets/`)).text()).toBe("<html>inner root</html>");
+    for (const p of ["/%2e%2e/secret.txt", "/assets/%2e%2e/%2e%2e/secret.txt", "/..%2fsecret.txt", "/assets/..%5csecret.txt"]) {
+      const t = await fetch(`${hub.url}${p}`);
+      expect(await t.text()).not.toContain("outside");
+    }
+  });
+
+  it("leaves /v1 behind its token while hosting is on", async () => {
+    hub = await createHubServer({ dataDir: dir, port: 0, staticDir: site });
+    expect((await fetch(`${hub.url}/v1/pack`)).status).toBe(401);
+    expect((await fetch(`${hub.url}/v1/nothing`)).status).toBe(401);
+    expect((await fetch(`${hub.url}/healthz`)).status).toBe(200);
+  });
+
+  it("hosts nothing when staticDir is unset", async () => {
+    hub = await createHubServer({ dataDir: dir, port: 0 });
+    expect((await fetch(`${hub.url}/`)).status).toBe(401);
+  });
+});

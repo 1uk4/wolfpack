@@ -272,6 +272,15 @@ export function setWorkLedgerCache(on: boolean): void {
   ledgerCache.clear();
 }
 
+function ledgerSig(file: string): string | undefined {
+  try {
+    const st = statSync(file);
+    return `${st.mtimeMs}:${st.size}:${st.ino}`;
+  } catch {
+    return undefined;
+  }
+}
+
 export function readWorkLedger(roots: KbRoots): WorkEvent[] {
   const open = txFor(roots);
   return open ? [...readWorkLedgerFile(roots), ...open.events] : readWorkLedgerFile(roots);
@@ -361,7 +370,21 @@ export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
   }
   const file = workLedgerFile(roots);
   mkdirSync(dirname(file), { recursive: true });
-  appendFileSync(file, valid.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const before = ledgerCacheOn ? ledgerCache.get(file) : undefined;
+  const preSig = before ? ledgerSig(file) : undefined;
+  const lines = valid.map((e) => JSON.stringify(e));
+  appendFileSync(file, lines.join("\n") + "\n");
+  // Our own append must not invalidate the parse cache: when it was current just before, extend it with the lines we wrote.
+  if (before && preSig === before.sig) {
+    const postSig = ledgerSig(file);
+    const added: WorkEvent[] = [];
+    for (const l of lines) {
+      const p = parseWorkEvent(JSON.parse(l));
+      if (p) added.push(p);
+    }
+    if (postSig) ledgerCache.set(file, { sig: postSig, events: before.events.concat(added) });
+    else ledgerCache.delete(file);
+  }
 }
 
 // ── write transaction (in memory) ───────────────────────────────────────────

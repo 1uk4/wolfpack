@@ -173,6 +173,16 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(s.sent[0]).toMatchObject({ method: "PATCH", url: "http://hub/v1/wolves/alpha", headers: { "If-Match": "\"e.3\"" } });
   });
 
+  it("prompt reset sends DELETE with If-Match and a refused placeholder edit keeps its details", async () => {
+    const view = { id: "memory.consolidate-system", group: "Memory", label: "L", editable: true, text: "t", source: "default", etag: "h1" };
+    const s = stub(200, view);
+    expect(await make(s).wolves.resetPrompt({ path: { name: "ranger", id: "memory.consolidate-system" } }, { ifMatch: "h0" })).toMatchObject({ source: "default" });
+    expect(s.sent[0]).toMatchObject({ method: "DELETE", url: "http://hub/v1/wolves/ranger/prompts/memory.consolidate-system", headers: { "If-Match": "h0" } });
+    const bad = stub(400, { code: "invalid_request", message: "placeholders", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
+    const err = await make(bad).wolves.putPrompts({ path: { name: "ranger", id: "memory.consolidate-system" }, body: { text: "x" } }, { ifMatch: "h0" }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
+  });
+
   it("machines.keys: picks the machine's key from the legacy record; an unknown machine is not_found", async () => {
     const keys = { keys: { m1: { pubkey: "pk", fingerprint: "fp", changed: false } } };
     expect(await make(stub(200, keys)).machines.keys({ path: { id: "m1" } })).toEqual({ keys: [{ name: "pubkey", set: true }] });

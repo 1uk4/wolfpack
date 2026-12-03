@@ -64,6 +64,8 @@ export const ops = {
     listPrompts: op<{ path: { name: string } }, I<typeof ListPromptsResponseSchema>>("GET", "/v1/wolves/:name/prompts"),
     /** The wolf route wants the prompt's current etag as If-Match (409 conflict when it moved): pass it as `ifMatch`. */
     putPrompts: op<{ path: { name: string; id: string }; body: I<typeof PutPromptBodySchema> }, I<typeof PromptViewSchema>>("PUT", "/v1/wolves/:name/prompts/:id"),
+    /** Resets the prompt to its built-in text; the answer is the view. Pass the prompt's etag as `ifMatch`. */
+    resetPrompt: op<{ path: { name: string; id: string } }, I<typeof PromptViewSchema>>("DELETE", "/v1/wolves/:name/prompts/:id"),
   },
   workspaces: {
     list: op<{ query?: PQ } | void, Page<NameRef>>("GET", "/v1/workspaces"),

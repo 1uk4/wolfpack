@@ -60,7 +60,6 @@ The console's memory handlers (`apps/console/src/server/kb/memory-api.ts`) alrea
 
 ## Waiting on other features
 
-- F5: the v1 `PUT`/`DELETE /v1/wolves/:name/prompts/:id` rows with an SDK reset op.
 - F13: the extract pass (`extract` in the plan, `extract.onThreadEnd` acting).
 
 ## Sections of doc 08 and their state
@@ -72,7 +71,7 @@ The console's memory handlers (`apps/console/src/server/kb/memory-api.ts`) alrea
 | 3. Data model and filing | Not built; F9c. |
 | 4. Machine and hub | Settings and plan answer `machine_offline`; the rest is later. |
 | 5. Settings, plan preview, index lines | Built (above). |
-| 6. Prompts as editable templates | Built, reset over the legacy route until F5 (above). Thread end: F13. |
+| 6. Prompts as editable templates | Built; reset is `DELETE /v1/wolves/:name/prompts/:id` (SDK `wolves.resetPrompt`). Thread end: F13. |
 | 7. Memory and KB contract | Not built; F9b. |
 | 8. The work-topic rule | Exists; the `work:` refusal is unchanged. |
 | 9. Curator merge findings | Not built; F9b and later. |

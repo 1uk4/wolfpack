@@ -174,7 +174,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/wolves/:name/retire", { body: obj({ reassignTo: Id.optional() }), response: obj({ revision: PackNum, etag: Id, wolf: Bag, reassigned: z.array(Id), released: z.array(Id) }), minimal: true, extra: ["precondition_failed", "precondition_required"] }),
   r("POST", "/v1/wolves/:name/settings/restart", { response: RestartResponseSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/prompts", { response: ListPromptsResponseSchema, extra: machineErrs }),
-  r("PUT", "/v1/wolves/:name/prompts/:id", { body: PutPromptBodySchema, response: PromptViewSchema, extra: [...machineErrs, "precondition_failed"] }),
+  r("PUT", "/v1/wolves/:name/prompts/:id", { body: PutPromptBodySchema, response: PromptViewSchema, extra: [...machineErrs, "precondition_failed"], note: "A text whose `{{placeholders}}` do not match the prompt's contract is 400 `invalid_request` with `details: {kind: \"placeholder\", missing, unknown}`." }),
+  r("DELETE", "/v1/wolves/:name/prompts/:id", { response: PromptViewSchema, extra: [...machineErrs, "precondition_failed"], note: "Resets the prompt to its built-in text and answers the view. Header `If-Match` is the prompt's etag, as PUT." }),
 
   // Workspaces
   r("GET", "/v1/workspaces", { query: ListQ, response: Items(NameRef), minimal: true, note: "F6 owns the workspace view." }),

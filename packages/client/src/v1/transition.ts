@@ -136,6 +136,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/wolves/:name/settings/restart": "direct",
   "GET /v1/wolves/:name/prompts": "direct",
   "PUT /v1/wolves/:name/prompts/:id": "direct",
+  // wolfd's legacy resetPrompt is the same path and verb; its placeholder refusal (400 invalid_request, details.kind placeholder) passes through.
+  "DELETE /v1/wolves/:name/prompts/:id": "direct",
   // workspaces
   "GET /v1/workspaces": unavailable("F6"),
   "GET /v1/workspaces/:id": unavailable("F6"),

@@ -195,7 +195,12 @@ export function deleteWorkItemFile(roots: KbRoots, item: WorkItem): void {
  * rewrite (tmp + rename, e.g. `hubd work-import`) changes the inode, so every write invalidates it. The events are shared between
  * callers (treated read-only: foldWork builds fresh items); the returned ARRAY is a copy.
  */
-const ledgerCache = new Map<string, { sig: string; events: WorkEvent[] }>();
+const ledgerCache = new Map<string, { sig: string; events: WorkEvent[]; folded?: Map<WorkId, WorkItem> }>();
+let foldCount = 0;
+/** Test seam: how many full folds loadWorkState has run (a count-based proxy for the CPU a write spends on the ledger). */
+export function workFoldCount(): number {
+  return foldCount;
+}
 let ledgerCacheOn = true;
 /** Test/benchmark seam: turn the cache off or on (and clear it). */
 export function setWorkLedgerCache(on: boolean): void {
@@ -307,5 +312,12 @@ export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
 }
 
 export function loadWorkState(roots: KbRoots): Map<WorkId, WorkItem> {
-  return foldWork(readWorkLedger(roots));
+  const events = readWorkLedger(roots);
+  const entry = ledgerCacheOn ? ledgerCache.get(workLedgerFile(roots)) : undefined;
+  // Several reads between two appends (a batch of ops each re-reading the state) share one fold; the Map is a copy, the items are shared and read-only.
+  if (entry?.folded) return new Map(entry.folded);
+  foldCount++;
+  const state = foldWork(events);
+  if (entry) entry.folded = state;
+  return new Map(state);
 }

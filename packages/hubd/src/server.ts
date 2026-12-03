@@ -162,6 +162,8 @@ export interface HubOptions {
   writeGate?: () => Promise<void> | void;
   /** Replay buffer size of GET /v1/events (events kept for Last-Event-ID resume). Default 1000. */
   eventBufferSize?: number;
+  /** `graph.changed` coalescing window per node kind on /v1/events, ms. Default 1000. */
+  graphEventCoalesceMs?: number;
   /** Max concurrent GET /v1/events streams; beyond it a new one is refused with 409 `busy` (retryable). Default 128. */
   maxEventStreams?: number;
   /** The pack this hub serves. Activity events are stamped with it and only streams of this pack receive them. Default "default" (one pack per hub today). */
@@ -466,9 +468,14 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     defaultLimit: opts.activityHistoryLimit,
     maxLimit: opts.activityHistoryMaxLimit,
   });
-  const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore });
+  /** A persisted activity record was newly appended: announce it (content-light) on /v1/events. */
+  const recorded = (r: { id: string; verb: string; domain?: string }): void => {
+    bus.emitV1("activity.recorded", { recordId: r.id, verb: r.verb, ...(r.domain ? { workspace: r.domain } : {}) }, { kind: "system", id: "hub" }, r.domain);
+  };
+  const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore, onRecorded: recorded });
   const bus = createEventBus({
     bufferSize: opts.eventBufferSize,
+    graphCoalesceMs: opts.graphEventCoalesceMs,
     maxStreams: opts.maxEventStreams,
     domainOf: (ids) => {
       const out = new Map<string, string>();
@@ -511,7 +518,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       dataDir: opts.dataDir,
       seed: opts.registrySeed,
       pack: { id: packId, name: packId, owner: OWNER },
-      onWrite: (e) => bus.emitV1("pack.revision", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }),
+      onWrite: (e) => {
+        bus.emitV1("pack.revision", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" });
+        bus.graphChanged(["machine", "wolf", "workspace"]); // inventory changed: new or retired wolf or host, workspace shape
+      },
       signing: () => {
         const k = loadOrCreateSigningKey(opts.dataDir);
         return { alg: "ed25519" as const, publicKey: k.publicKeyPem, kid: k.kid };
@@ -558,7 +568,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   try {
     let packSummary: PackSummary | undefined; // built once the link exists (below)
     health = createHubHealth(() => packSummary?.hosts() ?? []);
-    kbWriter = createKbWriter({ dataDir: opts.dataDir, roots, onChanged: (ids, domain) => { bus.emitKbChanged(ids, domain); derive.onKb(ids, domain); }, faults: opts.kbFaults, onCommitted: (out) => revisions.record(out) });
+    kbWriter = createKbWriter({ dataDir: opts.dataDir, roots, onChanged: (ids, domain) => { bus.emitKbChanged(ids, domain); bus.graphChanged(["kb-domain", "kb-entry"]); derive.onKb(ids, domain); }, faults: opts.kbFaults, onCommitted: (out) => revisions.record(out) });
     kbManage = createKbManage({ roots, commit: (a, r) => kbWriter!.commit(a, r) });
     // Startup scan after KB recovery, before listening: records edits made while the hub was down (and the first-ever baseline).
     await kbWriter.exclusive(() => revisions.init());
@@ -664,6 +674,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       presence,
       stats: activityStats,
       store: activityStore,
+      onRecorded: recorded,
       pack: packId,
       wolfOnHost: (wolf, hostId) => hostOf(wolf) === hostId,
       now: opts.now,

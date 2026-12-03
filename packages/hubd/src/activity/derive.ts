@@ -10,7 +10,7 @@
 import { isDoneStage } from "@wolfpack/kb/client";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import { sanitizeActivityTitle, type ActivityActor, type ActivityDetail, type ActivityEvent, type ActivityVerb } from "@wolfpack/protocol";
+import { sanitizeActivityTitle, type ActivityActor, type ActivityDetail, type ActivityEvent, type ActivityRecord, type ActivityVerb } from "@wolfpack/protocol";
 import type { ActivityBus } from "./bus.js";
 import type { PresenceStore } from "./presence.js";
 import type { ActivityStatsStore } from "./stats.js";
@@ -56,6 +56,8 @@ export interface ActivityDeriverOptions {
   queueMax?: number;
   /** The hub's own persisted verbs (curate-start / curate-done) are appended here before they are queued for fan-out. */
   store?: ActivityStore;
+  /** Called after a record was newly stored. Must not throw. */
+  onRecorded?: (record: ActivityRecord) => void;
 }
 
 export function createActivityDeriver(o: ActivityDeriverOptions) {
@@ -84,7 +86,8 @@ export function createActivityDeriver(o: ActivityDeriverOptions) {
     };
     if (persist && o.store) {
       try {
-        o.store.append(eventToRecord(ev)); // write, then fan out
+        const rec = eventToRecord(ev);
+        if (o.store.append(rec) === "stored") o.onRecorded?.(rec); // write, then fan out
       } catch (e) {
         console.error("hubd: activity store append failed:", (e as Error)?.message);
       }

@@ -2,7 +2,7 @@
  * POST /v1/activity core: per-token rate limit, actor ownership checks, pack stamping, then publish on the bus.
  * Never throws for bad input (it counts a drop) and never lets a bus/presence failure escape.
  */
-import { isPersistedActivityVerb, parseActivityBatch, parseActivityEvent, type ActivityEvent, type ActivityIngestResponse } from "@wolfpack/protocol";
+import { isPersistedActivityVerb, parseActivityBatch, parseActivityEvent, type ActivityEvent, type ActivityIngestResponse, type ActivityRecord } from "@wolfpack/protocol";
 import { HubError } from "../errors.js";
 import type { ActivityBus } from "./bus.js";
 import type { PresenceStore } from "./presence.js";
@@ -33,6 +33,8 @@ export interface IngestOptions {
   pack: string;
   /** Is `wolf` an active wolf registered on `hostId`? */
   wolfOnHost: (wolf: string, hostId: string) => boolean;
+  /** Called once per newly stored record, after the append (not for a replayed id or a failed write). Must not throw. */
+  onRecorded?: (record: ActivityRecord) => void;
   now?: () => number;
   ratePerSec?: number;
   burst?: number;
@@ -103,7 +105,10 @@ export function createActivityIngest(o: IngestOptions) {
           // Write, then fan out: a crash between the two leaves the row on disk. A replayed id (outbox retry, hub restart) is stored once
           // and is not shown live a second time. A failing disk write is logged and the event is still shown live (best effort).
           try {
-            if (o.store.append(eventToRecord(ev)) === "duplicate") continue;
+            const rec = eventToRecord(ev);
+            const r = o.store.append(rec);
+            if (r === "duplicate") continue;
+            if (r === "stored") o.onRecorded?.(rec);
           } catch (e) {
             console.error("hubd: activity store append failed:", (e as Error)?.message);
           }

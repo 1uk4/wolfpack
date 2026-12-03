@@ -46,6 +46,12 @@ Built (`work-wolfpack-fvy3F6b`; `activity/ingest.ts`, `derive.ts`, `server.ts`).
 - `curate-start` and `curate-done` from the hub curator are appended by the deriver (`onSweep`) before they are queued for fan-out. Work-derived `contribution`/`shipped` and `kb-write` are not persisted: the work and KB ledgers cover them.
 - The real-hub dedupe test in `packages/workerd/src/activity-feed.test.ts` is live.
 
+## As built: hub events `activity.recorded` and `graph.changed` (`work-wolfpack-fvy3F6b`)
+
+- **`activity.recorded`.** Published on `/v1/events` right after a persisted activity record is newly appended (`POST /v1/activity` and the hub-derived `curate-start`/`curate-done`). Payload `{recordId, verb, workspace?}` (the record's domain); the envelope carries the same workspace. A replayed id, a non-persisted verb or a failed disk write publishes nothing.
+- **`graph.changed`.** Payload `{kinds, revision}`; `revision` is a per-boot counter. Emitted on a KB commit (`kb-domain`, `kb-entry`) and on every pack registry write, which also bumps `pack.revision` (`machine`, `wolf`, `workspace`: new or retired wolf or host, shape change). Never on presence or liveness flips. Coalesced per kind: the first change goes out at once, later ones inside the window merge into one trailing event. Setting: hub option `graphEventCoalesceMs` (default 1000).
+- **Scope.** Owner and device tokens get both; wolf and machine scopes do not (their allowed groups omit `activity` and `graph`).
+
 ## As built: `GET /v1/activity/history` (task 9)
 
 Built (`work-wolfpack-qzIQfSc`; `server.ts` case `hubActivityHistory`, `routes.ts`, `activity-record.ts`, `packages/client`).

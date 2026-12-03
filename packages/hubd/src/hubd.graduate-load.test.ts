@@ -14,6 +14,7 @@ vi.mock("node:fs", async (orig) => {
   return { ...real, default: { ...real, readFileSync: wrapped }, readFileSync: wrapped };
 });
 
+import { workFoldCount } from "@wolfpack/kb/client";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, OP_TOKEN, seedTokens } from "./testing/tokens.js";
 
@@ -24,7 +25,7 @@ afterEach(async () => {
   while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
 });
 
-it("graduate-direct of a 12-task feature on a 10k-event ledger reads the ledger file at most once and archives everything", async () => {
+it("graduate-direct of a 12-task feature on a 10k-event ledger reads the ledger file at most once, folds it about once per append and archives everything", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "hubd-grad-load-"));
   tmp.push(dataDir);
   seedTokens(dataDir, ["hA"]);
@@ -48,6 +49,7 @@ it("graduate-direct of a 12-task feature on a 10k-event ledger reads the ledger 
 
   const before = readFileSync(ledger, "utf-8").split("\n").length;
   reads.ledger = 0;
+  const folds0 = workFoldCount();
   const res = await fetch(`${hub.url}/v1/work/${feature}/graduate-direct`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${OP_TOKEN}` },
@@ -55,6 +57,7 @@ it("graduate-direct of a 12-task feature on a 10k-event ledger reads the ledger 
   });
   expect(res.status).toBe(200);
   const used = reads.ledger;
+  const foldsUsed = workFoldCount() - folds0;
 
   const appended = readFileSync(ledger, "utf-8").split("\n").slice(before - 1).filter(Boolean).map((l) => JSON.parse(l) as { type: string; id: string; to?: string });
   const archived = appended.filter((e) => e.type === "work.staged" && e.to === "archived").map((e) => e.id);
@@ -64,4 +67,6 @@ it("graduate-direct of a 12-task feature on a 10k-event ledger reads the ledger 
     expect(st).toBe("archived");
   }
   expect(used).toBeLessThanOrEqual(1);
+  // The loop is blocked by one full fold of the ledger per load: reads between two appends must share one (was 58 folds, now one per append).
+  expect(foldsUsed).toBeLessThanOrEqual(20);
 }, 60000);

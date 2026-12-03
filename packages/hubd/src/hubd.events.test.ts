@@ -334,6 +334,15 @@ describe("event bus filters", () => {
     expect(types(cur)).toEqual(["sweep_finished"]);
   });
 
+  it("emits work.done for an item whose earlier stage the bus never saw", () => {
+    const bus = createEventBus(); // no initialStages: the item is unknown
+    const res = attach(bus, { types: ["work.done"] });
+    bus.workAppended([{ type: "work.staged", id: "work-d-unseen01", to: "shipped" } as never]);
+    expect(types(res)).toEqual(["work.done"]);
+    bus.workAppended([{ type: "work.staged", id: "work-d-unseen01", to: "live" } as never]);
+    expect(types(res)).toEqual(["work.done"]); // now known: done to done is not reaching done again
+  });
+
   it("scope denies: machine scope gets no work event, an unmapped event reaches no one, a null scope only resync", () => {
     const bus = createEventBus();
     const machine = attach(bus, {}, undefined, { kind: "machine" });

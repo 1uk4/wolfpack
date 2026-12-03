@@ -241,10 +241,11 @@ export function createEventBus(opts: EventBusOptions = {}) {
           case "work.staged": {
             const to = String(e.to);
             if (to === "archived") { emitV1("work.archived", { itemId: e.id }, actor, d); break; }
-            const from = stages.get(e.id) ?? to;
+            const prior = stages.get(e.id); // undefined: the bus never saw the item, so it was not known to be done
+            const from = prior ?? to;
             stages.set(e.id, to);
             emitV1("work.stage-changed", { itemId: e.id, from, to }, actor, d);
-            if (isDoneStage(to) && !isDoneStage(from)) emitV1("work.done", { itemId: e.id, stage: to }, actor, d); // F9d: reaching done, once (decision 0087)
+            if (isDoneStage(to) && !(prior !== undefined && isDoneStage(prior))) emitV1("work.done", { itemId: e.id, stage: to }, actor, d); // F9d: reaching done, once (decision 0087)
             break;
           }
           case "work.assigned":

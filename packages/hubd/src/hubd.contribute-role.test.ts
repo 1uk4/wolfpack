@@ -8,7 +8,7 @@ import { contentHash } from "@wolfpack/kb/shared";
 import { contributionsDir } from "./layout.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { wolfCast, registerWolfOnHost } from "./testing/tokens.js";
-import { contributeRefusal } from "./contribute-role.js";
+import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
 import { createLinkContributions } from "./link-contributions.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-role-"));
@@ -47,14 +47,16 @@ describe("contribute role", () => {
   });
 
   it("refuses a retired wolf and an unknown one, and lets a granted active wolf through", () => {
-    const wolves: Record<string, { name: string; status?: string; domains?: string[] }> = {
-      old: { name: "old", status: "retired", domains: ["wolfpack"] },
-      ok: { name: "ok", status: "active", domains: ["wolfpack"] },
+    const wolves: Record<string, RegistryWolf> = {
+      old: { name: "old", status: "retired", roles: { wolfpack: "contributor" } },
+      ok: { name: "ok", status: "active", roles: { wolfpack: "contributor" } },
+      reader: { name: "reader", status: "active", roles: { wolfpack: "reader" } },
     };
     const look = (n: string) => wolves[n];
     expect(contributeRefusal(look, "old", "wolfpack")).toMatch(/retired/);
     expect(contributeRefusal(look, "ghost", "wolfpack")).toMatch(/not in the registry/);
     expect(contributeRefusal(look, "ok", "wolfpack")).toBeUndefined();
+    expect(contributeRefusal(look, "reader", "wolfpack")).toMatch(/no contribute role/); // a reader may read but not contribute
   });
 
   it("lets an operator submit for any lane", async () => {

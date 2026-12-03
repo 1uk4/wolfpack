@@ -14,7 +14,15 @@ F5 kept an interim `reads` allow-list per wolf in `pack.yaml` beside an optional
 4. **Workspace shape roles are derived.** `shape.roles` is typed `wolf -> WolfRole`, never stored from a request, and filled from the pack on every read and every push response. `PATCH /v1/workspaces/:id` no longer accepts `roles` (400, strict schema); the pack is the only place to change them (`PATCH /v1/pack` or the wolf routes). Chosen over "edit writes through to the pack" so a role has one writer. Decision 0026 point 3 is amended to "label, description, color and gates".
 5. **Migration of `reads`.** A `pack.yaml` read from disk that still has `reads: [w, ...]` loads with `w` as `reader` for each entry; an explicit role for the same workspace wins; the key is gone at the next write. Reader is the safer choice (read access is unchanged, nothing gains write). Registry imports already granted `contributor` and wrote that role, so imported packs keep it. Only the file read migrates; `PUT`/`PATCH /v1/pack` and the wolf routes refuse `reads` (400), so the key cannot come back through the API.
 
+6. **Writes are decided by `roleCan` at the existing check points** (no route shape or storage change; owner and console tokens are never asked):
+   - the contribute check (`contribute-role.ts`, used by the route, the link frames and the curator's intake) needs `write-items` on the workspace;
+   - the Work proxy (`work-proxy.ts`) needs `write-items` on the item's workspace for a worker's create and for every patch, notes included. A reader, or a wolf with no role there, gets 403. The assignee gate and the approval-only rule for assign, archive and graduate are unchanged and still apply after the role check;
+   - filing an approval request needs `write-items`; deciding one (approve or reject) is no longer owner-only: a wolf token may decide when its role on the item's workspace has `approve` (owner-assistant, librarian), never its own request. Any other wolf, an unknown wolf, request or item keeps the old `request_forbidden`.
+   The lookup is `registry.rolesOf(wolf)`, the pack's map as last read or written.
+
 ## Not done here
 
-- Write enforcement by role: the contribute check, the Work proxy writes and the gates still decide writes by the registry grant and the assignee (a `reader` can still pass them). Moving them onto `roleCan` belongs with F7 (work writes) and F10 (gates); the table already carries the permissions.
+- The workspace gates (`graduate`, `archive`, `reassign`: `owner` or `none`) are not consulted by the approve check; an owner-assistant may decide any request on its workspace. Wiring the gate values in belongs with F10.
+- `assign` is still approval-only for every wolf (the proxy refuses a direct assign with `request_forbidden`); direct assign by an owner-assistant waits for F7's `/hold`.
+- `curate-kb` has no hub route to guard yet (the curator runs inside hubd); the librarian permission is in the table for the KB store (F8).
 - The desktop `setup.test.ts` pins were changed to roles; they were not run here (the desktop runtime is not built in this checkout).

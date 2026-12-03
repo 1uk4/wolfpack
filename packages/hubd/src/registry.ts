@@ -235,6 +235,8 @@ export interface Registry {
   readPack(): Promise<PackFile | undefined>;
   /** Item ids `wolf` holds a claim on (empty when the hub gave no way to look). */
   heldItems(wolf: string): string[];
+  /** The wolf's role map (workspace -> role) from the pack as last read or written; undefined when it has none. The one lookup for role checks. */
+  rolesOf(wolf: string): Readonly<Record<string, WolfRole>> | undefined;
 }
 
 export function createRegistry(opts: RegistryOptions): Registry {
@@ -645,6 +647,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
     mutatePack,
     readPack: () => tail.then(() => readDisk()),
     heldItems: (wolf) => opts.heldBy?.(wolf) ?? [],
+    rolesOf: (wolf) => (curPack && Object.hasOwn(curPack.wolves, wolf) ? curPack.wolves[wolf]!.roles : undefined),
     onChange(l) {
       changeListeners.add(l);
       return () => void changeListeners.delete(l);

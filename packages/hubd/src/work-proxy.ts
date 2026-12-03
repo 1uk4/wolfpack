@@ -29,7 +29,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { filterWork, loadWorkState, resolveWorkItem, type CreateWorkInput, type WorkId, type WorkQuery } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
-import { OWNER_ASSIGNEE } from "@wolfpack/protocol";
+import { OWNER_ASSIGNEE, roleCan, type WolfRole, type WorkspacePermission } from "@wolfpack/protocol";
 import { REPLAY_HEADER, type ConflictPayload, CreateWorkRequestSchema, ifNoneMatchHits, PatchWorkBatchSchema, PatchWorkOpSchema, type Actor } from "@wolfpack/protocol";
 import type { AuthIdentity } from "./auth.js";
 import { HubError } from "./errors.js";
@@ -54,6 +54,8 @@ interface WolfRow {
 export interface WorkProxyDeps {
   roots: KbRoots;
   wolves: () => WolfRow[];
+  /** A wolf's role map from pack.yaml (workspace -> role): what decides its item writes (decision 0027). */
+  rolesOf: (wolf: string) => Readonly<Record<string, WolfRole>> | undefined;
   readBody: (req: IncomingMessage) => Promise<unknown>;
   /** The write queue of /v1/work. */
   writeWork: <T>(actor: Actor, fn: () => T) => Promise<T>;
@@ -99,6 +101,15 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
     /** Owner rule (work-wolfpack-OEPh0RF): a wolf never graduates, archives or reassigns on its own; it files a request. */
     const needsApproval = (): never => {
       throw new HubError("request_forbidden", "file an approval request (POST /work/:id/requests)");
+    };
+    /** The role table decides a wolf's write on a workspace; an owner or console token is never asked. */
+    const needPermission = (domain: unknown, permission: WorkspacePermission): void => {
+      if (!worker) return;
+      const wolf = actorOf().id;
+      const roles = d.rolesOf(wolf);
+      const ws = String(domain);
+      const role = roles && Object.hasOwn(roles, ws) ? roles[ws] : undefined;
+      if (role === undefined || !roleCan(role, permission)) forbid(`wolf ${JSON.stringify(wolf.slice(0, 40))} has ${role ? `the ${role} role` : "no role"} on workspace ${JSON.stringify(ws.slice(0, 60))}, which does not allow ${permission}`);
     };
     const NO_ASSIGNEE = "this item has no assignee; only the owner can change it";
     const gate = (item: { assignee?: unknown }, w: string): void => {
@@ -176,6 +187,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       const body = CreateWorkRequestSchema.safeParse(rawCreate);
       if (!body.success) throw new HubError("invalid_request", "kind, domain, title, and assignee are required");
       if (worker) {
+        needPermission(body.data.domain, "write-items");
         if (!domainOk(body.data.domain)) forbid(`this worker host has no wolf subscribed to domain ${JSON.stringify(body.data.domain).slice(0, 60)}`);
         const parent = body.data.partOf ? loadWorkState(d.roots).get(body.data.partOf as never) : undefined;
         const w = actorOf().id;
@@ -208,7 +220,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
     }
     if (rest.length === 1 && method === "PATCH") {
       const id = rest[0]!;
-      writeItemOf(id); // fast 400/404 before the body is read; the authoritative read happens in the queue below
+      needPermission(writeItemOf(id).domain, "write-items"); // fast 400/404 before the body is read; the authoritative read happens in the queue below
       const raw = await d.readBody(req);
       const isBatch = typeof raw === "object" && raw !== null && "ops" in raw;
       const parsed = (isBatch ? PatchWorkBatchSchema : PatchWorkOpSchema).safeParse(raw);

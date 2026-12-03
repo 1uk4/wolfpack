@@ -96,7 +96,7 @@ import { createLiveState } from "./live-state.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
-import { OWNER_ASSIGNEE } from "@wolfpack/protocol";
+import { OWNER_ASSIGNEE, roleCan, type WorkspacePermission } from "@wolfpack/protocol";
 import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
@@ -526,7 +526,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   };
   /** The contribute role check over the live registry; shared by the route, the link frames and the curator's intake re-check. */
   const roleRefusal = (wolf: string, domain: string): string | undefined =>
-    contributeRefusal((n) => { try { return registry.get("wolves", n) as RegistryWolf; } catch { return undefined; } }, wolf, domain);
+    contributeRefusal((n) => { try { return { ...(registry.get("wolves", n) as RegistryWolf), roles: registry.rolesOf(n) }; } catch { return undefined; } }, wolf, domain);
   const receiptsRoot = opts.receiptsRoot ?? join(roots.opsRoot, "receipts");
   let relay!: Relay;
   let commandHub!: CommandHub;
@@ -738,6 +738,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
      * may act for any ACTIVE wolf the registry places on that host (`named`, or the host's only active wolf when none is named; several = 400); a wolf on
      * another host, an unregistered or retired wolf is 403 `forbidden`.
      */
+    /** The role table decides a wolf's authority on a workspace (decision 0027); refused with request_forbidden, the code a wolf sees on owner-only work routes. */
+    function requireRole(wolf: string, workspace: string, permission: WorkspacePermission, what: string): void {
+      const roles = registry.rolesOf(wolf);
+      const role = roles && Object.hasOwn(roles, workspace) ? roles[workspace] : undefined;
+      if (role === undefined || !roleCan(role, permission)) throw new HubError("request_forbidden", `${role ? `the ${role} role` : "no role"} on workspace ${JSON.stringify(workspace.slice(0, 60))} cannot ${what}`);
+    }
     function wolfActorFor(actor: Actor, named?: string): Actor {
       const info = TOKEN_INFO.get(actor);
       if (!info?.hostId) return actor;
@@ -884,7 +890,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         const id = authenticate(req);
         if (!id) throw new HubError("unauthorized", "missing or invalid token");
         return handleWorkProxy(
-          { roots, wolves: () => registry.list("wolves") as never, readBody, writeWork, wolfActor: (a, n) => wolfActorFor(a, n), idempotency: workIdempotency, recordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), fileConflict: (wid, c, wolf) => { const had = approvals.list({ status: "pending" }).some((r) => r.conflict?.scope === c.scope); const r = approvals.fileConflict(wid, c, { wolf }); if (!had) bus.emit({ type: "work-request-changed", requestId: r.id, itemId: r.workId, kind: r.kind, status: "pending" }); return r; } },
+          { roots, wolves: () => registry.list("wolves") as never, rolesOf: (w) => registry.rolesOf(w), readBody, writeWork, wolfActor: (a, n) => wolfActorFor(a, n), idempotency: workIdempotency, recordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), fileConflict: (wid, c, wolf) => { const had = approvals.list({ status: "pending" }).some((r) => r.conflict?.scope === c.scope); const r = approvals.fileConflict(wid, c, { wolf }); if (!had) bus.emit({ type: "work-request-changed", requestId: r.id, itemId: r.workId, kind: r.kind, status: "pending" }); return r; } },
           req, res, url, id, writeActor(req),
         );
       }
@@ -1448,6 +1454,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const made = await writeWork(actor, () => {
             if (worker) {
               const item = loadWorkState(roots).get(params.id as never);
+              if (item) requireRole(actor.id, String(item.domain), "write-items", "file an approval request");
               if (item && String(item.assignee ?? "") !== actor.id) throw new HubError("forbidden", `assigned to ${String(item.assignee ?? "nobody")}; only that wolf or the owner can ask for this`);
             }
             return approvals.create(params.id, body, { wolf: body.wolf ?? actor.id, ...(body.thread ? { thread: body.thread } : {}) });
@@ -1483,9 +1490,21 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubApproveApproval":
         case "hubRejectApproval": {
-          if (identity?.kind === "worker") throw new HubError("request_forbidden", "only the owner can decide an approval request");
-          ownerCaller(identity);
-          const actor = writeActor(req);
+          let actor = writeActor(req);
+          if (identity?.kind === "worker") {
+            // A wolf decides only when its role on the item's workspace carries `approve` (owner-assistant, librarian), and never its own request.
+            const ownerOnly = () => new HubError("request_forbidden", "only the owner can decide an approval request");
+            let req0: ReturnType<typeof approvals.get>;
+            let item: ReturnType<ReturnType<typeof loadWorkState>["get"]>;
+            try { // a wolf that cannot be named, or a request or item that is not there, gets the owner-only refusal it always got
+              actor = wolfActorFor(actor, typeof req.headers["x-wolf"] === "string" ? req.headers["x-wolf"] : undefined);
+              req0 = approvals.get(params.rid);
+              item = loadWorkState(roots).get(req0.workId as never);
+            } catch { throw ownerOnly(); }
+            if (!item) throw ownerOnly();
+            requireRole(actor.id, String(item.domain), "approve", "decide an approval request");
+            if (req0.requestedBy.wolf === actor.id) throw new HubError("request_forbidden", "a wolf cannot decide its own approval request");
+          } else ownerCaller(identity);
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
           const done = await writeWork(actor, () => (m.name === "hubApproveApproval" ? approvals.approve(params.rid, by) : approvals.reject(params.rid, by)));
           bus.emit({ type: "work-request-changed", requestId: done.id, itemId: done.workId, kind: done.kind, status: done.status });

@@ -237,8 +237,8 @@ function mergeWolfDomains(wolfYamlPath, domains) {
 }
 
 /**
- * After a failed start: when there was no registry before this start, move hub/ (+ seed/, the hub token) aside so the retry seeds again,
- * even if hubd made a registry during the failed start (workerd failed after the seed). A registry that existed before is never moved.
+ * After a failed start: when there was no pack (or old registry.json) before this start, move hub/ (+ seed/, the hub token) aside so the retry seeds again,
+ * even if hubd made its pack.yaml during the failed start (workerd failed after the seed). A pack that existed before is never moved.
  */
 function setAsideHalfMadeHub(stateDir, hadRegistry, log) {
 	if (hadRegistry) return;
@@ -262,7 +262,7 @@ async function runSetup(answers, opts) {
 	const prev = readSetup(opts.stateDir);
 	const retry = prev?.complete === false && typeof prev.hubWasFresh === "boolean";
 	// Recorded on the first attempt and kept across retries (the wolf folder is recomputed when the id changes).
-	const hubWasFresh = retry ? prev.hubWasFresh : !fs.existsSync(path.join(opts.stateDir, "hub", "registry", "registry.json"));
+	const hubWasFresh = retry ? prev.hubWasFresh : !["pack/pack.yaml", "registry/registry.json"].some((f) => fs.existsSync(path.join(opts.stateDir, "hub", f))); // fresh = neither the pack nor a 0.4.0 registry to import
 	const folderPreexisted = retry && prev.wolf === wolfId ? prev.folderPreexisted === true : fs.existsSync(path.join(opts.wolvesDir, wolfId));
 	let domains = chosen;
 	let rewrite = null;

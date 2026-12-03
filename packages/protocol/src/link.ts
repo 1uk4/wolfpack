@@ -13,6 +13,7 @@ import { CommandKindSchema, LinkCmdResultSchema, LinkCmdSchema } from "./command
 import { INVENTORY_MAX_ENTRIES, InventoryEntrySchema } from "./inventory.js";
 import { PRESENCE_MAX_WOLVES } from "./presence-limits.js";
 import { PresenceWolfReportSchema } from "./presence.js";
+import { ATTACHMENT_MAX_BYTES } from "./attachments.js";
 
 export const LINK_PROTOCOL_VERSION = 1;
 export const LINK_PATH = "/v1/link";
@@ -243,6 +244,74 @@ export function parseLinkFrame(text: string): ParsedFrame {
   return { ok: true, frame: r.data };
 }
 export const encodeLinkFrame = (f: LinkFrame): string => JSON.stringify(f);
+
+// ---------------------------------------------------------------- thread frames (F15)
+/**
+ * Thread frames: the hub's frame-aware view of a thread SSE stream (GET /v1/threads/:id/stream) that a machine tunnels over the link.
+ * No new link frame type and no version bump: the machine answers `req` with `res` + `chunk*` carrying wolfd's SSE text unchanged
+ * (`id: <boot>:<seq>\ndata: <ThreadEvent JSON>\n\n`, then `data: [DONE]\n\n`; `: ka` comments are keepalives, not frames).
+ * The relay splits the chunk text into SSE blocks and parses each with `parseThreadFrame`. `kind` follows wolfd's event names:
+ * `snapshot` (resync baseline), `error` (an error event), `done` (the [DONE] marker, no cursor), else `event`.
+ */
+export const THREAD_CURSOR_RE = /^[A-Za-z0-9_.-]{1,64}:\d{1,15}$/;
+export const LinkThreadFrameSchema = z
+  .object({
+    cursor: z.string().regex(THREAD_CURSOR_RE).optional(),
+    kind: z.enum(["event", "snapshot", "done", "error"]),
+    data: z.unknown().optional(),
+  })
+  .refine((f) => f.kind === "done" || (f.cursor !== undefined && f.data !== undefined), { message: "cursor and data required" });
+export type LinkThreadFrame = z.infer<typeof LinkThreadFrameSchema>;
+
+/** Editable defaults for the hub's thread relay (hub options override each). */
+export const THREAD_RELAY_DEFAULTS = {
+  /** Frames the hub keeps per live thread for resume (round 2). */
+  ringFrames: 200,
+  /** Ping on an idle client stream (round 2). */
+  pingMs: 25_000,
+  /** A client stream with this many bytes queued and no progress for stallMs is closed (round 2). */
+  stallBytes: LINK_RELAY_PAUSE_HIGH,
+  stallMs: 30_000,
+  /** Upload limit (bytes) for thread attachments; same as the machine's limit. */
+  attachmentMaxBytes: ATTACHMENT_MAX_BYTES,
+  /** No `res` head within this = 504 machine_timeout. */
+  headTimeoutMs: LINK_RELAY_HEAD_TIMEOUT_MS,
+  /** A streamed upload whose client sends nothing for this long (while the hub is reading) = 408 request_timeout. */
+  uploadIdleMs: 30_000,
+  /** Streamed uploads the hub holds at once (each can hold about 1 MiB on the machine's socket); more get 503 busy. */
+  maxUploads: 8,
+} as const;
+export type ThreadRelaySettings = { -readonly [K in keyof typeof THREAD_RELAY_DEFAULTS]: number };
+
+export type ParsedThreadFrame = { ok: true; frame: LinkThreadFrame } | { ok: false; reason: string };
+const SSE_DONE_MARK = "[DONE]";
+/** Parse one SSE block (lines `id:`, `data:`; `:` comments ignored) into a thread frame. Never throws. */
+export function parseThreadFrame(block: string): ParsedThreadFrame {
+  let id: string | undefined;
+  const data: string[] = [];
+  for (const line of block.split(/\r?\n/)) {
+    if (line === "" || line.startsWith(":")) continue;
+    if (line.startsWith("id:")) id = line.slice(3).trim();
+    else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+  }
+  if (!data.length) return { ok: false, reason: "no data" };
+  const text = data.join("\n");
+  let frame: unknown;
+  if (text === SSE_DONE_MARK) frame = { kind: "done" };
+  else {
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return { ok: false, reason: "data is not JSON" };
+    }
+    const type = json && typeof json === "object" ? (json as { type?: unknown }).type : undefined;
+    if (typeof type !== "string") return { ok: false, reason: "event has no type" };
+    frame = { cursor: id, kind: type === "snapshot" ? "snapshot" : type === "error" ? "error" : "event", data: json };
+  }
+  const r = LinkThreadFrameSchema.safeParse(frame);
+  return r.success ? { ok: true, frame: r.data } : { ok: false, reason: "bad cursor or missing data" };
+}
 
 /** Same major version = compatible. */
 export const linkCompatible = (v: number): boolean => Math.floor(v) === LINK_PROTOCOL_VERSION;

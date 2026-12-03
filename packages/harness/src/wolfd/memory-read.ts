@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { readPromoteState, setKeepLocal, readDenTopics, readTopics, readPendingSummary, observationIds, shapeWorkList, shapeWorkRecord, toWorkChild, CHILDREN_CAP, LOG_TAIL, type ShapeWorkItem } from "@wolfpack/memory";
 import type { MemoryTopicRow, MemoryTopics, MemoryTree, MemoryNodeObservations, WorkListItem, BoundWork, LastPromote, MemoryObservation, MemoryObservations, MemoryState, MemoryStatus, MemoryTopic, MemoryTopicRef, WorkChild, WorkRecordResponse } from "@wolfpack/protocol";
 import type { KbWorkSource } from "@wolfpack/kb/graph";
+import { HttpError } from "./http-error.js";
 import { DURABLE_SESSION_ID, getPoolStats, readPool } from "../memory/consolidation.js";
 
 /** What wolfd knows of this wolf's memory configuration (wolf.yaml, after the sandbox redirect). */
@@ -33,7 +34,15 @@ export function sessionTopicsRoot(den: string): string {
 const TOPICS_CAP_BYTES = 180 * 1024;
 
 /** The Memory panel's Topics section: live session topics, the retired ones, and the byte budget. */
-export function readSessionTopics(den: string): MemoryTopics {
+/** Offset cursor of the optional paging on the topics and observations reads: digits only, anything else is a bad request. */
+export function parseOffsetCursor(cursor: string | null | undefined): number {
+  if (cursor === null || cursor === undefined) return 0;
+  if (!/^\d{1,7}$/.test(cursor)) throw new HttpError("invalid_request", "cursor is not one this route gave out");
+  return Number(cursor);
+}
+
+/** `limit` and `cursor` are optional: with neither, every topic comes back, as before. `next` is set only when a limit cut the list. */
+export function readSessionTopics(den: string, page: { limit?: number; cursor?: string | null } = {}): MemoryTopics {
   const root = sessionTopicsRoot(den);
   const state = readPromoteState(den).topics;
   const row = (dir: string, retired: boolean) => (t: ReturnType<typeof readTopics>[number]): MemoryTopicRow => {
@@ -53,7 +62,11 @@ export function readSessionTopics(den: string): MemoryTopics {
   };
   const topics = readTopics(root).map(row(root, false));
   const retiredDir = join(root, "retired");
-  return { topics, totalBytes: topics.reduce((n, t) => n + t.bytes, 0), capBytes: TOPICS_CAP_BYTES, retired: readTopics(retiredDir).map(row(retiredDir, true)) };
+  const start = parseOffsetCursor(page.cursor);
+  const shown = page.limit === undefined && start === 0 ? topics : topics.slice(start, page.limit === undefined ? undefined : start + page.limit);
+  const next = page.limit !== undefined && start + page.limit < topics.length ? String(start + page.limit) : undefined;
+  // totalBytes is the whole store's, not the page's.
+  return { topics: shown, ...(next ? { next } : {}), totalBytes: topics.reduce((n, t) => n + t.bytes, 0), capBytes: TOPICS_CAP_BYTES, retired: readTopics(retiredDir).map(row(retiredDir, true)) };
 }
 
 /** Set or clear keep-local on a live session topic; false when it does not exist. */
@@ -152,7 +165,7 @@ export const resetObservationProbeCache = (): void => probeCache.clear();
  * the later append. Ids hash the entry (an ordinal tells identical entries apart), so the same entry keeps its id
  * from read to read until consolidation archives it.
  */
-export async function readMemoryObservations(den: string, limit?: number, work?: { endpoint?: string; token?: string }, now: number = Date.now()): Promise<MemoryObservations> {
+export async function readMemoryObservations(den: string, limit?: number, work?: { endpoint?: string; token?: string }, now: number = Date.now(), cursor?: string | null): Promise<MemoryObservations> {
   const pool = await readPool(den);
   const tagged = pool.filter((o) => o.work || o.feature);
   // Same resolution as consolidation: the configured Work API, else WORK_ENDPOINT / WORK_TOKEN.
@@ -201,8 +214,10 @@ export async function readMemoryObservations(den: string, limit?: number, work?:
   });
   const pendingCount = all.filter((o) => o.blocked).length;
   all.sort((a, b) => (b.recordedAt ?? b.timestamp).localeCompare(a.recordedAt ?? a.timestamp) || b._i - a._i);
-  const kept = limit === undefined ? all : all.slice(0, limit);
-  return { observations: kept.map(({ _i, ...o }) => o), total: all.length, ...(blocked ? { blocked: "work-api-unavailable" as const } : {}), ...(pendingCount > 0 ? { pending: { count: pendingCount, ...(oldestWait !== undefined ? { oldestAgeMs: oldestWait } : {}) } } : {}) };
+  const start = parseOffsetCursor(cursor);
+  const kept = limit === undefined && start === 0 ? all : all.slice(start, limit === undefined ? undefined : start + limit);
+  const next = limit !== undefined && start + limit < all.length ? String(start + limit) : undefined;
+  return { observations: kept.map(({ _i, ...o }) => o), ...(next ? { next } : {}), total: all.length, ...(blocked ? { blocked: "work-api-unavailable" as const } : {}), ...(pendingCount > 0 ? { pending: { count: pendingCount, ...(oldestWait !== undefined ? { oldestAgeMs: oldestWait } : {}) } } : {}) };
 }
 
 /** One topic by id. `scope` restricts the store; otherwise den first, then session. Undefined: no such topic. */

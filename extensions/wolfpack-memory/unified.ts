@@ -8,6 +8,7 @@ import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises
 import { existsSync, readFileSync } from "node:fs";
 
 import { join } from "node:path";
+import { resolveWolfHome } from "./wolf-home.js";
 import {
   defineExtension,
   defineTool,
@@ -45,7 +46,7 @@ import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, reso
 import { dailyPassDue, markDailyPass, type PassTrigger } from "@wolfpack/memory";
 import { runSessionPromotePass } from "@wolfpack/harness/memory";
 import { ledgerFile, vectorsDir, workLedgerFile } from "@wolfpack/kb/shared";
-import { DEFAULT_CONSOLIDATION_INTERVAL_MS, parseConsolidationInterval, effectiveConsolidationInterval, assertLibrarianSandboxed, assertSandboxed, resolveDefaultDomain, createEngine, engineSteps, loadModelTable, type Engine, type EngineConfig, type ModelTable } from "@wolfpack/engine";
+import { DEFAULT_CONSOLIDATION, resolveMemorySettings, DEFAULT_CONSOLIDATION_INTERVAL_MS, parseConsolidationInterval, effectiveConsolidationInterval, assertLibrarianSandboxed, assertSandboxed, resolveDefaultDomain, createEngine, engineSteps, loadModelTable, type Engine, type EngineConfig, type ModelTable } from "@wolfpack/engine";
 
 // ─── Config ────────────────────────────────────────────────────────────────
 
@@ -138,8 +139,8 @@ export function memoryGate(config: MemoryConfig, context: ExtensionContext): Mem
 const COMMIT_WAITS_MS = [10, 20, 40, 80, 160, 160, 160, 160, 160];
 
 /** Pi's defaults (the former pi memory extension). */
-export const DEFAULT_CONSOLIDATE_AT = 20000;
-export const DEFAULT_POOL_TARGET = 10000;
+export const DEFAULT_CONSOLIDATE_AT = DEFAULT_CONSOLIDATION.threshold;
+export const DEFAULT_POOL_TARGET = DEFAULT_CONSOLIDATION.poolTarget;
 
 // ─── Watermarks ────────────────────────────────────────────────────────────
 
@@ -402,11 +403,12 @@ export default function createMemoryExtension(
     );
   }
 
-  const consolidationThreshold = consolidation?.threshold ?? DEFAULT_CONSOLIDATE_AT;
-  const poolTarget = consolidation?.poolTarget ?? DEFAULT_POOL_TARGET;
-  const consolidationTrigger = consolidation?.trigger ?? "hybrid";
+  const settings = resolveMemorySettings({ memory: config });
+  const consolidationThreshold = settings.threshold.value;
+  const poolTarget = settings.poolTarget.value;
+  const consolidationTrigger = settings.trigger.value;
   // A bad interval string warns once and falls back to 4h; it never stops the wolf starting.
-  const intervalText = consolidation?.interval ?? "4h";
+  const intervalText = settings.interval.value;
   const parsedMs = parseConsolidationInterval(intervalText);
   if (parsedMs === undefined && (consolidationTrigger === "timer" || consolidationTrigger === "hybrid")) {
     console.warn(`[memory] invalid memory.consolidation.interval "${intervalText}": using ${effectiveConsolidationInterval(undefined)}`);
@@ -556,6 +558,7 @@ export default function createMemoryExtension(
    * den topics. The binding is the conversation's lineage binding, re-read each chunk.
    */
   async function observeConversation(message: AssistantMessage, ctx: HookContext, opts: { flush?: boolean; planning?: boolean; final?: boolean } = {}): Promise<void> {
+    if (!settings.observe.value) return; // memory.observe: false skips the observer (default true)
     const reads = ctx.conversation;
     if (!reads) {
       if (!warnedNoReads) {
@@ -705,9 +708,12 @@ export default function createMemoryExtension(
   const owner = Symbol(wolfDen);
   /** Set by lifecycle.stop: an instance stopped before the engine attached must never start a timer. */
   let stopped = false;
+  /** Epoch ms of the next interval tick (null: no timer running). Exposed to the plan route through MemoryActions. */
+  let nextTimerAt: number | null = null;
   const stopTimer = () => {
     if (timer) clearInterval(timer);
     timer = undefined;
+    nextTimerAt = null;
     if (timerOwners.get(wolfDen) === owner) timerOwners.delete(wolfDen);
   };
   /** Pool size at the last successful consolidation: a tick with the same pool has nothing new to save. */
@@ -721,7 +727,9 @@ export default function createMemoryExtension(
    */
   function startTimer(host: { hostConsolidationTimer?: boolean; onEngineClose?(fn: () => void): void } | undefined): void {
     if (!host || stopped || timer || timerOwners.has(wolfDen) || host.hostConsolidationTimer || (consolidationTrigger !== "timer" && consolidationTrigger !== "hybrid")) return;
+    nextTimerAt = Date.now() + timerMs;
     timer = setInterval(() => {
+      nextTimerAt = Date.now() + timerMs;
       void (async () => {
         try {
           if (consolidating || warnedNoKey) return; // no key: a tick would only log its start line and fail again
@@ -752,6 +760,7 @@ export default function createMemoryExtension(
 
   // Consolidation and promote mutate the same session topics, so they run one at a time (pi's orchestrator does the same).
   let opTail: Promise<unknown> = Promise.resolve();
+  let inFlight = 0; // consolidations queued or running on the serializer (the plan route's `running`)
   function serialized<T>(op: () => Promise<T>): Promise<T> {
     const run = opTail.then(op, op);
     opTail = run.catch(() => {});
@@ -774,6 +783,7 @@ export default function createMemoryExtension(
     }
     return result; // a failed run threw above, leaving the old marker
   }
+  const wolfHome = resolveWolfHome(context.env ?? process.env);
   function consolidatePoolRaw(opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }): Promise<ConsolidationResult> {
     return consolidatePool({
       wolfDen,
@@ -782,12 +792,13 @@ export default function createMemoryExtension(
       apiKey: apiKeyFor(getTable()),
       kbRoots: kbRoots ?? undefined,
       workStore: recordStore(),
-      ...(config.workLog ? { workLog: config.workLog } : {}),
+      ...(settings.recordMode.source === "wolf.yaml" ? { workLog: settings.recordMode.value } : {}),
       ...(config.subagentMemory === "on" ? { poolLock: true } : {}),
       ...(config.engine ? { engine: config.engine } : {}),
       defaultDomain,
       domains,
       sessionTopics: durableSessionTopics(wolfDen),
+      ...(wolfHome ? { wolfHome } : {}),
       ...(opts.poolTarget !== undefined ? { poolTarget: opts.poolTarget } : {}),
       ...(consolidation?.maxTopics ? { maxTopics: consolidation.maxTopics } : {}),
       minObservations: opts.minObservations,
@@ -810,7 +821,10 @@ export default function createMemoryExtension(
       onArchive: mem.topicArchived,
     });
   };
-  const consolidateToSessions = (opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }) => serialized(() => consolidateInner(opts));
+  const consolidateToSessions = (opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }) => {
+    inFlight++;
+    return serialized(() => consolidateInner(opts)).finally(() => { inFlight--; });
+  };
 
   /** Consolidate the pool down to poolTarget (drain: the whole pool, as the timer does). Never overlaps itself. */
   function runConsolidation(opts: { drain?: boolean } = {}): Promise<void> {
@@ -843,6 +857,8 @@ export default function createMemoryExtension(
   const actions: MemoryActions = {
     promoteEnabled: kbRoots !== null,
     isBusy: () => promoting !== null,
+    consolidating: () => inFlight > 0,
+    nextTimerAt: () => nextTimerAt,
     promotingJob: () => promoting,
     // A manual Consolidate ignores the retry backoff; the timer/threshold path keeps it.
     consolidate: () => consolidateToSessions({ minObservations: 1, ignoreBackoff: true }),

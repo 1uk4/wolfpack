@@ -104,6 +104,18 @@ describe("pack routes", () => {
     expect(rev.status).toBe(400);
   });
 
+  it("PATCH keeps the usage keys: pack-level prices and a machine's hubSummaries survive a GET, and a bad price is 400", async () => {
+    const { call, etag } = await start();
+    const prices = { version: "mine", models: { "anthropic/claude-sonnet-4-5": { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 1.25 } } };
+    const r = await call("PATCH", "/v1/pack", { patch: { usage: { prices }, machines: { acme: { usage: { hubSummaries: false } } } } }, { "If-Match": await etag() });
+    expect(r.status).toBe(200);
+    const got = (await json(await call("GET", "/v1/pack"))).pack;
+    expect(got.usage).toEqual({ prices });
+    expect(got.machines.acme.usage).toEqual({ hubSummaries: false });
+    const bad = await call("PATCH", "/v1/pack", { patch: { usage: { prices: { models: { m: { input: -1 } } } } } }, { "If-Match": r.headers.get("etag")! });
+    expect(bad.status).toBe(400);
+  });
+
   it("PUT replaces the pack; unknown keys and secret-looking keys are 400 and change nothing", async () => {
     const { call, etag } = await start();
     const tag = await etag();

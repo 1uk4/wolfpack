@@ -43,6 +43,7 @@ import {
   CreateWorkRequestSchema, DeleteWorkResponseSchema, PatchWorkOpSchema, WorkItemResponseSchema, WorkWriteItemSchema,
 } from "../work-writes.js";
 import { BatchPatchRequestSchema } from "./batch.js";
+import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
 import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";
 
 export type V1HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -174,7 +175,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/wolves/:name/retire", { body: obj({ reassignTo: Id.optional() }), response: obj({ revision: PackNum, etag: Id, wolf: Bag, reassigned: z.array(Id), released: z.array(Id) }), minimal: true, extra: ["precondition_failed", "precondition_required"] }),
   r("POST", "/v1/wolves/:name/settings/restart", { response: RestartResponseSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/prompts", { response: ListPromptsResponseSchema, extra: machineErrs }),
-  r("PUT", "/v1/wolves/:name/prompts/:id", { body: PutPromptBodySchema, response: PromptViewSchema, extra: [...machineErrs, "precondition_failed"] }),
+  r("PUT", "/v1/wolves/:name/prompts/:id", { body: PutPromptBodySchema, response: PromptViewSchema, extra: [...machineErrs, "precondition_failed"], note: "A text whose `{{placeholders}}` do not match the prompt's contract is 400 `invalid_request` with `details: {kind: \"placeholder\", missing, unknown}`." }),
+  r("DELETE", "/v1/wolves/:name/prompts/:id", { response: PromptViewSchema, extra: [...machineErrs, "precondition_failed"], note: "Resets the prompt to its built-in text and answers the view. Header `If-Match` is the prompt's etag, as PUT." }),
 
   // Workspaces
   r("GET", "/v1/workspaces", { query: ListQ, response: Items(WorkspaceSummarySchema), note: "F6-4: the registry workspaces with their shape revision." }),
@@ -250,6 +252,9 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/wolves/:name/memory/status", { response: MemoryStatusSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/memory/topics", { query: ListQ, response: MemoryTopicsSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/memory/observations", { query: ListQ, response: MemoryObservationsSchema, extra: machineErrs }),
+  r("GET", "/v1/wolves/:name/memory/settings", { response: MemorySettingsViewSchema, extra: machineErrs, note: "Answers an `ETag` header: send it as `If-Match` on PATCH." }),
+  r("PATCH", "/v1/wolves/:name/memory/settings", { body: MemorySettingsPatchSchema, response: MemorySettingsUpdateSchema, extra: [...machineErrs, "precondition_failed"], note: "Values only; `send`, `dailyPass` and `budget` are rejected as unknown fields (budget is written through the pack). Applies on wolf restart (answer: appliesOn). Header `If-Match` is required (the `ETag` of GET .../memory/settings, the wolf.yaml hash): missing is 400 `invalid_request`, stale is 409 `conflict` on wolfd today (412 `precondition_failed` after F18), as PATCH /v1/wolves/:name." }),
+  r("GET", "/v1/wolves/:name/memory/plan", { query: ListQ, response: MemoryPlanSchema, extra: machineErrs, note: "Read-only preview of the next consolidation; no model call. `limit` and `cursor` page consolidate.topics." }),
   r("POST", "/v1/wolves/:name/memory/consolidate", { response: ConsolidateResponseSchema, extra: [...machineErrs, "busy"] }),
   r("POST", "/v1/wolves/:name/memory/promote", { body: PromoteBodySchema, response: PromoteResponseSchema, extra: [...machineErrs, "busy"] }),
 

@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { memoryPromptDefs } from "../memory/prompt-templates.js";
 import { readOnlyCatalog } from "./prompt-catalog.js";
 
 const blocks = [{ id: "header", label: "Header", source: "context.ts", text: "You are w." }];
@@ -72,7 +73,9 @@ describe("read-only prompt catalog", () => {
       }
     }
     const hub = new Set([...readFileSync(join(root, "hubd", "src", "settings.ts"), "utf8").matchAll(/\b([A-Z][A-Z_]*_SYSTEM)\b/g)].map((m) => m[1]!));
-    const registered = new Set(catalog().flatMap((e) => e.constants ?? []));
+    // The editable memory.* prompts name their constant last in `file` ("<path> CONSOLIDATE_SYSTEM"); they have no read-only twin here.
+    const editable = memoryPromptDefs().map((d) => d.file.split(" ").pop()!);
+    const registered = new Set([...catalog().flatMap((e) => e.constants ?? []), ...editable]);
     const missing = [...found].filter((c) => !registered.has(c) && !hub.has(c));
     expect(missing).toEqual([]);
     expect(found.size).toBeGreaterThan(5);

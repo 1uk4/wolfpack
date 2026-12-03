@@ -157,6 +157,26 @@ describe("pack.yaml schema", () => {
   });
 });
 
+describe("pack.yaml usage keys", () => {
+  const prices = { version: "mine", models: { "anthropic/claude-sonnet-4-5": { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 1.25 } } };
+  const withUsage = (extra: Record<string, unknown>, machine: Record<string, unknown> = {}) => ({ ...DOC, ...extra, machines: { ...DOC.machines, "hub-host": { ...DOC.machines["hub-host"], ...machine } } });
+
+  it("accepts pack-level usage.prices and machine usage.hubSummaries (absent means on)", () => {
+    const p = PackFileSchema.parse(withUsage({ usage: { prices } }, { usage: { hubSummaries: false } }));
+    expect(p.usage?.prices).toEqual(prices);
+    expect(p.machines["hub-host"]!.usage).toEqual({ hubSummaries: false });
+    expect(PackFileSchema.parse(withUsage({}, { usage: {} })).machines["hub-host"]!.usage).toEqual({ hubSummaries: true });
+  });
+
+  it("rejects a negative rate, a missing rate, an unknown usage key and a non-boolean switch", () => {
+    const bad = (m: Record<string, unknown>) => ({ version: "v", models: { m } });
+    expect(PackFileSchema.safeParse(withUsage({ usage: { prices: bad({ input: -1, output: 1, cacheRead: 0, cacheWrite: 0 }) } })).success).toBe(false);
+    expect(PackFileSchema.safeParse(withUsage({ usage: { prices: bad({ input: 1, output: 1, cacheRead: 0 }) } })).success).toBe(false);
+    expect(PackFileSchema.safeParse(withUsage({ usage: { prices, extra: 1 } })).success).toBe(false);
+    expect(PackFileSchema.safeParse(withUsage({}, { usage: { hubSummaries: "no" } })).success).toBe(false);
+  });
+});
+
 describe("local.yaml schema", () => {
   it("accepts cwd, ports and key references; rejects a non-numeric port", () => {
     const ok = { version: 1, machine: "mac", cwd: { alpha: "/work/a" }, ports: { alpha: 7421 }, keyRefs: { anthropic: "keychain:anthropic" } };

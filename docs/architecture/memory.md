@@ -1,0 +1,81 @@
+# Memory
+
+Status: as built by F9a (`work-wolfpack-2sstoGX`; this page `work-wolfpack-6mEJoy0`). Sections of doc 08 that belong to later features are listed at the end.
+
+This page describes the memory system as built: the memory settings and their live size and cost, the consolidation plan preview, index-line consolidation, the editable prompt templates and the SDK methods that reach them. The design lives in the restructure docs, which are frozen:
+
+- [08. Memory](../design/restructure/08-memory.md): the source for everything below.
+- [09. Knowledge](../design/restructure/09-knowledge.md): the boundary with the KB.
+- [10. Usage](../design/restructure/10-usage.md): `estimate()` for plan costs.
+
+Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`. See also [Knowledge](knowledge.md).
+
+## Settings
+
+[ADR 0020](decisions/0020-memory-settings-surface.md). `GET` and `PATCH /v1/wolves/:name/memory/settings` (SDK `client.memory.settings` and `client.memory.updateSettings`). One reader, `resolveMemorySettings` (engine `wolfconfig/memory-settings.ts`), gives value, default and source for each key; the memory extension, wolfd fallbacks and the route all read through it. PATCH goes through the one wolf.yaml writer, the schema is strict, and the change applies on wolf restart (`appliesOn: "restart"`). An existing wolf.yaml behaves exactly as before.
+
+| Setting | wolf.yaml key | Default |
+|---|---|---|
+| observe | `memory.observe` (new) | on |
+| consolidate.trigger | `memory.consolidation.trigger` | `hybrid` |
+| consolidate.threshold | `memory.consolidation.threshold` | 20000 tokens |
+| consolidate.interval | `memory.consolidation.interval` | 4h |
+| consolidate.poolTarget, maxTopics | `memory.consolidation.poolTarget`, `.maxTopics` | 10000, 40 |
+| consolidate.send | fixed, not patchable | changed topics in full plus index lines |
+| record.mode | `memory.record.mode` (new; wins over `memory.workLog`) | `append` |
+| promote.auto | `memory.promote.auto` (new) | off |
+| promote.dailyPass | fixed, read-only | on |
+| extract.onThreadEnd | `memory.extract.onThreadEnd` (new, stored only) | off |
+| budget | pack.yaml `wolves.<name>.budget` (F5) | none; a direct wolfd call answers `null` (`readPackBudget()`), and the SDK overlays the pack's value on the view |
+
+Each setting carries `live: {tokens, costUsd, costState}`. The consolidate rows take theirs from the plan.
+
+### The daily promote pass
+
+The promote pass runs once per UTC day, only after an auto-consolidate (threshold or timer). It is pinned by `extensions/wolfpack-memory/daily-pass.integration.test.ts` (`work-wolfpack-5E9GeUV`). `promote.auto` does not control it. Finding: the manual HTTP `POST .../memory/consolidate` does not run the daily pass; only the auto triggers do.
+
+## Index-line consolidation
+
+[ADR 0021](decisions/0021-index-line-consolidation.md). A consolidation sends the topics changed since the last successful run in full, plus one line `- <id> — <title>: <summary>` for each untouched topic. The marker is `<den>/memory/consolidate-state.json` (`{at, hashes}`), written atomically after a successful run. With no marker every topic goes in full, which is the old prompt byte for byte. If the model writes to a topic it only saw as an index line, the call repeats once with that topic in full. A write still blind after that is never applied over the unseen body: the first time the whole batch stays in the pool and the next run sends the aimed topics in full (the plan does the same); the second time the other writes land, the batch is archived and each blind write is saved as a new `<target>-unmerged` topic that says which topic it was meant for, so no fact is lost. One renderer (`renderExistingSection` in `@wolfpack/memory`) and one pure builder (`buildConsolidationPrompt`) serve both the call and the plan.
+
+## Plan preview
+
+[ADR 0022](decisions/0022-memory-plan-route.md). `GET /v1/wolves/:name/memory/plan` (SDK `client.memory.plan`) returns the next run's input tokens split into template, observations, full topics and index lines, a paged topic list, the estimated cost and the trigger state (`running`, `due`, `idle`, `disabled`). It calls no model, writes nothing and counts the same tokens as the real call. `trigger.nextTimerAt` is the extension's next interval tick (null when the extension runs no timer, for example under a host-owned timer or a threshold-only trigger); an elapsed timer with a non-empty pool reads as `due`. The cost is input tokens only (`costOf`, priced through F10's `estimate()`), a lower bound, and it is the first call's: the merge-safety rerun can repeat the call with more full topics (`attemptsMax: 2`). The plan uses the config the daemon is running (a PATCH applies on restart), while the settings view shows the file's values. A machine that is down answers `machine_offline`. `extract` is `null`, reserved for F13. `memory/topics` and `memory/observations` page with `limit` and `cursor`.
+
+## Prompt templates
+
+[ADR 0023](decisions/0023-memory-prompt-templates.md). The consolidation prompts are editable per wolf as `memory.consolidate-system`, `memory.consolidate-user` and `memory.consolidate-legacy-user`. The shipped defaults stay in code; an override is a file under `<wolf-home>/agent/prompts/`; reset deletes the override after a backup. A write must keep exactly the default's `{{placeholders}}`; a missing or unknown one is refused as `invalid_request` with `details: {kind: "placeholder", missing, unknown}`. An edit applies at the next consolidation and shows in the plan's size. The read-only `pipeline.consolidate*` catalog twins are gone; the console shows the `memory.*` ids. `pipeline.pack-digest` stays read-only.
+
+## SDK and callers
+
+| Need | SDK method |
+|---|---|
+| Settings | `client.memory.settings`, `client.memory.updateSettings` |
+| Plan | `client.memory.plan` |
+| Status, topics, observations | `client.memory.status`, `.topics`, `.observations` |
+| Consolidate, promote | `client.memory.consolidate`, `client.memory.promote` |
+| Prompt templates | the existing prompt ops (`PUT /v1/wolves/:name/prompts`) |
+
+The console's memory handlers (`apps/console/src/server/kb/memory-api.ts`) already go through the client, and nothing in the console, CLI or harness reads settings or the plan over raw HTTP, so F9a-7 moved no caller. Direct HTTP callers that stay: the crawl client (`packages/memory/src/crawl/hub.ts`, F9b), filing, den and graduation (F9c, F9d), and the `/work` reads in `memory-read.ts` and `work-record.ts` (F7, F5).
+
+## Waiting on other features
+
+- F13: the extract pass (`extract` in the plan, `extract.onThreadEnd` acting).
+
+## Sections of doc 08 and their state
+
+| Doc 08 section | State |
+|---|---|
+| 1. Today (observe, consolidate, work record, promote, distill, graduation) | Exists; daily pass pinned (above). |
+| 2. The library and `KbPort` | Not built; F9b. |
+| 3. Data model and filing | Not built; F9c. |
+| 4. Machine and hub | Settings and plan answer `machine_offline`; the rest is later. |
+| 5. Settings, plan preview, index lines | Built (above). |
+| 6. Prompts as editable templates | Built; reset is `DELETE /v1/wolves/:name/prompts/:id` (SDK `wolves.resetPrompt`). Thread end: F13. |
+| 7. Memory and KB contract | Not built; F9b. |
+| 8. The work-topic rule | Exists; the `work:` refusal is unchanged. |
+| 9. Curator merge findings | Not built; F9b and later. |
+| 10. The topic index | Built as index lines (above). |
+| 11. Record tidy at graduation | Not built; F9d. |
+| 12. Graduation flow and offline behaviour | Not built; F9c and F9d. |
+| 13. Decisions | Design only. |

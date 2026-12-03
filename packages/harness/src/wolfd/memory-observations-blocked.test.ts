@@ -21,6 +21,18 @@ afterEach(() => {
   rmSync(den, { recursive: true, force: true });
 });
 
+describe("observations route: paging", () => {
+  it("walks the pool newest first with limit and cursor; without them everything comes back with no next", async () => {
+    const all = await readMemoryObservations(den, undefined, {});
+    expect(all.observations.map((o) => o.content)).toEqual(["tagged", "den one"]);
+    expect(all.next).toBeUndefined();
+    const p1 = await readMemoryObservations(den, 1, {}, Date.now(), null);
+    expect([p1.observations.map((o) => o.content), p1.next, p1.total]).toEqual([["tagged"], "1", 2]);
+    const p2 = await readMemoryObservations(den, 1, {}, Date.now(), p1.next);
+    expect([p2.observations.map((o) => o.content), p2.next]).toEqual([["den one"], undefined]);
+  });
+});
+
 describe("observations route: blocked on the Work API", () => {
   it("flags the pool, not the individual observations, when no Work API is configured", async () => {
     const r = await readMemoryObservations(den, undefined, {});

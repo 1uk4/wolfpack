@@ -16,6 +16,6 @@ Usage rows need `machine`, `workspace` and `item`. Engine step rows are written 
 
 ## Consequences
 
-- The hostname fallback (an unpaired or standalone wolfd) is the OS hostname, for example `lukas-macbook-pro`. The pack key for the same machine (for example `Mac`) is different, so those rows do not join `/v1/machines` or presence until the key is the same string. F12's `local.yaml` `machine` is the later source and replaces the env/hostname chain.
+- The hostname fallback (an unpaired or standalone wolfd) is the OS hostname, for example `alpha-laptop`. The pack key for the same machine (for example `Mac`) is different, so those rows do not join `/v1/machines` or presence until the key is the same string. F12's `local.yaml` `machine` is the later source and replaces the env/hostname chain.
 - A turn that ends but whose rows are ingested after a binding change still gets the boundary's item. A row older than every kept snapshot gets the earliest one kept. A row more than 60 s newer than the latest snapshot is left unstamped.
 - Rows from before this change stay unstamped.

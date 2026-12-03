@@ -12,7 +12,7 @@ import type {
   PairResponseSchema, PatchWorkOpSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
   RestartResponseSchema, RetireWolfResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
-  ConsolidateResponseSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema,
+  ConsolidateResponseSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
   MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
@@ -65,6 +65,8 @@ export const ops = {
     listPrompts: op<{ path: { name: string } }, I<typeof ListPromptsResponseSchema>>("GET", "/v1/wolves/:name/prompts"),
     /** The wolf route wants the prompt's current etag as If-Match (409 conflict when it moved): pass it as `ifMatch`. */
     putPrompts: op<{ path: { name: string; id: string }; body: I<typeof PutPromptBodySchema> }, I<typeof PromptViewSchema>>("PUT", "/v1/wolves/:name/prompts/:id"),
+    /** Resets the prompt to its built-in text; the answer is the view. Pass the prompt's etag as `ifMatch`. */
+    resetPrompt: op<{ path: { name: string; id: string } }, I<typeof PromptViewSchema>>("DELETE", "/v1/wolves/:name/prompts/:id"),
   },
   workspaces: {
     list: op<{ query?: PQ } | void, Page<I<typeof WorkspaceSummarySchema>>>("GET", "/v1/workspaces"),
@@ -148,6 +150,9 @@ export const ops = {
     status: op<{ path: { name: string } }, I<typeof MemoryStatusSchema>>("GET", "/v1/wolves/:name/memory/status"),
     topics: op<{ path: { name: string }; query?: PQ }, I<typeof MemoryTopicsSchema>>("GET", "/v1/wolves/:name/memory/topics"),
     observations: op<{ path: { name: string }; query?: PQ }, I<typeof MemoryObservationsSchema>>("GET", "/v1/wolves/:name/memory/observations"),
+    settings: op<{ path: { name: string } }, I<typeof MemorySettingsViewSchema>>("GET", "/v1/wolves/:name/memory/settings"),
+    updateSettings: op<{ path: { name: string }; body: I<typeof MemorySettingsPatchSchema> }, I<typeof MemorySettingsUpdateSchema>>("PATCH", "/v1/wolves/:name/memory/settings"),
+    plan: op<{ path: { name: string }; query?: PQ }, I<typeof MemoryPlanSchema>>("GET", "/v1/wolves/:name/memory/plan"),
     consolidate: op<{ path: { name: string } }, I<typeof ConsolidateResponseSchema>>("POST", "/v1/wolves/:name/memory/consolidate"),
     promote: op<{ path: { name: string }; body: I<typeof PromoteBodySchema> }, I<typeof PromoteResponseSchema>>("POST", "/v1/wolves/:name/memory/promote"),
   },

@@ -5,7 +5,7 @@ import { parseFrontmatter, readerModeOf, splitVars } from "../../../src/core/set
 describe("prompt reader", () => {
 	it("picks a reader mode by prompt type", () => {
 		assert.equal(readerModeOf({ id: "agent.worker", text: "---\nname: worker\n---\nbody" }), "profile");
-		assert.equal(readerModeOf({ id: "pipeline.consolidate-user", kind: "pipeline", text: "x {{obsLines}} y" }), "template");
+		assert.equal(readerModeOf({ id: "memory.consolidate-user", kind: "pipeline", text: "x {{obsLines}} y" }), "template");
 		assert.equal(readerModeOf({ id: "orchestrator-rules", kind: "editable", text: "# Rules\nmentions {{name}} in prose" }), "markdown", "an editable markdown prompt that mentions a placeholder is still markdown");
 		assert.equal(readerModeOf({ id: "system.orchestrator", kind: "system-block", text: "# Rules" }), "composed");
 		assert.equal(readerModeOf({ id: "orchestrator-rules", kind: "editable", text: "# Rules" }), "markdown");

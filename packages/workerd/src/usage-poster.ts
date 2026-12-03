@@ -13,12 +13,10 @@ import { dirname, join } from "node:path";
 import type { V1Api } from "@wolfpack/client";
 import { readLedger, summarizeMachineDays } from "@wolfpack/usage";
 
-/**
- * The per-machine switch `usage.hubSummaries` (default on). F5's pack.yaml schema is not merged yet, so for now the only way off is
- * the env WOLFPACK_USAGE_HUB_SUMMARIES=0. After F5 this reads pack.yaml `machines.<id>.usage.hubSummaries` through the same seam.
- */
-export function hubSummariesEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return !/^(0|false|no|off)$/i.test((env.WOLFPACK_USAGE_HUB_SUMMARIES ?? "").trim());
+/** The per-machine switch: pack.yaml `machines.<id>.usage.hubSummaries`; anything but an explicit false is on (ADR 0019). */
+export function hubSummariesEnabled(pack: unknown, machine: string): boolean {
+  const m = (pack as { machines?: Record<string, { usage?: { hubSummaries?: unknown } }> } | null | undefined)?.machines?.[machine];
+  return m?.usage?.hubSummaries !== false;
 }
 
 /**
@@ -45,8 +43,8 @@ export interface UsagePosterOptions {
   /** Where posted days are remembered, e.g. <workerd data dir>/usage-posted.json. */
   stateFile: string;
   log: (line: string) => void;
-  /** Default hubSummariesEnabled(); read on every tick, so the switch takes effect without a restart. */
-  enabled?: () => boolean;
+  /** The pack (GET /v1/pack `pack`), read on every tick so the switch takes effect without a restart. Default: none read, switch on. A failure keeps the switch on and is logged once. */
+  readPack?: () => Promise<unknown>;
   /** Gap between ticks, ms (default one hour). */
   intervalMs?: number;
   now?: () => Date;
@@ -87,7 +85,17 @@ function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> 
 const digest = (rows: unknown): string => createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 16);
 
 export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
-  const enabled = o.enabled ?? (() => hubSummariesEnabled());
+  let packWarned = false;
+  async function enabled(): Promise<boolean> {
+    if (!o.readPack) return true;
+    try {
+      return hubSummariesEnabled(await o.readPack(), o.machine);
+    } catch (e) {
+      if (!packWarned) o.log(`[workerd] usage: cannot read the pack, hub summaries stay on: ${e instanceof Error ? e.message : String(e)}`);
+      packWarned = true;
+      return true;
+    }
+  }
   const now = o.now ?? (() => new Date());
   const timeoutMs = o.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -95,7 +103,7 @@ export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
 
   async function pass(): Promise<string[]> {
     const posted: string[] = [];
-    if (!enabled()) return posted;
+    if (!(await enabled())) return posted;
     try {
       const today = now().toISOString().slice(0, 10);
       const days = summarizeMachineDays(readLedger(o.ledgerDir), o.machine);

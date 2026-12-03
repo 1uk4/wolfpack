@@ -13,6 +13,7 @@
  * - Path params are derived from the path (`:id` -> string).
  */
 import { z } from "zod";
+import { ContributionBodySchema } from "../contribution.js";
 import { KbCommitListQuerySchema, KbCommitListResponseSchema } from "../kb-commits.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "../kb-search.js";
 import { V1_ERROR_STATUS, type V1ErrorCode } from "./errors.js";
@@ -254,8 +255,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/kb/admin/rebuild", { body: RebuildPreviewRequestSchema, response: RebuildPreviewResponseSchema, extra: ["conflict", "gate_required"] }),
 
   // Memory
-  r("POST", "/v1/contributions", { body: obj({ workspace: Id, kind: Id, text: Id }), response: obj({ id: Id }), minimal: true, extra: [...idem, "conflict"], note: "F9 owns the typed contribution schema." }),
-  r("GET", "/v1/contributions", { query: PageQuerySchema.extend({ workspace: z.string().optional() }), response: Items(obj({ id: Id, workspace: Id })), minimal: true }),
+  r("POST", "/v1/contributions", { body: ContributionBodySchema, response: obj({ id: Id }), minimal: true, extra: [...idem, "conflict"], note: "The typed contribution (contribution.ts, decision 0081)." }),
+  r("GET", "/v1/contributions", { query: PageQuerySchema.extend({ workspace: z.string().optional() }), response: Items(obj({ id: Id, workspace: Id.optional() })), minimal: true }),
   r("GET", "/v1/wolves/:name/memory/status", { response: MemoryStatusSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/memory/topics", { query: ListQ, response: MemoryTopicsSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/memory/observations", { query: ListQ, response: MemoryObservationsSchema, extra: machineErrs }),

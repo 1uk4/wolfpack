@@ -6,12 +6,13 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
-import type { WorkItem } from "@wolfpack/kb/client";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { WorkItem } from "@wolfpack/kb-core";
+import type { KbRoots } from "@wolfpack/kb-core";
 import { confirmGraduation, previewGraduation, type DirectGraduationClient } from "./graduate.js";
 import { consolidateWorkRecords, findRecordLine, replaceRecordSection, type WorkRecordStore } from "../work-record.js";
 import { appendArchive, findArchived } from "../work-pending.js";
 import { observationIds } from "../observation-id.js";
+import { kbFor } from "../testing/kb.js";
 
 const w = (id: string, kind: string, partOf: string | null, extra: Record<string, unknown> = {}) =>
   ({ id, kind, title: id, partOf, domain: "wp", stage: "shipped", successCriteria: null, created: "2026-10-14", log: [], dependsOn: [], graduated: null, container: false, ...extra }) as unknown as WorkItem;
@@ -73,8 +74,8 @@ describe("graduated entries point back to the Record lines and the archived obse
   it("entry → feature + tasks + Record lines → observation ids and timestamps → archived observation", async () => {
     const ids = await writeRecord();
     const { engine } = engineOf();
-    const p = await previewGraduation({ client: client([feat, t1, t2]), engine, id: feat.id as string, today: "2026-10-22" });
-    await confirmGraduation({ client: client([feat, t1, t2]), roots, wolf: "owner", preview: p, ship: async () => {} });
+    const p = await previewGraduation({ kb: kbFor(), client: client([feat, t1, t2]), engine, id: feat.id as string, today: "2026-10-22" });
+    await confirmGraduation({ kb: kbFor(roots), client: client([feat, t1, t2]), roots, wolf: "owner", preview: p, ship: async () => {} });
 
     const md = sent()[0];
     expect(field(md, "source_feature")).toBe(feat.id);
@@ -99,11 +100,11 @@ describe("graduated entries point back to the Record lines and the archived obse
     const ids = await writeRecord();
     const before = bodies[feat.id as string];
     const { engine, call } = engineOf(["r2"]);
-    const p = await previewGraduation({ client: client([feat, t1, t2]), engine, id: feat.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client: client([feat, t1, t2]), engine, id: feat.id as string, today: "2026-10-22" });
     expect((call.mock.calls[0] as any)[2].prompt).toContain("- [r1] Chose X");
     expect((call.mock.calls[0] as any)[2].prompt).toContain("- [r2] Y is slow");
     expect((call.mock.calls[0] as any)[2].prompt).not.toContain("<!--");
-    await confirmGraduation({ client: client([feat, t1, t2]), roots, wolf: "owner", preview: p, ship: async () => {} });
+    await confirmGraduation({ kb: kbFor(roots), client: client([feat, t1, t2]), roots, wolf: "owner", preview: p, ship: async () => {} });
     const md = sent()[0];
     const refs = field(md, "source_record_lines")!.split(", ");
     expect(refs).toHaveLength(1);
@@ -119,9 +120,9 @@ describe("graduated entries point back to the Record lines and the archived obse
   it("a confirm that re-distills after a late fold carries the same source metadata, with the new line", async () => {
     await writeRecord();
     const { engine } = engineOf();
-    const p = await previewGraduation({ client: client([feat, t1, t2]), engine, id: feat.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client: client([feat, t1, t2]), engine, id: feat.id as string, today: "2026-10-22" });
     const drain = vi.fn(async () => { bodies[feat.id as string] += "\n- Late finding <!-- src: late1@2026-10-21T09:00:00Z -->\n"; return { folded: 1 }; });
-    await confirmGraduation({ client: client([feat, t1, t2]), roots, wolf: "owner", preview: p, ship: async () => {}, drain, engine: engineOf().engine, today: "2026-10-22" });
+    await confirmGraduation({ kb: kbFor(roots), client: client([feat, t1, t2]), roots, wolf: "owner", preview: p, ship: async () => {}, drain, engine: engineOf().engine, today: "2026-10-22" });
     const md = sent()[0];
     expect(field(md, "source_feature")).toBe(feat.id);
     const refs = field(md, "source_record_lines")!.split(", ");

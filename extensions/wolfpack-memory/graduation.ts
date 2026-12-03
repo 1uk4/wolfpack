@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { Engine } from "@wolfpack/engine";
 import type { WorkItem } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
+import { kbPortFor } from "@wolfpack/harness/memory";
 import { WorkQueuedError } from "./work-client.js";
 import {
   prepareGraduation,
@@ -94,7 +95,7 @@ export function createGraduation(deps: GraduationDeps) {
     try {
       const scope = await assertReady(id, callerConversation);
       const roots = needRoots();
-      const p = await previewGraduation({ client, engine: deps.engine(), id, roots, drain: deps.drain, finalPass: deps.finalPass, scope });
+      const p = await previewGraduation({ client, engine: deps.engine(), kb: kbPortFor(roots), id, roots, drain: deps.drain, finalPass: deps.finalPass, scope });
       await mkdir(previewDir(), { recursive: true });
       await writeFile(previewFile(p.token), JSON.stringify(p));
       return p;
@@ -127,7 +128,7 @@ export function createGraduation(deps: GraduationDeps) {
       const roots = needRoots();
       const p = await loadPreview(id, token);
       // The thread can become busy while the drain and distill run: check again right before the ship and again before filing.
-      const prepared = await prepareGraduation({ client, roots, preview: p, ship: deps.ship, drain: deps.drain, finalPass: deps.finalPass, engine: deps.engine(), beforeCommit: () => assertIdle(id, callerConversation) });
+      const prepared = await prepareGraduation({ client, kb: kbPortFor(roots), roots, preview: p, ship: deps.ship, drain: deps.drain, finalPass: deps.finalPass, engine: deps.engine(), beforeCommit: () => assertIdle(id, callerConversation) });
       assertIdle(id, callerConversation);
       const { requestId, existing } = await deps.fileRequest(id, { kind: "graduate", preview: { contributions: prepared.preview.contributions, ...(prepared.preview.summary ? { summary: prepared.preview.summary } : {}) } });
       await unlink(previewFile(token)).catch(() => { /* used once */ });

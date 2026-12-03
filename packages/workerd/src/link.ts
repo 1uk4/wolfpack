@@ -9,7 +9,7 @@
 import WebSocket from "ws";
 import { machineName } from "@wolfpack/protocol/health-lag";
 import { LINK_PATH, LINK_PROTOCOL_VERSION, encodeLinkFrame, parseLinkFrame, type LinkFrame, type LinkReceipt, type LinkWelcome, type LinkWolf } from "@wolfpack/protocol";
-import type { CommandKind, LinkCmd, LinkCmdResult } from "@wolfpack/protocol";
+import type { CommandKind, ContributionQueuedBody, LinkCmd, LinkCmdResult } from "@wolfpack/protocol";
 import type { Outbox } from "./outbox.js";
 
 export type LinkState = "idle" | "connecting" | "online" | "backoff" | "incompatible" | "unauthorized" | "replaced" | "stopped";
@@ -218,7 +218,7 @@ export class HubLink {
   }
 
   /** Queue a contribution durably (idempotency id generated unless given) and send it now if the link is up. Throws OutboxError when too large/full. */
-  contribute(wolf: string, contribution: Record<string, unknown>, id?: string): string {
+  contribute(wolf: string, contribution: ContributionQueuedBody, id?: string): string {
     if (!this.o.outbox) throw new Error("no outbox configured");
     const item = this.o.outbox.enqueueContribution(wolf, contribution, id);
     this.flushOutbox();

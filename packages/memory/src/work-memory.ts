@@ -10,7 +10,7 @@
  */
 import { z } from "zod";
 import type { Engine } from "@wolfpack/engine";
-import { isComplete, type WorkItem, type WorkId, type WorkEvent, type WolfId, roleOfWorkKind, phaseOfWorkStage } from "@wolfpack/kb/client";
+import { isComplete, type WorkItem, type WorkId, type WorkEvent, type WolfId, roleOfWorkKind, phaseOfWorkStage } from "@wolfpack/kb-core";
 import {
   ACTIVE_WORK_CONTEXT_HEADER,
   SUCCESS_CRITERIA_LINE,

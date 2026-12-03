@@ -10,7 +10,7 @@
  * When the model fails, returns nothing usable, or the answer is not shorter, only a marker line is appended so
  * the pass is not retried. Never throws.
  */
-import { roleOfWorkKind } from "@wolfpack/kb/client";
+import { roleOfWorkKind } from "@wolfpack/kb-core";
 import { z } from "zod";
 import { WORK_TIDY_SYSTEM, buildWorkTidyPrompt, parseWorkTidyOutput, type Engine } from "@wolfpack/engine";
 import { extractRecord, RECORD_HEADING, APPEND_CAP_FEATURE, WorkApiError, type WorkRecordStore } from "../work-record.js";

@@ -8,7 +8,7 @@
 import { statSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createEngine, engineSteps, loadModelTable, type Engine } from "@wolfpack/engine";
-import type { ContextDigest } from "@wolfpack/kb/shared";
+import type { ContextDigest } from "@wolfpack/kb-core";
 import { discoverSources } from "./discover.js";
 import { resolveDates, isGitRepo } from "./dates.js";
 import { readPlan, writePlan, gatePlan } from "./plan.js";

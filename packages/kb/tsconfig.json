@@ -9,6 +9,7 @@
   "references": [
     { "path": "../client" },
     { "path": "../engine" },
+    { "path": "../kb-core" },
     { "path": "../protocol" },
     { "path": "../work" }
   ]

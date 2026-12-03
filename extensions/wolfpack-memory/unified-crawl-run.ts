@@ -54,8 +54,8 @@ export function createDefaultRunner(context: ExtensionContext, env: NodeJS.Proce
       const engine = createEngine({ provider, ...(apiKey ? { apiKey } : {}), defaultModel: table.tiers.smart.model, steps });
       return runCrawl(planFile, { ...opts, engine: { engine, fastModel: steps.classify.model, smartModel: steps.consolidate.model } });
     },
-    // A real release goes to the hub when WOLFPACK_HUB_URL is set; otherwise (and for the dry-run review) the KB_OPS inbox as before.
-    emit: defaultEmit(env),
+    // Every release is filed through the KbPort into the KB_OPS inbox lane; the machine outbox delivers it (the dry-run review renders into the sink).
+    emit: defaultEmit(),
   };
   return { ...base, ...override };
 }

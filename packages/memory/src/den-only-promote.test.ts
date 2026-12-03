@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Engine } from "@wolfpack/engine";
-import { type KbRoots } from "@wolfpack/kb/shared";
+import { type KbRoots } from "@wolfpack/kb-core";
 import { consolidateSession } from "./consolidate.js";
+import { kbFor } from "./testing/kb.js";
 import { writeDenTopic } from "./den.js";
 import { denTopicStates, kbOutcome } from "./den-reconcile.js";
 import { readDistillRecord } from "./distill.js";
@@ -33,7 +34,7 @@ const clean = { slug: "main", title: "Owner merges pull requests", summary: "Onl
 const engine = { call: async (_s: string, schema: { parse: (v: unknown) => unknown }) => schema.parse({ contributions: [clean] }) } as unknown as Engine;
 const inbox = () => (existsSync(join(roots.opsRoot, "inbox", WOLF)) ? readdirSync(join(roots.opsRoot, "inbox", WOLF)) : []);
 const promote = (onlyIds: string[]) =>
-  consolidateSession({ engine, den: { denRoot: den, wolfName: WOLF }, memoryRoot, sessionId: "durable", kbRoots: roots, defaultDomain: "wolfpack", onlyIds });
+  consolidateSession({ engine, den: { denRoot: den, wolfName: WOLF }, memoryRoot, sessionId: "durable", kbRoots: roots, kb: kbFor(roots), defaultDomain: "wolfpack", onlyIds });
 
 describe("promote of a den-only topic (no session copy)", () => {
   it("emits the chosen topic to the KB inbox, and it is recorded once a receipt appears", async () => {

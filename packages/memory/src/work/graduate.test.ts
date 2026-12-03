@@ -7,8 +7,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, readFileSync, rmSyn
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
-import type { WorkItem } from "@wolfpack/kb/client";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { WorkItem } from "@wolfpack/kb-core";
+import type { KbRoots } from "@wolfpack/kb-core";
 import {
   archiveSet,
   buildGraduationInput,
@@ -23,6 +23,7 @@ import {
 } from "./graduate.js";
 import { finalFeaturePass } from "./final-pass.js";
 import { InMemoryWorkRecordStore } from "../work-record.js";
+import { kbFor } from "../testing/kb.js";
 
 let n = 0;
 const w = (kind: string, title: string, partOf: string | null, extra: Record<string, unknown> = {}) =>
@@ -145,7 +146,7 @@ describe("graduation: preview then confirm", () => {
       return [init, f, t1, t2, other].filter((i) => i.partOf === q.partOf);
     };
     const { engine } = engineOf(answer(f.id));
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     expect(p.archive.map((a) => a.id)).toEqual([f.id, t1.id, t2.id]);
     expect(asked).toEqual([{ partOf: f.id }, { partOf: init.id }]);
   });
@@ -153,7 +154,7 @@ describe("graduation: preview then confirm", () => {
   it("preview distills locally and sends nothing; cancel (never confirming) changes nothing", async () => {
     const { client, calls } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
     const { engine, call } = engineOf(answer(f.id));
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     expect(call).toHaveBeenCalledTimes(1);
     expect((call.mock.calls[0] as any)[2].system).toContain("GRADUATION INPUT"); // the framing, same distill step
     expect(p.contributions.map((c) => c.id)).toEqual([f.id, init.id]); // item first, then the initiative's stable topic
@@ -180,7 +181,7 @@ describe("graduation: preview then confirm", () => {
   it("the distill's own owner-facing summary wins over the entry summary, and the distill is asked for it", async () => {
     const { client } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
     const { engine, call } = engineOf({ ...answer(f.id), summary: "The KB gains how one compose command starts the stack." });
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     expect(p.summary).toBe("The KB gains how one compose command starts the stack.");
     expect((call.mock.calls[0] as any)[2].system).toContain('"summary"');
   });
@@ -188,20 +189,20 @@ describe("graduation: preview then confirm", () => {
   it("a summary over the cap is cut at a word boundary to 160 characters; the fallback is cut the same way", async () => {
     const long = "The KB gains " + "a thorough description of the compose stack ".repeat(8).trim() + ".";
     const { client } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
-    const own = await previewGraduation({ client, engine: engineOf({ ...answer(f.id), summary: long }).engine, id: f.id as string, today: "2026-10-22" });
+    const own = await previewGraduation({ kb: kbFor(), client, engine: engineOf({ ...answer(f.id), summary: long }).engine, id: f.id as string, today: "2026-10-22" });
     expect(own.summary!.length).toBeLessThanOrEqual(160);
     expect(own.summary!.endsWith("…")).toBe(true);
     expect(long.startsWith(own.summary!.slice(0, -1))).toBe(true);
     expect(long[own.summary!.length - 1]).toBe(" "); // the cut falls on a space: no word is split
     const fallback = { contributions: [{ ...answer(f.id).contributions[0], summary: long }, answer(f.id).contributions[1]] };
-    const fb = await previewGraduation({ client, engine: engineOf(fallback).engine, id: f.id as string, today: "2026-10-22" });
+    const fb = await previewGraduation({ kb: kbFor(), client, engine: engineOf(fallback).engine, id: f.id as string, today: "2026-10-22" });
     expect(fb.summary).toBe(own.summary);
   });
 
   it("an item with no contribution of its own takes the first contribution's summary as the fallback", async () => {
     const { client } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
     const onlyInitiative = { contributions: [answer(f.id).contributions[1]] };
-    const p = await previewGraduation({ client, engine: engineOf(onlyInitiative).engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(onlyInitiative).engine, id: f.id as string, today: "2026-10-22" });
     expect(p.contributions.map((c) => c.id)).toEqual([init.id]); // nothing under the item's own id
     expect(p.summary).toBe("Everything runs in containers.");
   });
@@ -214,7 +215,7 @@ describe("graduation: preview then confirm", () => {
       return { folded: 3 };
     });
     const { engine, call } = engineOf(answer(f.id));
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22", drain });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22", drain });
     expect(drain).toHaveBeenCalledWith([f.id, t1.id, t2.id]); // the feature and its tasks
     expect((call.mock.calls[0] as any)[2].prompt).toContain("Folded from a pending observation");
     expect(p.foldedObservations).toBe(3);
@@ -226,12 +227,12 @@ describe("graduation: preview then confirm", () => {
     const { client, calls } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
     const bad = async () => { throw new Error("Work API 502"); };
     const { engine, call } = engineOf(answer(f.id));
-    await expect(previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22", drain: bad })).rejects.toThrow(/nothing archived.*Work API 502/);
+    await expect(previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22", drain: bad })).rejects.toThrow(/nothing archived.*Work API 502/);
     expect(call).not.toHaveBeenCalled();
 
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     const ship = vi.fn(async () => {});
-    await expect(confirmGraduation({ client, roots, wolf: "owner", preview: p, ship, drain: bad })).rejects.toThrow(/nothing archived.*Work API 502/);
+    await expect(confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship, drain: bad })).rejects.toThrow(/nothing archived.*Work API 502/);
     expect(ship).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
     expect(sentTopics()).toEqual([]);
@@ -240,9 +241,9 @@ describe("graduation: preview then confirm", () => {
   it("prepareGraduation (the wolf path before an approval request) ships an open item but never graduates, archives or writes the inbox", async () => {
     const open = f; // still in_build: shipped on confirm
     const { client, calls } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
-    const p = await previewGraduation({ client, engine: engineOf(answer(open.id)).engine, id: open.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(answer(open.id)).engine, id: open.id as string, today: "2026-10-22" });
     const ship = vi.fn(async () => {});
-    const out = await prepareGraduation({ client, roots, preview: p, ship });
+    const out = await prepareGraduation({ kb: kbFor(roots), client, roots, preview: p, ship });
     expect(ship).toHaveBeenCalledWith(open.id);
     expect(out.preview.contributions.length).toBe(p.contributions.length);
     expect(calls.filter((c) => c.startsWith("graduate ") || c.startsWith("stage "))).toEqual([]);
@@ -253,7 +254,7 @@ describe("graduation: preview then confirm", () => {
     const { client, calls } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
     const hang = () => new Promise<{ folded: number }>(() => {});
     const { engine, call } = engineOf(answer(f.id));
-    await expect(previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22", drain: hang, drainTimeoutMs: 20 })).rejects.toThrow(/nothing archived.*timed out.*Try again/);
+    await expect(previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22", drain: hang, drainTimeoutMs: 20 })).rejects.toThrow(/nothing archived.*timed out.*Try again/);
     expect(call).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
   });
@@ -262,11 +263,11 @@ describe("graduation: preview then confirm", () => {
     const bodies: Record<string, string> = { [f.id as string]: PLAN + RECORD };
     const { client } = fakeClient([init, f, t1, t2], bodies);
     const first = engineOf(answer(f.id));
-    const p = await previewGraduation({ client, engine: first.engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine: first.engine, id: f.id as string, today: "2026-10-22" });
     const drain = vi.fn(async () => { bodies[f.id as string] = PLAN + RECORD + "\n- Late finding\n"; return { folded: 2 }; });
     const redo = { contributions: [{ slug: "redo", title: "Redone", summary: "Includes the late finding.", body: `## How\n\nLate finding included.\n\n## History\n\n- 2026-10-22: redone (${f.id})` }] };
     const second = engineOf(redo);
-    const done = await confirmGraduation({ client, roots, wolf: "owner", preview: p, ship: async () => {}, drain, engine: second.engine, today: "2026-10-22" });
+    const done = await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {}, drain, engine: second.engine, today: "2026-10-22" });
     expect((second.call.mock.calls[0] as any)[2].prompt).toContain("Late finding");
     expect(done.lateFolded).toBe(2);
     expect(sentTopics()).toEqual([f.id]); // the new distill, not the approved one (which also had the initiative's entry)
@@ -282,16 +283,16 @@ describe("graduation: preview then confirm", () => {
     const { client } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
     const { engine, call } = engineOf(answer(f.id));
     call.mockImplementation(async (_s: string, schema: { parse: (v: unknown) => unknown }) => { order.push("distill"); return schema.parse(answer(f.id)); });
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22", drain, finalPass });
-    await confirmGraduation({ client, roots, wolf: "owner", preview: p, ship: async () => {}, drain, finalPass, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22", drain, finalPass });
+    await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {}, drain, finalPass, today: "2026-10-22" });
     expect(tidy).toHaveBeenCalledTimes(1);
     expect(order.slice(0, 3)).toEqual(["drain", "tidy", "distill"]);
   });
 
   it("a late fold at confirm without a model stops with nothing archived", async () => {
     const { client, calls } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
-    const p = await previewGraduation({ client, engine: engineOf(answer(f.id)).engine, id: f.id as string, today: "2026-10-22" });
-    await expect(confirmGraduation({ client, roots, wolf: "owner", preview: p, ship: async () => {}, drain: async () => ({ folded: 1 }) })).rejects.toThrow(/nothing archived/);
+    const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(answer(f.id)).engine, id: f.id as string, today: "2026-10-22" });
+    await expect(confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {}, drain: async () => ({ folded: 1 }) })).rejects.toThrow(/nothing archived/);
     expect(calls).toEqual([]);
   });
 
@@ -299,9 +300,9 @@ describe("graduation: preview then confirm", () => {
     const items = [init, f, t1, t2];
     const { client, calls } = fakeClient(items, { [f.id]: PLAN + RECORD });
     const extra = { slug: "Compose Healthchecks", title: "Healthcheck policy", summary: "Every service has one.", body: `## Rule\n\nAlways.\n\n## History\n\n- 2026-10-22: added (${f.id})` };
-    const p = await previewGraduation({ client, engine: engineOf(answer(f.id, [extra])).engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(answer(f.id, [extra])).engine, id: f.id as string, today: "2026-10-22" });
     const ship = vi.fn(async () => {});
-    const done = await confirmGraduation({ client, roots, wolf: "owner", preview: p, ship });
+    const done = await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship });
     expect(sentTopics()).toEqual([f.id, `${f.id}~compose-healthchecks`, init.id].sort());
     expect(done.archived).toEqual([f.id, t1.id, t2.id]);
     expect(calls).toContain(`graduate ${f.id}`);
@@ -323,8 +324,8 @@ describe("graduation: preview then confirm", () => {
     const initd = { ...init, ...dated } as WorkItem;
     const { client } = fakeClient([initd, fd, t1, t2], { [f.id]: PLAN + RECORD });
     const extra = { slug: "compose-healthchecks", title: "Healthcheck policy", summary: "Every service has one.", body: "## Rule\n\nAlways.\n\n## History\n\n- 2026-10-22: added" };
-    const p = await previewGraduation({ client, engine: engineOf(answer(f.id, [extra])).engine, id: f.id as string, today: "2026-11-21" });
-    await confirmGraduation({ client, roots, wolf: "owner", preview: p, ship: async () => {} });
+    const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(answer(f.id, [extra])).engine, id: f.id as string, today: "2026-11-21" });
+    await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {} });
     const files = readdirSync(inbox()).map((x) => readFileSync(join(inbox(), x), "utf8"));
     expect(files.length).toBe(3);
     for (const file of files) {
@@ -336,8 +337,8 @@ describe("graduation: preview then confirm", () => {
   it("source_updated is the ship date, not the later update a note made (the 'Shipped for graduation' note)", async () => {
     const dated = { created: "2026-11-03", shipped: "2026-11-18", updated: "2026-11-21" };
     const { client } = fakeClient([{ ...init, ...dated } as WorkItem, { ...f, ...dated } as WorkItem, t1, t2], { [f.id]: PLAN + RECORD });
-    const p = await previewGraduation({ client, engine: engineOf(answer(f.id)).engine, id: f.id as string, today: "2026-11-21" });
-    await confirmGraduation({ client, roots, wolf: "owner", preview: p, ship: async () => {} });
+    const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(answer(f.id)).engine, id: f.id as string, today: "2026-11-21" });
+    await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {} });
     const files = readdirSync(inbox()).map((x) => readFileSync(join(inbox(), x), "utf8"));
     expect(files.length).toBe(2);
     for (const file of files) expect(file).toMatch(/^source_updated: 2026-11-18$/m);
@@ -347,22 +348,22 @@ describe("graduation: preview then confirm", () => {
     const { client } = fakeClient([init, f, t1, t2], { [f.id]: PLAN });
     const noFlag = answer(f.id);
     delete (noFlag.contributions[1] as any).initiative; // slug "initiative" stays
-    const p1 = await previewGraduation({ client, engine: engineOf(noFlag).engine, id: f.id as string, today: "2026-10-22" });
+    const p1 = await previewGraduation({ kb: kbFor(), client, engine: engineOf(noFlag).engine, id: f.id as string, today: "2026-10-22" });
     expect(p1.contributions.map((c) => [c.id, c.initiative])).toEqual([[f.id, false], [init.id, true]]);
 
     const byTitle = answer(f.id);
     Object.assign(byTitle.contributions[1], { slug: "overview", title: "Dockerize" });
     delete (byTitle.contributions[1] as any).initiative;
-    const p2 = await previewGraduation({ client, engine: engineOf(byTitle).engine, id: f.id as string, today: "2026-10-22" });
+    const p2 = await previewGraduation({ kb: kbFor(), client, engine: engineOf(byTitle).engine, id: f.id as string, today: "2026-10-22" });
     expect(p2.contributions.map((c) => c.id)).toEqual([f.id, init.id]);
 
     const none = { contributions: [answer(f.id).contributions[0]] };
     const { engine, call } = engineOf(none, answer(f.id));
-    const p3 = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p3 = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     expect(call).toHaveBeenCalledTimes(2);
     expect((call.mock.calls[1] as any)[2].prompt).toContain("the INITIATIVE contribution is missing");
     expect(p3.contributions.map((c) => c.id)).toEqual([f.id, init.id]);
-    const stillNone = await previewGraduation({ client, engine: engineOf(none).engine, id: f.id as string, today: "2026-10-22" });
+    const stillNone = await previewGraduation({ kb: kbFor(), client, engine: engineOf(none).engine, id: f.id as string, today: "2026-10-22" });
     expect(stillNone.warnings).toContain("no initiative entry was produced");
   });
 
@@ -372,12 +373,12 @@ describe("graduation: preview then confirm", () => {
     expect(readyToGraduate(stray, [stray])).toBe(true);
     const single = { contributions: [answer(stray.id as string).contributions[0]] };
     const { engine, call } = engineOf(single);
-    const p = await previewGraduation({ client, engine, id: stray.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: stray.id as string, today: "2026-10-22" });
     expect((call.mock.calls[0] as any)[2].prompt).toContain("RECORD:");
     expect((call.mock.calls[0] as any)[2].prompt).not.toContain("INITIATIVE");
     expect(p.contributions.map((c) => c.id)).toEqual([stray.id]);
     expect(p.warnings).toEqual([]);
-    await confirmGraduation({ client, roots, wolf: "owner", preview: p, ship: async () => {} });
+    await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {} });
     expect(sentTopics()).toEqual([stray.id]);
   });
 
@@ -397,7 +398,7 @@ describe("graduation: preview then confirm", () => {
     const { client } = fakeClient([init, g], { [init.id]: "# Dockerize\n\n## Plan\n\nContainerise.\n" });
     expect(readyToGraduate(init, [init, g])).toBe(true);
     const twoOfThem = { contributions: [{ ...answer("x").contributions[1], initiative: true }, answer("x").contributions[0]] };
-    const p = await previewGraduation({ client, engine: engineOf(twoOfThem).engine, id: init.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(twoOfThem).engine, id: init.id as string, today: "2026-10-22" });
     expect(p.contributions.map((c) => c.id)).toEqual([init.id]);
     expect(p.warnings.some((x) => x.includes("dropped an extra contribution"))).toBe(true);
   });
@@ -405,7 +406,7 @@ describe("graduation: preview then confirm", () => {
   it("the initiative's contribution gets a Delivered list built in code from the link-back notes", async () => {
     const g = { ...f, id: "work-wp-GGGGGGG", title: "Base image", graduated: "2026-10-05", archived: true, log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }, { at: "x", text: "KB: updated kb-wp-DDDDDDD" }] } as unknown as WorkItem;
     const { client } = fakeClient([init, g, f, t1, t2], { [f.id]: PLAN + RECORD });
-    const p = await previewGraduation({ client, engine: engineOf(answer(f.id)).engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(answer(f.id)).engine, id: f.id as string, today: "2026-10-22" });
     const ini = p.contributions.find((c) => c.initiative)!;
     expect(ini.body).toContain("## Delivered");
     expect(ini.body).toContain("- Base image: [[kb-wp-CCCCCCC]], [[kb-wp-DDDDDDD]]");
@@ -418,7 +419,7 @@ describe("graduation: preview then confirm", () => {
     const g = { ...f, id: "work-wp-GGGGGGG", title: "Base image", graduated: "2026-10-05", archived: true, log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }] } as unknown as WorkItem;
     const own = { contributions: [{ slug: "initiative", initiative: true, title: "Dockerize", summary: "Containers.", body: "## Scope\n\nContainers.\n\n## Delivered\n\n- Base image: [[kb-wp-EEEEEEE]]\n\n## History\n\n- 2026-10-22: done" }] };
     const { client } = fakeClient([init, g], { [init.id]: "# Dockerize\n\n## Plan\n\nContainerise.\n" });
-    const p = await previewGraduation({ client, engine: engineOf(own).engine, id: init.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(own).engine, id: init.id as string, today: "2026-10-22" });
     const body = p.contributions[0].body;
     expect(body.match(/## Delivered/g)).toHaveLength(1);
     expect(body.match(/- Base image/g)).toHaveLength(1);
@@ -427,24 +428,24 @@ describe("graduation: preview then confirm", () => {
 
   it("not-ready items are refused", async () => {
     const { client } = fakeClient([init, f, { ...t1, stage: "in_build" } as WorkItem], {});
-    await expect(previewGraduation({ client, engine: engineOf(answer(f.id)).engine, id: f.id as string })).rejects.toThrow(/not ready/);
+    await expect(previewGraduation({ kb: kbFor(), client, engine: engineOf(answer(f.id)).engine, id: f.id as string })).rejects.toThrow(/not ready/);
   });
 
   it("a lint failure after the retry blocks the send", async () => {
     const bad = { contributions: [{ slug: "x", title: "Compose stack", summary: "s", body: "## How\n\nFixed in commit ee17088. 682 tests passed." }] };
     const { client } = fakeClient([init, f, t1, t2], { [f.id]: PLAN });
-    const p = await previewGraduation({ client, engine: engineOf(bad).engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(bad).engine, id: f.id as string, today: "2026-10-22" });
     expect(p.blocked).toMatch(/test-count: .*682 tests passed/); // the commit hash is scrubbed before the lint; the test count still blocks
-    await expect(confirmGraduation({ client, roots, wolf: "owner", preview: p, ship: async () => {} })).rejects.toThrow(/cannot send/);
+    await expect(confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {} })).rejects.toThrow(/cannot send/);
     expect(sentTopics()).toEqual([]);
   });
 
   it("a feature that is not shipped yet is shipped on confirm (through the caller's ship)", async () => {
     const unshipped = { ...f, stage: "in_build" } as WorkItem; // tasks shipped, feature not
     const { client, calls } = fakeClient([init, unshipped, t1, t2], { [f.id]: PLAN });
-    const p = await previewGraduation({ client, engine: engineOf(answer(f.id)).engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(answer(f.id)).engine, id: f.id as string, today: "2026-10-22" });
     const ship = vi.fn(async () => {});
-    await confirmGraduation({ client, roots, wolf: "owner", preview: p, ship });
+    await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship });
     expect(ship).toHaveBeenCalledWith(f.id);
     expect(calls.some((c) => c.includes("Shipped for graduation"))).toBe(true);
   });
@@ -467,7 +468,7 @@ describe("Totals check", () => {
     const missing = out("2 sessions, 44 sets.", f.id);
     const ok = out("2 sessions, 44 sets, 34,843 lb moved.", f.id);
     const { engine, call } = engineOf(missing, ok);
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     expect(call).toHaveBeenCalledTimes(2);
     expect((call.mock.calls[1] as any)[2].prompt).toContain("Volume: 34,843 lb");
     const failures = (call.mock.calls[1] as any)[2].prompt.split("CHECK FAILURES")[1];
@@ -478,7 +479,7 @@ describe("Totals check", () => {
   it("still missing after the retry → a warning in the preview, not a block", async () => {
     const { f, client } = setup();
     const { engine, call } = engineOf(out("2 sessions, 44 sets.", f.id));
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     expect(call).toHaveBeenCalledTimes(2); // one retry only
     expect(p.warnings).toContain("Totals: Volume: 34,843 lb is not in the distilled text");
     expect(p.blocked).toBeUndefined();
@@ -488,7 +489,7 @@ describe("Totals check", () => {
   it("a number inside a longer number does not count", async () => {
     const { f, client } = setup();
     const { engine } = engineOf(out("2 sessions, 144 sets, 134,843 lb.", f.id));
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     expect(p.warnings.join("\n")).toContain("Sets: 44");
     expect(p.warnings.join("\n")).toContain("Volume: 34,843 lb");
   });

@@ -31,15 +31,15 @@
  */
 import { createHash } from "node:crypto";
 import type { Engine } from "@wolfpack/engine";
-import { isComplete, isReadyToGraduate, isGraduatable, roleOfWorkKind, tryEmitDelta, type WorkItem, type WorkQuery } from "@wolfpack/kb/client";
-import { deliveredBullets, mergeDelivered, parseKbNotes, resolveRetiredIds, type DeliveredBullet, type KbRoots } from "@wolfpack/kb/shared";
+import { isComplete, isReadyToGraduate, isGraduatable, roleOfWorkKind, type WorkItem, type WorkQuery } from "@wolfpack/kb-core";
+import { deliveredBullets, mergeDelivered, parseKbNotes, resolveRetiredIds, type DeliveredBullet, type KbRoots } from "@wolfpack/kb-core";
 import { distillTopic, existingFor, type DistilledContribution, type DistillInput, type DistillResult } from "../distill.js";
-import { hubTargetFromEnv } from "../crawl/hub.js";
+import type { KbPort } from "../kb-port.js";
 import { extractRecord, recordLines as recordLinesOf, withoutRecord } from "../work-record.js";
 import { numberRecordLines, stripSources } from "../record-sources.js";
 import { staleBuildWarning } from "./build-stamp.js";
 import { hasRollupZone, outcomesText, stripRollupMarkers, totalsText, totalsValues, withoutRollup } from "./rollup.js";
-import { scanSecrets } from "./secrets.js";
+import { scanSecrets } from "@wolfpack/kb-core";
 import { capSummary } from "@wolfpack/protocol";
 
 /** Roles, not kind names: a workspace that renames its kinds graduates the same way. */
@@ -445,6 +445,8 @@ const historyOf = (body: string): string[] => {
 export async function previewGraduation(opts: {
   client: GraduationClient;
   engine: Engine;
+  /** The KB door: lint for the distill check, nearest for the entries it is shown. */
+  kb: KbPort;
   id: string;
   /** Today (YYYY-MM-DD); tests pin it. */
   today?: string;
@@ -473,6 +475,7 @@ export async function previewGraduation(opts: {
 async function distillPreview(opts: {
   client: GraduationClient;
   engine: Engine;
+  kb: KbPort;
   id: string;
   today?: string;
   roots?: KbRoots;
@@ -485,8 +488,8 @@ async function distillPreview(opts: {
   opts.onProgress?.(`distilling ${req.graduation.text.length} chars…`);
   const r = await distillTopic(engine, {
     ...req.distill,
-    ...(opts.roots ? { existing: await existingFor(opts.roots, item.domain as string, graduationExistingQuery(item, req.graduation.text), hubTargetFromEnv(process.env)) } : {}),
-  });
+    ...(opts.roots ? { existing: await existingFor(opts.kb, item.domain as string, graduationExistingQuery(item, req.graduation.text)) } : {}),
+  }, opts.kb);
   return assembleGraduationPreview({ item, all, rawBody, req, r, roots: opts.roots, folded });
 }
 
@@ -660,6 +663,7 @@ export interface PreparedGraduation {
  */
 export async function prepareGraduation(opts: {
   client: GraduationClient;
+  kb: KbPort;
   roots: KbRoots;
   preview: GraduationPreview;
   /** Ships an item (the caller's runtime folds it into its feature's Outcomes). */
@@ -688,7 +692,7 @@ export async function prepareGraduation(opts: {
   if (late > 0) {
     // The approved text predates those observations: distill again so the entry matches the Record that gets archived.
     if (!opts.engine) throw new Error(`graduation stopped, nothing archived: ${late} observation(s) arrived after the preview and no model is available to include them. Run it again.`);
-    preview = await distillPreview({ client, engine: opts.engine, id: preview.itemId, roots, today: opts.today }, item, all, late);
+    preview = await distillPreview({ client, engine: opts.engine, kb: opts.kb, id: preview.itemId, roots, today: opts.today }, item, all, late);
     if (preview.blocked) throw new Error(`cannot send: ${preview.blocked}`);
   }
 
@@ -713,6 +717,7 @@ function finishDateOf(item: WorkItem): string {
  */
 export async function confirmGraduation(opts: {
   client: DirectGraduationClient;
+  kb: KbPort;
   roots: KbRoots;
   wolf: string;
   preview: GraduationPreview;
@@ -743,7 +748,7 @@ export async function confirmGraduation(opts: {
   const sent: string[] = [];
   for (const c of preview.contributions) {
     let failure: string | undefined;
-    const written = tryEmitDelta(
+    const written = opts.kb.submit(
       {
         roots,
         wolf,

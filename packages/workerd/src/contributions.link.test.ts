@@ -59,7 +59,7 @@ describe("contributions over the link", () => {
     await r.waitPresence("online");
     await r.stopHub();
     await r.eventually(() => r.workerd.link!.status().state !== "online", "link down");
-    for (const t of ["t1", "t2", "t3"]) r.workerd.link!.contribute("alpha", contribution("alpha", t, `body ${t}`));
+    for (const t of ["t1", "t2", "t3"]) r.workerd.link!.contribute("alpha", contribution("alpha", t, `body ${t}`), `ord-${t}`);
     expect(outboxIds(r)).toHaveLength(3);
     expect(inbox(r, "alpha")).toHaveLength(0);
     await r.startHub();
@@ -67,11 +67,13 @@ describe("contributions over the link", () => {
     r.workerd.link!.kick();
     await r.waitPresence("online");
     // a sentinel sent after the reconnect: once it lands, any wrongly replayed item would have landed too
-    r.workerd.link!.contribute("alpha", contribution("alpha", "t4", "body t4"));
+    r.workerd.link!.contribute("alpha", contribution("alpha", "t4", "body t4"), "ord-t4");
     await r.eventually(() => inbox(r, "alpha").length === 4 && outboxIds(r).length === 0, "sentinel delivered");
     expect(inbox(r, "alpha")).toHaveLength(4);
     const ids = readFileSync(join(r.dataDir, "link", "contribution-ids.jsonl"), "utf8").trim().split("\n");
     expect(ids).toHaveLength(4);
+    // the hub recorded them in the order they were queued (the production path: the worker link, replayed on reconnect)
+    expect(ids.map((l) => l.match(/ord-t\d/)?.[0])).toEqual(["ord-t1", "ord-t2", "ord-t3", "ord-t4"]);
   });
 
   it("a replay of an acknowledged id after a worker restart is a duplicate even when the inbox file is gone (persisted ids)", async () => {
@@ -473,8 +475,8 @@ describe("outbox", () => {
   };
   it("matches ids exactly: ids a-b and b do not collide", () => {
     const ob = new Outbox(tmp());
-    ob.enqueueContribution("alpha", { n: 1 }, "a-b");
-    ob.enqueueContribution("alpha", { n: 2 }, "b");
+    ob.enqueueContribution("alpha", { denTopicId: "n1" }, "a-b");
+    ob.enqueueContribution("alpha", { denTopicId: "n2" }, "b");
     expect(outboxFileId(readdirSync(ob.dir).find((f) => f.endsWith("-a-b.json"))!)).toBe("a-b");
     ob.remove("b");
     expect(ob.list().map((i) => i.id)).toEqual(["a-b"]);
@@ -491,7 +493,7 @@ describe("outbox", () => {
   it("reject keeps the original until the dead letter is durable", () => {
     const dir = tmp();
     const ob = new Outbox(dir);
-    ob.enqueueContribution("alpha", { n: 1 }, "x1");
+    ob.enqueueContribution("alpha", { denTopicId: "n1" }, "x1");
     writeFileSync(join(dir, "rejected"), "a file where the directory should be");
     expect(() => ob.reject("x1", "invalid: nope")).toThrow();
     expect(ob.list().map((i) => i.id)).toEqual(["x1"]);
@@ -525,14 +527,14 @@ describe("outbox", () => {
       });
     });
     const ob = new Outbox(tmp());
-    for (let i = 0; i < 5; i++) ob.enqueueContribution("alpha", { n: i }, `i${i}`);
+    for (let i = 0; i < 5; i++) ob.enqueueContribution("alpha", { denTopicId: `n${i}` }, `i${i}`);
     const link = new HubLink({ hubUrl: `http://127.0.0.1:${(wss.address() as any).port}`, token: "t", hostId: "box", wolves: () => [], outbox: ob, sendWindow: 2, ackTimeoutMs: 60_000 });
     cleanup.push(() => link.stop());
     link.start();
     await until(() => got.length === 2, 5000, "window of 2");
     sock!.send(JSON.stringify({ t: "contribute.ack", id: "i0", status: "accepted" }));
     await until(() => ob.size === 4, 5000, "i0 removed");
-    link.contribute("alpha", { n: 9 }, "i9"); // triggers a flush
+    link.contribute("alpha", { denTopicId: "n9" }, "i9"); // triggers a flush
     await until(() => got.length === 3 && got.includes("i2"), 5000, "window slides");
     expect(got).toEqual(["i0", "i1", "i2"]);
   });

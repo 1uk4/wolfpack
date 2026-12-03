@@ -7,10 +7,11 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, existsSync } from "node
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
-import type { WorkItem } from "@wolfpack/kb/client";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { WorkItem } from "@wolfpack/kb-core";
+import type { KbRoots } from "@wolfpack/kb-core";
 import { confirmGraduation, deliveredFor, FEATURE_ENTRY_CAP, isStanding, previewGraduation, renderFeatureEntry, type DirectGraduationClient } from "./graduate.js";
-import { scanSecrets } from "./secrets.js";
+import { scanSecrets } from "@wolfpack/kb-core";
+import { kbFor } from "../testing/kb.js";
 
 let n = 0;
 const w = (kind: string, title: string, partOf: string | null, extra: Record<string, unknown> = {}) =>
@@ -80,7 +81,7 @@ describe("graduating a feature of a standing initiative", () => {
   it("preview: initiative, then the feature entry (the item's own document, model's summary), then subjects", async () => {
     const { client } = fakeClient([init, f, t1], { [f.id]: DOC });
     const { engine, call } = engineOf({ contributions: [subjectOut(f.id as string), featureOut, initOut] });
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     expect((call.mock.calls[0] as any)[2].system).toContain("STANDING FEATURE");
     expect((call.mock.calls[0] as any)[2].prompt).toContain("STANDING FEATURE: this feature is kept as its own entry");
     expect(p.contributions.map((c) => [c.id, !!c.initiative, !!c.feature])).toEqual([
@@ -106,8 +107,8 @@ describe("graduating a feature of a standing initiative", () => {
   it("confirm emits the initiative, the feature (anchored, verbatim, grouped under the initiative, dated), then the subjects", async () => {
     const { client } = fakeClient([init, f, t1], { [f.id]: DOC });
     const { engine } = engineOf({ contributions: [subjectOut(f.id as string), featureOut, initOut] });
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
-    const done = await confirmGraduation({ client, roots, wolf: "owner", preview: p, ship: async () => {} });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
+    const done = await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {} });
     expect(done.sent).toEqual([init.id, f.id, `${f.id}~rule`]);
     const feature = fileOf(f.id as string);
     expect(feature).toMatch(new RegExp(`^anchor: ${f.id}$`, "m"));
@@ -127,7 +128,7 @@ describe("graduating a feature of a standing initiative", () => {
   it("without a feature contribution from the model, the entry still exists (summary from the item)", async () => {
     const { client } = fakeClient([init, f, t1], { [f.id]: DOC });
     const { engine } = engineOf({ contributions: [initOut] });
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     expect(p.contributions.map((c) => c.id)).toEqual([init.id, f.id]);
     expect(p.contributions[1]).toMatchObject({ feature: true, title: "Period one", summary: "Period one" });
     expect(p.warnings.some((x) => /no summary of the feature/.test(x))).toBe(true);
@@ -137,7 +138,7 @@ describe("graduating a feature of a standing initiative", () => {
     const secretDoc = `${DOC}\n## Notes\n\napi_key = sk-abcdefghijklmnopqrstuvwx1234\nBearer abcdefghijklmnopqrstuvwxyz0123456789\n`;
     const { client } = fakeClient([init, f, t1], { [f.id]: secretDoc });
     const { engine } = engineOf({ contributions: [featureOut, initOut] });
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     const feat = p.contributions.find((c) => c.feature)!;
     expect(feat.body).not.toContain("sk-abcdefghijklmnopqrstuvwx1234");
     expect(feat.body).not.toContain("abcdefghijklmnopqrstuvwxyz0123456789");
@@ -149,7 +150,7 @@ describe("graduating a feature of a standing initiative", () => {
     const { client } = fakeClient([init, f, t1], { [f.id]: DOC });
     const leaky = { ...featureOut, summary: "Used key sk-abcdefghijklmnopqrstuvwx1234 this period." };
     const { engine } = engineOf({ contributions: [leaky, initOut] });
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     const feat = p.contributions.find((c) => c.feature)!;
     expect(feat.summary).not.toContain("sk-abcdefghijklmnopqrstuvwx1234");
     expect(feat.summary).toContain("[REDACTED:");
@@ -184,10 +185,10 @@ describe("an ordinary feature graduates as before", () => {
     const { client } = fakeClient([init, f, t], { [f.id]: "# F\n\n## Plan\n\nx\n" });
     const main = { slug: "compose", title: "Compose stack", summary: "Runs.", body: `## How\n\nOne file.\n\n## History\n\n- 2026-10-22: moved (${f.id})` };
     const { engine, call } = engineOf({ contributions: [main, { ...initOut, title: "Dockerize" }] });
-    const p = await previewGraduation({ client, engine, id: f.id as string, today: "2026-10-22" });
+    const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     expect((call.mock.calls[0] as any)[2].system).not.toContain("STANDING FEATURE");
     expect(p.contributions.map((c) => [c.id, !!c.initiative, c.feature])).toEqual([[f.id, false, undefined], [init.id, true, undefined]]);
-    const done = await confirmGraduation({ client, roots, wolf: "owner", preview: p, ship: async () => {} });
+    const done = await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {} });
     expect(done.sent).toEqual([f.id, init.id]);
     const dirFiles = join(roots.opsRoot, "inbox", "owner");
     const all = readdirSync(dirFiles).map((x) => readFileSync(join(dirFiles, x), "utf8"));

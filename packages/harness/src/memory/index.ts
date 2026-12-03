@@ -14,6 +14,7 @@ export {
   type SessionTopicsLocation,
 } from "./consolidation.js";
 
+export { kbPortFor } from "./kb-port.js";
 export { runSessionPromotePass, type PromoteRunConfig } from "./promote-run.js";
 
 // Re-export shared prompt context from @wolfpack/memory

@@ -117,6 +117,8 @@
  */
 
 import { ENTRY_KINDS } from "./config/vocab.js";
+import { KB_TITLE_MAX } from "@wolfpack/kb-core";
+export { KB_TITLE_MAX };
 export {
   OBSERVER_SYSTEM,
   OBSERVER_GENERAL_FLAG,
@@ -311,9 +313,6 @@ Output JSON only: {"verdict": "merge" | "different", "reason": "<one short sente
  * (a History line's closing citation); the den and Record prompts that may keep ids do not use this.
  */
 export const KB_NO_NOISE = "commit hashes, task ids, test counts, or deploy/build status";
-
-/** Longest KB entry or section title, in characters. One limit for the produce prompt, its lint (long-title) and section labels. */
-export const KB_TITLE_MAX = 70;
 
 /**
  * stage: distill (promote) · model: smart · in: one den topic (+ previous slugs) · out: 1-4 KB contributions

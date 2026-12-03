@@ -1,7 +1,2 @@
-/** Content hashing — pure code, drives idempotency + dedup. */
-import { createHash } from "node:crypto";
-
-/** sha256 of a string, prefixed. Stable across machines. */
-export function contentHash(text: string): string {
-  return "sha256:" + createHash("sha256").update(text, "utf-8").digest("hex");
-}
+// Moved to the leaf package @wolfpack/kb-core (decision 0080); kept so kb-internal imports and in-flight branches resolve.
+export * from "@wolfpack/kb-core/hash";

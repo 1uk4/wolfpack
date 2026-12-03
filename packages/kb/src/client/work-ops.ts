@@ -564,14 +564,8 @@ export function deleteWork(roots: KbRoots, id: string): DeleteWorkResult {
 
 // ── list / query ────────────────────────────────────────────────────────────
 
-export interface WorkQuery {
-  domain?: string;
-  assignee?: string;
-  area?: string;
-  stage?: string;
-  kind?: string;
-  partOf?: string;
-}
+import type { WorkQuery } from "@wolfpack/kb-core/contracts";
+export type { WorkQuery };
 
 /** The items matching every field the query sets, in input order. Pure: shared by queryWork and the hub's Work API proxy so the two cannot drift. */
 export function filterWork<T extends Readonly<WorkItem>>(items: Iterable<T>, query: WorkQuery = {}): T[] {

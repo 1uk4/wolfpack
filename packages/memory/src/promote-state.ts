@@ -19,6 +19,10 @@ export interface TopicPromoteState {
   heldRewriteTried?: boolean;
   /** Hash of the title and body when that rewrite was tried: an edit since then clears the "tried" (a state without it counts as stale). */
   heldHash?: string;
+  /** The KB rejected this exact title and body (hash as `heldHash`): it is not sent again; an edit makes it eligible. The topic is never retired for it. */
+  rejectedHash?: string;
+  /** Why the KB rejected it, from the receipt. */
+  rejectedReason?: string;
 }
 export interface PromoteState {
   version: 1;

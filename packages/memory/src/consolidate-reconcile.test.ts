@@ -2,8 +2,9 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { kbFor } from "./testing/kb.js";
 import type { Engine } from "@wolfpack/engine";
-import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
+import { contentHash, type KbRoots } from "@wolfpack/kb-core";
 import { consolidateSession } from "./consolidate.js";
 import { writeDenTopic, readDenTopics, type DenConfig } from "./den.js";
 
@@ -65,7 +66,7 @@ describe("consolidateSession reconcile", () => {
       den: denConfig,
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots,
+      kbRoots: roots, kb: kbFor(roots),
       skipClaims: true,
     });
 
@@ -89,7 +90,7 @@ describe("consolidateSession reconcile", () => {
       den: denConfig,
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots,
+      kbRoots: roots, kb: kbFor(roots),
       skipClaims: true,
       onProgress: (msg) => progress.push(msg),
     });
@@ -127,7 +128,7 @@ describe("consolidateSession reconcile", () => {
       den: denConfig,
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots,
+      kbRoots: roots, kb: kbFor(roots),
       skipClaims: true,
       onProgress: (msg) => progress.push(msg),
     });
@@ -154,7 +155,7 @@ describe("consolidateSession reconcile", () => {
       den: { denRoot: den, wolfName: WOLF },
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots,
+      kbRoots: roots, kb: kbFor(roots),
       skipClaims: true,
       onProgress: (m) => progress.push(m),
     });
@@ -164,7 +165,7 @@ describe("consolidateSession reconcile", () => {
     expect(result.topicsSkipped).toBe(1);
     expect(progress).toContain("  unchanged and already in the KB: 1 skipped");
     // A second promote archives nothing new: the absorbed topic was never staged.
-    await consolidateSession({ engine: stubEngine, den: { denRoot: den, wolfName: WOLF }, memoryRoot, sessionId: "sess-1", kbRoots: roots, skipClaims: true });
+    await consolidateSession({ engine: stubEngine, den: { denRoot: den, wolfName: WOLF }, memoryRoot, sessionId: "sess-1", kbRoots: roots, kb: kbFor(roots), skipClaims: true });
     expect(existsSync(join(den, "memory", "archive"))).toBe(false);
   });
 
@@ -176,7 +177,7 @@ describe("consolidateSession reconcile", () => {
       den: { denRoot: den, wolfName: WOLF },
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots,
+      kbRoots: roots, kb: kbFor(roots),
       skipClaims: true,
       onlyIds: ["chosen"],
     });
@@ -196,7 +197,7 @@ describe("consolidateSession reconcile", () => {
       den: { denRoot: den, wolfName: WOLF },
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots,
+      kbRoots: roots, kb: kbFor(roots),
       onProgress: (msg) => progress.push(msg),
     });
 
@@ -218,7 +219,7 @@ describe("consolidateSession durability gate", () => {
       den: denConfig(),
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots,
+      kbRoots: roots, kb: kbFor(roots),
       onProgress: (m) => progress.push(m),
     });
   const inbox = () => {

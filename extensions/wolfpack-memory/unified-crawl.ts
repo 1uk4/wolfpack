@@ -18,6 +18,7 @@ import { createCrawlCore, crawlPlanTools, type DraftOptions } from "./crawl-core
 import { buildCrawlDirective, canInterview } from "./crawl-interview.js";
 import { crawlMode } from "./crawl-mode.js";
 import { createCrawlService, type CrawlRunner } from "@wolfpack/memory";
+import { kbPortFor } from "@wolfpack/harness/memory";
 import { createCrawlRunTools, createDefaultRunner } from "./unified-crawl-run.js";
 
 export interface CrawlConfig {
@@ -44,7 +45,9 @@ export default function createCrawlExtension(config: CrawlConfig, context: Exten
       return null;
     }
   };
-  const service = createCrawlService({ crawlHome, env, runner: createDefaultRunner(context, env, config.runner), localDomains });
+  // Contributions are filed through the port into the wolf's inbox lane; receipts and the hub check are read through it (decision 0084).
+  const kb = kbPortFor({ kbBase: env.KB_BASE ?? "", opsRoot: env.KB_OPS ?? "", denLocal: env.KB_DEN_LOCAL ?? join(context.wolfDen, "kb") }, env);
+  const service = createCrawlService({ crawlHome, env, kb, runner: createDefaultRunner(context, env, config.runner), localDomains });
   const declaredDomains = () => service.declaredDomains();
   const core = createCrawlCore({ crawlHome, defaultDomain, declaredDomains });
   const docs = crawlPlanTools(Type as never, { scope: true });

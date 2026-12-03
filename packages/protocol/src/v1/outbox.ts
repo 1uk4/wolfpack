@@ -19,6 +19,7 @@
  * current item (a fresh `If-Match`) or to drop it.
  */
 import { z } from "zod";
+import { ContributionQueuedBodySchema } from "../contribution.js";
 import { IdempotencyKeySchema } from "./idempotency.js";
 import { RevisionSchema, parseEtag } from "./revision.js";
 import { findV1Route } from "./routes.js";
@@ -112,7 +113,7 @@ export const ActivityOutboxItemSchema = z
   .strict();
 
 export const ContributionOutboxItemSchema = z
-  .object({ ...OutboxBase, type: z.literal("contribution"), method: z.literal("POST"), path: z.literal("/v1/contributions"), body: z.unknown() })
+  .object({ ...OutboxBase, type: z.literal("contribution"), method: z.literal("POST"), path: z.literal("/v1/contributions"), body: ContributionQueuedBodySchema })
   .strict();
 
 export const OUTBOX_TYPES = ["work", "record", "activity", "contribution"] as const;

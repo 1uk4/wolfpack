@@ -12,7 +12,7 @@
  * Only a bounded slice of the feature goes to the model: Outcomes one-liners, Record headings, last 6 bullets.
  * Never throws: a failure is `{ok:false, reason}`.
  */
-import { isCompleteStage, kindOfRole, roleOfWorkKind } from "@wolfpack/kb/client";
+import { isCompleteStage, kindOfRole, roleOfWorkKind } from "@wolfpack/kb-core";
 import { z } from "zod";
 import { WORK_DISTILL_SYSTEM, buildWorkDistillPrompt, parseWorkDistillOutput, type Engine } from "@wolfpack/engine";
 import { extractRecord, RECORD_HEADING, type WorkRecordStore, type RecordAppendLine, type RecordLineKind } from "../work-record.js";

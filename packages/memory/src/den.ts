@@ -14,7 +14,7 @@ import { existsSync, readFileSync, readdirSync, mkdirSync, statSync } from "node
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { parseFrontmatter, atomicWrite } from "@wolfpack/engine";
-import { assessTopic } from "@wolfpack/kb/client";
+import { assessTopic } from "@wolfpack/kb-core";
 
 export interface DenTopic {
   id: string;

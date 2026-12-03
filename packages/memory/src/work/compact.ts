@@ -18,7 +18,7 @@
  *
  * Never throws.
  */
-import { roleOfWorkKind } from "@wolfpack/kb/client";
+import { roleOfWorkKind } from "@wolfpack/kb-core";
 import { z } from "zod";
 import { WORK_COMPACT_SYSTEM, buildWorkCompactPrompt, parseWorkCompactOutput, type Engine } from "@wolfpack/engine";
 import { APPEND_CAP_FEATURE, APPEND_CAP_TASK, RECORD_HEADING, WorkApiError, extractRecord, type AppendRecordResult, type RecordAppendLine, type WorkRecordStore } from "../work-record.js";

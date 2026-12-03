@@ -7,7 +7,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { contentHash } from "@wolfpack/kb/shared";
 import { hubRoots } from "./layout.js";
 import { drainInbox, countPending } from "@wolfpack/kb/librarian";
-import { emitCrawl, emitCrawlToHub, planCrawl, readPlan } from "@wolfpack/memory";
 import { createHubServer, type HubServer } from "./server.js";
 import { wolfCast } from "./testing/tokens.js";
 import { CONTRIBUTIONS_LANE, contributionsDir, contributionsRoot } from "./layout.js";
@@ -215,31 +214,6 @@ describe("lane names", () => {
     const res = await post(contribution("x".repeat(500), "t-lane"), as("loki"));
     expect(res.status).toBe(403);
     expect(((await res.json()) as { message: string }).message.length).toBeLessThan(200);
-  });
-});
-
-describe("crawl release against a real hubd", () => {
-  it("emitCrawlToHub lands the same file the inbox emit writes", async () => {
-    const tmp = (p: string) => (extra.push(mkdtempSync(join(tmpdir(), `hubd-crawl-${p}-`))), extra[extra.length - 1]);
-    const src = tmp("src");
-    writeFileSync(join(src, "a.md"), "# A\nalpha\n");
-    const { sink } = planCrawl({ source: src, domain: "wolfpack", strategy: "by-folder", sinkBase: tmp("sink") });
-    const runDir = tmp("run");
-    const plan = readPlan(join(sink.dir, "plan.yaml"));
-    writeFileSync(join(runDir, "plan.yaml"), readFileSync(join(sink.dir, "plan.yaml")));
-    writeFileSync(join(runDir, "topics.json"), JSON.stringify([[plan.batches[0].topic, { title: "T", summary: "s", body: "body text", events: [] }]]));
-    const roots = (ops: string) => ({ opsRoot: ops, kbBase: "", denLocal: join(tmp("den"), "kb") });
-
-    const viaHub = await emitCrawlToHub(runDir, { baseUrl: hub.url, token: creds.freki.Authorization.replace(/^Bearer /, "") }, { wolf: "freki", sinkBase: tmp("s1"), quiet: true, roots: roots(tmp("ops1")) });
-    const ops2 = tmp("ops2");
-    emitCrawl(runDir, { wolf: "freki", sinkBase: tmp("s2"), quiet: true, roots: roots(ops2) });
-    expect(viaHub.emitted).toBe(1);
-    const hubFile = readdirSync(contributionsDir(dataDir, "freki")).find((f) => f.endsWith(".md"))!;
-    const inboxFile = readdirSync(join(ops2, "inbox", "freki"))[0];
-    expect(hubFile).toBe(inboxFile);
-    // identical but for the `submitted` minute
-    const strip = (t: string) => t.replace(/^submitted: .*$/m, "");
-    expect(strip(readFileSync(join(contributionsDir(dataDir, "freki"), hubFile), "utf-8"))).toBe(strip(readFileSync(join(ops2, "inbox", "freki", inboxFile), "utf-8")));
   });
 });
 

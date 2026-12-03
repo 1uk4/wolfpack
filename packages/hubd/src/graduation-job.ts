@@ -15,7 +15,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createLibrarianEngine } from "@wolfpack/kb/librarian";
-import type { WorkItem } from "@wolfpack/kb/client";
+import { createKbPort, type WorkItem } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { loadModelTable, type Engine } from "@wolfpack/engine";
 import { assembleGraduationPreview, distillTopic, existingFor, graduationDistillInput, graduationExistingQuery, readinessOf, writeFileAtomic } from "@wolfpack/memory";
@@ -158,13 +158,14 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       if (obs.length) {
         req.distill.body += `\n\nOBSERVATIONS (pending, not yet in the Record):\n${obs.slice(-OBSERVATION_LINES).map((x) => `- ${x.content.replace(/\s+/g, " ").slice(0, OBSERVATION_CHARS)}`).join("\n")}`;
       }
-      const existing = await existingFor(d.roots, item.domain as string, graduationExistingQuery(item, req.graduation.text));
+      const kb = createKbPort({ roots: d.roots });
+      const existing = await existingFor(kb, item.domain as string, graduationExistingQuery(item, req.graduation.text));
       const cfg = d.settings();
       let distilled;
       // One at a time: `run` starts only after the earlier job (the `lane` chain in `start`), and never waits for a write.
       const release = await d.lane(); // the curator's lane: no sweep tick runs while the model call does
       try {
-        distilled = await distillTopic(withCostCap(d.engine(cfg.tier), cfg.maxCostUsd), { ...req.distill, ...(existing.length ? { existing } : {}) });
+        distilled = await distillTopic(withCostCap(d.engine(cfg.tier), cfg.maxCostUsd), { ...req.distill, ...(existing.length ? { existing } : {}) }, kb);
       } finally {
         release();
       }

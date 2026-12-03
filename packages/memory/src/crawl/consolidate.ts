@@ -20,7 +20,7 @@ import { ordersJourney } from "./dates.js";
 import type { CrawlObservation } from "./extract.js";
 import type { CrawlPlan, DatedFile, Currency, DateInfo } from "./schemas.js";
 import type { CrawlSink } from "./sink.js";
-import type { ContextDigest, DigestSection, RunningDigest } from "@wolfpack/kb/shared";
+import type { ContextDigest, DigestSection, RunningDigest } from "@wolfpack/kb-core";
 
 // ── LLM contract ──────────────────────────────────────────────────────────────
 

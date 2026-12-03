@@ -316,8 +316,8 @@ describe("crawl_release", () => {
     const hubbed = setup({ env: { WOLFPACK_HUB_URL: "https://user:secret@hub.example:8443/base?token=zz" } });
     const dir = complete(hubbed.crawlHome, await hubbed.plan(), "run-h");
     const desc = (await hubbed.call("crawl_release", { runDir: dir })).card!.fields[0].description as string;
-    expect(desc).toContain('hub https://hub.example:8443/base as wolf "w"');
-    expect(desc).not.toMatch(/secret|user:|token|inbox lane/);
+    expect(desc).toContain('inbox lane "w", delivered to hub https://hub.example:8443/base by the machine\'s feeder');
+    expect(desc).not.toMatch(/secret|user:|token/);
     const plain = setup();
     const dir2 = complete(plain.crawlHome, await plain.plan(), "run-i");
     expect((await plain.call("crawl_release", { runDir: dir2 })).card!.fields[0].description).toContain('inbox lane "w"');
@@ -366,12 +366,22 @@ describe("crawl_release", () => {
     expect(t.calls.emit.filter((e) => !e.dryRun)).toHaveLength(1);
   });
 
+  it("hub target with no inbox lane (no KB_OPS): refused before any confirm card, naming KB_OPS", async () => {
+    const t = setup({ opsRoot: null, env: { WOLFPACK_HUB_URL: "https://hub.example", WOLFPACK_HUB_TOKEN: "tok-secret-1" } });
+    const dir = complete(t.crawlHome, await t.plan(), "run-n");
+    const r = await t.call("crawl_release", { runDir: dir });
+    expect(r.isError).toBe(true);
+    expect(r.card).toBeUndefined();
+    expect(r.content[0].text).toContain("KB_OPS");
+    expect(t.calls.emit.filter((e) => !e.dryRun)).toHaveLength(0);
+  });
+
   it("hub target: the card says the hub check is unavailable (hubState unknown), never shows credentials/token, and a yes releases once through the hub path", async () => {
-    const t = setup({ opsRoot: null, env: { WOLFPACK_HUB_URL: "https://user:secret@hub.example", WOLFPACK_HUB_TOKEN: "tok-secret-1" } });
+    const t = setup({ env: { WOLFPACK_HUB_URL: "https://user:secret@hub.example", WOLFPACK_HUB_TOKEN: "tok-secret-1" } });
     const dir = complete(t.crawlHome, await t.plan(), "run-h");
     const first = await t.call("crawl_release", { runDir: dir });
     const desc = first.card!.fields[0].description as string;
-    expect(desc).toContain('hub https://hub.example as wolf "w"');
+    expect(desc).toContain('inbox lane "w", delivered to hub https://hub.example by the machine\'s feeder');
     expect(desc).toContain("Hub check unavailable");
     expect(JSON.stringify(first)).not.toMatch(/secret|tok-secret|user:/);
     const f = t.cardLog.filter((c) => c.tool === "crawl_release").at(-1)!;

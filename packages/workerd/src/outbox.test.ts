@@ -25,11 +25,11 @@ const put = (ob: Outbox, type: OutboxItem["type"], id: string, extra: { ifMatch?
     case "activity":
       return ob.enqueue({ type, wolf: "alpha", method: "POST", path: "/v1/activity", body: { id } }, id);
     case "contribution":
-      return ob.enqueue({ type, wolf: "alpha", method: "POST", path: "/v1/contributions", body: { id } }, id);
+      return ob.enqueue({ type, wolf: "alpha", method: "POST", path: "/v1/contributions", body: { denTopicId: id } }, id);
   }
 };
 const fileOf = (n: number, seq: number, id: string) => `${String(n).padStart(15, "0")}-${String(seq).padStart(6, "0")}-${id}.json`;
-const legacyContribution = (id: string) => JSON.stringify({ id, wolf: "alpha", contribution: { topic: "t" }, queuedAt: "2026-11-01T00:00:00.000Z" });
+const legacyContribution = (id: string) => JSON.stringify({ id, wolf: "alpha", contribution: { denTopicId: "t" }, queuedAt: "2026-11-01T00:00:00.000Z" });
 /** The F4 widened item as it sits on disk today, with the legacy hub paths. */
 const legacyItem = (o: Record<string, unknown>) => JSON.stringify({ order: "ignored", wolf: "alpha", method: "PATCH", queuedAt: "2026-11-01T00:00:00.000Z", ...o });
 
@@ -149,7 +149,7 @@ describe("machine outbox", () => {
     writeFileSync(join(dir, fileOf(1_700_000_000_000, 0, "old1")), legacyContribution("old1"));
     const ob = new Outbox(dir);
     put(ob, "work", "w1");
-    expect(ob.list()[0]).toEqual({ id: "old1", type: "contribution", wolf: "alpha", method: "POST", path: "/v1/contributions", body: { topic: "t" }, enqueuedAt: "2026-11-01T00:00:00.000Z", seq: 0 });
+    expect(ob.list()[0]).toEqual({ id: "old1", type: "contribution", wolf: "alpha", method: "POST", path: "/v1/contributions", body: { denTopicId: "t" }, enqueuedAt: "2026-11-01T00:00:00.000Z", seq: 0 });
     const reloaded = new Outbox(dir);
     expect(reloaded.list().map((i) => i.id)).toEqual(["old1", "w1"]);
     expect(reloaded.list()[0]).toEqual(ob.list()[0]);
@@ -161,7 +161,7 @@ describe("machine outbox", () => {
     writeFileSync(join(dir, fileOf(at, 0, "w1")), legacyItem({ id: "w1", type: "work", path: "/v1/workapi/work/A", body: { note: "n" }, ifMatch: E, idempotencyKey: "w1", attempts: 2, lastError: "http 503", nextAttemptAt: "2026-11-01T00:05:00.000Z" }));
     writeFileSync(join(dir, fileOf(at, 1, "r1")), legacyItem({ id: "r1", type: "record", path: "/work/B", body: { op: "recordAppend", lines: [{ kind: "decision", text: "d" }] }, ifMatch: E, idempotencyKey: "r1" }));
     writeFileSync(join(dir, fileOf(at, 2, "a1")), legacyItem({ id: "a1", type: "activity", method: "POST", path: "/activity", body: { n: 1 }, idempotencyKey: "a1" }));
-    writeFileSync(join(dir, fileOf(at, 3, "c1")), legacyItem({ id: "c1", type: "contribution", method: "POST", path: "/contributions", body: { topic: "t" }, idempotencyKey: "custom-key" }));
+    writeFileSync(join(dir, fileOf(at, 3, "c1")), legacyItem({ id: "c1", type: "contribution", method: "POST", path: "/contributions", body: { denTopicId: "t" }, idempotencyKey: "custom-key" }));
     const ob = new Outbox(dir);
     expect(ob.list().map((i) => [i.seq, i.id, i.type, i.method, i.path, i.ifMatch])).toEqual([
       [0, "w1", "work", "PATCH", "/v1/work/A", E],

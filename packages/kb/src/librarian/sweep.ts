@@ -1152,7 +1152,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
 
       routing.target = entry.id;
       routing.targets = [entry.id, ...(routing.overflow?.target ? [routing.overflow.target] : [])];
-      await w.writeReceipt(roots, c.from, c, action, entry.id, routing);
+      await w.writeReceipt(roots, c.from, c, action, entry.id, routing, domain);
       await w.markProcessed(c);
       itemEvent = { outcome: action === "create" ? "create" : "merge", entryId: entry.id, decision: placed.decision };
       outcome = `${action === "create" ? "created" : "merged"} ${entry.id}`;

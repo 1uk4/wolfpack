@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { ContributionBodySchema } from "./contribution.js";
+import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "./contribution-receipt.js";
 import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
 import { pageSchema } from "./v1/pagination.js";
 import { PackGraphSchema } from "./graph.js";
@@ -115,7 +117,7 @@ export const ListCardsResponseSchema = z.object({ cards: z.array(PendingCardSche
  */
 /** Optional body of hubHoldWork / hubUnholdWork: the wolf a worker token acts for (see the route docs). */
 export const HoldWorkBodySchema = z.object({ wolf: z.string().optional() });
-export const SubmitContributionBodySchema = z.record(z.string(), z.unknown());
+export const SubmitContributionBodySchema = ContributionBodySchema;
 export const SubmitContributionResponseSchema = z.object({
   /** The stored file name, `<denTopicId>-<10 hex of contentHash>.md`. */
   id: z.string(),
@@ -125,11 +127,8 @@ export const SubmitContributionResponseSchema = z.object({
   duplicate: z.boolean(),
 });
 
-export const ContributionReceiptsResponseSchema = z.object({ curated: z.array(z.string()) });
-export const ContributionCheckBodySchema = z.object({
-  items: z.array(z.object({ denTopicId: z.string().min(1).max(200), contentHash: z.string().max(200).optional() })).max(2000),
-});
-export const ContributionCheckResponseSchema = z.object({ unchanged: z.array(z.string()) });
+// The receipts and check schemas live in contribution-receipt.ts (F9b-4); the names stay exported from here.
+export { ContributionReceiptsResponseSchema, ContributionCheckBodySchema, ContributionCheckResponseSchema };
 export const KbMatchBodySchema = z.object({
   candidates: z.array(z.object({ title: z.string(), body: z.string(), domain: z.string().optional() })).min(1).max(50),
 });
@@ -530,7 +529,9 @@ export const ROUTES = {
    */
   submitContribution: { scope: "hub", method: "POST", path: "/v1/contributions", body: SubmitContributionBodySchema, response: { kind: "json", schema: SubmitContributionResponseSchema }, status: [200, 201], error: err },
   /**
-   * Which den topic ids the curator has curated (files in `contributions/<wolf>/_processed/`) for the calling wolf. Query `wolf` names the wolf:
+   * Receipts for the calling wolf, typed and paged (decision 0082): `{curated, receipts, next?}`. `curated` is the old answer (every den topic id the curator handled, files in
+   * `contributions/<wolf>/_processed/`), kept for readers that predate receipts. `receipts` is one page, in receipt-id order, one per contribution: workspace, decision
+   * (create, merge, reject, parked), target entry or reason. Query `limit` (1..500, default 200) and `cursor` (the previous `next`) page it; 400 `invalid_request` for a bad value. Query `wolf` names the wolf:
    * a worker token defaults to its host's only active wolf (several = 400) and may name only an active wolf of its host (403 otherwise); an operator token must name it (400).
    */
   hubContributionReceipts: { scope: "hub", method: "GET", path: "/v1/contributions/receipts", response: { kind: "json", schema: ContributionReceiptsResponseSchema }, status: [200], error: err },

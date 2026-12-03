@@ -2,7 +2,7 @@
  * Schemas specific to the wolf consolidator's LLM outputs.
  */
 import { z } from "zod";
-import { toTopicId } from "@wolfpack/kb/shared";
+import { toTopicId } from "@wolfpack/kb-core";
 
 /**
  * A single merge/create/skip decision for one session topic.

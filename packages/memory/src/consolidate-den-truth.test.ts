@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { consolidateSession } from "./consolidate.js";
 import { readDenTopics } from "./den.js";
+import { kbFor } from "./testing/kb.js";
 
 const WOLF = "w1";
 let root: string;
@@ -138,9 +139,10 @@ describe("consolidate treats an existing den topic file as the source of truth",
     writeFileSync(join(dir, "other.md"), readFileSync(join(dir, "other.md"), "utf-8").replace("related: []", "related: []\nwork: work-wolfpack-X1"));
     sessionTopic("t1", "session v2");
     const junk = { call: async (_s: string, schema: { parse: (v: unknown) => unknown }) => schema.parse({ contributions: [{ slug: "main", title: "Sweep performance", summary: "How the sweep budgets its time.", body: "## Design\nAll 120 tests pass on a real inbox item." }] }) } as unknown as Engine;
+    const kbRoots = { kbBase: join(root, "kb"), opsRoot: join(root, "ops"), denLocal: join(den, "kb") };
     await consolidateSession({
       engine: junk, den: { denRoot: den, wolfName: WOLF }, memoryRoot, sessionId: "sess-1",
-      kbRoots: { kbBase: join(root, "kb"), opsRoot: join(root, "ops"), denLocal: join(den, "kb") },
+      kbRoots: kbRoots, kb: kbFor(kbRoots),
     });
     const all = readDenTopics(den).filter((x) => x.id === "t1");
     expect(all.map((x) => [x.promotable, x.work])).toEqual([[false, "work-wolfpack-X1"]]);

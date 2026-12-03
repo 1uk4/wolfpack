@@ -18,8 +18,77 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { dirname, join } from "node:path";
 import { KbSync } from "@wolfpack/kb/sync";
 import { parseContribution } from "@wolfpack/kb/librarian/intake";
-import { HubHttpError, postContribution } from "@wolfpack/memory";
+import { SECRET_REFUSAL_REASON } from "@wolfpack/protocol";
+import { redactUrl, scrubSecrets } from "@wolfpack/memory";
 import type { WolfConfig } from "@wolfpack/engine";
+
+/**
+ * This file is a delivery TRANSPORT for a wolf with no workerd (decision 0084): it is to a workerd-less wolf what the worker link is to a
+ * workerd one. It is the one place in the repo, besides that link, that sends to `/v1/contributions`. Nothing that authors a contribution
+ * (memory, the crawl, graduation) calls it; they file through `KbPort.submit` into the inbox lane this feeder drains. Folding this feeder's
+ * retry queue into the machine outbox is deferred to F12/F15.
+ */
+
+/** Hub POST timeout. */
+export const POST_TIMEOUT_MS = 30_000;
+
+const scrub = (text: string, hub?: { token?: string }): string => scrubSecrets(text, [hub?.token]);
+
+/**
+ * The hub answered with a non-2xx: carries the HTTP status and the response's `details` (if any), so callers can tell a refusal from an outage.
+ * Transport errors (hub unreachable, timeout) are NOT this class: they stay a plain `Error`, which `classify` treats as retryable.
+ */
+export class HubHttpError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly details?: { reason?: unknown }
+  ) {
+    super(message);
+    this.name = "HubHttpError";
+  }
+}
+
+/** The hub refused this contribution because it may hold a secret (400 with details.reason secret_detected). Permanent for this content. */
+export class HubRejectedError extends HubHttpError {
+  constructor(
+    message: string,
+    status: number,
+    details?: { reason?: unknown },
+    readonly denTopicId: string = "?"
+  ) {
+    super(message, status, details);
+    this.name = "HubRejectedError";
+  }
+}
+
+/** POST one contribution as the wolf (30 s timeout). Throws, with credentials scrubbed from the text, on a transport error, a non-2xx, or a 2xx without an id. */
+export async function postContribution(hub: { baseUrl: string; token?: string; fetch?: typeof fetch }, contribution: { denTopicId?: unknown }): Promise<{ id: string; duplicate: boolean }> {
+  const where = redactUrl(hub.baseUrl);
+  let res: Response;
+  try {
+    res = await (hub.fetch ?? fetch)(`${where}/v1/contributions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(hub.token ? { Authorization: `Bearer ${hub.token}` } : {}),
+      },
+      body: JSON.stringify(contribution),
+      signal: AbortSignal.timeout(POST_TIMEOUT_MS),
+    });
+  } catch (e) {
+    throw new Error(scrub(`could not reach the hub at ${where}: ${e instanceof Error ? e.message : String(e)}`, hub));
+  }
+  const body = (await res.json().catch(() => ({}))) as { id?: unknown; duplicate?: unknown; message?: unknown; details?: { reason?: unknown } };
+  if (!res.ok) {
+    const text = scrub(`hub rejected the contribution (${res.status}): ${typeof body.message === "string" ? body.message : "no detail"}`, hub);
+    const details = body.details && typeof body.details === "object" ? body.details : undefined;
+    if (res.status === 400 && details?.reason === SECRET_REFUSAL_REASON) throw new HubRejectedError(text, res.status, details, String(contribution.denTopicId ?? "?"));
+    throw new HubHttpError(text, res.status, details);
+  }
+  if (typeof body.id !== "string" || !body.id) throw new Error(`hub at ${where} answered ${res.status} without a stored id`);
+  return { id: body.id, duplicate: body.duplicate === true };
+}
 
 export interface HubKbEnv {
   hubUrl: string;
@@ -193,7 +262,7 @@ export async function feedInboxToHub(
       continue;
     }
     try {
-      await postContribution(hub, wolf, contribution);
+      await postContribution(hub, contribution);
       move(name, "sent");
       state.files.delete(name);
       res.sent++;

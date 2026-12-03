@@ -141,6 +141,8 @@ export {
   type ReconcileResult,
 } from "./den-reconcile.js";
 
+export { nearestHits, type KbPort, type NearestHit, type NearestQuery, type LintInput, type SubmitInput, type SubmitReceipt } from "./kb-port.js";
+
 // Distill — convert den topics into KB-grade contributions at promote
 export {
   promoteTopics,
@@ -191,7 +193,7 @@ export {
   type ConsolidateWorkOptions,
 } from "./work-record.js";
 export { appendWorkLog, LOG_FULL, type AppendWorkLogOptions, type WorkLogObservation, type WorkLogOutcome } from "./work-log.js";
-export { scanSecrets, scanSecretsForCrawl, looksSecretForCrawl, type SecretScan } from "./work/secrets.js";
+export { scanSecrets, scanSecretsForCrawl, looksSecretForCrawl, type SecretScan } from "@wolfpack/kb-core";
 
 // Resend (the librarian rebuild from scratch)
 export { readResendSet, resendDenTopics, type ResendSet } from "./resend.js";

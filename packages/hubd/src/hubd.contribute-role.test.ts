@@ -1,6 +1,5 @@
 /** Contribute role (work-wolfpack-IpSnn6G): the route and the link frames refuse a wolf without the role on the workspace. */
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { emitCrawlToHub, planCrawl, readPlan } from "@wolfpack/memory";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -62,23 +61,6 @@ describe("contribute role", () => {
   it("lets an operator submit for any lane", async () => {
     const res = await fetch(`${hub.url}/v1/contributions`, { method: "POST", headers: { "Content-Type": "application/json", ...operator }, body: JSON.stringify(contribution("opfor")) });
     expect(res.status).toBe(201);
-  });
-
-  it("refuses a crawl release from a wolf without the role, with the hub's 403 status", async () => {
-    const tmp = (p: string) => mkdtempSync(join(tmpdir(), `role-crawl-${p}-`));
-    const dirs = [tmp("src"), tmp("sink"), tmp("run"), tmp("s1"), tmp("ops"), tmp("den")];
-    try {
-      writeFileSync(join(dirs[0], "a.md"), "# A\nalpha\n");
-      const { sink } = planCrawl({ source: dirs[0], domain: "wolfpack", strategy: "by-folder", sinkBase: dirs[1] });
-      const plan = readPlan(join(sink.dir, "plan.yaml"));
-      writeFileSync(join(dirs[2], "plan.yaml"), readFileSync(join(sink.dir, "plan.yaml")));
-      writeFileSync(join(dirs[2], "topics.json"), JSON.stringify([[plan.batches[0].topic, { title: "T", summary: "s", body: "body text", events: [] }]]));
-      const token = norole.Authorization.replace(/^Bearer /, "");
-      await expect(emitCrawlToHub(dirs[2], { baseUrl: hub.url, token }, { wolf: "norole", sinkBase: dirs[3], quiet: true, roots: { opsRoot: dirs[4], kbBase: "", denLocal: join(dirs[5], "kb") } })).rejects.toMatchObject({ status: 403 });
-      expect(existsSync(contributionsDir(dataDir, "norole"))).toBe(false);
-    } finally {
-      for (const d of dirs) rmSync(d, { recursive: true, force: true });
-    }
   });
 
   it("answers a link frame from a wolf without the role with a rejected no_role ack", () => {

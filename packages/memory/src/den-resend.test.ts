@@ -2,10 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, utimesSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
+import { contentHash, type KbRoots } from "@wolfpack/kb-core";
 import { writeDenTopic, readArchivedDenTopics, readResendTopics } from "./den.js";
 import { reconcileDen } from "./den-reconcile.js";
 import { readResendSet, resendDenTopics } from "./resend.js";
+import { kbFor } from "./testing/kb.js";
 import type { PromoteStats } from "./distill.js";
 
 const WOLF = "w1";
@@ -128,7 +129,7 @@ describe("resendDenTopics (the path /wolf:resend-all and --emit-den share)", () 
     writeDenTopic(den, { id: "h", title: "h", summary: "s", updated: "2026-10-20 10:00", body: "held", promotable: false, promotableReason: "session log" });
     const set = readResendSet(den);
     const promote = vi.fn(async () => stats);
-    const opts = { engine: {} as any, roots, wolf: WOLF, defaultDomain: "wolfpack" };
+    const opts = { engine: {} as any, kb: kbFor(roots), roots, wolf: WOLF, defaultDomain: "wolfpack" };
 
     expect(await resendDenTopics(set, opts, promote)).toBe(stats);
 

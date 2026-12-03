@@ -16,7 +16,9 @@
  *   WOLFPACK_DOMAIN       — default domain for claims (default: wolfpack)
  */
 import { createEngine, engineSteps, loadModelTable, type ModelTable } from "@wolfpack/engine";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { KbRoots } from "@wolfpack/kb-core";
+import { createKbPort } from "@wolfpack/kb/client";
+import { hubTargetFromEnv } from "./crawl/hub.js";
 import { consolidateSession } from "./consolidate.js";
 import { listSessionIds } from "./session/memory.js";
 import { getConsolidatedSessions } from "./den.js";
@@ -81,12 +83,14 @@ async function main(): Promise<void> {
       }
     : undefined;
   const defaultDomain = process.env.WOLFPACK_DOMAIN ?? "wolfpack";
+  // The CLI is a composition root: it builds the KB port memory is handed everywhere else.
+  const kb = kbRoots ? createKbPort({ roots: kbRoots, hub: hubTargetFromEnv(process.env) }) : undefined;
 
   // Backfill: emit a contribution delta for EVERY existing den topic (not just
   // ones changed this session). Seeds the KB with a wolf's accumulated memory.
   // Includes archived topics; distill outputs are reused when a body is unchanged.
   if (flags["emit-den"]) {
-    if (!kbRoots) {
+    if (!kbRoots || !kb) {
       console.error("--emit-den requires KB_OPS (librarian-ops root)");
       process.exit(1);
     }
@@ -96,6 +100,7 @@ async function main(): Promise<void> {
     const { archived, pending, topics } = set;
     const stats = await resendDenTopics(set, {
       engine,
+      kb,
       roots: kbRoots,
       wolf: wolfName,
       defaultDomain,
@@ -166,6 +171,7 @@ async function main(): Promise<void> {
       memoryRoot: resolvedMemory,
       sessionId,
       kbRoots,
+      kb,
       defaultDomain,
       skipClaims: !kbRoots,
     });

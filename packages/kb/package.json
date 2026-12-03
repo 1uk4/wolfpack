@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@wolfpack/client": "*",
+    "@wolfpack/kb-core": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/work": "*",

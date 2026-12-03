@@ -5,7 +5,7 @@
  * noted), its ancestors that are still before build move to in_build too.
  * Never moves anything backwards and leaves holding containers (the Inbox) alone.
  */
-import { followsIntoActiveStage, type WorkItem } from "@wolfpack/kb/client";
+import { followsIntoActiveStage, type WorkItem } from "@wolfpack/kb-core";
 
 /** The slice of the Work API that stage sync needs. */
 export interface StageSyncClient {

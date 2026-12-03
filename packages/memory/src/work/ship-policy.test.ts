@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { resolveShipPolicy, shouldConfirmShip } from "./ship-policy.js";
 import { detectTransition } from "./stage-detection.js";
 import { readyToGraduate } from "./graduate.js";
-import type { WorkItem } from "@wolfpack/kb/client";
+import type { WorkItem } from "@wolfpack/kb-core";
 
 describe("ship policy", () => {
   it("defaults to confirm; WOLFPACK_TASK_SHIP=auto opts a wolf into auto", () => {

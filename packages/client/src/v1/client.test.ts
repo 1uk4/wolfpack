@@ -410,6 +410,27 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     await expect(bad.kb.nearest(body)).rejects.toMatchObject({ status: 400 });
   });
 
+  it("contributions: create posts the typed body to the hub, and list answers the hub's receipts as a page", async () => {
+    const created = stub(201, { id: "alpha.md", wolf: "ranger", duplicate: false });
+    const body = { from: "ranger", denTopicId: "alpha", change: "create", contentHash: "h", prevHash: null, domainHint: "demo", summary: "s", submitted: "2026-12-01 10:00", body: "b" } as never;
+    expect(await make(created).contributions.create({ body })).toMatchObject({ id: "alpha.md" });
+    expect(created.sent[0]).toMatchObject({ url: "http://hub/v1/contributions", method: "POST" });
+    const list = stub(200, { curated: [], receipts: [{ id: "alpha-aaaaaaaaaa", workspace: "demo", decision: "merge" }, { id: "b-bbbbbbbbbb", workspace: "acme", decision: "create" }], next: "b-bbbbbbbbbb" });
+    expect(await make(list).contributions.list({ query: { workspace: "demo", limit: 2 } })).toEqual({ items: [{ id: "alpha-aaaaaaaaaa", workspace: "demo" }], next: "b-bbbbbbbbbb" });
+    expect(list.sent[0]!.url).toBe("http://hub/v1/contributions/receipts?limit=2");
+  });
+
+  it("contributions.list leaves workspace out for an old receipt that has none, and a workspace filter never matches it", async () => {
+    const body = { curated: [], receipts: [{ id: "old-aaaaaaaaaa", decision: "merge" }, { id: "new-bbbbbbbbbb", workspace: "demo", decision: "create" }], next: null };
+    expect(await make(stub(200, body)).contributions.list({})).toEqual({ items: [{ id: "old-aaaaaaaaaa" }, { id: "new-bbbbbbbbbb", workspace: "demo" }], next: null });
+    expect(await make(stub(200, body)).contributions.list({ query: { workspace: "undefined" } })).toEqual({ items: [], next: null });
+  });
+
+  it("contributions.list on an older hub that 404s the receipts route answers a typed unavailable", async () => {
+    const old = stub(404, { error: "not found" });
+    await expect(make(old).contributions.list({ query: { workspace: "demo" } })).rejects.toMatchObject({ code: "unavailable", details: { owner: "F9b" } });
+  });
+
   it("kb domains come from the registry; one domain is looked up by its name", async () => {
     const list = stub(200, { domains: [{ name: "wolfpack", label: "W" }, { name: "personal" }] });
     expect(await make(list).kb.listDomains()).toEqual({ items: [{ id: "wolfpack", name: "wolfpack" }, { id: "personal", name: "personal" }], next: null });
@@ -442,7 +463,7 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const s = stub(200, {});
     const c = make(s);
     const owners: [() => Promise<unknown>, string][] = [
-      [() => c.contributions.list(), "F9"], [() => c.updates.get(), "F12"],
+      [() => c.updates.get(), "F12"],
       // F5 built the pack routes, not these: machine add/remove are pack patches, commands ride the F12 channel, settings live in pack.yaml.
       [() => c.machines.create({ body: { name: "alpha" } }), "F12"], [() => c.machines.delete({ path: { id: "alpha" } }), "F12"],
       [() => c.machines.command({ path: { id: "alpha" }, body: { command: "logs.fetch" } }), "F12"], [() => c.settings.update({ body: {} as never }), "F12"],

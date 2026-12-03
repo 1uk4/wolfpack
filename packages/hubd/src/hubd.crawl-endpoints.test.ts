@@ -5,13 +5,14 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { contentHash } from "@wolfpack/kb/shared";
 import { contributionFileName } from "@wolfpack/kb/client";
-import { postContribution, HubRejectedError, checkHubContributions, checkHubContributionsDetailed, readHubReceipts, readHubReceiptsDetailed } from "@wolfpack/memory";
+import { checkContributions, readReceipts } from "@wolfpack/kb/client";
+import { SECRET_REFUSAL_REASON } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "./server.js";
 import { wolfCast, bearer, mintOperatorToken, registerWolfOnHost } from "./testing/tokens.js";
 import { contributionsDir, hubRoots } from "./layout.js";
 import { DUPLICATE_BODY_SIMILARITY, EMBEDDING_THRESHOLDS, TEXT_THRESHOLDS, bodySimilarity, createEmbeddingCache, matchKb, type OllamaConfig } from "./crawl-endpoints.js";
 import { storeContribution, ContributionError } from "./contributions.js";
-import { patternsIn, MAX_SCAN_CHARS, UNSCANNED } from "./secret-check.js";
+import { patternsIn, MAX_SCAN_CHARS, UNSCANNED } from "@wolfpack/kb/shared";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-crawlep-"));
 let hub: HubServer;
@@ -68,7 +69,7 @@ describe("receipts + check", () => {
   it("receipts list the curated topics of the calling wolf only; check scopes to the wolf and needs the exact hash", async () => {
     const c = contribution("w1", "crawl-wolfpack-docs", "docs body");
     expect((await post("/v1/contributions", c, cast.wolves.w1)).status).toBe(201);
-    expect(await (await get("/v1/contributions/receipts", cast.wolves.w1)).json()).toEqual({ curated: [] }); // pending, not curated
+    expect(await (await get("/v1/contributions/receipts", cast.wolves.w1)).json()).toEqual({ curated: [], receipts: [] }); // pending, not curated
     const items = [{ denTopicId: "crawl-wolfpack-docs", contentHash: c.contentHash }];
     expect(await (await post("/v1/contributions/check", { items }, cast.wolves.w1)).json()).toEqual({ unchanged: ["crawl-wolfpack-docs"] });
     expect(await (await post("/v1/contributions/check", { items }, cast.wolves.w2)).json()).toEqual({ unchanged: [] });
@@ -81,9 +82,27 @@ describe("receipts + check", () => {
     expect(readdirSync(lane)).toContain(name);
     writeFileSync(join(lane, "_processed", name), "x");
     rmSync(join(lane, name));
-    expect(await (await get("/v1/contributions/receipts", cast.wolves.w1)).json()).toEqual({ curated: ["crawl-wolfpack-docs"] });
-    expect(await (await get("/v1/contributions/receipts", cast.wolves.w2)).json()).toEqual({ curated: [] });
+    expect(await (await get("/v1/contributions/receipts", cast.wolves.w1)).json()).toEqual({ curated: ["crawl-wolfpack-docs"], receipts: [] });
+    expect(await (await get("/v1/contributions/receipts", cast.wolves.w2)).json()).toEqual({ curated: [], receipts: [] });
     expect(await (await post("/v1/contributions/check", { items }, cast.wolves.w1)).json()).toEqual({ unchanged: ["crawl-wolfpack-docs"] });
+  });
+
+  it("receipts are typed and paged: per contribution the workspace, decision and target or reason, with the old curated list kept", async () => {
+    const dir = join(hubRoots(dataDir).opsRoot, "receipts", "w1");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "howler-1111111111.md"), "---\nfrom: w1\nden_topic_id: howler\noutcome: create\nprocessed: 2026-12-01 10:00\ndecision: create\nworkspace: demo\ntarget_id: kb-demo-a1b2c3d\n---\n\nkb-demo-a1b2c3d\n");
+    writeFileSync(join(dir, "howler-2222222222.md"), "---\nfrom: w1\nden_topic_id: howler\noutcome: parked\nprocessed: 2026-12-01 10:05\ndecision: parked\nworkspace: acme\nreason: no_contribute_role\n---\n\nparked\n");
+    const first = await (await get("/v1/contributions/receipts?limit=1", cast.wolves.w1)).json();
+    expect(first.curated).toEqual(["crawl-wolfpack-docs"]);
+    expect(first.receipts).toEqual([{ id: "howler-1111111111", denTopicId: "howler", hashTag: "1111111111", workspace: "demo", decision: "create", targetId: "kb-demo-a1b2c3d", targets: ["kb-demo-a1b2c3d"], processed: "2026-12-01 10:00" }]);
+    const second = await (await get(`/v1/contributions/receipts?limit=1&cursor=${first.next}`, cast.wolves.w1)).json();
+    expect(second.receipts).toEqual([{ id: "howler-2222222222", denTopicId: "howler", hashTag: "2222222222", workspace: "acme", decision: "parked", reason: "no_contribute_role", processed: "2026-12-01 10:05" }]);
+    expect(second.curated).toBeUndefined(); // the old list rides the first page only: no directory scan per page
+    expect(second.next).toBeUndefined();
+    expect((await get("/v1/contributions/receipts?limit=0", cast.wolves.w1)).status).toBe(400);
+    expect((await get("/v1/contributions/receipts?limit=abc", cast.wolves.w1)).status).toBe(400);
+    expect((await (await get("/v1/contributions/receipts", cast.wolves.w2)).json()).receipts).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it("a worker may not name another host's wolf; an operator must name the wolf", async () => {
@@ -94,11 +113,11 @@ describe("receipts + check", () => {
     expect((await post("/v1/contributions/check", { items: "x" }, cast.wolves.w1)).status).toBe(400);
   });
 
-  it("the wolf-side client reads the real contracts", async () => {
+  it("the wolf-side port reads the real contracts", async () => {
     const target = { baseUrl: hub.url, token: cast.wolves.w1.Authorization.replace(/^Bearer /, "") };
-    expect([...(await readHubReceipts(target))!]).toEqual(["crawl-wolfpack-docs"]);
-    const unchanged = await checkHubContributions(target, [{ denTopicId: "crawl-wolfpack-docs", contentHash: contentHash("docs body") }, { denTopicId: "nope", contentHash: contentHash("x") }]);
-    expect([...unchanged!]).toEqual(["crawl-wolfpack-docs"]);
+    expect((await readReceipts(undefined, target, { wolf: "w1" }))!.curated).toEqual(["crawl-wolfpack-docs"]);
+    const r = await checkContributions(target, { wolf: "w1", items: [{ denTopicId: "crawl-wolfpack-docs", contentHash: contentHash("docs body") }, { denTopicId: "nope", contentHash: contentHash("x") }] });
+    expect(r.unchanged).toEqual(["crawl-wolfpack-docs"]);
   });
 });
 
@@ -329,48 +348,44 @@ describe("check hardening + client", () => {
       return Response.json({ unchanged: items.filter((i) => i.denTopicId.endsWith("0")).map((i) => i.denTopicId) });
     }) as unknown as typeof fetch;
     const items = Array.from({ length: 4500 }, (_, i) => ({ denTopicId: `t${i}`, contentHash: "sha256:" + "0".repeat(64) }));
-    const r = await checkHubContributionsDetailed({ baseUrl: "http://hub", fetch: f }, items, "w1");
+    const r = await checkContributions({ baseUrl: "http://hub", fetch: f }, { wolf: "w1", items });
     expect(calls).toEqual([2000, 2000, 500]);
-    expect(r.value!.size).toBe(450);
+    expect(r.unchanged!.length).toBe(450);
     calls.length = 0;
-    expect((await checkHubContributionsDetailed({ baseUrl: "http://hub", fetch: f }, [], "w1")).value!.size).toBe(0);
+    expect((await checkContributions({ baseUrl: "http://hub", fetch: f }, { wolf: "w1", items: [] })).unchanged).toEqual([]);
     expect(calls).toEqual([]);
     // one failing chunk makes the whole answer unknown, with a reason
     let n = 0;
     const flaky = (async () => (++n === 2 ? new Response("{}", { status: 503 }) : Response.json({ unchanged: [] }))) as unknown as typeof fetch;
-    const bad = await checkHubContributionsDetailed({ baseUrl: "http://hub", fetch: flaky }, items, "w1");
-    expect(bad.value).toBeUndefined();
+    const bad = await checkContributions({ baseUrl: "http://hub", fetch: flaky }, { wolf: "w1", items });
+    expect(bad.unchanged).toBeUndefined();
     expect(bad.reason).toMatch(/answered 503/);
   });
 
-  it("two active wolves on one host: without ?wolf the hub answers 400 and the client says why; with the wolf the real client works", async () => {
+  it("two active wolves on one host: the check and receipts are per wolf; another host's wolf stays unknown", async () => {
     const token = await registerWolfOnHost(hub, cast.operator, "ma", "h-multi");
     await registerWolfOnHost(hub, cast.operator, "mb", "h-multi");
     const c = contribution("mb", "crawl-wolfpack-multi", "multi body");
     expect((await post("/v1/contributions", c, token)).status).toBe(201);
     const target = { baseUrl: hub.url, token: token.Authorization.replace(/^Bearer /, "") };
-    const noWolf = await readHubReceiptsDetailed(target);
-    expect(noWolf.value).toBeUndefined();
-    expect(noWolf.reason).toMatch(/hub answered 400.*several active wolves/);
-    const noWolfCheck = await checkHubContributionsDetailed(target, [{ denTopicId: "crawl-wolfpack-multi", contentHash: c.contentHash }]);
-    expect(noWolfCheck.value).toBeUndefined();
-    expect(noWolfCheck.reason).toMatch(/400/);
-    // with ?wolf=: mb holds it, ma does not
-    expect([...(await checkHubContributions(target, [{ denTopicId: "crawl-wolfpack-multi", contentHash: c.contentHash }], "mb"))!]).toEqual(["crawl-wolfpack-multi"]);
-    expect([...(await checkHubContributions(target, [{ denTopicId: "crawl-wolfpack-multi", contentHash: c.contentHash }], "ma"))!]).toEqual([]);
-    expect((await readHubReceiptsDetailed(target, "ma")).value).toEqual(new Set());
-    // a wolf of another host stays 403, with a reason
-    const other = await readHubReceiptsDetailed(target, "w1");
-    expect(other.value).toBeUndefined();
+    const item = [{ denTopicId: "crawl-wolfpack-multi", contentHash: c.contentHash }];
+    // mb holds it, ma does not
+    expect((await checkContributions(target, { wolf: "mb", items: item })).unchanged).toEqual(["crawl-wolfpack-multi"]);
+    expect((await checkContributions(target, { wolf: "ma", items: item })).unchanged).toEqual([]);
+    expect((await readReceipts(undefined, target, { wolf: "ma" }))!.receipts).toEqual([]);
+    // a wolf of another host stays 403: unknown, with a reason
+    const other = await checkContributions(target, { wolf: "w1", items: item });
+    expect(other.unchanged).toBeUndefined();
     expect(other.reason).toMatch(/403/);
+    expect(await readReceipts(undefined, target, { wolf: "w1" })).toBeNull();
   });
 
   it("an unreachable hub and an older hub (404) both give a reason", async () => {
     const down = (async () => { throw new Error("ECONNREFUSED http://secret-host"); }) as unknown as typeof fetch;
-    const r1 = await readHubReceiptsDetailed({ baseUrl: "http://hub", fetch: down });
-    expect(r1.reason).toBe("hub receipts: hub unreachable");
+    expect((await checkContributions({ baseUrl: "http://hub", fetch: down }, { wolf: "w1", items: [{ denTopicId: "t" }] })).reason).toBe("hub contribution check: hub unreachable");
+    expect(await readReceipts(undefined, { baseUrl: "http://hub", fetch: down }, { wolf: "w1" })).toBeNull();
     const old = (async () => new Response("{}", { status: 404 })) as unknown as typeof fetch;
-    expect((await checkHubContributionsDetailed({ baseUrl: "http://hub", fetch: old }, [{ denTopicId: "t" }])).reason).toMatch(/older hub/);
+    expect((await checkContributions({ baseUrl: "http://hub", fetch: old }, { wolf: "w1", items: [{ denTopicId: "t" }] })).reason).toMatch(/older hub/);
   });
 });
 
@@ -483,19 +498,17 @@ describe("secret check on contributions", () => {
 });
 
 // Last on purpose: the malformed post below is quarantined into _bad, which the earlier secret-check tests assert is empty.
-describe("secret_detected contract (real hub 400 envelope, real client)", () => {
-  const target = () => ({ baseUrl: hub.url, token: cast.wolves.w2.Authorization.replace(/^Bearer /, "") });
-  it("the constant is the protocol's, and the real client turns the hub's secret 400 into a per-entry HubRejectedError", async () => {
+describe("secret_detected contract (real hub 400 envelope)", () => {
+  const send = (body: unknown) => fetch(`${hub.url}/v1/contributions`, { method: "POST", headers: { "Content-Type": "application/json", ...cast.wolves.w2 }, body: JSON.stringify(body) });
+  it("the hub refuses a secret crawl contribution with 400 and details.reason = the protocol constant", async () => {
     const FAKE = "sk-" + "FAKEFAKEFAKEFAKEFAKEFAKE1234";
-    const bad = contribution("w2", "crawl-wolfpack-contract", `note ${FAKE}`);
-    const err = await postContribution(target(), "w2", bad).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(HubRejectedError);
-    expect((err as HubRejectedError).denTopicId).toBe("crawl-wolfpack-contract");
+    const res = await send(contribution("w2", "crawl-wolfpack-contract", `note ${FAKE}`));
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { details?: { reason?: unknown } }).details?.reason).toBe(SECRET_REFUSAL_REASON);
   });
-  it("any other 400 from the real hub is a plain Error (systemic), not a refusal", async () => {
-    const err = await postContribution(target(), "w2", { not: "a contribution" }).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(Error);
-    expect(err).not.toBeInstanceOf(HubRejectedError);
-    expect(String((err as Error).message)).toMatch(/400/);
+  it("any other 400 from the real hub carries no secret marker (systemic, not a refusal)", async () => {
+    const res = await send({ not: "a contribution" });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { details?: { reason?: unknown } }).details?.reason).not.toBe(SECRET_REFUSAL_REASON);
   });
 });

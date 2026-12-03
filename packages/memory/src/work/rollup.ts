@@ -39,8 +39,8 @@
  *   "duration" / "time".
  */
 
-import { roleOfWorkKind } from "@wolfpack/kb/client";
-import { demoteHeadings } from "@wolfpack/kb/shared";
+import { roleOfWorkKind } from "@wolfpack/kb-core";
+import { demoteHeadings } from "@wolfpack/kb-core";
 import { findSection } from "../work-record.js";
 
 export const OUTCOMES_HEADING = "## Outcomes";

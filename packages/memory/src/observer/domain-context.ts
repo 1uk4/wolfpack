@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readDomainRegistry } from "@wolfpack/kb/shared";
+import { readDomainRegistry } from "@wolfpack/kb-core";
 
 interface DomainInfo {
   name: string;

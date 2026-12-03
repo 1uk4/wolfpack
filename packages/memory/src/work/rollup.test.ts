@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { replaceSection } from "@wolfpack/kb/shared";
+import { replaceSection } from "@wolfpack/kb-core";
 import {
   extractDistilled,
   upsertRollupBlock,

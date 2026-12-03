@@ -3,10 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WolfConfig } from "@wolfpack/engine";
-import { HubHttpError } from "@wolfpack/memory";
 import { renderContribution } from "@wolfpack/kb/client";
 import { contentHash } from "@wolfpack/kb/shared";
-import { BACKOFF_CAP_MS, feedInboxToHub, hubKbFromEnv, newFeedState, classify } from "./hub-kb.js";
+import { BACKOFF_CAP_MS, HubHttpError, feedInboxToHub, hubKbFromEnv, newFeedState, classify } from "./hub-kb.js";
 
 const dirs: string[] = [];
 const tmp = () => {

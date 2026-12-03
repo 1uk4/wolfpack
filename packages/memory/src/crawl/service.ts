@@ -26,7 +26,8 @@ import { hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { acquireLock, bootsDiffer, lockHeld, refreshLock, releaseLock, type HeldLock, type LockEnv } from "./lock.js";
 import { emitCrawl, type EmitCrawlOptions, type EmitCrawlResult } from "./emit.js";
-import { checkHubContributionsDetailed, emitCrawlToHub, entryRef, hubTargetFromEnv, listDomainsOnHub, readHubReceiptsDetailed, redactUrl, scrubSecrets, type HubTarget } from "./hub.js";
+import { entryRef, hubTargetFromEnv, listDomainsOnHub, redactUrl, scrubSecrets, type HubTarget } from "./hub.js";
+import type { KbPort } from "../kb-port.js";
 import { readPlan } from "./plan.js";
 import { DEFAULT_CRAWL_CONCURRENCY, runCrawl, type RunCrawlOptions, type RunCrawlResult } from "./run.js";
 import {
@@ -100,8 +101,11 @@ export interface ReleaseRecord {
   skipped: number;
   /** Credentials stripped. */
   dest: string;
+  /** Where the release was routed: "hub" = queued in the inbox lane for the feeder to deliver to the hub (never a claim that the hub has it). */
   via: "hub" | "inbox";
-  /** Entries the hub refused (a possible secret) in this attempt; absent when none. */
+  /** True when the entries were queued for a feeder to deliver (via "hub"); delivery is not confirmed here. */
+  queued?: true;
+  /** Entries refused (a possible secret, found before submit) in this attempt; absent when none. */
   refused?: number;
   /** Value-free refs (`entryRef`) of the refused entries. */
   refusedRefs?: string[];
@@ -118,7 +122,8 @@ export interface RunView {
   live: boolean;
 }
 
-export type ReleaseTarget = { kind: "hub"; hub: HubTarget } | { kind: "inbox"; opsRoot: string } | { kind: "none" };
+/** `hub`: contributions are queued in the inbox lane `<opsRoot>/inbox/<wolf>` and the machine's feeder delivers them; with no `opsRoot` there is no lane to queue into, so nothing can be released. */
+export type ReleaseTarget = { kind: "hub"; hub: HubTarget; opsRoot?: string } | { kind: "inbox"; opsRoot: string } | { kind: "none" };
 
 export type CrawlServiceErrorCode =
   | "no-target"
@@ -146,6 +151,8 @@ export class CrawlServiceError extends Error {
 
 export interface CrawlServiceOptions {
   crawlHome: string;
+  /** The one door to the KB: releases are filed through `kb.submit`, receipts and the hub check are read through it (decision 0084). */
+  kb: KbPort;
   env: NodeJS.ProcessEnv | Record<string, string | undefined>;
   runner: CrawlRunner;
   /** The host's plan drafting (crawl-core's draft). */
@@ -233,7 +240,7 @@ const KEEP_FINISHED = 5;
 const SAVE_THROTTLE_MS = 1000;
 const RELEASE_LOCK_MAX_AGE_MS = 30 * 60_000;
 const MAX_RELEASES = 20;
-/** Run-dir sidecar naming the entries (refs only) the hub refused in the latest release attempt. */
+/** Run-dir sidecar naming the entries (refs only) refused as a possible secret in the latest release attempt. */
 const REFUSED_FILE = "release-refused.json";
 
 const alive = (pid: number): boolean => {
@@ -268,14 +275,44 @@ export function bootId(): string {
 /** The release target for `env`: the hub when WOLFPACK_HUB_URL is set, else the KB_OPS inbox, else none. */
 export function releaseTarget(env: Record<string, string | undefined> = process.env): ReleaseTarget {
   const hub = hubTargetFromEnv(env);
-  if (hub) return { kind: "hub", hub };
+  if (hub) return { kind: "hub", hub, ...(env.KB_OPS ? { opsRoot: env.KB_OPS } : {}) };
   if (env.KB_OPS) return { kind: "inbox", opsRoot: env.KB_OPS };
   return { kind: "none" };
 }
 
+/** Why a target cannot take a release (checked before the user confirms), else undefined. */
+export const undeliverable = (t: ReleaseTarget): string | undefined =>
+  t.kind === "hub" && !t.opsRoot ? "A hub is configured (WOLFPACK_HUB_URL) but there is no inbox lane to queue into (KB_OPS is not set here), so nothing can be released from this process. Run it where the machine's feeder drains an inbox (a wolf with WOLFPACK_HUB_KB=1, or workerd with WORKERD_FEED=1), or set KB_OPS." : undefined;
+
+/** What a hub release means, for people: the entry is queued locally, not yet at the hub. */
+export const QUEUED_NOTE = "queued in this machine's inbox lane, NOT yet at the hub: the machine's feeder delivers it (a wolf needs WOLFPACK_HUB_KB=1; link-only workerd needs WORKERD_FEED=1). If no feeder runs, it stays queued.";
+
 /** Where a release goes, for people: hub URLs are redacted. */
 export const describeTarget = (t: ReleaseTarget, wolf: string): string =>
-  t.kind === "hub" ? `hub ${redactUrl(t.hub.baseUrl)} as wolf "${wolf}"` : t.kind === "inbox" ? `inbox lane "${wolf}"` : "no target";
+  t.kind === "hub" ? `inbox lane "${wolf}", delivered to hub ${redactUrl(t.hub.baseUrl)} by the machine's feeder` : t.kind === "inbox" ? `inbox lane "${wolf}"` : "no target";
+
+/** Most receipt pages one preview reads (a page is up to 200 receipts); a longer history reads as partial, never as "none". */
+const RECEIPT_PAGES_MAX = 50;
+
+/**
+ * The den topic ids the KB has already handled for `wolf`, read through the port: every page of receipts, plus the old `curated` list an
+ * older hub answers alone. `value` undefined = unknown (the hub did not answer), never "none curated"; `reason` says why.
+ */
+async function curatedThroughPort(kb: KbPort, wolf: string): Promise<{ value?: Set<string>; reason?: string }> {
+  const out = new Set<string>();
+  let cursor: string | undefined;
+  let read = 0;
+  for (let i = 0; i < RECEIPT_PAGES_MAX; i++) {
+    const page = await kb.receipts({ wolf, ...(cursor ? { cursor } : {}) });
+    if (!page) return { reason: "hub receipts: the hub did not answer (unreachable, refused or an older hub)" };
+    read += page.receipts.length;
+    for (const r of page.receipts) out.add(r.denTopicId);
+    for (const id of page.curated ?? []) out.add(id);
+    if (!page.next) return { value: out };
+    cursor = page.next;
+  }
+  return { reason: `hub receipts: more receipts than one preview reads (${read} read in ${RECEIPT_PAGES_MAX} pages)` };
+}
 
 export function parseConcurrency(v: number | string | undefined): number | undefined {
   if (v === undefined) return undefined;
@@ -804,11 +841,13 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
       const dir = svc.resolveRunDir(runDir);
       const guard = releaseGuard(dir);
       if (!guard.ok) throw new CrawlServiceError(guard.code, guard.message);
+      const noLane = undeliverable(releaseTarget(env));
+      if (noLane) throw new CrawlServiceError("no-target", noLane);
       const plan = readPlan(join(dir, "plan.yaml"));
       const opsRoot = env.KB_OPS || undefined;
       const roots = { ...(opsRoot ? { opsRoot } : {}), ...(env.KB_BASE ? { kbBase: env.KB_BASE } : {}), ...(ro.roots?.denLocal ? { denLocal: ro.roots.denLocal } : {}) };
       // Built locally (never touches the hub or the inbox): a dry run renders into the sink.
-      const preview = await runner.emit(dir, { dryRun: true, wolf: ro.wolf, sinkBase: crawlHome, quiet: true, roots });
+      const preview = await runner.emit(dir, { kb: o.kb, dryRun: true, wolf: ro.wolf, sinkBase: crawlHome, quiet: true, roots });
       const items = preview.contributions;
       const toEmit = items.filter((c) => c.status === "emit").length;
       const release = readReleaseState(dir, opsRoot, ro.wolf, denTopicIdsForPlan(plan));
@@ -825,11 +864,11 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
       let hubState: "ok" | "unknown" = "ok";
       const hubWarnings: string[] = [];
       if (target.kind === "hub") {
-        // Hub receipts / check endpoints (work-wolfpack-ZBZPAZ9); undefined (unknown) on an older hub or while the hub is unreachable.
-        const rc = await readHubReceiptsDetailed(target.hub, ro.wolf);
+        // Receipts and the check, through the port (work-wolfpack-ZBZPAZ9); undefined (unknown) on an older hub or while the hub is unreachable.
+        const rc = await curatedThroughPort(o.kb, ro.wolf);
         for (const id of rc.value ?? []) curated.add(id);
-        const ck = await checkHubContributionsDetailed(target.hub, items.filter((c) => c.status === "emit").map((c) => ({ denTopicId: c.denTopicId, contentHash: c.contentHash })), ro.wolf);
-        hubUnchanged = ck.value;
+        const ck = await o.kb.check({ wolf: ro.wolf, items: items.filter((c) => c.status === "emit").map((c) => ({ denTopicId: c.denTopicId, contentHash: c.contentHash })) });
+        hubUnchanged = ck.unchanged ? new Set(ck.unchanged) : undefined;
         for (const reason of [rc.reason, ck.reason]) if (reason) hubWarnings.push(reason);
         if (rc.value === undefined && hubUnchanged === undefined) hubState = "unknown";
       }
@@ -850,6 +889,8 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
         // Everything is rechecked now that nothing else can release this dir.
         const target = releaseTarget(env);
         if (target.kind === "none") throw new CrawlServiceError("no-target", "No release target is configured here (neither WOLFPACK_HUB_URL nor KB_OPS), so this cannot be released.");
+        const noLane = undeliverable(target);
+        if (noLane) throw new CrawlServiceError("no-target", noLane);
         const guard = releaseGuard(dir);
         if (!guard.ok) throw new CrawlServiceError(guard.code, guard.message);
         if (!hasFile(dir, "history.json")) throw new CrawlServiceError("journey-missing", "The run's journey is not written yet — finish it (resume the run) before releasing.");
@@ -860,15 +901,16 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
         keepAlive.unref?.();
         let r: Awaited<ReturnType<CrawlRunner["emit"]>>;
         try {
-          r = await runner.emit(dir, { dryRun: false, wolf: ro.wolf, sinkBase: crawlHome, quiet: true, roots });
+          r = await runner.emit(dir, { kb: o.kb, dryRun: false, wolf: ro.wolf, sinkBase: crawlHome, quiet: true, roots });
         } finally {
           clearInterval(keepAlive);
         }
         const via = target.kind === "hub" ? "hub" : "inbox";
         const warnings: string[] = [];
+        if (via === "hub" && r.emitted > 0) warnings.push(`${r.emitted} entr${r.emitted === 1 ? "y" : "ies"} ${QUEUED_NOTE}`);
         const refusedRefs = (r.rejected ?? []).map((x) => entryRef(x.denTopicId));
-        const entry: ReleaseRecord = { at: now(), emitted: r.emitted, skipped: r.skipped, dest: r.dest, via, ...(refusedRefs.length ? { refused: refusedRefs.length, refusedRefs } : {}) };
-        // A release that sent NOTHING because the hub refused entries is not a release: it must not make the run look "released" (emitted.json / run.json `release`).
+        const entry: ReleaseRecord = { at: now(), emitted: r.emitted, skipped: r.skipped, dest: r.dest, via, ...(via === "hub" ? { queued: true as const } : {}), ...(refusedRefs.length ? { refused: refusedRefs.length, refusedRefs } : {}) };
+        // A release that sent NOTHING because entries were refused is not a release: it must not make the run look "released" (emitted.json / run.json `release`).
         const sentNothing = r.emitted === 0 && refusedRefs.length > 0;
 
         // emitted.json: keep the first real release at the top level; every attempt goes in `releases`.
@@ -906,7 +948,7 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
           }
         }
         for (const w of (r as { warnings?: string[] }).warnings ?? []) warnings.push(w);
-        for (const x of r.rejected ?? []) warnings.push(`NOT released: the hub refused entry ${entryRef(x.denTopicId)} (${x.message.replace(/^hub rejected the contribution \(400\): /, "").slice(0, 240)}). It stays unreleased until the entry is edited or left out; there is no override.`);
+        for (const x of r.rejected ?? []) warnings.push(`NOT released: entry ${entryRef(x.denTopicId)} was refused (${x.message.slice(0, 240)}). It stays unreleased until the entry is edited or left out; there is no override.`);
         return { ...r, via, warnings };
       } finally {
         if (locked) releaseLock(locked);
@@ -942,10 +984,9 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
   return svc;
 }
 
-/** The production runner pieces that need no host: a real release goes hub-first, the dry run is always local. */
-export function defaultEmit(env: Record<string, string | undefined>): CrawlRunner["emit"] {
+/** The production emit: every release is filed through the `KbPort` the service passes in; the dry run renders into the sink. */
+export function defaultEmit(): CrawlRunner["emit"] {
   return (runDir, opts) => {
-    const hub = opts.dryRun ? undefined : hubTargetFromEnv(env);
-    return hub ? emitCrawlToHub(runDir, hub, opts) : emitCrawl(runDir, opts);
+    return emitCrawl(runDir, opts);
   };
 }

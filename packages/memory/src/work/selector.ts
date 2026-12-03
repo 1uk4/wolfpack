@@ -13,8 +13,8 @@
  * task is bound and the feature is already in_build — just looking at a
  * feature never changes state. The extension renders this and applies effects.
  */
-import { isBindable, KB_WORKSPACE, phaseOfWorkStage, roleOfWorkKind, stageNameOfPhase, type WorkItem } from "@wolfpack/kb/client";
-import type { Phase, WorkspaceShape } from "@wolfpack/kb/client";
+import { isBindable, KB_WORKSPACE, phaseOfWorkStage, roleOfWorkKind, stageNameOfPhase, type WorkItem } from "@wolfpack/kb-core";
+import type { Phase, WorkspaceShape } from "@wolfpack/kb-core";
 
 export type Pane = "left" | "right";
 

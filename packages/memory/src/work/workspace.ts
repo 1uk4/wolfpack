@@ -2,7 +2,7 @@
  * workspace — the read-only context an agent gets about the feature (and
  * initiative) around its bound task. The agent only ever writes to the task.
  */
-import { isComplete, phaseOfWorkStage, type WorkItem, roleOfWorkKind } from "@wolfpack/kb/client";
+import { isComplete, phaseOfWorkStage, type WorkItem, roleOfWorkKind } from "@wolfpack/kb-core";
 import { progress, rightRows } from "./selector.js";
 
 const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…" : t);

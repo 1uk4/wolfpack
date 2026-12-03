@@ -106,9 +106,10 @@ if (isMain) {
       console.error(USAGE);
       process.exit(1);
     }
-    import("./emit.js").then(({ emitCrawl }) =>
-      emitCrawl(runDir, { dryRun: rest.includes("--dry-run") })
-    );
+    Promise.all([import("./emit.js"), import("@wolfpack/kb/client")]).then(([{ emitCrawl }, { createKbPort }]) => {
+      const kb = createKbPort({ roots: { kbBase: process.env.KB_BASE ?? "", opsRoot: process.env.KB_OPS ?? "", denLocal: "" } });
+      return emitCrawl(runDir, { kb, dryRun: rest.includes("--dry-run") });
+    });
   } else {
     console.error(USAGE);
     process.exit(1);

@@ -1349,7 +1349,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubPresence": {
           // Scope is checked once in dispatch (scope-policy ROUTE_SCOPES): presence is pack-wide for every paired scope.
-          return send(res, 200, presenceStore.snapshot(health!.self()));
+          const snap = presenceStore.snapshot(health!.self());
+          // A worker token may not learn which work item a thread is bound to unless the item's workspace is one its host subscribes to (the id names its domain).
+          const readable = identity ? readableDomains(identity) : undefined;
+          if (!readable) return send(res, 200, snap);
+          const visible = (task: string): boolean => [...readable].some((d) => task.startsWith(`work-${d}-`));
+          return send(res, 200, { ...snap, wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })) });
         }
         case "hubGetPref": {
           const who = deviceCaller(identity);

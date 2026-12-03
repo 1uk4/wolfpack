@@ -708,9 +708,12 @@ export default function createMemoryExtension(
   const owner = Symbol(wolfDen);
   /** Set by lifecycle.stop: an instance stopped before the engine attached must never start a timer. */
   let stopped = false;
+  /** Epoch ms of the next interval tick (null: no timer running). Exposed to the plan route through MemoryActions. */
+  let nextTimerAt: number | null = null;
   const stopTimer = () => {
     if (timer) clearInterval(timer);
     timer = undefined;
+    nextTimerAt = null;
     if (timerOwners.get(wolfDen) === owner) timerOwners.delete(wolfDen);
   };
   /** Pool size at the last successful consolidation: a tick with the same pool has nothing new to save. */
@@ -724,7 +727,9 @@ export default function createMemoryExtension(
    */
   function startTimer(host: { hostConsolidationTimer?: boolean; onEngineClose?(fn: () => void): void } | undefined): void {
     if (!host || stopped || timer || timerOwners.has(wolfDen) || host.hostConsolidationTimer || (consolidationTrigger !== "timer" && consolidationTrigger !== "hybrid")) return;
+    nextTimerAt = Date.now() + timerMs;
     timer = setInterval(() => {
+      nextTimerAt = Date.now() + timerMs;
       void (async () => {
         try {
           if (consolidating || warnedNoKey) return; // no key: a tick would only log its start line and fail again
@@ -853,6 +858,7 @@ export default function createMemoryExtension(
     promoteEnabled: kbRoots !== null,
     isBusy: () => promoting !== null,
     consolidating: () => inFlight > 0,
+    nextTimerAt: () => nextTimerAt,
     promotingJob: () => promoting,
     // A manual Consolidate ignores the retry backoff; the timer/threshold path keeps it.
     consolidate: () => consolidateToSessions({ minObservations: 1, ignoreBackoff: true }),

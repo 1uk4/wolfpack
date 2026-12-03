@@ -93,7 +93,10 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
   const cost = m ? costOf(m.model, total, m.provider) : { state: "pending" as const, usd: null, model: null };
 
   const actions = memoryActionsFor(input.den);
-  const state = actions?.consolidating?.() ? "running" : trigger === "manual" || !actions ? "disabled" : byThreshold ? "due" : "idle";
+  const nextTimer = actions?.nextTimerAt?.() ?? null;
+  const nowMs = (input.now ?? new Date()).getTime();
+  const timerElapsed = nextTimer !== null && nextTimer <= nowMs && pool.length > 0;
+  const state = actions?.consolidating?.() ? "running" : trigger === "manual" || !actions ? "disabled" : byThreshold || timerElapsed ? "due" : "idle";
 
   const page = rows.slice(offset, offset + q.data.limit);
   const next = offset + q.data.limit < rows.length ? String(offset + q.data.limit) : null;
@@ -102,7 +105,7 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
     generatedAt: (input.now ?? new Date()).toISOString(),
     wolf: input.wolf,
     consolidate: {
-      trigger: { mode: trigger, state, poolTokens, threshold, nextTimerAt: null },
+      trigger: { mode: trigger, state, poolTokens, threshold, nextTimerAt: nextTimer === null ? null : new Date(nextTimer).toISOString() },
       input: {
         tokens: total,
         // Everything that is not an observation or a topic: system prompt, template text, domain rules, journey, framing.

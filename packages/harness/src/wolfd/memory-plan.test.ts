@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 const H = { "X-Protocol-Version": String(PROTOCOL_VERSION) };
 
-async function boot(opts: { consolidating?: boolean; yaml?: string } = {}) {
+async function boot(opts: { consolidating?: boolean; yaml?: string; nextTimerAt?: number } = {}) {
   const home = mkdtempSync(join(tmpdir(), "wolfd-plan-"));
   homes.push(home);
   const den = join(home, "den");
@@ -31,7 +31,7 @@ async function boot(opts: { consolidating?: boolean; yaml?: string } = {}) {
   mkdirSync(root, { recursive: true });
   const configFile = join(home, "wolf.yaml");
   writeFileSync(configFile, opts.yaml ?? "name: w\n");
-  const actions = { promoteEnabled: false, isBusy: () => false, consolidating: () => opts.consolidating === true, consolidate: async () => ({}) as never, promote: () => ({}) as never } as MemoryActions;
+  const actions = { promoteEnabled: false, isBusy: () => false, consolidating: () => opts.consolidating === true, ...(opts.nextTimerAt === undefined ? {} : { nextTimerAt: () => opts.nextTimerAt! }), consolidate: async () => ({}) as never, promote: () => ({}) as never } as MemoryActions;
   registerMemoryActions(den, actions);
   registered.push([den, actions]);
   const modelTable = resolveModelTable({ pack: { main: { model: "claude-sonnet-4-5" }, smart: { model: "claude-sonnet-4-5" }, fast: { model: "claude-haiku-4-5" }, transport: { local: "api" } }, location: "local" });
@@ -140,6 +140,17 @@ describe("memory plan route", () => {
     expect((await idle.plan()).consolidate.trigger.state).toBe("idle");
     const busy = await boot({ consolidating: true });
     expect((await busy.plan()).consolidate.trigger.state).toBe("running");
+  });
+
+  it("reports the extension's next timer fire time, and calls an elapsed timer with a pool due", async () => {
+    const future = Date.parse("2099-01-01T00:00:00Z");
+    const waiting = await boot({ nextTimerAt: future });
+    pool(waiting.den, 6);
+    expect((await waiting.plan()).consolidate.trigger).toMatchObject({ state: "idle", nextTimerAt: "2099-01-01T00:00:00.000Z" });
+    const elapsed = await boot({ nextTimerAt: Date.parse("2020-01-01T00:00:00Z") });
+    pool(elapsed.den, 6);
+    expect((await elapsed.plan()).consolidate.trigger).toMatchObject({ state: "due", nextTimerAt: "2020-01-01T00:00:00.000Z" });
+    expect((await (await boot()).plan()).consolidate.trigger.nextTimerAt).toBeNull();
   });
 
   it("makes the consolidate setting's live size the plan's input tokens and cost, no longer pending", async () => {

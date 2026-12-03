@@ -265,15 +265,17 @@ export type LinkThreadFrame = z.infer<typeof LinkThreadFrameSchema>;
 
 /** Editable defaults for the hub's thread relay (hub options override each). */
 export const THREAD_RELAY_DEFAULTS = {
-  /** Frames the hub keeps per live thread for resume (round 2). */
+  /** Frames the hub keeps per live thread for resume. */
   ringFrames: 200,
-  /** Ping on an idle client stream (round 2). */
+  /** Ping on an idle client stream. */
   pingMs: 25_000,
-  /** A client stream with this many bytes queued and no progress for stallMs is closed (round 2). */
+  /** A client stream with this many bytes queued and no progress for stallMs is closed. */
   stallBytes: LINK_RELAY_PAUSE_HIGH,
   stallMs: 30_000,
   /** Upload limit (bytes) for thread attachments; same as the machine's limit. */
   attachmentMaxBytes: ATTACHMENT_MAX_BYTES,
+  /** The hub closes a thread's upstream stream this long after its last subscriber left (the ring goes with it). */
+  idleCloseMs: 30_000,
   /** No `res` head within this = 504 machine_timeout. */
   headTimeoutMs: LINK_RELAY_HEAD_TIMEOUT_MS,
   /** A streamed upload whose client sends nothing for this long (while the hub is reading) = 408 request_timeout. */

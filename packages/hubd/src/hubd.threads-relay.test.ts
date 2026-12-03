@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
+import { connect } from "node:net";
+import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame, type ThreadRelaySettings } from "@wolfpack/protocol";
 import { createTokenStore } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens } from "./testing/tokens.js";
@@ -15,7 +16,7 @@ let hub: HubServer;
 let store: ReturnType<typeof createTokenStore>;
 const open: WebSocket[] = [];
 
-async function start(threadRelay?: { headTimeoutMs?: number }) {
+async function start(threadRelay?: Partial<ThreadRelaySettings>) {
   dir = mkdtempSync(join(tmpdir(), "hubd-threads-"));
   seedTokens(dir);
   hub = await createHubServer({ dataDir: dir, port: 0, authPollMs: 30, threadRelay });
@@ -126,6 +127,147 @@ describe("hub thread relay", () => {
     }
     expect(got.join("")).not.toContain("not-a-cursor");
     await eventually(() => m.frames.some((f) => f.t === "cancel"), "cancel");
+  });
+
+  /** Open a thread stream through the hub and read it as text. */
+  async function open(headers: Record<string, string> = {}) {
+    const ac = new AbortController();
+    const r = await fetch(`${hub.url}/v1/threads/alpha%2Fhome/stream`, { headers: { ...OP, ...headers }, signal: ac.signal });
+    const reader = r.body!.getReader();
+    const dec = new TextDecoder();
+    const s = { text: "", ended: false, status: r.status, close: () => ac.abort() };
+    void (async () => {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          s.text += dec.decode(value, { stream: true });
+        }
+      } catch {
+        /* aborted or destroyed */
+      }
+      s.ended = true;
+    })();
+    return s;
+  }
+  const ids = (text: string) => [...text.matchAll(/^id: (\S+)\ndata:/gm)].map((m) => m[1]);
+  /** A machine that keeps every thread stream open; `emit(n)` sends event b1:n on the latest one. */
+  async function streamMachine() {
+    const m = await machine("box", ["alpha"], (mm, r) => sseHead(mm, r));
+    let seq = 0;
+    const emit = (n: number, pad = 0) => {
+      const r = m.reqs()[m.reqs().length - 1];
+      sseChunk(m, r, ++seq, ev(`b1:${n}`, { type: "text-delta", id: n, text: "x".repeat(pad) }));
+    };
+    return { m, emit };
+  }
+
+  it("a client reconnecting with Last-Event-ID inside the ring gets exactly the missed frames, once and in order, then live, from one upstream", async () => {
+    const { m, emit } = await streamMachine();
+    const a = await open();
+    for (const n of [1, 2, 3]) emit(n);
+    await eventually(() => ids(a.text).length === 3, "a sees 1-3");
+    a.close();
+    for (const n of [4, 5]) emit(n); // missed while no client is attached
+    await sleep(50);
+    const b = await open({ "Last-Event-ID": "b1:2" });
+    await eventually(() => ids(b.text).length === 3, "replay 3-5");
+    emit(6);
+    await eventually(() => ids(b.text).length === 4, "live 6");
+    expect(ids(b.text)).toEqual(["b1:3", "b1:4", "b1:5", "b1:6"]);
+    expect(m.reqs()).toHaveLength(1);
+    b.close();
+  });
+
+  it("two subscribers share one upstream stream and both see every frame", async () => {
+    const { m, emit } = await streamMachine();
+    const a = await open();
+    emit(1);
+    await eventually(() => ids(a.text).length === 1, "a sees 1");
+    const b = await open({ "Last-Event-ID": "b1:1" });
+    emit(2);
+    await eventually(() => ids(a.text).length === 2 && ids(b.text).length === 1, "both see 2");
+    expect(ids(a.text)).toEqual(["b1:1", "b1:2"]);
+    expect(ids(b.text)).toEqual(["b1:2"]);
+    expect(m.reqs()).toHaveLength(1);
+    a.close();
+    b.close();
+  });
+
+  it("a cursor outside the ring re-opens the upstream without a cursor so the machine's snapshot is the resync", async () => {
+    const { m, emit } = await streamMachine();
+    const a = await open();
+    emit(1);
+    await eventually(() => ids(a.text).length === 1, "a sees 1");
+    const b = await open({ "Last-Event-ID": "other:9" });
+    await eventually(() => m.reqs().length === 2, "second upstream request");
+    expect(m.reqs()[1].headers["last-event-id"]).toBeUndefined();
+    const r = m.reqs()[1];
+    sseChunk(m, r, 1, ev("b2:5", { type: "snapshot", upToId: 5, entries: [] }));
+    await eventually(() => ids(b.text).length === 1 && ids(a.text).length === 2, "snapshot to both");
+    expect(ids(b.text)).toEqual(["b2:5"]);
+    a.close();
+    b.close();
+  });
+
+  it("pings an idle stream every pingMs with an id-only frame carrying the latest cursor", async () => {
+    await hub.close();
+    rmSync(dir, { recursive: true, force: true });
+    await start({ pingMs: 80 });
+    const { emit } = await streamMachine();
+    const a = await open();
+    await eventually(() => a.status === 200, "head");
+    await eventually(() => a.text.includes(": ping\n\n"), "comment ping before any cursor");
+    emit(1);
+    await eventually(() => a.text.includes("b1:1\ndata:") && (a.text.match(/id: b1:1\n\n/g)?.length ?? 0) >= 2, "two id-only pings with the cursor");
+    a.close();
+  });
+
+  it("closes a stalled client alone, and it resumes by cursor with no gap and no duplicate", async () => {
+    await hub.close();
+    rmSync(dir, { recursive: true, force: true });
+    await start({ stallBytes: 128 * 1024 });
+    const { emit } = await streamMachine();
+    const healthy = await open();
+    await eventually(() => healthy.status === 200, "head");
+    const sock = connect(Number(new URL(hub.url).port), "127.0.0.1");
+    await new Promise<void>((r) => sock.once("connect", () => r()));
+    sock.write(`GET /v1/threads/alpha%2Fhome/stream HTTP/1.1\r\nHost: x\r\nAuthorization: ${OP.Authorization}\r\n\r\n`);
+    await eventually(() => sock.bytesRead > 0, "stalled client head");
+    sock.pause();
+    const total = 150;
+    for (let n = 1; n <= total; n++) {
+      emit(n, 30_000);
+      if (n % 10 === 0) await sleep(5);
+    }
+    await eventually(() => ids(healthy.text).length === total, "healthy client got all frames");
+    let got = "";
+    let closed = false;
+    sock.on("data", (d) => (got += d.toString()));
+    sock.on("close", () => (closed = true));
+    sock.resume();
+    await eventually(() => closed, "stalled client closed");
+    const complete = got.split("\n\n").slice(0, -1).join("\n\n");
+    const seen = ids(complete);
+    expect(seen.length).toBeLessThan(total);
+    const last = seen[seen.length - 1] ?? "b1:0";
+    const resumed = await open({ "Last-Event-ID": last });
+    const rest = Array.from({ length: total - Number(last.split(":")[1]) }, (_, i) => `b1:${Number(last.split(":")[1]) + 1 + i}`);
+    await eventually(() => ids(resumed.text).length === rest.length, "resumed frames");
+    expect(ids(resumed.text)).toEqual(rest);
+    healthy.close();
+    resumed.close();
+  }, 20_000);
+
+  it("a dropped link ends open thread streams with an error frame, not a hang", async () => {
+    const { m, emit } = await streamMachine();
+    const a = await open();
+    emit(1);
+    await eventually(() => ids(a.text).length === 1, "a sees 1");
+    m.ws.close();
+    await eventually(() => a.ended, "stream ended");
+    expect(a.text).toContain('"type":"error"');
+    expect(a.text.indexOf("b1:1")).toBeLessThan(a.text.indexOf('"type":"error"'));
   });
 
   it("answers an offline machine's thread at once with 503 naming the presence, never hanging", async () => {

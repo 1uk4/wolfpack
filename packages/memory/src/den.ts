@@ -45,11 +45,14 @@ export interface DenConfig {
   wolfName: string;
 }
 
+/** The legacy-layout topics directory: `<den>/memory/topics`. */
+export const denTopicsDir = (denRoot: string): string => join(denRoot, "memory", "topics");
+
 /**
  * Ensure the den memory directory structure exists.
  */
 export function ensureDenDirs(denRoot: string): void {
-  mkdirSync(join(denRoot, "memory", "topics"), { recursive: true });
+  mkdirSync(denTopicsDir(denRoot), { recursive: true });
   mkdirSync(join(denRoot, "memory", "items"), { recursive: true });
 }
 
@@ -57,7 +60,7 @@ export function ensureDenDirs(denRoot: string): void {
  * Read all existing topic files from the den.
  */
 export function readDenTopics(denRoot: string): DenTopic[] {
-  return readTopicFiles(join(denRoot, "memory", "topics")).map((f) => f.topic);
+  return readTopicFiles(denTopicsDir(denRoot)).map((f) => f.topic);
 }
 
 /** A den topic that reconcile moved to memory/archive/ once the KB absorbed it. */

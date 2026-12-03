@@ -71,8 +71,14 @@ describe("close, reopen and remove a feature thread", () => {
 
     const re = await act(url, t.id, "reopen");
     expect(re.status).toBe(200);
-    expect((await re.json()).closed).toBeUndefined();
-    expect((await get(url, t.id).then((r) => r.json())).closed).toBeUndefined();
+    const reopened = await re.json();
+    expect(reopened.closed).toBeUndefined();
+    expect(reopened.closedReason).toBeUndefined();
+    const shown = await get(url, t.id).then((r) => r.json());
+    expect(shown.closed).toBeUndefined();
+    expect(shown.closedReason).toBeUndefined();
+    const listed = (await (await fetch(`${url}/v1/threads?wolf=w`)).json()) as { threads: { id: string; closed?: boolean }[] };
+    expect(listed.threads.find((x) => x.id === t.id)?.closed).toBeUndefined();
     expect((await send(url, t.id)).status).not.toBe(409);
   });
 

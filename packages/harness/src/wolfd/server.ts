@@ -441,6 +441,12 @@ export class WolfServer {
         this.mirrorAutoShip(t);
         const reason = saved.closedReason ?? (await this.closedReasonOf(saved.workItemId, saved.id));
         if (reason) this.markClosed(t, reason, false);
+        else if (!readFocus(den, saved.id)) {
+          // Upgrade: a thread saved before focus files existed has no focus (the old binding file is no longer read). The feature's
+          // domain is the middle part of `work-<domain>-<id>`, as the hub set it at create; no hub call at startup.
+          const domain = /^work-([^-]+)-/.exec(saved.workItemId)?.[1];
+          if (domain) focusFeature(den, saved.id, { workId: saved.workItemId, domain });
+        }
         try {
           await t.attach();
         } catch (e) {

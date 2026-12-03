@@ -9,10 +9,11 @@ import type { AddressInfo } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFocus } from "@wolfpack/memory";
 import { ScriptedEngine } from "./scripted-engine.js";
 import { WolfServer } from "./server.js";
+import { ThreadRuntime } from "./thread.js";
 
 const ITEMS: Record<string, Record<string, unknown>> = {
   "work-wolfpack-feat0001": { id: "work-wolfpack-feat0001", kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack", dependsOn: [] },
@@ -91,6 +92,25 @@ describe("the classifier through wolfd", () => {
     await answer(url, raised.callId, "mid_build", "add");
     expect(created).toEqual([expect.objectContaining({ kind: "task", title: "Fix the ranger cache", domain: "wolfpack", partOf: "work-wolfpack-feat0001" })]);
     expect((await cards(url)).filter((c) => c.card.tool === "mid_build")).toEqual([]);
+  });
+
+  it("frees the classifier slot when raising the card fails, so the next verdict can raise", async () => {
+    const scope = JSON.stringify({ verdict: "scope", title: "Fix the ranger cache" });
+    const spy = vi.spyOn(ThreadRuntime.prototype, "raiseClassifierCard").mockImplementationOnce(() => {
+      throw new Error("announce failed");
+    });
+    try {
+      const url = await boot([scope, scope]);
+      await api(url, `/v1/threads/${encodeURIComponent(HOME)}/focus`, "PUT", { itemId: "work-wolfpack-task0001" });
+      await say(url, "also fix the ranger cache");
+      await until(async () => (spy.mock.calls.length > 0 ? true : undefined));
+      await new Promise((r) => setTimeout(r, 100)); // the first turn has fully ended
+      await say(url, "fix the ranger cache please");
+      const raised = await until(async () => (await cards(url)).find((c) => c.card.tool === "mid_build"));
+      expect(raised.card.tool).toBe("mid_build");
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("switch card: a note typed while it is pending is filed to the new focus on Yes, and focus moves", async () => {

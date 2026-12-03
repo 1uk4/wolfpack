@@ -220,9 +220,8 @@ export class WolfServer {
 
   /** Every thread this wolf serves, home first. */
   private readonly threads = new Map<string, ThreadRuntime>();
-  /** The focus classifier (needs a den) and the call id of the card it has pending on each thread. */
+  /** The focus classifier (needs a den). */
   private classifier: FocusClassifier | undefined;
-  private readonly classifierCalls = new Map<string, string>();
   private classifierSeq = 0;
   private readonly homeId: string;
   private readonly opening = new Map<string, Promise<{ summary: AnyThreadSummary; created: boolean }>>();
@@ -925,8 +924,12 @@ export class WolfServer {
     const r = await this.classifier?.turnEnd(t.summary.id);
     if (r?.kind !== "card") return;
     const callId = `classifier-${++this.classifierSeq}`;
-    this.classifierCalls.set(t.summary.id, callId);
-    t.raiseClassifierCard(callId, r.card);
+    try {
+      t.raiseClassifierCard(callId, r.card);
+    } catch (e) {
+      await this.classifier?.skip(t.summary.id); // the slot was taken by the verdict: free it, or no card is ever raised again
+      throw e;
+    }
   }
 
   /** The owner answered (or, without `answers`, skipped) a classifier card. */
@@ -945,7 +948,6 @@ export class WolfServer {
       if (e instanceof HttpError) throw e;
       throw new HttpError("engine_error", e instanceof Error ? e.message : "the card could not be settled");
     }
-    this.classifierCalls.delete(t.summary.id);
     t.closeClassifierCard(callId, answers ? "answered" : "skipped");
     return { messageId: `card-${callId}`, disposition: "queued" };
   }
@@ -1487,8 +1489,9 @@ export class WolfServer {
         if (this.opts.den) { try { recordOwnerMessage(this.opts.den); } catch { /* best effort */ } }
         // A subagent's messages from the operator go through its manager: ledger, resume, state.
         if (t.isChild && this.subagents) return this.json(res, 200, await this.subagents.submitFromOwner(t.summary.id, body.data.input, body.data.whenBusy, refs));
-        if (this.classifier && !t.isChild && t.summary.kind !== "process") this.classifier.ownerMessage(t.summary.id, body.data.input);
-        return this.json(res, 200, await t.submit(body.data.input, body.data.whenBusy, refs));
+        const ack = await t.submit(body.data.input, body.data.whenBusy, refs);
+        if (this.classifier && !t.isChild && t.summary.kind !== "process") this.classifier.ownerMessage(t.summary.id, body.data.input); // only a message that was accepted
+        return this.json(res, 200, ack);
       }
       case "uploadAttachment": {
         try {

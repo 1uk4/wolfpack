@@ -223,6 +223,7 @@ describe("subagent memory (memory.subagentMemory on)", () => {
     const obs = childObs(den);
     expect(obs.length).toBeGreaterThan(0);
     for (const o of obs) expect(o).toMatchObject({ work: featureId });
+    for (const o of obs) expect(o.focus).toBeUndefined(); // a subagent's observations are never filed by focus
     const childCid = Number(JSON.parse(readFileSync(join(den, "wolfd", "subagents.json"), "utf8")).children[0].conversationId);
     expect(readFocusOfConversation(den, childCid)).toBeNull();
   }, 30_000);

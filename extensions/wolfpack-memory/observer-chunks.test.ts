@@ -39,6 +39,32 @@ describe("newObserverChunks", () => {
   });
 });
 
+describe("newObserverChunks focus split", () => {
+  const A = { workspace: "acme", itemId: "work-acme-AAAAAAA" };
+  const B = { workspace: "acme", itemId: "work-acme-BBBBBBB" };
+  const msgs = [m(5, "user", "about A"), m(6, "assistant", "the reply"), m(7, "user", "about B"), m(8, "assistant", "reply b")];
+  const stamps = new Map<number, typeof A | null>([[5, A], [6, A], [7, B], [8, B]]);
+  const cur = { content: [{ type: "text" as const, text: "reply b" }] };
+
+  it("splits a chunk spanning a focus change into one chunk per focus, each carrying its stamp", () => {
+    const out = newObserverChunks(msgs, cur, { lastEntryId: 4 }, false, false, (id) => stamps.get(id) ?? null)!;
+    expect(out.chunks.map((c) => [c.text, c.focus, c.id])).toEqual([
+      ["[user] about A\n\n[assistant] the reply", A, "6"],
+      ["[user] about B\n\n[assistant] reply b", B, "8"],
+    ]);
+    expect(out.next).toEqual({ lastEntryId: 8 });
+  });
+
+  it("keeps one chunk when the focus did not change, and unstamped entries carry no focus", () => {
+    const one = newObserverChunks(msgs, cur, { lastEntryId: 4 }, false, false, () => A)!;
+    expect(one.chunks).toHaveLength(1);
+    expect(one.chunks[0].focus).toEqual(A);
+    const none = newObserverChunks(msgs, cur, { lastEntryId: 4 }, false)!;
+    expect(none.chunks).toHaveLength(1);
+    expect(none.chunks[0].focus).toBeNull();
+  });
+});
+
 describe("seedWatermark", () => {
   it("starts at the newest user message (start from now)", () => {
     const hist = [m(2, "user", "old"), m(3, "assistant", "old reply"), m(10, "user", "now"), m(11, "assistant", "calling")];

@@ -199,6 +199,7 @@ export { scanSecrets, scanSecretsForCrawl, looksSecretForCrawl, type SecretScan 
 export { readResendSet, resendDenTopics, type ResendSet } from "./resend.js";
 
 // Thread focus (replaces the per-conversation binding files) and the per-conversation auto-ship setting
+export { stampMessage, readStamps, type StampedFocus } from "./focus-stamps.js";
 export { readFocus, writeFocus, listFocused, threadOfConversation, readFocusOfConversation, writeFocusOfConversation, writeEndedNotice, peekEndedNotice, clearEndedNotice, takeEndedNotice, readFeatureClosed, unfocusCompleted, unfocusOnGraduation, type Focus, type EndedNotice, type ClosedMarker } from "./focus-file.js";
 export { readThreadAutoShip, writeThreadAutoShip } from "./thread-settings-file.js";
 

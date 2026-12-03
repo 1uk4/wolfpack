@@ -189,8 +189,7 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     expect(calls).toHaveLength(1); // no change callback, so no restart
   });
 
+  // The work and Record writes above replay on /v1/work (F7-3): the lost ack above is the Idempotency-Key dedupe, and outbox.conflict.test.ts covers the card.
   // The real hub cannot dedupe a replayed activity batch until F11 adds it; the stand-in hub test in activity-feed.test.ts covers the outbox side.
   it.todo("real hub: an activity event replayed after a lost ack is stored once (waits on F11 activity dedupe)");
-  // The work and Record writes above travel the legacy /v1/workapi routes via the routing table (decision 0032).
-  it.todo("real hub: the same writes replay on /v1/work/:id with the conflict card and Idempotency-Key dedupe (waits on F7 /v1/work routes)");
 });

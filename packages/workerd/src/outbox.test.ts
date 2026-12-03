@@ -137,8 +137,8 @@ describe("machine outbox", () => {
     expect(await flushOutbox(ob, send, { now: () => t, types })).toEqual({ done: 0 });
     expect(ob.list()).toEqual([]);
     expect(applied).toEqual([
-      ["w1", "PATCH /v1/workapi/work/w1", "1", E],
-      ["r1", "PATCH /v1/workapi/work/r1", "1", E],
+      ["w1", "PATCH /v1/work/w1", "1", E],
+      ["r1", "POST /v1/work/r1/record", "1", E],
       ["a1", "POST /v1/activity", "1", null],
       ["c1", "POST /v1/contributions", "1", null],
     ]);

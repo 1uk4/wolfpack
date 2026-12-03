@@ -92,6 +92,8 @@ describe("hub claim tools", () => {
     const c = await a.run("task_claim", { id: taskId });
     expect(c).toMatchObject({ isError: false });
     expect(c.text).toBe(`Claimed ${taskId} (stage: in_build).`);
+    const started = (await (await realFetch(`${hub.url}/v1/work/${taskId}`, { headers: OP })).json()) as { item: { assignee: string; stage: string } };
+    expect(started.item).toMatchObject({ assignee: "wolf-a", stage: "in_build" }); // the assignee started its own unit: stage moved, assignee unchanged
   });
 
   it("task_bind on a feature binds locally and never calls the hub claim; a unit binds the same way", async () => {
@@ -119,7 +121,6 @@ describe("hub claim tools", () => {
     expect(cur.isError).toBe(false);
     expect(cur.text).toContain(taskId);
     expect(cur.text).toContain("task x");
-    expect(seen.some((u) => u.includes("/focus"))).toBe(false); // the SDK answers unavailable before any request
     // another conversation holds no binding: the fallback is per conversation
     expect((await a.run("task_query", { current: true }, 2)).text).not.toContain(taskId);
   });

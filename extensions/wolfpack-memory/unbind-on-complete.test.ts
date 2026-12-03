@@ -251,7 +251,9 @@ describe("completing a work item unbinds its conversations", () => {
 });
 
 // Every binding change reaches the SDK focus (decision 0040), whichever tool made it. The focus routes answer `unavailable` until F13,
-// so the SDK focus source is the one stand-in here; the local binding is what the tools read.
+// so the SDK focus source is the one stand-in here (a spy on WorkClient.focusSource standing in for F13's routes until the SDK
+// serves them); the local binding is what the tools read.
+
 describe("binding changes are mirrored to the SDK focus", () => {
   let calls: string[];
   beforeEach(() => {
@@ -276,6 +278,16 @@ describe("binding changes are mirrored to the SDK focus", () => {
     await run("task_done", { confirm: false, bindNext: false }, 1);
     expect(calls).toEqual(["clear 1"]);
     expect(readBindingFile(den, 1)).toBeNull();
+  });
+
+  it("task_bind mirrors the bound item and task_unbind clears the focus", async () => {
+    const t = add({ kind: "task", title: "Bound" });
+    expect((await run("task_bind", { id: t.id }, 4))).toContain(t.id);
+    expect(readBindingFile(den, 4)?.workId).toBe(t.id);
+    expect(calls).toEqual([`set 4 wolfpack ${t.id}`]);
+    await run("task_unbind", {}, 4);
+    expect(readBindingFile(den, 4)).toBeNull();
+    expect(calls).toEqual([`set 4 wolfpack ${t.id}`, "clear 4"]);
   });
 
   it("task_create's default bind mirrors the new item", async () => {

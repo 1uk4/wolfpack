@@ -12,6 +12,8 @@ Decision 0004 gives the CLI a token order. A wolf's work writers (`WorkClient`, 
 - With `perWolf` true no `X-Wolf` is sent: the actor comes from the token. With the shared `WORK_TOKEN`, `X-Wolf` stays until per-wolf tokens are provisioned at the F18 cutover.
 - Applies to `WorkClient`, `workHub` and `HttpWorkRecordStore`. `packages/workerd/src/work-copy.ts` is the machine daemon syncing with the machine token, not a wolf's own write path, so it keeps its `X-Wolf`.
 - The hub's handling of `X-Wolf` is unchanged.
+- Paths that follow the rule: `WorkClient`, `workHub`, `HttpWorkRecordStore`, the consolidation store, the wolfd feature-note write, and the hub-targeted calls of `task_claim`, `task_release` and filing a request (`hubClient` in `unified-tasks.ts`, through `wolfWorkIdentity`). A `WOLFPACK_HUB_URL` / `WOLFPACK_HUB_TOKEN` target is an explicit shared token and keeps `X-Wolf`.
+- Where an explicit `WORK_ENDPOINT` and `WORK_TOKEN` pair exists, the per-wolf credential is not used and `X-Wolf` is still sent. "The actor comes from the token" (F14 spec task 4) therefore holds only where the pair is absent and a per-wolf token is provisioned. On hosts with the explicit pair it is not yet met; it completes at the F18 cutover.
 
 ## Consequences
 

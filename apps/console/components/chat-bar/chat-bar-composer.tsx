@@ -205,6 +205,7 @@ export default function ChatBarComposer({ phone = false, docked = false, target,
 				{...(voice ? { voice } : {})}
 				{...(phone && !voice ? { phoneRow: { mic: <DictationMicButton dictation={dictation} /> } } : {})}
 				busy={noteMode ? false : working}
+				{...(noteMode && session.busy ? { sending: true } : {})}
 				{...(noteMode ? { sendLabel: session.action.label, alwaysLabel: true, ...(session.action.armed ? { sendAriaLabel: session.action.ariaLabel, armed: { onCancel: session.disarm } } : {}) } : cardOpen && canSendWith(text, attachments) ? { sendLabel: "Reply instead" } : {})}
 				value={noteMode ? session.note.text : text}
 				onChange={noteMode ? session.setNoteText : onChange}

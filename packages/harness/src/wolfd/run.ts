@@ -13,7 +13,7 @@
  * Tiers: each thread has a saved model tier (main/smart/fast; composer controls, see threads.ts). A thread's conversation is
  * configured with its tier's model at boot/resume (reconcile) and on a tier change (ThreadConversations.setTier).
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fenceRoot, safeReadRoots } from "../engine/fence.js";
@@ -56,8 +56,7 @@ import { hubEventsTargetFrom } from "./hub-approvals.js";
 import { ActivityPublisher } from "./activity-publisher.js";
 import { hubKbFromEnv, startHubKb, type RunningHubKb } from "./hub-kb.js";
 import { prepareSocketPath } from "./socket.js";
-import { removeLegacyUsageSchedule } from "./legacy-usage-schedule.js";
-import { createUsageIngester, type UsageIngestCall } from "./usage-ingest.js";
+import { createUsageIngester, mirroredHosts, type UsageIngestCall } from "./usage-ingest.js";
 import { createWolfStamper } from "./usage-stamp.js";
 import { loadHomeSettings, loadThreads, setThreadWorkspace, settingsOfSaved } from "./threads.js";
 
@@ -97,7 +96,7 @@ export interface StartWolfOptions {
   usageBackfill?: import("./usage-ingest.js").UsageBackfillSource | false;
   /** @internal test seam: the ledger dir (default ~/.wolfpack/usage). */
   usageLedgerDir?: string;
-  /** @internal test seam: replaces the one-time removal of the retired hourly usage job (default: the real ~/Library/LaunchAgents cleanup). */
+  /** @internal test seam: replaces the one-time removal of the retired hourly usage job (default: nothing; only the wolfd bin passes the real ~/Library/LaunchAgents cleanup). */
   legacyUsageCleanup?: () => Promise<unknown>;
   /** @internal test seam: runs before a handoff records the opener on a feature thread; a throw fails only that save. */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
@@ -305,7 +304,7 @@ async function startConfigured(
 
     const stallEnv = Number(env.WOLFPACK_STALL_TIMEOUT_MS);
     // One-time, fire-and-forget: drop the retired hourly usage launchd job on an old Mac. Never throws.
-    void (opts.legacyUsageCleanup ?? (() => removeLegacyUsageSchedule({ log })))().catch(() => {});
+    void (opts.legacyUsageCleanup ?? (async () => {}))().catch(() => {});
     // Finished turns feed the usage ledger (nothing else does since wolfd replaced the pi launcher).
     // Rows are stamped with machine/workspace/item as of the turn boundary (ADR 0007), not as of the ingest.
     const stamper = createWolfStamper({ den: config.den, workspace: cwd, env });
@@ -562,10 +561,5 @@ function backfillSourceFor(wolfYaml: string): import("./usage-ingest.js").UsageB
   const localRoot = dirname(home);
   if (basename(localRoot) !== "local") return undefined;
   const wolvesRoot = dirname(localRoot);
-  try {
-    const hosts = readdirSync(wolvesRoot, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith(".") && d.name !== "local").map((d) => d.name);
-    return { wolvesRoot, hosts };
-  } catch {
-    return undefined;
-  }
+  return { wolvesRoot, hosts: mirroredHosts(wolvesRoot) };
 }

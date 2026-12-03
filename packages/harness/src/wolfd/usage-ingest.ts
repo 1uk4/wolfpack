@@ -4,6 +4,8 @@
  * finished turn; it debounces (trailing) and runs one fire-and-forget ingest of this wolf's den.
  * The ingest honours the ledger's .ingest.lock, so a concurrent `wolfpack usage` is safe.
  */
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { appendIngestLog, defaultLedgerDir, ingestUsage, type PriceTable, type UsageEvent } from "@wolfpack/usage";
 
 export interface UsageIngestCall {
@@ -18,6 +20,29 @@ export interface UsageBackfillSource {
   /** Mirrored VPS hosts to look in (the local host is never listed). */
   hosts: string[];
   localHost?: string;
+}
+
+/**
+ * The mirrored hosts under <wolvesRoot>. The old CLI took an explicit configured host list; each host was then read as
+ * <host>/<wolf>/den (collect.ts). Here a dir counts only when it has that layout (some <wolf>/den inside) and is not
+ * `local`, a dot dir, a `_`-prefixed dir or an `*.archived*` dir.
+ */
+export function mirroredHosts(wolvesRoot: string): string[] {
+  const dirs = (p: string) => readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  try {
+    return dirs(wolvesRoot)
+      .filter((h) => h !== "local" && !h.startsWith(".") && !h.startsWith("_") && !h.includes(".archived"))
+      .filter((h) => {
+        try {
+          return dirs(join(wolvesRoot, h)).some((w) => existsSync(join(wolvesRoot, h, w, "den")));
+        } catch {
+          return false;
+        }
+      })
+      .sort();
+  } catch {
+    return [];
+  }
 }
 
 export interface UsageIngesterOptions {

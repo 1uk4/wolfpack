@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readLedger } from "@wolfpack/usage";
-import { createUsageIngester } from "./usage-ingest.js";
+import { createUsageIngester, mirroredHosts } from "./usage-ingest.js";
 
 let tmp: string;
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -28,6 +28,21 @@ function tree(): { root: string; den: string; ledger: string } {
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 150));
+
+describe("mirroredHosts", () => {
+  it("lists only real mirror dirs: <host>/<wolf>/den present; archives, dot dirs, local and plain folders are skipped", () => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "usage-hosts-"));
+    const mk = (rel: string) => fs.mkdirSync(path.join(tmp, rel), { recursive: true });
+    mk("vps1/ranger/den");
+    mk("_archive/ranger/den");
+    mk("foo.archived-1/ranger/den");
+    mk(".hidden/ranger/den");
+    mk("local/ranger/den");
+    mk("knowledge/notes"); // a folder with no <wolf>/den inside
+    fs.writeFileSync(path.join(tmp, "stray.txt"), "x");
+    expect(mirroredHosts(tmp)).toEqual(["vps1"]);
+  });
+});
 
 describe("usage backfill from wolfd", () => {
   it("lands this wolf's pi rows once at start, not another wolf's, and a re-run adds no duplicates", async () => {

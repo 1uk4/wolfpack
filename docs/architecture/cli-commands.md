@@ -90,10 +90,11 @@ Model calls, tokens and cost; `usage context` (session context sizes, not ledger
 
 ### `machine add <name>`
 
-Add a machine to the pack and print a pairing code (pack.patch with If-Match, identity.mintPairingCode)
+Add a machine to the pack and print the one-line install with a machine:<name> pairing code (pack.patch with If-Match, identity.mintPairingCode; the hub serves GET /v1/install)
 
 - `--roles <value>`: Comma list (default worker)
 - `--channel <value>`: stable (default) or main
+- `--hub-url <value>`: https (or private-network http) hub URL the new machine uses; required when this CLI's hub is loopback or a socket (default WOLFPACK_PUBLIC_HUB_URL, else this CLI's hub)
 
 ### `machine ls`
 
@@ -130,7 +131,7 @@ Who is up: machines (link, last seen), wolves (state, focus) and consoles (prese
 
 Tell a machine to download, verify and switch to a release (machines.command update.apply)
 
-- `--version <value>`: Release to apply (default: the channel latest)
+- `--version <value>`: Not supported yet (pinned versions); update apply installs the channel latest
 
 ### `update rollback <machine>`
 

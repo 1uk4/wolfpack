@@ -9,6 +9,7 @@ import { machineAdd, machineStatus, updateApply } from "./machine-update.js";
 import type { SdkDeps } from "./sdk-groups.js";
 
 const calls: unknown[] = [];
+const mints: unknown[] = [];
 function deps(over: { status?: () => Promise<unknown>; command?: (a: unknown) => Promise<unknown>; mint?: () => Promise<unknown> } = {}) {
   const out: string[] = [];
   const base = createMockV1Client();
@@ -22,24 +23,27 @@ function deps(over: { status?: () => Promise<unknown>; command?: (a: unknown) =>
       get: async () => ({ revision: 3, etag: '"e1"', pack: { machines: { acme: { roles: ["hub"], channel: "stable" } } } }),
       patch: async (a: unknown, extra: unknown) => { calls.push({ patch: a, extra }); return { revision: 4, etag: '"e2"', pack: {} }; },
     },
-    identity: { ...base.identity, mintPairingCode: over.mint ?? (async () => ({ code: "ABCD-1234", expiresAt: "2026-12-02T10:00:00Z" })) },
+    identity: { ...base.identity, mintPairingCode: over.mint ?? (async (a: unknown) => { mints.push(a); return { code: "ABCD-1234", expiresAt: "2026-12-02T10:00:00Z" }; }) },
   } as unknown as V1Api;
   const ops = { status: over.status ?? (async () => ({ wolves: [] })) } as unknown as MachineOps;
-  const d: SdkDeps = { client, ops, hub: { baseUrl: "http://hub.test", token: "SECRET-TOKEN" }, write: (s) => out.push(s), confirm: async () => true };
+  const d: SdkDeps = { client, ops, hub: { baseUrl: "https://hub.test", token: "SECRET-TOKEN" }, write: (s) => out.push(s), confirm: async () => true };
   return { d, out };
 }
 const io = { json: false, yes: false };
 const exitOf = async (p: Promise<unknown>) => { try { await p; return 0; } catch (e) { return toExit(e).exitCode; } };
 
 describe("update apply", () => {
-  it("sends update.apply with the version to the machine and exits 0", async () => {
+  it("sends update.apply to the machine and exits 0; --version is refused until pinned versions exist", async () => {
     const { d } = deps();
-    expect(await exitOf(updateApply(d, io, "alpha", "1.2.3"))).toBe(0);
-    expect(calls.at(-1)).toEqual({ path: { id: "alpha" }, body: { command: "update.apply", args: { version: "1.2.3" } } });
+    expect(await exitOf(updateApply(d, io, "alpha"))).toBe(0);
+    expect(calls.at(-1)).toEqual({ path: { id: "alpha" }, body: { command: "update.apply" } });
+    const before = calls.length;
+    expect(await exitOf(updateApply(d, io, "alpha", "1.2.3"))).toBe(2);
+    expect(calls.length).toBe(before);
   });
   it("says the command was queued (with its id), not that the update is applying", async () => {
     const { d, out } = deps();
-    await updateApply(d, io, "alpha", "1.2.3");
+    await updateApply(d, io, "alpha");
     expect(out.join("")).toContain("queued");
     expect(out.join("")).toContain("c1");
     expect(out.join("")).not.toContain("applying");
@@ -47,18 +51,30 @@ describe("update apply", () => {
 });
 
 describe("machine add", () => {
-  it("prints the pairing code and the installer line with the machine:<name> code, never a token", async () => {
+  it("mints a machine:<name> pairing code and prints the one-line install built from the hub URL, never a token", async () => {
     const { d, out } = deps();
     await machineAdd(d, io, "ranger");
     const text = out.join("");
-    expect(text).toContain("ABCD-1234");
-    expect(text).toContain("<installer-command> --pair machine:ranger --code ABCD-1234");
-    expect(text).toContain("placeholder");
-    const { d: d2, out: out2 } = deps();
-    await machineAdd(d2, io, "howler", { installer: "acme-install" });
-    expect(out2.join("")).toContain("acme-install --pair machine:howler --code ABCD-1234");
-    expect(out2.join("")).not.toContain("placeholder");
+    expect(mints.at(-1)).toEqual({ body: { label: "ranger", scope: "machine:ranger" } });
+    expect(text).toContain("curl -fsSL 'https://hub.test/v1/install' | sh -s -- --hub 'https://hub.test' --code 'ABCD-1234'");
     expect(text).not.toContain("SECRET-TOKEN");
+    const { d: d2, out: out2 } = deps();
+    await machineAdd(d2, io, "howler", { hubUrl: "https://hub.example.test/" });
+    expect(out2.join("")).toContain("curl -fsSL 'https://hub.example.test/v1/install' | sh -s -- --hub 'https://hub.example.test' --code 'ABCD-1234'");
+  });
+  it("refuses a plain-http public hub URL, asks for --hub-url when the hub is loopback or a socket, accepts a private http URL, and rejects shell characters; the refusals touch nothing", async () => {
+    const before = calls.length;
+    const beforeMints = mints.length;
+    const at = (baseUrl: string, opts: { hubUrl?: string } = {}) => { const { d } = deps(); d.hub.baseUrl = baseUrl; return machineAdd(d, io, "ranger", opts).then(() => undefined, (e: unknown) => e); };
+    expect(await at("http://hub.example.test")).toMatchObject({ message: expect.stringContaining("plain http") });
+    expect(await at("http://127.0.0.1:3142")).toMatchObject({ message: expect.stringContaining("--hub-url") });
+    expect(await at("http://localhost:3142")).toMatchObject({ message: expect.stringContaining("--hub-url") });
+    expect(await at("unix:///run/hub.sock")).toMatchObject({ message: expect.stringContaining("--hub-url") });
+    expect(await at("https://hub.test", { hubUrl: "https://x.test/';rm -rf ~;'" })).toMatchObject({ message: expect.stringContaining("characters") });
+    expect(calls.length).toBe(before);
+    expect(mints.length).toBe(beforeMints);
+    expect(await at("http://192.168.1.20:3142")).toBeUndefined();
+    expect(await at("http://127.0.0.1:3142", { hubUrl: "https://hub.example.test" })).toBeUndefined();
   });
   it("writes the machine into the pack with If-Match, defaults worker and stable, and honours --roles and --channel", async () => {
     const { d } = deps();

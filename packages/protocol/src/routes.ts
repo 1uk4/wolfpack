@@ -724,6 +724,8 @@ export const ROUTES = {
   hubIssueToken: { scope: "hub", method: "POST", path: "/v1/tokens", body: IssueTokenRequestSchema, response: { kind: "json", schema: IssueTokenResponseSchema }, status: [200], error: err },
   hubGateToken: { scope: "hub", method: "POST", path: "/v1/tokens/:id/gate", response: { kind: "json", schema: GateTokenResponseSchema }, status: [200], error: err },
   hubMintPairingCode: { scope: "hub", method: "POST", path: "/v1/tokens/pairing-codes", body: MintPairingCodeRequestSchema, response: { kind: "json", schema: MintPairingCodeResponseSchema }, status: [200], error: err },
+  /** PUBLIC (no token): the machine installer, a POSIX shell script (`curl -fsSL <hub>/v1/install | sh -s -- --hub <hub> --code <code>`). It carries no secret and names no host; it redeems a `machine:<id>` pairing code (hubMintPairingCode with `scope`, owner only) through hubPair. */
+  hubInstall: { scope: "hub", public: true, method: "GET", path: "/v1/install", response: { kind: "bytes" }, status: [200], error: err },
   hubPairPage: { scope: "hub", public: true, method: "GET", path: "/pair", response: { kind: "bytes" }, status: [200], error: err },
   /**
    * SSE (hubd): pack events, `id: <boot>:<seq>` + `data: <HubEvent json>`. `work.changed {itemId, event}` for every hub ledger

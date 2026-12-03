@@ -47,7 +47,7 @@ Built (F12 task 9). Logs and restarts reach a machine through the machine comman
 
 - `machine logs` and `machine status` go through the SDK's `createMachineOps`: `logs.fetch` as a hub machine command, wolf state from `GET /v1/wolves`. Follow polls the tail.
 - An offline machine fails at once with `machine_offline` (exit 8). Nothing waits or queues.
-- `machine add <name>` writes the machine into the pack and mints a pairing code; the owner runs the installer on the new machine with `machine:<name>` and the code. The installer's published URL waits on a hub install route (not in the CLI).
+- `machine add <name>` writes the machine into the pack and mints a pairing code; the CLI prints `curl -fsSL <hub>/v1/install | sh -s -- --hub <hub> --code <code>`. The hub serves that script (`GET /v1/install`, public) and the code is bound to `machine:<name>` (minted by an owner only); the script runs `workerd pair`. It does not install workerd itself yet (decision 0033). `machine add` refuses a plain-http public hub URL and asks for `--hub-url` when the CLI's hub is loopback or a socket. The CLI config's `hosts[*].apiKey` and `port` (the old per-host agent) are deprecated: nothing reads them; `address` and `ssh` remain only for the legacy `kb` SSH tool.
 - `wolf add <name> <machine>` checks the machine is online, then writes the wolf into the pack. The paired machine starts it when it syncs the new pack revision; no command is sent, because `wolves.restart` only accepts wolves the machine already knows.
 - Open: the CLI sends `rotate`, `update.apply` and `update.rollback` to `POST /v1/machines/:id/commands`; workerd's kinds for those are `key.*` and `update.run`. The hub maps the names (F5).
 

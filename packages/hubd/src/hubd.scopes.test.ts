@@ -1,7 +1,8 @@
 /** Scoped tokens (owner, device, wolf:<name>@<machine>, machine:<id>): issue, redeem, enforcement, revocation, published key, gate marker. */
 import { createHash } from "node:crypto";
 import WebSocket from "ws";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -85,6 +86,56 @@ describe("scoped tokens", () => {
     expect(((await r.json()) as any).signedToken).toMatch(/^wpt1\./);
     const bad = store.mintPairingCode({ kind: "worker", hostId: "other-mac", scope: "wolf:alpha@other-mac" });
     expect((await s.call("POST", "/v1/pair", {}, { code: bad.code, label: "w" })).status).toBe(401);
+  });
+
+  it("a machine pairing code (scope machine:<id>) is minted by the owner only, and redeems as a worker token bound to that machine (work-wolfpack-hsWKiSN)", async () => {
+    const s = await start();
+    expect((await s.call("POST", "/v1/tokens/pairing-codes", BROWSER, { scope: "machine:demo-mac" })).status).toBe(403);
+    expect((await s.call("POST", "/v1/tokens/pairing-codes", workerHeaders("demo-mac"), { scope: "machine:demo-mac" })).status).toBe(403);
+    expect((await s.call("POST", "/v1/tokens/pairing-codes", OP, { scope: "machine:nowhere" })).status).toBe(400);
+    const minted = await s.call("POST", "/v1/tokens/pairing-codes", OP, { scope: "machine:demo-mac" });
+    expect(minted.status).toBe(200);
+    const { code } = (await minted.json()) as { code: string };
+    const r = await s.call("POST", "/v1/pair", {}, { code, label: "box", kind: "worker" });
+    expect(r.status).toBe(200);
+    const paired = (await r.json()) as { hostId?: string; signedToken?: string };
+    expect(paired.hostId).toBe("demo-mac");
+    expect(paired.signedToken).toMatch(/^wpt1\./);
+  });
+
+  it("a scoped machine code redeems once (a replay is 401) and only as the worker kind and host it is bound to (401 otherwise)", async () => {
+    const s = await start();
+    const mint = async () => ((await (await s.call("POST", "/v1/tokens/pairing-codes", OP, { scope: "machine:demo-mac" })).json()) as { code: string }).code;
+    const code = await mint();
+    expect((await s.call("POST", "/v1/pair", {}, { code, label: "box", kind: "worker" })).status).toBe(200);
+    expect((await s.call("POST", "/v1/pair", {}, { code, label: "box", kind: "worker" })).status).toBe(401);
+    const other = await mint();
+    expect((await s.call("POST", "/v1/pair", {}, { code: other, label: "box", kind: "browser" })).status).toBe(401);
+    expect((await s.call("POST", "/v1/pair", {}, { code: other, label: "box", kind: "worker", hostId: "other-mac" })).status).toBe(401);
+    expect((await s.call("POST", "/v1/pair", {}, { code: other, label: "box", kind: "worker", hostId: "demo-mac" })).status).toBe(200); // a mismatch did not consume it
+  });
+
+  it("GET /v1/install is public; the script it serves rejects missing arguments with a usage message, and pairs through workerd with the given hub and code", async () => {
+    const s = await start();
+    const r = await s.call("GET", "/v1/install", {});
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toContain("text/x-shellscript");
+    const dir = mkdtempSync(join(tmpdir(), "hubd-install-"));
+    tmp.push(dir);
+    const script = join(dir, "install.sh");
+    writeFileSync(script, await r.text());
+    mkdirSync(join(dir, "bin"));
+    writeFileSync(join(dir, "bin", "workerd"), `#!/bin/sh\necho "$@" > "${dir}/args"\n`, { mode: 0o755 });
+    const sh = (...a: string[]) => spawnSync("/bin/sh", [script, ...a], { encoding: "utf8", env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin` } });
+    for (const a of [[], ["--hub"], ["--hub", "https://hub.test"], ["--code", "abc"]]) {
+      const bad = sh(...a);
+      expect(bad.status, a.join(" ")).toBe(2);
+      expect(bad.stderr).toContain("usage:");
+    }
+    const good = sh("--hub", "https://hub.test", "--code", "abc");
+    expect(good.status).toBe(0);
+    expect(readFileSync(join(dir, "args"), "utf8").trim()).toBe("pair https://hub.test abc");
+    expect(spawnSync("/bin/sh", [script, "--hub", "h", "--code", "c"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } }).status).toBe(3); // no workerd on PATH
   });
 
   it("POST /v1/tokens is owner-only", async () => {

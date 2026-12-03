@@ -42,7 +42,7 @@ export const CommandArgsSchemas = {
   "wolves.restart": z.object({ wolf: z.string().min(1).max(64).optional() }).strict(),
   "workerd.restart": z.object({}).strict(),
   "update.run": z.object({ component: z.enum(UPDATE_COMPONENTS).optional(), clearFailed: z.boolean().optional() }).strict(),
-  "update.apply": z.object({ component: z.enum(UPDATE_COMPONENTS).optional(), clearFailed: z.boolean().optional(), version: z.string().max(64).optional() }).strict(),
+  "update.apply": z.object({ component: z.enum(UPDATE_COMPONENTS).optional(), clearFailed: z.boolean().optional() }).strict(), // no `version` until pinned versions are implemented
   "update.rollback": z.object({}).strict(),
   rotate: z.object({}).strict(),
   "logs.fetch": z.object({ service: z.string().regex(/^[a-z0-9][a-z0-9._@-]*$/).max(64), lines: z.number().int().min(1).max(COMMAND_LOGS_MAX_LINES) }).strict(),

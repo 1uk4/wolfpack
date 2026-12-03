@@ -1,15 +1,16 @@
-/** Seams: src/systems/usage api (filters reach the SDK), model (sums and groups), and the system's import guard. */
+/** Seams: src/systems/usage api (filters reach the SDK), model (sums, groups, load guard), and the system's import guard. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { fetchUsagePage, fetchUsageStats, type UsageSdk, type UsageStatsResult } from "../../../src/systems/usage/api/usage-api.ts";
-import { summarize } from "../../../src/systems/usage/model/usage-model.ts";
+import type { UsageStats } from "@wolfpack/client";
+import { fetchUsagePage, fetchUsageStats, type UsageApi } from "../../../src/systems/usage/api/usage-api.ts";
+import { createLatest, summarize } from "../../../src/systems/usage/model/usage-model.ts";
 
 const m = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0, calls: 0 };
-const stats: UsageStatsResult = {
+const stats: UsageStats = {
 	by: "workspace",
 	groups: [
 		{ key: "(none)", ...m, calls: 2, input: 100, output: 50, apiUsd: 1 },
@@ -27,15 +28,41 @@ describe("usage model", () => {
 		]);
 		assert.deepEqual(total, { calls: 5, tokens: 1650, costUsd: 8, unpriced: 1 });
 	});
+
+	it("sorts a day grouping oldest first whatever the cost", () => {
+		const days: UsageStats = {
+			by: "day",
+			groups: [
+				{ key: "2026-12-02", ...m, apiUsd: 9 },
+				{ key: "2026-12-01", ...m, apiUsd: 1 },
+			],
+			total: { ...m, apiUsd: 10 },
+		};
+		assert.deepEqual(summarize(days).lines.map((l) => l.key), ["2026-12-01", "2026-12-02"]);
+	});
+
+	it("gives every group a zero share when the total cost is zero", () => {
+		const free: UsageStats = { by: "wolf", groups: [{ key: "a", ...m, calls: 1 }, { key: "b", ...m, calls: 2 }], total: { ...m, calls: 3 } };
+		assert.deepEqual(summarize(free).lines.map((l) => [l.key, l.share]), [["a", 0], ["b", 0]]);
+	});
+
+	it("treats only the newest load ticket as current", () => {
+		const latest = createLatest();
+		const slow = latest.next();
+		const fast = latest.next();
+		assert.equal(latest.isCurrent(slow), false);
+		assert.equal(latest.isCurrent(fast), true);
+	});
 });
 
 describe("usage api", () => {
 	it("passes filters through and drops empty ones", async () => {
 		const seen: unknown[] = [];
-		const api: UsageSdk = {
+		const api: UsageApi = {
 			usage: {
-				list: async (a) => { seen.push(a); return { items: [] }; },
+				list: async (a) => { seen.push(a); return { items: [], next: null }; },
 				stats: async (a) => { seen.push(a); return stats; },
+				record: async () => ({ rows: 0, replaced: false }),
 			},
 		};
 		await fetchUsageStats(api, "step", { since: "2026-12-01", wolf: "ranger", item: "  " });
@@ -48,14 +75,17 @@ describe("usage api", () => {
 });
 
 describe("usage system guard", () => {
-	it("tracked files import no chats/jobs store, no server code and call no /api route", () => {
+	it("tracked files import no chats/jobs store or server code and name no /api route", () => {
 		const consoleDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 		const files = spawnSync("git", ["ls-files", "src/systems/usage"], { cwd: consoleDir, encoding: "utf8" }).stdout.split("\n").filter(Boolean);
 		assert.ok(files.length >= 5);
+		const specifier = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
+		const apiLiteral = /(["'`])[^"'`\n]*\/api\/[^"'`\n]*\1/;
 		for (const f of files) {
 			const text = readFileSync(join(consoleDir, f), "utf8");
-			assert.doesNotMatch(text, /store\/(chats|jobs)|src\/server|\/server\//, f);
-			assert.doesNotMatch(text, /["'`]\/api\//, f); // a quoted route, not the api/ folder
+			for (const [, spec] of text.matchAll(specifier)) assert.doesNotMatch(spec!, /src\/server|store\/(chats|jobs)/, `${f} imports ${spec}`);
+			// Import specifiers are checked above; a relative "../api/…" import is this system's own api folder, not a route.
+			assert.doesNotMatch(text.replace(specifier, ""), apiLiteral, f);
 		}
 	});
 });

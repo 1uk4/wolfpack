@@ -1,15 +1,17 @@
-import type { UsageStatsResult } from "../api/usage-api";
+import type { UsageStats } from "@wolfpack/client";
 import { formatUsd, summarize } from "../model/usage-model";
 
 /** Cost per UTC day as plain SVG bars; colours follow the theme through currentColor. */
-export function DayChart({ stats }: { stats: UsageStatsResult }) {
+export function DayChart({ stats }: { stats: UsageStats }) {
 	const { lines } = summarize(stats);
 	if (lines.length === 0) return null;
 	const max = Math.max(...lines.map((l) => l.costUsd), 0.000001);
 	const w = 100 / lines.length;
 	return (
 		<figure className="text-blue-600 dark:text-blue-400">
-			<svg viewBox="0 0 100 40" preserveAspectRatio="none" className="h-32 w-full" role="img" aria-label="Cost per day">
+			<p className="text-xs text-neutral-500">Top of chart: {formatUsd(max)} per day</p>
+			{/* "none" is kept on purpose: the SVG holds only filled rects, so stretching just scales bar widths to the screen. */}
+			<svg viewBox="0 0 100 40" preserveAspectRatio="none" className="h-32 w-full" role="img" aria-label={`Cost per day, up to ${formatUsd(max)}`}>
 				{lines.map((l, i) => {
 					const h = (l.costUsd / max) * 38;
 					return (

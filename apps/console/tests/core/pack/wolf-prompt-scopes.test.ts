@@ -16,7 +16,7 @@ describe("Wolf prompt scopes", () => {
 
 	it("puts the background observe and consolidate prompts under Memory, the composed blocks under System", () => {
 		assert.equal(promptScope("pipeline.observer"), "memory");
-		assert.equal(promptScope("pipeline.consolidate-user"), "memory");
+		assert.equal(promptScope("memory.consolidate-user"), "memory");
 		assert.equal(promptScope("system.header"), "system");
 		assert.equal(promptScope("compaction.summary"), "system");
 	});

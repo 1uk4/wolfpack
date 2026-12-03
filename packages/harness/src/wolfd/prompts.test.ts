@@ -38,6 +38,16 @@ describe("wolfd /prompts", () => {
     expect(existsSync(join(wolfHome, "agent", "prompts"))).toBe(false);
   });
 
+  it("lists the editable memory consolidation prompts with the reply contract the read-only twins carried", async () => {
+    const { url } = await boot();
+    const listed = await (await send(url, "GET")).json();
+    for (const id of ["memory.consolidate-system", "memory.consolidate-user"]) {
+      const entry = listed.prompts.find((p: { id: string }) => p.id === id);
+      expect(entry, id).toMatchObject({ editable: true });
+      expect(entry.contract, id).toContain("actions");
+    }
+  });
+
   it("lists the registry with the repo default, then serves an override, then resets it", async () => {
     const { url } = await boot();
     const listed = await (await send(url, "GET")).json();

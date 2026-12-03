@@ -10,7 +10,6 @@ import {
   CRAWL_CONSOLIDATE_SYSTEM,
   CRAWL_JOURNEY_SYSTEM,
   CRAWL_OBSERVER_SYSTEM,
-  CONSOLIDATE_SYSTEM,
   DISTILL_GRADUATION,
   DISTILL_GRADUATION_STANDING,
   DISTILL_SYSTEM,
@@ -35,7 +34,6 @@ import {
   LIVE_OBSERVER_USER_PROMPT,
   ObserverResultSchema,
   PACK_ALREADY_KNOWS_RUNNING_DIGEST_TEMPLATE,
-  SESSION_CONSOLIDATION_USER_PROMPT,
   STAGE_CONTEXT,
   SUCCESS_CRITERIA_LINE,
   TASK_SUMMARY_SYSTEM,
@@ -84,8 +82,14 @@ const MEMORY_PROMPTS = "packages/engine/src/config/prompts/memory.ts";
 const ENGINE_PROMPTS = "packages/engine/src/prompts.ts";
 const MEMORY_TEMPLATES = "packages/memory/src/config/prompts";
 
-/** Ids of the memory prompts a wolf may edit (registered in the agents registry by ../memory/prompt-templates.ts; the pipeline.* entries below are their read-only twins). */
+/** Ids of the memory prompts a wolf may edit (registered in the agents registry by ../memory/prompt-templates.ts; the catalog carries no read-only twin of them). */
 export const EDITABLE_MEMORY_PROMPT_IDS: string[] = memoryPromptDefs().map((d) => d.id);
+
+/** The reply contract of the editable memory prompts (the read-only twins carried it): keyed by prompt id, shown in the /prompts listing. */
+export const MEMORY_PROMPT_CONTRACTS: Readonly<Record<string, string>> = {
+  "memory.consolidate-system": contractText(ConsolidationResultSchema),
+  "memory.consolidate-user": contractText(ConsolidationResultSchema),
+};
 
 /** `{{name}}` placeholders in a text, sorted and unique. */
 export function placeholdersOf(text: string): string[] {
@@ -148,8 +152,6 @@ function pipelineEntries(): CatalogEntry[] {
   return [
     pipeline("observer", "Memory observation", "Observer system prompt (live conversations)", OBS, MEMORY_PROMPTS, OBSERVER_SYSTEM, { schema: ObserverResultSchema, constants: ["OBSERVER_SYSTEM", "OBSERVER_GENERAL_FLAG"] }),
     pipeline("observer-user", "Memory observation", "Observer user template (live)", OBS, `${MEMORY_TEMPLATES}/observations.ts`, LIVE_OBSERVER_USER_PROMPT, { schema: ObserverResultSchema, constants: ["LIVE_OBSERVER_USER_PROMPT"] }),
-    pipeline("consolidate", "Memory consolidation", "Consolidation system prompt", CON, MEMORY_PROMPTS, CONSOLIDATE_SYSTEM, { schema: ConsolidationResultSchema, constants: ["CONSOLIDATE_SYSTEM"] }),
-    pipeline("consolidate-user", "Memory consolidation", "Session consolidation user template", CON, `${MEMORY_TEMPLATES}/consolidations.ts`, SESSION_CONSOLIDATION_USER_PROMPT, { schema: ConsolidationResultSchema, constants: ["SESSION_CONSOLIDATION_USER_PROMPT"] }),
     pipeline("pack-digest", "Memory consolidation", "Running digest block (what the pack already knows)", CON, `${MEMORY_TEMPLATES}/consolidations.ts`, PACK_ALREADY_KNOWS_RUNNING_DIGEST_TEMPLATE, { constants: ["PACK_ALREADY_KNOWS_RUNNING_DIGEST_TEMPLATE"] }),
     pipeline("crawl-observer", "Crawl", "Crawl observer system prompt (documents)", CRAWL, MEMORY_PROMPTS, CRAWL_OBSERVER_SYSTEM, { schema: ObserverResultSchema, constants: ["CRAWL_OBSERVER_SYSTEM"] }),
     pipeline("crawl-observer-user", "Crawl", "Crawl observer user template", CRAWL, `${MEMORY_TEMPLATES}/observations.ts`, CRAWL_OBSERVER_USER_PROMPT, { schema: ObserverResultSchema, constants: ["CRAWL_OBSERVER_USER_PROMPT"] }),

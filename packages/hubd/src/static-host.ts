@@ -76,7 +76,7 @@ export function createStaticHost(dir: string): StaticHost {
         ...STATIC_HEADERS,
         "Content-Type": TYPES[ext] ?? "application/octet-stream",
         "Content-Length": statSync(file).size,
-        "Cache-Control": ext === ".html" || NO_CACHE_NAMES.has(rel) ? "no-cache" : "public, max-age=300",
+        "Cache-Control": ext === ".html" || NO_CACHE_NAMES.has(`/${path.relative(root, file).split(path.sep).join("/")}`) ? "no-cache" : "public, max-age=300",
       });
       if (req.method === "HEAD") res.end();
       else createReadStream(file).on("error", () => res.destroy()).pipe(res);

@@ -1,5 +1,6 @@
 /** Static console hosting at `/` (work-wolfpack-IvDfbB6): public, safe, off by default, /v1 untouched. */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { get as httpGet } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -69,6 +70,18 @@ describe("static console hosting", () => {
     hub = await createHubServer({ dataDir: dir, port: 0, staticDir: join(site, "root") });
     for (const f of ["", "sw.js", "sw-rules.js", "manifest.webmanifest"]) expect((await fetch(`${hub.url}/${f}`)).headers.get("cache-control")).toBe("no-cache");
     expect((await fetch(`${hub.url}/app.js`)).headers.get("cache-control")).toBe("public, max-age=300");
+  });
+
+  it("sends no-cache for the service worker however its path is spelled", async () => {
+    writeFileSync(join(site, "root", "sw.js"), "x");
+    hub = await createHubServer({ dataDir: dir, port: 0, staticDir: join(site, "root") });
+    const { port } = new URL(hub.url);
+    for (const p of ["//sw.js", "/./sw.js", "/%73w.js"]) {
+      const res = await new Promise<{ status?: number; cache?: string | string[] }>((resolve, reject) => {
+        httpGet({ host: "127.0.0.1", port: Number(port), path: p }, (r) => { r.resume(); resolve({ status: r.statusCode, cache: r.headers["cache-control"] }); }).on("error", reject);
+      });
+      expect(res, p).toEqual({ status: 200, cache: "no-cache" });
+    }
   });
 
   it("leaves /v1 behind its token while hosting is on", async () => {

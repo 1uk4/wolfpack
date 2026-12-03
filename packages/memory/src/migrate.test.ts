@@ -133,4 +133,28 @@ describe("applyMigration", () => {
     expect(read("alpha", "topics", "t-work.md").match(/place:/g)).toHaveLength(1);
     expect(read(".memory", "pool", "observations.jsonl").split("\n").filter(Boolean)).toHaveLength(4);
   });
+
+  it("a topic rewritten between its copy and its removal is recopied, never deleted", async () => {
+    seed();
+    const newer = topic("t-work", "work: work-wolfpack-Aaa1111\n").replace("Body of", "NEWER body of");
+    const r = await applyMigration(den, opts({
+      beforeRemove: async () => { writeFileSync(join(den, "memory", "topics", "t-work.md"), newer); },
+    }));
+    expect(r.recopied).toEqual(["t-work.md"]);
+    expect(read("alpha", "topics", "t-work.md")).toContain("NEWER body of t-work");
+    expect(existsSync(join(den, "memory", "topics", "t-work.md"))).toBe(false);
+    expect(existsSync(join(den, "memory", "topics", "t-plain.md"))).toBe(false);
+  });
+
+  it("a crash after the marker leaves legacy copies that a rerun removes once their copy is verified", async () => {
+    seed();
+    await expect(applyMigration(den, opts({ beforeRemove: async () => { throw new Error("crash"); } }))).rejects.toThrow("crash");
+    expect(denLayout(den)).toBe("focus");
+    expect(existsSync(join(den, "memory", "topics", "t-work.md"))).toBe(true);
+    writeFileSync(join(den, "memory", "topics", "t-stray.md"), topic("t-stray", "")); // no verified copy: stays
+    const r = await applyMigration(den, opts());
+    expect(r.applied).toBe(false);
+    expect(readdirSync(join(den, "memory", "topics"))).toEqual(["t-stray.md"]);
+    expect(read("alpha", "topics", "t-work.md").match(/place:/g)).toHaveLength(1);
+  });
 });

@@ -15,7 +15,7 @@ import { createHubServer, type HubServer } from "./server.js";
 import { generateHubKeyPair, signToken, verifyToken } from "./signed-token.js";
 import { readSigningKey } from "./signing-key.js";
 import { ROUTES } from "@wolfpack/protocol";
-import { HANDLER_CHECKED, ROUTE_SCOPES, requireRouteScope } from "./scope-policy.js";
+import { HANDLER_CHECKED, ROUTE_SCOPES, WOLF_VERBS, requireRouteScope } from "./scope-policy.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 
@@ -218,9 +218,27 @@ describe("scoped tokens", () => {
     expect((await s.call("GET", "/v1/pack", { Authorization: `Bearer ${body.signedToken}` })).status).toBe(200);
   });
 
-  it("every non-public hub route is classified for scopes (default deny)", () => {
-    const unclassified = Object.entries(ROUTES).filter(([name, r]) => (r as { scope?: string }).scope === "hub" && !(r as { public?: boolean }).public && !(name in ROUTE_SCOPES) && !HANDLER_CHECKED.has(name)).map(([name]) => name);
-    expect(unclassified).toEqual([]);
+  it("every non-public hub route is classified for scopes (default deny) and has an explicit wolf verb entry", () => {
+    const hub = Object.entries(ROUTES).filter(([, r]) => (r as { scope?: string }).scope === "hub" && !(r as { public?: boolean }).public).map(([name]) => name);
+    expect(hub.filter((name) => !(name in ROUTE_SCOPES) && !HANDLER_CHECKED.has(name))).toEqual([]);
+    expect(hub.filter((name) => !(name in (WOLF_VERBS ?? {})))).toEqual([]);
+    expect(Object.keys(WOLF_VERBS ?? {}).filter((name) => !hub.includes(name))).toEqual([]);
+  });
+
+  it("a wolf token is refused owner-only verbs with a 403 naming the action", async () => {
+    const s = await start();
+    const w = s.as(await s.issue("wolf:alpha@demo-mac"));
+    for (const [method, path, body] of [
+      ["POST", "/v1/work/requests/r1/approve", undefined],
+      ["POST", "/v1/work/requests/r1/reject", undefined],
+      ["PATCH", "/v1/wolves/ranger", { patch: {} }],
+    ] as const) {
+      const r = await s.call(method, path, w, body);
+      expect(r.status).toBe(403);
+      const e = (await r.json()) as { code?: string; message?: string };
+      expect(e.code).toBe("forbidden");
+      expect(e.message).toMatch(/owner-only/);
+    }
   });
 
   it("a gate-marked token cannot mint, issue, gate or revoke, but reads", async () => {

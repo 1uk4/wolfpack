@@ -31,7 +31,7 @@ export async function liveConsolidate(den: string | undefined, doc: Record<strin
   return { tokens: input.tokens, costUsd: cost.usd, costState: cost.state };
 }
 
-/** The pack's per-wolf budget (F5, pack.yaml `wolves.<name>.budget`, PR #101). Seam: nothing to read until that merges. */
+/** wolfd has no pack.yaml: `null` here; the SDK shim overlays the pack's `wolves.<name>.budget` (F5) on the view (ADR 0020). */
 export function readPackBudget(): Record<string, unknown> | null {
   return null;
 }

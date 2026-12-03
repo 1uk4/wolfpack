@@ -26,7 +26,7 @@ Where the code deviates from those docs, the reason is recorded in `docs/archite
 | promote.auto | `memory.promote.auto` (new) | off |
 | promote.dailyPass | fixed, read-only | on |
 | extract.onThreadEnd | `memory.extract.onThreadEnd` (new, stored only) | off |
-| budget | pack.yaml `wolves.<name>.budget` (F5) | none; value `null` until F5 lands |
+| budget | pack.yaml `wolves.<name>.budget` (F5) | none; the SDK overlays the pack's value on the view (wolfd answers `null`) |
 
 Each setting carries `live: {tokens, costUsd, costState}`. The consolidate rows take theirs from the plan.
 
@@ -60,7 +60,7 @@ The console's memory handlers (`apps/console/src/server/kb/memory-api.ts`) alrea
 
 ## Waiting on other features
 
-- F5 (PR #101): the budget value, and the v1 `PUT`/`DELETE /v1/wolves/:name/prompts/:id` rows with an SDK reset op.
+- F5: the v1 `PUT`/`DELETE /v1/wolves/:name/prompts/:id` rows with an SDK reset op.
 - F13: the extract pass (`extract` in the plan, `extract.onThreadEnd` acting).
 
 ## Sections of doc 08 and their state

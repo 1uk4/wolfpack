@@ -253,16 +253,21 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
       },
       extract: null,
     };
-    const s = seq([200, view], [200, { ...view, appliesOn: "restart" }], [200, plan]);
-    await make(s).memory.settings({ path: { name: "ranger" } });
+    const pack = { revision: 1, etag: "e", wolf: { budget: { mode: "soft", perDay: 5 } } };
+    const s = seq([200, view], [200, pack], [200, { ...view, appliesOn: "restart" }], [200, pack], [200, plan]);
+    const got = (await make(s).memory.settings({ path: { name: "ranger" } })) as { budget: unknown };
     await make(s).memory.updateSettings({ path: { name: "ranger" }, body: { consolidate: { threshold: 30000 } } });
     await make(s).memory.plan({ path: { name: "ranger" }, query: { limit: 5, cursor: "c1" } });
     expect(s.sent.map((x) => `${x.method} ${x.url}`)).toEqual([
       "GET http://hub/v1/wolves/ranger/memory/settings",
+      "GET http://hub/v1/wolves/ranger",
       "PATCH http://hub/v1/wolves/ranger/memory/settings",
+      "GET http://hub/v1/wolves/ranger",
       "GET http://hub/v1/wolves/ranger/memory/plan?limit=5&cursor=c1",
     ]);
-    expect(JSON.parse(s.sent[1]!.body!)).toEqual({ consolidate: { threshold: 30000 } });
+    expect(JSON.parse(s.sent[2]!.body!)).toEqual({ consolidate: { threshold: 30000 } });
+    // wolfd cannot read pack.yaml: the shim overlays the pack's budget (F5) on the view.
+    expect(got.budget).toEqual({ value: { mode: "soft", perDay: 5 }, source: "pack" });
   });
 
   it("kb.match turns one text into a candidate and answers the best matches as {id, score}", async () => {

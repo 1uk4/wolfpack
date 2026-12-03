@@ -37,8 +37,10 @@ wolf.yaml must behave exactly as before.
   The writer's etag is honoured through `If-Match` (a mismatch answers `conflict`, as `PUT /settings` does); without it the write applies to the file as it is.
 - **Applies on restart.** There is no hot reload. The answer carries `appliesOn: "restart"`.
 - **`send` is fixed.** Consolidation sends changed topics in full plus an index line for the rest (F9a-4); it is shown, never patchable.
-- **Budget lives in the pack.** The view shows `budget: {value, source: "pack"}`; it is written through the pack, never here. Until F5's
-  pack budget lands (PR #101) the value is `null`; `readPackBudget()` is the seam.
+- **Budget lives in the pack.** The view shows `budget: {value, source: "pack"}`; it is written through the pack, never here. wolfd has no
+  access to pack.yaml, so it answers `null` (`readPackBudget()`) and the SDK shim overlays the pack's value: after the memory settings call it reads
+  `GET /v1/wolves/:name` and puts `wolf.budget` (F5's `PackBudgetSchema`) into `budget.value`, in both the GET and the PATCH answer. Mode `none`
+  (the pack default) reads as `null`. If the pack read fails the view stays as wolfd sent it. The value is read-only here.
 - **`promote.auto` vs the daily pass.** The pinned daily promote pass is not controlled by `promote.auto` and runs exactly as today.
   `promote.auto` governs only promotion beyond the daily pass (none exists yet), so it is stored and shown. Finding: only the
   threshold and timer auto-consolidates run the daily pass; the manual HTTP consolidate does not. This is pinned by

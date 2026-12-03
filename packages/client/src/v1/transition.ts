@@ -38,6 +38,20 @@ const pick = (o: unknown, key: string): unknown[] => ((o as Record<string, unkno
 const rec = (o: unknown): Record<string, unknown> => (o && typeof o === "object" ? (o as Record<string, unknown>) : {});
 const page = (items: unknown[]) => ({ items, next: null });
 const ok = () => ({ ok: true });
+
+/**
+ * Put the pack's per-wolf budget into a memory settings view. wolfd answers `budget.value: null` (it has no pack.yaml);
+ * the pack entry comes from GET /v1/wolves/:name. Mode `none` (the pack default) reads as null: no budget set. A pack
+ * read that fails (an older hub, a wolf not in the pack) leaves the view as wolfd sent it: the budget is read-only context.
+ */
+async function withPackBudget(view: unknown, exec: Exec, a: LegacyArgs): Promise<unknown> {
+  let budget: Record<string, unknown> | null = null;
+  try {
+    const b = rec(rec(rec(await exec({ method: "GET", path: fill("/v1/wolves/:name", a.path) })).wolf).budget);
+    if (Object.keys(b).length > 0 && b.mode !== "none") budget = b;
+  } catch { return view; }
+  return { ...rec(view), budget: { value: budget, source: "pack" } };
+}
 const unavailable = (owner: string, why?: string): Outcome => ({ unavailable: owner, ...(why ? { why } : {}) });
 
 /** Legacy packages/agent auth; deleted at F18 with the shim. The ONLY place the SDK builds an X-API-Key header (the agent accepts nothing else). */
@@ -234,8 +248,13 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/wolves/:name/memory/topics": (a) => ({ call: { method: "GET", path: fill("/v1/wolves/:name/memory/session-topics", a.path), ...(only(a, "limit", "cursor") ? { query: only(a, "limit", "cursor") } : {}) } }),
   "GET /v1/wolves/:name/memory/observations": (a) => ({ call: { method: "GET", path: fill("/v1/wolves/:name/memory/observations", a.path), ...(only(a, "limit", "cursor") ? { query: only(a, "limit", "cursor") } : {}) } }),
   // F9a: wolfd serves these, so the SDK talks to the v1 path directly (the plan pages its topic list with limit and cursor).
-  "GET /v1/wolves/:name/memory/settings": "direct",
-  "PATCH /v1/wolves/:name/memory/settings": "direct",
+  // `budget` is the pack's (pack.yaml wolves.<name>.budget, F5), which wolfd cannot read: the shim overlays it from GET /v1/wolves/:name.
+  "GET /v1/wolves/:name/memory/settings": (a) => ({
+    multi: async (exec) => withPackBudget(await exec({ method: "GET", path: fill("/v1/wolves/:name/memory/settings", a.path) }), exec, a),
+  }),
+  "PATCH /v1/wolves/:name/memory/settings": (a) => ({
+    multi: async (exec) => withPackBudget(await exec({ method: "PATCH", path: fill("/v1/wolves/:name/memory/settings", a.path), body: a.body }), exec, a),
+  }),
   "GET /v1/wolves/:name/memory/plan": same("GET", "/v1/wolves/:name/memory/plan", { query: true }),
   "POST /v1/wolves/:name/memory/consolidate": "direct",
   "POST /v1/wolves/:name/memory/promote": "direct",

@@ -15,6 +15,8 @@ const json = (res, status, body) => {
 };
 
 let openStreams = 0;
+/** A typed thread event as real wolfd emits it: `id: <boot>:<seq>` plus an enveloped event. */
+const sse = (n, text) => `id: b1:${n}\ndata: ${JSON.stringify({ type: "text-delta", id: n, threadId: "x", at: "2026-01-01T00:00:00.000Z", actor: { id: name, kind: "wolf" }, text })}\n\n`;
 const server = createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   const p = url.pathname;
@@ -79,19 +81,20 @@ const server = createServer((req, res) => {
     return json(res, 200, { served_by: name, version: req.headers["x-protocol-version"] ?? null, lastEventId: req.headers["last-event-id"] ?? null, method: req.method });
   if (p.endsWith("/stream") && p.includes("forever")) {
     res.writeHead(200, { "content-type": "text/event-stream" });
-    res.write("id: 1\ndata: hello\n\n");
+    res.write(sse(1, "hello"));
     openStreams += 1;
-    const t = setInterval(() => res.write("data: tick\n\n"), 50);
+    let k = 1;
+    const t = setInterval(() => res.write(sse(++k, "tick")), 50);
     res.on("close", () => (clearInterval(t), (openStreams -= 1)));
     return;
   }
   if (p.endsWith("/stream")) {
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-    res.write(`id: 1\ndata: ${JSON.stringify({ lastEventId: req.headers["last-event-id"] ?? null })}\n\n`);
+    res.write(sse(1, JSON.stringify({ lastEventId: req.headers["last-event-id"] ?? null })));
     let n = 1;
     const t = setInterval(() => {
       n += 1;
-      res.write(`id: ${n}\ndata: frame-${n}\n\n`);
+      res.write(sse(n, `frame-${n}`));
       if (n === 4) {
         res.write("data: [DONE]\n\n");
         clearInterval(t);

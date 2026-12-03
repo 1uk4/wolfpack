@@ -90,7 +90,7 @@ describe("workerd proxy", () => {
     const dec = new TextDecoder();
     for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) arrivals.push({ at: Date.now() - start, text: dec.decode(chunk) });
     const all = arrivals.map((a) => a.text).join("");
-    expect(all.startsWith('id: 1\ndata: {"lastEventId":"7"}')).toBe(true);
+    expect(all.startsWith('id: b1:1\ndata: {"type":"text-delta"')).toBe(true);
     expect(all.indexOf("frame-2")).toBeLessThan(all.indexOf("frame-3"));
     expect(all.endsWith("data: [DONE]\n\n")).toBe(true);
     // fake emits one frame per 150ms: unbuffered means several chunks spread over time

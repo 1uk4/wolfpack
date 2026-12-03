@@ -28,6 +28,10 @@ export function scheduledForToAt(input: string): { at: string } | { error: strin
   if (m) {
     const [y, mo, d, h, mi] = m.slice(1).map(Number);
     const wall = Date.UTC(y, mo - 1, d, h, mi);
+    const back = new Date(wall); // a date that rolled over (Feb 31, hour 25) is not the one asked for
+    if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d || back.getUTCHours() !== h || back.getUTCMinutes() !== mi) {
+      return { error: `scheduledFor '${input}' is not a real calendar date and time. Use 'YYYY-MM-DD HH:MM' with a date that exists.` };
+    }
     const zone = machineZone();
     let off = offsetMinutes(zone, wall);
     off = offsetMinutes(zone, wall - off * 60_000); // settle across a daylight-saving change

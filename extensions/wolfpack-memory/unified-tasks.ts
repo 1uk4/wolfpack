@@ -1697,7 +1697,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         name: "task_schedule",
         description:
           "Pin a task to a calendar slot. scheduledFor is 'YYYY-MM-DD HH:MM' " +
-          "(local time). durationMinutes defaults to 60 when omitted. Pass " +
+          "(local time). durationMinutes keeps the item's stored length when omitted (60 if none). Pass " +
           "scheduledFor='' or clear=true to unschedule. Uses the active task " +
           "if no id provided.",
         parameters: Type.Object({
@@ -1705,7 +1705,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             Type.String({ description: "YYYY-MM-DD HH:MM local time. Empty string unschedules." })
           ),
           durationMinutes: Type.Optional(
-            Type.Number({ description: "Block length in minutes (default 60)" })
+            Type.Number({ description: "Block length in minutes (default: the stored length, else 60)" })
           ),
           clear: Type.Optional(
             Type.Boolean({ description: "Unschedule the task (clears both fields)" })
@@ -1744,7 +1744,10 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           }
 
           try {
-            const item = await client.schedule(targetId, at === null ? null : { at, minutes: args.durationMinutes ?? 60 });
+            // The hub sets 60 when minutes is absent, which would overwrite a stored duration: read it first.
+            let minutes = args.durationMinutes;
+            if (at !== null && minutes === undefined) minutes = (await client.get(targetId)).durationMinutes ?? 60;
+            const item = await client.schedule(targetId, at === null ? null : { at, minutes });
             if (unscheduling) {
               return { content: [{ type: "text", text: `${targetId} unscheduled.` }] };
             }

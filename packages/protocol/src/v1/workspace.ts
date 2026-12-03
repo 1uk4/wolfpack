@@ -51,6 +51,52 @@ export const WorkspaceShapePushSchema = z
   .strict()
   .superRefine((s, ctx) => semantic({ ...s, revision: s.basedOnRevision, roles: {} }, ctx));
 
+/** A workspace in a list: its registry settings and the shape revision (null when no shape is stored yet). */
+export const WorkspaceSummarySchema = z
+  .object({
+    id: Name,
+    name: Name,
+    label: z.string().optional(),
+    description: z.string().optional(),
+    color: z.string().optional(),
+    created: z.string().optional(),
+    revision: z.number().int().nonnegative().nullable(),
+  })
+  .strict();
+
+/** One workspace: the summary plus the full shape (null when none is stored). */
+export const WorkspaceViewSchema = WorkspaceSummarySchema.extend({ shape: WorkspaceShapeSchema.nullable() }).strict();
+
+/** `POST /v1/workspaces`: the registry entry; the shape starts as the default shape. */
+export const WorkspaceCreateBodySchema = z
+  .object({ name: Name, label: z.string().optional(), description: z.string().optional(), color: z.string().optional() })
+  .strict();
+
+/** `PATCH /v1/workspaces/:id`: registry settings, and the hub-owned shape fields (gates, roles). Owner only. */
+export const WorkspaceSettingsSchema = z
+  .object({
+    label: z.string().optional(),
+    description: z.string().optional(),
+    color: z.string().optional(),
+    gates: GatesSchema.optional(),
+    roles: z.record(Name, z.string().min(1)).optional(),
+  })
+  .strict();
+export const WorkspaceUpdateBodySchema = z.object({ settings: WorkspaceSettingsSchema }).strict();
+
+/** `PUT /v1/workspaces/:id/shape`: a push from `workspace.yaml`. */
+export const WorkspaceShapePutBodySchema = z.object({ shape: WorkspaceShapePushSchema }).strict();
+/** The stored shape after a push; `revision` repeats `shape.revision`. */
+export const WorkspaceShapePutResponseSchema = z.object({ revision: z.number().int().nonnegative(), shape: WorkspaceShapeSchema }).strict();
+export const WorkspaceDeleteResponseSchema = z.object({ deleted: Name }).strict();
+
+export type WorkspaceSummary = z.infer<typeof WorkspaceSummarySchema>;
+export type WorkspaceView = z.infer<typeof WorkspaceViewSchema>;
+export type WorkspaceCreateBody = z.infer<typeof WorkspaceCreateBodySchema>;
+export type WorkspaceUpdateBody = z.infer<typeof WorkspaceUpdateBodySchema>;
+export type WorkspaceShapePutBody = z.infer<typeof WorkspaceShapePutBodySchema>;
+export type WorkspaceShapePutResponse = z.infer<typeof WorkspaceShapePutResponseSchema>;
+
 export type WorkspaceShapeWire = z.infer<typeof WorkspaceShapeSchema>;
 export type WorkspaceShapePush = z.infer<typeof WorkspaceShapePushSchema>;
 

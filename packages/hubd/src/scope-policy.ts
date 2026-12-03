@@ -23,6 +23,12 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubGetWolf: READERS,
   hubPresence: READERS, // pack-wide for every paired scope, by design
   hubPutConsolePresence: ["owner", "device"], // the handler keeps the tokenId binding
+  hubListWorkspaces: READERS,
+  hubGetWorkspace: READERS,
+  hubCreateWorkspace: OWNER, // F6-4: the handler also needs an owner device
+  hubPatchWorkspace: OWNER, // label, color and the hub-owned gates and roles
+  hubDeleteWorkspace: OWNER,
+  hubPutWorkspaceShape: OWNER, // a shape push
   hubPutPack: OWNER,
   hubPatchPack: OWNER,
   hubPatchMachine: OWNER,

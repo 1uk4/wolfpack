@@ -29,6 +29,7 @@ import {
 } from "../schemas.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema } from "../work-approvals.js";
 import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../pairing.js";
+import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./workspace.js";
 import { HubSettingsSchema } from "../hub-settings.js";
 import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "../kb-manage.js";
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "../kb-settings.js";
@@ -176,10 +177,12 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PUT", "/v1/wolves/:name/prompts/:id", { body: PutPromptBodySchema, response: PromptViewSchema, extra: [...machineErrs, "precondition_failed"] }),
 
   // Workspaces
-  r("GET", "/v1/workspaces", { query: ListQ, response: Items(NameRef), minimal: true, note: "F6 owns the workspace view." }),
-  r("GET", "/v1/workspaces/:id", { response: NameRef, minimal: true }),
-  r("PATCH", "/v1/workspaces/:id", { body: obj({ settings: Bag }), response: NameRef, minimal: true, extra: ["precondition_failed"] }),
-  r("PUT", "/v1/workspaces/:id/shape", { body: obj({ shape: Bag }), response: Rev, minimal: true, extra: ["precondition_failed"] }),
+  r("GET", "/v1/workspaces", { query: ListQ, response: Items(WorkspaceSummarySchema), note: "F6-4: the registry workspaces with their shape revision." }),
+  r("POST", "/v1/workspaces", { body: WorkspaceCreateBodySchema, response: WorkspaceViewSchema, extra: WRITE_EXTRA, note: "F6-13: creates the registry entry, its KB folder and the default shape (owner). Replaces POST /v1/registry/domains." }),
+  r("GET", "/v1/workspaces/:id", { response: WorkspaceViewSchema }),
+  r("PATCH", "/v1/workspaces/:id", { body: WorkspaceUpdateBodySchema, response: WorkspaceViewSchema, extra: ["precondition_failed"], note: "Owner. label, description, color, and the hub-owned gates and roles." }),
+  r("DELETE", "/v1/workspaces/:id", { response: WorkspaceDeleteResponseSchema, extra: ["conflict"], note: "F6-13: owner; 409 while a wolf still subscribes. The KB folder stays. Replaces DELETE /v1/registry/domains/:name." }),
+  r("PUT", "/v1/workspaces/:id/shape", { body: WorkspaceShapePutBodySchema, response: WorkspaceShapePutResponseSchema, extra: ["precondition_failed", "conflict"], note: "Owner. A push from workspace.yaml: 409 conflict when basedOnRevision is stale, 400 when the shape is invalid." }),
 
   // Work (permissions come from WORK_ROUTE_PERMISSIONS)
   r("GET", "/v1/work", { query: PageQuerySchema.extend({ workspace: Id.optional(), stage: z.string().optional(), assignee: z.string().optional(), partOf: z.string().optional() }), response: Items(WorkListItemSchema), extra: ["not_found"] }),

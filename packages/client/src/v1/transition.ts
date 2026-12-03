@@ -123,10 +123,13 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/wolves/:name/prompts": "direct",
   "PUT /v1/wolves/:name/prompts/:id": "direct",
   // workspaces
-  "GET /v1/workspaces": unavailable("F6"),
-  "GET /v1/workspaces/:id": unavailable("F6"),
-  "PATCH /v1/workspaces/:id": unavailable("F6"),
-  "PUT /v1/workspaces/:id/shape": unavailable("F6"),
+  // served by hubd since F6-4: v1 bodies and `items` pages, so every route is direct
+  "GET /v1/workspaces": "direct",
+  "POST /v1/workspaces": "direct",
+  "GET /v1/workspaces/:id": "direct",
+  "PATCH /v1/workspaces/:id": "direct",
+  "DELETE /v1/workspaces/:id": "direct",
+  "PUT /v1/workspaces/:id/shape": "direct",
   // work. Legacy GET /v1/work needs `domain` (v1 `workspace`) and has no stage/assignee/partOf filter or paging: those apply to the answer.
   "GET /v1/work": (a) => {
     const q = a.query ?? {};

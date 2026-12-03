@@ -1,0 +1,113 @@
+/**
+ * The v1 workspace routes (F6-4, F6-13; decision 0026). A workspace is a registry entry (label, description, color, KB folder: the pack's
+ * `workspaces`) plus a hub-held shape (workspace-shapes.ts). Create and delete go through the registry, so `<kbBase>/domains.yaml` stays a
+ * generated file kept in step by the registry's own write path (decisions 0003, 0014). Shape writes emit `workspace.shape-changed`.
+ */
+import { DEFAULT_WORKSPACE_SHAPE, WorkspaceShapePushSchema, type PushedShape, type WorkspaceShape, type WorkspaceSummary, type WorkspaceView } from "@wolfpack/protocol";
+import { HubError } from "./errors.js";
+import type { createRegistry } from "./registry.js";
+import {
+  createWorkspaceShape,
+  deleteWorkspaceShape,
+  listWorkspaceShapes,
+  pushWorkspaceShape,
+  readWorkspaceShape,
+  updateHubOwnedShape,
+} from "./workspace-shapes.js";
+
+type Registry = ReturnType<typeof createRegistry>;
+interface Domain { name: string; label?: string; description?: string; color?: string; created?: string }
+
+export interface WorkspaceRoutesOptions {
+  dataDir: string;
+  registry: Registry;
+  /** Called after a shape write landed. `previous` is null for a first revision. Never throws into the write. */
+  onShapeChanged: (e: { workspace: string; revision: number; previous: number | null }) => void;
+}
+
+const strip = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+
+export function createWorkspaceRoutes(opts: WorkspaceRoutesOptions) {
+  const { dataDir, registry } = opts;
+  const domains = () => registry.list("domains") as Domain[];
+  const domain = (id: string): Domain => registry.get("domains", id) as Domain; // not_found when unknown
+
+  const summary = (d: Domain, shape: WorkspaceShape | undefined): WorkspaceSummary => ({
+    id: d.name,
+    name: d.name,
+    ...strip({ label: d.label, description: d.description, color: d.color, created: d.created }),
+    revision: shape?.revision ?? null,
+  });
+  const view = async (id: string): Promise<WorkspaceView> => {
+    const d = domain(id);
+    const shape = await readWorkspaceShape(dataDir, id);
+    return { ...summary(d, shape), shape: (shape ?? null) as WorkspaceView["shape"] };
+  };
+  const changed = (workspace: string, revision: number, previous: number | null) => {
+    try {
+      opts.onShapeChanged({ workspace, revision, previous });
+    } catch (e) {
+      console.error(`hubd: workspace.shape-changed listener failed: ${(e as Error).message}`);
+    }
+  };
+
+  return {
+    async list(): Promise<{ items: WorkspaceSummary[]; next: null }> {
+      const have = new Set(await listWorkspaceShapes(dataDir));
+      const items: WorkspaceSummary[] = [];
+      for (const d of domains()) items.push(summary(d, have.has(d.name) ? await readWorkspaceShape(dataDir, d.name) : undefined));
+      return { items, next: null };
+    },
+
+    get: view,
+
+    /** Registry entry first (name rules, conflict, KB folder, domains.yaml), then the default shape at revision 1. */
+    async create(body: { name: string; label?: string; description?: string; color?: string }): Promise<WorkspaceView> {
+      await registry.create("domains", strip(body));
+      if ((await readWorkspaceShape(dataDir, body.name)) === undefined) {
+        const shape = await createWorkspaceShape(dataDir, body.name, DEFAULT_WORKSPACE_SHAPE);
+        changed(body.name, shape.revision, null);
+      }
+      return view(body.name);
+    },
+
+    /** Registry settings through the registry; gates and roles through the hub-owned shape update. */
+    async update(id: string, settings: { label?: string; description?: string; color?: string; gates?: WorkspaceShape["gates"]; roles?: WorkspaceShape["roles"] }): Promise<WorkspaceView> {
+      domain(id);
+      const { gates, roles, ...reg } = settings;
+      const owned = strip({ gates, roles });
+      if (Object.keys(owned).length) {
+        if ((await readWorkspaceShape(dataDir, id)) === undefined) await createWorkspaceShape(dataDir, id, DEFAULT_WORKSPACE_SHAPE);
+        const { shape, previous } = await updateHubOwnedShape(dataDir, id, owned);
+        changed(id, shape.revision, previous);
+      }
+      if (Object.keys(strip(reg)).length) await registry.update("domains", id, strip(reg));
+      return view(id);
+    },
+
+    /** Registry delete (409 while a wolf subscribes), then the shape. The KB folder stays. */
+    async remove(id: string): Promise<{ deleted: string }> {
+      const deleted = (await registry.remove("domains", id)) as string;
+      await deleteWorkspaceShape(dataDir, id);
+      return { deleted };
+    },
+
+    /** A push from workspace.yaml. A registry workspace with no shape yet takes the pushed one as revision 1 (basedOnRevision must be 0). */
+    async pushShape(id: string, body: unknown): Promise<{ revision: number; shape: WorkspaceShape }> {
+      domain(id);
+      const wrapped = (body ?? {}) as { shape?: unknown };
+      const parsed = WorkspaceShapePushSchema.safeParse(wrapped.shape);
+      if (!parsed.success) throw new HubError("invalid_request", parsed.error.issues[0]?.message ?? "invalid shape");
+      const { basedOnRevision, ...file } = parsed.data;
+      if ((await readWorkspaceShape(dataDir, id)) === undefined) {
+        if (basedOnRevision !== 0) throw new HubError("conflict", `workspace "${id}" has no shape yet: push with basedOnRevision 0`, { revision: "0" });
+        const shape = await createWorkspaceShape(dataDir, id, file as PushedShape);
+        changed(id, shape.revision, null);
+        return { revision: shape.revision, shape };
+      }
+      const { shape, previous } = await pushWorkspaceShape(dataDir, id, file as PushedShape, basedOnRevision);
+      changed(id, shape.revision, previous);
+      return { revision: shape.revision, shape };
+    },
+  };
+}

@@ -3,7 +3,7 @@
  * Shape only: no paths, branch names or content. Every write is atomic and goes through the push merge, so a stale push is
  * refused and the hub keeps its gates and roles. Routes (F6-4) build on these functions.
  */
-import { mkdir, readFile, readdir } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
 import {
@@ -61,6 +61,12 @@ async function write(dataDir: string, name: string, shape: WorkspaceShape): Prom
   const file = workspaceShapeFile(dataDir, name);
   await mkdir(dirname(file), { recursive: true });
   await writeFileAtomic(file, `${JSON.stringify(shape, null, 2)}\n`);
+}
+
+/** Remove a workspace's stored shape (its folder under `<dataDir>/workspaces`). Missing is fine. */
+export async function deleteWorkspaceShape(dataDir: string, name: string): Promise<void> {
+  if (!NAME_RE.test(name)) throw badName(name);
+  await rm(dirname(workspaceShapeFile(dataDir, name)), { recursive: true, force: true });
 }
 
 /** Create a workspace with the given roles-free starting shape (default: today's wolfpack shape) at revision 1. Refuses an existing name. */

@@ -73,9 +73,10 @@ import {
 import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
-import { IssueTokenRequestSchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
+import { IssueTokenRequestSchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { createEventBus } from "./events.js";
 import { createPresenceEvents } from "./presence-events.js";
+import { createWorkspaceRoutes } from "./workspace-routes.js";
 import { createUsageStore } from "./usage.js";
 import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
@@ -502,6 +503,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   onPresenceChange = createPresenceEvents(presenceStore, bus);
   const liveState = createLiveState(presenceStore); // the only liveness the machine and wolf routes read
   const packRoutes = createPackRoutes(registry, opts.dataDir, liveState);
+  const workspaceRoutes = createWorkspaceRoutes({ dataDir: opts.dataDir, registry, onShapeChanged: (e) => bus.emitV1("workspace.shape-changed", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, e.workspace) });
   await registry.idle(); // the one-shot registry.json import / seed into pack.yaml, and the generated domains.yaml, are done before serving
   let server!: Server;
   let port = 0;
@@ -1224,6 +1226,26 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const mb = q.get("maxBytes");
           if (mb !== null && !/^[1-9]\d{0,12}$/.test(mb)) throw new HubError("invalid_request", "maxBytes must be a positive integer");
           return send(res, 200, revisions.changesSince(params.domain, sinceRaw === null ? 0 : Number(sinceRaw), q.get("epoch") ?? undefined, mb === null ? undefined : Math.min(Number(mb), KB_COMMIT_BODY_LIMIT)));
+        }
+        case "hubListWorkspaces":
+          return send(res, 200, await workspaceRoutes.list());
+        case "hubGetWorkspace":
+          return send(res, 200, await workspaceRoutes.get(params.id!));
+        case "hubCreateWorkspace": {
+          ownerCaller(identity);
+          return send(res, 201, await workspaceRoutes.create(parseBody(WorkspaceCreateBodySchema, await readBody(req))));
+        }
+        case "hubPatchWorkspace": {
+          ownerCaller(identity);
+          return send(res, 200, await workspaceRoutes.update(params.id!, parseBody(WorkspaceUpdateBodySchema, await readBody(req)).settings));
+        }
+        case "hubDeleteWorkspace": {
+          ownerCaller(identity);
+          return send(res, 200, await workspaceRoutes.remove(params.id!));
+        }
+        case "hubPutWorkspaceShape": {
+          ownerCaller(identity);
+          return send(res, 200, await workspaceRoutes.pushShape(params.id!, await readBody(req)));
         }
         case "hubPresence": {
           // Scope is checked once in dispatch (scope-policy ROUTE_SCOPES): presence is pack-wide for every paired scope.

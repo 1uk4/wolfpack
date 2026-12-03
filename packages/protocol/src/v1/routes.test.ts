@@ -15,7 +15,7 @@ const EXPECTED = [
   "GET /v1/wolves", "POST /v1/wolves", "GET /v1/wolves/:name", "PATCH /v1/wolves/:name", "DELETE /v1/wolves/:name", "POST /v1/wolves/:name/retire",
   "POST /v1/wolves/:name/settings/restart", "GET /v1/wolves/:name/prompts", "PUT /v1/wolves/:name/prompts/:id",
   // Workspaces
-  "GET /v1/workspaces", "GET /v1/workspaces/:id", "PATCH /v1/workspaces/:id", "PUT /v1/workspaces/:id/shape",
+  "GET /v1/workspaces", "POST /v1/workspaces", "GET /v1/workspaces/:id", "PATCH /v1/workspaces/:id", "DELETE /v1/workspaces/:id", "PUT /v1/workspaces/:id/shape",
   // Work
   "GET /v1/work", "POST /v1/work", "PATCH /v1/work", "GET /v1/work/:id", "PATCH /v1/work/:id", "DELETE /v1/work/:id",
   "GET /v1/work/:id/record", "POST /v1/work/:id/record", "PUT /v1/work/:id/hold", "DELETE /v1/work/:id/hold",

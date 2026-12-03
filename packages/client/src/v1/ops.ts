@@ -15,9 +15,10 @@ import type {
   ConsolidateResponseSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema,
   MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
+  WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   AbortResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
-import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackList, PackPatchBody, PackPutBody, PackRev, UpdatesView, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody, WorkspaceShapeBody, WorkspaceUpdateBody } from "./wire.js";
+import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackList, PackPatchBody, PackPutBody, PackRev, UpdatesView, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody } from "./wire.js";
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
 export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> { readonly method: string; readonly path: string; readonly kind: K; readonly _a?: A; readonly _r?: R }
@@ -66,10 +67,15 @@ export const ops = {
     putPrompts: op<{ path: { name: string; id: string }; body: I<typeof PutPromptBodySchema> }, I<typeof PromptViewSchema>>("PUT", "/v1/wolves/:name/prompts/:id"),
   },
   workspaces: {
-    list: op<{ query?: PQ } | void, Page<NameRef>>("GET", "/v1/workspaces"),
-    get: op<{ path: Id }, NameRef>("GET", "/v1/workspaces/:id"),
-    update: op<{ path: Id; body: WorkspaceUpdateBody }, NameRef>("PATCH", "/v1/workspaces/:id"),
-    putShape: op<{ path: Id; body: WorkspaceShapeBody }, Rev>("PUT", "/v1/workspaces/:id/shape"),
+    list: op<{ query?: PQ } | void, Page<I<typeof WorkspaceSummarySchema>>>("GET", "/v1/workspaces"),
+    /** Owner. Creates the registry entry, its KB folder and the default shape (replaces the CLI's POST /v1/registry/domains). */
+    create: op<{ body: WorkspaceCreateBody }, I<typeof WorkspaceViewSchema>>("POST", "/v1/workspaces"),
+    get: op<{ path: Id }, I<typeof WorkspaceViewSchema>>("GET", "/v1/workspaces/:id"),
+    update: op<{ path: Id; body: WorkspaceUpdateBody }, I<typeof WorkspaceViewSchema>>("PATCH", "/v1/workspaces/:id"),
+    /** Owner. 409 `conflict` while a wolf still subscribes; the KB folder stays. */
+    delete: op<{ path: Id }, I<typeof WorkspaceDeleteResponseSchema>>("DELETE", "/v1/workspaces/:id"),
+    /** A `workspace push`: 409 `conflict` when `basedOnRevision` is stale, `invalid_request` when the shape is invalid. */
+    putShape: op<{ path: Id; body: WorkspaceShapePutBody }, I<typeof WorkspaceShapePutResponseSchema>>("PUT", "/v1/workspaces/:id/shape"),
   },
   work: {
     list: op<{ query?: PQ & { workspace?: string; stage?: string; assignee?: string; partOf?: string } } | void, Page<I<typeof WorkListItemSchema>>>("GET", "/v1/work"),

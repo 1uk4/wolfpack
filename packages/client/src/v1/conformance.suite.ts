@@ -111,7 +111,7 @@ export function conformance(name: string, make: () => Harness): void {
     it("routes today's hub does not serve are unavailable, naming the owner feature, without reaching the hub", async () => {
       const h = make();
       const cases: [() => Promise<unknown>, string][] = [
-        [() => h.client.workspaces.list(), "F6"],
+        [() => h.client.contributions.list(), "F9"],
         [() => h.client.threads.list(), "F13"],
         [() => h.client.work.get({ path: { id: "w1" } }), "F7"],
       ];

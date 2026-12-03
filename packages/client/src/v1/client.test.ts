@@ -286,6 +286,18 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(one.sent[0]!.url).toBe("http://hub/v1/registry/domains/wolfpack");
   });
 
+  it("workspace methods call the v1 routes and answer the typed view instead of unavailable", async () => {
+    const list = stub(200, { items: [{ id: "ranger", name: "ranger", revision: 1 }], next: null });
+    expect(await make(list).workspaces.list()).toEqual({ items: [{ id: "ranger", name: "ranger", revision: 1 }], next: null });
+    expect(list.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/workspaces" });
+    const del = stub(200, { deleted: "ranger" });
+    expect(await make(del).workspaces.delete({ path: { id: "ranger" } })).toEqual({ deleted: "ranger" });
+    expect(del.sent[0]).toMatchObject({ method: "DELETE", url: "http://hub/v1/workspaces/ranger" });
+    const made = stub(201, { id: "ranger", name: "ranger", revision: null, shape: null });
+    await make(made).workspaces.create({ body: { name: "ranger" } });
+    expect(made.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/workspaces", body: JSON.stringify({ name: "ranger" }) });
+  });
+
   it("prefs read and write the legacy routes unchanged", async () => {
     const put = stub(200, { value: { a: 1 } });
     expect(await make(put).prefs.put({ path: { key: "k" }, body: { value: { a: 1 } } })).toEqual({ value: { a: 1 } });

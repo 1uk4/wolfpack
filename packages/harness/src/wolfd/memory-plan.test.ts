@@ -126,6 +126,20 @@ describe("memory plan route", () => {
     expect(await tokens({ KB_BASE: kb, KB_OPS: join(kb, "ops") })).toBeGreaterThan(none);
   });
 
+  it("prices the plan with the pack's usage.prices override from WOLFPACK_USAGE_PRICES, and with the engine prices when none is set", async () => {
+    const { den } = await boot();
+    pool(den, 3);
+    const modelTable = resolveModelTable({ pack: { main: { model: "claude-sonnet-4-5" }, smart: { model: "claude-sonnet-4-5" }, fast: { model: "claude-haiku-4-5" }, transport: { local: "api" } }, location: "local" });
+    const cost = async (env: NodeJS.ProcessEnv) => (await buildMemoryPlan({ wolf: "w", den, doc: {}, env, modelTable, query: {} })).consolidate;
+    const base = await cost({});
+    const prices = { version: "mine", models: { "anthropic/claude-sonnet-4-5": { input: 1000, output: 0, cacheRead: 0, cacheWrite: 0 } } };
+    const over = await cost({ WOLFPACK_USAGE_PRICES: JSON.stringify(prices) });
+    expect(over.input.tokens).toBe(base.input.tokens);
+    expect(over.cost.usd).toBeCloseTo(base.input.tokens / 1000, 6); // 1000 USD per million input tokens
+    expect(base.cost.usd).not.toBeCloseTo(over.cost.usd!, 3);
+    expect((await cost({ WOLFPACK_USAGE_PRICES: "{nope" })).cost.usd).toBe(base.cost.usd); // unreadable: engine fallback
+  });
+
   it("sizes the run with the config the daemon is running, not a wolf.yaml edit that waits for a restart", async () => {
     const { den, plan } = await boot({ yaml: "name: w\nmemory:\n  consolidation:\n    threshold: 999999\n    trigger: manual\n", running: { threshold: 500, poolTarget: 400, trigger: "threshold" } });
     pool(den, 6);

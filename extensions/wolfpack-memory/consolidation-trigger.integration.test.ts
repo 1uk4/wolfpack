@@ -130,11 +130,20 @@ describe("memory.consolidation.trigger", () => {
   });
 
   it("hybrid (the default): both the threshold and the timer", async () => {
-    await withWolf({ threshold: 1, poolTarget: 0 }, async ({ den, logs }) => {
-      await eventually(() => expect(count(logs(), THRESHOLD)).toBeGreaterThan(0));
+    await withWolf({ threshold: 1, poolTarget: 0 }, async ({ den, logs, session }) => {
+      // let the threshold consolidation finish first: a seed written while it runs can be drained by it, and a tick
+      // with an empty pool (or one equal to the last saved pool) logs nothing, so the timer would never be seen.
+      await eventually(() => {
+        expect(count(logs(), THRESHOLD)).toBeGreaterThan(0);
+        expect(existsSync(session)).toBe(true);
+      });
       const before = count(logs(), TIMER);
-      seedPool(den);
-      await eventually(() => expect(count(logs(), TIMER)).toBeGreaterThan(before));
+      // each poll adds a distinct observation, so whichever tick runs next always finds new, unsaved content
+      let n = 0;
+      await eventually(() => {
+        appendPool(den, `Observation: distinct caching note ${n++}`);
+        expect(count(logs(), TIMER)).toBeGreaterThan(before);
+      });
     });
   });
 

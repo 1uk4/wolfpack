@@ -87,6 +87,7 @@ import {
 import { WolfIdSchema } from "@wolfpack/kb/client";
 import { hubTargetFromEnv, redactUrl } from "@wolfpack/memory";
 import { resolveFocus, mirrorFocus } from "./focus.js";
+import { routeField } from "./tool-schema.js";
 import { WorkClient, WorkQueuedError, WorkRefusedError, handoffText, overrideNote, GRADUATION_TIMEOUT_MS, WORK_TIMEOUT_MS, shipAndRollup } from "./work-client.js";
 import { createGraduation } from "./graduation.js";
 import { registerGraduationActions, unregisterGraduationActions, threadRunningCheckFor, THREAD_RUNNING_MESSAGE } from "./memory-actions.js";
@@ -1145,7 +1146,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           "Bind to the task/issue/spike you are working on. Do it BEFORE you start: the bound item decides where what you learn is kept (its feature's Record, not den topics). " +
           "One bound item per session; call it again to switch.",
         parameters: Type.Object({
-          id: Type.String({ description: "Work item ID to bind to" }),
+          id: routeField("task_bind", "id", "Work item ID to bind to"),
         }),
         async execute(args: { id: string }, ctx: ToolContext): Promise<ToolResult> {
           if (isSubagent()) return { content: [{ type: "text", text: SUBAGENT_NO_BIND }], isError: true };
@@ -1190,7 +1191,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       defineTool({
         name: "task_claim",
         description: "Start a unit (task, issue, spike) assigned to you on the hub: an item in the ready phase moves to in_build. Another wolf's item is refused by the reassign gate; features and containers cannot be started. Needs a configured hub. Does not bind; use task_bind for that.",
-        parameters: Type.Object({ id: Type.String({ description: "Work item ID to claim" }) }),
+        parameters: Type.Object({ id: routeField("task_claim", "id", "Work item ID to claim") }),
         async execute(args: { id: string }): Promise<ToolResult> {
           if (isSubagent()) return text(SUBAGENT_NO_BIND, true);
           const h = hubFor();
@@ -1210,7 +1211,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       defineTool({
         name: "task_release",
         description: "Release a work item you claimed on the hub, so another wolf can take it. Needs a configured hub. Does not unbind; use task_unbind for that.",
-        parameters: Type.Object({ id: Type.String({ description: "Work item ID to release" }) }),
+        parameters: Type.Object({ id: routeField("task_release", "id", "Work item ID to release") }),
         async execute(args: { id: string }): Promise<ToolResult> {
           if (isSubagent()) return text(SUBAGENT_NO_BIND, true);
           const h = hubFor();
@@ -1256,8 +1257,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         parameters: Type.Object({
           domain: Type.Optional(Type.String({ description: "Filter to specific domain" })),
           kind: Type.Optional(Type.String({ description: "Filter by kind: initiative, feature, task, issue, spike" })),
-          stage: Type.Optional(Type.String({ description: "Filter by stage" })),
-          id: Type.Optional(Type.String({ description: "Get specific item with its context" })),
+          stage: Type.Optional(routeField("task_query", "stage", "Filter by stage")),
+          id: Type.Optional(routeField("task_query", "id", "Get specific item with its context")),
           depth: Type.Optional(Type.Number({ description: "Include children to this depth (default: 1)" })),
           current: Type.Optional(Type.Boolean({ description: "Return the bound task in full; other filters are ignored" })),
           open: Type.Optional(Type.Boolean({ description: "Leave out finished items" })),
@@ -1402,13 +1403,13 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           "Pick domain by SUBJECT: a code change to a skill belongs to the domain that owns the code, even if the skill is about something else. " +
           "Under a feature the item always takes the feature's assignee (an `assignee` that differs is ignored, and the reply says so). A loose item (no partOf, or the Inbox) can be created only for yourself; only the owner can give one to another wolf.",
         parameters: Type.Object({
-          kind: Type.Optional(Type.String({ description: "Type: initiative, feature, task, issue, spike" })),
-          assignee: Type.Optional(Type.String({ description: "Wolf to assign a loose item to (default: you). Ignored under a feature for a wolf (the feature's assignee wins); the owner can create for anyone." })),
-          domain: Type.Optional(Type.String({ description: `Domain: ${formatDomainChoices(listSubscribedDomains())}` })),
-          title: Type.Optional(Type.String({ description: "Short title" })),
-          partOf: Type.Optional(Type.String({ description: "Parent work item ID" })),
-          successCriteria: Type.Optional(Type.String({ description: "Done condition (required for tasks)" })),
-          standing: Type.Optional(Type.Boolean({ description: "Initiatives only: never completes; it keeps gaining features (e.g. a new week each week)" })),
+          kind: Type.Optional(routeField("task_create", "kind", "Type: initiative, feature, task, issue, spike")),
+          assignee: Type.Optional(routeField("task_create", "assignee", "Wolf to assign a loose item to (default: you). Ignored under a feature for a wolf (the feature's assignee wins); the owner can create for anyone.")),
+          domain: Type.Optional(routeField("task_create", "domain", `Domain: ${formatDomainChoices(listSubscribedDomains())}`)),
+          title: Type.Optional(routeField("task_create", "title", "Short title")),
+          partOf: Type.Optional(routeField("task_create", "partOf", "Parent work item ID")),
+          successCriteria: Type.Optional(routeField("task_create", "successCriteria", "Done condition (required for tasks)")),
+          standing: Type.Optional(routeField("task_create", "standing", "Initiatives only: never completes; it keeps gaining features (e.g. a new week each week)")),
           bind: Type.Optional(Type.Boolean({ description: "Bind the new item (task/issue/spike) so what you learn goes to its Record. Default: true when nothing is bound and the item is assigned to you, else false." })),
           items: Type.Optional(Type.Array(Type.Object({
             kind: Type.String(),
@@ -1537,8 +1538,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         name: "task_note",
         description: "Add a progress note to the active task." + ID_NOTE,
         parameters: Type.Object({
-          text: Type.String({ description: "Progress note content" }),
-          id: Type.Optional(Type.String({ description: "Work item to note (default: the bound one)" })),
+          text: routeField("task_note", "text", "Progress note content"),
+          id: Type.Optional(routeField("task_note", "id", "Work item to note (default: the bound one)")),
         }),
         async execute(args: { text: string; id?: string }, ctx: ToolContext): Promise<ToolResult> {
           const binding = await readBound(ctx);
@@ -1567,8 +1568,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         name: "task_update",
         description: "Update the active work item's working document (plan, notes, findings). Replaces the body of the .md file." + ID_NOTE,
         parameters: Type.Object({
-          body: Type.String({ description: "The full updated markdown body (everything below frontmatter)" }),
-          id: Type.Optional(Type.String({ description: "Work item to update (default: the bound one)" })),
+          body: routeField("task_update", "body", "The full updated markdown body (everything below frontmatter)"),
+          id: Type.Optional(routeField("task_update", "id", "Work item to update (default: the bound one)")),
         }),
         async execute(args: { body: string; id?: string }, ctx: ToolContext): Promise<ToolResult> {
           const binding = await readBound(ctx);
@@ -1610,8 +1611,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         description:
           "Advance the active task to a new stage. Moving an item to in_build binds it when nothing is bound. Moving to archived does not archive: it files an owner-approval request, approved from the thread card, the Work page or Needs-you." + ID_NOTE,
         parameters: Type.Object({
-          to: Type.String({ description: "Target stage: idea, plan, feasibility, approved, in_build, shipped, live, archived" }),
-          id: Type.Optional(Type.String({ description: "Work item to move (default: the bound one)" })),
+          to: routeField("task_stage", "to", "Target stage: idea, plan, feasibility, approved, in_build, shipped, live, archived"),
+          id: Type.Optional(routeField("task_stage", "id", "Work item to move (default: the bound one)")),
         }),
         async execute(args: { to: string; id?: string }, ctx: ToolContext): Promise<ToolResult> {
           let binding = await readBound(ctx);
@@ -1661,7 +1662,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         parameters: Type.Object({
           confirm: Type.Optional(Type.Boolean({ description: "Override auto-ship policy" })),
           bindNext: Type.Optional(Type.Boolean({ description: "Auto-bind to next unfinished sibling (default: true)" })),
-          id: Type.Optional(Type.String({ description: "Work item to ship (default: the bound one)" })),
+          id: Type.Optional(routeField("task_done", "id", "Work item to ship (default: the bound one)")),
           ids: Type.Optional(Type.Array(Type.String(), { description: "Several work items to ship at once, confirmed with ONE multi-select card. Combined with id when both are given." })),
         }),
         async execute(args: TaskDoneArgs, ctx: ToolContext): Promise<ToolResult> {
@@ -1687,9 +1688,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           clear: Type.Optional(
             Type.Boolean({ description: "Unschedule the task (clears both fields)" })
           ),
-          id: Type.Optional(
-            Type.String({ description: "Work item ID (defaults to active task)" })
-          ),
+          id: Type.Optional(routeField("task_schedule", "id", "Work item ID (defaults to active task)")),
         }),
         async execute(
           args: { scheduledFor?: string; durationMinutes?: number; clear?: boolean; id?: string },
@@ -1745,9 +1744,9 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         name: "task_link",
         description: "Add dependency links between work items, or remove them with remove:true. Pass rel + target, or several in links. A link's source is its own id, else id, else the active task.",
         parameters: Type.Object({
-          rel: Type.Optional(Type.String({ description: "Relation: depends_on or blocks" })),
-          target: Type.Optional(Type.String({ description: "Target work item ID" })),
-          id: Type.Optional(Type.String({ description: "Source work item ID (defaults to active task)" })),
+          rel: Type.Optional(routeField("task_link", "rel", "Relation: depends_on or blocks")),
+          target: Type.Optional(routeField("task_link", "target", "Target work item ID")),
+          id: Type.Optional(routeField("task_link", "id", "Source work item ID (defaults to active task)")),
           links: Type.Optional(Type.Array(Type.Object({
             id: Type.Optional(Type.String()),
             rel: Type.String(),
@@ -1787,7 +1786,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         description: "Move a task under a different parent (default: the bound task). Pass id to move another item: that never binds it or changes your binding, so never bind an item just to move it. Moving the bound task itself does not refresh its cached feature (the memory fold resolves the feature at fold time anyway).",
         parameters: Type.Object({
           to: Type.String({ description: "New parent ID, 'inbox', or 'none'" }),
-          id: Type.Optional(Type.String({ description: "Work item to move (default: the bound one)" })),
+          id: Type.Optional(routeField("task_move", "id", "Work item to move (default: the bound one)")),
         }),
         async execute(args: { to: string; id?: string }, ctx: ToolContext): Promise<ToolResult> {
           const binding = args.id ? { taskId: args.id } : await readBound(ctx);
@@ -1824,7 +1823,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           "If it returns an error, no request exists and the owner has not been asked: say so plainly. " +
           "Eligible: a feature whose tasks are all done, an initiative whose features have all graduated, and a loose task only when the owner names it.",
         parameters: Type.Object({
-          id: Type.Optional(Type.String({ description: "Work item to graduate" })),
+          id: Type.Optional(routeField("task_graduate", "id", "Work item to graduate")),
           ids: Type.Optional(Type.Array(Type.String(), { description: "Several work items to offer in ONE multi-select card. Combined with id when both are given." })),
           named: Type.Optional(Type.Array(Type.String(), { description: "The loose tasks the OWNER explicitly named. A loose task in ids that is not listed here is not offered; the single id argument counts as named. Features and initiatives need no naming." })),
           reconcile: Type.Optional(Type.Boolean({ description: "With ids, after the owner answered the card: check each item on the hub and report which graduated. Raises no card." })),

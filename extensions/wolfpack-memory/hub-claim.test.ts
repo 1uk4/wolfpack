@@ -109,6 +109,37 @@ describe("hub claim tools", () => {
     expect(t.text).toContain(`Bound to: [${taskId}]`);
   });
 
+  it("task_query current resolves the bound item through the focus lookup, falling back to the local binding while the SDK focus is unavailable (F13)", async () => {
+    const a = wolf("wolf-a", cfg("wolf-a"));
+    const seen: string[] = [];
+    const spy = vi.fn(async (url: string | URL, init?: RequestInit) => { seen.push(String(url)); return fetchImpl(url, init); });
+    vi.stubGlobal("fetch", spy);
+    expect((await a.run("task_bind", { id: taskId })).isError).toBe(false);
+    const cur = await a.run("task_query", { current: true });
+    expect(cur.isError).toBe(false);
+    expect(cur.text).toContain(taskId);
+    expect(cur.text).toContain("task x");
+    expect(seen.some((u) => u.includes("/focus"))).toBe(false); // the SDK answers unavailable before any request
+    // another conversation holds no binding: the fallback is per conversation
+    expect((await a.run("task_query", { current: true }, 2)).text).not.toContain(taskId);
+  });
+
+  it("task_create, task_note and task_stage write through the hub: the item, a change Record line and the new stage are read back", async () => {
+    const a = wolf("wolf-a", cfg("wolf-a"));
+    const read = async (id: string) => (await (await realFetch(`${hub.url}/v1/work/${id}`, { headers: OP })).json()) as { item: Item; body: string | null };
+    const created = await a.run("task_create", { kind: "task", domain: FIXTURE_DOMAIN, title: "alpha draft", successCriteria: "alpha is drafted" });
+    expect(created.isError).toBe(false);
+    const id = /work-[a-z0-9]+-[A-Za-z0-9]+/.exec(created.text)![0];
+    expect((await read(id)).item).toMatchObject({ title: "alpha draft", kind: "task", assignee: "wolf-a", domain: FIXTURE_DOMAIN });
+    const noted = await a.run("task_note", { id, text: "ranger found the cause" });
+    expect(noted.isError).toBe(false);
+    expect((await read(id)).body).toMatch(/\[wolf-a·change\] ranger found the cause/);
+    const staged = await a.run("task_stage", { id, to: "plan" });
+    expect(staged.isError).toBe(false);
+    expect(staged.text).toContain(`${id} → plan`);
+    expect((await read(id)).item.stage).toBe("plan");
+  });
+
   it("passes the hub's 404 through, and a transport failure hides credentials", async () => {
     const a = wolf("wolf-a", cfg("wolf-a"));
     expect((await a.run("task_claim", { id: "work-wolfpack-nope0000" })).isError).toBe(true);

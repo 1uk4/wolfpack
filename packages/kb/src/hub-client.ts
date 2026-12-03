@@ -3,8 +3,9 @@
  *
  * Credentials (nothing new is stored):
  *   url    KB_HUB_URL, else `hubUrl` of workerd's hub.json (`$WORKERD_CONFIG_DIR` or `~/.wolfpack/workerd/hub.json`, the file `workerd pair` writes).
- *   token  KB_OWNER_TOKEN (an owner device token), else the `token` of that hub.json. A paired worker token is not an owner: the hub
- *          answers 403 and the CLI prints it, so the owner knows to set KB_OWNER_TOKEN. The token is never printed.
+ *   token  KB_OWNER_TOKEN (an owner device token). The hub.json token is used ONLY when the URL also comes from hub.json: a token is never
+ *          sent to a URL it was not issued for. With KB_HUB_URL set, KB_OWNER_TOKEN is required. A paired worker token is not an owner: the
+ *          hub answers 403 and the CLI says to set KB_OWNER_TOKEN. The token is never printed.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +19,8 @@ export function resolveHubCreds(env: NodeJS.ProcessEnv = process.env): HubCreds 
     file = JSON.parse(readFileSync(join(workerdConfigDir(env), "hub.json"), "utf8"));
   } catch { /* unpaired: only the env can name the hub */ }
   const url = env.KB_HUB_URL || file.hubUrl;
-  const token = env.KB_OWNER_TOKEN || file.token;
+  if (env.KB_HUB_URL && !env.KB_OWNER_TOKEN) throw new Error("KB_HUB_URL is set, so KB_OWNER_TOKEN is required: the paired token in hub.json is only sent to the hub it was issued for");
+  const token = env.KB_OWNER_TOKEN || (env.KB_HUB_URL ? undefined : file.token);
   if (!url || !token) throw new Error("no hub credentials: set KB_HUB_URL and KB_OWNER_TOKEN, or pair this machine (workerd pair) so hub.json names the hub");
   return { url: url.replace(/\/+$/, ""), token };
 }
@@ -31,7 +33,7 @@ export class HubCallError extends Error {
 export async function hubPost<T>(creds: HubCreds, path: string, body: unknown, f: typeof fetch = fetch): Promise<T> {
   let res: Response;
   try {
-    res = await f(creds.url + path, { method: "POST", headers: { Authorization: `Bearer ${creds.token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    res = await f(creds.url + path, { method: "POST", headers: { Authorization: `Bearer ${creds.token}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) });
   } catch (e) {
     throw new HubCallError(0, `cannot reach the hub at ${creds.url} (${e instanceof Error ? e.message : e})`, null);
   }

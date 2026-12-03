@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { EVENT_SCOPE_ALLOW, PACK_ACTIVITY_EVENT_TYPE, V1_EVENT_SCHEMAS, matchesEventFilter, type ActivityEvent, type EventActor, type EventScope, type EventsQuery, type HubEvent as WireHubEvent, type PackGraphNodeKind, type V1EventType } from "@wolfpack/protocol";
 import type { ActivityBus } from "./activity/bus.js";
+import { isDoneStage } from "@wolfpack/kb/client";
 import { HubError } from "./errors.js";
 import type { LedgerEvent } from "./work-writes.js";
 
@@ -227,6 +228,7 @@ export function createEventBus(opts: EventBusOptions = {}) {
             const from = stages.get(e.id) ?? to;
             stages.set(e.id, to);
             emitV1("work.stage-changed", { itemId: e.id, from, to }, actor, d);
+            if (isDoneStage(to) && !isDoneStage(from)) emitV1("work.done", { itemId: e.id, stage: to }, actor, d); // F9d: reaching done, once (decision 0087)
             break;
           }
           case "work.assigned":

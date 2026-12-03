@@ -85,7 +85,11 @@ describe("finalFeaturePass", () => {
   });
 
   it("a second conflict returns {ok:false, reason:'conflict'} without throwing", async () => {
-    const { store, run } = setup();
+    // test-change: a line whose id no answer line carries now keeps the original, so the answer cites every line, racers included.
+    const { store, run } = setup({ reply: { lines: [
+      { group: "Decisions", text: "Use a TTL map", from: ["l2"] },
+      { group: "Changes", text: "Cache wired", from: ["l1", "l3", "l4", "l5", "l6", "l7"] },
+    ] } });
     const realSet = store.setRecord.bind(store);
     let n = 0;
     store.setRecord = async (id, text, opts) => {
@@ -113,11 +117,16 @@ describe("finalFeaturePass", () => {
     }
   });
 
-  it("makes no model call for a non-feature or an empty Record", async () => {
-    for (const o of [{ kind: "task" }, { body: "## Record\n" }]) {
-      const { prompts, run } = setup(o);
-      expect(await run()).toMatchObject({ ok: true, status: "skipped" });
-      expect(prompts).toHaveLength(0);
-    }
+  it("tidies an item of any kind, not only features", async () => {
+    const { store, prompts, run } = setup({ kind: "task" });
+    expect(await run()).toMatchObject({ ok: true, status: "tidied" });
+    expect(prompts).toHaveLength(1);
+    expect((await store.get("f"))!.body).toContain("final-pass:f");
+  });
+
+  it("makes no model call for an empty Record", async () => {
+    const { prompts, run } = setup({ body: "## Record\n" });
+    expect(await run()).toMatchObject({ ok: true, status: "skipped" });
+    expect(prompts).toHaveLength(0);
   });
 });

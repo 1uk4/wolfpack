@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import type { Engine } from "@wolfpack/engine";
 import { createWork } from "@wolfpack/kb/client";
+import { applyOps } from "./work-writes.js";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "./server.js";
 import { contributionsDir, hubRoots } from "./layout.js";
@@ -47,10 +48,16 @@ const answerFor = (prompt: string) => {
 /** A fake engine: counts calls in flight, can hold a call open, and reports a cost per call. */
 function fakeEngine(o: { costUsd?: number } = {}) {
   const records: { costUsd?: number }[] = [];
-  const state = { inFlight: 0, maxInFlight: 0, calls: 0, hold: undefined as Promise<void> | undefined, entered: undefined as (() => void) | undefined };
+  const state = { steps: [] as string[], prompts: [] as string[], tidyReply: undefined as unknown, inFlight: 0, maxInFlight: 0, calls: 0, hold: undefined as Promise<void> | undefined, entered: undefined as (() => void) | undefined };
   const engine = {
     usage: { getRecords: () => records, summarize: () => ({}) },
-    async call(_step: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) {
+    async call(step: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) {
+      state.steps.push(step);
+      state.prompts.push(opts.prompt);
+      if (step === "workTidy") {
+        records.push({ costUsd: o.costUsd ?? 0.01 });
+        return schema.parse(state.tidyReply ?? { lines: [] });
+      }
       state.calls++;
       state.inFlight++;
       state.maxInFlight = Math.max(state.maxInFlight, state.inFlight);
@@ -72,7 +79,7 @@ async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number;
   tmp.push(dir);
   const roots = hubRoots(dir);
   const fake = fakeEngine({ costUsd: o.cost });
-  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, commandTimeoutMs: o.busyTimeoutMs, graduationPreviewTtlMs: o.ttlMs, graduationMaxQueued: o.maxQueued, curator: o.sweeping ? { enabled: true, pollMs: 0, closeWaitMs: 50, createEngine: () => fake.engine, getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as never } : { enabled: false, createEngine: () => fake.engine } });
+  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, commandTimeoutMs: o.busyTimeoutMs, graduationPreviewTtlMs: o.ttlMs, graduationMaxQueued: o.maxQueued, pendingPromoteRetryMs: 0, curator: o.sweeping ? { enabled: true, pollMs: 0, closeWaitMs: 50, createEngine: () => fake.engine, getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as never } : { enabled: false, createEngine: () => fake.engine } });
   servers.push(hub);
   const cast = await wolfCast(hub, ["alpha", "ranger"], FIXTURE_DOMAIN);
   const json = { "Content-Type": "application/json" };
@@ -83,7 +90,7 @@ async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number;
   const status = async (id: string) => (await (await call(cast.operator, "GET", id)).json()) as any;
   const ready = (id: string) => eventually(async () => { const s = await status(id); return s.state === "preview_ready" || s.state === "error" ? s : undefined; }, "job finished");
   /** A fake workerd on alpha's host: answers graduation.busy with `busy`. */
-  async function machine(initial: boolean | "silent") {
+  async function machine(initial: boolean | "silent", promote: "started" | "failed" | "silent" = "started") {
     let busy = initial;
     const ws = new WebSocket(hub.url.replace("http", "ws") + "/v1/link", { headers: { Authorization: cast.wolves.alpha!.Authorization! } });
     sockets.push(ws);
@@ -93,11 +100,12 @@ async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number;
       if (!p.ok) return;
       frames.push(p.frame);
       if (p.frame.t === "cmd" && p.frame.kind === "graduation.busy" && busy !== "silent") ws.send(JSON.stringify({ t: "cmd.result", id: p.frame.id, ok: true, data: { busy, ...(busy ? { reason: "a turn is in progress" } : {}) } }));
+      if (p.frame.t === "cmd" && p.frame.kind === "graduation.promote" && promote !== "silent") ws.send(JSON.stringify({ t: "cmd.result", id: p.frame.id, ok: true, data: { status: promote } }));
     });
     await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
-    ws.send(JSON.stringify({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId: "h-alpha", laptop: false, wolves: [{ name: "alpha", domains: [FIXTURE_DOMAIN] }], kbRevisions: {}, commands: ["graduation.busy", "observations.flush"] }));
+    ws.send(JSON.stringify({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId: "h-alpha", laptop: false, wolves: [{ name: "alpha", domains: [FIXTURE_DOMAIN] }], kbRevisions: {}, commands: ["graduation.busy", "graduation.promote", "observations.flush"] }));
     await eventually(() => frames.some((f) => f.t === "welcome"), "welcome");
-    return { setBusy: (b: boolean) => { busy = b; }, cmds: () => frames.filter((f) => f.t === "cmd") as Extract<LinkFrame, { t: "cmd" }>[] };
+    return { setBusy: (b: boolean) => { busy = b; }, drop: () => new Promise<void>((r) => (ws.once("close", () => r()), ws.close())), cmds: () => frames.filter((f) => f.t === "cmd") as Extract<LinkFrame, { t: "cmd" }>[] };
   }
   const laneFiles = () => { try { return readdirSync(join(dir, "kb", "ops", "contributions")).flatMap((w) => readdirSync(join(dir, "kb", "ops", "contributions", w))); } catch { return []; } };
   return { hub, dir, roots, cast, item, call, status, ready, machine, fake, laneFiles };
@@ -188,6 +196,19 @@ describe("graduation job on the hub", () => {
     expect(await res.json()).toMatchObject({ code: "assignee_busy" });
     expect(m.cmds()[0]).toMatchObject({ kind: "graduation.busy", args: { workId: id, wolf: "alpha" } });
     expect(s.fake.state.calls).toBe(0);
+  });
+
+  it("knowledge off: the preview is refused 409 knowledge_disabled before any model call and stores nothing", async () => {
+    const s = await setup();
+    const id = s.item();
+    const patch = await fetch(`${s.hub.url}/v1/kb/settings`, { method: "PATCH", headers: { "Content-Type": "application/json", ...s.cast.operator }, body: JSON.stringify({ knowledge: { enabled: false } }) });
+    expect(patch.status).toBe(200);
+    const res = await s.call(s.cast.operator, "POST", id, "/preview", {});
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "knowledge_disabled" });
+    await sleep(100);
+    expect(s.fake.state.steps).toEqual([]); // no tidy and no distill call
+    expect((await s.status(id)).state).toBe("none");
   });
 
   it("an offline or silent machine is not busy: the preview runs and the status carries a warning", async () => {
@@ -373,5 +394,115 @@ describe("graduation job on the hub", () => {
     ac.abort();
     await pump;
     expect(existsSync(s.dir)).toBe(true);
+  });
+});
+
+describe("graduation tidy preview", () => {
+  const LONG_A = "Added the cache layer to the read path with a long explanation of why";
+  const LONG_B = "Added the cache layer to the read path, with a long explanation of why again";
+  const at = "2026-12-03T09:00:00.000Z";
+  const line = (text: string, ids: string[]) => ({ at, src: "alpha", kind: "change", text, ids });
+  type S = Awaited<ReturnType<typeof setup>>;
+  const withRecord = (s: S, id: string) => applyOps(s.roots, id, [{ op: "recordAppend", lines: [line(LONG_A, ["o1"]), line(LONG_B, ["o2"])] }]);
+  const merged = { lines: [{ group: "Changes", text: "Added the cache layer to the read path", from: ["l1", "l2"] }] };
+  const recordOf = async (s: S, id: string) => ((await (await fetch(`${s.hub.url}/v1/work/${id}/record`, { headers: s.cast.operator })).json()) as { record: string }).record;
+
+  it("tidies before it distills, shows the Record before and after with the cost, and writes nothing until the owner confirms", async () => {
+    const s = await setup();
+    const id = s.item();
+    withRecord(s, id);
+    const original = await recordOf(s, id);
+    s.fake.state.tidyReply = merged;
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    expect(s.fake.state.steps[0]).toBe("workTidy");
+    expect(s.fake.state.steps.length).toBe(2);
+    expect(s.fake.state.prompts[1]).toContain("Added the cache layer to the read path <!-- src:o1,o2,final-pass:");
+    expect(done.preview.record).toMatchObject({ status: "tidied" });
+    expect(done.preview.record.before).toContain(LONG_B);
+    expect(done.preview.record.after).not.toContain(LONG_B);
+    expect(done.preview.cost).toMatchObject({ totalUsd: 0.02, capUsd: expect.any(Number) });
+    expect(await recordOf(s, id)).toBe(original);
+    await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    const after = await recordOf(s, id);
+    expect(after).toContain("o1,o2");
+    expect(after).not.toContain(LONG_B);
+  });
+
+  it("keeps lines appended after the preview: the confirm still graduates but the tidied Record is not applied", async () => {
+    const s = await setup();
+    const id = s.item();
+    withRecord(s, id);
+    s.fake.state.tidyReply = merged;
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    applyOps(s.roots, id, [{ op: "recordAppend", lines: [line("A late finding nobody had seen", ["o9"])] }]);
+    const res = await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    expect(await res.json()).toMatchObject({ state: "graduated" });
+    const after = await recordOf(s, id);
+    expect(after).toContain("A late finding nobody had seen");
+    expect(after).toContain(LONG_B);
+  });
+
+  it("keeps the original Record when the answer loses an observation id", async () => {
+    const s = await setup();
+    const id = s.item();
+    withRecord(s, id);
+    s.fake.state.tidyReply = { lines: [{ group: "Changes", text: "Added the cache layer", from: ["l1"] }] };
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    expect(done.preview.record).toMatchObject({ status: "unchanged", reason: "lost-id" });
+    await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    expect(await recordOf(s, id)).toContain(LONG_B);
+  });
+});
+
+describe("deferred promote after an approval while the machine was away (F9d)", () => {
+  const promoteCmds = (m: { cmds(): { kind: string }[] }) => m.cmds().filter((c) => c.kind === "graduation.promote");
+  async function graduate(s: Awaited<ReturnType<typeof setup>>) {
+    const id = s.item();
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    const res = await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    expect(res.status).toBe(200); // the approval never waits for the machine
+    return id;
+  }
+
+  it("approved while offline: the promote reaches the machine once when it comes back, and a later reconnect does not repeat it", async () => {
+    const s = await setup();
+    const id = await graduate(s);
+    const first = await s.machine(false);
+    const got = await eventually(() => promoteCmds(first)[0], "promote delivered on reconnect");
+    expect(got).toMatchObject({ kind: "graduation.promote", args: { workId: id, wolf: "alpha" } });
+    await sleep(100);
+    await first.drop();
+    const second = await s.machine(false);
+    await sleep(300);
+    expect(promoteCmds(second)).toEqual([]);
+    expect(promoteCmds(first)).toHaveLength(1);
+  });
+
+  it("a machine that never answered gets it again on the next reconnect, and a failed promote is an ack that is not retried", async () => {
+    const s = await setup();
+    await graduate(s);
+    const silent = await s.machine(false, "silent");
+    await eventually(() => promoteCmds(silent)[0], "first delivery");
+    await silent.drop();
+    const failing = await s.machine(false, "failed");
+    await eventually(() => promoteCmds(failing)[0], "redelivered after the unacked one");
+    await sleep(100);
+    await failing.drop();
+    const third = await s.machine(false);
+    await sleep(300);
+    expect(promoteCmds(third)).toEqual([]); // 'failed' cleared the marker; the graduation stands
+  });
+
+  it("approved while the machine is online: delivered at once, once", async () => {
+    const s = await setup();
+    const m = await s.machine(false);
+    await graduate(s);
+    await eventually(() => promoteCmds(m)[0], "delivered at approval");
+    await sleep(300);
+    expect(promoteCmds(m)).toHaveLength(1);
   });
 });

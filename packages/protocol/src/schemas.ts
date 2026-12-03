@@ -1736,6 +1736,18 @@ export const GraduationPreviewSchema = z.object({
   createdAt: IsoSchema,
   /** A preview only exists for a ready item, so `ready` is true here; the field keeps the shape of the readiness check. */
   readiness: z.object({ ready: z.boolean(), reason: z.string().optional() }),
+  /**
+   * The item's Record before and after the duplicate-removal tidy (F9d). Optional: absent on previews from older hubs and wolves, and on previews of
+   * an item with no Record. `after` equals `before` unless `status` is `tidied`; `reason` says why a tidy was not applied. Nothing is written until the owner confirms.
+   */
+  record: z.object({
+    before: z.string(),
+    after: z.string(),
+    status: z.enum(["tidied", "unchanged", "skipped", "already"]),
+    reason: z.string().optional(),
+  }).optional(),
+  /** What the preview's model calls (tidy and distill) cost, against the per-graduation cap: shown before the owner confirms. */
+  cost: z.object({ tidyUsd: z.number(), totalUsd: z.number(), capUsd: z.number() }).optional(),
 });
 export type GraduationPreview = z.infer<typeof GraduationPreviewSchema>;
 

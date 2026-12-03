@@ -28,6 +28,8 @@ const DATA = {
   "work.graduation-requested": z.object({ itemId: Id, requestId: Id, previewId: Id }).strict(),
   // `date` is the UTC day, `contributionIds` the den topic ids sent to the curator inbox (empty for a resumed half-finished graduation).
   "work.graduated": z.object({ itemId: Id, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), contributionIds: z.array(Id) }).strict(),
+  // F9d (decision 0087): the item moved into a done stage (shipped or live) from a stage that was not done. A later console card ("promote related topics?", 08 §6) reads it; nothing acts on it. Emitted next to `work.stage-changed`.
+  "work.done": z.object({ itemId: Id, stage: Id }).strict(),
   "work.archived": z.object({ itemId: Id }).strict(),
   "work.deleted": z.object({ itemId: Id }).strict(),
   // request

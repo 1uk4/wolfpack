@@ -74,7 +74,7 @@ import { HubSettingsSchema } from "./hub-settings.js";
 import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "./kb-manage.js";
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "./kb-settings.js";
 import { CommandRequestSchema, CommandResponseSchema } from "./command.js";
-import { WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "./work-observations.js";
+import { WolfGraduationPromoteBodySchema, WolfGraduationPromoteResponseSchema, WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "./work-observations.js";
 import { MachineKeyAckBodySchema } from "./inventory.js";
 import { ConsolePresenceBodySchema, PresenceResponseSchema } from "./presence.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "./wolf-settings.js";
@@ -437,6 +437,15 @@ export const ROUTES = {
     path: "/v1/wolves/:name/work/graduation/busy",
     body: WolfGraduationBusyBodySchema,
     response: { kind: "json", schema: WolfGraduationBusyResponseSchema },
+    status: [200],
+    error: err,
+  },
+  /** F9d: promote this wolf's topics for a graduated item, once. workerd calls it for the `graduation.promote` link command (the deferred promote after an offline approval). */
+  graduationPromote: {
+    method: "POST",
+    path: "/v1/wolves/:name/work/graduation/promote",
+    body: WolfGraduationPromoteBodySchema,
+    response: { kind: "json", schema: WolfGraduationPromoteResponseSchema },
     status: [200],
     error: err,
   },

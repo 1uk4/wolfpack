@@ -18,10 +18,12 @@ import { createLibrarianEngine } from "@wolfpack/kb/librarian";
 import { createKbPort, type WorkItem } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { loadModelTable, type Engine } from "@wolfpack/engine";
-import { assembleGraduationPreview, distillTopic, existingFor, graduationDistillInput, graduationExistingQuery, readinessOf, writeFileAtomic } from "@wolfpack/memory";
+import { assembleGraduationPreview, tidyRecord, distillTopic, existingFor, graduationDistillInput, graduationExistingQuery, readinessOf, writeFileAtomic } from "@wolfpack/memory";
 import { GraduationPreviewSchema, type ErrorCode, type FlushWorkObservationsResponse, type GraduationObservations, type GraduationPreview, type GraduationResult, type GraduationStatus, type KbSettingsValues, type WorkObservation } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 import { loadMergedWorkState, readWorkRecordFor } from "./work-reads.js";
+import { workRecordHash } from "./work-writes.js";
+import type { PendingTidy } from "./work-approvals.js";
 
 /** A stored preview stops being confirmable after this long (the wolf-side preview used the same 6 hours). */
 export const GRADUATION_PREVIEW_TTL_MS = 6 * 60 * 60 * 1000;
@@ -61,6 +63,8 @@ interface StoredRow {
   jobId: string;
   state: "preview_ready" | "graduated" | "error";
   preview?: GraduationPreview;
+  /** The tidied Record held with the preview (F9d): written only at the owner's confirm, by the guarded replace. */
+  tidy?: PendingTidy;
   expiresAt?: string;
   warnings?: string[];
   result?: GraduationResult;
@@ -127,9 +131,9 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
     return { item, all: [...state.values()] as WorkItem[] };
   };
   /** The item's document as graduation reads it: the plan and the Record (the hub keeps no other body). */
-  const bodyOf = (item: WorkItem): string => {
+  const bodyOf = (item: WorkItem, tidiedSection?: string): string => {
     const rec = readWorkRecordFor(d.roots, item.id as string);
-    return [`# ${item.title}`, rec?.plan ?? "", rec?.record ? `## Record\n\n${rec.record}` : ""].filter(Boolean).join("\n\n");
+    return [`# ${item.title}`, rec?.plan ?? "", tidiedSection ?? (rec?.record ? `## Record\n\n${rec.record}` : "")].filter(Boolean).join("\n\n");
   };
   const descendantIds = (item: WorkItem, all: WorkItem[]): WorkItem[] => {
     const out: WorkItem[] = [];
@@ -148,7 +152,25 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       const { item, all } = scope(itemId); // read after the flush: the Record is whatever it is now
       const ready = readinessOf(item, all);
       if (!ready.ready) throw new HubError("not_ready", `${item.title} is not ready to graduate${ready.reason ? `: ${ready.reason}` : ""}`);
-      const rawBody = bodyOf(item);
+      const cfg = d.settings();
+      const capped = withCostCap(d.engine(cfg.tier), cfg.maxCostUsd); // one cap for the whole job: tidy and distill count together
+      const spent = () => capped.usage.getRecords().reduce((n, r) => n + (r.costUsd ?? 0), 0);
+      const spent0 = spent();
+      // Tidy first (F9d): the distill reads the tidied Record. Held with the preview; nothing is written until the owner confirms.
+      const plainBody = bodyOf(item);
+      const recordBefore = readWorkRecordFor(d.roots, itemId)?.record ?? "";
+      const recordHash = workRecordHash(d.roots, itemId);
+      const tidyRelease = await d.lane();
+      let tidied;
+      try {
+        tidied = await tidyRecord({ itemId, title: item.title as string, body: plainBody, engine: capped, src: "hub", now: d.now });
+      } finally {
+        tidyRelease();
+      }
+      const tidyUsd = spent() - spent0;
+      const tidyHeld = tidied.status === "tidied" && recordHash !== undefined;
+      const tidiedRecord = tidied.status === "tidied" ? tidied.record : undefined;
+      const rawBody = tidiedRecord !== undefined && tidyHeld ? bodyOf(item, tidiedRecord) : plainBody;
       const today = d.now().toISOString().slice(0, 10);
       const req = graduationDistillInput({ item, all, rawBody, roots: d.roots, today });
       // The hub's observation store feeds the summary: what the wolf pushed about this item and its tasks, newest last.
@@ -160,18 +182,21 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       }
       const kb = createKbPort({ roots: d.roots });
       const existing = await existingFor(kb, item.domain as string, graduationExistingQuery(item, req.graduation.text));
-      const cfg = d.settings();
       let distilled;
       // One at a time: `run` starts only after the earlier job (the `lane` chain in `start`), and never waits for a write.
       const release = await d.lane(); // the curator's lane: no sweep tick runs while the model call does
       try {
-        distilled = await distillTopic(withCostCap(d.engine(cfg.tier), cfg.maxCostUsd), { ...req.distill, ...(existing.length ? { existing } : {}) }, kb);
+        distilled = await distillTopic(capped, { ...req.distill, ...(existing.length ? { existing } : {}) }, kb);
       } finally {
         release();
       }
       const preview = assembleGraduationPreview({ item, all, rawBody, req, r: distilled, roots: d.roots, folded: 0 });
       const withReady = GraduationPreviewSchema.parse({ ...preview, foldedObservations: obs.length, readiness: { ready: true } });
-      await save(itemId, { jobId, state: "preview_ready", preview: withReady, expiresAt: new Date(d.now().getTime() + ttl).toISOString(), ...(warnings.length ? { warnings } : {}) });
+      const record = tidied.status === "tidied"
+        ? { before: recordBefore, after: tidied.record.replace(/^## Record[ \t]*\r?\n+/, ""), status: "tidied" as const }
+        : { before: recordBefore, after: recordBefore, status: tidied.status, ...(tidied.status === "unchanged" ? { reason: tidied.reason } : {}) };
+      const withTidy = GraduationPreviewSchema.parse({ ...withReady, ...(recordBefore ? { record } : {}), cost: { tidyUsd, totalUsd: spent() - spent0, capUsd: cfg.maxCostUsd } });
+      await save(itemId, { jobId, state: "preview_ready", preview: withTidy, ...(tidiedRecord !== undefined && tidyHeld ? { tidy: { recordHash: recordHash!, record: tidiedRecord } } : {}), expiresAt: new Date(d.now().getTime() + ttl).toISOString(), ...(warnings.length ? { warnings } : {}) });
     } catch (e) {
       const code: ErrorCode = e instanceof CostCapError ? "cost_cap_exceeded" : e instanceof HubError ? e.code : "engine_error";
       await save(itemId, { jobId, state: "error", ...(warnings.length ? { warnings } : {}), error: { kind: "preview", code, message: `${(e as Error).message.split("\n")[0]!.slice(0, 280)}${code === "busy" ? " (the curator is mid-sweep; preview again shortly)" : ""}` } }).catch(() => undefined);
@@ -224,7 +249,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
      * Take the stored, unexpired preview when `token` matches (or any, when no token is given); 409 preview_stale otherwise. Taking consumes it: a second
      * take (a concurrent confirm) finds none until `release` puts it back. An item already graduated, or whose assignee is busy again, is refused.
      */
-    async take(itemId: string, token?: string): Promise<{ jobId: string; preview: GraduationPreview }> {
+    async take(itemId: string, token?: string): Promise<{ jobId: string; preview: GraduationPreview; tidy?: PendingTidy }> {
       await sweepExpired();
       const s = await this.status(itemId);
       if (confirming.has(itemId) || s.state !== "preview_ready") throw new HubError("preview_stale", "there is no ready preview for this item (it expired, was used or none was made): preview again");
@@ -245,7 +270,8 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
         confirming.delete(itemId);
         throw e;
       }
-      return { jobId: s.jobId ?? "", preview: s.preview };
+      const held = (await load(itemId))?.tidy;
+      return { jobId: s.jobId ?? "", preview: s.preview, ...(held ? { tidy: held } : {}) };
     },
 
     /** Put a taken preview back (the confirm failed before it graduated or filed anything). */

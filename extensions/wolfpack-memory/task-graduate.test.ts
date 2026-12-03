@@ -20,7 +20,7 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 
 /** What the hub's requests route answers next: 201 files, 409 names the pending one, anything else is a refusal; "down" = unreachable. */
 let hub: 201 | 409 | 403 | 500 | "down";
-let filed: { path: string; auth: string | null; body: any }[];
+let filed: { path: string; host: string; auth: string | null; body: any }[];
 
 async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   const u = new URL(String(url));
@@ -28,7 +28,7 @@ async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   const req = /^\/v1\/work\/([^/]+)\/requests$/.exec(u.pathname);
   if (req) {
     if (hub === "down") throw new TypeError("fetch failed");
-    filed.push({ path: u.pathname, auth: new Headers(init.headers).get("authorization"), body });
+    filed.push({ path: u.pathname, host: u.host, auth: new Headers(init.headers).get("authorization"), body });
     if (hub === 201) return json({ request: { id: "req-new", workId: req[1], kind: body.kind, requestedBy: { wolf: "howler" }, requestedAt: "2026-01-01T00:00:00.000Z", preview: null, target: null, status: "pending" } }, 201);
     if (hub === 409) return json({ error: { code: "conflict", message: "already pending", details: { code: "request_pending", requestId: "req-old" } } }, 409);
     return json({ error: { code: hub === 403 ? "forbidden" : "internal", message: "refused" } }, hub);
@@ -106,7 +106,7 @@ describe("task_graduate files an owner-approval request and never graduates", ()
     expect(r.card).toBeUndefined();
     expect(r.content[0].text).toContain(`Queued for the owner's approval: request req-new for ${f.id}, 1 contributions. Nothing is sent until the owner approves it from the thread card, the Work page or Needs-you.`);
     expect(filed).toHaveLength(1);
-    expect(filed[0]).toMatchObject({ path: `/v1/work/${f.id}/requests`, auth: "Bearer t", body: { kind: "graduate", wolf: "howler" } });
+    expect(filed[0]).toMatchObject({ path: `/v1/work/${f.id}/requests`, auth: "Bearer hub-secret", body: { kind: "graduate", wolf: "howler" } });
     expect(filed[0].body.preview.contributions).toMatchObject([{ title: "The change" }]);
     expect(filed[0].body.preview.summary).toBe("The KB gains how the change works now.");
     expect(inboxFiles()).toEqual([]);
@@ -130,6 +130,12 @@ describe("task_graduate files an owner-approval request and never graduates", ()
     } finally {
       unregisterThreadRunningCheck(den, check);
     }
+  });
+
+  it("the request goes to the hub endpoint under the hub token, not the Work endpoint, when the two differ", async () => {
+    const f = ready();
+    await run("task_graduate", { id: f.id });
+    expect(filed).toMatchObject([{ host: "hub.test", auth: "Bearer hub-secret" }]);
   });
 
   it("a request already pending returns the existing id, not a second request", async () => {

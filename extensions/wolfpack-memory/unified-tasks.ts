@@ -284,7 +284,7 @@ function failed(err: unknown, prefix = "Failed"): ToolResult {
 }
 
 /** The hub (WOLFPACK_HUB_URL / WOLFPACK_HUB_TOKEN, as the console and crawl release read them), or null when none is configured. */
-export const NO_HUB = "No hub configured (WOLFPACK_HUB_URL is not set): claiming needs a hub.";
+export const NO_HUB = "No hub configured (set WOLFPACK_HUB_URL and WOLFPACK_HUB_TOKEN, or WORK_ENDPOINT (the hub base URL) with WORK_TOKEN): this needs a hub.";
 
 /** A hub claim/release failure as the wolf sees it: 409 names the holder, others pass the hub's message; credentials never shown. */
 export function hubErrorText(err: unknown, id: string, hubUrl: string, apiKey?: string): string {
@@ -337,12 +337,20 @@ export default function createTasksExtension(
   // Drain the outbox while the wolf is idle too; unref'd so it never keeps a process alive.
   setInterval(() => { if (client.queued) client.flush().catch(() => {}); }, OUTBOX_FLUSH_MS).unref();
 
-  /** Hub client acting as this wolf (bearer token), or an error text. Read per call so a config change applies at once. */
-  function hubFor(): { url: string; key?: string } | { error: string } {
-    const target = hubTargetFromEnv(env as Record<string, string | undefined>);
-    if (!target) return { error: NO_HUB };
+  /**
+   * The hub as its own SDK client (WOLFPACK_HUB_URL / WOLFPACK_HUB_TOKEN; the Work endpoint and token only when those are unset), never
+   * queued in the outbox. A start, release or request must reach the hub, which may not be the Work client's endpoint. Read per call.
+   */
+  function hubClient(): { url: string; key: string; client: WorkClient } | undefined {
+    const t = hubTargetFromEnv(env as Record<string, string | undefined>, { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN });
+    return t?.token ? { url: t.baseUrl, key: t.token, client: new WorkClient(t.baseUrl, t.token, WORK_TIMEOUT_MS * 5, undefined, wolfName) } : undefined;
+  }
+  /** The hub client acting as this wolf for claim and release, or an error text. */
+  function hubFor(): { url: string; key: string; client: WorkClient } | { error: string } {
+    const hub = hubClient();
+    if (!hub) return { error: NO_HUB };
     if (!WolfIdSchema.safeParse(wolfName).success) return { error: `Cannot claim: "${wolfName}" is not a valid wolf id (lower-case letters, digits, hyphens).` };
-    return { url: target.baseUrl, key: target.token };
+    return hub;
   }
   /**
    * File an owner-approval request on the hub (POST <hub>/v1/work/:id/requests). Never acts on the item. Returns the request id and
@@ -350,10 +358,10 @@ export default function createTasksExtension(
    * Plain fetch, not WorkClient: the outbox would turn a hub outage into a "queued" success that persists nothing on the hub.
    */
   async function fileRequest(id: string, body: { kind: "graduate" | "archive" | "reassign"; preview?: unknown; target?: string }): Promise<{ requestId: string; existing: boolean }> {
-    const target = hubTargetFromEnv(env as Record<string, string | undefined>, { endpoint: env.WORK_ENDPOINT, token: env.WORK_TOKEN });
-    if (!target) throw new Error("No hub configured (set WOLFPACK_HUB_URL/WOLFPACK_HUB_TOKEN, or WORK_ENDPOINT (the hub base URL) with WORK_TOKEN): the owner cannot be asked.");
+    const hub = hubClient();
+    if (!hub) throw new Error(`${NO_HUB} The owner cannot be asked.`);
     try {
-      return await client.fileRequest(id, body); // the SDK's work.fileRequest, never queued in the outbox
+      return await hub.client.fileRequest(id, body); // the SDK's work.fileRequest against the hub, never queued in the outbox
     } catch (err) {
       if (err instanceof WorkQueuedError || err instanceof WorkRefusedError) throw err;
       throw new Error(`the hub did not take the request: ${err instanceof Error ? err.message : err}`);
@@ -1208,7 +1216,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           const h = hubFor();
           if ("error" in h) return text(h.error, true);
           try {
-            const item = await client.withTimeout(WORK_TIMEOUT_MS * 5).start(args.id);
+            const item = await h.client.start(args.id);
             return text(`Claimed ${args.id}${item?.stage ? ` (stage: ${item.stage})` : ""}.`);
           } catch (err) {
             // A non-assignee changes nothing: the hub files an assign request for the owner, and this says so.
@@ -1228,7 +1236,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           const h = hubFor();
           if ("error" in h) return text(h.error, true);
           try {
-            await client.withTimeout(WORK_TIMEOUT_MS * 5).release(args.id);
+            await h.client.release(args.id);
             return text(`Released ${args.id}.`);
           } catch (err) {
             return text(hubErrorText(err, args.id, h.url, h.key), true);

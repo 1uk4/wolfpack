@@ -163,8 +163,9 @@ describe("without a hub", () => {
   it("task_bind on a feature still binds locally; claim and release say no hub is configured", async () => {
     const w = wolf("wolf-a", { WOLFPACK_HUB_URL: "" });
     expect((await w.run("task_bind", { id: featureId })).isError).toBe(false);
+    const none = wolf("wolf-a", { WOLFPACK_HUB_URL: "", WORK_ENDPOINT: "", WORK_TOKEN: "" }); // the Work endpoint is the hub's fallback: with it unset too there is none
     for (const tool of ["task_claim", "task_release"]) {
-      const r = await w.run(tool, { id: taskId });
+      const r = await none.run(tool, { id: taskId });
       expect(r.isError).toBe(true);
       expect(r.text).toContain("No hub configured");
     }

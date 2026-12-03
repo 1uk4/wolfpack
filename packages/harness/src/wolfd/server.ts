@@ -159,6 +159,8 @@ export interface WolfServerOptions {
   workspace?: string;
   /** How long git answers behind `workspace` stay cached. Default 5000. */
   gitCacheMs?: number;
+  /** Adapter capabilities of the wolf's workspace. `status: false` (folder adapter): no thread reports git state. Unset: git. */
+  capabilities?: { isolate?: boolean; status?: boolean; history?: boolean };
   // ---- /header git tree ----
   /** The model each tier resolves to on this wolf (a hint shown beside the tier picker). */
   tierModels?: Partial<Record<ThreadTier, string>>;
@@ -944,6 +946,7 @@ export class WolfServer {
   }
 
   private async workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined> {
+    if (this.opts.capabilities?.status === false) return undefined;
     const at = await this.locate(t);
     return at ? this.gitInfo.workspaceOf(at.dir, at.base) : undefined;
   }

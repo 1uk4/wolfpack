@@ -76,8 +76,9 @@ function scripted(gate?: Promise<void>) {
 
 const agentFile = (name: string, tools: string) => `---\nname: ${name}\ndescription: scripted ${name}\nmodel: fast\ntools: ${tools}\n---\n\nYou are a test agent.\n`;
 
-async function boot(opts: { gate?: Promise<void>; repo?: TempRepo | null; root?: string; yaml?: string } = {}) {
+async function boot(opts: { gate?: Promise<void>; repo?: TempRepo | null; root?: string; yaml?: string; workspaceFile?: (r: TempRepo) => string } = {}) {
   const r = opts.repo === undefined ? (repo = makeTempRepo("demo")) : opts.repo;
+  if (r && opts.workspaceFile) writeFileSync(join(r.dir, "workspace.yaml"), opts.workspaceFile(r));
   const s = scripted(opts.gate);
   const w = await startTestWolf({
     script: Array.from({ length: 60 }, () => s.step),
@@ -176,6 +177,28 @@ describe("defaults and overrides", () => {
     await settled(w, 1, feature);
     expect(existsSync(log)).toBe(false);
     expect(threadsOf(w).threads[0].workspace).toBeUndefined();
+  });
+});
+
+describe("workspace.yaml", () => {
+  const SHAPE = "kinds:\n  - { name: epic, role: deliverable }\n  - { name: chore, role: unit, parents: [epic] }\nstages:\n  - { name: todo, phase: open }\n  - { name: finished, phase: done }\n  - { name: dropped, phase: closed }\n";
+  it("takes the worktrees root from adapter.config, with no workspaces block in wolf.yaml", async () => {
+    const { w } = await boot({ yaml: "", workspaceFile: (r) => `version: 1\nname: alpha\nadapter: { kind: git, config: { worktrees: ${r.root} } }\n${SHAPE}` });
+    await say(w, "spawn writer: PWD please");
+    await settled(w, 1);
+    const [rec] = regOf(w).children;
+    expect(rec.isolation).toBe("worktree");
+    expect(rec.workspace.path).toBe(join(real(repo!.root), "demo", rec.workspace.branch.replace("/", "-")));
+  });
+  it("a folder adapter has no isolate capability: a writer asked for a worktree runs in place with no branch or guard", async () => {
+    const { w } = await boot({ yaml: "", workspaceFile: () => `version: 1\nname: alpha\nadapter: { kind: folder }\n${SHAPE}` });
+    await say(w, "spawn writer name=a iso=worktree: one");
+    await say(w, "spawn writer name=b: two");
+    await settled(w, 2);
+    const recs = regOf(w).children;
+    expect(recs.map((c) => c.isolation)).toEqual(["none", "none"]);
+    expect(recs.every((c) => c.cwd === repo!.dir && !c.workspace && !c.guardDir)).toBe(true);
+    expect(branches(repo!).filter((b) => b.startsWith("feat/"))).toEqual([]);
   });
 });
 

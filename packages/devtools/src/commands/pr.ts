@@ -38,9 +38,9 @@ function realDeps(root: string): PrDeps {
     async work(id) {
       if (!endpoint || !token) throw new PrRefusal("Work API not configured (set WORK_ENDPOINT and WORK_TOKEN)");
       // A network failure or a bad status throws a plain Error: prepare warns and files that commit under Other commits.
-      const res = await fetch(`${endpoint}/work/${encodeURIComponent(id)}`, { headers: { "x-api-key": token }, signal: AbortSignal.timeout(15_000) });
+      const res = await fetch(`${endpoint}/v1/work/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) });
       if (res.status === 404) return null;
-      if (!res.ok) throw new Error(`GET /work/${id} returned ${res.status}`);
+      if (!res.ok) throw new Error(`GET /v1/work/${id} returned ${res.status}`);
       return (await res.json()) as { item: { id: string; kind: string; title: string; partOf?: string | null }; body: string | null };
     },
     async verify({ base, full, skipLive }) {

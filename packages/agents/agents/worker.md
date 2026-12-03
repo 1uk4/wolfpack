@@ -16,7 +16,7 @@ Work autonomously. Edit only the files the brief says you own; if something else
 - Commit only your own files: `git commit -m "<msg>" -- <paths>`. Never `git commit -a` or `git add -A`; other agents may be editing the tree. The brief may set the commit message subject; the git standard sets the commit shape.
 - Run the build/tests the brief names. Report pass/fail with the failing test names or first error lines. Never paste long logs.
 - Work items: you may add a progress note to the item named in your brief, and nothing else. Never create, stage, bind or complete items; the orchestrator owns work-item state.
-  `curl -X PATCH "$WORK_ENDPOINT/work/<item-id>" -H "X-API-Key: $WORK_TOKEN" -H 'Content-Type: application/json' -d '{"note":"…"}'`
+  `curl -X PATCH "$WORK_ENDPOINT/v1/work/<item-id>" -H "Authorization: Bearer $WORK_TOKEN" -H 'Content-Type: application/json' -d '{"note":"…"}'`
 - Never print secrets. Don't deploy, sync, restart services or touch files outside the repo unless the brief says so.
 
 ## Tests

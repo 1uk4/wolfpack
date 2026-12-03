@@ -1,5 +1,5 @@
 /**
- * Idempotency for work-proxy writes. A wolf that could not reach the hub saves its write and resends it later with the same
+ * Idempotency for /v1/work writes. A wolf that could not reach the hub saves its write and resends it later with the same
  * `Idempotency-Key`; a write that did land before the wolf gave up (a timeout after the hub applied it) must not apply twice.
  * Each key keeps the first successful answer, so a resend gets that answer (a resent create returns the item it made).
  *

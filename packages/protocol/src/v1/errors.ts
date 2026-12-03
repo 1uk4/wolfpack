@@ -64,7 +64,7 @@ export const V1_COMPAT = [
   { old: "not_ready", oldStatus: 409, kind: "restatused", now: "not_ready", note: "Status 409 becomes 422 at cutover." },
   { old: "conflict (If-Match mismatch, details.etag)", oldStatus: 409, kind: "recoded", now: "precondition_failed", note: "A stale If-Match is 412 at cutover. No alias window (owner decision). A claim conflict stays 409 conflict." },
   { old: "stale_revision", oldStatus: null, kind: "dropped", now: null, note: "Dropped: a stale If-Match is 412. Revisit only if outbox replay (13) shows it needs its own code." },
-  { old: "X-API-Key header", oldStatus: null, kind: "removed", now: null, note: "Only Authorization: Bearer. /v1/workapi accepts X-API-Key until F18." },
+  { old: "X-API-Key header", oldStatus: null, kind: "removed", now: null, note: "Only Authorization: Bearer; /v1/workapi is gone (F7-11)." },
   { old: "holder_busy", oldStatus: null, kind: "dropped", now: "assignee_busy", note: "Never existed in code; assignee_busy is new." },
 ] as const;
 

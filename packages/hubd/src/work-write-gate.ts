@@ -1,5 +1,5 @@
 /**
- * The worker-token write gate, shared by `/v1/work` (server.ts) and the legacy `/v1/workapi` proxy (work-proxy.ts) so both answer alike
+ * The worker-token write gate for `/v1/work` (server.ts): the role on the workspace, and the assignee for anything but a note or a Record append
  * (work-wolfpack-AuW1yc4, decision 0065). A wolf's write needs: the `write-items` role on the item's workspace, then, for anything but a
  * note or a Record write, to be the item's assignee. An unassigned item is the owner's. Owner and console tokens are never asked.
  * Callers run it inside the write queue AFTER the idempotency replay check, so a refusal is never stored under a key.

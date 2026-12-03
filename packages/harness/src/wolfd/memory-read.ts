@@ -373,7 +373,7 @@ const FAILURE_TTL_MS = 15_000;
 const LIST_TIMEOUT_MS = 10_000;
 /** Ids per `GET /work?domain=&ids=` request (keeps the URL short). */
 const IDS_CHUNK = 100;
-/** The hub's work id pattern (work-proxy.ts); anything else is never sent. */
+/** The hub's work id pattern (hubd WORK_ID); anything else is never sent. */
 const HUB_WORK_ID = /^work-[a-z0-9-]+-[a-z0-9]{4,}$/i;
 /** Past this many cached ids, expired entries are dropped, and everything if that is not enough. */
 const ITEM_CACHE_MAX = 5000;

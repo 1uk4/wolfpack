@@ -92,6 +92,8 @@ export function legacyEventView(ev: BusEvent): { type: string; workspace?: strin
       return { type: "kb.curated" };
     case "sweep_item":
       return { type: "kb.curated", ...ws };
+    case "usage.summary":
+      return { type: "usage.summary" };
     default: {
       const unmapped: never = ev;
       void unmapped;

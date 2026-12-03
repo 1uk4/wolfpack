@@ -482,6 +482,9 @@ importers:
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
+      '@wolfpack/usage':
+        specifier: '*'
+        version: link:../usage
       esbuild:
         specifier: ^0.28.0
         version: 0.28.2
@@ -549,6 +552,9 @@ importers:
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
+      '@wolfpack/usage':
+        specifier: '*'
+        version: link:../usage
       yaml:
         specifier: ^2.6.0
         version: 2.9.1
@@ -599,6 +605,9 @@ importers:
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
+      '@wolfpack/usage':
+        specifier: '*'
+        version: link:../usage
       '@wolfpack/work-server':
         specifier: '*'
         version: link:../work-server
@@ -645,6 +654,9 @@ importers:
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
+      '@wolfpack/usage':
+        specifier: '*'
+        version: link:../usage
       qrcode-terminal:
         specifier: ^0.12.0
         version: 0.12.0
@@ -744,6 +756,25 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
 
+  packages/usage:
+    dependencies:
+      '@earendil-works/pi-ai':
+        specifier: ^1.1.0
+        version: 1.4.0(@aws-sdk/credential-provider-node@3.972.87)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.4)(supports-color@10.2.2)(undici@8.10.2)(ws@8.22.0)(zod@4.6.7)
+      yaml:
+        specifier: ^2.6.0
+        version: 2.9.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.5
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
+
   packages/work:
     devDependencies:
       '@types/node':
@@ -780,6 +811,9 @@ importers:
 
   packages/workerd:
     dependencies:
+      '@wolfpack/client':
+        specifier: '*'
+        version: link:../client
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
@@ -792,6 +826,9 @@ importers:
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
+      '@wolfpack/usage':
+        specifier: '*'
+        version: link:../usage
       ws:
         specifier: ~8.22.0
         version: 8.22.0
@@ -805,9 +842,6 @@ importers:
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
-      '@wolfpack/client':
-        specifier: '*'
-        version: link:../client
       '@wolfpack/hubd':
         specifier: '*'
         version: link:../hubd

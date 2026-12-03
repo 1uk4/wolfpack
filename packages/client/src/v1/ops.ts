@@ -17,7 +17,7 @@ import type {
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   AbortResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
-import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackList, PackPatchBody, PackPutBody, PackRev, UpdatesView, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody, WorkspaceShapeBody, WorkspaceUpdateBody } from "./wire.js";
+import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackList, PackPatchBody, PackPutBody, PackRev, UpdatesView, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody, WorkspaceShapeBody, WorkspaceUpdateBody } from "./wire.js";
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
 export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> { readonly method: string; readonly path: string; readonly kind: K; readonly _a?: A; readonly _r?: R }
@@ -146,9 +146,9 @@ export const ops = {
     promote: op<{ path: { name: string }; body: I<typeof PromoteBodySchema> }, I<typeof PromoteResponseSchema>>("POST", "/v1/wolves/:name/memory/promote"),
   },
   usage: {
-    list: op<{ query?: PQ & { from?: string; to?: string; wolf?: string } } | void, Page<UsageRow>>("GET", "/v1/usage"),
-    stats: op<{ query?: { from?: string; to?: string } } | void, UsageStats>("GET", "/v1/usage/stats"),
-    record: op<{ body: UsageRecordBody }, Ok>("POST", "/v1/usage"),
+    list: op<{ query?: PQ & UsageFilterQuery } | void, Page<UsageRow>>("GET", "/v1/usage"),
+    stats: op<{ query: UsageFilterQuery & { by: UsageStats["by"] } }, UsageStats>("GET", "/v1/usage/stats"),
+    record: op<{ body: UsageRecordBody }, { rows: number; replaced: boolean }>("POST", "/v1/usage"),
   },
   events: {
     /** Typed events, resuming after a drop; today's hub emits its legacy event shapes (HubEvent), so both are in the type. */

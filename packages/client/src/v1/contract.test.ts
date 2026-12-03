@@ -33,9 +33,9 @@ describe("placeholder wire types stay in step with the route schemas", () => {
     accepts<KbMatchResult>("POST /v1/kb/match", "response", { matches: [{ id: "e", score: 1 }] });
     accepts<ContributionBody>("POST /v1/contributions", "body", { workspace: "w", kind: "k", text: "t" });
     accepts<{ items: ContributionRef[]; next: null }>("GET /v1/contributions", "response", { items: [{ id: "i", workspace: "w" }], next: null });
-    accepts<{ items: UsageRow[]; next: null }>("GET /v1/usage", "response", { items: [{ at: "t", wolf: "w", model: "m", tokens: 1 }], next: null });
-    accepts<UsageStats>("GET /v1/usage/stats", "response", { totals: {} });
-    accepts<UsageRecordBody>("POST /v1/usage", "body", { wolf: "w", model: "m", tokens: 1 });
+    accepts<{ items: UsageRow[]; next: null }>("GET /v1/usage", "response", { items: [{ day: "2026-12-01", machine: "alpha", wolf: "ranger", step: "chat", calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 }], next: null });
+    accepts<UsageStats>("GET /v1/usage/stats", "response", { by: "wolf", groups: [{ key: "ranger", calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 }], total: { calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 } });
+    accepts<UsageRecordBody>("POST /v1/usage", "body", { machine: "alpha", day: "2026-12-01", rows: [{ wolf: "ranger", step: "chat", calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 }] });
     accepts<UpdatesView>("GET /v1/updates", "response", { channel: "stable", components: [{ name: "hubd", current: "1", available: null }] });
     accepts<{ name: string; mime: string; dataBase64: string }>("POST /v1/attachments", "body", { name: "a", mime: "image/png", dataBase64: "AA" });
     accepts<{ workspace: string; itemId: string }>("PUT /v1/threads/:id/focus", "body", { workspace: "w", itemId: "i" });

@@ -51,6 +51,7 @@
     "@wolfpack/work-server": "*",
     "@wolfpack/agents": "*",
     "@wolfpack/engine": "*",
+    "@wolfpack/usage": "*",
     "@wolfpack/memory": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/workspaces": "*",

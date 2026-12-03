@@ -77,6 +77,23 @@ describe("startWolf", () => {
     }
   });
 
+  it("leaves the retired usage job's launchd plist alone unless the caller asks for the cleanup", async () => {
+    const fakeHome = join(root, "fake-home");
+    const plist = join(fakeHome, "Library", "LaunchAgents", "com.wolfpack.usage-ingest.plist");
+    mkdirSync(join(fakeHome, "Library", "LaunchAgents"), { recursive: true });
+    writeFileSync(plist, "<plist/>");
+    const saved = process.env.HOME;
+    process.env.HOME = fakeHome;
+    try {
+      const w = await startWolf({ configPath: join(root, "wolf.yaml"), env, home: root });
+      running.push(w);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(existsSync(plist)).toBe(true);
+    } finally {
+      if (saved === undefined) delete process.env.HOME; else process.env.HOME = saved;
+    }
+  });
+
   it("never puts the agent marker into wolfd's own process.env, with two wolves running", async () => {
     mkdirSync(join(root, "work2"));
     writeFileSync(join(root, "wolf2.yaml"), `name: bootwolf2\nworkspace: ${join(root, "work2")}\n`);

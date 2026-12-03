@@ -79,13 +79,12 @@ Change wolf settings as a merge patch; null deletes a key (wolves.update, If-Mat
 
 ## usage
 
-### `usage [wolf-or-subcommand]`
+### `usage [wolf-or-subcommand] [wolf]`
 
-Model calls, tokens and cost; `usage context|ingest|install-schedule|uninstall-schedule` for the sub-reports
+Model calls, tokens and cost; `usage context` (session context sizes, not ledger ingest) and `usage hub [wolf]` (hub summaries, usage.stats) are the sub-reports
 
 - `--since <value>`: 7d | 30d | 24h | YYYY-MM-DD | all
 - `--by <value>`: wolf | model | billing | source | use | day
-- `--no-ingest`: Read the ledger without ingesting first
 
 ## machine
 

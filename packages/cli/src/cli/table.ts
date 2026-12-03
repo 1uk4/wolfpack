@@ -128,14 +128,20 @@ export const COMMANDS: Command[] = [
     run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.wolfSet(g.deps(ctx), io(ctx, flags), args[0]!, flags.set as string[] | undefined); },
   },
   {
-    group: "usage", summary: "Model calls, tokens and cost; `usage context|ingest|install-schedule|uninstall-schedule` for the sub-reports",
-    args: [{ name: "wolf-or-subcommand" }],
+    group: "usage", summary: "Model calls, tokens and cost; `usage context` (session context sizes, not ledger ingest) and `usage hub [wolf]` (hub summaries, usage.stats) are the sub-reports",
+    args: [{ name: "wolf-or-subcommand" }, { name: "wolf" }],
     flags: [
       { name: "since", type: "string", summary: "7d | 30d | 24h | YYYY-MM-DD | all" },
       { name: "by", type: "string", summary: "wolf | model | billing | source | use | day" },
-      { name: "no-ingest", type: "boolean", summary: "Read the ledger without ingesting first" },
     ],
-    run: async ({ args, flags }) => { await (await import("../commands/usage.js")).usageCmd(args[0], { since: s(flags.since), by: s(flags.by), json: b(flags.json), noIngest: b(flags["no-ingest"]) }); },
+    run: async ({ ctx, args, flags }) => {
+      if (args[0] === "hub") {
+        const { usageHubCmd } = await import("../commands/usage-hub.js");
+        await usageHubCmd((await realDeps(ctx)).client, args[1], { since: s(flags.since), by: s(flags.by), json: ctx.json || b(flags.json) });
+        return;
+      }
+      await (await import("../commands/usage.js")).usageCmd(args[0], { since: s(flags.since), by: s(flags.by), json: b(flags.json) });
+    },
   },
   { group: "machine", verb: "add", summary: "Add a machine to the pack and print a pairing code (pack.patch with If-Match, identity.mintPairingCode)", args: [{ name: "name", required: true }], flags: [{ name: "roles", type: "string", summary: "Comma list (default worker)" }, { name: "channel", type: "string", summary: "stable (default) or main" }], run: async ({ ctx, flags, args }) => { const g = await mu(); await g.machineAdd(await realDeps(ctx), io(ctx, flags), args[0]!, { roles: csv(flags.roles), channel: s(flags.channel) }); } },
   { group: "machine", verb: "ls", summary: "List machines (machines.list)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.machineLs(g.deps(ctx), io(ctx, flags)); } },

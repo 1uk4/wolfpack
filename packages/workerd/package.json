@@ -18,17 +18,18 @@
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/workerd/src"
   },
   "dependencies": {
+    "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/harness": "*",
     "@wolfpack/kb": "*",
     "@wolfpack/protocol": "*",
+    "@wolfpack/usage": "*",
     "ws": "~8.22.0",
     "yaml": "^2.6.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/ws": "^8.18.2",
-    "@wolfpack/client": "*",
     "@wolfpack/hubd": "*",
     "typescript": "^5.7.0"
   }

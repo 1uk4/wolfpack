@@ -33,6 +33,7 @@
     "@wolfpack/agents": "*",
     "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
+    "@wolfpack/usage": "*",
     "@wolfpack/hubd": "*",
     "@wolfpack/kb": "*",
     "@wolfpack/protocol": "*",

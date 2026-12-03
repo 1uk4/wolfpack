@@ -538,7 +538,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	}, [askCallId]);
 	const sheetCard = askCard ? (
 		session.expanded ? (
-			<div data-testid="ask-sheet-host" data-composing={composing ? "true" : undefined} style={phone ? (sheet ? undefined : { maxHeight: inlineCap }) : composing ? undefined : { borderColor: color }} className={cn("flex min-h-0 flex-col overflow-hidden bg-card", phone ? (sheet ? "flex-1" : "shrink-0") : cn("rounded-t-2xl border border-b-0", composing ? "max-h-[85vh]" : "max-h-[70vh]"))}>
+			<div data-testid="ask-sheet-host" data-composing={composing ? "true" : undefined} style={phone ? (sheet ? undefined : { maxHeight: inlineCap }) : composing ? undefined : { borderColor: color }} className={cn("flex min-h-0 flex-col overflow-hidden bg-card", phone ? (sheet ? "flex-1" : "shrink-0") : cn("rounded-t-2xl border border-b-0", composing ? "max-h-[min(85vh,calc(var(--dvh)-9rem))]" : "max-h-[min(70vh,calc(var(--dvh)-9rem))]"))}>
 				<AskSheet key={askCard.callId} target={target} session={session} queue={queue} answering={answering} setAnswering={setAnswering} dictation={dictation} />
 			</div>
 		) : (

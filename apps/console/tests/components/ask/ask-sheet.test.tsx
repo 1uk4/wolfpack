@@ -173,6 +173,21 @@ describe("ask sheet", () => {
 		assert.deepEqual(submitted, [true]);
 	});
 
+	it("keeps a long question inside the sheet: header pinned, only the body scrolls", async () => {
+		const long = Array.from({ length: 40 }, (_, i) => `- point ${i}`).join("\n");
+		const c = card();
+		(c as any).fields[0].description = long;
+		await render(pending({ card: c }));
+		await settle();
+		const sheet = q('[data-testid="ask-sheet"]')!;
+		const body = q('[data-testid="ask-body"]')!;
+		assert.ok(sheet.classList.contains("overflow-hidden") && sheet.classList.contains("min-h-0"));
+		assert.ok(body.classList.contains("overflow-y-auto") && body.classList.contains("min-h-0") && body.classList.contains("flex-1"));
+		assert.ok(q('[data-testid="ask-progress"]')!.classList.contains("shrink-0"));
+		assert.ok(q('[data-testid="ask-page-count"]')!.closest(".shrink-0") !== null);
+		assert.ok(body.contains(q('[data-testid="ask-context"]')));
+	});
+
 	it("renders the context as markdown without raw HTML or remote images", async () => {
 		await render(pending());
 		await settle();

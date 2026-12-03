@@ -59,7 +59,7 @@ export function useOwnAsk(target: AttachedRef, working: boolean, dockHeight: num
 		return { pending: true, sheet: <ExpandStrip count={queue.count} onClick={() => session.setExpanded(true)} />, composing: false, session, sheetShown: false, settle };
 	}
 	if (wide) {
-		return { pending: true, sheet: <div data-testid="ask-sheet-host" data-layout="inline" data-composing={composing ? "true" : undefined} className={`pointer-events-auto flex min-h-0 flex-col overflow-hidden rounded-t-2xl border border-b-0 ${composing ? "" : "border-(color:--thread-accent) "}bg-card ${composing ? "max-h-[80vh]" : "max-h-[60vh]"}`}>{sheet}</div>, composing, session, sheetShown: true, settle };
+		return { pending: true, sheet: <div data-testid="ask-sheet-host" data-layout="inline" data-composing={composing ? "true" : undefined} className={`pointer-events-auto flex min-h-0 flex-col overflow-hidden rounded-t-2xl border border-b-0 ${composing ? "" : "border-(color:--thread-accent) "}bg-card ${composing ? "max-h-[min(80vh,calc(var(--dvh)-9rem))]" : "max-h-[min(60vh,calc(var(--dvh)-9rem))]"}`}>{sheet}</div>, composing, session, sheetShown: true, settle };
 	}
 	if (!open) {
 		return { pending: true, sheet: <ExpandStrip count={queue.count} onClick={() => setOpen(true)} />, composing, session, sheetShown: false, settle };
@@ -70,7 +70,7 @@ export function useOwnAsk(target: AttachedRef, working: boolean, dockHeight: num
 		pending: true,
 		sheet: (
 			// eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children
-			<div data-testid="ask-sheet-host" data-layout="fullscreen" data-composing={composing ? "true" : undefined} role="dialog" aria-modal="false" aria-label="Questions" onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); setOpen(false); } }} className="pointer-events-auto flex min-h-0 flex-col">
+			<div data-testid="ask-sheet-host" data-layout="fullscreen" data-composing={composing ? "true" : undefined} role="dialog" aria-modal="false" aria-label="Questions" onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); setOpen(false); } }} className="pointer-events-auto flex max-h-[calc(var(--dvh)-6rem)] min-h-0 flex-col">
 				<button type="button" aria-label="Put the questions away" data-testid="ask-sheet-close" onClick={() => setOpen(false)} className="flex min-h-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
 					<ChevronDownIcon aria-hidden className="size-5" />
 				</button>

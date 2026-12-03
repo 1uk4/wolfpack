@@ -18,7 +18,9 @@ import { commitWorkItem, loadWorkState, resolveWorkItem } from "@wolfpack/kb/cli
 import { workLedgerFile } from "@wolfpack/kb/shared";
 import { hubRoots } from "./layout.js";
 import { HubError } from "./errors.js";
-import { RECORD_MAX_LINES, RECORD_MAX_TEXT, appendRecordLines, type RecordLine } from "./work-writes.js";
+import type { RecordLimits } from "@wolfpack/protocol";
+import { appendRecordLines, type RecordLine } from "./work-writes.js";
+import { recordLimitsOf } from "./workspace-shapes.js";
 
 export interface WorkCompaction {
   /** Old notes found. */
@@ -36,9 +38,9 @@ interface Note { id: string; at: string; text: string; lineNo: number }
 
 const noteId = (n: Note): string => `noted:${createHash("sha1").update(`${n.id}\n${n.at}\n${n.text}`).digest("hex").slice(0, 12)}`;
 
-function recordLineOf(n: Note): RecordLine {
+function recordLineOf(n: Note, lineMax: number): RecordLine {
   const text = n.text.replace(/<!--|-->/g, " ").replace(/\s+/g, " ").trim();
-  const clipped = text.length > RECORD_MAX_TEXT ? `${text.slice(0, RECORD_MAX_TEXT - 1)}\u2026` : text;
+  const clipped = text.length > lineMax ? `${text.slice(0, lineMax - 1)}\u2026` : text;
   const m = /^(\d{4}-\d{2}-\d{2})(?: (\d{2}):(\d{2}))?/.exec(n.at);
   const at = m ? `${m[1]}T${m[2] ?? "00"}:${m[3] ?? "00"}:00.000Z` : "1970-01-01T00:00:00.000Z";
   return { at, src: "hub", kind: "note", text: clipped, ids: [noteId(n)] };
@@ -78,10 +80,11 @@ export function workCompact(o: { dataDir: string; dryRun?: boolean; now?: () => 
       if (!item) continue; // a deleted item: its notes go with it
       let body = resolveWorkItem(roots, item.domain as string, id)?.body ?? "";
       let added = 0;
-      for (let i = 0; i < ns.length; i += RECORD_MAX_LINES) {
-        const chunk = ns.slice(i, i + RECORD_MAX_LINES);
+      const limits: RecordLimits = recordLimitsOf(o.dataDir, String(item.domain), String(item.kind));
+      for (let i = 0; i < ns.length; i += limits.linesPerCall) {
+        const chunk = ns.slice(i, i + limits.linesPerCall);
         try {
-          const r = appendRecordLines(body, String(item.kind), chunk.map(recordLineOf));
+          const r = appendRecordLines(body, String(item.kind), chunk.map((n) => recordLineOf(n, limits.lineMax)), undefined, limits);
           body = r.body;
           added += r.added;
         } catch (e) {

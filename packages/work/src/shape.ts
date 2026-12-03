@@ -50,12 +50,37 @@ export interface WorkspaceShape {
   stages: readonly StageDef[];
   placement: { maxDeliverableDepth: number };
   gates: Gates;
+  /** Record caps (design 02 section 3): workspace-wide limits plus a per-kind override. Absent = the role defaults. */
+  record?: RecordSettings;
   adapter: { kind: AdapterKind; capabilities: Capabilities };
   /** Wolf roles, derived from pack.yaml and written by the hub only; never taken from a pushed file (01). */
   roles: Readonly<Record<string, WolfRole>>;
 }
 
 export const DEFAULT_MAX_DELIVERABLE_DEPTH = 2;
+
+/** The three Record limits: characters in one line, lines in one call, characters in the whole Record. */
+export interface RecordLimits {
+  lineMax: number;
+  linesPerCall: number;
+  totalMax: number;
+}
+export type RecordSettings = Partial<RecordLimits> & { kinds?: Readonly<Record<string, Partial<RecordLimits>>> };
+
+/** The shipped defaults (a task; a deliverable has a 4000 total). Only defaults: a workspace overrides them. */
+export const RECORD_DEFAULTS: Readonly<RecordLimits> = { lineMax: 240, linesPerCall: 20, totalMax: 6000 };
+export const RECORD_DEFAULT_TOTAL_DELIVERABLE = 4000;
+/** The Record is full: 409 `log_full`. One code for the hub and for memory's log writer. */
+export const LOG_FULL = "log_full";
+
+/** The limits of one kind: per-kind override, then the workspace setting, then the role default. An unknown kind gets the unit defaults. */
+export function recordLimits(shape: WorkspaceShape | undefined, kind: string): RecordLimits {
+  const role = shape?.kinds.find((k) => k.name === kind)?.role ?? (kind === "feature" ? "deliverable" : "unit");
+  const base: RecordLimits = { ...RECORD_DEFAULTS, totalMax: role === "deliverable" ? RECORD_DEFAULT_TOTAL_DELIVERABLE : RECORD_DEFAULTS.totalMax };
+  const set = shape?.record;
+  const pick = (o: Partial<RecordLimits> | undefined): Partial<RecordLimits> => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => k !== "kinds" && typeof v === "number")) as Partial<RecordLimits>;
+  return { ...base, ...pick(set), ...pick(set?.kinds?.[kind]) };
+}
 
 /** What each adapter kind can do (01 Adapters). */
 export const ADAPTER_CAPABILITIES: Readonly<Record<AdapterKind, Capabilities>> = {
@@ -76,7 +101,8 @@ export type ShapeErrorCode =
   | "unknown_kind_stage"
   | "bad_depth"
   | "bad_gate"
-  | "bad_adapter";
+  | "bad_adapter"
+  | "bad_record_limit";
 
 export interface ShapeIssue {
   code: ShapeErrorCode;
@@ -128,6 +154,15 @@ export function validateShape(shape: WorkspaceShape): ShapeIssue[] {
   for (const g of GATES) {
     if (!(GATE_VALUES as readonly string[]).includes(shape.gates[g])) add("bad_gate", `gate "${g}" must be owner or none`);
   }
+  const limitOk = (v: unknown) => v === undefined || (typeof v === "number" && Number.isInteger(v) && v >= 1);
+  const rec = shape.record;
+  if (rec) {
+    for (const [k, v] of Object.entries(rec)) if (k !== "kinds" && !limitOk(v)) add("bad_record_limit", `record.${k} must be a positive integer`);
+    for (const [kind, o] of Object.entries(rec.kinds ?? {})) {
+      if (!kindNames.has(kind)) add("bad_record_limit", `record.kinds names unknown kind "${kind}"`);
+      for (const [k, v] of Object.entries(o)) if (!limitOk(v)) add("bad_record_limit", `record.kinds.${kind}.${k} must be a positive integer`);
+    }
+  }
   if (!(ADAPTER_KINDS as readonly string[]).includes(shape.adapter.kind)) add("bad_adapter", `unknown adapter kind "${shape.adapter.kind}"`);
   return out;
 }
@@ -159,6 +194,8 @@ export function mergeShapePush(hub: WorkspaceShape, file: PushedShape, basedOnRe
     version: SHAPE_VERSION,
     revision: hub.revision + 1,
     gates: hub.gates,
+    // Record caps are settable from the file and from the hub settings: the file wins when it has them, else the hub's stay.
+    ...(file.record ?? hub.record ? { record: file.record ?? hub.record } : {}),
     roles: hub.roles,
   };
   assertValidShape(merged);

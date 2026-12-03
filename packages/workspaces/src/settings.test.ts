@@ -39,6 +39,12 @@ describe("parseWorkspaceFile", () => {
     expect(f.shape.adapter.capabilities).toEqual({ isolate: true, status: true, history: true, review: false });
     expect(f.shape.gates).toEqual({ graduate: "owner", archive: "owner", reassign: "owner" });
   });
+  it("reads the record caps, with a per-kind override, into the shape", () => {
+    const f = parseWorkspaceFile(file("adapter: { kind: folder }", "record: { totalMax: 9000, kinds: { chore: { totalMax: 3000 } } }\n"));
+    expect(f.shape.record).toEqual({ totalMax: 9000, kinds: { chore: { totalMax: 3000 } } });
+    expect(parseWorkspaceFile(file("adapter: { kind: folder }")).shape.record).toBeUndefined();
+    expect(() => parseWorkspaceFile(file("adapter: { kind: folder }", "record: { totalMax: 0 }\n"))).toThrow(/record.totalMax/);
+  });
   it("refuses a roles block, an unknown key and a shape without a done stage", () => {
     const bad = (text: string) => { try { parseWorkspaceFile(text); } catch (e) { return (e as WorkspaceFileError).issues.join("|"); } return "ok"; };
     expect(bad(file("adapter: { kind: folder }", "roles: { ranger: owner }\n"))).toMatch(/roles are derived from pack.yaml/);

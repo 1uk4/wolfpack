@@ -148,7 +148,7 @@ describe("scoped tokens", () => {
     const s = await start();
     const roots = hubRoots(s.dir);
     const mk = () => { const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "alpha", successCriteria: "ok" } as never).id as string; stageWork(roots, id, "approved"); return id; };
-    const claim = (id: string, h: Record<string, string>, w?: string) => s.call("POST", `/v1/work/${id}/claim`, h, w ? { wolf: w } : undefined);
+    const claim = (id: string, h: Record<string, string>, w?: string) => s.call("PUT", `/v1/work/${id}/hold`, h, w ? { wolf: w } : undefined);
     const wolfTok = await s.issue("wolf:alpha@demo-mac");
     expect((await claim(mk(), s.as(wolfTok), "ranger")).status).toBe(403);
     expect((await claim(mk(), s.as(wolfTok), "alpha")).status).toBe(200);

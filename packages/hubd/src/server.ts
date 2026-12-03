@@ -61,7 +61,9 @@ import { ContributionError, readJsonObject, storeContribution } from "./contribu
 import {
   applyOps,
   applyBatch,
-  claimItem,
+  holdItem,
+  holdTarget,
+  NOT_ASSIGNEE,
   createItem,
   createWorkWriter,
   deleteItem,
@@ -71,6 +73,7 @@ import {
   parseWolfId,
   sweepProbeFiles,
   type WorkAppendedListener,
+  setRecordLimitsProvider,
 } from "./work-writes.js";
 import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
@@ -100,8 +103,8 @@ import { createLiveState } from "./live-state.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
-import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type WorkspacePermission } from "@wolfpack/protocol";
-import { readWorkspaceShape } from "./workspace-shapes.js";
+import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type ApprovalRequest, type WorkspacePermission } from "@wolfpack/protocol";
+import { readWorkspaceShape, recordLimitsOf, shapeOfSync } from "./workspace-shapes.js";
 import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
@@ -365,6 +368,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   if (opts.socketPath !== undefined && (opts.port !== undefined || opts.host !== undefined)) throw new Error("socketPath cannot be combined with port/host");
   const consoleUrl = opts.consoleUrl ? normalizeConsoleUrl(opts.consoleUrl) : undefined; // throws on a bad URL before anything starts
   const roots = hubRoots(opts.dataDir);
+  setRecordLimitsProvider(roots, (workspace, kind) => recordLimitsOf(opts.dataDir, workspace, kind)); // Record caps are workspace settings (F7-5)
   mkdirSync(`${opts.dataDir}/ledger`, { recursive: true });
   // hubd is the ONLY writer of the work ledger. Take the cross-process lock before anything listens; a live second hubd on this
   // dataDir throws here (SandboxError, with a clear message).
@@ -1289,33 +1293,47 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const deleted = await writeWork(actor, () => deleteItem(roots, params.id));
           return send(res, 200, { deleted });
         }
-        case "hubClaimWork": {
+        case "hubHoldWork":
+        case "hubUnholdWork": {
+          // F7-5: start / release. Assignee-only; a wolf that is not the assignee is refused and an assign request is filed for the owner.
+          const release = m.name === "hubUnholdWork";
           const tokenActor = writeActor(req);
           const actor = wolfActorFor(tokenActor, await namedWolf(req, tokenActor));
-          const wolf = parseWolfId(actor);
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
-          // Checked inside the queue, so it is ordered against a retire. A wolf with no registry entry is not refused (registry optional until cutover).
-          const item = await writeWork(actor, () => {
-            if (registry.isRetired(wolf)) throw new HubError("forbidden", `wolf ${wolf} is retired and cannot claim work`);
-            const target = loadWorkState(roots).get(params.id as never);
-            if (target && identity?.kind === "worker") requireRole(wolf, String(target.domain), "write-items", "claim work");
-            return claimItem(roots, params.id, wolf);
-          });
-          return send(res, 200, { item });
-        }
-        case "hubUnclaimWork": {
-          const tokenActor = writeActor(req);
-          const actor = wolfActorFor(tokenActor, await namedWolf(req, tokenActor));
-          parseWolfId(actor);
-          if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
-          const item = await writeWork(actor, () => {
-            const target = loadWorkState(roots).get(params.id as never);
-            if (target && identity?.kind === "worker") requireRole(actor.id, String(target.domain), "write-items", "release work");
-            // nothing is held any more (F7-4): releasing is a read of the item
-            if (!target) throw new HubError("not_found", `work item ${params.id} not found`);
-            return target;
-          });
-          return send(res, 200, { item });
+          const ifMatch = ifMatchOf(req.headers["if-match"]);
+          const worker = identity?.kind === "worker";
+          const asWolf = worker || actor.kind === "wolf";
+          let filed: ApprovalRequest | undefined;
+          let out: { status: number; body: unknown };
+          try {
+            // Checked inside the queue, so it is ordered against a retire. A wolf with no registry entry is not refused (registry optional until cutover).
+            out = await keyedWrite(req, url.pathname, actor, 200, null, (ctx) => {
+              if (registry.isRetired(actor.id as never)) throw new HubError("forbidden", `wolf ${actor.id} is retired and cannot start or release work`);
+              const target = loadWorkState(roots).get(params.id as never);
+              if (target && worker) requireRole(actor.id, String(target.domain), "write-items", release ? "release work" : "start work");
+              const queued = { method: release ? ("DELETE" as const) : ("PUT" as const), path: url.pathname, body: (release ? {} : { stage: holdTarget(roots, params.id, shapeOfSync(opts.dataDir, String(target?.domain ?? ""))) }) as Record<string, unknown>, outboxType: "work" as const };
+              if (fileStaleWrite(filingFor(req, actor, worker), ctx, params.id, queued, mismatchAnswer, ifMatch)) return null;
+              try {
+                const item = holdItem(roots, params.id, actor.id, shapeOfSync(opts.dataDir, String(target?.domain ?? "")), release);
+                return { item, etag: workEtag(roots, params.id) };
+              } catch (e) {
+                if (!(e instanceof HubError) || e.details?.code !== NOT_ASSIGNEE || release || !asWolf) throw e;
+                // Not the assignee: ask the owner to assign it to this wolf. One pending request per item: a repeat names the same one.
+                let requestId: string | undefined;
+                try {
+                  filed = approvals.create(params.id, { kind: "reassign", target: actor.id, wolf: actor.id }, { wolf: actor.id });
+                  requestId = filed.id;
+                } catch (f) {
+                  if (!(f instanceof HubError)) throw f;
+                  if (f.code === "request_pending") requestId = f.details?.requestId;
+                }
+                throw new HubError("forbidden", e.message, { code: NOT_ASSIGNEE, ...(requestId ? { requestId } : {}) });
+              }
+            });
+          } finally {
+            if (filed) bus.emit({ type: "work-request-changed", requestId: filed.id, itemId: filed.workId, kind: filed.kind, status: "pending" });
+          }
+          return sendWork(res, out.status, out.body);
         }
         case "hubKbCommit": {
           const actor = writeActor(req); // `system` cannot be asserted, so over HTTP this is the operator; a wolf is 403 below

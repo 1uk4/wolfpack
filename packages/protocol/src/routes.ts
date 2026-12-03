@@ -107,8 +107,8 @@ export const ListCardsResponseSchema = z.object({ cards: z.array(PendingCardSche
  * prevHash, domainHint, summary, submitted, body, + optional provenance) as JSON. The protocol only requires an object; hubd validates
  * it against the kb schema and quarantines a non-conforming one.
  */
-/** Optional body of hubClaimWork / hubUnclaimWork: the wolf a worker token acts for (see the route docs). */
-export const ClaimWorkBodySchema = z.object({ wolf: z.string().optional() });
+/** Optional body of hubHoldWork / hubUnholdWork: the wolf a worker token acts for (see the route docs). */
+export const HoldWorkBodySchema = z.object({ wolf: z.string().optional() });
 export const SubmitContributionBodySchema = z.record(z.string(), z.unknown());
 export const SubmitContributionResponseSchema = z.object({
   /** The stored file name, `<denTopicId>-<10 hex of contentHash>.md`. */
@@ -571,23 +571,16 @@ export const ROUTES = {
   hubRecordWork: { scope: "hub", method: "POST", path: "/v1/work/:id/record", body: RecordAppendBodySchema, response: { kind: "json", schema: RecordAppendResponseSchema }, status: [200], error: err },
   hubDeleteWork: { scope: "hub", method: "DELETE", path: "/v1/work/:id", response: { kind: "json", schema: DeleteWorkResponseSchema }, status: [200], error: err },
   /**
-   * `hubClaimWork`: compare-and-set under the writer queue. The actor (a wolf, or the operator) becomes the holder: appends
-   * work.assigned + work.bound (and work.staged approved -> in_build in the same append). Idempotent for the same holder.
-   * Targets: features and bindable tasks/issues/spikes (loose Inbox items or feature children). 409 `conflict` (`details.holder`)
-   * when held by another wolf, or when the item's feature is; 400 `invalid_request` for idea/initiative/container items or items
-   * not in stage approved or in_build (idea, plan, feasibility and the terminal stages are refused). Inheritance runs both ways: a
-   * child of a held feature, and a feature with a held child, are 409. An actor id that is not a valid wolf id is 400.
-   * Optional JSON body `{ wolf?: string }` (read for worker tokens only; operator/console tokens act as themselves): a worker token's actor is
-   * its host, so it names the active wolf on its host that claims. With no body the host's single active wolf is used: 400 `invalid_request`
-   * when the host has several, 403 `forbidden` when it has none. A named wolf that is unregistered, retired or on another host is 403.
-   * A body that is not valid JSON is 400.
-   * LEGACY: an old work.bound with no matching work.unbound reads as held (last writer wins, no origin filter); an operator clears it
-   * with unclaim. task_bind outside the hub can displace a hub claim until wolves are repointed (JPhfaEL / cutover).
-   * `hubUnclaimWork`: the holder or an operator appends work.unbound; the stage is left alone. Takes the same optional `{ wolf }` body and wolf resolution as claim.
-   * 409 `conflict` for any other actor. No timeout or presence expiry.
+   * `hubHoldWork` (PUT) is START (F7-5): ASSIGNEE-ONLY. It moves a unit from a ready-phase stage to an active-phase stage (placement and transition
+   * rules of the workspace shape) and answers `{item, etag}`. It never sets an assignee or a holder (there is no holder). Already active: 200, nothing
+   * written. Honours `If-Match` and `Idempotency-Key`; an outbox replay (Wolfpack-Replay) with a stale `If-Match` files a conflict card.
+   * A caller that is not the assignee gets 403 `forbidden` with `details.code: "not_assignee"`, and (for a wolf) an assign request is filed for the
+   * owner to decide, `details.requestId` names it (one pending request per item: a repeat names the same one). Not a startable kind: 400
+   * `invalid_request`; not in the ready or active phase: 409 `not_ready`; unknown id 404. Optional JSON body `{ wolf?: string }` (worker tokens only):
+   * the active wolf on the host that acts. `hubUnholdWork` (DELETE) is RELEASE: the same assignee check, writes nothing (nothing is held).
    */
-  hubClaimWork: { scope: "hub", method: "POST", path: "/v1/work/:id/claim", body: ClaimWorkBodySchema, response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
-  hubUnclaimWork: { scope: "hub", method: "POST", path: "/v1/work/:id/unclaim", body: ClaimWorkBodySchema, response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
+  hubHoldWork: { scope: "hub", method: "PUT", path: "/v1/work/:id/hold", body: HoldWorkBodySchema, response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
+  hubUnholdWork: { scope: "hub", method: "DELETE", path: "/v1/work/:id/hold", body: HoldWorkBodySchema, response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
   hubGraduateWork: { scope: "hub", method: "POST", path: "/v1/work/:id/graduate", response: { kind: "json", schema: WorkItemResponseSchema }, status: [200], error: err },
   /**
    * Owner approvals (hubd): graduate, archive and reassign by an agent need the owner. A worker token files a request (POST) and may read one;
@@ -818,7 +811,7 @@ export const ROUTES = {
    * `registryRetireWolf` sets status retired and releases every claim the wolf holds (work.unbound); `released` lists the item ids.
    * Retire order: the registry entry is written FIRST (status retired), the claims are released SECOND. If the release fails the
    * answer is an error saying the wolf is retired but claims remain; retrying retire is safe (it releases what is still held).
-   * A retired wolf's `hubClaimWork` is 403 `forbidden`; a wolf with no registry entry is unaffected. Creating a wolf with a `status`
+   * A retired wolf's `hubHoldWork` is 403 `forbidden`; a wolf with no registry entry is unaffected. Creating a wolf with a `status`
    * field is 400; deleting a wolf that holds claims is 409 `conflict` (retire it first).
    * Every write regenerates domains.yaml in the hub data dir. 404 unknown name, 409 `conflict` on a duplicate create.
    */

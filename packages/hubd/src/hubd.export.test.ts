@@ -65,7 +65,7 @@ async function seed() {
   // work: stage + claim
   await call(hub, "PATCH", `/v1/work/${seeded.tasks[0]}`, { stage: "approved" });
   expect((await call(hub, "PATCH", `/v1/work/${seeded.tasks[0]}`, { assignee: "alpha" })).status).toBe(200);
-  const claim = await call(hub, "POST", `/v1/work/${seeded.tasks[0]}/claim`, undefined, ALPHA);
+  const claim = await call(hub, "PUT", `/v1/work/${seeded.tasks[0]}/hold`, undefined, ALPHA);
   expect(claim.status).toBe(200);
   // KB commit
   const id = "kb-wolfpack-aaaaaaa";

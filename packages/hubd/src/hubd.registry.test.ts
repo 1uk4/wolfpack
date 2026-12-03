@@ -336,11 +336,11 @@ describe("hub registry", () => {
     const { call, place } = await start(dir);
     await place("wolf-a");
     await call("POST", "/v1/registry/wolves/wolf-a/retire");
-    const res = await call("POST", `/v1/work/${a}/claim`, undefined, as("wolf-a", "wolf"));
+    const res = await call("PUT", `/v1/work/${a}/hold`, undefined, as("wolf-a", "wolf"));
     expect(res.status).toBe(403);
     expect(((await res.json()) as { code: string }).code).toBe("forbidden");
-    expect((await call("POST", `/v1/work/${b}/claim`, undefined, as("unregistered", "wolf"))).status).toBe(403);
-    expect((await call("POST", `/v1/work/${b}/claim`, undefined, OP)).status).toBe(403); // the operator token claims as itself: not the assignee, so the reassign gate refuses
+    expect((await call("PUT", `/v1/work/${b}/hold`, undefined, as("unregistered", "wolf"))).status).toBe(403);
+    expect((await call("PUT", `/v1/work/${b}/hold`, undefined, OP)).status).toBe(403); // the operator token claims as itself: not the assignee, so the reassign gate refuses
   });
 
   it("a hand-off failure on retire leaves the wolf active (the pack is the commit point), and a retry works", async () => {

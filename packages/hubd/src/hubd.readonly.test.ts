@@ -8,10 +8,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer as createRaw, type HubServer } from "./server.js";
 import { OP, seedTokens, workerTokenFor } from "./testing/tokens.js";
+import { DEFAULT_WORKSPACE_SHAPE } from "@wolfpack/protocol";
 import { hubRoots } from "./layout.js";
 import { cleanOrphans, overLimit } from "./work-orphans.js";
 import { main } from "./cli.js";
-import { claimItem, deleteItem, mapWorkError, probeWorkStore, setWorkStoreProbe, sweepProbeFiles } from "./work-writes.js";
+import { holdItem, deleteItem, mapWorkError, probeWorkStore, setWorkStoreProbe, sweepProbeFiles } from "./work-writes.js";
 import { appendWorkLedger, createWork } from "@wolfpack/kb/client";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { workDir } from "@wolfpack/kb/shared";
@@ -184,7 +185,7 @@ describe("claim on a read-only store", () => {
     const f = createWork(r, { kind: "task", domain: "personal", title: "claimable", assignee: "wa", successCriteria: "ok", stage: "approved" } as never);
     return { dataDir, r, id: f.id as string };
   };
-  it.skipIf(isRoot())("claim only appends to the ledger (the .md render is best effort), so it works with an unwritable work dir and never probe", () => {
+  it.skipIf(isRoot())("hold only appends to the ledger (the .md render is best effort), so it works with an unwritable work dir and never probe", () => {
     const { dataDir, r, id } = held();
     let probes = 0;
     restores.push(setWorkStoreProbe(() => { probes++; throw errno("EROFS"); }));
@@ -192,7 +193,7 @@ describe("claim on a read-only store", () => {
     chmodSync(dir, 0o555);
     roDirs.push(dir);
     const before = ledgerOf(dataDir);
-    claimItem(r, id, "wa" as never);
+    holdItem(r, id, "wa", DEFAULT_WORKSPACE_SHAPE);
     expect(ledgerOf(dataDir).slice(before.length)).toContain('"work.staged"');
     expect(probes).toBe(0);
   });

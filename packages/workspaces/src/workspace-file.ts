@@ -23,6 +23,7 @@ import {
   type GateValue,
   type KindDef,
   type PushedShape,
+  type RecordSettings,
   type StageDef,
 } from "@wolfpack/work";
 
@@ -62,7 +63,7 @@ export class WorkspaceFileError extends Error {
   }
 }
 
-const TOP_KEYS = new Set(["version", "name", "title", "area", "adapter", "standards", "kinds", "stages", "placement", "requires", "roles", "gates", "graduation", "systems"]);
+const TOP_KEYS = new Set(["version", "name", "title", "area", "adapter", "standards", "kinds", "stages", "placement", "requires", "roles", "gates", "record", "graduation", "systems"]);
 const CONFIG_KEYS = new Set(["homeBranch", "releaseBranch", "merge", "worktrees", "autosquash"]);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -150,12 +151,34 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
     else issues.push(`gates.${g} must be owner or none`);
   }
 
+  // Record caps (02 section 3): numbers only here; validateShape checks the range and the kind names.
+  const limitsOf = (v: unknown, where: string): Record<string, number> => {
+    const out: Record<string, number> = {};
+    if (v === undefined) return out;
+    if (!isObj(v)) { issues.push(`${where} must be a map of lineMax, linesPerCall, totalMax`); return out; }
+    for (const [k, n] of Object.entries(v)) {
+      if (where === "record" && k === "kinds") continue;
+      if (!(["lineMax", "linesPerCall", "totalMax"] as string[]).includes(k)) issues.push(`${where}.${k} is not a record limit (lineMax, linesPerCall, totalMax)`);
+      else if (typeof n !== "number") issues.push(`${where}.${k} must be a number`);
+      else out[k] = n;
+    }
+    return out;
+  };
+  let record: RecordSettings | undefined;
+  if (doc.record !== undefined) {
+    const kindsIn = isObj(doc.record) && isObj(doc.record.kinds) ? doc.record.kinds : {};
+    const kindsOut: Record<string, Record<string, number>> = {};
+    for (const [k, v] of Object.entries(kindsIn)) kindsOut[k] = limitsOf(v, `record.kinds.${k}`);
+    record = { ...limitsOf(doc.record, "record"), ...(Object.keys(kindsOut).length ? { kinds: kindsOut } : {}) };
+  }
+
   const shape: PushedShape = {
     version: SHAPE_VERSION,
     kinds,
     stages,
     placement: { maxDeliverableDepth: typeof placement.maxDeliverableDepth === "number" ? placement.maxDeliverableDepth : DEFAULT_MAX_DELIVERABLE_DEPTH },
     gates,
+    ...(record ? { record } : {}),
     adapter: { kind, capabilities: ADAPTER_CAPABILITIES[kind] ?? ADAPTER_CAPABILITIES.folder },
   };
   if (issues.length === 0) {

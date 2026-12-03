@@ -10,10 +10,10 @@
  * archived) · pending (infrastructure or model error, hub `error`, `forbidden`, or a full log; kept with backoff in `pending`).
  *
  * Work vocabulary: this module reads no kinds, stages or phases from @wolfpack/work. It consumes the Record helpers
- * (`extractRecord`, `appendCompacting`) and the hub's `recordAppend` outcome. Its `LOG_FULL` below duplicates the one in
- * hubd `src/work-writes.ts` (:81); merging them is F7 work, not done here.
+ * (`extractRecord`, `appendCompacting`) and the hub's `recordAppend` outcome. `LOG_FULL` is the one code of @wolfpack/work (F7-5), shared with hubd.
  */
 import { z } from "zod";
+import { LOG_FULL } from "@wolfpack/protocol";
 import { LlmInfraError, WORK_LOG_SYSTEM, buildWorkLogPrompt, parseWorkLogOutput, type Engine } from "@wolfpack/engine";
 import { clip } from "./clip.js";
 import type { PendingCause, WorkPendingState } from "./work-pending.js";
@@ -39,8 +39,8 @@ export interface AppendWorkLogOptions {
   src: string;
 }
 
-/** The reason a pending outcome carries when the item's log has no room. */
-export const LOG_FULL = "log_full";
+/** The reason a pending outcome carries when the item's log has no room (the hub's `log_full`, one definition in @wolfpack/work). */
+export { LOG_FULL };
 
 const RECENT = 8;
 const Schema = z.object({ lines: z.array(z.unknown()) }).passthrough();

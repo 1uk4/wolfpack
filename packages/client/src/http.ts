@@ -582,10 +582,10 @@ export class HttpConsoleClient implements ConsoleClient {
     return (await this.json("hubPatchWork", { id: workId }, ROUTES.hubPatchWork.response.schema, op)) as WorkItemResponse;
   }
 
-  /** `wolf`: which wolf a worker token acts for (sent as the `{wolf}` body); omit for operator tokens. */
+  /** Start (PUT /v1/work/:id/hold, assignee-only). `wolf`: which wolf a worker token acts for (sent as the `{wolf}` body); omit for operator tokens. */
   async claimWork(workId: string, wolf?: string): Promise<WorkItemResponse> {
     if (!this.hub) throw new ProtocolError("invalid_request", "claimWork needs a hub client", false);
-    return (await this.json("hubClaimWork", { id: workId }, ROUTES.hubClaimWork.response.schema, wolf === undefined ? undefined : { wolf })) as WorkItemResponse;
+    return (await this.json("hubHoldWork", { id: workId }, ROUTES.hubHoldWork.response.schema, wolf === undefined ? undefined : { wolf })) as WorkItemResponse;
   }
 
   /** Hub only: commit a KB batch (operator actor; the hub's all-or-nothing POST /v1/kb/commits). 409 `conflict` on a stale prevHash. */
@@ -596,7 +596,7 @@ export class HttpConsoleClient implements ConsoleClient {
 
   async releaseWork(workId: string, wolf?: string): Promise<WorkItemResponse> {
     if (!this.hub) throw new ProtocolError("invalid_request", "releaseWork needs a hub client", false);
-    return (await this.json("hubUnclaimWork", { id: workId }, ROUTES.hubUnclaimWork.response.schema, wolf === undefined ? undefined : { wolf })) as WorkItemResponse;
+    return (await this.json("hubUnholdWork", { id: workId }, ROUTES.hubUnholdWork.response.schema, wolf === undefined ? undefined : { wolf })) as WorkItemResponse;
   }
 
   async startGraduationPreview(wolf: string, workId: string): Promise<GraduationJob> {

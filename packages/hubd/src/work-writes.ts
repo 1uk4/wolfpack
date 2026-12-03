@@ -35,7 +35,6 @@ import {
   stageWork,
   archiveWork,
   unlinkWork,
-  planStart,
   type CreateWorkInput,
   WolfIdSchema,
   type WolfId,
@@ -53,7 +52,7 @@ import {
   type SectionName,
 } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
-import type { Actor, CreateWorkRequest, ErrorCode, PatchWorkOp, PatchWorkRequest } from "@wolfpack/protocol";
+import { DEFAULT_WORKSPACE_SHAPE, LOG_FULL, recordLimits, startPlan, type WorkspaceShape, type Actor, type CreateWorkRequest, type ErrorCode, type PatchWorkOp, type PatchWorkRequest, type RecordLimits } from "@wolfpack/protocol";
 
 /** One ledger line appended by a write, as parsed JSON (the WorkEvent shape; opaque here). */
 export type LedgerEvent = Record<string, unknown> & { type: string; id: string };
@@ -77,19 +76,27 @@ export type WorkOp =
 
 
 export interface RecordLine { at: string; src: string; kind: string; text: string; ids: string[] }
-export const RECORD_MAX_LINES = 20;
-export const RECORD_MAX_TEXT = 240;
-export const RECORD_CAP_TASK = 6000;
-export const RECORD_CAP_FEATURE = 4000;
-/** The Record is full: 409 `log_full` (typed code in details). */
-export const LOG_FULL = "log_full";
+/**
+ * Record limits are workspace settings (`record` in the shape, per-kind override; F7-5). The hub registers one resolver per roots object
+ * (`setRecordLimitsProvider`); with none (a bare roots in a unit test) the defaults apply. The defaults are `RECORD_DEFAULTS` in @wolfpack/work.
+ */
+const limitProviders = new WeakMap<KbRoots, (domain: string, kind: string) => RecordLimits>();
+export function setRecordLimitsProvider(roots: KbRoots, fn: (domain: string, kind: string) => RecordLimits): void {
+  limitProviders.set(roots, fn);
+}
+export function recordLimitsFor(roots: KbRoots, domain: string, kind: string): RecordLimits {
+  return limitProviders.get(roots)?.(domain, kind) ?? recordLimits(DEFAULT_WORKSPACE_SHAPE, kind);
+}
+/** Structural bounds for the early (pre-queue) check of a line: the real limits are applied inside the write, per workspace. */
+const EARLY_LIMITS: RecordLimits = { lineMax: 10_000, linesPerCall: 1_000, totalMax: Number.MAX_SAFE_INTEGER };
+export { LOG_FULL };
 export const RECORD_GROUPS = ["Decisions", "Changes", "Findings", "Problems & fixes"] as const;
 
 /** The stored line: `- HH:MM [src·kind] text <!-- src:id1,id2 -->` (HH:MM is the UTC time of `at`). */
-function recordLineText(l: RecordLine): string {
+function recordLineText(l: RecordLine, limits: RecordLimits = EARLY_LIMITS): string {
   const m = /T(\d\d:\d\d)/.exec(l.at);
   if (!m) throw new HubError("invalid_request", "recordAppend line: at must be an ISO timestamp");
-  if (/[\r\n]/.test(l.text) || l.text.length > RECORD_MAX_TEXT) throw new HubError("invalid_request", `recordAppend line: text must be one line of at most ${RECORD_MAX_TEXT} characters`);
+  if (/[\r\n]/.test(l.text) || l.text.length > limits.lineMax) throw new HubError("invalid_request", `recordAppend line: text must be one line of at most ${limits.lineMax} characters`);
   if (l.text.includes("<!--") || l.text.includes("-->")) throw new HubError("invalid_request", "recordAppend line: text must not contain comment markers");
   if (/[\s\]\u00b7<>]/.test(l.src)) throw new HubError("invalid_request", "recordAppend line: src must be a plain label");
   if (l.ids.some((i) => !/^[^\s,<>]+$/.test(i))) throw new HubError("invalid_request", "recordAppend line: ids must be plain tokens");
@@ -111,10 +118,10 @@ function recordSectionText(body: string): string {
  * Append lines to the Record of `body` (pure). Skips a line whose ids are all already in the Record. Returns the new body and how many lines
  * were added; throws `log_full` (409) when the Record would pass the cap, `invalid_request` for bad lines or an unknown group.
  */
-export function appendRecordLines(body: string, kind: string, lines: RecordLine[], group?: string): { body: string; added: number } {
-  if (lines.length > RECORD_MAX_LINES) throw new HubError("invalid_request", `recordAppend takes at most ${RECORD_MAX_LINES} lines per call`);
+export function appendRecordLines(body: string, kind: string, lines: RecordLine[], group?: string, limits: RecordLimits = recordLimits(DEFAULT_WORKSPACE_SHAPE, kind)): { body: string; added: number } {
+  if (lines.length > limits.linesPerCall) throw new HubError("invalid_request", `recordAppend takes at most ${limits.linesPerCall} lines per call`);
   if (group !== undefined && !(RECORD_GROUPS as readonly string[]).includes(group)) throw new HubError("invalid_request", `group must be one of ${RECORD_GROUPS.join(", ")}`);
-  const stored = lines.map((l) => ({ l, text: recordLineText(l) }));
+  const stored = lines.map((l) => ({ l, text: recordLineText(l, limits) }));
   let rec = recordSectionText(body);
   const seen = new Set<string>();
   for (const m of rec.matchAll(/<!-- src:([^>]*?) -->/g)) for (const i of m[1]!.split(",")) seen.add(i);
@@ -138,8 +145,7 @@ export function appendRecordLines(body: string, kind: string, lines: RecordLine[
     }
     rec = rl.join("\n");
   } else rec = rec ? `${rec}\n${fresh.join("\n")}` : fresh.join("\n");
-  const cap = roleOfWorkKind(kind) === "deliverable" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK;
-  if (rec.length > cap) throw new HubError("invalid_request", `the Record is full (limit ${cap} characters)`, { code: LOG_FULL });
+  if (rec.length > limits.totalMax) throw new HubError("conflict", `the Record is full (limit ${limits.totalMax} characters)`, { code: LOG_FULL });
   return { body: replaceSection(body, "record", rec), added: fresh.length };
 }
 
@@ -184,8 +190,8 @@ function normaliseOne(b: PatchWorkOp): WorkOp[] {
   if (b.op !== undefined || b.lines !== undefined || b.group !== undefined) {
     if (b.op !== "recordAppend" || b.lines === undefined) throw new HubError("invalid_request", "recordAppend needs op: \"recordAppend\" and lines");
     if (Object.keys(b).some((k) => k !== "op" && k !== "lines" && k !== "group")) throw new HubError("invalid_request", "one field per op");
-    if (b.lines.length > RECORD_MAX_LINES) throw new HubError("invalid_request", `recordAppend takes at most ${RECORD_MAX_LINES} lines per call`);
-    b.lines.forEach(recordLineText); // validate now: a bad line is a 400 before the queue
+    if (b.lines.length > EARLY_LIMITS.linesPerCall) throw new HubError("invalid_request", `recordAppend takes at most ${EARLY_LIMITS.linesPerCall} lines per call`);
+    b.lines.forEach((l) => recordLineText(l)); // validate now: a bad line is a 400 before the queue
     return [{ op: "recordAppend", lines: b.lines, group: b.group }];
   }
   if (b.stage !== undefined) {
@@ -312,6 +318,16 @@ export interface ApplyOptions {
   recordAdded?: { count: number };
 }
 
+/** The one Record write path (recordAppend and note): closed once archived, limits from the workspace, a line skipped only when all its ids are present, a revision bump when anything was added. */
+function appendToRecord(roots: KbRoots, cur: Item, lines: RecordLine[], group: string | undefined, opts: ApplyOptions): Item {
+  if (cur.archived === true) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
+  const kind = String(cur.kind);
+  const r = appendRecordLines(resolveWorkItem(roots, cur.domain as string, cur.id as string)?.body ?? "", kind, lines, group, recordLimitsFor(roots, String(cur.domain), kind));
+  if (opts.recordAdded) opts.recordAdded.count += r.added;
+  if (r.added > 0) commitWorkItem(roots, cur, r.body);
+  return cur;
+}
+
 function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: ApplyOptions = {}): Item {
   let item: Item | undefined;
   for (const o of ops) {
@@ -319,16 +335,13 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
       case "stage": item = stageWork(roots, id, o.to, opts.holder === undefined ? { id: "owner", owner: true } : { id: opts.holder, owner: false }).item; break;
       case "archive": item = archiveWork(roots, id).item; break;
       case "note": {
-        // F7-4: a note is a Record line (the ledger's work.noted is gone). One line, no ids (never deduped), clipped to the line limit.
+        // F7-4/F7-5: a note is a Record line through the same path as recordAppend (same limits, same closed-Record refusal, revision bump). One line, no ids (never deduped), clipped to the line limit.
         const cur = loadWorkState(roots).get(id as never);
         if (!cur) throw new HubError("not_found", `work item ${id} not found`);
-        if (cur.archived === true) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
+        const lineMax = recordLimitsFor(roots, String(cur.domain), String(cur.kind)).lineMax;
         const text = o.text.replace(/<!--|-->/g, " ").replace(/\s+/g, " ").trim();
-        const clipped = text.length > RECORD_MAX_TEXT ? `${text.slice(0, RECORD_MAX_TEXT - 1)}…` : text;
-        const r = appendRecordLines(resolveWorkItem(roots, cur.domain as string, id)?.body ?? "", String(cur.kind), [{ at: new Date().toISOString(), src: "hub", kind: "note", text: clipped, ids: [] }]);
-        if (opts.recordAdded) opts.recordAdded.count += r.added;
-        if (r.added > 0) commitWorkItem(roots, cur, r.body);
-        item = cur;
+        const clipped = text.length > lineMax ? `${text.slice(0, lineMax - 1)}…` : text;
+        item = appendToRecord(roots, cur, [{ at: new Date().toISOString(), src: "hub", kind: "note", text: clipped, ids: [] }], undefined, opts);
         break;
       }
       case "title": item = retitleWork(roots, id, o.title).item; break;
@@ -361,11 +374,7 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
       case "recordAppend": {
         const cur = loadWorkState(roots).get(id as never);
         if (!cur) throw new HubError("not_found", `work item ${id} not found`);
-        if (cur.archived === true) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
-        const r = appendRecordLines(resolveWorkItem(roots, cur.domain as string, id)?.body ?? "", String(cur.kind), o.lines, o.group);
-        if (opts.recordAdded) opts.recordAdded.count += r.added;
-        if (r.added > 0) commitWorkItem(roots, cur, r.body);
-        item = cur;
+        item = appendToRecord(roots, cur, o.lines, o.group, opts);
         break;
       }
       case "section": {
@@ -417,27 +426,37 @@ function commitFoldedBestEffort(roots: KbRoots, item: Item): void {
 }
 
 /**
- * Claim = start: the assignee begins work on a unit. It goes through the placement rules, the transition rules and the
- * assign (reassign) gate (planStart in @wolfpack/work), and puts NO hold on the item: no work.bound, no conflict check, no
- * inheritance. Exclusive ownership is the assignment itself: only the assignee starts an item (another wolf's item needs
- * the owner unless the workspace's reassign gate is none). Appends work.staged (ready -> active phase) and, when the gate is
- * open and the item was another wolf's, work.assigned, in ONE ledger append. F7 replaces this with PUT /v1/work/:id/hold.
+ * Hold = start (PUT /v1/work/:id/hold, F7-5): the ASSIGNEE begins work on a unit. It goes through the placement rules and the transition rules
+ * (startPlan in @wolfpack/work) and moves the item from a ready-phase stage to an active-phase one. It NEVER sets an assignee or a holder: a wolf
+ * that is not the assignee is refused with `forbidden` (`details.code: "not_assignee"`) and the caller files an assign request (the owner decides).
+ * Already active: a no-op. `release` (DELETE) is the same assignee check and changes nothing: nothing is held any more.
  * MUST run inside the write queue.
- * WRITES: one ledger append (work.assigned/staged); then best-effort re-render of <domain>/work/<id>.md. No probe.
+ * WRITES: one ledger append (work.staged); then best-effort re-render of <domain>/work/<id>.md. No probe.
  */
-export function claimItem(roots: KbRoots, id: string, wolf: WolfId): Item {
+export const NOT_ASSIGNEE = "not_assignee";
+
+/** The stage a start would move the item to now, or undefined when it would write nothing or be refused. A conflict card queues it as a stage patch. */
+export function holdTarget(roots: KbRoots, id: string, shape: WorkspaceShape): string | undefined {
+  const items = loadWorkState(roots);
+  const item = items.get(id as WorkId);
+  if (!item) return undefined;
+  const parent = item.partOf ? items.get(item.partOf) ?? null : null;
+  const plan = startPlan(shape, item as never, parent as never, String(item.assignee ?? ""), ((pid: string) => items.get(pid as WorkId)) as never);
+  return plan.ok ? (plan.to as string | undefined) : undefined;
+}
+export function holdItem(roots: KbRoots, id: string, wolf: string, shape: WorkspaceShape, release = false): Item {
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new HubError("not_found", `work item ${id} not found`);
+  if (String(item.assignee ?? "") !== wolf) {
+    throw new HubError("forbidden", `${id} is assigned to ${String(item.assignee ?? "") || "nobody"}; only the assignee can ${release ? "release" : "start"} it. Ask the owner to assign it to ${wolf}`, { code: NOT_ASSIGNEE });
+  }
+  if (release) return item;
   const parent = item.partOf ? items.get(item.partOf) ?? null : null;
-  const plan = planStart(item, parent, wolf, (pid) => items.get(pid as WorkId));
-  if (!plan.ok) throw new HubError(plan.code === "assign_gate" ? "forbidden" : "invalid_request", plan.message);
-  const at = now();
-  const events: WorkEvent[] = [];
-  if (plan.assign) events.push({ type: "work.assigned", id: item.id, at, assignee: wolf });
-  if (plan.to) events.push({ type: "work.staged", id: item.id, at, to: plan.to as Item["stage"] });
-  if (events.length === 0) return item;
-  appendWorkLedger(roots, events);
+  const plan = startPlan(shape, item as never, parent as never, wolf, ((pid: string) => items.get(pid as WorkId)) as never);
+  if (!plan.ok) throw new HubError(plan.code === "not_ready" ? "not_ready" : "invalid_request", plan.message);
+  if (!plan.to) return item;
+  appendWorkLedger(roots, [{ type: "work.staged", id: item.id, at: now(), to: plan.to as Item["stage"] }]);
   const updated = loadWorkState(roots).get(item.id)!;
   commitFoldedBestEffort(roots, updated);
   return updated;

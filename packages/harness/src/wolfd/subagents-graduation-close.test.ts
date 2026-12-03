@@ -154,7 +154,7 @@ describe("a closed thread is announced as thread-updated, once", () => {
       workServer = createServer((req, res) => {
         const id = decodeURIComponent((req.url ?? "").split("/").pop() ?? "");
         res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify({ item: { id, stage: stage.get(id) === "archived" ? "shipped" : (stage.get(id) ?? "build"), ...(stage.get(id) === "archived" ? { archived: true } : {}), graduated: null }, body: "" }));
+        res.end(JSON.stringify({ item: { id, title: "T", kind: "feature", domain: "wolfpack", dependsOn: [], stage: stage.get(id) === "archived" ? "shipped" : (stage.get(id) ?? "build"), ...(stage.get(id) === "archived" ? { archived: true } : {}), graduated: null }, body: "" }));
       });
       await new Promise<void>((r) => workServer!.listen(0, "127.0.0.1", r));
       endpoint = `http://127.0.0.1:${(workServer.address() as AddressInfo).port}`;
@@ -290,6 +290,10 @@ describe("an approved hub request closes the feature thread live", () => {
     hub = work = undefined;
   });
   const push = (ev: object) => { for (const s of streams) s.write(`id: 1\ndata: ${JSON.stringify(ev)}\n\n`); };
+  /** Typed v1 frames as the hub sends them: an approved archive/reassign is `request.decided`, any graduation is `work.graduated`. */
+  const frame = (n: number, type: string, data: object) => ({ id: `ab12cd34:${n}`, type, at: "2026-12-01T10:00:00.000Z", workspace: "wolfpack", actor: { kind: "owner", id: "dev1" }, data });
+  const decided = (requestId: string, itemId: string, kind: string, n: number) => frame(n, "request.decided", { requestId, itemId, kind, decision: "approved" });
+  const graduated = (itemId: string, n: number) => frame(n, "work.graduated", { itemId, date: "2026-12-01", contributionIds: [] });
 
   it("closes on an approved graduate or archive, unbinds other holders, and leaves an approved reassign open", async () => {
     hub = createServer((req, res) => {
@@ -318,14 +322,14 @@ describe("an approved hub request closes the feature thread live", () => {
     await vi.waitFor(() => expect(streams.size).toBe(1), { timeout: 5000 });
 
     // reassign approved for A: nothing closes. Then graduate approved for B: once B is closed, A's earlier event has been handled too.
-    push({ type: "work-request-changed", id: 1, requestId: "r1", itemId: "work-wolfpack-appr0001", kind: "reassign", status: "approved" });
-    push({ type: "work-request-changed", id: 2, requestId: "r2", itemId: "work-wolfpack-appr0002", kind: "graduate", status: "approved" });
+    push(decided("r1", "work-wolfpack-appr0001", "reassign", 1));
+    push(graduated("work-wolfpack-appr0002", 2));
     await vi.waitFor(async () => expect((await w.client.getThread(b.id)).closed).toBe(true), { timeout: 5000 });
     expect((await w.client.getThread(b.id)).closedReason).toBe(GRADUATED);
     expect((await w.client.getThread(a.id)).closed).toBeFalsy();
     expect(readBindingFile(den, 4242)?.workId).toBe("work-wolfpack-appr0001");
 
-    push({ type: "work-request-changed", id: 3, requestId: "r3", itemId: "work-wolfpack-appr0001", kind: "archive", status: "approved" });
+    push(decided("r3", "work-wolfpack-appr0001", "archive", 3));
     await vi.waitFor(async () => expect((await w.client.getThread(a.id)).closed).toBe(true), { timeout: 5000 });
     expect((await w.client.getThread(a.id)).closedReason).toBe(GRADUATED);
     expect(readBindingFile(den, 4242)).toBeNull();
@@ -359,10 +363,10 @@ describe("an approved hub request closes the feature thread live", () => {
     registerMemoryActions(w.wolf.config.den, actions);
     const b = await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-appr0002" });
     await vi.waitFor(() => expect(streams.size).toBe(1), { timeout: 5000 });
-    push({ type: "work-request-changed", id: 1, requestId: "r2", itemId: "work-wolfpack-appr0002", kind: "graduate", status: "approved" });
+    push(graduated("work-wolfpack-appr0002", 1));
     await vi.waitFor(async () => expect((await w.client.getThread(b.id)).closed).toBe(true), { timeout: 5000 });
-    push({ type: "work-request-changed", id: 2, requestId: "r2", itemId: "work-wolfpack-appr0002", kind: "graduate", status: "approved" });
-    push({ type: "work-request-changed", id: 3, requestId: "r9", itemId: "work-wolfpack-appr0009", kind: "graduate", status: "approved" });
+    push(graduated("work-wolfpack-appr0002", 2));
+    push(graduated("work-wolfpack-appr0009", 3));
     await vi.waitFor(() => expect(calls.length).toBe(2), { timeout: 5000 });
     expect(calls).toEqual([["work-wolfpack-appr0002", []], ["work-wolfpack-appr0009", []]]);
     unregisterMemoryActions(w.wolf.config.den, actions);

@@ -64,28 +64,12 @@ describe("watchApprovals reconnect loop", () => {
 });
 
 describe("watchApprovals", () => {
-  it("hands over an approved graduate request and a direct work-graduated event alike, and ignores pending and non-graduate ones", async () => {
-    const target = await hubSending([
-      { type: "work-request-changed", requestId: "req-1", itemId: "work-wp-aaa", kind: "graduate", status: "pending" },
-      { type: "work-request-changed", requestId: "req-2", itemId: "work-wp-bbb", kind: "graduate", status: "approved", domain: "wp" },
-      { type: "work-graduated", itemId: "work-wp-ccc", domain: "wp", via: "card" },
-    ]);
-    const seen: ApprovedRequest[] = [];
-    stop = watchApprovals(target, (r) => void seen.push(r));
-    await vi.waitFor(() => expect(seen.length).toBe(2), { timeout: 3000 });
-    expect(seen.map((r) => [r.itemId, r.kind, r.status, r.domain])).toEqual([
-      ["work-wp-bbb", "graduate", "approved", "wp"],
-      ["work-wp-ccc", "graduate", "approved", "wp"],
-    ]);
-  });
-
-  it("hands over typed work.graduated and approved archive/reassign decisions, once even when the legacy twin follows", async () => {
+  it("hands over typed work.graduated and approved archive/reassign decisions, once", async () => {
     const at = "2026-12-01T10:00:00.000Z";
     const actor = { kind: "owner", id: "dev1" };
     const target = await hubSending([
       { id: "ab12cd34:1", type: "request.decided", at, workspace: "wp", actor, data: { requestId: "req-1", itemId: "work-wp-aaa", kind: "graduate", decision: "approved" } },
       { id: "ab12cd34:2", type: "work.graduated", at, workspace: "wp", actor, data: { itemId: "work-wp-aaa", date: "2026-12-01", contributionIds: ["t1"] } },
-      { type: "work-request-changed", requestId: "req-1", itemId: "work-wp-aaa", kind: "graduate", status: "approved", domain: "wp" },
       { id: "ab12cd34:3", type: "request.decided", at, workspace: "wp", actor, data: { requestId: "req-2", itemId: "work-wp-bbb", kind: "archive", decision: "approved" } },
       { id: "ab12cd34:4", type: "request.decided", at, workspace: "wp", actor, data: { requestId: "req-3", itemId: "work-wp-ccc", kind: "reassign", decision: "rejected" } },
       { id: "ab12cd34:5", type: "work.graduated", at, workspace: "wp", actor, data: { itemId: "work-wp-ddd", date: "2026-12-01", contributionIds: [] } },
@@ -107,7 +91,7 @@ describe("watchApprovals", () => {
     const target = await hubSending([
       { id: "ab12cd34:1", type: "pack.revision", at, actor, data: { revision: 2, previous: 1 } },
       { id: "ab12cd34:2", type: "presence.changed", at, actor, data: { subject: "acme", kind: "machine", online: true, focus: null } },
-      { type: "work-graduated", itemId: "work-wp-ccc", domain: "wp", via: "card" },
+      { id: "ab12cd34:3", type: "work.graduated", at, workspace: "wp", actor, data: { itemId: "work-wp-ccc", date: "2026-12-01", contributionIds: [] } },
     ]);
     const seen: ApprovedRequest[] = [];
     stop = watchApprovals(target, (r) => void seen.push(r));

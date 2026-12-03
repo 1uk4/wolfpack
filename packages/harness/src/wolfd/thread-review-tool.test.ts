@@ -24,9 +24,9 @@ beforeEach(async () => {
   body = BODY;
   api = createServer((req, res) => {
     res.setHeader("content-type", "application/json");
-    if (req.url?.startsWith(`/work/${FEATURE}`)) res.end(JSON.stringify({ item: { id: FEATURE, title: "Home opens feature threads", kind: "feature", stage: "doing", domain: "wolfpack" }, body }));
-    else if (req.url?.startsWith("/work?partOf=")) {
-      res.end(JSON.stringify({ items: [{ id: "work-wolfpack-UFxyjXL", title: "Home tools", kind: "task", stage: "review", dependsOn: [] }, { id: "work-wolfpack-llye73t", title: "thread_review", kind: "task", stage: "doing", dependsOn: [] }] }));
+    if (req.url?.startsWith(`/v1/work/${FEATURE}`)) res.end(JSON.stringify({ item: { id: FEATURE, title: "Home opens feature threads", kind: "feature", stage: "doing", domain: "wolfpack" }, body }));
+    else if (req.url?.startsWith("/v1/work?")) {
+      res.end(JSON.stringify({ items: [{ id: "work-wolfpack-UFxyjXL", title: "Home tools", kind: "task", stage: "review", domain: "wolfpack", dependsOn: [] }, { id: "work-wolfpack-llye73t", title: "thread_review", kind: "task", stage: "doing", domain: "wolfpack", dependsOn: [] }] }));
     } else { res.statusCode = 404; res.end("{}"); }
   });
   await new Promise<void>((r) => api.listen(0, "127.0.0.1", r));
@@ -100,12 +100,12 @@ describe("thread_review digest", () => {
   });
 
   it("on a busy feature keeps the reply tail and the asks, and shrinks tasks and notes with an 'and N more' line", async () => {
-    const many = Array.from({ length: 30 }, (_, i) => ({ id: `work-wolfpack-t${String(i).padStart(7, "0")}`, title: `task ${i} ${"y".repeat(80)}`, kind: "task", stage: "doing", dependsOn: [] }));
+    const many = Array.from({ length: 30 }, (_, i) => ({ id: `work-wolfpack-t${String(i).padStart(7, "0")}`, title: `task ${i} ${"y".repeat(80)}`, kind: "task", stage: "doing", domain: "wolfpack", dependsOn: [] }));
     const notes = Array.from({ length: 10 }, (_, i) => `- **2026-11-${10 + i}** — ${"n".repeat(300)}`).join("\n");
     api.removeAllListeners("request");
     api.on("request", (req, res) => {
       res.setHeader("content-type", "application/json");
-      if (req.url?.startsWith(`/work/${FEATURE}`)) res.end(JSON.stringify({ item: { id: FEATURE, title: "Big", kind: "feature", stage: "doing", domain: "wolfpack" }, body: `## Record\n${notes}\n\n## Log\n${notes}` }));
+      if (req.url?.startsWith(`/v1/work/${FEATURE}`)) res.end(JSON.stringify({ item: { id: FEATURE, title: "Big", kind: "feature", stage: "doing", domain: "wolfpack" }, body: `## Record\n${notes}\n\n## Log\n${notes}` }));
       else res.end(JSON.stringify({ items: many }));
     });
     const r = await reviewDigest(FEATURE, "1", bridgeWith({ lastReply: `${"z".repeat(5000)} THE CONCLUSION`, openAsks: ["Ship it?"] }), work);

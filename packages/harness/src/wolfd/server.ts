@@ -65,6 +65,7 @@ import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@
 import { readDenTopics, recordOwnerMessage } from "@wolfpack/memory";
 import { startPendingRetry } from "./pending-retry.js";
 import { readPool } from "../memory/consolidation.js";
+import { workHub } from "./work-hub.js";
 import { pooledKeys, fetchWorkItem, fetchWorkSources, isTopicId, isWorkId, memoryState, readBound, readMemoryNode, readMemoryObservations, readMemoryStatus, readMemoryTree, readMemoryTopic, readSessionTopics, setTopicKeepLocal, readWorkList, readWorkRecord, type MemoryReadConfig } from "./memory-read.js";
 import { bindConversation } from "./bind.js";
 import { prepareSocketPath } from "./socket.js";
@@ -809,16 +810,11 @@ export class WolfServer {
 
   /** Append a progress note to a work item through the Work API; false when it could not be written. */
   private async noteOnFeature(workId: string, note: string): Promise<boolean> {
-    const { endpoint, token } = this.opts.work ?? {};
-    if (!endpoint || !token) return false;
+    const hub = workHub(this.opts.work ?? {}, 3000);
+    if (!hub) return false;
     try {
-      const res = await fetch(`${endpoint.replace(/\/$/, "")}/work/${encodeURIComponent(workId)}`, {
-        method: "PATCH",
-        headers: { "X-API-Key": token, "content-type": "application/json" },
-        body: JSON.stringify({ note }),
-        signal: AbortSignal.timeout(3000),
-      });
-      return res.ok;
+      await hub.work.update({ path: { id: workId }, body: { note } });
+      return true;
     } catch {
       return false;
     }

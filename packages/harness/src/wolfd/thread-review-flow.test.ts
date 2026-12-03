@@ -24,7 +24,7 @@ describe("thread_review over a real wolf", () => {
   it("reports the feature thread's status, branch, opener and last reply to home", async () => {
     api = createServer((req, res) => {
       res.setHeader("content-type", "application/json");
-      if (req.url?.startsWith(`/work/${FEATURE}`)) res.end(JSON.stringify({ item: { id: FEATURE, title: "Demo feature", kind: "feature", stage: "doing", domain: "wolfpack" }, body: "" }));
+      if (req.url?.startsWith(`/v1/work/${FEATURE}`)) res.end(JSON.stringify({ item: { id: FEATURE, title: "Demo feature", kind: "feature", stage: "doing", domain: "wolfpack", dependsOn: [] }, body: "" }));
       else res.end(JSON.stringify({ items: [] }));
     });
     await new Promise<void>((r) => api!.listen(0, "127.0.0.1", r));

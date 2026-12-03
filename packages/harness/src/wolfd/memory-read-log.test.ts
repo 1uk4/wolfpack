@@ -4,7 +4,7 @@ import { readWorkRecord } from "./memory-read.js";
 afterEach(() => vi.unstubAllGlobals());
 
 const body = (log: string[]) => `# T\n\n## Plan\n\nthe plan\n\n## Log\n\n${log.map((l) => `- ${l}`).join("\n")}\n`;
-const stub = (b: string) => vi.stubGlobal("fetch", async () => ({ ok: true, status: 200, json: async () => ({ item: { id: "w1", title: "T", kind: "task", stage: "plan" }, body: b }) }));
+const stub = (b: string) => vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ item: { id: "w1", title: "T", kind: "task", stage: "plan", domain: "d", dependsOn: [] }, body: b }), { status: 200 }));
 
 describe("readWorkRecord log", () => {
   it("carries the newest 10 ledger entries, oldest first, and keeps the plan free of the Log", async () => {

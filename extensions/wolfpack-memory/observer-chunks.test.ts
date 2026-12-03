@@ -34,7 +34,7 @@ describe("newObserverChunks", () => {
   it("a lagging observer still finds the reported response among later assistant entries (no hook-copy duplicate)", () => {
     const rest = [m(6, "assistant", "the reply"), m(7, "toolResult", "ok"), m(8, "assistant", "something else")];
     const out = newObserverChunks(rest, current, { lastEntryId: 5 }, true)!;
-    expect(textOf(out).match(/the reply/g)).toHaveLength(1);
+    expect(textOf(out)?.match(/the reply/g)).toHaveLength(1);
     expect(out.next).toEqual({ lastEntryId: 8 });
   });
 });

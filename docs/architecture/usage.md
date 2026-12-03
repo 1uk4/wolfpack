@@ -26,9 +26,9 @@ Engine step rows get their `step` from `ENGINE_STEP_TO_STEP` in `packages/engine
 
 ## Stamping
 
-Chat rows are read from session stores after the turn, so they cannot be stamped when written. The harness records a snapshot `{session, machine, workspace, item, at}` at each turn end (`packages/harness/src/wolfd/usage-stamp.ts`, registry in `packages/usage/src/stamp.ts`). The registry file is `<den>/factory/usage-stamps.json` and keeps the last 500 snapshots, so a wolfd restart before the ingest loses none.
+Chat rows are read from session stores after the turn, so they cannot be stamped when written. The harness records a snapshot `{session, machine, workspace, item, at}` at each turn end (`packages/harness/src/wolfd/usage-stamp.ts`, registry in `packages/usage/src/stamp.ts`). The registry file is `<den>/factory/usage-stamps.json`, so a wolfd restart before the ingest loses none. It keeps the last 20 snapshots per session across at most 500 sessions (the session whose newest snapshot is oldest goes first); subagent pins are capped too, and a re-pin moves to the end.
 
-The ingest applies a snapshot to each new row: the first snapshot of that session at or after the row's `ts`, else the latest one. A rebind between the boundary and the ingest cannot change a row. Fields a row already has are kept. Rows already in the ledger are never rewritten. A session with no snapshot passes through unstamped.
+The ingest applies a snapshot to each new row: the first snapshot of that session at or after the row's `ts`, else the latest one if the row is at most 60 s after it; a later row stays unstamped. A rebind between the boundary and the ingest cannot change a row. Fields a row already has are kept. Rows already in the ledger are never rewritten. A session with no snapshot passes through unstamped.
 
 Subagents are pinned at spawn: the child conversation maps to the parent's resolved item, the child's cwd and the machine, for all its rows.
 
@@ -51,13 +51,13 @@ The ledger is append-only month files, `<dir>/<YYYY-MM>.jsonl`. `defaultLedgerDi
 wolfd (`packages/harness/src/wolfd/usage-ingest.ts`) is the only process that ingests:
 
 - Per finished turn, debounced (5 s default), it ingests its own den only, applying the stamp.
-- At start and then at most hourly, on a turn, it also runs the legacy readers (pi sessions, mirrored stores), filtered to its own wolf. This is the backfill.
-- The hourly launchd job (`com.wolfpack.usage-ingest`) is gone. At wolfd start, `removeLegacyUsageSchedule` boots it out and deletes its plist once, on macOS; it does nothing when the file is absent.
+- At start and then at most hourly, on a turn, it also runs the legacy readers (pi sessions, mirrored stores), filtered to its own wolf. This is the backfill. A mirrored host is a directory under the wolves root holding `<wolf>/den`; `local`, dot, `_`-prefixed and `*.archived*` directories are skipped.
+- The hourly launchd job (`com.wolfpack.usage-ingest`) is gone. At wolfd start, `removeLegacyUsageSchedule` boots it out and deletes its plist once, on macOS; it does nothing when the file is absent. Only the wolfd bin enables this cleanup and passes the shared ledger dir; a `startWolf` without them (tests) touches neither `$HOME` nor the shared ledger.
 - `wolfpack usage ingest` is removed and errors with a pointer to wolfd; the CLI report no longer ingests first.
 
 ## Hub summaries
 
-`packages/workerd/src/usage-poster.ts` runs once per machine with the machine token (ADR 0008). At start and every hour it summarises the whole machine ledger by UTC day with `summarizeMachineDays` (all wolves; rows stamped with this machine or unstamped) and posts each day with `usage.record`. A post replaces the machine's day. Today is re-posted every tick; a past day is posted once and again only if its summary changed. Posted days are remembered in `<workerd data dir>/usage-posted.json`. A failed post is logged and retried next tick.
+`packages/workerd/src/usage-poster.ts` runs once per machine with the machine token (ADR 0008). At start and every hour it summarises the whole machine ledger by UTC day with `summarizeMachineDays` (all wolves; rows stamped with this machine or unstamped) and posts each day with `usage.record`. A post replaces the machine's day. Today is re-posted every tick; a past day is posted once and again only if its summary changed. Posted days are remembered in `<workerd data dir>/usage-posted.json`. A failed post is logged and retried next tick. Each post and `stop()` are bounded by a 10 s timeout. The poster runs for the production entry only, or when enabled explicitly.
 
 Summary rows are grouped by day, machine, wolf, workspace, step, item and model, and carry `calls`, token counts, `apiUsd`, `notionalUsd`, `otherUsd` and `unpriced`. They are content-free: no session, thread or provider. `summarizeEvents` is shared with hubd.
 
@@ -71,11 +71,11 @@ Defined in `packages/protocol/src/v1/usage.ts` and `routes.ts`, served by `packa
 - `GET /v1/usage/stats?by=`: `by` is `wolf`, `machine`, `workspace`, `step`, `item`, `model` or `day`; returns groups plus a total. Missing workspace, item or model group as `(none)`.
 - `POST /v1/usage`: body `{machine, day, rows}` (at most 5000 rows, 2 MB). Returns `{rows, replaced}` and emits `usage.summary` (day, machine, row count; no costs).
 
-Auth: the two reads need an owner or device token; a wolf token gets 403. The post takes an owner or device token for any machine, or a machine token only when its host id equals `body.machine`. A wolf token never posts.
+Auth: the two reads need an owner or device token; a machine (worker) token gets 403. The post takes an owner or device token for any machine, or a worker token only when its host id equals `body.machine`; a worker token without a host id, or any other kind, is refused before the body is read. Wolves act through their host's worker token, so they can post only their own machine's summary, and cannot read.
 
-Storage: `<dataDir>/usage/<YYYY-MM-DD>.json`, one file per UTC day, `{v:1, day, machines: {<machine>: {postedAt, rows}}}`.
+Storage: `<dataDir>/usage/<YYYY-MM-DD>.json` (or `HUBD_USAGE_DIR`), one file per UTC day, `{v:1, day, machines: {<machine>: {postedAt, rows}}}`, written atomically. Paging uses one code-unit order for sort and cursor. Only a missing file counts as empty: on an unreadable day file a post moves it aside to `.corrupt-<ts>` and answers 409 (a retry succeeds), and reads skip it.
 
-All-local hub: when `localLedgerDir` and `localMachine` are set, reads also include that machine's ledger, summarised on the fly. `wolfpack hub service install` writes `HUBD_LOCAL_LEDGER_DIR` (`defaultLedgerDir()`) and `HUBD_LOCAL_MACHINE` (`machineId()`) into the launchd plist or systemd unit.
+All-local hub: when `localLedgerDir` and `localMachine` are set, reads also include that machine's ledger, summarised on the fly. A stored summary for a (machine, day) wins over the local rows for that pair, so nothing counts twice. `wolfpack hub service install` writes `HUBD_LOCAL_LEDGER_DIR` (`defaultLedgerDir()`) and `HUBD_LOCAL_MACHINE` (`machineId()`) into the launchd plist or systemd unit.
 
 The event type `usage.budget-warning` (soft or hard budget at 80% and 100% of a wolf's per-day limit) is in the event schema; nothing emits it yet.
 

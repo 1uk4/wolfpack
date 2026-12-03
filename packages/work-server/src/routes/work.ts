@@ -16,7 +16,6 @@ import {
   queryWork,
   stageWork,
   archiveWork,
-  noteWork,
   linkWork,
   unlinkWork,
   moveWork,
@@ -120,8 +119,8 @@ export function workRouter(roots: KbRoots = defaultWorkRoots()): Router {
         const r = body.stage === "archived" ? archiveWork(roots, id) : stageWork(roots, id, String(body.stage));
         result = { item: r.item };
       } else if (body.note) {
-        const r = noteWork(roots, id, String(body.note));
-        result = { item: r.item };
+        res.status(400).json({ error: "notes are Record lines now (F7-4): send a Record section write instead" });
+        return;
       } else if (body.title) {
         const r = retitleWork(roots, id, String(body.title));
         result = { item: r.item };

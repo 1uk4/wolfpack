@@ -62,7 +62,6 @@ import {
   applyOps,
   applyBatch,
   claimItem,
-  unclaimItem,
   createItem,
   createWorkWriter,
   deleteItem,
@@ -537,7 +536,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         const k = loadOrCreateSigningKey(opts.dataDir);
         return { alg: "ed25519" as const, publicKey: k.publicKeyPem, kid: k.kid };
       },
-      heldBy: (wolf) => [...loadWorkState(roots).values()].filter((i) => i.boundBy === wolf).map((i) => i.id as string),
       handOff: (wolf, to, by) => writeWork(by ? { id: by, kind: "operator" } : { id: "system", kind: "system" }, () => handOffWolfWork(roots, wolf, to, by)),
     });
   } catch (e) {
@@ -1313,7 +1311,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const item = await writeWork(actor, () => {
             const target = loadWorkState(roots).get(params.id as never);
             if (target && identity?.kind === "worker") requireRole(actor.id, String(target.domain), "write-items", "release work");
-            return unclaimItem(roots, params.id, actor);
+            // nothing is held any more (F7-4): releasing is a read of the item
+            if (!target) throw new HubError("not_found", `work item ${params.id} not found`);
+            return target;
           });
           return send(res, 200, { item });
         }

@@ -110,14 +110,13 @@ describe("hub claim (start)", () => {
     expect((await s.unclaim("work-wolfpack-nope0000", as("w1"))).status).toBe(404);
   });
 
-  it("a legacy work.bound with no unbound still reads as held: others get 403 on unclaim, the operator clears it", async () => {
+  it("a legacy work.bound is ignored by the fold; unclaim holds nothing and answers the item unchanged", async () => {
     const s = await setup();
     const id = s.mk("task");
     stageWork(s.roots, id, "approved");
     appendWorkLedger(s.roots, [{ type: "work.bound", id: id as never, at: "2026-09-01 10:00", wolf: "wolf-a" as never }]);
-    expect(loadWorkState(s.roots).get(id as never)!.boundBy).toBe("wolf-a");
-    expect((await s.unclaim(id, as("wolf-b"))).status).toBe(403);
+    expect(loadWorkState(s.roots).get(id as never)).not.toHaveProperty("boundBy");
+    expect((await s.unclaim(id, as("wolf-b"))).status).toBe(200);
     expect((await s.unclaim(id, as("howler", "operator"))).status).toBe(200);
-    expect(loadWorkState(s.roots).get(id as never)!.boundBy).toBeNull();
   });
 });

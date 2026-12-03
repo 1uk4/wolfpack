@@ -103,14 +103,14 @@ describe("hubd /v1/events", () => {
   });
 
   it("one write that appends several ledger events yields consecutive ids, in ledger order", async () => {
-    const h = await start({}, mk(), false); // empty ledger: creating a task also files its Inbox
+    const h = await start({}, mk(), false);
     const s = await open(h);
     const { id } = await create(h, "fresh");
-    const got: Frame[] = [];
-    while (!got.some((f) => f.data.itemId === id)) got.push(...(await s.next(1)));
-    expect(got.length).toBeGreaterThanOrEqual(2);
+    const patch = await fetch(h.url + `/v1/work/${id}`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ ops: [{ title: "renamed" }, { successCriteria: "done when x" }] }) });
+    expect(patch.status).toBe(200);
+    const got = await s.next(3); // the create, then the batch's two events
     got.forEach((f, i) => expect(f.data.id).toBe(i + 1));
-    expect(got[got.length - 1].data.itemId).toBe(id); // the item's own create is last
+    expect(got.map((f) => f.data.itemId)).toEqual([id, id, id]);
     s.close();
   });
 

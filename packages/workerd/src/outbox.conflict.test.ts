@@ -32,7 +32,7 @@ async function rig() {
   const outbox = new Outbox(outDir);
   outbox.enqueue({ type: "work", wolf: "wa", method: "PATCH", path: `/v1/work/${id}`, body: { note: "mine-note" }, ifMatch: stale }, "w1");
   const send = httpOutboxSender({ hubUrl: hub.url, token: worker });
-  const item = async () => JSON.stringify(((await (await call(op.token, "GET", `/v1/workapi/work/${id}`)).json()) as { item: unknown }).item);
+  const item = async () => (await (await call(op.token, "GET", `/v1/workapi/work/${id}`)).text()); // a note is a Record line now (F7-4): read the whole record
   const pending = async () => ((await (await call(op.token, "GET", "/v1/work/requests?status=pending")).json()) as { requests: Array<{ id: string; kind: string }> }).requests;
   return { call, op: op.token, outbox, send, outDir, item, pending };
 }

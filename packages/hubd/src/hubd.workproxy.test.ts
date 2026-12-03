@@ -83,7 +83,7 @@ describe("hub work proxy", () => {
     expect(await r.json()).toMatchObject({ error: expect.stringContaining("200") });
   });
 
-  it("GET /work?fields=summary drops log and successCriteria, archived=0 drops archived items, no params is unchanged", async () => {
+  it("GET /work?fields=summary drops successCriteria, archived=0 drops archived items, no params is unchanged", async () => {
     const { call, A } = await rig();
     const mk = async (title: string) => ((await (await call(A, "POST", "", { ...feature, title, successCriteria: "done when x" })).json()) as { id: string }).id;
     const [live, old] = [await mk("live"), await mk("old")];
@@ -94,14 +94,12 @@ describe("hub work proxy", () => {
     const full = await list("");
     expect(full.map((i) => i.id).sort()).toEqual([live, old].sort());
     const fl = full.find((i) => i.id === live)!;
-    expect(fl.log).toBeDefined();
     expect(fl.successCriteria).toBe("done when x");
     const slim = await list("&fields=summary");
     expect(slim.map((i) => i.id).sort()).toEqual([live, old].sort());
     const sl = slim.find((i) => i.id === live)!;
-    expect("log" in sl).toBe(false);
     expect("successCriteria" in sl).toBe(false);
-    const { log: _l, successCriteria: _s, ...rest } = fl;
+    const { successCriteria: _s, ...rest } = fl;
     expect(sl).toEqual(rest);
     expect((await list("&archived=0")).map((i) => i.id)).toEqual([live]);
     expect((await list("&archived=0&fields=summary"))[0]).toEqual(rest);
@@ -126,14 +124,14 @@ describe("hub work proxy", () => {
     expect((await call(OP_TOKEN, "POST", `/${id}/graduate`)).status).toBe(200);
   });
 
-  it("GET /work/:id carries the ship date the fold recorded, which a later note does not move (what graduation reads)", async () => {
+  it("GET /work/:id carries the ship date the fold recorded, and an old note line in the ledger is ignored: it moves neither the ship date nor updated (F7-4)", async () => {
     const { call, A, hub } = await rig();
     const id = ((await (await call(A, "POST", "", feature)).json()) as { id: string }).id;
     const ev = (e: object) => JSON.stringify({ id, ...e }) + "\n";
     appendFileSync(workLedgerFile(hubRoots(hub.dataDir)), ev({ type: "work.staged", at: "2026-11-18 09:00", to: "shipped" }) + ev({ type: "work.noted", at: "2026-11-21 09:00", text: "Shipped for graduation: all tasks complete." }));
     const got = (await (await call(A, "GET", `/${id}`)).json()) as { item: { shipped?: string; updated: string } };
     expect(got.item.shipped).toBe("2026-11-18");
-    expect(got.item.updated).toBe("2026-11-21");
+    expect(got.item.updated).toBe("2026-11-18");
   });
 
   it("GET /work/:id carries an etag; PATCH with a stale If-Match is 409 conflict naming the current etag, a matching or absent one is applied", async () => {
@@ -318,8 +316,8 @@ describe("hub work proxy", () => {
     expect((await fetch(`${hub2.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A, "Idempotency-Key": "bad key with spaces" } })).status).toBe(200);
     const list = (await (await fetch(`${hub2.url}/v1/workapi/work?domain=personal`, { headers: { "X-API-Key": A } })).json()) as { items: { id: string }[] };
     expect(list.items.map((i) => i.id)).toEqual([id]);
-    const got = (await (await fetch(`${hub2.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { item: { log: { text: string }[] } };
-    expect(got.item.log.filter((l) => l.text === "only-once-marker")).toHaveLength(1);
+    const got = await (await fetch(`${hub2.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).text(); // a note is a Record line now (F7-4)
+    expect(got.split("only-once-marker").length - 1).toBe(1);
   });
 
   it("a torn last line of the key store (a crash mid-append) is skipped: earlier keys still dedup and new keys are stored", async () => {
@@ -399,8 +397,8 @@ describe("hub work proxy", () => {
     const { hub, A } = await rig();
     const id = ((await (await keyedPost(hub.url, A, "k-c", feature)).json()) as { id: string }).id;
     const noteCount = async (text: string) => {
-      const got = (await (await fetch(`${hub.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).json()) as { item: { log: { text: string }[] } };
-      return got.item.log.filter((l) => l.text === text).length;
+      const got = await (await fetch(`${hub.url}/v1/workapi/work/${id}`, { headers: { "X-API-Key": A } })).text();
+      return got.split(text).length - 1;
     };
     for (const [key, body, other, text] of [
       ["k-single", { note: "single-once" }, { note: "single-changed" }, "single-once"],
@@ -571,7 +569,7 @@ describe("hub work proxy", () => {
     }
   });
 
-  it("a worker cannot write the Record of an archived item, held or not; the owner can; a note is still accepted", async () => {
+  it("a worker cannot write the Record of an archived item, held or not; the owner can; a note (a Record line now) is refused the same way", async () => {
     const g = await gateRig();
     const id = await g.mk({ kind: "feature", title: "F", body: "x" });
     await g.owner("PATCH", `/${id}`, { stage: "archived" });
@@ -584,7 +582,7 @@ describe("hub work proxy", () => {
     }
     expect(await bodyOf()).toBe(before);
     expect((await g.owner("PATCH", `/${id}`, { section: { name: "Record", text: "owner" } })).status).toBe(200);
-    expect((await g.as("wa2", "PATCH", `/${id}`, { note: "fyi" })).status).toBe(200);
+    expect((await g.as("wa2", "PATCH", `/${id}`, { note: "fyi" })).status).toBe(409);
   });
 
   describe("recordAppend", () => {
@@ -832,11 +830,11 @@ describe("hub work proxy", () => {
     expect((await call(OP_TOKEN, "GET", "")).status).toBe(200);
   });
 
-  it("a read sees a note written through the proxy, and a ledger replaced by tmp+rename (same size and mtime, new inode)", async () => {
+  it("a read sees a criteria change written through the proxy, and a ledger replaced by tmp+rename (same size and mtime, new inode)", async () => {
     const { call, A, hub } = await rig();
     const id = ((await (await call(A, "POST", "", feature)).json()) as { id: string }).id;
     expect(JSON.stringify(await (await call(A, "GET", `/${id}`)).json())).not.toContain("zzfreshzz");
-    expect((await call(A, "PATCH", `/${id}`, { note: "zzfreshzz" })).status).toBe(200);
+    expect((await call(A, "PATCH", `/${id}`, { successCriteria: "zzfreshzz" })).status).toBe(200);
     expect(JSON.stringify(await (await call(A, "GET", `/${id}`)).json())).toContain("zzfreshzz");
     // replace the ledger file with an equal-size copy that differs in content, keeping mtime: only the inode tells
     const file = workLedgerFile(hubRoots(hub.dataDir));

@@ -41,7 +41,7 @@ async function rig(before?: (dataDir: string) => void) {
   const send = (key: string, replay = true, token = W) => work(token, "PATCH", `/${id}`, { note: "mine-note" }, { "Idempotency-Key": key, "If-Match": `"${staleEtag}"`, ...(replay ? { "Wolfpack-Replay": "1" } : {}) });
   const cards = async () => ((await (await api("GET", "/v1/work/requests?status=pending")).json()) as { requests: Card[] }).requests;
   /** How many times the queued note is on the item. */
-  const mine = async () => ((await read()).item.log as Array<{ text?: string }>).filter((l) => l.text === "mine-note").length;
+  const mine = async () => (JSON.stringify(await read()).split("mine-note").length - 1); // a note is a Record line now (F7-4)
   const filed = async (key: string) => ((await (await send(key)).json()) as { details: { requestId: string } }).details.requestId;
   return { dataDir, W, id, api, work, send, cards, mine, staleEtag, filed };
 }
@@ -134,7 +134,7 @@ describe("replay conflict card", () => {
     const r = await rig();
     const signed = signToken(loadOrCreateSigningKey(r.dataDir), { iss: "default", sub: "tok-test-hA", scope: "machine:hA", jti: "j-same-device" }).token;
     const write = (token: string) => r.work(token, "PATCH", `/${r.id}`, { note: "device-note" }, { "Idempotency-Key": "k12" });
-    const logged = async () => ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).json()) as { item: { log: Array<{ text?: string }> } }).item.log.filter((l) => l.text === "device-note").length;
+    const logged = async () => ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).text()).split("device-note").length - 1);
     expect((await write(r.W)).status).toBe(200);
     expect((await write(signed)).status).toBe(200);
     expect(await logged()).toBe(1);
@@ -149,7 +149,7 @@ describe("replay conflict card", () => {
     const replay = await r.work(r.W, "PATCH", `/${r.id}`, { note: "legacy-note" }, { "Idempotency-Key": "old1" });
     expect(replay.status).toBe(200);
     expect(await replay.json()).toEqual({ stored: "old1" });
-    const logged = ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).json()) as { item: { log: Array<{ text?: string }> } }).item.log.filter((l) => l.text === "legacy-note").length;
+    const logged = ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).text()).split("legacy-note").length - 1);
     expect(logged).toBe(0);
     const clash = await r.work(r.W, "PATCH", `/${r.id}`, { note: "legacy-note" }, { "Idempotency-Key": "old2" });
     expect(clash.status).toBe(422);

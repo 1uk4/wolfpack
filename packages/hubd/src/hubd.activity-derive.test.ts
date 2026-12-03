@@ -196,7 +196,7 @@ describe("hub-derived activity", () => {
   it("without headers the actor is the wolf alone, and an owner write is an owner actor", async () => {
     const r = await rig();
     const id = await create(r);
-    await r.owner("PATCH", `/${id}`, { ops: [{ note: "hi" }] });
+    await r.owner("PATCH", `/${id}`, { ops: [{ title: "hi" }] });
     expect(r.seen.map((e) => e.actor)).toEqual([{ kind: "wolf", wolf: "wa" }, { kind: "owner" }]);
   });
 

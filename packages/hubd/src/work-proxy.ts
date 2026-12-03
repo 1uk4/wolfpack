@@ -186,9 +186,9 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       const state = cachedWorkState(d.roots);
       const pool = wanted.length ? wanted.flatMap((id) => { const it = state.get(id as WorkId); return it ? [it] : []; }) : [...state.values()];
       let items: readonly Record<string, unknown>[] = filterWork(pool, q).filter((i) => domainOk(i.domain));
-      // `archived=0` drops archived items; `fields=summary` drops the heavy `log` and `successCriteria`. Without them the list is unchanged.
+      // `archived=0` drops archived items; `fields=summary` drops the heavy `successCriteria`. Without them the list is unchanged.
       if (url.searchParams.get("archived") === "0") items = items.filter((i) => !i.archived);
-      if (url.searchParams.get("fields") === "summary") items = items.map(({ log: _log, successCriteria: _sc, ...slim }) => slim);
+      if (url.searchParams.get("fields") === "summary") items = items.map(({ successCriteria: _sc, ...slim }) => slim);
       return respond(res, 200, { items });
     }
     if (rest.length === 0 && method === "POST") {
@@ -200,7 +200,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
         if (!domainOk(body.data.domain)) forbid(`this worker host has no wolf subscribed to domain ${JSON.stringify(body.data.domain).slice(0, 60)}`);
         const parent = body.data.partOf ? loadWorkState(d.roots).get(body.data.partOf as never) : undefined;
         const w = actorOf().id;
-        if (parent && roleOfWorkKind(String(parent.kind)) === "deliverable" && !parent.container) {
+        if (parent && roleOfWorkKind(String(parent.kind)) === "deliverable") {
           // Under any feature the new item takes that feature's assignee (the same rule as a move-handoff).
           if (!parent.assignee) forbid(NO_ASSIGNEE);
           knownWolf(String(parent.assignee)); // a retired or unknown wolf cannot be given new work

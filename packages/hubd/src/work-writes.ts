@@ -27,7 +27,6 @@ import {
   linkWork,
   loadWorkState,
   moveWork,
-  noteWork,
   resolveWorkItem,
   retitleWork,
   scheduleWork,
@@ -319,7 +318,19 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
     switch (o.op) {
       case "stage": item = stageWork(roots, id, o.to, opts.holder === undefined ? { id: "owner", owner: true } : { id: opts.holder, owner: false }).item; break;
       case "archive": item = archiveWork(roots, id).item; break;
-      case "note": item = noteWork(roots, id, o.text).item; break;
+      case "note": {
+        // F7-4: a note is a Record line (the ledger's work.noted is gone). One line, no ids (never deduped), clipped to the line limit.
+        const cur = loadWorkState(roots).get(id as never);
+        if (!cur) throw new HubError("not_found", `work item ${id} not found`);
+        if (cur.archived === true) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
+        const text = o.text.replace(/<!--|-->/g, " ").replace(/\s+/g, " ").trim();
+        const clipped = text.length > RECORD_MAX_TEXT ? `${text.slice(0, RECORD_MAX_TEXT - 1)}…` : text;
+        const r = appendRecordLines(resolveWorkItem(roots, cur.domain as string, id)?.body ?? "", String(cur.kind), [{ at: new Date().toISOString(), src: "hub", kind: "note", text: clipped, ids: [] }]);
+        if (opts.recordAdded) opts.recordAdded.count += r.added;
+        if (r.added > 0) commitWorkItem(roots, cur, r.body);
+        item = cur;
+        break;
+      }
       case "title": item = retitleWork(roots, id, o.title).item; break;
       case "successCriteria": item = setCriteria(roots, id, o.text).item; break;
       case "assign": {
@@ -411,7 +422,7 @@ function commitFoldedBestEffort(roots: KbRoots, item: Item): void {
  * inheritance. Exclusive ownership is the assignment itself: only the assignee starts an item (another wolf's item needs
  * the owner unless the workspace's reassign gate is none). Appends work.staged (ready -> active phase) and, when the gate is
  * open and the item was another wolf's, work.assigned, in ONE ledger append. F7 replaces this with PUT /v1/work/:id/hold.
- * MUST run inside the write queue. Unclaim stays only to clear a legacy work.bound already in a ledger.
+ * MUST run inside the write queue.
  * WRITES: one ledger append (work.assigned/staged); then best-effort re-render of <domain>/work/<id>.md. No probe.
  */
 export function claimItem(roots: KbRoots, id: string, wolf: WolfId): Item {
@@ -427,21 +438,6 @@ export function claimItem(roots: KbRoots, id: string, wolf: WolfId): Item {
   if (plan.to) events.push({ type: "work.staged", id: item.id, at, to: plan.to as Item["stage"] });
   if (events.length === 0) return item;
   appendWorkLedger(roots, events);
-  const updated = loadWorkState(roots).get(item.id)!;
-  commitFoldedBestEffort(roots, updated);
-  return updated;
-}
-
-/**
- * Unclaim: the holder or an operator appends work.unbound (anyone else gets 403 `forbidden`); the stage and assignee stay. Inside the write queue.
- * WRITES: one ledger append (work.unbound); then best-effort re-render of <domain>/work/<id>.md. No probe.
- */
-export function unclaimItem(roots: KbRoots, id: string, actor: Actor): Item {
-  const item = loadWorkState(roots).get(id as WorkId);
-  if (!item) throw new HubError("not_found", `work item ${id} not found`);
-  if (!item.boundBy) return item;
-  if (actor.kind !== "operator" && actor.id !== item.boundBy) throw new HubError("forbidden", `only the holder or the owner can release: ${id} is held by ${item.boundBy}`, { holder: item.boundBy });
-  appendWorkLedger(roots, [{ type: "work.unbound", id: item.id, at: now(), wolf: item.boundBy }]);
   const updated = loadWorkState(roots).get(item.id)!;
   commitFoldedBestEffort(roots, updated);
   return updated;
@@ -482,7 +478,6 @@ export const GUARD_MESSAGES: readonly { name: string; re: RegExp; code: ErrorCod
   { name: "not found", re: /^work item \S+ not found$/, code: "not_found" },
   { name: "unknown parent", re: /^parent work item \S+ not found$/, code: "invalid_request" },
   { name: "placement (create/move)", re: /^Cannot (?:create|move) "[\s\S]*": [\s\S]+$/, code: "invalid_request" },
-  { name: "container cannot be moved", re: /^[\s\S]+ is a holding container and cannot be moved$/, code: "invalid_request" },
   { name: "own parent", re: /^an item cannot be its own parent$/, code: "invalid_request" },
   { name: "standing (non-initiative)", re: /^[\s\S]+ is an? \w+; only an initiative can be standing$/, code: "invalid_request" },
   { name: "dependency scope/cycle", re: /^Cannot add dependency: [\s\S]+$/, code: "invalid_request" },
@@ -516,7 +511,7 @@ export function applyPatchOps(roots: KbRoots, id: string, ops: WorkOp[], o: { ho
     } else if (op.op === "moveTo" && roleOfWorkKind(item.kind) === "unit" && op.partOf) {
       // A move under a feature held by another wolf is a handoff: the task goes to that wolf in the same write.
       const target = state.get(op.partOf.trim() as never);
-      if (target && roleOfWorkKind(target.kind) === "deliverable" && !target.container && target.assignee && String(target.assignee) !== current) {
+      if (target && roleOfWorkKind(target.kind) === "deliverable" && target.assignee && String(target.assignee) !== current) {
         const to = String(target.assignee);
         o.knownWolf(to);
         finalOps.push({ op: "assign", to });

@@ -40,7 +40,7 @@ describe("PATCH /v1/work (batch)", () => {
     const r = await rig();
     const [e1, e2] = [await etagOf(r, r.t1), await etagOf(r, r.t2)];
     const before = ledgerLines(r);
-    const res = await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, note: "from the batch" }, { id: r.t2, if_match: e2, title: "Renamed second" }] });
+    const res = await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, title: "Renamed first" }, { id: r.t2, if_match: e2, title: "Renamed second" }] });
     expect(res.status).toBe(200);
     expect(ledgerLines(r)).toBe(before + 2);
     const body = (await res.json()) as { results: { id: string; etag: string }[] };
@@ -56,12 +56,12 @@ describe("PATCH /v1/work (batch)", () => {
     const [e1, e2] = [await etagOf(r, r.t1), await etagOf(r, r.t2)];
     const hash = ledgerHash(r);
     const md = mdSnapshot(r);
-    const res = await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, note: "fine" }, { id: r.t2, if_match: e2, stage: "nonsense" }] });
+    const res = await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, title: "Fine" }, { id: r.t2, if_match: e2, stage: "nonsense" }] });
     expect(res.status).toBe(400);
     expect(ledgerHash(r)).toBe(hash);
     expect(mdSnapshot(r)).toEqual(md);
     // control: the same batch without the failing op applies
-    expect((await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, note: "fine" }] })).status).toBe(200);
+    expect((await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, title: "Fine" }] })).status).toBe(200);
     expect(ledgerHash(r)).not.toBe(hash);
   });
 
@@ -132,16 +132,16 @@ describe("Idempotency-Key on /v1/work writes", () => {
     const created = ledgerHash(r);
     // single PATCH: the replay still carries the OLD If-Match (a lost ack) and must not be a false 409
     const tag = await etagOf(r, r.t1);
-    const p1 = await call(r, "PATCH", `/v1/work/${r.t1}`, { note: "once" }, { "Idempotency-Key": "k-patch", "If-Match": tag });
+    const p1 = await call(r, "PATCH", `/v1/work/${r.t1}`, { title: "once" }, { "Idempotency-Key": "k-patch", "If-Match": tag });
     const afterPatch = ledgerHash(r);
-    const p2 = await call(r, "PATCH", `/v1/work/${r.t1}`, { note: "once" }, { "Idempotency-Key": "k-patch", "If-Match": tag });
+    const p2 = await call(r, "PATCH", `/v1/work/${r.t1}`, { title: "once" }, { "Idempotency-Key": "k-patch", "If-Match": tag });
     expect(p1.status).toBe(200);
     expect(p2.status).toBe(200);
     expect(await p2.json()).toEqual(await p1.json());
     expect(ledgerHash(r)).toBe(afterPatch);
     expect(afterPatch).not.toBe(created);
     // batch
-    const body = { ops: [{ id: r.t2, if_match: await etagOf(r, r.t2), note: "batched" }] };
+    const body = { ops: [{ id: r.t2, if_match: await etagOf(r, r.t2), title: "batched" }] };
     const b1 = await call(r, "PATCH", "/v1/work", body, { "Idempotency-Key": "k-batch" });
     const afterBatch = ledgerHash(r);
     const b2 = await call(r, "PATCH", "/v1/work", body, { "Idempotency-Key": "k-batch" });
@@ -156,7 +156,7 @@ describe("Idempotency-Key on /v1/work writes", () => {
     expect(await r2.json()).toEqual(recBody);
     expect(recBody.added).toBe(1);
     // the same key with another body is a 422
-    const bad = await call(r, "PATCH", `/v1/work/${r.t1}`, { note: "different" }, { "Idempotency-Key": "k-patch" });
+    const bad = await call(r, "PATCH", `/v1/work/${r.t1}`, { title: "different" }, { "Idempotency-Key": "k-patch" });
     expect(bad.status).toBe(422);
   });
 });

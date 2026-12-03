@@ -11,8 +11,7 @@ import { OP, seedTokens, workerTokenFor } from "./testing/tokens.js";
 import { hubRoots } from "./layout.js";
 import { cleanOrphans, overLimit } from "./work-orphans.js";
 import { main } from "./cli.js";
-import { claimItem, deleteItem, mapWorkError, probeWorkStore, setWorkStoreProbe, sweepProbeFiles, unclaimItem } from "./work-writes.js";
-import { releaseWolfClaims } from "./registry.js";
+import { claimItem, deleteItem, mapWorkError, probeWorkStore, setWorkStoreProbe, sweepProbeFiles } from "./work-writes.js";
 import { appendWorkLedger, createWork } from "@wolfpack/kb/client";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { workDir } from "@wolfpack/kb/shared";
@@ -177,9 +176,7 @@ describe("probe confinement, file and sweep", () => {
   });
 });
 
-const bind = (r: ReturnType<typeof roots>, id: string) => appendWorkLedger(r, [{ type: "work.bound", id: id as never, at: "2026-09-01 10:00", wolf: "wa" as never }]);
-
-describe("claim / unclaim on a read-only store", () => {
+describe("claim on a read-only store", () => {
   const held = () => {
     const dataDir = mkdtempSync(join(tmpdir(), "hubd-claim-"));
     tmp.push(dataDir);
@@ -187,7 +184,7 @@ describe("claim / unclaim on a read-only store", () => {
     const f = createWork(r, { kind: "task", domain: "personal", title: "claimable", assignee: "wa", successCriteria: "ok", stage: "approved" } as never);
     return { dataDir, r, id: f.id as string };
   };
-  it.skipIf(isRoot())("claim and unclaim only append to the ledger (the .md render is best effort), so they work with an unwritable work dir and never probe", () => {
+  it.skipIf(isRoot())("claim only appends to the ledger (the .md render is best effort), so it works with an unwritable work dir and never probe", () => {
     const { dataDir, r, id } = held();
     let probes = 0;
     restores.push(setWorkStoreProbe(() => { probes++; throw errno("EROFS"); }));
@@ -197,58 +194,7 @@ describe("claim / unclaim on a read-only store", () => {
     const before = ledgerOf(dataDir);
     claimItem(r, id, "wa" as never);
     expect(ledgerOf(dataDir).slice(before.length)).toContain('"work.staged"');
-    appendWorkLedger(r, [{ type: "work.bound", id: id as never, at: "2026-09-01 10:00", wolf: "wa" as never }]);
-    const mid = ledgerOf(dataDir);
-    unclaimItem(r, id, { id: "system", kind: "operator" });
-    expect(ledgerOf(dataDir).slice(mid.length)).toContain('"work.unbound"');
     expect(probes).toBe(0);
-  });
-  it.skipIf(isRoot())("releaseWolfClaims on a read-only store releases every claim (ledger shows work.unbound) and returns the ids", () => {
-    const { dataDir, r, id } = held();
-    const g = createWork(r, { kind: "task", domain: "personal", title: "second", assignee: "wa", successCriteria: "ok", stage: "approved" } as never);
-    bind(r, id);
-    bind(r, g.id as string);
-    const dir = workDir(r, "personal");
-    chmodSync(dir, 0o555);
-    roDirs.push(dir);
-    const before = ledgerOf(dataDir);
-    expect(releaseWolfClaims(r, "wa").sort()).toEqual([id, g.id as string].sort());
-    const added = ledgerOf(dataDir).slice(before.length);
-    expect(added.match(/"work\.unbound"/g)).toHaveLength(2);
-    expect([...loadWorkState(r).values()].filter((i) => i.boundBy === "wa")).toEqual([]);
-  });
-});
-
-describe("releaseWolfClaims keeps going", () => {
-  it("releaseWolfClaims: the first unclaim throws (non-fs error after the append) and the remaining claims are still released; the failed id is reported and logged", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "hubd-rel-"));
-    tmp.push(dataDir);
-    const r = roots(dataDir);
-    const a = createWork(r, { kind: "task", domain: "personal", title: "A", assignee: "wa", successCriteria: "ok", stage: "approved" } as never).id as string;
-    const b = createWork(r, { kind: "task", domain: "personal", title: "B", assignee: "wa", successCriteria: "ok", stage: "approved" } as never).id as string;
-    bind(r, a);
-    bind(r, b);
-    // A's unclaim appends work.unbound and THEN throws a plain (non-fs) error, like a bug after the append would.
-    const flaky: typeof unclaimItem = (rr, id, actor) => {
-      const out = unclaimItem(rr, id, actor);
-      if (id === a) throw new Error("boom after the append");
-      return out;
-    };
-    const before = ledgerOf(dataDir);
-    const errs: string[] = [];
-    const spy = (await import("vitest")).vi.spyOn(console, "error").mockImplementation((...x: unknown[]) => void errs.push(x.map(String).join(" ")));
-    let released: string[];
-    try {
-      released = releaseWolfClaims(r, "wa", flaky);
-    } finally {
-      spy.mockRestore();
-    }
-    const unbound = (ledgerOf(dataDir).slice(before.length).match(/"work\.unbound"/g) ?? []).length;
-    expect(released).toEqual([b]);
-    expect(unbound).toBe(2); // A's unbound WAS appended before its render threw: reported as failed, but the ledger shows it released
-    expect([...loadWorkState(r).values()].filter((i) => i.boundBy === "wa")).toEqual([]);
-    expect(errs.join("\n")).toContain(a);
-    expect(errs.join("\n")).toMatch(/reported as not released/);
   });
 });
 

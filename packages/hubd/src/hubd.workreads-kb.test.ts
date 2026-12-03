@@ -55,6 +55,21 @@ describe("hub work reads from the KB copy", () => {
     expect(ids(listWorkItems(roots, "acme", false))).toEqual([]);
   });
 
+  it("an old Inbox container (file or ledger) is not listed and its children read as top level", () => {
+    const roots = rig();
+    const INBOX = "work-wolfpack-IIIIIII";
+    const LEDGER_INBOX = "work-wolfpack-JJJJJJJ";
+    const LATE = "work-wolfpack-KKKKKKK";
+    put(roots, "wolfpack", INBOX, md(INBOX, "wolfpack", { kind: "feature", title: "Inbox", extra: ["container: true"] }));
+    put(roots, "wolfpack", "work-wolfpack-LLLLLLL", md("work-wolfpack-LLLLLLL", "wolfpack", { partOf: INBOX, title: "Stray" }));
+    ledger(roots,
+      { type: "work.created", id: LEDGER_INBOX, at: "2026-02-01 10:00", kind: "feature", domain: "wolfpack", title: "Inbox", assignee: "owner", container: true },
+      { type: "work.created", id: LATE, at: "2026-02-01 10:01", kind: "task", domain: "wolfpack", title: "Late", assignee: "owner", partOf: LEDGER_INBOX });
+    const list = listWorkItems(roots, "wolfpack", false).items as { id: string; title: string; partOf: string | null }[];
+    expect(list.map((i) => i.title).sort()).toEqual(["Feat", "Late", "One", "Stray", "Two"]);
+    expect(list.filter((i) => ["Stray", "Late"].includes(i.title)).map((i) => i.partOf ?? null)).toEqual([null, null]);
+  });
+
   it("a ledger event overrides the KB stage; other items keep the file's", () => {
     const roots = rig();
     ledger(roots, { type: "work.staged", id: T1, at: "2026-02-01 10:00", to: "shipped" });

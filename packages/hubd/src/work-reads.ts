@@ -8,7 +8,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
-import { foldWork, loadWorkState, readWorkLedger, resolveWorkItem, parseWorkEvent, parseWorkRevision, type WorkEvent, type WorkItem, roleOfWorkKind } from "@wolfpack/kb/client";
+import { foldWork, isLegacyInboxFile, loadWorkState, readWorkLedger, resolveWorkItem, parseWorkEvent, parseWorkRevision, type WorkEvent, type WorkItem, roleOfWorkKind } from "@wolfpack/kb/client";
 import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import { shapeWorkList, shapeWorkRecord, toWorkChild } from "@wolfpack/memory";
 import { formatEtag, ifMatchHolds, parseIfMatch, type WorkListResponse, type WorkRecordResponse } from "@wolfpack/protocol";
@@ -22,7 +22,7 @@ type Item = WorkItem;
 export const DOMAIN_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Parsed KB work files by path, valid while mtime+size match. Cached items are shared between calls: READ-ONLY (shallow-frozen). */
-const fileCache = new Map<string, { sig: string; item: Item | null }>();
+const fileCache = new Map<string, { sig: string; item: Item | null; inbox?: string }>();
 /** Merged state per (kb root, domain), keyed by the dir's per-file signatures plus the ledger's size+mtime. Read-only like the items. */
 const stateCache = new Map<string, { sig: string; state: Map<string, Item> }>();
 const warned = new Set<string>();
@@ -59,6 +59,7 @@ function kbItems(roots: KbRoots, domain: string): { items: Item[]; sig: string; 
   const items: Item[] = [];
   const sigs: string[] = [];
   const seen = new Set<string>();
+  const inboxIds = new Set<string>();
   let cacheable = true;
   for (const f of names) {
     const path = join(dir, f);
@@ -69,19 +70,30 @@ function kbItems(roots: KbRoots, domain: string): { items: Item[]; sig: string; 
     let hit = fileCache.get(path);
     if (!hit || hit.sig !== sig) {
       let item: Item | null = null;
+      let inbox: string | undefined;
       try {
         item = (resolveWorkItem(roots, domain, f.slice(0, -3))?.item as Item | undefined) ?? null;
-        if (!item) warnOnce(`${path}@${sig}`, `skipping ${f}: not a work item`);
-        else Object.freeze(item);
+        if (!item) {
+          // An old Inbox container file is not an item any more (F7-4); remember its id so its children read as top level.
+          if (isLegacyInboxFile(readFileSync(path, "utf-8"))) inbox = f.slice(0, -3);
+          else warnOnce(`${path}@${sig}`, `skipping ${f}: not a work item`);
+        } else Object.freeze(item);
       } catch (e) {
         cacheable = false; // a read/parse error is not cached: the next call retries
         warnOnce(`${path}@${sig}`, `skipping ${f}: ${(e as Error).message}`);
         continue;
       }
-      hit = { sig, item };
+      hit = { sig, item, ...(inbox ? { inbox } : {}) };
       fileCache.set(path, hit);
     }
+    if (hit.inbox) inboxIds.add(hit.inbox);
     if (hit.item && hit.item.domain === domain) items.push(hit.item);
+  }
+  if (inboxIds.size > 0) {
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]!;
+      if (it.partOf && inboxIds.has(it.partOf as string)) items[i] = Object.freeze({ ...it, partOf: null }) as Item;
+    }
   }
   const prefix = dir + "/";
   for (const k of fileCache.keys()) if (k.startsWith(prefix) && !seen.has(k)) fileCache.delete(k);
@@ -92,7 +104,7 @@ function kbItems(roots: KbRoots, domain: string): { items: Item[]; sig: string; 
 export function seedEvents(it: Item, by?: string): WorkEvent[] {
   const day = (d: string) => `${d} 00:00`;
   const raw: object[] = [
-    { type: "work.created", id: it.id, at: day(it.created), kind: it.kind, domain: it.domain, title: it.title, assignee: it.assignee, area: it.area ?? null, partOf: it.partOf ?? null, successCriteria: it.successCriteria ?? null, stage: it.stage, container: it.container ?? false },
+    { type: "work.created", id: it.id, at: day(it.created), kind: it.kind, domain: it.domain, title: it.title, assignee: it.assignee, area: it.area ?? null, partOf: it.partOf ?? null, successCriteria: it.successCriteria ?? null, stage: it.stage },
   ];
   for (const t of it.dependsOn ?? []) raw.push({ type: "work.linked", id: it.id, at: day(it.updated), rel: "depends_on", target: t });
   for (const t of it.blocks ?? []) raw.push({ type: "work.linked", id: it.id, at: day(it.updated), rel: "blocks", target: t });
@@ -258,7 +270,7 @@ export function readWorkRecordFor(roots: KbRoots, id: string): WorkRecordRespons
   const all = loadMergedWorkState(roots, domain);
   const item = all.get(id);
   if (!item) return undefined;
-  const listed = roleOfWorkKind(String(item.kind)) === "deliverable" || item.container ? [...all.values()].filter((c) => c.partOf === item.id).map(toWorkChild) : undefined;
+  const listed = roleOfWorkKind(String(item.kind)) === "deliverable" ? [...all.values()].filter((c) => c.partOf === item.id).map(toWorkChild) : undefined;
   const { body, revision } = readItemFile(roots, item);
   return { ...shapeWorkRecord(item, body, listed), etag: etagOf(roots, revision), revision };
 }

@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createWork, loadWorkState, moveWork, noteWork, stageWork, graduateWork, deleteWork, setCriteria } from "@wolfpack/kb/client";
+import { createWork, loadWorkState, moveWork, stageWork, graduateWork, deleteWork, setCriteria } from "@wolfpack/kb/client";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 import { applyOps, assertSectionText, replaceSection } from "./work-writes.js";
@@ -52,14 +52,13 @@ describe("ledger byte compatibility", () => {
     cpSync(src, b, { recursive: true });
     const before = ledger(src);
     const [t1, t2] = seeded.tasks;
-    const inbox = [...loadWorkState(hubRoots(src)).values()].find((w) => w.container)!.id as string;
 
     // A: through hubd HTTP
     const hub = await start(a);
     const created = (await (await req(hub, "POST", "/v1/work", { kind: "task", domain: FIXTURE_DOMAIN, title: "New task", assignee: "howler", partOf: seeded.feature.id, successCriteria: "ok" })).json()) as { id: string };
     expect((await req(hub, "PATCH", `/v1/work/${created.id}`, { stage: "in_build" })).status).toBe(200);
     expect((await req(hub, "PATCH", `/v1/work/${t1}`, { note: "a note" })).status).toBe(200);
-    expect((await req(hub, "PATCH", `/v1/work/${t1}`, { moveTo: inbox })).status).toBe(200);
+    expect((await req(hub, "PATCH", `/v1/work/${t1}`, { moveTo: null })).status).toBe(200);
     expect((await req(hub, "PATCH", `/v1/work/${t2}`, { successCriteria: "changed" })).status).toBe(200);
     expect((await req(hub, "POST", `/v1/work/${t2}/graduate`)).status).toBe(200);
     expect((await req(hub, "DELETE", `/v1/work/${created.id}`)).status).toBe(200);
@@ -68,8 +67,7 @@ describe("ledger byte compatibility", () => {
     const rb = hubRoots(b);
     const c = createWork(rb, { kind: "task", domain: FIXTURE_DOMAIN, title: "New task", assignee: "howler", partOf: seeded.feature.id, successCriteria: "ok" });
     stageWork(rb, c.id, "in_build");
-    noteWork(rb, t1, "a note");
-    moveWork(rb, t1, inbox);
+    moveWork(rb, t1, null);
     setCriteria(rb, t2, "changed");
     graduateWork(rb, t2);
     deleteWork(rb, c.id);
@@ -106,7 +104,7 @@ describe("serialised concurrent writers", () => {
     for (const l of lines) JSON.parse(l);
     const state = loadWorkState(hubRoots(dir));
     created.forEach((c, i) => expect(state.get(c.id as never)?.title).toBe(`t${i}`));
-    expect(lines.filter((l) => l.includes('"work.noted"')).length).toBe(N);
+    expect(lines.filter((l) => l.includes('"work.noted"')).length).toBe(0); // a note is a Record line now (F7-4)
   });
 
   it("the post-append hook sees every appended event in order", async () => {
@@ -150,7 +148,8 @@ describe("batch PATCH, sections, owner-only", () => {
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as { item: { title: string } }).item.title).toBe("Renamed");
     const before = ledger(dir);
-    expect(before.split("\n").filter((l) => l.includes('"one"')).length).toBe(1);
+    expect(before.split("\n").filter((l) => l.includes('"one"')).length).toBe(0); // a note is a Record line, not a ledger event (F7-4)
+    expect(readFileSync(join(dir, "kb", "base", "domains", FIXTURE_DOMAIN, "work", `${t}.md`), "utf8")).toContain("one");
 
     const bad = await patch(hub, t, { ops: [{ note: "two" }, { title: "Other" }, { link: { rel: "bogus", target: t } }] });
     expect(bad.status).toBe(400);
@@ -236,7 +235,6 @@ describe("batch atomicity and sections (staged)", () => {
     expect((await patch(hub, t1, { ops: [{ stage: "shipped" }, { note: "x" }] })).status).toBe(200);
     const added = ledger(dir).slice(before.length).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { type: string; id: string; to?: string });
     expect(added.some((e) => e.type === "work.staged" && e.id === seeded.feature.id && e.to === "shipped")).toBe(true);
-    expect(added.some((e) => e.type === "work.noted" && e.id === seeded.feature.id)).toBe(true);
     const featAfter = mdFiles(dir)[`${seeded.feature.id}.md`];
     expect(featAfter).toMatch(/^stage: shipped$/m);
     expect(featAfter).toContain("Decided things."); // body preserved
@@ -246,7 +244,7 @@ describe("batch atomicity and sections (staged)", () => {
     const dir = mk();
     const t = seedFixture(dir).tasks[0];
     const hub = await start(dir);
-    const r = await patch(hub, t, { ops: [{ note: "n1" }, { note: "n2" }] });
+    const r = await patch(hub, t, { ops: [{ title: "n1" }, { title: "n2" }] });
     expect(r.status).toBe(200);
     expect((await patch(hub, t, { section: { name: "plan", text: "P" } })).status).toBe(200);
     expect(ledger(dir).split("\n").filter((l) => l.includes('"n1"') || l.includes('"n2"')).length).toBe(2);
@@ -269,7 +267,7 @@ describe("batch atomicity and sections (staged)", () => {
     const dir = mk();
     const t = seedFixture(dir).tasks[0];
     const roots = hubRoots(dir);
-    const ops = [{ op: "note", text: "a" }, { op: "note", text: "b" }] as const;
+    const ops = [{ op: "title", title: "a" }, { op: "title", title: "b" }] as const;
     const before = ledger(dir);
     const mdBefore = mdFiles(dir);
     expect(() => applyOps(roots, t, [...ops], { afterStaged: () => { throw new Error("boom"); } })).toThrow("boom");
@@ -282,8 +280,8 @@ describe("batch atomicity and sections (staged)", () => {
     expect(added.length).toBe(2);
     expect(mdFiles(dir)).toEqual(mdBefore); // stale, not partial
     // the next write to the item repairs the .md
-    applyOps(roots, t, [{ op: "note", text: "c" }]);
-    expect(mdFiles(dir)[`${t}.md`]).toContain("— b");
+    applyOps(roots, t, [{ op: "title", title: "c" }]);
+    expect(mdFiles(dir)[`${t}.md`]).toContain(`title: "c"`);
   });
 
   it("a malformed single-op body is invalid_request with a real message (not a bare invalid_union)", async () => {
@@ -371,7 +369,7 @@ describe("mixed batches, orphan sweep, setext and fences", () => {
     const dir = mk();
     const t = seedFixture(dir).tasks[0];
     const roots = hubRoots(dir);
-    const item = applyOps(roots, t, [{ op: "note", text: "a" }, { op: "note", text: "b" }], { beforeResult: () => { throw new Error("fold"); } });
+    const item = applyOps(roots, t, [{ op: "title", title: "a" }, { op: "title", title: "b" }], { beforeResult: () => { throw new Error("fold"); } });
     expect(item.id).toBe(t);
     expect(ledger(dir).split("\n").filter((l) => l.includes('"a"') || l.includes('"b"')).length).toBe(2);
     expect(readdirSync(dir)).not.toContain("tmp");

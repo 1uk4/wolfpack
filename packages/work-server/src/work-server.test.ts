@@ -42,7 +42,7 @@ describe("local work server", () => {
     expect((await call("GET", "", undefined, "wrong")).status).toBe(401);
   });
 
-  it("creates, stages and notes an item into the given ledger dir only", async () => {
+  it("creates, stages and retitles an item into the given ledger dir only", async () => {
     const created = await call("POST", "", {
       kind: "task",
       domain: "acme",
@@ -55,14 +55,14 @@ describe("local work server", () => {
 
     const staged = await call("PATCH", `/${id}`, { stage: "approved" });
     expect(staged.status).toBe(200);
-    const noted = await call("PATCH", `/${id}`, { note: "hello" });
+    const noted = await call("PATCH", `/${id}`, { title: "renamed" });
     expect(noted.status).toBe(200);
 
     const file = join(dir, "ledger", "work-events.jsonl");
     const events = readFileSync(file, "utf-8").trim().split("\n").map((l) => JSON.parse(l));
     expect(events.length).toBeGreaterThanOrEqual(3);
     const mine = events.filter((e) => e.id === id);
-    expect(mine.map((e) => e.type)).toEqual(expect.arrayContaining(["work.created", "work.staged", "work.noted"]));
+    expect(mine.map((e) => e.type)).toEqual(expect.arrayContaining(["work.created", "work.staged", "work.retitled"]));
     // Materialized file lives inside ledgerDir; env-default roots stay untouched.
     expect(existsSync(join(dir, "base", "domains", "acme", "work", `${id}.md`))).toBe(true);
     expect(readdirSync(sentinel)).toEqual([]);

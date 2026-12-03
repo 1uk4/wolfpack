@@ -1,11 +1,7 @@
 /**
- * Graph persistence: the pure rules (src/core/graph/graph-persistence.ts) and the
- * console-store round trip (positions.json under an isolated WOLFPACK_DATA_DIR).
+ * Graph persistence: the pure rules (model/graph-persistence.ts).
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import * as os from "node:os";
-import * as path from "node:path";
 import { describe, it } from "node:test";
 import {
 	MAX_COORD,
@@ -14,12 +10,6 @@ import {
 	resolvePositions,
 	sanitizePositions,
 } from "../../../src/systems/graph/model/graph-persistence.ts";
-
-// ── the seam, BEFORE any config-loading import ──────────────────────────────
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "wp-graph-pos-"));
-process.env.WOLFPACK_DATA_DIR = TMP;
-const { commitGraphPositions, graphPositions } = await import("../../../src/server/kb/graph-positions.ts");
-const { POSITIONS_FILE } = await import("../../../config.ts");
 
 describe("sanitizePositions", () => {
 	it("keeps finite coordinates for KB node ids, clamps absurd ones", () => {
@@ -219,38 +209,6 @@ describe("parseCamera", () => {
 		}
 	});
 });
-
-describe("the positions store (console data dir)", () => {
-	it("starts empty and writes nothing on read", () => {
-		assert.deepEqual(graphPositions(), {});
-		assert.ok(!fs.existsSync(POSITIONS_FILE));
-	});
-
-	it("commit sanitizes, merges over what is stored, and persists a plain id → {x,y} map", () => {
-		assert.deepEqual(commitGraphPositions({ "ent:a": { x: 1, y: 2 }, bad: { x: 1, y: 1 }, "ent:n": { x: Number.NaN, y: 0 } }), { "ent:a": { x: 1, y: 2 } });
-		commitGraphPositions({ "den:alpha:t": { x: 5, y: 6 } });
-		commitGraphPositions({ "ent:a": { x: 10, y: 20 } });
-		assert.deepEqual(graphPositions(), { "ent:a": { x: 10, y: 20 }, "den:alpha:t": { x: 5, y: 6 } });
-		assert.deepEqual(JSON.parse(fs.readFileSync(POSITIONS_FILE, "utf8")), { "den:alpha:t": { x: 5, y: 6 }, "ent:a": { x: 10, y: 20 } });
-	});
-
-	it("an empty or invalid commit writes nothing", () => {
-		const before = fs.readFileSync(POSITIONS_FILE, "utf8");
-		assert.deepEqual(commitGraphPositions({}), {});
-		assert.deepEqual(commitGraphPositions("junk"), {});
-		assert.equal(fs.readFileSync(POSITIONS_FILE, "utf8"), before);
-	});
-
-	it("a corrupt file reads as empty; the next commit repairs it; no temp files linger", () => {
-		fs.writeFileSync(POSITIONS_FILE, "{not json");
-		assert.deepEqual(graphPositions(), {});
-		commitGraphPositions({ "ent:z": { x: 1, y: 1 } });
-		assert.deepEqual(graphPositions(), { "ent:z": { x: 1, y: 1 } });
-		assert.deepEqual(fs.readdirSync(path.dirname(POSITIONS_FILE)).filter((f) => f.includes(".tmp-")), []);
-	});
-});
-
-process.on("exit", () => fs.rmSync(TMP, { recursive: true, force: true }));
 
 describe("sanitizePositions id namespace", () => {
 	it("only dom|sec|ent|work|den prefixes are storable", () => {

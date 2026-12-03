@@ -30,7 +30,7 @@ function dataDirWith(registry: unknown): string {
 }
 
 describe("importRegistryToPack", () => {
-  it("builds a pack that loads: machines, wolves (retired kept), reads, roles, workspaces; the cwd stays out", async () => {
+  it("builds a pack that loads: machines, wolves (retired kept), roles, workspaces; the cwd stays out", async () => {
     const dir = dataDirWith(REGISTRY);
     const registryBefore = readFileSync(registryFile(dir), "utf8");
     const res = await importRegistryToPack(dir, ID);
@@ -44,11 +44,10 @@ describe("importRegistryToPack", () => {
       status: "active",
       tools: ["coding"],
       tiers: { fast: { model: "haiku-x" } },
-      reads: ["acme", "personal"],
       roles: { acme: "contributor", personal: "contributor" },
     });
     expect(JSON.stringify(pack?.wolves.alpha)).not.toContain("/work/alpha");
-    expect(pack?.wolves.ranger).toMatchObject({ status: "retired", reads: [] });
+    expect(pack?.wolves.ranger).toMatchObject({ status: "retired" });
     expect(pack?.wolves.ranger?.machine).toBe("gone-host");
     expect(pack?.machines["gone-host"]).toEqual({ roles: ["worker"], channel: "stable" });
     expect(pack?.workspaces).toEqual({ acme: { label: "Acme", created: "2026-01-02" }, personal: { color: "amber" } });

@@ -1,0 +1,42 @@
+# The wolfpack workspace (design 01, decision 0029). Read by wolfd for the worktree settings and the adapter
+# capabilities, pushed to the hub with `wolfpack workspace push`. Roles are not here: the hub derives them from pack.yaml.
+# Kind and stage names are data (05): code reads roles and phases only.
+version: 1
+name: wolfpack
+title: Wolfpack
+area: [console, hub, memory]
+adapter:
+  kind: git
+  config:
+    homeBranch: wolf/1uk4
+    releaseBranch: stable
+    merge: rebase-ff       # a task branch is rebased, then fast-forwarded onto its feature branch
+    worktrees: ./workspaces # relative to the wolf home, like wolf.yaml workspaces.root
+    autosquash: false
+standards:
+  testing: packages/agents/standards/testing.md
+  git: packages/agents/standards/git.md
+  verify-ui: packages/agents/standards/verify-ui.md
+  reading: packages/agents/standards/reading.md
+  handoff: packages/agents/standards/handoff.md
+  routine-brief: packages/agents/standards/routine-brief.md
+  needs: { git: [status, history] }
+kinds:
+  - { name: initiative, role: container }
+  - { name: feature, role: deliverable, parents: [initiative] }
+  - { name: task, role: unit, parents: [feature, initiative], needsCriteria: true }
+  - { name: issue, role: unit, parents: [feature, initiative] }
+  - { name: spike, role: unit, parents: [feature, initiative] }
+  - { name: idea, role: note, stages: [idea, cancelled] }
+stages:
+  - { name: idea, phase: open }
+  - { name: plan, phase: open }
+  - { name: feasibility, phase: ready }
+  - { name: approved, phase: ready }
+  - { name: in_build, phase: active }
+  - { name: blocked, phase: waiting }
+  - { name: shipped, phase: done }
+  - { name: live, phase: done }
+  - { name: cancelled, phase: closed }
+placement: { maxDeliverableDepth: 2 }
+gates: { graduate: owner, archive: owner, reassign: owner }

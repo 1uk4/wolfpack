@@ -1,5 +1,5 @@
 import { FIXTURE_SCRIPT, FIXTURE_THREAD, FIXTURE_WOLF, FIXTURE_WORK, FIXTURE_WORK_RECORDS, type ScriptStep } from "./fixture.js";
-import { pageRange, ATTACHMENT_IMAGE_TYPES, ATTACHMENT_MAX_BYTES, DEFAULT_THREAD_SETTINGS, type ThreadSettings, type ThreadSettingsPatch, type ThreadSettingsResponse, type ThreadContext } from "@wolfpack/protocol";
+import { startPlan, DEFAULT_WORKSPACE_SHAPE, pageRange, ATTACHMENT_IMAGE_TYPES, ATTACHMENT_MAX_BYTES, DEFAULT_THREAD_SETTINGS, type ThreadSettings, type ThreadSettingsPatch, type ThreadSettingsResponse, type ThreadContext } from "@wolfpack/protocol";
 import {
   BusyError,
   NotFoundError,
@@ -268,7 +268,7 @@ export class MockConsoleClient implements ConsoleClient {
   // --- end feature progress ---
 
   async listWork(_wolf: string, opts: { domain: string; graduated?: boolean }): Promise<WorkListResponse> {
-    return { items: FIXTURE_WORK.filter((w) => w.domain === opts.domain && (opts.graduated || (w.graduated === undefined && w.stage !== "archived"))).map((w) => ({ ...w })) };
+    return { items: FIXTURE_WORK.filter((w) => w.domain === opts.domain && (opts.graduated || (w.graduated === undefined && !(w as { archived?: boolean }).archived))).map((w) => ({ ...w })) };
   }
 
   // --- hub claim (in-memory; mirrors the hub's compare-and-set) ---
@@ -282,15 +282,13 @@ export class MockConsoleClient implements ConsoleClient {
   }
   async claimWork(workId: string, _wolf?: string): Promise<WorkItemResponse> {
     const w = this.claimTarget(workId);
-    if (w.kind !== "feature" && w.kind !== "task" && w.kind !== "issue" && w.kind !== "spike") throw new ProtocolError("invalid_request", `a ${w.kind} cannot be claimed`, false);
-    if ((w as { container?: boolean }).container) throw new ProtocolError("invalid_request", "a holding container cannot be claimed", false);
-    if (w.stage !== "approved" && w.stage !== "in_build") throw new ProtocolError("invalid_request", `${workId} is in stage ${w.stage}; only approved or in_build items can be claimed`, false);
-    for (const id of [workId, w.partOf ?? ""]) {
-      const holder = this.claims.get(id);
-      if (holder && holder !== this.claimActor.id) throw new ProtocolError("conflict", `already claimed: ${id} is held by ${holder}`, false);
-    }
-    this.claims.set(workId, this.claimActor.id);
-    return { item: { id: w.id, title: w.title, kind: w.kind, stage: w.stage === "approved" ? "in_build" : w.stage, domain: w.domain, assignee: this.claimActor.id, partOf: w.partOf, boundBy: this.claimActor.id } };
+    // Start semantics are the hub's own rules (startPlan over the default shape), not a copy of its kind and stage names; no hold is recorded.
+    const assignee = (w as { assignee?: string }).assignee;
+    const parent = w.partOf ? FIXTURE_WORK.find((x) => x.id === w.partOf) : undefined;
+    const asRule = (x: typeof w) => ({ id: x.id, kind: x.kind, stage: x.stage, partOf: x.partOf ?? null, assignee: (x as { assignee?: string }).assignee ?? null, container: (x as { container?: boolean }).container, successCriteria: "fixture" });
+    const plan = startPlan(DEFAULT_WORKSPACE_SHAPE, asRule(w), parent ? asRule(parent) : null, this.claimActor.id);
+    if (!plan.ok) throw new ProtocolError(plan.code === "assign_gate" ? "forbidden" : "invalid_request", plan.message, false);
+    return { item: { id: w.id, title: w.title, kind: w.kind, stage: plan.to ?? w.stage, domain: w.domain, assignee: this.claimActor.id, partOf: w.partOf } };
   }
   async releaseWork(workId: string, _wolf?: string): Promise<WorkItemResponse> {
     const w = this.claimTarget(workId);

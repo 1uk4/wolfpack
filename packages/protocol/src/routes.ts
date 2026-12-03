@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
+import { pageSchema } from "./v1/pagination.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "./kb-search.js";
 import {
   AttachmentSchema,
@@ -675,6 +677,17 @@ export const ROUTES = {
   hubKbMove: { scope: "hub", method: "POST", path: "/v1/kb/entries/move", body: KbMoveRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
   hubKbDelete: { scope: "hub", method: "POST", path: "/v1/kb/entries/delete", body: KbDeleteRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
   hubKbRestore: { scope: "hub", method: "POST", path: "/v1/kb/entries/restore", body: KbRestoreRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
+  /**
+   * Workspaces (F6-4, F6-13; decision 0026). A workspace is a registry entry (label, description, color, KB folder) plus a hub-held shape. Reads: any paired token.
+   * Writes (create, update, delete, shape push): owner device only. Create also writes the default shape and regenerates domains.yaml; delete is 409 while a wolf
+   * subscribes and leaves the KB folder. A shape push is 409 `conflict` when stale, 400 when invalid. Shape changes emit `workspace.shape-changed`.
+   */
+  hubListWorkspaces: { scope: "hub", method: "GET", path: "/v1/workspaces", response: { kind: "json", schema: pageSchema(WorkspaceSummarySchema) }, status: [200], error: err },
+  hubCreateWorkspace: { scope: "hub", method: "POST", path: "/v1/workspaces", body: WorkspaceCreateBodySchema, response: { kind: "json", schema: WorkspaceViewSchema }, status: [201], error: err },
+  hubGetWorkspace: { scope: "hub", method: "GET", path: "/v1/workspaces/:id", response: { kind: "json", schema: WorkspaceViewSchema }, status: [200], error: err },
+  hubPatchWorkspace: { scope: "hub", method: "PATCH", path: "/v1/workspaces/:id", body: WorkspaceUpdateBodySchema, response: { kind: "json", schema: WorkspaceViewSchema }, status: [200], error: err },
+  hubDeleteWorkspace: { scope: "hub", method: "DELETE", path: "/v1/workspaces/:id", response: { kind: "json", schema: WorkspaceDeleteResponseSchema }, status: [200], error: err },
+  hubPutWorkspaceShape: { scope: "hub", method: "PUT", path: "/v1/workspaces/:id/shape", body: WorkspaceShapePutBodySchema, response: { kind: "json", schema: WorkspaceShapePutResponseSchema }, status: [200], error: err },
   hubKbHistory: { scope: "hub", method: "GET", path: "/v1/kb/entries/:id/history", response: { kind: "json", schema: KbHistoryResponseSchema }, status: [200], error: err },
   /** Change KB settings (a partial). Owner device only (403 otherwise); 400 `invalid_request` when the result breaks low < nearMiss < high. */
   hubKbSettingsPatch: { scope: "hub", method: "PATCH", path: "/v1/kb/settings", body: KbSettingsPatchSchema, response: { kind: "json", schema: KbSettingsViewSchema }, status: [200], error: err },

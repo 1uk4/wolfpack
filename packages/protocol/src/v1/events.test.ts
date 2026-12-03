@@ -24,7 +24,7 @@ const DATA: Record<string, unknown> = {
   "machine.online": { machineId: "m" },
   "machine.offline": { machineId: "m", lastSeenAt: "2026-12-01T09:59:00.000Z" },
   "wolf.state-changed": { wolf: "wolf-a", machineId: "m", state: "offline" },
-  "workspace.shape-changed": { workspace: "wolfpack" },
+  "workspace.shape-changed": { workspace: "wolfpack", revision: 4, previous: 3 },
   "kb.committed": { domain: "wolfpack", commit: "abc" },
   "kb.curated": { domain: "wolfpack" },
   "kb.entry-managed": { domain: "wolfpack", entryId: "kb-wolfpack-aaaaaaa", action: "retire", actor: "operator:boss", revision: "retired/kb-wolfpack-aaaaaaa.md" },
@@ -69,6 +69,18 @@ describe("pack, machine, presence and wolf payloads", () => {
     expect(ok("presence.changed", { subject: "m", kind: "machine", online: false, focus: null })).toBe(true);
     expect(ok("presence.changed", { subject: "m", kind: "console", online: false, focus: null })).toBe(false);
     expect(ok("presence.changed", { subject: "m", kind: "wolf", online: true, focus: { workspace: "w" } })).toBe(false);
+  });
+});
+
+describe("workspace event payloads", () => {
+  const ok = (data: unknown) => V1EventSchema.safeParse({ ...ev("workspace.shape-changed"), data }).success;
+  it("accept a first revision and refuse missing, negative, non-integer and extra fields", () => {
+    expect(ok({ workspace: "alpha", revision: 1, previous: null })).toBe(true);
+    expect(ok({ workspace: "alpha" })).toBe(false);
+    expect(ok({ workspace: "alpha", revision: -1, previous: null })).toBe(false);
+    expect(ok({ workspace: "alpha", revision: 1.5, previous: null })).toBe(false);
+    expect(ok({ workspace: "", revision: 1, previous: null })).toBe(false);
+    expect(ok({ workspace: "alpha", revision: 2, previous: 1, shape: {} })).toBe(false);
   });
 });
 

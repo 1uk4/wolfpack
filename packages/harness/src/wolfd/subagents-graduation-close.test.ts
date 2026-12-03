@@ -154,7 +154,7 @@ describe("a closed thread is announced as thread-updated, once", () => {
       workServer = createServer((req, res) => {
         const id = decodeURIComponent((req.url ?? "").split("/").pop() ?? "");
         res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify({ item: { id, stage: stage.get(id) ?? "build", graduated: null }, body: "" }));
+        res.end(JSON.stringify({ item: { id, stage: stage.get(id) === "archived" ? "shipped" : (stage.get(id) ?? "build"), ...(stage.get(id) === "archived" ? { archived: true } : {}), graduated: null }, body: "" }));
       });
       await new Promise<void>((r) => workServer!.listen(0, "127.0.0.1", r));
       endpoint = `http://127.0.0.1:${(workServer.address() as AddressInfo).port}`;

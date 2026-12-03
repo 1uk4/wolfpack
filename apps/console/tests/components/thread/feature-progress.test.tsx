@@ -69,8 +69,8 @@ describe("buildFeatureGraph", () => {
 	});
 	it("ready, building, shipped (live too), blocked and archived map to todo, doing, done, blocked, skipped", () => {
 		assert.deepEqual(GRAPH_STATUS_OF, { shipped: "done", building: "doing", ready: "todo", blocked: "blocked", archived: "skipped" });
-		const f = { ...feature({ a: "shipped", b: "live", c: "plan" }), stage: "archived" } as WorkRecordResponse;
-		(f.children as unknown[]).push(kid("e", "archived"));
+		const f = { ...feature({ a: "shipped", b: "live", c: "plan" }), archived: true } as WorkRecordResponse;
+		(f.children as unknown[]).push({ ...(kid("e", "shipped") as object), archived: true });
 		const m = modelOf(task("c"), f);
 		const st = Object.fromEntries(m.graph.nodes.map((n) => [n.id, n.status]));
 		assert.deepEqual(st, { a: "done", b: "done", c: "todo", d: "blocked", e: "skipped" });

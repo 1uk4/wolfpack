@@ -27,9 +27,9 @@
  * Console/operator tokens can do anything (same whitelist). Errors are `{error: string}` like the agent's.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { filterWork, loadWorkState, resolveWorkItem, type CreateWorkInput, type WorkId, type WorkQuery } from "@wolfpack/kb/client";
+import { filterWork, loadWorkState, resolveWorkItem, type CreateWorkInput, type WorkId, type WorkQuery, roleOfWorkKind } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
-import { OWNER_ASSIGNEE } from "@wolfpack/protocol";
+import { OWNER_ASSIGNEE, roleCan, type WolfRole, type WorkspacePermission } from "@wolfpack/protocol";
 import { REPLAY_HEADER, type ConflictPayload, CreateWorkRequestSchema, ifNoneMatchHits, PatchWorkBatchSchema, PatchWorkOpSchema, type Actor } from "@wolfpack/protocol";
 import type { AuthIdentity } from "./auth.js";
 import { HubError } from "./errors.js";
@@ -54,7 +54,11 @@ interface WolfRow {
 export interface WorkProxyDeps {
   roots: KbRoots;
   wolves: () => WolfRow[];
+  /** A wolf's role map from pack.yaml (workspace -> role): what decides its item writes (decision 0027). */
+  rolesOf: (wolf: string) => Readonly<Record<string, WolfRole>> | undefined;
   readBody: (req: IncomingMessage) => Promise<unknown>;
+  /** A workspace's gates from its stored shape (the default shape's gates when it has none). */
+  gatesOf: (workspace: string) => Promise<Readonly<Record<"graduate" | "archive" | "reassign", "owner" | "none">>>;
   /** The write queue of /v1/work. */
   writeWork: <T>(actor: Actor, fn: () => T) => Promise<T>;
   /** The actor a worker token acts as for the named wolf (403 for a wolf of another host). Non-worker tokens: unchanged. */
@@ -99,6 +103,21 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
     /** Owner rule (work-wolfpack-OEPh0RF): a wolf never graduates, archives or reassigns on its own; it files a request. */
     const needsApproval = (): never => {
       throw new HubError("request_forbidden", "file an approval request (POST /work/:id/requests)");
+    };
+    /** The role table decides a wolf's write on a workspace; an owner or console token is never asked. */
+    const needPermission = (domain: unknown, permission: WorkspacePermission): void => {
+      if (!worker) return;
+      const wolf = actorOf().id;
+      const roles = d.rolesOf(wolf);
+      const ws = String(domain);
+      const role = roles && Object.hasOwn(roles, ws) ? roles[ws] : undefined;
+      if (role === undefined || !roleCan(role, permission)) forbid(`wolf ${JSON.stringify(wolf.slice(0, 40))} has ${role ? `the ${role} role` : "no role"} on workspace ${JSON.stringify(ws.slice(0, 60))}, which does not allow ${permission}`);
+    };
+    /** A worker's graduate, archive or reassign: gate `owner` means file a request; gate `none` means the role acts directly (write-items; assign for a reassign). */
+    const gatedAction = async (domain: unknown, name: "graduate" | "archive" | "reassign"): Promise<void> => {
+      const gates = await d.gatesOf(String(domain));
+      if (gates[name] === "owner") needsApproval();
+      needPermission(domain, name === "reassign" ? "assign" : "write-items");
     };
     const NO_ASSIGNEE = "this item has no assignee; only the owner can change it";
     const gate = (item: { assignee?: unknown }, w: string): void => {
@@ -167,7 +186,7 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       const pool = wanted.length ? wanted.flatMap((id) => { const it = state.get(id as WorkId); return it ? [it] : []; }) : [...state.values()];
       let items: readonly Record<string, unknown>[] = filterWork(pool, q).filter((i) => domainOk(i.domain));
       // `archived=0` drops archived items; `fields=summary` drops the heavy `log` and `successCriteria`. Without them the list is unchanged.
-      if (url.searchParams.get("archived") === "0") items = items.filter((i) => i.stage !== "archived");
+      if (url.searchParams.get("archived") === "0") items = items.filter((i) => !i.archived);
       if (url.searchParams.get("fields") === "summary") items = items.map(({ log: _log, successCriteria: _sc, ...slim }) => slim);
       return respond(res, 200, { items });
     }
@@ -176,10 +195,11 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
       const body = CreateWorkRequestSchema.safeParse(rawCreate);
       if (!body.success) throw new HubError("invalid_request", "kind, domain, title, and assignee are required");
       if (worker) {
+        needPermission(body.data.domain, "write-items");
         if (!domainOk(body.data.domain)) forbid(`this worker host has no wolf subscribed to domain ${JSON.stringify(body.data.domain).slice(0, 60)}`);
         const parent = body.data.partOf ? loadWorkState(d.roots).get(body.data.partOf as never) : undefined;
         const w = actorOf().id;
-        if (parent && parent.kind === "feature" && !parent.container) {
+        if (parent && roleOfWorkKind(String(parent.kind)) === "deliverable" && !parent.container) {
           // Under any feature the new item takes that feature's assignee (the same rule as a move-handoff).
           if (!parent.assignee) forbid(NO_ASSIGNEE);
           knownWolf(String(parent.assignee)); // a retired or unknown wolf cannot be given new work
@@ -208,14 +228,18 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
     }
     if (rest.length === 1 && method === "PATCH") {
       const id = rest[0]!;
-      writeItemOf(id); // fast 400/404 before the body is read; the authoritative read happens in the queue below
+      needPermission(writeItemOf(id).domain, "write-items"); // fast 400/404 before the body is read; the authoritative read happens in the queue below
       const raw = await d.readBody(req);
       const isBatch = typeof raw === "object" && raw !== null && "ops" in raw;
       const parsed = (isBatch ? PatchWorkBatchSchema : PatchWorkOpSchema).safeParse(raw);
       if (!parsed.success) throw new HubError("invalid_request", parsed.error.issues.map((i) => `${i.path.map(String).join(".") || "body"}: ${i.message}`).join("; "));
       const ifMatch = ifMatchOf(req.headers["if-match"]);
       const ops = normalisePatch(parsed.data as never);
-      if (worker && ops.some((o) => o.op === "assign" || (o.op === "stage" && o.to === "archived"))) needsApproval();
+      if (worker) {
+        const dom = writeItemOf(id).domain;
+        if (ops.some((o) => o.op === "archive")) await gatedAction(dom, "archive");
+        if (ops.some((o) => o.op === "assign")) await gatedAction(dom, "reassign");
+      }
       const actor = actorOf();
       // The item, the gate and the handoff lookup run INSIDE the write queue: a reassignment that lands between check and write is seen.
       return await once(actor, 200, raw, (ctx) => {
@@ -250,15 +274,15 @@ export async function handleWorkProxy(d: WorkProxyDeps, req: IncomingMessage, re
         // A request of only notes and Record-section writes is open to any item; anything else (plan, other sections, body, a mix) goes through the full gate.
         if (worker && !ops.every((o) => o.op === "note" || isRecordWrite(o))) gate(item, actor.id);
         // The Record of an archived item is closed to workers, held or not (the owner is unaffected).
-        if (worker && item.stage === "archived" && ops.some(isRecordWrite)) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
+        if (worker && item.archived && ops.some(isRecordWrite)) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
         // A worker's feature cascade is limited to the children it holds; the owner's reaches every open child.
         return applyPatchOps(d.roots, id, ops, { holder: worker ? actor.id : undefined, knownWolf, onRecordAppended: d.recordAppended });
       });
     }
     if (rest.length === 2 && rest[1] === "graduate" && method === "POST") {
       const id = rest[0]!;
-      writeItemOf(id);
-      if (worker) needsApproval();
+      const gItem = writeItemOf(id);
+      if (worker) await gatedAction(gItem.domain, "graduate");
       const actor = actorOf();
       return await once(actor, 200, undefined, () => {
         if (worker) gate(writeItemOf(id), actor.id); // re-read inside the queue

@@ -66,6 +66,12 @@ export interface SubagentOptions {
   workspacesRoot?: string;
   /** wolf.yaml `workspaces.autosquash`: fold a task branch's fixup! commits at merge. Default false. */
   autosquash?: boolean;
+  /** workspace.yaml adapter.config.merge: how a task branch lands on its feature branch. Default rebase-ff. */
+  mergeStyle?: "rebase-ff" | "merge-commit";
+  /** Adapter capabilities of the wolf's workspace (workspace.yaml). `isolate: false` (folder adapter): no worktrees, children run in place. Unset: git. */
+  capabilities?: { isolate?: boolean; status?: boolean; history?: boolean; review?: boolean };
+  /** workspace.yaml `standards.needs`: capabilities a standard requires. */
+  standardNeeds?: Record<string, readonly string[]>;
   /** An existing conversation as it is stored (no reconciling with the home configuration: a child keeps its own). */
   getConversation(id: string): Promise<EngineConversation | undefined>;
   /** Terminate a child's owner task (the parked task its conversation hangs under). */
@@ -379,7 +385,7 @@ export class SubagentManager {
   }
 
   private roster(): DiscoverOptions {
-    return { cwd: this.opts.workspace, agentDir: join(this.opts.wolfHome, "agent") };
+    return { cwd: this.opts.workspace, agentDir: join(this.opts.wolfHome, "agent"), ...(this.opts.capabilities ? { capabilities: this.opts.capabilities as Record<string, boolean> } : {}), ...(this.opts.standardNeeds ? { standardNeeds: this.opts.standardNeeds } : {}) };
   }
 
   // ------------------------------------------------------------ tools
@@ -1227,7 +1233,7 @@ ${text}`;
       let notes: string[] | undefined;
       try {
         n = Number(await gitOk(feature.path, ["rev-list", "--count", `${feature.branch}..${ws.branch}`]));
-        const res = await mergeChild(ws, feature, {}, { autosquash: this.opts.autosquash === true });
+        const res = await mergeChild(ws, feature, {}, { autosquash: this.opts.autosquash === true, ...(this.opts.mergeStyle ? { merge: this.opts.mergeStyle } : {}) });
         if (!res.ok) {
           this.ledger(rec, "system", "parent", "error", `merge conflict: ${res.files.join(", ")}`);
           tried();
@@ -1738,6 +1744,8 @@ ${text}`;
     const want = a.requested ?? defaultIsolation({ ...(tools ? { tools } : {}), ...(a.def.isolation ? { isolation: a.def.isolation } : {}) }, inGit);
     const inPlace = (note = ""): { ok: true; isolation: "none"; cwd: string; note: string } => ({ ok: true, isolation: "none", cwd: a.cwd, note });
     const notGit = want === "worktree" ? "Notice: the working directory is not in a git repository; the sub-agent runs there without a worktree." : "";
+    // The isolate capability (01 Adapters): a workspace without it never gets a worktree, a branch or a writer guard.
+    if (this.opts.capabilities?.isolate === false) return inPlace(want === "worktree" ? "Notice: this workspace has no isolate capability (folder adapter); the sub-agent runs in the working directory without a worktree." : "");
     if (!inGit) return inPlace(notGit);
     const repo = await repoOf(a.cwd).catch(() => null);
     if (!repo) {

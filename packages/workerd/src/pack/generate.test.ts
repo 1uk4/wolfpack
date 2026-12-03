@@ -18,7 +18,6 @@ const pack = PackFileSchema.parse({
       persona: { identity: "wolves/alpha/AGENTS.md", color: "amber" },
       tools: ["coding"],
       roles: { acme: "contributor", personal: "librarian" },
-      reads: ["acme", "personal"],
       plugins: ["my-provider"],
       runtime: { subagents: 3, memory: { consolidation: { trigger: "hybrid" } } },
     },
@@ -53,7 +52,7 @@ memory:
 `);
   });
 
-  it("round-trips through the wolf config loader: cwd, reads and the subagent cap arrive", () => {
+  it("round-trips through the wolf config loader: cwd, workspaces (from roles) and the subagent cap arrive", () => {
     const dir = mkdtempSync(join(tmpdir(), "gen-wolf-"));
     const file = join(dir, "wolf.yaml");
     writeFileSync(file, generateWolfYaml(pack, local, "alpha").yaml);
@@ -65,7 +64,7 @@ memory:
     expect(warnings.filter((w) => /legacy/.test(w))).toEqual([]);
   });
 
-  it("writes the worktree block under its own top-level `worktree:` key and keeps `workspaces:` as the reads list", () => {
+  it("writes the worktree block under its own top-level `worktree:` key and keeps `workspaces:` as the roles-derived list", () => {
     const dir = mkdtempSync(join(tmpdir(), "gen-wolf-"));
     const file = join(dir, "wolf.yaml");
     const g = generateWolfYaml(pack, local, "alpha", { root: "/work/trees", autosquash: true });

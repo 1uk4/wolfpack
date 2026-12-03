@@ -52,7 +52,10 @@ const DATA = {
   "machine.offline": z.object({ machineId: Id, lastSeenAt: z.string().datetime({ offset: true }).nullable() }).strict(),
   "wolf.state-changed": z.object({ wolf: Id, machineId: Id.nullable(), state: z.enum(["online", "offline", "unknown"]) }).strict(),
   // workspace
-  "workspace.shape-changed": z.object({ workspace: Id }).strict(),
+  // 01 Sync: a shape push was accepted. `previous` is null for the first revision. Content-light: consumers refetch the shape.
+  "workspace.shape-changed": z
+    .object({ workspace: Id, revision: z.number().int().nonnegative(), previous: z.number().int().nonnegative().nullable() })
+    .strict(),
   // kb
   "kb.committed": z.object({ domain: Id, commit: Id }).strict(),
   "kb.curated": z.object({ domain: Id }).strict(),

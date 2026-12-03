@@ -164,6 +164,8 @@ export interface WolfServerOptions {
   workspace?: string;
   /** How long git answers behind `workspace` stay cached. Default 5000. */
   gitCacheMs?: number;
+  /** Adapter capabilities of the wolf's workspace. `status: false` (folder adapter): no thread reports git state. Unset: git. */
+  capabilities?: { isolate?: boolean; status?: boolean; history?: boolean };
   // ---- /header git tree ----
   /** The model each tier resolves to on this wolf (a hint shown beside the tier picker). */
   tierModels?: Partial<Record<ThreadTier, string>>;
@@ -571,7 +573,7 @@ export class WolfServer {
       if (m?.workId === workItemId) return GRADUATED_MESSAGE;
     }
     const r = await fetchWorkItem(workItemId, this.opts.work ?? {});
-    if (r.kind === "ok" && (r.item.stage === "archived" || r.item.graduated)) return GRADUATED_MESSAGE;
+    if (r.kind === "ok" && (r.item.archived || r.item.graduated)) return GRADUATED_MESSAGE;
     return undefined;
   }
 
@@ -620,7 +622,7 @@ export class WolfServer {
       isArchived: async (key) => {
         const r = await fetchWorkItem(key, work);
         if (r.kind === "error" || r.kind === "unconfigured") throw new Error("work api unavailable");
-        return r.kind === "ok" && r.item.stage === "archived";
+        return r.kind === "ok" && r.item.archived === true;
       },
       retry: async () => { const a = memoryActionsFor(den); if (a) await a.consolidate(); },
       isBusy: () => memoryActionsFor(den)?.isBusy() ?? true,
@@ -653,7 +655,7 @@ export class WolfServer {
       for (let depth = 0; depth < 3 && level.length; depth++) {
         const next: string[] = [];
         for (const id of level) {
-          for (const k of await reader.children(domain, id).catch(() => [])) if (k.stage === "archived" && !archived.includes(k.id)) { archived.push(k.id); next.push(k.id); }
+          for (const k of await reader.children(domain, id).catch(() => [])) if (k.archived && !archived.includes(k.id)) { archived.push(k.id); next.push(k.id); }
         }
         level = next;
       }
@@ -949,6 +951,7 @@ export class WolfServer {
   }
 
   private async workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined> {
+    if (this.opts.capabilities?.status === false) return undefined;
     const at = await this.locate(t);
     return at ? this.gitInfo.workspaceOf(at.dir, at.base) : undefined;
   }

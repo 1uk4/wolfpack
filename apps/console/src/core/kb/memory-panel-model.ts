@@ -8,13 +8,14 @@
 
 // Must stay the first import: copies the pre-rename localStorage keys before any read.
 import type { ConsolidateResponse, MemoryEventFrame, MemoryNodeObservations, MemoryPoolStatus, MemoryStatus, MemoryTree, WorkRecordResponse } from "./kb.ts";
+import { isDeliverableKind } from "../work/roles.ts";
 import { providersByCapability } from "@wolfpack/protocol/providers";
 import { cellOf, type KeyMachine } from "../pack/keys-model.ts";
 
 /** One task under a feature in the memory tree. */
-interface TreeTaskRow { id: string; title: string; stage?: string; pending: number; archived: number }
+interface TreeTaskRow { id: string; title: string; stage?: string; itemArchived?: boolean; pending: number; archived: number }
 export type MemoryTreeRow =
-	| { kind: "feature"; id: string; title: string; stage?: string; pending: number; archived: number; own: { pending: number; archived: number }; tasks: TreeTaskRow[] }
+	| { kind: "feature"; id: string; title: string; stage?: string; itemArchived?: boolean; pending: number; archived: number; own: { pending: number; archived: number }; tasks: TreeTaskRow[] }
 	| { kind: "other"; id: string; pending: number; archived: number }
 	| { kind: "den"; id: string; pending: number; archived: number };
 
@@ -55,6 +56,7 @@ export function buildMemoryTreeRows(tree: MemoryTree, latest: Readonly<Record<st
 		id: f.id,
 		title: f.title,
 		...(f.stage ? { stage: f.stage } : {}),
+		...(f.itemArchived ? { itemArchived: true } : {}),
 		pending: f.own.pending + f.tasks.reduce((n, t) => n + t.pending, 0),
 		archived: f.own.archived + f.tasks.reduce((n, t) => n + t.archived, 0),
 		own: f.own,
@@ -116,8 +118,8 @@ export const serializeView = (view: PanelView): string => view;
  * feature (a workspace), an archived item or a container, and not without the thread's slug (the bind route's key).
  * A graduated item or one held by another conversation is only known to the bind route; its refusal is shown.
  */
-export function bindOffered(item: Pick<WorkRecordResponse, "id" | "kind" | "stage" | "container"> | null, boundId: string | null, hasSlug: boolean): boolean {
-	return hasSlug && !!item && item.id !== boundId && item.kind !== "feature" && item.stage !== "archived" && !item.container;
+export function bindOffered(item: Pick<WorkRecordResponse, "id" | "kind" | "archived" | "container"> | null, boundId: string | null, hasSlug: boolean): boolean {
+	return hasSlug && !!item && item.id !== boundId && !isDeliverableKind(item.kind) && !item.archived && !item.container;
 }
 
 // ─── Banner (memory off / inert) ─────────────────────────────────────────────
@@ -527,6 +529,8 @@ export function pendingWarning(p: PoolPending | undefined | null): string | null
 export interface GroupInfo {
 	title: string;
 	stage?: string;
+	/** The archived flag (only when true). */
+	archived?: boolean;
 	/** The feature this item is part of (its id). */
 	partOf?: string;
 }

@@ -10,6 +10,7 @@ import type { KbRoots } from "../shared/paths.js";
 import { readDigestSections, readMarkdownDir, str, strList, type DigestSection } from "./read.js";
 import { listDomainDirNames } from "../store/index.js";
 import { KB_NODE_DEPTH, type KbGraph, type KbGraphDomain, type KbGraphEdge, type KbGraphLayers, type KbGraphNode } from "./types.js";
+import { kindOfRole, stageNameOfPhase } from "../schema/work.js";
 
 /** A den topic as the builder needs it (the caller reads the den; kb does not depend on the memory package). */
 export interface KbDenTopic {
@@ -50,6 +51,8 @@ export interface KbWorkSource {
   title?: string;
   kind?: string;
   stage?: string;
+  /** The archived flag (F6-11). Treated like graduated: the item and its subtree are hidden. */
+  archived?: boolean;
   /** A graduated item (the Work API's `graduated`: a date string or true). Treated like archived. */
   graduated?: boolean | string | null;
   /** A container (the Inbox) is never hidden and ends the ancestor walk. */
@@ -164,13 +167,14 @@ export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphO
             title: str(w.meta.title),
             kind: str(w.meta.kind),
             stage: str(w.meta.stage),
+            archived: w.meta.archived === true || w.meta.archived === "true",
             partOf: str(w.meta.partOf),
             dependsOn: strList(w.meta.dependsOn),
             assignee: str(w.meta.assignee),
             updated: str(w.meta.updated),
           }));
     const byId = new Map(source.map((w) => [w.id, w]));
-    const retired = (w: KbWorkSource) => w.stage === "archived" || (w.graduated !== undefined && w.graduated !== null && w.graduated !== false && w.graduated !== "");
+    const retired = (w: KbWorkSource) => w.archived === true || (w.graduated !== undefined && w.graduated !== null && w.graduated !== false && w.graduated !== "");
     // Hidden when the item or any ancestor (walking partOf, stopping at a container) is archived or graduated.
     const hidden = (w: KbWorkSource) => {
       const walked = new Set<string>();
@@ -204,8 +208,9 @@ export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphO
         kind: "work",
         label: cap(w.title || w.id, 60),
         domain,
-        workKind: w.kind || "task",
-        stage: w.stage || "plan",
+        workKind: w.kind || kindOfRole("unit"),
+        stage: w.stage || stageNameOfPhase("open", w.kind, undefined, "last"),
+        ...(w.archived === true ? { archived: true } : {}),
         ...(w.assignee ? { assignee: w.assignee } : {}),
         ...(w.updated ? { updated: w.updated } : {}),
       });

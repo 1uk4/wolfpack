@@ -51,3 +51,13 @@ export function domainsYamlFile(dataDir: string): string {
 export function tokensFile(dataDir: string): string {
   return join(dataDir, "auth", "tokens.json");
 }
+
+/** One workspace hub-held shape (no paths, no content): `<dataDir>/workspaces/<name>/shape.json`. */
+export function workspaceShapeFile(dataDir: string, name: string): string {
+  return join(dataDir, "workspaces", name, "shape.json");
+}
+
+/** The directory that holds every workspace shape. */
+export function workspaceShapesDir(dataDir: string): string {
+  return join(dataDir, "workspaces");
+}

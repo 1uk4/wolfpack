@@ -5,7 +5,10 @@
  * The caller appends events to the ledger and commits files — these functions
  * are side-effect-free building blocks.
  */
-import { type KbRoots, workDir } from "../shared/index.js";
+import { shipDecision, type RuleItem, type WorkspaceShape } from "@wolfpack/work";
+import { existsSync, readFileSync } from "node:fs";
+import { atomicWrite } from "@wolfpack/engine";
+import { type KbRoots, workDir, workLedgerFile } from "../shared/index.js";
 import { workId, now } from "../shared/ids.js";
 import {
   type WorkItem,
@@ -13,14 +16,18 @@ import {
   type WorkId,
   type WolfId,
   type LinkRel,
-  isComplete,
-  isDoneStage,
+  KB_WORKSPACE,
   foldWork,
   assertAdvanceable,
   isBindable,
   placementError,
   dependencyError,
   INBOX_TITLE,
+  kindOfRole,
+  activeStageName,
+  doneStageName,
+  stageNameOfPhase,
+  roleOfWorkKind,
   WORK_LINK_RELS,
 } from "../schema/work.js";
 import { type DomainId, type Slug, type IsoDate } from "../schema/knowledge.js";
@@ -36,43 +43,30 @@ import {
 // ── feature auto-ship ───────────────────────────────────────────────────────
 
 /**
- * Keep a feature's stage honest about its tasks: when the last open child
- * completes the feature moves to `shipped` (ready to graduate); when a shipped
- * feature gains an open child it goes back to `in_build`. Standing, container,
- * archived and graduated features and features without children are left
- * alone. Emits ordinary staged + noted events (auditable) and only when the
- * stage actually changes, so repeated calls never duplicate events.
+ * Keep a deliverable's stage honest about its children (the one ship rule, `shipDecision` in @wolfpack/work): when every
+ * child is done or cancelled the deliverable moves to the done phase (ready to graduate); when a shipped deliverable has an
+ * open child again it goes back to the active phase. The roll-up climbs: a deliverable that ships or reopens re-checks its own
+ * parent, so nested deliverables reach the top. Emits ordinary staged + noted events (auditable) and only when the stage
+ * actually changes, so repeated calls never duplicate events.
  */
-export function syncFeatureStage(roots: KbRoots, featureId: string | null | undefined): WorkEvent[] {
+export function syncFeatureStage(roots: KbRoots, featureId: string | null | undefined, shape: WorkspaceShape = KB_WORKSPACE): WorkEvent[] {
   if (!featureId) return [];
   const items = loadWorkState(roots);
   const feature = items.get(featureId as WorkId);
-  if (!feature || feature.kind !== "feature") return [];
-  if (feature.container || feature.standing || feature.graduated || feature.stage === "archived") return [];
+  if (!feature) return [];
   const kids = Array.from(items.values()).filter((i) => i.partOf === feature.id);
-  if (kids.length === 0) return [];
-  const allDone = kids.every(isComplete);
-
-  let to: WorkItem["stage"] | null = null;
-  let text = "";
-  if (allDone && !isDoneStage(feature.stage)) {
-    to = "shipped";
-    text = "auto: all tasks shipped";
-  } else if (!allDone && feature.stage === "shipped") {
-    to = "in_build";
-    text = "auto: task reopened";
-  }
-  if (!to) return [];
+  const move = shipDecision(shape, feature as unknown as RuleItem, kids as unknown as RuleItem[]);
+  if (!move) return [];
 
   const at = now();
   const events: WorkEvent[] = [
-    { type: "work.staged", id: feature.id, at, to },
-    { type: "work.noted", id: feature.id, at, text },
+    { type: "work.staged", id: feature.id, at, to: move.to as WorkItem["stage"] },
+    { type: "work.noted", id: feature.id, at, text: move.text },
   ];
   appendWorkLedger(roots, events);
   const updated = loadWorkState(roots).get(feature.id)!;
   commitWorkItem(roots, updated, resolveWorkItem(roots, feature.domain as string, feature.id)?.body);
-  return events;
+  return [...events, ...syncFeatureStage(roots, feature.partOf, shape)];
 }
 
 // ── closed parents ──────────────────────────────────────────────────────────
@@ -86,7 +80,7 @@ export class ParentClosedError extends Error {
 /** Refuse a parent that graduated or is archived (so its knowledge/closure is not orphaned). A container (the Inbox) is never closed. */
 function assertParentOpen(parent: WorkItem | null): void {
   if (!parent || parent.container) return;
-  const why = parent.graduated ? `has graduated (${parent.graduated})` : parent.stage === "archived" ? "is archived" : null;
+  const why = parent.graduated ? `has graduated (${parent.graduated})` : parent.archived ? "is archived" : null;
   if (why) throw new ParentClosedError(`${parent.id} "${parent.title}" ${why}; file this under an open feature or the Inbox`);
 }
 
@@ -134,9 +128,16 @@ export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkRe
   assertParentOpen(parent);
   const err = placementError(
     { kind: input.kind, domain: input.domain as DomainId, container: input.container },
-    parent
+    parent,
+    KB_WORKSPACE,
+    (pid) => loadWorkState(roots).get(pid as WorkId)
   );
   if (err) throw new Error(`Cannot create "${input.title}": ${err}`);
+  // a kind with its own stage set (the note kind) can only start in one of them
+  const allowed = KB_WORKSPACE.kinds.find((k) => k.name === input.kind)?.stages;
+  if (input.stage && allowed && !allowed.includes(input.stage)) {
+    throw new Error(`Cannot create "${input.title}": ${aKind(input.kind)} cannot be in stage "${input.stage}" (allowed: ${allowed.join(", ")})`);
+  }
 
   const id = workId(input.domain) as WorkId;
   const event: WorkEvent = {
@@ -150,12 +151,12 @@ export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkRe
     area: slugifyArea(input.area),
     partOf: partOf as WorkId | null,
     successCriteria: input.successCriteria ?? null,
-    stage: (input.stage ?? "plan") as WorkItem["stage"],
+    stage: (input.stage ?? stageNameOfPhase("open", input.kind, KB_WORKSPACE, "last")) as WorkItem["stage"],
     container: input.container ?? false,
   };
 
-  if (input.standing && input.kind !== "initiative") {
-    throw new Error(`Cannot create "${input.title}": only an initiative can be standing`);
+  if (input.standing && roleOfWorkKind(input.kind) !== "container") {
+    throw new Error(`Cannot create "${input.title}": only ${standingKindPhrase()} can be standing`);
   }
   const events: WorkEvent[] = [event];
   if (input.standing) events.push({ type: "work.standing", id, at: event.at, standing: true });
@@ -171,6 +172,10 @@ export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkRe
 
 // ── standing ──────────────────────────────────────────────────────────────────────
 
+const aKind = (kind: string): string => `${/^[aeiou]/i.test(kind) ? "an" : "a"} ${kind}`;
+/** Only a container-role kind can be standing; the message names it from the shape. */
+const standingKindPhrase = (): string => aKind(kindOfRole("container"));
+
 /** Mark or unmark an initiative as standing: it never completes, its
  *  features keep updating its entry as they graduate. */
 export function setStanding(
@@ -180,7 +185,7 @@ export function setStanding(
 ): { event: WorkEvent; item: WorkItem } {
   const item = loadWorkState(roots).get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
-  if (item.kind !== "initiative") throw new Error(`${item.title} is ${item.kind === "idea" ? "an" : "a"} ${item.kind}; only an initiative can be standing`);
+  if (roleOfWorkKind(item.kind) !== "container") throw new Error(`${item.title} is ${aKind(item.kind)}; only ${standingKindPhrase()} can be standing`);
 
   const event: WorkEvent = { type: "work.standing", id: id as WorkId, at: now(), standing };
   appendWorkLedger(roots, [event]);
@@ -197,12 +202,12 @@ export function ensureInbox(roots: KbRoots, domain: string, assignee: string): W
     if (item.container && item.domain === domain) return item;
   }
   return createWork(roots, {
-    kind: "feature",
+    kind: kindOfRole("deliverable") as WorkItem["kind"],
     domain,
     title: INBOX_TITLE,
     assignee,
     container: true,
-    stage: "in_build",
+    stage: activeStageName() as WorkItem["stage"],
   }).item;
 }
 
@@ -225,7 +230,7 @@ export function moveWork(
   const parent = target ? items.get(target as WorkId) ?? null : null;
   if (target && !parent) throw new Error(`parent work item ${target} not found`);
   assertParentOpen(parent);
-  const err = placementError(item, parent);
+  const err = placementError(item, parent, KB_WORKSPACE, (pid) => items.get(pid as WorkId));
   if (err) throw new Error(`Cannot move "${item.title}": ${err}`);
 
   const event: WorkEvent = { type: "work.moved", id: item.id, at: now(), partOf: target as WorkId | null };
@@ -251,12 +256,99 @@ export function graduateWork(roots: KbRoots, id: string): { event: WorkEvent | n
   return { event, item: updated };
 }
 
+// ── archive (a flag, F6-11) ─────────────────────────────────────────────────
+
+/** Archive an item: hide it and close its Record. A flag; the stage stays where it was. No-op if already archived. */
+export function archiveWork(roots: KbRoots, id: string): { event: WorkEvent | null; item: WorkItem } {
+  const item = loadWorkState(roots).get(id as WorkId);
+  if (!item) throw new Error(`work item ${id} not found`);
+  if (item.archived) return { event: null, item };
+  const event: WorkEvent = { type: "work.archived", id: item.id, at: now() };
+  appendWorkLedger(roots, [event]);
+  const updated = loadWorkState(roots).get(item.id)!;
+  commitWorkItem(roots, updated, resolveWorkItem(roots, item.domain as string, id)?.body);
+  syncFeatureStage(roots, item.partOf);
+  return { event, item: updated };
+}
+
+/**
+ * F6-11 migration: turn the legacy `archived` stage into the flag. A `work.staged` line to `archived` becomes `work.archived` (the
+ * stage is then the last one before archiving, which the fold already holds); a `work.created` line at stage `archived` is created
+ * at `shipped` (the fallback: nothing came before) and followed by `work.archived`. Every other line is kept byte for byte, the
+ * ledger is replaced atomically, and the affected items' files are rewritten. Idempotent: a migrated ledger has no such line. A rerun on a
+ * clean ledger also re-renders any archived item whose file lacks the flag (the ledger was rewritten, then a crash skipped the files).
+ */
+export function migrateArchivedStages(roots: KbRoots, opts: { dryRun?: boolean } = {}): { migrated: string[] } {
+  const file = workLedgerFile(roots);
+  if (!existsSync(file)) return { migrated: [] };
+  const migrated = new Set<string>();
+  const out: string[] = [];
+  for (const line of readFileSync(file, "utf-8").split("\n")) {
+    if (!line.trim()) continue;
+    let ev: Record<string, unknown> | undefined;
+    try { ev = JSON.parse(line) as Record<string, unknown>; } catch { ev = undefined; }
+    if (ev && ev.type === "work.staged" && ev.to === "archived") {
+      const { to: _to, ...rest } = ev;
+      migrated.add(String(ev.id));
+      out.push(JSON.stringify({ ...rest, type: "work.archived" }));
+    } else if (ev && ev.type === "work.created" && ev.stage === "archived") {
+      migrated.add(String(ev.id));
+      out.push(JSON.stringify({ ...ev, stage: doneStageName() }));
+      const { type: _t, kind: _k, domain: _d, title: _ti, assignee: _a, area: _ar, partOf: _p, successCriteria: _s, stage: _st, container: _c, ...attr } = ev;
+      out.push(JSON.stringify({ ...attr, type: "work.archived" }));
+    } else out.push(line);
+  }
+  if (migrated.size === 0 && !opts.dryRun) {
+    // Crash repair: the ledger was rewritten but the item files were not. An archived item whose file lacks the flag is re-rendered.
+    const repaired: string[] = [];
+    for (const item of loadWorkState(roots).values()) {
+      if (!item.archived) continue;
+      const resolved = resolveWorkItem(roots, item.domain as string, item.id);
+      if (resolved && !resolved.item.archived) {
+        commitWorkItem(roots, item, resolved.body);
+        repaired.push(item.id);
+      }
+    }
+    return { migrated: repaired };
+  }
+  if (migrated.size === 0 || opts.dryRun) return { migrated: opts.dryRun ? [...migrated] : [] };
+  atomicWrite(file, out.join("\n") + "\n");
+  const items = loadWorkState(roots);
+  for (const id of migrated) {
+    const item = items.get(id as WorkId);
+    if (item) commitWorkItem(roots, item, resolveWorkItem(roots, item.domain as string, id)?.body);
+  }
+  return { migrated: [...migrated] };
+}
+
 // ── stage ───────────────────────────────────────────────────────────────────
+
+/** Who moves the item, for the waiting-exit rule. Absent = a system caller (no actor check). */
+export interface StageActor {
+  id: string;
+  owner: boolean;
+}
+
+/** The stage an item was in before it entered its current stage, from the event log (undefined when it never left another). */
+function priorStageOf(roots: KbRoots, id: string): string | undefined {
+  let prior: string | undefined;
+  let current: string | undefined;
+  for (const e of readWorkLedger(roots)) {
+    if (e.id !== id) continue;
+    if (e.type === "work.created") current = String(e.stage ?? stageNameOfPhase("open", String(e.kind), KB_WORKSPACE, "last"));
+    else if (e.type === "work.staged" && String(e.to) !== current) {
+      prior = current;
+      current = String(e.to);
+    }
+  }
+  return prior;
+}
 
 export function stageWork(
   roots: KbRoots,
   id: string,
   to: string,
+  actor?: StageActor,
 ): { event: WorkEvent | null; item: WorkItem } {
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
@@ -264,7 +356,7 @@ export function stageWork(
   // Already there: record nothing (no duplicate transition events).
   if (item.stage === to) return { event: null, item };
 
-  const err = assertAdvanceable(item, to as WorkItem["stage"]);
+  const err = assertAdvanceable(item, to, KB_WORKSPACE, { actor, priorStage: priorStageOf(roots, id) });
   if (err) throw new Error(err);
 
   const event: WorkEvent = {
@@ -277,7 +369,7 @@ export function stageWork(
   appendWorkLedger(roots, [event]);
   const updated = loadWorkState(roots).get(id as WorkId)!;
   commitWorkItem(roots, updated, resolveWorkItem(roots, item.domain as string, id)?.body);
-  if (item.kind !== "feature" && item.kind !== "initiative") syncFeatureStage(roots, item.partOf);
+  syncFeatureStage(roots, item.partOf);
   return { event, item: updated };
 }
 

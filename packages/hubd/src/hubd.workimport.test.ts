@@ -212,7 +212,7 @@ describe("hubd work-import", () => {
     expect(rep.mismatches.filter((m) => !m.startsWith(C))).toEqual([]); // C: the kept hubd file is ahead of the legacy ledger (reported, by design)
     expect(list()).toEqual(before);
     const fold = loadWorkState(hubRoots(r.data));
-    expect(fold.get(Q as never)).toMatchObject({ stage: "archived", partOf: P, graduated: "2026-10-20", updated: "2026-10-20" });
+    expect(fold.get(Q as never)).toMatchObject({ stage: "shipped", archived: true, partOf: P, graduated: "2026-10-20", updated: "2026-10-20" });
     expect(fold.get(P as never)?.dependsOn).toEqual([E]);
   });
 

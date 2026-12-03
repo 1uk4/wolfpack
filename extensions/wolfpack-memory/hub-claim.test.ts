@@ -1,4 +1,4 @@
-/** task_claim / task_release / task_bind-on-a-feature against a real hubd over HTTP (127.0.0.1, port 0, temp data dir, throwaway tokens). */
+/** task_claim (start) / task_release / task_bind (a feature binds locally, no claim) against a real hubd over HTTP (127.0.0.1, port 0, temp data dir, throwaway tokens). */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -54,18 +54,20 @@ beforeEach(async () => {
   const mk = (kind: string, extra: Record<string, unknown> = {}) =>
     createWork(roots, { kind, domain: FIXTURE_DOMAIN, title: `${kind} x`, assignee: "howler", successCriteria: "ok", ...extra } as never).id as string;
   featureId = mk("feature", { stage: "approved" });
-  taskId = mk("task", { partOf: featureId });
+  taskId = mk("task", { partOf: featureId, assignee: "wolf-a", stage: "approved" });
   seedTokens(dir, ["h-wolf-a", "h-wolf-b"]);
   hub = await createHubServer({ dataDir: dir, host: "127.0.0.1", port: 0 });
   // each wolf is registered on its own host, so its host's worker token may act for it
+  const postTo = (path: string, body: unknown) => realFetch(`${hub.url}${path}`, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify(body) });
+  await postTo("/v1/registry/domains", { name: FIXTURE_DOMAIN }); // the wolves below hold a role on it (claim needs write-items)
   for (const n of ["wolf-a", "wolf-b"]) {
-    const post = (path: string, body: unknown) => realFetch(`${hub.url}${path}`, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify(body) });
+    const post = postTo;
     expect((await post("/v1/registry/hosts", { name: `h-${n}` })).status).toBe(201);
-    expect((await post("/v1/registry/wolves", { name: n, host: `h-${n}` })).status).toBe(201);
+    expect((await post("/v1/registry/wolves", { name: n, host: `h-${n}`, domains: [FIXTURE_DOMAIN] })).status).toBe(201);
   }
   local = new Map([
     [featureId, { id: featureId, kind: "feature", title: "feature x", stage: "approved", domain: FIXTURE_DOMAIN, log: [], container: true, partOf: null, body: null }],
-    [taskId, { id: taskId, kind: "task", title: "task x", stage: "plan", domain: FIXTURE_DOMAIN, log: [], container: false, partOf: featureId, body: null }],
+    [taskId, { id: taskId, kind: "task", title: "task x", stage: "approved", domain: FIXTURE_DOMAIN, log: [], container: false, partOf: featureId, body: null }],
   ]);
 });
 afterEach(async () => {
@@ -77,32 +79,29 @@ afterEach(async () => {
 describe("hub claim tools", () => {
   const cfg = (wolfName: string) => ({ WOLFPACK_HUB_URL: hub.url, WOLFPACK_HUB_TOKEN: workerTokenFor(`h-${wolfName}`) });
 
-  it("task_claim, a 409 naming the holder for a second wolf, task_release, then the second wolf can claim", async () => {
+  it("task_claim starts the assignee's unit (approved -> in_build); another wolf is refused by the reassign gate, with no hold", async () => {
     const a = wolf("wolf-a", cfg("wolf-a"));
     const b = wolf("wolf-b", cfg("wolf-b"));
-    const c = await a.run("task_claim", { id: featureId });
+    const refused = await b.run("task_claim", { id: taskId });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("reassign gate");
+    expect(refused.text).not.toContain(KEY);
+    const c = await a.run("task_claim", { id: taskId });
     expect(c).toMatchObject({ isError: false });
-    expect(c.text).toContain(`Claimed ${featureId}`);
-    const conflict = await b.run("task_claim", { id: featureId });
-    expect(conflict.isError).toBe(true);
-    expect(conflict.text).toBe(`${featureId} is held by wolf-a`);
-    expect((await b.run("task_bind", { id: featureId })).text).toBe(`${featureId} is held by wolf-a`);
-    expect((await a.run("task_release", { id: featureId })).isError).toBe(false);
-    expect((await b.run("task_claim", { id: featureId })).isError).toBe(false);
-    expect(conflict.text).not.toContain(KEY);
+    expect(c.text).toBe(`Claimed ${taskId} (stage: in_build).`);
   });
 
-  it("task_bind on a feature claims it and binds locally; a task under it binds without a claim", async () => {
+  it("task_bind on a feature binds locally and never calls the hub claim; a unit binds the same way", async () => {
     const a = wolf("wolf-a", cfg("wolf-a"));
     const b = wolf("wolf-b", cfg("wolf-b"));
     const bound = await a.run("task_bind", { id: featureId });
     expect(bound.isError).toBe(false);
-    expect(bound.text).toContain(`Claimed and bound to: [${featureId}]`);
+    expect(bound.text).toContain(`Bound to: [${featureId}]`);
+    expect(bound.text).not.toContain("Claimed");
     expect((await a.run("task_query", { current: true })).text).toContain(featureId);
-    // wolf-a holds the feature: a second wolf cannot claim it
-    expect((await b.run("task_claim", { id: featureId })).text).toBe(`${featureId} is held by wolf-a`);
-    // a task is bound locally, no claim (wolf-b would 409 if it called one, as the feature is held by wolf-a)
-    const t = await b.run("task_bind", { id: taskId });
+    // no hold on the hub: another wolf binds the same feature locally too
+    expect((await b.run("task_bind", { id: featureId })).isError).toBe(false);
+    const t = await b.run("task_bind", { id: taskId }, 2);
     expect(t.isError).toBe(false);
     expect(t.text).toContain(`Bound to: [${taskId}]`);
   });
@@ -117,52 +116,21 @@ describe("hub claim tools", () => {
     expect(r.text).not.toContain(KEY);
   });
 
-  it("two wolves share one host token: each claim and release names its own wolf", async () => {
-    const op = { "Content-Type": "application/json", ...OP };
-    expect((await realFetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: op, body: JSON.stringify({ name: "wolf-c", host: "h-wolf-a" }) })).status).toBe(201);
-    const a = wolf("wolf-a", cfg("wolf-a"));
-    const c = wolf("wolf-c", cfg("wolf-a")); // same host token as wolf-a
-    expect((await c.run("task_claim", { id: featureId })).isError).toBe(false);
-    expect((await a.run("task_claim", { id: featureId })).text).toBe(`${featureId} is held by wolf-c`);
-    expect((await a.run("task_release", { id: featureId })).isError).toBe(true); // not the holder
-    expect((await c.run("task_release", { id: featureId })).isError).toBe(false);
-    expect((await a.run("task_claim", { id: featureId })).isError).toBe(false);
-  });
-
-  it("shows the stage from the claim response (approved -> in_build), not the local copy", async () => {
-    const a = wolf("wolf-a", cfg("wolf-a"));
-    expect((await a.run("task_bind", { id: featureId })).text).toContain("Stage: in_build");
-  });
-
-  it("a second conversation of the holder is refused locally and the hub claim stays", async () => {
-    const a = wolf("wolf-a", cfg("wolf-a"));
-    const b = wolf("wolf-b", cfg("wolf-b"));
-    expect((await a.run("task_bind", { id: featureId }, 1)).isError).toBe(false);
-    const refused = await a.run("task_bind", { id: featureId }, 2);
-    expect(refused.isError).toBe(true);
-    expect(refused.text).toContain(featureId);
-    expect(refused.text).not.toContain("still claimed");
-    // no release happened: the hub still holds it for wolf-a
-    expect((await b.run("task_claim", { id: featureId })).text).toBe(`${featureId} is held by wolf-a`);
-  });
-
-  // Intended: with a hub configured, an invalid wolf id blocks a feature bind (and claim/release) rather than falling back to local behaviour.
+  // An invalid wolf id blocks claim/release rather than falling back to local behaviour.
   it("an invalid wolf id is refused before any request", async () => {
     const bad = wolf("Bad_Wolf", cfg("Bad_Wolf"));
-    const r = await bad.run("task_claim", { id: featureId });
+    const r = await bad.run("task_claim", { id: taskId });
     expect(r.isError).toBe(true);
     expect(r.text).toContain("not a valid wolf id");
   });
 });
 
 describe("without a hub", () => {
-  it("task_bind on a feature still fails as before; claim and release say no hub is configured", async () => {
+  it("task_bind on a feature still binds locally; claim and release say no hub is configured", async () => {
     const w = wolf("wolf-a", { WOLFPACK_HUB_URL: "" });
-    const b = await w.run("task_bind", { id: featureId });
-    expect(b.isError).toBe(true);
-    expect(b.text).toContain("Cannot bind to feature");
+    expect((await w.run("task_bind", { id: featureId })).isError).toBe(false);
     for (const tool of ["task_claim", "task_release"]) {
-      const r = await w.run(tool, { id: featureId });
+      const r = await w.run(tool, { id: taskId });
       expect(r.isError).toBe(true);
       expect(r.text).toContain("No hub configured");
     }

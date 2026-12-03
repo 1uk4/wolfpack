@@ -27,7 +27,7 @@ describe("syncFeatureStage", () => {
   });
 
   it("leaves a feature already in build or later alone", async () => {
-    for (const stage of ["in_build", "shipped", "live", "archived"]) {
+    for (const stage of ["in_build", "shipped", "live"]) {
       const f = fake([item("feat", stage)]);
       await syncFeatureStage(f.client, item("t", "in_build", "feat"));
       expect(f.moves).toEqual([]);

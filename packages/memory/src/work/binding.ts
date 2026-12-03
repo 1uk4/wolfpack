@@ -7,6 +7,7 @@
  * contract, shared by both runtimes: the rules text, the unbound notice, the
  * auto-bind decision, the status label and the heads-up on a mismatch.
  */
+import { roleOfWorkKind } from "@wolfpack/kb/client";
 import type { WorkItem } from "@wolfpack/kb/client";
 
 /** Added to the context when nothing is bound. */
@@ -32,7 +33,6 @@ export const GRADUATION_RULES = [
 ].join("\n");
 
 /** An item that can be worked on directly (a workspace such as a feature cannot be bound). */
-const BINDABLE = ["task", "issue", "spike"];
 
 export interface AutoBindInput {
   kind: string;
@@ -50,7 +50,7 @@ export interface AutoBindInput {
  * and only when nothing is bound yet.
  */
 export function shouldBindOnCreate(i: AutoBindInput): boolean {
-  if (!BINDABLE.includes(i.kind)) return false;
+  if (roleOfWorkKind(String(i.kind)) !== "unit") return false;
   if (i.bind !== undefined) return i.bind;
   return !i.bound && i.assignee === i.wolf;
 }
@@ -71,7 +71,7 @@ export function createSerial(): <T>(job: () => Promise<T>) => Promise<T> {
 
 /** Why a created item was not bound, for the tool reply. */
 export function notBoundReason(i: AutoBindInput): string {
-  if (!BINDABLE.includes(i.kind)) return `${i.kind}s are workspaces and cannot be bound`;
+  if (roleOfWorkKind(String(i.kind)) !== "unit") return `${i.kind}s are workspaces and cannot be bound`;
   if (i.bind === false) return "bind was false";
   if (i.bound) return "another item is already bound (task_bind it if you are switching)";
   if (i.assignee !== i.wolf) return `it is assigned to ${i.assignee}, not to you`;
@@ -94,13 +94,13 @@ export function bindingLabel(title: string | null | undefined, max = 28, ready =
  * about it still goes to its Record. Shared by both runtimes' context.
  */
 export function readyBoundContext(item: { title: string; kind: string }): string {
-  const done = item.kind === "feature" ? "all tasks done" : "shipped";
+  const done = roleOfWorkKind(String(item.kind)) === "deliverable" ? "all tasks done" : "shipped";
   return `Bound to ${item.title} — ${done}, ready to graduate (press g / task_graduate). Follow-up discussion goes to its Record.`;
 }
 
 /** The line a task_done reply ends with when it leaves the session bound to the finished item. */
 export function readyBoundReply(item: { title: string; kind: string }): string {
-  return `Bound to ${item.title} (${item.kind === "feature" ? "all tasks done" : "shipped"} — ready to graduate)`;
+  return `Bound to ${item.title} (${roleOfWorkKind(String(item.kind)) === "deliverable" ? "all tasks done" : "shipped"} — ready to graduate)`;
 }
 
 interface Ref {
@@ -137,7 +137,7 @@ export async function recordFeatureId(
   if (!item.partOf) return undefined;
   try {
     const parent = await client.get(item.partOf);
-    return parent.kind === "feature" && !parent.container ? (parent.id as string) : undefined;
+    return roleOfWorkKind(String(parent.kind)) === "deliverable" && !parent.container ? (parent.id as string) : undefined;
   } catch {
     return undefined;
   }

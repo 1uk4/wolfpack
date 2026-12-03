@@ -21,16 +21,42 @@
  * Both live inside one `domain` (the hard boundary + the KB propagation unit).
  */
 import { z } from "zod";
-import { WORK_KINDS, LEGACY_STAGE_PHASES, isDone, isComplete as isCompletePhase, type StagePhases } from "@wolfpack/work";
+import {
+  WORK_KINDS,
+  DEFAULT_STAGE_PHASES,
+  DEFAULT_WORKSPACE_SHAPE,
+  isDone,
+  isComplete as isCompletePhase,
+  isBindableKind,
+  roleOfKind,
+  followsIntoActive,
+  phaseOfStage,
+  readyToGraduate as rulesReadyToGraduate,
+  startPlan as rulesStartPlan,
+  type StartPlan,
+  canGraduate as rulesCanGraduate,
+  transitionError,
+  placementError as rulesPlacementError,
+  dependencyError as rulesDependencyError,
+  type RuleItem,
+  type StagePhases,
+  type Phase,
+  type TransitionContext,
+  type WorkspaceShape,
+} from "@wolfpack/work";
 import { DomainId, EntryId, IsoDate, Slug } from "./knowledge.js";
 
 /**
  * The stages kb accepts on parse and write today, in pipeline order. The one place kb lists them.
- * Same names as `LEGACY_STAGE_PHASES` in @wolfpack/work minus `blocked` and `cancelled`, which F6's
- * per-workspace validation opens. `archived` stays until F6 migrates it to the flag.
+ * Same names as `STAGES` in @wolfpack/work. `archived` is a flag, not a stage (F6-11).
  */
-export const KB_STAGES = ["idea", "plan", "feasibility", "approved", "in_build", "shipped", "live", "archived"] as const;
+export const KB_STAGES = ["idea", "plan", "feasibility", "approved", "in_build", "blocked", "shipped", "live", "cancelled"] as const;
 export const Stage = z.enum(KB_STAGES);
+/**
+ * Only for reading a ledger written before F6-11: a stage move to this value, or a created stage of it, folds to the archived
+ * flag (stage = the last stage before archiving, `shipped` when there was none). `migrateArchivedStages` rewrites such lines away.
+ */
+const LEGACY_ARCHIVED = z.literal("archived");
 export type Stage = z.infer<typeof Stage>;
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -88,8 +114,7 @@ export const WorkItem = z.object({
   /** Date it graduated into the KB, or null. Work never stores a KB entry id:
    *  the Factory publishes into the KB but nothing links the two. */
   graduated: IsoDate.nullable().default(null),
-  /** Hidden from boards. A flag, not a stage; absent = not archived. The legacy
-   *  `archived` stage still parses until F6 migrates stored data. */
+  /** Hidden from boards and closed to Record writes. A flag, not a stage; absent = not archived. Graduation sets it. */
   archived: z.boolean().optional(),
   /** A holding container (the per-domain Inbox): never ships or graduates. */
   container: z.boolean().default(false),
@@ -144,14 +169,16 @@ export const WorkEvent = z.discriminatedUnion("type", [
     area: Slug.nullable().default(null),
     partOf: WorkId.nullable().default(null),
     successCriteria: z.string().nullable().default(null),
-    stage: Stage.default("plan"),
+    stage: z.union([Stage, LEGACY_ARCHIVED]).default(stageNameOfPhase("open", undefined, DEFAULT_WORKSPACE_SHAPE, "last") as Stage),
     container: z.boolean().default(false),
   }),
   /** The item graduated into the KB (publishes; links nothing). */
   z.object({ type: z.literal("work.graduated"), id: WorkId, at: z.string(), ...ATTR }),
   /** Re-parent an item (validated against the hierarchy by moveWork). */
   z.object({ type: z.literal("work.moved"), id: WorkId, at: z.string(), ...ATTR, partOf: WorkId.nullable() }),
-  z.object({ type: z.literal("work.staged"), id: WorkId, at: z.string(), ...ATTR, to: Stage }),
+  z.object({ type: z.literal("work.staged"), id: WorkId, at: z.string(), ...ATTR, to: z.union([Stage, LEGACY_ARCHIVED]) }),
+  /** The item was archived (hidden, Record closed). A flag: the stage stays where it was. Graduation writes it. */
+  z.object({ type: z.literal("work.archived"), id: WorkId, at: z.string(), ...ATTR }),
   z.object({ type: z.literal("work.assigned"), id: WorkId, at: z.string(), ...ATTR, assignee: WolfId }),
   z.object({
     type: z.literal("work.criteria"),
@@ -224,7 +251,8 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
           area: e.area ?? null,
           title: e.title,
           summary: null,
-          stage: e.stage ?? "plan",
+          stage: e.stage === "archived" ? doneStageName() : (e.stage ?? stageNameOfPhase("open", e.kind, KB_WORKSPACE, "last")),
+          ...(e.stage === "archived" ? { archived: true } : {}),
           assignee: e.assignee,
           successCriteria: e.successCriteria ?? null,
           partOf: e.partOf ?? null,
@@ -235,7 +263,7 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
           log: [],
           created: dateOf(e.at),
           updated: dateOf(e.at),
-          ...(e.stage === "shipped" ? { shipped: dateOf(e.at) } : {}),
+          ...(e.stage === doneStageName() ? { shipped: dateOf(e.at) } : {}),
         })
       );
       continue;
@@ -246,9 +274,16 @@ export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
 
     const next: WorkItem = { ...cur, updated: dateOf(e.at) };
     switch (e.type) {
+      case "work.archived":
+        next.archived = true;
+        break;
       case "work.staged":
+        if (e.to === "archived") {
+          next.archived = true; // legacy line: the flag; the stage stays the last one before archiving
+          break;
+        }
         next.stage = e.to;
-        if (e.to === "shipped") next.shipped = dateOf(e.at);
+        if (e.to === doneStageName()) next.shipped = dateOf(e.at);
         break;
       case "work.assigned":
         next.assignee = e.assignee;
@@ -335,13 +370,16 @@ export function projectWork(events: WorkEvent[], id: WorkId): WorkItem | null {
  *  use a subset; the machine is a superset. */
 export const STAGE_ORDER = KB_STAGES;
 
-/** The live stage → phase map. Stored data still carries the legacy `archived` stage until F6 migrates it to a flag. */
-export const STAGE_PHASES: StagePhases = LEGACY_STAGE_PHASES;
+/** The shape kb enforces until the hub serves each workspace's own (F7): the default shape. */
+export const KB_WORKSPACE: WorkspaceShape = DEFAULT_WORKSPACE_SHAPE;
 
-/** Shipped or live: the stage's phase is `done` (archived and cancelled are closed, not done). */
+/** The stage → phase map of the shape kb enforces. */
+export const STAGE_PHASES: StagePhases = DEFAULT_STAGE_PHASES;
+
+/** Shipped or live: the stage's phase is `done` (cancelled is closed, not done). */
 export const isDoneStage = (stage: string): boolean => isDone(stage, STAGE_PHASES);
 
-/** No more work: the stage's phase is `done` or `closed` (shipped, live, cancelled, legacy archived). */
+/** No more work: the stage's phase is `done` or `closed` (shipped, live, cancelled). */
 export const isCompleteStage = (stage: string): boolean => isCompletePhase(stage, STAGE_PHASES);
 
 /** True once a work item has shipped (or gone further). */
@@ -349,111 +387,122 @@ export function isComplete(item: Pick<WorkItem, "stage">): boolean {
   return isCompleteStage(item.stage);
 }
 
-/** Hidden from boards: the archived flag, or the legacy `archived` stage. Not the same as complete. */
-export function isHidden(item: Pick<WorkItem, "stage" | "archived">): boolean {
-  return item.archived === true || item.stage === "archived";
+/** Hidden from boards: the archived flag. Not the same as complete. */
+export function isHidden(item: Pick<WorkItem, "archived">): boolean {
+  return item.archived === true;
 }
 
 /**
- * Guard a stage transition. A `task` may not advance past `plan` without a
- * success criterion — every job must declare its done-condition. Returns an
- * error string, or null when the transition is allowed.
+ * Guard a stage transition against the workspace's table (packages/work rules): a stage outside the table or the kind's
+ * stages, a needsCriteria kind entering the ready phase or later without criteria, a container entering a complete stage, and
+ * leaving waiting for anything but the stage it came from, by the owner or the assignee. Returns an error string, or null.
  */
-export function assertAdvanceable(item: WorkItem, to: Stage): string | null {
-  if (item.container && isCompleteStage(to)) {
-    return `${item.title} is a holding container and never ships`;
-  }
-  const past = (s: Stage) => STAGE_ORDER.indexOf(to) > STAGE_ORDER.indexOf(s);
-  if (item.kind === "task" && past("plan") && !item.successCriteria?.trim()) {
-    return `task ${item.id} needs a success_criteria before advancing past "plan"`;
-  }
-  return null;
+export function assertAdvanceable(item: WorkItem, to: string, shape: WorkspaceShape = KB_WORKSPACE, ctx: TransitionContext = {}): string | null {
+  return transitionError(shape, item as unknown as RuleItem, to, ctx)?.message ?? null;
 }
 
 // ════════════════════════════════════════════════════════════════════════════
 // 6 · HIERARCHY  — what may contain what, and what an agent may bind to
 // ════════════════════════════════════════════════════════════════════════════
 //
-//   initiative            → contains only features         (parent: none)
-//   feature               → contains task / issue / spike   (parent: initiative or none)
-//   task · issue · spike  → bindable work units             (parent: a feature)
-//   idea                  → standalone, not bindable
+// Which kind may sit under which is the workspace shape's `parents` data; the roles are fixed:
+//   container   → holds deliverables (and loose units)
+//   deliverable → holds units (and, up to the depth limit, deliverables)
+//   unit        → bindable work
+//   note        → standalone, not bindable
 
-/** Kinds an agent session can bind to. Features and initiatives are workspaces. */
-export const BINDABLE_KINDS: readonly WorkItem["kind"][] = ["task", "issue", "spike"];
-
-export function isBindable(item: Pick<WorkItem, "kind">): boolean {
-  return BINDABLE_KINDS.includes(item.kind);
+/** Kinds an agent session can bind to: the unit role of the workspace. */
+export function isBindable(item: Pick<WorkItem, "kind">, shape: WorkspaceShape = KB_WORKSPACE): boolean {
+  return isBindableKind(shape, item.kind);
 }
 
 /** Title of the per-domain holding container for strays. */
 export const INBOX_TITLE = "Inbox";
 
-type ParentLike = Pick<WorkItem, "id" | "kind" | "domain" | "title" | "container">;
-
-/** "a task", "an initiative". */
-const an = (word: string) => (/^[aeiou]/.test(word) ? `an ${word}` : `a ${word}`);
+type ParentLike = Pick<WorkItem, "id" | "kind" | "domain" | "title" | "container"> & { partOf?: WorkItem["partOf"] };
 
 /**
  * Why `kind` may not sit under `parent` (null = no parent), or null if it may.
- * Pure: the ops layer enforces it on create and move.
+ * Pure: the ops layer enforces it on create and move. `lookup` resolves ancestors for the deliverable depth limit.
  */
 export function placementError(
   child: Pick<WorkItem, "kind" | "domain"> & { container?: boolean },
-  parent: ParentLike | null
+  parent: ParentLike | null,
+  shape: WorkspaceShape = KB_WORKSPACE,
+  lookup?: (id: string) => ParentLike | undefined,
 ): string | null {
-  if (parent && parent.domain !== child.domain) {
-    return `${parent.title} is in domain ${parent.domain}, not ${child.domain}`;
-  }
-  switch (child.kind) {
-    case "initiative":
-    case "idea":
-      return parent ? `${an(child.kind)} cannot have a parent` : null;
-    case "feature":
-      if (child.container && parent) return "the Inbox cannot have a parent";
-      if (!parent || parent.kind === "initiative") return null;
-      return `a feature can only sit under an initiative (not ${an(parent.kind)})`;
-    case "task":
-    case "issue":
-    case "spike":
-      if (!parent) return `${an(child.kind)} needs a feature (or the Inbox) as its parent`;
-      if (parent.kind === "feature") return null;
-      return `${an(child.kind)} can only sit under a feature (not ${an(parent.kind)})`;
-  }
+  return rulesPlacementError(shape, child, parent as never, lookup as never, child.domain as string);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 7 · DEPENDENCIES  — same-scope only, acyclic
+// 7 · DEPENDENCIES  — same nearest deliverable (or container), acyclic
 // ════════════════════════════════════════════════════════════════════════════
-//
-//   task · issue · spike → a work unit in the SAME feature
-//   feature              → a feature under the SAME initiative (standalone: none)
-//   initiative · idea    → none          never across initiatives, never cyclic
 
 type DepNode = Pick<WorkItem, "id" | "kind" | "partOf" | "title" | "dependsOn">;
 
 /** Why `item` may not depend on `target`, or null if it may. */
-export function dependencyError(item: DepNode, target: DepNode, all: DepNode[]): string | null {
-  if (item.id === target.id) return "an item cannot depend on itself";
-  if (isBindable(item)) {
-    if (!isBindable(target)) return `a ${item.kind} can only depend on a task, issue or spike`;
-    if (!item.partOf || item.partOf !== target.partOf) return "tasks can only depend on tasks in the same feature";
-  } else if (item.kind === "feature") {
-    if (target.kind !== "feature") return "a feature can only depend on another feature";
-    if (!item.partOf || item.partOf !== target.partOf) return "features can only depend on features under the same initiative";
-  } else {
-    return `${an(item.kind)} cannot have dependencies`;
-  }
-  // Cycle: does target already (transitively) depend on item?
-  const byId = new Map(all.map((n) => [n.id as string, n]));
-  const seen = new Set<string>();
-  const stack = [target.id as string];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    if (cur === item.id) return `"${target.title}" already depends on "${item.title}" (that would be a cycle)`;
-    if (seen.has(cur)) continue;
-    seen.add(cur);
-    for (const d of byId.get(cur)?.dependsOn ?? []) stack.push(d as string);
-  }
-  return null;
+export function dependencyError(item: DepNode, target: DepNode, all: DepNode[], shape: WorkspaceShape = KB_WORKSPACE): string | null {
+  return rulesDependencyError(shape, item as never, target as never, all as never);
 }
+
+// ════════════════════════════════════════════════════════════════════════════
+// 8 · ROLES AND PHASES  — what callers outside kb read (never kind or stage names)
+// ════════════════════════════════════════════════════════════════════════════
+
+/** The role of a kind in the workspace: container, deliverable, unit or note. */
+export const roleOfWorkKind = (kind: string, shape: WorkspaceShape = KB_WORKSPACE) => roleOfKind(shape, kind);
+
+/** The kind names that hold a role in the workspace, in shape order. */
+export const kindsOfRole = (role: "container" | "deliverable" | "unit" | "note", shape: WorkspaceShape = KB_WORKSPACE): string[] =>
+  shape.kinds.filter((k) => k.role === role).map((k) => k.name);
+
+/** The first kind with the role (what code creates when it needs one, e.g. the Inbox is a deliverable). Throws when the shape has none. */
+export function kindOfRole(role: "container" | "deliverable" | "unit" | "note", shape: WorkspaceShape = KB_WORKSPACE): string {
+  const k = kindsOfRole(role, shape)[0];
+  if (!k) throw new Error(`the workspace has no ${role} kind`);
+  return k;
+}
+
+/** The first stage of the active phase (where started work sits). Throws when the shape has none. */
+export function activeStageName(shape: WorkspaceShape = KB_WORKSPACE): string {
+  const s = shape.stages.find((x) => x.phase === "active");
+  if (!s) throw new Error("the workspace has no active stage");
+  return s.name;
+}
+
+/** The first stage of the done phase (what shipping moves an item to). Throws when the shape has none. */
+export function doneStageName(shape: WorkspaceShape = KB_WORKSPACE): string {
+  const s = shape.stages.find((x) => x.phase === "done");
+  if (!s) throw new Error("the workspace has no done stage");
+  return s.name;
+}
+
+/** The phase of a stage in the workspace (undefined for an unknown stage). */
+export const phaseOfWorkStage = (stage: string, shape: WorkspaceShape = KB_WORKSPACE): Phase | undefined => phaseOfStage(shape, stage);
+
+/** The stage a kind enters first for a phase: the first stage of that phase the kind allows (its own subset when it has one). Throws when none. */
+export function stageNameOfPhase(phase: Phase, kind: string | undefined, shape: WorkspaceShape = KB_WORKSPACE, which: "first" | "last" = "first"): string {
+  const allowed = kind ? shape.kinds.find((k) => k.name === kind)?.stages : undefined;
+  const pick = (xs: readonly { name: string; phase: Phase }[]) => {
+    const inPhase = xs.filter((x) => x.phase === phase);
+    return which === "first" ? inPhase[0] : inPhase[inPhase.length - 1];
+  };
+  const s = pick(shape.stages.filter((x) => !allowed || allowed.includes(x.name))) ?? pick(shape.stages);
+  if (!s) throw new Error(`the workspace has no ${phase} stage`);
+  return s.name;
+}
+
+/** The active-phase stage an ancestor moves to when work below it starts, or null when it is not before that phase. */
+export const followsIntoActiveStage = (item: Pick<WorkItem, "id" | "kind" | "stage" | "container">, shape: WorkspaceShape = KB_WORKSPACE): string | null =>
+  followsIntoActive(shape, item as unknown as RuleItem);
+
+/** Ready to graduate (never automatic): the ship and graduation rules of @wolfpack/work. */
+export const isReadyToGraduate = (item: WorkItem | undefined, all: readonly WorkItem[], shape: WorkspaceShape = KB_WORKSPACE): boolean =>
+  rulesReadyToGraduate(shape, item as unknown as RuleItem | undefined, all as unknown as RuleItem[]);
+
+/** Whether the item could ever graduate: not a note or container, complete, not graduated yet. */
+export const isGraduatable = (item: WorkItem, shape: WorkspaceShape = KB_WORKSPACE): boolean => rulesCanGraduate(shape, item as unknown as RuleItem);
+
+/** Starting an item (claim): placement, phase, transition and the reassign gate, with no hold on the item (see startPlan in @wolfpack/work). */
+export const planStart = (item: WorkItem, parent: WorkItem | null, wolf: string, lookup?: (id: string) => WorkItem | undefined, shape: WorkspaceShape = KB_WORKSPACE): StartPlan =>
+  rulesStartPlan(shape, item as unknown as RuleItem, parent as unknown as RuleItem | null, wolf, lookup as never);

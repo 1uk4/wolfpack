@@ -6,6 +6,7 @@
  * When several wolves hold a thread for the feature, `preferWolf` (the owner's own wolf) wins.
  */
 import type { KbGraph } from "../kb/kb.ts";
+import { isDeliverableKind } from "../work/roles.ts";
 import { threadSlug } from "../thread/thread-adapter.ts";
 import type { ThreadsByWolf } from "../thread/chat-bar.ts";
 
@@ -27,7 +28,7 @@ export function threadForWorkNode(
 		seen.add(cur);
 		const n = byId.get(cur);
 		if (!n || n.kind !== "work") return null;
-		if (n.workKind === "feature") {
+		if (isDeliverableKind(n.workKind ?? "")) {
 			const raw = cur.slice(WORK.length);
 			const full = /^work-[a-z0-9]+-/i.test(raw) ? raw : n.domain ? `work-${n.domain}-${raw}` : null;
 			if (!full) return null;

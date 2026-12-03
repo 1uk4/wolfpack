@@ -43,8 +43,9 @@ function scripted(gate: Promise<void>) {
   return step;
 }
 
-async function boot(withRepo: boolean, gate: Promise<void> = Promise.resolve()) {
+async function boot(withRepo: boolean, gate: Promise<void> = Promise.resolve(), workspaceYaml?: string) {
   if (withRepo) repo = makeTempRepo("demo");
+  if (repo && workspaceYaml) writeFileSync(join(repo.dir, "workspace.yaml"), workspaceYaml);
   const w = await startTestWolf({
     script: Array.from({ length: 30 }, () => scripted(gate)),
     ...(repo ? { workspace: repo.dir, yaml: `workspaces:\n  root: ${repo.root}\n` } : {}),
@@ -109,6 +110,11 @@ describe("workspace on summaries", () => {
 });
 
 describe("no git", () => {
+  it("a folder-adapter workspace.yaml hides the git state even inside a repo", async () => {
+    const w = await boot(true, undefined, "version: 1\nname: alpha\nadapter: { kind: folder }\nkinds:\n  - { name: chore, role: unit }\nstages:\n  - { name: todo, phase: open }\n  - { name: finished, phase: done }\n  - { name: dropped, phase: closed }\n");
+    expect((await w.client.getThread(w.home)).workspace).toBeUndefined();
+    await expect(w.client.getWorkspaceStatus!(w.home)).rejects.toBeInstanceOf(NotFoundError);
+  });
   it("a wolf outside a repo reports no workspace and the status route is not_found", async () => {
     const w = await boot(false);
     expect((await w.client.getThread(w.home)).workspace).toBeUndefined();

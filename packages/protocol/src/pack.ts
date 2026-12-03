@@ -6,6 +6,7 @@
  * PUBLIC key only, `keys` holds machine ids, and a recursive check rejects any key named like a secret (privateKey, secret,
  * apiKey, password, authToken-style token names, or a bare token; maxTokens is fine) anywhere in either file. Key references (`keyRef`, `keyRefs`) are allowed.
  */
+import { WOLF_ROLES } from "@wolfpack/work";
 import { z } from "zod";
 
 export const PACK_VERSION = 1;
@@ -19,7 +20,8 @@ const Name = z.string().min(1).max(64);
 export const OWNER_ASSIGNEE = "owner";
 const WolfName = z.string().regex(NAME_RE, "must be a wolf id (lower-alnum, hyphens)");
 
-export const PACK_WOLF_ROLES = ["reader", "contributor", "owner-assistant", "librarian"] as const;
+/** The four wolf roles, defined once in @wolfpack/work next to the role-to-permission table. */
+export const PACK_WOLF_ROLES = WOLF_ROLES;
 export const PackRoleSchema = z.enum(PACK_WOLF_ROLES);
 export type PackRole = z.infer<typeof PackRoleSchema>;
 
@@ -77,10 +79,8 @@ export const PackWolfSchema = z
     tiers: z.object({ main: ModelRef.optional(), smart: ModelRef.optional(), fast: ModelRef.optional() }).passthrough().optional(),
     tools: z.array(z.string().min(1)).optional(),
     budget: PackBudgetSchema.default({ mode: "none" }),
-    /** workspace -> role. The source of truth once F6 lands. */
+    /** workspace -> role: the ONLY thing that decides this wolf's access to a workspace (table: @wolfpack/work roles.ts, decision 0027). */
     roles: z.record(Name, PackRoleSchema).optional(),
-    /** Interim read allow-list (replaced by roles in F6). */
-    reads: z.array(z.string().min(1)).default([]),
     plugins: z.array(z.string().min(1)).default([]),
     runtime: z
       .object({

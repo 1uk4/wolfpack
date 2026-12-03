@@ -31,7 +31,7 @@
  */
 import { createHash } from "node:crypto";
 import type { Engine } from "@wolfpack/engine";
-import { isComplete, tryEmitDelta, type WorkItem, type WorkQuery } from "@wolfpack/kb/client";
+import { isComplete, isReadyToGraduate, isGraduatable, roleOfWorkKind, tryEmitDelta, type WorkItem, type WorkQuery } from "@wolfpack/kb/client";
 import { deliveredBullets, mergeDelivered, parseKbNotes, resolveRetiredIds, type DeliveredBullet, type KbRoots } from "@wolfpack/kb/shared";
 import { distillTopic, existingFor, type DistilledContribution } from "../distill.js";
 import { hubTargetFromEnv } from "../crawl/hub.js";
@@ -42,12 +42,13 @@ import { hasRollupZone, outcomesText, stripRollupMarkers, totalsText, totalsValu
 import { scanSecrets } from "./secrets.js";
 import { capSummary } from "@wolfpack/protocol";
 
+/** Roles, not kind names: a workspace that renames its kinds graduates the same way. */
+const isContainerRole = (i: { kind: string }): boolean => roleOfWorkKind(i.kind) === "container";
+const isDeliverable = (i: { kind: string }): boolean => roleOfWorkKind(i.kind) === "deliverable";
+
 // ════════════════════════════════════════════════════════════════════════════
 // 1 · ELIGIBILITY
 // ════════════════════════════════════════════════════════════════════════════
-
-const GRADUATABLE_KINDS = ["feature", "initiative", "task", "issue", "spike"];
-const STANDALONE_KINDS = ["task", "issue", "spike"];
 
 /**
  * Ready to graduate (shown in /task, triggered with `g` — never automatic):
@@ -63,19 +64,7 @@ const STANDALONE_KINDS = ["task", "issue", "spike"];
  * Holding containers (the Inbox) never graduate.
  */
 export function readyToGraduate(item: WorkItem | undefined, all: WorkItem[]): item is WorkItem {
-  if (!item || item.container || item.graduated) return false;
-  const kids = all.filter((i) => i.partOf === item.id);
-  if (item.kind === "feature") return kids.length > 0 && kids.every(isComplete);
-  if (item.kind === "initiative") {
-    if (item.standing) return false;
-    const features = kids.filter((i) => i.kind === "feature");
-    return features.length > 0 && features.every((f) => !!f.graduated);
-  }
-  if (STANDALONE_KINDS.includes(item.kind)) {
-    const parent = item.partOf ? all.find((p) => p.id === item.partOf) : undefined;
-    return (!parent || !!parent.container) && isComplete(item);
-  }
-  return false;
+  return isReadyToGraduate(item, all); // roles and phases from the workspace shape (@wolfpack/work rules)
 }
 
 /** Whether `item` can graduate now and, when it cannot, why in a few words ("2 tasks open"). Mirrors readyToGraduate. */
@@ -88,28 +77,30 @@ export function readinessOf(item: WorkItem | undefined, all: WorkItem[]): { read
 
 function whyNot(item: WorkItem, all: WorkItem[]): { ready: false; reason: string } {
   if (item.container) return { ready: false, reason: "a holding container never graduates" };
-  if (item.graduated || item.stage === "archived") return { ready: false, reason: "already graduated" };
+  if (item.graduated || item.archived) return { ready: false, reason: "already graduated" };
   const kids = all.filter((i) => i.partOf === item.id);
-  if (item.kind === "feature") {
+  const role = roleOfWorkKind(item.kind);
+  if (role === "deliverable") {
     if (kids.length === 0) return { ready: false, reason: "no tasks yet" };
     const open = kids.filter((k) => !isComplete(k)).length;
     return { ready: false, reason: `${open} task${open === 1 ? "" : "s"} open` };
   }
-  if (item.kind === "initiative") {
+  if (role === "container") {
     if (item.standing) return { ready: false, reason: "a standing initiative never graduates" };
-    const open = kids.filter((k) => k.kind === "feature" && !k.graduated).length;
-    return { ready: false, reason: open ? `${open} feature${open === 1 ? "" : "s"} not graduated` : "no features yet" };
+    const deliverables = kids.filter((k) => roleOfWorkKind(k.kind) === "deliverable");
+    if (deliverables.length === 0) {
+      const open = kids.filter((k) => !isComplete(k)).length;
+      return { ready: false, reason: kids.length === 0 ? "no features yet" : `${open} task${open === 1 ? "" : "s"} open` };
+    }
+    const open = deliverables.filter((k) => !k.graduated).length;
+    return { ready: false, reason: `${open} feature${open === 1 ? "" : "s"} not graduated` };
   }
-  return { ready: false, reason: STANDALONE_KINDS.includes(item.kind) ? (isComplete(item) ? "belongs to a feature" : "not shipped yet") : `a ${item.kind} does not graduate` };
+  return { ready: false, reason: role === "unit" ? (isComplete(item) ? "belongs to a feature" : "not shipped yet") : `a ${item.kind} does not graduate` };
 }
 
 /** Check if a work item is eligible for graduation */
 export function canGraduate(item: WorkItem): boolean {
-  if (item.container) return false;
-  if (!isComplete(item)) return false;
-  if (!GRADUATABLE_KINDS.includes(item.kind)) return false;
-  if (item.graduated) return false;
-  return true;
+  return isGraduatable(item);
 }
 
 /**
@@ -120,7 +111,7 @@ export function canGraduate(item: WorkItem): boolean {
 export function archiveSet(item: WorkItem, all: WorkItem[]): WorkItem[] {
   const out: WorkItem[] = [];
   const walk = (i: WorkItem) => {
-    if (i.stage !== "archived") out.push(i);
+    if (!i.archived) out.push(i);
     for (const child of all.filter((c) => c.partOf === i.id)) walk(child);
   };
   walk(item);
@@ -130,12 +121,12 @@ export function archiveSet(item: WorkItem, all: WorkItem[]): WorkItem[] {
 /** The initiative a feature belongs to (standing ones included), if any. */
 export function initiativeOf(feature: WorkItem, all: WorkItem[]): WorkItem | undefined {
   const parent = feature.partOf ? all.find((p) => p.id === feature.partOf) : undefined;
-  return parent?.kind === "initiative" ? parent : undefined;
+  return parent && isContainerRole(parent) ? parent : undefined;
 }
 
 /** A feature whose initiative is standing: it graduates into its own pinned entry. */
 export function isStanding(item: WorkItem, all: WorkItem[]): boolean {
-  return item.kind === "feature" && !!initiativeOf(item, all)?.standing;
+  return isDeliverable(item) && !!initiativeOf(item, all)?.standing;
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -174,10 +165,10 @@ export function buildGraduationInput(opts: {
 }): GraduationInput {
   const { item, all } = opts;
   const body = opts.body ?? "";
-  const isInitiative = item.kind === "initiative";
+  const isInitiative = isContainerRole(item);
   const initiative = isInitiative ? item : initiativeOf(item, all);
-  const tasks = all.filter((t) => t.partOf === item.id && t.kind !== "feature");
-  const features = isInitiative ? all.filter((f) => f.partOf === item.id && f.kind === "feature") : [];
+  const tasks = all.filter((t) => t.partOf === item.id && !isDeliverable(t));
+  const features = isInitiative ? all.filter((f) => f.partOf === item.id && isDeliverable(f)) : [];
 
   const record = extractRecord(body);
   const plan = withoutRollup(withoutRecord(body)).replace(/^#\s+.*\n+/, "").trim();
@@ -185,7 +176,7 @@ export function buildGraduationInput(opts: {
   const totals = totalsValues(body);
 
   // Entries the initiative's earlier graduations already updated (from the link-back notes).
-  const siblings = initiative ? all.filter((f) => f.partOf === initiative.id && f.kind === "feature" && f.graduated && f.id !== item.id) : [];
+  const siblings = initiative ? all.filter((f) => f.partOf === initiative.id && isDeliverable(f) && f.graduated && f.id !== item.id) : [];
   const known = [...new Set(siblings.flatMap((f) => linksOf(f, opts.roots)))];
 
   const lines: string[] = [`GRADUATION OF ${item.kind}: ${item.title}`, `WORK ID: ${item.id}`];
@@ -254,6 +245,12 @@ export function renderFeatureEntry(item: WorkItem, tasks: WorkItem[], body: stri
 // 3 · PREVIEW
 // ════════════════════════════════════════════════════════════════════════════
 
+/**
+ * The wire value that archives. Archived is an item flag since F6-11; the hub maps `PATCH { stage: "archived" }` to it
+ * (the /v1/work routes are F7's), so graduation still asks for it through the client's stage call.
+ */
+const ARCHIVE_WIRE_STAGE = "archived";
+
 /** The Work API as graduation needs it (the extensions' WorkClient fits). */
 export interface GraduationClient {
   query(q?: WorkQuery): Promise<WorkItem[]>;
@@ -284,7 +281,7 @@ export async function loadGraduationScope(client: GraduationClient, id: string):
   const childrenOf = async (parent: string) => (await client.query({ partOf: parent })) ?? [];
 
   // Descendants: only features, initiatives and containers hold children.
-  const holds = (i: WorkItem) => i.kind === "feature" || i.kind === "initiative" || !!i.container;
+  const holds = (i: WorkItem) => isDeliverable(i) || isContainerRole(i) || !!i.container;
   const queue: WorkItem[] = holds(item) ? [item] : [];
   const walked = new Set<string>();
   while (queue.length) {
@@ -301,7 +298,7 @@ export async function loadGraduationScope(client: GraduationClient, id: string):
       const parent = (await client.getWithBody(item.partOf as string)).item;
       if (parent) {
         byId.set(parent.id as string, parent);
-        if (item.kind === "feature") add((await childrenOf(parent.id as string)).filter((k) => k.partOf === parent.id));
+        if (isDeliverable(item)) add((await childrenOf(parent.id as string)).filter((k) => k.partOf === parent.id));
       }
     } catch { /* a vanished parent reads as no parent */ }
   }
@@ -331,8 +328,8 @@ export interface PreviewContribution {
  * graduation gets the whole Record's lines: the model does not say which line fed which entry. Initiatives have no Record.
  */
 export function sourceOf(item: WorkItem, all: WorkItem[], rawBody: string, picked?: string[]): PreviewContribution["source"] {
-  if (item.kind === "initiative") return undefined;
-  const tasks = all.filter((t) => t.partOf === item.id && t.kind !== "feature").map((t) => t.id as string);
+  if (isContainerRole(item)) return undefined;
+  const tasks = all.filter((t) => t.partOf === item.id && !isDeliverable(t)).map((t) => t.id as string);
   const lines = recordLinesOf(rawBody);
   // The model's [rN] are 1-based positions in the Record as numbered for it; only real ones count.
   const own = [...new Set((picked ?? []).map((p) => Number(/\d+/.exec(p)?.[0]) - 1).filter((i) => i >= 0 && i < lines.length))].map((i) => lines[i].ref);
@@ -370,7 +367,7 @@ export function drainScope(item: WorkItem, all: WorkItem[]): string[] {
 }
 
 async function finalPassFor(pass: ((id: string) => Promise<unknown>) | undefined, item: WorkItem): Promise<void> {
-  if (!pass || item.kind !== "feature") return;
+  if (!pass || !isDeliverable(item)) return;
   try { await pass(item.id as string); } catch { /* the tidy is optional */ }
 }
 
@@ -415,7 +412,7 @@ export interface GraduationPreview {
  * name. A feature with no notes yet is listed without links.
  */
 export function deliveredFor(initiative: WorkItem, item: WorkItem, all: WorkItem[], roots?: KbRoots): DeliveredBullet[] {
-  const features = all.filter((f) => f.partOf === initiative.id && f.kind === "feature" && (f.graduated || f.id === item.id));
+  const features = all.filter((f) => f.partOf === initiative.id && isDeliverable(f) && (f.graduated || f.id === item.id));
   // A standing initiative lists its features in the order they happened.
   if (initiative.standing) features.sort((a, b) => String(a.created).localeCompare(String(b.created)));
   return features.map((f) => ({ title: f.title, links: linksOf(f, roots) }));
@@ -484,7 +481,7 @@ async function distillPreview(opts: {
   const body = rawBody === null ? null : stripSources(rawBody);
   const source = sourceOf(item, all, rawBody ?? "");
   const input = buildGraduationInput({ item, all, body: body ?? "", roots: opts.roots });
-  const isInitiative = item.kind === "initiative";
+  const isInitiative = isContainerRole(item);
   const standing = isStanding(item, all);
   opts.onProgress?.(`distilling ${input.text.length} chars…`);
   const r = await distillTopic(engine, {
@@ -508,7 +505,7 @@ async function distillPreview(opts: {
   const featureWarnings: string[] = [];
   // The standing feature's entry: the item's own document, not the model's text.
   const featureContribution = (summary: string): PreviewContribution => {
-    const tasks = all.filter((t) => t.partOf === item.id && t.kind !== "feature");
+    const tasks = all.filter((t) => t.partOf === item.id && !isDeliverable(t));
     const rendered = renderFeatureEntry(item, tasks, body ?? "");
     if (rendered.truncated) featureWarnings.push(`the feature entry was cut at ${FEATURE_ENTRY_CAP} characters`);
     // Credentials never reach the shared KB: redacted here, so what is previewed is what is sent.
@@ -524,7 +521,7 @@ async function distillPreview(opts: {
     if (o.feature) return featureContribution(o.summary);
     // The initiative's list of delivered features is built here, not by the model.
     const text = o.initiative ? mergeDelivered(o.body, delivered) : o.body;
-    return { id: o.id, title: o.title, summary: o.summary, body: text, initiative: !!o.initiative, history: historyOf(text), ...(o.target ? { target: o.target } : {}), ...(!o.initiative && item.kind !== "initiative" ? { source: sourceOf(item, all, rawBody ?? "", o.recordLines) } : {}) };
+    return { id: o.id, title: o.title, summary: o.summary, body: text, initiative: !!o.initiative, history: historyOf(text), ...(o.target ? { target: o.target } : {}), ...(!o.initiative && !isContainerRole(item) ? { source: sourceOf(item, all, rawBody ?? "", o.recordLines) } : {}) };
   });
   if (standing && !contributions.some((c) => c.feature)) contributions.push(featureContribution(item.successCriteria || item.title));
   if (standing) {
@@ -591,7 +588,7 @@ export function renderGraduationPreview(p: GraduationPreview): string {
   out.push(
     "",
     "The librarian routes each contribution to the entry it is about (or creates one). " +
-      `Then ${p.kind === "feature" || p.kind === "initiative" ? "it" : "the item"} is marked graduated and archived${rest > 0 ? ` with its ${rest} item(s)` : ""}; history is kept.`,
+      `Then ${isDeliverable(p) || isContainerRole(p) ? "it" : "the item"} is marked graduated and archived${rest > 0 ? ` with its ${rest} item(s)` : ""}; history is kept.`,
   );
   return out.join("\n");
 }
@@ -736,7 +733,7 @@ export async function confirmGraduation(opts: {
   await client.graduate(item.id as string);
   const archived: string[] = [];
   for (const a of archiveSet(item, all)) {
-    await client.stage(a.id as string, "archived");
+    await client.stage(a.id as string, ARCHIVE_WIRE_STAGE);
     archived.push(a.id as string);
   }
   const rest = archived.length - 1;

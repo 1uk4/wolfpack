@@ -43,13 +43,13 @@ async function rig() {
 const feature = { kind: "feature", domain: "personal", title: "Proxy me", assignee: "wa", body: "x" };
 
 describe("hub work proxy", () => {
-  it("the allow-list is the wolf's pack reads: a PATCH /v1/pack changes it at once, without a restart", async () => {
+  it("the allow-list is the wolf's pack roles: a PATCH /v1/pack changes it at once, without a restart", async () => {
     const { call, hub, A, reg } = await rig();
     const own = (await (await call(A, "POST", "", { ...feature, title: "mine" })).json()) as { id: string };
     const foreign = await reg("/v1/work", { ...feature, domain: "other", title: "theirs", assignee: "wb" });
     const foreignId = ((await foreign.json()) as { id?: string }).id;
     const got = await fetch(hub.url + "/v1/pack", { headers: OP });
-    const patch = await fetch(hub.url + "/v1/pack", { method: "PATCH", headers: { "Content-Type": "application/json", "If-Match": got.headers.get("etag")!, ...OP }, body: JSON.stringify({ patch: { wolves: { wa: { reads: ["other"] } } } }) });
+    const patch = await fetch(hub.url + "/v1/pack", { method: "PATCH", headers: { "Content-Type": "application/json", "If-Match": got.headers.get("etag")!, ...OP }, body: JSON.stringify({ patch: { wolves: { wa: { roles: { personal: null, other: "reader" } } } } }) });
     expect(patch.status).toBe(200);
     expect(((await (await call(A, "GET", "")).json()) as { items: { title: string }[] }).items.map((i) => i.title)).toEqual(["theirs"]);
     expect((await call(A, "GET", `/${own.id}`)).status).toBe(404);
@@ -778,6 +778,25 @@ describe("hub work proxy", () => {
     expect(refused.status).toBe(403);
     expect((await g.json(refused)).error).toBe("file an approval request (POST /work/:id/requests)");
     expect([await g.who(feat), await g.who(mine), await g.who(theirs)]).toEqual(["wa", "wa", "wa2"]);
+  });
+
+  it("the workspace gates decide approval: none lets the role act directly, owner keeps the request", async () => {
+    const g = await gateRig();
+    const setGates = (gates: object) => g.reg("/v1/workspaces/personal", { settings: { gates } }, "PATCH");
+    const a1 = await g.mk({ kind: "task", title: "a1", successCriteria: "ok" });
+    expect((await g.as("wa", "PATCH", `/${a1}`, { stage: "archived" })).status).toBe(403); // default gates: owner
+    expect((await setGates({ graduate: "owner", archive: "none", reassign: "none" })).status).toBe(200);
+    expect((await g.as("wa", "PATCH", `/${a1}`, { stage: "archived" })).status).toBe(200); // archive: none, write-items is enough
+    const t = await g.mk({ kind: "task", title: "t", successCriteria: "ok" });
+    expect((await g.as("wa", "PATCH", `/${t}`, { assignee: "wa2" })).status).toBe(403); // reassign: none still needs the assign permission, which a contributor lacks
+    expect((await g.as("wa", "PATCH", `/${t}`, { assignee: "wa2" }).then(g.json)).error).toContain("assign");
+    const pack = await fetch(g.hub.url + "/v1/pack", { headers: OP });
+    await fetch(g.hub.url + "/v1/pack", { method: "PATCH", headers: { "Content-Type": "application/json", "If-Match": pack.headers.get("etag")!, ...OP }, body: JSON.stringify({ patch: { wolves: { wa: { roles: { personal: "owner-assistant" } } } } }) });
+    expect((await g.as("wa", "PATCH", `/${t}`, { assignee: "wa2" })).status).toBe(200);
+    expect(await g.who(t)).toBe("wa2");
+    expect((await setGates({ graduate: "owner", archive: "owner", reassign: "owner" })).status).toBe(200);
+    const b = await g.mk({ kind: "task", title: "b", successCriteria: "ok", assignee: "wa" });
+    expect((await g.as("wa", "PATCH", `/${b}`, { stage: "archived" })).status).toBe(403);
   });
 
   it("a feature assign whose cascade fails changes nothing", async () => {

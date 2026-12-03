@@ -82,10 +82,6 @@ const DOC = {
         "acme": "contributor",
         "personal": "librarian"
       },
-      "reads": [
-        "acme",
-        "personal"
-      ],
       "plugins": [
         "my-provider"
       ],
@@ -112,7 +108,7 @@ describe("pack.yaml schema", () => {
     const p = PackFileSchema.parse(doc());
     expect(p.revision).toBe(3);
     expect(p.wolves.alpha?.budget).toEqual({ mode: "soft", perDay: 150 });
-    expect(p.wolves.ranger).toMatchObject({ budget: { mode: "none" }, status: "active", reads: [], plugins: [] });
+    expect(p.wolves.ranger).toMatchObject({ budget: { mode: "none" }, status: "active", plugins: [] });
   });
 
   it("rejects a soft budget without perDay, an unknown machine and an unknown plugin", () => {

@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { parse as yamlParse, stringify as yamlStringify } from "yaml";
 import { WolfFileSchema } from "@wolfpack/engine";
 import { WolfIdSchema } from "@wolfpack/kb/client";
-import type { LinkWolf } from "@wolfpack/protocol";
+import { readableWorkspaces, type LinkWolf, type WolfRole } from "@wolfpack/protocol";
 import { RegistryFileSchema, RegistrySubscriptionSchema, RegistryHostSchema, RegistryWolfSchema, RegistryDomainSchema, type RegistryFile } from "@wolfpack/protocol";
 import { isCompleteStage, loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
@@ -154,7 +154,7 @@ function packToRegistry(pack: PackFile, cwd: Record<string, string>): RegistryFi
   const reg = RegistryFileSchema.parse({
     version: 1,
     hosts: Object.entries(pack.machines).map(([name, m]) => strip({ name, address: m.address, notes: m.notes })),
-    wolves: Object.entries(pack.wolves).map(([name, w]) => strip({ name, host: w.machine, domains: w.reads, tools: w.tools ?? [], workspace: cwd[name], tiers: w.tiers, status: w.status })),
+    wolves: Object.entries(pack.wolves).map(([name, w]) => strip({ name, host: w.machine, domains: readableWorkspaces(w.roles), tools: w.tools ?? [], workspace: cwd[name], tiers: w.tiers, status: w.status })),
     domains: Object.entries(pack.workspaces ?? {}).map(([name, w]) => strip({ name, ...w })),
   });
   resync(reg);
@@ -172,18 +172,18 @@ function applyToPack(cur: PackFile | undefined, d: RegistryFile, id: { id: strin
   const wolves: PackFile["wolves"] = {};
   for (const w of d.wolves) {
     const prev = base.wolves[w.name];
-    // Roles of workspaces that still exist are kept even when the wolf does not list them in reads (a librarian role, say); a role for a
-    // workspace that was deleted is dropped; every domain the wolf reads has at least contributor.
+    // The registry's `domains` list is the wolf's readable workspaces (derived from its roles), so it is the whole role map: a workspace
+    // that is listed keeps its role (a librarian stays one), a new one starts as contributor, one that was dropped loses its role.
     const exists = new Set(d.domains.map((x) => x.name));
-    const kept = Object.fromEntries(Object.entries(prev?.roles ?? {}).filter(([ws]) => exists.has(ws)));
-    const roles = { ...Object.fromEntries(w.domains.map((x) => [x, "contributor"])), ...kept };
+    const roles: Record<string, WolfRole> = Object.fromEntries(
+      [...new Set(w.domains)].filter((x) => exists.has(x)).map((x) => [x, prev?.roles?.[x] ?? "contributor"]),
+    );
     wolves[w.name] = strip({
       ...(prev ?? { budget: { mode: "none" as const }, plugins: [] }),
       machine: w.host,
       status: w.status,
       tools: w.tools.length ? w.tools : undefined,
       tiers: w.tiers as PackFile["wolves"][string]["tiers"],
-      reads: w.domains,
       roles: Object.keys(roles).length ? roles : undefined,
     }) as PackFile["wolves"][string];
   }
@@ -235,6 +235,8 @@ export interface Registry {
   readPack(): Promise<PackFile | undefined>;
   /** Item ids `wolf` holds a claim on (empty when the hub gave no way to look). */
   heldItems(wolf: string): string[];
+  /** The wolf's role map (workspace -> role) from the pack as last read or written; undefined when it has none. The one lookup for role checks. */
+  rolesOf(wolf: string): Readonly<Record<string, WolfRole>> | undefined;
 }
 
 export function createRegistry(opts: RegistryOptions): Registry {
@@ -645,6 +647,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
     mutatePack,
     readPack: () => tail.then(() => readDisk()),
     heldItems: (wolf) => opts.heldBy?.(wolf) ?? [],
+    rolesOf: (wolf) => (curPack && Object.hasOwn(curPack.wolves, wolf) ? curPack.wolves[wolf]!.roles : undefined),
     onChange(l) {
       changeListeners.add(l);
       return () => void changeListeners.delete(l);

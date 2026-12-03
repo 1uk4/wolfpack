@@ -5,6 +5,7 @@
  */
 import { findWorkId, workIdDomain } from "../work/work-id-link.ts";
 import { isCompleteStage } from "../work/stage-phase.ts";
+import { isDeliverableKind } from "../work/roles.ts";
 
 /** One `git log` row (newest first). */
 export interface RawCommit {
@@ -170,8 +171,8 @@ export function domainsByUse(ids: string[]): string[] {
 
 /** The feature an item belongs to: itself for a feature, its parent when that is a feature, else null (loose work). */
 export function featureOfItem(item: { id: string; kind: string }, parent: { id: string; kind: string; container?: boolean } | null): string | null {
-	if (item.kind === "feature") return item.id;
-	return parent && parent.kind === "feature" ? parent.id : null;
+	if (isDeliverableKind(item.kind)) return item.id;
+	return parent && isDeliverableKind(parent.kind) ? parent.id : null;
 }
 
 type LaneRole = "child" | "main" | "sibling" | "feature" | "home" | "stable";
@@ -265,7 +266,7 @@ export function shipMoments(subjects: ShipSubject[], ctx: { feature: string | nu
 	for (const it of subjects) {
 		if (seen.has(it.id) || ctx.covered?.includes(it.id) || !isCompleteStage(it.stage) || !it.updated) continue;
 		const short = it.id.slice(-7);
-		const wanted = ctx.feature === null ? it.kind === "feature" && !ctx.activeShortIds.includes(short) : it.kind !== "feature" && !!it.partOf && it.partOf.endsWith(ctx.feature);
+		const wanted = ctx.feature === null ? isDeliverableKind(it.kind) && !ctx.activeShortIds.includes(short) : !isDeliverableKind(it.kind) && !!it.partOf && it.partOf.endsWith(ctx.feature);
 		if (!wanted) continue;
 		const day = Date.parse(`${it.updated}T12:00:00Z`) / 1000;
 		if (!Number.isFinite(day)) continue;
@@ -523,8 +524,8 @@ export function landedMoments(landings: Landing[], items: Record<string, ShipSub
 		}
 		let relevant: ShipSubject[];
 		if (ctx.feature !== null && l.lane === "home") relevant = subs.filter((s) => s.id.endsWith(ctx.feature!) || (s.partOf ?? "").endsWith(ctx.feature!));
-		else if (ctx.feature !== null) relevant = subs.filter((s) => s.kind !== "feature" && (s.partOf ?? "").endsWith(ctx.feature!));
-		else relevant = subs.filter((s) => s.kind === "feature" && !ctx.activeShortIds.includes(s.id.slice(-7)));
+		else if (ctx.feature !== null) relevant = subs.filter((s) => !isDeliverableKind(s.kind) && (s.partOf ?? "").endsWith(ctx.feature!));
+		else relevant = subs.filter((s) => isDeliverableKind(s.kind) && !ctx.activeShortIds.includes(s.id.slice(-7)));
 		if (ctx.feature !== null && l.lane === "home" && relevant.length === 0) continue;
 		if (ctx.feature === null && l.workIds.length > 0 && relevant.length === 0) continue;
 		// Only a work item title labels a ring; with none it is a ring and a tooltip (never a hash, branch or agent).

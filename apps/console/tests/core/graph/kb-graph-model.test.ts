@@ -55,7 +55,7 @@ function fixture(): KbGraph {
 			node({ id: "ent:s1", kind: "entry", label: "Snap entry", domain: "acme" }),
 			node({ id: "work:w1", kind: "work", label: "Feature", domain: "wolfpack", stage: "in_build", workKind: "feature" }),
 			node({ id: "work:w2", kind: "work", label: "Task", domain: "wolfpack", stage: "plan", workKind: "task", assignee: "howler" }),
-			node({ id: "work:w3", kind: "work", label: "Old", domain: "wolfpack", stage: "archived" }),
+			node({ id: "work:w3", kind: "work", label: "Old", domain: "wolfpack", stage: "shipped", archived: true }),
 			node({ id: "den:alpha:t1", kind: "den-topic", label: "Topic", wolf: "alpha", promotable: false, summary: "private" }),
 			node({ id: "den:alpha:t2", kind: "den-topic", label: "Topic 2", wolf: "alpha" }),
 		],
@@ -144,12 +144,12 @@ describe("nodeStyle (kind by size and style)", () => {
 		assert.equal(style("entry").ring, 0);
 	});
 
-	it("outlined work (not shipped / in build) has an outline weight that grows with the stage; archived is lightest and dimmed", () => {
+	it("outlined work (not shipped / in build) has an outline weight that grows with the stage; an archived item (the flag) is dimmed whatever its stage", () => {
 		const w = (stage: string) => style("work", stage).ring;
 		assert.ok(w("idea") < w("plan") && w("plan") < w("approved"));
-		assert.equal(style("work", "archived").dim, true);
-		assert.ok(w("archived") <= w("idea"));
-		assert.equal(Object.keys(WORK_RING_WEIGHT).length, 8);
+		assert.equal(nodeStyle({ kind: "work", stage: "plan", archived: true }).dim, true);
+		assert.equal(style("work", "plan").dim, false);
+		assert.equal(Object.keys(WORK_RING_WEIGHT).length, 7);
 		assert.ok(style("work", "weird-stage").ring > 0, "unknown stage still gets a ring");
 		assert.ok(style("work", undefined).ring > 0);
 	});

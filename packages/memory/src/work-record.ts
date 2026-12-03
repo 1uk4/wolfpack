@@ -26,7 +26,7 @@
  * observations pending for the next run; an item that is archived, deleted or
  * unreachable-by-config falls back to den consolidation.
  */
-import { isCompleteStage } from "@wolfpack/kb/client";
+import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
 import { createHash } from "node:crypto";
 import { turnActorHeaders } from "./turn-context.js";
 import { z } from "zod";
@@ -179,6 +179,7 @@ export interface FeatureViewTask {
   id: string;
   title: string;
   stage: string;
+  archived?: boolean;
   /** The task's working document; absent or "" when it has none. */
   body?: string;
 }
@@ -212,7 +213,7 @@ export function renderFeatureView(feature: { title: string; body: string }, task
     const clipped = clipRecordTail(`${RECORD_HEADING}\n${text}`, FEATURE_VIEW_RECORD_CAP - head.length - 2);
     parts.push(`${head}\n\n${clipped.split("\n").slice(1).join("\n").trim()}`);
   }
-  const open = tasks.filter((t) => !isCompleteStage(t.stage) && t.id !== boundId);
+  const open = tasks.filter((t) => !t.archived && !isCompleteStage(t.stage) && t.id !== boundId);
   if (open.length > 0) {
     const shown = open.slice(0, FEATURE_VIEW_TASKS_MAX);
     const header = "## Open tasks in this feature";
@@ -377,6 +378,8 @@ export interface WorkRecordItem {
   title: string;
   kind: string;
   stage: string;
+  /** The archived flag (F6-11): the Record is closed. */
+  archived?: boolean;
   /** Holding container (the domain Inbox): never a Record's home. */
   container?: boolean;
   successCriteria?: string;
@@ -551,7 +554,7 @@ export class InMemoryWorkRecordStore implements WorkRecordStore {
   async appendRecord(id: string, lines: RecordAppendLine[], opts: { group?: string } = {}): Promise<AppendRecordResult> {
     const it = this.items[id];
     if (!it) return { ok: false, code: "error", message: "not found" };
-    if (it.stage === "archived") return { ok: false, code: "archived", message: "item is archived; its Record is closed" };
+    if (it.archived) return { ok: false, code: "archived", message: "item is archived; its Record is closed" };
     // The hub answers 400 to a kind outside the protocol's set; the stand-in refuses it the same way.
     const badKind = lines.find((l) => !["decision", "change", "finding", "problem"].includes(l.kind));
     if (badKind) return { ok: false, code: "error", message: `invalid line kind: ${String(badKind.kind)}` };
@@ -566,7 +569,7 @@ export class InMemoryWorkRecordStore implements WorkRecordStore {
     }
     if (!fresh.length) return { ok: true };
     let next: string;
-    if (opts.group && it.kind === "feature") {
+    if (opts.group && roleOfWorkKind(String(it.kind)) === "deliverable") {
       const rl = rec ? rec.split("\n") : [];
       const h = rl.findIndex((x) => x.trim() === `### ${opts.group}`);
       if (h < 0) rl.push(...(rl.length ? [""] : []), `### ${opts.group}`, "", ...fresh);
@@ -579,7 +582,7 @@ export class InMemoryWorkRecordStore implements WorkRecordStore {
       }
       next = rl.join("\n");
     } else next = rec ? `${rec}\n${fresh.join("\n")}` : fresh.join("\n");
-    if (next.length > (it.kind === "feature" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK)) return { ok: false, code: "log_full" };
+    if (next.length > (roleOfWorkKind(String(it.kind)) === "deliverable" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK)) return { ok: false, code: "log_full" };
     it.body = replaceRecordSection(it.body, `${RECORD_HEADING}\n\n${next}`);
     return { ok: true };
   }
@@ -601,7 +604,7 @@ export interface WorkObservation {
 
 /** A real feature can hold a shared Record; the Inbox and other containers cannot. */
 export const isRecordFeature = (it: WorkRecordItem | null): it is WorkRecordItem =>
-  !!it && it.kind === "feature" && !it.container && it.stage !== "archived";
+  !!it && roleOfWorkKind(String(it.kind)) === "deliverable" && !it.container && !it.archived;
 
 export type WorkRecordOutcome =
   /** Record written: the observations are consumed. */
@@ -726,7 +729,7 @@ export async function consolidateWorkRecords(opts: ConsolidateWorkOptions): Prom
         outcomes.push({ work, ids, status: "pending", reason: "not found, in grace period", cause: "work-api-unavailable" });
         continue;
       }
-      if (!item || item.stage === "archived") {
+      if (!item || item.archived) {
         clearEntries(state, work, obs);
         const reason = item ? "archived" : "deleted";
         onProgress?.(`  work ${work}: item is ${reason}, ${obs.length} observation(s) are discarded`);

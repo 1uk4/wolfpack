@@ -4,7 +4,7 @@
  */
 import { isAbsolute, join, resolve } from "node:path";
 import { WolfFileSchema } from "@wolfpack/engine";
-import type { LocalFile, PackFile } from "@wolfpack/protocol";
+import { readableWorkspaces, type LocalFile, type PackFile } from "@wolfpack/protocol";
 import { stringify } from "yaml";
 import type { WorktreeBlock } from "./local.js";
 
@@ -35,6 +35,7 @@ export function generateWolfYaml(pack: PackFile, local: LocalFile, wolfName: str
     throw new Error(`wolf "${wolfName}" belongs to machine "${wolf.machine}", not "${local.machine}"`);
   }
   const tools = wolf.runtime?.tools ?? wolf.tools;
+  const readable = readableWorkspaces(wolf.roles);
   const librarian = Object.values(wolf.roles ?? {}).includes("librarian");
   const memory = { ...(wolf.runtime?.memory ?? {}), ...(librarian ? { librarian: true } : {}) };
   const port = local.ports?.[wolfName];
@@ -43,7 +44,7 @@ export function generateWolfYaml(pack: PackFile, local: LocalFile, wolfName: str
   const identity = wolf.persona?.identity === undefined ? undefined : resolvePath(wolf.persona.identity, local.base, `persona.identity of "${wolfName}"`);
   const object: Record<string, unknown> = {
     name: wolfName,
-    ...(wolf.reads.length ? { workspaces: wolf.reads } : {}),
+    ...(readable.length ? { workspaces: readable } : {}),
     ...(worktree && Object.keys(worktree).length ? { worktree } : {}),
     ...(tools ? { tools } : {}),
     ...(wolf.tiers ? { tiers: wolf.tiers } : {}),

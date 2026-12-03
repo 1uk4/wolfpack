@@ -184,7 +184,7 @@ describe("orchestrator work tagging and Records", () => {
   beforeEach(() => { cwd = mkdtempSync(join(tmpdir(), "orch-")); });
   afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
-  type Item = { title: string; kind: string; stage: string; body: string };
+  type Item = { title: string; kind: string; stage: string; archived?: boolean; body: string };
   function engineWithRecord(
     observeQueue: RawObs[][],
     opts: { recordFails?: boolean } = {}
@@ -320,7 +320,7 @@ describe("orchestrator work tagging and Records", () => {
 
   it("observations of an archived item are discarded (logged), never sent to the den", async () => {
     const { engine, prompts } = engineWithRecord([[OBS[0], OBS[1]]]);
-    const s = store({ "work-t1": { title: "T", kind: "task", stage: "archived", body: "" } });
+    const s = store({ "work-t1": { title: "T", kind: "task", stage: "shipped", archived: true, body: "" } });
     const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, denRoot: cwd, getBoundWork: () => ({ taskId: "work-t1" }), workRecordStore: s.store });
     await orch.processChunks([chunk("c1")]);
     await orch.consolidateNow();
@@ -417,7 +417,7 @@ describe("orchestrator work tagging and Records", () => {
     delete process.env.WOLF_DEN;
     try {
       const { engine } = engineWithRecord([[OBS[0]]]);
-      const s = store({ "work-t1": { title: "T", kind: "task", stage: "archived", body: "" } });
+      const s = store({ "work-t1": { title: "T", kind: "task", stage: "shipped", archived: true, body: "" } });
       const warnings: string[] = [];
       const rt = { ...makeRuntime(cwd), notify: (m: string, l?: string) => { if (l === "warning") warnings.push(m); } };
       const orch = createOrchestrator(engine, rt as typeof rt, { consolidateAtPoolTokens: 1e9, getBoundWork: () => ({ taskId: "work-t1" }), workRecordStore: s.store });

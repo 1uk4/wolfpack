@@ -118,7 +118,7 @@ describe("distillTaskToFeature", () => {
 describe("distilling on archive", () => {
   it("an unshipped task archived with a log distills once; archiving again adds nothing", async () => {
     const { store, prompts, run } = setup();
-    store.items.t!.stage = "archived";
+    store.items.t!.archived = true;
     expect(await run()).toMatchObject({ ok: true, status: "distilled" });
     expect(await run()).toMatchObject({ ok: true, status: "already" });
     expect(prompts).toHaveLength(1);

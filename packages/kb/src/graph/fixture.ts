@@ -32,7 +32,7 @@ export function makeFixtureKb(): string {
   );
   w(join(a, "work/work-alpha-ROOT111.md"), work("work-alpha-ROOT111", "stage: plan\n"));
   w(join(a, "work/work-alpha-CHILD11.md"), work("work-alpha-CHILD11", "stage: in_build\npartOf: work-alpha-ROOT111\ndependsOn:\n  - work-alpha-OLD1111\n  - work-alpha-NOPE111\n"));
-  w(join(a, "work/work-alpha-OLD1111.md"), work("work-alpha-OLD1111", "stage: archived\npartOf: work-alpha-ROOT111\n"));
+  w(join(a, "work/work-alpha-OLD1111.md"), work("work-alpha-OLD1111", "stage: shipped\narchived: true\npartOf: work-alpha-ROOT111\n"));
   w(join(a, "work/notes.md"), "---\ntitle: not a work item\n---\n");
   const b = join(base, "domains/beta");
   w(join(b, "entries/kb-beta-DDD4444.md"), entry("kb-beta-DDD4444", "Beta one").replace("domain: DOM", "domain: beta"));

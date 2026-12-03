@@ -4,16 +4,17 @@
  * (--json = exactly the SDK value) and throws CliError / V1ClientError; bin/wolfpack.ts maps those to exit codes.
  */
 import fs from "node:fs";
+import path from "node:path";
 import readline from "node:readline/promises";
 import { createMachineOps, V1ClientError, type MachineOps, type V1Api } from "@wolfpack/client";
 import { STARTER_PACK_MODELS } from "@wolfpack/engine";
+import { findWorkspaceFile, readWorkspaceFile, WorkspaceFileError, type WorkspaceFile } from "@wolfpack/workspaces";
 import { parse as yamlParse } from "yaml";
 import { CliError } from "../cli/errors.js";
 import { emit, type Rendered } from "../cli/output.js";
 import { UsageError } from "../cli/parse.js";
 import { resolveClient } from "../cli/resolve.js";
 import type { Ctx } from "../cli/table.js";
-import { hubRequest } from "../hub-request.js";
 import { c, table } from "../render.js";
 
 export interface SdkDeps {
@@ -265,6 +266,19 @@ export async function workspaceLs(d: SdkDeps, io: Io): Promise<void> {
   show(d, io, { data, human: data.items.length ? table(["WORKSPACE"], names(data.items).map((n) => [n])) : "No workspaces." });
 }
 
+/** Create a workspace: the registry entry, its KB folder and the default shape (owner token). Replaces the old registry-domain POST. */
+export async function workspaceAdd(d: SdkDeps, io: Io, name: string, label?: string): Promise<void> {
+  const data = await guarded(`workspace ${name}`, () => d.client.workspaces.create({ body: { name, ...(label ? { label } : {}) } }));
+  show(d, io, { data, human: c.green(`✓ workspace ${data.id} created`) });
+}
+
+/** Delete a workspace's registry entry and shape; the KB folder stays. The hub refuses while a wolf still subscribes. */
+export async function workspaceRm(d: SdkDeps, io: Io, name: string): Promise<void> {
+  if (!(await confirmed(d, io, `Delete workspace ${name}? Its KB folder stays on disk.`))) throw new CliError("cancelled", "cancelled", { exitCode: 130 });
+  const data = await guarded(`workspace ${name}`, () => d.client.workspaces.delete({ path: { id: name } }));
+  show(d, io, { data, human: c.green(`✓ workspace ${data.deleted} deleted`) });
+}
+
 export async function workspaceShow(d: SdkDeps, io: Io, id: string): Promise<void> {
   const data = await d.client.workspaces.get({ path: { id } });
   show(d, io, { data, human: JSON.stringify(data, null, 2) });
@@ -276,17 +290,85 @@ export async function workspaceSet(d: SdkDeps, io: Io, id: string, sets: string[
   show(d, io, { data, human: c.green(`✓ workspace ${id} updated`) });
 }
 
+/** Where `workspace push` records the hub revision a file was last synced at, next to the file (client side only). */
+const syncMarker = (file: string) => path.join(path.dirname(file), ".wolfpack", "workspace-sync.json");
+function readMarker(file: string): number | undefined {
+  try {
+    const n = (JSON.parse(fs.readFileSync(syncMarker(file), "utf8")) as { revision?: unknown }).revision;
+    return typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function loadFile(file: string | undefined): { path: string; file: WorkspaceFile } {
+  const at = file ? path.resolve(file) : findWorkspaceFile(process.cwd());
+  if (!at || !fs.existsSync(at)) throw new CliError("not_found", file ? `no workspace file at ${at}` : "no workspace.yaml found here or above (use --file)");
+  try {
+    return { path: at, file: readWorkspaceFile(at) };
+  } catch (e) {
+    if (e instanceof WorkspaceFileError) throw new CliError("invalid", `${at} is invalid:\n  - ${e.issues.join("\n  - ")}`, { exitCode: 2 });
+    throw e;
+  }
+}
+
 /**
- * Read-only hygiene check, run by the hub (decision 0003): GET /v1/workspaces/:id/doctor. The SDK has no method for it yet,
- * so this is a plain request with the same hub and token. A hub that does not serve the route answers 405/501, or 404 without a hub error code: not_ready.
+ * Push a workspace.yaml to the hub (01 Sync): one way, versioned. The push is based on the revision the file was last synced at
+ * (the marker `workspace push` leaves next to the file; none = the hub's current revision, a first push). The hub refuses a stale
+ * base; the hub keeps its gates and roles, the file wins on everything else.
  */
-export async function workspaceDoctor(d: SdkDeps, io: Io, id: string): Promise<void> {
-  const data = ((await hubRequest(
-    d.fetch ?? fetch,
-    d.hub.baseUrl,
-    `/v1/workspaces/${encodeURIComponent(id)}/doctor`,
-    { headers: d.hub.token ? { Authorization: `Bearer ${d.hub.token}` } : {} },
-    "workspace doctor needs the hub doctor route (GET /v1/workspaces/:id/doctor), which this hub does not serve yet",
-  )) ?? {}) as { findings?: { text?: string }[] };
-  show(d, io, { data, human: data.findings?.length ? data.findings.map((f, i) => `${i + 1}. ${f.text ?? JSON.stringify(f)}`).join("\n") : "No findings." });
+export async function workspacePush(d: SdkDeps, io: Io, id: string | undefined, file?: string): Promise<void> {
+  const { path: at, file: wf } = loadFile(file);
+  const name = id ?? wf.name;
+  if (name !== wf.name) throw new CliError("invalid", `${at} is the file of workspace "${wf.name}", not "${name}"`, { exitCode: 2 });
+  const hub = await d.client.workspaces.get({ path: { id: name } });
+  const based = readMarker(at) ?? hub.revision ?? 0;
+  try {
+    const data = await d.client.workspaces.putShape({ path: { id: name }, body: { shape: { ...structuredClone(wf.shape), basedOnRevision: based } as never } });
+    fs.mkdirSync(path.dirname(syncMarker(at)), { recursive: true });
+    fs.writeFileSync(syncMarker(at), JSON.stringify({ revision: data.revision }) + "\n");
+    show(d, io, { data, human: c.green(`✓ workspace ${name} pushed (revision ${data.revision})`) });
+  } catch (e) {
+    if (e instanceof V1ClientError && e.code === "conflict") {
+      throw new CliError("conflict", `stale push: the hub shape of ${name} moved past revision ${based}. Review \`wolfpack workspace show ${name}\`, merge its changes into ${at}, delete .wolfpack/workspace-sync.json next to it and push again. Nothing was written.`);
+    }
+    throw e;
+  }
+}
+
+/** Read-only check of a workspace.yaml against the hub (SDK only): invalid file, stale base revision, shape differing from the hub. Findings are not an error. */
+export async function workspaceDoctor(d: SdkDeps, io: Io, id: string, file?: string): Promise<void> {
+  const hub = await d.client.workspaces.get({ path: { id } });
+  const findings: { code: string; text: string }[] = [];
+  const at = file ? path.resolve(file) : findWorkspaceFile(process.cwd());
+  if (!at || !fs.existsSync(at)) findings.push({ code: "no_file", text: "no workspace.yaml found here or above: this wolf uses the wolf.yaml fallback until one exists" });
+  else {
+    let wf: WorkspaceFile | undefined;
+    try {
+      wf = readWorkspaceFile(at);
+    } catch (e) {
+      if (!(e instanceof WorkspaceFileError)) throw e;
+      for (const issue of e.issues) findings.push({ code: "invalid", text: `${at}: ${issue}` });
+    }
+    if (wf) {
+      if (wf.name !== id) findings.push({ code: "wrong_workspace", text: `${at} describes "${wf.name}", not "${id}"` });
+      const marker = readMarker(at);
+      if (hub.revision === null || !hub.shape) findings.push({ code: "not_pushed", text: "the hub holds no shape for this workspace yet: run workspace push" });
+      else {
+        if (marker === undefined) findings.push({ code: "never_pushed", text: "this file was never pushed from here: run workspace push" });
+        else if (marker !== hub.revision) findings.push({ code: "stale", text: `stale: the file was last synced at revision ${marker}, the hub is at ${hub.revision}` });
+        const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+        const f = wf.shape;
+        const diffs = [
+          !same(f.kinds, hub.shape.kinds) && "kinds",
+          !same(f.stages, hub.shape.stages) && "stages",
+          !same(f.placement, hub.shape.placement) && "placement",
+          f.adapter.kind !== hub.shape.adapter.kind && "adapter",
+        ].filter(Boolean);
+        if (diffs.length) findings.push({ code: "differs", text: `the file differs from the hub in: ${diffs.join(", ")} (run workspace push)` });
+      }
+    }
+  }
+  const data = { findings };
+  show(d, io, { data, human: findings.length ? findings.map((f, i) => `${i + 1}. ${f.text}`).join("\n") : "No findings." });
 }

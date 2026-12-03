@@ -4,6 +4,7 @@
  * so the agent learns of the change from the bound-item section), with the same shape: workId, domain, and the real
  * feature as `featureId` when the item has one. Pure of HTTP: it throws HttpError, the server maps it.
  */
+import { roleOfWorkKind } from "@wolfpack/kb/client";
 import { readBindingFile, writeBindingFile } from "@wolfpack/memory";
 import { HttpError } from "./http-error.js";
 import { fetchWorkItem, isWorkId } from "./memory-read.js";
@@ -33,7 +34,7 @@ export async function bindConversation(i: BindInput): Promise<{ previous?: strin
   const item = r.item;
   const own = i.threadFeature === i.workItemId;
   if (!own && !BINDABLE.includes(item.kind ?? "")) throw new HttpError("invalid_request", `${i.workItemId} is ${item.kind ? `a ${item.kind}, a workspace` : "not bindable"}: bind one of its tasks`);
-  if (item.stage === "archived" || item.graduated) throw new HttpError("invalid_request", `${i.workItemId} is archived or graduated and cannot be bound`);
+  if (item.archived || item.graduated) throw new HttpError("invalid_request", `${i.workItemId} is archived or graduated and cannot be bound`);
   if (i.threadFeature && !own && item.partOf !== i.threadFeature) throw new HttpError("invalid_request", `${i.workItemId} is not a task of this thread's feature (${i.threadFeature})`);
 
   const cid = Number(i.conversationId);
@@ -47,7 +48,7 @@ export async function bindConversation(i: BindInput): Promise<{ previous?: strin
   let featureId: string | undefined = own ? i.workItemId : undefined;
   if (!own && item.partOf) {
     const parent = await fetchWorkItem(item.partOf, i.work);
-    if (parent.kind === "ok" && parent.item.kind === "feature" && !parent.item.container) featureId = parent.item.id;
+    if (parent.kind === "ok" && roleOfWorkKind(String(parent.item.kind)) === "deliverable" && !parent.item.container) featureId = parent.item.id;
   }
   const previous = readBindingFile(i.den, cid)?.workId;
   writeBindingFile(i.den, cid, { workId: i.workItemId, domain: item.domain ?? "", boundAt: new Date().toISOString(), ...(featureId ? { featureId } : {}) });

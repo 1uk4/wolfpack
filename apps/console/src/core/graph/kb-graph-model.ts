@@ -16,6 +16,7 @@
  *   - parseFocusParam: the `/?focus=<nodeId>` URL contract.
  */
 
+import { isActiveStage, isDeliverableKind, plannedStage } from "../work/roles.ts";
 import { entryHref, workHref } from "../kb/kb.ts";
 import type { KbGraph, KbGraphNode, KbNodeKind } from "../kb/kb.ts";
 import { subtreeLinkLength } from "./layout.ts";
@@ -159,7 +160,6 @@ export const WORK_RING_WEIGHT: Readonly<Record<string, number>> = {
 	in_build: 0.4,
 	shipped: 0.5,
 	live: 0.6,
-	archived: 0.15,
 };
 const DEFAULT_RING_WEIGHT = 0.25;
 /** Outline weight of a shipped feature (ready to graduate). */
@@ -167,7 +167,7 @@ const READY_RING_WEIGHT = 0.55;
 
 /** Display text for a stage: a shipped feature reads "ready to graduate". */
 export function stageLabel(stage: string, workKind?: string): string {
-	if (stage === "shipped" && workKind === "feature") return "shipped · ready to graduate";
+	if (isDoneStage(stage) && workKind !== undefined && isDeliverableKind(workKind)) return `${stage.replace(/_/g, " ")} · ready to graduate`;
 	return stage.replace(/_/g, " ");
 }
 
@@ -176,12 +176,13 @@ export function stageLabel(stage: string, workKind?: string): string {
  *  archived work left out of the view) does not block. */
 export function blockedWorkIds(graph: Pick<KbGraph, "nodes" | "edges">): Set<string> {
 	const stageOf = new Map<string, string>();
-	for (const n of graph.nodes) if (n.kind === "work") stageOf.set(n.id, n.stage ?? "plan");
+	const archived = new Set<string>();
+	for (const n of graph.nodes) if (n.kind === "work") { stageOf.set(n.id, n.stage ?? plannedStage()); if (n.archived) archived.add(n.id); }
 	const out = new Set<string>();
 	for (const e of graph.edges) {
 		if (e.kind !== "dependsOn") continue;
 		const dep = stageOf.get(e.target);
-		if (stageOf.has(e.source) && dep !== undefined && !isCompleteStage(dep)) out.add(e.source);
+		if (stageOf.has(e.source) && dep !== undefined && !isCompleteStage(dep) && !archived.has(e.target)) out.add(e.source);
 	}
 	return out;
 }
@@ -189,7 +190,7 @@ export function blockedWorkIds(graph: Pick<KbGraph, "nodes" | "edges">): Set<str
 /** Kind (and, for work, stage + blocked) → draw style. Work fill shows the
  *  stage: shipped a dim disc, in_build a bright disc, plan and the rest an
  *  outline (heavier as they progress); `blocked` adds the ring. */
-export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind">, blocked = false): NodeStyle {
+export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind" | "archived">, blocked = false): NodeStyle {
 	switch (node.kind) {
 		case "domain":
 			return { radius: 3.2, shape: "disc", ring: 0, dim: false, labelGate: 0.5, blocked: false };
@@ -201,10 +202,10 @@ export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind">
 			const stage = node.stage ?? "";
 			const base = { radius: 1.15, labelGate: 1, blocked };
 			// A shipped feature is ready to graduate: a bright, larger, heavy ring (not the dim disc of a shipped task).
-			if (stage === "shipped" && node.workKind === "feature") return { ...base, radius: 1.4, shape: "ring", ring: READY_RING_WEIGHT, dim: false };
+			if (isDoneStage(stage) && node.workKind !== undefined && isDeliverableKind(node.workKind)) return { ...base, radius: 1.4, shape: "ring", ring: READY_RING_WEIGHT, dim: false };
 			if (isDoneStage(stage)) return { ...base, shape: "disc", ring: 0, dim: true };
-			if (stage === "in_build") return { ...base, shape: "disc", ring: 0, dim: false };
-			return { ...base, shape: "ring", ring: WORK_RING_WEIGHT[stage] ?? DEFAULT_RING_WEIGHT, dim: stage === "archived" };
+			if (isActiveStage(stage)) return { ...base, shape: "disc", ring: 0, dim: false };
+			return { ...base, shape: "ring", ring: WORK_RING_WEIGHT[stage] ?? DEFAULT_RING_WEIGHT, dim: node.archived === true };
 		}
 		case "den-topic":
 			return { radius: 0.6, shape: "disc", ring: 0, dim: true, labelGate: 0.7, blocked: false };

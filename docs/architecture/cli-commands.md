@@ -197,7 +197,7 @@ Change workspace settings (workspaces.update)
 
 ### `workspace doctor <name>`
 
-Read-only hygiene check, run by the hub (GET /v1/workspaces/:id/doctor)
+Check workspace.yaml against the hub: invalid, stale or differing (decision 0029)
 
 ## hub
 

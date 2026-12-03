@@ -23,11 +23,11 @@ const tree = () => ({
 			tasks: [
 				{ id: "work-d-a", title: "Fix the login", stage: "in_build", pending: 2, archived: 1 },
 				{ id: "work-d-u", title: "work-d-u", pending: 1, archived: 0 },
-				{ id: "work-d-old", title: "Old shipped thing", stage: "archived", pending: 3, archived: 0 },
+				{ id: "work-d-old", title: "Old shipped thing", itemArchived: true, pending: 3, archived: 0 },
 			],
 		},
 		{ id: "work-d-done", title: "Done feature", stage: "approved", own: { pending: 0, archived: 5 }, tasks: [{ id: "work-d-t", title: "Done task", pending: 0, archived: 5 }] },
-		{ id: "work-d-gone", title: "Gone feature", stage: "archived", own: { pending: 4, archived: 0 }, tasks: [] },
+		{ id: "work-d-gone", title: "Gone feature", itemArchived: true, own: { pending: 4, archived: 0 }, tasks: [] },
 	],
 	other: [{ id: "work-d-x", pending: 0, archived: 2 }],
 	den: { pending: 2 },

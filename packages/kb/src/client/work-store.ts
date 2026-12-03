@@ -18,6 +18,7 @@ import {
   type WorkId,
   WorkEvent,
   parseWorkEvent,
+  doneStageName,
   foldWork,
 } from "../schema/work.js";
 
@@ -51,7 +52,8 @@ function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem |
     area: (fields.area as WorkItem["area"]) ?? null,
     title: String(fields.title ?? ""),
     summary: (fields.summary as string) ?? null,
-    stage: fields.stage as WorkItem["stage"],
+    // A file written before F6-11 may carry the legacy `archived` stage: read it as the flag at `shipped` (the fallback).
+    stage: (fields.stage === "archived" ? doneStageName() : fields.stage) as WorkItem["stage"],
     assignee: fields.assignee as WorkItem["assignee"],
     successCriteria: (fields.successCriteria as string) ?? null,
     partOf: (fields.partOf as WorkItem["partOf"]) ?? null,
@@ -60,6 +62,7 @@ function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem |
     graduated: (fields.graduated as WorkItem["graduated"]) ?? null,
     container: fields.container === true || fields.container === "true",
     standing: fields.standing === true || fields.standing === "true",
+    ...(fields.archived === true || fields.archived === "true" || fields.stage === "archived" ? { archived: true } : {}),
     scheduledFor: (fields.scheduledFor as string) ?? null,
     durationMinutes:
       typeof fields.durationMinutes === "number"
@@ -127,6 +130,7 @@ function renderWorkItem(item: WorkItem, body: string, revision: number): string 
   if (item.partOf) lines.push(`partOf: ${item.partOf}`);
   if (item.container) lines.push(`container: true`);
   if (item.standing) lines.push(`standing: true`);
+  if (item.archived) lines.push(`archived: true`);
 
   const deps = item.dependsOn ?? [];
   const blks = item.blocks ?? [];

@@ -1,9 +1,1 @@
-{
-  "extends": "../../tsconfig.json",
-  "compilerOptions": {
-    "rootDir": "src",
-    "outDir": "dist"
-  },
-  "include": ["src"],
-  "references": [{ "path": "../engine" }, { "path": "../agents" }, { "path": "../client" }, { "path": "../hubd" }, { "path": "../kb" }, { "path": "../protocol" }, { "path": "../usage" }]
-}
+{"extends":"../../tsconfig.json","compilerOptions":{"rootDir":"src","outDir":"dist"},"include":["src"],"references":[{"path":"../engine"},{"path":"../agents"},{"path":"../client"},{"path":"../hubd"},{"path":"../kb"},{"path":"../protocol"},{"path":"../usage"},{"path":"../workspaces"}]}

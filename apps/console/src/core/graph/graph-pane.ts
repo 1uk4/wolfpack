@@ -5,6 +5,7 @@
 // Must stay the first import: copies the pre-rename localStorage keys before any read.
 import { composeItemDocument } from "../kb/item-document.ts";
 import type { WorkRecordResponse } from "../kb/kb.ts";
+import { isDeliverableKind } from "../work/roles.ts";
 
 /** localStorage key of the pane's width (per-device). */
 export const GRAPH_PANE_WIDTH_KEY = "wolfpack.graph.pane-width.v1";
@@ -53,9 +54,9 @@ export function paneWork(item: WorkRecordResponse): PaneWork {
 	return {
 		successCriteria: item.successCriteria?.trim() ?? "",
 		document: composeItemDocument({ plan: item.plan, successCriteria: undefined }, null),
-		record: item.kind === "feature" ? stripComments(item.record) : "",
+		record: isDeliverableKind(item.kind) ? stripComments(item.record) : "",
 		log: (item.log ?? []).slice(-LOG_SHOWN).reverse(),
-		tasks: item.kind === "feature" ? (item.children ?? []).map((c) => ({ id: c.id, title: c.title, stage: c.stage })) : [],
+		tasks: isDeliverableKind(item.kind) ? (item.children ?? []).map((c) => ({ id: c.id, title: c.title, stage: c.stage })) : [],
 		truncated: item.childrenTruncated === true,
 	};
 }

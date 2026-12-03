@@ -70,7 +70,7 @@ describe("graduateState", () => {
 		assert.deepEqual(graduateState({ kind: "feature", stage: "plan" }, null), { show: true, ready: false, reason: "not shipped yet" });
 	});
 	it("archived, graduated and container items carry no button", () => {
-		for (const it of [{ kind: "feature", stage: "archived" }, { kind: "feature", stage: "shipped", graduated: true }, { kind: "feature", stage: "shipped", container: true }, { kind: "task", stage: "shipped", graduated: true }, { kind: "idea", stage: "shipped" }]) {
+		for (const it of [{ kind: "feature", stage: "shipped", archived: true }, { kind: "feature", stage: "shipped", graduated: true }, { kind: "feature", stage: "shipped", container: true }, { kind: "task", stage: "shipped", graduated: true }, { kind: "idea", stage: "shipped" }]) {
 			assert.equal(graduateState(it, [{ stage: "shipped" }]).show, false, JSON.stringify(it));
 		}
 	});
@@ -89,12 +89,12 @@ describe("graduateState", () => {
 	});
 	it("an initiative is ready when all its features graduated, and counts the ones that did not", () => {
 		const i = { kind: "initiative", stage: "in_build" };
-		assert.deepEqual(graduateState(i, [{ kind: "feature", stage: "archived", graduated: true }, { kind: "feature", stage: "archived", graduated: true }]), { show: true, ready: true, reason: "" });
-		assert.deepEqual(graduateState(i, [{ kind: "feature", stage: "archived", graduated: true }, { kind: "feature", stage: "shipped" }]), { show: true, ready: false, reason: "1 feature not graduated" });
+		assert.deepEqual(graduateState(i, [{ kind: "feature", stage: "shipped", archived: true, graduated: true }, { kind: "feature", stage: "shipped", archived: true, graduated: true }]), { show: true, ready: true, reason: "" });
+		assert.deepEqual(graduateState(i, [{ kind: "feature", stage: "shipped", archived: true, graduated: true }, { kind: "feature", stage: "shipped" }]), { show: true, ready: false, reason: "1 feature not graduated" });
 		assert.deepEqual(graduateState(i, []), { show: true, ready: false, reason: "no features yet" });
 	});
 	it("a standing initiative shows no button", () => {
-		assert.equal(graduateState({ kind: "initiative", stage: "in_build", standing: true }, [{ kind: "feature", stage: "archived", graduated: true }]).show, false);
+		assert.equal(graduateState({ kind: "initiative", stage: "in_build", standing: true }, [{ kind: "feature", stage: "shipped", archived: true, graduated: true }]).show, false);
 	});
 });
 
@@ -128,7 +128,7 @@ describe("work table rows", () => {
 			wi("f", "feature", { stage: "in_build" }),
 			wi("t4", "task", { partOf: "f", stage: "shipped" }),
 			wi("i1", "initiative", { stage: "in_build" }),
-			wi("i1f", "feature", { partOf: "i1", stage: "archived", graduated: "2026-11-01" }),
+			wi("i1f", "feature", { partOf: "i1", stage: "shipped", archived: true, graduated: "2026-11-01" }),
 			wi("i2", "initiative", { stage: "in_build" }),
 			wi("i2f", "feature", { partOf: "i2", stage: "shipped" }),
 		];

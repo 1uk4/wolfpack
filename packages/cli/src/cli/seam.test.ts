@@ -68,26 +68,26 @@ describe("exit code table, end to end", () => {
     expect(err).toContain("error: unauthenticated:");
     expect(err).toContain("chmod 600");
   });
-  it("not_ready (6): a hub without the doctor route", async () => {
+  it("not_ready (6): a hub without the maintenance route", async () => {
     hubReplies(404, {});
-    expect(await run("workspace", "doctor", "w", ...hub)).toBe(6);
+    expect(await run("hub", "rebuild", "ls", ...hub)).toBe(6);
     expect(err).toContain("error: not_ready:");
   });
   it("not_found (3): a 404 that carries a hub error body keeps the hub's code, it is not not_ready", async () => {
     hubReplies(404, envelope("not_found", "no such workspace"));
-    expect(await run("workspace", "doctor", "w", ...hub)).toBe(3);
+    expect(await run("hub", "rebuild", "ls", ...hub)).toBe(3);
     expect(err).toBe("error: not_found: no such workspace\n");
   });
   it("conflict (5), machine_offline (8) and internal (1) from the hub's error body", async () => {
     for (const [code, exit] of [["conflict", 5], ["machine_offline", 8], ["weird_thing", 1]] as const) {
       hubReplies(409, { code, message: `m-${code}` });
-      expect(await run("workspace", "doctor", "w", ...hub)).toBe(exit);
+      expect(await run("hub", "rebuild", "ls", ...hub)).toBe(exit);
       expect(err).toBe(`error: ${code}: m-${code}\n`);
     }
   });
   it("unavailable (1): an unreachable hub", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("socket exploded"); }));
-    expect(await run("workspace", "doctor", "w", ...hub)).toBe(1);
+    expect(await run("hub", "rebuild", "ls", ...hub)).toBe(1);
     expect(err).toBe("error: unavailable: cannot reach the hub at http://127.0.0.1:9: socket exploded\n");
   });
   it("gate_required (7): a wolf's unapproved run exits 7 and tells the owner what to do", async () => {
@@ -109,7 +109,7 @@ describe("exit code table, end to end", () => {
 describe("--json errors", () => {
   it("print the contract's error body on stderr and leave stdout empty", async () => {
     hubReplies(409, { code: "conflict", message: "stale" });
-    expect(await run("workspace", "doctor", "w", "--json", ...hub)).toBe(5);
+    expect(await run("hub", "rebuild", "ls", "--json", ...hub)).toBe(5);
     expect(JSON.parse(err)).toEqual({ error: { code: "conflict", message: "stale" } });
     expect(out).toBe("");
     expect(await run("wolf", "ls", "--bogus", "--json")).toBe(2);

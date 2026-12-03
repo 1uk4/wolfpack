@@ -41,6 +41,8 @@ export interface MergeOptions {
   autosquash?: boolean;
   /** Changed lines per commit above which a size note is added. Default SIZE_TRIGGER_LINES. */
   sizeTrigger?: number;
+  /** workspace.yaml adapter.config.merge: `rebase-ff` (default, rebase then fast-forward) or `merge-commit` (rebase, then a merge commit). */
+  merge?: "rebase-ff" | "merge-commit";
 }
 
 /** workspaces.root from a parsed wolf.yaml, else <wolfHome>/workspaces. */
@@ -390,7 +392,9 @@ export function mergeChild(child: Workspace, featureWs: Workspace, hooks: MergeH
       const conflict = await rebaseOnto(child, featureWs);
       if (conflict) return { ...conflict, ...extra };
       await hooks.beforeFastForward?.(attempt);
-      const ff = await git(featureWs.path, ["merge", "--ff-only", child.branch]);
+      const ff = opts.merge === "merge-commit"
+        ? await git(featureWs.path, ["merge", "--no-ff", "-m", `Merge ${child.branch} into ${featureWs.branch}`, child.branch])
+        : await git(featureWs.path, ["merge", "--ff-only", child.branch]);
       if (ff.code === 0) {
         await removeWorkspace(child, true);
         await pruneBackups(featureWs.repo.mainDir, child.branch);

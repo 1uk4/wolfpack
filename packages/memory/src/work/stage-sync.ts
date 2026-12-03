@@ -5,10 +5,7 @@
  * noted), its ancestors that are still before build move to in_build too.
  * Never moves anything backwards and leaves holding containers (the Inbox) alone.
  */
-import type { WorkItem } from "@wolfpack/kb/client";
-
-/** Stages before build; an ancestor in one of these follows its task. */
-export const BEFORE_BUILD = ["idea", "plan", "feasibility", "approved"];
+import { followsIntoActiveStage, type WorkItem } from "@wolfpack/kb/client";
 
 /** The slice of the Work API that stage sync needs. */
 export interface StageSyncClient {
@@ -17,7 +14,7 @@ export interface StageSyncClient {
 }
 
 /**
- * Move the task's ancestors to in_build when they are still before build.
+ * Move the task's ancestors to the active-phase stage when they are still before it.
  * Returns the ancestors it moved. Best effort: a failure stops the walk.
  */
 export async function syncFeatureStage(client: StageSyncClient, task: WorkItem): Promise<WorkItem[]> {
@@ -30,9 +27,11 @@ export async function syncFeatureStage(client: StageSyncClient, task: WorkItem):
     } catch {
       break;
     }
-    if (!parent.container && BEFORE_BUILD.includes(parent.stage)) {
+    // The one predicate (kb followsIntoActiveStage, roles and phases): before the active phase, not a holding container.
+    const to = followsIntoActiveStage(parent);
+    if (to) {
       try {
-        moved.push(await client.stage(parent.id as string, "in_build"));
+        moved.push(await client.stage(parent.id as string, to));
       } catch {
         break;
       }

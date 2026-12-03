@@ -73,7 +73,7 @@ describe("work route", () => {
 
   it("shipped prerequisites are done; cursor starts at first unfinished step", () => {
     const r = computeWorkRoute(
-      [f("F"), t("a", "F", [], "shipped"), t("b", "F", ["a"], "archived"), t("c", "F", ["b"], "in_build"), t("d", "F", ["c"])], "d");
+      [f("F"), t("a", "F", [], "shipped"), t("b", "F", ["a"], "cancelled"), t("c", "F", ["b"], "in_build"), t("d", "F", ["c"])], "d");
     assert.deepEqual([r.done.a, r.done.b, r.done.c], [true, true, false]);
     assert.equal(r.blocked.c, false);
     assert.equal(r.blocked.d, true);

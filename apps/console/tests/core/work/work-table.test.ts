@@ -15,8 +15,8 @@ const items: WorkListItem[] = [
 	item("f3", "feature", { stage: "plan", created: "2026-10-09", assignee: "alpha", title: "Loose feature" }),
 	item("f4", "feature", { stage: "idea", created: "2026-10-08", title: "Zeta" }),
 	item("inbox", "feature", { container: true, title: "Inbox" }),
-	item("old", "feature", { stage: "archived", graduated: "2026-10-03", created: "2026-09-01", title: "Old one" }),
-	item("oldt", "task", { partOf: "old", stage: "archived", created: "2026-09-01" }),
+	item("old", "feature", { stage: "shipped", archived: true, graduated: "2026-10-03", created: "2026-09-01", title: "Old one" }),
+	item("oldt", "task", { partOf: "old", stage: "shipped", archived: true, created: "2026-09-01" }),
 ];
 
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
@@ -76,13 +76,13 @@ describe("buildWorkTable: assignee control", () => {
 		assert.equal(inbox!.children.find((r) => r.id === "lt")!.assignable, true);
 		assert.equal(inbox!.children.find((r) => r.id === "f3")!.assignable, true);
 	});
-	it("keeps it off Inbox issues, spikes and ideas, a task directly under an initiative, and graduated features", () => {
+	it("keeps it off ideas, a task directly under an initiative, and graduated features", () => {
 		const t = buildWorkTable(
 			[item("i1", "initiative"), item("ti", "task", { partOf: "i1" }), item("fg", "feature", { partOf: "i1", graduated: "2026-10-03" }), item("is", "issue"), item("sp", "spike"), item("id", "idea")],
 			{ showGraduated: true },
 		);
 		const flat = t.groups.flatMap((g) => g.children);
-		assert.deepEqual(flat.map((r) => [r.id, r.assignable]).sort(), [["fg", false], ["id", false], ["is", false], ["sp", false], ["ti", false]]);
+		assert.deepEqual(flat.map((r) => [r.id, r.assignable]).sort(), [["fg", false], ["id", false], ["is", true], ["sp", true], ["ti", false]]);
 	});
 });
 
@@ -137,7 +137,7 @@ describe("buildWorkTable: Inbox group", () => {
 	});
 	it("flattens the Inbox container: its children sit directly in the group, never Inbox → Inbox → tasks", () => {
 		const t = buildWorkTable([
-			item("kb", "container", { title: "Inbox", standing: true }),
+			item("kb", "feature", { container: true, title: "Inbox", standing: true }),
 			item("a", "task", { partOf: "kb" }),
 			item("b", "idea", { partOf: "kb" }),
 			item("f", "feature", { partOf: "kb" }),
@@ -151,12 +151,13 @@ describe("buildWorkTable: Inbox group", () => {
 		assert.ok(!inbox.children.some((r) => r.title === "Inbox"));
 		assert.deepEqual(ids(inbox.children.find((r) => r.id === "f")!.children), ["ft"]);
 	});
-	it("detects the container by flag or kind, falling back to the title; a task titled Inbox is not one", () => {
-		for (const box of [item("kb", "feature", { container: true, title: "Holding" }), item("kb", "container", { title: "Holding" }), item("kb", "initiative", { title: "Inbox" })]) {
-			const t = buildWorkTable([box, item("a", "task", { partOf: "kb" })]);
-			assert.deepEqual(t.groups.map((g) => g.key), [NO_INITIATIVE_KEY]);
-			assert.deepEqual(ids(t.groups[0]!.children), ["a"]);
-		}
+	it("detects the container by the flag alone: a feature or initiative titled Inbox without it is an ordinary row, and so is a task titled Inbox (F6-12)", () => {
+		const box = item("kb", "feature", { container: true, title: "Holding" });
+		const t0 = buildWorkTable([box, item("a", "task", { partOf: "kb" })]);
+		assert.deepEqual(t0.groups.map((g) => g.key), [NO_INITIATIVE_KEY]);
+		assert.deepEqual(ids(t0.groups[0]!.children), ["a"]);
+		const titled = buildWorkTable([item("init", "initiative", { title: "Inbox" }), item("b", "task", { partOf: "init" })]);
+		assert.deepEqual(titled.groups.map((g) => g.key), ["init"]);
 		const t = buildWorkTable([item("tk", "task", { title: "Inbox" })]);
 		assert.deepEqual(ids(t.groups[0]!.children), ["tk"]);
 	});
@@ -197,6 +198,17 @@ describe("buildWorkTable: graduated toggle", () => {
 		const t = buildWorkTable(items);
 		assert.ok(!JSON.stringify(ids(t.groups.flatMap((g) => g.children))).includes("old"));
 	});
+	it("tells an archived-only item from a graduated one: both hidden, both greyed when shown, only one graduated (F6-11)", () => {
+		const fx = [
+			item("arc", "feature", { stage: "shipped", archived: true }),
+			item("grad", "feature", { stage: "shipped", archived: true, graduated: "2026-11-07" }),
+			item("live", "feature", { stage: "shipped" }),
+		];
+		const rows = (o?: { showGraduated: boolean }) => buildWorkTable(fx, o).groups.flatMap((g) => g.children);
+		assert.deepEqual(ids(rows()), ["live"]);
+		const shown = Object.fromEntries(rows({ showGraduated: true }).map((r) => [r.id, [r.graduated, r.archived]]));
+		assert.deepEqual(shown, { arc: [false, true], grad: [true, true], live: [false, false] });
+	});
 	it("shows them greyed when asked", () => {
 		const t = buildWorkTable(items, { showGraduated: true });
 		const none = t.groups.find((g) => g.key === NO_INITIATIVE_KEY)!;
@@ -208,9 +220,9 @@ describe("buildWorkTable: graduated toggle", () => {
 	describe("children of a graduated parent", () => {
 		const fx = [
 			item("gi", "initiative", { graduated: "2026-11-07" }),
-			item("gf", "feature", { partOf: "gi", stage: "archived", graduated: "2026-11-07" }),
+			item("gf", "feature", { partOf: "gi", stage: "shipped", archived: true, graduated: "2026-11-07" }),
 			item("gt", "task", { partOf: "gf", stage: "shipped" }),
-			item("lf", "feature", { stage: "archived", graduated: "2026-11-07" }),
+			item("lf", "feature", { stage: "shipped", archived: true, graduated: "2026-11-07" }),
 			item("lt", "task", { partOf: "lf", stage: "shipped" }),
 			item("inbox", "feature", { container: true, title: "Inbox" }),
 			item("it", "task", { partOf: "inbox", stage: "shipped" }),
@@ -337,8 +349,11 @@ describe("moveOptions", () => {
 		assert.deepEqual(to("f3"), ["i1"]);
 		assert.deepEqual(to("f1"), [null]);
 	});
-	it("nothing else moves: initiatives, issues, graduated items, unknown ids", () => {
-		for (const id of ["i1", "is1", "old", "oldt", "nope"]) assert.deepEqual(to(id), [], id);
+	it("any unit moves like a task (the role decides, not the kind name)", () => {
+		assert.deepEqual(to("is1"), ["f2", "f3", "f4", "inbox"]);
+	});
+	it("nothing else moves: containers, graduated items, unknown ids", () => {
+		for (const id of ["i1", "old", "oldt", "nope"]) assert.deepEqual(to(id), [], id);
 	});
 	it("a domain without an Inbox container gives tasks no Inbox option (the hub would refuse it), but a feature keeps No initiative", () => {
 		const bare = items.filter((x) => x.id !== "inbox");

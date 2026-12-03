@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { stringify } from "yaml";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadWorkState, stageWork } from "@wolfpack/kb/client";
+import { appendWorkLedger, loadWorkState, stageWork } from "@wolfpack/kb/client";
 import { createWork } from "@wolfpack/kb/client";
 import { readDomainRegistry } from "@wolfpack/kb/shared";
 import { createRegistry } from "./registry.js";
@@ -207,7 +207,8 @@ describe("hub registry", () => {
     const { call, place } = await start(dir);
     await place("w1");
     await place("w2");
-    for (const [id, w] of [[a, "w1"], [b, "w1"], [c, "w2"]] as const) expect((await call("POST", `/v1/work/${id}/claim`, undefined, as(w, "wolf"))).status).toBe(200);
+    // holds come only from legacy work.bound events now (claim no longer binds)
+    for (const [id, w] of [[a, "w1"], [b, "w1"], [c, "w2"]] as const) appendWorkLedger(roots, [{ type: "work.bound", id: id as never, at: "2026-09-01 10:00", wolf: w as never }]);
     const res = await call("POST", "/v1/registry/wolves/w1/retire");
     expect(res.status).toBe(200);
     const body = (await res.json()) as { wolf: { status: string }; released: string[] };
@@ -327,7 +328,7 @@ describe("hub registry", () => {
     const { call, place } = await start(dir);
     expect((await call("POST", "/v1/registry/wolves", { name: "w1", status: "retired" })).status).toBe(400);
     expect((await place("w1")).status).toBe(201);
-    await call("POST", `/v1/work/${id}/claim`, undefined, as("w1", "wolf"));
+    appendWorkLedger(roots, [{ type: "work.bound", id: id as never, at: "2026-09-01 10:00", wolf: "w1" as never }]);
     const del = await call("DELETE", "/v1/registry/wolves/w1");
     expect(del.status).toBe(409);
     expect(((await del.json()) as { message: string }).message).toMatch(/retire it first/);
@@ -354,7 +355,7 @@ describe("hub registry", () => {
     expect(loadWorkState(roots).get(a as never)!.boundBy).toBeFalsy();
     expect((await call("POST", `/v1/work/${b}/claim`, undefined, as("unregistered", "wolf"))).status).toBe(403);
     expect(loadWorkState(roots).get(b as never)!.boundBy).toBeFalsy();
-    expect((await call("POST", `/v1/work/${b}/claim`, undefined, OP)).status).toBe(200); // the operator token claims as itself
+    expect((await call("POST", `/v1/work/${b}/claim`, undefined, OP)).status).toBe(403); // the operator token claims as itself: not the assignee, so the reassign gate refuses
   });
 
   it("a hand-off failure on retire leaves the wolf active (the pack is the commit point), and a retry works", async () => {
@@ -432,18 +433,20 @@ describe("registry over pack.yaml", () => {
     expect(existsSync(packFile(dir))).toBe(false);
   });
 
-  it("keeps roles for workspaces the wolf does not read (a librarian) and for a wolf with no reads; drops roles of a deleted workspace", async () => {
+  it("a role is the grant: a librarian role survives a registry write, a workspace with role holders cannot be deleted, and dropping the grant drops the role", async () => {
     const dir = withOldRegistry();
     const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {} });
     await reg.idle();
     await reg.create("domains", { name: "ranger" });
     await reg.create("wolves", { name: "howler", host: "h1" });
-    const p = (await readPack(dir))!;
-    await writePack(dir, { ...p, wolves: { ...p.wolves, alpha: { ...p.wolves.alpha!, roles: { acme: "contributor", ranger: "librarian" } }, howler: { ...p.wolves.howler!, roles: { ranger: "librarian" } } } });
+    await reg.mutatePack((p) => ({ next: { ...p, wolves: { ...p.wolves, alpha: { ...p.wolves.alpha!, roles: { acme: "contributor", ranger: "librarian" } }, howler: { ...p.wolves.howler!, roles: { ranger: "librarian" } } } }, out: undefined }));
     await reg.update("wolves", "alpha", { tools: ["coding"] });
     let now = (await readPack(dir))!;
     expect(now.wolves.alpha!.roles).toEqual({ acme: "contributor", ranger: "librarian" });
     expect(now.wolves.howler!.roles).toEqual({ ranger: "librarian" });
+    await expect(reg.remove("domains", "ranger")).rejects.toThrow(/subscribers/);
+    await reg.update("wolves", "alpha", { domains: ["acme"] });
+    await reg.update("wolves", "howler", { domains: [] });
     await reg.remove("domains", "ranger");
     now = (await readPack(dir))!;
     expect(now.wolves.alpha!.roles).toEqual({ acme: "contributor" });

@@ -20,14 +20,14 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
   { key: "devices", effect: "live", pick: (p) => p.devices },
   { key: "budget", effect: "live", pick: (_p, w) => w.budget },
   { key: "channels", effect: "live", pick: (p) => p.channels },
-  { key: "roles", effect: "live", pick: (_p, w) => w.roles },
   // Restart the affected wolf only.
   { key: "models", effect: "restart", pick: (p, w) => [p.models, w.models, w.tiers] },
   { key: "plugins", effect: "restart", pick: (p, w) => w.plugins.map((id) => [id, p.plugins[id]]) },
   { key: "runtime", effect: "restart", pick: (_p, w) => w.runtime },
   { key: "persona", effect: "restart", pick: (_p, w) => w.persona },
   // Other keys that end up in the generated wolf.yaml: read at start, so a change restarts that wolf.
-  { key: "reads", effect: "restart", pick: (_p, w) => w.reads },
+  // Roles decide the generated `workspaces:` list (F6-2 replaced `reads`), so a role change restarts the wolf.
+  { key: "roles", effect: "restart", pick: (_p, w) => w.roles },
   { key: "tools", effect: "restart", pick: (_p, w) => w.tools },
 ];
 

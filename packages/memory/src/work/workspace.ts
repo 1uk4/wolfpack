@@ -2,7 +2,7 @@
  * workspace — the read-only context an agent gets about the feature (and
  * initiative) around its bound task. The agent only ever writes to the task.
  */
-import { isComplete, type WorkItem } from "@wolfpack/kb/client";
+import { isComplete, phaseOfWorkStage, type WorkItem, roleOfWorkKind } from "@wolfpack/kb/client";
 import { progress, rightRows } from "./selector.js";
 
 const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
@@ -17,7 +17,7 @@ const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…"
  */
 export function workspaceHeader(featureId: string | null | undefined, all: WorkItem[], boundId?: string | null): string | null {
   const feature = featureId ? all.find((i) => i.id === featureId) : undefined;
-  if (!feature || feature.kind !== "feature") return null;
+  if (!feature || roleOfWorkKind(String(feature.kind)) !== "deliverable") return null;
   const { done, total } = progress(feature, all);
   const initiative = feature.partOf ? all.find((i) => i.id === feature.partOf) : undefined;
   const lines = ["## Workspace (read-only)"];
@@ -34,7 +34,7 @@ export function workspaceHeader(featureId: string | null | undefined, all: WorkI
         const dep = all.find((i) => i.id === d);
         return !dep || !isComplete(dep);
       });
-      const mark = t.id === boundId ? "● (bound)" : blocked ? "⛔" : ["plan", "idea"].includes(t.stage) ? "○" : "●";
+      const mark = t.id === boundId ? "● (bound)" : blocked ? "⛔" : phaseOfWorkStage(String(t.stage)) === "open" ? "○" : "●";
       lines.push(`  ${mark} ${t.title} [${t.stage}]`);
     }
     if (open.length > 12) lines.push(`  … +${open.length - 12} more`);

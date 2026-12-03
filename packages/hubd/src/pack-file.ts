@@ -35,7 +35,30 @@ export async function readPack(dataDir: string): Promise<PackFile | undefined> {
   } catch (e) {
     throw bad(`pack.yaml is not valid YAML: ${(e as Error).message.split("\n")[0]}`);
   }
-  return parsePack(doc);
+  return parsePack(migrateLegacyReads(doc));
+}
+
+/**
+ * A pack.yaml written before F6-2 has `reads: [workspace, ...]` per wolf. It is read as `contributor` roles, which is what `reads` effectively
+ * granted before (decision 0027), and one warning per migrated wolf names the role it got. An explicit role for the same workspace wins, and the
+ * key is gone at the next write. Only a file read does this; the API refuses `reads`.
+ */
+export function migrateLegacyReads(doc: unknown): unknown {
+  if (typeof doc !== "object" || doc === null || Array.isArray(doc)) return doc;
+  const wolves = (doc as { wolves?: unknown }).wolves;
+  if (typeof wolves !== "object" || wolves === null) return doc;
+  const out: Record<string, unknown> = {};
+  for (const [name, w] of Object.entries(wolves)) {
+    if (typeof w !== "object" || w === null || !("reads" in w)) {
+      out[name] = w;
+      continue;
+    }
+    const { reads, ...rest } = w as { reads: unknown; roles?: Record<string, unknown> };
+    const listed = Array.isArray(reads) ? reads.filter((r): r is string => typeof r === "string") : [];
+    if (listed.length) console.warn(`hubd: pack.yaml wolf ${JSON.stringify(name)} still has legacy \`reads\`; migrated ${listed.length} workspace(s) to the contributor role (what reads granted before). Edit pack.yaml roles to change it.`);
+    out[name] = { ...rest, ...(listed.length || rest.roles ? { roles: { ...Object.fromEntries(listed.map((r) => [r, "contributor"])), ...rest.roles } } : {}) };
+  }
+  return { ...(doc as object), wolves: out };
 }
 
 /**

@@ -280,6 +280,7 @@ export async function fetchWorkSources(endpoint: string | undefined, token: stri
         ...(w.title ? { title: w.title } : {}),
         ...(w.kind ? { kind: w.kind } : {}),
         ...(w.stage ? { stage: w.stage } : {}),
+        ...(w.archived ? { archived: true } : {}),
         ...(w.graduated ? { graduated: w.graduated } : {}),
         ...(w.container ? { container: true } : {}),
         ...(w.partOf ? { partOf: w.partOf } : {}),
@@ -371,7 +372,7 @@ const LOOKUP_TTL_MS = 30_000;
 const ARCHIVE_FILES_MAX = 3;
 export const NODE_ARCHIVED_DEFAULT_LIMIT = 100;
 
-interface LookedUp { title: string; stage?: string; partOf?: string }
+interface LookedUp { title: string; stage?: string; archived?: boolean; partOf?: string }
 const FAILURE_TTL_MS = 15_000;
 /** The list calls are cached and shared, so they may be slower than a single-item read. */
 const LIST_TIMEOUT_MS = 10_000;
@@ -408,7 +409,7 @@ async function fetchChunk(base: string, token: string, domain: string, ids: stri
       if (Array.isArray(data.items)) {
         found = new Map();
         for (const w of data.items) {
-          if (typeof w.id === "string") found.set(w.id, { title: w.title ?? w.id, ...(w.stage ? { stage: w.stage } : {}), ...(w.partOf ? { partOf: w.partOf } : {}) });
+          if (typeof w.id === "string") found.set(w.id, { title: w.title ?? w.id, ...(w.stage ? { stage: w.stage } : {}), ...(w.archived ? { archived: true } : {}), ...(w.partOf ? { partOf: w.partOf } : {}) });
         }
       }
     }
@@ -546,7 +547,7 @@ export async function readMemoryTree(den: string, work?: { endpoint?: string; to
     let f = features.get(id);
     if (!f) {
       const it = info.get(id);
-      f = { id, title: it?.title ?? id, ...(it?.stage ? { stage: it.stage } : {}), own: { pending: 0, archived: 0 }, tasks: [] };
+      f = { id, title: it?.title ?? id, ...(it?.stage ? { stage: it.stage } : {}), ...(it?.archived ? { itemArchived: true } : {}), own: { pending: 0, archived: 0 }, tasks: [] };
       features.set(id, f);
     }
     return f;
@@ -564,7 +565,7 @@ export async function readMemoryTree(den: string, work?: { endpoint?: string; to
       let t = f.tasks.find((x) => x.id === b.w);
       if (!t) {
         const it = info.get(b.w);
-        t = { id: b.w, title: it?.title ?? b.w, ...(it?.stage ? { stage: it.stage } : {}), pending: 0, archived: 0 };
+        t = { id: b.w, title: it?.title ?? b.w, ...(it?.stage ? { stage: it.stage } : {}), ...(it?.archived ? { itemArchived: true } : {}), pending: 0, archived: 0 };
         f.tasks.push(t);
       }
       t[key]++;

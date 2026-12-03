@@ -50,12 +50,6 @@ export const DEFAULT_STAGE_PHASES: Readonly<Record<Stage, Phase>> = {
   cancelled: "closed",
 };
 
-/**
- * Default phases plus the legacy `archived` stage. Stored data still has the
- * archived stage; F6 migrates it to the flag and deletes this map.
- */
-export const LEGACY_STAGE_PHASES: Readonly<Record<string, Phase>> = { ...DEFAULT_STAGE_PHASES, archived: "closed" };
-
 /** A workspace's stage → phase map. Stage names are workspace-defined strings. */
 export type StagePhases = Readonly<Record<string, Phase>>;
 

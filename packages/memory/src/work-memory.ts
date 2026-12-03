@@ -10,7 +10,7 @@
  */
 import { z } from "zod";
 import type { Engine } from "@wolfpack/engine";
-import { isComplete, type WorkItem, type WorkId, type WorkEvent, type WolfId } from "@wolfpack/kb/client";
+import { isComplete, type WorkItem, type WorkId, type WorkEvent, type WolfId, roleOfWorkKind, phaseOfWorkStage } from "@wolfpack/kb/client";
 import {
   ACTIVE_WORK_CONTEXT_HEADER,
   SUCCESS_CRITERIA_LINE,
@@ -277,12 +277,12 @@ export async function processWorkEvent(
       addStageChange(event.id, event.at, event.to);
       
       // Check for completion (shipped stage)
-      if (event.to === "shipped") {
+      if (phaseOfWorkStage(String(event.to)) === "done") {
         const task = ctx.getItem(event.id);
         if (!task) return null;
 
         // Only summarize tasks (not features/initiatives)
-        if (task.kind === "task") {
+        if (roleOfWorkKind(String(task.kind)) === "unit") {
           const session = getWorkSession(event.id);
           const taskBody = ctx.getBody(event.id);
           

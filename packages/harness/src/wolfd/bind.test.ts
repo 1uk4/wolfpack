@@ -14,7 +14,7 @@ const ITEMS: Record<string, Record<string, unknown>> = {
   "work-wolfpack-task0001": { id: "work-wolfpack-task0001", kind: "task", title: "T1", stage: "plan", domain: "wolfpack", partOf: "work-wolfpack-feat0001" },
   "work-wolfpack-task0002": { id: "work-wolfpack-task0002", kind: "task", title: "T2", stage: "plan", domain: "wolfpack", partOf: "work-wolfpack-feat0001" },
   "work-wolfpack-stray001": { id: "work-wolfpack-stray001", kind: "task", title: "Stray", stage: "plan", domain: "wolfpack", partOf: "work-wolfpack-feat0009" },
-  "work-wolfpack-feat0003": { id: "work-wolfpack-feat0003", kind: "feature", title: "Old", stage: "archived", domain: "wolfpack" },
+  "work-wolfpack-feat0003": { id: "work-wolfpack-feat0003", kind: "feature", title: "Old", stage: "shipped", archived: true, domain: "wolfpack" },
   "work-wolfpack-task0003": { id: "work-wolfpack-task0003", kind: "task", title: "T3", stage: "plan", domain: "wolfpack", partOf: "work-wolfpack-feat0003" },
 };
 

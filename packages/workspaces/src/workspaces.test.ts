@@ -146,6 +146,16 @@ describe("mergeChild", () => {
     expect(existsSync(child.path)).toBe(false);
     expect(t.git(["branch", "--list", "feat/f1--c1"])).toBe("");
   });
+  it("lands a merge commit when the merge style is merge-commit", async () => {
+    const { feat } = await setup();
+    const child = await createChildWorkspace({ root: t.root, featureWs: feat, featureSlug: "f1", childSlug: "c1" });
+    t.commitFile("c.txt", "c", "child work", child.path);
+    t.commitFile("f.txt", "f", "feature moved", feat.path);
+    expect(await mergeChild(child, feat, {}, { merge: "merge-commit" })).toEqual({ ok: true });
+    expect(readFileSync(join(feat.path, "c.txt"), "utf8")).toBe("c");
+    expect(t.git(["rev-list", "--merges", "--count", "HEAD"], feat.path)).toBe("1");
+    expect(existsSync(child.path)).toBe(false);
+  });
   it("reports conflicts, aborts the rebase and leaves both trees clean", async () => {
     const { feat } = await setup();
     const child = await createChildWorkspace({ root: t.root, featureWs: feat, featureSlug: "f1", childSlug: "c1" });

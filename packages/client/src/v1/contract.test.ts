@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findV1Route } from "@wolfpack/protocol";
-import type { ConsolePresenceBody, ContributionBody, ContributionRef, Focus, Health, KbCommitRef, KbMatchBody, KbMatchResult, NameRef, MachineUpdateBody, PackDoc, PackEntry, PackPatchBody, PackPutBody, Rev, UpdatesView, UsageRecordBody, UsageRow, UsageStats } from "./wire.js";
+import type { ConsolePresenceBody, ContributionBody, ContributionRef, Focus, Health, KbCommitRef, KbMatchBody, KbMatchResult, NameRef, MachineUpdateBody, PackDoc, PackEntry, PackPatchBody, PackPutBody, UpdatesView, UsageRecordBody, UsageRow, UsageStats } from "./wire.js";
 
 /** Placeholder wire types (wire.ts) must keep matching the route schemas they stand for: a sample typed as the placeholder must pass the route's strict schema. */
 function accepts<T>(key: string, side: "body" | "response", sample: T): void {
@@ -12,7 +12,6 @@ function accepts<T>(key: string, side: "body" | "response", sample: T): void {
 describe("placeholder wire types stay in step with the route schemas", () => {
   it("accepts a sample of each", () => {
     accepts<PackEntry<"machine">>("GET /v1/machines/:id", "response", { revision: 2, etag: "\"e.2\"", machine: { name: "m", link: "offline" } });
-    accepts<Rev>("PUT /v1/workspaces/:id/shape", "response", { revision: "r" });
     accepts<Focus>("GET /v1/threads/:id/focus", "response", { workspace: null, itemId: "i" });
     accepts<Health>("GET /healthz", "response", { ok: true, version: "1", service: "hubd", host: "h", machine: "m", uptimeS: 1, lag: {}, hosts: [{}] });
     accepts<{ name: string }>("POST /v1/machines", "body", { name: "m" });
@@ -20,8 +19,6 @@ describe("placeholder wire types stay in step with the route schemas", () => {
     accepts<{ command: string; args?: Record<string, unknown> }>("POST /v1/machines/:id/commands", "body", { command: "c", args: {} });
     accepts<{ keys: { name: string; set: boolean }[] }>("GET /v1/machines/:id/keys", "response", { keys: [{ name: "k", set: true }] });
     accepts<{ name: string; machine: string }>("POST /v1/wolves", "body", { name: "w", machine: "m" });
-    accepts<{ settings: Record<string, unknown> }>("PATCH /v1/workspaces/:id", "body", { settings: {} });
-    accepts<{ shape: Record<string, unknown> }>("PUT /v1/workspaces/:id/shape", "body", { shape: {} });
     accepts<{ lines: { kind: "decision" | "change" | "finding" | "problem"; text: string }[] }>("POST /v1/work/:id/record", "body", { lines: [{ kind: "change", text: "x" }] });
     accepts<{ reason?: string }>("POST /v1/work/requests/:rid/reject", "body", { reason: "no" });
     accepts<PackDoc>("GET /v1/pack", "response", { revision: 3, etag: "\"e.3\"", pack: {} });

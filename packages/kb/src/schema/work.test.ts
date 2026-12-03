@@ -117,6 +117,11 @@ describe("foldWork", () => {
     expect(projectWork(events, task)!.shipped).toBeUndefined();
   });
 
+  it("folds a legacy staged-to-archived line to the flag, leaving the stage at the last one before it", () => {
+    const t = projectWork([...events, { type: "work.staged", id: task, at: "2026-11-22 09:00", to: "in_build" }, { type: "work.staged", id: task, at: "2026-11-23 09:00", to: "archived" }] as WorkEvent[], task)!;
+    expect(t).toMatchObject({ stage: "in_build", archived: true });
+  });
+
   it("projectWork returns one item or null", () => {
     expect(projectWork(events, task)?.title).toBe("wire referral codes");
     expect(projectWork(events, id("work-acme-NoSuch0"))).toBeNull();
@@ -174,16 +179,16 @@ describe("assertAdvanceable", () => {
 describe("isComplete", () => {
   it("is true from shipped onward and false before", () => {
     const at = (stage: string) => isComplete({ stage } as Pick<WorkItem, "stage">);
-    expect(["shipped", "live", "archived", "cancelled"].map(at)).toEqual([true, true, true, true]);
+    expect(["shipped", "live", "cancelled"].map(at)).toEqual([true, true, true]);
     expect(["blocked", "nonsense"].map(at)).toEqual([false, false]);
     expect(["idea", "plan", "feasibility", "approved", "in_build"].map(at)).toEqual([false, false, false, false, false]);
   });
 });
 
 describe("isDoneStage", () => {
-  it("is true for shipped and live only: legacy archived and cancelled are closed, not done", () => {
+  it("is true for shipped and live only: cancelled is closed, not done", () => {
     expect(["shipped", "live"].map(isDoneStage)).toEqual([true, true]);
-    expect(["in_build", "archived", "cancelled"].map(isDoneStage)).toEqual([false, false, false]);
+    expect(["in_build", "cancelled"].map(isDoneStage)).toEqual([false, false]);
   });
 });
 
@@ -192,7 +197,7 @@ describe("archived flag", () => {
     id: "work-wp-aaaaaaa", nodeType: "work", kind: "task", domain: "wp", title: "T", stage: "in_build",
     assignee: "wolf-a", created: "2026-01-01", updated: "2026-01-01",
   };
-  it("is hidden but not complete, and the legacy archived stage still parses and stays hidden", () => {
+  it("is hidden but not complete, and the archived stage no longer parses", () => {
     const flagged = WorkItemSchema.parse({ ...base, archived: true });
     expect(flagged.archived).toBe(true);
     expect(isHidden(flagged)).toBe(true);
@@ -200,14 +205,12 @@ describe("archived flag", () => {
     const plain = WorkItemSchema.parse(base);
     expect(plain.archived).toBeUndefined();
     expect(isHidden(plain)).toBe(false);
-    const legacy = WorkItemSchema.parse({ ...base, stage: "archived" });
-    expect(isHidden(legacy)).toBe(true);
+    expect(WorkItemSchema.safeParse({ ...base, stage: "archived" }).success).toBe(false);
   });
 
-  // F6: remove when workspaces open blocked and cancelled.
-  it("does not accept the new blocked and cancelled stages until F6 opens them", () => {
-    expect(WorkItemSchema.safeParse({ ...base, stage: "blocked" }).success).toBe(false);
-    expect(WorkItemSchema.safeParse({ ...base, stage: "cancelled" }).success).toBe(false);
+  it("accepts the blocked (waiting) and cancelled (closed) stages", () => {
+    expect(WorkItemSchema.safeParse({ ...base, stage: "blocked" }).success).toBe(true);
+    expect(WorkItemSchema.safeParse({ ...base, stage: "cancelled" }).success).toBe(true);
   });
 });
 
@@ -221,7 +224,8 @@ describe("placementError / isBindable", () => {
     expect(placementError(c("feature"), null)).toBeNull();
     for (const k of ["task", "issue", "spike"]) {
       expect(placementError(c(k), p("feature"))).toBeNull();
-      expect(placementError(c(k), p("initiative"))).toMatch(/only sit under a feature/);
+      expect(placementError(c(k), p("initiative"))).toBeNull(); // a loose unit under an initiative (signed 2 Dec)
+      expect(placementError(c(k), p("task"))).toMatch(/only sit under a feature or an initiative/);
       expect(placementError(c(k), null)).toMatch(/needs a feature/);
     }
     expect(placementError(c("initiative"), p("initiative"))).toMatch(/cannot have a parent/);

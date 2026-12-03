@@ -14,7 +14,7 @@ const LIVE = "work-wolfpack-feat0001";
 const OLD = "work-wolfpack-feat0003";
 const ITEMS: Record<string, Record<string, unknown>> = {
   [LIVE]: { id: LIVE, kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack" },
-  [OLD]: { id: OLD, kind: "feature", title: "Old", stage: "archived", domain: "wolfpack" },
+  [OLD]: { id: OLD, kind: "feature", title: "Old", stage: "shipped", archived: true, domain: "wolfpack" },
 };
 
 /** An engine that records the text of every submit, so a test sees what a thread was told. */

@@ -53,7 +53,7 @@ describe("owner approvals", () => {
       expect(x.status).toBe(403);
       expect(await x.json()).toMatchObject({ code: "request_forbidden", error: "file an approval request (POST /work/:id/requests)" });
     }
-    expect((await r.item()).stage).not.toBe("archived");
+    expect((await r.item()).archived).toBeUndefined();
   });
 
   it("files a request (201), refuses a second while pending (409 request_pending with the id), and a worker cannot decide or list", async () => {
@@ -71,7 +71,7 @@ describe("owner approvals", () => {
       expect(((await x.json()) as { code: string }).code).toBe("request_forbidden");
     }
     expect((await r.api(r.W, "GET", "/v1/work/requests")).status).toBe(403);
-    expect((await r.item()).stage).not.toBe("archived");
+    expect((await r.item()).archived).toBeUndefined();
   });
 
   it("approving an archive writes the audit line to the Record before archiving, and marks the request approved", async () => {
@@ -80,11 +80,11 @@ describe("owner approvals", () => {
     const ok = await r.api(OP_TOKEN, "POST", `/v1/work/requests/${q.id}/approve`);
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as Req).request).toMatchObject({ status: "approved", decidedBy: { device: "tok-test-operator" } });
-    expect((await r.item()).stage).toBe("archived");
+    expect((await r.item()).archived).toBe(true);
     const rec = JSON.stringify(await r.record());
     expect(rec).toContain("Approved by");
     expect(rec).toContain("on device tok-test-operator");
-    expect(rec).toContain("stage archived");
+    expect(rec).toContain("archived");
     expect(((await (await r.api(OP_TOKEN, "GET", "/v1/work/requests")).json()) as { requests: unknown[] }).requests).toEqual([]); // no longer pending
   });
 
@@ -159,7 +159,7 @@ describe("owner approvals", () => {
     expect(await x.json()).toMatchObject({ itemId: r.id, sent: 2, archived: 1, via: "card" });
     const it = await r.item();
     expect(it.graduated).toBeTruthy();
-    expect(it.stage).toBe("archived");
+    expect(it.archived).toBe(true);
     const rec = JSON.stringify(await r.record());
     expect(rec).toContain("Approved by");
     expect(rec).toContain("via card");
@@ -210,7 +210,7 @@ describe("owner approvals", () => {
     const q = ((await (await r.file({ kind: "graduate", preview })).json()) as Req).request;
     expect((await r.work(OP_TOKEN, "POST", `/${r.id}/graduate`)).status).toBe(200);
     expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${q.id}/approve`)).status).toBe(200);
-    expect((await r.item()).stage).toBe("archived");
+    expect((await r.item()).archived).toBe(true);
     expect(sentCount(r)).toBe(0);
     const rec = JSON.stringify(await r.record());
     expect(rec).toContain("Archive resumed");
@@ -224,9 +224,9 @@ describe("owner approvals", () => {
     expect((await r.work(OP_TOKEN, "POST", `/${r.id}/graduate`)).status).toBe(200);
     const before = await r.item();
     expect(before.graduated).toBeTruthy();
-    expect(before.stage).not.toBe("archived");
+    expect(before.archived).toBeUndefined();
     const evs = await eventsDuring(r, async () => expect((await direct(r, OP_TOKEN, { contributions: preview.contributions, via: "work" })).status).toBe(200));
-    expect((await r.item()).stage).toBe("archived");
+    expect((await r.item()).archived).toBe(true);
     expect(sentCount(r)).toBe(0);
     expect(evs.filter((e) => e.type === "work-graduated").length).toBe(1);
     // fully archived now: refused
@@ -243,14 +243,14 @@ describe("owner approvals", () => {
     const shipped = await mk("shipped");
     const building = await mk("in_build");
     const gone = await mk("archived");
-    const stageOf = async (i: string) => ((await (await r.work(OP_TOKEN, "GET", `/${i}`)).json()) as { item: { stage: string } }).item.stage;
+    const isArchived = async (i: string) => ((await (await r.work(OP_TOKEN, "GET", `/${i}`)).json()) as { item: { archived?: boolean } }).item.archived === true;
     const q = ((await (await r.file({ kind: "graduate", preview })).json()) as Req).request;
     expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${q.id}/approve`)).status).toBe(200);
     expect((await r.item()).graduated).toBeTruthy();
-    expect((await r.item()).stage).toBe("archived");
-    expect(await stageOf(shipped)).toBe("archived");
-    expect(await stageOf(building)).toBe("archived");
-    expect(await stageOf(gone)).toBe("archived");
+    expect((await r.item()).archived).toBe(true);
+    expect(await isArchived(shipped)).toBe(true);
+    expect(await isArchived(building)).toBe(true);
+    expect(await isArchived(gone)).toBe(true);
     expect(JSON.stringify(await r.record())).toContain("archived 3");
   });
 
@@ -266,7 +266,7 @@ describe("owner approvals", () => {
     const q = ((await (await r.file({ kind: "archive" })).json()) as Req).request;
     const x = await r.api(OP_TOKEN, "POST", `/v1/work/requests/${q.id}/reject`);
     expect(((await x.json()) as Req).request.status).toBe("rejected");
-    expect((await r.item()).stage).not.toBe("archived");
+    expect((await r.item()).archived).toBeUndefined();
     expect((await r.file({ kind: "archive" })).status).toBe(201);
   });
 

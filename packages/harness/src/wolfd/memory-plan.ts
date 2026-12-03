@@ -14,6 +14,7 @@ import { memoryActionsFor } from "../memory/actions.js";
 import { buildConsolidationPrompt, markerScope } from "../memory/consolidation-prompt.js";
 import { durableSessionTopics, overflowAbove, readPool, type PoolObservation } from "../memory/consolidation.js";
 import { costOf } from "../memory/plan-cost.js";
+import { priceOverrideFromEnv } from "./usage-ingest.js";
 import { HttpError } from "./http-error.js";
 
 const tokensOf = (s: string): number => Math.ceil(s.length / 4);
@@ -103,7 +104,7 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
   const total = built.tokens.total;
 
   const m = consolidateModel(input);
-  const cost = m ? costOf(m.model, total, m.provider) : { state: "pending" as const, usd: null, model: null };
+  const cost = m ? costOf(m.model, total, m.provider, priceOverrideFromEnv(env, console.warn)) : { state: "pending" as const, usd: null, model: null };
 
   const actions = memoryActionsFor(input.den);
   const nextTimer = actions?.nextTimerAt?.() ?? null;

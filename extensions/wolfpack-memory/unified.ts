@@ -255,6 +255,8 @@ export function newObserverChunks(
   settled: boolean,
   excludeSubagentTraffic = false,
   stampOf?: (entryId: number) => StampedFocus | null,
+  /** While a thread's stamps are held: observation stops before the first entry this says is unstamped (its watermark stays there). */
+  isStamped?: (entryId: number) => boolean,
 ): { chunks: ObserverChunk[]; next: Watermark } | undefined {
   let rest = committed;
   if (watermark.tail && watermark.tailAfter !== undefined) {
@@ -263,7 +265,16 @@ export function newObserverChunks(
       rest = rest.slice(1);
     }
   }
-  const lastEntryId = committed.length ? committed[committed.length - 1].entryId : watermark.lastEntryId;
+  let lastEntryId = committed.length ? committed[committed.length - 1].entryId : watermark.lastEntryId;
+  let heldAt: number | undefined;
+  if (isStamped) {
+    const cut = rest.findIndex((m) => !isStamped(m.entryId));
+    if (cut >= 0) {
+      heldAt = rest[cut].entryId;
+      lastEntryId = cut > 0 ? rest[cut - 1].entryId : watermark.lastEntryId;
+      rest = rest.slice(0, cut);
+    }
+  }
   const entries: Array<{ type: string; id: string; message: ConversationMessage["message"] }> = rest.flatMap((m) => {
     const message = withoutCrawlChatter(m.message);
     return message ? [{ type: "message", id: String(m.entryId), message }] : [];
@@ -281,6 +292,9 @@ export function newObserverChunks(
     }
     return runs.flatMap((r) => chunkSerialized(r.items).map((c) => ({ ...c, focus: r.focus })));
   };
+
+  // Held and cut: only the stamped part is observed; the response (or anything after the cut) waits for the release.
+  if (heldAt !== undefined) return { chunks: chunk(), next: { lastEntryId } };
 
   const fp = fingerprint(current.content);
   // Any unobserved assistant entry may be the reported response: when the observer lags (a tool round runs on while
@@ -677,12 +691,13 @@ export default function createMemoryExtension(
       await writeWatermark(ctx.wolfDen, ctx.conversationId, watermark);
     }
     const stamps = sub ? new Map<string, StampedFocus | null>() : readStamps(ctx.wolfDen, await stampThread(ctx));
+    const held = !sub && heldStamps.has(`${ctx.wolfDen}\0${await stampThread(ctx)}`);
     const stampLookup = (entryId: number) => stamps.get(stampKey(ctx.conversationId, entryId)) ?? null;
     let planned: ReturnType<typeof newObserverChunks>;
     for (let attempt = 0; !planned; attempt++) {
       if (attempt === 0) await new Promise((r) => setImmediate(r));
       const committed = await reads.messagesSince(watermark.lastEntryId);
-      planned = newObserverChunks(committed, message, watermark, attempt >= COMMIT_WAITS_MS.length, !sub && config.subagentMemory === "on", sub ? undefined : stampLookup);
+      planned = newObserverChunks(committed, message, watermark, attempt >= COMMIT_WAITS_MS.length, !sub && config.subagentMemory === "on", sub ? undefined : stampLookup, held ? (id) => stamps.has(stampKey(ctx.conversationId, id)) : undefined);
       if (!planned) await new Promise((r) => setTimeout(r, COMMIT_WAITS_MS[attempt]));
     }
     // Planning may have begun (or begun and ended) while we waited for the response to commit. Whatever is pending
@@ -966,6 +981,7 @@ export default function createMemoryExtension(
       const key = `${wolfDen}\0${threadId}`;
       heldStamps.delete(key);
       const ctx = threadCtxs.get(key);
+      threadCtxs.delete(key); // the thread is closing: a later hook sets it again, a replayed close finds nothing
       if (ctx) await queueFlush(ctx, { ignoreHold: true });
     },
     promote(popts) {

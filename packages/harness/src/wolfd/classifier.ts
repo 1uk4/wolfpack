@@ -233,6 +233,16 @@ export class FocusClassifier {
     await this.fileHeld(threadId, this.focusItem(threadId));
   }
 
+  /** The thread was replaced, dropped or closed: forget its card and release a switch card's stamp hold (held notes go with the thread). */
+  async drop(threadId: string): Promise<void> {
+    const wasSwitch = this.slots.get(threadId)?.kind === "switch";
+    this.slots.delete(threadId);
+    this.slots.takeHeld(threadId);
+    this.lastText.delete(threadId);
+    this.streak.delete(threadId);
+    if (wasSwitch) await this.deps.holdStamps?.(threadId, false);
+  }
+
   private focusItem(threadId: string): string | undefined {
     const f = readFocus(this.deps.den, threadId);
     return f?.itemId ?? f?.featureId;

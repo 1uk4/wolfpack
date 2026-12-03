@@ -4,6 +4,7 @@
  * MemoryActions.stampThread / holdStamps / flushThread, which these tests call the way wolfd does.
  */
 import { mkdirSync, mkdtempSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -131,6 +132,34 @@ describe("focus consumers", () => {
     await actions.holdStamps!(thread, false); // Stay: no focus change
     await actions.stampThread!(thread);
     expect(stampOf(den, note)).toEqual(STAMP_A);
+  });
+
+  it.each([
+    { answer: "Yes", after: B, want: STAMP_B },
+    { answer: "Stay", after: A, want: STAMP_A },
+  ])("notes sent while a switch card is pending are not observed until it settles; answered $answer they file with the settled focus", async ({ after, want }) => {
+    const obs = fakeObserver();
+    tw = await start(obs.engine, ["r1", "r2", "r3", "r4"]);
+    const den = tw.wolf.config.den;
+    const actions = memoryActionsFor(den)!;
+    const thread = threadOfConversation(den, 1);
+    const longText = (s: string) => `${s} ${"padding words to pass the observer minimum length ".repeat(3)}`;
+    writeFocusOfConversation(den, 1, A);
+    await tw.submit(longText("first message"));
+    await actions.holdStamps!(thread, true);
+    await tw.submit(longText("HELDNOTE"));
+    await waitFor(async () => (await idsOf(den, "assistant")).length >= 2);
+    await new Promise((r) => setTimeout(r, 400)); // the held turn's observer run has had its chance
+    expect(obs.prompts.some((p) => p.includes("HELDNOTE"))).toBe(false);
+    writeFocusOfConversation(den, 1, after);
+    await actions.holdStamps!(thread, false);
+    await actions.stampThread!(thread);
+    await tw.submit(longText("third message"));
+    await waitFor(() => obs.prompts.some((p) => p.includes("HELDNOTE")));
+    const k = obs.prompts.findIndex((p) => p.includes("HELDNOTE")) + 1;
+    await waitFor(async () => (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8").catch(() => "")).includes(`Observation ${k}"`));
+    const lines = (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8")).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { content: string; focus?: unknown });
+    expect(lines.find((l) => l.content === `Observation ${k}`)?.focus).toEqual(want);
   });
 
   it("closing a thread observes what is left once; a replayed close observes nothing more", async () => {

@@ -108,6 +108,17 @@ describe("the focus classifier", () => {
     expect(skipped.events).toEqual(["hold", "release"]);
   });
 
+  it("a thread dropped or closed with a switch card pending releases the stamp hold and forgets the card", async () => {
+    const s = setup([SWITCH, SWITCH, SWITCH]);
+    await turn(s, "t2");
+    await turn(s, "t2");
+    await s.c.drop(THREAD);
+    expect(s.events).toEqual(["hold", "release"]);
+    expect(s.c.pending(THREAD)).toBeUndefined();
+    await s.c.drop(THREAD); // nothing pending: no second release
+    expect(s.events).toEqual(["hold", "release"]);
+  });
+
   it("Stay leaves the focus and files held notes to the old focus, then cools down for 5 turns", async () => {
     const s = setup(Array<string>(9).fill(SWITCH));
     await turn(s, "t2");

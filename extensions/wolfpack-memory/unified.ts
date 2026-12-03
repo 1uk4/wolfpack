@@ -44,7 +44,8 @@ import { durableSubagent, knownChildren, featureResolver, FINAL_ONLY_AGENTS, SUB
 import { WorkClient } from "./work-client.js";
 import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, resolveAliasedEntry, type ParsedContribution, type KbRoots, type ParkedItem } from "@wolfpack/kb/librarian";
 import { dailyPassDue, markDailyPass, type PassTrigger } from "@wolfpack/memory";
-import { runSessionPromotePass } from "@wolfpack/harness/memory";
+import { runSessionPromotePass, wolfToken } from "@wolfpack/harness/memory";
+import { V1ClientError } from "@wolfpack/client";
 import { ledgerFile, vectorsDir, workLedgerFile } from "@wolfpack/kb/shared";
 import { STAGE_PHASES, roleOfWorkKind } from "@wolfpack/kb/client";
 import { DEFAULT_CONSOLIDATION, resolveMemorySettings, DEFAULT_CONSOLIDATION_INTERVAL_MS, parseConsolidationInterval, effectiveConsolidationInterval, assertLibrarianSandboxed, assertSandboxed, resolveDefaultDomain, createEngine, engineSteps, loadModelTable, type Engine, type EngineConfig, type ModelTable } from "@wolfpack/engine";
@@ -454,7 +455,7 @@ export default function createMemoryExtension(
   // Record store from context.env when given (sandbox): never falls back to process.env.WORK_ENDPOINT.
   function recordStore(): HttpWorkRecordStore | undefined {
     if (!context.env) return undefined; // consolidatePool then reads the process env, as before
-    return new HttpWorkRecordStore(context.env.WORK_ENDPOINT ?? "", context.env.WORK_TOKEN ?? "", undefined, context.wolfName);
+    return new HttpWorkRecordStore(context.env.WORK_ENDPOINT ?? "", wolfToken(context.env) ?? "", undefined, context.wolfName);
   }
 
   // KB roots from env
@@ -501,13 +502,13 @@ export default function createMemoryExtension(
   // Subagent memory: responses seen since a subagent conversation last observed, and the cached task → feature lookup.
   const subTurns = new Map<number, number>();
   const featureOf = featureResolver(() => (context.env
-    ? new WorkClient(context.env.WORK_ENDPOINT ?? "", context.env.WORK_TOKEN ?? "", undefined, undefined, wolfName)
+    ? new WorkClient(context.env.WORK_ENDPOINT ?? "", wolfToken(context.env) ?? "", undefined, undefined, wolfName)
     : new WorkClient(undefined, undefined, undefined, undefined, wolfName)));
   // Unbound talk that names one open work item of the observation's domain: id -> tag, resolved through the Work API.
   // Hits are cached 5 min, failures (hub unreachable, timeout, unknown or done item) 30 s; a lookup never throws.
   const namedCache = new Map<string, { tag: PoolTag | null; until: number }>();
   const namedClient = () => (context.env
-    ? new WorkClient(context.env.WORK_ENDPOINT ?? "", context.env.WORK_TOKEN ?? "", undefined, undefined, wolfName)
+    ? new WorkClient(context.env.WORK_ENDPOINT ?? "", wolfToken(context.env) ?? "", undefined, undefined, wolfName)
     : new WorkClient(undefined, undefined, undefined, undefined, wolfName));
   async function lookupNamed(id: string): Promise<PoolTag | null> {
     const hit = namedCache.get(id);
@@ -946,6 +947,10 @@ export default function createMemoryExtension(
               }],
             };
           } catch (err) {
+            if (err instanceof V1ClientError && err.code === "unavailable") {
+              const owner = (err.details as { owner?: string } | undefined)?.owner ?? "a later feature";
+              return { content: [{ type: "text", text: `Consolidation is not available yet (${owner}): ${err.message}` }], isError: true };
+            }
             return {
               content: [{
                 type: "text",

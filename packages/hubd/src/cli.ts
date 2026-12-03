@@ -266,7 +266,8 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
       const base = (args.url ?? env.HUBD_PUBLIC_URL)?.trim().replace(/\/+$/, "");
       if (!base) log("no QR code: pass --url <hub base url> (or set HUBD_PUBLIC_URL) to print one");
       else {
-        const link = `${base}/pair?code=${encodeURIComponent(code)}`;
+        // The hosted static console routes by hash; its pair page prefills from the hash query. Without it, hubd's own pair page.
+        const link = env.HUBD_STATIC_DIR?.trim() ? `${base}/#/pair?code=${encodeURIComponent(code)}` : `${base}/pair?code=${encodeURIComponent(code)}`;
         const { default: qr } = await import("qrcode-terminal"); // lazy: only the browser-pair path needs it
         const art = await new Promise<string>((r) => qr.generate(link, { small: true }, r));
         log(`${art}\n${link}`);

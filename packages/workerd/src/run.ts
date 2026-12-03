@@ -5,6 +5,7 @@ import { WorkerdServer, VERSION as WORKERD_VERSION } from "./proxy.js";
 import { createPresenceReporter, type PresenceReporter } from "./presence.js";
 import { machineName, readMachineChannel } from "@wolfpack/protocol/health-lag";
 import { HubLink, type LinkStatus } from "./link.js";
+import { createMacUpdate } from "./mac-update.js";
 import { canRestartSelf, createCommandRunner, execSystemctl, restartWolves, type KeyHandler, type WolfControl } from "./commands.js";
 import { autoUpdateStatusFile, readHostUpdateState } from "./host-update.js";
 import { createKeyStore, readKeyPresence } from "./key-store.js";
@@ -358,6 +359,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
             restartWolvesUsing: async (slot) => (slot === "anthropic" && !linkOnly ? ((await restartWolves(wolfControl, apiWolfNames(supervisor.configs(), opts.env ?? process.env))).data.restarted) : []),
           })
         : undefined);
+    const macUpdate = createMacUpdate();
     const commands = createCommandRunner({
       log,
       // Each supervised wolf's wolfd log is readable by the wolf's name (never by path: the hub only names a service).
@@ -365,6 +367,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       ...(keys ? { keys, hostId: hubCfg.hostId } : {}),
       // update.run: whenever workerd runs under systemd (no status file needed at start-up: the file only appears after the first run); polkit lets the workerd user start the update units, and a host without them answers update_failed.
       ...(canRestartSelf() ? { update: { systemctl: execSystemctl } } : {}),
+      // On a Mac the same command starts the launchd updater agent (mac-update.ts); undefined elsewhere.
+      ...(!canRestartSelf() && macUpdate ? { macUpdate } : {}),
       ...(canRestartSelf() ? { restartSelf: { stop: () => shutdown(), exit: (code: number) => process.exit(code) } } : {}),
       // Link-only supervises no wolves (they run from their own units), so there is nothing to restart: wolves.restart is not advertised.
       ...(linkOnly

@@ -83,6 +83,11 @@ describe("hubd pair --kind browser QR", () => {
     expect(out).toContain(`http://hub.ts.net:3142/pair?code=${code}`);
     expect(out).toMatch(/[█▀▄]/);
   });
+  it("prints the console's hash-route link when HUBD_STATIC_DIR hosts the console", async () => {
+    const out = await run(["pair", "--kind", "browser", "--url", "http://hub.ts.net:3142", "--data-dir", dir], { HUBD_STATIC_DIR: "/srv/console" });
+    const code = /pairing code: (\S+)/.exec(out)![1]!;
+    expect(out).toContain(`http://hub.ts.net:3142/#/pair?code=${code}`);
+  });
   it("uses HUBD_PUBLIC_URL, and notes the skip when no URL; no QR for other kinds", async () => {
     expect(await run(["pair", "--kind", "browser", "--data-dir", dir], { HUBD_PUBLIC_URL: "http://h:1" })).toContain("http://h:1/pair?code=");
     expect(await run(["pair", "--kind", "browser", "--data-dir", dir])).toContain("no QR code");

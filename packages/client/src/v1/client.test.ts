@@ -477,6 +477,16 @@ describe("events stream", () => {
     expect(s.sent[1]!.headers["Last-Event-ID"]).toBe("b:7");
   });
 
+  it("reports each frame id to onEventId and starts from a caller's lastEventId", async () => {
+    const s = sseFetch({ chunks: [wc(1), "id: b:7\n\n", wc(8)] });
+    const ids: string[] = [];
+    const ctl = new AbortController();
+    let n = 0;
+    for await (const _ of mkStream(s).events.stream(undefined, { signal: ctl.signal, lastEventId: "b:0", onEventId: (id) => ids.push(id) })) if (++n === 2) ctl.abort();
+    expect(ids).toEqual(["b:1", "b:7", "b:8"]);
+    expect(s.sent[0]!.headers["Last-Event-ID"]).toBe("b:0");
+  });
+
   it("a stream error that is not transient (401) is thrown, not retried", async () => {
     const s = sseFetch({ status: 401 });
     await expect((async () => { for await (const _ of mkStream(s).events.stream()) { /* none */ } })()).rejects.toMatchObject({ code: "unauthenticated" });

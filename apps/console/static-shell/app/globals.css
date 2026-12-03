@@ -1,0 +1,31 @@
+@import "tailwindcss";
+@source "../../src";
+
+/* Light and dark follow the device; the shell has no theme switch yet. */
+:root {
+	color-scheme: light dark;
+	--safe-top: env(safe-area-inset-top);
+	--safe-right: env(safe-area-inset-right);
+	--safe-bottom: env(safe-area-inset-bottom);
+	--safe-left: env(safe-area-inset-left);
+	--dvh: 100dvh;
+}
+/* One full dynamic viewport height (same name as the old console's primitive; the lint rule bans spelling h-dvh). */
+@utility h-app {
+	height: var(--dvh);
+}
+@custom-variant dark (@media (prefers-color-scheme: dark));
+html,
+body {
+	height: 100%;
+}
+body {
+	background: white;
+	color: #111;
+}
+@media (prefers-color-scheme: dark) {
+	body {
+		background: #0f141a;
+		color: #eee;
+	}
+}

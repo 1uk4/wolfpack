@@ -109,6 +109,8 @@ import { createKbSettingsStore } from "./kb-settings.js";
 import { KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
 import { createRelay, type Relay } from "./relay.js";
+import { createStaticHost, type StaticHost } from "./static-host.js";
+import { isStaticPublicPath } from "./scope-policy.js";
 import { assertIfMatch, DOMAIN_RE, ifMatchOf, listWorkItems, readWorkRecordFor } from "./work-reads.js";
 import { handleWorkProxy, isWorkProxyPath } from "./work-proxy.js";
 import { WorkIdempotency } from "./work-idempotency.js";
@@ -131,6 +133,8 @@ export interface HubOptions {
   dataDir: string;
   /** Where the pairing page sends the browser after a successful pair (the console's base URL; it receives the token in the URL fragment at /pair). Unset: the page just reports the token saved. */
   consoleUrl?: string;
+  /** Directory of the console's static export, served at `/` with no token (static-host.ts, decision 0064). Unset: nothing is hosted. hubd env HUBD_STATIC_DIR. */
+  staticDir?: string;
   /** How often the running hub checks the token file for revokes (closing their SSE streams), ms. Default 1000. */
   authPollMs?: number;
   /** Clock (ms since epoch) for pairing-code expiry and last-used stamps. Tests inject one; default Date.now. */
@@ -531,6 +535,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     contributeRefusal((n) => { try { return { ...(registry.get("wolves", n) as RegistryWolf), roles: registry.rolesOf(n) }; } catch { return undefined; } }, wolf, domain);
   const receiptsRoot = opts.receiptsRoot ?? join(roots.opsRoot, "receipts");
   let relay!: Relay;
+  const staticHost: StaticHost | undefined = opts.staticDir ? createStaticHost(opts.staticDir) : undefined;
   let commandHub!: CommandHub;
   let onRevokeFn!: (l: (tokenId: string) => void) => () => void;
   const host = opts.host ?? "127.0.0.1";
@@ -897,6 +902,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         );
       }
       const m = matchRoute(req.method ?? "GET", url.pathname);
+      // Static console at `/`: only a GET/HEAD no protocol route owns, never under /v1 (scope-policy.ts isStaticPublicPath). No token.
+      if (staticHost && m === undefined && isStaticPublicPath(req.method ?? "GET", url.pathname) && staticHost.handle(req, res, url.pathname)) return;
       const isPublic = typeof m === "object" && m.route.public === true;
       let tokenId: string | undefined;
       let identity: AuthIdentity | undefined;

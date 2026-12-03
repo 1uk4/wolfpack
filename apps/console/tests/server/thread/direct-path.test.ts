@@ -68,14 +68,16 @@ async function fakeHub() {
 	return { ...s, st };
 }
 
-/** workerd: /healthz, and /direct/v1/* only with the local token (401 otherwise); hosts the wolf `alpha` only. Records every direct path. */
+/** workerd: /healthz, and /direct/v1/* only with the local token (the health probe) or a valid hub-signed bearer, here wpt1.phone (401 otherwise); hosts the wolf `alpha` only. Records every direct path. */
 async function fakeWorkerd(token: string) {
 	const direct: string[] = [];
+	const bearers: string[] = [];
 	const s = await listen(() => createServer((req, res) => {
 		if (req.url === "/healthz") return json(res, 200, { ok: true, service: "workerd", version: "1", uptimeS: 100, lag: { p99Ms: 1, maxMs: 2 }, wolves: [] });
 		if (!req.url?.startsWith("/direct/v1/")) return json(res, 404, { code: "not_found", message: "no such path", retryable: false });
-		if (req.headers["x-wolfpack-direct-token"] !== token) return json(res, 401, { code: "unauthorized", message: "missing or wrong direct token", retryable: false });
+		if (req.headers["x-wolfpack-direct-token"] !== token && req.headers.authorization !== "Bearer wpt1.phone") return json(res, 401, { code: "unauthorized", message: "missing or unverifiable bearer", retryable: false });
 		direct.push(req.url);
+		bearers.push(req.headers.authorization ?? "");
 		if (req.url === "/direct/v1/wolves") return json(res, 200, { wolves: [{ id: "w-alpha", name: "alpha", host: "mac", status: "online" }] });
 		if (req.url === "/direct/v1/wolves/alpha/threads") return json(res, 200, { threads: [{ id: "alpha/home", wolf: "alpha", kind: "home", title: "Home (local)" }] });
 		if (req.url === `/direct/v1${STREAM}`) {
@@ -84,10 +86,10 @@ async function fakeWorkerd(token: string) {
 		}
 		return json(res, 404, { code: "not_found", message: "no such route here", retryable: false });
 	}));
-	return { ...s, direct };
+	return { ...s, direct, bearers };
 }
 
-async function setup(o: { fileToken?: string | null; sessionTtlMs?: number } = {}) {
+async function setup(o: { fileToken?: string | null } = {}) {
 	const hub = await fakeHub();
 	const workerd = await fakeWorkerd("local-secret");
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "console-direct-"));
@@ -100,9 +102,9 @@ async function setup(o: { fileToken?: string | null; sessionTtlMs?: number } = {
 	const witness = createSessionWitness({ now: () => clock });
 	setSessionWitness(witness);
 	cleanups.push(() => setSessionWitness(undefined));
-	let bearer = "phone";
-	const route = directRoute(health, directTarget(env)!, o.sessionTtlMs ? { sessionTtlMs: o.sessionTtlMs } : {});
-	const client = createConsoleClient(env, makeRequestToken(async () => new Headers({ authorization: `Bearer ${bearer}` })), route);
+	let bearer = "phone"; let signed: string | null = "wpt1.phone";
+	const route = directRoute(health, directTarget(env)!);
+	const client = createConsoleClient(env, makeRequestToken(async () => new Headers({ authorization: `Bearer ${bearer}` })), route, async () => signed);
 	const directLink = (s: HealthSnapshot) => s.links.find((l) => l.id === "workerd-direct");
 	/** hub verified the browser, then hubd stopped answering for one monitor round (the live check is the second). */
 	const hubGoesDown = async () => {
@@ -111,7 +113,7 @@ async function setup(o: { fileToken?: string | null; sessionTtlMs?: number } = {
 		await hub.close();
 		assert.equal((await health.tick()).route, "hub");
 	};
-	return { hub, workerd, health, client, directLink, hubGoesDown, setBearer: (b: string) => { bearer = b; }, advance: (ms: number) => { clock += ms; } };
+	return { hub, workerd, health, client, directLink, hubGoesDown, setBearer: (b: string) => { bearer = b; }, setSigned: (t: string | null) => { signed = t; }, advance: (ms: number) => { clock += ms; } };
 }
 
 const isRetryableUnavailable = (e: Error & { code?: string; retryable?: boolean }) => e.name === "ProtocolError" && e.code === "engine_error" && e.retryable === true && /hub is unreachable/.test(e.message);
@@ -153,19 +155,39 @@ describe("direct path to the local workerd", () => {
 		const s = await setup();
 		await s.hubGoesDown();
 		await s.client.listWolves();
-		s.setBearer("stranger");
+		s.setBearer("stranger"); s.setSigned("wpt1.stranger");
 		await assert.rejects(s.client.listThreads("alpha"), (e: Error & { code?: string }) => e.code === "unauthorized");
 		assert.ok(!s.workerd.direct.includes("/direct/v1/wolves/alpha/threads"), "the workerd saw the stranger's call");
 	});
 
-	it("the direct path needs a hub verification within 24 h (WOLFPACK_DIRECT_SESSION_TTL_H), not the 72 h of pack-health restarts", async () => {
+	it("has no 24 h window: a browser the hub verified 3 days ago is served, because workerd verifies the wpt1 token itself", async () => {
 		const s = await setup();
 		await s.health.tick();
-		await s.client.listWolves(); // the hub verifies "phone" now
-		s.advance(25 * 3600_000);
+		await s.client.listWolves();
+		s.advance(72 * 3600_000);
 		await s.hub.close();
 		await s.health.tick();
-		await assert.rejects(s.client.listThreads("alpha"), (e: Error & { code?: string }) => e.code === "unauthorized");
+		await s.health.tick();
+		assert.deepEqual((await s.client.listThreads("alpha")).map((t) => t.title), ["Home (local)"]);
+	});
+
+	it("allows kb reads for a local wolf on the direct path", async () => {
+		const s = await setup();
+		await s.hubGoesDown();
+		await s.client.listWolves();
+		// The fake workerd has no kb route (404); what matters is the exact path and the signed bearer that reached it.
+		await assert.rejects(s.client.getKbEntry!("alpha", "kb-alpha-1"), (e: Error) => !/hub is unreachable/.test(e.message));
+		const i = s.workerd.direct.indexOf("/direct/v1/wolves/alpha/kb/entries/kb-alpha-1");
+		assert.ok(i >= 0, `the kb call reached the workerd: ${s.workerd.direct.join(" ")}`);
+		assert.equal(s.workerd.bearers[i], "Bearer wpt1.phone");
+	});
+
+	it("a browser paired before the signed token existed gets a 're-pair to use offline' 401 and workerd is not contacted", async () => {
+		const s = await setup();
+		await s.hubGoesDown();
+		await s.client.listWolves();
+		s.setSigned(null);
+		await assert.rejects(s.client.listThreads("alpha"), (e: Error & { code?: string }) => e.code === "unauthorized" && /re-pair to use offline/.test(e.message));
 		assert.ok(!s.workerd.direct.includes("/direct/v1/wolves/alpha/threads"));
 	});
 
@@ -281,10 +303,9 @@ describe("withDirect on a hub request that timed out (work-wolfpack-FpEanzS)", (
 			route: () => "direct" as const,
 			check: async () => "direct" as const,
 			owns: () => true,
-			sessionTtlMs: 1e9,
-			client: { listPrompts: async () => [{ id: "p" }] } as unknown as ConsoleClient,
+			clientFor: () => ({ listPrompts: async () => [{ id: "p" }] }) as unknown as ConsoleClient,
 		};
-		return { calls, client: withDirect(hub, { ...direct, route: () => "hub" as const }, async () => "tok") };
+		return { calls, client: withDirect(hub, { ...direct, route: () => "hub" as const }, async () => "tok", async () => "wpt1.tok") };
 	};
 	it("answers a DIRECT_BY_WOLF route from the local wolfd, but a hub-only route ends in the unavailable error", async () => {
 		const { client } = setup();

@@ -96,6 +96,14 @@ export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "registryListSubscriptions", "registryGetSubscription",
 ]);
 
+/**
+ * Documented public exemption (decision 0064): when HUBD_STATIC_DIR is set, GET/HEAD of any path no protocol route owns and that is not under
+ * /v1 serves the console's static export with no token. It reads only that directory; every /v1 route, /healthz and /pair keep their own rules.
+ */
+export function isStaticPublicPath(method: string, pathname: string): boolean {
+  return (method === "GET" || method === "HEAD") && pathname !== "/v1" && !pathname.startsWith("/v1/");
+}
+
 /** Token, pairing and device writes: a gate-marked token (short-lived, for F10 gate routes only) never reaches them. */
 export const GATE_DENIED: ReadonlySet<string> = new Set(["hubMintPairingCode", "hubIssueToken", "hubGateToken", "hubRevokeDevice"]);
 

@@ -86,3 +86,26 @@ tester.run("no-raw-viewport", plugin.rules["no-raw-viewport"], {
 		{ code: `const a = <div className={cn("h-dvh")} />;`, errors: [{ messageId: "raw" }] }, // one report, not one per container
 	],
 });
+
+const inSystem = (system: string) => `/repo/apps/console/src/systems/${system}/views/page.ts`;
+
+tester.run("no-cross-system-import", plugin.rules["no-cross-system-import"], {
+	valid: [
+		{ filename: inSystem("work"), code: `import { hashRoute } from "../../../shared/manifest";` },
+		{ filename: inSystem("work"), code: `import { EmptyPage } from "@/src/shared/ui/empty-page";` },
+		{ filename: inSystem("work"), code: `import { Item } from "../model";` },
+		{ filename: inSystem("work"), code: `import { Item } from "@/src/systems/work/model";` },
+		{ filename: inSystem("work"), code: `import { useState } from "react";` },
+		{ filename: inSystem("work"), code: `const m = await import("../model");` },
+		{ filename: inSystem("work"), code: `const m = await import(name);` }, // not a string literal: not checked
+		{ filename: "/repo/apps/console/static-shell/systems.ts", code: `import work from "../src/systems/work";` }, // the entry may import systems
+	],
+	invalid: [
+		{ filename: inSystem("graph"), code: `import pack from "../../pack";`, errors: [{ messageId: "cross", data: { from: "graph", to: "pack" } }] },
+		{ filename: inSystem("graph"), code: `import { x } from "@/src/systems/pack/model";`, errors: [{ messageId: "cross" }] },
+		{ filename: inSystem("graph"), code: `export { x } from "../../work/api";`, errors: [{ messageId: "cross" }] },
+		{ filename: inSystem("graph"), code: `import { x } from "@/src/core";`, errors: [{ messageId: "outside" }] },
+		{ filename: inSystem("graph"), code: `const m = await import("../../pack/api");`, errors: [{ messageId: "cross", data: { from: "graph", to: "pack" } }] },
+		{ filename: inSystem("graph"), code: `const m = import("@/src/core");`, errors: [{ messageId: "outside" }] },
+	],
+});

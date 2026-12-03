@@ -1,0 +1,15 @@
+import thread from "../src/systems/thread";
+import work from "../src/systems/work";
+import graph from "../src/systems/graph";
+import pack from "../src/systems/pack";
+import updates from "../src/systems/updates";
+import workspace from "../src/systems/workspace";
+import knowledge from "../src/systems/knowledge";
+import memory from "../src/systems/memory";
+import activity from "../src/systems/activity";
+import usage from "../src/systems/usage";
+import settings from "../src/systems/settings";
+import type { SystemManifest } from "../src/shared/manifest";
+
+/** Nav order. */
+export const systems: readonly SystemManifest[] = [thread, work, graph, pack, updates, workspace, knowledge, memory, activity, usage, settings];

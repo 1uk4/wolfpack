@@ -1,3 +1,5 @@
+import { buildSignedCookie, isHttpsFor } from "@/src/server";
+
 export const dynamic = "force-dynamic";
 
 /**
@@ -40,7 +42,13 @@ export async function POST(req: Request): Promise<Response> {
 			signal: AbortSignal.timeout(8000),
 		});
 		const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-		return Response.json(body, { status: res.status, headers: { "Cache-Control": "no-store" } });
+		// The hub's signed `wpt1.` token (offline direct path, decision 0062) goes into an httpOnly cookie and is stripped from the body: page scripts never hold it.
+		const { signedToken, ...rest } = body;
+		const headers = new Headers({ "Cache-Control": "no-store" });
+		if (res.ok && typeof signedToken === "string" && signedToken.startsWith("wpt1.")) {
+			headers.append("Set-Cookie", buildSignedCookie(signedToken, isHttpsFor(req.headers, new URL(req.url).protocol === "https:")));
+		}
+		return Response.json(res.ok ? rest : body, { status: res.status, headers });
 	} catch {
 		return Response.json({ message: "The hub is not answering." }, { status: 503 });
 	}

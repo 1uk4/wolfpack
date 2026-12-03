@@ -37,7 +37,7 @@ describe("placeDir", () => {
 
 describe("workspace names", () => {
   it("rejects reserved, empty and unsafe names and accepts plain ones", () => {
-    for (const bad of ["", "../x", "a/b", ".", "..", "pack", "inbox", "memory", "wolfd", ".memory", "Pack"]) {
+    for (const bad of ["", "../x", "a/b", ".", "..", "pack", "inbox", "memory", "wolfd", ".memory", "Pack", "archive"]) {
       expect(isValidWorkspaceName(bad), bad).toBe(false);
     }
     for (const ok of ["alpha", "acme-demo", "ranger_2"]) expect(isValidWorkspaceName(ok), ok).toBe(true);

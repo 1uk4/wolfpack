@@ -233,7 +233,7 @@ export async function consolidateSession(
   const placeOf = (t: { place?: string }, current?: Place): Place | undefined => {
     if (!focus) return undefined;
     if (current?.kind === "workspace") return current;
-    return (t.place ? parsePlace(t.place) : undefined) ?? current ?? { kind: "inbox" };
+    return (t.place ? parsePlace(t.place) : undefined) ?? current; // none: writeDenTopic files it (existing place, else inbox)
   };
 
   for (const t of sessionTopics) {

@@ -15,7 +15,9 @@ import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { parseFrontmatter, atomicWrite } from "@wolfpack/engine";
 import { assessTopic } from "@wolfpack/kb-core";
-import { denLayout, listPlaces, placeDir, placeKey, type Place } from "./layout.js";
+import { denLayout, denTopicsDir, listPlaces, placeDir, placeKey, type Place } from "./layout.js";
+
+export { denTopicsDir };
 
 export interface DenTopic {
   id: string;
@@ -48,9 +50,6 @@ export interface DenConfig {
   wolfName: string;
 }
 
-/** The legacy-layout topics directory: `<den>/memory/topics`. */
-export const denTopicsDir = (denRoot: string): string => join(denRoot, "memory", "topics");
-
 /**
  * Ensure the den memory directory structure exists.
  */
@@ -65,7 +64,17 @@ export function ensureDenDirs(denRoot: string): void {
  */
 export function readDenTopics(denRoot: string): DenTopic[] {
   if (denLayout(denRoot) === "legacy") return readTopicFiles(denTopicsDir(denRoot)).map((f) => f.topic);
-  return listPlaces(denRoot).flatMap((place) => readTopicFiles(placeDir(denRoot, place)).map((f) => ({ ...f.topic, place })));
+  // A crash between the copy and the removal of a move can leave one id in two places: return it once, the newest copy
+  // (by `updated`), else the one that is not in the inbox.
+  const byId = new Map<string, DenTopic>();
+  for (const place of listPlaces(denRoot)) {
+    for (const f of readTopicFiles(placeDir(denRoot, place))) {
+      const topic = { ...f.topic, place };
+      const had = byId.get(topic.id);
+      if (!had || topic.updated > had.updated || (topic.updated === had.updated && had.place?.kind === "inbox")) byId.set(topic.id, topic);
+    }
+  }
+  return [...byId.values()];
 }
 
 /** Same read as readDenTopics, under the name callers of the placed read use. */
@@ -204,7 +213,11 @@ export function writeDenTopic(
 ): void {
   ensureDenDirs(denRoot);
   const existingPath = existing?.filePath;
-  const placed = place && place.kind !== "legacy" ? place : undefined;
+  // The one default for a focus den: no place given means the existing file's place, else the inbox (never the invisible legacy folder).
+  const given = place ?? (denLayout(denRoot) === "focus"
+    ? listPlaces(denRoot).find((p) => existingPath !== undefined && placeDir(denRoot, p) === dirname(existingPath)) ?? ({ kind: "inbox" } as Place)
+    : undefined);
+  const placed = given && given.kind !== "legacy" ? given : undefined;
   const targetDir = placed ? placeDir(denRoot, placed) : undefined;
   if (targetDir) mkdirSync(targetDir, { recursive: true });
   const filePath = targetDir

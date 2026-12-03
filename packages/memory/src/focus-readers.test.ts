@@ -2,12 +2,12 @@
  * F9c-5: every den-topic reader answers the same for a migrated (focus) den as for the legacy den it came from,
  * and no source outside den.ts reaches into memory/topics itself.
  */
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readDenTopics, readDenTopicStates } from "./den.js";
+import { readDenTopics, readDenTopicStates, writeDenTopic } from "./den.js";
 import { renderDenIndex } from "./den-index.js";
 import { denTopicStates } from "./den-reconcile.js";
 import { denLayout } from "./layout.js";
@@ -69,6 +69,29 @@ describe("den topic readers over the three places", () => {
     const a = await run(legacy);
     expect(a.length).toBeGreaterThan(0);
     expect(await run(focus)).toEqual(a);
+  });
+});
+
+describe("a focus den", () => {
+  const dup = (updated: string) => {
+    const text = readFileSync(join(focus, "alpha", "topics", "t-work.md"), "utf-8").replace(/updated: .*/, `updated: ${updated}`).replace(/place: .*/, "place: inbox");
+    writeFileSync(join(focus, "inbox", "t-work.md"), text);
+  };
+  it("returns a topic once when a crash mid-move left it in two places: the newest copy, else the non-inbox one", () => {
+    dup("2026-11-02 10:00");
+    const same = readDenTopics(focus).filter((t) => t.id === "t-work");
+    expect(same.map((t) => t.place)).toEqual([{ kind: "workspace", workspace: "alpha" }]);
+    dup("2026-11-05 10:00");
+    expect(readDenTopics(focus).filter((t) => t.id === "t-work").map((t) => t.place)).toEqual([{ kind: "inbox" }]);
+  });
+
+  it("writes a topic given no place to its existing place, else to the inbox", () => {
+    const topic = (id: string) => ({ id, title: id, summary: "s", updated: "2026-12-03 10:00", body: "body" });
+    writeDenTopic(focus, topic("t-new"));
+    expect(existsSync(join(focus, "inbox", "t-new.md"))).toBe(true);
+    expect(existsSync(join(focus, "memory", "topics", "t-new.md"))).toBe(false);
+    writeDenTopic(focus, topic("t-work"), { filePath: join(focus, "alpha", "topics", "t-work.md") });
+    expect(readFileSync(join(focus, "alpha", "topics", "t-work.md"), "utf-8")).toContain("body");
   });
 });
 

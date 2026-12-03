@@ -11,7 +11,9 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
-import { denTopicsDir } from "./den.js";
+
+/** The legacy-layout topics directory: `<den>/memory/topics`. */
+export const denTopicsDir = (den: string): string => join(den, "memory", "topics");
 
 export type Place =
   | { kind: "workspace"; workspace: string }
@@ -29,11 +31,11 @@ export const LAYOUT_FOCUS_V1 = "focus-v1";
  * .memory: observation pool and per-session tier; kb: denLocal (absorbed.ts, kb cli); logs: workerd supervisor;
  * usage: usage-log; extensions: den extensions loader; skills: wolf identity/context; viz: harness diagrams;
  * attachments, tasks, ledger: den-level dirs (agent, wolf-manager, kb-core activity ledger);
- * conversations, sessions: engine per-conversation and session dirs; pack, inbox: the F9c places.
+ * conversations, sessions: engine per-conversation and session dirs; pack, inbox: the F9c places; archive: a den-level folder name kept free.
  */
 export const RESERVED_DIRS: readonly string[] = [
   "memory", "wolfd", "factory", "conversations", "sessions", ".memory", "kb", "logs", "usage",
-  "extensions", "skills", "viz", "attachments", "tasks", "ledger", "pack", "inbox",
+  "extensions", "skills", "viz", "attachments", "tasks", "ledger", "pack", "inbox", "archive",
 ];
 
 /** A workspace name is one safe path segment that is not a reserved directory. */

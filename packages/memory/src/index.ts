@@ -88,6 +88,8 @@ export {
   readDenJourney,
   writeDenTopic,
   gateDenTopic,
+  readPlacedDenTopics,
+  readDenTopicStates,
   writeDenJourney,
   getConsolidatedSessions,
   markSessionConsolidated,
@@ -222,6 +224,7 @@ export {
 } from "./work-pending.js";
 export { withPoolLock, type PoolLockOptions } from "./pool-lock.js";
 export { writeFileAtomic } from "./atomic-write.js";
+export { placeFor } from "./filing.js";
 export { LAYOUT_FOCUS_V1, RESERVED_DIRS, denLayout, isValidWorkspaceName, layoutMarkerPath, listPlaces, parsePlace, placeDir, placeKey, writeLayoutMarker, type DenLayout, type Place } from "./layout.js";
 export { applyMigration, planMigration, WolfLiveError, workspaceOfWorkId, type MigrationOptions, type MigrationPlan, type MigrationResult, type PlanOptions, type TopicMove } from "./migrate.js";
 export { changedSince, consolidateStatePath, indexLine, readConsolidateState, recordBlindDrop, renderExistingSection, topicHash, writeConsolidateState, type ConsolidateState, type ExistingSection, type SectionTopic } from "./existing-section.js";

@@ -3,7 +3,9 @@ import {
   fillPromptTemplate,
   indexLine,
   readConsolidateState,
+  denLayout,
   readDenTopics,
+  readPlacedDenTopics,
   readJourney,
   readTopics,
   renderExistingSection,
@@ -43,6 +45,9 @@ export const markerScope = (loc?: SessionTopicsLocation): string => (loc ? `sess
 
 const tokensOf = (s: string): number => Math.ceil(s.length / 4);
 
+/** Both modes of a focus den, and the legacy pool-to-den mode, ask for the same citation. */
+const CITE_RULE = `\n\nEach observation line starts with its number [oN]. For every action that writes a topic (merge or create), also return "sources": the numbers of the observations folded into it, e.g. ["o1","o4"].`;
+
 const DOMAIN_RULE = (domainCtx: string): string =>
   `\n\nObservations carry domain tags [domain]. When creating or merging topics, set the domain field to match the dominant domain of the observations in that group. NEVER merge observations from different domains into the same topic.\n\n${domainCtx}`;
 
@@ -54,7 +59,8 @@ export function buildConsolidationPrompt(input: BuildConsolidationPromptInput): 
   const { wolfDen, sessionTopics, observations, domainCtx = "" } = input;
   const templates = resolveMemoryTemplates(input.wolfHome);
   const root = sessionTopics ? join(sessionTopics.memoryRoot, sessionTopics.sessionId) : undefined;
-  const topics = root ? readTopics(root) : readDenTopics(wolfDen);
+  const focus = denLayout(wolfDen) === "focus";
+  const topics = root ? readTopics(root) : focus ? readPlacedDenTopics(wolfDen) : readDenTopics(wolfDen);
   const changed = changedSince(readConsolidateState(wolfDen, markerScope(sessionTopics)), topics);
   if (changed) for (const id of input.forceFull ?? []) changed.add(id);
 
@@ -62,7 +68,8 @@ export function buildConsolidationPrompt(input: BuildConsolidationPromptInput): 
   let prompt: string;
   let section: ReturnType<typeof renderExistingSection>;
   if (root) {
-    const obsLines = observations.map((o) => `${o.timestamp}${o.domain ? ` [${o.domain}]` : ""}  ${o.content}`).join("\n");
+    // Focus layout: each observation carries its [oN] id and the model cites them per topic, so code can file the topic.
+    const obsLines = observations.map((o, i) => `${focus ? `[o${i + 1}] ` : ""}${o.timestamp}${o.domain ? ` [${o.domain}]` : ""}  ${o.content}`).join("\n");
     const journey = readJourney(root);
     section = renderExistingSection(topics, changed, "(empty — no session memory yet)");
     prompt = fillPromptTemplate(templates.user, {
@@ -70,14 +77,14 @@ export function buildConsolidationPrompt(input: BuildConsolidationPromptInput): 
       existingSection: section.text,
       journeyBlock: journey ? `===== CURRENT JOURNEY =====\n${journey}\n===== END JOURNEY =====\n` : "",
     });
-    system = templates.system + (domainCtx ? DOMAIN_RULE(domainCtx) : "");
+    system = templates.system + (focus ? CITE_RULE : "") + (domainCtx ? DOMAIN_RULE(domainCtx) : "");
   } else {
     const obsLines = observations
       .map((o, i) => `[o${i + 1}] ${o.timestamp}${o.domain ? ` [${o.domain}]` : ""}  ${o.content}`)
       .join("\n");
     section = renderExistingSection(topics, changed, "(empty — no topics yet)");
     prompt = fillPromptTemplate(templates.legacyUser, { obsLines, existingSection: section.text });
-    system = `${templates.system}\n\nEach observation line starts with its number [oN]. For every action that writes a topic (merge or create), also return "sources": the numbers of the observations folded into it, e.g. ["o1","o4"].${domainCtx ? DOMAIN_RULE(domainCtx) : ""}`;
+    system = `${templates.system}${CITE_RULE}${domainCtx ? DOMAIN_RULE(domainCtx) : ""}`;
   }
 
   const byId = new Map<string, SectionTopic>(topics.map((t) => [t.id, t]));

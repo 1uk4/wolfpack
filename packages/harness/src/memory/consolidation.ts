@@ -28,8 +28,15 @@ import {
   ConsolidationResultSchema,
   writeDenTopic,
   renderDenIndex,
+  denLayout,
+  placeFor,
+  parsePlace,
+  placeKey,
+  readDenTopicStates,
+  type Place,
   ensureDenDirs,
   readDenTopics,
+  readPlacedDenTopics,
   gateDenTopic,
   buildDomainContext,
   consolidateSession,
@@ -92,6 +99,14 @@ export interface PoolObservation {
   feature?: string;
   /** Bound ids of a general observation that went to the den untagged. Trace only; nothing routes on it. */
   origin?: { work?: string; feature?: string };
+  /** The focus stamped when it was observed (F9c). Missing: unfocused, it files to the inbox. */
+  focus?: { workspace: string; itemId?: string; featureId?: string };
+}
+
+/** The place for a topic the model cited [oN] sources for: derived from those observations, never chosen by the model. An unknown or missing citation files to the inbox. */
+function placeForCited(sources: readonly string[] | null | undefined, observations: readonly PoolObservation[], existing?: Place): Place {
+  const cited = (sources ?? []).map((s) => Number(/\d+/.exec(s)?.[0])).map((n) => observations[n - 1]).filter((o): o is PoolObservation => !!o);
+  return placeFor(cited, existing);
 }
 
 /**
@@ -631,6 +646,7 @@ async function consolidatePoolInner(
     body: string;
     domain?: string;
     change: "create" | "merge";
+    place?: Place;
   }> = [];
 
   // The LLM's domain is only a hint, and the librarian quarantines undeclared domains
@@ -650,8 +666,11 @@ async function consolidatePoolInner(
       continue;
     }
 
-    const isUpdate = existsSync(join(topicsDir, `${action.result.id}.md`));
+    const focusDen = denLayout(wolfDen) === "focus";
+    const prior = focusDen ? readDenTopicStates(wolfDen).get(action.result.id) : undefined;
+    const isUpdate = focusDen ? !!prior : existsSync(join(topicsDir, `${action.result.id}.md`));
     const change: "create" | "merge" = isUpdate ? "merge" : "create";
+    const place = focusDen ? placeForCited(action.sources, denObs, prior?.place) : undefined;
 
     const gate = gateDenTopic(action.result);
     writeDenTopic(wolfDen, {
@@ -662,7 +681,7 @@ async function consolidatePoolInner(
       body: action.result.body,
       domain: domainOf(action.result.domain),
       ...gate,
-    });
+    }, undefined, place);
 
     const res = action.result;
     written.push({ topic: res.id, nums: new Set((action.sources ?? []).map((s) => Number(/\d+/.exec(s)?.[0])).filter((n) => n > 0)) });
@@ -684,6 +703,7 @@ async function consolidatePoolInner(
       body: action.result.body,
       domain: domainOf(action.result.domain),
       change,
+      ...(place ? { place } : {}),
     });
   }
 
@@ -704,7 +724,7 @@ async function consolidatePoolInner(
       onProgress,
       onEmit: (c) => emittedTopics.add(c.denTopicId),
       onHold: (t, reason) =>
-        writeDenTopic(wolfDen, { ...t, updated: now, domain: t.domain, promotable: false, promotableReason: reason }),
+        writeDenTopic(wolfDen, { ...t, updated: now, domain: t.domain, promotable: false, promotableReason: reason }, undefined, updatedTopics.find((u) => u.id === t.id)?.place),
     });
     claimsSubmitted = stats.emitted;
     trivialSkipped += stats.trivialSkipped;
@@ -717,7 +737,7 @@ async function consolidatePoolInner(
   // Archive processed observations (move to .memory/archive/)
   await settlePool(wolfDen, [...handled, ...denOutcomes()], onProgress, config.poolLock);
   // The marker comes last: if settling the pool failed, the run did not finish and the old marker stays.
-  await writeConsolidateState(wolfDen, readDenTopics(wolfDen), markerScope());
+  await writeConsolidateState(wolfDen, readPlacedDenTopics(wolfDen), markerScope());
 
   onProgress?.(`Done: ${created} created, ${merged} updated, ${skipped} skipped, ${held} held back, ${trivialSkipped} trivial, ${claimsSubmitted} emitted to KB`);
 
@@ -892,7 +912,9 @@ async function consolidateToSessionTopics(
     // body is kept as `<id>-evicted-<stamp>` (file and frontmatter id), so nothing is lost and promote reads both.
     if (!isUpdate) setAsideEvicted(root, r.id);
     const prev = existing.find((t) => t.id === r.id);
+    const place = denLayout(config.wolfDen) === "focus" ? placeForCited(action.sources, observations, prev?.place ? parsePlace(prev.place) : undefined) : undefined;
     writeTopic(root, {
+      ...(place ? { place: placeKey(place) } : {}),
       id: r.id, title: r.title, summary: r.summary, updated: now, body: r.body, domain: r.domain || soleDomain,
       sources: [...new Set([...(prev?.sources ?? []), ...runSources])],
       ...(runLastNote ? { lastNote: prev?.lastNote && prev.lastNote > runLastNote ? prev.lastNote : runLastNote } : prev?.lastNote ? { lastNote: prev.lastNote } : {}),

@@ -64,6 +64,19 @@ memory:
     expect(warnings.filter((w) => /legacy/.test(w))).toEqual([]);
   });
 
+  it("writes the worktree block under its own top-level `worktree:` key and keeps `workspaces:` as the reads list", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gen-wolf-"));
+    const file = join(dir, "wolf.yaml");
+    const g = generateWolfYaml(pack, local, "alpha", { root: "/work/trees", autosquash: true });
+    writeFileSync(file, g.yaml);
+    expect(g.object.worktree).toEqual({ root: "/work/trees", autosquash: true });
+    expect(g.object.workspaces).toEqual(["acme", "personal"]);
+    expect(g.object.domains).toBeUndefined();
+    const { config, warnings } = loadWolfConfig(file, { home: dir });
+    expect(config.identity.domains).toEqual(["acme", "personal"]);
+    expect(warnings.filter((w) => /legacy|ignored|unknown/i.test(w))).toEqual([]);
+  });
+
   it("refuses a wolf on another machine, with no machine, retired, or missing from the pack", () => {
     expect(() => generateWolfYaml(pack, local, "ranger")).toThrow(/belongs to machine "other"/);
     expect(() => generateWolfYaml(pack, local, "drifter")).toThrow(/has no machine/);

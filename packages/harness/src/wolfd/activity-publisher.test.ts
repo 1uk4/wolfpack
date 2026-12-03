@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityPublisher, kbEntryOfPath } from "./activity-publisher.js";
 
@@ -28,6 +31,26 @@ describe("ActivityPublisher", () => {
     expect(b.v).toBe(1);
     expect(b.events[0]).toMatchObject({ verb: "kb-read", ttlMs: 300_000, actor: { wolf: "w" } });
     expect(b.events[0]!.target!.title).toHaveLength(120);
+  });
+
+  it("with an activity lane, a durable event goes to the lane as <id>.json and never to the hub; an ephemeral one still posts", async () => {
+    const lane = mkdtempSync(join(tmpdir(), "act-lane-"));
+    try {
+      const f = mk();
+      const p = make(f as unknown as typeof fetch, { lane });
+      p.emit({ verb: "shipped", actor: { kind: "wolf" } });
+      p.emit(draft); // kb-read is ephemeral
+      await vi.advanceTimersByTimeAsync(1000);
+      const files = readdirSync(lane);
+      expect(files).toHaveLength(1);
+      const ev = JSON.parse(readFileSync(join(lane, files[0]!), "utf8")) as { id: string; verb: string; actor: { wolf: string } };
+      expect(files[0]).toBe(`${ev.id}.json`);
+      expect(ev).toMatchObject({ verb: "shipped", actor: { wolf: "w" } });
+      expect(f).toHaveBeenCalledTimes(1);
+      expect(sent(f).events.map((e) => e.verb)).toEqual(["kb-read"]);
+    } finally {
+      rmSync(lane, { recursive: true, force: true });
+    }
   });
 
   it("drops the oldest when the queue is full and counts them", () => {

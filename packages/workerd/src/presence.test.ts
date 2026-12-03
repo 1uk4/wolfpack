@@ -2,10 +2,10 @@ import { createServer, type Server } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { InventoryEntrySchema, type InventoryEntry } from "@wolfpack/protocol";
+import { InventoryEntrySchema, LinkReportSchema, type InventoryEntry } from "@wolfpack/protocol";
 import type { UpdateState } from "@wolfpack/protocol/update-state";
 import { afterEach, describe, expect, it } from "vitest";
-import { createInventoryReporter } from "./wolfd-probe.js";
+import { createPresenceReporter } from "./presence.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => {
@@ -24,7 +24,7 @@ const child = (name: string, url: string | null) => ({ name, state: "online" as 
 
 function reporter(children: ReturnType<typeof child>[], over: { consoleUrl?: string; enabled?: boolean; keys?: () => InventoryEntry["keys"]; busy?: (name: string) => Promise<boolean>; transport?: (name: string) => "api" | "subscription"; updateState?: () => UpdateState | undefined } = {}) {
   const sent: InventoryEntry[][] = [];
-  const r = createInventoryReporter({
+  const r = createPresenceReporter({
     hostId: "my-hub-wolves",
     machine: "my-hub",
     version: "0.1.5",
@@ -44,7 +44,7 @@ function reporter(children: ReturnType<typeof child>[], over: { consoleUrl?: str
   return { r, sent };
 }
 
-describe("workerd inventory reporter", () => {
+describe("workerd presence reporter", () => {
   it("reports itself and each wolfd's own version and measured response, over TCP and a unix socket; an unanswering wolf has no version", async () => {
     const tcp = await stub(0);
     const dir = mkdtempSync(join(tmpdir(), "probe-"));
@@ -166,7 +166,7 @@ describe("workerd presence wolves[]", () => {
   }
   function presenceReporter(children: ReturnType<typeof child>[], watchMs?: number) {
     const sent: Array<{ name: string; state: string; threads: unknown[] }[] | undefined> = [];
-    const r = createInventoryReporter({
+    const r = createPresenceReporter({
       hostId: "my-hub-wolves",
       machine: "my-hub",
       channel: () => "main",
@@ -191,6 +191,30 @@ describe("workerd presence wolves[]", () => {
       { name: "alpha", state: "online", threads: [] },
       { name: "ranger", state: "offline", threads: [] },
       { name: "howler", state: "offline", threads: [] },
+    ]);
+  });
+
+  it("sends one report frame that validates against the link schema, with a hung wolfd offline and no threads", async () => {
+    const up = await toggled();
+    const hung = await toggled();
+    hung.hang(true);
+    const frames: unknown[] = [];
+    const r = createPresenceReporter({
+      hostId: "my-hub-wolves",
+      machine: "my-hub",
+      channel: () => "main",
+      children: () => [child("alpha", up.url), child("ranger", hung.url)],
+      send: (entries, wolves) => (frames.push({ t: "report", entries, wolves }), true),
+      enabled: () => true,
+      probeTimeoutMs: 200,
+      intervalMs: 3_600_000,
+    });
+    cleanup.push(() => r.stop());
+    await r.report();
+    const f = LinkReportSchema.parse(frames.at(-1));
+    expect(f.wolves).toEqual([
+      { name: "alpha", state: "online", threads: [] },
+      { name: "ranger", state: "offline", threads: [] },
     ]);
   });
 

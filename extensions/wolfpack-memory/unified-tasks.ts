@@ -1302,6 +1302,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               }],
             };
           }
+          client.copyNote = undefined;
           const targetDomains = args.domain ? [args.domain] : domains;
           const depth = args.depth ?? 1;
           const results: string[] = [];
@@ -1387,7 +1388,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           }
 
           return {
-            content: [{ type: "text", text: results.join("\n\n") }],
+            content: [{ type: "text", text: results.join("\n\n") + (client.copyNote ? `\n\n${client.copyNote}` : "") }],
           };
         },
       }),

@@ -56,7 +56,8 @@ export const DeviceListSchema = z.object({ devices: z.array(DeviceSchema) });
 export type DeviceList = z.infer<typeof DeviceListSchema>;
 /** `revoked`: the id asked for; `cascaded`: the other devices revoked with it (`?cascade=1`); `self`: the caller's own token was among them. */
 export const RevokeDeviceResponseSchema = z.object({ revoked: z.string(), self: z.boolean(), cascaded: z.array(z.string()).default([]) });
-export const MintPairingCodeRequestSchema = z.object({ label: z.string().max(64).optional() }).strict();
+/** `scope: "machine:<id>"` mints a worker code bound to that pack machine (owner only); without it the code is a browser code. */
+export const MintPairingCodeRequestSchema = z.object({ label: z.string().max(64).optional(), scope: z.string().regex(/^machine:[a-z0-9][a-z0-9-]*$/).max(80).optional() }).strict();
 /** POST /v1/tokens (owner only): issue a scoped token directly. The reply carries the opaque token (for revoke bookkeeping) and the signed one. */
 export const IssueTokenRequestSchema = z.object({ scope: z.string().min(1), label: z.string().max(64).optional() }).strict();
 export const IssueTokenResponseSchema = z.object({ token: z.string().min(1), tokenId: z.string().min(1), scope: z.string(), signedToken: z.string().min(1), kid: z.string(), publicKey: z.string(), expiresAt: z.string() });

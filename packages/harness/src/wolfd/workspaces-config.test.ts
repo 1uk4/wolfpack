@@ -22,6 +22,10 @@ describe("readWorkspacesConfig", () => {
     const both = readWorkspacesConfig(yaml("workspaces:\n  root: /x\n  autosquash: true\n"));
     expect(both).toEqual({ workspaces: { root: "/x", autosquash: true } });
   });
+  it("reads a top-level `worktree:` block next to a `workspaces:` reads list; it wins over a `workspaces:` mapping", () => {
+    expect(readWorkspacesConfig(yaml("workspaces: [personal]\nworktree:\n  root: /x\n  autosquash: true\n"))).toEqual({ workspaces: { root: "/x", autosquash: true } });
+    expect(readWorkspacesConfig(yaml("workspaces:\n  root: /old\nworktree:\n  root: /new\n"))).toEqual({ workspaces: { root: "/new" } });
+  });
   it("reads no worktree config from a `workspaces:` list (the KB workspace list)", () => {
     expect(readWorkspacesConfig(yaml("workspaces: [personal, wolfpack]\n"))).toBeNull();
   });

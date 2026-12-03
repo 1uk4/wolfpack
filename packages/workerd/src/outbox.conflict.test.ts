@@ -30,7 +30,7 @@ async function rig() {
   const stale = ((await (await call(op.token, "GET", `/v1/workapi/work/${id}`)).json()) as { etag: string }).etag;
   await call(op.token, "PATCH", `/v1/workapi/work/${id}`, { note: "theirs-note" });
   const outbox = new Outbox(outDir);
-  outbox.enqueue({ type: "work", wolf: "wa", method: "PATCH", path: `/v1/workapi/work/${id}`, body: { note: "mine-note" }, ifMatch: stale }, "w1");
+  outbox.enqueue({ type: "work", wolf: "wa", method: "PATCH", path: `/v1/work/${id}`, body: { note: "mine-note" }, ifMatch: stale }, "w1");
   const send = httpOutboxSender({ hubUrl: hub.url, token: worker });
   const item = async () => JSON.stringify(((await (await call(op.token, "GET", `/v1/workapi/work/${id}`)).json()) as { item: unknown }).item);
   const pending = async () => ((await (await call(op.token, "GET", "/v1/work/requests?status=pending")).json()) as { requests: Array<{ id: string; kind: string }> }).requests;
@@ -38,7 +38,7 @@ async function rig() {
 }
 
 describe("outbox replay against a real hub", () => {
-  it("a stale replay is held with one card; approving it lets the next flush clear the held item, applied once", async () => {
+  it("a stale replay of a contract-shaped item is held with one card; approving it lets the next flush clear the held item, applied once", async () => {
     const r = await rig();
     let t = Date.now();
     await flushOutbox(r.outbox, r.send, { now: () => t });

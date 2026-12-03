@@ -13,9 +13,9 @@ import type { PackModels } from "@wolfpack/engine";
 export interface HostEntry {
   /** Tailscale or public IP */
   address: string;
-  /** Agent port (default 3141) */
+  /** @deprecated The per-host agent is gone (decision 0033); nothing reads this. Kept so old config files still parse. */
   port: number;
-  /** API key for this host's agent */
+  /** @deprecated The per-host agent is gone (decision 0033); nothing reads this. Kept so old config files still parse. */
   apiKey: string;
   /** SSH configuration */
   ssh: {

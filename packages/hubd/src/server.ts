@@ -10,6 +10,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeConsoleUrl, pairPageHtml } from "./pair-page.js";
+import { INSTALL_SCRIPT } from "./install-script.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -943,6 +944,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           });
           return void res.end(html);
         }
+        case "hubInstall": {
+          res.writeHead(200, { "Content-Type": "text/x-shellscript; charset=utf-8", "Content-Length": Buffer.byteLength(INSTALL_SCRIPT), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+          return void res.end(INSTALL_SCRIPT);
+        }
         case "hubPair": {
           const addr = req.socket.remoteAddress ?? "?"; // the socket peer; X-Forwarded-For is deliberately NOT trusted
           const t = (opts.now ?? Date.now)();
@@ -1001,9 +1006,16 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubMintPairingCode": {
           // CSRF: a cross-site page cannot call this. It needs `Authorization: Bearer` (never a cookie, see authenticate) and the body must be JSON
           // (readBody), so a plain cross-origin form/fetch cannot attach the credential; the console also requires its own bearer on /api/devices/pairing-code.
-          const caller = deviceCaller(identity);
-          deviceMutationLimit(caller.tokenId, (opts.now ?? Date.now)());
+          const device = deviceCaller(identity); // auth before the body is read or parsed
           const body = parseBody(MintPairingCodeRequestSchema, await readBody(req));
+          // A machine code (scope machine:<id>) gives a machine its token: owner only. The store checks the machine is in the pack (400 otherwise).
+          const caller = body.scope ? ownerCaller(identity) : device;
+          deviceMutationLimit(caller.tokenId, (opts.now ?? Date.now)());
+          if (body.scope) {
+            const m = tokens.mintPairingCode({ scope: body.scope, mintedBy: caller.tokenId, ...(body.label ? { label: body.label } : {}) });
+            console.log(`hubd: token ${caller.tokenId} minted a machine pairing code scope=${body.scope} expires ${m.expiresAt}`);
+            return send(res, 200, m);
+          }
           const out = tokens.mintPairingCode({ kind: "browser", mintedBy: caller.tokenId, ...(body.label ? { label: body.label } : {}) });
           console.log(`hubd: token ${caller.tokenId} minted a browser pairing code label=${auditLabel(body.label ?? "")} expires ${out.expiresAt}`);
           return send(res, 200, out);

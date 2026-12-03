@@ -10,7 +10,7 @@ import { machineLs, packApply, packEdit, packInit, parseSets, presenceShow, wolf
 
 type Call = { op: string; args?: unknown; ifMatch?: string };
 /** A fake hub client: the pack routes with an etag that moves on every write, so a stale If-Match is a 409 like the real hub's. */
-function deps(over: { fetch?: typeof fetch; stale?: boolean; presence?: unknown; restart?: (a?: unknown) => Promise<unknown>; emptyPack?: boolean } = {}) {
+function deps(over: { fetch?: typeof fetch; stale?: boolean; presence?: unknown; restart?: (a?: unknown) => Promise<unknown>; emptyPack?: boolean; link?: string } = {}) {
   const out: string[] = [];
   const calls: Call[] = [];
   const base = createMockV1Client();
@@ -35,7 +35,7 @@ function deps(over: { fetch?: typeof fetch; stale?: boolean; presence?: unknown;
       listPrompts: async () => ({ prompts: [{ id: "persona", source: "default", editable: true, etag: '"e1"' }, { id: "tools", source: "default", editable: false, etag: '"x"' }] }),
       putPrompts: write("wolves.putPrompts"),
     },
-    machines: { ...base.machines, list: async () => ({ revision: 3, etag, machines: [{ name: "ranger", link: "online" }] }) },
+    machines: { ...base.machines, list: async () => ({ revision: 3, etag, machines: [{ name: "ranger", link: over.link ?? "online" }] }) },
     presence: { get: async () => over.presence },
   } as unknown as V1Api;
   const d: SdkDeps = {
@@ -88,6 +88,11 @@ describe("conflicts and other pack writes", () => {
   it("the conflict message carries the current etag the hub returned", async () => {
     const { d } = deps({ stale: true });
     expect((await exitOf(wolfSet(d, io, "alpha", ["notes=x"]))).message).toContain('"e2"');
+  });
+  it("wolf add on an offline machine fails fast with machine_offline (exit 8) and writes nothing to the pack", async () => {
+    const { d, calls } = deps({ link: "offline" });
+    expect(await exitOf(wolfAdd(d, io, "howler", "ranger"))).toMatchObject({ code: "machine_offline", exitCode: 8 });
+    expect(calls).toHaveLength(0);
   });
   it("wolf add reports a stale pack as a conflict too", async () => {
     const { d } = deps({ stale: true });

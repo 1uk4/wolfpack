@@ -15,7 +15,6 @@ import { emit, type Rendered } from "../cli/output.js";
 import { UsageError } from "../cli/parse.js";
 import { resolveClient } from "../cli/resolve.js";
 import type { Ctx } from "../cli/table.js";
-import { loadConfig } from "../config.js";
 import { c, table } from "../render.js";
 
 export interface SdkDeps {
@@ -28,14 +27,12 @@ export interface SdkDeps {
 }
 export interface Io { json: boolean; yes: boolean }
 
-/** The real SDK handles for a command: hub and token from the global flags, direct agents from the machines this CLI knows. */
+/** The real SDK handles for a command: hub and token from the global flags. Machines are reached through the hub only. */
 export function realSdkDeps(ctx: Ctx): SdkDeps {
   const r = resolveClient(ctx);
-  const agents: Record<string, { baseUrl: string; apiKey: string }> = {};
-  for (const [name, h] of Object.entries(loadConfig().hosts ?? {})) agents[name] = { baseUrl: `http://${h.address}:${h.port}`, apiKey: h.apiKey };
   return {
     client: r.client,
-    ops: createMachineOps({ hub: { baseUrl: r.hub, token: r.token }, agents }),
+    ops: createMachineOps({ hub: { baseUrl: r.hub, token: r.token } }),
     hub: { baseUrl: r.hub, token: r.token },
     write: (s) => void process.stdout.write(s),
     confirm: async (q) => {
@@ -166,6 +163,9 @@ export async function wolfRetire(d: SdkDeps, io: Io, name: string, reassignTo?: 
 
 export async function wolfAdd(d: SdkDeps, io: Io, name: string, machine: string | undefined): Promise<void> {
   if (!machine) throw new UsageError("wolf add needs a machine: wolfpack wolf add <name> <machine>");
+  // Fail fast before any pack write: the paired machine starts the wolf when it picks up the new pack revision (no SSH, no agent).
+  const known = (await d.client.machines.list()).machines.find((m) => entryName(m) === machine);
+  if (known?.link === "offline") throw new V1ClientError("machine_offline", `machine ${machine} is offline; the wolf was not created (check: wolfpack machine ls)`);
   const data = await guarded("pack", async () => {
     const cur = await d.client.pack.get();
     return d.client.wolves.create({ body: { name, machine } }, { ifMatch: cur.etag });

@@ -14,7 +14,7 @@ const box = () => {
   const d = mkdtempSync(join(tmpdir(), "flusher-"));
   dirs.push(d);
   const o = new Outbox(d);
-  o.enqueue({ type: "work", wolf: "w", method: "PATCH", path: "/v1/workapi/work/x", body: { note: "n" } });
+  o.enqueue({ type: "work", wolf: "w", method: "PATCH", path: "/v1/work/x", body: { note: "n" }, ifMatch: "abcd1234.1" });
   return o;
 };
 

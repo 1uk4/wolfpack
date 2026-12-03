@@ -127,8 +127,10 @@ export const KbEventSchema = z.discriminatedUnion("t", [
     actor: z.string().min(1),
     reason: z.string().min(1),
     revision: z.string().optional(),
-    /** move: the section or workspace it went to. */
+    /** move: the section it went to, or (to another workspace) the new id. */
     to: z.string().optional(),
+    /** move to another workspace, on the NEW id: the old id. */
+    from: z.string().optional(),
   }),
   z.object({
     ...base,

@@ -940,7 +940,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, await mg.restore(actor, parseBody(KbRestoreRequestSchema, raw)));
         }
         case "hubKbHistory": {
-          deviceCaller(identity);
+          ownerCaller(identity); // history is owner-only too
           return send(res, 200, kbManage!.history(params.id));
         }
         case "hubKbCurationPlan": {

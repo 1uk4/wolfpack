@@ -48,6 +48,8 @@ function fixture() {
 }
 const tokenCount = (dataDir: string) => createTokenStore(dataDir).list().length;
 
+const H = "sha256:" + "b".repeat(64);
+
 describe("hubd kb-retire", () => {
   it("dry run says what would be retired and which sections go, and writes nothing (even with a hub holding the lock)", async () => {
     const f = fixture();
@@ -114,7 +116,7 @@ describe("hubd kb-retire", () => {
     const calls: Array<{ url: string; body: any }> = [];
     vi.stubGlobal("fetch", async (u: string, init: { body?: string }) => {
       calls.push({ url: new URL(String(u)).pathname, body: JSON.parse(init.body!) });
-      return new Response("{}", { status });
+      return new Response(JSON.stringify({ entries: [{ id: A, hash: H }] }), { status });
     });
     const lock = acquireKbWriterLock(f.dataDir);
     try {
@@ -124,7 +126,10 @@ describe("hubd kb-retire", () => {
       expect(r.sectionsRemoved).toEqual([]);
       expect(r.sectionsKept).toEqual(["sec-wolfpack-solo"]);
       expect(tokenCount(f.dataDir)).toBe(before);
-      expect(calls).toEqual([{ url: "/v1/kb/entries/retire", body: { ids: [A], reason: "kb-retire", confirm: true } }]);
+      expect(calls).toEqual([
+        { url: "/v1/kb/entries/retire", body: { ids: [A], reason: "kb-retire" } },
+        { url: "/v1/kb/entries/retire", body: { ids: [A], reason: "kb-retire", confirm: true, expect: { [A]: H } } },
+      ]);
       expect(existsSync(f.ep(A))).toBe(true); // this process wrote nothing: the hub does it all in one batch
       expect(f.versions(A)).toEqual([]);
 
@@ -160,7 +165,7 @@ describe("hubd kb-retire", () => {
     const f = fixture();
     vi.stubGlobal("fetch", async () => {
       writeFileSync(sectionsFile(f.roots), "{ not json");
-      return new Response("{}", { status: 200 });
+      return new Response(JSON.stringify({ entries: [{ id: A, hash: H }] }), { status: 200 });
     });
     const lock = acquireKbWriterLock(f.dataDir);
     try {

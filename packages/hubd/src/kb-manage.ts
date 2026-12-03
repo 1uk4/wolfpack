@@ -3,18 +3,24 @@
  *
  * Every mutating call builds ONE POST /v1/kb/commits-style batch and hands it to the KB writer queue, so it is crash-atomic (journal) and
  * CAS-checked (prevHash) like every other KB write. Without `confirm` the batch is only described (a preview): nothing is written.
- * The batch holds the versions/ snapshot of the prior text, the file moves, RETIRED.md, and one `entry_managed` ledger line with actor,
+ *
+ * Preview and confirm: the preview returns a `hash` per entry (sha256 of the file the action reads). A confirm must send them back in
+ * `expect`; when the file changed since the preview the answer is 409 `changed_since_preview` and nothing is written. The batch is
+ * built from a fresh read with prevHash, so a write that lands between the build and the queue turn is a stale-write 409 too.
+ *
+ * The batch holds the versions/ snapshot of the prior text, the file moves, RETIRED.md, and `entry_managed` ledger lines with actor,
  * reason and the revision that restores the prior content. The section membership follows the commit's own post-step (same writer turn).
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { anchorOf, listRetired, listVersions, liveText, planRetiredFiles, readLedger, readRetired, readSectionIndex, renderRetiredIndexText } from "@wolfpack/kb/librarian";
+import { anchorOf, listRetired, listVersions, liveText, planRetiredFiles, readLedger, readRetired, readSectionIndex, readSections, renderRetiredIndexText } from "@wolfpack/kb/librarian";
 import { contentHash, ev, readDomainRegistry, type KbRoots } from "@wolfpack/kb/shared";
 import type { Actor, KbChange, KbCommitRequest, KbCommitResponse, KbDeleteRequest, KbHistoryResponse, KbManageRefusal, KbManageResponse, KbMoveRequest, KbRestoreRequest, KbRetireRequest } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 
 const ID = /^kb-(.+)-([0-9A-Za-z]{7})$/;
 type Action = KbManageResponse["action"];
+type Append = Extract<KbChange, { op: "append" }>;
 
 export interface KbManageOptions {
   roots: KbRoots;
@@ -25,6 +31,15 @@ export interface KbManageOptions {
 const refuse = (kind: KbManageRefusal, msg: string): never => {
   throw new HubError("conflict", msg, { kind });
 };
+
+const names = (d: string): string[] => (existsSync(d) ? readdirSync(d).filter((n) => n.endsWith(".md") && !n.startsWith(".")) : []);
+
+/** Fold every append op into ONE ledger append (the batch's single audit write). */
+function mergeAppends(changes: KbChange[]): KbChange[] {
+  const lines = changes.flatMap((c) => (c.op === "append" ? c.lines : []));
+  const rest = changes.filter((c) => c.op !== "append");
+  return lines.length ? [...rest, { op: "append", domain: "_den", path: "ledger/events.jsonl", lines } as Append] : rest;
+}
 
 export function createKbManage(o: KbManageOptions) {
   const { roots } = o;
@@ -54,45 +69,62 @@ export function createKbManage(o: KbManageOptions) {
     return prev === null ? create(domain, path, content) : { op: "update", domain, path, content, contentHash: contentHash(content), prevHash: contentHash(prev) };
   };
   const drop = (domain: string, path: string): KbChange => ({ op: "delete", domain, path, contentHash: null, prevHash: contentHash(read(domain, path) ?? "") });
-  /** RETIRED.md for the domain after `rows` are what is retired: written, or removed when nothing is left. */
+  /** RETIRED.md of the domain: written with `text`, or removed when nothing is left (null). */
   const retiredIndex = (domain: string, text: string | null): KbChange[] => (text === null ? (existsSync(abs(domain, "RETIRED.md")) ? [drop(domain, "RETIRED.md")] : []) : [upsert(domain, "RETIRED.md", text)]);
+  const retiredIndexWithout = (domain: string, ids: Set<string>): KbChange[] => {
+    const rows = listRetired(roots, domain).filter((r) => !ids.has(r.id));
+    return retiredIndex(domain, rows.length ? renderRetiredIndexText(domain, rows) : null);
+  };
   const sectionOf = (id: string, text: string | null): string =>
     (text && /^section:[ \t]*["']?([^"'\s]+)/m.exec(/^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "")?.[1]) || readSectionIndex(roots).get(id) || "";
+  /** The live entry (other than `except`) of the domain that holds this anchor. */
+  function anchorHolder(domain: string, key: string, except: string): string | undefined {
+    for (const f of names(abs(domain, "entries")).sort()) {
+      if (f === `${except}.md`) continue;
+      const t = read(domain, `entries/${f}`);
+      if (t !== null && anchorOf(t) === key) return f.slice(0, -3);
+    }
+    return undefined;
+  }
+  /** 409 changed_since_preview when a confirm's hash is not the file's hash now. */
+  function checkExpect(b: { confirm?: boolean; expect?: Record<string, string> }, id: string, hash: string): void {
+    if (b.confirm === true && b.expect?.[id] !== hash) refuse("changed_since_preview", `${id} changed since the preview; preview again`);
+  }
 
-  const audit = (actor: Actor, action: Action, entryId: string, domain: string, reason: string, revision?: string, to?: string): KbChange => ({
+  const audit = (actor: Actor, action: Action, entryId: string, domain: string, reason: string, x: { revision?: string; to?: string; from?: string } = {}): KbChange => ({
     op: "append",
     domain: "_den",
     path: "ledger/events.jsonl",
-    lines: [JSON.stringify(ev.entryManaged({ action, entryId, domain, actor: `${actor.kind}:${actor.id}`, reason, ...(revision ? { revision } : {}), ...(to ? { to } : {}) }))],
+    lines: [JSON.stringify(ev.entryManaged({ action, entryId, domain, actor: `${actor.kind}:${actor.id}`, reason, ...x }))],
   });
 
-  async function finish(actor: Actor, action: Action, b: { reason: string; confirm?: boolean }, changes: KbChange[], entries: KbManageResponse["entries"], sections: string[], notes: string[] = []): Promise<KbManageResponse> {
-    const files = changes.map((c) => ({ domain: c.domain, path: c.path, op: c.op }));
-    const base = { action, reason: b.reason, entries, files, sections: [...new Set(sections.filter(Boolean))], notes };
+  async function finish(actor: Actor, action: Action, b: { reason: string; confirm?: boolean }, changes: KbChange[], entries: KbManageResponse["entries"], sections: string[], notes: string[] = [], brokenLinks?: string[]): Promise<KbManageResponse> {
+    const merged = mergeAppends(changes);
+    const files = merged.map((c) => ({ domain: c.domain, path: c.path, op: c.op }));
+    const base = { action, reason: b.reason, entries, files, sections: [...new Set(sections.filter(Boolean))], notes, ...(brokenLinks ? { brokenLinks } : {}) };
     if (b.confirm !== true) return { status: "preview", ...base };
-    await o.commit(actor, { changes });
+    await o.commit(actor, { changes: merged });
     return { status: "applied", ...base };
   }
 
   return {
     async retire(actor: Actor, b: KbRetireRequest): Promise<KbManageResponse> {
-      const ids = [...new Set(b.ids)];
       const changes: KbChange[] = [];
       const entries: KbManageResponse["entries"] = [];
       const sections: string[] = [];
-      const lines: KbChange[] = [];
       const byDomain = new Map<string, Array<{ entryId: string; text: string }>>();
-      for (const id of ids) {
+      for (const id of [...new Set(b.ids)]) {
         const domain = domainOf(id);
         const text = read(domain, `entries/${id}.md`);
         if (text === null) throw new HubError("not_found", `no live entry ${id}`);
+        const hash = contentHash(text);
+        checkExpect(b, id, hash);
         const key = anchorOf(text);
         if (key && !b.force) refuse("anchored", `${id} is anchored (${key}); pass force to retire it`);
-        const name = versionName(domain, id, "-retired");
-        changes.push(create(domain, `versions/${id}/${name}.md`, text));
+        const rev = `versions/${id}/${versionName(domain, id, "-retired")}.md`;
+        changes.push(create(domain, rev, text), audit(actor, "retire", id, domain, b.reason, { revision: rev }));
         sections.push(sectionOf(id, text));
-        entries.push({ id, domain, restoreFrom: `versions/${id}/${name}.md` });
-        lines.push(audit(actor, "retire", id, domain, b.reason, `versions/${id}/${name}.md`));
+        entries.push({ id, domain, restoreFrom: rev, hash });
         byDomain.set(domain, [...(byDomain.get(domain) ?? []), { entryId: id, text }]);
       }
       for (const [domain, items] of byDomain) {
@@ -101,38 +133,58 @@ export function createKbManage(o: KbManageOptions) {
         changes.push(...retiredIndex(domain, plan.indexText));
         for (const i of items) changes.push(drop(domain, `entries/${i.entryId}.md`));
       }
-      return finish(actor, "retire", b, [...changes, ...lines.flatMap((l) => (l.op === "append" ? [l] : []))].reduce(mergeAppends, []), entries, sections);
+      return finish(actor, "retire", b, changes, entries, sections);
     },
 
     async move(actor: Actor, b: KbMoveRequest): Promise<KbManageResponse> {
       const from = domainOf(b.id);
       const text = read(from, `entries/${b.id}.md`);
       if (text === null) throw new HubError("not_found", `no live entry ${b.id}`);
+      const hash = contentHash(text);
+      checkExpect(b, b.id, hash);
       const toDomain = b.toDomain ?? from;
       if (!Object.hasOwn(declared(), toDomain)) throw new HubError("invalid_request", `domain ${toDomain} is not declared (domains.yaml)`);
-      const suffix = ID.exec(b.id)![2];
+      const cross = toDomain !== from;
+      const current = sectionOf(b.id, text);
+      if (!cross && b.toSection === current) refuse("no_change", `${b.id} is already in ${current}`);
+      if (b.toSection !== undefined) {
+        if (!b.toSection.startsWith(`sec-${toDomain}-`)) throw new HubError("invalid_request", `section ${b.toSection} does not belong to ${toDomain}`);
+        const tree = readSections(roots);
+        if (tree.length && !tree.some((s) => String(s.id) === b.toSection)) throw new HubError("invalid_request", `no section ${b.toSection}`);
+      }
       // The writer queue wants kb-<domain>-<suffix> in domain <domain>, so a cross-workspace move keeps the 7-character suffix and changes the prefix.
-      const newId = toDomain === from ? b.id : `kb-${toDomain}-${suffix}`;
-      if (toDomain !== from && read(toDomain, `entries/${newId}.md`) !== null) refuse("id_clash", `${toDomain} already has ${newId}`);
-      const key = anchorOf(text);
-      let next = text.replace(/^---\n([\s\S]*?)\n---/, (all, head: string) => {
+      const newId = cross ? `kb-${toDomain}-${ID.exec(b.id)![2]}` : b.id;
+      if (cross) {
+        if (read(toDomain, `entries/${newId}.md`) !== null) refuse("id_clash", `${toDomain} already has ${newId}`);
+        const key = anchorOf(text);
+        const holder = key ? anchorHolder(toDomain, key, newId) : undefined;
+        if (key && holder) refuse("anchor_clash", `anchor ${key} is held by ${holder} in ${toDomain}`);
+      }
+      const next = text.replace(/^---\n([\s\S]*?)\n---/, (_all, head: string) => {
         let h = head;
-        if (toDomain !== from) h = h.replace(/^id:.*$/m, `id: ${newId}`).replace(/^domain:.*$/m, `domain: ${toDomain}`);
+        if (cross) h = h.replace(/^id:.*$/m, `id: ${newId}`).replace(/^domain:.*$/m, `domain: ${toDomain}`);
         if (b.toSection !== undefined) h = /^section:/m.test(h) ? h.replace(/^section:.*$/m, `section: ${b.toSection}`) : `${h}\nsection: ${b.toSection}`;
-        else if (toDomain !== from) h = h.replace(/^section:.*\n?/m, "").replace(/\n$/, "");
+        else if (cross) h = h.replace(/^section:.*\n?/m, "").replace(/\n$/, "");
         return `---\n${h}\n---`;
       });
-      if (next === text) next = text;
-      const name = versionName(from, b.id, "-moved");
-      const rev = `versions/${b.id}/${name}.md`;
+      const rev = `versions/${b.id}/${versionName(from, b.id, "-moved")}.md`;
       const changes: KbChange[] = [create(from, rev, text)];
-      if (toDomain === from) changes.push(upsert(from, `entries/${b.id}.md`, next));
-      else {
-        void key;
+      let broken: string[] | undefined;
+      if (!cross) {
+        changes.push(upsert(from, `entries/${b.id}.md`, next), audit(actor, "move", b.id, from, b.reason, { revision: rev, to: b.toSection }));
+      } else {
         changes.push(create(toDomain, `entries/${newId}.md`, next), drop(from, `entries/${b.id}.md`));
+        changes.push(audit(actor, "move", b.id, from, b.reason, { revision: rev, to: newId }), audit(actor, "move", newId, toDomain, b.reason, { from: b.id }));
+        broken = [];
+        for (const d of Object.keys(declared())) {
+          for (const f of names(abs(d, "entries")).sort()) {
+            if (f === `${b.id}.md`) continue;
+            if ((read(d, `entries/${f}`) ?? "").includes(`[[${b.id}`)) broken.push(f.slice(0, -3));
+          }
+        }
       }
-      changes.push(audit(actor, "move", b.id, from, b.reason, rev, toDomain === from ? b.toSection : `${toDomain}/${newId}${b.toSection ? `#${b.toSection}` : ""}`));
-      return finish(actor, "move", b, changes, [{ id: b.id, domain: from, newId, restoreFrom: rev }], [sectionOf(b.id, text), b.toSection ?? ""], toDomain === from ? [] : [`a move to another workspace keeps the 7-character suffix but the id prefix must name the workspace: ${b.id} becomes ${newId}`]);
+      const notes = cross ? [`the id changes: ${b.id} becomes ${newId} (the suffix is kept, the prefix names the workspace)`, ...(broken?.length ? [`${broken.length} entr${broken.length === 1 ? "y links" : "ies link"} to the old id; links are not rewritten and will break`] : [])] : [];
+      return finish(actor, "move", b, changes, [{ id: b.id, domain: from, newId, restoreFrom: rev, hash }], [current, b.toSection ?? ""], notes, broken);
     },
 
     async delete(actor: Actor, b: KbDeleteRequest): Promise<KbManageResponse> {
@@ -143,69 +195,70 @@ export function createKbManage(o: KbManageOptions) {
         const domain = domainOf(id);
         const text = readRetired(roots, domain, id);
         if (text === null) refuse("not_retired", `${id} is not retired: only a retired entry can be purged (retire it first)`);
-        const name = versionName(domain, id, "-purged");
-        const rev = `versions/${id}/${name}.md`;
-        changes.push(create(domain, rev, text!), drop(domain, `retired/${id}.md`), audit(actor, "delete", id, domain, b.reason, rev));
-        entries.push({ id, domain, restoreFrom: rev });
+        const hash = contentHash(text!);
+        checkExpect(b, id, hash);
+        const rev = `versions/${id}/${versionName(domain, id, "-purged")}.md`;
+        changes.push(create(domain, rev, text!), drop(domain, `retired/${id}.md`), audit(actor, "delete", id, domain, b.reason, { revision: rev }));
+        entries.push({ id, domain, restoreFrom: rev, hash });
         gone.set(domain, (gone.get(domain) ?? new Set()).add(id));
       }
-      for (const [domain, ids] of gone) {
-        const rows = listRetired(roots, domain).filter((r) => !ids.has(r.id));
-        changes.push(...retiredIndex(domain, rows.length ? renderRetiredIndexText(domain, rows) : null));
-      }
-      return finish(actor, "delete", b, changes.reduce(mergeAppends, []), entries, []);
+      for (const [domain, ids] of gone) changes.push(...retiredIndexWithout(domain, ids));
+      return finish(actor, "delete", b, changes, entries, []);
     },
 
+    /**
+     * Restore from `retired` or from a versions/<id>/<from>.md file. The live text comes back exactly: a specific versions file is taken
+     * byte for byte; `retired` or a `-purged` snapshot (both hold the RETIRED text) use the latest `-retired` snapshot (the exact live
+     * bytes taken at retire) when one exists, else the retired text with the retire keys dropped. Never a live entry that says retired.
+     */
     async restore(actor: Actor, b: KbRestoreRequest): Promise<KbManageResponse> {
       const domain = domainOf(b.id);
       const fromRetired = b.from === "retired";
-      const prior = fromRetired ? readRetired(roots, domain, b.id) : read(domain, `versions/${b.id}/${b.from}.md`);
-      if (prior === null) throw new HubError("not_found", fromRetired ? `${b.id} is not retired` : `no version ${b.from} of ${b.id}`);
-      // A retired file comes back as the live entry (retire keys dropped); a versions/ file comes back byte for byte.
-      const content = fromRetired ? liveText(prior) : prior;
+      const source = fromRetired ? readRetired(roots, domain, b.id) : read(domain, `versions/${b.id}/${b.from}.md`);
+      if (source === null) throw new HubError("not_found", fromRetired ? `${b.id} is not retired` : `no version ${b.from} of ${b.id}`);
+      const hash = contentHash(source);
+      checkExpect(b, b.id, hash);
+      let content = source;
+      let rev = fromRetired ? `retired/${b.id}.md` : `versions/${b.id}/${b.from}.md`;
+      if (fromRetired || b.from.endsWith("-purged")) {
+        const snap = listVersions(roots, domain, b.id).filter((v) => v.timestamp.endsWith("-retired")).pop();
+        const snapText = snap ? read(domain, `versions/${b.id}/${snap.timestamp}.md`) : null;
+        if (snap && snapText !== null) {
+          content = snapText;
+          rev = `versions/${b.id}/${snap.timestamp}.md`;
+        } else content = liveText(source);
+      }
+      if (/^status:[ \t]*retired[ \t]*$/m.test(/^---\n([\s\S]*?)\n---/.exec(content)?.[1] ?? "")) content = liveText(content);
       if (read(domain, `entries/${b.id}.md`) !== null) refuse("id_clash", `a live entry already has the id ${b.id}`);
       const key = anchorOf(content);
-      if (key) {
-        for (const f of existsSync(abs(domain, "entries")) ? readdirNames(abs(domain, "entries")) : []) {
-          if (f === `${b.id}.md`) continue;
-          const t = read(domain, `entries/${f}`);
-          if (t !== null && anchorOf(t) === key) refuse("anchor_clash", `anchor ${key} is held by ${f.slice(0, -3)}`);
-        }
-      }
-      const rev = fromRetired ? `retired/${b.id}.md` : `versions/${b.id}/${b.from}.md`;
+      const holder = key ? anchorHolder(domain, key, b.id) : undefined;
+      if (key && holder) refuse("anchor_clash", `anchor ${key} is held by ${holder}`);
       const changes: KbChange[] = [create(domain, `entries/${b.id}.md`, content)];
-      if (fromRetired) {
-        changes.push(drop(domain, `retired/${b.id}.md`));
-        const rows = listRetired(roots, domain).filter((r) => r.id !== b.id);
-        changes.push(...retiredIndex(domain, rows.length ? renderRetiredIndexText(domain, rows) : null));
-      }
-      changes.push(audit(actor, "restore", b.id, domain, b.reason, rev));
-      return finish(actor, "restore", b, changes, [{ id: b.id, domain, restoreFrom: rev }], [sectionOf(b.id, content)]);
+      if (existsSync(abs(domain, `retired/${b.id}.md`))) changes.push(drop(domain, `retired/${b.id}.md`), ...retiredIndexWithout(domain, new Set([b.id])));
+      changes.push(audit(actor, "restore", b.id, domain, b.reason, { revision: rev }));
+      return finish(actor, "restore", b, changes, [{ id: b.id, domain, restoreFrom: rev, hash }], [sectionOf(b.id, content)]);
     },
 
+    /** Versions of the id, and the ledger events of the id and of every id it had before or after a cross-workspace move. */
     history(id: string): KbHistoryResponse {
       const domain = domainOf(id);
       const state = existsSync(abs(domain, `entries/${id}.md`)) ? "live" : existsSync(abs(domain, `retired/${id}.md`)) ? "retired" : "gone";
-      const events = readLedger(roots).flatMap((e) => {
-        const x = e as { t: string; at: string; entryId?: string; actor?: string; reason?: string; action?: string; revision?: string };
-        if (x.entryId !== id || !["entry_managed", "entry_retired", "entry_written"].includes(x.t)) return [];
-        return [{ at: x.at, t: x.t, ...(x.actor ? { actor: x.actor } : {}), ...(x.reason ? { reason: x.reason } : {}), ...(x.action ? { action: x.action } : {}), ...(x.revision ? { revision: x.revision } : {}) }];
+      type Ev = { t: string; at: string; entryId?: string; actor?: string; reason?: string; action?: string; revision?: string; to?: string; from?: string };
+      const all = readLedger(roots) as unknown as Ev[];
+      const ids = new Set([id]);
+      for (let grew = true; grew; ) {
+        grew = false;
+        for (const e of all) {
+          if (e.t !== "entry_managed" || e.action !== "move") continue;
+          const link = e.entryId && ids.has(e.entryId) ? (e.to && ID.test(e.to) ? e.to : e.from) : e.to && ids.has(e.to) ? e.entryId : e.from && ids.has(e.from) ? e.entryId : undefined;
+          if (link && ID.test(link) && !ids.has(link)) { ids.add(link); grew = true; }
+        }
+      }
+      const events = all.flatMap((e) => {
+        if (!e.entryId || !ids.has(e.entryId) || !["entry_managed", "entry_retired", "entry_written"].includes(e.t)) return [];
+        return [{ at: e.at, t: e.t, entryId: e.entryId, ...(e.actor ? { actor: e.actor } : {}), ...(e.reason ? { reason: e.reason } : {}), ...(e.action ? { action: e.action } : {}), ...(e.revision ? { revision: e.revision } : {}) }];
       });
-      return { id, domain, state, versions: listVersions(roots, domain, id).map((v) => ({ name: v.timestamp, size: v.size })), events };
+      return { id, ids: [...ids], domain, state, versions: listVersions(roots, domain, id).map((v) => ({ name: v.timestamp, size: v.size })), events };
     },
   };
-}
-
-import { readdirSync } from "node:fs";
-const readdirNames = (d: string): string[] => readdirSync(d).filter((n) => n.endsWith(".md") && !n.startsWith("."));
-
-/** Fold every append op into ONE ledger append (the batch's single audit write). */
-function mergeAppends(acc: KbChange[], c: KbChange): KbChange[] {
-  if (c.op !== "append") return [...acc, c];
-  const i = acc.findIndex((x) => x.op === "append");
-  if (i < 0) return [...acc, c];
-  const a = acc[i] as Extract<KbChange, { op: "append" }>;
-  const copy = [...acc];
-  copy[i] = { ...a, lines: [...a.lines, ...c.lines] };
-  return copy;
 }

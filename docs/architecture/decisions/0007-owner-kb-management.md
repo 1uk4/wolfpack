@@ -10,8 +10,8 @@ restorable revision. Until now retire was a two-step (copy to `versions/`, then 
 ## Decision
 
 1. **Routes** (hubd, one module `kb-manage.ts`, owner device token only, else 403 before the body is read):
-   `POST /v1/kb/entries/{retire,move,delete,restore}` and `GET /v1/kb/entries/:id/history`. Bodies carry a required non-empty `reason`
-   and `confirm?`. Without `confirm` the answer is `{status: "preview", files, sections, entries[].restoreFrom}` and nothing is written.
+   `POST /v1/kb/entries/{retire,move,delete,restore}` and `GET /v1/kb/entries/:id/history` (history is owner-only too). Bodies carry a required non-empty `reason`
+   and `confirm?`. The preview gives a `hash` per entry; a confirm must send `expect: {<id>: hash}`, and a file that changed since is 409 `changed_since_preview` (nothing written). The batch is then built from a fresh read with prevHash, so a write between that read and the queue turn is a stale-write 409 as well. `toSection` must match `sec-<domain>-<6id>` (schema), so no newline or colon reaches frontmatter. Without `confirm` the answer is `{status: "preview", files, sections, entries[].restoreFrom}` and nothing is written.
    With `confirm: true` the route builds ONE writer-queue batch (so it is journal-atomic and prevHash-checked): a `versions/<id>/<ts>-<kind>.md`
    snapshot of the prior text, the file moves, `RETIRED.md`, and one `append` of `entry_managed` lines to `_den` `ledger/events.jsonl`.
    The queue's own post-step updates `_sections.json` membership and prunes emptied sections in the same turn.
@@ -20,17 +20,19 @@ restorable revision. Until now retire was a two-step (copy to `versions/`, then 
    changed: the ledger line is the audit, and its `revision` names the restoring file.
 3. **Retire** refuses an anchored entry (409, `details.kind: "anchored"`) unless `force`. **Delete** is the purge: only a retired entry
    (`not_retired` otherwise); a `versions/<id>/<ts>-purged.md` snapshot is kept, so it is restorable.
-4. **Restore** takes `from: "retired"` or a `versions/<id>/<name>` name. A versions file comes back byte for byte; a retired file comes
-   back as the live text (retire keys dropped, `status: live`). It refuses with 409 `details.kind` `id_clash` (a live entry has the id)
-   or `anchor_clash` (another live entry holds the anchor). It writes its own `entry_managed` line.
-5. **Move.** Within a workspace it rewrites `section:`. Across workspaces the writer queue requires `id == kb-<domain>-<suffix>` and
-   `domain` equal to the folder, so the id CANNOT be kept: the 7-character suffix is kept and the prefix changes (`kb-a-xxxxxxx` becomes
-   `kb-b-xxxxxxx`); a clash on the new id is `id_clash`. The preview says so in `notes`. (A deviation from "keeps the id".)
+4. **Restore** takes `from: "retired"` or a `versions/<id>/<name>` name. A specific versions file comes back byte for byte. `retired` or a
+   `-purged` snapshot (both hold the retired text) use the latest `-retired` versions snapshot, the exact live bytes taken at retire, when one
+   exists; otherwise the retired text with the retire keys dropped (`liveText`). A live entry never says `status: retired`. It refuses with 409
+   `details.kind` `id_clash` or `anchor_clash`, and writes its own `entry_managed` line.
+5. **Move.** Within a workspace it rewrites `section:`; moving to the current section is 409 `no_change`. Across workspaces the writer queue requires
+   `id == kb-<domain>-<suffix>`, so the id CANNOT be kept: the suffix stays and the prefix changes. The target must have no entry with the new
+   id (`id_clash`) and no entry with the same anchor (`anchor_clash`). `entry_managed` is written on BOTH ids (old: `to=<newId>`; new: `from=<oldId>`)
+   and `history(id)` follows that mapping both ways. Links are not rewritten: the preview lists the entries whose `[[old id]]` links will break (`brokenLinks`).
 6. **CLI.** `hubd kb-retire` against a running hub now calls the retire route (one batch, reason "kb-retire" unless given). The
-   `wolfpack-kb` `retire` and `reindex` verbs, which refused on a hub-owned store, now go through the hub with `packages/kb/src/hub-client.ts`.
-   Credentials: `KB_HUB_URL` and `KB_OWNER_TOKEN`, else the `hubUrl` and `token` of workerd's `hub.json` (the file `workerd pair` writes).
-   No new credential store. A paired worker token is not an owner: the hub answers 403 and the CLI says to set `KB_OWNER_TOKEN`.
-   `reindex` posts `_registry.md`, `INDEX.md` and `_digest.json` of every domain to `/v1/kb/commits` with prevHash.
+   `wolfpack-kb` `retire` verb, which refused on a hub-owned store, now goes through the hub (preview, then confirm with the hashes) with `packages/kb/src/hub-client.ts`.
+   Credentials: `KB_HUB_URL` plus `KB_OWNER_TOKEN`; or, with neither set, the `hubUrl` and `token` of workerd's `hub.json`. The hub.json token is only
+   used with the hub.json URL: with `KB_HUB_URL` set, `KB_OWNER_TOKEN` is required. A paired worker token is not an owner: the hub answers 403.
+   Calls time out after 30 s. `reindex` stays refused on a hub-owned store (the hub re-renders the projections itself).
 7. **Migration.** `hubd kb-migrate-retired --data-dir <dir> [--dry-run]` calls `migrateRetiredFromVersions` per declared domain. A real
    run needs the hub stopped (it takes the writer lock); the dry run reads only.
 

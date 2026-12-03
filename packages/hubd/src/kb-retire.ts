@@ -120,7 +120,7 @@ export async function kbRetire(opts: KbRetireOptions): Promise<KbRetireReport> {
   process.once("SIGTERM", onSignal);
   const rawHost = opts.host ?? "127.0.0.1";
   const base = `http://${rawHost.includes(":") && !rawHost.startsWith("[") ? `[${rawHost}]` : rawHost}:${opts.port ?? 3142}`;
-  const call = async (path: string, body: unknown): Promise<void> => {
+  const call = async (path: string, body: unknown): Promise<any> => {
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
@@ -130,12 +130,14 @@ export async function kbRetire(opts: KbRetireOptions): Promise<KbRetireReport> {
       }
       if (res.status === 401 && attempt < 10) { await new Promise((r) => setTimeout(r, 500)); continue; } // the hub picks up the new token within a moment
       if (!res.ok) throw new Error(`hubd answered ${res.status} on ${path}: ${(await res.text()).slice(0, 300)}`);
-      return;
+      return res.json();
     }
   };
   try {
     // One owner route, one queue batch: versions/ snapshot, retired/, RETIRED.md, delete, sections, ledger line with actor and reason.
-    await call("/v1/kb/entries/retire", { ids: rep.retired.map((r) => r.entryId), reason: opts.reason ?? REASON, confirm: true, ...(opts.force ? { force: true } : {}) });
+    const body = { ids: rep.retired.map((r) => r.entryId), reason: opts.reason ?? REASON, ...(opts.force ? { force: true } : {}) };
+    const pv = await call("/v1/kb/entries/retire", body); // preview: the hash of each entry, sent back so a change in between is refused
+    await call("/v1/kb/entries/retire", { ...body, confirm: true, expect: Object.fromEntries((pv.entries as Array<{ id: string; hash: string }>).map((e) => [e.id, e.hash])) });
     const out: KbRetireReport = { ...rep, mode: "hub" };
     try {
       // readSections answers [] on a missing or unparsable file, which would read as every section removed: parse it here instead.

@@ -51,6 +51,7 @@ describe("probeHealth", () => {
     expect(r.responseMs).toBeGreaterThanOrEqual(100); // the real elapsed time, not capped at the timeout
     expect(Date.parse(r.checkedAt)).toBeGreaterThanOrEqual(Date.now() - 5_000);
     expect(r.error).toContain("no answer within 100ms");
+    expect(r.timedOut).toBe(true);
   });
 
   it("grades a refused connection down with the reason", async () => {

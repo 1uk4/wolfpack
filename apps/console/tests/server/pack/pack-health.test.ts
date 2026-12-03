@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { after, describe, it } from "node:test";
+import { after, describe, it, mock } from "node:test";
 import { createHealthApi, hubTokenCheck } from "../../../src/server/pack/health-api.ts";
 import type { MacUpdateOutcome } from "../../../src/server/pack/mac-updater.ts";
 import * as fs from "node:fs";
@@ -447,6 +447,25 @@ describe("pack health: wolves read off workerd", () => {
 		assert.equal(linkOf(gone, "wolfd@w1").status, "unknown");
 		assert.equal(ids(await s.tick(T0 + 10 * 60_000)).length, 64); // last reported at T0: exactly 10 min, kept
 		assert.deepEqual(ids(await s.tick(T0 + 10 * 60_000 + 1)), ["wolfd@w0"]);
+	});
+
+	it("grades the probe's own timeout frozen even when the measured time is under the timeout, and a refused connection down", async () => {
+		const targets = healthTargets({ WOLFPACK_HEALTH_HUB_URL: "http://127.0.0.1:3150" });
+		const hang = ((_url: string, init: { signal: AbortSignal }) =>
+			new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))) as unknown as typeof fetch;
+		const refuse = (async () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } }); }) as unknown as typeof fetch;
+		// A frozen clock makes the measured time 0 ms, under the 30 ms timeout: only the timeout itself may decide "frozen".
+		const clock = mock.method(Date, "now", () => T0);
+		try {
+			const frozen = await createPackHealth({ targets, fetch: hang, timeoutMs: 30, now: () => T0, log: () => {} }).tick();
+			assert.equal(linkOf(frozen, "hubd").status, "frozen");
+			assert.equal(linkOf(frozen, "hubd").error, "timeout");
+			const down = await createPackHealth({ targets, fetch: refuse, timeoutMs: 30, now: () => T0, log: () => {} }).tick();
+			assert.equal(linkOf(down, "hubd").status, "down");
+			assert.equal(linkOf(down, "hubd").error, "refused");
+		} finally {
+			clock.mock.restore();
+		}
 	});
 
 	it("keeps the wolves of a frozen workerd as unknown (workerd_unavailable); the 10 min prune counts only while that workerd answers", async () => {

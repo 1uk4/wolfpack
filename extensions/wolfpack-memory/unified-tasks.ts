@@ -1553,9 +1553,9 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
 
           try {
             const noted = await client.note(target, args.text);
-            await syncFeatureStage(client, noted).catch(() => {});
+            if (noted) await syncFeatureStage(client, noted).catch(() => {});
             return {
-              content: [{ type: "text", text: heads(`Note added to ${target}.`, { id: target, title: noted.title }, boundRef(binding)) }],
+              content: [{ type: "text", text: heads(`Note added to ${target}.`, { id: target, title: noted?.title }, boundRef(binding)) }],
             };
           } catch (err) {
             return failed(err);

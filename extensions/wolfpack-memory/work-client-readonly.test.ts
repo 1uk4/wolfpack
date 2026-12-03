@@ -31,6 +31,18 @@ describe("WorkClient on a read-only work store", () => {
     expect(e.message).toMatch(/Do not retry/);
     expect(e.message).toMatch(/only ranger or the owner can change it/);
   });
+  it("a filed request is 'already open' only on the hub's 409; a request id in any other refusal is an error", async () => {
+    hub(409, { error: { code: "conflict", message: "already pending", details: { code: "request_pending", requestId: "req-old" } } });
+    expect(await new WorkClient("http://hub", "tok").fileRequest("work-personal-abcd123", { kind: "archive" })).toEqual({ requestId: "req-old", existing: true });
+    hub(403, { error: { code: "forbidden", message: "no", details: { code: "not_assignee", requestId: "req-other" } } });
+    await expect(new WorkClient("http://hub", "tok").fileRequest("work-personal-abcd123", { kind: "archive" })).rejects.toThrow(/not the assignee/);
+  });
+  it("a note whose read-back fails still succeeds, answering no item rather than a stub", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, init: { method: string }) => init.method === "POST"
+      ? new Response(JSON.stringify({ ok: true, etag: "1.2", added: 1 }), { status: 200, headers: { "Content-Type": "application/json" } })
+      : new Response(JSON.stringify({ error: { code: "internal", message: "down" } }), { status: 500, headers: { "Content-Type": "application/json" } })));
+    expect(await new WorkClient("http://hub", "tok").note("work-personal-abcd123", "x")).toBeUndefined();
+  });
   it("other errors keep their message", async () => {
     hub(404, { error: { code: "not_found", message: "Work item not found: x" } });
     await expect(new WorkClient("http://hub", "tok").get("work-personal-abcd123")).rejects.toThrow("Work item not found: x");

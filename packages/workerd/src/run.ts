@@ -24,7 +24,7 @@ import { KbSync, type KbSyncOptions } from "./kb-sync.js";
 import { Supervisor, type SupervisorOptions } from "./supervisor.js";
 import { ensureDirectToken } from "./direct-token.js";
 import { loadOrCreateMachineKey } from "./machine-key.js";
-import { createUsagePoster, type UsagePoster } from "./usage-poster.js";
+import { createUsagePoster, usagePosterConfig, type UsagePoster } from "./usage-poster.js";
 import { createV1Client } from "@wolfpack/client";
 import { defaultLedgerDir } from "@wolfpack/usage";
 import { apiWolfNames, wolfTransport } from "./wolf-transport.js";
@@ -88,8 +88,8 @@ export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   /** Link-only: the wolf names announced in hello (env WORKERD_ANNOUNCE, comma separated). Domains are sent empty: the hub registry is the source. */
   announce?: string[];
   /**
-   * The daily usage summary poster (ADR 0008). Default: on when the hub config is loaded from disk (the normal start), off when a test passes
-   * `hub` explicitly, so a test never reads the real ledger. `false` = off. ledgerDir defaults to defaultLedgerDir() (env WOLFPACK_USAGE_DIR).
+   * The daily usage summary poster (ADR 0008). Default: on only for the production entry (no `hub` and no `configDir` override), so a test never reads the
+   * real ledger. An explicit object turns it on with that ledgerDir. `false` = off. ledgerDir defaults to defaultLedgerDir() (env WOLFPACK_USAGE_DIR).
    */
   usage?: { ledgerDir?: string; intervalMs?: number } | false;
 }
@@ -220,7 +220,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   let outboxFlusher: OutboxFlusher | undefined;
   let usagePoster: UsagePoster | undefined;
   if (hubCfg) {
-    const usageOpts = opts.usage ?? (opts.hub === undefined ? {} : false);
+    const usageOpts = usagePosterConfig(opts);
     if (usageOpts) {
       usagePoster = createUsagePoster({
         ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir(),

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { V1Api } from "@wolfpack/client";
 import { appendLedger, type UsageEvent } from "@wolfpack/usage";
-import { createUsagePoster, hubSummariesEnabled } from "./usage-poster.js";
+import { createUsagePoster, hubSummariesEnabled, usagePosterConfig } from "./usage-poster.js";
 
 const temps: string[] = [];
 afterEach(() => { while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true }); });
@@ -67,6 +67,34 @@ describe("usage poster", () => {
     expect(r.logs.join("\n")).toContain("hub down");
     expect(await r.poster.tick()).toEqual(["2026-12-01"]);
     expect(r.posts).toHaveLength(1);
+  });
+});
+
+describe("usagePosterConfig", () => {
+  it("is on for the production entry only; a test's configDir or hub never reaches the real ledger unless it names one", () => {
+    expect(usagePosterConfig({})).toEqual({});
+    expect(usagePosterConfig({ configDir: "/tmp/x" })).toBeUndefined();
+    expect(usagePosterConfig({ hub: { hubUrl: "http://h" } })).toBeUndefined();
+    expect(usagePosterConfig({ usage: false })).toBeUndefined();
+    expect(usagePosterConfig({ configDir: "/tmp/x", usage: { ledgerDir: "/tmp/l" } })).toEqual({ ledgerDir: "/tmp/l" });
+  });
+});
+
+describe("usage poster against a hub that never answers", () => {
+  it("gives up on a post after the timeout and stop() returns promptly", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "usage-poster-"));
+    temps.push(dir);
+    const ledgerDir = join(dir, "usage");
+    appendLedger(ledgerDir, [ev({ id: "1" })]);
+    const client = { usage: { record: () => new Promise(() => {}) } } as unknown as V1Api;
+    const logs: string[] = [];
+    const poster = createUsagePoster({ ledgerDir, machine: "alpha", client, stateFile: join(dir, "s.json"), log: (l) => logs.push(l), timeoutMs: 30, intervalMs: 3_600_000 });
+    poster.start();
+    const t0 = Date.now();
+    await poster.stop();
+    expect(Date.now() - t0).toBeLessThan(1_000);
+    expect(await poster.tick()).toEqual([]);
+    expect(logs.join("\n")).toContain("timed out");
   });
 });
 

@@ -21,7 +21,22 @@ export function hubSummariesEnabled(env: NodeJS.ProcessEnv = process.env): boole
   return !/^(0|false|no|off)$/i.test((env.WOLFPACK_USAGE_HUB_SUMMARIES ?? "").trim());
 }
 
+/**
+ * Whether (and how) workerd runs the poster. Explicit `usage: {…}` always wins; `usage: false` is off. With no `usage` option the
+ * poster runs only for the production entry: no `hub` and no `configDir` override, so a test that injects either never reads
+ * the real ledger.
+ */
+export function usagePosterConfig(o: { usage?: { ledgerDir?: string; intervalMs?: number } | false; hub?: unknown; configDir?: string }): { ledgerDir?: string; intervalMs?: number } | undefined {
+  if (o.usage === false) return undefined;
+  if (o.usage) return o.usage;
+  return o.hub === undefined && o.configDir === undefined ? {} : undefined;
+}
+
+const DEFAULT_TIMEOUT_MS = 10_000;
+
 export interface UsagePosterOptions {
+  /** Longest wait for one hub post and for stop() (default 10 s). */
+  timeoutMs?: number;
   /** The machine ledger (defaultLedgerDir()). */
   ledgerDir: string;
   /** The hub host id: the machine token may post only this machine. */
@@ -64,11 +79,17 @@ function writeState(file: string, state: State): void {
   renameSync(tmp, file);
 }
 
+function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let t: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<never>((_, rej) => { t = setTimeout(() => rej(new Error(message)), ms); })]).finally(() => clearTimeout(t));
+}
+
 const digest = (rows: unknown): string => createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 16);
 
 export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
   const enabled = o.enabled ?? (() => hubSummariesEnabled());
   const now = o.now ?? (() => new Date());
+  const timeoutMs = o.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   let timer: ReturnType<typeof setInterval> | undefined;
   let running: Promise<string[]> | undefined;
 
@@ -83,7 +104,7 @@ export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
         const d = digest(rows);
         if (day !== today && state.days[day] === d) continue;
         try {
-          await o.client.usage.record({ body: { machine: o.machine, day, rows } });
+          await withTimeout(o.client.usage.record({ body: { machine: o.machine, day, rows } }), timeoutMs, `post for ${day} timed out after ${timeoutMs} ms`);
           state.days[day] = d;
           posted.push(day);
           writeState(o.stateFile, state);
@@ -110,7 +131,8 @@ export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
     async stop() {
       if (timer) clearInterval(timer);
       timer = undefined;
-      await running;
+      // bounded: a pass stuck on an unreachable hub must not hold workerd's shutdown
+      if (running) await withTimeout(running, timeoutMs, "usage poster stop timed out").catch(() => undefined);
     },
   };
 }

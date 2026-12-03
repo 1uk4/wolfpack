@@ -16,6 +16,7 @@ Doc 10 section 5 says wolfd ingests after each turn and then posts the daily sum
 - One post per machine and day replaces the previous one. A past day is posted once and again only when its summary changed (a late ingest or a backfill); today is re-posted every tick. Posted days are remembered in `<workerd data dir>/usage-posted.json`.
 - A failed post is logged and retried at the next tick; it never fails workerd.
 - Switch: `usage.hubSummaries` per machine, default on. Until F5's pack.yaml schema lands it is read through one seam, `hubSummariesEnabled()`, which honours the env `WOLFPACK_USAGE_HUB_SUMMARIES=0`. Off sends nothing.
+- Each hourly pass reads the whole ledger (there is no incremental read) and uses a per-day digest as change detection: a past day is re-posted only when its summary changed. Each hub post and `stop()` are bounded by a 10 s timeout, so an unreachable hub delays neither the next tick nor shutdown.
 - The ledger directory is `WOLFPACK_USAGE_DIR`, else `~/.wolfpack/usage`, for wolfd, workerd and the CLI.
 
 ## Consequences

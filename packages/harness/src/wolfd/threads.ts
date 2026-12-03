@@ -20,6 +20,8 @@ export interface SavedThread {
   openerThreadId?: string;
   /** Set once the feature graduated: the thread is read-only history. */
   closedReason?: string;
+  /** Set once the owner archived the thread: hidden from the default list, transcript kept. */
+  archived?: boolean;
   /** The feature branch's worktree, set on the first worktree spawn; the thread's cwd lives there from then on. */
   workspace?: Workspace;
   /** Header git tree: the branch the feature branch was cut from, recorded when the workspace was created. */
@@ -161,6 +163,18 @@ export function removeThread(den: string, id: string, onError?: (e: unknown) => 
 /** Focus a feature thread on its feature (workspace = the feature's domain, itemId = featureId). */
 export function focusFeature(den: string, threadId: string, b: { workId: string; domain: string }): void {
   writeFocus(den, threadId, { workspace: b.domain, itemId: b.workId, featureId: b.workId, since: new Date().toISOString() });
+}
+
+/** Mark a saved thread archived (or not). False when the registry has no such thread. */
+export function setThreadArchived(den: string, id: string, archived: boolean, onError?: (e: unknown) => void): boolean {
+  const threads = loadThreads(den, onError);
+  if (!threads.some((t) => t.id === id)) return false;
+  writeThreads(den, threads.map((t) => {
+    if (t.id !== id) return t;
+    const { archived: _old, ...rest } = t;
+    return archived ? { ...rest, archived: true } : rest;
+  }));
+  return true;
 }
 
 /** Clear a thread's focus (a rollback). */

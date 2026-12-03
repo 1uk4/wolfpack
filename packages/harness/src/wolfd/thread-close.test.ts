@@ -105,6 +105,28 @@ describe("close, reopen and remove a feature thread", () => {
     expect(workHits).toBeLessThan(1000);
   });
 
+  it("archive hides the thread from the default list, lists it flagged with ?archived=1, and keeps its transcript readable; the home thread cannot be archived", async () => {
+    const url = await boot();
+    const t = await feature(url, "work-wolfpack-feat0001");
+    const r = await fetch(`${url}/v1/threads/${encodeURIComponent(t.id)}/archive`, { method: "POST", body: "{}" });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ archived: true });
+
+    const listed = async (q: string) => ((await (await fetch(`${url}/v1/threads?wolf=w${q}`)).json()) as { threads: { id: string; archived?: boolean }[] }).threads;
+    expect((await listed("")).map((x) => x.id)).not.toContain(t.id);
+    expect((await listed("&archived=1")).find((x) => x.id === t.id)?.archived).toBe(true);
+    const shown = await get(url, t.id);
+    expect(shown.status).toBe(200);
+    expect((await shown.json()).archived).toBe(true);
+
+    const home = (await listed("")).find((x) => (x as { kind?: string }).kind === "home")!;
+    expect((await fetch(`${url}/v1/threads/${encodeURIComponent(home.id)}/archive`, { method: "POST", body: "{}" })).status).toBe(400);
+    // the closed-only remove still works on an archived thread
+    expect((await remove(url, t.id)).status).toBe(409);
+    await act(url, t.id, "close");
+    expect((await remove(url, t.id)).status).toBe(200);
+  });
+
   it("refuses close and remove on the home thread (400) and an unknown thread (404)", async () => {
     const url = await boot();
     const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();

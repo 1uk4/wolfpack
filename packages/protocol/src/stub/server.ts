@@ -181,7 +181,7 @@ export class StubServer {
         return this.json(res, 200, { wolves: this.wolves });
       case "listThreads": {
         const listed = this.wolf(url.searchParams.get("wolf") ?? this.wolves[0]!.name);
-        return this.json(res, 200, { threads: [...this.threads.values()].filter((t) => t.summary.wolf === listed.id).map((t) => t.summary) });
+        return this.json(res, 200, { threads: [...this.threads.values()].filter((t) => t.summary.wolf === listed.id && (url.searchParams.get("archived") === "1" || !t.summary.archived)).map((t) => t.summary) });
       }
       case "createThread": {
         const wolf = this.wolf(url.searchParams.get("wolf") ?? this.wolves[0]!.name);
@@ -200,6 +200,15 @@ export class StubServer {
         const summary: ThreadSummary = { id: `${wolf.id}/home`, wolf: wolf.id, kind: "home", title: "Home" };
         this.addThread(summary);
         return this.json(res, 201, summary);
+      }
+      case "archiveThread": {
+        const t = this.thread(params.id);
+        t.summary = { ...t.summary, archived: true };
+        return this.json(res, 200, { archived: true });
+      }
+      case "getSessionSizes": {
+        this.wolf(params.name);
+        return this.json(res, 200, { home: { threads: 0, bytes: 0 }, feature: { threads: 0, bytes: 0 }, subagent: { threads: 0, bytes: 0 } });
       }
       case "listChildren": {
         const parent = this.thread(params.id);

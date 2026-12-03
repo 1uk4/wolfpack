@@ -28,6 +28,7 @@ import {
   type CommandKind,
   type CommandResponse,
   type PackGraph,
+  type SessionSizes,
 } from "@wolfpack/protocol";
 import {
   BusyError,
@@ -139,8 +140,8 @@ export class HttpConsoleClient implements ConsoleClient {
     return (r as { wolves: WolfSummary[] }).wolves;
   }
 
-  async listThreads(wolf: string, opts: { all?: boolean } = {}): Promise<ThreadSummary[]> {
-    const r = await this.json("listThreads", {}, ROUTES.listThreads.response.schema, undefined, undefined, `?wolf=${encodeURIComponent(wolf)}${opts.all ? "&all=1" : ""}`);
+  async listThreads(wolf: string, opts: { all?: boolean; archived?: boolean } = {}): Promise<ThreadSummary[]> {
+    const r = await this.json("listThreads", {}, ROUTES.listThreads.response.schema, undefined, undefined, `?wolf=${encodeURIComponent(wolf)}${opts.all ? "&all=1" : ""}${opts.archived ? "&archived=1" : ""}`);
     return (r as { threads: ThreadSummary[] }).threads;
   }
 
@@ -287,6 +288,14 @@ export class HttpConsoleClient implements ConsoleClient {
   /** Change the thread: settings and/or close (`closed: true`) / reopen (`closed: false`) in one call: `PATCH /v1/threads/:id`. Answers the thread summary. */
   async patchThread(threadId: string, patch: ThreadPatch): Promise<ThreadSummary> {
     return (await this.json("patchThread", { id: threadId }, ROUTES.patchThread.response.schema, patch, threadId)) as ThreadSummary;
+  }
+
+  async archiveThread(threadId: string): Promise<void> {
+    await this.json("archiveThread", { id: threadId }, ROUTES.archiveThread.response.schema, {}, threadId);
+  }
+
+  async getSessionSizes(wolf: string): Promise<SessionSizes> {
+    return (await this.json("getSessionSizes", { name: wolf }, ROUTES.getSessionSizes.response.schema, undefined, wolf)) as SessionSizes;
   }
 
   // --- thread focus ---

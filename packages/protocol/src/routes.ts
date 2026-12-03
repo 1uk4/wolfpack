@@ -41,6 +41,8 @@ import {
   CompactBodySchema,
   CompactAckSchema,
   RemoveThreadResponseSchema,
+  ArchiveThreadResponseSchema,
+  SessionSizesSchema,
   ThreadSettingsResponseSchema,
   ThreadEventSchema,
   ThreadSummarySchema,
@@ -386,6 +388,10 @@ export const ROUTES = {
   // --- thread focus: a workspace plus an optional work item (the only record of what a thread works on) ---
   /** The thread's focus (`{workspace, itemId}`, both null when it focuses nothing). 404 `not_found`. */
   getThreadFocus: { method: "GET", path: "/v1/threads/:id/focus", response: { kind: "json", schema: ThreadFocusSchema }, status: [200], error: err },
+  /** Archive a feature thread: hidden from the default list (`GET /v1/threads?archived=1` includes it, flagged `archived`), transcript, show and ledger still read. Idempotent. 400 non-feature, 404. */
+  archiveThread: { method: "POST", path: "/v1/threads/:id/archive", response: { kind: "json", schema: ArchiveThreadResponseSchema }, status: [200], error: err },
+  /** Session size per thread type (home, feature, subagent) read from the wolf's session store; `process` threads have no bucket. Read-only. */
+  getSessionSizes: { method: "GET", path: "/v1/wolves/:name/session-sizes", response: { kind: "json", schema: SessionSizesSchema }, status: [200], error: err },
   /**
    * Focus the thread on a work item (a task, issue or spike, the way the agent's `task_bind` does; the agent learns of it from its next prompt) and/or a workspace. A feature thread accepts the items of its own feature (or the feature itself) and never changes workspace.
    * Focus excludes nobody: another thread may focus the same item (exclusivity is `PUT /v1/work/:id/hold`). 400 `invalid_request` for an item that cannot be focused (a feature/initiative, archived, another feature's, malformed) or a feature thread's workspace change, 404 `not_found` for an unknown thread or item, 409 `thread_closed` on a closed (graduated) thread, 409 `memory_unavailable` when the wolf has no den or Work API, 502 `engine_error` when the Work API cannot be reached.

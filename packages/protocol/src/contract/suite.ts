@@ -211,6 +211,24 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await expectError(await post(`/v1/wolves/${encodeURIComponent(wolf)}/threads`, { kind: "home" }), "not_found");
     });
 
+    itW("archive: an unknown thread is not_found; an archived thread leaves the default list, shows with ?archived=1 flagged, and still reads", async () => {
+      await expectError(await post(buildPath("archiveThread", { id: "nope/nope" }), {}), "not_found");
+      const feat = await expectJson(await post(buildPath("createThread") + "?wolf=" + encodeURIComponent(wolf), { kind: "feature", workItemId: "work-contract-feat3" }), ROUTES.createThread.response.schema, [200, 201]);
+      const ok = await expectJson(await post(buildPath("archiveThread", { id: feat.id }), {}), ROUTES.archiveThread.response.schema);
+      expect(ok).toEqual({ archived: true });
+      const wolfQ = "?wolf=" + encodeURIComponent(wolf);
+      const plain = await expectJson(await call(buildPath("listThreads") + wolfQ), ROUTES.listThreads.response.schema);
+      expect(plain.threads.map((t) => t.id)).not.toContain(feat.id);
+      const withArchived = await expectJson(await call(buildPath("listThreads") + wolfQ + "&archived=1"), ROUTES.listThreads.response.schema);
+      expect(withArchived.threads.find((t) => t.id === feat.id)?.archived).toBe(true);
+      await expectJson(await call(buildPath("getThread", { id: feat.id })), ROUTES.getThread.response.schema);
+    });
+
+    itW("session sizes: one bucket each for home, feature and subagent; an unknown wolf is not_found", async () => {
+      await expectJson(await call(buildPath("getSessionSizes", { name: wolf })), ROUTES.getSessionSizes.response.schema);
+      await expectError(await call(buildPath("getSessionSizes", { name: "no-such-wolf" })), "not_found");
+    });
+
     itW("children and ledger: a thread with no subagents lists none; a non-subagent has no ledger; unknown threads are not_found", async () => {
       const kids = await expectJson(await call(buildPath("listChildren", { id: threadId })), ROUTES.listChildren.response.schema);
       expect(kids.threads).toEqual([]);

@@ -455,6 +455,14 @@ export const CloseThreadResponseSchema = z.object({ closed: z.boolean(), closedR
 export type CloseThreadResponse = z.infer<typeof CloseThreadResponseSchema>;
 export const RemoveThreadResponseSchema = z.object({ removed: z.literal(true) });
 export type RemoveThreadResponse = z.infer<typeof RemoveThreadResponseSchema>;
+/** POST /v1/threads/:id/archive: hides the thread from the default list; the transcript stays readable. Idempotent. */
+export const ArchiveThreadResponseSchema = z.object({ archived: z.literal(true) });
+export type ArchiveThreadResponse = z.infer<typeof ArchiveThreadResponseSchema>;
+/** One thread type's share of the session store: conversations and the bytes of their entries. */
+export const SessionSizeSchema = z.object({ threads: z.number().int().nonnegative(), bytes: z.number().int().nonnegative() });
+/** GET /v1/wolves/:name/session-sizes: session size per thread type. There is no process bucket; nothing is deleted. */
+export const SessionSizesSchema = z.object({ home: SessionSizeSchema, feature: SessionSizeSchema, subagent: SessionSizeSchema });
+export type SessionSizes = z.infer<typeof SessionSizesSchema>;
 
 /** `color: null` resets to automatic. */
 export const ThreadSettingsPatchSchema = ThreadSettingsSchema.omit({ color: true })
@@ -483,6 +491,8 @@ export const ThreadSummarySchema = z.object({
   handoff: z.object({ accepted: z.literal(true), notice: z.string().optional() }).optional(),
   /** Additive: true when the thread is read-only history (its feature graduated). Sends answer `thread_closed`. */
   closed: z.boolean().optional(),
+  /** Additive: true when the owner archived the thread (hidden from the default list; list with `?archived=1`). Transcript and ledger still read. */
+  archived: z.boolean().optional(),
   closedReason: z.string().optional(),
   /** Additive: absent on servers that predate cards (treat as idle/busy from `ThreadDetail.busy`). */
   status: ThreadStatusSchema.optional(),

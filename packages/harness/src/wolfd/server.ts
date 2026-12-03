@@ -101,7 +101,8 @@ import type { ThreadReviewBridge } from "./thread-review-tool.js";
 import { endOfFeatureText } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { prUrlOf } from "./thread-review-tool.js";
-import { type SavedThread, focusFeature, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unfocusThread } from "./threads.js";
+import { sessionSizesByType } from "./session-sizes.js";
+import { setThreadArchived, type SavedThread, focusFeature, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unfocusThread } from "./threads.js";
 
 export interface WolfServerOptions {
   /** Wolf name: used as the protocol wolf id/name and in the thread id `<name>/home`. */
@@ -425,7 +426,7 @@ export class WolfServer {
           this.opts.onError?.(new Error(`thread ${saved.id}: conversation ${saved.conversationId} is gone`));
           continue;
         }
-        const summary: ThreadSummary = { id: saved.id, wolf: this.name, kind: "feature", title: saved.title, boundWorkItem: saved.workItemId, ...(saved.openerThreadId ? { openerThreadId: saved.openerThreadId } : {}), settings: settingsOfSaved(saved) };
+        const summary: ThreadSummary = { id: saved.id, wolf: this.name, kind: "feature", title: saved.title, boundWorkItem: saved.workItemId, ...(saved.openerThreadId ? { openerThreadId: saved.openerThreadId } : {}), settings: settingsOfSaved(saved), ...(saved.archived ? { archived: true } : {}) };
         const t = this.makeThread(summary, conv);
         this.mirrorAutoShip(t);
         const reason = saved.closedReason ?? (await this.closedReasonOf(saved.workItemId, saved.id));
@@ -1121,7 +1122,8 @@ export class WolfServer {
           const all = url.searchParams.get("all") === "1";
           const summaries = [...this.threads.values()].map((t) => t.threadSummary());
           const settledChild = (s: ThreadSummary) => s.kind === "subagent" && (s.state === "done" || s.state === "failed" || s.state === "stopped");
-          const listed = all ? summaries : summaries.filter((s) => !settledChild(s));
+          const visible = url.searchParams.get("archived") === "1" ? summaries : summaries.filter((s) => !s.archived);
+          const listed = all ? visible : visible.filter((s) => !settledChild(s));
           return this.json(res, 200, { threads: await Promise.all(listed.map((s) => (settledChild(s) ? s : this.withWorkspace(s)))) });
         }
       case "listCards":
@@ -1249,6 +1251,19 @@ export class WolfServer {
         }
         announce();
         return this.json(res, 200, { accepted: true });
+      }
+      case "archiveThread": {
+        const t = this.checkFeatureThread(params.id);
+        t.summary = { ...t.summary, archived: true };
+        if (this.opts.den) setThreadArchived(this.opts.den, t.summary.id, true, (e) => this.opts.onError?.(e));
+        this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
+        return this.json(res, 200, { archived: true });
+      }
+      case "getSessionSizes": {
+        this.checkWolf(params.name);
+        const den = this.opts.den;
+        const featureConversationIds = den ? loadThreads(den, (e) => this.opts.onError?.(e)).map((s) => s.conversationId) : [];
+        return this.json(res, 200, sessionSizesByType(den, { homeConversationId: String(this.home.conv.id), featureConversationIds }));
       }
       case "removeThread": {
         const t = this.checkFeatureThread(params.id);

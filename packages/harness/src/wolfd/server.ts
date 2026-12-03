@@ -584,7 +584,6 @@ export class WolfServer {
     return rows;
   }
 
-  /** The thread's focus as the wire shows it: both fields null when it focuses nothing. */
   /** Tell the wolf stream a thread's focus moved (`thread.focus-changed`): the new focus as the wire shows it, or null when cleared. */
   private emitFocusChanged(t: ThreadRuntime, previousItemId: string | null): void {
     const f = this.opts.den ? readFocus(this.opts.den, t.summary.id) : null;
@@ -592,6 +591,7 @@ export class WolfServer {
     this.emitWolf({ type: "thread.focus-changed", data: { threadId: t.summary.id, focus, previousItemId } });
   }
 
+  /** The thread's focus as the wire shows it: both fields null when it focuses nothing. */
   private focusView(t: ThreadRuntime): { workspace: string | null; itemId: string | null } {
     const f = this.opts.den ? readFocus(this.opts.den, t.summary.id) : null;
     return { workspace: f?.workspace ?? null, itemId: f?.itemId ?? null };
@@ -1324,7 +1324,7 @@ export class WolfServer {
       case "getThreadSettings":
         return this.json(res, 200, this.settingsResponse(this.checkThread(params.id)));
       case "patchThread": {
-        // Settings and close/reopen in one call (04-thread.md section 7). Every refusal comes before the first write.
+        // Settings and close/reopen in one call (04-thread.md section 7). Every validation refusal comes before the first write. Settings are applied first (a refused configure restores the old record and throws), and only then is the thread closed or reopened, so a failed call never leaves a half-applied patch.
         const t = this.checkThread(params.id);
         const body = ThreadPatchSchema.safeParse(await readJson(req));
         if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");

@@ -8,6 +8,8 @@
  * Focus excludes nobody: any number of threads may focus one item (exclusivity is `PUT /v1/work/:id/hold`).
  * `ended` is the once-only "your item is complete" notice; `closed` is left on a feature thread whose feature graduated.
  * One small file per thread, written by temp file + rename, so a reader sees the old or the new state, never half.
+ * Read-modify-write assumes ONE writer process per den (wolfd and the memory extension in its process); two processes writing
+ * the same thread file at once could lose one update.
  * Pure file access: deciding WHICH thread an engine conversation belongs to is `threadOfConversation` (the
  * conversation -> thread map wolfd keeps, ADR 0039); which conversation may write stays in the memory extension.
  */
@@ -78,7 +80,8 @@ export function listFocused(den: string): Array<{ threadId: string; focus: Focus
   const out: Array<{ threadId: string; focus: Focus }> = [];
   for (const n of names) {
     if (!n.endsWith(".json")) continue;
-    const threadId = decodeURIComponent(n.slice(0, -".json".length));
+    let threadId: string;
+    try { threadId = decodeURIComponent(n.slice(0, -".json".length)); } catch { continue; } // a stray file name: skip it
     const focus = readFocus(den, threadId);
     if (focus) out.push({ threadId, focus });
   }

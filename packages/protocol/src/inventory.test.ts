@@ -18,6 +18,14 @@ describe("inventory link frames", () => {
     expect(parseLinkFrame(JSON.stringify({ t: "report" })).ok).toBe(false);
   });
 
+  it("a report frame's wolves[] is optional, keeps thread focus, and is capped at 64 wolves", () => {
+    const wolf = { name: "alpha", state: "online", threads: [{ id: "t1", focus: { workspace: "demo", itemId: null, since: 7 } }] };
+    const ok = parseLinkFrame(JSON.stringify({ t: "report", entries: [entry], wolves: [wolf] }));
+    expect(ok.ok && (ok.frame as { wolves?: unknown[] }).wolves).toEqual([wolf]);
+    expect(parseLinkFrame(JSON.stringify({ t: "report", entries: [entry], wolves: [{ name: "alpha", state: "hung" }] })).ok).toBe(false);
+    expect(parseLinkFrame(JSON.stringify({ t: "report", entries: [entry], wolves: Array.from({ length: 65 }, () => wolf) })).ok).toBe(false);
+  });
+
   it("an old welcome (no inventory flag) still parses; the flag is optional and boolean", () => {
     const w = { t: "welcome", v: 1, heartbeatMs: 1000, deadAfterMs: 3000 };
     const old = parseLinkFrame(JSON.stringify(w));

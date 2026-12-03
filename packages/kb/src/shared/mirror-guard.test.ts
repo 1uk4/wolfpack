@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { existsSync, mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertNotHubMirror, findHubMirror, workerdMirrorDir } from "./mirror-guard.js";
+import { assertNotGeneratedDomainsYaml, assertNotHubMirror, findHubMirror, workerdMirrorDir } from "./mirror-guard.js";
 import { commitWorkItem } from "../client/work-store.js";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "mg-"));
@@ -72,3 +72,16 @@ describe("hub mirror guard", () => {
   });
 });
 function readdirSyncSafe(p: string) { if (existsSync(p)) throw new Error("written"); }
+
+describe("generated domains.yaml guard", () => {
+  it("refuses a domains.yaml generated from pack.yaml, allows a hand-written or missing one", () => {
+    const d = tmp();
+    const gen = join(d, "gen.yaml");
+    const hand = join(d, "hand.yaml");
+    writeFileSync(gen, "# generated from pack.yaml \u2014 do not edit\ndomains:\n  acme: {}\n");
+    writeFileSync(hand, "domains:\n  acme: {}\n");
+    expect(() => assertNotGeneratedDomainsYaml(gen)).toThrow(/generated from the hub's pack\.yaml; change domains through the hub/);
+    expect(() => assertNotGeneratedDomainsYaml(hand)).not.toThrow();
+    expect(() => assertNotGeneratedDomainsYaml(join(d, "none.yaml"))).not.toThrow();
+  });
+});

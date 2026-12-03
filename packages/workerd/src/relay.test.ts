@@ -88,6 +88,9 @@ describe("console relay through the hub", () => {
   it("the console client chats through the hub with only the hub url and token", async () => {
     const { r, token } = await rig();
     const c = new HttpConsoleClient({ baseUrl: r.hub.url, hub: { baseUrl: r.hub.url, token, relay: true } });
+    // A wolf shows online once workerd's probe has seen it answer (the first report can precede its start), so wait for that.
+    const end = Date.now() + 5000;
+    while ((await c.listWolves())[0]?.status !== "online" && Date.now() < end) await new Promise((x) => setTimeout(x, 50));
     expect((await c.listWolves()).map((w) => [w.name, w.host, w.status])).toEqual([["alpha", "box", "online"]]);
     expect((await c.listThreads("alpha")).map((t) => t.id)).toEqual(["alpha/home"]);
   });

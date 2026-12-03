@@ -6,6 +6,7 @@
  * identity comes from the token; nothing else (no API key, no actor header) is accepted. A worker token acts as its host and may act
  * for any active wolf the registry places on that host (see wolfActorFor).
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeConsoleUrl, pairPageHtml } from "./pair-page.js";
@@ -35,6 +36,7 @@ import {
   PROTOCOL_VERSION_HEADER,
   matchRoute,
   type Actor,
+  type EventActor,
   type ErrorCode,
   type ErrorEnvelope,
 } from "@wolfpack/protocol";
@@ -68,8 +70,12 @@ import {
   sweepProbeFiles,
   type WorkAppendedListener,
 } from "./work-writes.js";
-import { actorOf, createTokenStore, type AuthIdentity } from "./auth.js";
+import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
+import { requireRouteScope } from "./scope-policy.js";
+import { loadOrCreateSigningKey } from "./signing-key.js";
+import { IssueTokenRequestSchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { createEventBus } from "./events.js";
+import { createPresenceEvents } from "./presence-events.js";
 import { createUsageStore } from "./usage.js";
 import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
@@ -83,13 +89,16 @@ import { searchKb } from "./kb-search.js";
 import { createKbRevisions, type KbRetention } from "./kb-revisions.js";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
-import { createRegistry, releaseWolfClaims, type Collection, type RegistrySeed } from "./registry.js";
+import { createRegistry, handOffWolfWork, type Collection, type RegistrySeed } from "./registry.js";
+import { createPackRoutes, type PackReply } from "./pack-routes.js";
+import { createLiveState } from "./live-state.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
+import { OWNER_ASSIGNEE } from "@wolfpack/protocol";
 import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
-import { CommandRequestSchema, THREAD_COLOR_KEYS, INVENTORY_MAX_ENTRIES, INVENTORY_REPORT_MAX_BYTES, InventoryReportBodySchema, LINK_PATH, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
-import { createInventory, type Inventory } from "./inventory.js";
+import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
+import { createPresence, type Presence } from "./presence.js";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
@@ -175,6 +184,8 @@ export interface HubOptions {
   commandTimeoutMs?: number;
   /** @internal TEST-ONLY: shrink the worker-link heartbeat / dead / hello timers. */
   linkTimers?: Partial<LinkTimers>;
+  /** @internal TEST-ONLY: how often the presence store expires stale rows and fires presence.changed (ms). Default 5000. */
+  presenceSweepMs?: number;
   /** Librarian inbox root the hub delivers contributions into (`<root>/<wolf>/`). Default `<dataDir>/kb/ops/contributions`; an older deployment pointed it at a librarian's `.../librarian/inbox`. Set by the `hubd` CLI from env HUBD_INBOX_ROOT (no flag). */
   inboxRoot?: string;
   /** Librarian receipts root the hub watches (`<root>/<wolf>/*.md`). Default `<dataDir>/kb/ops/receipts`. Set by the `hubd` CLI from env HUBD_RECEIPTS_ROOT (no flag). */
@@ -249,7 +260,7 @@ const PAIR_LIMITER_MAX_KEYS = 10_000;
 /** Requests authenticated with a bearer token -> the actor the token maps to. */
 const TOKEN_ACTOR = new WeakMap<object, Actor>();
 /** The token behind a token-derived actor object (same object reaches the work writer), for attribution. */
-const TOKEN_INFO = new WeakMap<Actor, { tokenId: string; hostId?: string }>();
+const TOKEN_INFO = new WeakMap<Actor, { tokenId: string; hostId?: string; scope?: ParsedTokenScope }>();
 
 /**
  * The actor of a request: the one its bearer token maps to (see actorOf), or `undefined` when the request carries no verified token.
@@ -362,7 +373,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   let curator: Curator | undefined;
   const DIGEST_REFRESH_DELAY_MS = 5000;
   let digestRefreshTimer: ReturnType<typeof setTimeout> | undefined;
-  const inventory: Inventory = createInventory(opts.now);
+  // The one presence store (F5-5): link reports, console PUTs and the machine/wolf liveness all read it. `bus` is created below; onChange only runs after startup.
+  let onPresenceChange: () => void = () => {};
+  const presenceStore: Presence = createPresence(opts.now, () => onPresenceChange());
+  /** Who caused the current request's pack write (set once the token is verified); no store = the hub itself (startup, timers). */
+  const writerActor = new AsyncLocalStorage<{ actor?: EventActor }>(); // one holder per request (run), filled once the token is verified
+  const presenceTimer = setInterval(() => presenceStore.sweep(), opts.presenceSweepMs ?? 5000);
+  presenceTimer.unref();
   const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
   const prefs = createPrefsStore(opts.dataDir);
   const usage = createUsageStore({ usageDir: opts.usageDir ?? join(opts.dataDir, "usage"), localLedgerDir: opts.localLedgerDir, localMachine: opts.localMachine });
@@ -464,18 +481,28 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const writeWork = writer.write;
   const workIdempotency = new WorkIdempotency(join(opts.dataDir, "link", "work-idempotency.jsonl"), { now: opts.now, keepMs: opts.idempotencyKeepMs });
   let registry: ReturnType<typeof createRegistry>;
-  const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, onRecordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
+  const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, onRecordAppended: (itemId) => bus.workAppended([{ type: "work.record", id: itemId }]), inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
   try {
     registry = createRegistry({
       dataDir: opts.dataDir,
       seed: opts.registrySeed,
+      pack: { id: packId, name: packId, owner: OWNER },
+      onWrite: (e) => bus.emitV1("pack.revision", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }),
+      signing: () => {
+        const k = loadOrCreateSigningKey(opts.dataDir);
+        return { alg: "ed25519" as const, publicKey: k.publicKeyPem, kid: k.kid };
+      },
       heldBy: (wolf) => [...loadWorkState(roots).values()].filter((i) => i.boundBy === wolf).map((i) => i.id as string),
-      releaseClaims: (wolf) => writeWork({ id: "system", kind: "system" }, () => releaseWolfClaims(roots, wolf)),
+      handOff: (wolf, to, by) => writeWork(by ? { id: by, kind: "operator" } : { id: "system", kind: "system" }, () => handOffWolfWork(roots, wolf, to, by)),
     });
   } catch (e) {
     writerLock.release();
     throw e;
   }
+  onPresenceChange = createPresenceEvents(presenceStore, bus);
+  const liveState = createLiveState(presenceStore); // the only liveness the machine and wolf routes read
+  const packRoutes = createPackRoutes(registry, opts.dataDir, liveState);
+  await registry.idle(); // the one-shot registry.json import / seed into pack.yaml, and the generated domains.yaml, are done before serving
   let server!: Server;
   let port = 0;
   let socketId: SocketIdentity | undefined;
@@ -581,14 +608,16 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     function authenticate(req: IncomingMessage): AuthIdentity | null {
       const h = req.headers.authorization;
       if (typeof h === "string" && /^bearer /i.test(h)) {
-        const rec = tokens.verify(h.slice(7).trim());
-        if (!rec) return null;
+        const verified = tokens.verifyFull(h.slice(7).trim());
+        if (!verified) return null;
+        const rec = verified.rec;
+        const scope = parsedScopeOf(rec);
         const actor = actorOf(rec);
         TOKEN_ACTOR.set(req, actor);
-        TOKEN_INFO.set(actor, { tokenId: rec.id, ...(rec.hostId ? { hostId: rec.hostId } : {}) });
+        TOKEN_INFO.set(actor, { tokenId: rec.id, ...(rec.hostId ? { hostId: rec.hostId } : {}), scope });
         known.add(rec.id);
         tokens.touch(rec.id);
-        return { tokenId: rec.id, kind: rec.kind, ...(rec.hostId ? { hostId: rec.hostId } : {}), owner: rec.owner };
+        return { tokenId: rec.id, kind: rec.kind, ...(rec.hostId ? { hostId: rec.hostId } : {}), owner: rec.owner, scope, ...(rec.scope ? { explicitScope: true } : {}), ...(verified.gate ? { gate: true } : {}) };
       }
       return null;
     }
@@ -631,8 +660,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       seenMax: opts.linkSeenMax,
       faults: opts.linkFaults,
     });
-    link = createLink({ authenticate, registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries) => inventory.setHost(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES)), onHostGone: (h) => inventory.clearHost(h), onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e) => { relay.onDown(h, e); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
+    link = createLink({ authenticate, registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves), onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e) => { relay.onDown(h, e); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
     linkRef = link;
+    link.onPresence((h, p) => presenceStore.setLink(h, p === "online"));
     link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
     packSummary = createPackSummary({
       hosts: () => registry.list("hosts") as { name: string }[],
@@ -646,6 +676,39 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     });
     link.onPresence((h) => packSummary?.presenceChanged(h));
     registry.onChange(() => packSummary?.registryChanged());
+    // Scoped tokens follow the pack: a wolf or machine scope must fit it at issue and redeem, and a retired or removed one loses its tokens.
+    const scopeFits = (p: ParsedTokenScope): boolean => {
+      const hosts = new Set((registry.list("hosts") as { name: string }[]).map((h) => h.name));
+      if (p.kind === "machine") return hosts.has(p.machine);
+      if (p.kind !== "wolf") return true;
+      const w = (registry.list("wolves") as { name: string; host?: string; status?: string }[]).find((x) => x.name === p.wolf);
+      return !!w && w.status === "active" && w.host === p.machine && hosts.has(p.machine);
+    };
+    tokens.setScopeCheck((scope) => {
+      const p = parseTokenScope(scope);
+      if (!p) throw new HubError("invalid_request", "scope must be owner, device, wolf:<name>@<machine> or machine:<id>");
+      if (!scopeFits(p)) throw new HubError("invalid_request", p.kind === "wolf" ? `wolf ${p.wolf} is not an active wolf of machine ${p.machine} in the pack` : `machine ${(p as { machine: string }).machine} is not in the pack`);
+    });
+    registry.onChange(() => {
+      try {
+        const goneIds = tokens.revokeWhere((t) => {
+          const p = t.scope ? parseTokenScope(t.scope) : undefined;
+          return !!p && (p.kind === "wolf" || p.kind === "machine") && !scopeFits(p);
+        });
+        for (const id of goneIds) fireRevoked(id); // closes open SSE streams and links of the revoked token now
+        if (goneIds.length) console.log(`hubd: revoked ${goneIds.length} scoped token(s) whose wolf or machine left the pack`);
+      } catch (e) {
+        console.error(`hubd: revoking scoped tokens failed: ${(e as Error).message}`);
+      }
+    });
+    // Publish the PUBLIC half of the signing key (and its kid) into pack.yaml, once: a second start changes nothing (decision 0016).
+    try {
+      const k = tokens.publicKey();
+      await registry.mutatePack((cur) => (cur.signing?.publicKey === k.publicKeyPem && cur.signing.kid === k.kid ? { next: undefined, out: undefined } : { next: { ...cur, signing: { alg: "ed25519" as const, publicKey: k.publicKeyPem, kid: k.kid } }, out: undefined }));
+    } catch (e) {
+      // Not fatal: the hub verifies signed tokens with the public half of auth/signing-key.json (auth.ts), never with pack.yaml `signing`; the pack copy is only for machines that cache it.
+      console.error(`hubd: could not publish the signing key into pack.yaml: ${(e as Error).message}`);
+    }
     commandHub = createCommandHub({ presence: (h) => link.presence(h), advertised: (h) => link.commands(h), epoch: (h) => link.epoch(h), send: (h, f) => link.sendToHost(h, f), timeoutMs: opts.commandTimeoutMs });
     relay = createRelay({ link, registry, bodyTimeoutMs: opts.bodyTimeoutMs });
     revokeListeners.add((id) => link.closeByToken(id));
@@ -677,7 +740,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const info = TOKEN_INFO.get(actor);
       if (!info?.hostId) return actor;
       const wolves = registry.list("wolves") as { name: string; host?: string; status?: string }[];
-      let wolf = named;
+      // A wolf-scoped token acts as its own wolf and no other (06 section 5); a machine-scoped or legacy host token as any active wolf of its machine.
+      const own = info.scope?.kind === "wolf" ? info.scope.wolf : undefined;
+      if (own !== undefined && named !== undefined && named !== own) throw new HubError("forbidden", `this wolf token cannot act for wolf ${JSON.stringify(String(named)).slice(0, 60)}`);
+      let wolf = named ?? own;
       if (wolf === undefined) {
         const mine = wolves.filter((w) => w.host === info.hostId && w.status === "active");
         if (mine.length > 1) throw new HubError("invalid_request", "this host has several active wolves: name the one this request acts for");
@@ -772,6 +838,23 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (!callerIsOwner(tokens.list(), caller.tokenId)) throw new HubError("forbidden", "only an owner device can do this");
       return caller;
     }
+    /** Pack writes (pack, machine and wolf routes): a console token acting as the operator. Worker and browser tokens are 403. */
+    function packWriter(req: IncomingMessage, identity: AuthIdentity | undefined): Actor {
+      if (!identity || identity.kind !== "console") throw new HubError("forbidden", "only a console token can change the pack");
+      const actor = writeActor(req);
+      if (actor.kind !== "operator") throw new HubError("forbidden", "pack writes need an operator actor");
+      return actor;
+    }
+    /** A pack reply: the body plus `ETag`; a GET with a matching `If-None-Match` is 304. */
+    function sendPack(req: IncomingMessage, res: ServerResponse, r: PackReply): void {
+      res.setHeader("ETag", `"${r.etag}"`);
+      const none = req.headers["if-none-match"];
+      if (req.method === "GET" && typeof none === "string" && none.split(",").some((t) => t.trim().replace(/^W\//, "").replace(/^"|"$/g, "") === r.etag)) {
+        res.writeHead(304);
+        return void res.end();
+      }
+      return send(res, r.status, r.body);
+    }
     /** A label for a log line: bounded, JSON-escaped (no control characters or line breaks reach the log). */
     const auditLabel = (l: string) => JSON.stringify(l.slice(0, 40));
     /** Mints and revokes: at most DEVICE_MUTATIONS_PER_MIN a minute per calling token (409 busy, retryable). */
@@ -812,6 +895,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         if (!id) throw new HubError("unauthorized", "missing or invalid bearer token");
         tokenId = id.tokenId;
         identity = id;
+        const holder = writerActor.getStore();
+        if (holder) holder.actor = { kind: id.scope.kind, id: id.scope.kind === "wolf" ? id.scope.wolf : id.scope.kind === "machine" ? id.scope.machine : (id.tokenId ?? id.owner) };
         let wolfId: string | undefined;
         if (id.kind === "worker") {
           // The wolf the TOKEN resolves to (X-Wolf is only a hint, validated against the host's active wolves); never the raw header.
@@ -832,6 +917,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         if (!/^\d+$/.test(v.trim())) throw new HubError("invalid_request", `bad ${PROTOCOL_VERSION_HEADER}`);
         if (Number(v) !== PROTOCOL_VERSION) throw new HubError("version_mismatch", `server speaks protocol ${PROTOCOL_VERSION}, client sent ${v}`);
       }
+      if (identity) requireRouteScope(identity, m.name); // the one scope check (default deny); handlers keep their own finer checks
       readActor(req); // validated for every request; write routes call writeActor() and record the token identity on the ledger event
       const { params } = m;
       switch (m.name) {
@@ -872,7 +958,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const caller = deviceCaller(identity);
           const all = tokens.list();
           const labelOf = new Map(all.map((t) => [t.id, t.label]));
-          const devices = all.filter((t) => t.kind !== "worker").map((t) => ({ id: t.id, label: t.label, kind: t.kind as "console" | "browser", createdAt: t.createdAt, lastUsedAt: t.lastUsedAt, self: t.id === caller.tokenId, addedBy: (t.mintedBy && labelOf.get(t.mintedBy)) || null, addedById: t.mintedBy ?? null, isOwner: !!t.isOwner }));
+          const devices = all.filter((t) => t.kind !== "worker" || t.scope).map((t) => ({ id: t.id, label: t.label, kind: t.kind, scope: scopeOfRecord(t), createdAt: t.createdAt, lastUsedAt: t.lastUsedAt, self: t.id === caller.tokenId, addedBy: (t.mintedBy && labelOf.get(t.mintedBy)) || null, addedById: t.mintedBy ?? null, isOwner: !!t.isOwner }));
           return send(res, 200, { devices });
         }
         case "hubRevokeDevice": {
@@ -880,7 +966,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           deviceMutationLimit(caller.tokenId, (opts.now ?? Date.now)());
           const cascade = url.searchParams.get("cascade") === "1";
           const all = tokens.list();
-          const target = all.find((t) => t.id === params.id && t.kind !== "worker");
+          const target = all.find((t) => t.id === params.id && (t.kind !== "worker" || t.scope)); // a scoped wolf/machine token can be revoked here; a legacy host token cannot
           if (!target) throw new HubError("not_found", "no such device");
           if (!callerIsOwner(all, caller.tokenId)) {
             // not an owner: only itself and the devices descended from it through mintedBy
@@ -913,14 +999,75 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           console.log(`hubd: token ${caller.tokenId} minted a browser pairing code label=${auditLabel(body.label ?? "")} expires ${out.expiresAt}`);
           return send(res, 200, out);
         }
-        case "listWolves":
+        case "hubIssueToken": {
+          const caller = ownerCaller(identity);
+          const body = parseBody(IssueTokenRequestSchema, await readBody(req));
+          const out = tokens.issue(body.scope, body.label ?? body.scope, caller.tokenId);
+          console.log(`hubd: token ${caller.tokenId} issued ${out.tokenId} scope=${out.scope} label=${auditLabel(body.label ?? body.scope)}`);
+          return send(res, 200, out);
+        }
+        case "hubGateToken": {
+          ownerCaller(identity);
+          return send(res, 200, tokens.issueGate(params.id!));
+        }
+        case "hubGetPack": {
+          return sendPack(req, res, await packRoutes.get());
+        }
+        case "hubPutPack":
+        case "hubPatchPack": {
+          packWriter(req, identity);
+          const body = (await readBody(req)) as Record<string, unknown> | null;
+          const ifMatch = ifMatchOf(req.headers["if-match"]);
+          if (m.name === "hubPutPack") return sendPack(req, res, await packRoutes.put(body?.pack, ifMatch));
+          return sendPack(req, res, await packRoutes.patch(body?.patch, ifMatch));
+        }
+        case "hubListMachines": {
+          return sendPack(req, res, await packRoutes.listMachines());
+        }
+        case "hubGetMachine": {
+          return sendPack(req, res, await packRoutes.getMachine(params.id!));
+        }
+        case "hubPatchMachine": {
+          packWriter(req, identity);
+          return sendPack(req, res, await packRoutes.patchMachine(params.id!, await readBody(req), ifMatchOf(req.headers["if-match"])));
+        }
+        case "hubGetWolf": {
+          return sendPack(req, res, await packRoutes.getWolf(params.name!));
+        }
+        case "hubCreateWolf": {
+          packWriter(req, identity);
+          return sendPack(req, res, await packRoutes.createWolf(await readBody(req), ifMatchOf(req.headers["if-match"])));
+        }
+        case "hubPatchWolf": {
+          packWriter(req, identity);
+          return sendPack(req, res, await packRoutes.patchWolf(params.name!, await readBody(req), ifMatchOf(req.headers["if-match"])));
+        }
+        case "hubDeleteWolf": {
+          packWriter(req, identity);
+          return sendPack(req, res, await packRoutes.deleteWolf(params.name!, ifMatchOf(req.headers["if-match"])));
+        }
+        case "hubRetireWolf": {
+          const by = packWriter(req, identity).id;
+          // An empty body (no Content-Length, 0, or an empty chunked body) reads as {}: readBody does that for any empty text.
+          return sendPack(req, res, await packRoutes.retireWolf(params.name!, await readBody(req), ifMatchOf(req.headers["if-match"]), by));
+        }
+        case "listWolves": {
           // The pack's wolf list from the registry: online when the owning host's link is online (asleep/offline hosts show offline; the relay names the state).
           // A worker token sees only its own host's wolves (it must not enumerate other hosts).
-          return send(res, 200, { wolves: (registry.list("wolves") as { name: string; host?: string; status?: string }[]).filter((w) => w.status !== "retired" && (!identity || identity.kind !== "worker" || w.host === identity.hostId)).map((w) => {
-            const online = !!w.host && link.presence(w.host) === "online";
+          const wolves = (registry.wolvesView() as { name: string; host?: string; status?: string }[]).filter((w) => w.status !== "retired" && (!identity || identity.kind !== "worker" || w.host === identity.hostId)).map((w) => {
+            const online = liveState.wolfState(w.host, w.name) === "online";
             const f: { librarian: boolean; kbReadable: boolean; color?: string } = online ? registry.kbFlags(w.name) : { librarian: false, kbReadable: false }; // flags only from a live link: an offline host claims nothing
             return { id: w.name, name: w.name, host: w.host ?? "", status: online ? "online" : "offline", librarian: f.librarian, kbReadable: f.kbReadable, ...(f.color && (THREAD_COLOR_KEYS as readonly string[]).includes(f.color) ? { color: f.color } : {}) }; // an unknown key is dropped: the client schema is an enum and one bad value would fail the whole roster
-          }) });
+          });
+          // v1 `items`: the same wolves as pack-backed rows (pack fields + state) carrying the legacy fields. `wolves` stays for the console and harness until F17.
+          const pack = await registry.readPack();
+          const items = wolves.map((w) => {
+            const { status: _s, ...pw } = (pack?.wolves[w.name] ?? {}) as Record<string, unknown>;
+            // The registry host wins over the pack machine until F17, when `wolves`/`host` go.
+            return { ...pw, ...w, ...(w.host ? { machine: w.host } : {}), state: w.status };
+          });
+          return send(res, 200, { items, next: null, wolves });
+        }
         case "hubListWork": {
           const domain = url.searchParams.get("domain");
           if (!domain) throw new HubError("invalid_request", "domain is required");
@@ -1078,9 +1225,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (mb !== null && !/^[1-9]\d{0,12}$/.test(mb)) throw new HubError("invalid_request", "maxBytes must be a positive integer");
           return send(res, 200, revisions.changesSince(params.domain, sinceRaw === null ? 0 : Number(sinceRaw), q.get("epoch") ?? undefined, mb === null ? undefined : Math.min(Number(mb), KB_COMMIT_BODY_LIMIT)));
         }
-        case "hubInventory": {
-          deviceCaller(identity);
-          return send(res, 200, { entries: inventory.list(health!.self()), hubMachine: health!.self().machine });
+        case "hubPresence": {
+          // Scope is checked once in dispatch (scope-policy ROUTE_SCOPES): presence is pack-wide for every paired scope.
+          return send(res, 200, presenceStore.snapshot(health!.self()));
         }
         case "hubGetPref": {
           const who = deviceCaller(identity);
@@ -1115,13 +1262,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const out = await commandHub.run(params.id!, body);
           return send(res, out.status, out.body);
         }
-        case "hubInventoryReport": {
+        case "hubPutConsolePresence": {
           // A heartbeat, not a ledger event: no actor, no ledger. Console/browser tokens only; the row is bound to the token.
           const caller = deviceCaller(identity);
-          const body = parseBody(InventoryReportBodySchema, await readJson(req, { maxBytes: INVENTORY_REPORT_MAX_BYTES, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          if (body.entry.kind !== "console") throw new HubError("invalid_request", "only console entries can be reported over HTTP");
-          const r = inventory.setConsole(caller.tokenId, body.entry);
-          if (r === "invalid") throw new HubError("invalid_request", "entry.machine is not a valid machine name");
+          const consoleId = parseBody(ConsolePresenceIdSchema, params.id);
+          const body = parseBody(ConsolePresenceBodySchema, await readJson(req, { maxBytes: PRESENCE_CONSOLE_BODY_MAX_BYTES, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          const r = presenceStore.setConsole(caller.tokenId, consoleId, body);
+          if (r === "invalid") throw new HubError("invalid_request", "machine is not a valid machine name");
           if (r === "forbidden") throw new HubError("forbidden", "this console entry belongs to another token");
           if (r === "full") throw new HubError("busy", "too many console entries");
           return send(res, 200, { ok: true });
@@ -1204,10 +1351,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // filter frames per domain with domainsOf(identity).
           const wantsActivity = url.searchParams.get("activity") === "1" && !!identity && (identity.kind === "console" || identity.kind === "browser");
           // Query filters (400 before the stream opens) and the token's event scope: worker = wolf; console/browser = device (its row
-          // equals owner's); no identity (auth off) = owner; any other kind = deny (null scope: only `resync`). The identity carries no
-          // machine kind yet, and the machine scope has no presence row (awaiting owner review). A repeated ?types= uses the first value.
+          // equals owner's); no identity (auth off) = owner; any other kind = deny (null scope: only `resync`). A worker token with an explicit machine:<id> scope = machine;
+          // every other worker token (explicit wolf:<name>@<machine>, or a legacy host token) = wolf until F18. A repeated ?types= uses the first value.
           const filter = parseBody(EventsQuerySchema, Object.fromEntries(["types", "workspace"].filter((k) => url.searchParams.has(k)).map((k) => [k, url.searchParams.get(k)!])));
-          const scope: EventScope | null = !identity ? { kind: "owner" } : identity.kind === "worker" ? { kind: "wolf" } : identity.kind === "console" || identity.kind === "browser" ? { kind: "device" } : null;
+          const scope: EventScope | null = !identity ? { kind: "owner" } : identity.kind === "worker" ? { kind: identity.explicitScope && identity.scope.kind === "machine" ? "machine" : "wolf" } : identity.kind === "console" || identity.kind === "browser" ? { kind: "device" } : null;
           bus.attach(res, cursor, wantsActivity ? { pack: packOf(identity!), bus: activityBus } : undefined, { filter, scope });
           if (tokenId) {
             // Revoked between auth and attach, or later (the watcher): close this stream.
@@ -1222,6 +1369,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubActivityIngest": {
           const body = await readJson(req, { maxBytes: ACTIVITY_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
           if (!identity?.tokenId) throw new Error("invariant: an authenticated identity always carries its token id"); // a logged 500, never a shared bucket
+          if (identity.scope.kind === "wolf") throw new HubError("forbidden", "a wolf token cannot report presence as its machine");
           const who = { tokenId: identity.tokenId, hostId: identity.hostId, worker: identity.kind === "worker" };
           return send(res, 202, activityIngestFn(who, body));
         }
@@ -1335,7 +1483,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     }
 
     server = createServer((req, res) => {
-      derive.run(req.headers, () => dispatch(req, res)).catch((e: unknown) => {
+      derive.run(req.headers, () => writerActor.run({}, () => dispatch(req, res))).catch((e: unknown) => {
         if (!(e instanceof HubError)) console.error(`hubd: ${req.method} ${req.url} failed:`, e); // detail stays server-side
         const err = e instanceof HubError ? e : new HubError("engine_error", "internal hub error");
         const env: ErrorEnvelope = { code: err.code, message: err.message, retryable: retryable(err.code), ...(err.details ? { details: err.details } : {}) };
@@ -1412,6 +1560,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       new Promise<void>((resolve) => {
         hubClosing = true;
         if (digestRefreshTimer) clearTimeout(digestRefreshTimer);
+        clearInterval(presenceTimer);
         health?.stop();
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
         revisions.stop(); // before the KB writer closes

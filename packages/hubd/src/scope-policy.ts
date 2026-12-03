@@ -1,0 +1,118 @@
+/**
+ * Token scope enforcement (F5-6, decision 0016). ONE check point: the dispatch calls requireRouteScope before any handler runs.
+ * DEFAULT DENY: a route that is neither in ROUTE_SCOPES nor in HANDLER_CHECKED (nor public) is refused with 403, so a new route
+ * must be classified here before any token can call it.
+ *
+ * Scopes: owner (an owner-flagged console/browser token), device (any other console/browser token), wolf:<name>@<machine>,
+ * machine:<id>. A legacy host-scoped worker token reads as machine:<hostId> until F18 retires it.
+ */
+import { ROUTES, type ParsedTokenScope } from "@wolfpack/protocol";
+import { HubError } from "./errors.js";
+
+export type ScopeKind = ParsedTokenScope["kind"];
+
+const READERS: ScopeKind[] = ["owner", "device", "machine", "wolf"];
+const OWNER: ScopeKind[] = ["owner"];
+const DEVICE_UP: ScopeKind[] = ["owner", "device"];
+
+/** Route name -> the scope kinds allowed to call it. Pack, machine and wolf reads: everyone paired; pack, machine, wolf and token writes: the owner. */
+export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
+  hubGetPack: READERS,
+  hubListMachines: READERS,
+  hubGetMachine: READERS,
+  hubGetWolf: READERS,
+  hubPresence: READERS, // pack-wide for every paired scope, by design
+  hubPutConsolePresence: ["owner", "device"], // the handler keeps the tokenId binding
+  hubPutPack: OWNER,
+  hubPatchPack: OWNER,
+  hubPatchMachine: OWNER,
+  hubCreateWolf: OWNER,
+  hubPatchWolf: OWNER,
+  hubDeleteWolf: OWNER,
+  hubRetireWolf: OWNER,
+  hubIssueToken: OWNER,
+  hubGateToken: OWNER,
+  // Console and browser tokens only: the handlers already refuse a worker-kind token (deviceCaller, ownerCaller or an operator actor), and a
+  // wolf or machine token is a worker-kind token. Classified here so the dispatch refuses them whatever a handler does later.
+  hubActivityPresence: DEVICE_UP,
+  hubActivityStats: DEVICE_UP,
+  hubGetPref: DEVICE_UP,
+  hubPutPref: DEVICE_UP,
+  hubKbActivity: DEVICE_UP,
+  hubKbRebuildPreview: DEVICE_UP,
+  hubKbRebuildApply: DEVICE_UP,
+  hubKbRebuildRestore: DEVICE_UP,
+  hubKbRebuildList: DEVICE_UP,
+  hubKbRemoveSection: DEVICE_UP,
+  // F8 KB settings, curation plan and owner management (handlers: deviceCaller / ownerCaller)
+  hubKbSettings: DEVICE_UP,
+  hubKbCurationPlan: DEVICE_UP,
+  hubKbSettingsPatch: OWNER,
+  hubKbRetire: OWNER,
+  hubKbMove: OWNER,
+  hubKbDelete: OWNER,
+  hubKbRestore: OWNER,
+  hubKbHistory: OWNER,
+  // F10 usage reads (handlers: deviceCaller)
+  hubUsage: DEVICE_UP,
+  hubUsageStats: DEVICE_UP,
+  hubListDevices: DEVICE_UP,
+  hubMachineKeys: DEVICE_UP,
+  hubMintPairingCode: DEVICE_UP,
+  hubRevokeDevice: DEVICE_UP,
+  hubSettings: DEVICE_UP,
+  registryCreateHost: DEVICE_UP,
+  registryUpdateHost: DEVICE_UP,
+  registryDeleteHost: DEVICE_UP,
+  registryCreateWolf: DEVICE_UP,
+  registryUpdateWolf: DEVICE_UP,
+  registryDeleteWolf: DEVICE_UP,
+  registryRetireWolf: DEVICE_UP,
+  registryCreateSubscription: DEVICE_UP,
+  registryDeleteSubscription: DEVICE_UP,
+};
+
+/**
+ * Legacy routes that keep their own handler checks (wolfActorFor, domain checks, per-scope filtering). Any scope may reach the handler; it
+ * decides. Each of these is meant to be reachable by a worker (wolf or machine) token: work and contribution routes act as the token's wolf
+ * (a wolf token as itself only), the KB reads, the events stream (filtered by scope) and the collection reads are open to paired callers.
+ */
+export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
+  "listWolves", "hubListWork", "hubGetWorkRecord", "submitContribution", "hubContributionReceipts", "hubContributionCheck", "hubKbMatch",
+  "hubCreateWork", "hubPatchWork", "hubDeleteWork", "hubClaimWork", "hubUnclaimWork", "hubGraduateWork", "hubCreateApproval",
+  "hubGetApproval", "hubKbGraph", "hubKbEntry", "hubEvents", "hubActivityIngest",
+  // handler-refused for a wolf or machine token with their own error codes (request_forbidden, the key-ack and domain-write messages) or, for the
+  // KB manifest, diff and changes, a per-domain grant check that lets a granted worker sync
+  "hubKbManifest", "hubKbManifestDiff", "hubKbChanges", "hubKbCommit", "hubKbCommitList", "hubKbSearch", "hubUsagePost", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect",
+  "hubMachineKeyAck", "hubMachineCommand", "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain",
+  // the registry collection reads
+  "registryListHosts", "registryGetHost", "registryListWolves", "registryGetWolf", "registryListDomains", "registryGetDomain",
+  "registryListSubscriptions", "registryGetSubscription",
+]);
+
+/** Token, pairing and device writes: a gate-marked token (short-lived, for F10 gate routes only) never reaches them. */
+export const GATE_DENIED: ReadonlySet<string> = new Set(["hubMintPairingCode", "hubIssueToken", "hubGateToken", "hubRevokeDevice"]);
+
+/** 403 unless the identity's scope kind is in `allowed`. */
+export function requireScope(identity: { scope: ParsedTokenScope }, allowed: readonly ScopeKind[]): void {
+  if (!allowed.includes(identity.scope.kind)) throw new HubError("forbidden", `a ${identity.scope.kind}-scoped token cannot do this`);
+}
+
+/**
+ * The dispatch check for an authenticated request to route `name`. A name that is not a protocol route at all is a programming error and throws
+ * a plain Error (a 500), never a silent pass. A wolfd-only route (no `scope: "hub"`) is not served here: the dispatch answers 404 after this returns.
+ */
+export function requireRouteScope(identity: { scope: ParsedTokenScope; gate?: boolean }, name: string): void {
+  const route = (ROUTES as Record<string, { scope?: string } | undefined>)[name];
+  if (route === undefined) throw new Error(`requireRouteScope: ${name} is not a protocol route`);
+  if (identity.gate && GATE_DENIED.has(name)) throw new HubError("forbidden", "a gate token cannot manage tokens or devices");
+  const allowed = ROUTE_SCOPES[name];
+  if (allowed) return requireScope(identity, allowed);
+  if (route.scope !== "hub") return;
+  if (!HANDLER_CHECKED.has(name)) throw new HubError("forbidden", `route ${name} is not classified for token scopes`);
+}
+
+/** For the gate routes (F10): the caller must carry a gate-marked, device-scoped token. 403 otherwise. */
+export function requireGate(identity: { scope: ParsedTokenScope; gate?: boolean }): void {
+  if (identity.scope.kind !== "device" || identity.gate !== true) throw new HubError("forbidden", "this action needs a gate token: ask the owner to approve it");
+}

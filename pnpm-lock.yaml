@@ -832,6 +832,9 @@ importers:
       ws:
         specifier: ~8.22.0
         version: 8.22.0
+      yaml:
+        specifier: ^2.6.0
+        version: 2.9.1
     devDependencies:
       '@types/node':
         specifier: ^22.0.0

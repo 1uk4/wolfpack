@@ -78,4 +78,17 @@ describe("watchApprovals", () => {
       ["work-wp-ccc", "graduate", "approved", "wp"],
     ]);
   });
+
+  it("skips v1 envelope frames (string id, typed data) and still hands over the approval after them", async () => {
+    const at = "2026-12-01T10:00:00.000Z";
+    const actor = { kind: "system", id: "hub" };
+    const target = await hubSending([
+      { id: "ab12cd34:1", type: "pack.revision", at, actor, data: { revision: 2, previous: 1 } },
+      { id: "ab12cd34:2", type: "presence.changed", at, actor, data: { subject: "acme", kind: "machine", online: true, focus: null } },
+      { type: "work-graduated", itemId: "work-wp-ccc", domain: "wp", via: "card" },
+    ]);
+    const seen: ApprovedRequest[] = [];
+    stop = watchApprovals(target, (r) => void seen.push(r));
+    await vi.waitFor(() => expect(seen.map((r) => r.itemId)).toEqual(["work-wp-ccc"]), { timeout: 3000 });
+  });
 });

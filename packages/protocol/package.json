@@ -17,6 +17,7 @@
     "./updates": "./dist/updates.js",
     "./runtime-home": "./dist/runtime-home.js",
     "./seal": "./dist/seal.js",
+    "./domains-header": "./dist/domains-header.js",
     "./providers": "./dist/providers.js"
   },
   "scripts": {

@@ -439,9 +439,13 @@ describe("hub-signed device tokens (work-wolfpack-ZDgJeBQ)", () => {
     expect((await list(paired.token)).status).toBe(200);
   });
 
-  it("never creates the key for a signed-looking bearer: 401 and no key file; a validly signed token for an unknown device is 401", async () => {
+  it("a signed-looking bearer is 401 and leaves the key published at startup untouched; a validly signed token for an unknown device is 401", async () => {
+    // test-change: hubd now creates the key at startup (it publishes the public half into pack.yaml), so the key file exists before the request.
+    const before = readFileSync(signingKeyFile(dir), "utf8");
+    expect(statSync(signingKeyFile(dir)).mode & 0o777).toBe(0o600); // created once at startup, private
     expect((await list("wpt1.e30.AAAA")).status).toBe(401);
-    expect(existsSync(signingKeyFile(dir))).toBe(false);
+    expect(readFileSync(signingKeyFile(dir), "utf8")).toBe(before);
+    expect(loadOrCreateSigningKey(dir).kid).toBe(JSON.parse(before).kid); // reused, never regenerated
     const key = loadOrCreateSigningKey(dir);
     const ghost = signToken(key, { iss: "default", sub: "tok-nobody", scope: "device", jti: "j", now: clock }).token;
     expect((await list(ghost)).status).toBe(401);
@@ -463,12 +467,22 @@ describe("hub-signed device tokens (work-wolfpack-ZDgJeBQ)", () => {
   });
 
   it("a corrupt key file is 401 on a signed bearer, and a failed signed pairing does not consume the code", async () => {
-    mkdirSync(join(dir, "auth"), { recursive: true });
-    writeFileSync(signingKeyFile(dir), "not json");
-    expect((await list("wpt1.e30.AAAA")).status).toBe(401);
-    const { code } = store.mintPairingCode({ kind: "console", signed: true });
-    expect((await pairVia({ label: "d", kind: "console" }, code)).status).not.toBe(200);
-    rmSync(signingKeyFile(dir));
-    expect((await pairVia({ label: "d", kind: "console" }, code)).status).toBe(200);
+    // test-change: the hub caches the key it creates at startup, so the corrupt file is in place BEFORE a second hub starts on this dir.
+    const dir3 = mkdtempSync(join(tmpdir(), "hubd-auth-corrupt-"));
+    mkdirSync(join(dir3, "auth"), { recursive: true });
+    writeFileSync(signingKeyFile(dir3), "not json");
+    const hub3 = await createHubServer({ dataDir: dir3, port: 0, authPollMs: 50, now: () => clock });
+    try {
+      const store3 = createTokenStore(dir3, () => clock);
+      const via = (code: string) => fetch(`${hub3.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "d", kind: "console" }) });
+      expect((await fetch(`${hub3.url}/v1/tokens`, { headers: bearer("wpt1.e30.AAAA") })).status).toBe(401);
+      const { code } = store3.mintPairingCode({ kind: "console", signed: true });
+      expect((await via(code)).status).not.toBe(200);
+      rmSync(signingKeyFile(dir3));
+      expect((await via(code)).status).toBe(200);
+    } finally {
+      await hub3.close();
+      rmSync(dir3, { recursive: true, force: true });
+    }
   });
 });

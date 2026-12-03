@@ -11,6 +11,8 @@ import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hub
 import createTasksExtension from "../../../extensions/wolfpack-memory/unified-tasks.js";
 import { WorkClient, WorkQueuedError } from "../../../extensions/wolfpack-memory/work-client.js";
 import { ensureDirectToken } from "./direct-token.js";
+import { PackFileSchema, type PackFile } from "@wolfpack/protocol";
+import { createPackRuntime } from "./pack/runtime.js";
 import { Outbox, flushOutbox, httpOutboxSender, type OutboxItem } from "./outbox.js";
 import { WorkerdServer } from "./proxy.js";
 import { staticRegistry } from "./registry.js";
@@ -55,6 +57,7 @@ async function rig() {
   const mk = async (title: string) => ((await (await call(op.token, "POST", "/v1/workapi/work", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { id: string }).id;
   const a = await mk("Alpha plan");
   const b = await mk("Howler plan");
+  const c = await mk("Ranger plan");
   const text = async (id: string) => {
     const j = (await (await call(op.token, "GET", `/v1/workapi/work/${id}`)).json()) as { item: unknown; body: string };
     return JSON.stringify(j.item) + j.body;
@@ -83,7 +86,7 @@ async function rig() {
     hub = await createHubServer({ dataDir, port, kbPollMs: 0, kbSettleMs: -1 });
     hubs.push(hub);
   };
-  return { url, worker, device, direct, copyDir, a, b, text, count, stop, start };
+  return { url, worker, device, direct, copyDir, a, b, c, text, count, stop, start };
 }
 
 describe("offline acceptance: the hub is stopped, the wolf keeps working, the hub returns", () => {
@@ -111,10 +114,10 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     const wolfClient = new WorkClient(`${r.url}/v1/workapi`, r.worker, 3000, wolfBox);
     await expect(wolfClient.note(r.a, "wolf-note")).rejects.toBeInstanceOf(WorkQueuedError);
     // ... and workerd's outbox holds a work update, a Record append, an activity event and a contribution, in that order.
-    const etagB = readWorkCopy(r.copyDir)!.entries.find((e) => e.id === r.b)!.etag;
+    const etagOf = (id: string) => readWorkCopy(r.copyDir)!.entries.find((e) => e.id === id)!.etag; // what a wolf reading the copy offline would send
     const outbox = new Outbox(tmp("offline-box-"));
-    outbox.enqueue({ type: "work", wolf: "wa", method: "PATCH", path: `/v1/work/${r.b}`, body: { note: "one-note" }, ifMatch: etagB }, "w1");
-    outbox.enqueue({ type: "record", wolf: "wa", method: "POST", path: `/v1/work/${r.b}/record`, body: { lines: [{ kind: "decision", text: "rec-two" }] }, ifMatch: etagB.replace(/\d+$/, (n) => String(Number(n) + 1)) }, "w2"); // the etag the first write leaves behind
+    outbox.enqueue({ type: "work", wolf: "wa", method: "PATCH", path: `/v1/work/${r.b}`, body: { note: "one-note" }, ifMatch: etagOf(r.b) }, "w1");
+    outbox.enqueue({ type: "record", wolf: "wa", method: "POST", path: `/v1/work/${r.c}/record`, body: { lines: [{ kind: "decision", text: "rec-two" }] }, ifMatch: etagOf(r.c) }, "w2");
     const event = { v: 1, id: "ev-3", pack: "", ts: 1_700_000_000_000, ttlMs: 60_000, actor: { kind: "wolf", wolf: "wa" }, verb: "shipped" };
     outbox.enqueue({ type: "activity", wolf: "wa", method: "POST", path: "/v1/activity", body: { events: [event] } }, "ev-3");
     outbox.enqueue({ type: "contribution", wolf: "wa", method: "POST", path: "/v1/contributions", body: { topic: "t" } }, "c4");
@@ -123,15 +126,15 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     expect((await flushOutbox(outbox, http, { now: () => t })).done).toBe(0); // nothing overtakes the head
     expect(outbox.list().map((i) => i.id)).toEqual(["w1", "w2", "ev-3", "c4"]);
 
-    // The hub returns. The first attempt applies the work update and loses its ack; contributions ride the worker link, here a counting stand-in.
+    // The hub returns. The first attempt applies the work update and loses its ack; contributions ride the worker link (real delivery: contributions.link.test.ts), so this pass only drains them through a stand-in.
     await r.start();
-    const contributions: string[] = [];
+    const applied: string[] = []; // the order the hub applied items, by id
     const send = async (item: OutboxItem) => {
       if (item.type === "contribution") {
-        contributions.push(item.id);
         return { status: 200 };
       }
       const res = await http(item);
+      if (!applied.includes(item.id)) applied.push(item.id);
       if (item.id === "w1" && !lost.done) {
         lost.done = true;
         throw new Error("connection reset after apply");
@@ -147,11 +150,9 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     }
     expect(outbox.list()).toEqual([]);
     expect(done).toBe(4);
-    expect(contributions).toEqual(["c4"]);
-    const b = await r.text(r.b);
-    expect(r.count(b, "one-note")).toBe(1); // the lost ack did not apply it twice
-    expect(r.count(b, "rec-two")).toBe(1);
-    expect(b.indexOf("one-note")).toBeLessThan(b.indexOf("rec-two"));
+    expect(applied).toEqual(["w1", "w2", "ev-3"]); // enqueue order
+    expect(r.count(await r.text(r.b), "one-note")).toBe(1); // the lost ack did not apply it twice
+    expect(r.count(await r.text(r.c), "rec-two")).toBe(1);
 
     // The wolf's own queued note replays once, with the copy's etag.
     await wolfClient.flush();
@@ -161,8 +162,35 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     expect(r.count(await r.text(r.a), "wolf-note")).toBe(1);
   });
 
+  it("pack runtime: with the hub down it keeps the cached pack and restarts nothing; back with an unchanged ETag it writes nothing and restarts nothing", async () => {
+    const dir = tmp("offline-pack-");
+    const pack = PackFileSchema.parse({ version: 1, revision: 1, pack: { id: "demo", name: "Demo pack", owner: "owner" }, machines: { howler: { roles: ["worker"] } }, wolves: { alpha: { machine: "howler" } } });
+    let hubUp = true;
+    const sent: Array<string | undefined> = [];
+    const fetchPack = (async (_u: unknown, init?: RequestInit) => {
+      if (!hubUp) throw new TypeError("fetch failed");
+      const none = (init?.headers as Record<string, string> | undefined)?.["if-none-match"];
+      sent.push(none);
+      return none === '"e1.1"' ? new Response(null, { status: 304, headers: { etag: '"e1.1"' } }) : new Response(JSON.stringify({ pack }), { status: 200, headers: { etag: '"e1.1"' } });
+    }) as typeof fetch;
+    const calls: Array<PackFile | undefined> = [];
+    const rt = createPackRuntime({ hubUrl: "http://hub.invalid", token: "t", stateDir: dir, fetch: fetchPack, localPollMs: 3_600_000, onChange: (_p, prev) => void calls.push(prev) });
+    await rt.syncNow();
+    expect(calls).toEqual([undefined]); // the first apply: no previous pack, so nothing restarts
+    const held = rt.pack();
+
+    hubUp = false;
+    await rt.syncNow();
+    expect(rt.pack()?.pack.id).toBe("demo"); // still the cached pack
+    hubUp = true;
+    await rt.syncNow(); // 304
+    expect(sent.at(-1)).toBe('"e1.1"'); // a conditional request
+    expect(rt.pack()).toBe(held); // the same pack object: nothing was re-read or re-written
+    expect(calls).toHaveLength(1); // no change callback, so no restart
+  });
+
   // The real hub cannot dedupe a replayed activity batch until F11 adds it; the stand-in hub test in activity-feed.test.ts covers the outbox side.
-  it.skip("real hub: an activity event replayed after a lost ack is stored once (waits on F11 activity dedupe)", () => {});
+  it.todo("real hub: an activity event replayed after a lost ack is stored once (waits on F11 activity dedupe)");
   // The work and Record writes above travel the legacy /v1/workapi routes via the routing table (decision 0032).
-  it.skip("real hub: the same writes replay on /v1/work/:id with the conflict card and Idempotency-Key dedupe (waits on F7 /v1/work routes)", () => {});
+  it.todo("real hub: the same writes replay on /v1/work/:id with the conflict card and Idempotency-Key dedupe (waits on F7 /v1/work routes)");
 });

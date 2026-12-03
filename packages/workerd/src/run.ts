@@ -181,12 +181,13 @@ export function resolveKbOps(opts: Pick<RunWorkerdOptions, "kbOps" | "wolvesDir"
 export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningWorkerd> {
   const log = opts.log ?? ((l: string) => process.stderr.write(`${new Date().toISOString()} ${l}\n`));
   const root = opts.wolvesDir ?? defaultWolvesDir();
-  const linkOnly = opts.linkOnly ?? envLinkOnly();
-  const announce = linkOnly ? [...new Set(opts.announce ?? envAnnounce())] : [];
+  const env = opts.env ?? process.env; // every switch below is read from here, never from process.env directly
+  const linkOnly = opts.linkOnly ?? envLinkOnly(env);
+  const announce = linkOnly ? [...new Set(opts.announce ?? envAnnounce(env))] : [];
   if (linkOnly) {
     if (!announce.length) throw new Error("link-only mode needs at least one announced wolf (--announce <name> or WORKERD_ANNOUNCE)");
     if (opts.hub === false) throw new Error("link-only mode needs a hub link");
-    const lh = opts.host ?? process.env.WORKERD_HOST;
+    const lh = opts.host ?? env.WORKERD_HOST;
     if (lh && !isLoopbackHost(lh)) throw new Error(`link-only mode only listens on loopback (127.0.0.1, ::1, localhost), not ${JSON.stringify(lh)}`);
     if (opts.only?.length) throw new Error("link-only mode supervises nothing: `only` is not allowed");
     if (opts.command) throw new Error("link-only mode spawns nothing: `command` (--wolfd) is not allowed");
@@ -223,8 +224,10 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   }
   // Each wolfd learns this machine's id from the hub host id (usage stamping, ADR 0018).
   // One switch for the activity lane: the feed below scans it, and each wolfd is told where to write it. Off by default.
-  const activityFeedOn = opts.activityFeed === true || /^(1|true|on|yes)$/i.test((process.env.WORKERD_ACTIVITY_FEED ?? "").trim());
-  const supervisor = new Supervisor({ ...opts, env: spawnEnv, ...(activityFeedOn && !linkOnly ? { activityLaneRoot: join(resolveKbOps(opts), "activity") } : {}), ...(linkOnly ? { command: ["/bin/false"] } : {}), wolves, log });
+  const activityFeedOn = opts.activityFeed === true || /^(1|true|on|yes)$/i.test((env.WORKERD_ACTIVITY_FEED ?? "").trim());
+  // Link-only supervises nothing and has no wolfd to write a lane, so the activity feed never runs there.
+  const activityFeedActive = activityFeedOn && !linkOnly;
+  const supervisor = new Supervisor({ ...opts, env: spawnEnv, ...(activityFeedActive ? { activityLaneRoot: join(resolveKbOps(opts, env), "activity") } : {}), ...(linkOnly ? { command: ["/bin/false"] } : {}), wolves, log });
   if (linkOnly) {
     // Unreachable by construction: nothing in workerd calls these in link-only, and a stray call must throw rather than spawn.
     const refuse = (): never => {
@@ -265,18 +268,18 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     }
     const warning = insecureHubWarning(hubCfg.hubUrl);
     if (warning) log(`[workerd] ${warning}`);
-    const kbOps = resolveKbOps(opts);
+    const kbOps = resolveKbOps(opts, env);
     const outboxPath = opts.outboxDir ?? join(opts.configDir ?? workerdConfigDir(), "outbox");
     const outbox = new Outbox(outboxPath);
     // Work, record and activity items replay over HTTP (contributions stay on the worker link). Started with the link below.
     outboxFlusher = createOutboxFlusher({ outbox, send: httpOutboxSender({ hubUrl: hubCfg.hubUrl, token: hubCfg.token }), log, intervalMs: opts.outboxFlushMs });
     // The subscribed set is ONLY what the hub registry grants this host (welcome.grantedDomains / grants frames); wolf.yaml domains are
     // never consulted, and nothing syncs before the first welcome.
-    const rawLayout = opts.kbMirrorLayout ?? process.env.WORKERD_KB_LAYOUT ?? "flat";
+    const rawLayout = opts.kbMirrorLayout ?? env.WORKERD_KB_LAYOUT ?? "flat";
     if (rawLayout !== "flat" && rawLayout !== "base") throw new Error(`invalid WORKERD_KB_LAYOUT ${JSON.stringify(rawLayout)} (expected flat or base)`);
     const kbLayout: "flat" | "base" = rawLayout;
-    const envMirror = envKbMirror();
-    const badGr = badGroupReadValue();
+    const envMirror = envKbMirror(env);
+    const badGr = badGroupReadValue(env);
     if (badGr !== undefined) log(`[workerd] WARNING WORKERD_KB_MIRROR_GROUP_READ=${JSON.stringify(badGr.slice(0, 20))} is not "1" or "0": group-read is OFF`);
     const configDir = opts.configDir ?? workerdConfigDir();
     const mirrorDir = opts.kbMirrorDir ?? envMirror.dir ?? join(configDir, "kb-mirror");
@@ -296,7 +299,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     });
     kbDirect = { mirrorDir, layout: kbLayout, localDomains: () => Object.keys(kbSync!.status()) }; // offline KB reads on /direct/v1 (kb-direct.ts)
     // Pack sync (work-wolfpack-nDYafMa): conditional fetch, cached copy when the hub is down; local.yaml wins over pack.yaml keys.
-    const packRt = (packRuntime = createPackRuntime({ hubUrl: hubCfg.hubUrl, token: hubCfg.token, stateDir: opts.configDir ?? workerdConfigDir(), log, onChange: async (pack, prev) => void (await supervisor.applyPack({ stateDir: opts.configDir ?? workerdConfigDir(), pack, prev, generate: opts.generateWolfYaml ?? /^(1|true|yes|on)$/i.test((opts.env ?? process.env).WORKERD_GENERATE_WOLF_YAML ?? ""), log })) }));
+    // Link-only supervises nothing, so there is no wolf.yaml to generate and nothing to restart: no pack runtime.
+    if (!linkOnly) packRuntime = createPackRuntime({ hubUrl: hubCfg.hubUrl, token: hubCfg.token, stateDir: opts.configDir ?? workerdConfigDir(), log, onChange: async (pack, prev) => void (await supervisor.applyPack({ stateDir: opts.configDir ?? workerdConfigDir(), pack, prev, generate: opts.generateWolfYaml ?? /^(1|true|yes|on)$/i.test(env.WORKERD_GENERATE_WOLF_YAML ?? ""), log })) });
     // Presence (work-wolfpack-wW99nxl): ONE report frame per machine, sent only when the hub welcome advertised it, so an old hub never sees an unknown frame.
     let presenceOn = false;
     presence = createPresenceReporter({
@@ -316,7 +320,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
         return c ? wolfTransport(c, opts.env ?? process.env) : "subscription";
       },
       // Key presence (masks only, never values) so the Pack's Keys grid can show it.
-      ...(opts.keyFile ? { keys: () => packRt.keys(readKeyPresence(opts.keyFile!, opts.env ?? process.env)) } : {}),
+      ...(opts.keyFile ? { keys: () => { const k = readKeyPresence(opts.keyFile!, env); return packRuntime ? packRuntime.keys(k) : k; } } : {}),
       updateState: () => readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
     });
     // The machine key is created on first start; the public half goes in every hello.
@@ -404,19 +408,19 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       void presence?.report();
     });
     kbSync.start();
-    const wcEnv = opts.env ?? process.env;
+    const wcEnv = env;
     if (opts.workCopy?.enabled ?? /^(1|true|on|yes)$/i.test((wcEnv.WORKERD_WORK_COPY ?? "").trim())) {
       workCopy = startWorkCopySync({
         hubUrl: hubCfg.hubUrl,
         token: hubCfg.token,
-        dir: opts.workCopy?.dir ?? wcEnv.WORKERD_WORK_COPY_DIR?.trim() ?? join(configDir, "work-copy"),
+        dir: opts.workCopy?.dir ?? (wcEnv.WORKERD_WORK_COPY_DIR?.trim() || join(configDir, "work-copy")),
         everyMs: opts.workCopy?.everyMs ?? (Number(wcEnv.WORKERD_WORK_COPY_EVERY_MS) || undefined),
         log,
       });
     }
     // Link-only: the feed is OFF unless explicitly enabled (opts.feed === true or WORKERD_FEED=1/true/on/yes).
-    const feedExplicit = opts.feed === true || /^(1|true|on|yes)$/i.test((process.env.WORKERD_FEED ?? "").trim());
-    const off = opts.feed === false ? "disabled by options" : linkOnly && !feedExplicit ? "link-only default (set WORKERD_FEED=1 to enable)" : feedDisabledReason(kbOps, process.env, opts.hubInboxRoot);
+    const feedExplicit = opts.feed === true || /^(1|true|on|yes)$/i.test((env.WORKERD_FEED ?? "").trim());
+    const off = opts.feed === false ? "disabled by options" : linkOnly && !feedExplicit ? "link-only default (set WORKERD_FEED=1 to enable)" : feedDisabledReason(kbOps, env, opts.hubInboxRoot);
     if (off) log(`[workerd] contribution feed off: ${off}`);
     else {
       const warned = new Set<string>();
@@ -426,7 +430,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       feed.unref();
     }
     // Activity lane -> outbox (F12 task 6). OFF unless opts.activityFeed === true or WORKERD_ACTIVITY_FEED=1; a wolfd writes the lane only when WOLFPACK_ACTIVITY_LANE names it.
-    if (activityFeedOn) {
+    if (activityFeedActive) {
       const warnedAct = new Set<string>();
       const actOnce = () => void feedActivity(kbOps, wolfNames(), outbox, log, warnedAct);
       actOnce();
@@ -474,7 +478,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     },
     health: () => ({ ok: true, wolves: supervisor.status(), ...(kbSync ? { kb: kbSync.status() } : {}), ...(link ? { hub: link.status() satisfies LinkStatus } : {}), ...(link && hubCfg ? { hubHostId: hubCfg.hostId } : {}) }), // hubHostId: matches this workerd to its entry in hubd's /healthz hosts
   });
-  const url = await server.listen(opts.port ?? workerdPort(), opts.host ?? (linkOnly ? (process.env.WORKERD_HOST || "127.0.0.1") : undefined));
+  const url = await server.listen(opts.port ?? workerdPort(), opts.host ?? (linkOnly ? (env.WORKERD_HOST || "127.0.0.1") : undefined));
   serverUrl = url;
   if (!linkOnly) supervisor.start(); // link-only: never spawn
   link?.start();

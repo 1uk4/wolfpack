@@ -22,7 +22,7 @@ Built (decision 0030). One presence reporter (`presence.ts`) probes each wolfd (
 Built (F12 task 3, `work-wolfpack-nDYafMa`; code in `packages/workerd/src/pack/`).
 
 - **Fetch.** `sync.ts` sends `GET /v1/pack` with `If-None-Match` set to the ETag it holds (decision 0015). A 304 returns `unchanged`: no body is read, nothing is written, nothing restarts. A new ETag parses the body, writes `<stateDir>/pack-cache.json` (atomic, 0600) and returns `changed`. A hub that cannot be reached returns `offline` with the cached pack, so a down or all-local hub behaves the same. A restarted workerd loads the cache and still sends the ETag.
-- **Runtime.** `runtime.ts` polls every 60 s (`createPackRuntime`), holds the current pack, reads `local.yaml` fresh, and calls `onChange` only when the revision changed. `run.ts` starts it with the hub link.
+- **Runtime.** `runtime.ts` polls every 60 s (`createPackRuntime`), holds the current pack, reads `local.yaml` fresh, and calls `onChange` only when the revision changed. `run.ts` starts it with the hub link, except in link-only mode (it supervises nothing, so there is nothing to generate or restart): no pack runtime there, and presence key facts come straight from the key file.
 - **`local.yaml`** (`<stateDir>/local.yaml`, read only through `local.ts`): the protocol's `LocalFile` (`machine`, `base`, `cwd`, `ports`, `sandbox`, `keyRefs`) plus a workerd-owned `worktree:` map, per wolf `{root, autosquash}` (decision 0031). It is the only place that names which key slots the machine holds (`keyRefs`: slot to where, never a value). `worktreeOf` is the one accessor F6 re-points.
 - **Key mismatch.** `keys.ts`: when `pack.yaml` `keys` lists this machine for a slot and `keyRefs` does not name it, local.yaml wins and presence reports that slot `present: false` in the workerd entry's `keys[]` (existing field; no schema change). The hub compares the pack's expectation with that report to show the gap. A machine with no `keyRefs` is not reconciled.
 
@@ -102,7 +102,7 @@ Built (F12 task 9). Logs and restarts reach a machine through the machine comman
 
 ### Offline behaviour
 
-Built and tested (`offline.acceptance.test.ts`, real in-process hub, temp dirs). With the hub stopped:
+Built and tested (`offline.acceptance.test.ts`, real in-process hub, temp dirs). The pack runtime is checked there too: with the hub down it keeps the cached pack, and a 304 afterwards writes nothing and restarts nothing. With the hub stopped:
 
 - the direct path serves a KB mirror entry to a hub-signed device token, verified from the cached key;
 - `task_query` answers from the local work copy and says how old it is;
@@ -110,11 +110,24 @@ Built and tested (`offline.acceptance.test.ts`, real in-process hub, temp dirs).
 
 When the hub returns, they replay in order, once each, including after a lost ack on the first item; the wolf's queued note then replays once. Two cases are skipped in that file: activity dedupe after a lost ack on the real hub (F11), and the same writes on `/v1/work/:id` (F7). Contributions replay over the worker link (`contributions.link.test.ts`); the acceptance test uses a counting stand-in for that lane.
 
+## Switches
+
+Everything that changes what a machine does today is OFF by default:
+
+- **wolf.yaml generation**: `generateWolfYaml` run option or `WORKERD_GENERATE_WOLF_YAML=1` (it replaces hand-written files; the old one is kept as `wolf.yaml.hand-written`).
+- **Local work copy**: `workCopy.enabled` or `WORKERD_WORK_COPY=1`.
+- **Activity feed**: `activityFeed: true` or `WORKERD_ACTIVITY_FEED=1`.
+
+Pack sync itself only reads and caches; it restarts nothing unless generation is on.
+
+Every switch is read from the run option `env` (default `process.env`), never from `process.env` directly. An empty `WORKERD_WORK_COPY_DIR` falls back to `<configDir>/work-copy`.
+
+**Link-only mode** (`WORKERD_LINK_ONLY=1`) supervises and spawns nothing. It also starts no pack runtime and no activity feed, whatever the switches say (there is no wolfd to write a lane). The contribution feed stays off unless `WORKERD_FEED=1`. A queued contribution with no wolf name is never sent on the link (no `wolf: ""` frame): it stays in the outbox and the skip is logged once.
+
 ## Deferred
 
 Not built here; each has an owner.
 
-- **Pack sync, `local.yaml` merge, config generation and restart classes** (F12 tasks 3 and 4): not on this branch; see the two sections above.
 - **Hub `/v1/work` gaps (F7).** `/v1/work/:id` raises no needs-you card on a stale `If-Match`, `POST /v1/work/:id/record` and batch `PATCH /v1/work` are 405, and a single `PATCH` is not deduped by key. The routing table sends these writes to `/v1/workapi` until then.
 - **Activity dedupe (F11).** The hub stores a replayed activity batch twice until it dedupes by event id.
 - **Console direct-path changes (F16/F17).** The console still carries the 24-hour bearer window and lacks `kb*` in its direct allowlist.

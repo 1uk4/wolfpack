@@ -139,6 +139,7 @@ export class HubLink {
   private retry = new Map<string, { tries: number; foreign: number; notBefore: number }>();
   /** Items that used up their retries: kept in the outbox, not sent again until a reconnect gives them one more try. */
   private parked = new Set<string>();
+  private noWolfLogged = new Set<string>();
   /** Logged the knowledge-off hold once for this outbox; reset when the hub accepts an item again. */
   private knowledgeOffLogged = false;
   /** Same, for the no-role hold. */
@@ -240,8 +241,16 @@ export class HubLink {
       if (awaiting >= window) break;
       if (this.inflight.has(it.id)) continue;
       if (this.parked.has(it.id)) continue;
+      if (!it.wolf) {
+        // No wolf to name in the frame: never send `wolf: ""`. The item stays on disk (nothing is dropped); say so once.
+        if (!this.noWolfLogged.has(it.id)) {
+          this.noWolfLogged.add(it.id);
+          this.log(`contribution ${JSON.stringify(it.id.slice(0, 64))} has no wolf; it stays in the outbox and is not sent`);
+        }
+        continue;
+      }
       if ((this.retry.get(it.id)?.notBefore ?? 0) > now) continue;
-      if (this.send({ t: "contribute", id: it.id, wolf: it.wolf ?? "", contribution: it.body as Record<string, unknown> })) {
+      if (this.send({ t: "contribute", id: it.id, wolf: it.wolf, contribution: it.body as Record<string, unknown> })) {
         this.inflight.set(it.id, now);
         awaiting++;
       }

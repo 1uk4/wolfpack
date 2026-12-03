@@ -413,6 +413,19 @@ describe("non-terminal rejections and crash safety", () => {
     await r.eventually(() => outboxIds(r).length === 0, "delivered once the floor passed", 8000);
   });
 
+  it("an item with no wolf is never sent (no contribute frame with wolf \"\"): it stays queued and the skip is logged once", async () => {
+    const r = await rig();
+    await r.waitPresence("online");
+    r.workerd.link!.contribute("", contribution("alpha", "orphan"));
+    r.workerd.link!.kick();
+    await r.waitPresence("online");
+    r.workerd.link!.contribute("alpha", contribution("alpha", "sentinel", "sentinel body")); // once this lands, a wrongly sent orphan would have landed too
+    await r.eventually(() => inbox(r, "alpha").length === 1 && outboxIds(r).length === 1, "sentinel delivered and acked");
+    expect(outboxIds(r)).toHaveLength(1); // the orphan stays on disk
+    expect(r.logs.filter((l) => l.includes("has no wolf"))).toHaveLength(1);
+    expect(inbox(r, "")).toEqual([]);
+  });
+
   it("a crash between storing and recording the id delivers exactly one inbox file", async () => {
     let n = 0;
     const r = await rig({ hubOptions: { linkFaults: { beforeSeenAdd: () => { if (n++ === 0) throw new Error("boom"); } } } });

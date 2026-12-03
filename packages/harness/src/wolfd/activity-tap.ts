@@ -39,11 +39,15 @@ export class ActivityTap {
   private finishedChild = new Set<string>();
   private throttle = new ActivityThrottle();
   private workThrottle = new ActivityThrottle();
+  /** Short fixed step label per busy thread ("running" or "tool"); never text from the conversation. */
+  private steps = new Map<string, string>();
 
   constructor(
     private readonly pub: Pick<ActivityPublisher, "emit">,
     private readonly lookup: (threadId: string) => TapThread | undefined,
     private readonly heartbeatMs = ACTIVITY_HEARTBEAT_MS,
+    /** Messages queued at the thread's submit entry (accepted by the engine, not yet taken by a turn). */
+    private readonly waitingOf: (threadId: string) => number = () => 0,
   ) {}
 
   private actor(t: TapThread | undefined, threadId: string): ActivityActor {
@@ -71,6 +75,7 @@ export class ActivityTap {
           if (ev.status === "busy") {
             if (this.beats.has(id)) return;
             this.throttle.newTurn(id);
+            this.steps.set(id, "running");
             this.workThrottle.newTurn(id);
             this.active(id);
             const h = setInterval(() => {
@@ -86,6 +91,7 @@ export class ActivityTap {
             if (!h) return; // never went active: nothing to end
             clearInterval(h);
             this.beats.delete(id);
+            this.steps.delete(id);
             this.pub.emit({ verb: "thread-idle", actor: this.actor(this.lookup(id), id) });
           }
           return;
@@ -112,6 +118,7 @@ export class ActivityTap {
     if (h) clearInterval(h);
     this.beats.delete(id);
     this.bound.delete(id);
+    this.steps.delete(id);
     this.seenChild.delete(id);
     this.finishedChild.delete(id);
     this.throttle.forget(id);
@@ -150,6 +157,7 @@ export class ActivityTap {
 
   /** A tool started in a thread: KB reads (see activity-kb.ts) become kb-read, throttled per thread. Args are never kept. */
   onToolStart(threadId: string, toolName: string, args: unknown): void {
+    if (this.steps.has(threadId)) this.steps.set(threadId, "tool");
     try {
       for (const t of kbTargetsOfTool(toolName, args)) {
         if (!this.throttle.allow(threadId, t)) continue;
@@ -166,11 +174,24 @@ export class ActivityTap {
 
   /** A top-level tool finished: a hand-off or a review (activity-work.ts) becomes work-handoff / work-reviewed on the feature. Not throttled (rare, and each is its own event). */
   onToolEnd(threadId: string, toolName: string, args: unknown, resultText: string, isError: boolean): void {
+    if (this.steps.has(threadId)) this.steps.set(threadId, "running");
     try {
       const ev = workEventOfToolEnd(toolName, args, resultText, isError);
       if (!ev) return;
       this.pub.emit({ verb: ev.verb, actor: this.actor(this.lookup(threadId), threadId), target: ev.target, ...(ev.target.domain ? { domain: ev.target.domain } : {}) });
     } catch { /* ignore */ }
+  }
+
+  /** Presence fields for each busy thread: waiting count, step label, bound work item id. Counts and ids only, no content. */
+  presenceThreads(): { id: string; waiting: number; step: string; task?: string }[] {
+    const out: { id: string; waiting: number; step: string; task?: string }[] = [];
+    for (const [id, step] of this.steps) {
+      try {
+        const task = this.lookup(id)?.boundWorkItem;
+        out.push({ id, waiting: Math.min(9999, Math.max(0, this.waitingOf(id))), step, ...(task ? { task } : {}) });
+      } catch { /* skip */ }
+    }
+    return out;
   }
 
   private wolfBeat: ReturnType<typeof setInterval> | undefined;

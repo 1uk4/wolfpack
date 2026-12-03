@@ -76,6 +76,12 @@ describe("oldLocationTarget", () => {
 		assert.equal(oldLocationTarget("/pack/keys", "?pack=devices", ""), "/#/pack?section=keys");
 	});
 
+	it("keeps an existing hash route when it moves a root query into it, so a pairing link can be /?code=c#/pair", () => {
+		assert.equal(oldLocationTarget("/", "?code=c", "#/pair"), "/#/pair?code=c");
+		assert.equal(oldLocationTarget("/", "?code=c", "#/pair?x=1"), "/#/pair?x=1&code=c");
+		assert.equal(oldLocationTarget("/", "?code=c", ""), "/#/?code=c");
+	});
+
 	it("carries a pairing token from the old hash", () => {
 		assert.equal(oldLocationTarget("/pair", "", "#token=abc"), "/#/pair?token=abc");
 	});

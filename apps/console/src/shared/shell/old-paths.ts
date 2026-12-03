@@ -147,6 +147,15 @@ export function oldLocationTarget(pathname: string, search: string, hash: string
 		return `/#${base}${base.includes("?") ? "&" : "?"}${new URLSearchParams({ from }).toString()}`;
 	}
 	if (path === "/" && search === "") return null;
+	// A query on the root of a page that already has a hash route ("/?code=c#/pair") moves into that route's query; the route stays.
+	if (path === "/" && hash.startsWith("#/")) {
+		const cut = hash.indexOf("?");
+		const route = cut < 0 ? hash.slice(1) : hash.slice(1, cut);
+		const merged = new URLSearchParams(cut < 0 ? "" : hash.slice(cut + 1));
+		for (const [k, v] of q) merged.append(k, v);
+		const qs = merged.toString();
+		return `/#${route}${qs ? `?${qs}` : ""}`;
+	}
 	const target = oldAddress(path, search);
 	// The pairing link carries its token in the old hash ("/pair#token=…"): it rides along as query.
 	if (path === "/pair" && hash.length > 1) return `/#${target}${target.includes("?") ? "&" : "?"}${hash.slice(1)}`;

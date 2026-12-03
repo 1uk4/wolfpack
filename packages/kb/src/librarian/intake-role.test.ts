@@ -24,8 +24,8 @@ describe("intake role re-check and receipts", () => {
     }),
     usage: { summarize: () => ({}) },
   } as unknown as Engine;
-  const drop = (topic: string, body = `body ${n + 1}`) =>
-    writeFileSync(join(inbox(), `${topic}-${++n}.md`), `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: sha256:c0de${n.toString(16).padStart(6, "0")}\nprev_hash: null\ndomain_hint: wp\n---\n\n# ${topic}\n\n${body}\n`);
+  const drop = (topic: string, body = `body ${n + 1}`, extra = "") =>
+    writeFileSync(join(inbox(), `${topic}-${++n}.md`), `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: sha256:c0de${n.toString(16).padStart(6, "0")}\nprev_hash: null\ndomain_hint: wp\n${extra}---\n\n# ${topic}\n\n${body}\n`);
   const run = (extra: Record<string, unknown> = {}, scores: Record<string, number> = {}) =>
     sweep({
       engine, roots, notify: () => {}, onEvent: (e) => events.push(e),
@@ -52,11 +52,41 @@ describe("intake role re-check and receipts", () => {
   it("parks an item whose contributor lost the role, with the reason, keeping it visible", async () => {
     drop("alpha");
     await run({ contributeGate: (c: { from: string }) => `wolf ${c.from} has no contribute role on workspace wp` });
-    expect(item()[0]).toMatchObject({ outcome: "parked", decision: { outcome: "parked", reason: "wolf w1 has no contribute role on workspace wp" } });
+    expect(item()[0]).toMatchObject({ outcome: "parked", decision: { outcome: "parked" } });
     expect(listParked(roots)).toEqual([{ wolf: "w1", file: "alpha-1.md" }]);
     expect(existsSync(join(inbox(), "alpha-1.md"))).toBe(false);
     expect(receipt("alpha", 1)).toMatch(/^decision: parked$/m);
     expect(receipt("alpha", 1)).toMatch(/^reason: wolf w1 has no contribute role/m);
+  });
+
+  it("gates only wolf-submitted items: an operator-submitted one is applied, an old one with no submitter is gated as a wolf", async () => {
+    drop("op", "operator body", "submitter: operator\n");
+    await run({ contributeGate: () => "gate refuses" });
+    expect(item()[0]).toMatchObject({ outcome: "create" });
+    events.length = 0;
+    drop("old", "old body");
+    await run({ contributeGate: () => "gate refuses" });
+    expect(item()[0]).toMatchObject({ outcome: "parked" });
+  });
+
+  it("a reject receipt carries decision: reject and the reason", async () => {
+    writeFileSync(join(inbox(), "upd-1.md"), `---
+from: w1
+den_topic_id: upd
+change: update
+base_hash: sha256:aaaaaa
+targets: kb-wp-AAAAAAA
+content_hash: sha256:c0de000001
+prev_hash: null
+domain_hint: wp
+---
+
+@@ diff @@
+`);
+    await run();
+    expect(item()[0]).toMatchObject({ outcome: "reject" });
+    expect(receipt("upd", 1)).toMatch(/^decision: reject$/m);
+    expect(receipt("upd", 1)).toMatch(/^reason: update_target_gone/m);
   });
 
   it("receipts carry the decision and the target entry id for create and merge", async () => {

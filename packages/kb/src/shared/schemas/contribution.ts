@@ -107,4 +107,6 @@ export type Contribution = z.infer<typeof ContributionSchema>;
 /** A contribution after intake parsing — carries its source file path. */
 export interface ParsedContribution extends Contribution {
   filePath: string;
+  /** Who submitted it to the hub: a wolf (also an old file with no line) or an operator (the owner; never role-gated at intake). */
+  submitter?: "wolf" | "operator";
 }

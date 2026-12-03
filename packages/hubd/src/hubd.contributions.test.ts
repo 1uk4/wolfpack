@@ -136,10 +136,10 @@ describe("contributions on disk", () => {
   });
 
   it("refuses a value the file format cannot carry faithfully (read-back check) instead of storing it altered", async () => {
-    const res = await post({ ...contribution("inj", "topic-pad"), domainHint: "  padded  " }, as("inj"));
+    const res = await post({ ...contribution("inj", "topic-pad"), host: "  padded  " }, as("inj"));
     expect(res.status).toBe(400);
     const reasons = rawFiles("inj").map((f) => readFileSync(join(badDir("inj"), `${f}.reason.txt`), "utf-8")).join("\n");
-    expect(reasons).toMatch(/domainHint does not survive/);
+    expect(reasons).toMatch(/host does not survive/);
     expect(readdirSync(contributionsDir(dataDir, "inj")).some((f) => f.startsWith("topic-pad"))).toBe(false);
   });
 

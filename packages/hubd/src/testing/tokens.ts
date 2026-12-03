@@ -30,7 +30,12 @@ export async function registerWolfOnHost(hub: Pick<HubServer, "url" | "dataDir">
   const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { "Content-Type": "application/json", ...operator }, body: JSON.stringify(body) });
   const h = await post("/v1/registry/hosts", { name: hostId });
   if (h.status !== 201 && h.status !== 200 && h.status !== 409) throw new Error(`registering host ${hostId}: ${h.status}`);
-  const w = await post("/v1/registry/wolves", { name: wolf, host: hostId, ...extra });
+  // A wolf with no domains may not contribute (an empty list is no access), so a test wolf defaults to the "wolfpack" workspace the contribution tests use.
+  if (extra.domains === undefined) {
+    const d = await post("/v1/registry/domains", { name: "wolfpack" });
+    if (d.status !== 201 && d.status !== 200 && d.status !== 409) throw new Error(`registering domain wolfpack: ${d.status}`);
+  }
+  const w = await post("/v1/registry/wolves", { name: wolf, host: hostId, ...(extra.domains === undefined ? { domains: ["wolfpack"] } : {}), ...extra });
   if (w.status !== 201 && w.status !== 200 && w.status !== 409) throw new Error(`registering wolf ${wolf}: ${w.status} ${await w.text()}`);
   return bearer(mintWorkerToken(hub.dataDir, hostId));
 }

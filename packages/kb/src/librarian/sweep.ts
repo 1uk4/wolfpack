@@ -593,7 +593,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     try {
       // Intake re-check (design 09 §5): the contributor's role is checked again when the curator takes the item. A role lost since submit
       // parks the item (kept in parked/, visible, never applied or dropped) with the reason.
-      const refusal = ctx.contributeGate?.(c);
+      const refusal = c.submitter === "operator" ? undefined : ctx.contributeGate?.(c); // an operator is the owner: never gated
       if (refusal) throw Object.assign(new Error(refusal), { parkNow: true, parkReason: refusal });
       await withBudget(itemBudgetMs, async (signal) => {
       // Every LLM call for this contribution is cancelled when its budget ends.
@@ -1186,7 +1186,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       const parkNow = shouldParkNow(err);
       const overrun = err instanceof BudgetExceeded;
       const overruns = overrun ? recordOverrun(roots, c, reason) : 0;
-      const attempts = overrun ? 0 : recordFailure(roots, c, reason);
+      const attempts = overrun || parkNow ? 0 : recordFailure(roots, c, reason);
       if (parkNow || (overrun ? overruns > SWEEP.budgetRetries : attempts >= SWEEP.maxAttempts)) {
         // Unretryable, over budget twice, or out of attempts: park it.
         const why = parkNow

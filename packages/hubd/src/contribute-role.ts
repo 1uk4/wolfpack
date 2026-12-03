@@ -16,6 +16,7 @@ export function contributeRefusal(lookup: (wolf: string) => RegistryWolf | undef
   const w = lookup(wolf);
   if (!w) return `wolf ${who} is not in the registry`;
   if (w.status === "retired") return `wolf ${who} is retired`;
-  if (w.domains?.length && !w.domains.includes(domain)) return `wolf ${who} has no contribute role on workspace ${JSON.stringify(domain.slice(0, 60))}`;
+  // No domains granted is NO access (as for reads: readableDomains, requireKbDomain), never "all".
+  if (!w.domains?.includes(domain)) return `wolf ${who} has no contribute role on workspace ${JSON.stringify(domain.slice(0, 60))}`;
   return undefined;
 }

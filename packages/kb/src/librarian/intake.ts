@@ -159,6 +159,7 @@ export function parseContribution(filePath: string, from: string): ParsedContrib
     summary: fields.summary ? String(fields.summary) : content.split("\n\n")[0] ?? "",
     session: fields.session ? String(fields.session) : undefined,
     submitted: fields.submitted ? String(fields.submitted) : "",
+    submitter: String(fields.submitter) === "operator" ? "operator" : "wolf",
     body: content,
     filePath,
   };
@@ -175,6 +176,7 @@ export function requeueOverflow(roots: KbRoots, o: ParsedContribution, lane: str
     `content_hash: ${o.contentHash}`,
     "prev_hash: null",
     `domain_hint: ${o.domainHint}`,
+    ...(o.submitter === "operator" ? ["submitter: operator"] : []),
     ...(o.sourceUpdated ? [`source_updated: ${o.sourceUpdated}`] : []),
     `summary: ${JSON.stringify(o.summary)}`,
     `submitted: ${now()}`,

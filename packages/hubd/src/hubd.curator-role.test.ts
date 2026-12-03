@@ -36,10 +36,10 @@ async function start() {
   await post("/v1/registry/domains", { name: "other" });
   await post("/v1/registry/hosts", { name: "box" });
   await post("/v1/registry/wolves", { name: "alpha", host: "box", domains: ["wp"] });
-  const submit = (n: number) =>
+  const submit = (n: number, as: Record<string, string> = { Authorization: `Bearer ${workerTokenFor("box").replace(/^Bearer /, "")}` }) =>
     fetch(`${hub.url}/v1/contributions`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${workerTokenFor("box").replace(/^Bearer /, "")}`, "Content-Type": "application/json" },
+      headers: { ...as, "Content-Type": "application/json" },
       body: JSON.stringify({ from: "alpha", denTopicId: `topic-${n}`, change: "create", contentHash: contentHash(`# T${n}\n\nbody ${n}`), prevHash: null, domainHint: "wp", summary: "A summary", submitted: "2026-10-01 12:00", body: `# T${n}\n\nbody ${n}`, origin: "crawl", sourcePath: "/s" }),
     });
   return { hub, dir, post, submit };
@@ -62,6 +62,22 @@ describe("curator intake", () => {
     const [r] = receipts(dir);
     expect(r).toMatch(/^decision: parked$/m);
     expect(r).toMatch(/^reason: wolf "alpha" has no contribute role on workspace "wp"$/m);
+  });
+
+  it("parks an item whose wolf was left with no domains at all", async () => {
+    const { hub, dir, submit } = await start();
+    await submit(3);
+    await fetch(`${hub.url}/v1/registry/wolves/alpha`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ domains: [] }) });
+    expect(await hub.runCuratorOnce()).toMatchObject({ parked: 1, created: 0 });
+    expect(readdirSync(join(dir, "kb", "ops", "parked", "alpha")).filter((f) => f.endsWith(".md"))).toHaveLength(1);
+  });
+
+  it("an operator-submitted item passes at submit and at intake, even when the lane's wolf has no role", async () => {
+    const { hub, dir, submit } = await start();
+    await fetch(`${hub.url}/v1/registry/wolves/alpha`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ domains: ["other"] }) });
+    expect((await submit(4, OP)).status).toBe(201);
+    expect(await hub.runCuratorOnce()).toMatchObject({ created: 1, parked: 0 });
+    expect(receipts(dir)[0]).toMatch(/^decision: create$/m);
   });
 
   it("a crawl item with the role is created and yields a receipt with the decision and target id", async () => {

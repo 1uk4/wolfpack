@@ -315,6 +315,22 @@ describe("receipts over the link", () => {
   });
 });
 
+describe("no contribute role on the hub", () => {
+  it("the hub answers no_role; the worker keeps the item (no dead letter), logs once, and delivers after the role is granted", async () => {
+    const r = await rig({ kbDomains: ["other"], grants: { alpha: ["other"] }, linkOptions: { noRoleRetryMs: 400 } });
+    await r.waitPresence("online");
+    r.workerd.link!.contribute("alpha", contribution("alpha", "n1", "body n1"));
+    r.workerd.link!.contribute("alpha", contribution("alpha", "n2", "body n2"));
+    await r.eventually(() => r.logs.some((l) => l.includes("no contribute role")), "the hold was logged");
+    expect(outboxIds(r)).toHaveLength(2);
+    expect(inbox(r, "alpha")).toHaveLength(0);
+    expect(existsSync(join(r.outboxDir, "rejected"))).toBe(false);
+    expect(r.logs.filter((l) => l.includes("no contribute role"))).toHaveLength(1); // once per outage, not per item
+    await r.grant("alpha", ["wolfpack"]);
+    await r.eventually(() => inbox(r, "alpha").length === 2 && outboxIds(r).length === 0, "delivered once the role is granted", 8000);
+  });
+});
+
 describe("knowledge off on the hub", () => {
   it("the hub answers knowledge_off; the worker keeps the items (no dead letter), logs once, and delivers after knowledge is back on", async () => {
     const r = await rig({ linkOptions: { knowledgeOffRetryMs: 400 } });
@@ -409,7 +425,7 @@ describe("non-terminal rejections and crash safety", () => {
   });
 
   it("foreign_wolf is retried before it is dead-lettered (ownership can lag)", async () => {
-    const r = await rig({ preRegister: ["gamma"], linkOptions: { foreignRetries: 100 } });
+    const r = await rig({ preRegister: ["gamma"], grants: { gamma: ["wolfpack"] }, linkOptions: { foreignRetries: 100 } });
     await r.waitPresence("online");
     r.workerd.link!.contribute("gamma", contribution("gamma", "lag"));
     await r.eventually(() => r.logs.some((l) => l.includes("not on this host")), "first foreign_wolf answer");

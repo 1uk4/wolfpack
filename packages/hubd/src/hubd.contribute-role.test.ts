@@ -8,16 +8,19 @@ import { contentHash } from "@wolfpack/kb/shared";
 import { contributionsDir } from "./layout.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { wolfCast, registerWolfOnHost } from "./testing/tokens.js";
+import { contributeRefusal } from "./contribute-role.js";
 import { createLinkContributions } from "./link-contributions.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-role-"));
 let hub: HubServer;
 let operator: Record<string, string>;
 let norole: Record<string, string>;
+let nodomains: Record<string, string>;
 beforeAll(async () => {
   hub = await createHubServer({ dataDir, curator: { enabled: false } });
   operator = (await wolfCast(hub, [], "elsewhere")).operator;
   norole = await registerWolfOnHost(hub, operator, "norole", "h-norole", { domains: ["elsewhere"] });
+  nodomains = await registerWolfOnHost(hub, operator, "nodomains", "h-nodomains", { domains: [] });
 });
 afterAll(async () => {
   await hub.close();
@@ -35,6 +38,28 @@ describe("contribute role", () => {
     expect(res.status).toBe(403);
     expect(((await res.json()) as { code: string }).code).toBe("forbidden");
     expect(existsSync(contributionsDir(dataDir, "norole"))).toBe(false);
+  });
+
+  it("refuses a wolf with no domains granted at all (an empty list is no access, as for reads)", async () => {
+    const res = await fetch(`${hub.url}/v1/contributions`, { method: "POST", headers: { "Content-Type": "application/json", ...nodomains }, body: JSON.stringify(contribution("nodomains")) });
+    expect(res.status).toBe(403);
+    expect(existsSync(contributionsDir(dataDir, "nodomains"))).toBe(false);
+  });
+
+  it("refuses a retired wolf and an unknown one, and lets a granted active wolf through", () => {
+    const wolves: Record<string, { name: string; status?: string; domains?: string[] }> = {
+      old: { name: "old", status: "retired", domains: ["wolfpack"] },
+      ok: { name: "ok", status: "active", domains: ["wolfpack"] },
+    };
+    const look = (n: string) => wolves[n];
+    expect(contributeRefusal(look, "old", "wolfpack")).toMatch(/retired/);
+    expect(contributeRefusal(look, "ghost", "wolfpack")).toMatch(/not in the registry/);
+    expect(contributeRefusal(look, "ok", "wolfpack")).toBeUndefined();
+  });
+
+  it("lets an operator submit for any lane", async () => {
+    const res = await fetch(`${hub.url}/v1/contributions`, { method: "POST", headers: { "Content-Type": "application/json", ...operator }, body: JSON.stringify(contribution("opfor")) });
+    expect(res.status).toBe(201);
   });
 
   it("refuses a crawl release from a wolf without the role, with the hub's 403 status", async () => {

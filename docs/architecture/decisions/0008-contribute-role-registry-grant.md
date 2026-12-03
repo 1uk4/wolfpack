@@ -14,4 +14,4 @@ The link ack gets a new code `no_role` (additive). Receipts get `decision`, `tar
 
 ## Consequences
 
-A wolf with an empty domain list is not refused (unknown subscriptions, same rule as the domain_hint check). The parked item is visible but is not yet listed on its own owner page; the activity page shows the count.
+A wolf with an empty or missing domain list is refused: no domains is no access, the same rule the read routes use. The operator (owner) is never refused, at submit or at intake: the stored file carries `submitter: operator`, and the intake gate skips those items. An old file with no line is treated as a wolf's. The role check runs before the older domain_hint-in-subscriptions check, so a foreign hint from a wolf is now a 403, not a 400. The parked item is visible but is not yet listed on its own owner page; the activity page shows the count.

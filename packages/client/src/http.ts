@@ -26,6 +26,7 @@ import {
   MintPairingCodeResponse,
   type CommandKind,
   type CommandResponse,
+  type PackGraph,
 } from "@wolfpack/protocol";
 import {
   BusyError,
@@ -634,6 +635,13 @@ export class HttpConsoleClient implements ConsoleClient {
     if (opts.domain) q.set("domain", opts.domain);
     if (opts.archivedWork !== undefined) q.set("archivedWork", String(opts.archivedWork));
     return (await this.json("hubKbGraph", {}, ROUTES.hubKbGraph.response.schema, undefined, undefined, q.size ? `?${q}` : "")) as KbGraph;
+  }
+
+  /** The pack structure snapshot (GET /v1/graph): structure only, scoped to what this token may see. `workspace` narrows to one workspace (404 when unknown or not visible). */
+  async getGraph(opts: { workspace?: string } = {}): Promise<PackGraph> {
+    const q = new URLSearchParams();
+    if (opts.workspace) q.set("workspace", opts.workspace);
+    return (await this.json("hubGraph", {}, ROUTES.hubGraph.response.schema, undefined, undefined, q.size ? `?${q}` : "")) as PackGraph;
   }
 
   /** The hub curator's KB activity from the hub's own ledger (GET /v1/kb/activity). Hub clients only. */

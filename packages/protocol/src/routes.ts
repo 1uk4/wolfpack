@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
 import { pageSchema } from "./v1/pagination.js";
+import { PackGraphSchema } from "./graph.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "./kb-search.js";
 import {
   AttachmentSchema,
@@ -698,6 +699,12 @@ export const ROUTES = {
    * token: the domains its host's wolves subscribe to). Query `domain` (one domain; 403 when the token may not read it, 404 when unknown),
    * `archivedWork` (true/false). Never writes. Same shape as a wolf's kb/graph.
    */
+  /**
+   * The pack structure snapshot (machines, wolves, workspaces, KB entries, open work; no live fields), cached 5 s on KB, work and inventory
+   * revisions. Query `workspace` narrows to one workspace. Console/browser tokens see everything; a worker token only the workspaces its host's
+   * wolves subscribe to, its own host and wolves. A workspace the token may not see is a 404, identical to one that does not exist.
+   */
+  hubGraph: { scope: "hub", method: "GET", path: "/v1/graph", response: { kind: "json", schema: PackGraphSchema }, status: [200], error: err },
   hubKbGraph: { scope: "hub", method: "GET", path: "/v1/kb/graph", response: { kind: "json", schema: KbGraphSchema }, status: [200], error: err },
   /**
    * One KB entry (body, wikilinks, backlinks; same shape as a wolf's kb/entries/:id) from the hub's read-only KB copy. Scoped like the graph:

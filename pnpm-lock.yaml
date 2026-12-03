@@ -664,6 +664,9 @@ importers:
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
+      '@wolfpack/graph':
+        specifier: '*'
+        version: link:../graph
       '@wolfpack/kb':
         specifier: '*'
         version: link:../kb

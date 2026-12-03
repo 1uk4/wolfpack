@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -83,9 +83,25 @@ Domain tags [domain] appear on observations. When creating or merging topics, se
     expect(resolvePrompt(MEMORY_PROMPT_IDS.user, home).source).toBe("default");
   });
 
-  it("an override file already on disk is the template the next run uses", () => {
+  it("a valid override file already on disk is the template the next run uses", () => {
     mkdirSync(join(home, "agent", "prompts"), { recursive: true });
     writeFileSync(join(home, "agent", "prompts", `${MEMORY_PROMPT_IDS.system}.md`), "CUSTOM SYSTEM");
+    writeFileSync(join(home, "agent", "prompts", `${MEMORY_PROMPT_IDS.user}.md`), "{{obsLines}} | {{existingSection}} | {{journeyBlock}}");
     expect(session(home).system).toBe("CUSTOM SYSTEM");
+    expect(session(home).prompt).toBe("2026-10-20T10:00:00Z [personal]  likes tea | (empty — no session memory yet) | ");
+  });
+
+  it("a hand-edited file on disk that drops or adds a placeholder falls back to the shipped default and warns", () => {
+    mkdirSync(join(home, "agent", "prompts"), { recursive: true });
+    writeFileSync(join(home, "agent", "prompts", `${MEMORY_PROMPT_IDS.user}.md`), "{{obsLines}} {{journeyBlock}} {{surprise}}");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(session(home).prompt).toBe(session().prompt);
+      const msg = warn.mock.calls.map((c) => String(c[0])).join("\n");
+      expect(msg).toContain("existingSection");
+      expect(msg).toContain("surprise");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

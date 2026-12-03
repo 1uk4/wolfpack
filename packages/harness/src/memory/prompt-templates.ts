@@ -56,9 +56,20 @@ export interface MemoryTemplates {
 
 /** The templates a wolf's next consolidation uses: its override, else the shipped default. No home: the defaults. */
 export function resolveMemoryTemplates(wolfHome?: string): MemoryTemplates {
-  return {
-    system: resolvePrompt(MEMORY_PROMPT_IDS.system, wolfHome).text,
-    user: resolvePrompt(MEMORY_PROMPT_IDS.user, wolfHome).text,
-    legacyUser: resolvePrompt(MEMORY_PROMPT_IDS.legacyUser, wolfHome).text,
+  // A file edited by hand on disk skips the write-time placeholder check. One that drops or adds a placeholder
+  // (say {{existingSection}}) would make the model write blind, so the shipped default is used instead.
+  const pick = (id: string): string => {
+    const r = resolvePrompt(id, wolfHome);
+    if (r.source !== "override") return r.text;
+    const base = resolvePrompt(id).text;
+    const want = placeholdersIn(base);
+    const have = placeholdersIn(r.text);
+    const missing = want.filter((p) => !have.includes(p));
+    const unknown = have.filter((p) => !want.includes(p));
+    if (!missing.length && !unknown.length) return r.text;
+    const names = [...missing.map((p) => `missing {{${p}}}`), ...unknown.map((p) => `unknown {{${p}}}`)].join(", ");
+    console.warn(`memory prompt "${id}": override on disk ignored, the shipped default is used (${names})`);
+    return base;
   };
+  return { system: pick(MEMORY_PROMPT_IDS.system), user: pick(MEMORY_PROMPT_IDS.user), legacyUser: pick(MEMORY_PROMPT_IDS.legacyUser) };
 }

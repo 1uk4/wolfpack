@@ -3,7 +3,7 @@
 importScripts("/sw-rules.js");
 
 var rules = self.wolfpackSwRules;
-var CACHE = "wolfpack-shell-v1";
+var CACHE = "wolfpack-shell-v2";
 var params = new URL(self.location.href).searchParams;
 var MAX_ENTRIES = Number(params.get("maxEntries")) || 100;
 var MAX_AGE_MS = (Number(params.get("maxAgeDays")) || 30) * 86400000;

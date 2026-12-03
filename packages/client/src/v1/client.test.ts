@@ -224,6 +224,35 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(o.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory/observations?limit=7");
   });
 
+  it("memory settings and plan go straight to the v1 wolf paths, the plan with its page query", async () => {
+    const live = { tokens: null, costUsd: null, costState: "ok" };
+    const st = (value: unknown) => ({ value, default: value, source: "default", live });
+    const view = {
+      observe: st(true),
+      consolidate: { trigger: st("hybrid"), threshold: st(20000), interval: st("4h"), poolTarget: st(10000), maxTopics: st(40), send: st("changed+index") },
+      record: { mode: st("append") }, promote: { auto: st(false), dailyPass: true }, extract: { onThreadEnd: st(false) }, budget: { value: null, source: "pack" },
+    };
+    const plan = {
+      generatedAt: "2026-12-02T10:00:00.000Z", wolf: "ranger",
+      consolidate: {
+        trigger: { mode: "hybrid", state: "idle", poolTokens: 0, threshold: 20000, nextTimerAt: null },
+        input: { tokens: 0, templateTokens: 0, observationTokens: 0, fullTokens: 0, indexTokens: 0, marker: "none" },
+        cost: { state: "pending", usd: null, model: null }, topics: { items: [], next: null }, attemptsMax: 3,
+      },
+      extract: null,
+    };
+    const s = seq([200, view], [200, { ...view, appliesOn: "restart" }], [200, plan]);
+    await make(s).memory.settings({ path: { name: "ranger" } });
+    await make(s).memory.updateSettings({ path: { name: "ranger" }, body: { consolidate: { threshold: 30000 } } });
+    await make(s).memory.plan({ path: { name: "ranger" }, query: { limit: 5, cursor: "c1" } });
+    expect(s.sent.map((x) => `${x.method} ${x.url}`)).toEqual([
+      "GET http://hub/v1/wolves/ranger/memory/settings",
+      "PATCH http://hub/v1/wolves/ranger/memory/settings",
+      "GET http://hub/v1/wolves/ranger/memory/plan?limit=5&cursor=c1",
+    ]);
+    expect(JSON.parse(s.sent[1]!.body!)).toEqual({ consolidate: { threshold: 30000 } });
+  });
+
   it("kb.match turns one text into a candidate and answers the best matches as {id, score}", async () => {
     const legacy = { method: "text", results: [{ title: "t", label: "update", matches: [{ domain: "d", id: "e1", title: "T", score: 0.9, bodySimilarity: 0.5 }] }] };
     const s = stub(200, legacy);

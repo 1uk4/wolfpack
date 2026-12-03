@@ -232,6 +232,11 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // The v1 schema is not a page (protocol's MemoryTopicsSchema): the answer keeps its legacy shape, `cursor` has no effect.
   "GET /v1/wolves/:name/memory/topics": same("GET", "/v1/wolves/:name/memory/session-topics"),
   "GET /v1/wolves/:name/memory/observations": (a) => ({ call: { method: "GET", path: fill("/v1/wolves/:name/memory/observations", a.path), ...(only(a, "limit") ? { query: only(a, "limit") } : {}) } }),
+  // F9a: wolfd serves these (handlers land with F9a-3 and F9a-5), so the SDK talks to the v1 path directly. Legacy topics and
+  // observations return the whole list and have no cursor, so `cursor` stays dropped until wolfd pages them (their `next` is optional).
+  "GET /v1/wolves/:name/memory/settings": "direct",
+  "PATCH /v1/wolves/:name/memory/settings": "direct",
+  "GET /v1/wolves/:name/memory/plan": same("GET", "/v1/wolves/:name/memory/plan", { query: true }),
   "POST /v1/wolves/:name/memory/consolidate": "direct",
   "POST /v1/wolves/:name/memory/promote": "direct",
   // usage (F10)

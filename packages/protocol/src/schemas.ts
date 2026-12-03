@@ -1468,6 +1468,8 @@ export type MemoryObservation = z.infer<typeof MemoryObservationSchema>;
 export const MemoryObservationsSchema = z.object({
   /** Newest first. */
   observations: z.array(MemoryObservationSchema),
+  /** Cursor of the next page (additive, F9a); absent or null on the last page. */
+  next: z.string().nullable().optional(),
   /** The pool's size, before `limit`. */
   total: z.number().int().nonnegative(),
   /** Pool-level: tagged observations are waiting because the Work API is unavailable. */
@@ -1517,6 +1519,8 @@ export type MemoryTopicRow = z.infer<typeof MemoryTopicRowSchema>;
 /** `GET /v1/wolves/:name/memory/session-topics`: every live session topic plus the retired ones, and the byte budget. */
 export const MemoryTopicsSchema = z.object({
   topics: z.array(MemoryTopicRowSchema),
+  /** Cursor of the next page (additive, F9a); absent or null on the last page. */
+  next: z.string().nullable().optional(),
   totalBytes: nn,
   capBytes: nn,
   /** Topics moved to retired/ (their KB entries are reloaded when an old thread resumes). */

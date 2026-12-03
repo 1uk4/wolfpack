@@ -43,6 +43,7 @@ import {
   CreateWorkRequestSchema, DeleteWorkResponseSchema, PatchWorkOpSchema, WorkItemResponseSchema, WorkWriteItemSchema,
 } from "../work-writes.js";
 import { BatchPatchRequestSchema } from "./batch.js";
+import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
 
 export type V1HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -236,6 +237,9 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/wolves/:name/memory/status", { response: MemoryStatusSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/memory/topics", { query: ListQ, response: MemoryTopicsSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/memory/observations", { query: ListQ, response: MemoryObservationsSchema, extra: machineErrs }),
+  r("GET", "/v1/wolves/:name/memory/settings", { response: MemorySettingsViewSchema, extra: machineErrs }),
+  r("PATCH", "/v1/wolves/:name/memory/settings", { body: MemorySettingsPatchSchema, response: MemorySettingsUpdateSchema, extra: [...machineErrs, "precondition_failed"], note: "Values only; `send`, `dailyPass` and `budget` are rejected as unknown fields (budget is written through the pack). Applies on wolf restart (answer: appliesOn). If-Match as for PATCH /v1/wolves/:name." }),
+  r("GET", "/v1/wolves/:name/memory/plan", { query: ListQ, response: MemoryPlanSchema, extra: machineErrs, note: "Read-only preview of the next consolidation; no model call. `limit` and `cursor` page consolidate.topics." }),
   r("POST", "/v1/wolves/:name/memory/consolidate", { response: ConsolidateResponseSchema, extra: [...machineErrs, "busy"] }),
   r("POST", "/v1/wolves/:name/memory/promote", { body: PromoteBodySchema, response: PromoteResponseSchema, extra: [...machineErrs, "busy"] }),
 

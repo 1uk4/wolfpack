@@ -1,0 +1,30 @@
+// Pair flow logic (F16-7), kept pure: where an unpaired browser goes, what the code field starts with, what a failure says.
+import { PAIR_PATH } from "../shell/hash-router";
+
+/** The hash path to move to, or null to stay. Unpaired: everything goes to the pair page. Paired: the pair page goes home. */
+export function routeGate(s: { paired: boolean; path: string }): string | null {
+	if (!s.paired) return s.path === PAIR_PATH ? null : PAIR_PATH;
+	return s.path === PAIR_PATH ? "/" : null;
+}
+
+/** A pairing code from `?code=` or `?token=` in the page query or in the hash query ("#/pair?code=..."). */
+export function pairPrefill(search: string, hash: string): string {
+	const cut = hash.indexOf("?");
+	const queries = [new URLSearchParams(search), new URLSearchParams(cut < 0 ? "" : hash.slice(cut + 1))];
+	for (const q of queries) {
+		const v = q.get("code") ?? q.get("token");
+		if (v) return v;
+	}
+	return "";
+}
+
+export function pairErrorMessage(e: unknown): string {
+	const status = (e as { status?: unknown } | null)?.status;
+	if (status === 401) return "That code was not accepted. It may have been used already or expired; ask for a new one.";
+	if (typeof status === "number") return `The hub refused the request (${status}). Try again in a moment.`;
+	return "Could not reach the hub. Check your connection and try again.";
+}
+
+export function repairMessage(): string {
+	return "This browser is no longer signed in (the hub rejected its token). Pair again with a new code.";
+}

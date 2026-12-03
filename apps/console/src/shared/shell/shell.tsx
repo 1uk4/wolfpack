@@ -25,19 +25,19 @@ const link =
 	"flex min-h-11 min-w-11 items-center gap-2 rounded-md px-3 text-sm hover:bg-neutral-500/10 aria-[current=page]:bg-neutral-500/15 aria-[current=page]:font-medium";
 const barLink = `${link} flex-1 flex-col justify-center gap-0 text-xs`;
 
-function Page({ systems }: { systems: readonly SystemManifest[] }) {
+function Page({ systems, pair }: { systems: readonly SystemManifest[]; pair?: ReactNode }) {
 	const found = useRoute(systems);
 	if (found.kind === "route") {
 		const View = found.route.view;
 		return View ? <View /> : <EmptyPage title={found.route.title} />;
 	}
-	if (found.kind === "pair") return <EmptyPage title="Pair this browser" />;
+	if (found.kind === "pair") return pair ?? <EmptyPage title="Pair this browser" />;
 	if (found.kind === "not-found") return <EmptyPage title="Page not found" note={`Nothing lives at #${found.path}.`} />;
 	return <EmptyPage title="Wolfpack Console" note="Pick a section." />;
 }
 
 /** The shell: desktop sidebar and phone bottom bar, both built from the manifests. Pages are empty until F17. */
-export function Shell({ systems }: { systems: readonly SystemManifest[] }): ReactNode {
+export function Shell({ systems, banner, pair }: { systems: readonly SystemManifest[]; /** The connection banner: pinned at the top of the content area. */ banner?: ReactNode; /** The pair page body. */ pair?: ReactNode }): ReactNode {
 	const resolved = useRoute(systems);
 	const path = resolved.kind === "route" ? resolved.route.path : "";
 	useEffect(() => {
@@ -84,8 +84,9 @@ export function Shell({ systems }: { systems: readonly SystemManifest[] }): Reac
 					</a>
 				))}
 			</nav>
-			<main className="flex-1 md:pb-0!" style={{ paddingBottom: "calc(4rem + var(--safe-bottom))" }}>
-				<Page systems={systems} />
+			<main className="relative min-w-0 flex-1 md:pb-0!" style={{ paddingBottom: "calc(4rem + var(--safe-bottom))" }}>
+				{banner}
+				<Page systems={systems} pair={pair} />
 			</main>
 			{more && (
 				<>

@@ -1,0 +1,87 @@
+// The app runtime, created once in the browser: the SDK client (mode from detectMode), the connection store, the event hub with topics
+// following the hidden-systems pref, and the device snapshots. Views get it through useRuntime (app.tsx).
+import { createBrowserClient, type BrowserClient } from "@wolfpack/client/browser";
+import { createEventHub, enabledTopics, type EventHub } from "../events";
+import type { SystemId, SystemManifest } from "../manifest";
+import { detectMode, type DetectedMode } from "../modes";
+import { PREF_KEYS } from "../prefs/keys";
+import { DEFAULT_PROBE_INTERVAL_MS, modeSettings, type RuntimeConfig } from "./config";
+import { createConnectionStore, type ConnectionStore } from "./connection";
+import { idbBackend } from "./idb-backend";
+import { createDrafts, createSnapshotStore, snapshotPrefsCache, type SnapshotStore } from "./snapshots";
+
+export interface AuthState { paired: boolean; /** True when a 401 dropped the token (shows "pair again"). */ repair: boolean }
+
+export interface Runtime {
+	client: BrowserClient;
+	mode: DetectedMode;
+	hub: EventHub;
+	connection: ConnectionStore;
+	snapshots: SnapshotStore;
+	drafts: ReturnType<typeof createDrafts>;
+	auth: { get(): AuthState; subscribe(fn: () => void): () => void; paired(): void };
+	/** Re-reads the hidden-systems pref (also the connection probe) and restarts the event topics. */
+	refresh(): Promise<void>;
+	dispose(): void;
+}
+
+const hubDown = (status: number) => status === 502 || status === 503 || status === 504;
+
+export async function createRuntime(systems: readonly SystemManifest[], config: RuntimeConfig): Promise<Runtime> {
+	const mode = await detectMode(modeSettings(config));
+	const connection = createConnectionStore(config.unreachableAfterMs !== undefined ? { unreachableAfterMs: config.unreachableAfterMs } : {});
+	const snapshots = createSnapshotStore(idbBackend(), config.snapshots ?? {});
+	// Every request reports to the connection store: a network failure or a gateway error is "down", any other answer is "up".
+	const reporting: typeof fetch = async (input, init) => {
+		try {
+			const res = await fetch(input, init);
+			connection.report(hubDown(res.status) ? "fail" : "ok");
+			return res;
+		} catch (e) {
+			if (!(e instanceof DOMException && e.name === "AbortError")) connection.report("fail");
+			throw e;
+		}
+	};
+	const client = createBrowserClient({ mode, prefsCache: snapshotPrefsCache(snapshots), fetch: reporting, client: "wolfpack-console/0" });
+
+	let auth: AuthState = { paired: client.isPaired(), repair: false };
+	const authSubs = new Set<() => void>();
+	const setAuth = (a: AuthState) => { auth = a; for (const f of [...authSubs]) f(); };
+	client.onRepair(() => setAuth({ paired: false, repair: true }));
+
+	const hub = createEventHub({
+		open: (a) => client.api.events.stream({ query: { types: a.types } }, { signal: a.signal, onEventId: a.onEventId, ...(a.lastEventId !== undefined ? { lastEventId: a.lastEventId } : {}) }),
+		onError: () => connection.report("fail"),
+	});
+
+	async function refresh(): Promise<void> {
+		if (!client.isPaired()) return;
+		try {
+			const r = await client.prefs.read<SystemId[]>(PREF_KEYS.hiddenSystems);
+			hub.setAllowedTopics(enabledTopics(systems, Array.isArray(r.value) ? r.value : []));
+		} catch { /* unreachable with no copy, or 401 (the repair listener handles it): keep the topics as they are */ }
+	}
+
+	const onOnline = () => { connection.report("online"); void refresh(); };
+	const onOffline = () => connection.report("offline");
+	window.addEventListener("online", onOnline);
+	window.addEventListener("offline", onOffline);
+	// While the hub is not answering, ask again at an editable interval; nothing runs while connected.
+	const timer = setInterval(() => {
+		const s = connection.get().status;
+		if (s === "reconnecting" || s === "unreachable") void refresh();
+	}, config.probeIntervalMs ?? DEFAULT_PROBE_INTERVAL_MS);
+
+	return {
+		client, mode, hub, connection, snapshots,
+		drafts: createDrafts(snapshots),
+		auth: { get: () => auth, subscribe: (fn) => { authSubs.add(fn); return () => { authSubs.delete(fn); }; }, paired: () => setAuth({ paired: true, repair: false }) },
+		refresh,
+		dispose() {
+			clearInterval(timer);
+			window.removeEventListener("online", onOnline);
+			window.removeEventListener("offline", onOffline);
+			hub.close();
+		},
+	};
+}

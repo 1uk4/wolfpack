@@ -624,6 +624,7 @@ export class WolfServer {
     if (!announce) return [];
     // A thread already closed (wasOpen false) still re-closes its children, idempotently, and returns their ids.
     if (wasOpen) this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
+    if (wasOpen && den) void memoryActionsFor(den)?.flushThread?.(t.summary.id).catch(() => undefined); // observe what is left
     if (wasOpen) this.emitWolf({ type: "thread.closed", data: { threadId: t.summary.id, reason, ...(t.summary.boundWorkItem ? { itemId: t.summary.boundWorkItem } : {}) } });
     return this.subagents?.closeChildrenOf(t.summary.id) ?? [];
   }
@@ -880,6 +881,7 @@ export class WolfServer {
     const den = this.opts.den;
     if (!den) throw new HttpError("memory_unavailable", "this wolf has no den to keep a focus in");
     const prevItem = readFocus(den, t.summary.id)?.itemId ?? null;
+    await memoryActionsFor(den)?.stampThread?.(t.summary.id).catch(() => undefined); // entries written so far keep the old focus
     await focusThread({
       den,
       work: this.opts.work ?? {},
@@ -910,6 +912,7 @@ export class WolfServer {
       den,
       work: { createItem: (item, ctx) => this.createWorkItem(item, ctx) },
       ...(this.opts.classifierModel ? { model: this.opts.classifierModel } : {}),
+      holdStamps: async (threadId, on) => void (await memoryActionsFor(den)?.holdStamps?.(threadId, on).catch(() => undefined)),
       switchFocus: async (threadId, itemId) => {
         const t = this.threads.get(threadId);
         if (t) await this.moveFocus(t, { itemId });

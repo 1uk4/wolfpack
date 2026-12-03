@@ -389,12 +389,15 @@ async function stampThread(ctx: HookContext): Promise<string> {
  * the thread had when the next hook fires, unless the switch lands before this runs; the observer never decides.
  * First stamp per entry wins, so repeat runs are free. Task-owned conversations (subagents) are never stamped.
  */
-async function stampNewEntries(ctx: HookContext): Promise<void> {
+async function stampNewEntries(ctx: HookContext, opts: { ignoreHold?: boolean } = {}): Promise<void> {
   const reads = ctx.conversation;
   if (!reads) return;
   const { root, readOnly } = await resolveBindingRoot(ctx);
   if (readOnly) return;
   const thread = threadOfConversation(ctx.wolfDen, root);
+  threadCtxs.set(`${ctx.wolfDen}\0${thread}`, ctx);
+  // A pending switch card holds the thread's stamps: notes sent meanwhile take the focus the answer settles (Yes: new, Stay: old).
+  if (!opts.ignoreHold && heldStamps.has(`${ctx.wolfDen}\0${thread}`)) return;
   const focus = readFocus(ctx.wolfDen, thread);
   const watermark = await readWatermark(ctx.wolfDen, ctx.conversationId);
   const committed = await reads.messagesSince(watermark ? watermark.lastEntryId : 0);
@@ -404,6 +407,11 @@ async function stampNewEntries(ctx: HookContext): Promise<void> {
     if (m.entryId > from) stampMessage(ctx.wolfDen, thread, stampKey(ctx.conversationId, m.entryId), focus);
   }
 }
+
+/** Threads whose stamping waits for a pending switch card (key `<den>\0<thread>`); set and cleared by wolfd through MemoryActions.holdStamps. */
+const heldStamps = new Set<string>();
+/** The last hook context seen per thread: how wolfd's stampThread / flushThread reach a thread's conversation in process. */
+const threadCtxs = new Map<string, HookContext>();
 
 /** The pool's raw lines (append order); [] when absent or unreadable. */
 async function readPoolLines(wolfDen: string): Promise<string[]> {
@@ -752,11 +760,11 @@ export default function createMemoryExtension(
     if (why !== "done") console.warn(`[memory] pre-compaction capture ${why === "timeout" ? `still running after ${ms}ms` : "aborted"}: compacting anyway; it finishes in the background`);
   }
 
-  function queueFlush(ctx: HookContext): Promise<void> {
+  function queueFlush(ctx: HookContext, opts: { ignoreHold?: boolean } = {}): Promise<void> {
     const prev = observing.get(ctx.conversationId) ?? Promise.resolve();
     // The flush reads everything from the committed log; no response is being reported, hence the empty `message`.
     // An empty content fingerprints as "" which newObserverChunks treats as already committed (nothing synthesized).
-    const run = prev.then(() => stampNewEntries(ctx).catch(() => undefined)).then(() => observeConversation({ content: [] } as unknown as AssistantMessage, ctx, { flush: true })).catch((err) => {
+    const run = prev.then(() => stampNewEntries(ctx, opts).catch(() => undefined)).then(() => observeConversation({ content: [] } as unknown as AssistantMessage, ctx, { flush: true })).catch((err) => {
       console.error("[memory] pre-compaction capture error:", err instanceof Error ? err.message : err);
     });
     observing.set(ctx.conversationId, run);
@@ -941,6 +949,24 @@ export default function createMemoryExtension(
       } catch (err) {
         console.log(`[memory] promote after approved graduation of ${featureId} failed: ${err instanceof Error ? err.message : err}`);
       }
+    },
+    async stampThread(threadId) {
+      const ctx = threadCtxs.get(`${wolfDen}\0${threadId}`);
+      if (ctx) await stampNewEntries(ctx).catch(() => undefined);
+    },
+    async holdStamps(threadId, on) {
+      const key = `${wolfDen}\0${threadId}`;
+      if (on) {
+        const ctx = threadCtxs.get(key);
+        if (ctx) await stampNewEntries(ctx).catch(() => undefined); // what is written so far belongs to the old focus
+        heldStamps.add(key);
+      } else heldStamps.delete(key);
+    },
+    async flushThread(threadId) {
+      const key = `${wolfDen}\0${threadId}`;
+      heldStamps.delete(key);
+      const ctx = threadCtxs.get(key);
+      if (ctx) await queueFlush(ctx, { ignoreHold: true });
     },
     promote(popts) {
       if (promoting) return { status: "already_running", jobId: promoting };

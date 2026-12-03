@@ -29,19 +29,21 @@ function setup(verdicts: string[] = []) {
   const created: Array<Record<string, unknown>> = [];
   const filed: Array<{ item: string; text: string }> = [];
   const focused: string[] = [];
+  const events: string[] = [];
   const ctl = { failText: undefined as string | undefined };
   const c = new FocusClassifier({
     den,
     work: { createItem: async (i) => (created.push(i), { id: `work-acme-n${created.length}` }) },
     model: async (req) => (asked.push(req), queue.shift() ?? '{"verdict":"stay"}'),
-    switchFocus: async (_t, item) => void focused.push(item),
+    holdStamps: async (_t, on) => void events.push(on ? "hold" : "release"),
+    switchFocus: async (_t, item) => void (focused.push(item), events.push("switch")),
     fileNote: async (item, text) => {
       if (text === ctl.failText) throw new Error("hub down");
       filed.push({ item, text });
       return true;
     },
   });
-  return { ctl, den, c, asked, created, filed, focused, queue };
+  return { ctl, den, c, asked, created, filed, focused, queue, events };
 }
 
 const SWITCH = JSON.stringify({ verdict: "switch", item: NEW, title: "Retry the howler" });
@@ -85,6 +87,25 @@ describe("the focus classifier", () => {
     expect(s.focused).toEqual([NEW]);
     expect(s.filed).toEqual([{ item: NEW, text: "remember the demo flag" }]);
     expect(s.c.pending(THREAD)).toBeUndefined();
+  });
+
+  it("holds the thread's stamps while a switch card is pending and releases them only after the answer's focus write (Yes) or on Stay and dismiss", async () => {
+    const yes = setup([SWITCH, SWITCH]);
+    await turn(yes, "t2");
+    await turn(yes, "t2");
+    expect(yes.events).toEqual(["hold"]);
+    await yes.c.settle(THREAD, SWITCH_TOOL, { choice: { value: "yes" } });
+    expect(yes.events).toEqual(["hold", "switch", "release"]);
+    const stay = setup([SWITCH, SWITCH]);
+    await turn(stay, "t2");
+    await turn(stay, "t2");
+    await stay.c.settle(THREAD, SWITCH_TOOL, { choice: { value: "stay" } });
+    expect(stay.events).toEqual(["hold", "release"]);
+    const skipped = setup([SWITCH, SWITCH]);
+    await turn(skipped, "t2");
+    await turn(skipped, "t2");
+    await skipped.c.skip(THREAD);
+    expect(skipped.events).toEqual(["hold", "release"]);
   });
 
   it("Stay leaves the focus and files held notes to the old focus, then cools down for 5 turns", async () => {

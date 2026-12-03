@@ -86,6 +86,8 @@ export interface ClassifierDeps {
   switchFocus(threadId: string, itemId: string): Promise<void>;
   /** File a held note on a work item (the Work API note route). False: it could not be written. */
   fileNote(itemId: string, text: string): Promise<boolean>;
+  /** A switch card is pending (true) or settled (false): stamping of the thread's messages waits for the answer. */
+  holdStamps?(threadId: string, on: boolean): Promise<void>;
   detour?(threadId: string, proposal: MidBuildProposal): Promise<void>;
 }
 
@@ -194,6 +196,7 @@ export class FocusClassifier {
       return none;
     }
     this.streak.delete(threadId);
+    await this.deps.holdStamps?.(threadId, true); // what is written before the card belongs to the old focus
     this.slots.set(threadId, { kind: "switch", target: verdict.item, ...(verdict.title ? { title: verdict.title } : {}) });
     return { kind: "card", card: switchCard(verdict.item, verdict.title) };
   }
@@ -213,6 +216,7 @@ export class FocusClassifier {
         this.cooldown.set(threadId, SWITCH_COOLDOWN_TURNS);
       }
       this.slots.delete(threadId);
+      await this.deps.holdStamps?.(threadId, false); // the focus is final: the held notes are stamped with it
     } else {
       if (tool !== MID_BUILD_TOOL) throw new Error(`the pending card on ${threadId} is a scope card`);
       await this.cards.settle(threadId, answers); // frees the slot only once it did what the answer says
@@ -223,7 +227,9 @@ export class FocusClassifier {
   /** The owner dismissed the card: the focus is unchanged and the held notes go to it. */
   async skip(threadId: string): Promise<void> {
     if (!this.slots.has(threadId)) return;
+    const wasSwitch = this.slots.get(threadId)?.kind === "switch";
     this.slots.delete(threadId);
+    if (wasSwitch) await this.deps.holdStamps?.(threadId, false);
     await this.fileHeld(threadId, this.focusItem(threadId));
   }
 

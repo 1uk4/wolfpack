@@ -2,7 +2,7 @@
  * The local work copy (13-console.md §6, F12 task 7): workerd mirrors the work items its machine may read, so a wolf can answer
  * `task_query` while the hub is down, and says how old the answer is.
  *
- * Source: the Work API reads the hub already serves to this machine's token (`GET /v1/workapi/work`, then `GET /v1/workapi/work/:id`
+ * Source: the Work API reads the hub already serves to this machine's token (`GET /v1/workspaces`, `GET /v1/work?domain=`, then `GET /v1/work/:id`
  * with `If-None-Match`). Scope is whatever the hub returns for that token; nothing is widened here. There is no work stream on the hub
  * yet, so this polls; an item whose ETag did not move costs one 304 and no write.
  *
@@ -112,9 +112,17 @@ export async function syncWorkCopy(o: SyncWorkCopyOptions): Promise<SyncWorkCopy
   } catch {
     /* first sync */
   }
-  const listRes = await get("/v1/workapi/work");
-  if (!listRes.ok) throw new Error(`work list: HTTP ${listRes.status}`);
-  const ids = ((await listRes.json()) as { items?: Array<{ id: string }> }).items?.map((i) => i.id) ?? [];
+  // `GET /v1/work` lists one workspace at a time: ask the registry for the workspaces, then list each one this token may read.
+  const wsRes = await get("/v1/workspaces");
+  if (!wsRes.ok) throw new Error(`workspace list: HTTP ${wsRes.status}`);
+  const workspaces = ((await wsRes.json()) as { items?: Array<{ name: string }> }).items?.map((w) => w.name) ?? [];
+  const ids: string[] = [];
+  for (const ws of workspaces) {
+    const listRes = await get(`/v1/work?domain=${encodeURIComponent(ws)}&fields=summary`);
+    if (listRes.status === 403 || listRes.status === 404) continue; // not readable by this token
+    if (!listRes.ok) throw new Error(`work list ${ws}: HTTP ${listRes.status}`);
+    for (const i of ((await listRes.json()) as { items?: Array<{ id: string }> }).items ?? []) ids.push(i.id);
+  }
 
   mkdirSync(join(o.dir, "items"), { recursive: true, mode: 0o700 });
   const items: Record<string, string> = {};
@@ -122,7 +130,7 @@ export async function syncWorkCopy(o: SyncWorkCopyOptions): Promise<SyncWorkCopy
   let unchanged = 0;
   for (const id of ids) {
     const have = known[id];
-    const res = await get(`/v1/workapi/work/${encodeURIComponent(id)}`, have ? { "If-None-Match": `"${have}"` } : {});
+    const res = await get(`/v1/work/${encodeURIComponent(id)}`, have ? { "If-None-Match": `"${have}"` } : {});
     if (res.status === 304 && have) {
       items[id] = have;
       unchanged++;

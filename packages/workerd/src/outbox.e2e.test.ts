@@ -28,11 +28,11 @@ async function rig() {
   const call = (token: string, method: string, path: string, body?: unknown) =>
     fetch(url + path, { method, headers: { Authorization: `Bearer ${token}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   for (const [p, b] of [["/v1/registry/domains", { name: "personal" }], ["/v1/registry/hosts", { name: "ha" }], ["/v1/registry/wolves", { name: "wa", host: "ha", domains: ["personal"] }]] as const) await call(op.token, "POST", p, b);
-  const mk = async (title: string) => ((await (await call(op.token, "POST", "/v1/workapi/work", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { id: string }).id;
+  const mk = async (title: string) => ((await (await call(op.token, "POST", "/v1/work", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { id: string }).id;
   const a = await mk("A");
   const b = await mk("B");
   const view = async (id: string) => {
-    const j = (await (await call(op.token, "GET", `/v1/workapi/work/${id}`)).json()) as { etag: string; item: unknown; body: string };
+    const j = (await (await call(op.token, "GET", `/v1/work/${id}`)).json()) as { etag: string; item: unknown; body: string };
     return { etag: j.etag, text: JSON.stringify(j.item) + j.body };
   };
   const count = (text: string, needle: string) => text.split(needle).length - 1;

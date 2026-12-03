@@ -19,6 +19,7 @@
  * item back into the entries it created and updated.
  */
 import { dirname, join } from "node:path";
+import { createV1Client, isV1Error } from "@wolfpack/client";
 import { appendState, writeStateAtomic, readState } from "./curator-state.js";
 import type { KbRoots } from "../shared/index.js";
 
@@ -54,7 +55,7 @@ export function pendingWorkLinks(roots: KbRoots): WorkLink[] {
 /** Post one note. Resolves "gone" when the item no longer exists; throws when the Work API is unreachable. */
 export type NotePoster = (workId: string, text: string) => Promise<"ok" | "gone">;
 
-/** The Work API over HTTP; null when WORK_ENDPOINT / WORK_TOKEN are not both set. */
+/** The hub's work items over the SDK (WORK_ENDPOINT is the hub's base URL); null when WORK_ENDPOINT / WORK_TOKEN are not both set. */
 export function httpNotePoster(
   endpoint = process.env.WORK_ENDPOINT,
   token = process.env.WORK_TOKEN,
@@ -62,17 +63,22 @@ export function httpNotePoster(
   wolf: string | undefined = process.env.WOLF_NAME,
 ): NotePoster | null {
   if (!endpoint || !token) return null;
-  const base = endpoint.replace(/\/$/, "");
+  const client = createV1Client({
+    baseUrl: endpoint.replace(/\/+$/, ""),
+    token,
+    client: "kb/1.0.0",
+    // The wolf is a hint for a host that runs several wolves; the hub checks it against the token's host.
+    fetch: (url, init) => fetchImpl(url, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(wolf ? { "X-Wolf": wolf } : {}) } }),
+    requestTimeoutMs: 10_000,
+  });
   return async (workId, text) => {
-    const res = await fetchImpl(`${base}/work/${encodeURIComponent(workId)}`, {
-      method: "PATCH",
-      headers: { "X-API-Key": token, ...(wolf ? { "X-Wolf": wolf } : {}), "Content-Type": "application/json" },
-      body: JSON.stringify({ note: text }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (res.status === 404 || res.status === 400) return "gone"; // deleted (or not an item): nothing to note
-    if (!res.ok) throw new Error(`Work API PATCH ${workId}: HTTP ${res.status}`);
-    return "ok";
+    try {
+      await client.work.update({ path: { id: workId }, body: { note: text } });
+      return "ok";
+    } catch (e) {
+      if (isV1Error(e, "not_found") || isV1Error(e, "invalid_request")) return "gone"; // deleted (or not an item): nothing to note
+      throw e;
+    }
   };
 }
 

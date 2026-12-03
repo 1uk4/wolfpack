@@ -506,6 +506,25 @@ describe("work links", () => {
       .toEqual({ created: ["kb-wp-AAAAAAA"], updated: ["kb-wp-BBBBBBB", "kb-wp-AAAAAAA"], all: ["kb-wp-AAAAAAA", "kb-wp-BBBBBBB"] });
   });
 
+  it("the hub note poster sends one note op through /v1/work with the bearer token and the wolf hint; a missing item is gone", async () => {
+    const { httpNotePoster } = await import("./work-links.js");
+    const sent: { url: string; method?: string; headers: Record<string, string>; body?: string }[] = [];
+    const fetchImpl = (async (url: string, init: { method?: string; headers: Record<string, string>; body?: string }) => {
+      sent.push({ url, ...init });
+      return url.endsWith("work-wp-GONE001")
+        ? new Response(JSON.stringify({ code: "not_found", message: "no" }), { status: 404 })
+        : new Response(JSON.stringify({ item: { id: "work-wp-AAAAAAA", title: "T", kind: "task", stage: "plan", domain: "wp" } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const post = httpNotePoster("http://hub.test/", "tok", fetchImpl, "ranger")!;
+    expect(await post("work-wp-AAAAAAA", "KB: created kb-wp-X")).toBe("ok");
+    expect(sent[0]!.url).toBe("http://hub.test/v1/work/work-wp-AAAAAAA");
+    expect(sent[0]!.method).toBe("PATCH");
+    expect(sent[0]!.headers.Authorization).toBe("Bearer tok");
+    expect(sent[0]!.headers["X-Wolf"]).toBe("ranger");
+    expect(JSON.parse(sent[0]!.body!)).toEqual({ note: "KB: created kb-wp-X" });
+    expect(await post("work-wp-GONE001", "x")).toBe("gone");
+  });
+
   it("posts the queued notes; an unreachable Work API leaves them queued and never throws; a deleted item is dropped", async () => {
     const q = await queue();
     q(roots, { workId: "work-wp-AAAAAAA", entryId: "kb-wp-XXXXXXX", action: "created" });

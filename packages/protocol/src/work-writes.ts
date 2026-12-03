@@ -86,7 +86,7 @@ export const RecordAppendResponseSchema = z.object({ ok: z.literal(true), etag: 
 export type RecordAppendResponse = z.infer<typeof RecordAppendResponseSchema>;
 export type PatchWorkRequest = z.infer<typeof PatchWorkRequestSchema>;
 /** `reassigned`: set by a move that handed a task to another wolf (the task's new holder). Without it zod would strip the field from the client's parse. */
-export const WorkItemResponseSchema = z.object({ item: WorkWriteItemSchema, /** The item's ETag `<epoch>.<revision>` after the write (also the `ETag` header). */ etag: z.string().optional(), reassigned: z.array(z.object({ id: z.string(), from: z.string().nullable(), to: z.string() })).optional() });
+export const WorkItemResponseSchema = z.object({ item: WorkWriteItemSchema, /** `GET /v1/work/:id` only: the working document (plan and Record section); null when none. */ body: z.string().nullable().optional(), /** The item's ETag `<epoch>.<revision>` after the write (also the `ETag` header). */ etag: z.string().optional(), reassigned: z.array(z.object({ id: z.string(), from: z.string().nullable(), to: z.string() })).optional() });
 export type WorkItemResponse = z.infer<typeof WorkItemResponseSchema>;
 
 export const DeleteWorkResponseSchema = z.object({ deleted: z.array(z.string()) });

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
+import { createWork } from "@wolfpack/kb/client";
 import { createHubServer, type HubServer } from "./server.js";
 import { hubRoots } from "./layout.js";
 import { listWorkItems, loadMergedWorkState, readWorkRecordFor } from "./work-reads.js";
@@ -142,6 +143,24 @@ describe("GET /v1/work narrows by ids, partOf and stage without a domain (F7-11)
     expect(ids((await list(`domain=wolfpack&stage=shipped`)).body)).toEqual([T2]);
     expect((await list("stage=shipped")).status).toBe(400);
     expect((await list(`ids=${T1}`)).body.items[0]!.updated).toBe("2026-01-03");
+  });
+});
+
+describe("GET /v1/work/:id carries the working document (F7-11)", () => {
+  it("answers the item, its etag and the plan body the memory readers need", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "hubd-wbody-"));
+    tmp.push(dataDir);
+    seedTokens(dataDir, []);
+    const roots = hubRoots(dataDir);
+    const made = createWork(roots, { kind: "task", domain: "wolfpack", title: "Doc task", assignee: "ranger", successCriteria: "ok" } as never);
+    const hub = await createHubServer({ dataDir });
+    servers.push(hub);
+    const res = await fetch(`${hub.url}/v1/work/${made.id}`, { headers: OP });
+    const out = (await res.json()) as { item: { id: string; assignee: string }; etag: string; body: string | null };
+    expect(res.status).toBe(200);
+    expect(out.item).toMatchObject({ id: made.id, assignee: "ranger" });
+    expect(out.body).toContain("Doc task");
+    expect(out.etag).toMatch(/^[0-9a-f]{8}\.\d+$/);
   });
 });
 

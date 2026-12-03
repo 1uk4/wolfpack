@@ -12,6 +12,7 @@
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/memory/src"
   },
   "dependencies": {
+    "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/kb": "*",
     "@wolfpack/protocol": "*",

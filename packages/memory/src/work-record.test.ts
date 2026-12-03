@@ -277,15 +277,15 @@ describe("a refused write is its own cause", () => {
   const http = (patchStatus: number) =>
     new HttpWorkRecordStore("http://w", "t", (async (_u: unknown, init?: RequestInit) =>
       init?.method === "PATCH"
-        ? new Response("{}", { status: patchStatus })
-        : new Response(JSON.stringify({ item: { id: "a", title: "T", kind: "feature", stage: "in_build", assignee: "alpha" }, body: "" }), { status: 200 })) as typeof fetch);
+        ? new Response(JSON.stringify({ code: patchStatus === 403 ? "forbidden" : "server_error", message: `HTTP ${patchStatus}` }), { status: patchStatus })
+        : new Response(JSON.stringify({ item: { id: "a", title: "T", kind: "feature", stage: "in_build", domain: "wolfpack", assignee: "alpha" }, body: "" }), { status: 200 })) as typeof fetch);
 
   it("a 403 on the Record write is cause forbidden, with the assignee; the backoff state records it", async () => {
     const state = new WorkPendingState(undefined);
     const out = await consolidateWorkRecords({ engine: fakeEngine([rec({ findings: ["f"] })]), store: http(403), observations: obs("a", "x"), state });
     expect(out[0]).toMatchObject({ status: "pending", cause: "forbidden", assignee: "alpha" });
     // both the hub's words and the assignee are stored, and a refusal has no backoff
-    expect(state.entry("a")).toMatchObject({ cause: "forbidden", assignee: "alpha", message: "Work API PATCH a: HTTP 403", tries: 1, nextAttemptAt: 0 });
+    expect(state.entry("a")).toMatchObject({ cause: "forbidden", assignee: "alpha", message: "HTTP 403", tries: 1, nextAttemptAt: 0 });
     expect(state.due("a")).toBe(true);
   });
 
@@ -409,8 +409,8 @@ describe("the Record follows the item", () => {
   });
 
   it("the HTTP store carries the hub error code of a refusal", async () => {
-    const fetchImpl = (async () => new Response(JSON.stringify({ error: "item is archived; its Record is closed", code: "record_closed" }), { status: 409 })) as unknown as typeof fetch;
-    const store = new HttpWorkRecordStore("http://h/v1/workapi", "tok", fetchImpl, "wa");
+    const fetchImpl = (async () => new Response(JSON.stringify({ code: "conflict", message: "item is archived; its Record is closed", details: { code: "record_closed" } }), { status: 409 })) as unknown as typeof fetch;
+    const store = new HttpWorkRecordStore("http://h", "tok", fetchImpl, "wa");
     await expect(store.setRecord("t", "### Findings\n\n- x")).rejects.toMatchObject({ status: 409, code: "record_closed" });
   });
 
@@ -418,9 +418,9 @@ describe("the Record follows the item", () => {
     const sent: Record<string, string>[] = [];
     const fetchImpl = (async (_u: unknown, init?: RequestInit) => {
       sent.push(init?.headers as Record<string, string>);
-      return new Response(JSON.stringify({ item: { id: "t" }, body: null }), { status: 200 });
+      return new Response(JSON.stringify({ item: { id: "t", title: "T", kind: "task", stage: "in_build", domain: "wolfpack" }, body: null }), { status: 200 });
     }) as unknown as typeof fetch;
-    const store = new HttpWorkRecordStore("http://h/v1/workapi", "tok", fetchImpl, "wa");
+    const store = new HttpWorkRecordStore("http://h", "tok", fetchImpl, "wa");
     await store.get("t");
     await runInTurnContext({ threadId: "th-1", subagent: "scout" }, () => store.get("t"));
     await runInTurnContext({ threadId: "th-2" }, () => store.get("t"));
@@ -454,9 +454,9 @@ describe("the Record follows the item", () => {
     const calls: Array<{ method: string; body: unknown }> = [];
     const fetchImpl = (async (_u: string, init: { method: string; body?: string }) => {
       calls.push({ method: init.method, body: init.body ? JSON.parse(init.body) : undefined });
-      return new Response(init.method === "GET" ? JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T" }, body: "## Plan\n\nmine" }) : "{}", { status: 200 });
+      return new Response(init.method === "GET" ? JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T", domain: "wolfpack" }, body: "## Plan\n\nmine" }) : JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T", domain: "wolfpack" } }), { status: 200 });
     }) as unknown as typeof fetch;
-    const store = new HttpWorkRecordStore("http://h/v1/workapi", "tok", fetchImpl, "wa");
+    const store = new HttpWorkRecordStore("http://h", "tok", fetchImpl, "wa");
     await consolidateWorkRecords({ engine: fakeEngine([rec({ findings: ["x"] })]), store, observations: one("t") });
     const patch = calls.find((c) => c.method === "PATCH")!.body as { section: { name: string; text: string }; body?: string };
     expect(patch.body).toBeUndefined();
@@ -468,9 +468,9 @@ describe("the Record follows the item", () => {
     const calls: Array<{ method: string; headers: Record<string, string> }> = [];
     const fetchImpl = (async (_u: string, init: { method: string; headers: Record<string, string> }) => {
       calls.push({ method: init.method, headers: init.headers });
-      return new Response(init.method === "GET" ? JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T" }, body: "", etag: "abc123" }) : "{}", { status: 200 });
+      return new Response(init.method === "GET" ? JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T", domain: "wolfpack" }, body: "", etag: "abc123" }) : JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T", domain: "wolfpack" } }), { status: 200 });
     }) as unknown as typeof fetch;
-    const store = new HttpWorkRecordStore("http://h/v1/workapi", "tok", fetchImpl, "wa");
+    const store = new HttpWorkRecordStore("http://h", "tok", fetchImpl, "wa");
     expect((await store.get("t"))?.etag).toBe("abc123");
     await store.setRecord("t", "- x", { ifMatch: "abc123" });
     await store.setRecord("t", "- y");
@@ -480,8 +480,8 @@ describe("the Record follows the item", () => {
   });
 
   it("the HTTP store reports a refused write as a WorkApiError with the status and the hub's message", async () => {
-    const fetchImpl = (async () => new Response(JSON.stringify({ error: "assigned to alpha; only alpha or the owner can change it" }), { status: 403 })) as unknown as typeof fetch;
-    const store = new HttpWorkRecordStore("http://h/v1/workapi", "tok", fetchImpl, "wa");
+    const fetchImpl = (async () => new Response(JSON.stringify({ code: "forbidden", message: "assigned to alpha; only alpha or the owner can change it" }), { status: 403 })) as unknown as typeof fetch;
+    const store = new HttpWorkRecordStore("http://h", "tok", fetchImpl, "wa");
     await expect(store.setRecord("t", "## Record\n\n### Findings\n\n- x")).rejects.toMatchObject({ status: 403, message: "assigned to alpha; only alpha or the owner can change it" });
   });
 });
@@ -684,24 +684,25 @@ describe("pending entries do not outlive their observations", () => {
 
 describe("appendRecord", () => {
   const line = (id: string, text = "did x") => ({ at: "2026-11-09T10:05:00Z", src: "alpha", kind: "change" as const, text, ids: [id] });
-  const capture = (status = 200, json: unknown = {}) => {
+  const capture = (status = 200, json: unknown = { ok: true, etag: "e.2", added: 1 }) => {
     const calls: Array<{ url: string; init: { method: string; headers: Record<string, string>; body: string } }> = [];
     const fetchImpl = (async (url: string, init: { method: string; headers: Record<string, string>; body: string }) => {
       calls.push({ url, init });
       return new Response(JSON.stringify(json), { status });
     }) as unknown as typeof fetch;
-    return { calls, store: new HttpWorkRecordStore("http://h/v1/workapi", "tok", fetchImpl, "wa") };
+    return { calls, store: new HttpWorkRecordStore("http://h", "tok", fetchImpl, "wa") };
   };
 
-  it("PATCHes {op:'recordAppend', lines} with an idempotency key and answers ok on 200", async () => {
+  it("POSTs the lines to the item record with an idempotency key and answers ok on 200", async () => {
     const { calls, store } = capture();
     const lines = [line("o1"), line("o2")];
     expect(await store.appendRecord("work-x-1", lines)).toEqual({ ok: true });
-    expect(calls[0].url).toBe("http://h/v1/workapi/work/work-x-1");
-    expect(calls[0].init.method).toBe("PATCH");
-    expect(calls[0].init.headers["X-API-Key"]).toBe("tok");
+    expect(calls[0].url).toBe("http://h/v1/work/work-x-1/record");
+    expect(calls[0].init.method).toBe("POST");
+    expect(calls[0].init.headers.Authorization).toBe("Bearer tok");
+    expect(calls[0].init.headers["X-Wolf"]).toBe("wa");
     expect(calls[0].init.headers["Idempotency-Key"]).toMatch(/^[A-Za-z0-9._:-]{1,128}$/);
-    expect(JSON.parse(calls[0].init.body)).toEqual({ op: "recordAppend", lines });
+    expect(JSON.parse(calls[0].init.body)).toEqual({ lines });
   });
 
   it("derives the same key for the same lines in any order, another for other lines, and uses an explicit key as given", async () => {
@@ -717,12 +718,12 @@ describe("appendRecord", () => {
   });
 
   it("maps 409 log_full, an archived item, a refusal and an outage to results without throwing", async () => {
-    expect(await capture(409, { error: "full", code: "log_full" }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "log_full" });
-    expect(await capture(409, { error: "closed", code: "record_closed" }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "archived", message: "closed" });
-    expect(await capture(403, { error: "no" }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "forbidden", message: "no" });
-    expect(await capture(502, {}).store.appendRecord("t", [line("o1")])).toMatchObject({ ok: false, code: "error" });
-    expect(await capture(500, { error: "boom" }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "error", message: "boom" });
-    const down = new HttpWorkRecordStore("http://h/v1/workapi", "tok", (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch, "wa");
+    expect(await capture(409, { code: "conflict", message: "full", details: { code: "log_full" } }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "log_full" });
+    expect(await capture(409, { code: "conflict", message: "closed", details: { code: "record_closed" } }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "archived", message: "closed" });
+    expect(await capture(403, { code: "forbidden", message: "no" }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "forbidden", message: "no" });
+    expect(await capture(502, { code: "server_error", message: "bad gateway" }).store.appendRecord("t", [line("o1")])).toMatchObject({ ok: false, code: "error" });
+    expect(await capture(500, { code: "server_error", message: "boom" }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "error", message: "boom" });
+    const down = new HttpWorkRecordStore("http://h", "tok", (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch, "wa");
     expect(await down.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "error", message: "ECONNREFUSED" });
   });
 
@@ -745,10 +746,10 @@ describe("appendRecord", () => {
     expect(await mem.appendRecord("a", [line("o1")])).toMatchObject({ ok: false, code: "archived" });
   });
 
-  it("sends group in the PATCH, and the in-memory store inserts under that ### heading (creating it) like the hub", async () => {
+  it("sends group in the record body, and the in-memory store inserts under that ### heading (creating it) like the hub", async () => {
     const { calls, store } = capture();
     await store.appendRecord("f", [line("o1")], { group: "Findings" });
-    expect(JSON.parse(calls[0].init.body)).toMatchObject({ op: "recordAppend", group: "Findings" });
+    expect(JSON.parse(calls[0].init.body)).toMatchObject({ group: "Findings" });
     const mem = new InMemoryWorkRecordStore({
       f: { id: "f", title: "F", kind: "feature", stage: "in_build", body: "## Record\n\n### Changes\n\n- 09:00 [x\u00b7Changes] old <!-- src:a -->\n\n### Findings\n\n- 09:01 [x\u00b7Findings] older <!-- src:b -->" },
     });

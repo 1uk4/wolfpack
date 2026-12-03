@@ -6,6 +6,7 @@
   },
   "include": ["src"],
   "references": [
+    { "path": "../client" },
     { "path": "../engine" },
     { "path": "../kb" },
     { "path": "../protocol" }

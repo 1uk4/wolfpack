@@ -99,7 +99,7 @@ import { createKbWriter, type KbCommitFaults } from "./kb-commits.js";
 import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import { searchKb } from "./kb-search.js";
 import { createKbRevisions, type KbRetention } from "./kb-revisions.js";
-import { loadWorkState } from "@wolfpack/kb/client";
+import { loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
 import { createRegistry, handOffWolfWork, type Collection, type RegistrySeed } from "./registry.js";
 import { createPackRoutes, type PackReply } from "./pack-routes.js";
@@ -1351,12 +1351,14 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const item = loadWorkState(roots).get(params.id as never);
           const etag = item ? workEtag(roots, params.id) : undefined;
           if (!item || !etag) throw new HubError("not_found", `work item ${params.id}`);
+          const readable = readableDomains(identity!);
+          if (readable && !readable.has(String(item.domain))) throw new HubError("not_found", `work item ${params.id}`); // a worker host's foreign domain looks absent
           const inm = req.headers["if-none-match"];
           if (ifNoneMatchHits(typeof inm === "string" ? inm : undefined, `"${etag}"`)) {
             res.writeHead(304, { ETag: `"${etag}"` });
             return void res.end();
           }
-          return sendWork(res, 200, { item, etag });
+          return sendWork(res, 200, { item, etag, body: resolveWorkItem(roots, String(item.domain), String(item.id))?.body ?? null });
         }
         case "hubPatchWorkBatch": {
           let actor = writeActor(req);

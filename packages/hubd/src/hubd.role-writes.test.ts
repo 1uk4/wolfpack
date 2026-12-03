@@ -35,7 +35,7 @@ async function rig() {
     expect(r.status).toBe(200);
   };
   const id = ((await (await owner("POST", "/v1/workapi/work", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { id: string }).id;
-  return { as, owner, setRole, id };
+  return { as, owner, setRole, id, url: hub.url };
 }
 const note = { note: "hello" };
 
@@ -73,6 +73,18 @@ describe("item writes follow the wolf's role", () => {
 
 describe("approvals follow the wolf's role", () => {
   const fileArchive = (r: Awaited<ReturnType<typeof rig>>) => r.as("wa", "POST", `/v1/work/${r.id}/requests`, { wolf: "wa", kind: "archive" });
+
+  it("a reassign request to a wolf without write-items on the workspace cannot be approved", async () => {
+    const r = await rig();
+    await r.setRole("wb", "reader");
+    const filed = await r.as("wa", "POST", `/v1/work/${r.id}/requests`, { wolf: "wa", kind: "reassign", target: "wb" });
+    expect(filed.status).toBe(201);
+    const rid = ((await filed.json()) as { request: { id: string } }).request.id;
+    const decide = () => fetch(`${r.url}/v1/work/requests/${rid}/approve`, { method: "POST", headers: OP });
+    expect((await decide()).status).toBe(400);
+    await r.setRole("wb", "contributor");
+    expect((await decide()).status).toBe(200);
+  });
 
   it("a reader cannot file a request, a contributor can; only an owner-assistant on the workspace can decide it, never its own request", async () => {
     const r = await rig();

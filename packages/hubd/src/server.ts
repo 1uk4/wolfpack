@@ -1512,6 +1512,16 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             requireRole(actor.id, String(item.domain), "approve", "decide an approval request");
             if (req0.requestedBy.wolf === actor.id) throw new HubError("request_forbidden", "a wolf cannot decide its own approval request");
           } else ownerCaller(identity);
+          if (m.name === "hubApproveApproval") {
+            // A reassign lands only on a wolf that may write items on the workspace (owner-reserved `owner` excepted).
+            const pending = approvals.get(params.rid);
+            const subject = pending.kind === "reassign" ? loadWorkState(roots).get(pending.workId as never) : undefined;
+            if (subject && pending.target && pending.target !== OWNER_ASSIGNEE) {
+              const roles = registry.rolesOf(pending.target);
+              const role = roles && Object.hasOwn(roles, String(subject.domain)) ? roles[String(subject.domain)] : undefined;
+              if (role === undefined || !roleCan(role, "write-items")) throw new HubError("invalid_request", `wolf ${JSON.stringify(pending.target).slice(0, 60)} has no role that writes items on workspace ${JSON.stringify(String(subject.domain)).slice(0, 60)}`);
+            }
+          }
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
           const done = await writeWork(actor, () => (m.name === "hubApproveApproval" ? approvals.approve(params.rid, by) : approvals.reject(params.rid, by)));
           bus.emit({ type: "work-request-changed", requestId: done.id, itemId: done.workId, kind: done.kind, status: done.status });

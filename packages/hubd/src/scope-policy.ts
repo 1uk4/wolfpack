@@ -26,7 +26,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubListWorkspaces: READERS,
   hubGetWorkspace: READERS,
   hubCreateWorkspace: OWNER, // F6-4: the handler also needs an owner device
-  hubPatchWorkspace: OWNER, // label, color and the hub-owned gates and roles
+  hubPatchWorkspace: OWNER, // label, color and the hub-owned gates (roles are derived from pack.yaml, not settable)
   hubDeleteWorkspace: OWNER,
   hubPutWorkspaceShape: OWNER, // a shape push
   hubPutPack: OWNER,

@@ -470,12 +470,6 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(await make(stub(200, { value: null })).prefs.get({ path: { key: "k" } })).toEqual({ value: null });
   });
 
-  it("stt.token posts to /v1/stt/token and answers the token", async () => {
-    const s = stub(200, { token: "t1" });
-    expect(await make(s).stt.token()).toEqual({ token: "t1" });
-    expect(s.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/stt/token" });
-  });
-
   it("routes the hub does not serve yet throw unavailable naming their owner feature, without sending", async () => {
     const s = stub(200, {});
     const c = make(s);

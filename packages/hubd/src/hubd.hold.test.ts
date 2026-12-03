@@ -50,9 +50,10 @@ describe("PUT /v1/work/:id/hold", () => {
     expect(item.stage).toBe("in_build");
     expect(item.assignee).toBe("w1");
     expect(Number((await s.etag(id)).split(".")[1])).toBe(Number(before.split(".")[1]) + 1);
+    const afterFirst = await s.etag(id);
     const again = await s.hold(id, "w1"); // already active: a no-op, no new revision
     expect(again.status).toBe(200);
-    expect(await s.etag(id)).toBe(await s.etag(id));
+    expect(await s.etag(id)).toBe(afterFirst);
     expect(ledger(s.dir)).toHaveLength(lines.length);
   });
 
@@ -118,6 +119,19 @@ describe("PUT /v1/work/:id/hold", () => {
     const approve = await fetch(`${s.hub.url}/v1/work/requests/${filed[0]!.id}/approve`, { method: "POST", headers: s.as("operator") });
     expect(approve.status).toBe(200);
     expect(loadWorkState(s.roots).get(id as never)!.stage).toBe("in_build");
+  });
+});
+
+describe("a replayed start the hub would refuse", () => {
+  it("answers the real refusal and files no conflict card (there is no stage to queue)", async () => {
+    const s = await setup();
+    const id = s.mk("task"); // still in plan: not ready to start
+    const stale = await s.etag(id);
+    await fetch(`${s.hub.url}/v1/work/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json", ...s.as("operator") }, body: JSON.stringify({ title: "Renamed" }) });
+    const replay = await s.hold(id, "w1", "PUT", { "If-Match": stale, "Idempotency-Key": "k-refused", "Wolfpack-Replay": "1" });
+    expect(replay.status).toBeGreaterThanOrEqual(400);
+    expect(((await replay.json()) as { code: string }).code).not.toBe("conflict");
+    expect((await s.pending()).filter((r) => r.kind === "conflict")).toHaveLength(0);
   });
 });
 

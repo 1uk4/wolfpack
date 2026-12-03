@@ -85,6 +85,14 @@ describe("replayed stale writes on /v1/work", () => {
     expect(await r.noteCount(r.a, "mine-note")).toBe(0);
   });
 
+  it("approving a card whose queued write now fails leaves no 'Approved' line in the Record", async () => {
+    const r = await rig();
+    const card = ((await (await r.replay("k-fail", "PATCH", `/v1/work/${r.a}`, { moveTo: "work-wolfpack-Zzzzzzz" }, r.stale)).json()) as { details: { requestId: string } }).details.requestId;
+    const approve = await r.call(OP_TOKEN, "POST", `/v1/work/requests/${card}/approve`);
+    expect(approve.status).toBeGreaterThanOrEqual(200);
+    expect(await r.noteCount(r.a, "Approved by")).toBe(0);
+  });
+
   it("a batch with a stale op files one card for the first failing op only, and applies nothing", async () => {
     const r = await rig();
     const okEtag = await r.etagOf(r.a);

@@ -23,7 +23,7 @@ export function gateAssignee(item: { assignee?: unknown; archived?: unknown }, w
     if (String(item.assignee) !== wolf) throw new HubError("forbidden", `assigned to ${String(item.assignee)}; only ${String(item.assignee)} or the owner can change it`);
   }
   // The Record of an archived item is closed to workers, held or not.
-  if (item.archived && ops.some(isRecordWriteOp)) throw new HubError("invalid_request", "item is archived; its Record is closed", { code: RECORD_CLOSED });
+  if (item.archived && ops.some(isRecordWriteOp)) throw new HubError("conflict", "item is archived; its Record is closed", { code: RECORD_CLOSED });
 }
 
 /** The role rule: the wolf's role on the workspace must allow `permission`. Throws `forbidden`. */

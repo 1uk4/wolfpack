@@ -223,6 +223,14 @@ describe("GET /v1/work reads and the ETag across writes and a restart", () => {
     expect(other.status).toBe(422); // the same key on another path
   });
 
+  it("a note on an archived item is 409 with the typed record_closed code, not the generic one", async () => {
+    const r = await rig();
+    expect((await call(r, "PATCH", `/v1/work/${r.t2}`, { stage: "archived" })).status).toBe(200);
+    const res = await call(r, "PATCH", `/v1/work/${r.t2}`, { note: "late" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "conflict", details: { code: "record_closed" } });
+  });
+
   it("creating or moving under an archived feature is 409 parent_closed", async () => {
     const r = await rig();
     const feat = (await (await call(r, "POST", "/v1/work", { kind: "feature", domain: FIXTURE_DOMAIN, title: "Closed one", assignee: "howler", body: "x" })).json()) as { item: { id: string } };

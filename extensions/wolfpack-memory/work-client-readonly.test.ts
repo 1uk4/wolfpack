@@ -24,6 +24,13 @@ describe("WorkClient on a read-only work store", () => {
     expect(e.message).toMatch(/owner to check/);
     expect(e.message).not.toMatch(/turned off|read-only/);
   });
+  it("a not_assignee refusal reaches the model as plain words with the hub's reason", async () => {
+    hub(403, { code: "forbidden", message: "assigned to ranger; only ranger or the owner can change it", details: { code: "not_assignee" } });
+    const e = await new WorkClient("http://hub", "tok").note("work-personal-abcd123", "x").catch((x) => x);
+    expect(e.message).toMatch(/you are not the assignee/);
+    expect(e.message).toMatch(/Do not retry/);
+    expect(e.message).toMatch(/only ranger or the owner can change it/);
+  });
   it("other errors keep their message", async () => {
     hub(404, { error: "Work item not found: x" });
     await expect(new WorkClient("http://hub", "tok").get("work-personal-abcd123")).rejects.toThrow("Work item not found: x");

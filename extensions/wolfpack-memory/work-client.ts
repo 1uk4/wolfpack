@@ -35,6 +35,14 @@ export class WorkStorePermissionError extends Error {
   }
 }
 
+/** What the model sees for the hub's typed refusals of a work write: what happened, whether a retry can help, and who to ask. */
+const REFUSAL_TEXT: Record<string, string> = {
+  not_assignee: "Refused: you are not the assignee of this item, so you cannot change it. Nothing was changed. Do not retry; an assign request may have been filed for the owner to approve.",
+  request_forbidden: "Refused: only the owner can approve or reject requests. Nothing was changed. Do not retry; ask the owner.",
+  log_full: "Refused: this item's Record is full. Nothing was changed. Do not retry the same line; fold or shorten the Record first, or tell the owner.",
+  record_closed: "Refused: the item is archived, so its Record is closed. Nothing was changed. Do not retry.",
+};
+
 /** What the model sees for a write that was saved for later instead of reaching the hub. */
 export const QUEUED_TEXT = "Queued, hub unreachable: the change is saved on this host and will be sent, in order, once the hub is back. Do not retry it.";
 
@@ -452,7 +460,10 @@ export class WorkClient {
       // The hub's work store is read-only (e.g. a VPS wolf behind a sandboxed hubd): say it in plain words, the model must not retry.
       if (r.data.code === "work_store_read_only") throw new WorkStoreReadOnlyError();
       if (r.data.code === "work_store_permission_denied") throw new WorkStorePermissionError();
-      throw new Error(String(r.data.error ?? r.data.message ?? `HTTP ${r.status}`));
+      const typed = (r.data.details as { code?: unknown } | undefined)?.code ?? r.data.code;
+      const hubSaid = String(r.data.error ?? r.data.message ?? `HTTP ${r.status}`);
+      const plain = REFUSAL_TEXT[String(typed)];
+      throw new Error(plain ? `${plain} (hub: ${hubSaid})` : hubSaid);
     }
     return r.data as T;
   }

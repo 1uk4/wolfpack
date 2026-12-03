@@ -45,17 +45,19 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe("reconcileDen", () => {
-  it("archives topics whose current content has a create, merge or reject receipt", () => {
+  it("archives topics whose current content has a create or merge receipt; a reject receipt keeps the topic, marked rejected with its reason", () => {
     receipt("created", topic("created"), "create", "kb-wolfpack-AAAAAAA");
     receipt("merged", topic("merged"), "merge", "kb-wolfpack-BBBBBBB");
     receipt("rejected", topic("rejected"), "reject", "archived-older-than-live: 2026-09-01 < 2026-10-01");
 
     const r = reconcileDen(den, roots, WOLF);
 
-    expect(r.archived.map((a) => a.id).sort()).toEqual(["created", "merged", "rejected"]);
-    expect(r.pending).toEqual([]);
-    expect(readdirSync(topicsDir())).toEqual([]);
-    expect(readdirSync(archiveDir()).sort()).toEqual(["created.md", "merged.md", "rejected.md"]);
+    expect(r.archived.map((a) => a.id).sort()).toEqual(["created", "merged"]);
+    expect(r.pending.map((p) => ({ id: p.id, status: p.status }))).toEqual([
+      { id: "rejected", status: { kind: "rejected", reason: "archived-older-than-live: 2026-09-01 < 2026-10-01" } },
+    ]);
+    expect(readdirSync(topicsDir()).length).toBe(1);
+    expect(readdirSync(archiveDir()).sort()).toEqual(["created.md", "merged.md"]);
   });
 
   it("records absorbed_into and absorbed_at on the archived file, keeping the original content", () => {
@@ -67,10 +69,6 @@ describe("reconcileDen", () => {
     expect(archived).toContain("absorbed_into: kb-wolfpack-ZMeaEMA");
     expect(archived).toContain("absorbed_at: 2026-10-19 20:20");
     expect(archived).toContain("original body");
-    // reject receipts carry a reason, not an entry id
-    receipt("r", topic("r"), "reject", "archived-older-than-live");
-    reconcileDen(den, roots, WOLF);
-    expect(readFileSync(join(archiveDir(), "r.md"), "utf-8")).toContain("absorbed_into: null");
   });
 
   it("keeps everything the KB does not hold yet, with a status", () => {

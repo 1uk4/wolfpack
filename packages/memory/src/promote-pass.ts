@@ -13,7 +13,7 @@
 import { existsSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { activeHoursSince } from "./active-hours.js";
-import { readPromoteState, updateTopicState } from "./promote-state.js";
+import { readPromoteState, updateTopicState, type PromoteState, type TopicPromoteState } from "./promote-state.js";
 import type { TopicOutcome } from "./topic-outcome.js";
 import { bodyHash } from "./den.js";
 import { recordReject, recordRouting, routingHint } from "./routing-index.js";
@@ -36,7 +36,8 @@ function promoteSources(den: string, root: string): TopicFile[] {
     if (!d.promotable) continue;
     const s = session.get(d.id);
     // A den-only topic has no session file for retireTopic to move: its retired mark (or its own keep_local flag) is what stops it.
-    if (!s && (state[d.id]?.retiredAt || state[d.id]?.state === "parked")) continue; // parked den-only: its state lives in promote state
+    // A parked den-only topic stays listed (its parked mark lives in promote state): it is not sent again, but its receipt is read below.
+    if (!s && state[d.id]?.retiredAt) continue;
     out.push({
       ...(s ?? {}),
       id: d.id,
@@ -88,6 +89,8 @@ export interface PassResult {
   retired: string[];
   parked: string[];
   held: string[];
+  /** Topics the KB rejected this pass: kept, marked, not sent again as they are. */
+  rejected: string[];
 }
 
 /** The activity clock of a topic: its last note, else its updated stamp, else null (treated as long quiet). */
@@ -101,6 +104,19 @@ export function topicActivity(t: TopicFile): Date | null {
 export function isQuiet(den: string, t: TopicFile): boolean {
   const at = topicActivity(t);
   return at === null || activeHoursSince(den, at) >= QUIET_ACTIVE_HOURS;
+}
+
+type PromoteTopics = PromoteState["topics"];
+
+/** A den-only topic parked in the promote state: no session file to carry the mark. It is never sent again while parked. */
+function parkedDenOnly(state: PromoteTopics, root: string, t: TopicFile): boolean {
+  return state[t.id]?.state === "parked" && !existsSync(join(root, t.filename));
+}
+
+/** The KB rejected exactly this title and body: sending it again would only earn the same reject. */
+function rejectedAsIs(state: PromoteTopics, t: TopicFile): boolean {
+  const h = state[t.id]?.rejectedHash;
+  return h !== undefined && h === bodyHash(`${t.title}\n${t.body}`);
 }
 
 function selects(den: string, t: TopicFile, trigger: PassTrigger): boolean {
@@ -123,11 +139,14 @@ export function retireTopic(root: string, t: TopicFile, now: Date): void {
 export async function runPromotePass(opts: PassOptions): Promise<PassResult> {
   const { den, root, trigger } = opts;
   const now = opts.now ?? new Date();
-  const result: PassResult = { promoted: [], retired: [], parked: [], held: [] };
+  const result: PassResult = { promoted: [], retired: [], parked: [], held: [], rejected: [] };
 
   // Listed once, before promote: a topic promote marks promotable:false must still reach the held branch below.
   const sources = promoteSources(den, root);
-  const chosen = sources.filter((t) => selects(den, t, trigger));
+  // The promote state is read once per pass: the two tests below ask it about every topic.
+  const before = readPromoteState(den).topics;
+  let afterPromote = false;
+  const chosen = sources.filter((t) => selects(den, t, trigger) && !parkedDenOnly(before, root, t) && !rejectedAsIs(before, t));
   if (chosen.length) {
     // A routing hint is resolved now; a hint whose entry is gone is dropped from the topic.
     const targets: Record<string, string> = {};
@@ -138,40 +157,57 @@ export async function runPromotePass(opts: PassOptions): Promise<PassResult> {
       if (live !== t.routingHint && existsSync(join(root, t.filename))) writeTopic(root, { ...t, routingHint: live ?? undefined });
     }
     await opts.promote(chosen, targets);
+    afterPromote = true;
     for (const t of chosen) result.promoted.push(t.id);
   }
 
+  // One more read, only when promote ran (it may write state, e.g. an absorbed receipt); after that the loop keeps this copy current itself.
+  const live: PromoteTopics = afterPromote ? readPromoteState(den).topics : { ...before };
+  const patch = (id: string, p: TopicPromoteState): void => {
+    updateTopicState(den, id, p);
+    live[id] = { ...live[id], ...p };
+  };
   const chosenIds = new Set(chosen.map((t) => t.id));
   for (const t of sources) {
-    if (chosenIds.has(t.id)) {
+    const resolvingPark = !chosenIds.has(t.id) && parkedDenOnly(before, root, t);
+    if (chosenIds.has(t.id) || resolvingPark) {
       const out = opts.outcomeOf(t);
+      // A parked den-only topic only reads its receipt: still parked, pending or held leaves it as it is.
+      if (resolvingPark && out.kind !== "create" && out.kind !== "merge" && out.kind !== "reject") continue;
+      if (resolvingPark) patch(t.id, { state: undefined });
       if (out.kind === "create" || out.kind === "merge") {
         recordRouting(den, t.id, out.entryIds, now);
-        updateTopicState(den, t.id, { promotedAt: now.toISOString(), receipt: { outcome: out.kind, entryIds: out.entryIds } });
+        patch(t.id, { promotedAt: now.toISOString(), receipt: { outcome: out.kind, entryIds: out.entryIds } });
       } else if (out.kind === "reject") {
         recordReject(den, t.id, now);
-        updateTopicState(den, t.id, { promotedAt: now.toISOString(), receipt: { outcome: "reject", entryIds: [] }, retiredAt: now.toISOString() });
-        retireTopic(root, t, now);
-        result.retired.push(t.id);
+        // The KB said this is not knowledge. The topic stays (a reject never retires it: decision 0083, which replaces the
+        // quiet retire of work-wolfpack-64n2bO3); this exact body is not sent again, an edit makes it eligible.
+        patch(t.id, {
+          promotedAt: now.toISOString(),
+          receipt: { outcome: "reject", entryIds: [] },
+          rejectedHash: bodyHash(`${t.title}\n${t.body}`),
+          ...(out.reason ? { rejectedReason: out.reason } : {}),
+        });
+        result.rejected.push(t.id);
         continue;
       } else if (out.kind === "parked") {
         // A den-only topic has no session file: its parked mark lives in promote state only (below), never a new session file.
         if (t.state !== "parked" && existsSync(join(root, t.filename))) writeTopic(root, { ...t, updated: t.updated, lastNote: t.lastNote, keepLocal: t.keepLocal, state: "parked" });
-        updateTopicState(den, t.id, { state: "parked" });
+        patch(t.id, { state: "parked" });
         result.parked.push(t.id);
         continue;
       } else if (out.kind === "held") {
         result.held.push(t.id);
         // The one retry belongs to this exact title and body: an edit since the failed rewrite earns a new one.
-        const held = readPromoteState(den).topics[t.id];
+        const held = live[t.id];
         const heldHash = bodyHash(`${t.title}\n${t.body}`);
         const seen = held?.heldRewriteTried && held.heldHash === heldHash;
         if (seen) {
-          updateTopicState(den, t.id, { retiredAt: now.toISOString() });
+          patch(t.id, { retiredAt: now.toISOString() });
           retireTopic(root, t, now);
           result.retired.push(t.id);
         } else {
-          updateTopicState(den, t.id, { heldRewriteTried: true, heldHash });
+          patch(t.id, { heldRewriteTried: true, heldHash });
           const fixed = await opts.rewriteHeld(t, out.reason);
           if (fixed) {
             const again = readTopics(root).find((x) => x.id === t.id);
@@ -180,7 +216,7 @@ export async function runPromotePass(opts: PassOptions): Promise<PassResult> {
               const o2 = opts.outcomeOf(again);
               if (o2.kind === "create" || o2.kind === "merge") {
                 recordRouting(den, t.id, o2.entryIds, now);
-                updateTopicState(den, t.id, { promotedAt: now.toISOString(), receipt: { outcome: o2.kind, entryIds: o2.entryIds }, heldRewriteTried: false });
+                patch(t.id, { promotedAt: now.toISOString(), receipt: { outcome: o2.kind, entryIds: o2.entryIds }, heldRewriteTried: false });
               }
             }
           }
@@ -189,10 +225,10 @@ export async function runPromotePass(opts: PassOptions): Promise<PassResult> {
       }
     }
     // Retire rule: promoted + confirmed by a create/merge receipt + inactive 8 active hours.
-    const st = readPromoteState(den).topics[t.id];
+    const st = live[t.id];
     const confirmed = st?.promotedAt && (st.receipt?.outcome === "create" || st.receipt?.outcome === "merge");
     if (confirmed && isQuiet(den, t) && !st?.retiredAt) {
-      updateTopicState(den, t.id, { retiredAt: now.toISOString() });
+      patch(t.id, { retiredAt: now.toISOString() });
       retireTopic(root, t, now);
       result.retired.push(t.id);
     }
@@ -222,13 +258,14 @@ export function enforceByteCap(o: { den: string; root: string; maxBytes?: number
   const now = o.now ?? new Date();
   const out = { retired: [] as string[], evicted: [] as string[] };
   const topics = readTopics(o.root).map((t) => ({ t, bytes: (() => { try { return statSync(join(o.root, t.filename)).size; } catch { return 0; } })() }));
+  const states = readPromoteState(o.den).topics; // read once; only this loop writes it below, one topic each
   let total = topics.reduce((n, x) => n + x.bytes, 0);
   if (total <= max) return out;
   const stamp = (t: TopicFile) => topicActivity({ ...t, lastNote: undefined })?.getTime() ?? 0;
   const order = topics.filter((x) => !x.t.keepLocal).sort((a, b) => stamp(a.t) - stamp(b.t) || (a.t.filename < b.t.filename ? -1 : 1));
   for (const { t, bytes } of order) {
     if (total <= max) break;
-    const st = readPromoteState(o.den).topics[t.id];
+    const st = states[t.id];
     const confirmed = !!st?.promotedAt && (st.receipt?.outcome === "create" || st.receipt?.outcome === "merge");
     if (confirmed) {
       updateTopicState(o.den, t.id, { retiredAt: now.toISOString() });

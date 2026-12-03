@@ -4,8 +4,9 @@
  * A den topic lives in the den until the librarian's sweep absorbs it. The librarian writes a
  * receipt per contribution to librarian-ops/receipts/<wolf>/<topic>-<hash10>.md,
  * keyed by the hash of the exact body emitted. When a receipt for a topic's
- * CURRENT body says create / merge / reject, the KB has that content (or newer
- * truth), so the topic moves to den/memory/archive/ and is no longer injected.
+ * CURRENT body says create / merge, the KB has that content (or newer
+ * truth), so the topic moves to den/memory/archive/ and is no longer injected. A reject
+ * receipt does not archive it: the topic stays (decision 0083), marked rejected, and is not sent again unless edited.
  *
  * Deterministic: no LLM, no network. Idempotent: a second run is a no-op.
  * A returning subject simply starts a fresh den topic under the same id; the
@@ -19,7 +20,7 @@ import { contentHash, inboxDir, receiptsDir, type KbRoots } from "@wolfpack/kb/s
 import { bodyHash, readDenTopicStates, readDenTopics, type DenTopic } from "./den.js";
 import { readDistillRecord } from "./distill.js";
 
-/** Receipt outcomes meaning the KB holds this content (or deliberately newer truth). */
+/** Receipt outcomes meaning the KB has dealt with this exact body (so it is not sent or rewritten again). Only create and merge archive a topic. */
 const ABSORBED = new Set(["create", "merge", "reject"]);
 
 export type DenTopicStatus =
@@ -27,6 +28,8 @@ export type DenTopicStatus =
   | { kind: "absorbed"; entryId: string | null; entryIds: string[]; absorbedAt: string }
   | { kind: "awaiting-domain"; domain: string }
   | { kind: "parked" }
+  /** The KB rejected this exact body. The topic stays in the den (a reject never archives it); it is not sent again unless edited. */
+  | { kind: "rejected"; reason: string }
   | { kind: "held"; reason: string }
   | { kind: "awaiting-sweep" }
   | { kind: "pending-promote" };
@@ -142,6 +145,7 @@ function statusOf(
   const states = parts.map((p): DenTopicStatus => {
     const r = readReceiptFor(receipts, p.id, p.body);
     const absorbed = r ? asAbsorbed(r) : null;
+    if (r?.outcome === "reject") return { kind: "rejected", reason: r.detail };
     if (absorbed) return absorbed;
     if (r?.outcome === "unclassified") {
       const domain = /pending domain:\s*(\S+)/.exec(r.detail)?.[1] ?? "unknown";
@@ -202,6 +206,7 @@ export function kbOutcome(denRoot: string, roots: KbRoots, wolf: string, topic: 
   switch (s.kind) {
     case "absorbed": return s.entryIds.length ? { kind: "create", entryIds: s.entryIds } : { kind: "reject" };
     case "parked": return { kind: "parked" };
+    case "rejected": return { kind: "reject", reason: s.reason };
     case "awaiting-domain": return { kind: "parked" };
     case "held": return { kind: "held", reason: s.reason };
     default: {
@@ -256,6 +261,7 @@ export function describeStatus(status: Exclude<DenTopicStatus, { kind: "absorbed
   switch (status.kind) {
     case "awaiting-domain": return `awaiting domain: ${status.domain}`;
     case "parked": return "parked by sweep";
+    case "rejected": return `rejected by the KB (${status.reason})`;
     case "held": return `held back (${status.reason})`;
     case "awaiting-sweep": return "awaiting sweep";
     case "pending-promote": return "pending promote";

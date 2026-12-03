@@ -70,13 +70,24 @@ describe("promote pass", () => {
     expect(promoted).toEqual(["mine"]);
   });
 
-  it("a reject retires the topic quietly and leaves a reject marker, with no routing target", async () => {
-    const { den, root } = setup([20]);
+  it("a reject never retires the topic: it stays, marked rejected with the reason; the same body is not sent again, an edited body is", async () => {
+    const { den, root } = setup([1, 2, 3, 4, 5, 6, 7, 8, 9]); // quiet long enough that a create would retire it
     topic(root, "a");
-    await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...deps({ a: { kind: "reject" } }) });
-    expect(existsSync(join(root, "retired", "a.md"))).toBe(true);
+    const promoted: string[] = [];
+    const d = deps({ a: { kind: "reject", reason: "not knowledge" } }, promoted);
+    const first = await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
+    expect(first.retired).toEqual([]);
+    expect(ids(root)).toEqual(["a"]);
+    expect(readPromoteState(den).topics.a).toMatchObject({ receipt: { outcome: "reject", entryIds: [] }, rejectedReason: "not knowledge" });
+    expect(readPromoteState(den).topics.a.retiredAt).toBeUndefined();
     expect(readRoutingIndex(den).subjects.a.entryIds).toEqual([]);
     expect(readRoutingIndex(den).subjects.a.rejectedAt).toBeDefined();
+    await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
+    expect(promoted).toEqual(["a"]); // the second pass did not send it again
+    topic(root, "a", { body: "body a, edited" });
+    await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
+    expect(promoted).toEqual(["a", "a"]);
+    expect(ids(root)).toEqual(["a"]);
   });
 
   it("a parked topic stays and is marked state: parked", async () => {
@@ -84,6 +95,35 @@ describe("promote pass", () => {
     topic(root, "a");
     await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...deps({ a: { kind: "parked" } }) });
     expect(readTopics(root)[0]).toMatchObject({ id: "a", state: "parked" });
+  });
+
+  it("a parked topic is never retired while parked, and is promoted and retired normally once the receipt resolves", async () => {
+    const { den, root } = setup([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    topic(root, "a");
+    const outcomes: Record<string, TopicOutcome> = { a: { kind: "parked" } };
+    const d = deps(outcomes);
+    const parked = await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
+    expect(parked.retired).toEqual([]);
+    expect(ids(root)).toEqual(["a"]);
+    outcomes.a = { kind: "create", entryIds: ["kb-demo-a1b2c3d"] };
+    const resolved = await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
+    expect(resolved.retired).toEqual(["a"]);
+  });
+
+  it("a den-only topic parked in the promote state stays eligible: its later create receipt is read and recorded", async () => {
+    const { den, root } = setup([20]);
+    writeDenTopic(den, { id: "howler", title: "howler", summary: "s", updated: "2026-11-13 00:00", body: "body howler" });
+    updateTopicState(den, "howler", { state: "parked" });
+    const outcomes: Record<string, TopicOutcome> = { howler: { kind: "parked" } };
+    const promoted: string[] = [];
+    const d = deps(outcomes, promoted);
+    await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
+    expect(readPromoteState(den).topics.howler.receipt).toBeUndefined();
+    outcomes.howler = { kind: "create", entryIds: ["kb-demo-a1b2c3d"] };
+    await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
+    expect(readPromoteState(den).topics.howler.receipt).toEqual({ outcome: "create", entryIds: ["kb-demo-a1b2c3d"] });
+    expect(readPromoteState(den).topics.howler.state).toBeUndefined();
+    expect(promoted).toEqual([]); // never re-sent: only its receipt was read
   });
 
   it("a held topic whose forced rewrite succeeds is promoted again in the same pass, with the held reason passed to the rewrite", async () => {

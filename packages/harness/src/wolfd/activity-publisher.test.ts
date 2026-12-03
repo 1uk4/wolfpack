@@ -125,13 +125,15 @@ describe("ActivityPublisher", () => {
   });
 
   it("stop() gives the final flush 500 ms, not longer", async () => {
-    // AbortSignal.timeout runs on the real clock, so observe the budget it is given.
-    const timeout = vi.spyOn(AbortSignal, "timeout");
-    const p = make(mk() as unknown as typeof fetch);
+    const hang = vi.fn((_url: string, init: { signal: AbortSignal }) => new Promise<Response>((_res, rej) => init.signal.addEventListener("abort", () => rej(new Error("aborted")))));
+    const p = make(hang as unknown as typeof fetch);
     p.emit(draft);
-    await p.stop();
-    expect(timeout).toHaveBeenCalledWith(500);
-    timeout.mockRestore();
+    let stopped = false;
+    void p.stop().then(() => { stopped = true; });
+    await vi.advanceTimersByTimeAsync(499);
+    expect(stopped).toBe(false);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(stopped).toBe(true);
   });
 
   it("is a no-op without a hub target", async () => {

@@ -233,4 +233,19 @@ describe("ActivityTap", () => {
     tap.onToolStart("t1", "read", p("Fresh"));
     expect(emitted.map((e) => e.verb)).toEqual(["kb-read"]);
   });
+
+  it("presence lists each live thread's waiting count, step label and bound item, never content", () => {
+    const waiting: Record<string, number> = { t1: 0 };
+    const tap = new ActivityTap({ emit: () => {} }, (id) => threads[id], 30_000, (id) => waiting[id] ?? 0);
+    expect(tap.presenceThreads()).toEqual([]);
+    tap.onWolfEvent({ type: "thread-status", threadId: "t1", status: "busy" });
+    waiting.t1 = 2;
+    expect(tap.presenceThreads()).toEqual([{ id: "t1", waiting: 2, step: "running", task: "work-wolfpack-abc" }]);
+    tap.onToolStart("t1", "bash", { command: "echo secret-text" });
+    const out = tap.presenceThreads();
+    expect(out).toEqual([{ id: "t1", waiting: 2, step: "tool", task: "work-wolfpack-abc" }]);
+    expect(JSON.stringify(out)).not.toContain("secret-text");
+    tap.onWolfEvent({ type: "thread-status", threadId: "t1", status: "idle" });
+    expect(tap.presenceThreads()).toEqual([]);
+  });
 });

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
 import { pageSchema } from "./v1/pagination.js";
+import { PackGraphSchema } from "./graph.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "./kb-search.js";
 import {
   AttachmentSchema,
@@ -57,6 +58,7 @@ import {
   KbActivityResponseSchema,
 } from "./schemas.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./v1/memory.js";
+import { ActivityHistoryPageSchema } from "./activity-record.js";
 import { ActivityBatchSchema, ActivityIngestResponseSchema, ActivityStatsSchema, PresenceSnapshotSchema } from "./activity.js";
 import { KbChangesResponseSchema, KbManifestResponseSchema, KbManifestDiffRequestSchema, KbManifestDiffResponseSchema } from "./kb-sync.js";
 
@@ -698,6 +700,12 @@ export const ROUTES = {
    * token: the domains its host's wolves subscribe to). Query `domain` (one domain; 403 when the token may not read it, 404 when unknown),
    * `archivedWork` (true/false). Never writes. Same shape as a wolf's kb/graph.
    */
+  /**
+   * The pack structure snapshot (machines, wolves, workspaces, KB entries, open work; no live fields), cached 5 s on KB, work and inventory
+   * revisions. Query `workspace` narrows to one workspace. Console/browser tokens see everything; a worker token only the workspaces its host's
+   * wolves subscribe to, its own host and wolves. A workspace the token may not see is a 404, identical to one that does not exist.
+   */
+  hubGraph: { scope: "hub", method: "GET", path: "/v1/graph", response: { kind: "json", schema: PackGraphSchema }, status: [200], error: err },
   hubKbGraph: { scope: "hub", method: "GET", path: "/v1/kb/graph", response: { kind: "json", schema: KbGraphSchema }, status: [200], error: err },
   /**
    * One KB entry (body, wikilinks, backlinks; same shape as a wolf's kb/entries/:id) from the hub's read-only KB copy. Scoped like the graph:
@@ -761,6 +769,8 @@ export const ROUTES = {
   hubUsageStats: { scope: "hub", method: "GET", path: "/v1/usage/stats", response: { kind: "json", schema: UsageStatsSchema }, status: [200], error: err },
   /** Post one machine day summary; replaces that (machine, day). Owner and device tokens, or a worker token whose host id equals body.machine. Emits `usage.summary`. */
   hubUsagePost: { scope: "hub", method: "POST", path: "/v1/usage", body: UsageSummaryBodySchema, response: { kind: "json", schema: UsageSummaryAckSchema }, status: [200], error: err },
+  /** Merged Activity history (activity store, work ledger, KB ledger), newest first. Query: verb, actor, targetKind, targetId, workspace, since, until (epoch ms), limit, cursor. Owner and device tokens see every workspace; a worker token only the workspaces its host subscribes to (a foreign workspace answers like a missing one). */
+  hubActivityHistory: { scope: "hub", method: "GET", path: "/v1/activity/history", response: { kind: "json", schema: ActivityHistoryPageSchema }, status: [200], error: err },
   /** In-memory activity counters per wolf (accepted, rejected by reason, rate-limited, derived-published, queue-dropped). Owner and device tokens only (403 for a worker token). */
   hubActivityStats: { scope: "hub", method: "GET", path: "/v1/activity/stats", response: { kind: "json", schema: ActivityStatsSchema }, status: [200], error: err },
   /**

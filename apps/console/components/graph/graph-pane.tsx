@@ -44,7 +44,7 @@ import { KbMarkdown } from "@/components/kb/kb-markdown";
 import { fetchKbEntry, fetchWolves, fetchWorkRecord } from "@/components/kb/kb-client";
 import { EntryBody } from "@/components/kb/entry-reader";
 import { Field, KIND_LABEL, LinkList } from "./graph-card.tsx";
-import { redactCard } from "@/src/core";
+import { activityHrefForGraphId, redactCard } from "@/src/core";
 import { createGraduateClient, type GraduateClient } from "../kb/graduate-client";
 import { GraduateButton } from "../work/graduate-button";
 import { useGraduated } from "../kb/graduation-signal";
@@ -159,7 +159,7 @@ function usePaneWidth(): [number, (w: number, persist?: boolean) => void] {
 
 const SECTION = "mt-4 border-t pt-3";
 const HEADING = "mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground";
-const BTN = "rounded-lg border px-3 py-1 text-xs font-medium transition-colors hover:bg-accent";
+const BTN = "inline-flex items-center rounded-lg border px-3 py-1 text-xs font-medium transition-colors hover:bg-accent [@media(pointer:coarse)]:min-h-11 max-md:min-h-11";
 
 function WorkSections({ data, onSelectNode }: { data: Extract<PaneData, { kind: "work" }>; onSelectNode: (id: string) => void }) {
 	const { work } = data;
@@ -387,8 +387,13 @@ export function GraphPane({
 						))}
 				</div>
 
-				{(card.openHref || card.focusIds) && (
+				{(card.openHref || card.focusIds || activityHrefForGraphId(card.id)) && (
 					<div className="mt-3 flex flex-wrap items-center gap-2">
+						{!privateView && activityHrefForGraphId(card.id) && (
+							<Link href={activityHrefForGraphId(card.id)!} className={BTN} data-testid="pane-history">
+								History
+							</Link>
+						)}
 						{card.openHref && (
 							<Link href={card.openHref} className={BTN} data-testid="pane-open" onClick={(e) => {
 								const v = viewFromHref(card.openHref!);

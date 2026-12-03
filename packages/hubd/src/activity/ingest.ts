@@ -2,11 +2,12 @@
  * POST /v1/activity core: per-token rate limit, actor ownership checks, pack stamping, then publish on the bus.
  * Never throws for bad input (it counts a drop) and never lets a bus/presence failure escape.
  */
-import { parseActivityBatch, parseActivityEvent, type ActivityEvent, type ActivityIngestResponse } from "@wolfpack/protocol";
+import { isPersistedActivityVerb, parseActivityBatch, parseActivityEvent, type ActivityEvent, type ActivityIngestResponse, type ActivityRecord } from "@wolfpack/protocol";
 import { HubError } from "../errors.js";
 import type { ActivityBus } from "./bus.js";
 import type { PresenceStore } from "./presence.js";
 import type { ActivityStatsStore } from "./stats.js";
+import { eventToRecord, type ActivityStore } from "./store.js";
 
 export const ACTIVITY_BODY_LIMIT = 64 * 1024;
 export const DEFAULT_RATE_PER_SEC = 20;
@@ -26,10 +27,16 @@ export interface IngestOptions {
   presence: PresenceStore;
   /** Optional per-wolf counters. */
   stats?: ActivityStatsStore;
+  /** Where persisted verbs are appended BEFORE they are published (write, then fan out). Unset: nothing is persisted. */
+  store?: ActivityStore;
   /** The hub's pack id: every accepted event is stamped with it, whatever the client sent. */
   pack: string;
   /** Is `wolf` an active wolf registered on `hostId`? */
   wolfOnHost: (wolf: string, hostId: string) => boolean;
+  /** May a worker on `hostId` name `domain` (do its active wolves subscribe to it)? A worker event's `domain` / `target.domain` it may not name is cleared. Unset: no check. */
+  domainReadable?: (domain: string, hostId: string) => boolean;
+  /** Called once per newly stored record, after the append (not for a replayed id or a failed write). Must not throw. */
+  onRecorded?: (record: ActivityRecord) => void;
   now?: () => number;
   ratePerSec?: number;
   burst?: number;
@@ -41,6 +48,23 @@ export function createActivityIngest(o: IngestOptions) {
   const burst = o.burst ?? DEFAULT_BURST;
   const bus = o.bus; // the hub passes a guardBus-wrapped bus: publish never throws
   const buckets = new Map<string, { tokens: number; at: number }>();
+  /** Ids already shown live whose append failed: a retry persists the row but is not shown a second time. Bounded; oldest forgotten first. */
+  const shownUnstored = new Set<string>();
+
+  /** A worker may only name domains its host subscribes to: clear any other (the event itself is kept). */
+  const scrub = (ev: ActivityEvent, who: Publisher): ActivityEvent => {
+    if (!who.worker || !o.domainReadable) return ev;
+    const ok = (d: string | undefined): boolean => d === undefined || (who.hostId !== undefined && o.domainReadable!(d, who.hostId));
+    if (ok(ev.domain) && ok(ev.target?.domain) && !(ev.target?.kind === "domain" && !ok(ev.target.id))) return ev;
+    const { domain, target, ...rest } = ev;
+    const out: ActivityEvent = { ...rest };
+    if (ok(domain) && domain) out.domain = domain;
+    if (target && !(target.kind === "domain" && !ok(target.id))) {
+      const { domain: td, ...t } = target;
+      out.target = ok(td) && td ? { ...t, domain: td } : t;
+    }
+    return out;
+  };
 
   /** Token bucket: how many of `want` events may pass now. */
   const take = (id: string, want: number): number => {
@@ -85,7 +109,8 @@ export function createActivityIngest(o: IngestOptions) {
       }
       const room = take(who.tokenId, parsed.events.length);
       let accepted = 0;
-      for (const [i, ev] of parsed.events.entries()) {
+      for (const [i, raw0] of parsed.events.entries()) {
+        const ev = scrub(raw0, who);
         const name = ev.actor.wolf ?? (who.worker ? `host:${who.hostId ?? "?"}` : "owner");
         if (i >= room) { stats?.add(name, "rateLimited"); continue; }
         if (!allowed(ev, who)) { stats?.reject(name, "spoofed"); continue; }
@@ -95,8 +120,31 @@ export function createActivityIngest(o: IngestOptions) {
         } catch {
           /* presence is best effort */
         }
-        bus.publish(ev);
         accepted++;
+        if (o.store && isPersistedActivityVerb(ev.verb)) {
+          // Write, then fan out: a crash between the two leaves the row on disk. A replayed id (outbox retry, hub restart) is stored once
+          // and is not shown live a second time. A failing disk write is logged and the event is still shown live (best effort); its id is
+          // remembered as shown, so the outbox retry persists the row (the store never saw the id) without showing it again.
+          let skipLive = false;
+          try {
+            const rec = eventToRecord(ev);
+            const r = o.store.append(rec);
+            if (r === "duplicate") continue;
+            if (r === "stored") {
+              o.onRecorded?.(rec);
+              skipLive = shownUnstored.delete(ev.id);
+            }
+          } catch (e) {
+            console.error("hubd: activity store append failed:", (e as Error)?.message);
+            if (shownUnstored.has(ev.id)) skipLive = true;
+            else {
+              shownUnstored.add(ev.id);
+              if (shownUnstored.size > 1000) shownUnstored.delete(shownUnstored.values().next().value as string);
+            }
+          }
+          if (skipLive) continue;
+        }
+        bus.publish(ev);
       }
       return { accepted, dropped: total - accepted };
     },

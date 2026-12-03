@@ -7,13 +7,17 @@
  */
 import { randomBytes } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import { EVENT_SCOPE_ALLOW, PACK_ACTIVITY_EVENT_TYPE, V1_EVENT_SCHEMAS, matchesEventFilter, type ActivityEvent, type EventActor, type EventScope, type EventsQuery, type HubEvent, type V1EventType } from "@wolfpack/protocol";
+import { EVENT_SCOPE_ALLOW, PACK_ACTIVITY_EVENT_TYPE, V1_EVENT_SCHEMAS, matchesEventFilter, type ActivityEvent, type EventActor, type EventScope, type EventsQuery, type HubEvent as WireHubEvent, type PackGraphNodeKind, type V1EventType } from "@wolfpack/protocol";
 import type { ActivityBus } from "./activity/bus.js";
 import { HubError } from "./errors.js";
 import type { LedgerEvent } from "./work-writes.js";
 
 export const DEFAULT_EVENT_BUFFER = 1000;
 export const DEFAULT_MAX_EVENT_STREAMS = 128;
+/** The sequenced legacy events (`emit`, plus `resync`): the wire union minus the typed v1 envelopes, which the bus mints through `emitV1`. */
+type HubEvent = Exclude<WireHubEvent, { type: "graph.changed" | "activity.recorded" }>;
+/** At most one `graph.changed` per node kind per this many ms (default 1000); changes inside the window merge into one trailing event. */
+export const DEFAULT_GRAPH_COALESCE_MS = 1000;
 const KEEPALIVE_MS = 20_000;
 const MAX_WRITABLE = 1_000_000;
 /** An activity subscriber with more than this many bytes queued is too slow: it gets `resync` and is closed (about 500 frames). */
@@ -131,6 +135,8 @@ export interface EventBusOptions {
   maxStreams?: number;
   /** Resolves a work item id to its domain for `work.changed` (undefined when unknown, e.g. deleted). Called once per batch. */
   domainOf?: (ids: string[]) => Map<string, string>;
+  /** Window for `graph.changed` coalescing, per kind (default 1000 ms). */
+  graphCoalesceMs?: number;
 }
 
 export function createEventBus(opts: EventBusOptions = {}) {
@@ -186,6 +192,35 @@ export function createEventBus(opts: EventBusOptions = {}) {
       return undefined;
     }
   };
+  // graph.changed: leading edge per kind, then one merged trailing event for kinds that changed again inside the window.
+  const coalesceMs = Math.max(0, opts.graphCoalesceMs ?? DEFAULT_GRAPH_COALESCE_MS);
+  const lastGraph = new Map<string, number>();
+  const pendingGraph = new Set<PackGraphNodeKind>();
+  let graphTimer: NodeJS.Timeout | undefined;
+  let graphRevision = 0;
+  const sendGraph = (kinds: PackGraphNodeKind[]): void => {
+    const t = Date.now();
+    for (const k of kinds) lastGraph.set(k, t);
+    emitV1("graph.changed", { kinds, revision: ++graphRevision }, { kind: "system", id: "hub" });
+  };
+  /** Milliseconds until the first pending kind's window ends (>0), or undefined when nothing is pending. */
+  const armGraphTimer = (): void => {
+    if (closed || graphTimer || pendingGraph.size === 0) return;
+    const t = Date.now();
+    const wait = Math.min(...[...pendingGraph].map((k) => (lastGraph.get(k) ?? -Infinity) + coalesceMs - t));
+    graphTimer = setTimeout(flushGraph, Math.max(1, wait));
+    graphTimer.unref();
+  };
+  /** Send the pending kinds whose own window has ended; the rest wait for their own turn. */
+  const flushGraph = (): void => {
+    graphTimer = undefined;
+    if (closed || pendingGraph.size === 0) return;
+    const t = Date.now();
+    const due = [...pendingGraph].filter((k) => (lastGraph.get(k) ?? -Infinity) + coalesceMs - t <= 0);
+    for (const k of due) pendingGraph.delete(k);
+    if (due.length) sendGraph(due);
+    armGraphTimer();
+  };
   const resyncEvent = (): HubEvent => ({ type: "resync", id: seq, at: new Date().toISOString() });
 
   return {
@@ -208,6 +243,18 @@ export function createEventBus(opts: EventBusOptions = {}) {
       // is past the loss (cursor > gapSeq) and does not get resynced again on its next reconnect.
       gapSeq = seq++;
       fanOut(resyncEvent());
+    },
+    /** Graph structure changed for these node kinds (never presence/liveness). Coalesced per kind; never throws. */
+    graphChanged(kinds: PackGraphNodeKind[]): void {
+      if (closed) return;
+      const t = Date.now();
+      const now: PackGraphNodeKind[] = [];
+      for (const k of kinds) {
+        if ((lastGraph.get(k) ?? -Infinity) + coalesceMs - t <= 0) now.push(k);
+        else pendingGraph.add(k);
+      }
+      if (now.length) sendGraph(now);
+      armGraphTimer();
     },
     /** Called by the KB commit path (later ticket). */
     emitKbChanged(entryIds: string[], domain?: string): void {
@@ -300,6 +347,9 @@ export function createEventBus(opts: EventBusOptions = {}) {
     /** End every open stream (shutdown). */
     closeAll(): void {
       closed = true;
+      if (graphTimer) clearTimeout(graphTimer);
+      graphTimer = undefined;
+      pendingGraph.clear();
       for (const s of [...subs]) s.res.end();
       subs.clear();
     },

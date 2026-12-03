@@ -194,6 +194,27 @@ describe("workerd presence wolves[]", () => {
     ]);
   });
 
+  it("carries a wolfd's healthz threads into its report with only the allowed keys, and drops an invalid entry", async () => {
+    const threads = [
+      { id: "t1", waiting: 2, step: "tool", task: "work-demo-abc", focus: { workspace: "acme", itemId: null, since: 5 }, text: "secret-text" },
+      { id: "", waiting: 1 },
+      { id: "t2", waiting: -3 },
+      { id: "t3", waiting: 0, step: "running" },
+    ];
+    const s = createServer((_req, res) => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, service: "wolfd", version: "0.1.15", threads })));
+    cleanup.push(() => (s.closeAllConnections(), s.close()));
+    await new Promise<void>((r) => s.listen(0, () => r()));
+    const url = `http://127.0.0.1:${(s.address() as { port: number }).port}`;
+    const { r, sent } = presenceReporter([child("alpha", url)]);
+    await r.report();
+    expect(sent.at(-1)).toEqual([
+      { name: "alpha", state: "online", threads: [
+        { id: "t1", waiting: 2, step: "tool", task: "work-demo-abc", focus: { workspace: "acme", itemId: null, since: 5 } },
+        { id: "t3", waiting: 0, step: "running" },
+      ] },
+    ]);
+  });
+
   it("sends one report frame that validates against the link schema, with a hung wolfd offline and no threads", async () => {
     const up = await toggled();
     const hung = await toggled();

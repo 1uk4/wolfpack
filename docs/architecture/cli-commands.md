@@ -86,6 +86,29 @@ Model calls, tokens and cost; `usage context` (session context sizes, not ledger
 - `--since <value>`: 7d | 30d | 24h | YYYY-MM-DD | all
 - `--by <value>`: wolf | model | billing | source | use | day
 
+## graph
+
+### `graph`
+
+The pack graph: nodes by kind with counts, and edges (GET /v1/graph). --workspace narrows it (--scope is an alias); --watch reprints on graph.changed
+
+- `--scope <value>`: Alias of --workspace
+- `--watch`: Keep running; refetch on graph.changed and resync (Ctrl-C stops)
+
+## activity
+
+### `activity`
+
+Activity history, newest first (GET /v1/activity/history); --follow prints new rows as they are recorded
+
+- `--verb <value>`: Only this verb (bound, shipped, ...)
+- `--actor <value>`: Only this actor (a wolf name)
+- `--target <value>`: A graph id (ent:x, work:x, mach:x) or kind:id
+- `--since <value>`: ISO time or age: 1h, 2d
+- `--until <value>`: ISO time or age: 1h, 2d
+- `--limit <n>`: Rows to print, paged by cursor (default 50)
+- `-f, --follow`: Keep running; print rows on activity.recorded (Ctrl-C stops)
+
 ## machine
 
 ### `machine add <name>`
@@ -185,6 +208,16 @@ Remove a profile and its stored token
 
 List workspaces (workspaces.list)
 
+### `workspace add <name>`
+
+Create a workspace (workspaces.create)
+
+- `--label <value>`: display label
+
+### `workspace rm <name>`
+
+Delete a workspace; its KB folder stays (workspaces.delete)
+
 ### `workspace show <name>`
 
 Workspace metadata (workspaces.get)
@@ -195,9 +228,17 @@ Change workspace settings (workspaces.update)
 
 - `--set <k=v>...`: key=value, repeatable
 
+### `workspace push [name]`
+
+Push workspace.yaml to the hub; a stale base is refused (workspaces.putShape)
+
+- `--file <value>`: path to workspace.yaml (default: the one at or above the current directory)
+
 ### `workspace doctor <name>`
 
-Check workspace.yaml against the hub: invalid, stale or differing (decision 0029)
+Check workspace.yaml against the hub: invalid, stale or differing (workspaces.get)
+
+- `--file <value>`: path to workspace.yaml (default: the one at or above the current directory)
 
 ## hub
 

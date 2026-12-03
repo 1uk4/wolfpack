@@ -82,6 +82,8 @@ import { createUsageStore } from "./usage.js";
 import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
 import { createActivityStats } from "./activity/stats.js";
+import { createActivityStore } from "./activity/store.js";
+import { createActivityHistory } from "./activity/history.js";
 import { createActivityDeriver } from "./activity/derive.js";
 import { ACTIVITY_BODY_LIMIT, createActivityIngest } from "./activity/ingest.js";
 import { listKbCommits } from "./kb-commit-list.js";
@@ -90,6 +92,8 @@ import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import { searchKb } from "./kb-search.js";
 import { createKbRevisions, type KbRetention } from "./kb-revisions.js";
 import { loadWorkState } from "@wolfpack/kb/client";
+import { buildGraph } from "@wolfpack/graph";
+import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES, type GraphRouteSettings } from "./graph-snapshot.js";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
 import { createRegistry, handOffWolfWork, type Collection, type RegistrySeed } from "./registry.js";
 import { createPackRoutes, type PackReply } from "./pack-routes.js";
@@ -99,7 +103,7 @@ import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type WorkspacePermission } from "@wolfpack/protocol";
 import { readWorkspaceShape } from "./workspace-shapes.js";
-import { CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
+import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
 import { createCommandHub, type CommandHub } from "./commands.js";
@@ -162,6 +166,8 @@ export interface HubOptions {
   writeGate?: () => Promise<void> | void;
   /** Replay buffer size of GET /v1/events (events kept for Last-Event-ID resume). Default 1000. */
   eventBufferSize?: number;
+  /** `graph.changed` coalescing window per node kind on /v1/events, ms. Default 1000. */
+  graphEventCoalesceMs?: number;
   /** Max concurrent GET /v1/events streams; beyond it a new one is refused with 409 `busy` (retryable). Default 128. */
   maxEventStreams?: number;
   /** The pack this hub serves. Activity events are stamped with it and only streams of this pack receive them. Default "default" (one pack per hub today). */
@@ -171,6 +177,12 @@ export interface HubOptions {
   /** Per-token activity ingest rate limit: sustained events/s (default 20) and burst (default 100). */
   activityRatePerSec?: number;
   activityBurst?: number;
+  /** Activity store limits (settings): ids kept for dedupe (default 20000), and trailing rows of the two newest monthly files that seed that set on start (default 5000). */
+  activityRecentIds?: number;
+  activityTailRows?: number;
+  /** Activity history page size when a request gives no limit (default 50) and its maximum (default 200). */
+  activityHistoryLimit?: number;
+  activityHistoryMaxLimit?: number;
   /** Where daily usage summaries live (one file per UTC day). Default <dataDir>/usage. */
   usageDir?: string;
   /** All-local hub: also read this machine ledger (e.g. ~/.wolfpack/usage) for GET /v1/usage. Unset = stored summaries only. */
@@ -181,6 +193,8 @@ export interface HubOptions {
   kbFaults?: KbCommitFaults;
   /** How often hubd scans the KB domain folders for direct writes (The librarian's), ms. Default 3000; 0 disables the timer (tests call scanKb). */
   kbPollMs?: number;
+  /** GET /v1/graph: snapshot cache ms (cacheMs, default 5000), cached snapshots kept (cacheEntries, 16) and KB entries drawn (maxEntries, 200). */
+  graph?: GraphRouteSettings;
   /** A file modified more recently than this is left for the next scan, ms. Default 1500. */
   kbSettleMs?: number;
   /** @internal TEST-ONLY: KB change log retention (default 30 days or 10,000 changes, whichever keeps more). */
@@ -449,9 +463,23 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const activityBus = guardBus(opts.activityBus ?? createMemoryBus()); // every user of the bus (ingest, SSE attach) goes through the guard
   const presence = createPresenceStore({ now: opts.now });
   const activityStats = createActivityStats();
-  const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats });
+  const activityStore = createActivityStore({ dataDir: opts.dataDir, now: opts.now, recentMax: opts.activityRecentIds, tailRows: opts.activityTailRows });
+  // A KB domain IS its workspace (pack.yaml `workspaces` keys generate domains.yaml, so domain id == workspace id): the workspace of a domain is itself when the pack still lists it.
+  const activityHistory = createActivityHistory({
+    roots,
+    store: activityStore,
+    workspaceOf: (domain) => ((registry.list("domains") as { name?: string }[]).some((d) => d.name === domain) ? domain : undefined),
+    defaultLimit: opts.activityHistoryLimit,
+    maxLimit: opts.activityHistoryMaxLimit,
+  });
+  /** A persisted activity record was newly appended: announce it (content-light) on /v1/events. */
+  const recorded = (r: { id: string; verb: string; domain?: string }): void => {
+    bus.emitV1("activity.recorded", { recordId: r.id, verb: r.verb, ...(r.domain ? { workspace: r.domain } : {}) }, { kind: "system", id: "hub" }, r.domain);
+  };
+  const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore, onRecorded: recorded });
   const bus = createEventBus({
     bufferSize: opts.eventBufferSize,
+    graphCoalesceMs: opts.graphEventCoalesceMs,
     maxStreams: opts.maxEventStreams,
     domainOf: (ids) => {
       const out = new Map<string, string>();
@@ -494,7 +522,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       dataDir: opts.dataDir,
       seed: opts.registrySeed,
       pack: { id: packId, name: packId, owner: OWNER },
-      onWrite: (e) => bus.emitV1("pack.revision", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }),
+      onWrite: (e) => {
+        bus.emitV1("pack.revision", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" });
+        bus.graphChanged(["machine", "wolf", "workspace"]); // inventory changed: new or retired wolf or host, workspace shape
+      },
       signing: () => {
         const k = loadOrCreateSigningKey(opts.dataDir);
         return { alg: "ed25519" as const, publicKey: k.publicKeyPem, kid: k.kid };
@@ -542,7 +573,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   try {
     let packSummary: PackSummary | undefined; // built once the link exists (below)
     health = createHubHealth(() => packSummary?.hosts() ?? []);
-    kbWriter = createKbWriter({ dataDir: opts.dataDir, roots, onChanged: (ids, domain) => { bus.emitKbChanged(ids, domain); derive.onKb(ids, domain); }, faults: opts.kbFaults, onCommitted: (out) => revisions.record(out) });
+    kbWriter = createKbWriter({ dataDir: opts.dataDir, roots, onChanged: (ids, domain) => { bus.emitKbChanged(ids, domain); bus.graphChanged(["kb-domain", "kb-entry"]); derive.onKb(ids, domain); }, faults: opts.kbFaults, onCommitted: (out) => revisions.record(out) });
     kbManage = createKbManage({ roots, commit: (a, r) => kbWriter!.commit(a, r) });
     // Startup scan after KB recovery, before listening: records edits made while the hub was down (and the first-ever baseline).
     await kbWriter.exclusive(() => revisions.init());
@@ -647,8 +678,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       bus: activityBus,
       presence,
       stats: activityStats,
+      store: activityStore,
+      onRecorded: recorded,
       pack: packId,
       wolfOnHost: (wolf, hostId) => hostOf(wolf) === hostId,
+      domainReadable: (domain, hostId) => (registry.list("wolves") as { host?: string; domains?: string[]; status?: string }[]).some((w) => w.host === hostId && w.status !== "retired" && (w.domains ?? []).includes(domain)),
       now: opts.now,
       ratePerSec: opts.activityRatePerSec,
       burst: opts.activityBurst,
@@ -839,6 +873,46 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (kbGraphCache.size >= 16) kbGraphCache.delete(kbGraphCache.keys().next().value as string);
       kbGraphCache.set(key, { at: now, body });
       return body;
+    }
+
+    const graphCache = createGraphCache(opts.graph ?? {}, () => (opts.now ?? Date.now)());
+    /**
+     * The pack structure snapshot for GET /v1/graph. `workspace` narrows to one workspace; a worker token sees only the workspaces its host's
+     * wolves subscribe to, the wolves on its own host, and that host. A workspace the caller may not see answers exactly like one that does not exist.
+     */
+    async function graphBody(id: AuthIdentity | undefined, workspace: string | undefined): Promise<string> {
+      const pack = await registry.readPack();
+      const worker = id?.kind === "worker";
+      let visible = worker ? readableKbDomains(id) : [...new Set<string>([...listDomainDirs(roots.kbBase), ...Object.keys(pack?.workspaces ?? {})])].sort();
+      if (workspace !== undefined) {
+        if (!visible.includes(workspace)) throw new HubError("not_found", "workspace not found");
+        visible = [workspace];
+      }
+      const rev = visible.map((d) => { try { const h = revisions.head(d); return `${d}:${h.epoch}:${h.revision}`; } catch { return d; } }).join(",");
+      const key = JSON.stringify([worker ? ["worker", id?.hostId ?? null] : "all", visible, rev, workRevision, pack?.revision ?? null]);
+      return graphCache.get(key, () => {
+        const shown = new Set(visible);
+        const wolves = (registry.list("wolves") as { name: string; host?: string; domains?: string[]; status?: string }[])
+          .filter((w) => w.status !== "retired" && w.host !== undefined && (!worker || w.host === id?.hostId) && (workspace === undefined || (w.domains ?? []).includes(workspace)));
+        const machineIds = new Set(wolves.map((w) => w.host as string));
+        if (!worker && workspace === undefined) {
+          for (const h of registry.list("hosts") as { name: string }[]) machineIds.add(h.name);
+          for (const m of Object.keys(pack?.machines ?? {})) machineIds.add(m);
+        }
+        if (worker && id?.hostId !== undefined) machineIds.add(id.hostId);
+        const kb = visible.length === 0 ? undefined : buildKbGraph(roots, { onlyDomains: visible });
+        const entries = (kb?.nodes ?? []).filter((n) => n.kind === "entry" && n.domain !== undefined).map((n) => ({ id: n.id.slice(4), domain: n.domain as string, title: n.label, ...(n.updated ? { updated: n.updated } : {}) }));
+        return JSON.stringify(buildGraph({
+          pack: pack?.pack.id ?? "pack",
+          at: (opts.now ?? Date.now)(),
+          machines: [...machineIds].sort().map((m) => ({ id: m })),
+          workspaces: [...shown].sort().map((w) => ({ id: w, ...(pack?.workspaces?.[w]?.label ? { label: pack.workspaces[w]!.label } : {}) })),
+          wolves: wolves.map((w) => ({ name: w.name, machine: w.host as string, workspaces: (w.domains ?? []).filter((d) => shown.has(d)) })),
+          threads: [], // the hub keeps no thread inventory; thread nodes arrive from the client's live layer
+          kbEntries: graphKbEntries(entries, opts.graph?.maxEntries ?? DEFAULT_GRAPH_MAX_ENTRIES),
+          workItems: loadGraphWorkItems(visible),
+        }));
+      });
     }
 
     /** Device management is an ALLOWLIST: console and browser tokens only (a worker token, or any future kind, gets 403). Returns the verified identity. */
@@ -1281,7 +1355,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubPresence": {
           // Scope is checked once in dispatch (scope-policy ROUTE_SCOPES): presence is pack-wide for every paired scope.
-          return send(res, 200, presenceStore.snapshot(health!.self()));
+          const snap = presenceStore.snapshot(health!.self());
+          // A worker token may not learn which work item a thread is bound to unless the item's workspace is one its host subscribes to (the id names its domain).
+          const readable = identity ? readableDomains(identity) : undefined;
+          if (!readable) return send(res, 200, snap);
+          const visible = (task: string): boolean => [...readable].some((d) => task.startsWith(`work-${d}-`));
+          return send(res, 200, { ...snap, wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })) });
         }
         case "hubGetPref": {
           const who = deviceCaller(identity);
@@ -1336,6 +1415,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             curator: { enabled: true, pollMs: DEFAULT_CURATOR_POLL_MS, ...opts.curator },
             ollama: opts.ollama ?? ollamaFromEnv(),
           }));
+        }
+        case "hubGraph": {
+          const body = await graphBody(identity, url.searchParams.get("workspace") ?? undefined);
+          res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+          return void res.end(body);
         }
         case "hubKbGraph": {
           const q = url.searchParams;
@@ -1449,9 +1533,25 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           bus.emit({ type: "usage.summary", day: body.day, machine: body.machine, rows: ack.rows });
           return send(res, 200, ack);
         }
+        case "hubActivityHistory": {
+          // Owner and device tokens see everything; a worker token only the workspaces (= KB domains) its host subscribes to. A workspace it cannot read answers like a missing one.
+          const q = parseBody(ActivityHistoryQuerySchema, Object.fromEntries(url.searchParams));
+          const readable = identity?.kind === "worker" ? new Set(readableKbDomains(identity)) : undefined;
+          const workspaces = q.workspace === undefined ? readable : new Set(!readable || readable.has(q.workspace) ? [q.workspace] : []);
+          return send(res, 200, activityHistory.read({
+            ...(workspaces ? { workspaces } : {}),
+            ...(q.verb ? { verb: q.verb } : {}),
+            ...(q.actor ? { actor: q.actor } : {}),
+            ...(q.targetId ? { target: { id: q.targetId, ...(q.targetKind ? { kind: q.targetKind } : {}) } } : {}),
+            ...(q.since !== undefined ? { since: q.since } : {}),
+            ...(q.until !== undefined ? { until: q.until } : {}),
+            ...(q.limit !== undefined ? { limit: q.limit } : {}),
+            ...(q.cursor ? { cursor: q.cursor } : {}),
+          }));
+        }
         case "hubActivityStats": {
           deviceCaller(identity); // device or owner tokens only (403 for a worker token)
-          return send(res, 200, activityStats.snapshot(packOf(identity!), (opts.now ?? Date.now)()));
+          return send(res, 200, { ...activityStats.snapshot(packOf(identity!), (opts.now ?? Date.now)()), ledgerBytes: activityStore.sizeBytes() });
         }
         case "hubActivityPresence": {
           deviceCaller(identity); // device or owner tokens only (403 for a worker token)

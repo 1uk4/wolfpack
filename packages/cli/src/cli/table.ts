@@ -143,6 +143,33 @@ export const COMMANDS: Command[] = [
       await (await import("../commands/usage.js")).usageCmd(args[0], { since: s(flags.since), by: s(flags.by), json: b(flags.json) });
     },
   },
+  {
+    group: "graph", summary: "The pack graph: nodes by kind with counts, and edges (GET /v1/graph). --workspace narrows it (--scope is an alias); --watch reprints on graph.changed",
+    args: [], flags: [{ name: "scope", type: "string", summary: "Alias of --workspace" }, { name: "watch", type: "boolean", summary: "Keep running; refetch on graph.changed and resync (Ctrl-C stops)" }],
+    run: async ({ ctx, flags }) => {
+      const g = await import("../commands/graph-activity.js"); const ac = new AbortController();
+      process.once("SIGINT", () => ac.abort());
+      await g.graphCmd(await g.realGraphActivityDeps(ctx), { workspace: ctx.workspace ?? s(flags.scope), json: ctx.json || b(flags.json), watch: b(flags.watch), signal: ac.signal });
+    },
+  },
+  {
+    group: "activity", summary: "Activity history, newest first (GET /v1/activity/history); --follow prints new rows as they are recorded",
+    args: [],
+    flags: [
+      { name: "verb", type: "string", summary: "Only this verb (bound, shipped, ...)" },
+      { name: "actor", type: "string", summary: "Only this actor (a wolf name)" },
+      { name: "target", type: "string", summary: "A graph id (ent:x, work:x, mach:x) or kind:id" },
+      { name: "since", type: "string", summary: "ISO time or age: 1h, 2d" },
+      { name: "until", type: "string", summary: "ISO time or age: 1h, 2d" },
+      { name: "limit", type: "number", summary: "Rows to print, paged by cursor (default 50)" },
+      { name: "follow", type: "boolean", short: "f", summary: "Keep running; print rows on activity.recorded (Ctrl-C stops)" },
+    ],
+    run: async ({ ctx, flags }) => {
+      const g = await import("../commands/graph-activity.js"); const ac = new AbortController();
+      process.once("SIGINT", () => ac.abort());
+      await g.activityCmd(await g.realGraphActivityDeps(ctx), { verb: s(flags.verb), actor: s(flags.actor), target: s(flags.target), workspace: ctx.workspace, since: s(flags.since), until: s(flags.until), limit: n(flags.limit), json: ctx.json || b(flags.json), follow: b(flags.follow), signal: ac.signal });
+    },
+  },
   { group: "machine", verb: "add", summary: "Add a machine to the pack and print the one-line install with a machine:<name> pairing code (pack.patch with If-Match, identity.mintPairingCode; the hub serves GET /v1/install)", args: [{ name: "name", required: true }], flags: [{ name: "roles", type: "string", summary: "Comma list (default worker)" }, { name: "channel", type: "string", summary: "stable (default) or main" }, { name: "hub-url", type: "string", summary: "https (or private-network http) hub URL the new machine uses; required when this CLI's hub is loopback or a socket (default WOLFPACK_PUBLIC_HUB_URL, else this CLI's hub)" }], run: async ({ ctx, flags, args }) => { const g = await mu(); await g.machineAdd(await realDeps(ctx), io(ctx, flags), args[0]!, { roles: csv(flags.roles), channel: s(flags.channel), hubUrl: s(flags["hub-url"]) }); } },
   { group: "machine", verb: "ls", summary: "List machines (machines.list)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.machineLs(g.deps(ctx), io(ctx, flags)); } },
   { group: "presence", summary: "Who is up: machines (link, last seen), wolves (state, focus) and consoles (presence.get)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.presenceShow(g.deps(ctx), io(ctx, flags)); } },

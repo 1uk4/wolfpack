@@ -1,6 +1,6 @@
 import { request, type ClientRequest, type RequestOptions } from "node:http";
 import { performance } from "node:perf_hooks";
-import { WORKERD_REPORT_EVERY_MS, type InventoryEntry, type PresenceWolfReport } from "@wolfpack/protocol";
+import { WORKERD_REPORT_EVERY_MS, PresenceThreadSchema, type InventoryEntry, type PresenceThread, type PresenceWolfReport } from "@wolfpack/protocol";
 import type { ChildStatus } from "./supervisor.js";
 import { socketOf } from "./socket.js";
 
@@ -8,6 +8,8 @@ const MAX_BODY_BYTES = 64 * 1024;
 
 /** The fields of a wolfd /healthz body the report entries use. */
 interface Probed {
+  /** Valid thread presence the wolfd listed (F11): only id, focus, waiting, step, task survive; never part of the inventory entry. */
+  threads?: PresenceThread[];
   version?: string;
   uptimeS?: number;
   lagMs?: number;
@@ -55,6 +57,7 @@ function probeWolfd(url: string, timeoutMs: number): Promise<Probed | undefined>
             ...(typeof b.version === "string" && b.version ? { version: b.version.slice(0, 64) } : {}),
             ...(typeof b.uptimeS === "number" && b.uptimeS >= 0 ? { uptimeS: Math.round(b.uptimeS) } : {}),
             ...(typeof b.lag?.p99Ms === "number" && b.lag.p99Ms >= 0 ? { lagMs: Math.round(b.lag.p99Ms) } : {}),
+            threads: threadsOf((b as { threads?: unknown }).threads),
           });
         } catch {
           finish(undefined);
@@ -66,6 +69,23 @@ function probeWolfd(url: string, timeoutMs: number): Promise<Probed | undefined>
     req.on("error", () => finish(undefined));
     req.end();
   });
+}
+
+/** The thread rows of a /healthz body: each parsed on its own, unknown keys stripped, invalid ones dropped; anything else is []. */
+function threadsOf(raw: unknown): PresenceThread[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PresenceThread[] = [];
+  for (const t of raw) {
+    const r = PresenceThreadSchema.strip().safeParse(t);
+    if (r.success) out.push(r.data);
+  }
+  return out;
+}
+
+function entryFields(p: Probed | undefined): Omit<Probed, "threads"> | undefined {
+  if (!p) return undefined;
+  const { threads: _t, ...rest } = p;
+  return rest;
 }
 
 function hostPort(url: string): { hostname: string; port: number } {
@@ -148,12 +168,12 @@ export function createPresenceReporter(o: PresenceReporterOptions): PresenceRepo
     ]);
     const entries: InventoryEntry[] = [
       { ...base, kind: "workerd", id: o.hostId, ...(o.version ? { version: o.version } : {}), uptimeS: Math.round(process.uptime()), ...(o.keys ? { keys: o.keys() } : {}), ...(updateState ? { updateState } : {}) },
-      ...kids.map((c, i): InventoryEntry => ({ ...base, kind: "wolfd", id: c.name, parent: o.hostId, ...probed[i], ...(busy[i] ? { busy: true } : {}), ...(o.transport ? { transport: o.transport(c.name) } : {}) })),
+      ...kids.map((c, i): InventoryEntry => ({ ...base, kind: "wolfd", id: c.name, parent: o.hostId, ...entryFields(probed[i]), ...(busy[i] ? { busy: true } : {}), ...(o.transport ? { transport: o.transport(c.name) } : {}) })),
     ];
     if (con) entries.push(con);
     // Presence: a wolfd that answered its probe is online; one with a url that did not (hung, crashed) is offline. Without a url the
-    // supervisor's word stands. Offline wolves carry no threads. Thread focus is F13's; until then threads stay empty.
-    const wolves = kids.map((c, i): PresenceWolfReport => ({ name: c.name, state: wolfOnline(c, probed[i]) ? "online" : "offline", threads: [] }));
+    // supervisor's word stands. Offline wolves carry no threads. Threads come from the wolfd healthz body (F11).
+    const wolves = kids.map((c, i): PresenceWolfReport => ({ name: c.name, state: wolfOnline(c, probed[i]) ? "online" : "offline", threads: wolfOnline(c, probed[i]) ? (probed[i]?.threads ?? []) : [] }));
     last = new Map(wolves.map((w) => [w.name, w.state]));
     sentSinceEnabled = true;
     o.send(entries.slice(0, 128), wolves);

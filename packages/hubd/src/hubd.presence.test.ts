@@ -108,6 +108,15 @@ describe("hubd presence", () => {
     expect((await get("/v1/machines/acme")).machine.link).toBe("online");
   });
 
+  it("a worker token sees a thread's step but not the bound work item of a workspace its host does not subscribe to", async () => {
+    const w = await worker("acme", "acme");
+    w.report([workerdEntry], [wolfEntry("online", [{ id: "t1", step: "running", task: "work-secret-Abc1234" }])]);
+    await until(async () => (await presence()).wolves.some((x) => x.name === "alpha"), "wolf listed");
+    expect((await presence()).wolves[0].threads).toEqual([{ id: "t1", step: "running", task: "work-secret-Abc1234" }]); // the owner sees it
+    const seen = await presence(bearer(mintWorkerToken(dir, "acme")));
+    expect(seen.wolves[0].threads).toEqual([{ id: "t1", step: "running" }]);
+  });
+
   it("closing the link takes the machine and its wolves offline at once, and keeps the last focus", async () => {
     const w = await worker("acme", "acme");
     w.report([workerdEntry], [wolfEntry("online", [{ id: "t1", focus: { workspace: "demo", itemId: "w1", since: 5 } }])]);

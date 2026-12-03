@@ -60,4 +60,7 @@ export const ledgerFile = (r: KbRoots) =>
   join(r.denLocal, "ledger", "events.jsonl");
 export const workLedgerFile = (r: KbRoots) =>
   join(r.denLocal, "ledger", "work-events.jsonl");
+/** F11 Activity history: append-only monthly files `ledger/activity-YYYY-MM.jsonl` (month = UTC month of the hub clock at append), never deleted. */
+export const activityLedgerDir = (r: KbRoots) => join(r.denLocal, "ledger");
+export const activityLedgerFile = (r: KbRoots, month: string) => join(r.denLocal, "ledger", `activity-${month}.jsonl`);
 export const vectorsDir = (r: KbRoots) => join(r.denLocal, "vectors");

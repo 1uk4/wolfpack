@@ -1,0 +1,23 @@
+{
+  "name": "@wolfpack/graph",
+  "license": "AGPL-3.0-only",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Pure pack graph library: buildGraph turns plain inventory data into a PackGraph (open or touched things, shape and counts only); applyDelta applies live deltas.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/graph/src",
+    "lint": "echo \"no lint configured for @wolfpack/graph\""
+  },
+  "dependencies": {
+    "@wolfpack/protocol": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

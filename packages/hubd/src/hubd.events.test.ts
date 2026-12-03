@@ -410,6 +410,44 @@ describe("hubd /v1/events filters and scope", () => {
 });
 
 /** A ServerResponse stand-in for bus-level tests. */
+describe("graph.changed coalescing", () => {
+  const kindsSent = (res: { written: string[] }) => framesOf(res).filter(([, d]) => d.type === "graph.changed").map(([, d]) => d.data.kinds);
+  const attachGraph = (bus: ReturnType<typeof createEventBus>) => {
+    const res = fakeRes();
+    bus.attach(res, undefined, undefined, { filter: { types: ["graph.changed"] }, scope: { kind: "device" } });
+    return res;
+  };
+
+  it("sends each kind's trailing change when that kind's own window ends", () => {
+    vi.useFakeTimers();
+    const bus = createEventBus({ graphCoalesceMs: 1000 });
+    const s = attachGraph(bus);
+    bus.graphChanged(["wolf"]); // t=0, leading edge
+    vi.advanceTimersByTime(300);
+    bus.graphChanged(["hub"]); // t=300, leading edge
+    vi.advanceTimersByTime(100);
+    bus.graphChanged(["wolf", "hub"]); // t=400: both inside their windows (wolf until 1000, hub until 1300)
+    vi.advanceTimersByTime(599);
+    expect(kindsSent(s)).toEqual([["wolf"], ["hub"]]);
+    vi.advanceTimersByTime(1); // t=1000
+    expect(kindsSent(s)).toEqual([["wolf"], ["hub"], ["wolf"]]);
+    vi.advanceTimersByTime(300); // t=1300
+    expect(kindsSent(s)).toEqual([["wolf"], ["hub"], ["wolf"], ["hub"]]);
+  });
+
+  it("sends no pending change after the bus is closed", () => {
+    vi.useFakeTimers();
+    const bus = createEventBus({ graphCoalesceMs: 1000 });
+    const s = attachGraph(bus);
+    bus.graphChanged(["wolf"]);
+    bus.graphChanged(["wolf"]); // pending
+    bus.closeAll();
+    vi.advanceTimersByTime(5000);
+    expect(kindsSent(s)).toEqual([["wolf"]]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 function fakeRes(over: Partial<{ writableLength: number; write: (s: string) => boolean }> = {}) {
   const res = Object.assign(new EventEmitter(), {
     destroyed: false,

@@ -26,6 +26,7 @@ import {
   MintPairingCodeResponse,
   type CommandKind,
   type CommandResponse,
+  type PackGraph,
 } from "@wolfpack/protocol";
 import {
   BusyError,
@@ -53,6 +54,11 @@ import {
   type HubSettings,
   type KbActivityResponse,
   type KbActivityQuery,
+  type ActivityHistoryQuery,
+  type ActivityHistoryPage,
+  type ActivityBatchBody,
+  type PostActivityOptions,
+  type PostActivityResult,
   type PendingCard,
   type PromoteResponse,
   type MemoryEvent,
@@ -636,6 +642,13 @@ export class HttpConsoleClient implements ConsoleClient {
     return (await this.json("hubKbGraph", {}, ROUTES.hubKbGraph.response.schema, undefined, undefined, q.size ? `?${q}` : "")) as KbGraph;
   }
 
+  /** The pack structure snapshot (GET /v1/graph): structure only, scoped to what this token may see. `workspace` narrows to one workspace (404 when unknown or not visible). */
+  async getGraph(opts: { workspace?: string } = {}): Promise<PackGraph> {
+    const q = new URLSearchParams();
+    if (opts.workspace) q.set("workspace", opts.workspace);
+    return (await this.json("hubGraph", {}, ROUTES.hubGraph.response.schema, undefined, undefined, q.size ? `?${q}` : "")) as PackGraph;
+  }
+
   /** The hub curator's KB activity from the hub's own ledger (GET /v1/kb/activity). Hub clients only. */
   async getHubSettings(): Promise<HubSettings> {
     if (!this.hub) throw new ProtocolError("invalid_request", "getHubSettings needs a hub client", false);
@@ -650,6 +663,29 @@ export class HttpConsoleClient implements ConsoleClient {
     if (query.limit !== undefined) q.set("limit", String(query.limit));
     if (query.domain) q.set("domain", query.domain);
     return (await this.json("hubKbActivity", {}, ROUTES.hubKbActivity.response.schema, undefined, undefined, q.size ? `?${q}` : "")) as KbActivityResponse;
+  }
+
+  /** Merged Activity history (GET /v1/activity/history), newest first; pass `nextCursor` back as `cursor`. A worker token sees only its subscribed workspaces. */
+  async getActivityHistory(query: ActivityHistoryQuery = {}): Promise<ActivityHistoryPage> {
+    if (!this.hub) throw new ProtocolError("invalid_request", "getActivityHistory needs a hub client", false);
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") q.set(k, String(v));
+    return (await this.json("hubActivityHistory", {}, ROUTES.hubActivityHistory.response.schema, undefined, undefined, q.size ? `?${q}` : "")) as ActivityHistoryPage;
+  }
+
+  /**
+   * Publish a batch of activity events (POST /v1/activity). Answers `{status, ok}` for 2xx and for 401, 403 and 404 (the hub is old or refuses the token),
+   * so a publisher can back off on them; any other failure throws.
+   */
+  async postActivity(batch: ActivityBatchBody, opts: PostActivityOptions = {}): Promise<PostActivityResult> {
+    if (!this.hub) throw new ProtocolError("invalid_request", "postActivity needs a hub client", false);
+    const res = await this.request("hubActivityIngest", {}, { method: "POST", headers: { "Content-Type": "application/json", ...(opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : {}) }, body: JSON.stringify(batch) }, undefined, "", [401, 403, 404], opts.timeoutMs);
+    if (!res.ok) {
+      void res.body?.cancel().catch(() => {});
+      return { status: res.status, ok: false };
+    }
+    const parsed = ROUTES.hubActivityIngest.response.schema.safeParse(await res.json().catch(() => undefined));
+    return { status: res.status, ok: true, ...(parsed.success ? parsed.data : {}) };
   }
 
   /** One KB entry from the HUB's read-only KB copy (GET /v1/kb/entries/:id), scoped to the token's readable domains. */

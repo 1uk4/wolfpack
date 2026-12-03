@@ -7,7 +7,7 @@
  * Last-Event-ID: the cursor of the last frame that carried an `id:` (resync) is sent on reconnect; pack.activity frames have none.
  */
 import type { ActivityEvent, PresenceSnapshot } from "@wolfpack/protocol";
-import type { LiveAction } from "@/src/core";
+import type { LiveAction, ThreadReport } from "@/src/core";
 
 export interface SseFrame { id?: string; data: string }
 
@@ -66,9 +66,9 @@ export function startLiveFeed(opts: LiveFeedOptions): () => void {
 			if (r.status === 401) return "auth";
 			if (r.status === 204 || r.status === 403 || r.status === 404) return "none";
 			if (r.status !== 200) return "error";
-			const snap = (await r.json()) as PresenceSnapshot;
+			const snap = (await r.json()) as PresenceSnapshot & { threadReports?: ThreadReport[] };
 			if (!snap || snap.v !== 1 || !Array.isArray(snap.wolves)) return "none";
-			if (lastEventAt <= startedAt) opts.dispatch({ type: "snapshot", snapshot: snap, now: now() });
+			if (lastEventAt <= startedAt) opts.dispatch({ type: "snapshot", snapshot: snap, reports: Array.isArray(snap.threadReports) ? snap.threadReports : undefined, now: now() });
 			return "ok";
 		} catch {
 			return "error";

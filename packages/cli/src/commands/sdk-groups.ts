@@ -265,6 +265,19 @@ export async function workspaceLs(d: SdkDeps, io: Io): Promise<void> {
   show(d, io, { data, human: data.items.length ? table(["WORKSPACE"], names(data.items).map((n) => [n])) : "No workspaces." });
 }
 
+/** Create a workspace: the registry entry, its KB folder and the default shape (owner token). Replaces the old registry-domain POST. */
+export async function workspaceAdd(d: SdkDeps, io: Io, name: string, label?: string): Promise<void> {
+  const data = await guarded(`workspace ${name}`, () => d.client.workspaces.create({ body: { name, ...(label ? { label } : {}) } }));
+  show(d, io, { data, human: c.green(`✓ workspace ${data.id} created`) });
+}
+
+/** Delete a workspace's registry entry and shape; the KB folder stays. The hub refuses while a wolf still subscribes. */
+export async function workspaceRm(d: SdkDeps, io: Io, name: string): Promise<void> {
+  if (!(await confirmed(d, io, `Delete workspace ${name}? Its KB folder stays on disk.`))) throw new CliError("cancelled", "cancelled", { exitCode: 130 });
+  const data = await guarded(`workspace ${name}`, () => d.client.workspaces.delete({ path: { id: name } }));
+  show(d, io, { data, human: c.green(`✓ workspace ${data.deleted} deleted`) });
+}
+
 export async function workspaceShow(d: SdkDeps, io: Io, id: string): Promise<void> {
   const data = await d.client.workspaces.get({ path: { id } });
   show(d, io, { data, human: JSON.stringify(data, null, 2) });

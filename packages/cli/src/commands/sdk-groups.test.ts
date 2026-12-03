@@ -6,7 +6,7 @@ import { V1ClientError, type V1Api } from "@wolfpack/client";
 import { createMockV1Client } from "@wolfpack/client/mock";
 import { toExit } from "../cli/errors.js";
 import { UsageError } from "../cli/parse.js";
-import { machineLs, packApply, packEdit, packInit, parseSets, presenceShow, wolfAdd, wolfLs, wolfModels, wolfPrompt, wolfRestart, wolfRetire, wolfSet, workspaceDoctor, type SdkDeps } from "./sdk-groups.js";
+import { machineLs, packApply, packEdit, packInit, parseSets, presenceShow, wolfAdd, wolfLs, wolfModels, wolfPrompt, wolfRestart, wolfRetire, wolfSet, workspaceAdd, workspaceDoctor, workspaceRm, type SdkDeps } from "./sdk-groups.js";
 
 type Call = { op: string; args?: unknown; ifMatch?: string };
 /** A fake hub client: the pack routes with an etag that moves on every write, so a stale If-Match is a 409 like the real hub's. */
@@ -214,6 +214,25 @@ describe("workspace doctor", () => {
     await workspaceDoctor(d, { json: true, yes: false }, "demo");
     expect(seen[0]).toBe("http://hub.test/v1/workspaces/demo/doctor");
     expect(JSON.parse(out.join(""))).toEqual({ findings: [{ text: "idle" }] });
+  });
+});
+
+describe("workspace add and rm", () => {
+  it("create and delete a workspace through the SDK workspace methods, and rm asks first", async () => {
+    const { d, out } = deps();
+    const seen: unknown[] = [];
+    const client = {
+      workspaces: {
+        create: async (a: unknown) => (seen.push(a), { id: "ranger", name: "ranger", revision: 1, shape: null }),
+        delete: async (a: unknown) => (seen.push(a), { deleted: "ranger" }),
+      },
+    } as unknown as V1Api;
+    const sd = { ...d, client };
+    await workspaceAdd(sd, { json: true, yes: false }, "ranger", "Ranger");
+    await workspaceRm(sd, { json: true, yes: true }, "ranger");
+    expect(seen).toEqual([{ body: { name: "ranger", label: "Ranger" } }, { path: { id: "ranger" } }]);
+    expect(JSON.parse(out[1]!)).toEqual({ deleted: "ranger" });
+    expect((await exitOf(workspaceRm(sd, { json: true, yes: false }, "ranger"))).exitCode).toBe(2);
   });
 });
 

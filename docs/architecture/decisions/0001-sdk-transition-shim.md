@@ -19,7 +19,7 @@ contract, and still work against today's servers.
    - (c) where a legacy route is an equivalent of a v1 route at another path, query, body or answer shape, the `LEGACY` table routes the call there (`threads.update` takes several legacy calls). Every core route must have an entry (a test enforces it, both ways);
    - (d) a v1 route with no equivalent today (including every `shape: "minimal"` route nobody serves) is still a typed method but
      throws a typed `unavailable` error naming the owner feature, without sending anything. Owners: machines create/delete/commands
-     F12 (F5-10: pack, machine get/update, wolf create and presence are served by hubd, so they are direct); workspaces (all) F6; work patchBatch/get/appendRecord/hold/unhold/graduation F7; threads
+     F12 (F5-10: pack, machine get/update, wolf create and presence are served by hubd, so they are direct); work patchBatch/get/appendRecord/hold/unhold/graduation F7; threads
      get-focus/set-focus/clear-focus F13 and list without `wolf` F13 (cross-wolf relay F15); attachments F15. Nothing is owned by F18.
    - Client-side failures (a request that fails the route schema, or a shape today's hub cannot take) are `invalid_local`, status unset.
 3. Everything else in the SDK is final and has no knowledge of the shim.
@@ -92,5 +92,7 @@ Left, with the reason. "workapi" callers send the wolf token as `X-API-Key` to `
 | memory/src/crawl/hub.ts:119, 273, 293, 315 | /v1/contributions, receipts, check, registry/domains | `contributions.*`, `kb.listDomains` | `contributions.*` unavailable. F9 |
 
 Done by F3 (rows removed, files deleted or moved): `cli/src/commands/pr.ts` (moved to `packages/devtools`, reads work through its own client), `commands/work-doctor.ts` (now `workspace doctor` on the hub doctor route), `commands/work-backfill.ts` (deleted), `hub-registry.ts` (deleted; workspaces go through the SDK), `agent-client.ts` (deleted; wolf and machine verbs use the SDK and the machine channel). No CLI file is left on this list.
+
+F6-4 and F6-13 (work-wolfpack-pO2VBXV) done: the workspace routes are served and direct (decision 0026), `workspaces.create` and `delete` replace the CLI's registry-domain calls, and no workspace caller bypasses the SDK; the only `/v1/registry/domains` caller left is `memory/src/crawl/hub.ts` (F9).
 
 F5-10 (work-wolfpack-2cTqz0P) done: pack get/put/patch and `GET /v1/wolves` are direct (hubd answers v1 `items` as pack-backed rows with the legacy roster fields, plus the legacy `wolves` array until F17); machines create/delete/commands and settings.update (in 06-contract, no F5 route) go to F12; the three callers above are re-owned to F14 and F11 with the reasons in the table.

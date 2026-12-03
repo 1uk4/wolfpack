@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readFocus } from "@wolfpack/memory";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
+import { ClassifierSlots } from "./classifier-slots.js";
 import { writeHomeSettingsKeys } from "./threads.js";
 
 export interface MidBuildProposal {
@@ -27,11 +28,13 @@ export interface MidBuildProposal {
 
 /** The Work API as this module needs it: create one item. `parent` nests it under a feature; `target` files it elsewhere. */
 export interface MidBuildWork {
-  createItem(item: { title: string; body?: string; kind: "task"; parent?: string; target?: string }): Promise<{ id: string }>;
+  createItem(item: { title: string; body?: string; kind: "task"; parent?: string; target?: string }, ctx?: { threadId: string; workspace: string }): Promise<{ id: string }>;
 }
 
 export interface MidBuildDeps {
   den: string;
+  /** The one classifier-card slot per thread, shared with the switch card (classifier.ts). Default: its own. */
+  slots?: ClassifierSlots;
   work: MidBuildWork;
   /** Start the detour: work the proposal now in a child, focus unchanged. */
   detour?(threadId: string, proposal: MidBuildProposal): Promise<void>;
@@ -98,17 +101,20 @@ const valueOf = (answers: CardAnswers, id: string): string => {
 };
 
 export class MidBuildCards {
-  /** One pending classifier card per thread. */
-  private readonly slots = new Map<string, MidBuildProposal>();
+  private readonly slots: ClassifierSlots;
 
-  constructor(private readonly deps: MidBuildDeps) {}
+  constructor(private readonly deps: MidBuildDeps) {
+    this.slots = deps.slots ?? new ClassifierSlots();
+  }
 
+  /** The pending scope proposal (undefined when none, or when the slot holds a switch card). */
   pending(threadId: string): MidBuildProposal | undefined {
-    return this.slots.get(threadId);
+    const s = this.slots.get(threadId);
+    return s?.kind === "scope" ? s.proposal : undefined;
   }
 
   skip(threadId: string): void {
-    this.slots.delete(threadId);
+    if (this.slots.get(threadId)?.kind === "scope") this.slots.delete(threadId);
   }
 
   async raise(threadId: string, proposal: MidBuildProposal): Promise<MidBuildRaise> {
@@ -117,13 +123,14 @@ export class MidBuildCards {
     const settings = loadMidBuildSettings(this.deps.den);
     if (settings.autoFile) return { kind: "auto", outcome: await this.apply(threadId, proposal, "file", settings.autoFile) };
     if (settings.autoDetour) return { kind: "auto", outcome: await this.apply(threadId, proposal, "detour") };
-    this.slots.set(threadId, proposal);
+    this.slots.set(threadId, { kind: "scope", proposal });
     return { kind: "card", card: midBuildCard(proposal) };
   }
 
   /** The owner's answer: does what the chosen option says, then frees the slot. */
   async settle(threadId: string, answers: CardAnswers): Promise<MidBuildOutcome> {
-    const proposal = this.slots.get(threadId);
+    const slot = this.slots.get(threadId);
+    const proposal = slot?.kind === "scope" ? slot.proposal : undefined;
     if (!proposal) throw new Error(`no mid-build card is pending on ${threadId}`);
     const choice = valueOf(answers, "choice");
     if (choice !== "add" && choice !== "file" && choice !== "detour") throw new Error(`unknown mid-build choice ${JSON.stringify(choice)}`);
@@ -141,10 +148,10 @@ export class MidBuildCards {
     if (choice === "add") {
       const f = readFocus(this.deps.den, threadId);
       const parent = f?.featureId ?? f?.itemId;
-      const { id } = await this.deps.work.createItem({ ...base, ...(parent ? { parent } : {}) });
+      const { id } = await this.deps.work.createItem({ ...base, ...(parent ? { parent } : {}) }, { threadId, workspace: f?.workspace ?? "" });
       return { choice: "add", itemId: id };
     }
-    const { id } = await this.deps.work.createItem({ ...base, target: target ?? INBOX_TARGET });
+    const { id } = await this.deps.work.createItem({ ...base, target: target ?? INBOX_TARGET }, { threadId, workspace: readFocus(this.deps.den, threadId)?.workspace ?? "" });
     return { choice: "file", itemId: id };
   }
 }

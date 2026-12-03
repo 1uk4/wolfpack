@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { createBrowserClient, memoryPrefsCache, memoryTokenStore } from "./browser.js";
 
@@ -29,6 +30,14 @@ describe("prefs helpers", () => {
     up = false;
     const r = await c.prefs.read("console.sidebar");
     expect(r).toEqual({ value: [1, 2], cached: true, asOf: first.asOf });
+  });
+
+  it("a fetch that rejects with a TypeError from another realm still counts as unreachable", async () => {
+    let up = true;
+    const { c } = setup(() => (up ? json(200, { value: 7 }) : (runInNewContext("throw new TypeError('Failed to fetch')") as never)));
+    await c.prefs.read("console.sidebar");
+    up = false;
+    expect(await c.prefs.read("console.sidebar")).toMatchObject({ value: 7, cached: true });
   });
 
   it("a 4xx read is not treated as offline", async () => {

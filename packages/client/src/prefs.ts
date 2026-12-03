@@ -70,9 +70,9 @@ export function defaultPrefsCache(): PrefsCache {
 function unreachable(e: unknown): boolean {
   if (e instanceof V1ClientError) return e.code === "timeout" || e.status === 502 || e.status === 503 || e.status === 504;
   // fetch itself failed (a TypeError in browsers) or was aborted / timed out; any other error is a bug to surface, not an offline hub
-  if (e instanceof TypeError) return true;
+  // (by name too: the V1 client lets fetch's own rejection through untouched, and a TypeError from another realm is not instanceof ours)
   const name = (e as { name?: unknown } | null)?.name;
-  return name === "AbortError" || name === "TimeoutError";
+  return e instanceof TypeError || name === "TypeError" || name === "AbortError" || name === "TimeoutError";
 }
 
 function tooLarge(e: unknown): boolean {

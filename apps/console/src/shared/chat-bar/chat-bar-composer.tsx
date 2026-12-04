@@ -262,6 +262,11 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 							chips.add(files);
 						}}
 						onKeyDown={(e) => {
+							if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") {
+								e.preventDefault();
+								dictate();
+								return;
+							}
 							if (e.key === "Escape" && dictation.active) {
 								e.preventDefault();
 								dictation.cancel();

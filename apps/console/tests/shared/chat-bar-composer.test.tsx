@@ -155,4 +155,10 @@ describe("ChatBarComposer", () => {
 		await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
 		assert.equal(field().value, "my words");
 	});
+	it("toggles dictation on Cmd/Ctrl+D in the field", async () => {
+		let toggled = 0;
+		await mount({ dictation: idle({ toggle: () => { toggled++; } }) });
+		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "d", ctrlKey: true })));
+		assert.equal(toggled, 1);
+	});
 });

@@ -1,0 +1,80 @@
+/** Seam: systems/thread/views ThreadPage: skeleton, transcript, error and not-found states, and the colour variables. Fake ThreadApi, in a DOM. */
+import React, { act } from "react";
+(globalThis as Record<string, unknown>).React = React;
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { createRoot, type Root } from "react-dom/client";
+import { parseHTML } from "linkedom";
+
+const dom = parseHTML("<html><body></body></html>");
+class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
+Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: FakeResizeObserver, getComputedStyle: () => ({ getPropertyValue: () => "" }) });
+Object.assign(dom.window, { ResizeObserver: FakeResizeObserver });
+
+const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
+type Api = Parameters<typeof ThreadPage>[0]["api"];
+
+const tick = () => new Promise((r) => setTimeout(r, 20));
+let root: Root | null = null;
+afterEach(() => {
+	if (root) act(() => root!.unmount());
+	root = null;
+});
+
+const detail = {
+	id: "howler/f1", wolf: "howler", kind: "feature", title: "Fix the lamp", busy: false, lastEventId: 3,
+	messages: [{ id: "m1", role: "user", text: "please fix it", at: "2026-12-03T09:00:00.000Z" }],
+	pendingCards: [],
+};
+const never = async function* (_id: string, o?: { onState?: (s: "live") => void }) { o?.onState?.("live"); await new Promise(() => {}); };
+const apiWith = (getThread: Api["getThread"]): Api => ({
+	snapshotFirst: false,
+	listThreads: async () => [],
+	getThread,
+	getThreadFocus: async () => ({ workspace: null, itemId: null }),
+	watchThread: never as Api["watchThread"],
+});
+
+async function show(api: Api, wait = true): Promise<HTMLElement> {
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	await act(async () => {
+		root!.render(<ThreadPage api={api} id="howler/f1" />);
+		if (wait) await tick();
+	});
+	return host;
+}
+
+describe("ThreadPage", () => {
+	it("shows a skeleton while loading, then the title and messages", async () => {
+		let release!: (d: unknown) => void;
+		const host = await show(apiWith(() => new Promise((r) => (release = r)) as never), false);
+		assert.ok(host.querySelector("[data-testid='thread-skeleton']"));
+		await act(async () => { release(detail); await tick(); });
+		assert.equal(host.querySelector("[data-testid='thread-skeleton']"), null);
+		assert.match(host.textContent ?? "", /Fix the lamp/);
+		assert.match(host.textContent ?? "", /please fix it/);
+	});
+
+	it("shows the error text when the thread cannot be read", async () => {
+		const host = await show(apiWith(async () => { throw new Error("hub unreachable"); }));
+		assert.match(host.querySelector("[role='alert']")?.textContent ?? "", /hub unreachable/);
+	});
+
+	it("says the thread was not found on a 404", async () => {
+		const host = await show(apiWith(async () => { throw Object.assign(new Error("gone"), { status: 404 }); }));
+		assert.match(host.textContent ?? "", /Thread not found/);
+	});
+
+	it("sets the colour variables on mount and clears them on unmount", async () => {
+		const host = await show(apiWith(async () => detail as never));
+		const page = host.querySelector("[data-testid='thread-page']") as HTMLElement;
+		assert.match(page.style.getPropertyValue("--thread-accent"), /^#[0-9a-f]{6}$/i);
+		assert.match(document.documentElement.style.getPropertyValue("--wp-canvas-bg"), /5%/);
+		act(() => root!.unmount());
+		root = null;
+		assert.equal(document.documentElement.style.getPropertyValue("--wp-canvas-bg"), "");
+	});
+});

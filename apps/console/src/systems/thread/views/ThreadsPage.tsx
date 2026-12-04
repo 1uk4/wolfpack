@@ -6,7 +6,7 @@ import { PREF_KEYS } from "../../../shared/prefs/keys";
 import { parseHash } from "../../../shared/shell/hash-router";
 import { createApiThreadApi, createSdkThreadApi, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "../api";
 import { ThreadList } from "./ThreadList";
-import { ThreadView } from "./ThreadView";
+import { ThreadPage } from "./ThreadPage";
 
 function subscribe(onChange: () => void): () => void {
 	window.addEventListener("hashchange", onChange);
@@ -17,7 +17,7 @@ function subscribe(onChange: () => void): () => void {
 export function ThreadsRoute({ api, hash }: { api: ThreadApi; hash: string }): ReactNode {
 	const { query } = parseHash(hash);
 	const id = query.get("id");
-	if (id) return <ThreadView api={api} id={id} />;
+	if (id) return <ThreadPage api={api} id={id} />;
 	return <ThreadList api={api} {...(query.get("wolf") ? { wolf: query.get("wolf")! } : {})} />;
 }
 

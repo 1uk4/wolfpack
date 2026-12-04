@@ -10,7 +10,8 @@ import { parseHTML } from "linkedom";
 const dom = parseHTML("<html><body></body></html>");
 const mem = new Map<string, string>();
 const localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
-Object.assign(globalThis, { window: Object.assign(dom.window, { localStorage }), document: dom.document, IS_REACT_ACT_ENVIRONMENT: true, localStorage });
+class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
+Object.assign(globalThis, { window: Object.assign(dom.window, { localStorage }), document: dom.document, IS_REACT_ACT_ENVIRONMENT: true, localStorage, ResizeObserver: FakeResizeObserver, getComputedStyle: () => ({ getPropertyValue: () => "" }) });
 
 const { ThreadsRoute } = await import("../../../src/systems/thread/views/index.ts");
 type Api = Parameters<typeof ThreadsRoute>[0]["api"];

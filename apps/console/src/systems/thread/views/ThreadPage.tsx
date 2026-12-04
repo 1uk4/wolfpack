@@ -25,6 +25,8 @@ import { useSubagentChildren } from "../model/use-subagent-children";
 import { PinnedStrip } from "./PinnedStrip";
 import { FeatureProgressPanel } from "./FeatureProgress";
 import { objectBlocks } from "../model/pins";
+import { recordFrame } from "../../../shared/chat-bar/frame-badges";
+import { parseFrameDescriptor } from "../model/view-descriptor";
 import { shouldOpenOnArrival, viewArrivals } from "../model/view-arrivals";
 import { openView, refreshView } from "../model/viewer-store";
 import { pin, pinView, syncObjectPins, unpin, unpinView } from "../model/pin-store";
@@ -213,10 +215,19 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 			else unpinView(id, { kind: o.data.kind, id: o.data.id });
 		}
 	}, [id, blocks, snapshot.status]);
+	const arrivalsWolf = snapshot.thread?.wolf ?? "";
+	// Every frame the wolf showed (history too) becomes a badge in the bar; recording needs no frame read (TH-20.6).
+	useEffect(() => {
+		if (!arrivalsWolf) return;
+		for (const b of blocks) {
+			if (b.type !== "view") continue;
+			const f = parseFrameDescriptor({ ...(b.data as object), rev: b.rev }, arrivalsWolf);
+			if (f) recordFrame(id, { objectId: b.objectId, path: f.id, title: f.title, rev: f.rev });
+		}
+	}, [id, blocks, arrivalsWolf]);
 	// show_view arrivals (TH-20.8): a view that streams in while this thread is on screen opens the viewer on a wide window; history replay never does.
 	const arrivalsSeen = useRef(new Set<string>());
 	const arrivalsPrimed = useRef(false);
-	const arrivalsWolf = snapshot.thread?.wolf ?? "";
 	useEffect(() => {
 		if (!arrivalsWolf) return;
 		const live = arrivalsPrimed.current && (snapshot.status === "streaming" || snapshot.status === "submitted");

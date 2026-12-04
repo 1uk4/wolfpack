@@ -1204,6 +1204,8 @@ export class ThreadRuntime {
     const firstId = this.buffer[0]?.id;
     if (from === undefined) {
       replay = [...this.buffer];
+      // An idle thread has nothing buffered: send the snapshot so the client goes live instead of seeing a bare [DONE].
+      if (replay.length === 0) snapshot = this.snapshotEvent();
     } else {
       // The buffer covers ids [firstId, seq]. Resuming at firstId-1 or later is gap-free.
       const stale = from === "stale" || from > this.seq || (firstId === undefined ? from < this.seq : from < firstId - 1);

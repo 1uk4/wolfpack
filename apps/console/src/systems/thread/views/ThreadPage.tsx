@@ -283,7 +283,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 			{loaded && <PinnedStrip pins={pins} taskId={taskHidden ? undefined : boundTask} onDismiss={dismissPin} />}
 			{body}
 			<div data-testid="thread-dock" className="shrink-0">
-				{loaded && <SubagentStrip api={api} threadId={id} turnKey={snapshot.status} />}
+				{loaded && <SubagentStrip api={api} threadId={id} turnKey={snapshot.status} busy={turnRunning} />}
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<div className="mx-auto w-full max-w-3xl">
 					{loaded && closed && (

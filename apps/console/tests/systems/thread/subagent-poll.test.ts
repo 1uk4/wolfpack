@@ -11,6 +11,7 @@ function rig(results: Array<unknown[] | Error>) {
 	const calls = { fetch: 0 };
 	const seen: unknown[][] = [];
 	let visible = true;
+	let busy = false;
 	const poller = createChildPoller({
 		fetch: async () => {
 			const r = results[Math.min(calls.fetch++, results.length - 1)]!;
@@ -20,11 +21,12 @@ function rig(results: Array<unknown[] | Error>) {
 		onChildren: (c: unknown[]) => seen.push(c),
 		schedule: { set: (fn: () => void, ms: number) => { const t = { fn, ms, live: true }; timers.push(t); return t; }, clear: (h: unknown) => { (h as { live: boolean }).live = false; } },
 		visible: () => visible,
+		busy: () => busy,
 	});
 	const pending = () => timers.filter((t) => t.live);
 	const fire = async () => { const t = pending()[0]!; t.live = false; t.fn(); await new Promise((r) => setTimeout(r, 0)); };
 	const flush = () => new Promise((r) => setTimeout(r, 0));
-	return { poller, pending, fire, flush, calls, seen, setVisible: (v: boolean) => { visible = v; } };
+	return { poller, pending, fire, flush, calls, seen, setVisible: (v: boolean) => { visible = v; }, setBusy: (v: boolean) => { busy = v; } };
 }
 
 describe("child poll", () => {
@@ -39,6 +41,19 @@ describe("child poll", () => {
 		assert.deepEqual(r.pending().map((t) => t.ms), [5000]);
 		await r.fire();
 		assert.equal(r.calls.fetch, 3);
+		assert.equal(r.pending().length, 0);
+	});
+
+	it("keeps polling every 5 s while the parent thread is busy, even with no child or all settled, and stops when it idles", async () => {
+		const r = rig([[], [child("done")], [child("done")]]);
+		r.setBusy(true);
+		r.poller.start();
+		await r.flush();
+		assert.deepEqual(r.pending().map((t) => t.ms), [5000]);
+		await r.fire();
+		assert.deepEqual(r.pending().map((t) => t.ms), [5000]);
+		r.setBusy(false);
+		await r.fire();
 		assert.equal(r.pending().length, 0);
 	});
 

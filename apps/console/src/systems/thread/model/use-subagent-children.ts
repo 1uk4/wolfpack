@@ -12,11 +12,13 @@ export interface ChildPollerDeps {
 	schedule: { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void };
 	/** False while the tab is hidden: nothing is fetched or scheduled. */
 	visible(): boolean;
+	/** True while the parent thread runs a turn: it may spawn a child at any moment, so the poll goes on. */
+	busy?(): boolean;
 }
 
 /**
  * Polls a thread's children. TODO(child-updated event): no event announces a child change yet, so the list is read every 5 s
- * while any child is unsettled, at turn end (`refresh`), and when the tab shows again. A failed read retries after 5, 10, 20 s ... up to 60 s.
+ * while any child is unsettled or the parent turn is busy, at turn end (`refresh`), and when the tab shows again. A failed read retries after 5, 10, 20 s ... up to 60 s.
  */
 export function createChildPoller(deps: ChildPollerDeps) {
 	let handle: unknown = null;
@@ -34,7 +36,7 @@ export function createChildPoller(deps: ChildPollerDeps) {
 			if (stopped || mine !== run) return;
 			failures = 0;
 			deps.onChildren(children);
-			if (deps.visible() && children.some((c) => !isSettled(c))) arm(CHILD_POLL_MS);
+			if (deps.visible() && (children.some((c) => !isSettled(c)) || deps.busy?.())) arm(CHILD_POLL_MS);
 		} catch {
 			if (stopped || mine !== run) return;
 			const ms = Math.min(MAX_BACKOFF_MS, CHILD_POLL_MS * 2 ** failures++);
@@ -59,7 +61,9 @@ export interface ChildrenState {
 }
 
 /** The children of thread `id`, kept fresh by polling while the page is visible. `turnKey` changes at turn end and triggers a read. */
-export function useSubagentChildren(read: ((id: string) => Promise<SubagentSummary[]>) | undefined, id: string, turnKey?: unknown): ChildrenState {
+export function useSubagentChildren(read: ((id: string) => Promise<SubagentSummary[]>) | undefined, id: string, turnKey?: unknown, parentBusy = false): ChildrenState {
+	const busyRef = useRef(parentBusy);
+	busyRef.current = parentBusy;
 	const [children, setChildren] = useState<SubagentSummary[]>([]);
 	const [error, setError] = useState(false);
 	const poller = useRef<ReturnType<typeof createChildPoller> | null>(null);
@@ -72,6 +76,7 @@ export function useSubagentChildren(read: ((id: string) => Promise<SubagentSumma
 				try { const c = await read(id); setError(false); return c; } catch (e) { setError(true); throw e; }
 			},
 			onChildren: setChildren,
+			busy: () => busyRef.current,
 			schedule: { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) },
 			visible: () => typeof document === "undefined" || document.visibilityState !== "hidden",
 		});

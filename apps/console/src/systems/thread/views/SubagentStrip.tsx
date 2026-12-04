@@ -25,10 +25,10 @@ function useNow(on: boolean): number {
  * Tapping a row opens its transcript. Absent when the source cannot list children or none is active.
  * `turnKey` changes at turn end and reads the list again.
  */
-export function SubagentStrip({ api, threadId, turnKey }: { api: ThreadApi; threadId: string; turnKey?: unknown }): ReactNode {
+export function SubagentStrip({ api, threadId, turnKey, busy }: { api: ThreadApi; threadId: string; turnKey?: unknown; busy?: boolean }): ReactNode {
 	// Stable per api: a new function each render would restart the poll on every render.
 	const read = useMemo(() => (api.listChildren ? (id: string) => api.listChildren!(id) : undefined), [api]);
-	const { children } = useSubagentChildren(read, threadId, turnKey);
+	const { children } = useSubagentChildren(read, threadId, turnKey, busy);
 	const [openId, setOpenId] = useState<string | null>(null);
 	const active = activeChildren(children);
 	const now = useNow(active.length > 0);

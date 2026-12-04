@@ -129,7 +129,7 @@ export function Composer({ session, upload, filesRef, status, draftKey, drafts, 
 		<form
 			data-testid="composer"
 			data-dictating={dictating || undefined}
-			className={cn("flex flex-col gap-1.5 border-t bg-background p-2", dictating && "ring-2 ring-inset ring-(--thread-accent)")}
+			className={cn("flex flex-col gap-1.5 border-t bg-background p-2")}
 			onSubmit={(e) => e.preventDefault()}
 		>
 			<AttachmentChips items={items} onRemove={chips.remove} />
@@ -141,7 +141,7 @@ export function Composer({ session, upload, filesRef, status, draftKey, drafts, 
 				value={value}
 				aria-label="Message"
 				placeholder={busy ? "Steer the running turn…" : "Message the wolf…"}
-				className="field-sizing-content max-h-48 min-h-11 w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus:border-ring md:min-h-10 md:text-sm"
+				className={cn("field-sizing-content max-h-48 min-h-11 w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus:border-ring md:min-h-10 md:text-sm", dictating && "ring-2 ring-(--thread-accent)")}
 				onChange={(e) => put(e.target.value)}
 				onFocus={(e) => {
 					const t = e.currentTarget;

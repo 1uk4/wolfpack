@@ -100,6 +100,37 @@ describe("live overlay attachment", () => {
 		}
 	});
 
+	it("seeds the overlay with the presence snapshot on attach and again after a resync, so wolves already mid-thread show at once, each in its own palette colour (work-wolfpack-Oc7PlBj)", async () => {
+		const g = globalThis as unknown as { Path2D?: unknown };
+		g.Path2D = class {};
+		const host = { nodePos: () => null, hasNode: () => false, nodeColor: () => undefined, center: () => ({ x: 0, y: 0 }), colors: { node: "#888", edge: "#444", label: "#fff", hoverText: "#fff" }, fontFamily: "sans-serif" };
+		const entry = (wolf: string) => ({ expiresAt: Date.now() + 60_000, event: { v: 1, id: `s-${wolf}`, pack: "p", ts: Date.now() - 1000, ttlMs: 60_000, actor: { kind: "thread", wolf, threadId: `${wolf}/t1` }, verb: "thread-active" } });
+		let snap: unknown = { v: 1, pack: "p", at: Date.now(), wolves: [], subagents: [], owner: [], threads: [entry("alpha"), entry("beta")] };
+		const s = fakeStream();
+		const hub = createEventHub({ open: s.open });
+		const r = stubRenderer();
+		try {
+			const att = attachLiveOverlay(input(r.host, hub, { presence: async () => snap as never, wolves: [{ name: "alpha", machine: null, workspaces: [] }, { name: "beta", machine: null, workspaces: [] }] }));
+			await wait();
+			const o = r.calls.overlay!;
+			for (let i = 0; i < 2; i++) o.step(i * 16, 0.016, host, 1);
+			const wolves = o.items(host, 1, 2 * 16).filter((x) => x.kind === "wolf");
+			assert.deepEqual(wolves.map((w) => [w.wolf, w.working]).sort(), [["alpha", true], ["beta", true]]);
+			assert.notEqual(wolves[0]!.color, wolves[1]!.color);
+			assert.match(wolves[0]!.color, /^#[0-9a-f]{6}$/i);
+			// A resync drops what the overlay knew; the next snapshot puts it back.
+			snap = { v: 1, pack: "p", at: Date.now(), wolves: [], subagents: [], owner: [], threads: [entry("alpha")] };
+			s.pushes[0]!({ type: "stream.resync" });
+			await wait();
+			for (let i = 2; i < 4; i++) o.step(i * 16, 0.016, host, 1);
+			assert.equal(o.items(host, 1, 4 * 16).find((x) => x.kind === "wolf" && x.wolf === "alpha")?.working, true);
+			att.stop();
+		} finally {
+			delete g.Path2D;
+			hub.close();
+		}
+	});
+
 	it("hands the saved home and feature positions to the renderer and leaves other ids out", () => {
 		const hub = createEventHub({ open: fakeStream().open });
 		const r = stubRenderer();

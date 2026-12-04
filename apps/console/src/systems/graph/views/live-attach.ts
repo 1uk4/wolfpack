@@ -1,4 +1,5 @@
-import { parseActivityEvent } from "@wolfpack/protocol";
+import { parseActivityEvent, type PresenceSnapshot } from "@wolfpack/protocol";
+import { effectiveWolfColor } from "../model/wolf-color";
 import type { EventHub } from "../../../shared/events";
 import type { PackThread, PackWolf } from "../api/adapter";
 import type { PositionMap } from "../model/graph-persistence";
@@ -20,6 +21,8 @@ export interface LiveAttachInput {
 	threads: readonly PackThread[];
 	/** The saved positions; the `home:<wolf>` and `feature:<id>` ones put the floating wolves and hubs back where they were left. */
 	stored: PositionMap;
+	/** The hub presence snapshot (`api.activity.presence`): read on attach and after a resync, so wolves already mid-thread show at once. A failed read is ignored: live frames still arrive. */
+	presence?: () => Promise<PresenceSnapshot>;
 	/** The overlay saves a dropped wolf's place through this. */
 	persist: (positions: PositionMap) => void;
 }
@@ -43,8 +46,18 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 	overlay.configure(liveSettingsOf(input.settings));
 	overlay.setPrivate(input.privateView);
 	overlay.onPersist = (p) => input.persist(p);
+	let stopped = false;
+	const seed = () => {
+		if (!input.presence) return;
+		Promise.resolve().then(input.presence).then(
+			(snapshot) => { if (!stopped) overlay.dispatch({ type: "snapshot", snapshot, now: Date.now() }); },
+			() => {}, // the live frames still arrive; the next resync reads again
+		);
+	};
 	const roster = (wolves: readonly PackWolf[], threads: readonly PackThread[]) => {
 		const now = Date.now();
+		// Every wolf gets its stable palette colour (its own wolf.yaml colour is not in the pack graph), so none draws neutral.
+		overlay.setWolfColors(new Map(wolves.map((w) => [w.name, effectiveWolfColor({ name: w.name })])));
 		overlay.dispatch({ type: "roster", wolves: wolves.map((w) => w.name), now });
 		overlay.dispatch({ type: "threads", threads: threads.map((t) => ({ wolf: t.wolf, id: t.id, title: t.label })), now });
 	};
@@ -52,13 +65,14 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 	renderer.setSavedWolves(homeAndFeature(input.stored));
 	overlay.start();
 	roster(input.wolves, input.threads);
+	seed();
 	const unsubscribe = hub.subscribe(
 		"pack.activity",
 		(e) => {
 			const r = parseActivityEvent((e as { event?: unknown }).event);
 			if (r.ok) overlay.dispatch({ type: "event", event: r.event, now: Date.now() });
 		},
-		{ onResync: () => overlay.dispatch({ type: "resync", now: Date.now() }) },
+		{ onResync: () => { overlay.dispatch({ type: "resync", now: Date.now() }); seed(); } },
 	);
 	return {
 		configure(settings, privateView) {
@@ -67,6 +81,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		},
 		roster,
 		stop() {
+			stopped = true;
 			unsubscribe();
 			renderer.setOverlay(null);
 			overlay.stop();

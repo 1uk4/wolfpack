@@ -48,10 +48,11 @@ export function GraphPage() {
 			renderer, hub: rt.hub, settings: cur.settings, privateView: cur.settings.privateView,
 			wolves: cur.data?.wolves ?? [], threads: cur.data?.threads ?? [], stored: cur.stored?.positions ?? {},
 			persist: (p) => { void prefs.commitPositions(p); },
+			presence: () => rt.client.api.activity.presence(),
 		});
 		attachment.current = a;
 		return () => { attachment.current = null; a.stop(); };
-	}, [renderer, liveOn, rt.hub, prefs]);
+	}, [renderer, liveOn, rt.hub, rt.client, prefs]);
 	useEffect(() => { attachment.current?.configure(settings, settings.privateView); }, [settings]);
 	useEffect(() => { attachment.current?.roster(data?.wolves ?? [], data?.threads ?? []); }, [data]);
 

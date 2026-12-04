@@ -52,7 +52,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 	client.onOfflineRepair(() => setAuth({ paired: auth.paired, repair: false, offlineRepair: true }));
 
 	const hub = createEventHub({
-		open: (a) => client.api.events.stream({ query: { types: a.types } }, { signal: a.signal, onEventId: a.onEventId, ...(a.lastEventId !== undefined ? { lastEventId: a.lastEventId } : {}) }),
+		open: (a) => client.api.events.stream({ query: { ...(a.types ? { types: a.types } : {}), ...(a.activity ? { activity: "1" as const } : {}) } }, { signal: a.signal, onEventId: a.onEventId, ...(a.lastEventId !== undefined ? { lastEventId: a.lastEventId } : {}) }),
 		// A 4xx answer (a refused token, say) means the hub is there: that is a pair prompt, not "Reconnecting".
 		onError: (e) => { const st = (e as { status?: unknown } | null)?.status; if (!(typeof st === "number" && st >= 400 && st < 500)) connection.report("fail"); },
 	});

@@ -55,11 +55,31 @@ describe("default topic types", () => {
 		for (const t of NOT_YET_EMITTED) assert.deepEqual(DEFAULT_TOPIC_TYPES[t], []);
 		const s = fakeStream();
 		const hub = createEventHub({ open: s.open });
-		hub.subscribe("pack.activity", () => {});
 		hub.subscribe("memory.observations", () => {});
 		assert.equal(s.opens.length, 0);
 		hub.subscribe("kb.changed", () => {});
 		assert.equal(s.opens.at(-1)!.types, "kb.*");
+		hub.close();
+	});
+
+	it("asks for activity frames while a pack.activity subscriber is there, with no types of its own, and stops when it leaves", async () => {
+		const s = fakeStream();
+		const hub = createEventHub({ open: s.open });
+		const frames: unknown[] = [];
+		const off = hub.subscribe("pack.activity", (e) => frames.push(e.event));
+		assert.equal(s.opens.length, 1);
+		assert.equal(s.opens[0]!.types, "");
+		assert.equal(s.opens[0]!.activity, true);
+		s.feeds[0]!.push(undefined, { type: "pack.activity", at: "t", event: { verb: "thread-active" } });
+		s.feeds[0]!.push("b:1", { type: "graph.changed" });
+		await new Promise((r) => setTimeout(r, 5));
+		assert.deepEqual(frames, [{ verb: "thread-active" }]);
+		const g = hub.subscribe("graph.changed", () => {});
+		assert.equal(s.opens.at(-1)!.types, "graph.changed");
+		assert.equal(s.opens.at(-1)!.activity, true);
+		off();
+		assert.equal(s.opens.at(-1)!.activity, false);
+		g();
 		hub.close();
 	});
 

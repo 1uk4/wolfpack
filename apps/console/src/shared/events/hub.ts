@@ -13,6 +13,8 @@ export interface HubFrameEvent {
 export interface OpenArgs {
 	/** Value for the `types` query. */
 	types: string;
+	/** Ask for the live `pack.activity` frames too (`activity=1`); true while any consumer is subscribed to that topic. `types` may then be "" (leave the query out). */
+	activity: boolean;
 	lastEventId?: string;
 	signal: AbortSignal;
 	/** The stream calls this with the id of every frame as it arrives. */
@@ -79,6 +81,8 @@ export interface EventHub {
 	close(): void;
 }
 
+const ACTIVITY_TOPIC = "pack.activity";
+
 /** A failure no retry fixes: a 401 or any other 4xx except timeout / too-early / rate-limit. Network errors, timeouts and 5xx are retried. */
 const isFatalError = (e: unknown): boolean => {
 	const x = e as { status?: unknown; code?: unknown } | null;
@@ -102,16 +106,20 @@ export function createEventHub(opts: EventHubOptions): EventHub {
 	let paused = false;
 	/** Set when the stream closed because the topics changed, so the next open tells subscribers to re-read. */
 	let stale = false;
-	let running: { key: string; topics: string[]; ctl: AbortController } | undefined;
+	let running: { key: string; types: string; activity: boolean; topics: string[]; ctl: AbortController } | undefined;
 
 	const wanted = (): string[] =>
-		[...subs.keys()].filter((t) => (subs.get(t)?.size ?? 0) > 0 && (allowed === null || allowed.has(t)) && (topicTypes[t]?.length ?? 0) > 0).sort();
+		[...subs.keys()].filter((t) => (subs.get(t)?.size ?? 0) > 0 && (allowed === null || allowed.has(t)) && ((topicTypes[t]?.length ?? 0) > 0 || t === ACTIVITY_TOPIC)).sort();
 	const typesOf = (topics: string[]): string => [...new Set(topics.flatMap((t) => topicTypes[t] ?? []))].sort().join(",");
 
 	function dispatch(ev: HubFrameEvent, topics: string[]): void {
 		if (ev.type === "stream.resync" || ev.type === "resync") {
 			for (const fn of [...resyncFns]) fn();
 			for (const t of topics) for (const s of [...(subs.get(t) ?? [])]) s.opts.onResync?.();
+			return;
+		}
+		if (ev.type === ACTIVITY_TOPIC) {
+			for (const s of [...(subs.get(ACTIVITY_TOPIC) ?? [])]) if (topics.includes(ACTIVITY_TOPIC)) s.handler(ev);
 			return;
 		}
 		for (const t of topics) {
@@ -125,7 +133,8 @@ export function createEventHub(opts: EventHubOptions): EventHub {
 		while (!cur.ctl.signal.aborted) {
 			try {
 				const stream = opts.open({
-					types: cur.key,
+					types: cur.types,
+					activity: cur.activity,
 					...(last !== undefined ? { lastEventId: last } : {}),
 					signal: cur.ctl.signal,
 					onEventId: (id) => { last = id; },
@@ -156,7 +165,9 @@ export function createEventHub(opts: EventHubOptions): EventHub {
 	function reconcile(): void {
 		if (closed) return;
 		const topics = wanted();
-		const key = typesOf(topics);
+		const types = typesOf(topics);
+		const activity = topics.includes(ACTIVITY_TOPIC);
+		const key = activity ? `${types}|activity` : types;
 		if (running && running.key === key) { running.topics = topics; return; }
 		const changed = running !== undefined;
 		if (changed) {
@@ -168,7 +179,7 @@ export function createEventHub(opts: EventHubOptions): EventHub {
 		}
 		if (topics.length === 0) { last = undefined; return; }
 		if (paused) return;
-		const cur = { key, topics, ctl: new AbortController() };
+		const cur = { key, types, activity, topics, ctl: new AbortController() };
 		running = cur;
 		void run(cur);
 		if (changed || stale) { stale = false; dispatch({ type: "resync" }, topics); }

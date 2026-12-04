@@ -20,6 +20,8 @@ import { FindBar } from "./FindBar";
 import { useAnchor } from "./useAnchor";
 import { useThreadFind } from "./useThreadFind";
 import { SubagentStrip } from "./SubagentStrip";
+import { SubagentModal } from "./SubagentModal";
+import { useSubagentChildren } from "../model/use-subagent-children";
 import { PinnedStrip, TASK_PIN_ID } from "./PinnedStrip";
 import { derivePins } from "../model/pins";
 import { ClosedNotice, OWNER_CLOSED } from "./ClosedNotice";
@@ -201,6 +203,10 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 
 	// The context chip. No stream event covers it: it is read again when a turn ends or the stream reconnects, and after Compact.
 	const turnRunning = snapshot.status === "streaming" || snapshot.status === "submitted";
+	const listChildren = useMemo(() => (api.listChildren ? (cid: string) => api.listChildren!(cid) : undefined), [api]);
+	const { children: kids } = useSubagentChildren(listChildren, id, snapshot.status, turnRunning);
+	const [openChildId, setOpenChildId] = useState<string | null>(null);
+	const openChild = openChildId ? kids.find((c) => c.id === openChildId) : undefined;
 	const { context, refresh: refreshContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
 	const compactWrite = useWrite();
 	const compact = () => compactWrite.run(async () => {
@@ -288,6 +294,8 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 				readAttachment={readAttachment}
 				revealed={find.revealed}
 				flashId={anchor.flashId}
+				subagents={kids}
+				onOpenChild={setOpenChildId}
 			>
 				{anchor.notice && <p role="status" className="text-sm text-muted-foreground">{anchor.notice}</p>}
 				{snapshot.note && <p role="status" className="text-sm text-muted-foreground">{snapshot.note}</p>}
@@ -309,7 +317,8 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 				<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 			{body}
 			<div data-testid="thread-dock" className="shrink-0">
-				{loaded && <SubagentStrip api={api} threadId={id} turnKey={snapshot.status} busy={turnRunning} />}
+				{openChild && <SubagentModal api={api} child={openChild} onClose={() => setOpenChildId(null)} />}
+			{loaded && <SubagentStrip api={api} threadId={id} turnKey={snapshot.status} busy={turnRunning} />}
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<DockStack ctx={ctx} />
 				<div className="mx-auto w-full max-w-3xl">

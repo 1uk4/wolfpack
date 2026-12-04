@@ -4,6 +4,7 @@
 import { ArrowLeft, ChevronRight, Network } from "lucide-react";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { LoadView } from "../../../shared/app/load-view";
+import { useHasPaneHeader, usePaneHeader } from "../../../shared/panes/pane-header";
 import { goTo } from "../../../shared/shell/route-seam";
 import { StateBlock } from "../../../shared/ui/page";
 import { useKbEntry, useReadingLocalCopy, type EntryResult } from "../api";
@@ -36,27 +37,33 @@ export function EntryView({ id }: { id: string }): ReactNode {
 		return () => window.removeEventListener("keydown", onKey);
 	}, []);
 	const local = useReadingLocalCopy();
+	// In a pane the title and "Open in graph" live in the pane header (as the old top bar had them); outside one the view draws them itself.
+	const inPane = useHasPaneHeader();
+	const openInGraph = <a href={graphHref(id)} className="inline-flex min-h-11 items-center gap-1 text-sm underline underline-offset-2"><Network aria-hidden="true" className="size-4" />Open in graph</a>;
+	usePaneHeader(inPane ? { title: load.status === "ready" && load.data.kind === "ready" ? load.data.entry.title : id, actions: openInGraph } : {});
 	return (
 		<section className="flex flex-col pb-6" data-testid="entry-page" data-entry={id}>
-			<div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
-				<a href="#/kb" className="inline-flex min-h-11 items-center gap-1 text-sm text-neutral-500 hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />Knowledge</a>
-				<a href={graphHref(id)} className="inline-flex min-h-11 items-center gap-1 text-sm underline underline-offset-2"><Network aria-hidden="true" className="size-4" />Open in graph</a>
-			</div>
+			{inPane ? null : (
+				<div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+					<a href="#/kb" className="inline-flex min-h-11 items-center gap-1 text-sm text-neutral-500 hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />Knowledge</a>
+					{openInGraph}
+				</div>
+			)}
 			{local ? <LocalCopyBanner /> : null}
 			<LoadView load={load} loadingText="Loading entry…" onRetry={reload}>
-				{(r) => <Result id={id} r={r} local={local} />}
+				{(r) => <Result id={id} r={r} local={local} showTitle={!inPane} />}
 			</LoadView>
 		</section>
 	);
 }
 
-function Result({ id, r, local }: { id: string; r: EntryResult; local: boolean }): ReactNode {
+function Result({ id, r, local, showTitle }: { id: string; r: EntryResult; local: boolean; showTitle: boolean }): ReactNode {
 	if (r.kind === "unavailable") return <StateBlock kind="error" text="The knowledge base is unavailable: no wolf can read it right now." />;
 	if (r.kind === "not_found") return <StateBlock kind="empty" text={local ? `Not in the local copy: ${id}` : `No entry ${id} in the knowledge base.`} />;
-	return <Body entry={r.entry} />;
+	return <Body entry={r.entry} showTitle={showTitle} />;
 }
 
-function Body({ entry }: { entry: KbEntryDetail }): ReactNode {
+function Body({ entry, showTitle }: { entry: KbEntryDetail; showTitle: boolean }): ReactNode {
 	// A thin entry from the hub may lack these fields: default them before any model call.
 	const raw = entry.body ?? "";
 	const wikilinks = useMemo(() => entry.wikilinks ?? [], [entry.wikilinks]);
@@ -84,7 +91,7 @@ function Body({ entry }: { entry: KbEntryDetail }): ReactNode {
 					</span>
 				))}
 			</nav>
-			<h1 className="mt-1 text-lg font-medium">{entry.title}</h1>
+			{showTitle ? <h1 className="mt-1 text-lg font-medium">{entry.title}</h1> : null}
 			{facts.length > 0 ? (
 				<dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
 					{facts.map((f) => (

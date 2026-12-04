@@ -5,7 +5,9 @@
 import type { ComponentType, ReactNode } from "react";
 import type { ThreadApi } from "../api";
 import { FeatureProgress } from "./FeatureProgress";
+import { FromHome, TurnTimer } from "./HeaderItems";
 import { PanelHost } from "./PanelHost";
+import { ThreadGitRow } from "./ThreadGitRow";
 import type { ThreadSession, SessionSnapshot } from "../model/session";
 
 /** What a mounted component gets: the page's thread and its live session. */
@@ -18,8 +20,8 @@ export interface ThreadPageCtx {
 }
 export type ThreadMount = ComponentType<{ ctx: ThreadPageCtx }>;
 
-export const headerExtras: ThreadMount[] = [];
-export const strips: ThreadMount[] = [FeatureProgress];
+export const headerExtras: ThreadMount[] = [FromHome, TurnTimer];
+export const strips: ThreadMount[] = [FeatureProgress, ThreadGitRow];
 export const dockStack: ThreadMount[] = [];
 export const aside: ThreadMount[] = [PanelHost];
 export const overlay: ThreadMount[] = [];

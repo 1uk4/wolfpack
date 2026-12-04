@@ -1,0 +1,50 @@
+/** Seam: thread service events table + query: a thread's children refresh on thread.child-updated for that thread and on stream resync, with no poll. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { QueryClient } from "@tanstack/react-query";
+
+const { startEventBridge } = await import("../../../src/shared/query/event-bridge.ts");
+const thread = await import("../../../src/systems/thread/service.ts");
+
+type Ev = { type: string; [k: string]: unknown };
+function fakeHub() {
+	const subs: { handler: (e: Ev) => void; onResync?: () => void }[] = [];
+	return {
+		subscribe: (_t: string, handler: (e: Ev) => void, opts?: { onResync?: () => void }) => { subs.push({ handler, ...(opts?.onResync ? { onResync: opts.onResync } : {}) }); return () => undefined; },
+		emit: (e: Ev) => subs.forEach((s) => s.handler(e)),
+		resync: () => subs.forEach((s) => s.onResync?.()),
+	};
+}
+const seeded = () => {
+	const c = new QueryClient();
+	c.setQueryData(thread.keys.children("t1"), []);
+	c.setQueryData(thread.keys.children("t2"), []);
+	return c;
+};
+const stale = (c: QueryClient) => ["t1", "t2"].filter((id) => c.getQueryState(thread.keys.children(id))?.isInvalidated);
+
+describe("thread children refresh", () => {
+	it("a child-updated event invalidates only that thread's children", () => {
+		const c = seeded();
+		const hub = fakeHub();
+		startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+		hub.emit({ type: "thread.child-updated", data: { threadId: "t1", childId: "c1", change: "spawned" } });
+		assert.deepEqual(stale(c), ["t1"]);
+	});
+
+	it("a stream reconnect (resync) invalidates every thread's children", () => {
+		const c = seeded();
+		const hub = fakeHub();
+		startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+		hub.resync();
+		assert.deepEqual(stale(c), ["t1", "t2"]);
+	});
+
+	it("the children query reads through the given reader for that thread", async () => {
+		const seen: string[] = [];
+		const def = thread.queries.children(async (id) => { seen.push(id); return [{ id: "c1" }] as never; }, "t1");
+		assert.deepEqual(def.queryKey, thread.keys.children("t1"));
+		assert.deepEqual(await def.queryFn({ signal: new AbortController().signal }), [{ id: "c1" }]);
+		assert.deepEqual(seen, ["t1"]);
+	});
+});

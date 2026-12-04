@@ -441,7 +441,7 @@ export class ThreadSession {
 }
 
 /** The session of thread `id`, kept live while the page is mounted. */
-export function useThreadSession(api: ThreadApi, id: string, onSendFailed?: SessionOptions["onSendFailed"]): { session: ThreadSession; snapshot: SessionSnapshot; retry: () => void } {
+export function useThreadSession(api: ThreadApi, id: string, onSendFailed?: SessionOptions["onSendFailed"], snapshotWaitMs?: number): { session: ThreadSession; snapshot: SessionSnapshot; retry: () => void } {
 	const [attempt, setAttempt] = useState(0);
 	const retry = useCallback(() => setAttempt((n) => n + 1), []);
 	// Held in a ref: a new callback each render must not make a new session.
@@ -457,6 +457,7 @@ export function useThreadSession(api: ThreadApi, id: string, onSendFailed?: Sess
 			api,
 			id,
 			signal: ctl.signal,
+			...(snapshotWaitMs !== undefined ? { snapshotWaitMs } : {}),
 			onDetail: session.applyDetail,
 			onEvent: session.applyEvent,
 			onState: session.setConnection,
@@ -466,7 +467,7 @@ export function useThreadSession(api: ThreadApi, id: string, onSendFailed?: Sess
 			session.setDisposed(true);
 			ctl.abort();
 		};
-	}, [session, api, id, attempt]);
+	}, [session, api, id, attempt, snapshotWaitMs]);
 	const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
 	return { session, snapshot, retry };
 }

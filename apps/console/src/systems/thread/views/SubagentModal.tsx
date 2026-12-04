@@ -20,7 +20,7 @@ import { Transcript, type ToolRenderItem } from "./Transcript";
 
 /** The child's transcript, read only: the same transcript the thread page draws, with no composer. */
 function ChildTranscript({ api, id }: { api: ThreadApi; id: string }): ReactNode {
-	const { session, snapshot, retry } = useThreadSession(api, id);
+	const { session, snapshot, retry } = useThreadSession(api, id, undefined, 0); // read-only: show the detail at once, a snapshot replaces it
 	const [open, setOpen] = useState<Record<string, boolean>>({});
 	const setRowOpen = (key: string, o: boolean) => setOpen((s) => (s[key] === o ? s : { ...s, [key]: o }));
 	if (snapshot.thread === null) {

@@ -25,6 +25,15 @@ function goBack(): void {
 	else goTo("#/kb");
 }
 
+/** A related or backlink entry link: embedded in the viewer, a plain left click pushes the entry onto the viewer stack; a modified click or another button keeps the href. */
+function pushOnClick(onOpen: ((d: { kind: string; id: string }) => void) | undefined, id: string) {
+	return (e: React.MouseEvent<HTMLAnchorElement>): void => {
+		if (!onOpen || e.button !== 0 || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		onOpen({ kind: "kb", id });
+	};
+}
+
 /** `embedded`: inside the Thread viewer panel: no pane header, no Esc-back, and links push through `onOpen`. */
 export function EntryView({ id, heading, embedded = false, onOpen }: { id: string; heading?: string | null; embedded?: boolean; onOpen?: (d: { kind: string; id: string }) => void }): ReactNode {
 	const q = useKbEntry(id);
@@ -118,7 +127,7 @@ function Body({ entry, showTitle, heading, onOpen }: { entry: KbEntryDetail; sho
 					<ul className="text-sm">
 						{related.map((r) => (
 							<li key={`${r.target}:${r.relation}`}>
-								<a href={entryHref(r.target)} className={LINK}>{r.target}</a>
+								<a href={entryHref(r.target)} onClick={pushOnClick(onOpen, r.target)} className={LINK}>{r.target}</a>
 								<span className="ml-2 font-mono text-xs text-neutral-500">{r.relation}</span>
 							</li>
 						))}
@@ -134,7 +143,7 @@ function Body({ entry, showTitle, heading, onOpen }: { entry: KbEntryDetail; sho
 							<ul className="text-sm">
 								{g.items.map((b) => (
 									<li key={`${b.id}:${b.relation ?? ""}`}>
-										<a href={entryHref(b.id)} className={LINK}>{b.title}</a>
+										<a href={entryHref(b.id)} onClick={pushOnClick(onOpen, b.id)} className={LINK}>{b.title}</a>
 										{b.relation ? <span className="ml-2 font-mono text-xs text-neutral-500">{b.relation}</span> : null}
 									</li>
 								))}

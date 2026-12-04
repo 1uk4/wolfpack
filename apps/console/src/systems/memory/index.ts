@@ -1,12 +1,16 @@
 import { Brain } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
 import { NARROW } from "../../shared/panes/width";
+import { MemoryPage, MemoryTopicPage } from "./views";
 
 export default defineSystem({
 	id: "memory",
 	label: "Memory",
 	required: false,
-	routes: [{ id: "memory", path: "/memory", title: "Memory", pane: NARROW }],
+	routes: [
+		{ id: "memory", path: "/memory", title: "Memory", view: MemoryPage, pane: NARROW },
+		{ id: "topic", path: "/memory/topic", title: "Topic", view: MemoryTopicPage, pane: NARROW },
+	],
 	links: {
 		index: () => hashRoute("/memory"),
 	},

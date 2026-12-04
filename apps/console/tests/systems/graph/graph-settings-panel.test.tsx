@@ -20,4 +20,13 @@ describe("GraphSettingsPanel", () => {
 		assert.ok(on.includes("Acme"));
 		assert.ok(!render(false).includes("Live activity"));
 	});
+
+	it("mounts the Groups editor only when groups are supplied (GR-14)", () => {
+		const bare = renderToStaticMarkup(<GraphSettingsPanel settings={DEFAULT_RENDER_SETTINGS} changeSettings={() => {}} />);
+		const withGroups = renderToStaticMarkup(
+			<GraphSettingsPanel settings={DEFAULT_RENDER_SETTINGS} changeSettings={() => {}} groups={{ groups: [] }} changeGroups={() => {}} domains={[{ name: "acme", label: "Acme" }]} />,
+		);
+		assert.ok(!bare.includes("Create group"));
+		assert.ok(withGroups.includes('aria-label="Create group"'));
+	});
 });

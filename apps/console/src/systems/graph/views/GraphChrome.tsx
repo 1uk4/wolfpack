@@ -4,11 +4,16 @@ import { Eye, EyeOff, Home, Settings } from "lucide-react";
 import type { KbGraphNode } from "../model/kb-types";
 import { GraphSearch, type SearchRow } from "./GraphSearch";
 import type { GraphRenderSettings } from "../model/render-settings";
+import type { GraphGroups } from "../model/groups";
 import { GraphSettingsPanel } from "./GraphSettingsPanel";
 
 export interface GraphChromeProps {
 	settings: GraphRenderSettings;
 	changeSettings: (update: (cur: GraphRenderSettings) => GraphRenderSettings) => void;
+	/** The domains the map reports (the filter's options and the Groups editor's choices) and the visual groups. */
+	domains?: readonly { name: string; label: string }[];
+	groups?: GraphGroups;
+	changeGroups?: (update: (cur: GraphGroups) => GraphGroups) => void;
 	isEmpty: boolean;
 	query: string;
 	onQuery: (q: string) => void;
@@ -38,7 +43,7 @@ function useNarrow(): boolean {
 const BTN = "flex size-11 items-center justify-center rounded-xl border border-border bg-card/85 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground";
 
 /** The row on top of the map. An empty graph has nothing to search, so it keeps only the gear (the settings are how an empty view gets un-emptied). */
-export function GraphChrome({ settings, changeSettings, isEmpty, query, onQuery, nodes, extraNodes, onPick, onHome, toolbar }: GraphChromeProps) {
+export function GraphChrome({ settings, changeSettings, domains, groups, changeGroups, isEmpty, query, onQuery, nodes, extraNodes, onPick, onHome, toolbar }: GraphChromeProps) {
 	const [open, setOpen] = useState(false);
 	const inputRef = useRef<HTMLInputElement | null>(null);
 	const narrow = useNarrow();
@@ -61,7 +66,7 @@ export function GraphChrome({ settings, changeSettings, isEmpty, query, onQuery,
 			</div>
 			{open && (
 				<div className="pointer-events-auto flex max-h-[70vh] w-72 max-w-full flex-col rounded-xl border border-border bg-card p-3 shadow-lg">
-					<GraphSettingsPanel settings={settings} changeSettings={changeSettings} />
+					<GraphSettingsPanel settings={settings} changeSettings={changeSettings} domains={domains} groups={groups} changeGroups={changeGroups} />
 				</div>
 			)}
 		</div>

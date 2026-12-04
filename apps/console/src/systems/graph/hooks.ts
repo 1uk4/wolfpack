@@ -1,6 +1,8 @@
 "use client";
 // Graph's hooks: the only thing the graph page calls for the hub's data.
-import { useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createGraphPrefs } from "./api";
+import { EMPTY_GROUPS, type GraphGroups } from "./model/groups";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import { mutations, queries, readPresence, type GraduationView, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
@@ -36,6 +38,23 @@ export function useKbEntry(id: string | null): QueryShape<KbEntryView> {
 /** The map, kept fresh by `graph.changed`. */
 export function useGraph(): QueryShape<GraphData> {
 	return useServiceQuery(queries.map(useRuntime().client.api));
+}
+
+/** The visual groups, kept in the hub prefs: shown at once on a change and saved whole (a failed save leaves the shown copy; the next load reads the stored one). */
+export function useGraphGroups(): { groups: GraphGroups; changeGroups: (update: (cur: GraphGroups) => GraphGroups) => void } {
+	const store = useRuntime().client.prefs;
+	const prefs = useMemo(() => createGraphPrefs(store), [store]);
+	const [groups, setGroups] = useState<GraphGroups>(EMPTY_GROUPS);
+	useEffect(() => {
+		let gone = false;
+		void prefs.loadGroups().then((g) => { if (!gone) setGroups(g); }, () => {});
+		return () => { gone = true; };
+	}, [prefs]);
+	const changeGroups = useCallback((update: (cur: GraphGroups) => GraphGroups) => {
+		setGroups((cur) => update(cur));
+		void prefs.changeGroups(update);
+	}, [prefs]);
+	return { groups, changeGroups };
 }
 
 /** A stable function that reads the presence snapshot (the live overlay calls it on attach, on resync and on retry). */

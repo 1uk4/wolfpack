@@ -5,8 +5,7 @@ import { useSlotViews } from "../../../shared/slots";
 import { useRuntime } from "../../../shared/app/app";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { createGraphPrefs, type PositionsPref } from "../api";
-import { useGraph, usePresenceReader } from "../hooks";
-import { EMPTY_GROUPS, type GraphGroups } from "../model/groups";
+import { useGraph, useGraphGroups, usePresenceReader } from "../hooks";
 import type { Camera, PositionMap } from "../model/graph-persistence";
 import type { GraphCanvasRenderer } from "./canvas/graph-canvas";
 import { attachLiveOverlay, type LiveAttachment } from "./live-attach";
@@ -43,11 +42,10 @@ export function GraphPage() {
 
 	const prefs = useMemo(() => createGraphPrefs(rt.client.prefs), [rt]);
 	const { settings, changeSettings } = useRenderSettings(prefs);
-	const [groups, setGroups] = useState<GraphGroups>(EMPTY_GROUPS);
+	const { groups, changeGroups } = useGraphGroups();
 	const [stored, setStored] = useState<PositionsPref | null>(null);
 	useEffect(() => {
 		let gone = false;
-		void prefs.loadGroups().then((g) => { if (!gone) setGroups(g); }, () => {});
 		// Unreadable positions: lay out fresh. Nothing is written until the key reads (the cell retries the read before any write).
 		void prefs.loadPositions().then((p) => { if (!gone) setStored(p); }, () => { if (!gone) setStored(NO_STORED); });
 		return () => { gone = true; };
@@ -175,7 +173,7 @@ export function GraphPage() {
 		<GraphFrame>
 			{data ? (
 				<div className="relative min-h-0 flex-1">
-					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} toolbar={toolbar} />
+					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} toolbar={toolbar} />
 					{overlayViews.length > 0 && (
 						<div className="pointer-events-none absolute inset-0 z-[6]">
 							{overlayViews.map((V, i) => <V key={i} host={host} />)}

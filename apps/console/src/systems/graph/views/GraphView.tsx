@@ -21,6 +21,7 @@ export interface GraphViewProps {
 	settings: GraphRenderSettings;
 	changeSettings: (update: (cur: GraphRenderSettings) => GraphRenderSettings) => void;
 	groups: GraphGroups;
+	changeGroups?: (update: (cur: GraphGroups) => GraphGroups) => void;
 	/** Saved positions and camera. The renderer waits for them (null = still loading); unreadable prefs arrive as an empty value. */
 	stored: PositionsPref | null;
 	commitPositions: (positions: PositionMap) => void;
@@ -184,6 +185,9 @@ export function GraphView(props: GraphViewProps) {
 			<GraphChrome
 				settings={settings}
 				changeSettings={changeSettings}
+				domains={graph.domains}
+				groups={groups}
+				changeGroups={props.changeGroups}
 				isEmpty={isEmpty}
 				query={query}
 				onQuery={setQuery}

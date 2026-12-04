@@ -4,7 +4,7 @@
 import type { QueryKey } from "@tanstack/react-query";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
-import type { Api, ApprovalRow, GraduationView, WorkItemView, WorkRecordView, WorkRow } from "../../shared/sdk";
+import type { Api, ApprovalRow, DirectGraduateBody, DirectGraduateView, GraduationView, WorkItemView, WorkRecordView, WorkRow } from "../../shared/sdk";
 import { itemFields } from "./model";
 
 const PAGE = 200;
@@ -185,7 +185,12 @@ export const mutations = {
 		mutationFn: (v) => api.work.previewGraduation({ path: { id: v.id }, body: {} }),
 		invalidate: (v) => [keys.graduation(v.id)],
 	}),
-	confirmGraduation: (api: Api): MutationDef<{ id: string; token: string }, unknown> => ({
+	/** Owner only: send the set and archive the item at once; `via` says where the owner approved (a card, the Work page, the graph). */
+	graduateDirect: (api: Api): MutationDef<{ id: string } & DirectGraduateBody, DirectGraduateView> => ({
+		mutationFn: ({ id, ...body }) => api.work.graduateDirect({ path: { id }, body }),
+		invalidate: (v) => [keys.graduation(v.id), ...itemAndLists(v.id), keys.requests()],
+	}),
+	confirmGraduation: (api: Api): MutationDef<{ id: string; token: string }, GraduationView> => ({
 		mutationFn: (v) => api.work.confirmGraduation({ path: { id: v.id }, body: { token: v.token } }),
 		invalidate: (v) => [keys.graduation(v.id), ...itemAndLists(v.id), keys.requests()],
 	}),

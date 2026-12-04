@@ -13,6 +13,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT
 Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 
 const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
+const { ThreadProviders } = await import("../../helpers/thread-providers.tsx");
 type Api = Parameters<typeof ThreadPage>[0]["api"];
 
 const tick = () => new Promise((r) => setTimeout(r, 20));
@@ -46,7 +47,7 @@ async function show(api: Api): Promise<HTMLElement> {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => { root!.render(<ThreadPage api={api} id="howler/f1" />); await tick(); await tick(); });
+	await act(async () => { root!.render(<ThreadProviders><ThreadPage api={api} id="howler/f1" /></ThreadProviders>); await tick(); await tick(); await tick(); });
 	return host;
 }
 
@@ -67,6 +68,7 @@ describe("sub-agent strip", () => {
 
 	it("opens the child's transcript read-only in a dialog and closes it again", async () => {
 		const host = await show(apiWith([kid("howler/sub-1", "Wire check", "running")]));
+		for (let i = 0; i < 40 && !host.querySelector("[data-testid='subagent-row']"); i++) await act(async () => { await tick(); });
 		await act(async () => { (host.querySelector("[data-testid='subagent-row']") as HTMLElement).click(); await tick(); await tick(); });
 		const dialog = document.querySelector("[role='dialog']") as HTMLElement;
 		assert.match(dialog.textContent ?? "", /Wire check/);

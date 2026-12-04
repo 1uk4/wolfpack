@@ -21,10 +21,10 @@ export interface MachineKeyState { machine: string; keys: { name: string; set: b
 export const keys = {
 	all: ["memory"] as const,
 	status: (wolf: string): QueryKey => ["memory", wolf, "status"],
-	tree: (wolf: string): QueryKey => ["memory", wolf, "tree"],
+	tree: (wolf: string): QueryKey => ["memory", "tree", wolf],
 	topics: (wolf: string): QueryKey => ["memory", wolf, "topics"],
 	topic: (wolf: string, id: string): QueryKey => ["memory", wolf, "topic", id],
-	node: (wolf: string, id: string): QueryKey => ["memory", wolf, "node", id],
+	node: (wolf: string, id: string): QueryKey => ["memory", "tree", wolf, id],
 	wolves: (): QueryKey => ["memory", "wolves"],
 	observations: (wolf: string): QueryKey => ["memory", wolf, "observations"],
 	record: (id: string): QueryKey => ["memory", "record", id],
@@ -39,7 +39,7 @@ export const queries = {
 		queryFn: async ({ signal }) => (await api.wolves.list(undefined, { signal })).items.filter((w) => w.status !== "retired").map((w) => w.name),
 	}),
 	status: (api: Api, wolf: string): QueryDef<Status> => ({ queryKey: keys.status(wolf), queryFn: ({ signal }) => api.memory.status({ path: { name: wolf } }, { signal }) }),
-	tree: (api: Api, wolf: string): QueryDef<Tree> => ({ queryKey: keys.tree(wolf), queryFn: ({ signal }) => api.memory.tree({ path: { name: wolf } }, { signal }) }),
+	tree: (api: Api, wolf: string, workId?: string): QueryDef<Tree> => ({ queryKey: workId === undefined ? keys.tree(wolf) : keys.node(wolf, workId), queryFn: ({ signal }) => workId === undefined ? api.memory.tree({ path: { name: wolf } }, { signal }) : api.memory.nodeObservations({ path: { name: wolf, workId }, query: { limit: 100 } }, { signal }) as unknown as Promise<Tree> }),
 	topics: (api: Api, wolf: string): QueryDef<Topics> => ({ queryKey: keys.topics(wolf), queryFn: ({ signal }) => api.memory.topics({ path: { name: wolf } }, { signal }) }),
 	topic: (api: Api, wolf: string, id: string): QueryDef<Topic> => ({ queryKey: keys.topic(wolf, id), queryFn: ({ signal }) => api.memory.getTopic({ path: { name: wolf, id }, query: { scope: "session" } }, { signal }) }),
 	observations: (api: Api, wolf: string): QueryDef<Observations> => ({ queryKey: keys.observations(wolf), queryFn: ({ signal }) => api.memory.observations({ path: { name: wolf }, query: { limit: 500 } }, { signal }) }),
@@ -59,7 +59,7 @@ export const queries = {
 			return out.filter((m): m is MachineKeyState => m !== null);
 		},
 	}),
-	node: (api: Api, wolf: string, id: string): QueryDef<NodeObservations> => ({ queryKey: keys.node(wolf, id), queryFn: ({ signal }) => api.memory.nodeObservations({ path: { name: wolf, workId: id } }, { signal }) }),
+	node: (api: Api, wolf: string, id: string): QueryDef<NodeObservations> => ({ queryKey: keys.node(wolf, id), queryFn: ({ signal }) => api.memory.nodeObservations({ path: { name: wolf, workId: id }, query: { limit: 100 } }, { signal }) }),
 };
 
 export const mutations = {

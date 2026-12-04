@@ -7,11 +7,11 @@
  */
 import type {
   AnswerCardRequestSchema, BindCardTextBodySchema, CardNoteBodySchema, PendingCardSchema, SaveCardPageBodySchema, SubmitCardBodySchema, BatchPatchRequestSchema, CompactAckSchema, CompactBodySchema, CreateThreadBodyVariantsSchema, DeviceSchema,
-  CreateWorkRequestSchema, DeleteWorkResponseSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
+  CreateWorkRequestSchema, DeleteWorkResponseSchema, DirectGraduateBodySchema, DirectGraduateResponseSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   ListPromptsResponseSchema, MachineKeyAckBodySchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PageOf, PairRequestSchema,
   PairResponseSchema, SinglePatchWorkOpSchema, RecordAppendBodySchema, RecordAppendResponseSchema, BatchPatchResponseSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
   RestartResponseSchema, RetireWolfResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
-  AnyThreadSummarySchema, ThreadContextSchema, ThreadDetailSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
+  AnyThreadSummarySchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, ThreadDetailSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
   PackGraph, MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateAnswerSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
   MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
@@ -102,6 +102,8 @@ export const ops = {
     graduationObservations: op<{ path: Id }, I<typeof GraduationObservationsSchema>>("GET", "/v1/work/:id/graduation/observations"),
     graduationStatus: op<{ path: Id }, I<typeof GraduationStatusSchema>>("GET", "/v1/work/:id/graduation"),
     confirmGraduation: op<{ path: Id; body: I<typeof GraduationConfirmBodySchema> }, I<typeof GraduationStatusSchema>>("POST", "/v1/work/:id/graduation/confirm"),
+    /** Owner only: send the set and archive at once (work-wolfpack-7RBM8p3); `via` records where the owner approved. */
+    graduateDirect: op<{ path: Id; body: I<typeof DirectGraduateBodySchema> }, I<typeof DirectGraduateResponseSchema>>("POST", "/v1/work/:id/graduate-direct"),
     /** File an owner-approval request (archive, graduate, reassign): files only, never acts on the item. A repeat is 409 with `details.requestId`. */
     fileRequest: op<{ path: Id; body: I<typeof CreateApprovalRequestBodySchema> }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/:id/requests"),
     listRequests: op<{ query?: PQ } | void, I<typeof ApprovalListResponseSchema>>("GET", "/v1/work/requests"),
@@ -135,6 +137,10 @@ export const ops = {
     stream: sse<{ path: Id }, I<typeof ThreadEventSchema>>("GET", "/v1/threads/:id/stream"),
     children: op<{ path: Id; query?: PQ }, Page<I<typeof ThreadSummarySchema>>>("GET", "/v1/threads/:id/children"),
     context: op<{ path: Id }, I<typeof ThreadContextSchema>>("GET", "/v1/threads/:id/context"),
+    /** The thread page git row: branch, base, ahead/behind, dirty + changed count, last commit; `{worktree: null}` without a git workspace. */
+    /** The thread's token and cost totals from the usage ledger; `partial` when older ledger rows were left out. */
+    cost: op<{ path: Id }, I<typeof ThreadCostSchema>>("GET", "/v1/threads/:id/cost"),
+    git: op<{ path: Id }, I<typeof ThreadGitSchema>>("GET", "/v1/threads/:id/git"),
   },
   pack: {
     get: op<void, PackDoc>("GET", "/v1/pack"),

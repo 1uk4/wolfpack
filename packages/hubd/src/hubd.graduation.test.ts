@@ -397,6 +397,41 @@ describe("graduation job on the hub", () => {
   });
 });
 
+describe("graduation preview events (work-wolfpack-7RBM8p3)", () => {
+  async function watch(s: Awaited<ReturnType<typeof setup>>) {
+    const ac = new AbortController();
+    const stream = await fetch(`${s.hub.url}/v1/events`, { headers: s.cast.operator, signal: ac.signal });
+    const reader = stream.body!.getReader();
+    let buf = "";
+    const pump = (async () => { const dec = new TextDecoder(); for (;;) { const r = await reader.read().catch(() => ({ done: true, value: undefined })); if (r.done) return; buf += dec.decode(r.value, { stream: true }); } })();
+    const updates = () => [...buf.matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]!)).filter((e) => e?.actor && e.type === "work.graduation-updated") as { workspace?: string; data: Record<string, unknown> }[];
+    return { updates, stop: async () => { ac.abort(); await pump; } };
+  }
+
+  it("emits work.graduation-updated {itemId, status: preview_ready} when the preview job finishes", async () => {
+    const s = await setup();
+    const id = s.item();
+    const w = await watch(s);
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    await s.ready(id);
+    const ev = await eventually(() => w.updates().find((e) => e.data.itemId === id), "graduation-updated");
+    expect(ev.data).toEqual({ itemId: id, status: "preview_ready" });
+    expect(ev.workspace).toBe(FIXTURE_DOMAIN);
+    await w.stop();
+  });
+
+  it("emits work.graduation-updated with status error when the preview job fails", async () => {
+    const s = await setup({ cost: 0.5 });
+    await fetch(`${s.hub.url}/v1/kb/settings`, { method: "PATCH", headers: { "Content-Type": "application/json", ...s.cast.operator }, body: JSON.stringify({ graduation: { maxCostUsd: 0.25 } }) });
+    const id = s.item();
+    const w = await watch(s);
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const ev = await eventually(() => w.updates().find((e) => e.data.itemId === id), "graduation-updated");
+    expect(ev.data).toEqual({ itemId: id, status: "error" });
+    await w.stop();
+  });
+});
+
 describe("graduation tidy preview", () => {
   const LONG_A = "Added the cache layer to the read path with a long explanation of why";
   const LONG_B = "Added the cache layer to the read path, with a long explanation of why again";

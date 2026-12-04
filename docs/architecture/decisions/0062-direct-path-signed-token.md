@@ -1,6 +1,6 @@
 # 0062. Console direct path: the hub-signed token replaces the 24-hour bearer window
 
-Status: accepted (work-wolfpack-vvWjnM5, feature F16 task 8). Builds on 0034.
+Status: accepted (work-wolfpack-vvWjnM5, feature F16 task 8). Builds on 0034. Not a duplicate of [0034](0034-direct-path-signed-tokens.md): that record is the workerd verifier and scopes, this one is the console and SDK holding the token. Neither supersedes the other (see 0108).
 
 ## Decision
 

@@ -236,54 +236,51 @@ describe("Work detail on a fake SDK client", () => {
 		assert.match(text(m.host), /Record to carry \(as written\)/);
 	});
 
-	it("a running graduation is checked again with growing gaps, one call at a time, stops at the cap, and not after unmount", async () => {
-		const { GraduationPanel } = await import("../../src/systems/work/views/graduation.tsx");
+	it("a graduation job that ends shows after a work.graduation-updated event, with no polling", async () => {
 		const f = fakeApi();
 		f.state.graduation = { state: "running", kind: "preview", jobId: "j1" };
-		let inFlight = 0;
-		let overlap = false;
-		let checks = 0;
+		let reads = 0;
 		const was = f.api.work.graduationStatus;
-		f.api.work.graduationStatus = async () => { checks++; inFlight++; if (inFlight > 1) overlap = true; await tick(5); inFlight--; return was(); };
-		// A clock the test drives: `pending` is what is scheduled, `fire` runs the next one.
-		const pending: { fn: () => void; ms: number }[] = [];
-		const delays: number[] = [];
-		let now = 1_000_000;
-		const clock = { setTimeout: (fn: () => void, ms: number) => { const t = { fn, ms }; pending.push(t); delays.push(ms); return t; }, clearTimeout: (h: unknown) => { const i = pending.indexOf(h as never); if (i >= 0) pending.splice(i, 1); }, now: () => now };
-		const fire = async () => { await act(async () => { pending.shift()!.fn(); await tick(30); }); };
-		const item = { kind: "feature", stage: "shipped" };
-		const m = await mountView(<GraduationPanel id={ID} item={item} onDone={() => {}} clock={clock} />, { hash: "#/", api: f.api });
-		await act(async () => { await tick(30); });
+		f.api.work.graduationStatus = async () => { reads++; return was(); };
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
 		assert.match(text(m.host), /Building the preview/);
-		const loaded = checks;
-		for (let i = 0; i < 5; i++) await fire();
-		assert.deepEqual(delays, [2000, 3000, 4500, 6750, 10000, 10000]);
-		assert.equal(checks, loaded + 5);
-		assert.equal(overlap, false);
-		now += 11 * 60_000;
-		await fire();
-		assert.equal(pending.length, 0);
-		assert.match(text(m.host), /Still running; reload to check/);
-		unmountView();
-		const again = await mountView(<GraduationPanel id={ID} item={item} onDone={() => {}} clock={clock} />, { hash: "#/", api: f.api });
-		await act(async () => { await tick(30); });
-		assert.equal(pending.length, 1);
-		unmountView();
-		assert.equal(pending.length, 0);
-		void again;
+		const before = reads;
+		await act(async () => { await tick(2500); });
+		assert.equal(reads, before, "no timer re-reads the status while the job runs");
+		f.state.graduation = { state: "error", kind: "preview", jobId: "j1", message: "model down" };
+		await act(async () => { m.hub.emit("work.items", "work.graduation-updated", { itemId: ID, status: "error" }); await tick(350); });
+		assert.match(text(m.host), /The last preview failed: model down/);
 	});
 
-	it("a finished preview shows when the check after a running one answers", async () => {
-		const { GraduationPanel } = await import("../../src/systems/work/views/graduation.tsx");
+	it("a stored preview shows when it expires, and a confirm that filed a request says so", async () => {
 		const f = fakeApi();
-		f.state.graduation = { state: "running", kind: "preview", jobId: "j1" };
-		const pending: (() => void)[] = [];
-		const clock = { setTimeout: (fn: () => void) => { pending.push(fn); return fn; }, clearTimeout: () => {}, now: () => 0 };
-		const m = await mountView(<GraduationPanel id={ID} item={{ kind: "feature", stage: "shipped" }} onDone={() => {}} clock={clock} />, { hash: "#/", api: f.api });
-		await act(async () => { await tick(30); });
-		f.state.graduation = { state: "error", kind: "preview", jobId: "j1", message: "model down" };
-		await act(async () => { pending.shift()!(); await tick(30); });
-		assert.match(text(m.host), /The last preview failed: model down/);
+		f.state.stage = "shipped";
+		const was = f.api.work.previewGraduation;
+		f.api.work.previewGraduation = async (a: unknown) => { const r = await was(a); (f.state.graduation as Record<string, unknown>).expiresAt = new Date(Date.now() + 5 * 3_600_000 + 30_000).toISOString(); return r; };
+		f.api.work.confirmGraduation = async () => { f.state.graduation = { state: "graduated", jobId: "j1", result: { graduated: false, requestId: "req-9", status: "filed" } }; return f.state.graduation as never; };
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await click(m.host, /preview graduation/i);
+		assert.match(text(m.host), /Preview expires in 5 h/);
+		await click(m.host, /confirm graduation/i);
+		assert.match(text(m.host), /Request filed \(req-9\)/);
+	});
+
+	it("useGraduateDirect posts via and the set, then refreshes the graduation status", async () => {
+		const f = fakeApi();
+		const sent: unknown[] = [];
+		(f.api.work as Record<string, unknown>).graduateDirect = async (a: unknown) => { sent.push(a); f.state.graduation = { state: "graduated", jobId: "j2", result: { graduated: true, entries: ["c1"], archived: [ID], lateFolded: 0, unbound: 0, closedThreads: [] } }; return { itemId: ID, domain: "alpha", sent: 1, archived: 1, via: "work", approvedBy: { actor: "owner", device: "d1", at: "2026-12-04T10:00:00.000Z" } }; };
+		const { useGraduateDirect, useGraduation } = await import("../../src/systems/work/api/index.ts");
+		const contributions = [{ id: "c1", title: "T", summary: "S", body: "B", initiative: false }];
+		function Probe() {
+			const g = useGraduation(ID);
+			const d = useGraduateDirect();
+			return <div><span>{`state:${(g.data as { state?: string } | undefined)?.state ?? "?"}`}</span><button onClick={() => { void d.run({ id: ID, via: "work", contributions } as never); }}>go</button></div>;
+		}
+		const m = await mountView(<Probe />, { hash: "#/", api: f.api });
+		assert.match(text(m.host), /state:none/);
+		await click(m.host, /^go$/);
+		assert.deepEqual(sent, [{ path: { id: ID }, body: { via: "work", contributions } }]);
+		assert.match(text(m.host), /state:graduated/);
 	});
 
 	it("disables every write while the hub is down", async () => {

@@ -6,7 +6,7 @@
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
-import type { ThreadWorkspace, WorkspaceStatus } from "@wolfpack/protocol";
+import type { ThreadGit, ThreadWorkspace, WorkspaceStatus } from "@wolfpack/protocol";
 
 const GIT_TIMEOUT_MS = 5000;
 const MAX_DIRTY = 200;
@@ -75,6 +75,21 @@ export class GitInfo {
     if (top.code !== 0) return undefined;
     const commonDir = real(resolve(dir, top.stdout.trim()));
     return this.branchOf(basename(commonDir) === ".git" ? dirname(commonDir) : dir);
+  }
+
+  /** The lean git row of the checkout at `ws.path` (branch, base, ahead/behind, dirty count, head), cached like `status`. */
+  row(ws: ThreadWorkspace): Promise<Exclude<ThreadGit, { worktree: null }>> {
+    return this.cached(`row\0${ws.path}\0${ws.base ?? ""}`, async () => {
+      const [counts, dirty, head] = await Promise.all([
+        ws.base ? run(ws.path, ["rev-list", "--left-right", "--count", `${ws.base}...HEAD`]) : Promise.resolve({ code: 1, stdout: "" }),
+        run(ws.path, ["status", "--porcelain=v1", "--untracked-files=normal"]),
+        run(ws.path, ["log", "-1", "--format=%H%x1f%s"]),
+      ]);
+      const [behind, ahead] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map((n) => Number(n) || 0) : [0, 0];
+      const changed = dirty.stdout.split("\n").filter((l) => l.length > 3).length;
+      const [sha, subject = ""] = head.stdout.trim().split("\x1f");
+      return { branch: ws.branch, ...(ws.base ? { base: ws.base } : {}), ahead: ahead ?? 0, behind: behind ?? 0, dirty: changed > 0, changed, head: sha ? { sha, subject } : null };
+    });
   }
 
   /** Live state of the checkout at `ws.path`: ahead/behind `ws.base`, dirty files, last commits. */

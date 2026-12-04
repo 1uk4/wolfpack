@@ -26,12 +26,12 @@ const KB_ENTRY = `kb-${FIXTURE_DOMAIN}-aaaaaaa`;
 fixtures["GET /v1/kb/entries/:id"] = KB_ENTRY;
 fixtures["GET /v1/kb/entries/:id/history"] = KB_ENTRY;
 for (const r of ["GET /v1/workspaces/:id", "PUT /v1/workspaces/:id/shape"]) fixtures[r] = FIXTURE_DOMAIN;
-for (const r of ["GET /v1/threads/:id", "PATCH /v1/threads/:id", "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "POST /v1/threads/:id/compact", "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer", "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/children", "GET /v1/threads/:id/context", "GET /v1/threads/:id/cards/:callId", "PUT /v1/threads/:id/cards/:callId/pages/:page/draft", "PUT /v1/threads/:id/cards/:callId/note", "POST /v1/threads/:id/cards/:callId/submit", "POST /v1/threads/:id/cards/:callId/questions/:qid/text"]) fixtures[r] = thread;
+for (const r of ["GET /v1/threads/:id", "PATCH /v1/threads/:id", "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "POST /v1/threads/:id/compact", "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer", "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/children", "GET /v1/threads/:id/context", "GET /v1/threads/:id/git", "GET /v1/threads/:id/cost", "GET /v1/threads/:id/cards/:callId", "PUT /v1/threads/:id/cards/:callId/pages/:page/draft", "PUT /v1/threads/:id/cards/:callId/note", "POST /v1/threads/:id/cards/:callId/submit", "POST /v1/threads/:id/cards/:callId/questions/:qid/text"]) fixtures[r] = thread;
 let feature = { id: "", title: "", kind: "" };
 beforeAll(async () => {
   const seeded = seedFixture(dataDir);
   feature = seeded.feature;
-  for (const r of ["GET /v1/work/:id", "GET /v1/work/:id/observations", "GET /v1/work/:id/graduation", "GET /v1/work/:id/graduation/observations"]) fixtures[r] = seeded.feature.id;
+  for (const r of ["GET /v1/work/:id", "GET /v1/work/:id/observations", "GET /v1/work/:id/graduation", "GET /v1/work/:id/graduation/observations", "POST /v1/work/:id/graduate-direct"]) fixtures[r] = seeded.feature.id;
   mkdirSync(join(dataDir, "kb", "base", "domains", FIXTURE_DOMAIN, "entries"), { recursive: true });
   writeFileSync(join(dataDir, "kb", "base", "domains", FIXTURE_DOMAIN, "entries", `${KB_ENTRY}.md`), `---\nid: ${KB_ENTRY}\ntitle: "Fixture entry"\ndomain: ${FIXTURE_DOMAIN}\n---\n\n# Fixture entry\n\nBody.\n`);
   // Machine h1 has sent a hello with a public key, for GET /v1/machines/:id/keys.

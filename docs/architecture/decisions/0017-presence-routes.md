@@ -16,3 +16,7 @@ Hub liveness came from three places: the link table, the inventory (report frame
 6. **No inventory route remains**: `GET /v1/inventory` and `POST /v1/inventory/report` are removed with no shim. The console server reads `/v1/presence` and adapts it to the flat rows its panels already use (`presenceToInventory`), so the UI is unchanged.
 7. A workerd older than this change sends reports without `wolves[]`: its wolves count as online by link alone (TODO(F18): remove with the old workers).
 8. SSE gets one minimal event, `presence.changed {machine}`; clients re-read `/v1/presence`.
+
+## Amendment (0109)
+
+The three presence readers and staleness are set out in [0109](0109-presence-on-v1-one-store-three-readers.md). The remark that doc 06 omits `PUT /v1/presence/consoles/:id` is wrong: doc 06 section 3 lists it (marked new in F5); this record only adds its limits.

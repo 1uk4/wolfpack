@@ -5,7 +5,7 @@ import type { V1ClientError } from "@wolfpack/client";
 import { useRuntime } from "../../shared/app/app";
 import { refusalText } from "../../shared/app/refusal";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
-import type { ApprovalRow, GraduationView } from "../../shared/sdk";
+import type { ApprovalRow, DirectGraduateBody, DirectGraduateView, GraduationView } from "../../shared/sdk";
 import { useWolfThreads } from "../../shared/query/frame-hooks";
 import type { ThreadFact } from "./model/threads";
 import { useQueryClient } from "@tanstack/react-query";
@@ -89,8 +89,13 @@ export function useDecideRequest(): MutationShape<{ rid: string; decision: "appr
 export function usePreviewGraduation(): MutationShape<{ id: string }, unknown> {
 	return useServiceMutation(mutations.previewGraduation(useApi()));
 }
-export function useConfirmGraduation(): MutationShape<{ id: string; token: string }, unknown> {
+/** Confirms the stored preview. The answer's `graduated` state carries the filed request (`filedRequest`) when the caller was not the owner. */
+export function useConfirmGraduation(): MutationShape<{ id: string; token: string }, GraduationView> {
 	return useServiceMutation(mutations.confirmGraduation(useApi()));
+}
+/** Owner only: graduate now, sending `contributions` with `via` from the caller. Refreshes the item, the lists and the graduation status. */
+export function useGraduateDirect(): MutationShape<{ id: string } & DirectGraduateBody, DirectGraduateView> {
+	return useServiceMutation(mutations.graduateDirect(useApi()));
 }
 
 /** A failed write in the owner's words: a stale etag is "Changed elsewhere", and a conflict shows the hub's own text. */

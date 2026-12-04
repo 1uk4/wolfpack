@@ -44,7 +44,7 @@ Decision 0061. `output: "export"` rejects `app/api` and `proxy.ts`, which the ol
 - `client.prefs.read(key)` returns `{ value, cached, asOf }`; `write(key, value)`. Hub first. The device copy (`asOf` is the hub's last confirmation) comes back marked `cached` only when the hub is unreachable: no answer, timeout, 502, 503 or 504. Any other error surfaces. Offline with no copy throws.
 - Offline writes throw `PrefsOfflineError`; nothing is queued. A value over 32 KB serialized (`MAX_PREF_BYTES`, the hub's per-key cap) throws `PrefTooLargeError` before sending.
 - The hub also allows 32 keys per person and the key rule `[a-z0-9][a-z0-9._-]{0,63}`, so there is one key per concern. Console keys (`src/shared/prefs/keys.ts`): `console.settings`, `console.render-settings`, `console.graph-groups`, `console.graph-positions`, `console.composer-drafts`, `console.sidebar`, `console.hidden-systems`.
-- The cache is `PrefsCache` (async). The shell passes its IndexedDB snapshot store; the SDK default is `localStorage` under `wolfpack.prefs.`, then memory.
+- The cache is `PrefsCache` (async). The shell passes its IndexedDB device store; the SDK default is `localStorage` under `wolfpack.prefs.`, then memory.
 
 ### SSE hub
 
@@ -56,11 +56,55 @@ Decision 0061. `output: "export"` rejects `app/api` and `proxy.ts`, which the ol
 - Topic set changed: abort, drop the cursor, open fresh and send a synthetic `resync` (a cursor from the old type set must not replay).
 - A 401 or any other non-retryable 4xx on the stream pauses the hub (no retry loop, reported through `onError`); network errors, timeouts and 5xx reopen with backoff. Only `resume()` reopens a paused hub (`auth.paired()` calls it after a pair); a new `subscribe` does not. When the topics shrink to none and grow back, the stream opens with no cursor and subscribers get a `resync`.
 
-### Data layer (decision 0105)
+### Data layer (decisions 0105, 0114)
 
-`src/shared/query/`: one `QueryClient` per runtime (30 s stale time, two retries except on a 4xx besides 408 and 429, networkMode always), `<DataProvider>` (inside `EventHubProvider`), the uniform hook shapes (`useServiceQuery` returns `{ data, error, isLoading, isFetching, refresh }`, `useServiceMutation` returns `{ run, busy, error }`), the event bridge and the IndexedDB device cache (`meta.persist` opt-in: lists and data safe offline, never keys, tokens or the devices list; the exact set is in 0105; buster = cache schema + protocol version + hub + pairing; cleared on unpair; 30 days; read-only offline).
+Every hub read and write in the console goes through React Query, behind one service per system. The old loaders (`use-load`, `use-action`, `load-view`) and the `snapshots.ts` store are deleted.
 
-A migrated system has `service.ts` (`keys`, `queries`, `mutations`, `events`; parameters only, so one system can be mounted twice) and `hooks.ts`; its views call hooks and nothing else. Work is the reference (`systems/work/service.ts`, `hooks.ts`); every other system is on the same pattern (`NOT_YET_MIGRATED` in `tests/shared/data-layer-guard.test.ts` is empty). The shell's needs-you bell still uses the deprecated `useLoad` / `useAction` until F17e moves it onto `shared/query/needs-you-hooks.ts`. `shared/app/device-store.ts` keeps only local device state (composer drafts, the prefs cache); hub data is persisted by the query persister. A refusal (403, 5xx) shows as an error even over a stored copy; the stored copy shows only when the hub did not answer. The thread transcript stays on its live stream and out of the cache.
+**`src/shared/query/`:**
+- `query-client.ts`: one `QueryClient` per runtime (30 s stale time, two retries except on a 4xx besides 408 and 429, `networkMode: always`).
+- `provider.tsx`: `<DataProvider>`, mounted inside `EventHubProvider`. It starts the event bridge and the persister.
+- `hooks.ts`: the uniform shapes. `useServiceQuery(def)` returns `{ data, error, isLoading, isFetching, stale, updatedAt, refresh }`; `useServiceMutation` returns `{ run, busy, error }`. `loadOf(query)` folds a query into a `Load<T>` (`idle`, `loading`, `error`, `ready` with `asOf` over a stored copy) for `QueryView`.
+- `event-bridge.ts`: applies each service's `events` table (below).
+- `persist.ts`: the IndexedDB device copy (read-only offline). Only queries that say `meta: { persist: true }` are stored. The exact set is in 0105: Work's workspaces and live list summaries; Pack's machines, wolves and health; Knowledge's domains and recent changes; Settings' model catalog and wolf names; the needs-you list. Never stored: work items, records, bodies, graduation previews, the devices list, keys and tokens, KB search and entries, usage, updates, activity history, the graph, prompts. The buster is cache schema + protocol version + mode + hub origin + pairing id; the cache is cleared on unpair and lives 30 days. Bump `CACHE_SCHEMA` when a persisted shape changes.
+- `frame-service.ts`, `frame-hooks.ts`, `needs-you-service.ts`, `needs-you-hooks.ts`: the shell's own services (thread list, presence, needs-you). They are not a system.
+
+**A system** has `service.ts` and `hooks.ts`:
+- `service.ts` exports `keys`, `queries`, `mutations` and `events`. It takes the SDK `api` and ids as parameters, imports no React and no runtime, and holds no module state.
+- `hooks.ts` wraps them with `useServiceQuery` and `useServiceMutation`. Views call hooks and nothing else.
+- The two-pane rule (0110): the same system can be mounted in two panes at once. So services and hooks are params-only: they never read the route or location, and both panes share the one `QueryClient`.
+
+**Events tables.** `events` maps a hub topic to the query keys to invalidate (a burst becomes one refetch per key, debounced per service; a `stream.resync` invalidates every key a topic names). Tables today:
+
+| Service | Topic | Refetches |
+|---|---|---|
+| work | `work.items` | lists, requests, the named item and its graduation (every open item when none is named); 800 ms debounce |
+| thread | `thread.events` | cards on `card-pending` and `card-settled`; children on `thread.child-updated` (A3, replaces the 5 s poll); the git row on any frame naming a thread |
+| frame | `thread.events`, `pack.machines` | the thread list; presence |
+| needs-you | `needs-you` | the list |
+| pack | `pack.machines` | machines, wolves, health |
+| knowledge | `kb.changed` | commits and entries |
+| graph | `graph.changed` | the map |
+| updates | `updates.status` | status |
+
+**Hooks by area** (`systems/<name>/hooks.ts` unless noted):
+- Work: `useWorkspaces`, `useWorkList`, `useWorkItem`, `useMoveTargets`, `useApprovals`, `useGraduation`, `useWorkWolves`. Writes: `useUpdateWork`, `useAssignWork`, `useMoveWork`, `useHoldWork`, `useUnholdWork`, `useDecideRequest`. Graduation: `usePreviewGraduation`, `useConfirmGraduation`, `useGraduateDirect`.
+- Thread: `useThreadGit` and `useThreadCost` (A3b; see [sdk.md](sdk.md#thread-git-row-work-wolfpack-nn6dwwj)), `useThreadTurnEnd(threadId, working)` (refetches when a turn ends), the paged-ask card hooks (`useCard`, `useSaveCardPage`, `useCardNote`, `useSubmitCard`, `useBindCardText`), `useComposerDeps`. Subagent children are a query on `threads.children`, refetched on `thread.child-updated` (`model/use-subagent-children.ts`). `useWolfThreads(wolf?)` is in `shared/query/frame-hooks.ts`.
+- Memory: `useMemoryTree(wolf, workId?)` (`memory.tree` and `memory.nodeObservations`).
+- Knowledge: `useKbDomains`, `useKbSearch`, `useKbCommits`, `useKbEntry`, `useReadingLocalCopy`.
+- Needs-you: `useNeedsYou` and `useNeedsYouDecision` (`shared/query/needs-you-hooks.ts`).
+
+**The frame.** The shell and the chat bar read data only through `shared/shell/frame-data.ts` (decision 0114): `useFrameThreads`, `useFramePresence`, `useFrameNeedsYou`, `useFrameThreadApi`, `useFrameComposerDeps`, `useFrameWolfPrefs`, `useFrameThreadActions`, `useFrameThreadGit`, `useFrameUpdates`, `useFrameUpdateNow`, `useFrameReleaseNotes`. Nothing else under `shared/shell` or `shared/chat-bar` calls the SDK client.
+
+**`shared/app/device-store.ts`** keeps only local device state: composer drafts and the SDK prefs cache. Hub data is persisted by the query persister. A refusal (403, 5xx) shows as an error even over a stored copy; the stored copy shows only when the hub did not answer. The thread transcript stays on its live stream and out of the cache.
+
+**Guard test** (`apps/console/tests/shared/data-layer-guard.test.ts`, run by CI) fails when:
+- React Query, `useQuery`, `useMutation` or a raw `queryKey` appears outside `shared/query` and a system's `service.ts` and `hooks.ts`;
+- anything in a system outside those two files calls the SDK client or an old loader (`NOT_YET_MIGRATED` is empty);
+- the shell or chat bar calls the SDK client outside `frame-data.ts`;
+- a view imports its system's service;
+- a service imports React or the runtime;
+- a service or hooks file reads the route or keeps module-level state;
+- anything imports `use-load` or `use-action`.
 
 ### Hash router and old paths
 
@@ -79,15 +123,15 @@ The old console runs until F18, so its direct-fallback code stays with two chang
 - **F17 deletes:** `single-mac.ts`, `hub-auth.ts`, `response-cache.ts` with their components and tests, and the rest of `src/server`.
 - **F16 deletes:** nothing.
 
-### Pairing, banner, snapshots and service worker
+### Pairing, banner, device store and service worker
 
-`src/shared/app/` wires the static shell. `App` creates the runtime once in the browser (`runtime.ts`): the SDK browser client (mode from `detectMode`; the desktop bundle is meant to set `window.__WOLFPACK_CONSOLE__ = { desktopBundle, directOrigin }`, otherwise hub-served), the event hub (topics follow `enabledTopics(manifests, hiddenSystems pref)`), a connection store and the device snapshots. A boot failure shows an error with Retry (`boot-error.tsx`). The client id carries the console's semver.
+`src/shared/app/` wires the static shell. `App` creates the runtime once in the browser (`runtime.ts`): the SDK browser client (mode from `detectMode`; the desktop bundle is meant to set `window.__WOLFPACK_CONSOLE__ = { desktopBundle, directOrigin }`, otherwise hub-served), the event hub (topics follow `enabledTopics(manifests, hiddenSystems pref)`), a connection store and the device store (`device-store.ts`). A boot failure shows an error with Retry (`boot-error.tsx`). The client id carries the console's semver.
 
 - **Pair:** an unpaired browser is sent to `#/pair` (`routeGate`). The form prefills the code from `?code=` or `?token=` in the page query or the hash query, calls `client.pair(code, label)`, and shows errors. The pairing link is `<url>/#/pair?code=<c>` (`hubd pair` prints it when `HUBD_STATIC_DIR` is set); an old-style `/?code=<c>#/pair` is rewritten to it. A 401 drops the token (`onRepair`) and the pair page shows "Pair again". A refused signed token in direct mode (`onOfflineRepair`) sets `offlineRepair`: the banner shows "Pair again to use offline" with a link to `#/pair`, the pair page shows the offline variant of the message and stays reachable while paired, and a successful pair clears it and resumes the hub.
 - **Banner:** `ConnectionBanner` is a quiet dot while connected, and a neutral "Not paired" dot until the browser is paired. Failed requests, a failed stream and the browser going offline give "Reconnecting"; failures lasting `unreachableAfterMs` (default 15 s) give "Unreachable since <time>". A 4xx answer (a refused token) is not a failure: the hub answered. While paired and the tab is visible, the runtime probes the hub (one prefs read) every `probeIntervalMs` (default 30 s) while connected and every `retryProbeMs` (default 5 s) while Reconnecting or Unreachable, so an outage shows even when no event stream is open and recovery shows on the first good probe. "Unreachable since" is set by a timer at the first failure plus `unreachableAfterMs`, not by the next failure; recovery cancels it.
-- **Snapshots:** `snapshots.ts` keeps `{key, value, asOf}` in IndexedDB (`idb-backend.ts`; memory when IndexedDB is missing or fails to open, memory for one call when a read or write fails). It is the SDK's prefs device cache, and F17 views use `useRuntime().snapshots` and `<AsOf>`. `maxAgeMs` (30 days) and `maxEntries` (200) are settings. Drafts (`runtime.drafts`) are local entries, never evicted, never sent to the hub. There is no write queue; views disable writes with `useWritesEnabled()`.
+- **Device store:** `device-store.ts` keeps `{key, value, asOf}` in IndexedDB (`idb-backend.ts`; memory when IndexedDB is missing or fails to open, memory for one call when a read or write fails). It is the SDK's prefs device cache (`snapshotPrefsCache`). `maxAgeMs` (30 days) and `maxEntries` (200) are settings. Drafts (`runtime.drafts`) are local entries, never evicted, never sent to the hub. Views no longer read snapshots: hub data comes from the query cache above. There is no write queue; views disable writes with `useWritesEnabled()`.
 - **Service worker:** `static-shell/public/sw.js` caches the shell files only (network first for the page, cache first for hashed `_next/static` assets; everything else, including `/v1` and `/direct`, passes through; rules in `sw-rules.js`). It precaches the page and its assets at install. Cache size and lifetime (`serviceWorker.maxEntries`, default 100; `maxAgeDays`, default 30) are runtime-config settings passed in its URL. The cache name is versioned (`wolfpack-shell-v2`); activate deletes every other cache, so bump it when the cached shape changes. `manifest.webmanifest` has the install metadata.
-- **Phone:** hub-served only; with the hub down it shows the cached shell and snapshots read-only (spec open question, option a).
+- **Phone:** hub-served only; with the hub down it shows the cached shell and the stored query copy read-only (spec open question, option a).
 
 ### Hub static hosting
 
@@ -105,7 +149,7 @@ Decision 0064; code in hubd (`scope-policy.ts` `isStaticPublicPath` and the stat
 |---|---|---|
 | `/api/activity/stream` | `pack.activity` on the event hub (`GET /v1/events?activity=1`) | `systems/activity/api/use-live-feed.ts`, the graph live overlay |
 | `/api/activity/presence` | `api.activity.presence()` | `shared/activity-feed/presence-source.ts` |
-| `/api/activity/history` | `api.activity.history()` | `systems/activity/api/history.ts` |
+| `/api/activity/history` | `api.activity.history()` (`{items, next}`) | `systems/activity/service.ts` |
 ## Migration (F17)
 
 One row per system. "Old" paths are under `apps/console/` (`app/` pages, `app/api` routes, `src/server` files). "New path" names the `/v1` routes and the SDK `api` methods (`packages/client/src/v1/ops.ts`) the view will use; "none yet: new hub route" marks a gap that needs a hub route before the view can leave `/api`.
@@ -134,6 +178,10 @@ Order (13 §5): hub routes, then the SDK browser entry, then read-only views wit
 - [0064](decisions/0064-hub-static-console-hosting.md): the hub serves the export at `/`.
 - [0101](decisions/0101-activity-owns-its-panel-history-and-feed-and-the-graph-hosts-it-through-a-slot.md): Activity owns its panel, history and live feed; the graph hosts the panel through the `graph.overlay` / `graph.toolbar` slots; one ref-counted `pack.activity` stream.
 - [0105](decisions/0105-console-data-layer-on-react-query-with-a-service-layer.md): the data layer is React Query behind a service per system; hook shapes, the device cache and its buster, the two-pane rule, the guard tests, the transcript exclusion.
+- [0106](decisions/0106-the-hub-answers-every-error-in-the-v1-envelope-before-the-cutover.md): the hub answers every error in the v1 envelope before F18.
+- [0107](decisions/0107-a4-close-task-tools-f9d-and-the-graduate-model-call.md): A4 close: task tools on the SDK; the legacy graduate model call stays until F18.
+- [0108](decisions/0108-v1-route-surface-after-a2-and-strict-conformance.md): the route surface after A2, strict conformance, the F12-9 deviation, the F7 numbering.
+- [0109](decisions/0109-presence-on-v1-one-store-three-readers.md): presence: one store, three readers, online or offline by TTL.
 - [0070](decisions/0070-what-the-new-console-takes-from-the-old-one.md): the old console's file split and the provenance rule for what the new console takes from it.
 - [0071](decisions/0071-updates-through-the-hub-no-console-server-route.md): updates reach the console through the hub, not a console-server route.
 - [0072](decisions/0072-needs-you-aggregate-and-model-catalog-on-the-hub.md): the needs-you aggregate on the hub (fan-out on read) and the built-in model catalog.

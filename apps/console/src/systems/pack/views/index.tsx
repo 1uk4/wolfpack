@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { hashRoute } from "../../../shared/manifest";
 import { useHashQuery } from "../../../shared/shell/route-seam";
 import { PageHeader, Tabs } from "../../../shared/ui/page";
-import { usePaneHeader } from "../../../shared/panes/pane-header";
+import { useHasPaneHeader, usePaneHeader } from "../../../shared/panes/pane-header";
 import { useHealth } from "../hooks";
 import { healthSummary, SECTIONS, sectionOf } from "../model";
 import { WolfPage } from "./wolves";
@@ -16,6 +16,8 @@ export function PackPage(): ReactNode {
 	const query = useHashQuery();
 	const section = sectionOf(query);
 	const health = useHealth().data;
+	// In a pane the header already says "Pack"; the health line rides in its status slot, and the view draws no title of its own.
+	const inPane = useHasPaneHeader();
 	usePaneHeader({ status: health ? <span className="text-xs text-muted-foreground">{healthSummary(health)}</span> : undefined });
 	const tabs: { id: string; label: string; href: string }[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, href: hashRoute("/pack", { section: s.id }) }));
 	tabs.push({ id: "updates", label: "Updates", href: "#/pack/updates" });
@@ -31,7 +33,7 @@ export function PackPage(): ReactNode {
 	};
 	return (
 		<section className="flex flex-col pb-6">
-			<PageHeader title="Pack" />
+			{inPane ? null : <PageHeader title="Pack" />}
 			<Tabs label="Pack sections" items={tabs} current={section} />
 			{body()}
 		</section>

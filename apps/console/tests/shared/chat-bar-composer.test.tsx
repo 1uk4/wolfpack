@@ -52,7 +52,7 @@ afterEach(() => {
 	host?.remove();
 });
 
-async function mount(opts: { slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void } } = {}) {
+async function mount(opts: { cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void } } = {}) {
 	const store = new Map<string, unknown>();
 	const drafts = createDrafts({ read: async () => (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
 	const session = { send: async (i: { text: string }) => void sent.push(i.text), steer: async () => {}, abort: async () => {} };
@@ -65,7 +65,7 @@ async function mount(opts: { slots?: Record<string, unknown>; phone?: boolean; d
 		<RuntimeContext.Provider value={rt as never}><SystemsContext.Provider value={slotSystems}><SystemsProvider systems={systems} hidden={[]}>
 			<PaneProvider systems={systems}>
 				<AttachedThreadState wolves={[]} threads={{}} loaded reload={() => {}} storage={localStorage}>
-					<ChatBarComposer {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={target} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
+					<ChatBarComposer {...(opts.cards ? { openCards: opts.cards } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={target} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
 				</AttachedThreadState>
 			</PaneProvider>
 		</SystemsProvider></SystemsContext.Provider></RuntimeContext.Provider>,
@@ -130,5 +130,17 @@ describe("ChatBarComposer", () => {
 	it("renders the views the thread system puts in chatbar.controls, for the attached thread", async () => {
 		await mount({ slots: { "chatbar.controls": ({ threadId }: { threadId: string }) => <div data-testid="slot-controls">{threadId}</div> } });
 		assert.equal(host.querySelector("[data-testid=slot-controls]")?.textContent, "howler/a");
+	});
+	it("says that a message replaces the open questions, or cancels a confirmation, while cards wait", async () => {
+		await mount({ cards: [{ card: { tool: "ask", paged: true } }] });
+		assert.equal(host.querySelector("[data-testid=replace-hint]")?.textContent, "Sending a message replaces the open questions.");
+		await act(async () => root!.unmount());
+		root = null;
+		await mount({ cards: [{ card: { tool: "bash" } }] });
+		assert.equal(host.querySelector("[data-testid=replace-hint]")?.textContent, "Sending a message cancels this confirmation.");
+	});
+	it("shows no replace hint without cards", async () => {
+		await mount();
+		assert.equal(host.querySelector("[data-testid=replace-hint]"), null);
 	});
 });

@@ -21,7 +21,7 @@ import { bindingForAction, formatBinding } from "../../core/ui/keyboard";
 import type { AttachedRef } from "../../core/thread/chat-bar";
 import { appendTranscript } from "../../systems/thread/model/dictation";
 import { createAttachments, PICKER_ACCEPT } from "../../systems/thread/model/attachments";
-import { keyAction, mergeRestore } from "../../systems/thread/model/composer-rules";
+import { keyAction, mergeRestore, replaceHint } from "../../systems/thread/model/composer-rules";
 import type { Drafts } from "../../systems/thread/model/drafts";
 import type { ThreadSession } from "../../systems/thread/model/session";
 import { AttachmentChips } from "../../systems/thread/views/AttachmentChips";
@@ -41,6 +41,8 @@ export interface ChatBarComposerProps {
 	phone?: boolean;
 	target: AttachedRef;
 	title: string;
+	/** The attached thread's open cards (paged asks included): the hint says what a typed message does to them. */
+	openCards?: readonly { card: { tool: string; paged?: boolean } }[];
 	/** A card is open: the send button reads "Reply instead". */
 	cardOpen?: boolean;
 	/** True while a send is in flight (the swap pill waits, so a failed send still has this composer to restore into). */
@@ -60,11 +62,12 @@ export interface ChatBarComposerProps {
 	noteMode?: { note: string; onNote(v: string): void };
 }
 
-export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
+export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
 	const api = useAttachedThread()!;
 	const busy = api.working;
 	const waiting = api.pageAttachments?.threadId === target.threadId ? api.pageAttachments.count : 0;
 	const key = target.threadId;
+	const hint = noteMode ? null : replaceHint(openCards);
 	const [draftValue, setValue] = useState("");
 	const value = noteMode ? noteMode.note : draftValue;
 	const valueRef = useRef("");
@@ -193,6 +196,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	return (
 		<>
 			{error && <p role="alert" className="px-3 pt-1 font-ui text-xs text-destructive">{error}</p>}
+			{hint && <p data-testid="replace-hint" className="px-3 pt-1 font-ui text-xs text-muted-foreground">{hint}</p>}
 			{waiting > 0 && (
 				<p data-testid="chat-bar-attachments-waiting" className="px-3 pt-1 font-ui text-xs text-muted-foreground">
 					{waiting} attachment{waiting === 1 ? "" : "s"} waiting in the thread

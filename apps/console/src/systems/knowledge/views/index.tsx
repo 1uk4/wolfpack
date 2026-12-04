@@ -1,0 +1,84 @@
+"use client";
+import { Search } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { LoadView } from "../../../shared/app/load-view";
+import { hashRoute } from "../../../shared/manifest";
+import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
+import { Button, Chip, Filters, List, PageHeader, Row, StateBlock } from "../../../shared/ui/page";
+import { useKbCommits, useKbDomains, useKbSearch, useReadingLocalCopy } from "../api";
+import { entryHref, kbRelativeTime } from "../model";
+import { LocalCopyBanner } from "./banner";
+import { EntryView } from "./entry";
+
+const FIELD = "min-h-11 min-w-0 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm";
+
+/** `#/kb` the index (`&domain=<id>`), `#/kb/entry?id=<id>` one entry. Two routes, two components; the manifest points each at its own. */
+export function KnowledgePage(): ReactNode {
+	const domain = useHashQuery().get("domain");
+	const local = useReadingLocalCopy();
+	const domains = useKbDomains();
+	const field = useRef<HTMLInputElement>(null);
+	const [submitted, setSubmitted] = useState("");
+	return (
+		<section className="flex flex-col pb-6">
+			<PageHeader title="Knowledge" note="Read-only. Entries are written by the wolves." />
+			{local ? <LocalCopyBanner /> : null}
+			<form className="flex items-center gap-2 px-4 pt-3" role="search" onSubmit={(e) => { e.preventDefault(); setSubmitted(field.current?.value.trim() ?? ""); }}>
+				<input ref={field} aria-label="Search the knowledge base" placeholder="Search" className={`${FIELD} flex-1`} />
+				<Button type="submit"><Search aria-hidden="true" className="size-4" />Search</Button>
+			</form>
+			<Filters active={domain ? 1 : 0}>
+				<select
+					aria-label="Domain"
+					className={FIELD}
+					value={domain ?? ""}
+					onChange={(e) => goTo(e.target.value ? hashRoute("/kb", { domain: e.target.value }) : hashRoute("/kb"))}
+				>
+					<option value="">All domains</option>
+					{(domains.load.status === "ready" ? domains.load.data : []).map((d) => <option key={d.id} value={d.id}>{d.name ?? d.id}</option>)}
+				</select>
+			</Filters>
+			{submitted ? <Hits query={submitted} domain={domain} /> : <Commits domain={domain} />}
+		</section>
+	);
+}
+
+function Hits({ query, domain }: { query: string; domain: string | null }): ReactNode {
+	const { load, reload } = useKbSearch(query, domain);
+	return (
+		<LoadView load={load} loadingText="Searching…" onRetry={reload}>
+			{(hits) => hits.length === 0 ? <StateBlock kind="empty" text={`Nothing found for "${query}".`} /> : (
+				<List label="Search results">
+					{hits.map((h) => (
+						<Row key={h.id} title={<a href={entryHref(h.id)} className="underline">{h.title}</a>} detail={h.summary} status={<Chip>{h.workspace}</Chip>} />
+					))}
+				</List>
+			)}
+		</LoadView>
+	);
+}
+
+function Commits({ domain }: { domain: string | null }): ReactNode {
+	const { load, reload } = useKbCommits(domain);
+	return (
+		<>
+			<h2 className="px-4 pt-4 text-sm font-medium">Recent changes</h2>
+			<LoadView load={load} loadingText="Loading changes…" onRetry={reload}>
+				{(commits) => commits.length === 0 ? <StateBlock kind="empty" text="No changes yet." /> : (
+					<List label="Recent changes">
+						{commits.map((c) => (
+							<Row key={c.commit} title={c.message} detail={`${kbRelativeTime(c.at)} · ${c.files.length} ${c.files.length === 1 ? "file" : "files"}${c.actor ? ` · ${c.actor}` : ""}`} status={<Chip>{c.domain}</Chip>} />
+						))}
+					</List>
+				)}
+			</LoadView>
+		</>
+	);
+}
+
+/** `#/kb/entry?id=<id>`; without an id there is nothing to show, so it falls back to the index. */
+export function EntryPage(): ReactNode {
+	const id = useHashQuery().get("id");
+	if (!id) return <KnowledgePage />;
+	return <EntryView id={id} />;
+}

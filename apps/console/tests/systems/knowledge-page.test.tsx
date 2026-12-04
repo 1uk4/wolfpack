@@ -1,0 +1,100 @@
+import { button, location, mountView, text, tick, unmountView } from "../helpers/mount-view.tsx";
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { act } from "react";
+import { V1ClientError } from "@wolfpack/client";
+
+const { EntryPage, KnowledgePage } = await import("../../src/systems/knowledge/views/index.tsx");
+
+afterEach(unmountView);
+
+const WORK = "work-alpha-Task001";
+const ENTRY = {
+	id: "kb-alpha-Entry001",
+	title: "How releases work",
+	domain: "alpha",
+	frontmatter: { kind: "concept", maturity: "stable", section: "releases", related: [{ target: "kb-alpha-Other001", kind: "supersedes" }] },
+	body: `Intro with [[kb-alpha-Other001]] and [[missing]] and ${WORK}.\n\n\`\`\`\n[[kb-alpha-Other001]]\n\`\`\`\n\nSee [docs](https://example.com/x) and [local](./x.md).`,
+	wikilinks: [{ target: "kb-alpha-Other001", exists: true }, { target: "missing", exists: false }],
+	backlinks: [{ id: "kb-alpha-Back0001", title: "Linking page", via: "wikilink" }, { id: "kb-alpha-Back0002", title: "Related page", via: "related", relation: "see_also" }],
+};
+const COMMITS = [{ commit: "alpha:7", domain: "alpha", at: new Date().toISOString(), message: "curated two entries", revisions: { from: 7, to: 8 }, files: [{ path: "a.md", op: "update" }], actor: "curator1" }];
+
+function fakeApi(o: { entry?: unknown; entryError?: Error } = {}) {
+	const calls = { entry: 0, search: [] as unknown[], commits: [] as unknown[] };
+	const api = {
+		kb: {
+			listDomains: async () => ({ items: [{ id: "alpha" }, { id: "beta", name: "Beta" }], next: null }),
+			listCommits: async (a?: unknown) => { calls.commits.push(a); return { items: COMMITS, next: null }; },
+			search: async (a: unknown) => { calls.search.push(a); return { hits: [{ id: ENTRY.id, workspace: "alpha", title: ENTRY.title, summary: "About releases", score: 0.9 }], source: "hub" }; },
+			getEntry: async () => { calls.entry++; if (o.entryError) throw o.entryError; return o.entry ?? ENTRY; },
+		},
+	};
+	return { api, calls };
+}
+
+describe("Knowledge index on a fake SDK client", () => {
+	it("lists the domains and recent changes, filters by ?domain=, and shows search hits that open the entry", async () => {
+		const f = fakeApi();
+		const m = await mountView(<KnowledgePage />, { hash: "#/kb?domain=beta", api: f.api });
+		assert.match(text(m.host), /curated two entries/);
+		assert.deepEqual((f.calls.commits[0] as { query: unknown }).query, { limit: 15, domain: "beta" });
+		assert.deepEqual([...m.host.querySelectorAll("select[aria-label=Domain] option")].map((o) => o.textContent), ["All domains", "alpha", "Beta"]);
+		const input = m.host.querySelector("input[aria-label='Search the knowledge base']") as HTMLInputElement;
+		input.value = "releases";
+		await act(async () => { m.host.querySelector("form")!.dispatchEvent(new (globalThis.window as unknown as { Event: typeof Event }).Event("submit", { bubbles: true, cancelable: true })); await tick(); });
+		assert.deepEqual((f.calls.search[0] as { body: unknown }).body, { query: "releases", limit: 20, workspace: "beta" });
+		assert.ok([...m.host.querySelectorAll("a")].some((a) => a.getAttribute("href") === "#/kb/entry?id=kb-alpha-Entry001"));
+	});
+});
+
+describe("Knowledge entry page on a fake SDK client", () => {
+	it("shows the facts, the body with resolved and unresolved wikilinks, a work id chip, related and grouped backlinks, and the graph link", async () => {
+		const m = await mountView(<EntryPage />, { hash: `#/kb/entry?id=${ENTRY.id}`, api: fakeApi().api });
+		const h = m.host;
+		assert.equal(h.querySelector("h1")!.textContent, "How releases work");
+		assert.deepEqual([...h.querySelectorAll("[data-fact]")].map((e) => e.getAttribute("data-fact")), ["kind", "maturity"]);
+		assert.deepEqual([...h.querySelectorAll("[data-crumb]")].map((e) => e.textContent), ["alpha", "releases"]);
+		const hrefs = [...h.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+		assert.ok(hrefs.includes("#/kb/entry?id=kb-alpha-Other001"));
+		assert.ok(hrefs.includes("#/graph?focus=ent:kb-alpha-Entry001"));
+		assert.equal(h.querySelector("[data-unresolved]")?.getAttribute("title"), "No such entry");
+		assert.equal(h.querySelector(`[data-work-id="${WORK}"]`)?.textContent, "Task001");
+		assert.match(h.querySelector("pre")!.textContent ?? "", /\[\[kb-alpha-Other001\]\]/);
+		const ext = [...h.querySelectorAll("a")].find((a) => a.getAttribute("href") === "https://example.com/x")!;
+		assert.equal(ext.getAttribute("rel"), "noreferrer noopener");
+		assert.ok(!hrefs.includes("./x.md"));
+		assert.deepEqual([...h.querySelectorAll("[data-via]")].map((e) => e.getAttribute("data-via")), ["wikilink", "related"]);
+		assert.match(text(h), /supersedes/);
+		assert.equal(h.querySelectorAll("button").length, 0);
+	});
+
+	it("says what is wrong: not found, unavailable, or an error with Retry", async () => {
+		const notFound = await mountView(<EntryPage />, { hash: "#/kb/entry?id=kb-alpha-Gone0001", api: fakeApi({ entryError: new V1ClientError("not_found", "no", undefined, undefined, 404) }).api });
+		assert.match(text(notFound.host), /No entry kb-alpha-Gone0001/);
+		unmountView();
+		const down = await mountView(<EntryPage />, { hash: "#/kb/entry?id=x", api: fakeApi({ entryError: new V1ClientError("machine_offline", "off", undefined, undefined, 503) }).api });
+		assert.match(text(down.host), /no wolf can read it right now/);
+		unmountView();
+		const bad = await mountView(<EntryPage />, { hash: "#/kb/entry?id=x", api: fakeApi({ entryError: new Error("boom") }).api });
+		assert.match(text(bad.host), /boom/);
+		assert.ok(button(bad.host, /Retry/));
+	});
+
+	it("in the desktop bundle says it reads the local copy, read-only, and a missing entry is 'Not in the local copy'", async () => {
+		const m = await mountView(<EntryPage />, { hash: "#/kb/entry?id=kb-alpha-Gone0001", mode: "direct", api: fakeApi({ entryError: new V1ClientError("not_found", "no", undefined, undefined, 404) }).api });
+		assert.match(text(m.host), /Reading the local copy \(read-only\)/);
+		assert.match(text(m.host), /Not in the local copy/);
+	});
+
+	it("refetches on kb.changed, and Esc goes back to the index when there is no history", async () => {
+		const f = fakeApi();
+		const m = await mountView(<EntryPage />, { hash: `#/kb/entry?id=${ENTRY.id}`, api: f.api });
+		const before = f.calls.entry;
+		await act(async () => { m.hub.emit("kb.changed", "kb.committed"); await tick(400); });
+		assert.equal(f.calls.entry, before + 1);
+		await act(async () => { (globalThis.window as unknown as EventTarget).dispatchEvent(Object.assign(new (globalThis.window as unknown as { Event: typeof Event }).Event("keydown"), { key: "Escape", target: null })); await tick(); });
+		assert.equal(location.hash, "#/kb");
+	});
+});

@@ -51,6 +51,8 @@ export interface MountOptions {
 	hub?: FakeHub;
 	/** The SDK client's `prefs` (read/write), for views that save hub prefs. */
 	prefs?: unknown;
+	/** The console mode; default hub. "direct" is the desktop bundle reading workerd's local copy. */
+	mode?: "hub" | "direct";
 }
 
 export async function mountView(view: ReactNode, o: MountOptions) {
@@ -58,7 +60,7 @@ export async function mountView(view: ReactNode, o: MountOptions) {
 	const snapshots = o.snapshots ?? createSnapshotStore(memoryBackend());
 	const connection = o.connection ?? createConnectionStore();
 	const hub = o.hub ?? fakeHub();
-	const runtime = { client: { api: o.api, prefs: o.prefs }, snapshots, connection, mode: { mode: "hub", baseUrl: "" } } as never;
+	const runtime = { client: { api: o.api, prefs: o.prefs }, snapshots, connection, mode: { mode: o.mode ?? "hub", baseUrl: o.mode === "direct" ? "http://127.0.0.1:7141/direct" : "" } } as never;
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);

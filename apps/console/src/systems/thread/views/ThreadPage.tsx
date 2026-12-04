@@ -26,6 +26,26 @@ const isNotFound = (e: unknown): boolean => {
 };
 
 /**
+ * How far the page root sits below the top of the document: a banner the shell shows above the page ("Reconnecting to the hub…")
+ * pushes it down, and a height of the whole viewport would then overflow behind the phone tab bar. Measured, not assumed,
+ * because the shell is not ours to read; re-measured when the body resizes (a banner appears or goes) and on window resize.
+ */
+function useTopOffset(): [(el: HTMLElement | null) => void, number] {
+	const [top, setTop] = useState(0);
+	const [el, setEl] = useState<HTMLElement | null>(null);
+	useLayoutEffect(() => {
+		if (!el) return;
+		const measure = () => setTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)));
+		measure();
+		window.addEventListener("resize", measure);
+		const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+		ro?.observe(document.body);
+		return () => { window.removeEventListener("resize", measure); ro?.disconnect(); };
+	}, [el]);
+	return [setEl, top];
+}
+
+/**
  * A thread page: header, transcript, and a dock slot. Reads through the thread data layer (detail, then the live stream).
  * Later rounds fill the slots: R2 transcript paging and session writes, R3 pinned strip, R4 composer in the dock,
  * R5 cards and objects, R6 find, R7 sub-agents, R10 close, colour picker and context chip.
@@ -91,7 +111,9 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 		return () => { root.style.removeProperty("--wp-canvas-bg"); };
 	}, [vars]);
 
-	const style = { "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
+	const [rootRef, top] = useTopOffset();
+
+	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;
 
@@ -134,7 +156,7 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 	}
 
 	return (
-		<section data-testid="thread-page" style={style} className="flex h-[calc(var(--dvh)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-(--dvh)">
+		<section ref={rootRef} data-testid="thread-page" style={style} className="flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))]">
 			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} />
 			{body}
 			<div data-testid="thread-dock" className="shrink-0">

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
 
-const { WorkIdChip } = await import("../../src/shared/ui/work-id-chip.tsx");
+const { WorkIdChip, WorkChipProvider } = await import("../../src/shared/ui/work-id-chip.tsx");
 
 afterEach(unmountView);
 
@@ -32,6 +32,38 @@ describe("work-id chip", () => {
 		assert.match(text(m.host), /Ship the console/);
 		await act(async () => { document.body.dispatchEvent(new (globalThis.window as unknown as { Event: typeof Event }).Event("pointerdown", { bubbles: true })); await tick(); });
 		assert.doesNotMatch(text(m.host), /Ship the console/);
+	});
+
+	it("inert is only the short id: no link and no card, even on a tap", async () => {
+		let asked = 0;
+		const m = await mountView(<WorkIdChip id={ID} inert href={href} load={async () => { asked++; return null; }} />, { hash: "#/", api: {} });
+		assert.equal(text(m.host), "Feat001");
+		assert.equal(m.host.querySelector("a"), null);
+		await act(async () => { (m.host.querySelector("[data-work-id]") as HTMLElement).click(); await tick(); });
+		assert.equal(m.host.querySelector('[role="dialog"]'), null);
+		assert.equal(asked, 0);
+	});
+
+	it("a chip with no props takes its link and lookup from the provider, and is a plain chip without one", async () => {
+		const provided = await mountView(
+			<WorkChipProvider href={(id: string) => `#/work?id=${id}`} load={async () => ({ title: "From the provider", kind: "feature", stage: "in_build" })}><WorkIdChip id={ID} /></WorkChipProvider>,
+			{ hash: "#/", api: {} },
+		);
+		assert.equal(provided.host.querySelector("a")?.getAttribute("href"), href);
+		await act(async () => { (provided.host.querySelector("a") as HTMLElement).click(); await tick(); });
+		assert.match(text(provided.host), /From the provider/);
+		unmountView();
+		const bare = await mountView(<WorkIdChip id={ID} />, { hash: "#/", api: {} });
+		assert.equal(text(bare.host), "Feat001");
+		assert.equal(bare.host.querySelector("a"), null);
+	});
+
+	it("className lands on the chip itself", async () => {
+		const m = await mountView(<WorkIdChip id={ID} href={href} load={async () => null} className="my-mark" />, { hash: "#/", api: {} });
+		assert.match(m.host.querySelector("a")!.className, /\bmy-mark\b/);
+		unmountView();
+		const inert = await mountView(<WorkIdChip id={ID} inert className="my-mark" />, { hash: "#/", api: {} });
+		assert.match(inert.host.querySelector("[data-work-id]")!.className, /\bmy-mark\b/);
 	});
 
 	it("says so when the lookup fails, and renders a non-id as plain text", async () => {

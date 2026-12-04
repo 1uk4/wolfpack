@@ -3,7 +3,7 @@
 // Ported from the old console's work-id-chip (wolfpack-written): the hover and open rules are kept; the data fetch and the router are not.
 // The chip knows neither the SDK nor the Work system: the caller passes `href` (the Work manifest's `links.item(id)`) and `load` (a lookup, see
 // `useWorkFacts` in shared/app). A full id that is not a work id (a branch name) renders as plain text.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { isFullWorkId, shortWorkId, workIdDomain } from "./work-id";
 
 export interface WorkFacts {
@@ -25,7 +25,36 @@ const CHIP = "inline-flex min-h-6 items-center rounded bg-neutral-500/15 px-1.5 
 type Opened = "hover" | "focus" | "click";
 type Lookup = { state: "loading" } | { state: "ok"; facts: WorkFacts } | { state: "unknown" } | { state: "failed"; message: string };
 
-export function WorkIdChip({ id, href, load }: { id: string; href: string; load: LoadWorkFacts }): ReactNode {
+interface ChipSource { href: (id: string) => string; load: LoadWorkFacts }
+const ChipContext = createContext<ChipSource | null>(null);
+
+/** Supplies the link and the lookup to every chip below that has no props of its own. The app shell mounts it once (Work's `links.item`, `useWorkFacts`). */
+export function WorkChipProvider({ href, load, children }: ChipSource & { children: ReactNode }): ReactNode {
+	return <ChipContext.Provider value={{ href, load }}>{children}</ChipContext.Provider>;
+}
+
+export interface WorkIdChipProps {
+	id: string;
+	/** Where Open goes. Without it the provider's `href(id)` is used. */
+	href?: string;
+	/** The facts lookup. Without it the provider's is used. */
+	load?: LoadWorkFacts;
+	/** Only the short id: no link, no card. For a chip inside a button or a link. */
+	inert?: boolean;
+	className?: string;
+}
+
+/** A work id as a chip. With no link or lookup (no props, no provider) or `inert` it is the plain short id. */
+export function WorkIdChip({ id, href, load, inert, className }: WorkIdChipProps): ReactNode {
+	const ctx = useContext(ChipContext);
+	const link = href ?? ctx?.href(id);
+	const lookup = load ?? ctx?.load;
+	if (!isFullWorkId(id)) return <span>{id}</span>;
+	if (inert || link === undefined || lookup === undefined) return <span data-work-id={id} className={`${CHIP} ${className ?? ""}`.trim()}>{shortWorkId(id)}</span>;
+	return <LiveChip id={id} href={link} load={lookup} className={className} />;
+}
+
+function LiveChip({ id, href, load, className }: { id: string; href: string; load: LoadWorkFacts; className?: string }): ReactNode {
 	const [open, setOpen] = useState(false);
 	const how = useRef<Opened>("hover");
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -79,7 +108,6 @@ export function WorkIdChip({ id, href, load }: { id: string; href: string; load:
 		return () => document.removeEventListener("pointerdown", onDown);
 	}, [open, hide]);
 
-	if (!isFullWorkId(id)) return <span>{id}</span>;
 	return (
 		<span ref={wrap} className="relative inline-block" onMouseEnter={() => later(true, HOVER_OPEN_MS)} onMouseLeave={() => later(false, HOVER_CLOSE_MS)} onBlur={(e) => { if (how.current !== "click" && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
 			<a
@@ -87,7 +115,7 @@ export function WorkIdChip({ id, href, load }: { id: string; href: string; load:
 				data-work-id={id}
 				aria-haspopup="dialog"
 				aria-expanded={open}
-				className={`${CHIP} hover:bg-neutral-500/25`}
+				className={`${CHIP} hover:bg-neutral-500/25 ${className ?? ""}`.trim()}
 				onFocus={() => show("focus")}
 				onClick={(e) => {
 					// The first tap opens the card; the Open link in it (or a second tap) goes to the item.

@@ -1,12 +1,13 @@
 import { Gauge } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
+import { WIDE } from "../../shared/panes/width";
 import { UsageView } from "./views";
 
 export default defineSystem({
 	id: "usage",
 	label: "Usage",
 	required: false,
-	routes: [{ id: "usage", path: "/usage", title: "Usage", view: UsageView }],
+	routes: [{ id: "usage", path: "/usage", title: "Usage", view: UsageView, pane: WIDE }],
 	links: {
 		index: () => hashRoute("/usage"),
 	},

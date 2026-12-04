@@ -1,5 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { SystemManifest } from "../manifest";
+import { linkFromFocused, useLayoutOptional, usePaneIndex } from "../panes/pane-context";
+import { MULTI_PREFIX, parseLayout } from "../panes/url";
 import { parseHash, resolveHash, type Resolved } from "./hash-router";
 import { oldLocationTarget } from "./old-paths";
 
@@ -8,40 +10,53 @@ function subscribe(onChange: () => void): () => void {
 	return () => window.removeEventListener("hashchange", onChange);
 }
 
+/** The route of the focused pane in a location hash: "/work?id=x" for `#/work?id=x` and for a multi-pane hash alike. "/" for the root. */
+function focusedRoute(hash: string): string {
+	const l = parseLayout(hash);
+	if (!l) return "/";
+	return l.panes[l.full ?? l.focus]?.route ?? "/";
+}
+
 export function hashPath(hash: string): string {
-	return parseHash(hash).path;
+	return parseHash(focusedRoute(hash)).path;
+}
+
+/**
+ * The route the calling component lives in: its own pane's route inside a pane, else the focused pane's (the shell, the pair gate),
+ * else the location hash (no provider mounted). The hooks below all read it, so existing views follow their pane unchanged.
+ */
+function useActiveRoute(): string {
+	const hash = useSyncExternalStore(
+		subscribe,
+		() => window.location.hash,
+		() => "",
+	);
+	const lay = useLayoutOptional();
+	const index = usePaneIndex();
+	if (!lay) return focusedRoute(hash);
+	const p = lay.layout.panes[index ?? lay.layout.full ?? lay.layout.focus];
+	return p?.route ?? "/";
 }
 
 export function useHashPath(): string {
-	return useSyncExternalStore(
-		subscribe,
-		() => hashPath(window.location.hash),
-		() => "/",
-	);
+	return parseHash(useActiveRoute()).path;
 }
 
-/** The query of the current hash (`#/pack?section=keys` gives section=keys). Views read their query-route parameters here. */
+/** The query of the current route (`#/pack?section=keys` gives section=keys). Views read their query-route parameters here. */
 export function useHashQuery(): URLSearchParams {
-	const hash = useSyncExternalStore(
-		subscribe,
-		() => window.location.hash,
-		() => "",
-	);
-	return useMemo(() => parseHash(hash).query, [hash]);
+	const route = useActiveRoute();
+	return useMemo(() => parseHash(route).query, [route]);
 }
 
-/** The current hash resolved against the manifests. The shell re-renders on every hashchange. */
+/** The current route resolved against the manifests. */
 export function useRoute(systems: readonly SystemManifest[]): Resolved {
-	const hash = useSyncExternalStore(
-		subscribe,
-		() => window.location.hash,
-		() => "",
-	);
-	return resolveHash(hash, systems);
+	return resolveHash(useActiveRoute(), systems);
 }
 
-/** Moves to a hash address (`hashRoute(...)`). The one place views change the route, so tests can watch it. */
+/** Moves to a hash address (`hashRoute(...)`). The one place views change the route, so tests can watch it. With the pane host mounted it is a link clicked in the focused pane (see linkMode); without it, it sets the hash. */
 export function goTo(hash: string): void {
+	const route = hash.replace(/^#/, "");
+	if (route.startsWith("/") && !route.startsWith(MULTI_PREFIX) && linkFromFocused(route)) return;
 	window.location.hash = hash;
 }
 

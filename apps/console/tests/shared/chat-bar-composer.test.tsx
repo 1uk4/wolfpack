@@ -1,0 +1,112 @@
+/**
+ * Seam: src/shared/chat-bar/chat-bar-composer (ChatBarComposer) mounted over AttachedThreadState with a fake session and dictation.
+ * Catches: the Space-hold autosend sending the draft for its own thread only, and the phone's voice-first field (tap-to-type button, the mic as the
+ * main button, the live transcript). Misses: the real microphone and the browser's layout.
+ */
+import { dom, setWide } from "../helpers/dom.ts";
+import React, { act } from "react";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import type { Root } from "react-dom/client";
+
+// React feature-detects `input` events with `'oninput' in document`; linkedom lacks it, so React would wait for IE-style polyfill events.
+(dom.document as unknown as Record<string, unknown>).oninput = null;
+Object.assign(globalThis, { CustomEvent: (dom.window as unknown as { CustomEvent: unknown }).CustomEvent });
+const mem = new Map<string, string>();
+const localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+const loc = { hash: "#/threads?id=howler%2Fa" };
+const hist = { state: null as unknown, pushState(s: unknown) { hist.state = s; }, replaceState(s: unknown) { hist.state = s; } };
+Object.assign(dom.window, { localStorage, location: loc, history: hist, requestAnimationFrame: (f: () => void) => setTimeout(f, 0) });
+Object.assign(globalThis, { requestAnimationFrame: (f: () => void) => setTimeout(f, 0) });
+
+const { createRoot } = await import("react-dom/client");
+const { PaneProvider } = await import("../../src/shared/panes/pane-context.tsx");
+const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
+const { AttachedThreadState } = await import("../../src/shared/chat-bar/attached-thread.tsx");
+const { default: ChatBarComposer } = await import("../../src/shared/chat-bar/chat-bar-composer.tsx");
+const { createDrafts } = await import("../../src/systems/thread/model/drafts.ts");
+type Systems = Parameters<typeof PaneProvider>[0]["systems"];
+type Dictation = Parameters<typeof ChatBarComposer>[0]["dictation"];
+
+const View = () => null;
+const systems = [{ id: "thread", nav: [], routes: [{ id: "threads", path: "/threads", title: "Threads", view: View }] }] as unknown as Systems;
+
+const target = { wolf: "howler", threadId: "howler/a", slug: "a" };
+const idle = (extra: Record<string, unknown> = {}): Dictation => ({
+	phase: "idle", level: 0, error: null, keyMissing: false, transcript: "", active: false,
+	start() {}, finish: async () => {}, cancel() {}, toggle() {}, clearError() {}, ...extra,
+}) as unknown as Dictation;
+
+let root: Root | null = null;
+let host: HTMLElement;
+const sent: string[] = [];
+beforeEach(() => {
+	sent.length = 0;
+	setWide(true);
+});
+afterEach(() => {
+	if (root) act(() => root!.unmount());
+	root = null;
+	host?.remove();
+});
+
+async function mount(opts: { phone?: boolean; dictation?: Dictation; draft?: string } = {}) {
+	const store = new Map<string, unknown>();
+	const drafts = createDrafts({ read: async () => (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
+	const session = { send: async (i: { text: string }) => void sent.push(i.text), steer: async () => {}, abort: async () => {} };
+	host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	await act(async () => root!.render(
+		<SystemsProvider systems={systems} hidden={[]}>
+			<PaneProvider systems={systems}>
+				<AttachedThreadState wolves={[]} threads={{}} loaded reload={() => {}} storage={localStorage}>
+					<ChatBarComposer phone={opts.phone ?? false} target={target} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
+				</AttachedThreadState>
+			</PaneProvider>
+		</SystemsProvider>,
+	));
+	return { drafts };
+}
+const field = () => host.querySelector("[data-testid=chat-bar-field]") as HTMLTextAreaElement;
+const autosend = (detail: unknown) => act(async () => {
+	window.dispatchEvent(new (dom.window as unknown as { CustomEvent: typeof CustomEvent }).CustomEvent("wolfpack:dictation-autosend", { detail }));
+	await new Promise((r) => setTimeout(r, 5));
+});
+const type = async (text: string) => {
+	await act(async () => {
+		// React tracks the value property on the node: set it through the prototype so the input event reads as a change.
+		const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field()) as object, "value")?.set;
+		if (set) set.call(field(), text);
+		else field().value = text;
+		field().dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+		await new Promise((r) => setTimeout(r, 5));
+	});
+};
+
+describe("ChatBarComposer", () => {
+	it("sends the draft when the Space-hold autosend names its own thread, and ignores another thread's", async () => {
+		await mount();
+		await type("hello there");
+		await autosend({ wolf: "howler", threadId: "howler/other" });
+		assert.deepEqual(sent, []);
+		await autosend({ wolf: "howler", threadId: "howler/a" });
+		assert.deepEqual(sent, ["hello there"]);
+	});
+
+	it("is voice-first on the phone: a tap-to-type button and the mic as the send button until there is text", async () => {
+		await mount({ phone: true });
+		assert.match(host.querySelector("[data-testid=voice-field]")!.textContent!, /Tap to type, or talk/);
+		assert.equal(host.querySelector("[data-testid=chat-bar-send]")!.getAttribute("data-mode"), "dictate");
+		await act(async () => void (host.querySelector("[data-testid=voice-field]") as HTMLElement).click());
+		assert.equal(host.querySelector("[data-testid=voice-field]"), null);
+		await type("hi");
+		assert.equal(host.querySelector("[data-testid=chat-bar-send]")!.getAttribute("data-mode"), "send");
+	});
+
+	it("shows the live transcript in place of the field on the phone while a run is live", async () => {
+		await mount({ phone: true, dictation: idle({ phase: "recording", active: true, transcript: "so far" }) });
+		assert.equal(host.querySelector("[data-testid=dictation-transcript]")!.textContent, "so far");
+		assert.equal(host.querySelector("[data-testid=voice-field]"), null);
+	});
+});

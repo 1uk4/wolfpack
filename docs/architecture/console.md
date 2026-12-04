@@ -137,6 +137,11 @@ Order (13 §5): hub routes, then the SDK browser entry, then read-only views wit
 - [0070](decisions/0070-what-the-new-console-takes-from-the-old-one.md): the old console's file split and the provenance rule for what the new console takes from it.
 - [0071](decisions/0071-updates-through-the-hub-no-console-server-route.md): updates reach the console through the hub, not a console-server route.
 - [0072](decisions/0072-needs-you-aggregate-and-model-catalog-on-the-hub.md): the needs-you aggregate on the hub (fan-out on read) and the built-in model catalog.
+- [0110](decisions/0110-every-page-is-a-pane-view-in-an-ordered-pane-list-with-the-layout-in-the-hash.md): every page is a pane view; ordered pane list capped at `MAX_PANES = 2`; the layout in the hash; per-pane back stacks; push and replace rules; last layout in `localStorage`; phone shows one pane.
+- [0111](decisions/0111-links-open-beside-by-the-link-target-rule-and-a-wolf-never-changes-the-layout.md): links open by the `linkTarget` rule; `show_view` is a chat card only; a wolf never changes the layout; the floating bar follows the most recently focused pane's thread.
+- [0112](decisions/0112-panes-are-registered-by-route-and-width-follows-a-fixed-order.md): a route declares icon, pane size, link target and header slots; width order drag, Settings override, manifest, 50%.
+- [0113](decisions/0113-one-standard-pane-header-with-slots.md): one pane header (back, icon, title; swap, full, close); status, actions and second-row slots; phone collapse.
+- [0114](decisions/0114-frame-data-seam-one-thread-stream-and-one-source-per-css-token.md): frame data only through `shell/frame-data.ts`; one ref-counted session per thread; one source per CSS token.
 - 0060 and 0063 are unused. No other F16 deviation from 13-console.md needed a record.
 
 ## Deferred

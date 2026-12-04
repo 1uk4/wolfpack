@@ -11,6 +11,12 @@ export const METER_FLOOR_DB = -50;
 export const METER_CEILING_DB = -10;
 /** The meter is sampled at this interval; the latest level is never reset between samples. */
 export const METER_TICK_MS = 60;
+/** The meter's rolling history: 48 cells x 60ms is about 2.9s of recent loudness. */
+export const METER_CELLS = 48;
+/** The history with the newest sample on the right and the oldest shifted out. */
+export function pushLevel(ring: readonly number[], level: number): number[] {
+	return [...ring.slice(1), level];
+}
 /** After CloseStream the run is closed anyway when the provider has not answered by then. */
 const SAFETY_CLOSE_MS = 3000;
 
@@ -73,6 +79,8 @@ export interface DictationHooks {
 	onLevel(level: number): void;
 	onError(message: string): void;
 	onKeyMissing(): void;
+	/** The finals heard so far in the run, joined: shown live (the phone's transcript); the field gets them once, at the end. */
+	onTranscript?(text: string): void;
 }
 
 export interface DictationEngine {
@@ -139,7 +147,10 @@ export function createDictationEngine(env: DictationEnv, hooks: DictationHooks):
 			try {
 				const m = JSON.parse(e.data) as { type?: string; is_final?: boolean; channel?: { alternatives?: { transcript?: string }[] } };
 				const text = m.channel?.alternatives?.[0]?.transcript?.trim();
-				if (m.type === "Results" && m.is_final && text) run.finals.push(text);
+				if (m.type === "Results" && m.is_final && text) {
+					run.finals.push(text);
+					hooks.onTranscript?.(run.finals.join(" "));
+				}
 			} catch { /* not a result frame */ }
 		};
 		socket.onclose = (e) => {

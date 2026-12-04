@@ -1,12 +1,12 @@
 /** Seam: src/systems/thread/model/dictation: the engine against a fake microphone, audio context and socket. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { appendTranscript, createDictationEngine, MAX_BUFFERED_FRAMES, rmsToLevel, type DictationEnv } from "../../../src/systems/thread/model/dictation.ts";
+import { appendTranscript, createDictationEngine, MAX_BUFFERED_FRAMES, METER_CELLS, pushLevel, rmsToLevel, type DictationEnv } from "../../../src/systems/thread/model/dictation.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
 function fakeEnv(mint: DictationEnv["mint"] = async () => ({ state: "ok", token: "t1" })) {
-	const log = { tracksStopped: 0, suspends: 0, resumes: 0, sockets: [] as FakeSocket[], minted: 0, appended: [] as string[], phases: [] as string[], keyMissing: 0, urls: [] as string[] };
+	const log = { tracksStopped: 0, suspends: 0, resumes: 0, sockets: [] as FakeSocket[], minted: 0, appended: [] as string[], phases: [] as string[], keyMissing: 0, urls: [] as string[], heard: [] as string[] };
 	class FakeSocket {
 		sent: unknown[] = [];
 		onopen: (() => void) | null = null;
@@ -40,6 +40,7 @@ function fakeEnv(mint: DictationEnv["mint"] = async () => ({ state: "ok", token:
 		onLevel: () => {},
 		onError: () => {},
 		onKeyMissing: () => { log.keyMissing++; },
+		onTranscript: (t) => log.heard.push(t),
 	});
 	return { engine, log, frame };
 }
@@ -65,6 +66,17 @@ describe("level meter", () => {
 	});
 });
 
+describe("meter history", () => {
+	it("keeps the last 48 samples, the newest on the right, shifting the oldest out", () => {
+		assert.equal(METER_CELLS, 48);
+		let ring: number[] = new Array(METER_CELLS).fill(0);
+		for (let i = 1; i <= 50; i++) ring = pushLevel(ring, i / 100);
+		assert.equal(ring.length, 48);
+		assert.equal(ring[0], 0.03);
+		assert.equal(ring[47], 0.5);
+	});
+});
+
 describe("dictation engine", () => {
 	it("opens the Deepgram nova-3 socket, joins finals once at stop, and suspends the audio context", async () => {
 		const t = fakeEnv();
@@ -75,6 +87,8 @@ describe("dictation engine", () => {
 		s.open();
 		s.final("hello");
 		s.final("world.");
+		// The finals so far are shown live (the phone's transcript area) while the field itself waits for the run's end.
+		assert.deepEqual(t.log.heard, ["hello", "hello world."]);
 		assert.deepEqual(t.log.appended, []);
 		t.engine.stop();
 		assert.equal(t.log.tracksStopped, 1);

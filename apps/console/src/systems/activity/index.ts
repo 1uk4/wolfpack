@@ -1,5 +1,6 @@
 import { Activity } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
+import { WIDE } from "../../shared/panes/width";
 import { ActivityOverlay, ActivityPage, ActivityToggle } from "./views";
 
 // No `settings` section: the live feed switches (Live, Memory, private view) are the graph render settings, so they are the Graph section on the Settings page; Activity keeps no settings of its own.
@@ -8,7 +9,7 @@ export default defineSystem({
 	id: "activity",
 	label: "Activity",
 	required: false,
-	routes: [{ id: "activity", path: "/activity", title: "Activity", view: ActivityPage }],
+	routes: [{ id: "activity", path: "/activity", title: "Activity", view: ActivityPage, pane: WIDE }],
 	links: {
 		index: () => hashRoute("/activity"),
 		/** The history filtered to one graph node (`ent:`, `work:`, ...). */

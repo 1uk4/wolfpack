@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { GraphSlotHost } from "../../../shared/manifest";
 import { useSlotViews } from "../../../shared/slots";
 import { useRuntime } from "../../../shared/app/app";
+import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { createGraphPrefs, type PositionsPref } from "../api";
 import { useGraph, usePresenceReader } from "../hooks";
 import { EMPTY_GROUPS, type GraphGroups } from "../model/groups";
@@ -14,7 +15,6 @@ import { GraphView } from "./GraphView";
 import { focusNode, focusParam } from "./focus-node";
 import { useRenderSettings } from "./use-render-settings";
 
-const subscribeHash = (fn: () => void) => { window.addEventListener("hashchange", fn); return () => window.removeEventListener("hashchange", fn); };
 const FOCUS_RING_MS = 4000;
 
 const NO_STORED: PositionsPref = { positions: {}, camera: null };
@@ -61,7 +61,7 @@ export function GraphPage() {
 	useEffect(() => { attachment.current?.roster(data?.wolves ?? [], data?.threads ?? []); }, [data]);
 
 	// `?focus=<node id>` (Activity rows and its panel link here): centre and ring the node once the map holds it, once per link.
-	const focus = useSyncExternalStore(subscribeHash, () => focusParam(window.location.hash), () => null);
+	const focus = focusParam(`#?${useHashQuery().toString()}`);
 	const focused = useRef<string | null>(null);
 	const hasData = data !== null;
 	useEffect(() => {
@@ -93,7 +93,7 @@ export function GraphPage() {
 
 	const commitPositions = useCallback((p: PositionMap) => { void prefs.commitPositions(p); }, [prefs]);
 	const commitCamera = useCallback((c: Camera) => { void prefs.commitCamera(c); }, [prefs]);
-	const open = useCallback((href: string) => { window.location.hash = href; }, []);
+	const open = useCallback((href: string) => { goTo(href); }, []);
 
 	return (
 		<GraphFrame>

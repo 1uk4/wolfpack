@@ -59,7 +59,7 @@ export interface EventView {
 /** The type of a legacy event with no v1 counterpart: no scope row allows its group, so no filtered view ever receives it. */
 export const UNKNOWN_EVENT_TYPE = "unknown.event";
 /** Genuinely pack-wide v1 types: no workspace, they pass every workspace filter and bound. Any other event without a workspace is dropped by one. */
-const PACK_WIDE_TYPES: ReadonlySet<string> = new Set(["presence.changed", "kb.curated", "pack.revision", "machine.online", "machine.offline", "wolf.state-changed", "update.state-changed"]);
+const PACK_WIDE_TYPES: ReadonlySet<string> = new Set(["presence.changed", "kb.curated", "pack.revision", "machine.online", "machine.offline", "wolf.state-changed", "update.state-changed", "needs-you.changed"]);
 
 /**
  * The v1 type + workspace a legacy hub event is filtered as (F1c/F7 own real v1 payloads; emitted payloads are NOT changed).
@@ -308,6 +308,7 @@ export function createEventBus(opts: EventBusOptions = {}) {
     requestFiled(r: { id: string; workId: string; kind: string; preview?: unknown }, domain?: string): void {
       const actor = opts.actorNow?.() ?? SYSTEM_ACTOR;
       emitV1("request.created", { requestId: r.id, itemId: r.workId, kind: r.kind }, actor, domain);
+      emitV1("needs-you.changed", {}, SYSTEM_ACTOR); // a request (conflict cards too) is waiting: consoles refetch GET /v1/needs-you
       // `previewId`: the stored preview is the request's own, so its id is the request id until F7-9 makes previews jobs.
       if (r.kind === "graduate") emitV1("work.graduation-requested", { itemId: r.workId, requestId: r.id, previewId: (r.preview as { previewId?: string } | null | undefined)?.previewId ?? r.id }, actor, domain);
     },
@@ -315,6 +316,7 @@ export function createEventBus(opts: EventBusOptions = {}) {
     requestDecided(r: { id: string; workId: string; kind: string; status: string }, domain?: string): void {
       if (r.status !== "approved" && r.status !== "rejected") return;
       emitV1("request.decided", { requestId: r.id, itemId: r.workId, kind: r.kind, decision: r.status }, opts.actorNow?.() ?? SYSTEM_ACTOR, domain);
+      emitV1("needs-you.changed", {}, SYSTEM_ACTOR);
     },
     /** F7-7: the item graduated (approved request or direct). `date` is the UTC day, `contributionIds` the den topic ids sent. */
     workGraduated(g: { itemId: string; contributionIds: string[] }, domain?: string): void {

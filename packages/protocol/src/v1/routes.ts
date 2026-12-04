@@ -37,6 +37,7 @@ import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema,
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "../kb-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
 import { ModelCatalogSchema } from "../models.js";
+import { NeedsYouQuerySchema, NeedsYouSchema } from "../needs-you.js";
 import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "../presence.js";
 import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../hub-updates.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
@@ -236,6 +237,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   // Presence
   r("GET", "/v1/presence", { response: PresenceResponseSchema, minimal: true, note: "F5-5: machines, wolves (with thread focus), consoles and hub from the one TTL store. The activity snapshot stays at GET /v1/activity/presence until F18." }),
   r("GET", "/v1/pack/health", { response: PackHealthSchema, minimal: true, note: "F17a-2: the hub, machines and wolves graded ok/degraded/down from the presence store (no probes)." }),
+  r("GET", "/v1/needs-you", { query: NeedsYouQuerySchema, response: NeedsYouSchema, minimal: true, note: "Decision 0072: what waits for the owner (pending cards of every wolf, owner approvals, conflict cards), fanned out on read with a 60 s last-good cache per wolf; unreachable wolves are listed in `stale`. Oldest first, limit and cursor. Owner sees all; other scopes only what they can read." }),
   r("GET", "/v1/models", { response: ModelCatalogSchema, minimal: true, note: "F17-8: the hub's model catalog (built-in list). Not under /v1/settings: it is read-only data every scope reads, while settings are owner-edited." }),
   r("PUT", "/v1/presence/consoles/:id", { body: ConsolePresenceBodySchema, response: Ok, minimal: true, extra: ["busy"], note: "F5-5: not in 06 section 3, added by decision 0017. Token-bound row; busy when the store is full." }),
 

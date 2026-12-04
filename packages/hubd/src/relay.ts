@@ -141,6 +141,11 @@ export interface Relay {
   handleThread(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, opts?: { stream?: boolean }): Promise<void>;
   /** Cross-wolf GET /v1/threads: asks every wolf on an online host concurrently, merges, and reports the others from presence. */
   listThreads(res: ServerResponse, search: URLSearchParams): Promise<void>;
+  /**
+   * The same bounded fan-out for the hub's own reads (needs-you): GET each of `paths(wolf)` from every wolf on an online host. A wolf answers when all
+   * its paths answer 200 with JSON; otherwise it is `unavailable`. `wolves` lists every non-retired wolf in the registry.
+   */
+  readWolves(paths: (wolf: string) => string[]): Promise<{ answers: Map<string, unknown[]>; unavailable: string[]; wolves: string[] }>;
   onFrame(hostId: string, epoch: number, f: LinkFrame): void;
   onDown(hostId: string, epoch: number, dead?: boolean): void;
   inflight(): number;
@@ -1011,5 +1016,38 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     res.end(body);
   }
 
-  return { handle, handleThread, listThreads, onFrame, onDown, inflight: () => pending.size + collectors.size + upById.size };
+  async function readWolves(paths: (wolf: string) => string[]): Promise<{ answers: Map<string, unknown[]>; unavailable: string[]; wolves: string[] }> {
+    const wolves = (o.registry.list("wolves") as Array<{ name: string; host?: string; status?: string }>).filter((w) => w.status !== "retired");
+    const unavailable: string[] = [];
+    const answers = new Map<string, unknown[]>();
+    const todo: Array<{ name: string; host: string }> = [];
+    for (const w of wolves) {
+      if (!w.host || o.link.presence(w.host) !== "online") unavailable.push(w.name);
+      else todo.push({ name: w.name, host: w.host });
+    }
+    let next = 0;
+    const worker = async () => {
+      while (next < todo.length) {
+        const w = todo[next++]!;
+        const bodies: unknown[] = [];
+        let ok = true;
+        for (const path of paths(w.name)) {
+          const r = await call(w.host, w.name, path);
+          try {
+            if (!r.ok || r.status !== 200) throw new Error("no answer");
+            bodies.push(JSON.parse(r.body.toString("utf8")));
+          } catch {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) answers.set(w.name, bodies);
+        else unavailable.push(w.name);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(FANOUT_CONCURRENCY, todo.length) }, worker));
+    return { answers, unavailable, wolves: wolves.map((w) => w.name) };
+  }
+
+  return { handle, handleThread, listThreads, readWolves, onFrame, onDown, inflight: () => pending.size + collectors.size + upById.size };
 }

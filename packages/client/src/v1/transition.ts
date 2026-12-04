@@ -222,6 +222,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/presence": "direct",
   "GET /v1/pack/health": "direct",
   "GET /v1/models": "direct",
+  "GET /v1/needs-you": "direct",
   "PUT /v1/presence/consoles/:id": "direct",
   // kb
   "GET /v1/kb/entries/:id": "direct",

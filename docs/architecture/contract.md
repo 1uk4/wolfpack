@@ -7,7 +7,7 @@ This page describes how the `/v1` wire contract is defined in code. It is additi
 - [06. Contract](../design/restructure/06-contract.md): conventions, resource map, events, decisions.
 - [07. CLI](../design/restructure/07-cli.md): the CLI surface, including exit codes (section 2).
 
-Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md` (none yet).
+Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md` (see Decisions below).
 
 ## Module map
 
@@ -125,11 +125,13 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 - `EVENT_SCOPE_ALLOW` rows for `wolf` and `machine` need owner review.
 - Duplicate status tables remain until F18: `packages/hubd/src/work-proxy.ts`, `apps/console/src/server/pack/devices-api.ts`, `apps/console/src/server/settings/prompts-api.ts`, plus `ERROR_HTTP_STATUS` in `schemas.ts`.
 
-**A3 (work-wolfpack-5eQKjRQ): memory tree and child events.** `GET /v1/wolves/:name/memory/tree` and `GET /v1/wolves/:name/memory/tree/:workId` (query `limit`) are V1 routes, relayed to the wolf host like the other memory reads; console and browser tokens only (a worker token gets 403). SDK: `memory.tree`, `memory.nodeObservations`. Event `thread.child-updated` `{threadId, childId, change: "spawned"|"finished"}` fires when a subagent starts or ends (from the persisted `subagent-spawned` and `subagent-finished` activity records); refetch `GET /v1/threads/:id/children`. The pack graph (`GET /v1/graph`, `graph.changed`) and activity (`GET /v1/activity/presence`, `GET /v1/activity/history`, `activity.recorded`) were already V1 routes; the history page moved to `{items, next}` (see below).
+### A3 memory tree and child events
 
-**Activity history is a page.** `GET /v1/activity/history` answers `{items, next}` (`next` is null on the last page; pass it back as `cursor`), replacing `{rows, nextCursor}`. The console server proxy `GET /api/activity/history` maps it back to `{rows, nextCursor}` for the UI until B3 switches the activity service to the page.
+(work-wolfpack-5eQKjRQ) `GET /v1/wolves/:name/memory/tree` and `GET /v1/wolves/:name/memory/tree/:workId` (query `limit`) are V1 routes, relayed to the wolf host like the other memory reads; console and browser tokens only (a worker token gets 403). SDK: `memory.tree`, `memory.nodeObservations`. Event `thread.child-updated` `{threadId, childId, change: "spawned"|"finished"}` fires when a subagent starts or ends (from the persisted `subagent-spawned` and `subagent-finished` activity records); refetch `GET /v1/threads/:id/children`. The pack graph (`GET /v1/graph`, `graph.changed`) and activity (`GET /v1/activity/presence`, `GET /v1/activity/history`, `activity.recorded`) were already V1 routes; the history page moved to `{items, next}` (see below).
 
-## Thread git row
+**Activity history is a page.** `GET /v1/activity/history` answers `{items, next}` (`next` is null on the last page; pass it back as `cursor`), replacing `{rows, nextCursor}`. B3 kept the legacy proxy `GET /api/activity/history`, which maps the page back to `{rows, nextCursor}`, for the legacy console until F18. The new console's activity service reads `/v1/activity/history` directly.
+
+## Thread git row (A3b)
 
 `GET /v1/threads/:id/git` (scope as the other thread reads, machine errors): `ThreadGitSchema`, strict. Either `{ worktree: null }` or `{ branch, base?, ahead, behind, dirty, changed, head: { sha, subject } | null }`. See sdk.md "Thread git row" for the refetch rule.
 
@@ -138,3 +140,10 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 ## Graduation (work-wolfpack-7RBM8p3)
 
 `POST /v1/work/:id/graduate-direct` (permission `work.graduate`, owner): body `DirectGraduateBodySchema`, response `DirectGraduateResponseSchema`, in `V1_ROUTES` and checked by strict conformance. Event `work.graduation-updated`, data `{ itemId, status: "preview_ready" | "error" }`, strict, in the `work` group (owner, device and wolf scopes see it); emitted by hubd once per graduation preview job when it stores its preview or its error. See sdk.md "Graduation".
+
+## Decisions
+
+- [0106](decisions/0106-the-hub-answers-every-error-in-the-v1-envelope-before-the-cutover.md): the error envelope on every hub answer, ahead of F18.
+- [0107](decisions/0107-a4-close-task-tools-f9d-and-the-graduate-model-call.md): A4 close; the graduate model call stays until F7-11/F18.
+- [0108](decisions/0108-v1-route-surface-after-a2-and-strict-conformance.md): route surface after A2, strict conformance, F12-9, F7 numbering.
+- [0109](decisions/0109-presence-on-v1-one-store-three-readers.md): presence.

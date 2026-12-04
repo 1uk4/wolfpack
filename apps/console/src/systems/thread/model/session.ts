@@ -111,6 +111,8 @@ export class ThreadSession {
 	private cardsInFlight = new Set<string>();
 	/** The view unmounted: late replies must not notify. */
 	private disposed = false;
+	/** The server error text the owner dismissed; hidden until the server says something else. */
+	private dismissedServer: string | null = null;
 	/** Per-consumer refusal callbacks of a shared session, keyed by the consumer's token. */
 	private refusals = new Map<object, (text: string, attachments?: Attachment[]) => void>();
 	private listeners = new Set<() => void>();
@@ -150,7 +152,7 @@ export class ThreadSession {
 		const echoMessages: ThreadMessage[] = this.echoes
 			.filter((e) => !gone.has(e.id))
 			.map((e) => ({ id: e.id, role: "user", text: e.text, at: "", ...(e.attachments?.length ? { attachments: e.attachments } : {}) }));
-		const serverError = this.view.error;
+		const serverError = this.view.error === this.dismissedServer ? null : this.view.error;
 		this.cache = {
 			thread: this.view.thread,
 			messages: projectMessages({ messages: [...real, ...echoMessages], live: this.view.live }),
@@ -444,6 +446,13 @@ export class ThreadSession {
 				this.refused(t, attachments, origin);
 			}
 		}
+		this.change();
+	};
+
+	/** The error banner's dismiss button: hides the failed-send or server error; the status is untouched. */
+	dismissError = (): void => {
+		this.localError = null;
+		this.dismissedServer = this.view.error;
 		this.change();
 	};
 

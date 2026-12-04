@@ -187,6 +187,17 @@ describe("ThreadSession steer and abort", () => {
 		assert.deepEqual(texts(s), ["user:later"]);
 	});
 
+	it("dismissing the error banner clears it without changing the status (TH-01.3)", async () => {
+		const f = fake();
+		f.submit = async () => { throw Object.assign(new Error("busy"), { status: 409, code: "busy" }); };
+		const s = session(f);
+		s.applyDetail(detail([]));
+		await s.send({ text: "x" });
+		assert.equal(s.getSnapshot().error?.message, "A turn is already running — try again in a moment.");
+		s.dismissError();
+		assert.equal(s.getSnapshot().error, null);
+		assert.equal(s.getSnapshot().status, "ready");
+	});
 	it("keeps the status when an abort fails, silently", async () => {
 		const f = fake();
 		f.abort = async () => { throw new Error("gone"); };

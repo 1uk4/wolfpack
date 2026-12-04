@@ -45,7 +45,7 @@ import { ContextChip } from "./ContextChip";
 import { turnState } from "../model/thread-context";
 import { useThreadContext } from "./useThreadContext";
 import { useWrite } from "./useWrite";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { usePaneHeader, useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
 import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
@@ -400,7 +400,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 			>
 				{anchor.notice && <p role="status" className="text-sm text-muted-foreground">{anchor.notice}</p>}
 				{snapshot.note && <p role="status" className="text-sm text-muted-foreground">{snapshot.note}</p>}
-				{snapshot.error && <p role="alert" className="text-sm text-destructive">{snapshot.error.message}</p>}
+				{snapshot.error && <p role="alert" className="flex items-center gap-2 text-sm text-destructive"><span className="min-w-0 flex-1">{snapshot.error.message}</span><button type="button" aria-label="Dismiss error" data-testid="error-dismiss" onClick={session.dismissError} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded hover:bg-muted"><X className="size-4" aria-hidden /></button></p>}
 			</Transcript>
 		);
 	}
@@ -421,7 +421,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 				{pinStrip && <div ref={pinnedRef} data-testid="pinned-column" className="pointer-events-none z-10 flex min-h-0 flex-col overflow-y-auto max-md:max-h-[40%] md:absolute md:inset-x-0 md:top-0 md:max-h-full">{pinStrip}</div>}
 				{body}
 			</div>
-			<div data-testid="thread-dock" className="shrink-0">
+			<div data-testid="thread-dock" className="relative shrink-0 before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent">
 				{openChild && <SubagentModal api={api} child={openChild} onClose={() => setOpenChildId(null)} />}
 			{loaded && <SubagentStrip api={api} kids={kids} />}
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />

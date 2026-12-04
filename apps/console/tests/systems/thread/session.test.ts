@@ -48,6 +48,16 @@ const session = (f: Fake, extra: Record<string, unknown> = {}) => new ThreadSess
 const texts = (s: ThreadSession) => s.getSnapshot().messages.map((m) => `${m.role}:${m.parts.map((p) => p.text ?? "").join("")}`);
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
+describe("ThreadSession stream failure", () => {
+	it("leaves the transcript error line empty when the stream drops: the connection badge says it, not a raw TypeError", () => {
+		const s = session(fake());
+		s.applyDetail(detail([msg("m1", "user", "hi")]));
+		s.fail(new TypeError("Failed to fetch"));
+		assert.equal(s.getSnapshot().error, null);
+		assert.equal((s.getSnapshot().loadError as Error).message, "Failed to fetch");
+	});
+});
+
 describe("ThreadSession echoes", () => {
 	it("shows an echo at once and drops it when the server copy with the acked id arrives", async () => {
 		const f = fake();

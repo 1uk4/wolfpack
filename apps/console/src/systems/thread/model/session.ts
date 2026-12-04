@@ -321,11 +321,10 @@ export class ThreadSession {
 		this.change();
 	};
 
-	/** The load or the stream gave up. */
+	/** The load or the stream gave up. Not an action failure: the page shows it as the connection badge, or as the error state when nothing loaded. */
 	fail = (e: unknown): void => {
 		this.loadError = e;
 		this.status = "error";
-		this.localError = e instanceof Error ? e.message : "Could not read this thread";
 		this.change();
 	};
 

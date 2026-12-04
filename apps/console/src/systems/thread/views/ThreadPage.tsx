@@ -24,6 +24,8 @@ import { derivePins } from "../model/pins";
 import { ClosedNotice, OWNER_CLOSED } from "./ClosedNotice";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
 import { RemoveThreadDialog } from "./RemoveThreadDialog";
+import { ContextChip } from "./ContextChip";
+import { useThreadContext } from "./useThreadContext";
 import { useWrite } from "./useWrite";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadSkeleton } from "./ThreadSkeleton";
@@ -197,6 +199,15 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const canWrite = typeof api.update === "function";
 	const [removing, setRemoving] = useState(false);
 
+	// The context chip. No stream event covers it: it is read again when a turn ends or the stream reconnects, and after Compact.
+	const turnRunning = snapshot.status === "streaming" || snapshot.status === "submitted";
+	const { context, refresh: refreshContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
+	const compactWrite = useWrite();
+	const compact = () => compactWrite.run(async () => {
+		await api.compact!(id);
+		await refreshContext();
+	}, "Could not start the compaction.");
+
 	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;
@@ -247,6 +258,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
 			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded && canWrite ? { actions: <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} /> } : {})} />
 			{api.remove && <RemoveThreadDialog open={removing} wolf={snapshot.thread?.wolf} title={snapshot.thread?.title ?? ""} remove={() => api.remove!(id)} onCancel={() => setRemoving(false)} onRemoved={() => { setRemoving(false); onRemoved(); }} />}
+			{loaded && context && api.compact && <ContextChip context={context} turnRunning={turnRunning} busy={compactWrite.busy} error={compactWrite.error} onCompact={() => void compact()} />}
 			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
 			{loaded && <PinnedStrip pins={pins} taskId={taskHidden ? undefined : boundTask} onDismiss={dismissPin} />}

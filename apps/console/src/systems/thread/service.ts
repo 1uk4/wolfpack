@@ -128,6 +128,12 @@ export const mutations = {
 		invalidate: () => [keys.card(id, cardId)],
 		invalidateOnError: () => [keys.card(id, cardId)],
 	}),
+	/** Skips a card of another thread (the v1 skip op takes the card's own thread id). */
+	skip: (api: Api, id: string, cardId: string): MutationDef<void, unknown> => ({
+		mutationFn: () => api.threads.skipCard({ path: { id, callId: cardId } }),
+		invalidate: () => [keys.card(id, cardId), keys.detail(id)],
+		invalidateOnError: () => [keys.card(id, cardId)],
+	}),
 	submit: (api: Api, id: string, cardId: string): MutationDef<BodyOf<"submitCard">, unknown> => ({
 		mutationFn: (body) => api.threads.submitCard({ path: { id, callId: cardId }, body }),
 		invalidate: () => [keys.card(id, cardId), keys.detail(id)],

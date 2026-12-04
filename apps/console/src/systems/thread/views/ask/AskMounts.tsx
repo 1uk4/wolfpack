@@ -52,7 +52,7 @@ function Sheet({ threadId, cards, onSkip }: { threadId: string; cards: readonly 
 	const go = (d: number) => setCursor(paged[(at + d + paged.length) % paged.length]!.callId);
 	const own = !p.threadId || p.threadId === threadId;
 	const putAway = () => setAway((a) => new Set(a).add(p.callId));
-	const sheet = <AskSheet key={p.callId} threadId={p.threadId || threadId} pending={p} {...(dictationEnv ? { dictationEnv } : {})} {...(kept.current.has(p.callId) ? { kept: kept.current.get(p.callId)! } : {})} onKeep={(k) => kept.current.set(p.callId, k)} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : {})} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
+	const sheet = <AskSheet key={p.callId} threadId={p.threadId || threadId} pending={p} {...(dictationEnv ? { dictationEnv } : {})} {...(kept.current.has(p.callId) ? { kept: kept.current.get(p.callId)! } : {})} onKeep={(k) => kept.current.set(p.callId, k)} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : { skipForeign: true })} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
 	if (away.has(p.callId)) {
 		return (
 			<div className="mx-auto w-full max-w-3xl px-3 pb-2">

@@ -42,6 +42,11 @@ export function useSubmitCard(threadId: string, cardId: string): MutationShape<B
 	return useServiceMutation(mutations.submit(useRuntime().client.api, threadId, cardId));
 }
 
+/** Skips the card through its own thread (a card raised by another thread): `run()`. */
+export function useSkipCard(threadId: string, cardId: string): MutationShape<void, unknown> {
+	return useServiceMutation(mutations.skip(useRuntime().client.api, threadId, cardId));
+}
+
 /** Holds typed text or images as one question's free-text answer: `run({qid, body})`. */
 export function useBindCardText(threadId: string, cardId: string): MutationShape<BindCardTextInput, unknown> {
 	return useServiceMutation(mutations.bindText(useRuntime().client.api, threadId, cardId));

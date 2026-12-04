@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PendingCard } from "@wolfpack/protocol";
 import { Field } from "../../../../shared/ui/form";
-import { useBindCardText, useCardNote, useSaveCardPage, useSubmitCard } from "../../hooks";
+import { useBindCardText, useCardNote, useSkipCard, useSaveCardPage, useSubmitCard } from "../../hooks";
 import { actionLabel, missingHint, missingNames, progressPercent, stepsKeyOf } from "../../model/ask-flow";
 import { draftAnswers, initialDraft, visibleSteps, type CardDraft } from "../../model/thread-cards";
 import { appendTranscript, type DictationEnv } from "../../model/dictation";
@@ -24,6 +24,8 @@ const errorText = (e: unknown, fallback: string): string => {
 export interface KeptAsk { draft: CardDraft; page: number; note: string }
 
 export interface AskSheetProps {
+	/** The card belongs to another thread: Skip goes to that thread through the v1 skip op. */
+	skipForeign?: boolean;
 	/** The dictation environment; with it the note gets a mic (TH-11.20). */
 	dictationEnv?: DictationEnv;
 	/** State kept from an earlier visit; fields the server answered meanwhile win over it. */
@@ -39,11 +41,12 @@ export interface AskSheetProps {
 	queue?: { index: number; total: number; who: string; onPrev(): void; onNext(): void };
 }
 
-export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, onKeep, dictationEnv }: AskSheetProps): ReactNode {
+export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, onKeep, dictationEnv, skipForeign }: AskSheetProps): ReactNode {
 	const { card, callId } = pending;
 	const save = useSaveCardPage(threadId, callId);
 	const noteSave = useCardNote(threadId, callId);
 	const submit = useSubmitCard(threadId, callId);
+	const skipOther = useSkipCard(threadId, callId);
 	const bind = useBindCardText(threadId, callId);
 	const [picked, setDraft] = useState<CardDraft>(() => { const server = initialDraft(card, pending.pageAnswers ?? pending.draft); if (!kept) return server; const served = pending.pageAnswers ?? pending.draft ?? {}; const own = Object.fromEntries(Object.entries(kept.draft).filter(([id]) => !(id in served))); return { ...server, ...own }; });
 	// TH-11.6 / .19: text in the inline answer composer is held for one question and counts as its answer at once.
@@ -141,6 +144,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 			<div className="flex gap-2">
 				{cur > 0 && <button type="button" disabled={busy} onClick={() => void move(cur - 1)} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Back</button>}
 				<button type="button" aria-label={armed ? `Send anyway? ${missingHint(missing, true)}` : label} disabled={busy || (missing.length > 0 && (required || note.trim() === ""))} onClick={() => (last ? void send() : void move(cur + 1))} className="min-h-11 rounded-md bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50 md:min-h-9">{label}</button>
+				{skipForeign && !onSkip && !required && <button type="button" disabled={busy || skipOther.busy} onClick={() => void skipOther.run().then((r) => { if (!r.ok) setError(errorText(r.error, "Could not skip.")); })} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Skip</button>}
 				{onSkip && !required && <button type="button" disabled={busy} onClick={onSkip} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Skip</button>}
 			</div>
 		</section>

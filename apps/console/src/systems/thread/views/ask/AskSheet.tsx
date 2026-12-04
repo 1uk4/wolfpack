@@ -17,7 +17,14 @@ const errorText = (e: unknown, fallback: string): string => {
 	return x?.message || fallback;
 };
 
+/** What one card keeps while the owner looks at another (TH-11.18). */
+export interface KeptAsk { draft: CardDraft; page: number; note: string }
+
 export interface AskSheetProps {
+	/** State kept from an earlier visit; fields the server answered meanwhile win over it. */
+	kept?: KeptAsk;
+	/** Called on leaving the card (unmount) with the latest state. */
+	onKeep?(k: KeptAsk): void;
 	threadId: string;
 	pending: PendingCard;
 	/** Called when the owner puts the questions away; the note typed so far is handed back to be kept as a draft. */
@@ -27,23 +34,27 @@ export interface AskSheetProps {
 	queue?: { index: number; total: number; who: string; onPrev(): void; onNext(): void };
 }
 
-export function AskSheet({ threadId, pending, onCollapse, onSkip, queue }: AskSheetProps): ReactNode {
+export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, onKeep }: AskSheetProps): ReactNode {
 	const { card, callId } = pending;
 	const save = useSaveCardPage(threadId, callId);
 	const noteSave = useCardNote(threadId, callId);
 	const submit = useSubmitCard(threadId, callId);
 	const bind = useBindCardText(threadId, callId);
-	const [picked, setDraft] = useState<CardDraft>(() => initialDraft(card, pending.pageAnswers ?? pending.draft));
+	const [picked, setDraft] = useState<CardDraft>(() => { const server = initialDraft(card, pending.pageAnswers ?? pending.draft); if (!kept) return server; const served = pending.pageAnswers ?? pending.draft ?? {}; const own = Object.fromEntries(Object.entries(kept.draft).filter(([id]) => !(id in served))); return { ...server, ...own }; });
 	// TH-11.6 / .19: text in the inline answer composer is held for one question and counts as its answer at once.
 	const [replyTo, setReplyTo] = useState<string | null>(null);
 	const [reply, setReply] = useState("");
 	const draft: CardDraft = replyTo && reply.trim() !== "" ? { ...picked, [replyTo]: { value: reply } } : picked;
-	const [page, setPage] = useState(pending.pageIndex ?? 0);
-	const [note, setNote] = useState("");
+	const [page, setPage] = useState(kept?.page ?? pending.pageIndex ?? 0);
+	const [note, setNote] = useState(kept?.note ?? "");
 	const [error, setError] = useState<string | null>(null);
 	const [armed, setArmed] = useState(false);
 	const [held, setHeld] = useState(false);
 	const sending = useRef(false);
+	// TH-11.18: the latest state is handed to the host when this card is left.
+	const latest = useRef<KeptAsk>({ draft: picked, page, note });
+	latest.current = { draft: picked, page, note };
+	useEffect(() => () => onKeep?.(latest.current), []); // eslint-disable-line react-hooks/exhaustive-deps
 	const steps = visibleSteps(card, draft);
 	const cur = Math.min(page, Math.max(0, steps.length - 1));
 	const missing = missingNames(card, draft, cur);

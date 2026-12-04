@@ -11,7 +11,7 @@ import { createDrafts } from "../../model/drafts";
 import { appendTranscript } from "../../model/dictation";
 import { useSharedThreadSession } from "../../model/session";
 import type { ThreadMount } from "../extension-points";
-import { AskSheet } from "./AskSheet";
+import { AskSheet, type KeptAsk } from "./AskSheet";
 
 /** The oldest paged card waiting on the thread (wolfd order); the cursor is the call id, so a refetch never jumps to another card. */
 export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefined => cards.find((c) => c.card.paged);
@@ -22,6 +22,9 @@ function Sheet({ threadId, cards, onSkip }: { threadId: string; cards: readonly 
 	const [cursor, setCursor] = useState<string | null>(null);
 	// Cards the owner put away (TH-11.5, .17): a reopen strip stands in; a new card opens expanded.
 	const [away, setAway] = useState<ReadonlySet<string>>(new Set());
+	// TH-11.18: each card keeps its answers, page and note while another is shown; cards no longer queued lose theirs.
+	const kept = useRef(new Map<string, KeptAsk>());
+	for (const id of [...kept.current.keys()]) if (!paged.some((c) => c.callId === id)) kept.current.delete(id);
 	const wide = useIsWide();
 	const port = useDraftPort();
 	const drafts = useMemo(() => createDrafts(port), [port]);
@@ -48,7 +51,7 @@ function Sheet({ threadId, cards, onSkip }: { threadId: string; cards: readonly 
 	const go = (d: number) => setCursor(paged[(at + d + paged.length) % paged.length]!.callId);
 	const own = !p.threadId || p.threadId === threadId;
 	const putAway = () => setAway((a) => new Set(a).add(p.callId));
-	const sheet = <AskSheet key={p.callId} threadId={p.threadId || threadId} pending={p} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : {})} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
+	const sheet = <AskSheet key={p.callId} threadId={p.threadId || threadId} pending={p} {...(kept.current.has(p.callId) ? { kept: kept.current.get(p.callId)! } : {})} onKeep={(k) => kept.current.set(p.callId, k)} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : {})} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
 	if (away.has(p.callId)) {
 		return (
 			<div className="mx-auto w-full max-w-3xl px-3 pb-2">

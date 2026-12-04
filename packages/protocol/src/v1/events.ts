@@ -27,6 +27,8 @@ const DATA = {
   // F7-7 (decision 0069): `previewId` names the stored preview the request carries (today the request id; F7-9 makes it the job id).
   "work.graduation-requested": z.object({ itemId: Id, requestId: Id, previewId: Id }).strict(),
   // `date` is the UTC day, `contributionIds` the den topic ids sent to the curator inbox (empty for a resumed half-finished graduation).
+  // work-wolfpack-7RBM8p3: a graduation preview job finished (`preview_ready`) or failed (`error`). Refetch GET /v1/work/:id/graduation instead of polling. `workspace` is the item's domain.
+  "work.graduation-updated": z.object({ itemId: Id, status: z.enum(["preview_ready", "error"]) }).strict(),
   "work.graduated": z.object({ itemId: Id, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), contributionIds: z.array(Id) }).strict(),
   // F9d (decision 0087): the item moved into a done stage (shipped or live) from a stage that was not done. A later console card ("promote related topics?", 08 §6) reads it; nothing acts on it. Emitted next to `work.stage-changed`.
   "work.done": z.object({ itemId: Id, stage: Id }).strict(),

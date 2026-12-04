@@ -334,6 +334,10 @@ export function createEventBus(opts: EventBusOptions = {}) {
       emitV1("request.decided", { requestId: r.id, itemId: r.workId, kind: r.kind, decision: r.status }, opts.actorNow?.() ?? SYSTEM_ACTOR, domain);
       emitV1("needs-you.changed", {}, SYSTEM_ACTOR);
     },
+    /** work-wolfpack-7RBM8p3: a graduation preview job finished or failed; consoles refetch the status instead of polling. */
+    graduationUpdated(g: { itemId: string; status: "preview_ready" | "error" }, domain?: string): void {
+      emitV1("work.graduation-updated", { itemId: g.itemId, status: g.status }, SYSTEM_ACTOR, domain);
+    },
     /** F7-7: the item graduated (approved request or direct). `date` is the UTC day, `contributionIds` the den topic ids sent. */
     workGraduated(g: { itemId: string; contributionIds: string[] }, domain?: string): void {
       emitV1("work.graduated", { itemId: g.itemId, date: new Date().toISOString().slice(0, 10), contributionIds: g.contributionIds }, opts.actorNow?.() ?? SYSTEM_ACTOR, domain);

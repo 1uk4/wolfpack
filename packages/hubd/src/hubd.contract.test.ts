@@ -31,7 +31,7 @@ let feature = { id: "", title: "", kind: "" };
 beforeAll(async () => {
   const seeded = seedFixture(dataDir);
   feature = seeded.feature;
-  for (const r of ["GET /v1/work/:id", "GET /v1/work/:id/observations", "GET /v1/work/:id/graduation", "GET /v1/work/:id/graduation/observations"]) fixtures[r] = seeded.feature.id;
+  for (const r of ["GET /v1/work/:id", "GET /v1/work/:id/observations", "GET /v1/work/:id/graduation", "GET /v1/work/:id/graduation/observations", "POST /v1/work/:id/graduate-direct"]) fixtures[r] = seeded.feature.id;
   mkdirSync(join(dataDir, "kb", "base", "domains", FIXTURE_DOMAIN, "entries"), { recursive: true });
   writeFileSync(join(dataDir, "kb", "base", "domains", FIXTURE_DOMAIN, "entries", `${KB_ENTRY}.md`), `---\nid: ${KB_ENTRY}\ntitle: "Fixture entry"\ndomain: ${FIXTURE_DOMAIN}\n---\n\n# Fixture entry\n\nBody.\n`);
   // Machine h1 has sent a hello with a public key, for GET /v1/machines/:id/keys.

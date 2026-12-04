@@ -39,3 +39,8 @@ export function useFrameNeedsYou(): { load: Load<Awaited<ReturnType<Api["needsYo
 	const rt = useRuntime();
 	return useLoad("needs-you", () => rt.client.api.needsYou.list({}), { topic: NEEDS_YOU_TOPIC });
 }
+
+/** The thread's git line for the pane header (repo · base → branch). Null until the workspace service is on the new plumbing (F17f): the old header read it from /workspace. */
+export function useFrameThreadGit(_threadId: string): { label: string } | null {
+	return null;
+}

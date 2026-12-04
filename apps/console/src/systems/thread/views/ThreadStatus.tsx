@@ -1,0 +1,30 @@
+"use client";
+import { GitBranch } from "lucide-react";
+import type { ReactNode } from "react";
+import type { WatchState } from "../api";
+import { useFrameThreadGit } from "../../../shared/shell/frame-data";
+import { ConnectionBadge } from "./ConnectionBadge";
+
+/**
+ * The thread's status for the standard pane header: wolf, model tier, working or idle, the git row, and the live-follow badge.
+ * The git row comes from the frame data seam (`useFrameThreadGit`); it is empty until the workspace service lands (F17f).
+ * Cost is not in the thread detail yet, so no cost item is drawn.
+ */
+export function ThreadStatus({ threadId, wolf, tier, working, hex, state }: { threadId: string; wolf?: string | undefined; tier?: string | undefined; working: boolean; hex: string; state: WatchState }): ReactNode {
+	const git = useFrameThreadGit(threadId);
+	return (
+		<span data-testid="thread-status" className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+			<span data-testid="wolf-dot" title={wolf} className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: hex }} />
+			{wolf && <span className="truncate">{wolf}</span>}
+			{tier && <span data-testid="thread-model">{tier}</span>}
+			<span data-testid="thread-working">{working ? "working" : "idle"}</span>
+			{git && (
+				<span data-testid="thread-git" title={git.label} className="flex min-w-0 items-center gap-1">
+					<GitBranch aria-hidden="true" className="size-3.5 shrink-0" />
+					<span className="truncate">{git.label}</span>
+				</span>
+			)}
+			<ConnectionBadge state={state} />
+		</span>
+	);
+}

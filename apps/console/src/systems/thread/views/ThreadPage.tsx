@@ -29,7 +29,10 @@ import { RemoveThreadDialog } from "./RemoveThreadDialog";
 import { ContextChip } from "./ContextChip";
 import { useThreadContext } from "./useThreadContext";
 import { useWrite } from "./useWrite";
+import { Search } from "lucide-react";
+import { usePaneHeader, useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { ThreadHeader } from "./ThreadHeader";
+import { ThreadStatus } from "./ThreadStatus";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
 import { richArtifact } from "./tool-views";
@@ -232,6 +235,33 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;
 
+	// In a pane the standard header carries the thread: status (wolf, model, working/idle, git), actions (find, menu) and the pinned strip as its second row.
+	// A phone header hides the second row, so there the strip stays in the page body, above the transcript, where the old phone layout had it.
+	const inPane = useHasPaneHeader();
+	const wide = useIsWide();
+	const pinStrip = loaded ? <PinnedStrip pins={pins} taskId={taskHidden ? undefined : boundTask} onDismiss={dismissPin} /> : null;
+	const stripInHeader = inPane && wide;
+	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
+	usePaneHeader(
+		inPane
+			? {
+					title: snapshot.thread?.title ?? "Thread",
+					status: <ThreadStatus threadId={id} wolf={snapshot.thread?.wolf} tier={serverSettings?.tier} working={turnRunning} hex={accent.hex} state={snapshot.connection} />,
+					actions: (
+						<>
+							{loaded && (
+								<button type="button" aria-label="Find in thread" aria-pressed={find.open} onClick={find.open ? find.close : find.openFind} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted">
+									<Search className="size-5" aria-hidden="true" />
+								</button>
+							)}
+							{menu}
+						</>
+					),
+					...(stripInHeader && pinStrip ? { secondRow: pinStrip } : {}),
+				}
+			: {},
+	);
+
 	// The page draws the tool rows: it owns their expand state (R3).
 	const renderTool = (m: { id: string }, item: ToolRenderItem): ReactNode => {
 		const tool = (t: { key: string; part: Parameters<typeof toolEntryOf>[0] }) => {
@@ -276,12 +306,12 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 
 	return (
 		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
-			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded && canWrite ? { actions: <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> } : {})} />
+			{!inPane && <ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded && canWrite ? { actions: <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> } : {})} />}
 			{api.remove && <RemoveThreadDialog open={removing} wolf={snapshot.thread?.wolf} title={snapshot.thread?.title ?? ""} remove={() => api.remove!(id)} onCancel={() => setRemoving(false)} onRemoved={() => { setRemoving(false); onRemoved(); }} />}
 			{loaded && context && api.compact && <ContextChip context={context} turnRunning={turnRunning} busy={compactWrite.busy} error={compactWrite.error} onCompact={() => void compact()} />}
 			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
-			{loaded && <PinnedStrip pins={pins} taskId={taskHidden ? undefined : boundTask} onDismiss={dismissPin} />}
+			{!stripInHeader && pinStrip}
 			{body}
 			<div data-testid="thread-dock" className="shrink-0">
 				{loaded && <SubagentStrip api={api} threadId={id} turnKey={snapshot.status} busy={turnRunning} />}

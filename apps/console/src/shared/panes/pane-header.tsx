@@ -171,3 +171,8 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 		</header>
 	);
 }
+
+/** True inside a pane that draws the standard header: a view then leaves its own title row out. */
+export function useHasPaneHeader(): boolean {
+	return useContext(HeaderContext) !== null;
+}

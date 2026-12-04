@@ -13,22 +13,11 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
-import {
-	buildSwitcher,
-	hasPagePendingAsk,
-	loadMinimized,
-	pickHomeThread,
-	saveAttached,
-	saveMinimized,
-	subscribePagePending,
-	threadSlug,
-	type AttachedRef,
-	type BarThread,
-	type KeyValueStore,
-	type SwitcherGroup,
-	type ThreadsByWolf,
-	type WolfLite,
-} from "../../core";
+import { buildSwitcher, loadMinimized, saveAttached, saveMinimized } from "../../core/thread/chat-bar";
+import { hasPagePendingAsk, subscribePagePending } from "../../core/thread/page-pending";
+import { pickHomeThread } from "../../core/thread/home-thread";
+import { threadSlug } from "../../core/thread/thread-adapter";
+import type { AttachedRef, BarThread, KeyValueStore, SwitcherGroup, ThreadsByWolf, WolfLite } from "../../core/thread/chat-bar";
 import { FEATURE_GRADUATED } from "../../systems/thread/model/thread-closed";
 import { useBarThread } from "../panes/bar-thread";
 import { useFramePresence, useFrameThreads, type FrameWolf } from "../shell/frame-data";

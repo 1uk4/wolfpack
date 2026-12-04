@@ -17,22 +17,14 @@
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { ArrowLeftRightIcon, ChevronDownIcon, ChevronUpIcon, EyeIcon, MessageCircleQuestionIcon, MessageSquareIcon, MicIcon } from "lucide-react";
-import {
-	actionForBinding,
-	barGeometry,
-	BAR_EXTRAS,
-	effectiveWolfColor,
-	eventBinding,
-	hasPagePendingAsk,
-	hasWolfColor,
-	kbdEventForAction,
-	PHONE_QUERY,
-	pickHomeThread,
-	subscribePagePending,
-	wolfAccentForeground,
-	wolfColorStyle,
-	type AttachedRef,
-} from "../../core";
+import { actionForBinding, eventBinding, kbdEventForAction } from "../../core/ui/keyboard";
+import { barGeometry } from "../../core/ui/bar-geometry";
+import { BAR_EXTRAS } from "../../core/thread/chat-bar";
+import { effectiveWolfColor, hasWolfColor, wolfAccentForeground, wolfColorStyle } from "../../core/thread/wolf-color";
+import { hasPagePendingAsk, subscribePagePending } from "../../core/thread/page-pending";
+import { PHONE_QUERY } from "../../core/thread/phone-viewport";
+import { pickHomeThread } from "../../core/thread/home-thread";
+import type { AttachedRef } from "../../core/thread/chat-bar";
 import { createDrafts } from "../../systems/thread/model/drafts";
 import { FEATURE_GRADUATED } from "../../systems/thread/model/thread-closed";
 import { barAccent } from "../../systems/thread/model/thread-color";

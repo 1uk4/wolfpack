@@ -15,7 +15,9 @@ import { useFrameNeedsYou } from "../shell/frame-data";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { Hint } from "../ui/hint";
 import { cn } from "../ui/cn";
-import { buildDenStrip, denLabel, wolfColorStyle, type NeedsYouItem } from "../../core";
+import { buildDenStrip, denLabel } from "../../core/thread/den-strip";
+import { wolfColorStyle } from "../../core/thread/wolf-color";
+import type { NeedsYouItem } from "../../core/thread/needs-you";
 
 /** The pending cards, read from the hub's needs-you list (it refreshes on the needs-you topic, no polling) and shaped as the den model wants them. Only while `enabled`. */
 export function useNeedsYouItems(enabled: boolean): NeedsYouItem[] {

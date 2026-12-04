@@ -19,7 +19,10 @@ import { WolfpackMark } from "../ui/wolfpack-mark";
 import { Hint } from "../ui/hint";
 import { useFrameBadges } from "./frame-badges";
 import { cn } from "../ui/cn";
-import { buildDenSheet, buildDenStrip, inFrozenOrder, switcherOrder, type DenRow, type DenSheetThread, type NeedsYouItem } from "../../core";
+import { buildDenSheet, buildDenStrip } from "../../core/thread/den-strip";
+import { inFrozenOrder, switcherOrder } from "../../core/thread/chat-bar";
+import type { DenRow, DenSheetThread } from "../../core/thread/den-strip";
+import type { NeedsYouItem } from "../../core/thread/needs-you";
 
 interface Props {
 	wolf: string;

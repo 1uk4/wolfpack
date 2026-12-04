@@ -1,6 +1,7 @@
 // Where the bar's thread sits among the panes. Pure: the layout and the manifests in, answers out.
 // The old bar compared the browser path with the thread's page; now the page is the FOCUSED pane's route.
-import { threadSlug, type AttachedRef } from "../../core";
+import { threadSlug } from "../../core/thread/thread-adapter";
+import type { AttachedRef } from "../../core/thread/chat-bar";
 import type { SystemManifest } from "../manifest";
 import type { Layout } from "../panes/layout";
 import { threadRouteOf } from "../panes/bar-thread";

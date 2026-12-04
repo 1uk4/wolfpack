@@ -1,6 +1,6 @@
 // Where the bar's finished dictation goes. The bar owns the run, so the words land wherever the owner can see them: the composer when it is mounted,
 // the thread page's open note on that thread's own page, else the attached thread's saved draft (also what an unmounted bar's last words become).
-import type { AttachedRef } from "../../core";
+import type { AttachedRef } from "../../core/thread/chat-bar";
 import { appendTranscript } from "../../systems/thread/model/dictation";
 import type { Drafts } from "../../systems/thread/model/drafts";
 

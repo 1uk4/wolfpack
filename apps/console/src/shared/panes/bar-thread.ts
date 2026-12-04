@@ -2,7 +2,9 @@
 // Which thread the floating bar talks to (F17e-6b). The thread shown in the most recently focused pane; when no pane shows a thread the
 // last one stays. The last attachment is kept per device under the old bar's key (ATTACHED_KEY, a `{wolf, slug, threadId}` ref), so a reload keeps it.
 import { useEffect, useMemo, useState } from "react";
-import { loadAttached, saveAttached, threadSlug, type KeyValueStore } from "../../core";
+import { loadAttached, saveAttached } from "../../core/thread/chat-bar";
+import { threadSlug } from "../../core/thread/thread-adapter";
+import type { KeyValueStore } from "../../core/thread/chat-bar";
 import type { SystemManifest } from "../manifest";
 import { useSystems } from "../shell/systems-context";
 import type { Layout } from "./layout";

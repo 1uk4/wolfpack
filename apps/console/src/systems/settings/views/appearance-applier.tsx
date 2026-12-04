@@ -17,8 +17,10 @@ export function AppearanceApplier(): ReactNode {
 		const apply = (s: ConsoleSettings) => {
 			last = s;
 			const a = readAppearance(s);
-			applyThemePreference(a.mode ?? "system");
-			const dark = a.mode === "dark" || (a.mode === "system" && media?.matches === true);
+			// Dark until light mode lands (F17e): an unset mode stays dark, like the owner's old console.
+			const mode = a.mode ?? "dark";
+			applyThemePreference(mode);
+			const dark = mode === "dark" || (mode === "system" && media?.matches === true);
 			set = applyVars(document.documentElement.style, set, appearanceVars(a, dark));
 		};
 		const off = onSettingsSaved((s) => { if (live) apply(asSettings(s)); });

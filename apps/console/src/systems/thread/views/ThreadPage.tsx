@@ -197,6 +197,16 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	};
 
 	const [rootRef, top] = useTopOffset();
+	// The pinned column's measured height pads the transcript top on desktop (TH-01.32).
+	const pinnedEl = useRef<HTMLDivElement | null>(null);
+	const [pinnedH, setPinnedH] = useState(0);
+	const pinnedRef = useCallback((el: HTMLDivElement | null) => {
+		pinnedEl.current = el;
+		if (!el) return setPinnedH(0);
+		const measure = () => setPinnedH(Math.ceil(el.getBoundingClientRect().height));
+		measure();
+		if (typeof ResizeObserver !== "undefined") new ResizeObserver(measure).observe(el);
+	}, []);
 
 	// ⌘T / Ctrl+T opens or closes every reasoning block, while this page is mounted.
 	useEffect(() => {
@@ -314,6 +324,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	} else {
 		body = (
 			<Transcript
+				topPad={stripInHeader ? 0 : pinnedH}
 				messages={snapshot.messages}
 				hasMore={snapshot.hasMore}
 				loadingEarlier={snapshot.loadingEarlier}
@@ -340,11 +351,14 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 			{loaded && context && api.compact && <ContextChip context={context} state={turnState({ running: turnRunning, serverStatus: snapshot.thread?.status, pendingCards: snapshot.cards.length > 0 })} turnRunning={turnRunning} busy={compactWrite.busy} error={compactWrite.error} onCompact={() => void compact()} />}
 			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
-			{!stripInHeader && pinStrip}
 			<Strips ctx={ctx} />
 			<div className="flex min-h-0 flex-1">
 				<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-			{body}
+			{/* Phone: the strip is a flow element above the transcript, capped at 40%. From md up it overlays the transcript's top, which is padded by its measured height. */}
+			<div className="relative flex min-h-0 flex-1 flex-col">
+				{!stripInHeader && pinStrip && <div ref={pinnedRef} data-testid="pinned-column" className="pointer-events-none z-10 flex min-h-0 flex-col overflow-y-auto max-md:max-h-[40%] md:absolute md:inset-x-0 md:top-0 md:max-h-full">{pinStrip}</div>}
+				{body}
+			</div>
 			<div data-testid="thread-dock" className="shrink-0">
 				{openChild && <SubagentModal api={api} child={openChild} onClose={() => setOpenChildId(null)} />}
 			{loaded && <SubagentStrip api={api} threadId={id} turnKey={snapshot.status} busy={turnRunning} />}

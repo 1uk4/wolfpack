@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "../../../shared/ui/conversation";
@@ -40,6 +40,8 @@ export interface TranscriptProps {
 	/** The parent's children: a sub-agent delivery names its child from these, and its title opens it through `onOpenChild`. */
 	subagents?: readonly ChildThread[] | undefined;
 	onOpenChild?: ((id: string) => void) | undefined;
+	/** Desktop only: space reserved at the top for the pinned strip overlay (its measured height + 8px). */
+	topPad?: number | undefined;
 	/** Below the messages: notes, errors, cards. */
 	children?: ReactNode;
 }
@@ -88,11 +90,11 @@ function MessageBody({ message, renderTool, revealed, subagents, onOpenChild }: 
 }
 
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
-export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, children }: TranscriptProps): ReactNode {
+export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, topPad, children }: TranscriptProps): ReactNode {
 	return (
 		<Conversation className="min-h-0 flex-1">
 			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
-			<ConversationContent className="mx-auto w-full max-w-3xl pb-4">
+			<ConversationContent data-testid="transcript-column" className="mx-auto w-full max-w-3xl pb-4 md:pt-[var(--pin-pt)]" style={{ "--pin-pt": topPad && topPad > 0 ? `${topPad + 8}px` : "1rem" } as CSSProperties}>
 				{(hasMore || loadingEarlier) && (
 					<button
 						type="button"

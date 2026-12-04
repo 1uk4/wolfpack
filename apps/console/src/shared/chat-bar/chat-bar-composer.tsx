@@ -55,6 +55,10 @@ export interface ChatBarComposerProps {
 	registerAppend: (fn: ((t: string) => void) | null) => void;
 	/** The attached thread's shared session. */
 	session: Pick<ThreadSession, "send" | "steer" | "abort">;
+	/** Where a send the wolf refused comes back to (the shared session's onSendFailed lands here; null on unmount). */
+	registerRestore?: (fn: ((text: string, attachments?: readonly Attachment[]) => void) | null) => void;
+	/** The shared session's own send error (a refused send, "A turn is already running"): shown above the field. */
+	sendError?: string | null;
 	/** Uploads one image to the attached thread. Absent: attaching is off. */
 	upload?: (file: File) => Promise<Attachment>;
 	drafts: Drafts;
@@ -62,7 +66,7 @@ export interface ChatBarComposerProps {
 	noteMode?: { note: string; onNote(v: string): void };
 }
 
-export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
+export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, registerRestore, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
 	const api = useAttachedThread()!;
 	const busy = api.working;
 	const waiting = api.pageAttachments?.threadId === target.threadId ? api.pageAttachments.count : 0;
@@ -125,6 +129,15 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	// A drop on the bar (or, docked, anywhere on the page) attaches here.
 	const addFiles = useCallback((files: File[]) => chips.add(files), [chips]);
 	useRegisterBarDrop(addFiles, docked);
+
+	// A send the wolf refused (busy, offline): the text and images come back, then whatever was typed since.
+	useEffect(() => {
+		registerRestore?.((failed, attachments) => {
+			put(mergeRestore(failed, valueRef.current));
+			if (attachments?.length) chips.restore(attachments);
+		});
+		return () => registerRestore?.(null);
+	}, [registerRestore, put, chips]);
 
 	const send = useCallback(async () => {
 		if (sending.current) return;
@@ -195,7 +208,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	};
 	return (
 		<>
-			{error && <p role="alert" className="px-3 pt-1 font-ui text-xs text-destructive">{error}</p>}
+			{(error ?? sendError) && <p role="alert" className="px-3 pt-1 font-ui text-xs text-destructive">{error ?? sendError}</p>}
 			{hint && <p data-testid="replace-hint" className="px-3 pt-1 font-ui text-xs text-muted-foreground">{hint}</p>}
 			{waiting > 0 && (
 				<p data-testid="chat-bar-attachments-waiting" className="px-3 pt-1 font-ui text-xs text-muted-foreground">

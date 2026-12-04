@@ -512,12 +512,15 @@ function BarSession(props: BarProps) {
 
 function BarWithSession(props: BarProps & { threadApi: NonNullable<ReturnType<typeof useFrameThreadApi>> }) {
 	const { threadApi, target } = props;
-	const { session, snapshot } = useSharedThreadSession(threadApi, target.threadId);
+	const restore = useRef<((text: string, attachments?: readonly import("@wolfpack/protocol").Attachment[]) => void) | null>(null);
+	const registerRestore = useCallback((fn: typeof restore.current) => { restore.current = fn; }, []);
+	const { session, snapshot } = useSharedThreadSession(threadApi, target.threadId, (text, attachments) => restore.current?.(text, attachments));
 	const upload = useMemo(() => (threadApi.uploadAttachment ? (f: File) => threadApi.uploadAttachment!(target.threadId, f) : undefined), [threadApi, target.threadId]);
-	return <Bar {...props} session={session} snapshot={snapshot} upload={upload} />;
+	return <Bar {...props} registerRestore={registerRestore} session={session} snapshot={snapshot} upload={upload} />;
 }
 
-function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, setSwitcher, closeSwitcher, onMounted, dictation, registerAppend, drafts, threadApi, session, snapshot, upload }: BarProps & {
+function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, setSwitcher, closeSwitcher, onMounted, dictation, registerAppend, drafts, threadApi, session, snapshot, upload, registerRestore }: BarProps & {
+	registerRestore: (fn: ((text: string, attachments?: readonly import("@wolfpack/protocol").Attachment[]) => void) | null) => void;
 	threadApi: NonNullable<ReturnType<typeof useFrameThreadApi>>;
 	session: ReturnType<typeof useSharedThreadSession>["session"];
 	snapshot: ReturnType<typeof useSharedThreadSession>["snapshot"];
@@ -679,7 +682,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			<BarClosedNotice reason={api.closedReason} onStop={() => void session.abort()} />
 		) : (
 			<Suspense fallback={null}>
-				<BarComposer {...extra} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} openCards={rawCards.pending} onReplied={cards.replied} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} />
+				<BarComposer {...extra} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} openCards={rawCards.pending} sendError={snapshot.error?.message ?? null} registerRestore={registerRestore} onReplied={cards.replied} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} />
 			</Suspense>
 		);
 

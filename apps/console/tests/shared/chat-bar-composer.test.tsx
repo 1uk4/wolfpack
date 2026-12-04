@@ -52,10 +52,14 @@ afterEach(() => {
 	host?.remove();
 });
 
-async function mount(opts: { cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void } } = {}) {
+async function mount(opts: { sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void } } = {}) {
 	const store = new Map<string, unknown>();
 	const drafts = createDrafts({ read: async () => (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
-	const session = { send: async (i: { text: string }) => void sent.push(i.text), steer: async () => {}, abort: async () => {} };
+	let refusal: ((text: string) => void) | null = null;
+	const session = {
+		send: async (i: { text: string }) => { sent.push(i.text); if (opts.refuse) refusal?.(i.text); },
+		steer: async () => {}, abort: async () => {},
+	};
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -65,7 +69,7 @@ async function mount(opts: { cards?: unknown[]; slots?: Record<string, unknown>;
 		<RuntimeContext.Provider value={rt as never}><SystemsContext.Provider value={slotSystems}><SystemsProvider systems={systems} hidden={[]}>
 			<PaneProvider systems={systems}>
 				<AttachedThreadState wolves={[]} threads={{}} loaded reload={() => {}} storage={localStorage}>
-					<ChatBarComposer {...(opts.cards ? { openCards: opts.cards } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={target} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
+					<ChatBarComposer registerRestore={(fn) => { refusal = fn as never; }} {...(opts.sendError ? { sendError: opts.sendError } : {})} {...(opts.cards ? { openCards: opts.cards as never } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={target} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
 				</AttachedThreadState>
 			</PaneProvider>
 		</SystemsProvider></SystemsContext.Provider></RuntimeContext.Provider>,
@@ -142,5 +146,13 @@ describe("ChatBarComposer", () => {
 	it("shows no replace hint without cards", async () => {
 		await mount();
 		assert.equal(host.querySelector("[data-testid=replace-hint]"), null);
+	});
+	it("shows the session's refusal text, and gives a refused message back to the field", async () => {
+		await mount({ sendError: "A turn is already running — try again in a moment.", refuse: true });
+		assert.equal(host.querySelector("[role=alert]")?.textContent, "A turn is already running — try again in a moment.");
+		await type("my words");
+		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "Enter" })));
+		await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+		assert.equal(field().value, "my words");
 	});
 });

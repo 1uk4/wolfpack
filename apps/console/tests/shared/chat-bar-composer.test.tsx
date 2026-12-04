@@ -24,6 +24,8 @@ const { PaneProvider } = await import("../../src/shared/panes/pane-context.tsx")
 const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
 const { AttachedThreadState } = await import("../../src/shared/chat-bar/attached-thread.tsx");
 const { default: ChatBarComposer } = await import("../../src/shared/chat-bar/chat-bar-composer.tsx");
+const { RuntimeContext } = await import("../../src/shared/app/app.tsx");
+const { SystemsContext } = await import("../../src/shared/slots.tsx");
 const { createDrafts } = await import("../../src/systems/thread/model/drafts.ts");
 type Systems = Parameters<typeof PaneProvider>[0]["systems"];
 type Dictation = Parameters<typeof ChatBarComposer>[0]["dictation"];
@@ -50,22 +52,25 @@ afterEach(() => {
 	host?.remove();
 });
 
-async function mount(opts: { phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void } } = {}) {
+async function mount(opts: { slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void } } = {}) {
 	const store = new Map<string, unknown>();
 	const drafts = createDrafts({ read: async () => (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
 	const session = { send: async (i: { text: string }) => void sent.push(i.text), steer: async () => {}, abort: async () => {} };
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
+	const rt = { client: { prefs: { read: async () => ({ value: null }) } } };
+	const slotSystems = [{ id: "thread", required: true, slots: opts.slots ?? {} }] as never;
 	await act(async () => root!.render(
-		<SystemsProvider systems={systems} hidden={[]}>
+		<RuntimeContext.Provider value={rt as never}><SystemsContext.Provider value={slotSystems}><SystemsProvider systems={systems} hidden={[]}>
 			<PaneProvider systems={systems}>
 				<AttachedThreadState wolves={[]} threads={{}} loaded reload={() => {}} storage={localStorage}>
 					<ChatBarComposer {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={target} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
 				</AttachedThreadState>
 			</PaneProvider>
-		</SystemsProvider>,
+		</SystemsProvider></SystemsContext.Provider></RuntimeContext.Provider>,
 	));
+	await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
 	return { drafts };
 }
 const field = () => host.querySelector("[data-testid=chat-bar-field]") as HTMLTextAreaElement;
@@ -120,5 +125,10 @@ describe("ChatBarComposer", () => {
 		await mount({ phone: true, dictation: idle({ phase: "recording", active: true, transcript: "so far" }) });
 		assert.equal(host.querySelector("[data-testid=dictation-transcript]")!.textContent, "so far");
 		assert.equal(host.querySelector("[data-testid=voice-field]"), null);
+	});
+
+	it("renders the views the thread system puts in chatbar.controls, for the attached thread", async () => {
+		await mount({ slots: { "chatbar.controls": ({ threadId }: { threadId: string }) => <div data-testid="slot-controls">{threadId}</div> } });
+		assert.equal(host.querySelector("[data-testid=slot-controls]")?.textContent, "howler/a");
 	});
 });

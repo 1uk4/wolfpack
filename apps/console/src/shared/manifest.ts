@@ -119,6 +119,8 @@ export interface SlotProps {
 	"viewer.reader": { kind: string; id: string; onTitle(title: string): void; onOpen(d: { kind: string; id: string }): void };
 	/** The floating bar's paged ask sheet (Thread contributes it). The bar renders `useSlotViews(prefs, "chatbar.ask")` above its composer and never imports the contributor. */
 	"chatbar.ask": { wolf: string; threadId: string };
+	/** The floating bar's per-thread controls (model tier, Auto-ship; Thread contributes them). The bar renders them beside its field and never imports the contributor. */
+	"chatbar.controls": { wolf: string; threadId: string };
 }
 export type SlotName = keyof SlotProps;
 export type SlotViews = { [S in SlotName]?: ComponentType<SlotProps[S]> };

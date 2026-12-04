@@ -30,7 +30,7 @@ export function RuntimeProvider({ runtime, children }: { runtime: Runtime; child
 	return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
 }
 
-/** The app runtime for views: client, hub, connection, snapshots and drafts. */
+/** The app runtime for views: client, hub, connection and drafts. */
 export function useRuntime(): Runtime {
 	const r = useContext(RuntimeContext);
 	if (!r) throw new Error("useRuntime outside <App>");

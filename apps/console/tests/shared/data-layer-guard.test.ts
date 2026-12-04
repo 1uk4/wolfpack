@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../../src");
 
-/** Systems allowed to load data with the old loaders or the runtime client outside their service and hooks. Empty: B2 migrated every system. The one remaining user of the old loaders is the shell's needs-you bell (not a system); a test below pins that. */
+/** Systems allowed to load data with the old loaders or the runtime client outside their service and hooks. Empty: every system is migrated. */
 const NOT_YET_MIGRATED: readonly string[] = [];
 
 const files = (dir: string): string[] =>
@@ -31,6 +31,9 @@ const isView = (path: string): boolean => /^systems\/[^/]+\/views\//.test(path);
 /** What a file outside the seam must not do: call the SDK, reach the runtime client, or use the old loaders. */
 const DATA_ACCESS = /\bclient\.api\b|\buseRuntime\(\)\.client|\bapi\.[a-z]+\.[A-Za-z]+\(|shared\/app\/use-load"|shared\/app\/use-action"|\buseLoad\(|\buseAction\(/;
 const breaksRule = (f: { path: string; text: string }): boolean => systemOf(f.path) !== null && !isSeam(f.path) && DATA_ACCESS.test(code(f.text));
+/** The frame (shell and chat bar) has one data seam, shell/frame-data.ts (its hooks file); everything else there takes data through it or through shared/query. */
+const inFrame = (path: string): boolean => path.startsWith("shared/shell/") || path.startsWith("shared/chat-bar/");
+const FRAME_DATA_ACCESS = /\bclient\.api\b|\buseRuntime\(\)\.client|\buseLoad\(|\buseAction\(/;
 
 describe("data layer guards", () => {
 	it("React Query is imported only by shared/query and a system's service.ts and hooks.ts", () => {
@@ -55,8 +58,13 @@ describe("data layer guards", () => {
 		assert.deepEqual(clean, [], "these systems pass already: delete them from NOT_YET_MIGRATED");
 	});
 
-	it("the old loaders are imported only by the needs-you bell, which F17e moves onto the needs-you hooks", () => {
-		const bad = ALL.filter((f) => /app\/use-(load|action)"/.test(f.text) && f.path !== "shared/shell/needs-you-bell.tsx").map((f) => f.path);
+	it("outside the frame's data seam (shell/frame-data.ts), the shell and the chat bar call no SDK client and no old loader", () => {
+		const bad = ALL.filter((f) => inFrame(f.path) && f.path !== "shared/shell/frame-data.ts" && FRAME_DATA_ACCESS.test(code(f.text))).map((f) => f.path);
+		assert.deepEqual(bad, []);
+	});
+
+	it("the old loaders (use-load, use-action) are gone: nothing imports them", () => {
+		const bad = ALL.filter((f) => /app\/use-(load|action)["']/.test(f.text)).map((f) => f.path);
 		assert.deepEqual(bad, []);
 	});
 

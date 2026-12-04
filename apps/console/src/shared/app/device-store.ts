@@ -1,6 +1,5 @@
 // The device store: what this device keeps that is not a cached hub read. Two things stay here: unsent composer drafts (never evicted, never sent to the hub
 // later) and the SDK's prefs device cache. Hub data a view shows (lists, details) is persisted by the query persister (shared/query/persist.ts), not here.
-// The keyed get/put below is also what the deprecated useLoad hook (needs-you bell only, see use-load.ts) saves its last answer in; it goes with that hook.
 // Lifetime and size are settings (defaults below). Drafts are local entries that are never evicted.
 
 export interface Snapshot<T = unknown> { key: string; value: T; /** ISO time the hub last confirmed the value. */ asOf: string }

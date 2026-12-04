@@ -1,6 +1,6 @@
 # 0093: the graph reads `GET /v1/graph` through the SDK, refetches on `graph.changed`, and carries the 3 Dec tweaks as pure functions
 
-Status: accepted (work-wolfpack-P6KUdPl, F17b task 12; owner ruling 2026-12-03)
+Status: accepted (work-wolfpack-P6KUdPl, F17b task 12; owner ruling 2026-12-03). Superseded in part: the "Port, not rewrite" point below no longer holds. Under the provenance rule the renderer, canvas and the pure modules derived from upstream code were rebuilt clean-room from a written spec, and `scripts/provenance-check.mjs overlap` is clean. The route, refresh, progress ring, floating wolves, dependency arrows and straight trips decisions stand.
 
 ## Context
 

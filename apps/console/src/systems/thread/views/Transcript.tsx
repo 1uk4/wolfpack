@@ -13,6 +13,7 @@ import { messageAnchorId } from "../model/anchors";
 import { FIND_ROOT_ATTR } from "../model/find-dom";
 import { SentAttachments } from "./AttachmentChips";
 import { ViewCard } from "./ViewCard";
+import { ObjectCard } from "./cards/ObjectRegistry";
 import { CompactionDivider } from "./CompactionDivider";
 import { useEarlierScroll } from "./EarlierScroll";
 
@@ -64,7 +65,11 @@ function MessageBody({ message, renderTool, revealed }: { message: ViewMessage; 
 		}
 		if (item.kind === "tool" || item.kind === "group") return renderTool(message, item);
 		if (item.kind === "object" && item.part.objectType === "view") return <ViewCard key={`o${item.index}`} data={item.part.data} />;
-		return null; // TODO R5: other objects.
+		if (item.kind === "object") {
+			const p = item.part;
+			return <ObjectCard key={`o${item.index}`} objectId={String(p.objectId ?? p.id ?? item.index)} objectType={String(p.objectType ?? "")} rev={typeof p.rev === "number" ? p.rev : 1} data={p.data} />;
+		}
+		return null;
 	});
 }
 

@@ -222,6 +222,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PUT /v1/pack": "direct",
   "PATCH /v1/pack": "direct",
   "GET /v1/presence": "direct",
+  "GET /v1/pack/health": "direct",
+  "GET /v1/models": "direct",
   "PUT /v1/presence/consoles/:id": "direct",
   // kb
   "GET /v1/kb/entries/:id": "direct",
@@ -305,7 +307,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PATCH /v1/settings": unavailable("F12", "F5 built no settings write: pack-wide settings are pack.yaml (PATCH /v1/pack); hub settings stay read-only until the F12 settings view"),
   "GET /v1/prefs/:key": "direct",
   "PUT /v1/prefs/:key": "direct",
-  "GET /v1/updates": unavailable("F12", "no hub route reports update state; the route note says F12 picks the wire view"),
+  "GET /v1/updates": "direct",
+  "GET /v1/updates/notes": "direct",
 };
 
 /** Resolve a route to what to send. A route with no LEGACY entry is a bug in this table, not "unavailable". */

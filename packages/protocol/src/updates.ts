@@ -23,8 +23,13 @@ export interface StableManifest {
   components: Record<string, ManifestEntry>;
 }
 
+/** The GitHub repository releases and their notes live in. */
+export const RELEASE_REPO = "1uk4/wolfpack";
+
 /** Where release-stable.yml publishes the manifest: an asset on the fixed `stable-manifest` release (readable without auth on a public repo). */
 export const DEFAULT_MANIFEST_URL = "https://github.com/1uk4/wolfpack/releases/download/stable-manifest/stable.json";
+/** The main-channel manifest: an asset on the fixed `main-manifest` release (release-main.yml). */
+export const DEFAULT_MAIN_MANIFEST_URL = "https://github.com/1uk4/wolfpack/releases/download/main-manifest/main.json";
 /** How long a fetched manifest is reused. Releases land a few times a week at most. */
 export const MANIFEST_TTL_MS = 10 * 60_000;
 /** A failed fetch is retried no sooner than this. */

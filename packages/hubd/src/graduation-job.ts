@@ -156,6 +156,8 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       const capped = withCostCap(d.engine(cfg.tier), cfg.maxCostUsd); // one cap for the whole job: tidy and distill count together
       const spent = () => capped.usage.getRecords().reduce((n, r) => n + (r.costUsd ?? 0), 0);
       const spent0 = spent();
+      const tokens = () => capped.usage.getRecords().reduce((n, r) => n + (r.inputTokens ?? 0) + (r.outputTokens ?? 0), 0);
+      const tokens0 = tokens();
       // Tidy first (F9d): the distill reads the tidied Record. Held with the preview; nothing is written until the owner confirms.
       const plainBody = bodyOf(item);
       const recordBefore = readWorkRecordFor(d.roots, itemId)?.record ?? "";
@@ -168,6 +170,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
         tidyRelease();
       }
       const tidyUsd = spent() - spent0;
+      const tidyTokens = tokens() - tokens0;
       const tidyHeld = tidied.status === "tidied" && recordHash !== undefined;
       const tidiedRecord = tidied.status === "tidied" ? tidied.record : undefined;
       const rawBody = tidiedRecord !== undefined && tidyHeld ? bodyOf(item, tidiedRecord) : plainBody;
@@ -195,7 +198,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       const record = tidied.status === "tidied"
         ? { before: recordBefore, after: tidied.record.replace(/^## Record[ \t]*\r?\n+/, ""), status: "tidied" as const }
         : { before: recordBefore, after: recordBefore, status: tidied.status, ...(tidied.status === "unchanged" ? { reason: tidied.reason } : {}) };
-      const withTidy = GraduationPreviewSchema.parse({ ...withReady, ...(recordBefore ? { record } : {}), cost: { tidyUsd, totalUsd: spent() - spent0, capUsd: cfg.maxCostUsd } });
+      const withTidy = GraduationPreviewSchema.parse({ ...withReady, ...(recordBefore ? { record } : {}), cost: { tidyUsd, totalUsd: spent() - spent0, capUsd: cfg.maxCostUsd, tokens: { tidy: tidyTokens, total: tokens() - tokens0 } } });
       await save(itemId, { jobId, state: "preview_ready", preview: withTidy, ...(tidiedRecord !== undefined && tidyHeld ? { tidy: { recordHash: recordHash!, record: tidiedRecord } } : {}), expiresAt: new Date(d.now().getTime() + ttl).toISOString(), ...(warnings.length ? { warnings } : {}) });
     } catch (e) {
       const code: ErrorCode = e instanceof CostCapError ? "cost_cap_exceeded" : e instanceof HubError ? e.code : "engine_error";

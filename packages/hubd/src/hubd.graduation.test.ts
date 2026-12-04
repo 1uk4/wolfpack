@@ -47,7 +47,7 @@ const answerFor = (prompt: string) => {
 
 /** A fake engine: counts calls in flight, can hold a call open, and reports a cost per call. */
 function fakeEngine(o: { costUsd?: number } = {}) {
-  const records: { costUsd?: number }[] = [];
+  const records: { costUsd?: number; inputTokens?: number; outputTokens?: number }[] = [];
   const state = { steps: [] as string[], prompts: [] as string[], tidyReply: undefined as unknown, inFlight: 0, maxInFlight: 0, calls: 0, hold: undefined as Promise<void> | undefined, entered: undefined as (() => void) | undefined };
   const engine = {
     usage: { getRecords: () => records, summarize: () => ({}) },
@@ -55,7 +55,7 @@ function fakeEngine(o: { costUsd?: number } = {}) {
       state.steps.push(step);
       state.prompts.push(opts.prompt);
       if (step === "workTidy") {
-        records.push({ costUsd: o.costUsd ?? 0.01 });
+        records.push({ costUsd: o.costUsd ?? 0.01, inputTokens: 100, outputTokens: 20 });
         return schema.parse(state.tidyReply ?? { lines: [] });
       }
       state.calls++;
@@ -64,7 +64,7 @@ function fakeEngine(o: { costUsd?: number } = {}) {
       state.entered?.();
       try {
         if (state.hold) await state.hold;
-        records.push({ costUsd: o.costUsd ?? 0.01 });
+        records.push({ costUsd: o.costUsd ?? 0.01, inputTokens: 200, outputTokens: 50 });
         return schema.parse(answerFor(opts.prompt));
       } finally {
         state.inFlight--;
@@ -421,7 +421,7 @@ describe("graduation tidy preview", () => {
     expect(done.preview.record).toMatchObject({ status: "tidied" });
     expect(done.preview.record.before).toContain(LONG_B);
     expect(done.preview.record.after).not.toContain(LONG_B);
-    expect(done.preview.cost).toMatchObject({ totalUsd: 0.02, capUsd: expect.any(Number) });
+    expect(done.preview.cost).toMatchObject({ totalUsd: 0.02, capUsd: expect.any(Number), tokens: { tidy: 120, total: 370 } });
     expect(await recordOf(s, id)).toBe(original);
     await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
     const after = await recordOf(s, id);

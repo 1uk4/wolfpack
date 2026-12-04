@@ -9,14 +9,14 @@ export function EventHubProvider({ hub, children }: { hub: EventHub; children: R
 }
 
 /** Subscribes the component to a topic while mounted. `onResync` runs when the hub lost the cursor: re-read what this view shows. */
-export function useTopic(topic: string, handler: (event: HubFrameEvent) => void, onResync?: () => void): void {
+export function useTopic(topic: string | null, handler: (event: HubFrameEvent) => void, onResync?: () => void): void {
 	const hub = useContext(HubContext);
 	const h = useRef(handler);
 	const r = useRef(onResync);
 	h.current = handler;
 	r.current = onResync;
 	useEffect(() => {
-		if (!hub) return;
+		if (!hub || topic === null) return;
 		return hub.subscribe(topic, (e) => h.current(e), { onResync: () => r.current?.() });
 	}, [hub, topic]);
 }

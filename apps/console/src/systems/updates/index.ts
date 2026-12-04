@@ -1,11 +1,12 @@
 import { Download } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
+import { UpdatesPage } from "./views";
 
 export default defineSystem({
 	id: "updates",
 	label: "Updates",
 	required: true,
-	routes: [{ id: "updates", path: "/pack/updates", title: "Updates" }],
+	routes: [{ id: "updates", path: "/pack/updates", title: "Updates", view: UpdatesPage }],
 	links: {
 		index: () => hashRoute("/pack/updates"),
 	},

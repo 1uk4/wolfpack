@@ -1,0 +1,144 @@
+import { button, createConnectionStore, createSnapshotStore, memoryBackend, mountView, text, tick, unmountView } from "../helpers/mount-view.tsx";
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { act } from "react";
+import { V1ClientError } from "@wolfpack/client";
+
+const { PackPage } = await import("../../src/systems/pack/views/index.tsx");
+
+afterEach(unmountView);
+
+const health = { status: "degraded", at: 1, hub: { status: "ok", version: "0.2.0" }, machines: [{ id: "acme", machine: "acme", status: "degraded", reason: "slow", ageS: 4 }], wolves: [{ name: "alpha", machine: "acme", status: "ok" }] };
+
+/** A fake `/v1` client that counts calls. `rows` is what `machines.list` answers; a test changes it to simulate the pack changing. */
+function fakeApi() {
+	const calls = { machinesList: 0, wolvesList: 0, tokens: 0, retire: [] as unknown[][], command: [] as unknown[] };
+	const state = { machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker"] }] };
+	const api = {
+		machines: {
+			list: async () => { calls.machinesList++; return { revision: 3, etag: "e.3", machines: state.machines }; },
+			keys: async (a: { path: { id: string } }) => ({ keys: a.path.id === "acme" ? [{ name: "anthropic", set: true }, { name: "openai", set: false }] : [{ name: "deepgram", set: true }] }),
+			command: async (a: unknown) => { calls.command.push(a); return { commandId: "c1" }; },
+		},
+		wolves: {
+			list: async () => { calls.wolvesList++; return { items: [{ id: "alpha", name: "alpha", machine: "acme", state: "online", status: "online" }, { id: "old", name: "old", machine: "acme", state: "offline", status: "retired" }], next: null }; },
+			restart: async () => ({}),
+			retire: async (...a: unknown[]) => { calls.retire.push(a); return {}; },
+		},
+		presence: { get: async () => ({ machines: [{ id: "acme", machine: "acme", link: "online", at: 1, ageS: 4, versions: { workerd: "0.1.5" }, entries: [] }], wolves: [], consoles: [], hub: {} }) },
+		pack: { health: async () => health },
+		identity: {
+			listTokens: async () => { calls.tokens++; return { items: [{ id: "t1", label: "Phone", kind: "browser", self: true, lastUsedAt: null }, { id: "t2", label: "Old laptop", kind: "browser", self: false, lastUsedAt: null }], next: null }; },
+			revokeToken: async () => { throw new V1ClientError("forbidden", "owner only", undefined, undefined, 403); },
+			mintPairingCode: async () => ({ code: "ab12", expiresAt: "2026-12-03T10:00:00Z" }),
+		},
+	};
+	return { api, calls, state };
+}
+
+describe("Pack page on a fake SDK client", () => {
+	it("lists machines with their link and the workerd version from presence", async () => {
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi().api });
+		assert.match(text(m.host), /acme/);
+		assert.match(text(m.host), /online/);
+		assert.match(text(m.host), /v0\.1\.5/);
+	});
+
+	it("lists wolves without the retired ones", async () => {
+		const m = await mountView(<PackPage />, { hash: "#/pack?section=wolves", api: fakeApi().api });
+		assert.match(text(m.host), /alpha/);
+		assert.doesNotMatch(text(m.host), /old/);
+	});
+
+	it("shows the graded health with the reason a machine is degraded", async () => {
+		const m = await mountView(<PackPage />, { hash: "#/pack?section=health", api: fakeApi().api });
+		assert.match(text(m.host), /degraded/);
+		assert.match(text(m.host), /machine · slow/);
+	});
+
+	it("keys: shows the machine picker inline and lists key names without values; an unknown machine falls back to the first", async () => {
+		const k = await mountView(<PackPage />, { hash: "#/pack?section=keys&machine=nope", api: fakeApi().api });
+		assert.equal(k.host.querySelector("select")?.value, "acme");
+		assert.equal(button(k.host, /filters/i), undefined);
+		assert.match(text(k.host), /anthropic/);
+		assert.match(text(k.host), /not set/);
+	});
+
+	it("devices: mints a pairing code, shows the #/pair?code= link, and does not fetch the pack", async () => {
+		const f = fakeApi();
+		const d = await mountView(<PackPage />, { hash: "#/pack?section=devices", api: f.api });
+		await act(async () => { button(d.host, /pair a new device/i)!.click(); await tick(); });
+		assert.match(text(d.host), /https:\/\/hub\.example\/#\/pair\?code=ab12/);
+		assert.equal(f.calls.machinesList + f.calls.wolvesList, 0);
+	});
+
+	it("shows the hub's refusal when a non-owner revokes a device (a real V1ClientError, code forbidden)", async () => {
+		const d = await mountView(<PackPage />, { hash: "#/pack?section=devices", api: fakeApi().api });
+		await act(async () => { button(d.host, /^revoke$/i)!.click(); await tick(); });
+		await act(async () => { button(d.host, /confirm revoke/i)!.click(); await tick(); });
+		assert.match(text(d.host), /Only the owner can do that/);
+	});
+
+	it("retire sends the pack etag as If-Match", async () => {
+		const f = fakeApi();
+		const w = await mountView(<PackPage />, { hash: "#/pack?section=wolves", api: f.api });
+		await act(async () => { button(w.host, /^retire$/i)!.click(); await tick(); });
+		await act(async () => { button(w.host, /confirm retire/i)!.click(); await tick(); });
+		assert.deepEqual(f.calls.retire, [[{ path: { name: "alpha" } }, { ifMatch: "e.3" }]]);
+	});
+
+	it("serves a saved copy with its as-of time when the hub does not answer", async () => {
+		const snapshots = createSnapshotStore(memoryBackend());
+		await snapshots.put("https://hub.example|hub||pack.wolves", { etag: "e.2", wolves: [{ name: "alpha", machine: "acme", state: "online", retired: false }] }, "2026-03-04T09:30:00Z");
+		const f = fakeApi();
+		f.api.wolves.list = async () => { throw new TypeError("Failed to fetch"); };
+		const w = await mountView(<PackPage />, { hash: "#/pack?section=wolves", api: f.api, snapshots });
+		assert.match(text(w.host), /As of (Mar 4|4 Mar)/);
+		assert.match(text(w.host), /alpha/);
+	});
+
+	it("does not show a saved copy for a refusal: a 403 is an error", async () => {
+		const snapshots = createSnapshotStore(memoryBackend());
+		await snapshots.put("https://hub.example|hub||pack.machines", { machines: [] }, "2026-03-04T09:30:00Z");
+		const f = fakeApi();
+		f.api.machines.list = async () => { throw new V1ClientError("forbidden", "not allowed here", undefined, undefined, 403); };
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api, snapshots });
+		assert.match(text(m.host), /Only the owner can do that/);
+		assert.doesNotMatch(text(m.host), /As of/);
+	});
+
+	it("disables writes on Machines and on Devices while the hub is down", async () => {
+		const connection = createConnectionStore();
+		connection.report("fail");
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi().api, connection });
+		assert.equal(button(m.host, /restart workerd/i)!.disabled, true);
+		unmountView();
+		const d = await mountView(<PackPage />, { hash: "#/pack?section=devices", api: fakeApi().api, connection });
+		assert.equal(button(d.host, /pair a new device/i)!.disabled, true);
+		assert.equal(button(d.host, /^revoke$/i)!.disabled, true);
+	});
+
+	it("an error shows Retry, and Retry asks the hub again", async () => {
+		const f = fakeApi();
+		let n = 0;
+		f.api.machines.list = async () => { n++; throw new Error("hub down"); };
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		assert.match(text(m.host), /hub down/);
+		assert.equal(n, 1);
+		await act(async () => { button(m.host, /retry/i)!.click(); await tick(); });
+		assert.equal(n, 2);
+	});
+
+	it("a pack.machines event refetches and shows the new rows; a resync refetches too", async () => {
+		const f = fakeApi();
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		assert.equal(f.calls.machinesList, 1);
+		f.state.machines = [{ name: "acme", link: "offline", channel: "stable", roles: ["worker"] }];
+		await act(async () => { m.hub.emit("pack.machines", "machine.link-changed"); await tick(350); });
+		assert.equal(f.calls.machinesList, 2);
+		assert.match(text(m.host), /offline/);
+		await act(async () => { m.hub.resync(); await tick(); });
+		assert.equal(f.calls.machinesList, 3);
+	});
+});

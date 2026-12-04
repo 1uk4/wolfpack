@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { V1ClientError, type MachineOps, type V1Api } from "@wolfpack/client";
 import { createMockV1Client } from "@wolfpack/client/mock";
 import { toExit } from "../cli/errors.js";
-import { machineAdd, machineStatus, updateApply } from "./machine-update.js";
+import { machineAdd, machineStatus, updateApply, updateStatus } from "./machine-update.js";
 import type { SdkDeps } from "./sdk-groups.js";
 
 const calls: unknown[] = [];
@@ -95,6 +95,20 @@ describe("machine add", () => {
     expect(err).toMatchObject({ code: "unavailable" });
     expect((err as { message: string }).message).toMatch(/machine ranger was added to the pack but is not paired.*pack edit machines\.ranger=null.*unknown machine.*move or retire those wolves first/s);
     expect((err as { message: string }).message).toContain("hub down");
+  });
+});
+describe("update status", () => {
+  it("prints one row per component and machine, with - for a version the machine has not reported", async () => {
+    const { d, out } = deps();
+    const row = { channel: "stable", notesUrl: null, state: null, online: true, commands: [] };
+    d.client = { ...d.client, updates: { get: async () => ({ channel: "stable", checkedAt: null, outdated: true, components: [
+      { ...row, name: "hubd", machine: null, current: "0.3.0", available: null },
+      { ...row, name: "workerd", machine: "alpha", current: null, available: "0.2.0" },
+    ] }) } } as unknown as V1Api;
+    await updateStatus(d, io);
+    const lines = out.join("").split("\n");
+    expect(lines.find((l) => l.startsWith("hubd"))).toMatch(/^hubd\s+-\s+0\.3\.0\s+-\s*$/);
+    expect(lines.find((l) => l.startsWith("workerd"))).toMatch(/^workerd\s+alpha\s+-\s+0\.2\.0\s*$/);
   });
 });
 

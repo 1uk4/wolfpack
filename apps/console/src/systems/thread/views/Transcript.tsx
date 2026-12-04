@@ -5,6 +5,10 @@ import { Loader2 } from "lucide-react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "../../../shared/ui/conversation";
 import { Message, MessageContent, MessageResponse } from "../../../shared/ui/message";
+import { TranscriptCode } from "./cards/mermaid-block";
+
+/** Transcript markdown: fenced mermaid blocks draw as diagrams. */
+const TRANSCRIPT_COMPONENTS = { code: TranscriptCode };
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "../../../shared/ui/reasoning";
 import { renderItems, type RenderItem } from "../model/tool-rows";
 import type { Attachment } from "@wolfpack/protocol";
@@ -69,7 +73,7 @@ function MessageBody({ message, renderTool, revealed, subagents, onOpenChild }: 
 			const thread = parseThreadMessage(text);
 			if (thread) return <ThreadMessage key={`t${item.index}`} origin={thread} />;
 		}
-		if (item.kind === "text") return <MessageResponse key={`t${item.index}`}>{item.part.text ?? ""}</MessageResponse>;
+		if (item.kind === "text") return <MessageResponse key={`t${item.index}`} components={TRANSCRIPT_COMPONENTS}>{item.part.text ?? ""}</MessageResponse>;
 		if (item.kind === "reasoning") {
 			return (
 				// Find opens a block by remounting it open: the block keeps its own open state otherwise.

@@ -52,6 +52,7 @@ import { richArtifact } from "./tool-views";
 import { Transcript, type ToolRenderItem } from "./Transcript";
 import { setPagePendingAsk } from "../../../shared/chat-bar/page-pending";
 import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
+import { DiagramProvider } from "./cards/diagram-context";
 import { Aside, DockStack, HeaderExtras, Overlay, Strips, type ThreadPageCtx } from "./extension-points";
 
 const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes("Files");
@@ -363,7 +364,8 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	}
 
 	return (
-		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
+		<DiagramProvider>
+		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`relative flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
 			{!inPane && <ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded ? { actions: <><HeaderExtras ctx={ctx} />{menu}</> } : {})} />}
 			{api.remove && <RemoveThreadDialog open={removing} wolf={snapshot.thread?.wolf} title={snapshot.thread?.title ?? ""} remove={() => api.remove!(id)} onCancel={() => setRemoving(false)} onRemoved={() => { setRemoving(false); onRemoved(); }} />}
 			{loaded && context && api.compact && <ContextChip context={context} state={turnState({ running: turnRunning, serverStatus: snapshot.thread?.status, pendingCards: snapshot.cards.length > 0 })} turnRunning={turnRunning} busy={compactWrite.busy} error={compactWrite.error} onCompact={() => void compact()} />}
@@ -398,5 +400,6 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 			</div>
 			<Overlay ctx={ctx} />
 		</section>
+		</DiagramProvider>
 	);
 }

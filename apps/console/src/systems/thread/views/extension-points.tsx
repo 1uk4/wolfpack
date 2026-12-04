@@ -7,6 +7,7 @@ import type { ThreadApi } from "../api";
 import { FeatureProgress } from "./FeatureProgress";
 import { FromHome, TaskPinToggle, TurnTimer } from "./HeaderItems";
 import { PanelHost } from "./PanelHost";
+import { DiagramOverlayMount } from "./cards/mermaid-overlay";
 import { ThreadGitRow } from "./ThreadGitRow";
 import { AskDock } from "./ask/AskMounts";
 import type { ThreadSession, SessionSnapshot } from "../model/session";
@@ -29,7 +30,7 @@ export const headerExtras: ThreadMount[] = [FromHome, TurnTimer, TaskPinToggle];
 export const strips: ThreadMount[] = [FeatureProgress, ThreadGitRow];
 export const dockStack: ThreadMount[] = [AskDock];
 export const aside: ThreadMount[] = [PanelHost];
-export const overlay: ThreadMount[] = [];
+export const overlay: ThreadMount[] = [DiagramOverlayMount];
 
 function Mounts({ list, ctx }: { list: readonly ThreadMount[]; ctx: ThreadPageCtx }): ReactNode {
 	return <>{list.map((M, i) => <M key={i} ctx={ctx} />)}</>;

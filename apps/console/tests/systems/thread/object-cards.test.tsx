@@ -43,6 +43,14 @@ describe("Transcript object cards", () => {
 		assert.equal(host.querySelector("[data-testid='object-updated']")?.textContent, "updated 2 times");
 	});
 
+	it("draws a plan graph with nodes in dependency levels and a done count", async () => {
+		const node = (id: string, status: string) => ({ id, label: `step ${id}`, kind: "step", status });
+		const host = await draw([obj("graph", 1, { nodes: [node("a", "done"), node("b", "todo"), node("c", "todo")], edges: [{ from: "b", to: "a" }, { from: "c", to: "b" }] })]);
+		const levels = Array.from(host.querySelectorAll("[data-testid='graph-level']")).map((l) => l.textContent);
+		assert.deepEqual(levels, ["step a", "step b", "step c"]);
+		assert.equal(host.querySelector("[data-testid='graph-progress']")?.textContent, "1/3 done");
+	});
+
 	it("draws a checklist with done/total progress, skipped items leaving the total", async () => {
 		const host = await draw([obj("checklist", 1, { title: "Ship", items: [{ id: "1", label: "a", state: "done" }, { id: "2", label: "b", state: "todo" }, { id: "3", label: "c", state: "skipped" }] })]);
 		assert.equal(host.querySelector("[data-testid='checklist-progress-text']")?.textContent, "1/2 done · 1 skipped");

@@ -6,7 +6,7 @@
  * Types come from the protocol schemas (`I<typeof XSchema>`); the few minimal-shape routes protocol does not export live in wire.ts.
  */
 import type {
-  AnswerCardRequestSchema, BatchPatchRequestSchema, CompactAckSchema, CompactBodySchema, CreateThreadBodyVariantsSchema, DeviceSchema,
+  AnswerCardRequestSchema, BindCardTextBodySchema, CardNoteBodySchema, PendingCardSchema, SaveCardPageBodySchema, SubmitCardBodySchema, BatchPatchRequestSchema, CompactAckSchema, CompactBodySchema, CreateThreadBodyVariantsSchema, DeviceSchema,
   CreateWorkRequestSchema, DeleteWorkResponseSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   ListPromptsResponseSchema, MachineKeyAckBodySchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PageOf, PairRequestSchema,
   PairResponseSchema, SinglePatchWorkOpSchema, RecordAppendBodySchema, RecordAppendResponseSchema, BatchPatchResponseSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
@@ -34,6 +34,8 @@ type Page<T> = PageOf<T>;
 type PQ = { limit?: number; cursor?: string };
 type Id = { id: string };
 type Ok = I<typeof AbortResponseSchema>;
+/** What wolfd answers a card save: `{accepted: true}`. */
+type Accepted = { accepted: true };
 
 export const ops = {
   health: {
@@ -122,6 +124,16 @@ export const ops = {
     submit: op<{ path: Id; body: I<typeof SubmitRequestSchema> }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/submit"),
     answerCard: op<{ path: { id: string; callId: string }; body: Omit<I<typeof AnswerCardRequestSchema>, "threadId" | "callId"> }, Ok>("POST", "/v1/threads/:id/cards/:callId/answer"),
     skipCard: op<{ path: { id: string; callId: string }; body?: Omit<I<typeof SkipCardRequestSchema>, "threadId" | "callId"> }, Ok>("POST", "/v1/threads/:id/cards/:callId/skip"),
+    /** The ask session of a paged card: reached page, saved page answers, bound-text drafts and the note, kept on the wolf. */
+    getCard: op<{ path: { id: string; callId: string } }, I<typeof PendingCardSchema>>("GET", "/v1/threads/:id/cards/:callId"),
+    /** Save one page as a draft (Next / Back); nothing reaches the agent. 409 while a submit is in flight or the pages were revised (`stepsKey`). */
+    saveCardPage: op<{ path: { id: string; callId: string; page: string }; body: I<typeof SaveCardPageBodySchema> }, Accepted>("PUT", "/v1/threads/:id/cards/:callId/pages/:page/draft"),
+    /** The owner's note on a paged card; an empty note clears it. */
+    putCardNote: op<{ path: { id: string; callId: string }; body: I<typeof CardNoteBodySchema> }, Accepted>("PUT", "/v1/threads/:id/cards/:callId/note"),
+    /** Submit every page's saved answers once; the ack is the next turn's. */
+    submitCard: op<{ path: { id: string; callId: string }; body?: I<typeof SubmitCardBodySchema> }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/cards/:callId/submit"),
+    /** Hold typed text or images as the free-text / Other answer of one question. */
+    bindCardText: op<{ path: { id: string; callId: string; qid: string }; body: I<typeof BindCardTextBodySchema> }, Accepted>("POST", "/v1/threads/:id/cards/:callId/questions/:qid/text"),
     stream: sse<{ path: Id }, I<typeof ThreadEventSchema>>("GET", "/v1/threads/:id/stream"),
     children: op<{ path: Id; query?: PQ }, Page<I<typeof ThreadSummarySchema>>>("GET", "/v1/threads/:id/children"),
     context: op<{ path: Id }, I<typeof ThreadContextSchema>>("GET", "/v1/threads/:id/context"),

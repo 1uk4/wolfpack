@@ -22,7 +22,7 @@ import { PageQuerySchema, pageSchema } from "./pagination.js";
 import { EventsQuerySchema } from "./events.js";
 import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
 import {
-  AbortRequestSchema, AnswerCardRequestSchema, AttachmentSchema, CloseThreadResponseSchema, CompactAckSchema, CompactBodySchema,
+  AbortRequestSchema, AnswerCardRequestSchema, BindCardTextBodySchema, CardNoteBodySchema, PendingCardSchema, SaveCardPageBodySchema, SubmitCardBodySchema, AttachmentSchema, CloseThreadResponseSchema, CompactAckSchema, CompactBodySchema,
   ConsolidateResponseSchema, ConsolidateStartedResponseSchema, CreateThreadBodyVariantsSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
@@ -95,6 +95,7 @@ const Id = z.string().min(1);
 /** Minimal strict object, for shapes no protocol schema defines yet. */
 const obj = <S extends z.ZodRawShape>(shape: S) => z.strictObject(shape);
 const Ok = obj({ ok: z.literal(true) });
+const Accepted = obj({ accepted: z.literal(true) });
 /** A bag whose content another feature owns (pack file, shape, settings value). Strict at the top, open inside by necessity. */
 const Bag = z.record(z.string(), z.unknown());
 const Rev = obj({ revision: Id });
@@ -233,6 +234,12 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/threads/:id/submit", { body: SubmitRequestSchema, response: SubmitAckSchema, extra: [...machineErrs, "busy", "thread_closed", ...idem] }),
   r("POST", "/v1/threads/:id/cards/:callId/answer", { body: AnswerCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: [...machineErrs, ...idem], minimal: true }),
   r("POST", "/v1/threads/:id/cards/:callId/skip", { body: SkipCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: machineErrs, minimal: true }),
+  // Paged (`ask`) cards: the session is kept on the wolf (drafts survive a reload and show on every device). The three saves answer wolfd's `{accepted: true}`.
+  r("GET", "/v1/threads/:id/cards/:callId", { response: PendingCardSchema, extra: machineErrs, note: "The ask session: pages reached, saved page answers, bound-text drafts and the owner's note. 404 for an unknown, closed or answered card." }),
+  r("PUT", "/v1/threads/:id/cards/:callId/pages/:page/draft", { body: SaveCardPageBodySchema, response: Accepted, extra: [...machineErrs, "conflict"], note: "Save one page as a draft (Next / Back); nothing reaches the agent. 409 while a submit is in flight or when `stepsKey` no longer matches." }),
+  r("PUT", "/v1/threads/:id/cards/:callId/note", { body: CardNoteBodySchema, response: Accepted, extra: [...machineErrs, "conflict"], note: "The owner's note on a paged card; an empty note clears it. 409 while a submit is in flight." }),
+  r("POST", "/v1/threads/:id/cards/:callId/submit", { body: SubmitCardBodySchema.extend({ note: CardNoteBodySchema.strict().optional() }), response: SubmitAckSchema, extra: [...machineErrs, "conflict"], note: "Submit every page's saved answers once. 400 names the required questions still missing; 409 for a submit already in flight or a `stepsKey` mismatch." }),
+  r("POST", "/v1/threads/:id/cards/:callId/questions/:qid/text", { body: BindCardTextBodySchema, response: Accepted, extra: [...machineErrs, "conflict"], note: "Hold typed text (or images) as the free-text / Other answer of one question; not a chat message." }),
   r("GET", "/v1/threads/:id/stream", { response: null, stream: "sse", extra: machineErrs, note: "Resume is the machine's job; the hub passes Last-Event-ID through (06 §1)." }),
   r("GET", "/v1/threads/:id/children", { query: ListQ, response: Items(SubagentSummarySchema), extra: machineErrs }),
   r("GET", "/v1/threads/:id/context", { response: ThreadContextSchema, extra: machineErrs, note: "Context size against the model window, compaction thresholds and history." }),

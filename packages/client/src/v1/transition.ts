@@ -219,6 +219,12 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // LOSSY: the legacy ack (`started|steered|queued`) is dropped for v1's `{ok: true}`.
   "POST /v1/threads/:id/cards/:callId/answer": same("POST", "/v1/threads/:id/cards/:callId/answer", { response: ok }),
   "POST /v1/threads/:id/cards/:callId/skip": same("POST", "/v1/threads/:id/cards/:callId/skip", { body: false, response: ok }),
+  // Paged-ask routes: the hub relays wolfd's own shapes, so v1 calls them as they are.
+  "GET /v1/threads/:id/cards/:callId": "direct",
+  "PUT /v1/threads/:id/cards/:callId/pages/:page/draft": "direct",
+  "PUT /v1/threads/:id/cards/:callId/note": "direct",
+  "POST /v1/threads/:id/cards/:callId/submit": "direct",
+  "POST /v1/threads/:id/cards/:callId/questions/:qid/text": "direct",
   "GET /v1/threads/:id/stream": "direct",
   "GET /v1/threads/:id/children": same("GET", "/v1/threads/:id/children", { response: (d) => page(pick(d, "threads")) }),
   "GET /v1/threads/:id/context": "direct",

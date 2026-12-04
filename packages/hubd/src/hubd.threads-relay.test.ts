@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { connect } from "node:net";
-import { LINK_PROTOCOL_VERSION, LINK_RELAY_CHUNK_BYTES, parseLinkFrame, type LinkFrame, type ThreadRelaySettings } from "@wolfpack/protocol";
+import { findV1Route, LINK_PROTOCOL_VERSION, LINK_RELAY_CHUNK_BYTES, parseLinkFrame, type LinkFrame, type ThreadRelaySettings } from "@wolfpack/protocol";
 import { createTokenStore } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens } from "./testing/tokens.js";
@@ -432,7 +432,7 @@ describe("hub ask session relay", () => {
 
   it("keeps page drafts and the note on the machine, reads the ask session back and submits it", async () => {
     // A stand-in wolfd that holds the session the way wolfd does: per-page answers, a note, the page on screen and the furthest page reached.
-    const card = { callId: "call1", threadId: "alpha/home", card: { fields: [] }, raisedAt: "2026-12-03T10:00:00.000Z", pageIndex: 0, reached: 0, pageAnswers: {} as Record<string, unknown> };
+    const card = { callId: "call1", threadId: "alpha/home", card: { tool: "ask", fields: [{ id: "q1", kind: "free", label: "Name?" }] }, raisedAt: "2026-12-03T10:00:00.000Z", pageIndex: 0, reached: 0, pageAnswers: {} as Record<string, unknown> };
     let note: unknown;
     const m = await machine("box", ["alpha"], (mm, r) => {
       const body = r.body ? JSON.parse(Buffer.from(r.body, "base64").toString()) : {};
@@ -455,14 +455,16 @@ describe("hub ask session relay", () => {
     expect((await send(`${base}/note`, { text: "see me" })).status).toBe(200);
     const read = await get(base);
     expect(read.status).toBe(200);
-    expect(await read.json()).toMatchObject({ callId: "call1", pageIndex: 1, reached: 1, pageAnswers: { q1: { value: "a" }, q2: { value: "b" } }, note: { text: "see me" } });
+    const session = await read.json();
+    expect(findV1Route("GET", "/v1/threads/:id/cards/:callId")!.response!.safeParse(session).success).toBe(true);
+    expect(session).toMatchObject({ callId: "call1", pageIndex: 1, reached: 1, pageAnswers: { q1: { value: "a" }, q2: { value: "b" } }, note: { text: "see me" } });
     expect((await send(`${base}/submit`, { stepsKey: "k" }, "POST")).status).toBe(200);
     expect(m.reqs().map((q) => `${q.method} ${q.path}`)).toEqual([`PUT ${base}/pages/0/draft`, `PUT ${base}/pages/1/draft`, `PUT ${base}/note`, `GET ${base}`, `POST ${base}/submit`]);
   });
 
   it("answers 400 for a body with an unknown field, and the machine never sees the request", async () => {
     const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, { accepted: true }));
-    const bad: [string, unknown, string][] = [[`${base}/pages/0/draft`, { answers: {}, bogus: 1 }, "PUT"], [`${base}/note`, { text: "x", extra: true }, "PUT"], [`${base}/submit`, { nope: 1 }, "POST"], [`${base}/questions/q1/text`, { text: "x", nope: 1 }, "POST"]];
+    const bad: [string, unknown, string][] = [[`${base}/pages/0/draft`, { answers: {}, bogus: 1 }, "PUT"], [`${base}/note`, { text: "x", extra: true }, "PUT"], [`${base}/submit`, { nope: 1 }, "POST"], [`${base}/submit`, { note: { text: "x", extra: true } }, "POST"], [`${base}/questions/q1/text`, { text: "x", nope: 1 }, "POST"]];
     for (const [path, body, method] of bad) {
       const r = await send(path, body, method);
       expect(r.status).toBe(400);

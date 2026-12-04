@@ -248,6 +248,21 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(await make(stub(200, ack)).threads.answerCard({ path: { id: "t1", callId: "c" }, body: { answers: {} } })).toEqual({ ok: true });
     expect(await make(stub(200, ack)).threads.skipCard({ path: { id: "t1", callId: "c" } })).toEqual({ ok: true });
   });
+
+  it("the paged-ask ops call the five card routes and return the shapes wolfd answers", async () => {
+    const card = { callId: "c", threadId: "t1", card: { tool: "ask", fields: [{ id: "q1", kind: "free", label: "Name?" }] }, raisedAt: "2026-12-03T10:00:00.000Z", pageIndex: 1, reached: 1, pageAnswers: { q1: { value: "a" } } };
+    const p = { id: "t1", callId: "c" };
+    const s = stub(200, card);
+    expect((await make(s).threads.getCard({ path: p })).pageIndex).toBe(1);
+    const saved = stub(200, { accepted: true });
+    const c = make(saved);
+    expect(await c.threads.saveCardPage({ path: { ...p, page: "0" }, body: { answers: { q1: { value: "a" } }, goto: 1 } })).toEqual({ accepted: true });
+    expect(await c.threads.putCardNote({ path: p, body: { text: "n" } })).toEqual({ accepted: true });
+    expect(await c.threads.bindCardText({ path: { ...p, qid: "q1" }, body: { text: "t" } })).toEqual({ accepted: true });
+    expect(await make(stub(200, { disposition: "started", messageId: "m" })).threads.submitCard({ path: p, body: { stepsKey: "k" } })).toMatchObject({ disposition: "started" });
+    expect(s.sent.map((x) => `${x.method} ${x.url}`)).toEqual(["GET http://hub/v1/threads/t1/cards/c"]);
+    expect(saved.sent.map((x) => `${x.method} ${x.url}`)).toEqual(["PUT http://hub/v1/threads/t1/cards/c/pages/0/draft", "PUT http://hub/v1/threads/t1/cards/c/note", "POST http://hub/v1/threads/t1/cards/c/questions/q1/text"]);
+  });
 });
 
 describe("transition shim: the remaining systems (literal legacy payloads)", () => {

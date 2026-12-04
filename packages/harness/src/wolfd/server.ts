@@ -1519,7 +1519,7 @@ export class WolfServer {
       }
       case "getThreadCost": {
         const t = this.checkThread(params.id);
-        return this.json(res, 200, (await this.opts.threadCosts?.get(t.summary.id)) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: false });
+        return this.json(res, 200, (await this.opts.threadCosts?.get(t.summary.id)) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: true });
       }
       case "getThreadGit": {
         const t = this.checkThread(params.id);

@@ -1,0 +1,36 @@
+// The needs-you service (decision 0105): what waits for the owner (GET /v1/needs-you) and the approve / reject of an approval row. It lives with the
+// shared query layer, not in a system, because the bell is the shell's and works with any system switched off. The list keeps a device copy, so the
+// bell can show what was waiting while the hub is out of reach (the bell turns the actions off on a stored copy). Nothing here reads the route.
+import type { QueryKey } from "@tanstack/react-query";
+import type { Answer, Api } from "../sdk";
+import type { ServiceEvents } from "./event-bridge";
+import type { MutationDef, QueryDef } from "./hooks";
+
+export type NeedsYouList = Answer<Api["needsYou"]["list"]>;
+
+/** The hub topic that maps to needs-you.changed (shared/events/hub.ts). */
+export const NEEDS_YOU_TOPIC = "needs-you";
+
+export const keys = {
+	list: (): QueryKey => ["needs-you", "list"],
+};
+
+export const queries = {
+	list: (api: Api): QueryDef<NeedsYouList> => ({ queryKey: keys.list(), queryFn: ({ signal }) => api.needsYou.list({}, { signal }), meta: { persist: true } }),
+};
+
+export const mutations = {
+	/** Approves a pending request, or rejects it with the owner's reason (optional). */
+	decide: (api: Api): MutationDef<{ rid: string; decision: "approve" | "reject"; reason?: string }, unknown> => ({
+		mutationFn: (v) => (v.decision === "approve"
+			? api.work.approveRequest({ path: { rid: v.rid } })
+			: api.work.rejectRequest({ path: { rid: v.rid }, body: v.reason?.trim() ? { reason: v.reason.trim() } : {} })),
+		invalidate: () => [keys.list()],
+		invalidateOnError: () => [keys.list()],
+	}),
+};
+
+export const events: ServiceEvents = {
+	topics: { [NEEDS_YOU_TOPIC]: { keys: () => [keys.list()] } },
+};
+export const needsYouEvents = events;

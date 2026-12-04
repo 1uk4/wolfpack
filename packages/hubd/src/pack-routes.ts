@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { formatEtag, ifMatchHolds, parseIfMatch, type PackFile } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
+import { modelCatalog } from "./model-catalog.js";
 import { packFile } from "./layout.js";
 import { parsePack } from "./pack-file.js";
 import type { LiveState } from "./live-state.js";
@@ -95,6 +96,31 @@ const noLocal = (o: Record<string, unknown>) => {
   for (const k of LOCAL_ONLY) if (k in o) throw new HubError("invalid_request", `"${k}" is machine-local: set it in that machine's local.yaml, not in the pack`);
 };
 
+const ANTHROPIC_ALIASES = new Set(["claude-stateless", "claude-bridge"]);
+
+/**
+ * A wolf's model picks must be real catalog models: the memory model is an Anthropic model, a tier's model belongs to its provider.
+ * A provider the catalog does not list is not checked (the catalog is the built-in list, not every provider a wolf may use).
+ * `null` clears a pick. `existingProvider(tier)` is the provider already in the pack, used when the patch names only a model.
+ */
+function checkWolfModels(patch: Record<string, unknown>, existingProvider: (tier: string) => string | undefined): void {
+  const models = modelCatalog().models;
+  const memory = isObject(patch.runtime) && isObject(patch.runtime.memory) ? patch.runtime.memory.model : undefined;
+  if (typeof memory === "string" && !models.some((m) => m.provider === "anthropic" && m.id === memory)) {
+    throw new HubError("invalid_request", `memory model ${memory} is not an Anthropic model in the catalog (GET /v1/models)`);
+  }
+  if (!isObject(patch.tiers)) return;
+  for (const [tier, ref] of Object.entries(patch.tiers)) {
+    if (!isObject(ref) || typeof ref.model !== "string") continue;
+    const named = typeof ref.provider === "string" ? ref.provider : existingProvider(tier);
+    if (named === undefined) continue;
+    const provider = ANTHROPIC_ALIASES.has(named) ? "anthropic" : named;
+    if (models.some((m) => m.provider === provider) && !models.some((m) => m.provider === provider && m.id === ref.model)) {
+      throw new HubError("invalid_request", `model ${ref.model} is not a ${named} model in the catalog (GET /v1/models)`);
+    }
+  }
+}
+
 export function createPackRoutes(registry: Registry, dataDir: string, live: LiveState): PackRoutes {
   const etagOf = (revision: number) => formatEtag(packEpoch(dataDir), revision);
   /** The If-Match precondition, run inside the pack queue against the pack on disk. */
@@ -168,6 +194,8 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
       if (isObject(patch)) {
         noLocal(patch);
         for (const k of ["status", "name"]) if (k in patch) throw new HubError("invalid_request", `"${k}" cannot be patched here${k === "status" ? " (use POST /v1/wolves/:name/retire)" : ""}`);
+        const current = (await registry.readPack())?.wolves[name]?.tiers as Record<string, { provider?: string } | undefined> | undefined;
+        checkWolfModels(patch, (tier) => current?.[tier]?.provider);
       }
       const { pack } = await patchEntry("wolves", name, patch, ifMatch);
       return wrap(200, pack, { wolf: wolfView(pack, name) });

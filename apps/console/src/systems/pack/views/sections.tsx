@@ -110,6 +110,7 @@ function WolfList({ wolves, etag }: { wolves: WolfRowView[]; etag: string }): Re
 				<List label="Wolves">
 					{shown.map((w) => (
 						<Row key={w.name} title={w.name} detail={`on ${w.machine}`} status={<Chip tone={w.retired ? "idle" : w.state === "online" ? "ok" : "bad"}>{w.retired ? "retired" : w.state}</Chip>}>
+							<a href={hashRoute("/pack", { section: "wolves", wolf: w.name })} className="inline-flex min-h-11 items-center px-2 text-sm underline">Open</a>
 							{!w.retired && (
 								<>
 									<Button disabled={!writes || busy || w.state !== "online"} onClick={() => restart.run({ name: w.name }, `Restart sent to ${w.name}.`)}>

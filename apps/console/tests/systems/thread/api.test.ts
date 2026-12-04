@@ -228,6 +228,24 @@ describe("runThreadWatch", () => {
 		assert.deepEqual(events, ["detail", "turn-start"]);
 	});
 
+	it("opens on 25 messages, then reaches back to the newest compaction before it shows the page (TH-10.1/.4)", async () => {
+		const m = (id: string, extra: Record<string, unknown> = {}) => ({ id, role: "user", text: id, at: "2026-12-03T10:00:00.000Z", ...extra });
+		const asked: { limit?: number; before?: string }[] = [];
+		let shown: string[] = [];
+		await runThreadWatch({
+			api: api({
+				getThread: async (_id, o) => {
+					asked.push({ ...o });
+					const page = o?.before === "m3" ? { messages: [m("m1"), m("m2", { compaction: { summary: "s" } })], hasMore: true } : { messages: [m("m3"), m("m4")], hasMore: true };
+					return { ...detail, ...page } as never;
+				},
+			}),
+			id: "t1", onDetail: (d) => { shown = d.messages.map((x) => x.id); }, onEvent: () => {}, signal: new AbortController().signal,
+		});
+		assert.deepEqual(asked, [{ limit: 25 }, { limit: 25, before: "m3" }]);
+		assert.deepEqual(shown, ["m1", "m2", "m3", "m4"]);
+	});
+
 	it("a failed reload after a resync does not end the watch; it retries and the watch goes on", async () => {
 		let reads = 0;
 		const details: number[] = [];

@@ -3,7 +3,7 @@
 // The class is plain state with no React, so it is testable against a fake ThreadApi. `useThreadSession` is the thin hook over it.
 import type { Attachment, CardAnswers, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { runThreadWatch, type ThreadApi, type WatchState } from "../api";
+import { getNewestPage, runThreadWatch, type ThreadApi, type WatchState } from "../api";
 import { emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
 import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
@@ -281,7 +281,7 @@ export class ThreadSession {
 	private async settle(): Promise<void> {
 		this.opts.onTurnSettled?.();
 		try {
-			const d = await this.api.getThread(this.id, { limit: 200 });
+			const d = await getNewestPage(this.api, this.id);
 			if (this.disposed) return;
 			const loaded = [...this.older, ...this.view.messages];
 			this.swapBase(loaded, d.messages, hasMoreOf(d));
@@ -297,7 +297,7 @@ export class ThreadSession {
 
 	private async refetch(): Promise<void> {
 		try {
-			const d = await this.api.getThread(this.id, { limit: 200 });
+			const d = await getNewestPage(this.api, this.id);
 			if (!this.disposed) this.applyDetail(d);
 		} catch {
 			/* the next snapshot corrects it */

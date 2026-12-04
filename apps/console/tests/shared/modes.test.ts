@@ -33,6 +33,37 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const FORBIDDEN = [/relay-mode/, /single-mac/, /hub-auth/, /response-cache/, /console-client/, /(^|\/)mock(\.|\/|$)/, /(^|\/)app\/api\/|^\/api\/|src\/server\//];
 const SPEC = /(?:from|import)\s*\(?\s*["']([^"']+)["']/g;
 
+// A type-only import is erased at build time: it reaches no module at runtime. Matches only `import type … from "x"` and
+// `export type {…} from "x"` statements, from the start of a line; braces may span lines, nothing else may.
+const TYPE_ONLY = /^(?:import|export) type[ \t]+(?:\{[^}]*\}|[^\n{}"';]+)[ \t]*from[ \t]*["'][^"']+["'];?/gm;
+
+function runtimeSpecs(src: string): string[] {
+	return [...src.replace(TYPE_ONLY, "").matchAll(SPEC)].map((m) => m[1]!);
+}
+
+function isForbidden(spec: string): boolean {
+	return FORBIDDEN.some((f) => f.test(spec)) || /^@wolfpack\/client$|@wolfpack\/client\/(?!browser)/.test(spec);
+}
+
+describe("the import-graph matcher", () => {
+	it("flags server paths and a runtime client import, but not the browser entry", () => {
+		for (const spec of ["app/api/x", "/api/x", "src/server/x", "@wolfpack/client", "@wolfpack/client/node"]) {
+			assert.equal(isForbidden(runtimeSpecs(`import { a } from "${spec}";`)[0]!), true, spec);
+		}
+		assert.equal(isForbidden("@wolfpack/client/browser"), false);
+	});
+
+	it("ignores type-only imports, including multi-line braces", () => {
+		const src = 'import type { A } from "/api/x";\nexport type {\n B,\n C\n} from "src/server/y"\nimport type D from "@wolfpack/client"\n';
+		assert.deepEqual(runtimeSpecs(src), []);
+	});
+
+	it("does not strip a runtime import that follows a type alias with no semicolon", () => {
+		const src = 'export type Foo = {\n a: string\n}\nimport { x } from "@wolfpack/client"\nexport type Bar = string\nimport y from "/api/y"\n';
+		assert.deepEqual(runtimeSpecs(src), ["@wolfpack/client", "/api/y"]);
+	});
+});
+
 function resolveLocal(from: string, spec: string): string | undefined {
 	if (!spec.startsWith(".")) return undefined;
 	const base = resolve(dirname(from), spec);
@@ -47,11 +78,8 @@ describe("the new shell's import graph", () => {
 		const walk = (file: string) => {
 			if (seen.has(file)) return;
 			seen.add(file);
-			// A type-only import is erased at build time: it reaches no module at runtime.
-			const src = readFileSync(file, "utf8").replace(/(?:import|export) type\b[^;]*?from\s*["'][^"']+["'];?/gs, "");
-			for (const m of src.matchAll(SPEC)) {
-				const spec = m[1]!;
-				if (FORBIDDEN.some((f) => f.test(spec)) || /^@wolfpack\/client$|@wolfpack\/client\/(?!browser)/.test(spec)) bad.push(`${file.replace(root, "")} -> ${spec}`);
+			for (const spec of runtimeSpecs(readFileSync(file, "utf8"))) {
+				if (isForbidden(spec)) bad.push(`${file.replace(root, "")} -> ${spec}`);
 				const next = resolveLocal(file, spec);
 				if (next) walk(next);
 			}

@@ -128,3 +128,9 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 **A3 (work-wolfpack-5eQKjRQ): memory tree and child events.** `GET /v1/wolves/:name/memory/tree` and `GET /v1/wolves/:name/memory/tree/:workId` (query `limit`) are V1 routes, relayed to the wolf host like the other memory reads; console and browser tokens only (a worker token gets 403). SDK: `memory.tree`, `memory.nodeObservations`. Event `thread.child-updated` `{threadId, childId, change: "spawned"|"finished"}` fires when a subagent starts or ends (from the persisted `subagent-spawned` and `subagent-finished` activity records); refetch `GET /v1/threads/:id/children`. The pack graph (`GET /v1/graph`, `graph.changed`) and activity (`GET /v1/activity/presence`, `GET /v1/activity/history`, `activity.recorded`) were already V1 routes; the history page moved to `{items, next}` (see below).
 
 **Activity history is a page.** `GET /v1/activity/history` answers `{items, next}` (`next` is null on the last page; pass it back as `cursor`), replacing `{rows, nextCursor}`. The console server proxy `GET /api/activity/history` maps it back to `{rows, nextCursor}` for the UI until B3 switches the activity service to the page.
+
+## Thread git row
+
+`GET /v1/threads/:id/git` (scope as the other thread reads, machine errors): `ThreadGitSchema`, strict. Either `{ worktree: null }` or `{ branch, base?, ahead, behind, dirty, changed, head: { sha, subject } | null }`. See sdk.md "Thread git row" for the refetch rule.
+
+`GET /v1/threads/:id/cost`: `ThreadCostSchema`, strict, `{ input, output, cacheRead, cacheWrite, calls, usd | null, partial, since? }`. See sdk.md "Thread cost".

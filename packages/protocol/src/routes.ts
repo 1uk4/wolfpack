@@ -52,6 +52,8 @@ import {
   AnyThreadSummarySchema,
   WolfSummarySchema,
   WorkspaceStatusSchema,
+  ThreadGitSchema,
+  ThreadCostSchema,
   WorkRecordResponseSchema,
   WorkListResponseSchema,
   GraduationConfirmBodySchema,
@@ -205,6 +207,16 @@ export const ROUTES = {
    * subagents' worktrees). Read-only, cached a few seconds. 404 `not_found` for an unknown thread or one without a git workspace.
    */
   getWorkspaceStatus: { method: "GET", path: "/v1/threads/:id/workspace/status", response: { kind: "json", schema: WorkspaceStatusSchema }, status: [200], error: err },
+  /**
+   * The thread page's git row: branch, base, ahead/behind, dirty + changed count, last commit; `{worktree: null}` for a thread without a git workspace.
+   * Read-only, async git under a timeout, cached a few seconds. 404 `not_found` for an unknown thread.
+   */
+  getThreadGit: { method: "GET", path: "/v1/threads/:id/git", response: { kind: "json", schema: ThreadGitSchema }, status: [200], error: err },
+  /**
+   * The thread's token and cost totals from the usage ledger, in memory on the wolf (O(1) read, seeded by one capped async scan).
+   * `partial: true` when older ledger rows were left out. 404 `not_found` for an unknown thread.
+   */
+  getThreadCost: { method: "GET", path: "/v1/threads/:id/cost", response: { kind: "json", schema: ThreadCostSchema }, status: [200], error: err },
   // ---- /header git tree ----
   /**
    * Optional query `limit` (positive integer, at most 500; 0, fractions and non-numbers are 400 `invalid_request`, larger

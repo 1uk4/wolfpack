@@ -96,6 +96,7 @@ import type { ActivityPublisher } from "./activity-publisher.js";
 import { watchApprovals, type ApprovedRequest, type HubEventsTarget } from "./hub-approvals.js";
 import { flushWorkObservations } from "./hub-observations.js";
 import { GitInfo } from "./workspace-info.js";
+import type { ThreadCostSource } from "./thread-cost.js";
 import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { ThreadHost } from "./thread-tools.js";
@@ -191,6 +192,8 @@ export interface WolfServerOptions {
   classifierModel?: (req: ClassifierModelRequest) => Promise<string>;
   /** Called after every finished turn on any thread (wolfd uses it to feed the usage ledger). Must not throw. */
   onTurnEnd?: (conversationId: string) => void;
+  /** Per-thread usage totals for the cost route (thread-cost.ts). Unset: every thread reads as zero usage. */
+  threadCosts?: ThreadCostSource;
 }
 
 /** How feature threads get their engine conversations (new ones, and the persisted ones again after a restart). */
@@ -1513,6 +1516,16 @@ export class WolfServer {
         const ws = await this.workspaceOf(t);
         if (!ws) throw new HttpError("not_found", `thread ${t.summary.id} has no git workspace`);
         return this.json(res, 200, await this.gitInfo.status(ws, this.subagents?.liveWorktrees(t.summary.id) ?? []));
+      }
+      case "getThreadCost": {
+        const t = this.checkThread(params.id);
+        return this.json(res, 200, (await this.opts.threadCosts?.get(t.summary.id)) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: false });
+      }
+      case "getThreadGit": {
+        const t = this.checkThread(params.id);
+        const ws = await this.workspaceOf(t);
+        if (!ws) return this.json(res, 200, { worktree: null });
+        return this.json(res, 200, await this.gitInfo.row(ws));
       }
       // ---- /header git tree ----
       case "submit": {

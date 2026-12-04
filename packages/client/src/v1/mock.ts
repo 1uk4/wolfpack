@@ -106,6 +106,16 @@ export function createMockV1Client(): MockV1Client {
         if (!t) throw fail("not_found", "no such thread");
         return { ...t, messages: [], busy: false, lastEventId: 0 } as never;
       },
+      /** The mock has no ledger: every thread has zero usage. */
+      cost: async ({ path }) => {
+        if (!threads.some((x) => x.id === path.id)) throw fail("not_found", "no such thread");
+        return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: false };
+      },
+      /** The mock has no git: every thread is without a worktree. */
+      git: async ({ path }) => {
+        if (!threads.some((x) => x.id === path.id)) throw fail("not_found", "no such thread");
+        return { worktree: null };
+      },
     },
     events: {
       stream: async function* (args, extra) {

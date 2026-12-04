@@ -84,6 +84,8 @@ export interface UsageIngesterOptions {
   /** Default: ingestUsage over the backfill sources, filtered to this wolf. */
   runBackfill?: (call: UsageBackfillSource & { wolf: string; ledgerDir: string }) => Promise<unknown>;
   now?: () => number;
+  /** Called after each ingest run that did not throw (the thread cost totals read the rows it appended). Must not throw. */
+  onIngested?: () => void | Promise<void>;
   log: (line: string) => void;
 }
 
@@ -122,6 +124,11 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
       const r = await run({ den: o.den, wolf: o.wolf, ledgerDir });
       if ((r as { locked?: boolean } | undefined)?.locked) appendIngestLog(`wolfd ${o.wolf}: locked, skipped`, o.logDir);
       lastError = undefined;
+      try {
+        await o.onIngested?.();
+      } catch {
+        /* the totals catch up on the next ingest */
+      }
       if (o.backfill && (lastBackfill === undefined || now() - lastBackfill >= (o.backfillIntervalMs ?? 3_600_000))) {
         lastBackfill = now();
         await runBackfill({ ...o.backfill, wolf: o.wolf, ledgerDir });
